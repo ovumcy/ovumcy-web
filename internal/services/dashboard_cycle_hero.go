@@ -74,7 +74,16 @@ type DashboardCycleHeroLegend struct {
 	// the spans above they keep their gaps: a first-to-last span would claim the
 	// unlogged days between two entries.
 	LoggedRuns []DashboardCycleHeroDayRange
+	// Past maxSpokenLoggedRuns runs the screen-reader summary names the count
+	// of logged days and their outer span instead of every run: scattered
+	// entries would otherwise outgrow the rest of the summary. The count keeps
+	// the span from claiming the unlogged days inside it.
+	LoggedRunsCondensed bool
+	LoggedDays          int
+	LoggedSpan          DashboardCycleHeroDayRange
 }
+
+const maxSpokenLoggedRuns = 3
 
 // DashboardCycleHeroDayRange is a closed run of cycle days; zero is absent.
 type DashboardCycleHeroDayRange struct {
@@ -327,8 +336,11 @@ func dashboardCycleHeroLegendFor(days []DashboardCycleHeroDay) DashboardCycleHer
 			} else {
 				legend.LoggedRuns = append(legend.LoggedRuns, DashboardCycleHeroDayRange{StartDay: day.Day, EndDay: day.Day})
 			}
+			legend.LoggedDays++
+			legend.LoggedSpan = legend.LoggedSpan.extend(day.Day)
 		}
 	}
+	legend.LoggedRunsCondensed = len(legend.LoggedRuns) > maxSpokenLoggedRuns
 	return legend
 }
 

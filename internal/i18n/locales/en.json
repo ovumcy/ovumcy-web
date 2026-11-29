@@ -558,6 +558,8 @@
   "dashboard.cycle_ribbon_summary": "Cycle map: today is cycle day %d of about %d. Phase: %s.",
   "dashboard.cycle_ribbon_days_range": "cycle days %d–%d.",
   "dashboard.cycle_ribbon_day_single": "cycle day %d.",
+  "dashboard.cycle_ribbon_logged_condensed.one": "%d logged day within cycle days %d–%d.",
+  "dashboard.cycle_ribbon_logged_condensed.other": "%d logged days within cycle days %d–%d.",
   "dashboard.cycle_ribbon_legend": "Cycle map legend",
   "dashboard.flow.none": "None",
   "dashboard.flow.unspecified": "Not specified",

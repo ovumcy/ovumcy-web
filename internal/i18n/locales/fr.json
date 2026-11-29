@@ -744,6 +744,8 @@
   "dashboard.cycle_ribbon_summary": "Carte du cycle : aujourd'hui est le jour %d du cycle, sur environ %d. Phase : %s.",
   "dashboard.cycle_ribbon_days_range": "jours du cycle %d–%d.",
   "dashboard.cycle_ribbon_day_single": "jour du cycle %d.",
+  "dashboard.cycle_ribbon_logged_condensed.one": "%d jour enregistré entre les jours du cycle %d–%d.",
+  "dashboard.cycle_ribbon_logged_condensed.other": "%d jours enregistrés entre les jours du cycle %d–%d.",
   "dashboard.cycle_ribbon_legend": "Légende de la carte du cycle",
   "dashboard.flow.none": "Aucun",
   "dashboard.flow.unspecified": "Non précisé",
