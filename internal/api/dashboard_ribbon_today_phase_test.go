@@ -140,3 +140,54 @@ func TestDashboardRibbonCellsAreHiddenAndTheSummaryNamesTheLoggedDays(t *testing
 		t.Errorf("the ribbon summary claims the unlogged days 3–4: %q", text)
 	}
 }
+
+// Scattered entries would make the summary read one "Logged entry" clause per
+// run; past three runs it names their count and outer span once instead.
+func TestDashboardRibbonSummaryCondensesScatteredLoggedRuns(t *testing.T) {
+	app, database := newOnboardingTestApp(t)
+	user := createOnboardingTestUser(t, database, "dashboard-ribbon-scattered@example.com", "StrongPass1", true)
+	today := services.DateAtLocation(time.Now().UTC(), time.UTC)
+	runningStart := today.AddDate(0, 0, -9)
+	if err := database.Model(&models.User{}).Where("id = ?", user.ID).Updates(map[string]any{
+		"usage_goal":        models.UsageGoalHealth,
+		"cycle_length":      28,
+		"period_length":     5,
+		"last_period_start": runningStart,
+	}).Error; err != nil {
+		t.Fatalf("seed cycle baseline: %v", err)
+	}
+	logs := []models.DailyLog{
+		{UserID: user.ID, Date: runningStart.AddDate(0, 0, -56), IsPeriod: true, CycleStart: true},
+		{UserID: user.ID, Date: runningStart.AddDate(0, 0, -28), IsPeriod: true, CycleStart: true},
+		{UserID: user.ID, Date: runningStart, IsPeriod: true, CycleStart: true},
+		{UserID: user.ID, Date: runningStart.AddDate(0, 0, 2), IsPeriod: true},
+		{UserID: user.ID, Date: runningStart.AddDate(0, 0, 4), IsPeriod: true},
+		{UserID: user.ID, Date: runningStart.AddDate(0, 0, 6), Notes: "scattered"},
+	}
+	for _, entry := range logs {
+		if err := database.Create(&entry).Error; err != nil {
+			t.Fatalf("seed daily log: %v", err)
+		}
+	}
+
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+	for _, tc := range []struct {
+		lang, want, perRun string
+	}{
+		{"en", "4 logged days within cycle days 1–7.", "Logged entry"},
+		{"ru", "4 дня с записями в пределах дней цикла 1–7.", "Есть запись"},
+	} {
+		document := mustParseHTMLDocument(t, mustRenderDashboard(t, app, authCookie, tc.lang))
+		summary := htmlFindElement(document, htmlNodeHasAttr("data-cycle-ribbon-summary"))
+		if summary == nil {
+			t.Fatalf("%s: expected the ribbon's sr-only summary", tc.lang)
+		}
+		text := htmlDocumentText(summary)
+		if !strings.Contains(text, tc.want) {
+			t.Errorf("%s: the ribbon summary does not say %q: %q", tc.lang, tc.want, text)
+		}
+		if strings.Contains(text, tc.perRun) {
+			t.Errorf("%s: the ribbon summary still reads one clause per run: %q", tc.lang, text)
+		}
+	}
+}

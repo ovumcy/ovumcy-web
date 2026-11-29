@@ -220,7 +220,8 @@
         {{if .CycleHero.Visible}}
         {{/* The ribbon in words, and its only accessible form: today's day and
              phase, every span the legend below names with its own qualifier, then
-             each run of logged days. It reads the same Legend the visible key
+             each run of logged days (past a few runs, their count and outer
+             span). It reads the same Legend the visible key
              does, so it can name nothing the cells do not draw. */}}
         {{$legend := .CycleHero.Legend}}
         <p class="sr-only" data-cycle-ribbon-summary>
@@ -228,7 +229,8 @@
           {{- if $legend.Fertile.Present}} {{t .Messages "calendar.legend.fertility"}}{{t .Messages "common.colon"}} {{template "dashboard_cycle_ribbon_range" (dict "Messages" .Messages "Range" $legend.Fertile)}}{{end -}}
           {{- if $legend.PredictedFlow.Present}} {{t .Messages "calendar.legend.predicted_period"}}{{t .Messages "common.colon"}} {{template "dashboard_cycle_ribbon_range" (dict "Messages" .Messages "Range" $legend.PredictedFlow)}}{{end -}}
           {{- if $legend.StartWindow.Present}} {{t .Messages "calendar.legend.start_window"}}{{t .Messages "common.colon"}} {{template "dashboard_cycle_ribbon_range" (dict "Messages" .Messages "Range" $legend.StartWindow)}}{{end -}}
-          {{- range $legend.LoggedRuns}} {{t $.Messages "calendar.data_logged"}}{{t $.Messages "common.colon"}} {{template "dashboard_cycle_ribbon_range" (dict "Messages" $.Messages "Range" .)}}{{end -}}
+          {{- if $legend.LoggedRunsCondensed}} {{printf (tn .Messages .Lang "dashboard.cycle_ribbon_logged_condensed" $legend.LoggedDays) $legend.LoggedDays $legend.LoggedSpan.StartDay $legend.LoggedSpan.EndDay}}
+          {{- else}}{{range $legend.LoggedRuns}} {{t $.Messages "calendar.data_logged"}}{{t $.Messages "common.colon"}} {{template "dashboard_cycle_ribbon_range" (dict "Messages" $.Messages "Range" .)}}{{end}}{{end -}}
         </p>
         {{/* The marker and scale rows repeat the ribbon's columns so a label
              sits over or under its own day without a computed offset (strict

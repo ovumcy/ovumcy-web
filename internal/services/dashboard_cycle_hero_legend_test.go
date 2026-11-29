@@ -79,6 +79,8 @@ func TestDashboardCycleHeroLegendNamesOnlyWhatTheCellsDraw(t *testing.T) {
 		Logged:            true,
 		// Day 2 is unlogged, so the runs keep the gap.
 		LoggedRuns: []DashboardCycleHeroDayRange{{StartDay: 1, EndDay: 1}, {StartDay: 3, EndDay: 4}},
+		LoggedDays: 3,
+		LoggedSpan: DashboardCycleHeroDayRange{StartDay: 1, EndDay: 4},
 	}
 	if got := dashboardCycleHeroLegendFor(days); !reflect.DeepEqual(got, want) {
 		t.Fatalf("legend = %+v, want %+v", got, want)
@@ -95,5 +97,29 @@ func TestDashboardCycleHeroLegendNamesOnlyWhatTheCellsDraw(t *testing.T) {
 	got := dashboardCycleHeroLegendFor(withheld)
 	if !reflect.DeepEqual(got.Phases, []string{"menstrual", phaseFertilityWithheld}) || got.Fertile.Present() {
 		t.Fatalf("withheld legend = %+v, want menstrual + withheld and no fertile window", got)
+	}
+}
+
+// Three runs are still read one by one; the fourth condenses the summary to a
+// count and outer span, the count staying the number of logged days.
+func TestDashboardCycleHeroLegendCondensesPastThreeLoggedRuns(t *testing.T) {
+	loggedOn := func(logged ...int) []DashboardCycleHeroDay {
+		days := make([]DashboardCycleHeroDay, 12)
+		for i := range days {
+			days[i] = DashboardCycleHeroDay{Day: i + 1, Phase: "follicular"}
+		}
+		for _, day := range logged {
+			days[day-1].IsLogged = true
+		}
+		return days
+	}
+
+	three := dashboardCycleHeroLegendFor(loggedOn(1, 2, 5, 9))
+	if three.LoggedRunsCondensed || len(three.LoggedRuns) != 3 {
+		t.Fatalf("three runs: condensed=%v runs=%+v, want listed", three.LoggedRunsCondensed, three.LoggedRuns)
+	}
+	four := dashboardCycleHeroLegendFor(loggedOn(1, 2, 5, 9, 12))
+	if !four.LoggedRunsCondensed || four.LoggedDays != 5 || four.LoggedSpan != (DashboardCycleHeroDayRange{StartDay: 1, EndDay: 12}) {
+		t.Fatalf("four runs: condensed=%v days=%d span=%+v, want condensed, 5 days, 1–12", four.LoggedRunsCondensed, four.LoggedDays, four.LoggedSpan)
 	}
 }

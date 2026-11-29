@@ -558,6 +558,8 @@
   "dashboard.cycle_ribbon_summary": "Mapa del ciclo: hoy es el día %d del ciclo, de unos %d. Fase: %s.",
   "dashboard.cycle_ribbon_days_range": "días del ciclo %d–%d.",
   "dashboard.cycle_ribbon_day_single": "día del ciclo %d.",
+  "dashboard.cycle_ribbon_logged_condensed.one": "%d día registrado entre los días del ciclo %d–%d.",
+  "dashboard.cycle_ribbon_logged_condensed.other": "%d días registrados entre los días del ciclo %d–%d.",
   "dashboard.cycle_ribbon_legend": "Leyenda del mapa del ciclo",
   "dashboard.flow.none": "Ninguno",
   "dashboard.flow.unspecified": "Sin especificar",
