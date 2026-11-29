@@ -266,6 +266,9 @@ func settingsWriteCases(fixture dayFormAccountFixture) []settingsWriteCase {
 		formCase("PATCH /api/v1/users/current/interface", "the interface form", func(int) url.Values {
 			return url.Values{"language": {"fr"}, "theme": {"dark"}}
 		}),
+		formCase("POST /api/v1/users/current/once-tips", "the once-tip mark", func(int) url.Values {
+			return url.Values{"tip": {"dashboard-first-tour"}}
+		}),
 		formCase("PATCH /api/v1/users/current/tracking", "the tracking form", func(int) url.Values {
 			return url.Values{"track_bbt": {"true"}, "temperature_unit": {"f"}, "week_starts_on": {"sunday"}}
 		}),

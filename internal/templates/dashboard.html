@@ -437,7 +437,9 @@
           </label>
         </div>
 
+        {{if .OnceTips.DashboardFirstTour}}
         <div class="dashboard-once-tip journal-muted text-sm" data-once-tip="dashboard-first-tour" hidden>{{t .Messages "dashboard.first_dashboard_tip"}}</div>
+        {{end}}
         {{if not .CurrentUser.ShownPeriodTip}}
         <p class="dashboard-once-tip journal-muted text-sm" data-period-tip-copy hidden>{{t .Messages "dashboard.period_tip_once"}}</p>
         {{end}}
@@ -497,7 +499,9 @@
             <fieldset class="space-y-2">
               <legend class="field-label">{{t .Messages "dashboard.intimacy"}}</legend>
               {{if .ShowSexChip}}
+              {{if .OnceTips.SexSectionSettings}}
               <div class="dashboard-once-tip journal-muted text-sm" data-once-tip="sex-section-settings" hidden>{{t .Messages "dashboard.sex_settings_hint"}}</div>
+              {{end}}
               <div class="pt-2">
                 {{template "sex_activity_field" (dict "Messages" .Messages "SelectedSexActivity" .TodayEntry.SexActivity "Compact" false)}}
               </div>
@@ -509,7 +513,9 @@
             {{if .ShowCervicalMucus}}
             <fieldset class="space-y-2">
               <legend class="field-label">{{t .Messages "dashboard.cervical_mucus"}}</legend>
+              {{if .OnceTips.CervicalMucusExplainer}}
               <p class="dashboard-once-tip journal-muted text-sm" data-once-tip="cervical-mucus-explainer" hidden>{{t .Messages "dashboard.cervical_mucus_explainer"}}</p>
+              {{end}}
               {{template "cervical_mucus_options" (dict "Messages" .Messages "SelectedCervicalMucus" .TodayEntry.CervicalMucus "Compact" false)}}
             </fieldset>
             {{end}}

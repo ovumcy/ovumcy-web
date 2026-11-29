@@ -17,6 +17,7 @@
   var TIMEZONE_HEADER_NAME = "X-Ovumcy-Timezone";
   var DAY_FORM_ACCOUNT_HEADER_NAME = "X-Ovumcy-Day-Form-Account";
   var PAGE_LANGUAGE_HEADER_NAME = "X-Ovumcy-Page-Lang";
+  var ONCE_TIP_STORAGE_PREFIX = "ovumcy_once_tip:";
 
   function getEventTarget(event) {
     var target = event && event.target ? event.target : null;
@@ -256,6 +257,16 @@
     }
     try {
       window.sessionStorage.removeItem(TIMEZONE_SYNC_STORAGE_KEY);
+    } catch {
+      // Storage unavailable (privacy mode): there is nothing to remove.
+    }
+    try {
+      for (var index = window.localStorage.length - 1; index >= 0; index--) {
+        var key = window.localStorage.key(index);
+        if (key && key.indexOf(ONCE_TIP_STORAGE_PREFIX) === 0) {
+          window.localStorage.removeItem(key);
+        }
+      }
     } catch {
       // Storage unavailable (privacy mode): there is nothing to remove.
     }

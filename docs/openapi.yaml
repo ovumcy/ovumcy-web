@@ -1699,6 +1699,15 @@ components:
           type: string
           description: IANA timezone name (e.g. `Europe/Berlin`). Validated server-side; "Local" and non-IANA values are rejected.
 
+    OnceTipShown:
+      type: object
+      required: [tip]
+      properties:
+        tip:
+          type: string
+          enum: [dashboard-first-tour, sex-section-settings, cervical-mucus-explainer]
+          description: The id the page names the tip by (`data-once-tip`).
+
     WebhookSettings:
       type: object
       description: |
@@ -3478,6 +3487,41 @@ paths:
               schema: { $ref: '#/components/schemas/ApiError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/v1/users/current/once-tips:
+    post:
+      tags: [settings]
+      summary: Record that a once-tip has been shown (owner only).
+      description: |
+        Marks one of the tips the dashboard and day editor show a single time
+        per account as shown, so no later page renders it again. `tip` must be
+        one of the fixed ids; anything else is a `400` and nothing is written.
+        Scoped to the session `user_id` and idempotent: marking a tip already
+        marked returns `204` as well. Accepts the same form or JSON body as the
+        other settings writes and carries the account binding of the page that
+        sent it (a page rendered for another account is refused with `409`).
+        Does NOT bump `auth_session_version`. Reset by clear-data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OnceTipShown' }
+      responses:
+        '204':
+          description: Recorded (or already recorded).
+        '400':
+          description: Unknown tip id.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: The request came from a page rendered for another account.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/v1/users/current/webhook:

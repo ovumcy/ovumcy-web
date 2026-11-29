@@ -101,7 +101,9 @@
     {{if .ShowCervicalMucus}}
     <fieldset class="space-y-2">
       <legend class="field-label">{{t .Messages "dashboard.cervical_mucus"}}</legend>
+      {{if .OnceTips.CervicalMucusExplainer}}
       <p class="dashboard-once-tip journal-muted text-sm" data-once-tip="cervical-mucus-explainer" hidden>{{t .Messages "dashboard.cervical_mucus_explainer"}}</p>
+      {{end}}
       {{template "cervical_mucus_options" (dict "Messages" .Messages "SelectedCervicalMucus" .Log.CervicalMucus "Compact" true)}}
     </fieldset>
     {{end}}

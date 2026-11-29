@@ -1,0 +1,3 @@
+ALTER TABLE users ADD COLUMN shown_dashboard_tour_tip BOOLEAN NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN shown_sex_settings_tip BOOLEAN NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN shown_cervical_mucus_tip BOOLEAN NOT NULL DEFAULT 0;

@@ -85,6 +85,7 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 	// for another account; see RefuseSettingsFormFromAnotherAccount.
 	usersCurrent.Patch("/profile", handler.OwnerOnly, handler.RefuseAccountSettingsFormFromAnotherAccount(profileSettingsMutation), handler.UpdateProfile)
 	usersCurrent.Patch("/interface", handler.OwnerOnly, handler.RefuseUnauditedSettingsFormFromAnotherAccount(), handler.UpdateInterfaceSettings)
+	usersCurrent.Post("/once-tips", handler.OwnerOnly, handler.RefuseUnauditedSettingsFormFromAnotherAccount(), handler.MarkOnceTipShown)
 	usersCurrent.Patch("/tracking", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(trackingSettingsMutation), handler.UpdateTrackingSettings)
 	usersCurrent.Post("/webhook", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(webhookSettingsMutation), handler.UpdateWebhookSettings)
 	usersCurrent.Delete("/webhook", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(webhookRemoveMutation), handler.RemoveWebhookDestination)
