@@ -866,6 +866,52 @@ func TestPregnancyTestFieldRendersBothStateSurfacesSoTheBrowserCanFlipThem(t *te
 	}
 }
 
+// The ○/● glyphs beside each pregnancy-test result are decoration: read
+// aloud they would prefix every option with "white circle" / "black circle".
+// Both stay aria-hidden, and the option's one visible-to-AT span carries the
+// result's localized label.
+func TestPregnancyTestGlyphsStayHiddenAndTheLabelNamesTheOption(t *testing.T) {
+	app, database := newOnboardingTestApp(t)
+	user := createOnboardingTestUser(t, database, "dashboard-pregnancy-glyphs@example.com", "StrongPass1", true)
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+
+	labels := map[string]map[string]string{}
+	for _, language := range []string{"en", "ru"} {
+		field := pregnancyTestField(t, mustParseHTMLDocument(t, mustRenderDashboard(t, app, authCookie, language)))
+		labels[language] = map[string]string{}
+		for value, option := range pregnancyTestOptions(t, field) {
+			for _, glyphClass := range []string{"pregnancy-test-mark-off", "pregnancy-test-mark-on"} {
+				glyph := htmlFindElement(option, func(node *html.Node) bool {
+					return node.Type == html.ElementNode && htmlHasClass(node, glyphClass)
+				})
+				if glyph == nil {
+					t.Fatalf("%s/%s: expected a .%s glyph", language, value, glyphClass)
+				}
+				if got := htmlAttr(glyph, "aria-hidden"); got != "true" {
+					t.Errorf("%s/%s: .%s declares aria-hidden=%q, expected \"true\"", language, value, glyphClass, got)
+				}
+			}
+			named := htmlFindElements(option, func(node *html.Node) bool {
+				return node.Type == html.ElementNode && node.Data == "span" &&
+					htmlAttr(node, "aria-hidden") != "true" && !htmlHasClass(node, "chip")
+			})
+			if len(named) != 1 {
+				t.Fatalf("%s/%s: expected exactly one span exposed to assistive technology, got %d", language, value, len(named))
+			}
+			text := htmlDocumentText(named[0])
+			if key := services.PregnancyTestTranslationKey(value); text == "" || text == key {
+				t.Errorf("%s/%s: the label span renders %q, expected the localized %s", language, value, text, key)
+			}
+			labels[language][value] = text
+		}
+	}
+	for value := range labels["en"] {
+		if labels["en"][value] == labels["ru"][value] {
+			t.Errorf("%s: the label renders %q in both en and ru; it is not localized", value, labels["en"][value])
+		}
+	}
+}
+
 // pregnancyTestOptions maps each offered result to its option element.
 func pregnancyTestOptions(t *testing.T, field *html.Node) map[string]*html.Node {
 	t.Helper()
