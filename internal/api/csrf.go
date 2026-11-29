@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"strings"
 
@@ -38,15 +40,71 @@ func CSRFTokenExtractor() extractors.Extractor {
 			}{}
 			if bindRequestBody(c, &input) == nil {
 				if token := strings.TrimSpace(input.Token); token != "" {
-					return token, nil
+					return unmaskCSRFToken(token), nil
 				}
 			}
 		}
 		if token := strings.TrimSpace(c.Get("X-CSRF-Token")); token != "" {
-			return token, nil
+			return unmaskCSRFToken(token), nil
 		}
 		return "", csrf.ErrTokenNotFound
 	})
+}
+
+// csrfTokenBytes is the entropy of the raw token the CSRF cookie carries. The
+// mask below relies on this exact width, so the middleware's KeyGenerator is
+// pinned to NewCSRFToken rather than left to the framework's default.
+const csrfTokenBytes = 32
+
+var csrfTokenEncoding = base64.RawURLEncoding.Strict()
+
+// maskedCSRFTokenLength is the encoded length of pad ‖ (token XOR pad).
+var maskedCSRFTokenLength = csrfTokenEncoding.EncodedLen(2 * csrfTokenBytes)
+
+// NewCSRFToken mints the raw token the CSRF middleware stores in its cookie.
+func NewCSRFToken() string {
+	raw := make([]byte, csrfTokenBytes)
+	_, _ = rand.Read(raw) // crypto/rand.Read never returns an error; it aborts the program instead
+	return csrfTokenEncoding.EncodeToString(raw)
+}
+
+// maskCSRFToken returns the token as pad ‖ (token XOR pad) under a fresh
+// random pad, so a page served compressed never carries the same secret byte
+// string twice (BREACH). A value that is not a raw token — "" when the
+// middleware did not run — is returned unchanged.
+func maskCSRFToken(token string) string {
+	raw, err := csrfTokenEncoding.DecodeString(token)
+	if err != nil || len(raw) != csrfTokenBytes {
+		return token
+	}
+	masked := make([]byte, 2*csrfTokenBytes)
+	pad := masked[:csrfTokenBytes]
+	_, _ = rand.Read(pad)
+	for i := range raw {
+		masked[csrfTokenBytes+i] = raw[i] ^ pad[i]
+	}
+	return csrfTokenEncoding.EncodeToString(masked)
+}
+
+// unmaskCSRFToken reverses maskCSRFToken for a value of exactly the masked
+// shape and returns anything else unchanged: the raw cookie token passes
+// through (it lives only in the HttpOnly cookie, so accepting it exposes
+// nothing), and a malformed value reaches the middleware's double-submit
+// compare as submitted, which refuses it. It never returns "" for a non-empty
+// input.
+func unmaskCSRFToken(value string) string {
+	if len(value) != maskedCSRFTokenLength {
+		return value
+	}
+	decoded, err := csrfTokenEncoding.DecodeString(value)
+	if err != nil || len(decoded) != 2*csrfTokenBytes {
+		return value
+	}
+	raw := make([]byte, csrfTokenBytes)
+	for i := range raw {
+		raw[i] = decoded[i] ^ decoded[csrfTokenBytes+i]
+	}
+	return csrfTokenEncoding.EncodeToString(raw)
 }
 
 // csrfRefusedErrorKey is the stable spec key of a request the CSRF middleware

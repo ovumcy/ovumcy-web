@@ -297,6 +297,7 @@ func testCSRFMiddlewareConfig(cookieSecure bool, handler *Handler) csrf.Config {
 		CookieHTTPOnly: true,
 		CookieSecure:   cookieSecure,
 		IdleTimeout:    time.Hour,
+		KeyGenerator:   NewCSRFToken,
 		Extractor:      CSRFTokenExtractor(),
 		ErrorHandler: func(c fiber.Ctx, err error) error {
 			handler.LogSecurityEvent(c, "csrf", "denied", SecurityEventField{

@@ -38,9 +38,10 @@ func responseFormat(c fiber.Ctx) httpx.ResponseFormat {
 // request context, for embedding in rendered forms. Fiber v3 removed the
 // string "csrf" Locals key (v2's ContextKey), so the token is read via the
 // middleware's typed accessor; it returns "" when the middleware did not run
-// for this request.
+// for this request. The value is masked afresh on every call (see
+// maskCSRFToken), so no two renders carry the same bytes.
 func csrfToken(c fiber.Ctx) string {
-	return csrf.TokenFromContext(c)
+	return maskCSRFToken(csrf.TokenFromContext(c))
 }
 
 func localizedPageTitle(messages map[string]string, key string, fallback string) string {

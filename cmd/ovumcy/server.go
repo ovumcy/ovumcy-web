@@ -524,7 +524,10 @@ func csrfMiddlewareConfig(cookieSecure bool, handler *api.Handler) csrf.Config {
 		// to IdleTimeout and defaults it to 30m. Pin 1h so the token lifetime
 		// (and thus form/session validity window) is unchanged by the upgrade.
 		IdleTimeout: time.Hour,
-		Extractor:   api.CSRFTokenExtractor(),
+		// The rendered token is masked per render (BREACH) and the extractor
+		// unmasks it; both rely on the raw token's width, pinned here.
+		KeyGenerator: api.NewCSRFToken,
+		Extractor:    api.CSRFTokenExtractor(),
 		ErrorHandler: func(c fiber.Ctx, err error) error {
 			handler.LogSecurityEvent(c, "csrf", "denied", api.SecurityEventField{
 				Key:   "reason",
