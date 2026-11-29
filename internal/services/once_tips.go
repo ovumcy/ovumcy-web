@@ -19,13 +19,6 @@ const (
 // column, so nothing a request names reaches the UPDATE unmapped.
 var ErrUnknownOnceTip = errors.New("unknown once tip")
 
-// onceTipColumns is the allow-list from tip id to the users column recording it.
-var onceTipColumns = map[string]string{
-	OnceTipDashboardFirstTour:     "shown_dashboard_tour_tip",
-	OnceTipSexSectionSettings:     "shown_sex_settings_tip",
-	OnceTipCervicalMucusExplainer: "shown_cervical_mucus_tip",
-}
-
 // PendingOnceTips is which once-tips a page rendered for user may still reveal.
 type PendingOnceTips struct {
 	DashboardFirstTour     bool
@@ -48,11 +41,18 @@ func PendingOnceTipsFor(user *models.User) PendingOnceTips {
 
 // MarkOnceTipShown records that userID has been shown tip. Idempotent: a tip
 // already marked is written to the same value. The write is scoped to userID
-// by the repository (a zero id is refused there).
+// by the repository (a zero id is refused there). Each tip maps to a literal
+// one-column update so the posture sweeps over UpdateByID callers can read the
+// keys; a column chosen at runtime is what they refuse.
 func (service *SettingsService) MarkOnceTipShown(ctx context.Context, userID uint, tip string) error {
-	column, ok := onceTipColumns[tip]
-	if !ok {
+	switch tip {
+	case OnceTipDashboardFirstTour:
+		return service.users.UpdateByID(ctx, userID, map[string]any{"shown_dashboard_tour_tip": true})
+	case OnceTipSexSectionSettings:
+		return service.users.UpdateByID(ctx, userID, map[string]any{"shown_sex_settings_tip": true})
+	case OnceTipCervicalMucusExplainer:
+		return service.users.UpdateByID(ctx, userID, map[string]any{"shown_cervical_mucus_tip": true})
+	default:
 		return ErrUnknownOnceTip
 	}
-	return service.users.UpdateByID(ctx, userID, map[string]any{column: true})
 }
