@@ -32,7 +32,7 @@
 
     {{if .RegistrationOpen}}
     <div class="mt-5">
-      {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "panel")}}
+      {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "panel" "Host" .InstanceHost)}}
     </div>
     <form
       id="register-form"

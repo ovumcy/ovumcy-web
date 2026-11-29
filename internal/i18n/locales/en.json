@@ -411,6 +411,7 @@
   "instance_notice.link": "Where does my data live?",
   "instance_notice.title": "Where your data lives",
   "instance_notice.intro": "Your data lives on this instance's server.",
+  "instance_notice.intro_host": "Your data is stored on the server at %s.",
   "instance_notice.operator": "This server is run by whoever installed it, not by the Ovumcy project.",
   "instance_notice.admin": "Whoever administers the server can read what you store here and is responsible for keeping it safe and backed up.",
   "instance_notice.project": "The Ovumcy project cannot see this instance, recover data from it or reset your account.",

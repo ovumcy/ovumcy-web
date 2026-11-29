@@ -20,7 +20,7 @@
   </section>
 
   <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="instance-data">
-    {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "panel")}}
+    {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "panel" "Host" .InstanceHost)}}
   </section>
 
   <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="your-rights">

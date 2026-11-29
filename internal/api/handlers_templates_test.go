@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
+	"github.com/ovumcy/ovumcy-web/internal/templates"
 	"golang.org/x/net/html"
 )
 
@@ -696,8 +699,18 @@ func TestInstanceDataNoticeShowsTheForwardedHostFromATrustedProxy(t *testing.T) 
 func TestInstanceDataNoticeAddsNothingThatFetches(t *testing.T) {
 	t.Parallel()
 
-	for _, page := range []struct{ path, variant string }{{"/login", "line"}, {"/register", "panel"}, {"/privacy", "panel"}} {
-		document := fetchInstanceNoticePage(t, page.path, nil)
+	closed := onboardingTestAppOptions{registrationMode: services.RegistrationModeClosed}
+	for _, page := range []struct {
+		path, variant string
+		fetch         func() *html.Node
+	}{
+		{"/login", "line", func() *html.Node { return fetchInstanceNoticePage(t, "/login", nil) }},
+		{"/register (closed)", "line", func() *html.Node { return fetchInstanceNoticePageWith(t, closed, "/register", nil) }},
+		{"/register", "panel", func() *html.Node { return fetchInstanceNoticePage(t, "/register", nil) }},
+		{"/privacy", "panel", func() *html.Node { return fetchInstanceNoticePage(t, "/privacy", nil) }},
+		{"/settings", "settings", func() *html.Node { return fetchSettingsInstanceNoticePage(t, nil) }},
+	} {
+		document := page.fetch()
 		roots := instanceNoticeVariants(document, page.variant)
 		if len(roots) != 1 {
 			t.Fatalf("%s: expected one notice, got %d", page.path, len(roots))
@@ -827,6 +840,202 @@ func TestClosedRegistrationTitleAndLineRenderInEveryLocale(t *testing.T) {
 		rendered := htmlNodeText(lines[0])
 		if !strings.Contains(rendered, host) || strings.Contains(rendered, "%!") || strings.Contains(rendered, "%s") {
 			t.Fatalf("%s: the closed-registration line does not name the host cleanly: %q", language, rendered)
+		}
+	}
+}
+
+// fetchSettingsInstanceNoticePage signs a fresh owner in and returns the
+// settings page as parsed HTML; mutate may set the Host or forwarded headers.
+func fetchSettingsInstanceNoticePage(t *testing.T, mutate func(*http.Request)) *html.Node {
+	t.Helper()
+	app, database := newOnboardingTestApp(t)
+	user := createOnboardingTestUser(t, database, "instance-notice-settings@example.com", "StrongPass1", true)
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+	request := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	request.Header.Set("Accept-Language", "en")
+	request.Header.Set("Cookie", authCookie)
+	if mutate != nil {
+		mutate(request)
+	}
+	response := mustAppResponse(t, app, request)
+	assertStatusCode(t, response, http.StatusOK)
+	return mustParseHTMLDocument(t, mustReadBodyString(t, response.Body))
+}
+
+func instanceNoticeText(t *testing.T, root *html.Node) string {
+	t.Helper()
+	text := htmlFindElement(root, func(node *html.Node) bool {
+		return node.Type == html.ElementNode && htmlHasAttr(node, "data-instance-notice-text")
+	})
+	if text == nil {
+		t.Fatal("expected the notice to carry its data-instance-notice-text sentence")
+	}
+	return strings.TrimSpace(htmlNodeText(text))
+}
+
+// TestInstanceDataNoticePanelNamesTheHost pins the panel's opening sentence on
+// registration and privacy: it names the host the request arrived on, in place
+// of the host-less "this instance's server".
+func TestInstanceDataNoticePanelNamesTheHost(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{"/register", "/privacy"} {
+		document := fetchInstanceNoticePage(t, path, func(r *http.Request) { r.Host = "diary.example.test" })
+		panels := instanceNoticeVariants(document, "panel")
+		if len(panels) != 1 {
+			t.Fatalf("%s: expected one instance notice panel, got %d", path, len(panels))
+		}
+		if got, want := instanceNoticeText(t, panels[0]), "Your data is stored on the server at diary.example.test."; got != want {
+			t.Fatalf("%s: expected the panel to open with %q, got %q", path, want, got)
+		}
+	}
+}
+
+// TestInstanceDataNoticePanelFallsBackWithoutAHost keeps the host-less sentence
+// when the component gets no host, rather than "the server at ." or a Go format
+// artefact. The request path always carries one (the test transport fills in
+// localhost), so the component is executed directly.
+func TestInstanceDataNoticePanelFallsBackWithoutAHost(t *testing.T) {
+	t.Parallel()
+
+	manager, err := i18n.NewManager("en")
+	if err != nil {
+		t.Fatalf("new i18n manager: %v", err)
+	}
+	source, err := templates.Files.ReadFile("components/instance_data_notice.html")
+	if err != nil {
+		t.Fatalf("read instance notice component: %v", err)
+	}
+	component := template.Must(template.New("notice").Funcs(newTemplateFuncMap()).Parse(string(source)))
+	for _, variant := range []string{"panel", "settings"} {
+		var rendered bytes.Buffer
+		data := map[string]any{"Messages": manager.Messages("en"), "Variant": variant, "Host": ""}
+		if err := component.ExecuteTemplate(&rendered, "instance_data_notice", data); err != nil {
+			t.Fatalf("%s: execute instance notice: %v", variant, err)
+		}
+		roots := instanceNoticeVariants(mustParseHTMLDocument(t, rendered.String()), variant)
+		if len(roots) != 1 {
+			t.Fatalf("%s: expected one notice, got %d", variant, len(roots))
+		}
+		if got, want := instanceNoticeText(t, roots[0]), "Your data lives on this instance's server."; got != want {
+			t.Fatalf("%s: expected the host-less sentence %q, got %q", variant, want, got)
+		}
+	}
+}
+
+// TestInstanceDataNoticeSettingsLineNamesTheHost pins the one fixed sentence in
+// the settings data section for a signed-in owner: it names the host and links
+// to the full panel on the privacy page.
+func TestInstanceDataNoticeSettingsLineNamesTheHost(t *testing.T) {
+	t.Parallel()
+
+	document := fetchSettingsInstanceNoticePage(t, func(r *http.Request) { r.Host = "diary.example.test" })
+	section := htmlFindElement(document, func(node *html.Node) bool {
+		return node.Type == html.ElementNode && htmlAttr(node, "id") == "settings-data"
+	})
+	if section == nil {
+		t.Fatal("expected the settings data section")
+	}
+	notices := instanceNoticeVariants(section, "settings")
+	if len(notices) != 1 {
+		t.Fatalf("expected one instance notice in the settings data section, got %d", len(notices))
+	}
+	if got, want := instanceNoticeText(t, notices[0]), "Your data is stored on the server at diary.example.test."; got != want {
+		t.Fatalf("expected the settings sentence %q, got %q", want, got)
+	}
+	link := htmlFindElement(notices[0], func(node *html.Node) bool {
+		return node.Type == html.ElementNode && htmlHasAttr(node, "data-instance-notice-link")
+	})
+	if link == nil || htmlAttr(link, "href") != "/privacy#instance-data-notice" {
+		t.Fatalf("expected the settings sentence to link to the privacy page panel, got %v", link)
+	}
+	if got := len(instanceNoticeVariants(document, "settings")); got != 1 {
+		t.Fatalf("expected the settings sentence only in the data section, got %d on the page", got)
+	}
+}
+
+// TestInstanceDataNoticeEscapesAHostileHostInEveryPlacement repeats the
+// sign-in line's hostile-host check for every other place the host is shown:
+// the value reaches the page as text, adds no element, and an X-Forwarded-Host
+// the test app does not trust never replaces it.
+func TestInstanceDataNoticeEscapesAHostileHostInEveryPlacement(t *testing.T) {
+	t.Parallel()
+
+	const hostile = `x&lt;script&gt;&amp;'.example`
+	hostileRequest := func(r *http.Request) {
+		r.Host = hostile
+		r.Header.Set("X-Forwarded-Host", "forwarded.example.test")
+	}
+	closed := onboardingTestAppOptions{registrationMode: services.RegistrationModeClosed}
+	scripts := func(root *html.Node) int {
+		return len(htmlFindElements(root, func(node *html.Node) bool {
+			return node.Type == html.ElementNode && node.Data == "script"
+		}))
+	}
+	for _, page := range []struct {
+		name, variant string
+		fetch         func(func(*http.Request)) *html.Node
+	}{
+		{"closed register", "line", func(m func(*http.Request)) *html.Node {
+			return fetchInstanceNoticePageWith(t, closed, "/register", m)
+		}},
+		{"register", "panel", func(m func(*http.Request)) *html.Node { return fetchInstanceNoticePage(t, "/register", m) }},
+		{"privacy", "panel", func(m func(*http.Request)) *html.Node { return fetchInstanceNoticePage(t, "/privacy", m) }},
+		{"settings", "settings", func(m func(*http.Request)) *html.Node { return fetchSettingsInstanceNoticePage(t, m) }},
+	} {
+		baseline := page.fetch(nil)
+		document := page.fetch(hostileRequest)
+		if got, want := scripts(document), scripts(baseline); got != want {
+			t.Fatalf("%s: a hostile Host added %d script element(s)", page.name, got-want)
+		}
+		roots := instanceNoticeVariants(document, page.variant)
+		if len(roots) != 1 {
+			t.Fatalf("%s: expected one %s notice, got %d", page.name, page.variant, len(roots))
+		}
+		rendered := instanceNoticeText(t, roots[0])
+		if !strings.Contains(rendered, hostile) {
+			t.Fatalf("%s: expected the hostile host verbatim as text, got %q", page.name, rendered)
+		}
+		if strings.Contains(htmlNodeText(roots[0]), "forwarded.example.test") {
+			t.Fatalf("%s: an untrusted X-Forwarded-Host must not be shown", page.name)
+		}
+		if children := htmlFindElements(roots[0], func(node *html.Node) bool {
+			if node.Type != html.ElementNode {
+				return false
+			}
+			switch node.Data {
+			case "p", "span", "a", "div", "h2", "ul", "li":
+				return false
+			}
+			return true
+		}); len(children) != 0 {
+			t.Fatalf("%s: the notice grew an unexpected element: %s", page.name, children[0].Data)
+		}
+	}
+}
+
+// TestInstanceDataNoticePanelNamesTheHostInEveryLocale pins the one
+// placeholder the panel's opening sentence (shared with the settings line)
+// carries, in every language.
+func TestInstanceDataNoticePanelNamesTheHostInEveryLocale(t *testing.T) {
+	t.Parallel()
+
+	const host = "diary.example.test"
+	for _, language := range []string{"en", "de", "es", "fr", "it", "ru"} {
+		document := fetchInstanceNoticePage(t, "/privacy", func(r *http.Request) {
+			r.Host = host
+			r.Header.Set("Accept-Language", language)
+		})
+		panels := instanceNoticeVariants(document, "panel")
+		if len(panels) != 1 {
+			t.Fatalf("%s: expected one instance notice panel, got %d", language, len(panels))
+		}
+		rendered := instanceNoticeText(t, panels[0])
+		if !strings.Contains(rendered, host) {
+			t.Fatalf("%s: expected the panel to name the host, got %q", language, rendered)
+		}
+		if strings.Contains(rendered, "%!") || strings.Contains(rendered, "%s") || strings.Contains(rendered, "instance_notice.") {
+			t.Fatalf("%s: the panel sentence carries a format artefact or raw key: %q", language, rendered)
 		}
 	}
 }
