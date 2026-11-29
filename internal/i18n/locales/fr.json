@@ -974,6 +974,8 @@
   "date_field.out_of_range": "Choisissez une date dans la plage autorisée.",
 
   "common.days_short": "j",
+  "common.day_count.one": "%d jour",
+  "common.day_count.other": "%d jours",
   "common.saving": "Enregistrement…",
   "common.saved_at": "Enregistré à %s",
   "common.error.request_failed": "La requête a échoué. Veuillez réessayer.",

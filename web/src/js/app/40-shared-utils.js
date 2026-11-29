@@ -529,3 +529,23 @@
     return node ? String(node.textContent || "").trim() : "";
   }
 
+  // A day-count slider's aria-valuetext ("28 days", «28 дней»): the visible
+  // readout is abbreviated, which a screen reader would read as a letter. The
+  // server renders the catalogue's patterns per CLDR plural category on the
+  // nearest data-day-count-* holder; Intl.PluralRules picks this value's one.
+  function syncDayCountValueText(input) {
+    var source = input && input.closest ? input.closest("[data-day-count-other]") : null;
+    var value = parseInt(input ? input.value : "", 10);
+    if (!source || !isFinite(value)) {
+      return;
+    }
+    var category;
+    try {
+      category = new Intl.PluralRules(document.documentElement.lang || "en").select(value);
+    } catch {
+      category = "other";
+    }
+    var pattern = source.getAttribute("data-day-count-" + category) || source.getAttribute("data-day-count-other");
+    input.setAttribute("aria-valuetext", pattern.replace("%d", String(value)));
+  }
+

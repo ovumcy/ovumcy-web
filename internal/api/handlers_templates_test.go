@@ -325,6 +325,45 @@ func TestChartScriptLoadsOnlyOnStats(t *testing.T) {
 	}
 }
 
+// TestCycleSlidersSpeakTheirValueInWords pins the day-count sliders' screen
+// reader contract: the visible readout is abbreviated ("28 d"), so each slider
+// carries a full pluralised aria-valuetext, and the onboarding sliders point at
+// their helper text. The data-day-count-* patterns feed the script's update.
+func TestCycleSlidersSpeakTheirValueInWords(t *testing.T) {
+	t.Parallel()
+
+	app, database := newOnboardingTestApp(t)
+	newcomer := createOnboardingTestUser(t, database, "slider-onboarding@example.com", "StrongPass1", false)
+	owner := createOnboardingTestUser(t, database, "slider-settings@example.com", "StrongPass1", true)
+
+	for _, page := range []struct {
+		path      string
+		email     string
+		fragments []string
+	}{
+		{path: "/onboarding", email: newcomer.Email, fragments: []string{
+			`aria-describedby="cycle-length-hint"`, `id="cycle-length-hint"`,
+			`aria-describedby="period-length-hint"`, `id="period-length-hint"`,
+		}},
+		{path: "/settings", email: owner.Email},
+	} {
+		request := httptest.NewRequest(http.MethodGet, page.path, nil)
+		request.Header.Set("Accept-Language", "en")
+		request.Header.Set("Cookie", loginAndExtractAuthCookie(t, app, page.email, "StrongPass1"))
+		response := mustAppResponse(t, app, request)
+		assertStatusCode(t, response, http.StatusOK)
+		rendered := mustReadBodyString(t, response.Body)
+		for _, fragment := range append(page.fragments,
+			`aria-valuetext="28 days"`, `aria-valuetext="5 days"`,
+			`data-day-count-one="%d day"`, `data-day-count-other="%d days"`,
+		) {
+			if !strings.Contains(rendered, fragment) {
+				t.Fatalf("%s: expected %s", page.path, fragment)
+			}
+		}
+	}
+}
+
 // TestBaseLayoutAppliesThemeBeforeStylesheet pins the no-flash contract the
 // client-side theme rests on. The bootstrap script resolves the stored
 // preference onto html[data-theme]; the first paint is blocked by the

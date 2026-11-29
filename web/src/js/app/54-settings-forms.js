@@ -22,6 +22,8 @@
     if (periodValue) {
       periodValue.textContent = String(periodLength);
     }
+    syncDayCountValueText(cycleInput);
+    syncDayCountValueText(periodInput);
 
     setNodeHidden(root.querySelector("[data-settings-cycle-message='error']"), !guidance.invalid);
     setNodeHidden(root.querySelector("[data-settings-cycle-message='warning']"), !guidance.warning);
