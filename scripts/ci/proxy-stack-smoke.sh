@@ -5,7 +5,8 @@
 #   scripts/ci/proxy-stack-smoke.sh <caddy|caddy-postgres|nginx|nginx-postgres|traefik|traefik-postgres>
 #
 # OVUMCY_IMAGE picks the app image (default: the release the stack pins).
-# KEEP_STACK=1 leaves the stack up for inspection.
+# KEEP_STACK=1 leaves the stack up for inspection. Needs bash, GNU sed and openssl
+# (ubuntu-latest, Git Bash).
 #
 # The shipped files are copied, never edited, with two additions a test run cannot
 # do without: a certificate (no public DNS name, so no ACME), and a second network
@@ -16,8 +17,9 @@
 #   - caddy gets `local_certs` prepended as a global option and signs its own.
 #
 # Checks:
-#   a) response headers through the proxy are the app's own: none removed, none
-#      duplicated, none added beyond the proxy's own identification headers;
+#   a) response headers through the proxy are the app's own (compared over
+#      HTTP/1.1): none removed, none duplicated, none added beyond the proxy's own
+#      identification headers;
 #   b) a client-sent X-Real-IP / X-Forwarded-For does not reach the upstream as the
 #      client address (read from an echo upstream standing in for the app), and
 #      rotating spoofed addresses does not escape the app's sign-in limit;
@@ -211,7 +213,7 @@ sign_in() { # email password [extra curl args...]
 code="$(sign_in smoke@example.com "$password")"
 signin_headers="$(client cat /tmp/signin.headers | tr -d '\r')"
 grep -qiE '^set-cookie: ovumcy_auth=[^;]+;.*secure' <<<"$signin_headers" \
-  || fail "sign-in answered $code without a Secure ovumcy_auth cookie: $(grep -iE '^(HTTP|location|set-cookie: [a-z_]+)' <<<"$signin_headers" | cut -c1-80 | tr '\n' '|')"
+  || fail "sign-in answered $code without a Secure ovumcy_auth cookie: $(grep -oiE '^(HTTP[^ ]* [0-9]+|location: .*|set-cookie: [a-z_]+)' <<<"$signin_headers" | cut -c1-80 | tr '\n' '|')"
 signed_in="$(client "${curl_tls[@]}" -b /tmp/jar -o /dev/null -w '%{http_code} %{redirect_url}' "https://$host/dashboard")"
 case "$signed_in" in
   *"/login"*) fail "the session cookie was not accepted: /dashboard answered '$signed_in'" ;;
@@ -222,18 +224,23 @@ esac
 # The form answers a refused attempt with a redirect, so the refusal is read from
 # the app's own log line.
 limit_line='rate limit reached: method=POST'
-if compose logs --no-log-prefix ovumcy 2>&1 | grep -q "$limit_line"; then
+# Captured, then matched: under pipefail a grep -q that exits on its match can
+# fail the writer still feeding it.
+app_log="$(compose logs --no-log-prefix ovumcy 2>&1)"
+if grep -q "$limit_line" <<<"$app_log"; then
   fail "the sign-in limit was already spent before the spoofed attempts, so they would prove nothing"
 fi
 for i in $(seq 1 8); do
   sign_in "nobody$i@example.com" wrong-password -H "X-Real-IP: 198.51.100.$i" -H "X-Forwarded-For: 198.51.100.$i" >/dev/null
 done
-compose logs --no-log-prefix ovumcy 2>&1 | grep -q "$limit_line" \
+app_log="$(compose logs --no-log-prefix ovumcy 2>&1)"
+grep -q "$limit_line" <<<"$app_log" \
   || fail "eight sign-in attempts under rotating spoofed addresses were never rate limited"
 
 # Proxy level: an echo upstream takes the app's name and prints what it is sent.
 client_ip="$(client hostname -i | tr -d '[:space:]')"
 compose stop ovumcy >/dev/null
+docker rm -f "$echo_container" >/dev/null 2>&1 || true
 docker run -d --name "$echo_container" --network "${project}_internal" --network-alias ovumcy "$echo_image" --port 8080 >/dev/null
 compose restart "$proxy" >/dev/null
 echoed=""
@@ -263,7 +270,8 @@ if [ "$proxy" = "traefik" ]; then
   if grep -E "/login|/api/v1/sessions|$client_ip" <<<"$proxy_log" >/dev/null; then
     fail "traefik logged request paths or the client address"
   fi
-  if grep -i 'acme' <<<"$proxy_log" | grep -qi 'error\|unable'; then
+  acme_log="$(grep -i 'acme' <<<"$proxy_log" || true)"
+  if grep -qi 'error\|unable' <<<"$acme_log"; then
     fail "traefik tried ACME although a certificate for $host was provided"
   fi
 fi

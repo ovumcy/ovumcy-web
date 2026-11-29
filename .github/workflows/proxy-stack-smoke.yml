@@ -36,7 +36,7 @@ permissions:
 
 concurrency:
   group: proxy-stack-smoke-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   proxy-stack-smoke:
@@ -72,8 +72,9 @@ jobs:
           load: true
           push: false
           tags: ovumcy-proxy-smoke:${{ github.sha }}
+          # Reads the cache the CI image build writes; writes none, so six
+          # jobs here cannot evict it.
           cache-from: type=gha
-          cache-to: type=gha,mode=max,ignore-error=true
 
       - name: Boot the ${{ matrix.stack }} stack and smoke it
         env:

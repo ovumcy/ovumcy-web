@@ -312,7 +312,7 @@ services:
   ovumcy:
     # ... the ovumcy service of the Traefik example stack, with these changes:
     environment:
-      TRUSTED_PROXIES: 172.20.0.0/29   # the subnet of the network below
+      TRUSTED_PROXIES: 192.0.2.10   # placeholder: your Traefik's own address on the network below
     networks:
       - proxy
     labels:
@@ -330,7 +330,7 @@ networks:
 
 `proxy`, `websecure` and `letsencrypt` stand for the network, the HTTPS entry point and the certificate resolver your own Traefik already defines. Keep the rest of the service as the example has it — `COOKIE_SECURE`, `TRUST_PROXY_ENABLED`, `PROXY_HEADER=X-Real-IP`, the volumes, no published port.
 
-- `TRUSTED_PROXIES` must cover the address Traefik's requests arrive from, which here is Traefik's own address on the shared network: `docker network inspect proxy` shows the network's `Subnet` and each container's address. Trust that subnet, or the single address if you gave Traefik a fixed one, and nothing wider — every container on a trusted network can name any client address it likes. What goes wrong when the range does not match, and the bridge-gateway case for a Traefik running on the host, are under [Common Operator Scenarios](#common-operator-scenarios).
+- `TRUSTED_PROXIES` must name the address Traefik's requests arrive from, which here is Traefik's own address on the shared network. Give Traefik a fixed one there (`ipv4_address` on its service) and trust exactly that address; `docker network inspect proxy` shows each container's address and the network's `Subnet`. Trust the whole subnet only when Traefik and Ovumcy are the only containers on that network: every container on a trusted network can reach the app directly and name any client address it likes. What goes wrong when the value does not match, and the bridge-gateway case for a Traefik running on the host, are under [Common Operator Scenarios](#common-operator-scenarios).
 - Attach no `headers` middleware to this router: the app sets its own `Strict-Transport-Security`, `Content-Security-Policy` and the other security headers, and a second copy from the proxy competes with them. It compresses its own responses as well.
 - Leave `forwardedHeaders.insecure` off on the entry point, and list in `forwardedHeaders.trustedIPs` only a load balancer you run in front of Traefik. In that default state Traefik discards the `X-Real-IP` and `X-Forwarded-*` headers a client sends and writes its own; with `insecure` on, a client chooses the address the app sees.
 
