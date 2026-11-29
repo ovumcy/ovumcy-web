@@ -53,9 +53,9 @@ updates:
 
   # docker-compose (GA since 2025) tracks image: tags in compose manifests —
   # the operator baseline at the repo root plus every example stack under
-  # docs/examples/ (postgres, caddy, nginx and their combinations), so pinned
-  # postgres/caddy/nginx release tags don't silently age. One grouped PR per
-  # directory keeps a multi-image stack bump reviewable as a unit.
+  # docs/examples/ (postgres, caddy, nginx, traefik and their combinations), so
+  # pinned postgres/caddy/nginx/traefik release tags don't silently age. One
+  # grouped PR per directory keeps a multi-image stack bump reviewable as a unit.
   - package-ecosystem: "docker-compose"
     directories:
       - "/"
@@ -64,6 +64,8 @@ updates:
       - "/docs/examples/reverse-proxy/caddy-postgres"
       - "/docs/examples/reverse-proxy/nginx"
       - "/docs/examples/reverse-proxy/nginx-postgres"
+      - "/docs/examples/reverse-proxy/traefik"
+      - "/docs/examples/reverse-proxy/traefik-postgres"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
