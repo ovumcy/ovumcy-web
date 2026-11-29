@@ -90,8 +90,8 @@ func TestNotFoundKeepsEveryAnswerOutOfSearchIndexes(t *testing.T) {
 		if response.StatusCode != http.StatusNotFound {
 			t.Fatalf("%s: expected 404, got %d", name, response.StatusCode)
 		}
-		if got := response.Header.Get("X-Robots-Tag"); got != "noindex" {
-			t.Fatalf("%s: expected X-Robots-Tag noindex on a 404, got %q", name, got)
+		if got := response.Header.Get("X-Robots-Tag"); got != "noindex, nofollow" {
+			t.Fatalf("%s: expected X-Robots-Tag %q on a 404, got %q", name, "noindex, nofollow", got)
 		}
 	}
 }
