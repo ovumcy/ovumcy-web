@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -70,6 +71,39 @@ func TestOnceTipEndpointRejectsUnauthenticated(t *testing.T) {
 	response := settingsFormRequestWithCSRF(t, ctx, http.MethodPost, onceTipsRoute, url.Values{"tip": {"dashboard-first-tour"}}, map[string]string{"Accept": "application/json"})
 	if response.StatusCode != http.StatusUnauthorized && response.StatusCode != http.StatusSeeOther {
 		t.Fatalf("expected an unauthenticated mark to be refused, got %d", response.StatusCode)
+	}
+}
+
+// TestOnceTipEndpointRefusesAnUnreadableBody: a JSON body that does not parse is
+// invalid input, answered 400 with nothing recorded.
+func TestOnceTipEndpointRefusesAnUnreadableBody(t *testing.T) {
+	ctx := newSettingsSecurityTestContext(t, "once-tip-bad-body@example.com")
+
+	request := httptest.NewRequest(http.MethodPost, onceTipsRoute, strings.NewReader(`{"tip":`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("X-CSRF-Token", ctx.csrfToken)
+	request.Header.Set("Cookie", settingsCookieHeader(ctx.authCookie, ctx.csrfCookie))
+	bindDayWriteForTest(t, request, ctx.user.ID)
+	response := mustAppResponse(t, ctx.app, request)
+
+	assertStatusCode(t, response, http.StatusBadRequest)
+	if stored := loadOnceTipColumns(t, ctx, ctx.user.ID); stored.ShownDashboardTourTip || stored.ShownSexSettingsTip || stored.ShownCervicalMucusTip {
+		t.Fatalf("an unreadable body recorded a tip: %+v", stored)
+	}
+}
+
+// TestOnceTipEndpointAnswersAStoreFailureAsAServerError: a write the store
+// refuses is a 5xx, never a 204 that would tell the page the tip is recorded.
+func TestOnceTipEndpointAnswersAStoreFailureAsAServerError(t *testing.T) {
+	ctx := newSettingsSecurityTestContext(t, "once-tip-store-fault@example.com")
+	if err := ctx.database.Exec("ALTER TABLE users DROP COLUMN shown_cervical_mucus_tip").Error; err != nil {
+		t.Fatalf("drop the column the write targets: %v", err)
+	}
+
+	response := settingsFormRequestWithCSRF(t, ctx, http.MethodPost, onceTipsRoute, url.Values{"tip": {"cervical-mucus-explainer"}}, map[string]string{"Accept": "application/json"})
+	if response.StatusCode < http.StatusInternalServerError {
+		t.Fatalf("expected a store failure to answer 5xx, got %d", response.StatusCode)
 	}
 }
 
