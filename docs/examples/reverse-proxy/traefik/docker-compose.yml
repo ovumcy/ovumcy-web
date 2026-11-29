@@ -1,0 +1,130 @@
+services:
+  ovumcy:
+    image: ${OVUMCY_IMAGE:-ghcr.io/ovumcy/ovumcy-web:v2.3.0}
+    pull_policy: always
+    environment:
+      TZ: ${TZ:-UTC}
+      DEFAULT_LANGUAGE: ${DEFAULT_LANGUAGE:-}
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-}
+      DB_DRIVER: ${DB_DRIVER:-}
+      SECRET_KEY: ${SECRET_KEY:-}
+      SECRET_KEY_FILE: ${SECRET_KEY_FILE:-}
+      DB_PATH: /app/data/ovumcy.db
+      CALENDAR_FEED_FENCE_PATH: /app/fence/calendar-feed.fence
+      CALENDAR_FEED_FENCE_OPTOUT: ${CALENDAR_FEED_FENCE_OPTOUT:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_URL_FILE: ${DATABASE_URL_FILE:-}
+      COOKIE_SECURE: "true"
+      HSTS_ENABLED: ${HSTS_ENABLED:-}
+      OIDC_ENABLED: ${OIDC_ENABLED:-}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_CLIENT_SECRET_FILE: ${OIDC_CLIENT_SECRET_FILE:-}
+      OIDC_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
+      OIDC_CA_FILE: ${OIDC_CA_FILE:-}
+      OIDC_LOGIN_MODE: ${OIDC_LOGIN_MODE:-}
+      OIDC_RESPONSE_MODE: ${OIDC_RESPONSE_MODE:-}
+      OIDC_AUTO_PROVISION: ${OIDC_AUTO_PROVISION:-}
+      OIDC_AUTO_PROVISION_ALLOWED_DOMAINS: ${OIDC_AUTO_PROVISION_ALLOWED_DOMAINS:-}
+      OIDC_LOGOUT_MODE: ${OIDC_LOGOUT_MODE:-}
+      OIDC_POST_LOGOUT_REDIRECT_URL: ${OIDC_POST_LOGOUT_REDIRECT_URL:-}
+      RATE_LIMIT_LOGIN_MAX: ${RATE_LIMIT_LOGIN_MAX:-}
+      RATE_LIMIT_LOGIN_WINDOW: ${RATE_LIMIT_LOGIN_WINDOW:-}
+      RATE_LIMIT_FORGOT_PASSWORD_MAX: ${RATE_LIMIT_FORGOT_PASSWORD_MAX:-}
+      RATE_LIMIT_FORGOT_PASSWORD_WINDOW: ${RATE_LIMIT_FORGOT_PASSWORD_WINDOW:-}
+      RATE_LIMIT_TOTP_CHALLENGE_MAX: ${RATE_LIMIT_TOTP_CHALLENGE_MAX:-}
+      RATE_LIMIT_TOTP_CHALLENGE_WINDOW: ${RATE_LIMIT_TOTP_CHALLENGE_WINDOW:-}
+      RATE_LIMIT_PASSWORD_RESET_REDEEM_MAX: ${RATE_LIMIT_PASSWORD_RESET_REDEEM_MAX:-}
+      RATE_LIMIT_PASSWORD_RESET_REDEEM_WINDOW: ${RATE_LIMIT_PASSWORD_RESET_REDEEM_WINDOW:-}
+      RATE_LIMIT_API_MAX: ${RATE_LIMIT_API_MAX:-}
+      RATE_LIMIT_API_WINDOW: ${RATE_LIMIT_API_WINDOW:-}
+      RATE_LIMIT_REGISTER_MAX: ${RATE_LIMIT_REGISTER_MAX:-}
+      RATE_LIMIT_REGISTER_WINDOW: ${RATE_LIMIT_REGISTER_WINDOW:-}
+      RATE_LIMIT_LOGOUT_MAX: ${RATE_LIMIT_LOGOUT_MAX:-}
+      RATE_LIMIT_LOGOUT_WINDOW: ${RATE_LIMIT_LOGOUT_WINDOW:-}
+      RATE_LIMIT_LOGOUT_ACCOUNT_MAX: ${RATE_LIMIT_LOGOUT_ACCOUNT_MAX:-}
+      RATE_LIMIT_LOGOUT_ACCOUNT_WINDOW: ${RATE_LIMIT_LOGOUT_ACCOUNT_WINDOW:-}
+      RATE_LIMIT_CALENDAR_FEED_MAX: ${RATE_LIMIT_CALENDAR_FEED_MAX:-}
+      RATE_LIMIT_CALENDAR_FEED_WINDOW: ${RATE_LIMIT_CALENDAR_FEED_WINDOW:-}
+      RATE_LIMIT_CALENDAR_MAX: ${RATE_LIMIT_CALENDAR_MAX:-}
+      RATE_LIMIT_CALENDAR_WINDOW: ${RATE_LIMIT_CALENDAR_WINDOW:-}
+      AUDIT_LOG_ENABLED: ${AUDIT_LOG_ENABLED:-}
+      WEBHOOK_BLOCK_PRIVATE_ADDRESSES: ${WEBHOOK_BLOCK_PRIVATE_ADDRESSES:-}
+      REMINDER_SCHEDULER_ENABLED: ${REMINDER_SCHEDULER_ENABLED:-}
+      REMINDER_SCHEDULER_HOUR: ${REMINDER_SCHEDULER_HOUR:-}
+      REMEMBER_ME_TTL_DAYS: ${REMEMBER_ME_TTL_DAYS:-}
+      TRUST_PROXY_ENABLED: "true"
+      # Read the real client IP from X-Real-IP, which Traefik writes from the
+      # connection after discarding any copy the client sent (unspoofable; see
+      # traefik.yml). The edge rate limiters are spoof-resistant on
+      # X-Forwarded-For too (they key on the rightmost untrusted hop relative to
+      # TRUSTED_PROXIES), but X-Real-IP also gives a spoof-proof c.IP() for the
+      # secondary per-client auth buckets.
+      PROXY_HEADER: X-Real-IP
+      TRUSTED_PROXIES: 172.30.0.32/29
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ovumcy_data:/app/data
+      # The calendar-feed restore fence. Deliberately a SEPARATE volume from the
+      # database: it is how the app tells a restored backup from the database it
+      # replaced, so it only works while your backups leave it out. Do not archive
+      # it, do not restore it, and do not point it at the data volume. Losing it
+      # reads as a restore: the next start disarms every feed, signs every owner
+      # out, clears every webhook endpoint and revokes every local password, once
+      # (docs/self-hosted.md, "Losing it reads as a restore").
+      - ovumcy_fence:/app/fence
+      # Optional: mount a file-backed app secret and set SECRET_KEY_FILE=/run/secrets/ovumcy_secret_key in .env
+      # - ./secrets/ovumcy_secret_key:/run/secrets/ovumcy_secret_key:ro
+      # Optional: mount a private OIDC CA bundle and set OIDC_CA_FILE=/run/certs/oidc-provider-ca.pem in .env
+      # - ./certs/oidc-provider-ca.pem:/run/certs/oidc-provider-ca.pem:ro
+      # DATABASE_URL_FILE and OIDC_CLIENT_SECRET_FILE support the same Docker
+      # Swarm/Compose secrets pattern as SECRET_KEY_FILE above.
+    healthcheck:
+      test: ["CMD", "/app/ovumcy", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - internal
+    restart: unless-stopped
+
+  traefik:
+    image: traefik:v3.8.0
+    pull_policy: always
+    depends_on:
+      ovumcy:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+      # The file provider reads every file in this directory. To serve your own
+      # certificate instead of Let's Encrypt, mount a second file there that
+      # declares it under tls.certificates and drop the router's certResolver.
+      - ./dynamic.yml:/etc/traefik/dynamic/ovumcy.yml:ro
+      - traefik_acme:/acme
+    networks:
+      - internal
+    restart: unless-stopped
+
+networks:
+  internal:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.32/29
+
+volumes:
+  ovumcy_data:
+  ovumcy_fence:
+  traefik_acme:

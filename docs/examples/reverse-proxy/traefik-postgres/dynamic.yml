@@ -1,0 +1,22 @@
+# Replace the placeholder domain with your real public hostname before running this stack.
+#
+# No middleware on purpose. The app sets its own security headers
+# (Strict-Transport-Security, Content-Security-Policy, Referrer-Policy and the
+# rest) and compresses its own responses, so a headers or compress middleware
+# here would only add a second, competing copy.
+
+http:
+  routers:
+    ovumcy:
+      rule: "Host(`ovumcy.example.com`)"
+      entryPoints:
+        - websecure
+      service: ovumcy
+      tls:
+        certResolver: letsencrypt
+
+  services:
+    ovumcy:
+      loadBalancer:
+        servers:
+          - url: "http://ovumcy:8080"
