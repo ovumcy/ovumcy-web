@@ -144,15 +144,19 @@ if [ "$proxy" = "caddy" ]; then
 else
   cp certs/fullchain.pem ca.pem
 fi
+# Caddy keeps its root 0600, docker cp carries the mode, and the client's curl
+# does not run as root.
+chmod 644 ca.pem
 compose cp ca.pem client:/tmp/ca.pem >/dev/null
 curl_tls=(curl -sS --http1.1 --cacert /tmp/ca.pem)
 
 ready=0
+last_error=""
 for _ in $(seq 1 30); do
-  if client "${curl_tls[@]}" -o /dev/null "https://$host/healthz" 2>/dev/null; then ready=1; break; fi
+  if last_error="$(client "${curl_tls[@]}" -o /dev/null "https://$host/healthz" 2>&1)"; then ready=1; break; fi
   sleep 1
 done
-[ "$ready" -eq 1 ] || fail "https://$host/healthz did not answer through the proxy"
+[ "$ready" -eq 1 ] || fail "https://$host/healthz did not answer through the proxy: $last_error"
 healthz="$(client "${curl_tls[@]}" "https://$host/healthz")"
 grep -q '"status":"ok"' <<<"$healthz" || fail "/healthz through the proxy: $healthz"
 
