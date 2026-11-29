@@ -64,10 +64,14 @@ test.describe('Dashboard on small screens', () => {
       expect(separators, `status separators stay visible at ${width}px`).toBe(0);
     }
 
-    const today = page.locator('[data-cycle-ribbon-day][data-today="true"]');
-    await expect(today).toHaveAttribute('aria-label', new RegExp(localeText('en', 'nav.today')));
-    const fertile = page.locator('[data-cycle-ribbon-day][data-fertile="true"]').first();
-    await expect(fertile).toHaveAttribute('aria-label', new RegExp(localeText('en', 'dashboard.fertile_window').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    // The cells are hidden from assistive tech; the summary names today's day
+    // and the fertile window once, instead of one named image per day.
+    await expect(page.locator('[data-cycle-ribbon-cells]')).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('[data-cycle-ribbon-day][aria-label], [data-cycle-ribbon-day][role]')).toHaveCount(0);
+    await expect(page.locator('[data-cycle-ribbon-day][data-today="true"]')).toHaveCount(1);
+    await expect(page.locator('[data-cycle-ribbon-today-marker]')).toHaveText(localeText('en', 'nav.today'));
+    await expect(page.locator('[data-cycle-ribbon-day][data-fertile="true"]').first()).toBeAttached();
+    await expect(page.locator('[data-cycle-ribbon-summary]')).toContainText(localeText('en', 'calendar.legend.fertility'));
   });
 
   test('the ribbon labels today, its ends and its key in every locale, inside the card', async ({
