@@ -124,6 +124,14 @@ type User struct {
 	// why clear-data deliberately leaves it standing (see
 	// UserRepository.ClearAllDataAndResetSettings).
 	InterfaceLanguage string `gorm:"column:interface_language;not null;default:''"`
+	// The once-tips the dashboard and day editor show a single time per account
+	// (migration 048), recorded here like ShownPeriodTip so the mark neither
+	// outlives a sign-out on a shared browser nor resets on a new one. Written
+	// only through services.SettingsService.MarkOnceTipShown; clear-data resets
+	// them.
+	ShownDashboardTourTip bool `gorm:"column:shown_dashboard_tour_tip;not null;default:false"`
+	ShownSexSettingsTip   bool `gorm:"column:shown_sex_settings_tip;not null;default:false"`
+	ShownCervicalMucusTip bool `gorm:"column:shown_cervical_mucus_tip;not null;default:false"`
 	// Webhook notification settings (issue #124). A future request-free batch
 	// pass reads these to decide whether to POST a period/ovulation reminder to
 	// an owner-configured webhook. This block is storage only — no reminder

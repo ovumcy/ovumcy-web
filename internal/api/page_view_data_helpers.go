@@ -24,6 +24,7 @@ func (handler *Handler) buildDashboardViewData(ctx context.Context, user *models
 	data := fiber.Map{
 		"Title":                                 localizedPageTitle(messages, "meta.title.dashboard", "Ovumcy | Dashboard"),
 		"CurrentUser":                           user,
+		"OnceTips":                              services.PendingOnceTipsFor(user),
 		"Stats":                                 viewData.Stats,
 		"CycleHero":                             viewData.CycleHero,
 		"CycleDayReference":                     viewData.CycleContext.CycleDayReference,
@@ -144,6 +145,7 @@ func (handler *Handler) buildDayEditorPartialData(ctx context.Context, user *mod
 		"DateLabel":                             viewData.DateLabel,
 		"IsFutureDate":                          viewData.IsFutureDate,
 		"NoDataLabel":                           translateMessage(messages, "common.not_available"),
+		"OnceTips":                              services.PendingOnceTipsFor(user),
 		"Log":                                   viewData.Log,
 		"PeriodFromStoredStart":                 viewData.PeriodFromStoredStart,
 		"Symptoms":                              viewData.Symptoms,

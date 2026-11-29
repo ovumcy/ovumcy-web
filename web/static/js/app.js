@@ -17,6 +17,7 @@
   var TIMEZONE_HEADER_NAME = "X-Ovumcy-Timezone";
   var DAY_FORM_ACCOUNT_HEADER_NAME = "X-Ovumcy-Day-Form-Account";
   var PAGE_LANGUAGE_HEADER_NAME = "X-Ovumcy-Page-Lang";
+  var ONCE_TIP_STORAGE_PREFIX = "ovumcy_once_tip:";
 
   function getEventTarget(event) {
     var target = event && event.target ? event.target : null;
@@ -256,6 +257,16 @@
     }
     try {
       window.sessionStorage.removeItem(TIMEZONE_SYNC_STORAGE_KEY);
+    } catch {
+      // Storage unavailable (privacy mode): there is nothing to remove.
+    }
+    try {
+      for (var index = window.localStorage.length - 1; index >= 0; index--) {
+        var key = window.localStorage.key(index);
+        if (key && key.indexOf(ONCE_TIP_STORAGE_PREFIX) === 0) {
+          window.localStorage.removeItem(key);
+        }
+      }
     } catch {
       // Storage unavailable (privacy mode): there is nothing to remove.
     }
@@ -4263,6 +4274,9 @@
     }
   }
 
+  var ONCE_TIP_URL = "/api/v1/users/current/once-tips";
+  var ONCE_TIP_IDS = ["dashboard-first-tour", "sex-section-settings", "cervical-mucus-explainer"];
+
   function safeLocalStorageGet(key) {
     try {
       return window.localStorage.getItem(key);
@@ -4271,22 +4285,73 @@
     }
   }
 
-  function safeLocalStorageSet(key, value) {
+  function safeLocalStorageRemove(key) {
     try {
-      window.localStorage.setItem(key, value);
+      window.localStorage.removeItem(key);
     } catch {
-      // Ignore privacy mode and quota failures.
+      // Ignore privacy mode failures.
     }
   }
 
+  // postOnceTipShown records the tip on the account the page was rendered
+  // for. It resolves true only on a 2xx; every failure is silent, since a tip
+  // that is not recorded merely shows once more.
+  function postOnceTipShown(tip) {
+    var token = csrfTokenFromMeta();
+    if (typeof window.fetch !== "function" || !token) {
+      return Promise.resolve(false);
+    }
+    var body = new URLSearchParams();
+    body.set("tip", tip);
+    var headers = {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-CSRF-Token": token,
+      "X-Requested-With": "XMLHttpRequest"
+    };
+    headers[DAY_FORM_ACCOUNT_HEADER_NAME] = accountBindingFromBody();
+    return window.fetch(ONCE_TIP_URL, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: headers,
+      body: body.toString()
+    }).then(function (response) {
+      return !!(response && response.ok);
+    }).catch(function () {
+      return false;
+    });
+  }
+
+  // A tip marked in this browser before the account recorded tips is moved to
+  // the account, then the local key is removed. Only the current account's key
+  // is moved; any other account's is removed by the next signed-out page.
+  function migrateLegacyOnceTip(binding, tip) {
+    if (!binding) {
+      return false;
+    }
+    var legacyKey = ONCE_TIP_STORAGE_PREFIX + binding + ":" + tip;
+    if (safeLocalStorageGet(legacyKey) !== "1") {
+      return false;
+    }
+    postOnceTipShown(tip).then(function (recorded) {
+      if (recorded) {
+        safeLocalStorageRemove(legacyKey);
+      }
+    });
+    return true;
+  }
+
+  // The server renders a tip only while the account has not been shown it, so
+  // every tip present here is revealed once and recorded at once.
   function revealOnceTips(root) {
     if (!root || !root.querySelectorAll) {
       return;
     }
 
-    // localStorage outlives a sign-out, so the mark names the account the page
-    // was rendered for; a page without a binding keeps the unkeyed key.
     var binding = accountBindingFromBody();
+    var migrated = {};
+    for (var idIndex = 0; idIndex < ONCE_TIP_IDS.length; idIndex++) {
+      migrated[ONCE_TIP_IDS[idIndex]] = migrateLegacyOnceTip(binding, ONCE_TIP_IDS[idIndex]);
+    }
 
     var tips = root.querySelectorAll("[data-once-tip]");
     for (var index = 0; index < tips.length; index++) {
@@ -4295,15 +4360,13 @@
       if (!key) {
         continue;
       }
-
-      var storageKey = "ovumcy_once_tip:" + (binding ? binding + ":" : "") + key;
-      if (safeLocalStorageGet(storageKey) === "1") {
+      if (migrated[key]) {
         setNodeHidden(tip, true);
         continue;
       }
 
       setNodeHidden(tip, false);
-      safeLocalStorageSet(storageKey, "1");
+      postOnceTipShown(key);
     }
   }
 
