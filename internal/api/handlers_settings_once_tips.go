@@ -20,7 +20,7 @@ type onceTipInput struct {
 func (handler *Handler) MarkOnceTipShown(c fiber.Ctx) error {
 	user, ok := currentUser(c)
 	if !ok {
-		return handler.respondMappedError(c, unauthorizedErrorSpec())
+		return handler.respondMappedError(c, unauthorizedErrorSpec()) // codecov:ignore -- OwnerOnly precedes this on the one route that mounts it
 	}
 
 	input := onceTipInput{}
