@@ -238,7 +238,10 @@ grep -q "$limit_line" <<<"$app_log" \
   || fail "eight sign-in attempts under rotating spoofed addresses were never rate limited"
 
 # Proxy level: an echo upstream takes the app's name and prints what it is sent.
-client_ip="$(client hostname -i | tr -d '[:space:]')"
+# The IPv4 address on the edge network, by name: `hostname -i` prints every
+# address the container has.
+client_ip="$(docker inspect -f "{{(index .NetworkSettings.Networks \"${project}_edge\").IPAddress}}" "$(compose ps -q client)")"
+[ -n "$client_ip" ] || fail "could not read the client's address on ${project}_edge"
 compose stop ovumcy >/dev/null
 docker rm -f "$echo_container" >/dev/null 2>&1 || true
 docker run -d --name "$echo_container" --network "${project}_internal" --network-alias ovumcy "$echo_image" --port 8080 >/dev/null

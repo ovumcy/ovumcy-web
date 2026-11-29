@@ -305,7 +305,7 @@ Use them when you need both:
 
 ## Using an Existing Traefik
 
-If you already run Traefik with the docker provider, do not start a second proxy: take the `ovumcy` service from the [Traefik example stack](examples/reverse-proxy/traefik/docker-compose.yml) (leave the `traefik` service, `traefik.yml` and `dynamic.yml` behind), attach it to the network your Traefik routes on, and describe the route with labels:
+If you already run Traefik with the docker provider, do not start a second proxy: take the `ovumcy` service from the [Traefik example stack](examples/reverse-proxy/traefik/docker-compose.yml) (leave the `traefik` service, `traefik.yml`, `dynamic.yml` and the stack's own `internal` network behind), attach it to the network your Traefik routes on, and describe the route with labels:
 
 ```yaml
 services:
