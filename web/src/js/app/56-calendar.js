@@ -49,18 +49,10 @@
   // selected day, else today, else the first open day takes tabindex 0. The
   // arrowed-to day is kept across swaps, which re-run this on every one.
   function calendarTabStop(root, buttons, selectedDate) {
-    var stop = calendarDayButton(root, String(root.dataset.calendarFocusDay || "")) ||
+    return calendarDayButton(root, String(root.dataset.calendarFocusDay || "")) ||
       calendarDayButton(root, selectedDate) ||
-      root.querySelector('button[data-day][aria-current="date"]:not([disabled])');
-    if (stop) {
-      return stop;
-    }
-    for (var index = 0; index < buttons.length; index++) {
-      if (!buttons[index].disabled) {
-        return buttons[index];
-      }
-    }
-    return null;
+      root.querySelector('button[data-day][aria-current="date"]:not([disabled])') ||
+      firstEnabledDayButton(buttons);
   }
 
   function syncCalendarSelection(root) {
@@ -75,22 +67,16 @@
       if (!button.disabled) {
         button.setAttribute("aria-pressed", selected ? "true" : "false");
       }
-      button.setAttribute("tabindex", button === tabStop ? "0" : "-1");
     }
+    syncDayGridTabStop(buttons, tabStop);
   }
 
-  var CALENDAR_ARROW_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-
   function moveCalendarFocus(root, from, step) {
-    var buttons = root.querySelectorAll("button[data-day]");
-    var index = Array.prototype.indexOf.call(buttons, from);
-    for (index += step; index >= 0 && index < buttons.length; index += step) {
-      if (!buttons[index].disabled) {
-        root.dataset.calendarFocusDay = buttons[index].getAttribute("data-day");
-        syncCalendarSelection(root);
-        buttons[index].focus();
-        return;
-      }
+    var target = dayGridArrowTarget(root.querySelectorAll("button[data-day]"), from, step);
+    if (target) {
+      root.dataset.calendarFocusDay = target.getAttribute("data-day");
+      syncCalendarSelection(root);
+      target.focus();
     }
   }
 
@@ -174,9 +160,10 @@
             return;
           }
           var cell = closestFromEvent(event, "button[data-day]");
-          if (cell && this.contains(cell) && CALENDAR_ARROW_STEPS[event.key]) {
+          var step = dayGridArrowStep(event);
+          if (cell && this.contains(cell) && step) {
             event.preventDefault();
-            moveCalendarFocus(this, cell, CALENDAR_ARROW_STEPS[event.key]);
+            moveCalendarFocus(this, cell, step);
             return;
           }
           if (event.key === "Escape" && closestFromEvent(event, "#day-editor")) {

@@ -7661,6 +7661,48 @@
     }
   }
 
+  // A month of day buttons is one Tab stop (roving tabindex): the arrow keys
+  // move by a day and by a week, skipping disabled days, and stop at the
+  // month's edges. Shared by /calendar and the onboarding date picker. The
+  // buttons must be every day of the month in order, so seven steps along the
+  // list is the same weekday a week later.
+  var DAY_GRID_ARROW_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+
+  function dayGridArrowStep(event) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return 0;
+    }
+    return DAY_GRID_ARROW_STEPS[event.key] || 0;
+  }
+
+  function dayGridArrowTarget(buttons, from, step) {
+    var index = Array.prototype.indexOf.call(buttons, from);
+    if (index < 0) {
+      return null;
+    }
+    for (index += step; index >= 0 && index < buttons.length; index += step) {
+      if (!buttons[index].disabled) {
+        return buttons[index];
+      }
+    }
+    return null;
+  }
+
+  function firstEnabledDayButton(buttons) {
+    for (var index = 0; index < buttons.length; index++) {
+      if (!buttons[index].disabled) {
+        return buttons[index];
+      }
+    }
+    return null;
+  }
+
+  function syncDayGridTabStop(buttons, stop) {
+    for (var index = 0; index < buttons.length; index++) {
+      buttons[index].setAttribute("tabindex", buttons[index] === stop ? "0" : "-1");
+    }
+  }
+
   // A day opened from the grid opens as the grid opens it, so the edit=1 a
   // dashboard link arrived with is dropped: kept, it would reopen whatever day
   // is current for editing (and bring its panel up) on every reload.
@@ -7712,18 +7754,10 @@
   // selected day, else today, else the first open day takes tabindex 0. The
   // arrowed-to day is kept across swaps, which re-run this on every one.
   function calendarTabStop(root, buttons, selectedDate) {
-    var stop = calendarDayButton(root, String(root.dataset.calendarFocusDay || "")) ||
+    return calendarDayButton(root, String(root.dataset.calendarFocusDay || "")) ||
       calendarDayButton(root, selectedDate) ||
-      root.querySelector('button[data-day][aria-current="date"]:not([disabled])');
-    if (stop) {
-      return stop;
-    }
-    for (var index = 0; index < buttons.length; index++) {
-      if (!buttons[index].disabled) {
-        return buttons[index];
-      }
-    }
-    return null;
+      root.querySelector('button[data-day][aria-current="date"]:not([disabled])') ||
+      firstEnabledDayButton(buttons);
   }
 
   function syncCalendarSelection(root) {
@@ -7738,22 +7772,16 @@
       if (!button.disabled) {
         button.setAttribute("aria-pressed", selected ? "true" : "false");
       }
-      button.setAttribute("tabindex", button === tabStop ? "0" : "-1");
     }
+    syncDayGridTabStop(buttons, tabStop);
   }
 
-  var CALENDAR_ARROW_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-
   function moveCalendarFocus(root, from, step) {
-    var buttons = root.querySelectorAll("button[data-day]");
-    var index = Array.prototype.indexOf.call(buttons, from);
-    for (index += step; index >= 0 && index < buttons.length; index += step) {
-      if (!buttons[index].disabled) {
-        root.dataset.calendarFocusDay = buttons[index].getAttribute("data-day");
-        syncCalendarSelection(root);
-        buttons[index].focus();
-        return;
-      }
+    var target = dayGridArrowTarget(root.querySelectorAll("button[data-day]"), from, step);
+    if (target) {
+      root.dataset.calendarFocusDay = target.getAttribute("data-day");
+      syncCalendarSelection(root);
+      target.focus();
     }
   }
 
@@ -7837,9 +7865,10 @@
             return;
           }
           var cell = closestFromEvent(event, "button[data-day]");
-          if (cell && this.contains(cell) && CALENDAR_ARROW_STEPS[event.key]) {
+          var step = dayGridArrowStep(event);
+          if (cell && this.contains(cell) && step) {
             event.preventDefault();
-            moveCalendarFocus(this, cell, CALENDAR_ARROW_STEPS[event.key]);
+            moveCalendarFocus(this, cell, step);
             return;
           }
           if (event.key === "Escape" && closestFromEvent(event, "#day-editor")) {
@@ -7958,6 +7987,11 @@
       return;
     }
 
+    var active = document.activeElement;
+    var focusedValue = active && container.contains(active) && active.hasAttribute("data-onboarding-day-value")
+      ? active.getAttribute("data-onboarding-day-value")
+      : "";
+
     container.textContent = "";
 
     var year = state.visibleMonth.getFullYear();
@@ -8002,6 +8036,43 @@
       }
 
       container.appendChild(button);
+    }
+
+    syncOnboardingDayTabStop(state, focusedValue);
+  }
+
+  function onboardingDayButton(container, value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return null;
+    }
+    var button = container.querySelector('button[data-onboarding-day-value="' + value + '"]');
+    return button && !button.disabled ? button : null;
+  }
+
+  // The month is one Tab stop: the day the arrow keys last reached, else the
+  // selected day, else today (the latest day allowed), else the first open
+  // day. A render replaces every button (a selection, a month change, every
+  // htmx swap), so focus that was on a day is put back on the new stop.
+  function syncOnboardingDayTabStop(state, focusedValue) {
+    var container = state.dayOptionsContainer;
+    var buttons = container.querySelectorAll("button[data-onboarding-day-option]");
+    var stop = onboardingDayButton(container, state.focusDay || "") ||
+      onboardingDayButton(container, state.selectedDate) ||
+      (state.maxDate ? onboardingDayButton(container, formatDateValue(state.maxDate)) : null) ||
+      firstEnabledDayButton(buttons);
+    syncDayGridTabStop(buttons, stop);
+    if (focusedValue && stop) {
+      stop.focus();
+    }
+  }
+
+  function moveOnboardingDayFocus(state, from, step) {
+    var buttons = state.dayOptionsContainer.querySelectorAll("button[data-onboarding-day-option]");
+    var target = dayGridArrowTarget(buttons, from, step);
+    if (target) {
+      state.focusDay = target.getAttribute("data-onboarding-day-value");
+      syncDayGridTabStop(buttons, target);
+      target.focus();
     }
   }
 
@@ -8110,6 +8181,7 @@
     }
 
     state.selectedDate = formatDateValue(selected);
+    state.focusDay = "";
     state.visibleMonth = onboardingMonthStart(selected);
     clearOnboardingStatus(state, "1");
     syncOnboardingStartDate(state);
@@ -8321,6 +8393,16 @@
           var dayButton = closestFromEvent(event, "button[data-onboarding-day-option]");
           if (dayButton && this.contains(dayButton)) {
             selectOnboardingDate(currentState, dayButton.getAttribute("data-onboarding-day-value"));
+          }
+        });
+
+        root.addEventListener("keydown", function (event) {
+          var currentState = this.__ovumcyOnboardingState;
+          var cell = closestFromEvent(event, "button[data-onboarding-day-option]");
+          var step = dayGridArrowStep(event);
+          if (cell && step && currentState.dayOptionsContainer && currentState.dayOptionsContainer.contains(cell)) {
+            event.preventDefault();
+            moveOnboardingDayFocus(currentState, cell, step);
           }
         });
 
