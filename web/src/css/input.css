@@ -140,7 +140,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid rgba(169, 137, 231, 0.58);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 3px;
   }
 }
@@ -161,7 +161,7 @@
   color: var(--brand-color);
 
   &:focus-visible {
-    outline: 2px solid rgba(169, 137, 231, 0.58);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 3px;
   }
 }
@@ -319,7 +319,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid rgba(186, 131, 80, 0.5);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 
@@ -1021,7 +1021,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid rgba(169, 137, 231, 0.58);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 }
@@ -1635,6 +1635,11 @@
     box-shadow: 0 0 0 3px rgba(212, 165, 116, 0.2);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
   :root[data-theme='dark'] & {
     border-color: rgba(137, 116, 171, 0.62);
     background: rgba(30, 25, 40, 0.9);
@@ -1680,6 +1685,11 @@
     outline: none;
     border-color: var(--accent-primary);
     box-shadow: 0 0 0 3px rgba(212, 165, 116, 0.2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
   min-height: 6rem;
   resize: vertical;
@@ -1755,7 +1765,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid rgba(212, 165, 116, 0.55);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 1px;
   }
 
@@ -1876,7 +1886,7 @@
   cursor: pointer;
 
   &:focus-visible {
-    outline: 2px solid rgba(212, 165, 116, 0.55);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
     border-radius: var(--radius-mark);
   }
@@ -1948,8 +1958,8 @@
   cursor: pointer;
 
   &:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px rgba(212, 165, 116, 0.24);
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 
   &::-webkit-slider-runnable-track {
@@ -2241,7 +2251,7 @@
   }
 
   & input:focus-visible {
-    outline: 2px solid rgba(212, 165, 116, 0.55);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 
@@ -2693,7 +2703,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid rgba(186, 131, 80, 0.48);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 
@@ -3144,10 +3154,13 @@
     box-shadow: 0 0 0 2px rgba(212, 165, 116, 0.18);
   }
 
+  /* The shadow alone was the only focus cue, and forced-colors drops box-shadow. */
   &:focus-visible {
     transform: translateY(-1px);
     border-color: rgba(140, 106, 70, 0.45);
     box-shadow: 0 0 0 2px rgba(212, 165, 116, 0.18);
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 
   &[data-selected='true'] {
@@ -3762,7 +3775,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid rgba(169, 68, 61, 0.35);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
     border-radius: var(--radius-mark);
   }
@@ -4610,7 +4623,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid rgba(169, 137, 231, 0.58);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 }
@@ -4739,7 +4752,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid rgba(90, 74, 58, 0.35);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 1px;
   }
 
@@ -5656,7 +5669,9 @@
     --chip-selected-lift-shadow:
       0 0 0 3px rgba(222, 176, 117, 0.22), var(--elevation-2);
     --chip-focus-ring: var(--focus-ring);
-    --focus-ring: #f0b57f;
+    /* 11.24:1 on the lowest dark surface and 3.93:1 beside the primary fill
+       (--action-primary), which the old #f0b57f met at only 2.84:1. */
+    --focus-ring: #fadcbf;
 
     /* Card, dark side. --card-illustration-border/-surface below; the hero
        reads the same two-stop recipe over the dark card. */
