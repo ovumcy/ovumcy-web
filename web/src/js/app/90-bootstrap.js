@@ -10,6 +10,10 @@
     // bodies via Fiber BodyParser, so restore the htmx 1.x behaviour and keep
     // DELETE inputs (e.g. the delete-account / 2FA-disable password) in the body.
     window.htmx.config.methodsThatUseUrlParams = ["get"];
+    // No history snapshots: htmx would otherwise copy rendered health data
+    // into localStorage (historyCacheSize) and restore it on Back.
+    window.htmx.config.historyEnabled = false;
+    window.htmx.config.historyCacheSize = 0;
   }
 
   configureHTMXForCSP();
