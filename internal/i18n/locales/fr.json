@@ -54,6 +54,7 @@
 
   "auth.login_title": "Connectez-vous à votre compte",
   "auth.create_account": "Créer votre compte",
+  "auth.registration_closed": "Les inscriptions sont fermées",
   "auth.login_subtitle": "Continuez votre journal de cycle privé.",
   "auth.register_subtitle": "Premier lancement d'Ovumcy. Après l'inscription, configurez votre cycle.",
   "auth.email": "E-mail",

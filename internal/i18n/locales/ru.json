@@ -46,6 +46,7 @@
   "pwa.install.action.later": "Позже",
   "auth.login_title": "Войти в аккаунт",
   "auth.create_account": "Создайте аккаунт",
+  "auth.registration_closed": "Регистрация закрыта",
   "auth.login_subtitle": "Продолжите личное отслеживание цикла.",
   "auth.register_subtitle": "Первый запуск Ovumcy. После регистрации откроется настройка цикла.",
   "auth.email": "Эл. почта",
