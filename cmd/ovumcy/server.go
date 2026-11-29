@@ -148,11 +148,23 @@ func newStaticAssetHandler(assetVersion string) fiber.Handler {
 }
 
 // isSingleBuildAssetVersion reports whether token can only ever name one set
-// of asset bytes. "dev" (the api layer's fallback), "dev-<start time>" (a
-// build with no VCS stamp) and "<rev>-dirty" (uncommitted changes) recur
-// across builds that embed different assets, so they keep the hour.
+// of asset bytes: a commit revision, the published image's stamp or a clean
+// VCS build's, at least assetVersionShortRevisionLength lowercase hex
+// characters. Everything else keeps the hour, because it recurs across builds
+// that embed different assets: "dev" (the api layer's fallback),
+// "dev-<start time>" (no VCS stamp), "<rev>-dirty" (uncommitted changes), and a
+// hand-set BUILD_REVISION such as "local" or a version tag reused across
+// rebuilds.
 func isSingleBuildAssetVersion(token string) bool {
-	return token != "" && token != "dev" && !strings.HasPrefix(token, "dev-") && !strings.HasSuffix(token, "-dirty")
+	if len(token) < assetVersionShortRevisionLength {
+		return false
+	}
+	for _, r := range token {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func fiberConfig(proxy proxySettings, handler *api.Handler) fiber.Config {

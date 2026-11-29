@@ -1652,6 +1652,13 @@ func TestVersionedStaticAssetsAreImmutableOnlyUnderTheBuildsOwnToken(t *testing.
 		{"dev", "?v=dev", hour},
 		{"dev-1764400000", "?v=dev-1764400000", hour},
 		{"0123456789-dirty", "?v=0123456789-dirty", hour},
+		// A clean VCS build's short revision is the shortest immutable token.
+		{"0123456789", "?v=0123456789", year},
+		{"012345678", "?v=012345678", hour},
+		// A hand-set BUILD_REVISION recurs across rebuilds with other assets.
+		{"local", "?v=local", hour},
+		{"v0.11.0", "?v=v0.11.0", hour},
+		{"0123456789ABCDEF", "?v=0123456789ABCDEF", hour},
 	} {
 		handler := newRateLimitTestHandler(t)
 		handler.SetAssetVersion(tc.build)
