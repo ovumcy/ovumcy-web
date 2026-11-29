@@ -411,6 +411,7 @@
   "instance_notice.link": "¿Dónde viven mis datos?",
   "instance_notice.title": "Dónde viven tus datos",
   "instance_notice.intro": "Tus datos viven en el servidor de esta instancia.",
+  "instance_notice.intro_host": "Tus datos se guardan en el servidor %s.",
   "instance_notice.operator": "Este servidor lo gestiona quien lo instaló, no el proyecto Ovumcy.",
   "instance_notice.admin": "Quien administra el servidor puede leer lo que guardas aquí y es responsable de mantenerlo seguro y con copias de seguridad.",
   "instance_notice.project": "El proyecto Ovumcy no puede ver esta instancia, recuperar datos de ella ni restablecer tu cuenta.",

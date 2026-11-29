@@ -411,6 +411,7 @@
   "instance_notice.link": "Dove risiedono i miei dati?",
   "instance_notice.title": "Dove risiedono i tuoi dati",
   "instance_notice.intro": "I tuoi dati risiedono sul server di questa istanza.",
+  "instance_notice.intro_host": "I tuoi dati sono conservati sul server %s.",
   "instance_notice.operator": "Questo server è gestito da chi lo ha installato, non dal progetto Ovumcy.",
   "instance_notice.admin": "Chi amministra il server può leggere ciò che salvi qui ed è responsabile di tenerlo al sicuro e di farne il backup.",
   "instance_notice.project": "Il progetto Ovumcy non può vedere questa istanza, recuperarne i dati né reimpostare il tuo account.",

@@ -20,6 +20,7 @@
       <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "folder"}}</span> {{t .Messages "settings.data.title"}}</h2>
     </summary>
     <p class="journal-muted mt-1 text-sm">{{t .Messages "settings.data.storage_copy"}}</p>
+    {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "settings" "Host" .InstanceHost)}}
     <div class="grid gap-3 sm:grid-cols-2">
       <div class="space-y-1">
         <label class="field-label" id="export-from-label" for="export-from">{{t .Messages "settings.export_from"}}</label>

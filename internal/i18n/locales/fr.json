@@ -594,6 +594,7 @@
   "instance_notice.link": "Où se trouvent mes données ?",
   "instance_notice.title": "Où se trouvent vos données",
   "instance_notice.intro": "Vos données se trouvent sur le serveur de cette instance.",
+  "instance_notice.intro_host": "Vos données sont stockées sur le serveur %s.",
   "instance_notice.operator": "Ce serveur est exploité par la personne qui l'a installé, et non par le projet Ovumcy.",
   "instance_notice.admin": "Quiconque administre le serveur peut lire ce que vous y enregistrez et est responsable de le protéger et de le sauvegarder.",
   "instance_notice.project": "Le projet Ovumcy ne peut ni voir cette instance, ni en récupérer des données, ni réinitialiser votre compte.",

@@ -116,5 +116,7 @@ func (handler *Handler) ShowPrivacyPage(c fiber.Ctx) error {
 	messages := currentMessages(c)
 	authenticatedUser := handler.optionalAuthenticatedUser(c)
 	data := buildPrivacyPageData(messages, c.Query("back"), authenticatedUser)
+	// Same source as the sign-in line: Fiber's trust-aware host, escaped by the template.
+	data["InstanceHost"] = c.Host()
 	return handler.render(c, "privacy", data)
 }
