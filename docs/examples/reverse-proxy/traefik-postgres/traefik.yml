@@ -23,6 +23,9 @@ entryPoints:
           permanent: true
   websecure:
     address: ":443"
+    # HTTP/3 on UDP 443 beside HTTP/1.1 and HTTP/2 on TCP 443; Traefik announces
+    # it with an Alt-Svc header. The same client-address rules apply to it.
+    http3: {}
     # Time allowed to read one whole request, body included. A JSON restore can
     # be 16 MiB (the app's own limit); a short limit would cut it off on a slow
     # uplink.
