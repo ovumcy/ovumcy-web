@@ -11,13 +11,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// The timezone cookie is the second of the two plaintext preference caches that
-// are neither sealed nor session-scoped. Like `ovumcy_lang` it is retracted when
-// the owner ends the session on purpose and left alone when the server merely
-// refuses one — but unlike the language it is re-issued by LanguageMiddleware
-// from a request header, so the retraction has an ordering to prove: a logout
-// whose own request carries X-Ovumcy-Timezone must still end with the cookie
-// retracted, not re-set by the middleware that ran before the handler.
+// The timezone cookie is the second of the two plaintext preference caches; it
+// is not sealed and lives for the browser session. Like `ovumcy_lang` it is
+// retracted when the owner ends the session on purpose and left alone when the
+// server merely refuses one — but unlike the language it is re-issued by
+// LanguageMiddleware from a request header, so the retraction has an ordering
+// to prove: a logout whose own request carries X-Ovumcy-Timezone must still end
+// with the cookie retracted, not re-set by the middleware that ran before the
+// handler.
 
 // TestLogoutRetractsTheTimezoneCookie pins both shapes of the logout request:
 // with and without the timezone header the signed-in client attaches to every
