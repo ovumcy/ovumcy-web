@@ -225,6 +225,12 @@ The supported reverse proxy path is intentionally narrow:
 
 The example stacks below use dedicated internal subnets and set `TRUSTED_PROXIES` to those exact ranges. If you adapt the stacks, keep the trusted proxy range as small as the network design allows. If the sample subnet collides with your environment, change both the Docker subnet and `TRUSTED_PROXIES` together.
 
+### What the public edge reveals
+
+- **Proxy banners.** Caddy's `reverse_proxy` adds `Via: 1.1 Caddy`, and Caddy sends `Server: Caddy`. The Caddy examples remove both with a site-level `header { -Via -Server }`. Use the site-level form, not `header_down -Via` inside `reverse_proxy`: the latter does not remove the `Via` that Caddy adds itself. Nginx (`server_tokens off;` hides the version) and Traefik add no `Via` by default.
+- **Hostnames are public.** Every certificate a public CA issues is logged in Certificate Transparency logs (searchable at crt.sh), so the hostname you give the instance is visible to anyone, even if nothing links to it. Ovumcy already asks search engines not to index it (`X-Robots-Tag` and `/robots.txt`), but that does not hide the name. If the name itself is sensitive, use a neutral hostname, or a wildcard certificate (`*.example.com`, which needs your CA's DNS-01 challenge) so the log shows only the parent domain.
+- **`security.txt`.** If you want researchers to be able to report a problem with your instance, publish `/.well-known/security.txt` ([RFC 9116](https://www.rfc-editor.org/rfc/rfc9116)) from the proxy with your own `Contact:` and an `Expires:` date you will renew. Ovumcy does not ship one, because only you know the contact and the date. In Caddy, a `respond /.well-known/security.txt` directive (or a `file_server` scoped to that path) placed before `reverse_proxy` serves it. Vulnerabilities in Ovumcy itself go to the project, as [SECURITY.md](../SECURITY.md) describes.
+
 ## Reverse Proxy Examples
 
 Use one of the example stacks as the supported public deployment path:
