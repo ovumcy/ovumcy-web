@@ -383,7 +383,14 @@ func oidcSameOriginRedirectInterstitial(target string) string {
 // from there is refused. Naming the answer is also what lets the step-up
 // terminal guard tell it from a bare c.SendString, which is not a way back to a
 // page (allowedStepupCompletionTerminals).
+//
+// The interstitial's own URL can be a query-mode callback carrying the
+// authorization code, and the meta refresh would hand that URL on as the next
+// request's Referer, into any proxy log that records it. The page has no form,
+// so no-referrer here costs the CSRF check nothing; the first-party guard on the
+// target reads Sec-Fetch-Site, never the Referer.
 func respondOIDCSameOriginHandoff(c fiber.Ctx, target string) error {
+	c.Set(fiber.HeaderReferrerPolicy, "no-referrer")
 	return sendHTMLFragment(c, oidcSameOriginRedirectInterstitial(target))
 }
 

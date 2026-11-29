@@ -69,6 +69,7 @@ func TestOversizedRequestHeadIsRejectedVisibly(t *testing.T) {
 	// the body is JSON delivered to a browser that asked for a page.
 	for header, want := range map[string]string{
 		"X-Content-Type-Options": "nosniff",
+		"Referrer-Policy":        "same-origin",
 		"Cache-Control":          "no-store",
 	} {
 		if got := headers.Get(header); got != want {

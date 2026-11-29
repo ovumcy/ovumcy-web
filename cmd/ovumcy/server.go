@@ -87,7 +87,7 @@ func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
 	app := fiber.New(fiberConfig(config.Proxy, handler))
 	configureFiberMiddleware(app, config, handler)
 	registerStaticContentTypes()
-	app.Use("/static", newStaticAssetHandler())
+	app.Use("/static", restampSecurityHeadersAfter(newStaticAssetHandler(), config.HSTSEnabled))
 	api.RegisterRoutes(app, handler)
 	app.Use(handler.NotFound)
 	return app
@@ -412,6 +412,24 @@ func securityHeadersMiddleware(enableStrictTransportSecurity bool) fiber.Handler
 	return func(c fiber.Ctx) error {
 		setSecurityHeaders(c, enableStrictTransportSecurity)
 		return c.Next()
+	}
+}
+
+// restampSecurityHeadersAfter re-applies the security headers once next has
+// answered. fasthttp's file server reports a miss, a directory without an
+// index or a bad range through RequestCtx.Error, which resets the whole
+// response, the headers securityHeadersMiddleware set included; the static
+// middleware then falls through to the full-layout NotFound page, which would
+// otherwise go out bare. An error answer is never stored: a 404 is
+// heuristically cacheable, and that page renders for whoever is signed in.
+func restampSecurityHeadersAfter(next fiber.Handler, enableStrictTransportSecurity bool) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		err := next(c)
+		setSecurityHeaders(c, enableStrictTransportSecurity)
+		if c.Response().StatusCode() >= fiber.StatusBadRequest {
+			c.Set(fiber.HeaderCacheControl, "no-store")
+		}
+		return err
 	}
 }
 

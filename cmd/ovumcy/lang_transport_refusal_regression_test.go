@@ -286,6 +286,7 @@ func TestLanguageSwitchOversizedBodyAnswersLocalizedRefusal(t *testing.T) {
 			headerContentSecurityPolicy: contentSecurityPolicyDefault,
 			headerXFrameOptions:         xFrameOptionsDeny,
 			headerXContentTypeOptions:   xContentTypeOptionsNoSniff,
+			headerReferrerPolicy:        "same-origin",
 			"Cache-Control":             "no-store",
 		} {
 			if got := response.Header.Get(name); got != want {
