@@ -41,6 +41,12 @@ const (
 	contentSecurityPolicyDefault   = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'"
 	strictTransportSecurityDefault = "max-age=31536000; includeSubDomains"
 
+	// The resource-side companion of COOP: no other origin may load a response
+	// as a subresource. No Cross-Origin-Embedder-Policy beside it — the app
+	// embeds nothing cross-origin, so COEP would isolate nothing it needs.
+	headerCrossOriginResourcePolicy  = "Cross-Origin-Resource-Policy"
+	crossOriginResourcePolicyDefault = "same-origin"
+
 	// maxRequestBodyBytes caps the raw HTTP request body. It is sized for the
 	// largest supported JSON restore: services.MaxImportEntries (20000) day
 	// records serialize to ~8-12 MiB, so 16 MiB keeps the documented import
@@ -438,6 +444,7 @@ func setSecurityHeaders(c fiber.Ctx, enableStrictTransportSecurity bool) {
 	c.Set(headerReferrerPolicy, referrerPolicySameOrigin)
 	c.Set(headerPermissionsPolicy, permissionsPolicyDefault)
 	c.Set(headerCrossOriginOpenerPolicy, crossOriginOpenerPolicyDefault)
+	c.Set(headerCrossOriginResourcePolicy, crossOriginResourcePolicyDefault)
 	c.Set(headerXFrameOptions, xFrameOptionsDeny)
 	c.Set(headerContentSecurityPolicy, contentSecurityPolicyDefault)
 	c.Set(api.HeaderXRobotsTag, api.RobotsTagNoIndex)
