@@ -96,6 +96,11 @@
       return;
     }
 
+    var active = document.activeElement;
+    var focusedValue = active && container.contains(active) && active.hasAttribute("data-onboarding-day-value")
+      ? active.getAttribute("data-onboarding-day-value")
+      : "";
+
     container.textContent = "";
 
     var year = state.visibleMonth.getFullYear();
@@ -140,6 +145,43 @@
       }
 
       container.appendChild(button);
+    }
+
+    syncOnboardingDayTabStop(state, focusedValue);
+  }
+
+  function onboardingDayButton(container, value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return null;
+    }
+    var button = container.querySelector('button[data-onboarding-day-value="' + value + '"]');
+    return button && !button.disabled ? button : null;
+  }
+
+  // The month is one Tab stop: the day the arrow keys last reached, else the
+  // selected day, else today (the latest day allowed), else the first open
+  // day. A render replaces every button (a selection, a month change, every
+  // htmx swap), so focus that was on a day is put back on the new stop.
+  function syncOnboardingDayTabStop(state, focusedValue) {
+    var container = state.dayOptionsContainer;
+    var buttons = container.querySelectorAll("button[data-onboarding-day-option]");
+    var stop = onboardingDayButton(container, state.focusDay || "") ||
+      onboardingDayButton(container, state.selectedDate) ||
+      (state.maxDate ? onboardingDayButton(container, formatDateValue(state.maxDate)) : null) ||
+      firstEnabledDayButton(buttons);
+    syncDayGridTabStop(buttons, stop);
+    if (focusedValue && stop) {
+      stop.focus();
+    }
+  }
+
+  function moveOnboardingDayFocus(state, from, step) {
+    var buttons = state.dayOptionsContainer.querySelectorAll("button[data-onboarding-day-option]");
+    var target = dayGridArrowTarget(buttons, from, step);
+    if (target) {
+      state.focusDay = target.getAttribute("data-onboarding-day-value");
+      syncDayGridTabStop(buttons, target);
+      target.focus();
     }
   }
 
@@ -248,6 +290,7 @@
     }
 
     state.selectedDate = formatDateValue(selected);
+    state.focusDay = "";
     state.visibleMonth = onboardingMonthStart(selected);
     clearOnboardingStatus(state, "1");
     syncOnboardingStartDate(state);
@@ -459,6 +502,16 @@
           var dayButton = closestFromEvent(event, "button[data-onboarding-day-option]");
           if (dayButton && this.contains(dayButton)) {
             selectOnboardingDate(currentState, dayButton.getAttribute("data-onboarding-day-value"));
+          }
+        });
+
+        root.addEventListener("keydown", function (event) {
+          var currentState = this.__ovumcyOnboardingState;
+          var cell = closestFromEvent(event, "button[data-onboarding-day-option]");
+          var step = dayGridArrowStep(event);
+          if (cell && step && currentState.dayOptionsContainer && currentState.dayOptionsContainer.contains(cell)) {
+            event.preventDefault();
+            moveOnboardingDayFocus(currentState, cell, step);
           }
         });
 
