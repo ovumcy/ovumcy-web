@@ -298,7 +298,10 @@ const (
 	robotsTxtBody = "User-agent: *\nDisallow: /\n"
 )
 
+// robots.txt is plain text by design, so it goes out through Send with its type
+// set here; SendString stays reserved for sendHTMLFragment. Send keeps the slice
+// it is given, so each response gets its own copy.
 func sendRobotsTxt(c fiber.Ctx) error {
 	c.Set(fiber.HeaderContentType, "text/plain; charset=utf-8")
-	return c.SendString(robotsTxtBody)
+	return c.Send([]byte(robotsTxtBody))
 }
