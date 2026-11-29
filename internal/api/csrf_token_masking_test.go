@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -175,5 +176,39 @@ func TestUnmaskCSRFTokenPassesAnythingButAMaskedValueThroughUnchanged(t *testing
 	// token stays empty, which the layout reads as "no CSRF on this page".
 	if got := maskCSRFToken(""); got != "" {
 		t.Fatalf("maskCSRFToken(\"\") = %q, want empty", got)
+	}
+}
+
+// maskedCSRFTokenInMarkup matches a masked token as rendered: a run of exactly
+// maskedCSRFTokenLength base64url characters with no such character around it.
+var maskedCSRFTokenInMarkup = regexp.MustCompile(`(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]{86})($|[^A-Za-z0-9_-])`)
+
+// unmaskRenderedCSRFTokens replaces every masked token in body with the raw
+// token it carries, so two renders on one CSRF cookie compare equal exactly
+// when they differ only in the per-render pad. Tests comparing whole bodies for
+// an existence oracle use it; the pad is the only intended difference.
+func unmaskRenderedCSRFTokens(body string) string {
+	return maskedCSRFTokenInMarkup.ReplaceAllStringFunc(body, func(match string) string {
+		groups := maskedCSRFTokenInMarkup.FindStringSubmatch(match)
+		return groups[1] + unmaskCSRFToken(groups[2]) + groups[3]
+	})
+}
+
+func TestUnmaskRenderedCSRFTokensFoldsOnlyThePad(t *testing.T) {
+	if maskedCSRFTokenLength != 86 {
+		t.Fatalf("maskedCSRFTokenLength = %d; update the markup pattern", maskedCSRFTokenLength)
+	}
+	raw := NewCSRFToken()
+	first := `<input name="csrf_token" value="` + maskCSRFToken(raw) + `">`
+	second := `<input name="csrf_token" value="` + maskCSRFToken(raw) + `">`
+	if first == second {
+		t.Fatal("fixture: two masks of one token rendered identically")
+	}
+	if unmaskRenderedCSRFTokens(first) != unmaskRenderedCSRFTokens(second) {
+		t.Fatal("two masks of one token still differ after unmasking")
+	}
+	other := `<input name="csrf_token" value="` + maskCSRFToken(NewCSRFToken()) + `">`
+	if unmaskRenderedCSRFTokens(first) == unmaskRenderedCSRFTokens(other) {
+		t.Fatal("masks of two different tokens compare equal after unmasking")
 	}
 }

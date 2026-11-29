@@ -70,7 +70,7 @@ func TestSettingsSymptomsHTMXRefusesAnotherOwnersSymptomWithoutAnOracle(t *testi
 			neverBody := performSettingsSymptomsHTMXRequest(t, ctx, tc.method, tc.path(never), tc.form)
 
 			assertSymptomCardRefusal(t, foreignBody, notFound)
-			if foreignBody != neverBody {
+			if unmaskRenderedCSRFTokens(foreignBody) != unmaskRenderedCSRFTokens(neverBody) {
 				t.Fatal("another owner's symptom id is answered differently from an id that never existed: the response is an existence oracle")
 			}
 			foreignID := strconv.FormatUint(uint64(tc.foreign.ID), 10)
