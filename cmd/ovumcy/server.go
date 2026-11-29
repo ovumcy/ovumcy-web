@@ -30,8 +30,11 @@ const (
 	headerContentSecurityPolicy   = "Content-Security-Policy"
 	headerStrictTransportSecurity = "Strict-Transport-Security"
 
-	xContentTypeOptionsNoSniff     = "nosniff"
-	referrerPolicyStrictOrigin     = "strict-origin-when-cross-origin"
+	xContentTypeOptionsNoSniff = "nosniff"
+	// Not "no-referrer": under it a browser sends a same-origin form POST with
+	// "Origin: null" and no Referer, and the CSRF middleware refuses every form
+	// on an HTTPS request, where it falls back to requiring the Referer.
+	referrerPolicySameOrigin       = "same-origin"
 	permissionsPolicyDefault       = "geolocation=(), camera=(), microphone=(), accelerometer=(), gyroscope=(), payment=(), usb=()"
 	crossOriginOpenerPolicyDefault = "same-origin"
 	xFrameOptionsDeny              = "DENY"
@@ -414,7 +417,7 @@ func securityHeadersMiddleware(enableStrictTransportSecurity bool) fiber.Handler
 
 func setSecurityHeaders(c fiber.Ctx, enableStrictTransportSecurity bool) {
 	c.Set(headerXContentTypeOptions, xContentTypeOptionsNoSniff)
-	c.Set(headerReferrerPolicy, referrerPolicyStrictOrigin)
+	c.Set(headerReferrerPolicy, referrerPolicySameOrigin)
 	c.Set(headerPermissionsPolicy, permissionsPolicyDefault)
 	c.Set(headerCrossOriginOpenerPolicy, crossOriginOpenerPolicyDefault)
 	c.Set(headerXFrameOptions, xFrameOptionsDeny)

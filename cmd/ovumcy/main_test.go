@@ -1632,8 +1632,8 @@ func assertDefaultSecurityHeaders(t *testing.T, response *http.Response, expectS
 	if value := response.Header.Get(headerXContentTypeOptions); value != xContentTypeOptionsNoSniff {
 		t.Fatalf("expected %s=%q, got %q", headerXContentTypeOptions, xContentTypeOptionsNoSniff, value)
 	}
-	if value := response.Header.Get(headerReferrerPolicy); value != referrerPolicyStrictOrigin {
-		t.Fatalf("expected %s=%q, got %q", headerReferrerPolicy, referrerPolicyStrictOrigin, value)
+	if value := response.Header.Get(headerReferrerPolicy); value != "same-origin" {
+		t.Fatalf("expected %s=%q, got %q", headerReferrerPolicy, "same-origin", value)
 	}
 	if value := response.Header.Get(headerPermissionsPolicy); value != permissionsPolicyDefault {
 		t.Fatalf("expected %s=%q, got %q", headerPermissionsPolicy, permissionsPolicyDefault, value)
