@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -24,6 +25,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/csrf"
 	"github.com/gofiber/fiber/v3/middleware/logger"
+	"github.com/ovumcy/ovumcy-web/internal/api"
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
@@ -355,6 +357,11 @@ func TestCSRFMiddlewareConfigUsesCookieSecureFlag(t *testing.T) {
 	}
 	if secureConfig.Extractor.Key != "csrf_token" {
 		t.Fatalf("expected csrf extractor key csrf_token, got %q", secureConfig.Extractor.Key)
+	}
+	// The per-render mask relies on the raw token's width: the generator is
+	// pinned, never the framework default.
+	if secureConfig.KeyGenerator == nil || reflect.ValueOf(secureConfig.KeyGenerator).Pointer() != reflect.ValueOf(api.NewCSRFToken).Pointer() {
+		t.Fatal("expected csrf KeyGenerator pinned to api.NewCSRFToken")
 	}
 
 	insecureConfig := csrfMiddlewareConfig(false, handler)
