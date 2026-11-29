@@ -106,6 +106,8 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      # HTTP/3 (QUIC) runs over UDP: open 443/udp as well as 443/tcp.
+      - "443:443/udp"
     volumes:
       - ./traefik.yml:/etc/traefik/traefik.yml:ro
       # The file provider reads every file in this directory. To serve your own

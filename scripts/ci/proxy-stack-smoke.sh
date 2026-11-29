@@ -18,13 +18,13 @@
 #
 # Checks:
 #   a) response headers through the proxy are the app's own, compared over
-#      HTTP/1.1 and over HTTP/2 (the negotiated version is asserted): none
+#      HTTP/1.1, HTTP/2 and HTTP/3 (the negotiated version is asserted): none
 #      removed, none duplicated, none added beyond the proxy's own identification
-#      headers. Not over HTTP/3: only Caddy offers it, and the pinned client
-#      image has no HTTP/3;
+#      and protocol-offer headers;
 #   b) a client-sent X-Real-IP / X-Forwarded-For does not reach the upstream as the
-#      client address (read from an echo upstream standing in for the app), and
-#      rotating spoofed addresses does not escape the app's sign-in limit;
+#      client address, over HTTP/1.1 and over HTTP/3 (read from an echo upstream
+#      standing in for the app), and rotating spoofed addresses does not escape
+#      the app's sign-in limit;
 #   c) http:// redirects to https:// on the same host and path;
 #   d) sign-in works through the proxy (CSRF origin check, Secure session cookie);
 #   e) the container healthcheck and /healthz pass.
@@ -41,7 +41,8 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 src="$root/docs/examples/reverse-proxy/$stack"
 project="ovumcy-proxy-smoke-$stack"
 host="ovumcy.example.com"
-client_image="curlimages/curl:8.11.1"
+# A curl built with HTTP/3 (`curl -V` lists HTTP3); no curlimages/curl tag is.
+client_image="alpine/curl-http3@sha256:b0cb55696adcaf5714958926a28ce78a5fa72f6a4aa8df2ec5b72f1cde8038e3"
 echo_image="traefik/whoami:v1.11.0"
 echo_container="$project-echo"
 spoof="203.0.113.66"
@@ -170,7 +171,7 @@ normalize() {
     | sed -E -e 's/^(set-cookie: [^=]+)=[^;]*/\1=<value>/' -e 's/expires=[^;]*/expires=<time>/I' \
     | LC_ALL=C sort
 }
-docker run --rm --network "${project}_internal" "$client_image" \
+docker run --rm --network "${project}_internal" --entrypoint curl "$client_image" \
   -sS --http1.1 -H 'Accept-Encoding: gzip' -D - -o /dev/null "http://ovumcy:8080/login" | normalize > direct.headers
 
 for must in content-security-policy strict-transport-security x-frame-options x-content-type-options referrer-policy permissions-policy cross-origin-opener-policy cache-control; do
@@ -197,15 +198,16 @@ compare_headers() { # curl flag, the version it must negotiate, what a proxy may
 }
 # What a proxy may add: only headers naming itself or its own protocol offer.
 # `connection` is hop-by-hop and has no place in an HTTP/2 response.
+# `alt-svc` is the proxy announcing its HTTP/3 listener: Caddy and Nginx add it to
+# every response, Traefik to the TCP ones.
 case "$proxy" in
-  caddy) allowed_h1='^(server|via|alt-svc): '; allowed_h2="$allowed_h1" ;;
-  nginx) allowed_h1='^(server|connection): '; allowed_h2='^server: ' ;;
-  traefik) allowed_h1='^$'; allowed_h2='^$' ;;
+  caddy) allowed_h1='^(server|via|alt-svc): '; allowed_h2="$allowed_h1"; allowed_h3="$allowed_h1" ;;
+  nginx) allowed_h1='^(server|connection|alt-svc): '; allowed_h2='^(server|alt-svc): '; allowed_h3="$allowed_h2" ;;
+  traefik) allowed_h1='^alt-svc: '; allowed_h2="$allowed_h1"; allowed_h3="$allowed_h1" ;;
 esac
 compare_headers --http1.1 1.1 "$allowed_h1"
 compare_headers --http2 2 "$allowed_h2"
-# HTTP/3 is not compared: only Caddy offers it, and the pinned client image has
-# no HTTP/3 (curl -V lists no HTTP3 feature).
+compare_headers --http3-only 3 "$allowed_h3"
 
 # --- c) http redirects to https on the same host and path ---------------------
 redirect="$(client curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://$host/login?next=1")"
@@ -267,19 +269,25 @@ compose stop ovumcy >/dev/null
 docker rm -f "$echo_container" >/dev/null 2>&1 || true
 docker run -d --name "$echo_container" --network "${project}_internal" --network-alias ovumcy "$echo_image" --port 8080 >/dev/null
 compose restart "$proxy" >/dev/null
-echoed=""
-for _ in $(seq 1 30); do
-  if echoed="$(client "${curl_tls[@]}" -H "X-Real-IP: $spoof" -H "X-Real-Ip: 203.0.113.67" -H "X-Forwarded-For: $spoof" -H "X-Forwarded-Proto: http" "https://$host/" 2>/dev/null)" \
-    && grep -q '^GET / ' <<<"$echoed"; then break; fi
-  echoed=""; sleep 1
-done
-[ -n "$echoed" ] || fail "the echo upstream did not answer through the proxy"
-echoed="$(tr -d '\r' <<<"$echoed")"
-real_ip="$(grep -i '^x-real-ip:' <<<"$echoed" | sed -E 's/^[^:]+:[ ]*//')"
-[ "$real_ip" = "$client_ip" ] || fail "the upstream was sent X-Real-IP '$real_ip' (one line expected), want the client's own address $client_ip"
-forwarded_for="$(grep -i '^x-forwarded-for:' <<<"$echoed" | sed -E 's/^[^:]+:[ ]*//')"
-[ "${forwarded_for##*, }" = "$client_ip" ] || fail "the last X-Forwarded-For hop is not the client: '$forwarded_for'"
-grep -qi '^x-forwarded-proto: https$' <<<"$echoed" || fail "the upstream was not told the request arrived over https"
+# HTTP/3 is a separate listener (QUIC, UDP) in every proxy: the same spoofed
+# request must be discarded there too.
+check_spoof() { # curl flag naming the protocol
+  local flag="$1" echoed="" real_ip
+  for _ in $(seq 1 30); do
+    if echoed="$(client curl -sS --cacert /tmp/ca.pem "$flag" -H "X-Real-IP: $spoof" -H "X-Real-Ip: 203.0.113.67" -H "X-Forwarded-For: $spoof" -H "X-Forwarded-Proto: http" "https://$host/" 2>/dev/null)" \
+      && grep -q '^GET / ' <<<"$echoed"; then break; fi
+    echoed=""; sleep 1
+  done
+  [ -n "$echoed" ] || fail "the echo upstream did not answer through the proxy ($flag)"
+  echoed="$(tr -d '\r' <<<"$echoed")"
+  real_ip="$(grep -i '^x-real-ip:' <<<"$echoed" | sed -E 's/^[^:]+:[ ]*//')"
+  [ "$real_ip" = "$client_ip" ] || fail "($flag) the upstream was sent X-Real-IP '$real_ip' (one line expected), want the client's own address $client_ip"
+  forwarded_for="$(grep -i '^x-forwarded-for:' <<<"$echoed" | sed -E 's/^[^:]+:[ ]*//')"
+  [ "${forwarded_for##*, }" = "$client_ip" ] || fail "($flag) the last X-Forwarded-For hop is not the client: '$forwarded_for'"
+  grep -qi '^x-forwarded-proto: https$' <<<"$echoed" || fail "($flag) the upstream was not told the request arrived over https"
+}
+check_spoof --http1.1
+check_spoof --http3-only
 
 if [ "$proxy" = "traefik" ]; then
   [ "$forwarded_for" = "$client_ip" ] || fail "traefik kept a client-sent X-Forwarded-For: '$forwarded_for'"
