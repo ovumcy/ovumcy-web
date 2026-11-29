@@ -353,6 +353,8 @@
     if (state.periodValue) {
       state.periodValue.textContent = String(state.periodLength);
     }
+    syncDayCountValueText(state.cycleInput);
+    syncDayCountValueText(state.periodInput);
 
     setNodeHidden(state.stepTwoMessages.error, !guidance.invalid);
     setNodeHidden(state.stepTwoMessages.warning, !guidance.warning);

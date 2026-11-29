@@ -933,6 +933,8 @@
   "date_field.required": "Please enter a date.",
   "date_field.out_of_range": "Choose a date in the allowed range.",
   "common.days_short": "d",
+  "common.day_count.one": "%d day",
+  "common.day_count.other": "%d days",
   "common.saving": "Saving...",
   "common.saved_at": "Saved at %s",
   "common.error.request_failed": "Request failed. Please try again.",

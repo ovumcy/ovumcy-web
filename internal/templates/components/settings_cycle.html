@@ -22,7 +22,14 @@
       {{/* The three values that describe one cycle share one surface: they are
            read and adjusted together, and separate blocks for each turned a
            three-field group into three sections. */}}
-      <div class="card-quiet grid gap-3 lg:grid-cols-2 lg:items-start">
+      {{/* The sliders' aria-valuetext patterns for the script, by plural
+           category: 1, 2 and 5 resolve one, few and many (languages without
+           few/many fold 2 and 5 into other). */}}
+      <div class="card-quiet grid gap-3 lg:grid-cols-2 lg:items-start"
+        data-day-count-one="{{tn .Messages .Lang "common.day_count" 1}}"
+        data-day-count-few="{{tn .Messages .Lang "common.day_count" 2}}"
+        data-day-count-many="{{tn .Messages .Lang "common.day_count" 5}}"
+        data-day-count-other="{{tn .Messages .Lang "common.day_count" 5}}">
         <div class="space-y-1">
           <label class="field-label" for="settings-cycle-length">{{t .Messages "settings.cycle.cycle_length"}}</label>
           <div class="range-row">
@@ -33,6 +40,7 @@
               max="90"
               name="cycle_length"
               value="{{.CycleLength}}"
+              aria-valuetext="{{printf (tn .Messages .Lang "common.day_count" .CycleLength) .CycleLength}}"
               data-settings-cycle-length
               class="range-field">
             <span class="range-value"><span data-settings-cycle-length-value>{{.CycleLength}}</span> {{t .Messages "common.days_short"}}</span>
@@ -49,6 +57,7 @@
               max="14"
               name="period_length"
               value="{{.PeriodLength}}"
+              aria-valuetext="{{printf (tn .Messages .Lang "common.day_count" .PeriodLength) .PeriodLength}}"
               data-settings-period-length
               class="range-field">
             <span class="range-value"><span data-settings-period-length-value>{{.PeriodLength}}</span> {{t .Messages "common.days_short"}}</span>

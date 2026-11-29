@@ -933,6 +933,8 @@
   "date_field.required": "Introduce una fecha.",
   "date_field.out_of_range": "Elige una fecha dentro del rango permitido.",
   "common.days_short": "d",
+  "common.day_count.one": "%d día",
+  "common.day_count.other": "%d días",
   "common.saving": "Guardando...",
   "common.saved_at": "Guardado a las %s",
   "common.error.request_failed": "La solicitud falló. Inténtalo de nuevo.",

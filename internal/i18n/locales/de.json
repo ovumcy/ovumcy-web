@@ -933,6 +933,8 @@
   "date_field.required": "Bitte geben Sie ein Datum ein.",
   "date_field.out_of_range": "Wählen Sie ein Datum im zulässigen Bereich.",
   "common.days_short": "T",
+  "common.day_count.one": "%d Tag",
+  "common.day_count.other": "%d Tage",
   "common.saving": "Wird gespeichert...",
   "common.saved_at": "Gespeichert um %s",
   "common.error.request_failed": "Anfrage fehlgeschlagen. Bitte versuchen Sie es erneut.",

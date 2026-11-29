@@ -114,6 +114,13 @@
         hx-target="#onboarding-step2-status"
         hx-swap="innerHTML"
         data-onboarding-form-step="2"
+        {{/* The sliders' aria-valuetext patterns for the script, by plural
+             category: 1, 2 and 5 resolve one, few and many (languages
+             without few/many fold 2 and 5 into other). */}}
+        data-day-count-one="{{tn .Messages .Lang "common.day_count" 1}}"
+        data-day-count-few="{{tn .Messages .Lang "common.day_count" 2}}"
+        data-day-count-many="{{tn .Messages .Lang "common.day_count" 5}}"
+        data-day-count-other="{{tn .Messages .Lang "common.day_count" 5}}"
         autocomplete="off"
         class="space-y-6">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -135,9 +142,11 @@
             max="90"
             name="cycle_length"
             value="{{.CycleLength}}"
+            aria-describedby="cycle-length-hint"
+            aria-valuetext="{{printf (tn .Messages .Lang "common.day_count" .CycleLength) .CycleLength}}"
             data-onboarding-cycle-length
             class="w-full range-field">
-          <p class="journal-muted text-sm">{{t .Messages "onboarding.step2.cycle_length_hint"}}</p>
+          <p id="cycle-length-hint" class="journal-muted text-sm">{{t .Messages "onboarding.step2.cycle_length_hint"}}</p>
         </div>
 
         <div class="space-y-2">
@@ -152,9 +161,11 @@
             max="14"
             name="period_length"
             value="{{.PeriodLength}}"
+            aria-describedby="period-length-hint"
+            aria-valuetext="{{printf (tn .Messages .Lang "common.day_count" .PeriodLength) .PeriodLength}}"
             data-onboarding-period-length
             class="w-full range-field">
-          <p class="journal-muted text-sm">{{t .Messages "onboarding.step2.period_length_hint"}}</p>
+          <p id="period-length-hint" class="journal-muted text-sm">{{t .Messages "onboarding.step2.period_length_hint"}}</p>
         </div>
 
         <div class="space-y-1">
