@@ -2,6 +2,7 @@ package api
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"strings"
@@ -80,9 +81,7 @@ func maskCSRFToken(token string) string {
 	masked := make([]byte, 2*csrfTokenBytes)
 	pad := masked[:csrfTokenBytes]
 	_, _ = rand.Read(pad)
-	for i := range raw {
-		masked[csrfTokenBytes+i] = raw[i] ^ pad[i]
-	}
+	subtle.XORBytes(masked[csrfTokenBytes:], raw, pad)
 	return csrfTokenEncoding.EncodeToString(masked)
 }
 
@@ -101,9 +100,7 @@ func unmaskCSRFToken(value string) string {
 		return value
 	}
 	raw := make([]byte, csrfTokenBytes)
-	for i := range raw {
-		raw[i] = decoded[i] ^ decoded[csrfTokenBytes+i]
-	}
+	subtle.XORBytes(raw, decoded[:csrfTokenBytes], decoded[csrfTokenBytes:])
 	return csrfTokenEncoding.EncodeToString(raw)
 }
 
