@@ -443,7 +443,9 @@ func setSecurityHeaders(c fiber.Ctx, enableStrictTransportSecurity bool) {
 	if enableStrictTransportSecurity {
 		c.Set(headerStrictTransportSecurity, strictTransportSecurityDefault)
 	}
-	if !strings.HasPrefix(c.Path(), "/static") {
+	// Segment-bounded: /staticfoo is not the static mount, and the NotFound page
+	// it reaches renders for whoever is signed in.
+	if path := c.Path(); path != "/static" && !strings.HasPrefix(path, "/static/") {
 		c.Set("Cache-Control", "no-store")
 	}
 }
