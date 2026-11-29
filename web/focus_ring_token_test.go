@@ -93,7 +93,7 @@ func focusOutlineRules(t *testing.T, css string) []focusOutlineRule {
 		}
 		decls[len(decls)-1] += text
 	}
-	for i := 0; i < len(css); i++ {
+	for i := range len(css) {
 		switch css[i] {
 		case '{':
 			// The prelude is the text since the last declaration end.
