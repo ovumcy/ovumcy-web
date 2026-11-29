@@ -131,3 +131,45 @@ func TestSessionRejectionLeavesTheTimezoneCookieInPlace(t *testing.T) {
 		})
 	}
 }
+
+// TestServerIssuedTimezoneCookieIsABrowserSessionCookie pins the lifetime the
+// middleware gives ovumcy_tz: none. The zone is persisted on the account, so
+// the cookie is only the request-side fallback, and a year-long copy outlived
+// the session on a shared browser. The raw header is read because the parsed
+// cookie cannot tell an absent Max-Age from a zero one.
+func TestServerIssuedTimezoneCookieIsABrowserSessionCookie(t *testing.T) {
+	ctx := newSettingsSecurityTestContext(t, "tz-session-cookie@example.com")
+
+	request := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	request.Header.Set(timezoneHeaderName, "Europe/Belgrade")
+	request.Header.Set("Cookie", ctx.authCookie)
+
+	response, err := ctx.app.Test(request, testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("authenticated settings request failed: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	assertStatusCode(t, response, http.StatusOK)
+
+	var issued string
+	for _, header := range response.Header.Values("Set-Cookie") {
+		if strings.HasPrefix(header, timezoneCookieName+"=") {
+			issued = header
+		}
+	}
+	if issued == "" {
+		t.Fatalf("expected the verified owner's request to issue %s", timezoneCookieName)
+	}
+	lowered := strings.ToLower(issued)
+	if strings.Contains(lowered, "expires=") || strings.Contains(lowered, "max-age=") {
+		t.Fatalf("expected %s as a browser-session cookie, got %q", timezoneCookieName, issued)
+	}
+	for _, attribute := range []string{"path=/", "samesite=lax"} {
+		if !strings.Contains(lowered, attribute) {
+			t.Fatalf("expected %s to keep %q, got %q", timezoneCookieName, attribute, issued)
+		}
+	}
+	if strings.Contains(lowered, "httponly") {
+		t.Fatalf("expected %s to stay script-writable, got %q", timezoneCookieName, issued)
+	}
+}

@@ -390,3 +390,35 @@ test("keeps honouring the session mark while the server holds a non-empty zone",
     dom.window.close();
   }
 });
+
+// A sign-out keeps the tab's sessionStorage, so the sync mark naming the last
+// account would outlive it. A page rendered without a session removes it.
+test("a signed-out page removes the session sync mark", async () => {
+  const dom = await loadDOMWithScript(APP_BUNDLE, {
+    html: pageWithPersistedTz(null),
+    beforeRun: (window) => {
+      stubTimezone("Asia/Tokyo")(window);
+      window.sessionStorage.setItem("ovumcy_tz_synced", "acct-1 Asia/Tokyo");
+    },
+  });
+  try {
+    assert.equal(dom.window.sessionStorage.getItem("ovumcy_tz_synced"), null);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("a signed-in page keeps the session sync mark", async () => {
+  const dom = await loadDOMWithScript(APP_BUNDLE, {
+    html: pageWithPersistedTz("Asia/Kolkata", { binding: "acct-1" }),
+    beforeRun: (window) => {
+      stubTimezone("Asia/Calcutta")(window);
+      window.sessionStorage.setItem("ovumcy_tz_synced", "acct-1 Asia/Calcutta");
+    },
+  });
+  try {
+    assert.equal(dom.window.sessionStorage.getItem("ovumcy_tz_synced"), "acct-1 Asia/Calcutta");
+  } finally {
+    dom.window.close();
+  }
+});

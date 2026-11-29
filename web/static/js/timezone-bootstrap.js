@@ -1,6 +1,5 @@
 (() => {
   const COOKIE_NAME = "ovumcy_tz";
-  const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
   function isSafeClientTimezone(value) {
     if (!value || value.length > 128) {
@@ -23,12 +22,14 @@
     }
   }
 
-  function writeClientCookie(name, value, maxAgeSeconds) {
+  // A browser-session cookie: the zone is persisted on the account, so the
+  // cookie is only the request-side fallback and needs no lifetime of its own.
+  function writeClientCookie(name, value) {
     if (!name || !value) {
       return;
     }
 
-    let cookie = `${name}=${value}; Path=/; SameSite=Lax; Max-Age=${String(maxAgeSeconds || 0)}`;
+    let cookie = `${name}=${value}; Path=/; SameSite=Lax`;
     if (window.location && window.location.protocol === "https:") {
       cookie += "; Secure";
     }
@@ -41,5 +42,5 @@
   }
 
   window.__ovumcyTimezone = timezone;
-  writeClientCookie(COOKIE_NAME, timezone, COOKIE_MAX_AGE_SECONDS);
+  writeClientCookie(COOKIE_NAME, timezone);
 })();
