@@ -1,0 +1,37 @@
+# Static configuration. Replace the ACME email with your own before the first start.
+#
+# Deliberately absent: `api` (no dashboard, no API), `accessLog` (it would record
+# client addresses and request paths), the docker provider (no Docker socket is
+# mounted), and `forwardedHeaders` on the entry points. With no trusted upstream
+# configured, Traefik discards the X-Forwarded-* and X-Real-IP headers a client
+# sends and writes its own from the connection, which is what the app's
+# PROXY_HEADER=X-Real-IP relies on. Add `forwardedHeaders.trustedIPs` only for a
+# load balancer you run in front of Traefik, and never `insecure: true`.
+
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    address: ":443"
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: false
+
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: admin@example.com
+      storage: /acme/acme.json
+      tlsChallenge: {}
