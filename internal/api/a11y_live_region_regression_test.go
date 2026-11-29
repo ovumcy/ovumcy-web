@@ -256,13 +256,11 @@ func TestPasswordManagerUsernameFieldsStayOutOfTheAccessibilityTree(t *testing.T
 	}
 }
 
-// TestConfirmDialogIsRemovedFromTheAccessibilityTreeWhileClosed records the
-// second audit answer: #confirm-modal-cancel and #confirm-modal-accept are
-// empty until the dialog opens and reads its captions off the invoking
-// element's data attributes, which looks like two unnamed buttons. They are
-// not: the closed dialog is display:none (the `hidden` class) *and*
-// aria-hidden="true", so neither button is in the accessibility tree at all.
-// Both halves are pinned here — removing either would expose them.
+// TestConfirmDialogIsRemovedFromTheAccessibilityTreeWhileClosed pins that the
+// closed dialog is display:none (the `hidden` class) *and* aria-hidden="true",
+// so neither of its buttons is in the accessibility tree until it opens and
+// reads its captions off the invoking element. Removing either half would
+// expose them.
 func TestConfirmDialogIsRemovedFromTheAccessibilityTreeWhileClosed(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "a11y-confirm-modal@example.com", "StrongPass1", true)
@@ -278,6 +276,38 @@ func TestConfirmDialogIsRemovedFromTheAccessibilityTreeWhileClosed(t *testing.T)
 	}
 	if got := htmlAttr(modal, "aria-hidden"); got != "true" {
 		t.Errorf("the closed confirm dialog declares aria-hidden=%q, expected \"true\"", got)
+	}
+}
+
+// The confirm dialog's buttons used to render empty and get their captions
+// only from script on open, so a dialog shown before that ran, or with script
+// failing, offered two unnamed buttons. The server now renders the default
+// captions in the page language; the script still overrides them per invoker.
+func TestConfirmDialogButtonsRenderLocalizedDefaultCaptions(t *testing.T) {
+	app, database := newOnboardingTestApp(t)
+	user := createOnboardingTestUser(t, database, "a11y-confirm-captions@example.com", "StrongPass1", true)
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+
+	captions := map[string]map[string]string{}
+	for _, language := range []string{"en", "ru"} {
+		document := mustParseHTMLDocument(t, mustRenderDashboard(t, app, authCookie, language))
+		captions[language] = map[string]string{}
+		for id, key := range map[string]string{"confirm-modal-cancel": "confirm.no", "confirm-modal-accept": "confirm.yes"} {
+			button := htmlElementByID(document, id)
+			if button == nil {
+				t.Fatalf("%s: expected the base layout to render #%s", language, id)
+			}
+			text := htmlDocumentText(button)
+			if text == "" || text == key {
+				t.Errorf("%s: #%s renders %q, expected the localized %s caption", language, id, text, key)
+			}
+			captions[language][id] = text
+		}
+	}
+	for id := range captions["en"] {
+		if captions["en"][id] == captions["ru"][id] {
+			t.Errorf("#%s renders %q in both en and ru; the caption is not localized", id, captions["en"][id])
+		}
 	}
 }
 
