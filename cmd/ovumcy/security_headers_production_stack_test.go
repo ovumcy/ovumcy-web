@@ -32,6 +32,27 @@ func TestSecurityHeadersReachPagesAndAPIOnTheProductionStack(t *testing.T) {
 	}
 }
 
+// TestSecurityHeadersSurviveAStaticMissOnTheProductionStack covers the path
+// where fasthttp's file server resets the response before the static
+// middleware falls through to the NotFound page: a directory with no index, the
+// mount root, and an absent file. Each must answer with the full header set and
+// no-store, like any other rendered page.
+func TestSecurityHeadersSurviveAStaticMissOnTheProductionStack(t *testing.T) {
+	app := newCalendarFeedNoCookieTestApp(t)
+
+	for _, path := range []string{"/static/css/", "/static/", "/static/js/absent.js"} {
+		response, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil), testConfigNoTimeout)
+		if err != nil {
+			t.Fatalf("GET %s failed: %v", path, err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET %s answered %d: the probe no longer reaches the static miss", path, response.StatusCode)
+		}
+		assertDefaultSecurityHeaders(t, response, false)
+	}
+}
+
 // TestContentSecurityPolicyNamesNoOtherOriginOnTheProductionStack pins the
 // policy the browser receives as literals, not through the constant that
 // emits it: the instance loads no script, style, image, font, frame or

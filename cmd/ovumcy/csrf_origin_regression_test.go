@@ -276,6 +276,42 @@ func TestCSRFAcceptsMatchingRefererWhenOriginAbsentBehindHTTPSTerminator(t *test
 	}
 }
 
+// TestCSRFTreatsNullOriginAsAbsent pins why Referrer-Policy must never be
+// no-referrer: under it a browser sends a same-origin form post with
+// "Origin: null" and no Referer. The middleware reads "null" as no Origin, so
+// behind the terminator such a post is refused unless a matching Referer
+// stands in, which no-referrer withholds.
+func TestCSRFTreatsNullOriginAsAbsent(t *testing.T) {
+	cases := map[string]struct {
+		posture csrfProbePosture
+		referer string
+		refused bool
+	}{
+		"behind https terminator, no referer":       {posture: csrfProbePosture{behindHTTPSTerminator: true}, refused: true},
+		"behind https terminator, matching referer": {posture: csrfProbePosture{behindHTTPSTerminator: true}, referer: csrfProbeAppOrigin + "/settings"},
+		"plain http, no referer":                    {posture: csrfProbePosture{}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			app := newCSRFOriginProbeApp(t, tc.posture)
+			credentials := issueCSRFProbeCredentials(t, app, tc.posture)
+
+			status, logged := submitCSRFProbeMutation(t, app, tc.posture, credentials, csrfProbeHeaders{
+				origin:  "null",
+				referer: tc.referer,
+			})
+
+			if tc.refused {
+				assertRefusedByOriginCheck(t, status, logged)
+				return
+			}
+			if status != http.StatusOK {
+				t.Fatalf("expected the post to reach its handler, got %d (log: %q)", status, logged)
+			}
+		})
+	}
+}
+
 // TestCSRFToleratesOriginlessMutationOnPlainHTTP characterizes the asymmetry that
 // hid the gap: the identical origin-less request that is refused behind the
 // terminator is accepted when the app observes plain http. It is fiber's

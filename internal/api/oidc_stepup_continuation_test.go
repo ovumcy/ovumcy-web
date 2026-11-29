@@ -118,6 +118,11 @@ func TestCrossSiteStepupCallbackHandsOverThroughASameOriginDocument(t *testing.T
 	if !strings.Contains(body, `http-equiv="refresh"`) || !strings.Contains(body, oidcCallbackContinuePath) {
 		t.Fatalf("expected a meta-refresh hand-off to %s, got %q", oidcCallbackContinuePath, body)
 	}
+	// In query mode this document's URL carries the authorization code; the
+	// refresh must not pass it on as the continue request's Referer.
+	if policy := bounce.Header.Get("Referrer-Policy"); policy != "no-referrer" {
+		t.Fatalf("expected the hand-off document to send Referrer-Policy no-referrer, got %q", policy)
+	}
 	_ = continuationFromBounce(t, bounce)
 }
 
