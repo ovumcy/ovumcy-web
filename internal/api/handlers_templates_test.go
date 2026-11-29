@@ -288,6 +288,43 @@ func TestBaseLayoutVersionsStaticAssets(t *testing.T) {
 	)
 }
 
+// TestChartScriptLoadsOnlyOnStats pins chart-lite.js to the one page that
+// renders data-chart: every other page skips downloading and parsing it.
+func TestChartScriptLoadsOnlyOnStats(t *testing.T) {
+	t.Parallel()
+
+	const version = "testrev1"
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{assetVersion: version})
+	user := createOnboardingTestUser(t, database, "chart-script@example.com", "StrongPass1", true)
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+	chartScript := `<script defer src="/static/js/chart-lite.js?v=` + version + `"></script>`
+
+	for _, page := range []struct {
+		path   string
+		cookie string
+		want   bool
+	}{
+		{path: "/stats", cookie: authCookie, want: true},
+		{path: "/dashboard", cookie: authCookie, want: false},
+		{path: "/login", want: false},
+	} {
+		request := httptest.NewRequest(http.MethodGet, page.path, nil)
+		request.Header.Set("Accept-Language", "en")
+		if page.cookie != "" {
+			request.Header.Set("Cookie", page.cookie)
+		}
+		response := mustAppResponse(t, app, request)
+		assertStatusCode(t, response, http.StatusOK)
+		rendered := mustReadBodyString(t, response.Body)
+		if got := strings.Contains(rendered, chartScript); got != page.want {
+			t.Fatalf("%s: chart-lite script present=%v, want %v", page.path, got, page.want)
+		}
+		if !page.want && strings.Contains(rendered, "chart-lite.js") {
+			t.Fatalf("%s: did not expect any chart-lite.js reference", page.path)
+		}
+	}
+}
+
 // TestBaseLayoutAppliesThemeBeforeStylesheet pins the no-flash contract the
 // client-side theme rests on. The bootstrap script resolves the stored
 // preference onto html[data-theme]; the first paint is blocked by the
