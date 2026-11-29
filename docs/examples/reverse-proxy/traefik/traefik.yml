@@ -23,6 +23,12 @@ entryPoints:
           permanent: true
   websecure:
     address: ":443"
+    # Time allowed to read one whole request, body included. A JSON restore can
+    # be 16 MiB (the app's own limit); a short limit would cut it off on a slow
+    # uplink.
+    transport:
+      respondingTimeouts:
+        readTimeout: 300s
 
 providers:
   file:

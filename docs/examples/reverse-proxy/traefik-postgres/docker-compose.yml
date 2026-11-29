@@ -129,7 +129,8 @@ services:
       - ./traefik.yml:/etc/traefik/traefik.yml:ro
       # The file provider reads every file in this directory. To serve your own
       # certificate instead of Let's Encrypt, mount a second file there that
-      # declares it under tls.certificates and drop the router's certResolver.
+      # declares it under tls.certificates, drop the router's certResolver, and
+      # restart Traefik (the directory is read once, at start).
       - ./dynamic.yml:/etc/traefik/dynamic/ovumcy.yml:ro
       - traefik_acme:/acme
     networks:
