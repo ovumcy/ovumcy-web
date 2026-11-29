@@ -73,6 +73,10 @@ const (
 	// unversioned direct fetch can serve stale bytes while still avoiding
 	// constant revalidation.
 	staticAssetMaxAgeSeconds = 3600
+
+	// staticAssetImmutableCacheControl replaces that max-age for a request
+	// carrying the running build's own clean ?v= token (newStaticAssetHandler).
+	staticAssetImmutableCacheControl = "public, max-age=31536000, immutable"
 )
 
 // codecov:ignore:start -- main() composition-root wiring: this function only
@@ -93,7 +97,7 @@ func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
 	app := fiber.New(fiberConfig(config.Proxy, handler))
 	configureFiberMiddleware(app, config, handler)
 	registerStaticContentTypes()
-	app.Use("/static", restampSecurityHeadersAfter(newStaticAssetHandler(), config.HSTSEnabled))
+	app.Use("/static", restampSecurityHeadersAfter(newStaticAssetHandler(handler.AssetVersion()), config.HSTSEnabled))
 	api.RegisterRoutes(app, handler)
 	app.Use(handler.NotFound)
 	return app
@@ -117,15 +121,38 @@ func registerStaticContentTypes() {
 // fs.FS-backed serving); on a miss the middleware resets to a clean response
 // and calls c.Next(), so unknown /static paths fall through to the app's
 // NotFound handler exactly as before.
-func newStaticAssetHandler() fiber.Handler {
+//
+// A request whose ?v= equals assetVersion, when that token names one clean
+// build, is answered immutable for a year instead. Matching the running
+// build's own token, not any token a client chose, is what keeps a shared cache
+// from storing today's bytes under a future release's URL.
+func newStaticAssetHandler(assetVersion string) fiber.Handler {
 	assets, err := fs.Sub(staticassets.Files, "static")
 	if err != nil {
 		log.Fatalf("static assets init failed: %v", err) // codecov:ignore -- unreachable: the embedded static/ subtree always exists at build time.
 	}
+	immutable := isSingleBuildAssetVersion(assetVersion)
 	return static.New("", static.Config{
 		FS:     assets,
 		MaxAge: staticAssetMaxAgeSeconds,
+		// Runs after the middleware has set its own max-age, so this one wins.
+		ModifyResponse: func(c fiber.Ctx) error {
+			status := c.Response().StatusCode()
+			served := (status >= fiber.StatusOK && status < fiber.StatusMultipleChoices) || status == fiber.StatusNotModified
+			if immutable && served && c.Query("v") == assetVersion {
+				c.Set(fiber.HeaderCacheControl, staticAssetImmutableCacheControl)
+			}
+			return nil
+		},
 	})
+}
+
+// isSingleBuildAssetVersion reports whether token can only ever name one set
+// of asset bytes. "dev" (the api layer's fallback), "dev-<start time>" (a
+// build with no VCS stamp) and "<rev>-dirty" (uncommitted changes) recur
+// across builds that embed different assets, so they keep the hour.
+func isSingleBuildAssetVersion(token string) bool {
+	return token != "" && token != "dev" && !strings.HasPrefix(token, "dev-") && !strings.HasSuffix(token, "-dirty")
 }
 
 func fiberConfig(proxy proxySettings, handler *api.Handler) fiber.Config {

@@ -17,6 +17,12 @@ func (handler *Handler) SetAssetVersion(revision string) {
 	handler.assetVersion = normalizeAssetVersion(revision)
 }
 
+// AssetVersion returns the token pages render into ?v=, empty until
+// SetAssetVersion runs. The static handler compares a request's ?v= against it.
+func (handler *Handler) AssetVersion() string {
+	return handler.assetVersion
+}
+
 // normalizeAssetVersion reduces a raw build revision to a compact query-safe
 // token: it trims surrounding space, drops any character outside a conservative
 // URL-safe set, caps the length (a full git SHA is redundant for cache

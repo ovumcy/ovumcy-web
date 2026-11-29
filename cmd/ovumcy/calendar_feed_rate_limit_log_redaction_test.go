@@ -58,7 +58,7 @@ func TestCalendarFeedRateLimitLogMasksTheTokenOnEveryCaseOfTheSuffix(t *testing.
 			app.Use(logger.New(logger.Config{Stream: &controlLog, Format: "${status} ${ip} ${ua}\n"}))
 			configureFiberMiddleware(app, config, handler)
 			registerStaticContentTypes()
-			app.Use("/static", newStaticAssetHandler())
+			app.Use("/static", newStaticAssetHandler(handler.AssetVersion()))
 			api.RegisterRoutes(app, handler)
 			app.Use(handler.NotFound)
 			target := api.CalendarFeedRateLimitPrefix + "/" + token + suffix
@@ -139,7 +139,7 @@ func TestCalendarFeedNearMissSuffixesNeverReachTheRequestLog(t *testing.T) {
 				app.Use(newRequestLogger(&requestLog))
 				configureFiberMiddleware(app, config, handler)
 				registerStaticContentTypes()
-				app.Use("/static", newStaticAssetHandler())
+				app.Use("/static", newStaticAssetHandler(handler.AssetVersion()))
 				api.RegisterRoutes(app, handler)
 				app.Use(handler.NotFound)
 

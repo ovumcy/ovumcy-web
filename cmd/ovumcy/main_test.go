@@ -1584,7 +1584,7 @@ func TestStaticManifestUsesWebManifestContentType(t *testing.T) {
 	registerStaticContentTypes()
 
 	app := fiber.New()
-	app.Use("/static", newStaticAssetHandler())
+	app.Use("/static", newStaticAssetHandler(""))
 
 	request := httptest.NewRequest(http.MethodGet, "/static/manifest.webmanifest", nil)
 	response, err := app.Test(request, testConfigNoTimeout)
@@ -1608,7 +1608,7 @@ func TestStaticManifestUsesWebManifestContentType(t *testing.T) {
 // release still invalidates stale bundles.
 func TestStaticAssetsSendCacheControlMaxAge(t *testing.T) {
 	app := fiber.New()
-	app.Use("/static", newStaticAssetHandler())
+	app.Use("/static", newStaticAssetHandler(""))
 
 	request := httptest.NewRequest(http.MethodGet, "/static/manifest.webmanifest", nil)
 	response, err := app.Test(request, testConfigNoTimeout)
@@ -1623,6 +1623,45 @@ func TestStaticAssetsSendCacheControlMaxAge(t *testing.T) {
 	want := "public, max-age=" + strconv.Itoa(staticAssetMaxAgeSeconds)
 	if got := response.Header.Get("Cache-Control"); got != want {
 		t.Fatalf("expected Cache-Control=%q on static asset, got %q", want, got)
+	}
+}
+
+// TestVersionedStaticAssetsAreImmutableOnlyUnderTheBuildsOwnToken drives the
+// production stack (the restamp wrapper included, which must not undo the
+// override). Only the running build's own clean token earns immutable; a
+// token a client chose, a dev fallback and a dirty build keep the hour.
+func TestVersionedStaticAssetsAreImmutableOnlyUnderTheBuildsOwnToken(t *testing.T) {
+	const hour = "public, max-age=3600"
+	const year = "public, max-age=31536000, immutable"
+	for _, tc := range []struct {
+		build string
+		query string
+		want  string
+	}{
+		{"0123456789abcdef", "?v=0123456789abcdef", year},
+		{"0123456789abcdef", "", hour},
+		{"0123456789abcdef", "?v=dev", hour},
+		{"0123456789abcdef", "?v=fedcba9876543210", hour},
+		{"dev", "?v=dev", hour},
+		{"dev-1764400000", "?v=dev-1764400000", hour},
+		{"0123456789-dirty", "?v=0123456789-dirty", hour},
+	} {
+		handler := newRateLimitTestHandler(t)
+		handler.SetAssetVersion(tc.build)
+		app := newCalendarFeedTestApp(t, handler, 100000)
+
+		target := "/static/manifest.webmanifest" + tc.query
+		response, err := app.Test(httptest.NewRequest(http.MethodGet, target, nil), testConfigNoTimeout)
+		if err != nil {
+			t.Fatalf("GET %s failed: %v", target, err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("build %q, GET %s answered %d, want 200", tc.build, target, response.StatusCode)
+		}
+		if got := response.Header.Get("Cache-Control"); got != tc.want {
+			t.Fatalf("build %q, GET %s: Cache-Control = %q, want %q", tc.build, target, got, tc.want)
+		}
 	}
 }
 
