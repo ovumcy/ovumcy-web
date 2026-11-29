@@ -42,6 +42,8 @@ src="$root/docs/examples/reverse-proxy/$stack"
 project="ovumcy-proxy-smoke-$stack"
 host="ovumcy.example.com"
 # A curl built with HTTP/3 (`curl -V` lists HTTP3); no curlimages/curl tag is.
+# Third-party, built 2024-11 (curl 8.11.0-DEV), digest-only so Dependabot does not
+# track it: refresh by hand, checking `curl -V` still lists HTTP3.
 client_image="alpine/curl-http3@sha256:b0cb55696adcaf5714958926a28ce78a5fa72f6a4aa8df2ec5b72f1cde8038e3"
 echo_image="traefik/whoami:v1.11.0"
 echo_container="$project-echo"
@@ -285,12 +287,14 @@ check_spoof() { # curl flag naming the protocol
   forwarded_for="$(grep -i '^x-forwarded-for:' <<<"$echoed" | sed -E 's/^[^:]+:[ ]*//')"
   [ "${forwarded_for##*, }" = "$client_ip" ] || fail "($flag) the last X-Forwarded-For hop is not the client: '$forwarded_for'"
   grep -qi '^x-forwarded-proto: https$' <<<"$echoed" || fail "($flag) the upstream was not told the request arrived over https"
+  if [ "$proxy" = "traefik" ]; then
+    [ "$forwarded_for" = "$client_ip" ] || fail "($flag) traefik kept a client-sent X-Forwarded-For: '$forwarded_for'"
+  fi
 }
 check_spoof --http1.1
 check_spoof --http3-only
 
 if [ "$proxy" = "traefik" ]; then
-  [ "$forwarded_for" = "$client_ip" ] || fail "traefik kept a client-sent X-Forwarded-For: '$forwarded_for'"
   # No dashboard or API: the path belongs to the upstream, and nothing listens on 8080.
   grep -q '^GET /api/rawdata ' <<<"$(client "${curl_tls[@]}" "https://$host/api/rawdata" | tr -d '\r')" \
     || fail "/api/rawdata was not handed to the upstream: Traefik's API is answering"
