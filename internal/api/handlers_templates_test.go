@@ -9,6 +9,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 	"golang.org/x/net/html"
 )
 
@@ -746,6 +747,86 @@ func TestInstanceDataNoticeLineNamesTheHostInEveryLocale(t *testing.T) {
 		}
 		if strings.Contains(rendered, "%!") || strings.Contains(rendered, "%s") {
 			t.Fatalf("%s: the line carries a format artefact: %q", language, rendered)
+		}
+	}
+}
+
+func registerPageTitle(document *html.Node) *html.Node {
+	return htmlFindElement(document, func(node *html.Node) bool {
+		return node.Type == html.ElementNode && node.Data == "h1"
+	})
+}
+
+// TestClosedRegistrationSaysSoAndNamesTheHost pins the closed /register page:
+// its heading states that registration is closed instead of inviting the
+// visitor to create an account, and it carries the same one-line notice as the
+// sign-in screen, naming the host and linking to the full panel. The open page
+// keeps its heading and the panel, and gains no line.
+func TestClosedRegistrationSaysSoAndNamesTheHost(t *testing.T) {
+	t.Parallel()
+
+	closed := onboardingTestAppOptions{registrationMode: services.RegistrationModeClosed}
+	document := fetchInstanceNoticePageWith(t, closed, "/register", func(r *http.Request) { r.Host = "diary.example.test" })
+	title := registerPageTitle(document)
+	if title == nil || htmlAttr(title, "data-title-key") != "auth.registration_closed" {
+		t.Fatalf("expected the closed register page heading to carry auth.registration_closed, got %v", title)
+	}
+	if got := strings.TrimSpace(htmlNodeText(title)); got != "Registration is closed" {
+		t.Fatalf("expected the closed heading copy, got %q", got)
+	}
+	lines := instanceNoticeVariants(document, "line")
+	if len(lines) != 1 {
+		t.Fatalf("expected one instance notice line on closed registration, got %d", len(lines))
+	}
+	if !strings.Contains(htmlNodeText(lines[0]), "diary.example.test") {
+		t.Fatalf("expected the closed-registration line to name the host, got %q", htmlNodeText(lines[0]))
+	}
+	link := htmlFindElement(lines[0], func(node *html.Node) bool {
+		return node.Type == html.ElementNode && htmlHasAttr(node, "data-instance-notice-link")
+	})
+	if link == nil || htmlAttr(link, "href") != "/privacy#instance-data-notice" {
+		t.Fatalf("expected the closed-registration line to link to the privacy page panel, got %v", link)
+	}
+	if len(instanceNoticeVariants(document, "panel")) != 0 {
+		t.Fatal("did not expect the panel on closed registration")
+	}
+
+	open := fetchInstanceNoticePage(t, "/register", nil)
+	if title := registerPageTitle(open); title == nil || htmlAttr(title, "data-title-key") != "auth.create_account" {
+		t.Fatalf("expected the open register page to keep auth.create_account, got %v", title)
+	}
+	if len(instanceNoticeVariants(open, "line")) != 0 {
+		t.Fatal("did not expect the sign-in line on open registration")
+	}
+}
+
+// TestClosedRegistrationTitleAndLineRenderInEveryLocale keeps the closed page's
+// heading a translated sentence (never the raw key) and its line free of a Go
+// format artefact in every language.
+func TestClosedRegistrationTitleAndLineRenderInEveryLocale(t *testing.T) {
+	t.Parallel()
+
+	const host = "diary.example.test"
+	closed := onboardingTestAppOptions{registrationMode: services.RegistrationModeClosed}
+	for _, language := range []string{"en", "de", "es", "fr", "it", "ru"} {
+		document := fetchInstanceNoticePageWith(t, closed, "/register", func(r *http.Request) {
+			r.Host = host
+			r.Header.Set("Accept-Language", language)
+		})
+		title := registerPageTitle(document)
+		if title == nil {
+			t.Fatalf("%s: expected a heading on closed registration", language)
+		}
+		if got := strings.TrimSpace(htmlNodeText(title)); got == "" || got == "auth.registration_closed" {
+			t.Fatalf("%s: the closed heading is untranslated: %q", language, got)
+		}
+		lines := instanceNoticeVariants(document, "line")
+		if len(lines) != 1 {
+			t.Fatalf("%s: expected one instance notice line, got %d", language, len(lines))
+		}
+		rendered := htmlNodeText(lines[0])
+		if !strings.Contains(rendered, host) || strings.Contains(rendered, "%!") || strings.Contains(rendered, "%s") {
+			t.Fatalf("%s: the closed-registration line does not name the host cleanly: %q", language, rendered)
 		}
 	}
 }

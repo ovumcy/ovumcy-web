@@ -46,6 +46,7 @@
   "pwa.install.action.later": "Forse più tardi",
   "auth.login_title": "Accedi al tuo account",
   "auth.create_account": "Crea il tuo account",
+  "auth.registration_closed": "Le registrazioni sono chiuse",
   "auth.login_subtitle": "Continua il tuo diario privato del ciclo.",
   "auth.register_subtitle": "Primo avvio di Ovumcy. Dopo la registrazione, completa la configurazione del ciclo.",
   "auth.email": "Email",

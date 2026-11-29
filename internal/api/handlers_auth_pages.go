@@ -151,6 +151,8 @@ func (handler *Handler) ShowRegisterPage(c fiber.Ctx) error {
 
 	flash := handler.popFlashCookie(c)
 	data := buildRegisterPageData(currentMessages(c), flash, needsSetup, handler.registrationService.RegistrationOpen())
+	// Same source as the sign-in line: Fiber's trust-aware host, escaped by the template.
+	data["InstanceHost"] = c.Host()
 	return handler.render(c, "register", data)
 }
 
