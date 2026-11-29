@@ -586,4 +586,7 @@
   <p class="journal-muted text-sm" data-stats-prediction-disclaimer>{{t .Messages "medical.disclaimer"}}</p>
   {{end}}
 </section>
+{{/* Only this page draws charts. A deferred script still runs before
+     DOMContentLoaded, which is when chart-lite paints. */}}
+<script defer src="/static/js/chart-lite.js?v={{.AssetVersion}}"></script>
 {{end}}
