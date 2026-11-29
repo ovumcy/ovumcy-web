@@ -2,6 +2,13 @@
 
 ovumcy.example.com {
 	encode zstd gzip
+	# reverse_proxy adds "Via: 1.1 Caddy" and the server adds "Server: Caddy".
+	# A site-level delete is deferred to write time, so it also removes the Via
+	# that reverse_proxy sets itself (header_down -Via does not).
+	header {
+		-Via
+		-Server
+	}
 	reverse_proxy ovumcy:8080 {
 		# Set X-Real-IP to the direct client IP so the app's c.IP() is spoof-proof
 		# (PROXY_HEADER=X-Real-IP). The rate limiters key on the rightmost untrusted
