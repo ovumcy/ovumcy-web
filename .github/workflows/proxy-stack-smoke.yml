@@ -1,18 +1,32 @@
 name: Proxy stack smoke
 
 # Boots every reverse-proxy example stack under docs/examples/reverse-proxy/ as
-# shipped, with the image built from the released tree, and checks what an
+# shipped, with the image built from the checked-out tree, and checks what an
 # operator relies on the stack for: the app's own response headers arrive
 # unchanged, a client-sent X-Real-IP or X-Forwarded-For does not reach the app as
 # the client address, http redirects to https, sign-in works over HTTPS, and the
 # healthcheck passes. scripts/ci/proxy-stack-smoke.sh is the whole check and runs
 # the same way on a workstation.
 #
-# Runs when a release is published and on demand. It gates nothing: a failure
-# here is a signal about a published release's example stacks, to be fixed in the
-# next one.
+# Runs where a stack can break, not on every change: a pull request or a push to
+# main that touches the stacks, the check or the image build; every published
+# release, which is where a change to the app itself (its headers, its proxy
+# handling) meets the stacks; and on demand. It is not a required check.
 
 on:
+  pull_request:
+    paths:
+      - "docs/examples/reverse-proxy/**"
+      - "scripts/ci/proxy-stack-smoke.sh"
+      - ".github/workflows/proxy-stack-smoke.yml"
+      - "Dockerfile"
+  push:
+    branches: [main]
+    paths:
+      - "docs/examples/reverse-proxy/**"
+      - "scripts/ci/proxy-stack-smoke.sh"
+      - ".github/workflows/proxy-stack-smoke.yml"
+      - "Dockerfile"
   release:
     types: [published]
   workflow_dispatch:

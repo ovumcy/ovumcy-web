@@ -74,7 +74,8 @@ password="Smoke-$(openssl rand -hex 12)-aA1"
   echo "SECRET_KEY=$(openssl rand -hex 32)"
   echo "REGISTRATION_MODE=closed"
   echo "RATE_LIMIT_LOGIN_MAX=5"
-  echo "RATE_LIMIT_LOGIN_WINDOW=1m"
+  # A long window: on a loaded runner eight attempts can take longer than a minute.
+  echo "RATE_LIMIT_LOGIN_WINDOW=15m"
   if [ -n "${OVUMCY_IMAGE:-}" ]; then echo "OVUMCY_IMAGE=$OVUMCY_IMAGE"; fi
   if [ "$stack" != "$proxy" ]; then echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"; fi
 } > .env
@@ -175,6 +176,8 @@ case "$proxy" in
   traefik) allowed_added='^$' ;;
 esac
 removed="$(LC_ALL=C comm -23 direct.headers proxied.headers || true)"
+proxy_own="$(LC_ALL=C comm -13 direct.headers proxied.headers | grep -E "$allowed_added" || true)"
+if [ -n "$proxy_own" ]; then echo "headers the proxy adds about itself:"; echo "$proxy_own"; fi
 added="$(LC_ALL=C comm -13 direct.headers proxied.headers | grep -vE "$allowed_added" || true)"
 if [ -n "$removed" ] || [ -n "$added" ]; then
   echo "--- app only:"; echo "$removed"; echo "--- proxy only:"; echo "$added"
@@ -216,12 +219,17 @@ esac
 
 # --- b) spoofed client addresses ----------------------------------------------
 # App level: every attempt names another address, and the limit still closes.
-limited=0
+# The form answers a refused attempt with a redirect, so the refusal is read from
+# the app's own log line.
+limit_line='rate limit reached: method=POST'
+if compose logs --no-log-prefix ovumcy 2>&1 | grep -q "$limit_line"; then
+  fail "the sign-in limit was already spent before the spoofed attempts, so they would prove nothing"
+fi
 for i in $(seq 1 8); do
-  code="$(sign_in "nobody$i@example.com" wrong-password -H "X-Real-IP: 198.51.100.$i" -H "X-Forwarded-For: 198.51.100.$i")"
-  if [ "$code" = "429" ]; then limited=1; break; fi
+  sign_in "nobody$i@example.com" wrong-password -H "X-Real-IP: 198.51.100.$i" -H "X-Forwarded-For: 198.51.100.$i" >/dev/null
 done
-[ "$limited" -eq 1 ] || fail "eight sign-in attempts under rotating spoofed addresses were never rate limited"
+compose logs --no-log-prefix ovumcy 2>&1 | grep -q "$limit_line" \
+  || fail "eight sign-in attempts under rotating spoofed addresses were never rate limited"
 
 # Proxy level: an echo upstream takes the app's name and prints what it is sent.
 client_ip="$(client hostname -i | tr -d '[:space:]')"
