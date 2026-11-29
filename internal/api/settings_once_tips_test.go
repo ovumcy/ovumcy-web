@@ -27,7 +27,7 @@ func TestOnceTipEndpointRecordsTheTipOnTheSessionAccountOnly(t *testing.T) {
 	ctx := newSettingsSecurityTestContext(t, "once-tip-owner@example.com")
 	other := createOnboardingTestUser(t, ctx.database, "once-tip-other@example.com", "StrongPass1", true)
 
-	for attempt := 0; attempt < 2; attempt++ {
+	for range 2 {
 		response := settingsFormRequestWithCSRF(t, ctx, http.MethodPost, onceTipsRoute, url.Values{"tip": {"sex-section-settings"}}, nil)
 		assertStatusCode(t, response, http.StatusNoContent)
 	}

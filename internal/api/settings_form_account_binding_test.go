@@ -795,9 +795,10 @@ func TestEveryRenderedSettingsWriteCarriesTheAccountBinding(t *testing.T) {
 	// the restore script reads data-import-account, and the explicit onboarding
 	// completion is not posted by any page.
 	withoutAForm := map[string]string{
-		"POST /api/v1/users/current/timezone": "sent by the timezone sync script, from the binding on <body>",
-		importJSONRouteName:                   "sent by the restore script, from data-import-account",
-		"POST /api/v1/onboarding/complete":    "posted by no page",
+		"POST /api/v1/users/current/timezone":  "sent by the timezone sync script, from the binding on <body>",
+		"POST /api/v1/users/current/once-tips": "sent by the once-tip script, from the binding on <body>",
+		importJSONRouteName:                    "sent by the restore script, from data-import-account",
+		"POST /api/v1/onboarding/complete":     "posted by no page",
 	}
 	for _, route := range guarded {
 		if _, exempt := withoutAForm[route]; exempt {
