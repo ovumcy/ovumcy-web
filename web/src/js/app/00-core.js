@@ -17,7 +17,6 @@
   var TIMEZONE_HEADER_NAME = "X-Ovumcy-Timezone";
   var DAY_FORM_ACCOUNT_HEADER_NAME = "X-Ovumcy-Day-Form-Account";
   var PAGE_LANGUAGE_HEADER_NAME = "X-Ovumcy-Page-Lang";
-  var TIMEZONE_COOKIE_MAX_AGE_SECONDS = 31536000;
 
   function getEventTarget(event) {
     var target = event && event.target ? event.target : null;
@@ -247,6 +246,21 @@
     return !!(document.body && document.body.hasAttribute("data-persisted-timezone"));
   }
 
+  // A page rendered without a session removes the account-scoped state a
+  // signed-in page left in browser storage, so the next person on a shared
+  // browser inherits none of it. Runs once the body exists: before that,
+  // signedInPage() cannot tell a signed-in page from a signed-out one.
+  function clearSignedOutClientState() {
+    if (!document.body || signedInPage()) {
+      return;
+    }
+    try {
+      window.sessionStorage.removeItem(TIMEZONE_SYNC_STORAGE_KEY);
+    } catch {
+      // Storage unavailable (privacy mode): there is nothing to remove.
+    }
+  }
+
   function detectClientTimezone() {
     try {
       var formatter = Intl && Intl.DateTimeFormat ? Intl.DateTimeFormat() : null;
@@ -261,14 +275,15 @@
     }
   }
 
-  function writeClientCookie(name, value, maxAgeSeconds) {
+  // A browser-session cookie (no Max-Age): the zone is persisted on the
+  // account, so the cookie is only the request-side fallback.
+  function writeClientCookie(name, value) {
     if (!name || !value) {
       return;
     }
     var cookie = name + "=" + value +
       "; Path=/" +
-      "; SameSite=Lax" +
-      "; Max-Age=" + String(maxAgeSeconds || 0);
+      "; SameSite=Lax";
     if (window.location && window.location.protocol === "https:") {
       cookie += "; Secure";
     }
@@ -284,7 +299,7 @@
       return;
     }
     window.__ovumcyTimezone = timezone;
-    writeClientCookie(TIMEZONE_COOKIE_NAME, timezone, TIMEZONE_COOKIE_MAX_AGE_SECONDS);
+    writeClientCookie(TIMEZONE_COOKIE_NAME, timezone);
   }
 
   function currentPageLanguage() {

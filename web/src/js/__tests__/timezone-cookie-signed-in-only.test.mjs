@@ -13,7 +13,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, readTimezoneBootstrap, loadDOMWithScript } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -124,3 +124,49 @@ test("attaches the timezone header to an htmx request from a signed-in page", as
     dom.window.close();
   }
 });
+
+// ovumcy_tz is a browser-session cookie in every writer: the zone is persisted
+// on the account, so a year-long copy in the browser only outlived sign-out on
+// a shared device. The raw cookie strings are captured because document.cookie
+// reads back name=value alone and cannot show a lifetime attribute.
+function captureCookieWrites(zone, writes) {
+  return (window) => {
+    stubTimezone(zone)(window);
+    const descriptor = Object.getOwnPropertyDescriptor(window.Document.prototype, "cookie");
+    Object.defineProperty(window.document, "cookie", {
+      configurable: true,
+      get() {
+        return descriptor.get.call(this);
+      },
+      set(value) {
+        writes.push(String(value));
+        descriptor.set.call(this, value);
+      },
+    });
+  };
+}
+
+for (const [label, source] of [
+  ["the app bundle", APP_BUNDLE],
+  ["the early timezone bootstrap", readTimezoneBootstrap()],
+]) {
+  test(`${label} writes ovumcy_tz as a browser-session cookie`, async () => {
+    const writes = [];
+    const dom = await loadDOMWithScript(source, {
+      html: page("America/Toronto"),
+      beforeRun: captureCookieWrites("Europe/Belgrade", writes),
+    });
+    try {
+      const tzWrites = writes.filter((cookie) => cookie.startsWith("ovumcy_tz="));
+      assert.ok(tzWrites.length > 0, "the writer must have run, or the lifetime check below proves nothing");
+      for (const cookie of tzWrites) {
+        assert.doesNotMatch(cookie, /max-age|expires/i, `ovumcy_tz must carry no lifetime, got ${cookie}`);
+        assert.match(cookie, /; Path=\//);
+        assert.match(cookie, /; SameSite=Lax/);
+        assert.match(cookie, /; Secure/, "an https page still marks the cookie Secure");
+      }
+    } finally {
+      dom.window.close();
+    }
+  });
+}

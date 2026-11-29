@@ -21,6 +21,7 @@
   initPWAInstallPrompt();
 
   onDocumentReady(function () {
+    clearSignedOutClientState();
     initThemePreference();
     initAuthPanelTransitions();
     initPasswordToggles();

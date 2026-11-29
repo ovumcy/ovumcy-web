@@ -191,6 +191,9 @@ func (handler *Handler) clearTimezoneCookie(c fiber.Ctx) {
 	})
 }
 
+// setTimezoneCookie issues ovumcy_tz as a browser-session cookie (no Expires,
+// no Max-Age): the zone is persisted on the account, and the cookie is only
+// the request-side fallback, so nothing is lost when the browser drops it.
 func (handler *Handler) setTimezoneCookie(c fiber.Ctx, timezone string) {
 	c.Cookie(&fiber.Cookie{
 		Name:     timezoneCookieName,
@@ -199,6 +202,5 @@ func (handler *Handler) setTimezoneCookie(c fiber.Ctx, timezone string) {
 		HTTPOnly: false,
 		Secure:   handler.cookieSecure,
 		SameSite: "Lax",
-		Expires:  time.Now().AddDate(1, 0, 0),
 	})
 }
