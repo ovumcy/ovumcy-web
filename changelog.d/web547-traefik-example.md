@@ -4,4 +4,4 @@
 
 ### Internal
 
-- **Every reverse-proxy example stack is booted when a release is published.** A new workflow starts the Caddy, Nginx and Traefik stacks (SQLite and Postgres) as shipped and checks that the app's response headers arrive unchanged, that a client-sent `X-Real-IP` or `X-Forwarded-For` does not reach the app as the client address, that http redirects to https, and that sign-in works over HTTPS. `scripts/ci/proxy-stack-smoke.sh <stack>` runs the same check locally.
+- **Every reverse-proxy example stack is booted in CI.** On each published release, and on any change to the stacks, the check or the image build, a new workflow starts the Caddy, Nginx and Traefik stacks (SQLite and Postgres) as shipped and checks that the app's response headers arrive unchanged, that a client-sent `X-Real-IP` or `X-Forwarded-For` does not reach the app as the client address, that http redirects to https, and that sign-in works over HTTPS. `scripts/ci/proxy-stack-smoke.sh <stack>` runs the same check locally.
