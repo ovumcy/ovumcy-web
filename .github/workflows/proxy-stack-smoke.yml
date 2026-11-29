@@ -1,0 +1,68 @@
+name: Proxy stack smoke
+
+# Boots every reverse-proxy example stack under docs/examples/reverse-proxy/ as
+# shipped, with the image built from the released tree, and checks what an
+# operator relies on the stack for: the app's own response headers arrive
+# unchanged, a client-sent X-Real-IP or X-Forwarded-For does not reach the app as
+# the client address, http redirects to https, sign-in works over HTTPS, and the
+# healthcheck passes. scripts/ci/proxy-stack-smoke.sh is the whole check and runs
+# the same way on a workstation.
+#
+# Runs when a release is published and on demand. It gates nothing: a failure
+# here is a signal about a published release's example stacks, to be fixed in the
+# next one.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proxy-stack-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proxy-stack-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        stack:
+          - caddy
+          - caddy-postgres
+          - nginx
+          - nginx-postgres
+          - traefik
+          - traefik-postgres
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build runtime image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          load: true
+          push: false
+          tags: ovumcy-proxy-smoke:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Boot the ${{ matrix.stack }} stack and smoke it
+        env:
+          OVUMCY_IMAGE: ovumcy-proxy-smoke:${{ github.sha }}
+          STACK: ${{ matrix.stack }}
+        run: scripts/ci/proxy-stack-smoke.sh "$STACK"

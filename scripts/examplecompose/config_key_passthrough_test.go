@@ -874,6 +874,8 @@ func TestEveryExampleStackForwardsEveryRuntimeConfigKey(t *testing.T) {
 		"docs/examples/reverse-proxy/caddy-postgres/docker-compose.yml",
 		"docs/examples/reverse-proxy/nginx/docker-compose.yml",
 		"docs/examples/reverse-proxy/nginx-postgres/docker-compose.yml",
+		"docs/examples/reverse-proxy/traefik/docker-compose.yml",
+		"docs/examples/reverse-proxy/traefik-postgres/docker-compose.yml",
 	} {
 		if !have[want] {
 			t.Errorf("the stack scan did not judge %s: it is not reaching the shipped stacks", want)

@@ -14,7 +14,7 @@ Ovumcy's supported self-hosted baseline is a single application instance with a 
 
 **Putting it behind a proxy**
 - [Reverse Proxy and HTTPS Contract](#reverse-proxy-and-https-contract) · [Reverse Proxy Examples](#reverse-proxy-examples)
-- [Local/Private Postgres Stack](#official-localprivate-postgres-stack) · [Public Postgres Reverse-Proxy Stacks](#official-public-postgres-reverse-proxy-stacks)
+- [Local/Private Postgres Stack](#official-localprivate-postgres-stack) · [Public Postgres Reverse-Proxy Stacks](#official-public-postgres-reverse-proxy-stacks) · [Using an Existing Traefik](#using-an-existing-traefik)
 
 **Running it**
 - [Health Checks by Deployment Mode](#health-checks-by-deployment-mode) — [operator CLI](#running-the-operator-cli-against-the-container) · [Concurrency on the SQLite Baseline](#concurrency-on-the-sqlite-baseline) · [Secret Handling and Rotation](#secret-handling-and-rotation)
@@ -235,6 +235,9 @@ Use one of the example stacks as the supported public deployment path:
 - Nginx, SQLite baseline:
   - Compose stack: [docs/examples/reverse-proxy/nginx/docker-compose.yml](examples/reverse-proxy/nginx/docker-compose.yml)
   - Proxy config: [docs/examples/reverse-proxy/nginx/nginx.conf](examples/reverse-proxy/nginx/nginx.conf)
+- Traefik, SQLite baseline:
+  - Compose stack: [docs/examples/reverse-proxy/traefik/docker-compose.yml](examples/reverse-proxy/traefik/docker-compose.yml)
+  - Proxy config: [docs/examples/reverse-proxy/traefik/traefik.yml](examples/reverse-proxy/traefik/traefik.yml) (static) and [docs/examples/reverse-proxy/traefik/dynamic.yml](examples/reverse-proxy/traefik/dynamic.yml) (router and upstream)
 - Caddy, Postgres advanced path:
   - Compose stack: [docs/examples/reverse-proxy/caddy-postgres/docker-compose.yml](examples/reverse-proxy/caddy-postgres/docker-compose.yml)
   - Env template: [docs/examples/reverse-proxy/caddy-postgres/.env.example](examples/reverse-proxy/caddy-postgres/.env.example)
@@ -243,8 +246,12 @@ Use one of the example stacks as the supported public deployment path:
   - Compose stack: [docs/examples/reverse-proxy/nginx-postgres/docker-compose.yml](examples/reverse-proxy/nginx-postgres/docker-compose.yml)
   - Env template: [docs/examples/reverse-proxy/nginx-postgres/.env.example](examples/reverse-proxy/nginx-postgres/.env.example)
   - Proxy config: [docs/examples/reverse-proxy/nginx-postgres/nginx.conf](examples/reverse-proxy/nginx-postgres/nginx.conf)
+- Traefik, Postgres advanced path:
+  - Compose stack: [docs/examples/reverse-proxy/traefik-postgres/docker-compose.yml](examples/reverse-proxy/traefik-postgres/docker-compose.yml)
+  - Env template: [docs/examples/reverse-proxy/traefik-postgres/.env.example](examples/reverse-proxy/traefik-postgres/.env.example)
+  - Proxy config: [docs/examples/reverse-proxy/traefik-postgres/traefik.yml](examples/reverse-proxy/traefik-postgres/traefik.yml) (static) and [docs/examples/reverse-proxy/traefik-postgres/dynamic.yml](examples/reverse-proxy/traefik-postgres/dynamic.yml) (router and upstream)
 
-Both examples assume:
+The examples assume:
 
 - the public hostname is `ovumcy.example.com`;
 - you create a local `.env` file next to the example `docker-compose.yml` with at least `SECRET_KEY=...` or `SECRET_KEY_FILE=...`;
@@ -253,7 +260,7 @@ Both examples assume:
 
 If you choose `SECRET_KEY_FILE`, mount that file into the `ovumcy` container and use the in-container path in `.env`. The official compose examples include a commented bind-mount line for the common `/run/secrets/ovumcy_secret_key` path.
 
-Prefer the Caddy stack if you want automatic certificate management. Use the Nginx stack if you already manage TLS certificates yourself and can mount them into `./certs/fullchain.pem` and `./certs/privkey.pem`.
+Prefer the Caddy stack if you want automatic certificate management. Use the Nginx stack if you already manage TLS certificates yourself and can mount them into `./certs/fullchain.pem` and `./certs/privkey.pem`. Use the Traefik stack if Traefik is the proxy you already know: it obtains certificates from Let's Encrypt over the TLS-ALPN challenge, so port 443 must be reachable from the internet, and before the first start you set your own address in `traefik.yml` (`certificatesResolvers.letsencrypt.acme.email`) and the hostname in `dynamic.yml`. That stack routes from a file, mounts no Docker socket, and runs with Traefik's dashboard, API and access log off.
 Choose the SQLite baseline variants when you want the simplest public deployment. Choose the Postgres variants when you want the same proxy-only public exposure model with Postgres as the runtime engine.
 
 ## Official Local/Private Postgres Stack
@@ -287,6 +294,7 @@ If you want public self-hosted HTTPS and Postgres together, use one of the dedic
 
 - Caddy + Postgres: [docs/examples/reverse-proxy/caddy-postgres/docker-compose.yml](examples/reverse-proxy/caddy-postgres/docker-compose.yml)
 - Nginx + Postgres: [docs/examples/reverse-proxy/nginx-postgres/docker-compose.yml](examples/reverse-proxy/nginx-postgres/docker-compose.yml)
+- Traefik + Postgres: [docs/examples/reverse-proxy/traefik-postgres/docker-compose.yml](examples/reverse-proxy/traefik-postgres/docker-compose.yml)
 
 These stacks follow the same [Reverse Proxy and HTTPS Contract](#reverse-proxy-and-https-contract) as the SQLite examples above, with `DB_DRIVER=postgres` and `DATABASE_URL` already wired and the proxy subnet already aligned with `TRUSTED_PROXIES`.
 
@@ -294,6 +302,37 @@ Use them when you need both:
 
 - advanced self-hosted Postgres as the runtime engine;
 - the preferred public self-hosted proxy-only exposure model.
+
+## Using an Existing Traefik
+
+If you already run Traefik with the docker provider, do not start a second proxy: take the `ovumcy` service from the [Traefik example stack](examples/reverse-proxy/traefik/docker-compose.yml) (leave the `traefik` service, `traefik.yml` and `dynamic.yml` behind), attach it to the network your Traefik routes on, and describe the route with labels:
+
+```yaml
+services:
+  ovumcy:
+    # ... the ovumcy service of the Traefik example stack, with these changes:
+    environment:
+      TRUSTED_PROXIES: 172.20.0.0/29   # the subnet of the network below
+    networks:
+      - proxy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.ovumcy.rule=Host(`ovumcy.example.com`)
+      - traefik.http.routers.ovumcy.entrypoints=websecure
+      - traefik.http.routers.ovumcy.tls.certresolver=letsencrypt
+      - traefik.http.services.ovumcy.loadbalancer.server.port=8080
+
+networks:
+  proxy:
+    external: true
+```
+
+`proxy`, `websecure` and `letsencrypt` stand for the network, the HTTPS entry point and the certificate resolver your own Traefik already defines. Keep the rest of the service as the example has it — `COOKIE_SECURE`, `TRUST_PROXY_ENABLED`, `PROXY_HEADER=X-Real-IP`, the volumes, no published port.
+
+- `TRUSTED_PROXIES` must cover the address Traefik's requests arrive from, which here is Traefik's own address on the shared network: `docker network inspect proxy` shows the network's `Subnet` and each container's address. Trust that subnet, or the single address if you gave Traefik a fixed one, and nothing wider — every container on a trusted network can name any client address it likes. What goes wrong when the range does not match, and the bridge-gateway case for a Traefik running on the host, are under [Common Operator Scenarios](#common-operator-scenarios).
+- Attach no `headers` middleware to this router: the app sets its own `Strict-Transport-Security`, `Content-Security-Policy` and the other security headers, and a second copy from the proxy competes with them. It compresses its own responses as well.
+- Leave `forwardedHeaders.insecure` off on the entry point, and list in `forwardedHeaders.trustedIPs` only a load balancer you run in front of Traefik. In that default state Traefik discards the `X-Real-IP` and `X-Forwarded-*` headers a client sends and writes its own; with `insecure` on, a client chooses the address the app sees.
 
 ## Health Checks by Deployment Mode
 
@@ -919,10 +958,10 @@ Because the budget is per pass and the passes are sequential, the worst case for
 ## Common Operator Scenarios
 
 - Moving from local/private to public HTTPS:
-  start from the dedicated Caddy or Nginx example stack, then migrate your existing SQLite volume into that stack instead of exposing the base compose app port directly.
+  start from the dedicated Caddy, Nginx or Traefik example stack, then migrate your existing SQLite volume into that stack instead of exposing the base compose app port directly.
 - Changing the proxy subnet or host:
   update the Docker subnet or proxy IP and `TRUSTED_PROXIES` together; treating only one side as changed is a common source of broken real-client IP handling.
-- Running the proxy outside the app's compose stack (an existing Caddy or Nginx on the host, or on another machine):
+- Running the proxy outside the app's compose stack (an existing Caddy, Nginx or Traefik on the host, or on another machine; for a Traefik container that shares a Docker network with the app, see [Using an Existing Traefik](#using-an-existing-traefik)):
   `TRUSTED_PROXIES` must list the address the proxy's requests arrive from as the container sees it. For a proxy on the
   Docker host that is the bridge gateway of the app's network (often `172.17.0.1` or `172.18.0.1`; `docker network inspect
   <network>` shows it as `Gateway`), not the host's LAN IP that the proxy forwards to. If that address is not trusted, the
