@@ -17,9 +17,11 @@
 #   - caddy gets `local_certs` prepended as a global option and signs its own.
 #
 # Checks:
-#   a) response headers through the proxy are the app's own (compared over
-#      HTTP/1.1): none removed, none duplicated, none added beyond the proxy's own
-#      identification headers;
+#   a) response headers through the proxy are the app's own, compared over
+#      HTTP/1.1 and over HTTP/2 (the negotiated version is asserted): none
+#      removed, none duplicated, none added beyond the proxy's own identification
+#      headers. Not over HTTP/3: only Caddy offers it, and the pinned client
+#      image has no HTTP/3;
 #   b) a client-sent X-Real-IP / X-Forwarded-For does not reach the upstream as the
 #      client address (read from an echo upstream standing in for the app), and
 #      rotating spoofed addresses does not escape the app's sign-in limit;
@@ -170,25 +172,40 @@ normalize() {
 }
 docker run --rm --network "${project}_internal" "$client_image" \
   -sS --http1.1 -H 'Accept-Encoding: gzip' -D - -o /dev/null "http://ovumcy:8080/login" | normalize > direct.headers
-client "${curl_tls[@]}" -H 'Accept-Encoding: gzip' -D - -o /dev/null "https://$host/login" | normalize > proxied.headers
 
 for must in content-security-policy strict-transport-security x-frame-options x-content-type-options referrer-policy permissions-policy cross-origin-opener-policy cache-control; do
   grep -q "^$must: ." direct.headers || fail "the app's own response carries no $must, so the comparison would prove nothing"
 done
+
+# The same comparison per protocol the stack speaks to a client. The version curl
+# reports is asserted: a client that fell back to HTTP/1.1 would make the h2 pass
+# a repeat of the first.
+compare_headers() { # curl flag, the version it must negotiate, what a proxy may add
+  local flag="$1" want="$2" allowed_added="$3" got removed proxy_own added
+  got="$(client curl -sS --cacert /tmp/ca.pem "$flag" -H 'Accept-Encoding: gzip' \
+    -D "/tmp/$want.headers" -o /dev/null -w '%{http_version}' "https://$host/login")"
+  [ "$got" = "$want" ] || fail "curl $flag negotiated HTTP/$got through the proxy, want HTTP/$want"
+  client cat "/tmp/$want.headers" | normalize > "proxied-$want.headers"
+  removed="$(LC_ALL=C comm -23 direct.headers "proxied-$want.headers" || true)"
+  proxy_own="$(LC_ALL=C comm -13 direct.headers "proxied-$want.headers" | grep -E "$allowed_added" || true)"
+  if [ -n "$proxy_own" ]; then echo "headers the proxy adds about itself over HTTP/$want:"; echo "$proxy_own"; fi
+  added="$(LC_ALL=C comm -13 direct.headers "proxied-$want.headers" | grep -vE "$allowed_added" || true)"
+  if [ -n "$removed" ] || [ -n "$added" ]; then
+    echo "--- app only:"; echo "$removed"; echo "--- proxy only:"; echo "$added"
+    fail "response headers differ through the proxy over HTTP/$want"
+  fi
+}
 # What a proxy may add: only headers naming itself or its own protocol offer.
+# `connection` is hop-by-hop and has no place in an HTTP/2 response.
 case "$proxy" in
-  caddy) allowed_added='^(server|via|alt-svc): ' ;;
-  nginx) allowed_added='^(server|connection): ' ;;
-  traefik) allowed_added='^$' ;;
+  caddy) allowed_h1='^(server|via|alt-svc): '; allowed_h2="$allowed_h1" ;;
+  nginx) allowed_h1='^(server|connection): '; allowed_h2='^server: ' ;;
+  traefik) allowed_h1='^$'; allowed_h2='^$' ;;
 esac
-removed="$(LC_ALL=C comm -23 direct.headers proxied.headers || true)"
-proxy_own="$(LC_ALL=C comm -13 direct.headers proxied.headers | grep -E "$allowed_added" || true)"
-if [ -n "$proxy_own" ]; then echo "headers the proxy adds about itself:"; echo "$proxy_own"; fi
-added="$(LC_ALL=C comm -13 direct.headers proxied.headers | grep -vE "$allowed_added" || true)"
-if [ -n "$removed" ] || [ -n "$added" ]; then
-  echo "--- app only:"; echo "$removed"; echo "--- proxy only:"; echo "$added"
-  fail "response headers differ through the proxy"
-fi
+compare_headers --http1.1 1.1 "$allowed_h1"
+compare_headers --http2 2 "$allowed_h2"
+# HTTP/3 is not compared: only Caddy offers it, and the pinned client image has
+# no HTTP/3 (curl -V lists no HTTP3 feature).
 
 # --- c) http redirects to https on the same host and path ---------------------
 redirect="$(client curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://$host/login?next=1")"
