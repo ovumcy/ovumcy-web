@@ -128,8 +128,8 @@ func TestCalendarFeedServesOwnersICSWithHardenedHeaders(t *testing.T) {
 	if cc := response.Header.Get("Cache-Control"); cc != "no-store" {
 		t.Fatalf("expected no-store, got %q", cc)
 	}
-	if robots := response.Header.Get("X-Robots-Tag"); robots != "noindex" {
-		t.Fatalf("expected X-Robots-Tag noindex, got %q", robots)
+	if robots := response.Header.Get("X-Robots-Tag"); robots != "noindex, nofollow" {
+		t.Fatalf("expected X-Robots-Tag %q, got %q", "noindex, nofollow", robots)
 	}
 
 	for _, marker := range []string{"BEGIN:VCALENDAR", "BEGIN:VEVENT", "SUMMARY:", "DESCRIPTION:"} {

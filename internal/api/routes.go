@@ -170,6 +170,7 @@ func registerPageRoutes(app *fiber.App, handler *Handler) {
 	app.Get("/healthz", handler.Health)
 	app.Get("/readyz", handler.Ready)
 	app.Get("/favicon.ico", sendNoContent)
+	app.Get("/robots.txt", sendRobotsTxt)
 	app.Post(LanguageSwitchPath, handler.SetLanguage)
 
 	app.Get("/login", handler.ShowLoginPage)
@@ -284,4 +285,20 @@ var firstPartyGuardedRoutes = []string{
 
 func sendNoContent(c fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// RobotsTagNoIndex is the X-Robots-Tag value every response carries: the
+// security-header middleware sets it app-wide, and the handlers that set it
+// themselves (the 404 page, the .ics feed) use this same value so no response
+// asks a crawler for less than the global header does.
+const (
+	HeaderXRobotsTag = "X-Robots-Tag"
+	RobotsTagNoIndex = "noindex, nofollow"
+
+	robotsTxtBody = "User-agent: *\nDisallow: /\n"
+)
+
+func sendRobotsTxt(c fiber.Ctx) error {
+	c.Set(fiber.HeaderContentType, "text/plain; charset=utf-8")
+	return c.SendString(robotsTxtBody)
 }

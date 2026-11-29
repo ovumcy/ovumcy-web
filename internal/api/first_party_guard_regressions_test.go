@@ -654,6 +654,7 @@ var nonMutatingGETRoutes = []string{
 	"GET /privacy",
 	"GET /readyz",
 	"GET /register",
+	"GET /robots.txt",
 	"GET /reset-password",
 	"GET /settings",
 	"GET /settings/oidc/link",

@@ -35,7 +35,7 @@ import (
 //   - Rate-limited per-IP by the edge /api-style limiter wired in main.go for
 //     this exact path; a 429 returns the limiter's own response (no UI needed).
 //   - Response headers pin text/calendar, Cache-Control: no-store, and
-//     X-Robots-Tag: noindex.
+//     X-Robots-Tag: noindex, nofollow (RobotsTagNoIndex).
 
 const (
 	// CalendarFeedRateLimitPrefix is the path prefix the composition root
@@ -173,6 +173,6 @@ func (handler *Handler) ServeCalendarFeed(c fiber.Ctx) error {
 	// would keep answering for this URL after the owner rotates or revokes it,
 	// and the settings copy says the old link stops working at once (WEB-233).
 	c.Set(fiber.HeaderCacheControl, "no-store")
-	c.Set("X-Robots-Tag", "noindex")
+	c.Set(HeaderXRobotsTag, RobotsTagNoIndex)
 	return c.Send(body)
 }

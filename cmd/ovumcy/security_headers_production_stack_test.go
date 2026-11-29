@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -70,6 +71,40 @@ func TestNoStoreReachesPathsThatOnlyShareTheStaticPrefixOnTheProductionStack(t *
 			t.Fatalf("GET %s answered %d: the probe no longer reaches the NotFound page", path, response.StatusCode)
 		}
 		assertDefaultSecurityHeaders(t, response, false)
+	}
+}
+
+// TestCrawlersAreToldToStayOutOnTheProductionStack pins both halves of the
+// opt-out: every response asks not to be indexed or followed, and /robots.txt
+// disallows the whole instance for a crawler that reads it before fetching.
+func TestCrawlersAreToldToStayOutOnTheProductionStack(t *testing.T) {
+	app := newCalendarFeedNoCookieTestApp(t)
+
+	for _, path := range []string{"/login", "/robots.txt"} {
+		response, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil), testConfigNoTimeout)
+		if err != nil {
+			t.Fatalf("GET %s failed: %v", path, err)
+		}
+		body, err := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if err != nil {
+			t.Fatalf("read GET %s body: %v", path, err)
+		}
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s answered %d, want 200", path, response.StatusCode)
+		}
+		if got := response.Header.Get("X-Robots-Tag"); got != "noindex, nofollow" {
+			t.Fatalf("GET %s: X-Robots-Tag = %q, want %q", path, got, "noindex, nofollow")
+		}
+		if path != "/robots.txt" {
+			continue
+		}
+		if got := response.Header.Get("Content-Type"); got != "text/plain; charset=utf-8" {
+			t.Fatalf("GET /robots.txt: Content-Type = %q, want text/plain; charset=utf-8", got)
+		}
+		if got := string(body); got != "User-agent: *\nDisallow: /\n" {
+			t.Fatalf("GET /robots.txt body = %q", got)
+		}
 	}
 }
 

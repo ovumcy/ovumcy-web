@@ -440,6 +440,7 @@ func setSecurityHeaders(c fiber.Ctx, enableStrictTransportSecurity bool) {
 	c.Set(headerCrossOriginOpenerPolicy, crossOriginOpenerPolicyDefault)
 	c.Set(headerXFrameOptions, xFrameOptionsDeny)
 	c.Set(headerContentSecurityPolicy, contentSecurityPolicyDefault)
+	c.Set(api.HeaderXRobotsTag, api.RobotsTagNoIndex)
 	if enableStrictTransportSecurity {
 		c.Set(headerStrictTransportSecurity, strictTransportSecurityDefault)
 	}

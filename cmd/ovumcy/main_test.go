@@ -1647,6 +1647,9 @@ func assertDefaultSecurityHeaders(t *testing.T, response *http.Response, expectS
 	if value := response.Header.Get(headerContentSecurityPolicy); value != contentSecurityPolicyDefault {
 		t.Fatalf("expected %s=%q, got %q", headerContentSecurityPolicy, contentSecurityPolicyDefault, value)
 	}
+	if value := response.Header.Get("X-Robots-Tag"); value != "noindex, nofollow" {
+		t.Fatalf("expected X-Robots-Tag=%q, got %q", "noindex, nofollow", value)
+	}
 	if value := response.Header.Get(headerStrictTransportSecurity); expectStrictTransportSecurity {
 		if value != strictTransportSecurityDefault {
 			t.Fatalf("expected %s=%q, got %q", headerStrictTransportSecurity, strictTransportSecurityDefault, value)

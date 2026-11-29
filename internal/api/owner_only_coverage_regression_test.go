@@ -74,6 +74,7 @@ func TestUnsupportedRoleRejectedAcrossEveryAuthedV1Route(t *testing.T) {
 		"GET /healthz":     {},
 		"GET /readyz":      {},
 		"GET /favicon.ico": {},
+		"GET /robots.txt":  {},
 		// The public language switch has to work for a visitor with no session —
 		// the login and onboarding pages are where it is used — so it carries
 		// neither AuthRequired nor OwnerOnly and cannot answer 403 for a cookie
