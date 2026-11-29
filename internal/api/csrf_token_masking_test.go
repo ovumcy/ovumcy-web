@@ -179,25 +179,26 @@ func TestUnmaskCSRFTokenPassesAnythingButAMaskedValueThroughUnchanged(t *testing
 	}
 }
 
-// maskedCSRFTokenInMarkup matches a masked token as rendered: a run of exactly
-// maskedCSRFTokenLength base64url characters with no such character around it.
-var maskedCSRFTokenInMarkup = regexp.MustCompile(`(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]{86})($|[^A-Za-z0-9_-])`)
+// base64URLRunInMarkup matches a maximal run of base64url characters. A masked
+// token is a run of exactly maskedCSRFTokenLength; matching whole runs, rather
+// than a fixed width between consumed delimiters, keeps a second token one
+// character after the first from being skipped.
+var base64URLRunInMarkup = regexp.MustCompile(`[A-Za-z0-9_-]+`)
 
 // unmaskRenderedCSRFTokens replaces every masked token in body with the raw
 // token it carries, so two renders on one CSRF cookie compare equal exactly
 // when they differ only in the per-render pad. Tests comparing whole bodies for
 // an existence oracle use it; the pad is the only intended difference.
 func unmaskRenderedCSRFTokens(body string) string {
-	return maskedCSRFTokenInMarkup.ReplaceAllStringFunc(body, func(match string) string {
-		groups := maskedCSRFTokenInMarkup.FindStringSubmatch(match)
-		return groups[1] + unmaskCSRFToken(groups[2]) + groups[3]
+	return base64URLRunInMarkup.ReplaceAllStringFunc(body, func(run string) string {
+		if len(run) != maskedCSRFTokenLength {
+			return run
+		}
+		return unmaskCSRFToken(run)
 	})
 }
 
 func TestUnmaskRenderedCSRFTokensFoldsOnlyThePad(t *testing.T) {
-	if maskedCSRFTokenLength != 86 {
-		t.Fatalf("maskedCSRFTokenLength = %d; update the markup pattern", maskedCSRFTokenLength)
-	}
 	raw := NewCSRFToken()
 	first := `<input name="csrf_token" value="` + maskCSRFToken(raw) + `">`
 	second := `<input name="csrf_token" value="` + maskCSRFToken(raw) + `">`
@@ -210,5 +211,29 @@ func TestUnmaskRenderedCSRFTokensFoldsOnlyThePad(t *testing.T) {
 	other := `<input name="csrf_token" value="` + maskCSRFToken(NewCSRFToken()) + `">`
 	if unmaskRenderedCSRFTokens(first) == unmaskRenderedCSRFTokens(other) {
 		t.Fatal("masks of two different tokens compare equal after unmasking")
+	}
+
+	// Adjacent tokens: one separator character, and none at all at the body's
+	// edges. A run of 86 that is part of a longer run is not a token.
+	pair := maskCSRFToken(raw) + `"` + maskCSRFToken(raw)
+	if got, want := unmaskRenderedCSRFTokens(pair), raw+`"`+raw; got != want {
+		t.Fatalf("two tokens one character apart: got %q, want %q", got, want)
+	}
+	longer := maskCSRFToken(raw) + "A"
+	if got := unmaskRenderedCSRFTokens(longer); got != longer {
+		t.Fatalf("a run longer than a masked token was rewritten: %q", got)
+	}
+}
+
+func TestMaskCSRFTokenMasksEveryMintedToken(t *testing.T) {
+	raw := NewCSRFToken()
+	first, second := maskCSRFToken(raw), maskCSRFToken(raw)
+	for _, masked := range []string{first, second} {
+		if len(masked) != maskedCSRFTokenLength || masked == raw {
+			t.Fatalf("maskCSRFToken(%q) = %q, want a fresh %d-character mask", raw, masked, maskedCSRFTokenLength)
+		}
+	}
+	if first == second {
+		t.Fatal("two masks of one token are identical; the pad is not fresh per call")
 	}
 }
