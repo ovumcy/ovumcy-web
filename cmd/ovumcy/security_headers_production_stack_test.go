@@ -108,6 +108,26 @@ func TestCrawlersAreToldToStayOutOnTheProductionStack(t *testing.T) {
 	}
 }
 
+// TestContentSecurityPolicyIsServedVerbatimOnTheProductionStack pins the whole
+// served string as a literal, independent of the constant that emits it: the
+// directive-set test below tolerates reordering and spacing, this one makes
+// any change to the policy a reviewed edit of this line.
+func TestContentSecurityPolicyIsServedVerbatimOnTheProductionStack(t *testing.T) {
+	app := newCalendarFeedNoCookieTestApp(t)
+
+	const want = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'"
+	for _, path := range []string{"/login", "/api/v1/users/current"} {
+		response, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil), testConfigNoTimeout)
+		if err != nil {
+			t.Fatalf("GET %s failed: %v", path, err)
+		}
+		_ = response.Body.Close()
+		if got := response.Header.Get("Content-Security-Policy"); got != want {
+			t.Fatalf("GET %s: Content-Security-Policy =\n  %q\nwant\n  %q", path, got, want)
+		}
+	}
+}
+
 // TestContentSecurityPolicyNamesNoOtherOriginOnTheProductionStack pins the
 // policy the browser receives as literals, not through the constant that
 // emits it: the instance loads no script, style, image, font, frame or
