@@ -57,17 +57,17 @@ func TestDashboardStatusHeaderCarriesTheSegmentedRingForStableCycleContext(t *te
 	if dayOne == nil {
 		t.Fatal("expected the ribbon to run from cycle day 1")
 	}
-	// The ribbon used to be aria-hidden outright; per-day facts like
-	// data-logged and data-start-window have no textual equivalent
-	// elsewhere on the page, so each cell now needs its own accessible name.
+	// The ribbon's wrapper stays exposed because it holds the sr-only summary,
+	// the ribbon's one accessible form; the per-day cells are hidden beside it
+	// so a screen reader does not step through one image per day.
 	if htmlHasAttr(ribbon, "aria-hidden") {
-		t.Fatal("expected the ribbon to be exposed to assistive tech, not aria-hidden")
+		t.Fatal("expected the ribbon wrapper, which holds the summary, to be exposed to assistive tech")
 	}
-	if got := htmlAttr(dayOne, "role"); got != "img" {
-		t.Fatalf("expected the ribbon day to carry role=img, got %q", got)
+	if dashboardElementByDataAttr(ribbon, "data-cycle-ribbon-summary") == nil {
+		t.Fatal("expected the ribbon's sr-only summary inside the wrapper")
 	}
-	if got := htmlAttr(dayOne, "aria-label"); got == "" {
-		t.Fatal("expected the ribbon day to carry a non-empty aria-label")
+	if got := htmlAttr(dayOne.Parent, "aria-hidden"); got != "true" {
+		t.Fatalf("expected the ribbon's cell row to be aria-hidden, got %q", got)
 	}
 	if dashboardElementByDataAttr(header, "data-dashboard-status-line") == nil {
 		t.Fatal("expected the single status line inside the status header")

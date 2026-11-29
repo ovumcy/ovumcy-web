@@ -70,6 +70,10 @@ type DashboardCycleHeroLegend struct {
 	// or it would explain a colour the ribbon does not show.
 	StartWindowPhases []string
 	Logged            bool
+	// LoggedRuns are the contiguous runs of logged days, in axis order. Unlike
+	// the spans above they keep their gaps: a first-to-last span would claim the
+	// unlogged days between two entries.
+	LoggedRuns []DashboardCycleHeroDayRange
 }
 
 // DashboardCycleHeroDayRange is a closed run of cycle days; zero is absent.
@@ -317,6 +321,13 @@ func dashboardCycleHeroLegendFor(days []DashboardCycleHeroDay) DashboardCycleHer
 			legend.StartWindow = legend.StartWindow.extend(day.Day)
 		}
 		legend.Logged = legend.Logged || day.IsLogged
+		if day.IsLogged {
+			if count := len(legend.LoggedRuns); count > 0 && legend.LoggedRuns[count-1].EndDay == day.Day-1 {
+				legend.LoggedRuns[count-1].EndDay = day.Day
+			} else {
+				legend.LoggedRuns = append(legend.LoggedRuns, DashboardCycleHeroDayRange{StartDay: day.Day, EndDay: day.Day})
+			}
+		}
 	}
 	return legend
 }

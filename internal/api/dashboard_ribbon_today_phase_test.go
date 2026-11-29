@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,5 +73,70 @@ func TestDashboardRibbonTodayCellWearsTheHeaderPhase(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The ribbon cells used to be one role="img" per day, so a screen reader
+// stepped through ~28 images. They are hidden now, and the sr-only summary is
+// the ribbon's only accessible form, so it must carry the per-day fact only the
+// cells drew: which days were logged, as runs that keep their gaps.
+func TestDashboardRibbonCellsAreHiddenAndTheSummaryNamesTheLoggedDays(t *testing.T) {
+	app, database := newOnboardingTestApp(t)
+	user := createOnboardingTestUser(t, database, "dashboard-ribbon-summary@example.com", "StrongPass1", true)
+	today := services.DateAtLocation(time.Now().UTC(), time.UTC)
+	runningStart := today.AddDate(0, 0, -9)
+	if err := database.Model(&models.User{}).Where("id = ?", user.ID).Updates(map[string]any{
+		"usage_goal":        models.UsageGoalHealth,
+		"cycle_length":      28,
+		"period_length":     5,
+		"last_period_start": runningStart,
+	}).Error; err != nil {
+		t.Fatalf("seed cycle baseline: %v", err)
+	}
+	logs := []models.DailyLog{
+		{UserID: user.ID, Date: runningStart.AddDate(0, 0, -56), IsPeriod: true, CycleStart: true},
+		{UserID: user.ID, Date: runningStart.AddDate(0, 0, -28), IsPeriod: true, CycleStart: true},
+		{UserID: user.ID, Date: runningStart, IsPeriod: true, CycleStart: true},
+		{UserID: user.ID, Date: runningStart.AddDate(0, 0, 1), IsPeriod: true},
+		{UserID: user.ID, Date: runningStart.AddDate(0, 0, 4), IsPeriod: true},
+	}
+	for _, entry := range logs {
+		if err := database.Create(&entry).Error; err != nil {
+			t.Fatalf("seed daily log: %v", err)
+		}
+	}
+
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+	document := mustParseHTMLDocument(t, mustRenderDashboard(t, app, authCookie, "en"))
+
+	cellRow := htmlFindElement(document, htmlNodeHasAttr("data-cycle-ribbon-cells"))
+	if cellRow == nil {
+		t.Fatal("fixture: the dashboard must draw the ribbon's cell row")
+	}
+	if got := htmlAttr(cellRow, "aria-hidden"); got != "true" {
+		t.Errorf("the ribbon cell row declares aria-hidden=%q, expected \"true\"", got)
+	}
+	cells := htmlFindElements(document, htmlNodeHasAttr("data-cycle-ribbon-day"))
+	if len(cells) < 28 {
+		t.Fatalf("fixture: expected a full cycle of ribbon cells, got %d", len(cells))
+	}
+	for _, cell := range cells {
+		if htmlHasAttr(cell, "role") || htmlHasAttr(cell, "aria-label") {
+			t.Errorf("ribbon day %s still carries role=%q aria-label=%q", htmlAttr(cell, "data-cycle-ribbon-day"), htmlAttr(cell, "role"), htmlAttr(cell, "aria-label"))
+		}
+	}
+
+	summary := htmlFindElement(document, htmlNodeHasAttr("data-cycle-ribbon-summary"))
+	if summary == nil {
+		t.Fatal("expected the ribbon's sr-only summary")
+	}
+	text := htmlDocumentText(summary)
+	for _, want := range []string{"Logged entry: cycle days 1–2.", "Logged entry: cycle day 5."} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the ribbon summary does not say %q: %q", want, text)
+		}
+	}
+	if strings.Contains(text, "cycle days 1–5") {
+		t.Errorf("the ribbon summary claims the unlogged days 3–4: %q", text)
 	}
 }

@@ -64,8 +64,8 @@ func TestDashboardCycleHeroLegendNamesOnlyWhatTheCellsDraw(t *testing.T) {
 	days := []DashboardCycleHeroDay{
 		{Day: 1, Phase: "menstrual", IsLogged: true},
 		{Day: 2, Phase: "menstrual", IsPredictedFlow: true},
-		{Day: 3, Phase: "follicular", IsFertile: true},
-		{Day: 4, Phase: "ovulation", IsFertile: true},
+		{Day: 3, Phase: "follicular", IsFertile: true, IsLogged: true},
+		{Day: 4, Phase: "ovulation", IsFertile: true, IsLogged: true},
 		{Day: 5, Phase: "luteal"},
 		{Day: 6, Phase: "luteal", IsStartWindow: true},
 		{Day: 7, Phase: phaseBeyondProjectedCycle, IsStartWindow: true},
@@ -77,6 +77,8 @@ func TestDashboardCycleHeroLegendNamesOnlyWhatTheCellsDraw(t *testing.T) {
 		StartWindow:       DashboardCycleHeroDayRange{StartDay: 6, EndDay: 7},
 		StartWindowPhases: []string{"luteal", phaseBeyondProjectedCycle},
 		Logged:            true,
+		// Day 2 is unlogged, so the runs keep the gap.
+		LoggedRuns: []DashboardCycleHeroDayRange{{StartDay: 1, EndDay: 1}, {StartDay: 3, EndDay: 4}},
 	}
 	if got := dashboardCycleHeroLegendFor(days); !reflect.DeepEqual(got, want) {
 		t.Fatalf("legend = %+v, want %+v", got, want)

@@ -207,47 +207,45 @@
       {{/* The cycle ribbon. One cell per day of the axis, in cycle order: the
            phase colours, the fertile window, the days a period may start on and
            the days this account actually recorded, all drawn from the calendar's
-           own --cal-* source so the two screens cannot disagree. The status line
-           above states the aggregate (today's phase, the next-period window, the
-           ovulation estimate), but two per-day facts — which days fall in the
-           predicted start window and which were actually logged — exist only
-           here, so each cell carries its own accessible name instead of the
-           ribbon being aria-hidden. */}}
+           own --cal-* source so the two screens cannot disagree. The cells are
+           aria-hidden: a screen reader used to step through one named image per
+           day, so the summary below says it all once instead — including the two
+           per-day facts only the ribbon carries, the predicted start window and
+           the runs of logged days. */}}
       {{/* The ribbon is re-fetched and swapped after a pregnancy-result save. */}}
       <div
         class="dashboard-cycle-ribbon-wrap"
         data-dashboard-cycle-ribbon
         data-cycle-ribbon-visible="{{if .CycleHero.Visible}}true{{else}}false{{end}}">
         {{if .CycleHero.Visible}}
-        {{/* The ribbon in words, read before the cells: today's day and phase,
-             then every span the legend below names, with its own qualifier. It
-             reads the same Legend the visible key does, so it can name nothing
-             the cells do not draw. */}}
+        {{/* The ribbon in words, and its only accessible form: today's day and
+             phase, every span the legend below names with its own qualifier, then
+             each run of logged days. It reads the same Legend the visible key
+             does, so it can name nothing the cells do not draw. */}}
         {{$legend := .CycleHero.Legend}}
         <p class="sr-only" data-cycle-ribbon-summary>
           {{- printf (t .Messages "dashboard.cycle_ribbon_summary") .CycleHero.CurrentDay .CycleHero.CycleLength (phaseLabel .Messages .CycleHero.CurrentPhase) -}}
           {{- if $legend.Fertile.Present}} {{t .Messages "calendar.legend.fertility"}}{{t .Messages "common.colon"}} {{template "dashboard_cycle_ribbon_range" (dict "Messages" .Messages "Range" $legend.Fertile)}}{{end -}}
           {{- if $legend.PredictedFlow.Present}} {{t .Messages "calendar.legend.predicted_period"}}{{t .Messages "common.colon"}} {{template "dashboard_cycle_ribbon_range" (dict "Messages" .Messages "Range" $legend.PredictedFlow)}}{{end -}}
           {{- if $legend.StartWindow.Present}} {{t .Messages "calendar.legend.start_window"}}{{t .Messages "common.colon"}} {{template "dashboard_cycle_ribbon_range" (dict "Messages" .Messages "Range" $legend.StartWindow)}}{{end -}}
+          {{- range $legend.LoggedRuns}} {{t $.Messages "calendar.data_logged"}}{{t $.Messages "common.colon"}} {{template "dashboard_cycle_ribbon_range" (dict "Messages" $.Messages "Range" .)}}{{end -}}
         </p>
         {{/* The marker and scale rows repeat the ribbon's columns so a label
              sits over or under its own day without a computed offset (strict
-             CSP: no inline style). Both are visual restatements of the summary
-             above, hidden from assistive tech so nothing is read twice. The
-             view wrapper is what a viewer preference hides; the summary and
-             the key outside it serve the ring as well. */}}
+             CSP: no inline style). They and the cells are visual restatements
+             of the summary above, hidden from assistive tech so nothing is read
+             twice. The view wrapper is what a viewer preference hides; the
+             summary and the key outside it serve the ring as well. */}}
         <div class="dashboard-cycle-ribbon-view" data-cycle-ribbon-view>
         <div class="dashboard-cycle-ribbon-axis" aria-hidden="true" data-cycle-ribbon-marker-row>
           {{range .CycleHero.Days}}<span class="dashboard-cycle-ribbon-tick"{{if .IsToday}} data-today="true" data-align="{{$.CycleHero.TodayMarkerAlign}}"{{end}}>{{if .IsToday}}<span class="dashboard-cycle-ribbon-today-label" data-cycle-ribbon-today-marker>{{t $.Messages "nav.today"}}</span>{{end}}</span>{{end}}
         </div>
-        <div class="dashboard-cycle-ribbon">
+        <div class="dashboard-cycle-ribbon" aria-hidden="true" data-cycle-ribbon-cells>
           {{range .CycleHero.Days}}
           <span
             class="dashboard-cycle-ribbon-day"
             data-cycle-ribbon-day="{{.Day}}"
             data-phase="{{.Phase}}"
-            role="img"
-            aria-label="{{t $.Messages "dashboard.cycle_day"}} {{.Day}}{{t $.Messages "common.colon"}} {{phaseLabel $.Messages .Phase}}{{if .IsToday}}, {{t $.Messages "nav.today"}}{{end}}{{if .IsFertile}}, {{t $.Messages "dashboard.fertile_window"}}{{end}}{{if .IsStartWindow}}, {{t $.Messages "calendar.legend.start_window"}}{{end}}{{if .IsLogged}}, {{t $.Messages "calendar.data_logged"}}{{end}}"
             {{if .IsToday}}data-today="true"{{end}}
             {{if .IsPredictedFlow}}data-predicted-flow="true"{{end}}
             {{if .IsFertile}}data-fertile="true"{{end}}
