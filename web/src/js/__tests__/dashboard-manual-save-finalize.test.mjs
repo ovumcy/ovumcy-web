@@ -13,7 +13,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 const TODAY = "2026-08-25";
@@ -47,9 +47,9 @@ async function finalizeManualSave(successful) {
   form.dataset.autosaveDirty = "true";
 
   form.dispatchEvent(
-    new dom.window.CustomEvent("htmx:afterRequest", {
+    new dom.window.CustomEvent("htmx:finally:request", {
       bubbles: true,
-      detail: { elt: form, successful: successful, xhr: null },
+      detail: htmx4Detail({ elt: form, successful }),
     }),
   );
 

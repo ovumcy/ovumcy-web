@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const TEMPLATES_DIR = path.join(REPO_ROOT, "internal", "templates");
@@ -165,9 +165,9 @@ function choose(window, choice) {
     .dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
 }
 
-function fireOnCalendarForm(window, name, detail) {
+function fireOnCalendarForm(window, name, fields) {
   const form = window.document.querySelector("[data-day-editor-form]");
-  form.dispatchEvent(new window.CustomEvent(name, { detail, bubbles: true }));
+  form.dispatchEvent(new window.CustomEvent(name, { detail: htmx4Detail({ elt: form, ...fields }), bubbles: true }));
 }
 
 function assertAccountChanged(region, text) {
@@ -217,7 +217,7 @@ for (const choice of ["mine", "theirs"]) {
     const { dom, calls } = await load(calendarPage(), scriptedFetch([], response(409, OPEN_REFUSED_FRAGMENT)));
     try {
       const document = dom.window.document;
-      fireOnCalendarForm(dom.window, "htmx:responseError", {
+      fireOnCalendarForm(dom.window, "htmx:response:error", {
         target: document.getElementById("calendar-save-status"),
         xhr: { status: 409, responseText: CONFLICT_FRAGMENT },
       });
@@ -351,7 +351,7 @@ test("on the calendar the account-changed notice holds until the next Save start
   try {
     const document = dom.window.document;
     const region = document.getElementById("calendar-save-status");
-    fireOnCalendarForm(dom.window, "htmx:responseError", {
+    fireOnCalendarForm(dom.window, "htmx:response:error", {
       target: region,
       xhr: { status: 409, responseText: CONFLICT_FRAGMENT },
     });
@@ -359,12 +359,12 @@ test("on the calendar the account-changed notice holds until the next Save start
     await settleAll();
     assertAccountChanged(region, SERVER_OPEN_REFUSED_TEXT);
 
-    fireOnCalendarForm(dom.window, "htmx:sendError", { xhr: {} });
+    fireOnCalendarForm(dom.window, "htmx:error", { successful: false });
     assertAccountChanged(region, SERVER_OPEN_REFUSED_TEXT);
 
-    fireOnCalendarForm(dom.window, "htmx:beforeRequest", { target: region });
+    fireOnCalendarForm(dom.window, "htmx:before:request", { target: region });
     assert.equal(region.querySelector("[data-day-save-failed]"), null, "the new Save takes the region");
-    fireOnCalendarForm(dom.window, "htmx:sendError", { xhr: {} });
+    fireOnCalendarForm(dom.window, "htmx:error", { successful: false });
     const notice = region.querySelector("[data-day-save-failed]");
     assert.equal(notice.getAttribute("data-day-save-failed"), "unreachable", "its own outcome is shown");
     assert.ok(notice.querySelector("[data-day-save-retry]"));
@@ -374,25 +374,30 @@ test("on the calendar the account-changed notice holds until the next Save start
 });
 
 // htmx writes a successful answer into its target itself. This mirrors it: the
-// swap happens only when htmx:beforeSwap leaves shouldSwap set, then afterSwap.
+// swap happens only when htmx:before:swap is not cancelled, then after:swap.
 const SAVED_FRAGMENT = '<div class="status-ok">Day saved.</div>';
 
 function htmxSwap(window, source, region, xhr) {
-  const detail = { target: region, xhr, shouldSwap: xhr.status < 400 };
-  source.dispatchEvent(new window.CustomEvent("htmx:beforeSwap", { detail, bubbles: true }));
-  if (detail.shouldSwap) {
+  const event = new window.CustomEvent("htmx:before:swap", {
+    detail: htmx4Detail({ elt: source, target: region, xhr, swap: xhr.status < 400 ? "innerHTML" : "none" }),
+    bubbles: true,
+    cancelable: true,
+  });
+  source.dispatchEvent(event);
+  const swaps = xhr.status < 400 && !event.defaultPrevented;
+  if (swaps) {
     region.innerHTML = xhr.responseText;
-    source.dispatchEvent(new window.CustomEvent("htmx:afterSwap", { detail: { target: region, xhr }, bubbles: true }));
+    source.dispatchEvent(new window.CustomEvent("htmx:after:swap", { detail: htmx4Detail({ elt: source, target: region, xhr }), bubbles: true }));
   }
-  return detail.shouldSwap;
+  return swaps;
 }
 
 async function calendarNoticeAfterAnEarlierSave(window) {
   const region = window.document.getElementById("calendar-save-status");
-  fireOnCalendarForm(window, "htmx:responseError", { target: region, xhr: { status: 409, responseText: CONFLICT_FRAGMENT } });
+  fireOnCalendarForm(window, "htmx:response:error", { target: region, xhr: { status: 409, responseText: CONFLICT_FRAGMENT } });
   // The owner presses Save again while the conflict choice is on screen: that
   // save is on the wire, and its answer is about the session before the switch.
-  fireOnCalendarForm(window, "htmx:beforeRequest", { target: region });
+  fireOnCalendarForm(window, "htmx:before:request", { target: region });
   choose(window, "mine");
   await settleAll();
   assertAccountChanged(region, SERVER_OPEN_REFUSED_TEXT);
@@ -410,7 +415,7 @@ test("on the calendar a Save that landed before the account changed is not swapp
     assertAccountChanged(region, SERVER_OPEN_REFUSED_TEXT);
 
     // The control: the next Save's own answer is swapped in.
-    fireOnCalendarForm(dom.window, "htmx:beforeRequest", { target: region });
+    fireOnCalendarForm(dom.window, "htmx:before:request", { target: region });
     assert.equal(htmxSwap(dom.window, form, region, { status: 200, responseText: SAVED_FRAGMENT }), true);
     assert.ok(region.querySelector(".status-ok").textContent.includes("Day saved."), "the new Save's success is shown");
   } finally {
@@ -425,14 +430,14 @@ test("on the calendar the cycle-start form's earlier answers do not replace the 
     const region = await calendarNoticeAfterAnEarlierSave(dom.window);
 
     cycleStart.dispatchEvent(
-      new dom.window.CustomEvent("htmx:responseError", { detail: { target: region, xhr: { status: 500, responseText: "" } }, bubbles: true })
+      new dom.window.CustomEvent("htmx:response:error", { detail: htmx4Detail({ elt: cycleStart, target: region, xhr: { status: 500, responseText: "" } }), bubbles: true })
     );
     assertAccountChanged(region, SERVER_OPEN_REFUSED_TEXT);
     assert.equal(htmxSwap(dom.window, cycleStart, region, { status: 200, responseText: SAVED_FRAGMENT }), false);
     assertAccountChanged(region, SERVER_OPEN_REFUSED_TEXT);
 
     // The control: a cycle-start sent after the notice answers in the region.
-    cycleStart.dispatchEvent(new dom.window.CustomEvent("htmx:beforeRequest", { detail: { target: region }, bubbles: true }));
+    cycleStart.dispatchEvent(new dom.window.CustomEvent("htmx:before:request", { detail: htmx4Detail({ elt: cycleStart, target: region }), bubbles: true }));
     assert.equal(htmxSwap(dom.window, cycleStart, region, { status: 200, responseText: SAVED_FRAGMENT }), true);
     assert.ok(region.querySelector(".status-ok"), "its own answer is shown");
   } finally {
@@ -519,7 +524,7 @@ test("a calendar conflict choice refused with the JSON envelope shows the form's
   try {
     const document = dom.window.document;
     const region = document.getElementById("calendar-save-status");
-    fireOnCalendarForm(dom.window, "htmx:responseError", { target: region, xhr: { status: 409, responseText: CONFLICT_FRAGMENT } });
+    fireOnCalendarForm(dom.window, "htmx:response:error", { target: region, xhr: { status: 409, responseText: CONFLICT_FRAGMENT } });
     choose(dom.window, "mine");
     await settleAll();
     assertAccountChanged(region, OPEN_REFUSED_TEXT);

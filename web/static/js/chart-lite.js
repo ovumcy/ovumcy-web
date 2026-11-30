@@ -923,8 +923,14 @@
     }
   });
 
-  document.body.addEventListener("htmx:afterSwap", function (event) {
-    var target = event && event.detail ? event.detail.target : null;
+  // htmx 4 names the swap target in its request context, and dispatches the
+  // event on document when an outerHTML swap removed the node it names.
+  document.addEventListener("htmx:after:swap", function (event) {
+    var ctx = event && event.detail ? event.detail.ctx : null;
+    var target = ctx && ctx.target && ctx.target.nodeType === 1 ? ctx.target : null;
+    if (target && !target.isConnected) {
+      target = target.id ? document.getElementById(target.id) : null;
+    }
     renderCharts(target || document);
   });
 })();

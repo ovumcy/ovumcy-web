@@ -12,7 +12,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -36,8 +36,9 @@ const PAGE = `<!doctype html><html><head></head><body>
   </section>
 </body></html>`;
 
-function fire(window, name, detail) {
-  window.document.body.dispatchEvent(new window.CustomEvent(name, { detail, bubbles: true }));
+function fire(window, name, fields) {
+  const answered = fields.xhr ? { ...fields, xhr: { status: 500, ...fields.xhr } } : { ...fields, successful: false };
+  window.document.body.dispatchEvent(new window.CustomEvent(name, { detail: htmx4Detail(answered), bubbles: true }));
 }
 
 function islandText(window, id) {
@@ -47,7 +48,7 @@ function islandText(window, id) {
 test("an error answered for the whole card lands in that card's island", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
-    fire(dom.window, "htmx:responseError", {
+    fire(dom.window, "htmx:response:error", {
       target: dom.window.document.getElementById("settings-egress"),
       xhr: {
         responseText:
@@ -69,7 +70,7 @@ test("an error answered for the whole card lands in that card's island", async (
 test("an error answered for an element inside the card still lands in the card's island", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
-    fire(dom.window, "htmx:responseError", {
+    fire(dom.window, "htmx:response:error", {
       target: dom.window.document.querySelector("[data-settings-webhook-form]"),
       xhr: {
         responseText:
@@ -91,7 +92,7 @@ test("an error answered for an element inside the card still lands in the card's
 test("an element in no status surface renders no status anywhere", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
-    fire(dom.window, "htmx:responseError", {
+    fire(dom.window, "htmx:response:error", {
       target: dom.window.document.querySelector("[data-settings-sections]"),
       xhr: {
         responseText: '<div class="status-error">Enter a valid URL.</div>',
@@ -133,7 +134,7 @@ test("a feed response error lands in the feed island, not the webhook one", asyn
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: TWO_ISLANDS_PAGE });
   try {
     const { document } = dom.window;
-    fire(dom.window, "htmx:responseError", {
+    fire(dom.window, "htmx:response:error", {
       target: document.getElementById("settings-egress"),
       elt: document.querySelector("[data-feed-form]"),
       xhr: { status: 500, responseText: '<div class="status-error">Could not update the feed.</div>' },
@@ -156,7 +157,7 @@ test("after the card replaced itself, a feed answer still resolves the new feed 
     const fresh = card.cloneNode(true);
     card.replaceWith(fresh);
     fresh.querySelector("#settings-egress-feed-status").innerHTML = '<div class="status-ok">Feed turned off.</div>';
-    fire(dom.window, "htmx:responseError", {
+    fire(dom.window, "htmx:response:error", {
       target: fresh,
       elt: detachedForm,
       xhr: { status: 500, responseText: '<div class="status-error">Could not update the feed.</div>' },
@@ -172,7 +173,7 @@ test("a feed transport failure lands in the feed island", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: TWO_ISLANDS_PAGE });
   try {
     const { document } = dom.window;
-    fire(dom.window, "htmx:sendError", {
+    fire(dom.window, "htmx:error", {
       target: document.getElementById("settings-egress"),
       elt: document.querySelector("[data-feed-form]"),
     });
@@ -188,13 +189,13 @@ test("a webhook response error and transport failure still land in the webhook i
   try {
     const { document } = dom.window;
     const form = document.querySelector("[data-settings-webhook-form]");
-    fire(dom.window, "htmx:responseError", {
+    fire(dom.window, "htmx:response:error", {
       target: document.getElementById("settings-egress"),
       elt: form,
       xhr: { status: 500, responseText: '<div class="status-error">Could not save.</div>' },
     });
     assert.match(islandText(dom.window, "settings-egress-status"), /Could not save/);
-    fire(dom.window, "htmx:sendError", { target: document.getElementById("settings-egress"), elt: form });
+    fire(dom.window, "htmx:error", { target: document.getElementById("settings-egress"), elt: form });
     assert.notEqual(islandText(dom.window, "settings-egress-status"), "");
     assert.equal(islandText(dom.window, "settings-egress-feed-status"), "");
   } finally {

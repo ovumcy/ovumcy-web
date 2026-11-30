@@ -11,8 +11,8 @@
   // own .save-status lies in the resolved host, that island wins, so the order
   // of the islands in the card does not matter.
   function requestSourceFromEvent(event) {
-    var detail = event ? event.detail : null;
-    if (detail && detail.elt) {
+    var detail = htmxDetail(event);
+    if (detail.elt) {
       return detail.elt;
     }
     return getEventTarget(event);
@@ -173,7 +173,7 @@
   }
 
   function getSaveFeedbackFormFromEvent(event) {
-    var target = getEventTarget(event);
+    var target = htmxRequestElement(event);
     if (!target || !target.closest) {
       return null;
     }
@@ -890,9 +890,8 @@
   // do; one whose target resolves to no island has nowhere to say it and is
   // left alone. The day editor and dashboard save are handled before this.
   function handleSettingsTransportFailure(event) {
-    var detail = event ? event.detail : null;
     var form = getSaveFeedbackFormFromEvent(event);
-    var target = detail ? detail.target : null;
+    var target = htmxDetail(event).target;
     if (!target && form && form.getAttribute) {
       var selector = form.getAttribute("hx-target");
       try {
@@ -911,6 +910,11 @@
   }
 
   function handleHtmxTransportFailure(event) {
+    var detail = htmxDetail(event);
+    // htmx:error also reports a failed swap of an answer that did arrive.
+    if (!detail.ctx || detail.xhr) {
+      return;
+    }
     if (dayEditorFormFromEvent(event)) {
       handleDaySaveTransportFailure(event);
       return;
@@ -953,29 +957,32 @@
     // The server compares this with the language the request resolves to and
     // answers HX-Refresh when another tab has switched it, so a fragment never
     // lands in a different language than the page around it.
-    document.body.addEventListener("htmx:configRequest", function (event) {
+    document.addEventListener(HTMX_EVENT.configRequest, function (event) {
+      var ctx = htmxDetail(event).ctx;
       var pageLanguage = currentPageLanguage();
-      if (!pageLanguage || !event || !event.detail) {
+      if (!pageLanguage || !ctx || !ctx.request) {
         return;
       }
-      event.detail.headers = event.detail.headers || {};
-      event.detail.headers[PAGE_LANGUAGE_HEADER_NAME] = pageLanguage;
+      ctx.request.headers = ctx.request.headers || {};
+      ctx.request.headers[PAGE_LANGUAGE_HEADER_NAME] = pageLanguage;
     });
 
-    // htmx reloads on HX-Refresh before htmx:afterRequest clears a day save's
+    // htmx reloads on HX-Refresh before htmx:finally:request clears a day save's
     // in-flight note, so the leave prompt would otherwise ask about a save
     // whose answer has already arrived.
-    document.body.addEventListener("htmx:beforeOnLoad", function (event) {
-      var xhr = event && event.detail ? event.detail.xhr : null;
+    document.addEventListener(HTMX_EVENT.beforeResponse, function (event) {
+      var detail = htmxDetail(event);
+      var xhr = detail.xhr;
       if (xhr && typeof xhr.getResponseHeader === "function" && xhr.getResponseHeader("HX-Refresh") === "true") {
         responseReloadStarted = true;
-        rememberFocusAfterReload(event.detail.elt);
+        rememberFocusAfterReload(detail.elt);
       }
     });
 
-    document.body.addEventListener("htmx:configRequest", function (event) {
+    document.addEventListener(HTMX_EVENT.configRequest, function (event) {
+      var ctx = htmxDetail(event).ctx;
       var tokenMeta = document.querySelector('meta[name="csrf-token"]');
-      if (!tokenMeta || !event || !event.detail) {
+      if (!tokenMeta || !ctx || !ctx.request) {
         return;
       }
 
@@ -985,21 +992,20 @@
       }
 
       // The form parameter is only attached to non-GET requests: htmx puts
-      // parameters into the URL query for GET (methodsThatUseUrlParams), and
-      // the token must never appear in URLs — browser history and reverse-
-      // proxy access logs keep them. GETs are not CSRF-checked; the header
-      // still rides along on every request.
-      var verb = String(event.detail.verb || "").toLowerCase();
-      if (verb !== "get") {
-        event.detail.parameters = event.detail.parameters || {};
-        event.detail.parameters.csrf_token = token;
+      // a GET's parameters into the URL query, and the token must never
+      // appear in URLs — browser history and reverse-proxy access logs keep
+      // them. GETs are not CSRF-checked; the header still rides along on
+      // every request. A DELETE keeps its body: keepDeleteBodyOutOfURL.
+      var verb = String(ctx.request.method || "").toLowerCase();
+      if (verb !== "get" && ctx.request.body && typeof ctx.request.body.set === "function") {
+        ctx.request.body.set("csrf_token", token);
       }
-      event.detail.headers = event.detail.headers || {};
-      event.detail.headers["X-CSRF-Token"] = token;
+      ctx.request.headers = ctx.request.headers || {};
+      ctx.request.headers["X-CSRF-Token"] = token;
 
       var timezone = currentClientTimezone();
       if (timezone) {
-        event.detail.headers[TIMEZONE_HEADER_NAME] = timezone;
+        ctx.request.headers[TIMEZONE_HEADER_NAME] = timezone;
       }
     });
 
@@ -1016,8 +1022,8 @@
       withdrawSuccessStatus(statusContainerFor(target, event.target));
     }, true);
 
-    document.body.addEventListener("htmx:beforeRequest", function (event) {
-      var statusTarget = statusContainerFor(event && event.detail ? event.detail.target : null, requestSourceFromEvent(event));
+    document.addEventListener(HTMX_EVENT.beforeRequest, function (event) {
+      var statusTarget = statusContainerFor(htmxDetail(event).target, requestSourceFromEvent(event));
       // A day save sent through htmx (the calendar's Save and its retry) is the
       // start the dashboard runner marks by clearing its notice.
       releaseAccountChangedNotice(dayEditorFormFromEvent(event));
@@ -1029,24 +1035,28 @@
     // renderer above: an answer to a request sent before the account-changed
     // notice (the calendar's Save that landed before the switch) would replace
     // the notice whenever it arrives last.
-    document.body.addEventListener("htmx:beforeSwap", function (event) {
-      var detail = event ? event.detail : null;
-      if (!detail || !detail.shouldSwap) {
+    document.addEventListener(HTMX_EVENT.beforeSwap, function (event) {
+      var detail = htmxDetail(event);
+      if (!detail.shouldSwap) {
         return;
       }
       if (accountChangeHoldRefuses(statusContainerFor(detail.target, requestSourceFromEvent(event)), detail.xhr ? detail.xhr.responseText : "")) {
-        detail.shouldSwap = false;
+        event.preventDefault();
       }
     });
 
-    document.body.addEventListener("htmx:afterRequest", function (event) {
+    document.addEventListener(HTMX_EVENT.requestDone, function (event) {
+      var detail = htmxDetail(event);
+      if (!detail.finished) {
+        return;
+      }
       var form = getSaveFeedbackFormFromEvent(event);
-      var xhr = event && event.detail ? event.detail.xhr : null;
-      var ignored = !(event && event.detail && event.detail.successful) && form &&
+      var xhr = detail.xhr;
+      var ignored = !detail.successful && form &&
         daySaveRefusalIgnored(form, xhr ? xhr.responseText : "");
       setSaveButtonState(form, false);
       showResponseNotice(xhr);
-      if (form && xhr && event.detail.successful && typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
+      if (form && xhr && detail.successful && typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
         window.__ovumcyApplyPeriodOffConfirmHeader(form, xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm"), xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm-Key"));
       }
       // A stale refusal leaves the indicator to the newer save that answered.
@@ -1055,8 +1065,8 @@
       }
     });
 
-    document.body.addEventListener("htmx:afterSwap", function (event) {
-      var target = statusContainerFor(event && event.detail ? event.detail.target : null, requestSourceFromEvent(event));
+    document.addEventListener(HTMX_EVENT.afterSwap, function (event) {
+      var target = statusContainerFor(htmxDetail(event).target, requestSourceFromEvent(event));
       if (!target) {
         return;
       }
@@ -1070,8 +1080,8 @@
       scheduleClearSuccessStatus(target);
     });
 
-    document.body.addEventListener("htmx:afterSettle", function (event) {
-      var target = statusContainerFor(event && event.detail ? event.detail.target : null, requestSourceFromEvent(event));
+    document.addEventListener(HTMX_EVENT.afterSwap, function (event) {
+      var target = statusContainerFor(htmxDetail(event).target, requestSourceFromEvent(event));
       if (!target) {
         return;
       }
@@ -1094,9 +1104,7 @@
       clearStatusTargetIfEmpty(parent);
     });
 
-    document.body.addEventListener("htmx:sendError", handleHtmxTransportFailure);
-    document.body.addEventListener("htmx:sendAbort", handleHtmxTransportFailure);
-    document.body.addEventListener("htmx:timeout", handleHtmxTransportFailure);
+    document.addEventListener(HTMX_EVENT.error, handleHtmxTransportFailure);
 
     document.body.addEventListener("click", function (event) {
       var retryButton = closestFromEvent(event, "[data-day-save-retry]");
@@ -1123,13 +1131,14 @@
       window.__ovumcyResolveDaySaveConflict(form, choiceButton.getAttribute("data-day-conflict-choice"));
     });
 
-    document.body.addEventListener("htmx:responseError", function (event) {
-      var target = event && event.detail ? event.detail.target : null;
+    document.addEventListener(HTMX_EVENT.responseError, function (event) {
+      var detail = htmxDetail(event);
+      var target = detail.target;
       var form = getSaveFeedbackFormFromEvent(event);
       var dayForm = dayEditorFormFromEvent(event);
 
       // The body is read once; every branch below reuses this result.
-      var xhr = event && event.detail ? event.detail.xhr : null;
+      var xhr = detail.xhr;
       var refusal = readServerRefusal(xhr ? xhr.status : 0, xhr ? xhr.responseText : "");
       var serverError = refusal.error;
       refreshAfterCSRFRefusal(refusal);

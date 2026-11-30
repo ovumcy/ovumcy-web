@@ -8,7 +8,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -300,13 +300,12 @@ const CALENDAR_PAGE = `<!doctype html><html><head></head><body>
 </body></html>`;
 
 // The calendar editor's save is an htmx swap of the same fragment into its
-// status region, cleared by the same shared scheduler on afterSwap.
+// status region, cleared by the same shared scheduler on after:swap.
 async function swapIntoCalendarEditor(fragment) {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: CALENDAR_PAGE, beforeRun: installRecordedTimers });
   const target = dom.window.document.querySelector("#calendar-save-status");
   target.innerHTML = fragment;
-  target.dispatchEvent(new dom.window.CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target } }));
-  target.dispatchEvent(new dom.window.CustomEvent("htmx:afterSettle", { bubbles: true, detail: { target } }));
+  target.dispatchEvent(new dom.window.CustomEvent("htmx:after:swap", { bubbles: true, detail: htmx4Detail({ target, successful: true }) }));
   return { dom, target };
 }
 

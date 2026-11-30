@@ -92,12 +92,13 @@
       }
     });
 
-    document.body.addEventListener("htmx:confirm", function (event) {
-      if (!event || !event.detail || !event.detail.question) {
+    document.body.addEventListener(HTMX_EVENT.confirm, function (event) {
+      var detail = htmxDetail(event);
+      if (!detail.question) {
         return;
       }
 
-      var source = event.detail.elt || event.target;
+      var source = detail.elt || event.target;
       if (!source || !source.getAttribute) {
         return;
       }
@@ -108,9 +109,9 @@
 
       var acceptLabel = source.getAttribute("data-confirm-accept") || "";
       event.preventDefault();
-      openConfirm(event.detail.question, acceptLabel).then(function (confirmed) {
+      openConfirm(detail.question, acceptLabel).then(function (confirmed) {
         if (confirmed) {
-          event.detail.issueRequest(true);
+          detail.issueRequest(true);
         }
       });
     });

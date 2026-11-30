@@ -196,12 +196,8 @@
   var FOCUS_AFTER_SWAP_MARKER = "[data-focus-after-swap]";
 
   function focusAfterSwapRoot(event) {
-    var node = event && event.target && event.target.nodeType === 1 ? event.target : null;
-    if (node && node.isConnected) {
-      return node;
-    }
-    var swapped = event && event.detail ? event.detail.target : null;
-    return swapped && swapped.id ? document.getElementById(swapped.id) : null;
+    var swapped = htmxDetail(event).target;
+    return swapped && swapped.isConnected ? swapped : null;
   }
 
   function scrollIntoViewBelowStickyChrome(node) {
@@ -265,27 +261,28 @@
     // beforeSwap with shouldSwap=false has no afterSwap to consume it).
     var focusInsideByTarget = new WeakMap();
 
-    document.body.addEventListener("htmx:beforeSwap", function (event) {
-      var swapped = event && event.detail ? event.detail.target : null;
+    document.addEventListener(HTMX_EVENT.beforeSwap, function (event) {
+      var detail = htmxDetail(event);
+      var swapped = detail.requestTarget || detail.target;
       if (!swapped || typeof swapped !== "object") {
         return;
       }
       var active = document.activeElement;
       focusInsideByTarget.set(
         swapped,
-        Boolean(event.detail.shouldSwap !== false && active && active !== document.body && swapped.contains(active))
+        Boolean(detail.shouldSwap !== false && active && active !== document.body && swapped.contains(active))
       );
     });
 
-    document.body.addEventListener("htmx:afterRequest", function (event) {
-      var requested = event && event.detail ? event.detail.target : null;
+    document.addEventListener(HTMX_EVENT.requestDone, function (event) {
+      var requested = htmxDetail(event).requestTarget || htmxDetail(event).target;
       if (requested && typeof requested === "object") {
         focusInsideByTarget.delete(requested);
       }
     });
 
-    document.body.addEventListener("htmx:afterSwap", function (event) {
-      var swapped = event && event.detail ? event.detail.target : null;
+    document.addEventListener(HTMX_EVENT.afterSwap, function (event) {
+      var swapped = htmxDetail(event).requestTarget || htmxDetail(event).target;
       var inside = false;
       if (swapped && typeof swapped === "object") {
         inside = focusInsideByTarget.get(swapped) === true;

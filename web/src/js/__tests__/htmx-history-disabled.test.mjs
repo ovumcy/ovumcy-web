@@ -8,19 +8,52 @@ import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
-test("the bootstrap disables htmx history and its localStorage cache, and keeps eval off", async () => {
+test("the bootstrap turns htmx history off and quiets the compat extension", async () => {
   let config;
   const dom = await loadDOMWithScript(APP_BUNDLE, {
     html: "<!doctype html><html><head></head><body></body></html>",
     beforeRun(window) {
-      config = { allowEval: true, historyEnabled: true, historyCacheSize: 10 };
+      config = { history: true };
       window.htmx = { config };
     },
   });
   try {
-    assert.equal(config.historyEnabled, false);
-    assert.equal(config.historyCacheSize, 0);
-    assert.equal(config.allowEval, false);
+    assert.equal(config.history, false);
+    assert.equal(config.compat.suppressInheritanceLogs, true);
+    assert.equal(config.compat.doNotTriggerOldEvents, true);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("the bootstrap registers an extension that makes htmx code evaluation throw", async () => {
+  const registered = {};
+  const dom = await loadDOMWithScript(APP_BUNDLE, {
+    html: "<!doctype html><html><head></head><body></body></html>",
+    beforeRun(window) {
+      window.htmx = {
+        config: {},
+        registerExtension(name, extension) {
+          registered[name] = extension;
+        },
+      };
+    },
+  });
+  try {
+    const extension = registered["ovumcy-no-eval"];
+    assert.ok(extension, "the no-eval extension is registered");
+    let secured;
+    extension.init({
+      initSecurity(...args) {
+        secured = args;
+      },
+    });
+    assert.equal(secured[0], null);
+    for (const refuse of [secured[1], secured[2]]) {
+      assert.equal(typeof refuse, "function");
+      assert.throws(() => refuse("alert(1)"), /evaluation is disabled/);
+      assert.throws(() => new refuse("alert(1)"), /evaluation is disabled/);
+    }
   } finally {
     dom.window.close();
   }

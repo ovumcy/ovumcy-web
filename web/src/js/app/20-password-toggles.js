@@ -70,8 +70,7 @@
 
   function initPasswordToggles() {
     attachPasswordToggles(document);
-    document.body.addEventListener("htmx:afterSwap", function (event) {
-      var target = event && event.detail ? event.detail.target : null;
-      attachPasswordToggles(target || document);
+    document.addEventListener(HTMX_EVENT.afterSwap, function (event) {
+      attachPasswordToggles(htmxDetail(event).target || document);
     });
   }

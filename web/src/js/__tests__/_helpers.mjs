@@ -219,3 +219,39 @@ export async function loadDOMWithScript(scriptSource, { html, url, beforeRun } =
 
   return dom;
 }
+
+// An htmx 4 event detail: the request context (`ctx`) the app's listeners
+// read through htmxDetail() in web/src/js/app/05-htmx-events.js. The fields
+// are the htmx 2 ones the tests were written with: `xhr` is
+// {status, responseText, getResponseHeader}; `successful` without an `xhr`
+// stands for a 200 (true) or a request that got no answer (false).
+export function htmx4Detail(fields = {}) {
+  const { elt = null, target = null, xhr = null, successful, swap = "innerHTML", question, issueRequest, request = {} } = fields;
+  const ctx = {
+    sourceElement: elt,
+    target,
+    swap,
+    confirm: question,
+    status: "issuing",
+    request: { headers: {}, ...request },
+  };
+  const answer = xhr || (successful === true ? { status: 200, responseText: "" } : null);
+  if (answer) {
+    const status = answer.status ?? (successful === false ? 500 : 200);
+    ctx.status = "response received";
+    ctx.response = {
+      status,
+      headers: {
+        get: (name) => (typeof answer.getResponseHeader === "function" ? answer.getResponseHeader(name) : null),
+      },
+    };
+    ctx.text = answer.responseText ?? "";
+  } else if (successful === false) {
+    ctx.status = "error: TypeError: Failed to fetch";
+  }
+  const detail = { ctx };
+  if (issueRequest) {
+    detail.issueRequest = issueRequest;
+  }
+  return detail;
+}

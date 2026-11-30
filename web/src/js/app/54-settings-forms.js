@@ -99,15 +99,16 @@
           setSettingsDraftTransition(form, true);
         });
 
-        root.addEventListener("htmx:afterRequest", function (event) {
-          var source = event && event.detail && event.detail.elt ? event.detail.elt : event.target;
+        root.addEventListener(HTMX_EVENT.requestDone, function (event) {
+          var detail = htmxDetail(event);
+          var source = detail.elt || event.target;
           var form = source && source.matches && source.matches('form[data-settings-draft-form="cycle"]') ? source : null;
           var currentRoot = this;
-          if (!form) {
+          if (!form || !detail.finished) {
             return;
           }
 
-          if (event.detail && event.detail.successful) {
+          if (detail.successful) {
             commitSettingsDraftDefaults(form);
           } else {
             setSettingsDraftTransition(form, false);
@@ -527,14 +528,15 @@
           setSettingsDraftTransition(this, true);
         });
 
-        form.addEventListener("htmx:afterRequest", function (event) {
-          var source = event && event.detail && event.detail.elt ? event.detail.elt : event.target;
+        form.addEventListener(HTMX_EVENT.requestDone, function (event) {
+          var detail = htmxDetail(event);
+          var source = detail.elt || event.target;
           var currentForm = this;
-          if (!source || source !== this) {
+          if (!source || source !== this || !detail.finished) {
             return;
           }
 
-          if (event.detail && event.detail.successful) {
+          if (detail.successful) {
             commitSettingsDraftDefaults(this);
           } else {
             setSettingsDraftTransition(this, false);

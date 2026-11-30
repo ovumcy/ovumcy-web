@@ -5,7 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -26,14 +26,14 @@ test("the save button shows its saving label while the request runs and restores
   const form = window.document.querySelector("form");
   const button = form.querySelector("[data-save-button]");
 
-  fire(window, form, "htmx:beforeRequest", { target: form });
+  fire(window, form, "htmx:before:request", htmx4Detail({ elt: form, target: form }));
   assert.equal(button.disabled, true);
   assert.equal(button.textContent, "Saving...");
 
   // A second busy call (a retry racing the first) must not record the saving
   // label as the text to restore.
-  fire(window, form, "htmx:beforeRequest", { target: form });
-  fire(window, form, "htmx:afterRequest", { target: form, successful: true, xhr: null });
+  fire(window, form, "htmx:before:request", htmx4Detail({ elt: form, target: form }));
+  fire(window, form, "htmx:finally:request", htmx4Detail({ elt: form, target: form, successful: true }));
   assert.equal(button.disabled, false);
   assert.equal(button.textContent, "Update entry");
 });
