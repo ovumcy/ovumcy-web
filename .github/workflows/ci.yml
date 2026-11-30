@@ -723,7 +723,9 @@ jobs:
         # source change committed without `npm run build` would ship bundles
         # that were never tested. The build is hermetic and reproducible
         # (explicit @source list in web/src/css/input.css; JS bundling is
-        # plain concatenation), so any diff here is a real stale bundle.
+        # concatenation, and app.js is minified by the exactly pinned esbuild,
+        # whose output does not depend on the host platform), so any diff here
+        # is a real stale bundle.
         run: |
           git diff --exit-code -- web/static/
           test -z "$(git status --porcelain -- web/static/)"

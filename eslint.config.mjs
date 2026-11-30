@@ -16,8 +16,10 @@ export default [
     // The app/ and settings-export/ sources are non-standalone IIFE fragments
     // (the wrapper open/close and shared closure are split across files), so
     // they are ignored above and linted through their concatenated bundles
-    // in web/static/js instead. build-js.mjs keeps those bundles in sync and
-    // the CI stale-bundle guard enforces it.
+    // instead. settings-export.js is linted on disk; app.js ships minified,
+    // so scripts/lint-app-bundle.mjs lints its unminified concatenation under
+    // this block's config via the app.js path. build-js.mjs keeps the bundles
+    // in sync and the CI stale-bundle guard enforces it.
     files: [
       "web/src/js/**/*.js",
       "web/static/js/chart-lite.js",
