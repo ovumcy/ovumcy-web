@@ -5,13 +5,38 @@
     return button.querySelector("[data-password-toggle-icon]");
   }
 
+  function buildPasswordToggleSvg(shapes) {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "password-toggle-svg");
+    svg.setAttribute("focusable", "false");
+    svg.setAttribute("aria-hidden", "true");
+    for (var index = 0; index < shapes.length; index++) {
+      var shape = document.createElementNS(ns, shapes[index][0]);
+      var attributes = shapes[index][1];
+      for (var name in attributes) {
+        shape.setAttribute(name, attributes[name]);
+      }
+      shape.setAttribute("fill", "none");
+      shape.setAttribute("stroke", "currentColor");
+      if (shapes[index][2]) {
+        shape.setAttribute("stroke-linecap", "round");
+        shape.setAttribute("stroke-linejoin", "round");
+      }
+      shape.setAttribute("stroke-width", "1.8");
+      svg.appendChild(shape);
+    }
+    return svg;
+  }
+
   function updatePasswordToggleLabel(button, isVisible) {
     var showLabel = button.getAttribute("data-show-label") || "Show password";
     var hideLabel = button.getAttribute("data-hide-label") || "Hide password";
     var iconNode = passwordToggleIconNode(button);
     button.setAttribute("aria-label", isVisible ? hideLabel : showLabel);
     if (iconNode) {
-      iconNode.innerHTML = isVisible ? PASSWORD_HIDE_ICON : PASSWORD_SHOW_ICON;
+      iconNode.replaceChildren(buildPasswordToggleSvg(isVisible ? PASSWORD_HIDE_ICON : PASSWORD_SHOW_ICON));
     }
   }
 

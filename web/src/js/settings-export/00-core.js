@@ -307,7 +307,7 @@
     if (!selectNode) {
       return;
     }
-    selectNode.innerHTML = "";
+    selectNode.replaceChildren();
     for (var index = 0; index < monthNames.length; index++) {
       var option = document.createElement("option");
       option.value = String(index);
