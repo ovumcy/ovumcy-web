@@ -976,6 +976,15 @@
       if (xhr && typeof xhr.getResponseHeader === "function" && xhr.getResponseHeader("HX-Refresh") === "true") {
         responseReloadStarted = true;
         rememberFocusAfterReload(detail.elt);
+        // A redirect that also asks for a refresh (a language change sent back
+        // to its card's #fragment) is followed and then reloaded, as htmx 2
+        // did; htmx 4 would reload the current URL and lose the fragment.
+        var redirect = xhr.getResponseHeader("HX-Redirect");
+        if (redirect) {
+          event.preventDefault();
+          window.location.href = redirect;
+          window.location.reload();
+        }
       }
     });
 

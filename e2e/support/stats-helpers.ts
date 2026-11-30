@@ -141,7 +141,7 @@ export async function expectNoHtmxRequestInFlight(page: Page): Promise<void> {
  *
  * A committed day write fires `calendar-day-updated`, which the hidden
  * `#calendar-grid-refresh` element answers with a `GET /calendar?month=…` that
- * htmx tags with `HX-Trigger: calendar-grid-refresh`. Await this BEFORE the
+ * htmx tags with `HX-Source: div#calendar-grid-refresh`. Await this BEFORE the
  * click that saves — a response that has already arrived is never delivered to
  * a listener registered afterwards — and pass the result to
  * `settleCalendarGridRefresh` once the save's own response was checked.
@@ -175,7 +175,7 @@ function watchGridRefreshResponse(page: Page): Promise<Response> {
     if (request.method() !== 'GET') {
       return false;
     }
-    return (await request.allHeaders())['hx-trigger'] === 'calendar-grid-refresh';
+    return (await request.allHeaders())['hx-source'] === 'div#calendar-grid-refresh';
   });
   // Handled here so a save that fails before the caller awaits the promise
   // does not also surface the unawaited wait as an unhandled rejection; the

@@ -453,6 +453,11 @@ test("a calendar save still on the wire is re-sent with keepalive only once the 
     assert.equal(calls[0].init.method, "PUT");
     assert.equal(calls[0].init.keepalive, true);
     assert.equal(calls[0].init.headers["X-CSRF-Token"], "unit-test-token");
+    assert.equal(
+      calls[0].init.headers["Content-Type"],
+      "application/x-www-form-urlencoded;charset=UTF-8",
+      "a string body names its form encoding, or the server reads it as text"
+    );
     assert.ok(
       String(calls[0].init.body).includes(new URLSearchParams([["notes", TYPED_NOTE]]).toString()),
       "the re-sent body is the one the open request carries"
