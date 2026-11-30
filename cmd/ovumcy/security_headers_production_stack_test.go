@@ -115,7 +115,7 @@ func TestCrawlersAreToldToStayOutOnTheProductionStack(t *testing.T) {
 func TestContentSecurityPolicyIsServedVerbatimOnTheProductionStack(t *testing.T) {
 	app := newCalendarFeedNoCookieTestApp(t)
 
-	const want = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'"
+	const want = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; require-trusted-types-for 'script'; trusted-types ovumcy-htmx ovumcy"
 	for _, path := range []string{"/login", "/api/v1/users/current"} {
 		response, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil), testConfigNoTimeout)
 		if err != nil {
@@ -133,6 +133,10 @@ func TestContentSecurityPolicyIsServedVerbatimOnTheProductionStack(t *testing.T)
 // emits it: the instance loads no script, style, image, font, frame or
 // connection from another origin, which is what keeps analytics, telemetry
 // and third-party identifiers out of every page.
+// The Trusted Types directives list a sink group and policy names, which load
+// nothing; the source check skips them and the want map pins them whole.
+var trustedTypesDirectives = map[string]bool{"require-trusted-types-for": true, "trusted-types": true}
+
 func TestContentSecurityPolicyNamesNoOtherOriginOnTheProductionStack(t *testing.T) {
 	app := newCalendarFeedNoCookieTestApp(t)
 
@@ -156,6 +160,9 @@ func TestContentSecurityPolicyNamesNoOtherOriginOnTheProductionStack(t *testing.
 			t.Errorf("directive %s appears twice in %q", fields[0], policy)
 		}
 		got[fields[0]] = fields[1:]
+		if trustedTypesDirectives[fields[0]] {
+			continue
+		}
 		for _, source := range fields[1:] {
 			lower := strings.ToLower(source)
 			if strings.Contains(lower, "http:") || strings.Contains(lower, "https:") || strings.Contains(lower, "//") || strings.Contains(lower, "*") {
@@ -182,6 +189,10 @@ func TestContentSecurityPolicyNamesNoOtherOriginOnTheProductionStack(t *testing.
 		"form-action":     {"'self'"},
 		"frame-ancestors": {"'none'"},
 		"worker-src":      {"'none'"},
+		// Policy names, not sources: exactly the two the client creates, with
+		// no "default" policy and no 'allow-duplicates' (WEB-575).
+		"require-trusted-types-for": {"'script'"},
+		"trusted-types":             {"ovumcy-htmx", "ovumcy"},
 	}
 	if !maps.EqualFunc(got, want, func(a, b []string) bool { return strings.Join(a, " ") == strings.Join(b, " ") }) {
 		t.Errorf("Content-Security-Policy = %q\nparsed %v\nwant   %v", policy, got, want)

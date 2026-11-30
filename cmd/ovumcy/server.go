@@ -38,7 +38,7 @@ const (
 	permissionsPolicyDefault       = "geolocation=(), camera=(), microphone=(), accelerometer=(), gyroscope=(), payment=(), usb=()"
 	crossOriginOpenerPolicyDefault = "same-origin"
 	xFrameOptionsDeny              = "DENY"
-	contentSecurityPolicyDefault   = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'"
+	contentSecurityPolicyDefault   = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; require-trusted-types-for 'script'; trusted-types ovumcy-htmx ovumcy"
 	strictTransportSecurityDefault = "max-age=31536000; includeSubDomains"
 
 	// The resource-side companion of COOP: no other origin may load a response

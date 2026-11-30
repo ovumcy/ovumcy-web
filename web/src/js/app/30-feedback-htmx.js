@@ -388,7 +388,7 @@
       return null;
     }
 
-    var doc = new DOMParser().parseFromString(responseText, "text/html");
+    var doc = parseHTMLDocument(responseText);
     var fragment = doc.querySelector(".status-error");
     return {
       text: fragment ? fragment.textContent : responseText,
@@ -630,7 +630,7 @@
     if (!text || typeof DOMParser !== "function") {
       return "";
     }
-    var meta = new DOMParser().parseFromString(text, "text/html").querySelector('meta[name="csrf-token"]');
+    var meta = parseHTMLDocument(text).querySelector('meta[name="csrf-token"]');
     var token = meta ? String(meta.getAttribute("content") || "").trim() : "";
     return CSRF_TOKEN_SHAPE.test(token) ? token : "";
   }

@@ -53,6 +53,8 @@ async function restoreScenario({ refusal, privacy = { url: `${ORIGIN}/privacy`, 
   const dom = await loadDOMWithScript(IMPORT_BUNDLE, {
     html: importPage(),
     beforeRun(window) {
+      // app.js's parser, which the settings page loads before this bundle.
+      window.ovumcyParseHTMLDocument = (text) => new window.DOMParser().parseFromString(text, "text/html");
       window.showToast = function (message, kind) {
         toasts.push({ message, kind });
       };

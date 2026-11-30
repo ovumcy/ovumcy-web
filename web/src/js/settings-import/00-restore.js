@@ -94,7 +94,8 @@
   // The token is re-read from /privacy, never from this page: it is public,
   // carries the csrf-token meta and sets no cookie but the CSRF one
   // (TestPrivacyPageIsASideEffectFreeCSRFTokenSource). The rules match
-  // refreshCSRFToken in the app bundle, which this page's bundle cannot reach.
+  // refreshCSRFToken in the app bundle, whose functions this bundle cannot reach
+  // (but for window.ovumcyParseHTMLDocument).
   var CSRF_REFRESH_PAGE_URL = "/privacy";
   var CSRF_TOKEN_SHAPE = /^[A-Za-z0-9._~+/=-]{8,512}$/;
 
@@ -120,8 +121,14 @@
       if (!response || !response.ok || !responseIsSameOrigin(response) || typeof response.text !== "function") {
         return;
       }
+      // The app bundle's parser holds the "ovumcy" Trusted Types policy, which
+      // the CSP lets exist once; without it the refresh is skipped.
+      var parseHTMLDocument = window.ovumcyParseHTMLDocument;
+      if (typeof parseHTMLDocument !== "function") {
+        return;
+      }
       var text = await response.text();
-      var meta = new DOMParser().parseFromString(text, "text/html").querySelector('meta[name="csrf-token"]');
+      var meta = parseHTMLDocument(text).querySelector('meta[name="csrf-token"]');
       var token = meta ? String(meta.getAttribute("content") || "").trim() : "";
       if (!CSRF_TOKEN_SHAPE.test(token)) {
         return;
