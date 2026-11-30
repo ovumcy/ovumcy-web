@@ -307,7 +307,7 @@
     if (!selectNode) {
       return;
     }
-    selectNode.innerHTML = "";
+    selectNode.replaceChildren();
     for (var index = 0; index < monthNames.length; index++) {
       var option = document.createElement("option");
       option.value = String(index);
@@ -745,7 +745,7 @@
         return;
       }
 
-      context.calendarWeekdays.innerHTML = "";
+      context.calendarWeekdays.replaceChildren();
       for (var weekday = 0; weekday < 7; weekday++) {
         // Jan 1 2023 was a Sunday, so 1 + weekday is Sunday-first; adding
         // weekStartShift rotates the first column to Monday when requested.
@@ -847,7 +847,7 @@
       renderWeekdayLabels();
       syncJumpControls();
       updateNavButtons();
-      context.calendarDays.innerHTML = "";
+      context.calendarDays.replaceChildren();
 
       var year = visibleMonth.getFullYear();
       var month = visibleMonth.getMonth();
