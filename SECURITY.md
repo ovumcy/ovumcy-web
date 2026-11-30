@@ -84,6 +84,19 @@ receipt within 72 hours, share a triage assessment and remediation plan within
 sooner for actively exploited issues. Please give us reasonable time to
 remediate before disclosing a vulnerability publicly.
 
+## Official Domains
+
+Ovumcy operates only these domains and their subdomains:
+
+- `ovumcy.com` — main site and the self-hosted web tracker
+- `ovumcy.app` — mobile app site
+- `ovumcy.cloud` — Ovumcy Cloud, the managed sync service
+- `ovumcy.org` — permanent (301) redirect to `ovumcy.com`
+
+Source code is published only under https://github.com/ovumcy. Any other
+domain that presents itself as Ovumcy is not operated by Ovumcy: do not enter
+a password or recovery phrase there, and report it to security@ovumcy.app.
+
 ## Security Documentation
 
 Detailed security design lives in per-concern documents under [`docs/security/`](docs/security/). This policy keeps the operator-facing essentials above plus the GDPR cross-reference and the Test Enforcement Matrix (the source-of-truth mapping of each claim to its Go test).
