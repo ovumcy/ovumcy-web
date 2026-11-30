@@ -60,7 +60,7 @@ This README describes the current `main` branch. The latest tagged release is `v
 - [Demo and Screenshots](#demo-and-screenshots)
 - [Why Ovumcy](#why-ovumcy) · [Features](#features) · [How Predictions Work](#how-predictions-work)
 - [Reminders & Notifications](#reminders--notifications) · [Supported Languages](#supported-languages)
-- [Privacy and Security](#privacy-and-security) · [Short FAQ](#short-faq)
+- [Privacy and Security](#privacy-and-security) · [Official Domains](#official-domains) · [Short FAQ](#short-faq)
 - [Architecture](#architecture) · [Operator CLI](#operator-cli) · [Related Projects](#related-projects)
 - [Development](#development) · [Contributing](#contributing) · [Support the Project](#support-the-project)
 - [Releases](#releases) · [License](#license)
@@ -316,6 +316,17 @@ All six are full first-party UI localizations. Operators set the instance defaul
 - Every published image is signed and attested; see [Verify the image](#verify-the-image) under Quick Start.
 
 The security documentation index, the threat model, and the test-enforcement matrix are in [SECURITY.md](SECURITY.md). If you found a security issue, see its [Reporting a Vulnerability](SECURITY.md#reporting-a-vulnerability) section.
+
+## Official Domains
+
+Ovumcy operates only these domains and their subdomains:
+
+- [ovumcy.com](https://ovumcy.com) — the main site and the self-hosted web tracker
+- [ovumcy.app](https://ovumcy.app) — the mobile app site
+- [ovumcy.cloud](https://ovumcy.cloud) — Ovumcy Cloud, the managed sync service
+- [ovumcy.org](https://ovumcy.org) — redirects to ovumcy.com
+
+The source code lives under [github.com/ovumcy](https://github.com/ovumcy). A site on any other domain is not run by Ovumcy, even if it uses the Ovumcy name. To report one that impersonates Ovumcy, email `security@ovumcy.app` (see [SECURITY.md](SECURITY.md#reporting-a-vulnerability)).
 
 ## Short FAQ
 
