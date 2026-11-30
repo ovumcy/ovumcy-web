@@ -193,6 +193,15 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Write the unminified app bundle for analysis
+        # web/static/js/app.js ships minified (ignored below); its logic is
+        # analyzed from the plain concatenation instead, so alerts name real
+        # lines. Runner-provided node; the script needs no node_modules.
+        if: matrix.language == 'javascript-typescript' && env.RUN_THIS_LANGUAGE == 'true'
+        run: |
+          mkdir -p codeql-src
+          node scripts/concat-app-bundle.mjs codeql-src/app.js
+
       - name: Initialize CodeQL
         if: env.RUN_THIS_LANGUAGE == 'true'
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -205,10 +214,13 @@ jobs:
               # The app/ and settings-export/ sources are non-standalone IIFE
               # fragments (wrapper open/close and shared closure split across
               # files), so they fail standalone extraction. Their logic is
-              # analyzed through the concatenated bundles in web/static/js,
-              # which build-js.mjs keeps in sync (CI stale-bundle guard).
+              # analyzed through the concatenated bundles: settings-export.js
+              # in web/static/js, app.js as codeql-src/app.js (written above;
+              # the shipped copy is minified). build-js.mjs keeps the bundles
+              # in sync (CI stale-bundle guard).
               - web/src/js/app
               - web/src/js/settings-export
+              - web/static/js/app.js
 
       - name: Build Go packages
         if: matrix.language == 'go' && env.RUN_THIS_LANGUAGE == 'true'

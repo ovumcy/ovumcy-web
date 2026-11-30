@@ -108,6 +108,15 @@ for transparency rather than to close a compliance gap.
   the compiler produced. That preserved banner, together with this entry, is the attribution; do
   not strip `/*! … */` comments from the bundle.
 
+## esbuild (build-time only)
+
+- **Project:** [esbuild](https://esbuild.github.io) ([source](https://github.com/evanw/esbuild)),
+  MIT licensed, pinned exactly in `package.json` as a dev dependency
+- **Files:** none redistributed. `scripts/build-js.mjs` uses it only to minify this project's own
+  sources into `web/static/js/app.js`; at the `es2015` target over ES5-style input it injects no
+  runtime helpers, so the shipped bundle contains no esbuild code. Listed for transparency, the
+  same way as the build tool behind the Tailwind entry above.
+
 ## Runtime container image
 
 The `FROM scratch` runtime image copies these data artifacts out of an Alpine stage

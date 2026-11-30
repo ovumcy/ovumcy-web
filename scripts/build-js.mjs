@@ -1,7 +1,8 @@
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
-const appBundleSources = [
+export const appBundleSources = [
   "./web/src/js/app/00-core.js",
   "./web/src/js/app/10-language-auth-transitions.js",
   "./web/src/js/app/20-password-toggles.js",
@@ -51,10 +52,24 @@ function writeLF(destination, text) {
   writeFileSync(destination, toLF(text), "utf8");
 }
 
-function buildBundle(sources) {
+export function buildBundle(sources) {
   return sources
     .map((source) => readFileSync(source, "utf8").trimEnd())
     .join("\n\n") + "\n";
+}
+
+// target es2015 stops the minifier from rewriting the ES5-style sources into
+// syntax they never used (`??`, `||=`), which would raise the browser floor.
+// esbuild loads lazily so buildBundle works without node_modules (CodeQL job).
+export function minifyScript(source) {
+  const { transformSync } = createRequire(import.meta.url)("esbuild");
+  return transformSync(toLF(source), {
+    loader: "js",
+    minify: true,
+    target: "es2015",
+    legalComments: "none",
+    charset: "ascii"
+  }).code;
 }
 
 // The banner names the installed htmx; a node_modules that drifted from the
@@ -89,7 +104,7 @@ function build() {
     process.exit(1);
   }
 
-  const appBundle = buildBundle(appBundleSources);
+  const appBundle = minifyScript(buildBundle(appBundleSources));
   writeLF("./web/static/js/app.js", appBundle);
 
   const settingsExportBundle = buildBundle(settingsExportBundleSources);
