@@ -54,9 +54,10 @@ interface DayPUTInterceptor {
 }
 
 /**
- * htmx logs its own request-failure events on the console: `htmx:sendError`
- * and `htmx:afterRequest` when the connection drops, and
- * `Response Status Error Code NNN from …` when the server refuses. Every save
+ * htmx logs its own request-failure events on the console: `htmx: htmx:error:
+ * Failed to fetch` when the connection drops (htmx 4), and
+ * `Response Status Error Code NNN from …` when the server refuses (htmx 2; htmx 4
+ * logs no refusal, so that allowance now matches nothing). Every save
  * this file breaks produces them by construction, so they are tolerated where
  * the breakage is armed rather than suppressed suite-wide — a save failing
  * anywhere else still fails its test.
@@ -69,7 +70,7 @@ interface DayPUTInterceptor {
  * connection-drop logs carry no URL and stay as they are; `route.abort` is the
  * only thing in these tests that drops a connection.
  */
-const HTMX_CONNECTION_DROP_LOG = /^console\.error: htmx:(?:sendError|afterRequest)/;
+const HTMX_CONNECTION_DROP_LOG = /^console\.error: htmx: htmx:error: Failed to fetch/;
 
 const htmxRefusalLogFor = (path: string): RegExp =>
   new RegExp(`^console\\.error: Response Status Error Code \\d+ from ${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
@@ -307,9 +308,9 @@ test.describe('day-entry save resilience', () => {
     expect(retryResponse, 'the retry must produce a response').not.toBeNull();
     expect(retryResponse!.ok(), `the retry failed with ${retryResponse!.status()}`).toBeTruthy();
     expect(interceptor.attempts()).toBe(2);
-    // htmx percent-encodes the body, so the note travels with %20 for spaces.
+    // A form-encoded body: htmx 4 writes a space as `+`, htmx 2 wrote `%20`.
     const retryBody = retryRequest.postData() ?? '';
-    expect(retryBody).toContain(`notes=${encodeURIComponent(note)}`);
+    expect(new URLSearchParams(retryBody).get('notes')).toBe(note);
     expect(retryBody).toContain('is_period=true');
     expect(retryBody).toContain('mood=4');
 

@@ -1377,7 +1377,9 @@
     form.__ovumcyDaySaveInFlight = {
       method: verb,
       url: String(request.action || ""),
-      headers: Object.assign({}, request.headers || {}),
+      // htmx 4 leaves the content type to fetch, which infers it from a
+      // URLSearchParams body; resent as a string, the body needs it named.
+      headers: Object.assign({ "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" }, request.headers || {}),
       body: new URLSearchParams(request.body || "").toString(),
       resent: false
     };
