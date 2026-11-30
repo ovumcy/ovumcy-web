@@ -48,7 +48,9 @@ test("the bootstrap registers an extension that makes htmx code evaluation throw
         secured = args;
       },
     });
-    assert.equal(secured[0], null);
+    // No Trusted Types in jsdom: htmx gets the policy's rules as a plain object.
+    assert.equal(secured[0].createHTML("<p>x</p>"), "<p>x</p>");
+    assert.throws(() => secured[0].createScript(""), /script execution is disabled/);
     for (const refuse of [secured[1], secured[2]]) {
       assert.equal(typeof refuse, "function");
       assert.throws(() => refuse("alert(1)"), /evaluation is disabled/);

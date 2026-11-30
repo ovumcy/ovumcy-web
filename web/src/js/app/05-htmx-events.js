@@ -110,14 +110,17 @@
     var refuse = function () {
       throw new Error("htmx JavaScript evaluation is disabled");
     };
-    var policy = createTrustedTypesPolicy("ovumcy-htmx", {
+    var rules = {
       createHTML: function (html) {
         return html;
       },
       createScript: function () {
         throw new Error("htmx script execution is disabled");
       }
-    });
+    };
+    // Without a policy (no Trusted Types, or the CSP refused the name) htmx
+    // still gets the rules, so a swapped <script src> stays refused there too.
+    var policy = createTrustedTypesPolicy("ovumcy-htmx", rules) || rules;
     window.htmx.registerExtension("ovumcy-no-eval", {
       init: function (api) {
         api.initSecurity(policy, refuse, refuse);

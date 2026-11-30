@@ -13,6 +13,7 @@ import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
 const APP_BUNDLE = readAppBundle();
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..", "..", "..");
+const HTMX_BUNDLE = readFileSync(path.join(repoRoot, "web", "static", "js", "htmx.min.js"), "utf8");
 const BLANK = "<!doctype html><html><head></head><body></body></html>";
 
 class FakeTrustedHTML {
@@ -48,13 +49,25 @@ function fakeTrustedTypes({ refuse = false } = {}) {
   };
 }
 
-async function bootApp(options) {
+// What `require-trusted-types-for 'script'` does to DOMParser: a plain string is refused.
+function enforceTrustedHTML(window) {
+  const parse = window.DOMParser.prototype.parseFromString;
+  window.DOMParser.prototype.parseFromString = function (input, type) {
+    if (!(input instanceof FakeTrustedHTML)) {
+      throw new window.TypeError("This document requires 'TrustedHTML' assignment.");
+    }
+    return parse.call(this, String(input), type);
+  };
+}
+
+async function bootApp(options = {}) {
   const trustedTypes = fakeTrustedTypes(options);
   const registered = {};
   const dom = await loadDOMWithScript(APP_BUNDLE, {
     html: BLANK,
     beforeRun(window) {
       window.trustedTypes = trustedTypes.api;
+      enforceTrustedHTML(window);
       window.htmx = {
         config: {},
         registerExtension(name, extension) {
@@ -72,13 +85,10 @@ async function bootApp(options) {
   return { dom, created: trustedTypes.created, secured };
 }
 
-function cspTrustedTypesNames() {
+function cspDirectives() {
   const server = readFileSync(path.join(repoRoot, "cmd", "ovumcy", "server.go"), "utf8");
   const policy = server.match(/contentSecurityPolicyDefault\s*=\s*"([^"]+)"/)[1];
-  const directives = new Map(
-    policy.split(";").map((part) => part.trim().split(/\s+/)).map(([name, ...values]) => [name, values])
-  );
-  return { directives };
+  return new Map(policy.split(";").map((part) => part.trim().split(/\s+/)).map(([name, ...values]) => [name, values]));
 }
 
 test("the app creates exactly the CSP's two policies, once each", async () => {
@@ -86,7 +96,7 @@ test("the app creates exactly the CSP's two policies, once each", async () => {
   try {
     const names = created.map((policy) => policy.name).sort();
     assert.deepEqual(names, ["ovumcy", "ovumcy-htmx"]);
-    const { directives } = cspTrustedTypesNames();
+    const directives = cspDirectives();
     assert.deepEqual(directives.get("require-trusted-types-for"), ["'script'"]);
     assert.deepEqual([...directives.get("trusted-types")].sort(), names);
   } finally {
@@ -125,28 +135,86 @@ test("the app's HTML parser reads through ovumcy and is published read-only", as
   }
 });
 
-test("a policy the CSP refuses leaves htmx without one and the app still boots", async () => {
+test("a policy the CSP refuses fails closed: no parse, htmx still refuses scripts", async () => {
   const { dom, created, secured } = await bootApp({ refuse: true });
   try {
     assert.equal(created.length, 0);
-    assert.equal(secured[0], null);
+    assert.throws(() => dom.window.ovumcyParseHTMLDocument("<p>x</p>"), /requires 'TrustedHTML'/);
+    assert.throws(() => secured[0].createScript(""), /script execution is disabled/);
     assert.equal(typeof secured[1], "function");
   } finally {
     dom.window.close();
   }
 });
 
-test("no client source parses HTML outside parseHTMLDocument", () => {
-  const roots = ["web/src/js/app", "web/src/js/settings-import"].map((dir) => path.join(repoRoot, dir));
-  const offenders = [];
-  for (const dir of roots) {
-    for (const file of readdirSync(dir)) {
-      const source = readFileSync(path.join(dir, file), "utf8");
-      const hits = source.match(/parseFromString|parseHTMLUnsafe|createContextualFragment|setHTMLUnsafe/g) || [];
-      const allowed = file === "00-core.js" ? 1 : 0;
-      if (hits.length !== allowed) {
-        offenders.push(`${file}: ${hits.length}`);
+test("real htmx swaps an answer through ovumcy-htmx and refuses one carrying a script", async () => {
+  const trustedTypes = fakeTrustedTypes();
+  const dom = await loadDOMWithScript(`${HTMX_BUNDLE}\n;${APP_BUNDLE}`, {
+    html: '<!doctype html><html><head></head><body><div id="t"><p>old</p></div></body></html>',
+    beforeRun(window) {
+      window.trustedTypes = trustedTypes.api;
+      // htmx 4 calls XPathExpression.evaluate(node) with no result type, which
+      // browsers default to ANY_TYPE and jsdom refuses.
+      const evaluate = window.XPathExpression.prototype.evaluate;
+      window.XPathExpression.prototype.evaluate = function (node, type = 0, result = null) {
+        return evaluate.call(this, node, type, result);
+      };
+    },
+  });
+  try {
+    const { htmx, document } = dom.window;
+    const target = document.getElementById("t");
+    const htmxPolicy = trustedTypes.created.find((policy) => policy.name === "ovumcy-htmx");
+
+    await htmx.swap({ target, sourceElement: target, text: "<p>new</p>", swap: "innerHTML" });
+    assert.equal(target.innerHTML, "<p>new</p>");
+    const swapsParsed = htmxPolicy.htmlCalls;
+    assert.ok(swapsParsed >= 1, "htmx parsed the answer through ovumcy-htmx");
+
+    let refused = null;
+    try {
+      await htmx.swap({ target, sourceElement: target, text: '<p>x</p><script src="/static/js/x.js"></script>', swap: "innerHTML" });
+    } catch (error) {
+      refused = error;
+    }
+    assert.match(String(refused && refused.message), /script execution is disabled/);
+    assert.equal(target.innerHTML, "<p>new</p>");
+    assert.equal(document.querySelector("script"), null);
+  } finally {
+    dom.window.close();
+  }
+});
+
+// Every shipped client source; htmx.min.js is vendored and covered above.
+function clientSources() {
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "__tests__") {
+          walk(full);
+        }
+      } else if (entry.name.endsWith(".js")) {
+        files.push(full);
       }
+    }
+  };
+  walk(path.join(repoRoot, "web", "src", "js"));
+  files.push(path.join(repoRoot, "web", "static", "js", "chart-lite.js"));
+  return files;
+}
+
+test("no client source writes or parses an HTML string outside parseHTMLDocument", () => {
+  const sink = /\.(?:innerHTML|outerHTML)\s*\+?=(?!=)|insertAdjacentHTML|document\.write|srcdoc|parseFromString|parseHTMLUnsafe|createContextualFragment|setHTMLUnsafe/g;
+  const core = path.join(repoRoot, "web", "src", "js", "app", "00-core.js");
+  const offenders = [];
+  for (const file of clientSources()) {
+    const code = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+    const hits = code.match(sink) || [];
+    const allowed = file === core ? ["parseFromString"] : [];
+    if (hits.join() !== allowed.join()) {
+      offenders.push(`${path.relative(repoRoot, file)}: ${hits.join(", ")}`);
     }
   }
   assert.deepEqual(offenders, []);
