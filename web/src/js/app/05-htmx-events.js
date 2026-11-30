@@ -99,6 +99,10 @@
   // htmx 2's allowEval=false. htmx 4 has no such switch; its extension API
   // replaces the constructors it compiles hx-on, js: and trigger-filter code
   // with, so any such code throws here as well as under the CSP.
+  // The same hook takes the "ovumcy-htmx" Trusted Types policy: htmx parses
+  // every answer through createHTML before it swaps, and copies a <script> in
+  // an answer through createScript, which refuses it, so a swap that carries
+  // one fails instead of running it.
   function refuseHtmxEval() {
     if (typeof window.htmx.registerExtension !== "function") {
       return;
@@ -106,9 +110,17 @@
     var refuse = function () {
       throw new Error("htmx JavaScript evaluation is disabled");
     };
+    var policy = createTrustedTypesPolicy("ovumcy-htmx", {
+      createHTML: function (html) {
+        return html;
+      },
+      createScript: function () {
+        throw new Error("htmx script execution is disabled");
+      }
+    });
     window.htmx.registerExtension("ovumcy-no-eval", {
       init: function (api) {
-        api.initSecurity(null, refuse, refuse);
+        api.initSecurity(policy, refuse, refuse);
       }
     });
   }

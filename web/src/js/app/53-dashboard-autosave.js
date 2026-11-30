@@ -224,7 +224,7 @@
     if (!responseText || responseText.indexOf("status-ok") === -1 || typeof DOMParser !== "function") {
       return null;
     }
-    doc = new DOMParser().parseFromString(responseText, "text/html");
+    doc = parseHTMLDocument(responseText);
     status = doc.querySelector(".status-ok");
     if (!status) {
       return null;
@@ -756,7 +756,7 @@
       if (!text) {
         return false;
       }
-      fetched = new window.DOMParser().parseFromString(text, "text/html");
+      fetched = parseHTMLDocument(text);
       // The GET runs under whichever account holds the cookie now; the server
       // refuses it when that is not this page's, and this comparison holds the
       // line if it ever answers anyway. A header rendered for another account is
@@ -1721,7 +1721,7 @@
         noteDashboardRefreshAccountChanged(form, answer.refusal.text);
         return false;
       }
-      fresh = text ? new window.DOMParser().parseFromString(text, "text/html").querySelector(selector) : null;
+      fresh = text ? parseHTMLDocument(text).querySelector(selector) : null;
       // The day the page shows is the day the answer is about: a page left
       // open past midnight reads another day's form, and nothing is merged.
       if (!fresh || fresh.getAttribute("hx-put") !== form.getAttribute("hx-put")) {

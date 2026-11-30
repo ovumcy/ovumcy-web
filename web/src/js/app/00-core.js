@@ -28,6 +28,43 @@
   var DAY_FORM_ACCOUNT_HEADER_NAME = "X-Ovumcy-Day-Form-Account";
   var PAGE_LANGUAGE_HEADER_NAME = "X-Ovumcy-Page-Lang";
   var ONCE_TIP_STORAGE_PREFIX = "ovumcy_once_tip:";
+  var PARSE_HTML_GLOBAL = "ovumcyParseHTMLDocument";
+
+  // Trusted Types (WEB-575): the CSP allows the policies "ovumcy-htmx" and
+  // "ovumcy", each created once, here and in refuseHtmxEval, and no default
+  // policy. A browser without Trusted Types gets null and takes plain strings.
+  function createTrustedTypesPolicy(name, rules) {
+    if (!window.trustedTypes || typeof window.trustedTypes.createPolicy !== "function") {
+      return null;
+    }
+    try {
+      return window.trustedTypes.createPolicy(name, rules);
+    } catch {
+      // Refused by the CSP or already taken: every parse below is then refused
+      // by the browser, never let through.
+      return null;
+    }
+  }
+
+  // "ovumcy" lets the client read same-origin answers as inert documents
+  // (DOMParser runs no script). Its TrustedHTML never leaves this function, so
+  // no own code can hand a policy-blessed string to a live HTML sink.
+  var OVUMCY_HTML_POLICY = createTrustedTypesPolicy("ovumcy", {
+    createHTML: function (html) {
+      return html;
+    }
+  });
+
+  function parseHTMLDocument(text) {
+    var html = String(text);
+    return new window.DOMParser().parseFromString(OVUMCY_HTML_POLICY ? OVUMCY_HTML_POLICY.createHTML(html) : html, "text/html");
+  }
+
+  // settings-import.js is its own bundle and cannot create "ovumcy" a second
+  // time; it reads its CSRF refresh through this, read-only.
+  if (!Object.prototype.hasOwnProperty.call(window, PARSE_HTML_GLOBAL)) {
+    Object.defineProperty(window, PARSE_HTML_GLOBAL, { value: parseHTMLDocument });
+  }
 
   function getEventTarget(event) {
     var target = event && event.target ? event.target : null;
