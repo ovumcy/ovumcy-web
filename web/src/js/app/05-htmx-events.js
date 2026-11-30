@@ -74,7 +74,7 @@
     var swap = String(ctx.swap || "").trim();
     return {
       ctx: ctx,
-      elt: ctx.sourceElement || null,
+      elt: ctx.ovumcyRequestSource || ctx.sourceElement || null,
       target: htmxContextTarget(ctx),
       // The node htmx resolved when the request began, the same object from
       // before:swap to after:swap even when an outerHTML swap replaced it.
@@ -136,6 +136,18 @@
       ctx.request.body = new URLSearchParams(ctx.ovumcyDeleteBody);
       ctx.ovumcyDeleteBody = null;
     });
+  }
+
+  // htmx 4 points ctx.sourceElement at the swap target once a swap removed
+  // the element that made the request; htmx 2's detail.elt stayed that
+  // element (the day editor's autoload marker is read from it).
+  function rememberHtmxRequestSource() {
+    document.addEventListener(HTMX_EVENT.configRequest, function (event) {
+      var ctx = event && event.detail ? event.detail.ctx : null;
+      if (ctx && !ctx.ovumcyRequestSource) {
+        ctx.ovumcyRequestSource = ctx.sourceElement || null;
+      }
+    }, true);
   }
 
   function htmxRequestElement(event) {

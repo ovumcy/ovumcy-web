@@ -12,6 +12,7 @@
     // its re-fired htmx 2 event names have no listener here.
     window.htmx.config.compat = { suppressInheritanceLogs: true, doNotTriggerOldEvents: true };
     refuseHtmxEval();
+    rememberHtmxRequestSource();
     keepDeleteBodyOutOfURL();
   }
 
