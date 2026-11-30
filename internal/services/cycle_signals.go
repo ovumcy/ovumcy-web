@@ -25,6 +25,43 @@ const (
 	bbtThirdDayMarginCelsius = 0.2
 )
 
+// The detection range (WEB-578): a stored reading outside it stays on the
+// chart, in the table and in the export, but never enters the detection series.
+// It is narrower than the input range (MinDayBBTCelsius..MaxDayBBTCelsius),
+// which only rejects typing errors: a reading below 35.0 °C is a measurement
+// problem rather than a basal value, and one above 37.8 °C is a fever-range
+// value that would inflate the coverline or fake an elevated day.
+const (
+	MinDetectionBBTCelsius = 35.0
+	MaxDetectionBBTCelsius = 37.8
+)
+
+// Why a stored reading is left out of the detection series; empty when it is
+// not. The chart brackets an excluded reading and names the reason.
+const (
+	BBTExclusionNone       = ""
+	BBTExclusionOutOfRange = "out_of_range"
+	BBTExclusionDisturbed  = "disturbed"
+)
+
+// bbtDetectionExclusion is the one decision of which readings the detector
+// skips: collectCycleBBTPoints drops them and the stats chart brackets them,
+// so the bracket can never disagree with what the detector read. Range first:
+// an out-of-range reading on a tagged day is out of range whatever the tag.
+func bbtDetectionExclusion(logEntry models.DailyLog) string {
+	if logEntry.BBT == nil {
+		return BBTExclusionNone
+	}
+	units := bbtStoredUnits(*logEntry.BBT)
+	if units < bbtStoredUnits(MinDetectionBBTCelsius) || units > bbtStoredUnits(MaxDetectionBBTCelsius) {
+		return BBTExclusionOutOfRange
+	}
+	if isBBTDisturbedLog(logEntry) {
+		return BBTExclusionDisturbed
+	}
+	return BBTExclusionNone
+}
+
 // maxPlausibleLutealPhaseDays is the ceiling of the window the observed-luteal
 // inference filters its per-cycle samples through; the floor is
 // minLutealPhaseDays. Both ends are an engineering heuristic (an outlier filter), not a
@@ -332,14 +369,15 @@ func bbtSeriesFromPoints(points []cycleBBTPoint) ([]int, map[int]float64) {
 
 // collectCycleBBTPoints builds the detection series: one undisturbed reading
 // per calendar day (the latest same-day reading wins, matching the chart
-// series). Days tagged illness or sleep_disruption are excluded entirely — a
+// series). Readings bbtDetectionExclusion names — outside the detection range,
+// or on a day tagged illness or sleep_disruption — are excluded entirely: a
 // fever must neither inflate the coverline nor confirm an elevated streak.
 // seriesEnd is exclusive and belongs to the caller: the next observed start for
 // a completed cycle, currentCycleDetectionBound for the current one.
 func collectCycleBBTPoints(logs []models.DailyLog, cycleStart time.Time, seriesEnd time.Time, location *time.Location) []cycleBBTPoint {
 	pointByDay := make(map[int]cycleBBTPoint)
 	for _, logEntry := range sortDailyLogs(logs) {
-		if logEntry.BBT == nil || !IsValidDayBBT(logEntry.BBT) || isBBTDisturbedLog(logEntry) {
+		if logEntry.BBT == nil || !IsValidDayBBT(logEntry.BBT) || bbtDetectionExclusion(logEntry) != BBTExclusionNone {
 			continue
 		}
 

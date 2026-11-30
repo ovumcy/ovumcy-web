@@ -274,6 +274,33 @@ test("an unlogged day is a gap: a null draws no marker and breaks the line", asy
   }
 });
 
+test("a reading the shift check skipped is a hollow point between brackets, still on the line", async () => {
+  const values = [36.5, 36.55, 38.2, 36.6, 36.62];
+  const excluded = ["", "", "outside the detection range", "", ""];
+  const calls = await drawChart(
+    { kind: "line", labels: values.map((_, index) => String(index + 1)), values, excluded },
+    BBT_ATTRIBUTES,
+  );
+
+  const drawn = markers(calls);
+  assert.equal(drawn.length, 5, "every reading keeps a point");
+  const hollow = drawn.filter((marker) => marker.fill === "#ffffff");
+  assert.equal(hollow.length, 1, "only the excluded reading is hollow");
+  assert.equal(hollow[0].x, drawn[2].x);
+
+  const brackets = paths(calls).filter(
+    (group) =>
+      group.ops.length === 8 &&
+      group.ops.filter((op) => op.op === "moveTo").length === 2 &&
+      group.ops.every((op) => op.op !== "arc"),
+  );
+  assert.equal(brackets.length, 1, "one pair of brackets is drawn");
+  const xs = brackets[0].ops.map((op) => op.args[0]);
+  assert.ok(Math.min(...xs) < hollow[0].x && Math.max(...xs) > hollow[0].x, "the brackets enclose the point");
+
+  assert.equal(valueLine(calls).points.length, 5, "the excluded reading stays on the series line");
+});
+
 test("the BBT axis scales to the readings, with a tick every 0.2 °C", async () => {
   // Readings 36.4..36.9 -> domain [36.25, 37.05] (0.15 of padding on each
   // side, already wider than the 0.8 floor window) -> ticks at every multiple

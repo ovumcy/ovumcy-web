@@ -54,13 +54,14 @@ function stubContext() {
   };
 }
 
-async function hoverChart() {
+async function hoverChart(extra = {}) {
   const payload = JSON.stringify({
     kind: "line",
     labels: LABELS,
     values: VALUES,
     dates: DATES,
     valueTexts: VALUE_TEXTS,
+    ...extra,
   });
   const html = `<!doctype html><html><head></head><body><div
       id="chart"
@@ -120,6 +121,19 @@ test("the crosshair names the day nearest the pointer, with its date and reading
   assert.equal(chart.index(), "0");
   chart.point("pointermove", 4000);
   assert.equal(chart.index(), String(LABELS.length - 1));
+
+  chart.dom.window.close();
+});
+
+test("a reading the shift check skipped is bracketed in the readout with its reason", async () => {
+  const excluded = LABELS.map(() => "");
+  excluded[2] = "outside the detection range";
+  const chart = await hoverChart({ excluded });
+
+  chart.point("pointermove", expectedX(2));
+  assert.equal(chart.text("[data-chart-tooltip-value]"), "[36.6°C] (outside the detection range)");
+  chart.point("pointermove", expectedX(5));
+  assert.equal(chart.text("[data-chart-tooltip-value]"), "36.7°C", "an index with no reason reads plain");
 
   chart.dom.window.close();
 });

@@ -35,6 +35,17 @@ func mapStatsBBTChartData(chart services.StatsBBTChartViewData, messages map[str
 		payload["dates"] = dates
 		payload["valueTexts"] = valueTexts
 	}
+	if chart.HasExcluded {
+		// Per-index reason text, empty for a reading the detector read: the
+		// script brackets every non-empty index and the readout names it.
+		excluded := make([]string, len(chart.Points))
+		for index, point := range chart.Points {
+			if point.IsExcluded() {
+				excluded[index] = translateMessage(messages, point.ExclusionLabelKey)
+			}
+		}
+		payload["excluded"] = excluded
+	}
 	if chart.Kind != "" {
 		payload["kind"] = chart.Kind
 	}
@@ -175,6 +186,22 @@ func buildStatsBBTChartSummary(messages map[string]string, language string, char
 	return fmt.Sprintf(pattern, readingsCount, coverline)
 }
 
+// buildStatsBBTExcludedNote explains the brackets on the chart, and only when
+// one is drawn: the detection range in the chart's own unit, and the tagged
+// days the detector also skips.
+func buildStatsBBTExcludedNote(messages map[string]string, language string, chart services.StatsBBTChartViewData) string {
+	if !chart.HasExcluded {
+		return ""
+	}
+	low, high := chart.BBTDetectionRangeText(language)
+	unit := translateMessage(messages, chart.UnitLabelKey())
+	pattern, translated := lookupMessage(messages, "stats.bbt_excluded_note")
+	if !translated {
+		pattern = "Readings in brackets are left out of the temperature-shift check: values below %s or above %s, and days tagged Illness or Sleep disruption. They stay in your records."
+	}
+	return fmt.Sprintf(pattern, services.JoinUnit(low, unit), services.JoinUnit(high, unit))
+}
+
 func (handler *Handler) buildStatsPageData(ctx context.Context, user *models.User, language string, messages map[string]string, now time.Time, location *time.Location) (fiber.Map, error) {
 	cycleLabelPattern, translated := lookupMessage(messages, "stats.cycle_label")
 	if !translated {
@@ -247,6 +274,7 @@ func (handler *Handler) buildStatsPageData(ctx context.Context, user *models.Use
 		"HasSymptomPatterns":                  viewData.HasSymptomPatterns,
 		"HasCurrentCycleBBTChart":             viewData.HasCurrentCycleBBTChart,
 		"BBTHasBaseline":                      viewData.CurrentCycleBBTChart.HasBaseline,
+		"BBTExcludedNote":                     buildStatsBBTExcludedNote(messages, language, viewData.CurrentCycleBBTChart),
 		"BBTReadingCount":                     viewData.CurrentCycleBBTChart.ReadingCount,
 		"BBTReadingsRequired":                 viewData.CurrentCycleBBTChart.ReadingsRequired,
 		"HasPhaseMoodInsights":                viewData.HasPhaseMoodInsights,

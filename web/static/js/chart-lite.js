@@ -132,11 +132,16 @@
       // rounding rule cannot differ between the two halves of one card.
       var datesSource = Array.isArray(parsed.dates) ? parsed.dates : [];
       var valueTextsSource = Array.isArray(parsed.valueTexts) ? parsed.valueTexts : [];
+      // The reason a reading was left out of the shift check, empty for one
+      // that was read: a non-empty entry is drawn bracketed.
+      var excludedSource = Array.isArray(parsed.excluded) ? parsed.excluded : [];
       var dates = [];
       var valueTexts = [];
+      var excluded = [];
       for (var textIndex = 0; textIndex < labels.length; textIndex++) {
         dates.push(textIndex < datesSource.length ? toText(datesSource[textIndex]).trim() : "");
         valueTexts.push(textIndex < valueTextsSource.length ? toText(valueTextsSource[textIndex]).trim() : "");
+        excluded.push(textIndex < excludedSource.length ? toText(excludedSource[textIndex]).trim() : "");
       }
 
       var baseline = toFiniteNumber(parsed.baseline);
@@ -156,6 +161,7 @@
         values: values,
         dates: dates,
         valueTexts: valueTexts,
+        excluded: excluded,
         baseline: baseline,
         kind: kind,
         markerIndex: markerIndex,
@@ -413,7 +419,7 @@
   // A marker is a disc with a ring of the surface colour around it, so that a
   // point stays readable where the series line passes underneath it. Only a
   // logged value gets one: an unlogged day is a gap in the series.
-  function drawValuePoints(context, values, xForIndex, yForValue, color, ringColor) {
+  function drawValuePoints(context, values, xForIndex, yForValue, color, ringColor, excluded) {
     for (var index = 0; index < values.length; index++) {
       if (!isFiniteNumber(values[index])) {
         continue;
@@ -421,6 +427,11 @@
 
       var x = xForIndex(index);
       var y = yForValue(values[index]);
+
+      if (excluded && excluded[index]) {
+        drawExcludedPoint(context, x, y, color, ringColor);
+        continue;
+      }
 
       context.beginPath();
       context.arc(x, y, MARKER_RADIUS, 0, Math.PI * 2);
@@ -436,6 +447,34 @@
       context.stroke();
       context.restore();
     }
+  }
+
+  // A reading the shift check skipped: a hollow point between square
+  // brackets, so it reads as recorded but set aside, not as a gap.
+  function drawExcludedPoint(context, x, y, color, surfaceColor) {
+    var arm = MARKER_RADIUS + 4;
+    var tick = 3;
+    context.save();
+    context.setLineDash([]);
+    context.beginPath();
+    context.arc(x, y, MARKER_RADIUS, 0, Math.PI * 2);
+    context.fillStyle = surfaceColor;
+    context.fill();
+    context.strokeStyle = color;
+    context.lineWidth = 1.5;
+    context.stroke();
+
+    context.beginPath();
+    context.moveTo(x - arm + tick, y - arm);
+    context.lineTo(x - arm, y - arm);
+    context.lineTo(x - arm, y + arm);
+    context.lineTo(x - arm + tick, y + arm);
+    context.moveTo(x + arm - tick, y - arm);
+    context.lineTo(x + arm, y - arm);
+    context.lineTo(x + arm, y + arm);
+    context.lineTo(x + arm - tick, y + arm);
+    context.stroke();
+    context.restore();
   }
 
   function drawVerticalMarker(context, padding, height, xForIndex, markerIndex, label, color) {
@@ -612,8 +651,10 @@
   // only the fallback for a payload that carries no text column.
   function hoverValueText(state, index) {
     var rendered = index < state.valueTexts.length ? state.valueTexts[index] : "";
+    var reason = state.excluded && index < state.excluded.length ? state.excluded[index] : "";
     if (rendered) {
-      return rendered + String(state.valueSuffix || "");
+      var text = rendered + String(state.valueSuffix || "");
+      return reason ? "[" + text + "] (" + reason + ")" : text;
     }
 
     var value = state.values[index];
@@ -826,7 +867,7 @@
       colors.line,
       chartData.kind === "bar" ? HAIRLINE_WIDTH : SERIES_LINE_WIDTH
     );
-    drawValuePoints(context, chartData.values, xForIndex, yForValue, colors.dot, colors.surface);
+    drawValuePoints(context, chartData.values, xForIndex, yForValue, colors.dot, colors.surface, chartData.excluded);
 
     if (isFiniteNumber(chartData.markerIndex)) {
       drawVerticalMarker(context, padding, innerHeight, xForIndex, chartData.markerIndex, chartData.markerLabel, colors.baseline);
@@ -841,6 +882,7 @@
         values: chartData.values,
         dates: chartData.dates,
         valueTexts: chartData.valueTexts,
+        excluded: chartData.excluded,
         width: size.width,
         height: size.height,
         padding: padding,
