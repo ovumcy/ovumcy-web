@@ -254,6 +254,7 @@ Ovumcy trades single-device simplicity for self-hosted control, operator-managed
 - Reminders, three ways: an in-app dashboard banner, webhook reminders to your own self-hosted ntfy/Gotify endpoint, and a private, read-only calendar (`.ics`) subscription.
 - Install it to your phone's home screen — a web app manifest and install prompt, no service worker or offline cache.
 - CSV and JSON export — for backups, for moving your data, or just for looking back.
+- Restore from a JSON export in Settings — it only adds days you don't already have; nothing is overwritten or deleted.
 - Optional OIDC sign-in in hybrid or SSO-only mode, with guarded owner auto-provision and provider logout.
 - Optional TOTP two-factor authentication for owner sign-in, working with any RFC 6238 authenticator app (Google Authenticator, 1Password, Aegis, and the like).
 - Speaks English, Russian, Spanish, French, German, and Italian.
@@ -344,7 +345,7 @@ No. No analytics, no ad trackers, no telemetry baked in.
 
 ### Can I export my data?
 
-Yes, and easily. Export to CSV or JSON whenever you like, so your records are always yours to take elsewhere. See [docs/export.md](docs/export.md) for the exact JSON shape, CSV columns, and stability contract.
+Yes, and easily. Export to CSV or JSON whenever you like, so your records are always yours to take elsewhere. A JSON export can be restored from Settings: only days the account doesn't have yet are added. See [docs/export.md](docs/export.md) for the exact JSON shape, CSV columns, the restore rules, and the stability contract.
 
 ### Is there an HTTP API specification?
 
