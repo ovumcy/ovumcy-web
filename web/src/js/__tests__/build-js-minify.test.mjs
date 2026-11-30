@@ -20,7 +20,7 @@ test("minifyScript keeps the strict-mode directive", () => {
 });
 
 // script-src 'self' without 'unsafe-eval': a minifier that emitted a dynamic
-// code path would break the page under CSP, not merely shrink it.
+// code path would break the page under CSP, not merely make it smaller.
 test("the shipped app bundle carries no dynamic-code construct CSP refuses", () => {
   const bundle = readFileSync(`${repoRoot}web/static/js/app.js`, "utf8");
   assert.doesNotMatch(bundle, /\beval\s*\(|\bnew\s+Function\b|\bFunction\s*\(/);
