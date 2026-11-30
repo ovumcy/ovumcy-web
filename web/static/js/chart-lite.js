@@ -652,16 +652,17 @@
   function hoverValueText(state, index) {
     var rendered = index < state.valueTexts.length ? state.valueTexts[index] : "";
     var reason = state.excluded && index < state.excluded.length ? state.excluded[index] : "";
+    var text;
     if (rendered) {
-      var text = rendered + String(state.valueSuffix || "");
-      return reason ? "[" + text + "] (" + reason + ")" : text;
+      text = rendered + String(state.valueSuffix || "");
+    } else {
+      var value = state.values[index];
+      if (!isFiniteNumber(value)) {
+        return state.emptyValueText;
+      }
+      text = formatChartValue(value, state.valueSuffix, state.valueDecimals);
     }
-
-    var value = state.values[index];
-    if (!isFiniteNumber(value)) {
-      return state.emptyValueText;
-    }
-    return formatChartValue(value, state.valueSuffix, state.valueDecimals);
+    return reason ? "[" + text + "] (" + reason + ")" : text;
   }
 
   function showChartHover(container, index) {
