@@ -1387,7 +1387,8 @@
 
   function forgetDaySaveInFlight(event) {
     var form = dayEditorFormFromEvent(event);
-    if (form) {
+    // An abort is the unload itself; the pagehide resend still needs the note.
+    if (form && htmxDetail(event).finished) {
       form.__ovumcyDaySaveInFlight = null;
     }
   }

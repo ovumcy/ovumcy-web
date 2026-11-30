@@ -242,7 +242,7 @@ test("a target that arrives with a later swap is focused when it settles", async
 
     const editor = document.getElementById("day-editor");
     editor.innerHTML = `<button type="submit" data-day-cycle-start-button>Mark</button>`;
-    editor.dispatchEvent(new window.CustomEvent("htmx:after:swap", { bubbles: true, detail: htmx4Detail({ target: editor, successful: true }) }));
+    editor.dispatchEvent(new window.CustomEvent("htmx:finally:swap", { bubbles: true, detail: htmx4Detail({ target: editor, successful: true }) }));
 
     assert.equal(document.activeElement, editor.querySelector("button"));
   } finally {
