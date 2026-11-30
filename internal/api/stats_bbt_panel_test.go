@@ -14,6 +14,46 @@ import (
 
 func statsBBTPanelPage(t *testing.T, bbtOffsets []int) string {
 	t.Helper()
+	return statsBBTPanelPageWithValues(t, bbtOffsets, []float64{36.30, 36.40, 36.50, 36.35, 36.45, 36.40, 36.70, 36.75, 36.80})
+}
+
+// WEB-578: a reading the detector skips is bracketed in the table with its
+// reason, the note names the range, and the chart payload carries the column.
+func TestStatsPageBracketsAnOutOfRangeReading(t *testing.T) {
+	rendered := statsBBTPanelPageWithValues(t, []int{0, 1, 2, 3, 4, 5}, []float64{36.30, 36.40, 38.20, 36.35, 36.45, 36.40})
+	document := mustParseHTMLDocument(t, rendered)
+
+	rows := htmlFindElements(document, func(node *html.Node) bool { return htmlHasAttr(node, "data-bbt-excluded-row") })
+	if len(rows) != 1 || htmlAttr(rows[0], "data-cycle-day") != "3" {
+		t.Fatalf("expected cycle day 3 alone bracketed, got %d rows", len(rows))
+	}
+	if text := htmlNodeText(rows[0]); !strings.Contains(text, "[38.2\xc2\xa0°C]") {
+		t.Fatalf("expected the bracketed value, got %q", text)
+	}
+	reason := htmlFindElement(rows[0], func(node *html.Node) bool { return htmlHasAttr(node, "data-bbt-excluded-reason") })
+	if reason == nil || !strings.Contains(htmlNodeText(reason), "outside the detection range") {
+		t.Fatalf("expected the row to name its reason in data-bbt-excluded-reason, got %v", reason != nil)
+	}
+	note := htmlFindElement(document, func(node *html.Node) bool { return htmlHasAttr(node, "data-bbt-excluded-note") })
+	if note == nil || !strings.Contains(htmlNodeText(note), "below 35\xc2\xa0°C or above 37.8\xc2\xa0°C") {
+		t.Fatalf("expected the note to name the range")
+	}
+	chart := htmlAttr(htmlElementByID(document, "bbt-chart"), "data-chart")
+	if !strings.Contains(chart, `"excluded":["","","outside the detection range","","",""]`) {
+		t.Fatalf("expected the payload's excluded column aligned to the labels, got %s", chart)
+	}
+}
+
+func TestStatsPageWithoutExcludedReadingsCarriesNoBracketNote(t *testing.T) {
+	rendered := statsBBTPanelPage(t, []int{0, 1, 2, 3, 4, 5})
+	chart := htmlAttr(htmlElementByID(mustParseHTMLDocument(t, rendered), "bbt-chart"), "data-chart")
+	if chart == "" || strings.Contains(rendered, "data-bbt-excluded-note") || strings.Contains(rendered, "data-bbt-excluded-row") || strings.Contains(chart, `"excluded"`) {
+		t.Fatal("expected no bracket note, row or payload column when every reading was read")
+	}
+}
+
+func statsBBTPanelPageWithValues(t *testing.T, bbtOffsets []int, values []float64) string {
+	t.Helper()
 
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "stats-bbt-panel@example.com", "StrongPass1", true)
@@ -29,7 +69,6 @@ func statsBBTPanelPage(t *testing.T, bbtOffsets []int) string {
 	}
 	// Three completed cycles take the page past its empty state and the
 	// first-cycle floor that withholds the marker.
-	values := []float64{36.30, 36.40, 36.50, 36.35, 36.45, 36.40, 36.70, 36.75, 36.80}
 	logs := []models.DailyLog{
 		{UserID: user.ID, Date: cycleStart.AddDate(0, 0, -84), IsPeriod: true, CycleStart: true},
 		{UserID: user.ID, Date: cycleStart.AddDate(0, 0, -56), IsPeriod: true, CycleStart: true},

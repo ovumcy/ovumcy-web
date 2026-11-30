@@ -317,6 +317,7 @@
         </div>
         <p id="stats-bbt-summary" class="journal-muted mt-3 text-xs">{{.BBTChartSummary}}</p>
         {{if .BBTHasBaseline}}<p class="journal-muted mt-2 text-xs" data-bbt-coverline-hint>{{t .Messages "stats.bbt_coverline_hint"}}</p>{{end}}
+        {{if .BBTExcludedNote}}<p class="journal-muted mt-2 text-xs" data-bbt-excluded-note>{{.BBTExcludedNote}}</p>{{end}}
         <p id="stats-bbt-caption" class="journal-muted mt-2 text-sm">{{t .Messages "stats.bbt_caption"}}</p>
         {{$bbtUnit := .BBTUnitLabel}}
         {{$bbtNoReading := t .Messages "stats.bbt_table_no_reading"}}
@@ -334,10 +335,10 @@
               </thead>
               <tbody>
                 {{range .BBTChartPoints}}
-                <tr data-bbt-table-row data-cycle-day="{{.Day}}"{{if .IsMarker}} data-bbt-marker-row{{end}}>
+                <tr data-bbt-table-row data-cycle-day="{{.Day}}"{{if .IsMarker}} data-bbt-marker-row{{end}}{{if .IsExcluded}} data-bbt-excluded-row{{end}}>
                   <th scope="row">{{.DayLabel}}{{if .IsMarker}} <span class="chart-table-marker">({{t $.Messages "stats.bbt_probable_ovulation"}})</span>{{end}}</th>
                   <td>{{.Date}}</td>
-                  <td data-bbt-table-value>{{if .HasValue}}{{joinUnit .ValueText $bbtUnit}}{{else}}{{$bbtNoReading}}{{end}}</td>
+                  <td data-bbt-table-value>{{if .HasValue}}{{if .IsExcluded}}[{{joinUnit .ValueText $bbtUnit}}] <span class="chart-table-marker" data-bbt-excluded-reason>({{t $.Messages .ExclusionLabelKey}})</span>{{else}}{{joinUnit .ValueText $bbtUnit}}{{end}}{{else}}{{$bbtNoReading}}{{end}}</td>
                 </tr>
                 {{end}}
               </tbody>

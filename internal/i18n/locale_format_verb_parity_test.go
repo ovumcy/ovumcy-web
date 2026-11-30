@@ -203,6 +203,15 @@ var localizedFormatContracts = []localizedFormatContract{
 	},
 	{
 		file:          "internal/api/stats_page_helpers.go",
+		function:      "buildStatsBBTExcludedNote",
+		keys:          []string{"stats.bbt_excluded_note"},
+		verbs:         []string{"%s", "%s"},
+		argumentTypes: []string{"string", "string"},
+		fallbacks:     []string{"Readings in brackets are left out of the temperature-shift check: values below %s or above %s, and days tagged Illness or Sleep disruption. They stay in your records."},
+		note:          "low and high detection bounds joined with the chart's unit",
+	},
+	{
+		file:          "internal/api/stats_page_helpers.go",
 		function:      "buildStatsBBTChartSummary",
 		keys:          []string{"stats.bbt_chart_summary_with_marker"},
 		verbs:         []string{"%d", "%s", "%s", "%s"},

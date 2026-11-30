@@ -338,7 +338,19 @@ classical symptothermal ("3-over-6") one:
   (masking a real shift) nor count as an elevated day (faking one). This is the
   single sanctioned case where daily cycle factors influence a computation —
   they still never alter the calendar prediction formulas above.
-- With fewer than 6 undisturbed readings before a candidate day, or without a
+- **Detection range** — a reading below **35.0 °C** or above **37.8 °C** is
+  also left out of the detection series. The input accepts 34.0–43.0 °C so a
+  typo is caught without refusing a real thermometer value; inside that, a
+  value below 35.0 °C points to a measurement problem rather than a basal
+  temperature, and one above 37.8 °C is fever-range and would lift the
+  coverline or count as an elevated day. The bound is compared in stored
+  units, so a reading entered in °F (95.00–100.04 °F) lands on the same side
+  as its Celsius value.
+- **Excluded readings stay visible.** Every reading the detector skips — out
+  of range or on a tagged day — stays on the stats chart, in its table and in
+  the export, drawn in square brackets with the reason, and a note under the
+  chart names the range. Nothing is deleted or rewritten.
+- With fewer than 6 undisturbed in-range readings before a candidate day, or without a
   qualifying 3-day run, no shift is reported: the chart draws no coverline and
   no marker, and the luteal inference falls back to the cervical-mucus signal
   or the 14-day default.

@@ -28,6 +28,9 @@ type StatsBBTChartViewData struct {
 	// instead of dropping the panel without a word.
 	ReadingCount     int
 	ReadingsRequired int
+	// HasExcluded is set when at least one charted reading is bracketed: the
+	// detector left it out (bbtDetectionExclusion), so the page explains why.
+	HasExcluded bool
 	// ShiftNotAssessed is set while ConfirmedOvulationWithheld holds: the shift
 	// is not evaluated then, so the text may claim neither a shift nor its
 	// absence (WEB-375).
@@ -100,6 +103,14 @@ type StatsBBTChartPointViewData struct {
 	ValueText string
 	HasValue  bool
 	IsMarker  bool
+	// ExclusionLabelKey names why the detector skipped this reading
+	// (bbtDetectionExclusion); empty for a reading it read.
+	ExclusionLabelKey string
+}
+
+// IsExcluded reports whether the chart brackets this reading.
+func (point StatsBBTChartPointViewData) IsExcluded() bool {
+	return point.ExclusionLabelKey != ""
 }
 
 type StatsSymptomPatternViewData struct {
@@ -278,6 +289,12 @@ func buildCurrentCycleBBTChart(language string, stats CycleStats, logs []models.
 	markerIndex, hasMarker := probableOvulationMarkerIndex(firstHighDay, hasShift, len(labels))
 	points := buildCurrentCycleBBTChartPoints(language, cycleStart, labels, values)
 	chart := newCurrentCycleBBTChartViewData(labels, values, coverline, hasShift, markerIndex, hasMarker, points)
+	for cycleDay, reason := range currentCycleBBTExclusions(logs, cycleStart, today, location) {
+		if index := cycleDay - 1; index >= 0 && index < len(chart.Points) && chart.Points[index].HasValue {
+			chart.Points[index].ExclusionLabelKey = bbtExclusionLabelKey(reason)
+			chart.HasExcluded = true
+		}
+	}
 	if hasMarker {
 		chart.MarkerDate = points[markerIndex].Date
 		chart.Points[markerIndex].IsMarker = true
@@ -381,6 +398,48 @@ func collectCurrentCycleBBTPoints(logs []models.DailyLog, cycleStart time.Time, 
 
 	sort.Ints(recordedDays)
 	return recordedDays, dayValues
+}
+
+// currentCycleBBTExclusions maps each charted cycle day whose reading the
+// detector skips to the reason, by the same walk and the same latest-reading
+// rule as collectCurrentCycleBBTPoints.
+func currentCycleBBTExclusions(logs []models.DailyLog, cycleStart time.Time, today time.Time, location *time.Location) map[int]string {
+	reasons := make(map[int]string)
+	for _, logEntry := range sortDailyLogs(filterLogsNotAfter(logs, today)) {
+		localDay := CalendarDay(logEntry.Date, location)
+		if localDay.Before(cycleStart) || localDay.After(today) || logEntry.BBT == nil || !IsValidDayBBT(logEntry.BBT) {
+			continue
+		}
+		cycleDay := CalendarDaysBetween(cycleStart, localDay) + 1
+		if reason := bbtDetectionExclusion(logEntry); reason != BBTExclusionNone {
+			reasons[cycleDay] = reason
+		} else {
+			delete(reasons, cycleDay)
+		}
+	}
+	return reasons
+}
+
+func bbtExclusionLabelKey(reason string) string {
+	switch reason {
+	case BBTExclusionOutOfRange:
+		return "stats.bbt_excluded_out_of_range"
+	case BBTExclusionDisturbed:
+		return "stats.bbt_excluded_disturbed"
+	}
+	return ""
+}
+
+// BBTDetectionRangeText prints the detection range in the chart's unit for the
+// note under the chart: Celsius at the tenth the constants are written in,
+// Fahrenheit at the hundredth so the converted bound is not rounded across a
+// reading the detector keeps.
+func (chart StatsBBTChartViewData) BBTDetectionRangeText(language string) (string, string) {
+	if NormalizeTemperatureUnit(chart.TemperatureUnit) == TemperatureUnitFahrenheit {
+		return formatLocalizedNumberAt(language, roundTemperatureValue(celsiusToFahrenheit(MinDetectionBBTCelsius)), 2),
+			formatLocalizedNumberAt(language, roundTemperatureValue(celsiusToFahrenheit(MaxDetectionBBTCelsius)), 2)
+	}
+	return formatLocalizedNumberAt(language, MinDetectionBBTCelsius, 1), formatLocalizedNumberAt(language, MaxDetectionBBTCelsius, 1)
 }
 
 func buildCurrentCycleBBTSeries(recordedDays []int, dayValues map[int]float64) ([]string, []*float64, bool) {
