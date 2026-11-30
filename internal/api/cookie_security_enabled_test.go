@@ -20,7 +20,7 @@ func TestSecureFlashCookieEnabledWhenConfigured(t *testing.T) {
 	}))
 	assertStatusCode(t, response, http.StatusSeeOther)
 
-	flashCookie := responseCookie(response.Cookies(), flashCookieName)
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil {
 		t.Fatal("expected flash cookie on invalid login")
 	}
@@ -63,7 +63,7 @@ func TestSecureAuthCookieEnabledWhenConfigured(t *testing.T) {
 	}))
 	assertStatusCode(t, response, http.StatusSeeOther)
 
-	authCookie := responseCookie(response.Cookies(), authCookieName)
+	authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName))
 	if authCookie == nil {
 		t.Fatal("expected auth cookie on valid login")
 	}
@@ -90,7 +90,7 @@ func TestSecureRecoveryCookieEnabledWhenConfigured(t *testing.T) {
 	}))
 	assertStatusCode(t, registerResponse, http.StatusSeeOther)
 
-	pickupCookie := responseCookie(registerResponse.Cookies(), registerPickupCookieName)
+	pickupCookie := responseCookie(registerResponse.Cookies(), secureWireName(t, registerPickupCookieName))
 	if pickupCookie == nil {
 		t.Fatal("expected pickup cookie after successful register")
 	}
@@ -105,11 +105,11 @@ func TestSecureRecoveryCookieEnabledWhenConfigured(t *testing.T) {
 	}
 
 	pickupRequest := httptest.NewRequest(http.MethodGet, "/register/welcome", nil)
-	pickupRequest.Header.Set("Cookie", registerPickupCookieName+"="+pickupCookie.Value)
+	pickupRequest.Header.Set("Cookie", secureWireName(t, registerPickupCookieName)+"="+pickupCookie.Value)
 	pickupResponse := mustAppResponse(t, app, pickupRequest)
 	assertStatusCode(t, pickupResponse, http.StatusSeeOther)
 
-	recoveryCookie := responseCookie(pickupResponse.Cookies(), recoveryCodeCookieName)
+	recoveryCookie := responseCookie(pickupResponse.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if recoveryCookie == nil {
 		t.Fatal("expected recovery cookie after pickup")
 	}

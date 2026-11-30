@@ -595,6 +595,15 @@ var csrfTokenMetaPattern = regexp.MustCompile(`<meta name="csrf-token" content="
 func issueCSRFFormCredentials(t *testing.T, app *fiber.App) (string, string) {
 	t.Helper()
 
+	return issueCSRFFormCredentialsNamed(t, app, "ovumcy_csrf")
+}
+
+// issueCSRFFormCredentialsNamed is issueCSRFFormCredentials for a stack whose
+// CSRF cookie goes out under csrfCookieName (`__Host-ovumcy_csrf` under
+// COOKIE_SECURE).
+func issueCSRFFormCredentialsNamed(t *testing.T, app *fiber.App, csrfCookieName string) (string, string) {
+	t.Helper()
+
 	response, err := app.Test(httptest.NewRequest(http.MethodGet, "/login", nil), testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("login page request failed: %v", err)
@@ -607,11 +616,11 @@ func issueCSRFFormCredentials(t *testing.T, app *fiber.App) (string, string) {
 	}
 
 	for _, candidate := range response.Cookies() {
-		if candidate.Name == "ovumcy_csrf" {
+		if candidate.Name == csrfCookieName {
 			return match[1], candidate.Name + "=" + candidate.Value
 		}
 	}
-	t.Fatal("expected the csrf middleware to set the ovumcy_csrf cookie")
+	t.Fatalf("expected the csrf middleware to set the %s cookie", csrfCookieName)
 	return "", ""
 }
 

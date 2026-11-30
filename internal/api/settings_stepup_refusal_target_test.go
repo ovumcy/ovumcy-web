@@ -98,7 +98,7 @@ func TestSettingsStepupRefusalsLandOnSettings(t *testing.T) {
 			if response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/settings" {
 				t.Fatalf("expected a 303 to /settings, got %d to %q", response.StatusCode, response.Header.Get("Location"))
 			}
-			flashCookie := responseCookie(response.Cookies(), flashCookieName)
+			flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 			if flashCookie == nil {
 				t.Fatal("expected a refusal flash")
 			}

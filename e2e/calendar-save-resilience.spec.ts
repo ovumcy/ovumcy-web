@@ -10,6 +10,7 @@ import {
   apiOriginHeader,
   completeOnboardingIfPresent,
   continueFromRecoveryCode,
+  cookieByName,
   createCredentials,
   expectDedicatedRecoveryPage,
   expectInlineRegisterRecoveryStep,
@@ -552,7 +553,7 @@ async function expectNothingStored(page: Page, note: string): Promise<void> {
 }
 
 async function csrfCookieValue(page: Page): Promise<string | undefined> {
-  return (await page.context().cookies()).find((cookie) => cookie.name === 'ovumcy_csrf')?.value;
+  return (await cookieByName(page.context(), 'ovumcy_csrf'))?.value;
 }
 
 test.describe('a day save refused for an ended session', () => {

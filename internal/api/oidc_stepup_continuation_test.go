@@ -310,8 +310,10 @@ func TestOIDCStepupContinuationCookieRefusesWhatItCannotMint(t *testing.T) {
 		t.Fatalf("mint request: %v", err)
 	}
 	defer func() { _ = response.Body.Close() }()
-	if cookie := responseCookie(response.Cookies(), oidcStepupContinuationCookieName); cookie != nil {
-		t.Fatal("a refused mint must write no cookie at all")
+	for _, handler := range []*Handler{insecure, secure} {
+		if cookie := responseCookie(response.Cookies(), handler.cookieName(oidcStepupContinuationCookieSpec)); cookie != nil {
+			t.Fatal("a refused mint must write no cookie at all")
+		}
 	}
 }
 
@@ -338,7 +340,7 @@ func TestOIDCStepupContinuationCookieIgnoresAValueItCannotRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			cookies := map[string]string{oidcStepupContinuationCookieName: raw}
+			cookies := map[string]string{secureWireName(t, oidcStepupContinuationCookieName): raw}
 			response := runSealedCookieProbeRequest(t, cookies, func(c fiber.Ctx) error {
 				// Nothing at all, not a partially-filled payload: a
 				// continuation the peek cannot read must not reach the

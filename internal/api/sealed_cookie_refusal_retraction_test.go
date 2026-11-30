@@ -111,7 +111,7 @@ func TestEverySealedCookieReaderRetractsTheValueItRefuses(t *testing.T) {
 					t.Parallel()
 
 					honoured := true
-					response := runSealedCookieProbeRequest(t, map[string]string{cookieName: refusal.value}, func(c fiber.Ctx) error {
+					response := runSealedCookieProbeRequest(t, map[string]string{sweepWireName(t, refusal.handler, cookieName): refusal.value}, func(c fiber.Ctx) error {
 						honoured = probe.honours(refusal.handler, c)
 						return nil
 					})
@@ -120,7 +120,7 @@ func TestEverySealedCookieReaderRetractsTheValueItRefuses(t *testing.T) {
 					if honoured {
 						t.Fatalf("%s: expected %s to be refused, the reader honoured it", cookieName, refusal.name)
 					}
-					assertSealedCookieRetracted(t, response, cookieName, refusal.name)
+					assertSealedCookieRetracted(t, response, sweepWireName(t, handler, cookieName), refusal.name)
 				})
 			}
 		})
@@ -194,7 +194,7 @@ func assertSealedCookieReaderSpendsAsDeclared(
 	t.Helper()
 
 	honoured := false
-	response := runSealedCookieProbeRequest(t, map[string]string{cookieName: usable}, func(c fiber.Ctx) error {
+	response := runSealedCookieProbeRequest(t, map[string]string{sweepWireName(t, handler, cookieName): usable}, func(c fiber.Ctx) error {
 		honoured = probe.honours(handler, c)
 		return nil
 	})
@@ -206,7 +206,7 @@ func assertSealedCookieReaderSpendsAsDeclared(
 			cookieName)
 	}
 
-	touched := responseCookie(response.Cookies(), cookieName)
+	touched := responseCookie(response.Cookies(), sweepWireName(t, handler, cookieName))
 	spent := touched != nil && strings.TrimSpace(touched.Value) == ""
 	switch {
 	case probe.spentOnRead && !spent:

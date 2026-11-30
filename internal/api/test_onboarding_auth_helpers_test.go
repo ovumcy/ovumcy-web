@@ -99,6 +99,13 @@ func restatedConstantLines(name string, source string, literal string, constName
 
 func loginAndExtractAuthCookie(t *testing.T, app *fiber.App, email string, password string) string {
 	t.Helper()
+	return loginAndExtractAuthCookieNamed(t, app, email, password, authCookieName)
+}
+
+// loginAndExtractAuthCookieNamed is loginAndExtractAuthCookie for an app whose
+// auth cookie goes out under wireName (secureWireName under COOKIE_SECURE).
+func loginAndExtractAuthCookieNamed(t *testing.T, app *fiber.App, email string, password string, wireName string) string {
+	t.Helper()
 
 	form := url.Values{
 		"email":    {email},
@@ -118,7 +125,7 @@ func loginAndExtractAuthCookie(t *testing.T, app *fiber.App, email string, passw
 	}
 
 	for _, cookie := range response.Cookies() {
-		if cookie.Name == authCookieName && cookie.Value != "" {
+		if cookie.Name == wireName && cookie.Value != "" {
 			return cookie.Name + "=" + cookie.Value
 		}
 	}
@@ -190,6 +197,15 @@ func authServiceUnderTestEpoch() *services.AuthService {
 
 func issueAuthCookieForUser(t *testing.T, user models.User) string {
 	t.Helper()
+	return issueAuthCookieForUserNamed(t, user, authCookieName)
+}
+
+// issueAuthCookieForUserNamed is issueAuthCookieForUser for a handler whose
+// auth cookie travels under another wire name (COOKIE_SECURE prefixes it): the
+// caller passes the name the handler reads, the sealed value stays bound to the
+// base name.
+func issueAuthCookieForUserNamed(t *testing.T, user models.User, wireName string) string {
+	t.Helper()
 
 	service := services.NewAuthService(nil)
 	service.ConfigureSessionEpoch(testAuthSessionEpoch)
@@ -203,7 +219,7 @@ func issueAuthCookieForUser(t *testing.T, user models.User) string {
 		t.Fatalf("build auth session token: %v", err)
 	}
 
-	return authCookieName + "=" + sealAuthCookieTokenForTest(t, token)
+	return wireName + "=" + sealAuthCookieTokenForTest(t, token)
 }
 
 var csrfTokenMetaPatternForAuthTests = regexp.MustCompile(`<meta name="csrf-token" content="([^"]+)"`)

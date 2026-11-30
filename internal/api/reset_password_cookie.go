@@ -50,7 +50,7 @@ func (handler *Handler) setResetPasswordCookie(c fiber.Ctx, token string) error 
 }
 
 func (handler *Handler) readResetPasswordCookie(c fiber.Ctx) string {
-	raw := strings.TrimSpace(c.Cookies(resetPasswordCookieName))
+	raw := handler.requestSealedCookie(c, resetPasswordCookieSpec)
 	if raw == "" {
 		return ""
 	}

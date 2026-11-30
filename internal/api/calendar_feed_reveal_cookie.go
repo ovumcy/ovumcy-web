@@ -112,7 +112,7 @@ func (handler *Handler) setCalendarFeedRevealCookie(c fiber.Ctx, userID uint, se
 // only once. Every failure path clears the cookie defensively so a corrupt value
 // cannot linger.
 func (handler *Handler) readCalendarFeedRevealState(c fiber.Ctx, userID uint) calendarFeedRevealState {
-	raw := strings.TrimSpace(c.Cookies(calendarFeedRevealCookieName))
+	raw := handler.requestSealedCookie(c, calendarFeedRevealCookieSpec)
 	if raw == "" {
 		return calendarFeedRevealState{}
 	}

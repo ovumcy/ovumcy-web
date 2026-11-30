@@ -66,7 +66,7 @@ func (handler *Handler) sealCookie(spec sealedCookieSpec, plaintext []byte, expi
 func (handler *Handler) writeSealed(c fiber.Ctx, sealed sealedCookie) {
 	spec := sealed.spec
 	cookie := &fiber.Cookie{
-		Name:     spec.name,
+		Name:     handler.cookieName(spec),
 		Value:    sealed.value,
 		Path:     spec.path,
 		HTTPOnly: true,
@@ -83,7 +83,7 @@ func (handler *Handler) writeSealed(c fiber.Ctx, sealed sealedCookie) {
 // write path, so the browser reliably drops it.
 func (handler *Handler) clearSealedCookie(c fiber.Ctx, spec sealedCookieSpec) {
 	c.Cookie(&fiber.Cookie{
-		Name:     spec.name,
+		Name:     handler.cookieName(spec),
 		Value:    "",
 		Path:     spec.path,
 		HTTPOnly: true,
@@ -95,8 +95,34 @@ func (handler *Handler) clearSealedCookie(c fiber.Ctx, spec sealedCookieSpec) {
 
 // withdrawSealedCookie drops a Set-Cookie for the spec queued earlier in this
 // response, leaving the browser's copy exactly as the request carried it.
-func withdrawSealedCookie(c fiber.Ctx, spec sealedCookieSpec) {
-	c.Response().Header.DelCookie(spec.name)
+func (handler *Handler) withdrawSealedCookie(c fiber.Ctx, spec sealedCookieSpec) {
+	c.Response().Header.DelCookie(handler.cookieName(spec))
+}
+
+// retiredCookieNames are the pre-prefix names a COOKIE_SECURE deployment issued
+// before WEB-573; sealed-cookie-guard holds this list to exactly these two.
+var retiredCookieNames = [...]string{authCookieName, csrfCookieName}
+
+// expireRetiredCookies expires each retired cookie the request still carries,
+// so the browser drops a copy no handler reads any more.
+func (handler *Handler) expireRetiredCookies(c fiber.Ctx) {
+	if !handler.cookieSecure {
+		return
+	}
+	for _, retiredCookieName := range retiredCookieNames {
+		if c.Cookies(retiredCookieName) == "" {
+			continue
+		}
+		c.Cookie(&fiber.Cookie{
+			Name:     retiredCookieName,
+			Value:    "",
+			Path:     "/",
+			HTTPOnly: true,
+			Secure:   true,
+			SameSite: "Lax",
+			Expires:  time.Now().Add(-time.Hour),
+		})
+	}
 }
 
 func (handler *Handler) sealCookieValue(cookieName string, plaintext []byte) (string, error) {

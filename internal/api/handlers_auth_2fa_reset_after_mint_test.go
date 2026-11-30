@@ -63,7 +63,12 @@ func newTOTPChallengeResetFixture(t *testing.T, slug string, viaOIDC bool) totpC
 
 	user := createOnboardingTestUser(t, database, "totp-reset-"+slug+"@example.com", "StrongPass1", true)
 	rawSecret := setupTOTPForUser(t, database, user.ID, secretKey)
-	pendingCookie := sealTOTPPendingCookieForTest(t, secretKey, user.ID, false)
+	// The app runs under COOKIE_SECURE: a pending cookie rides under its wire name.
+	securePendingCookie := func(userID uint) string {
+		return secureWireName(t, totpPendingCookieName) +
+			strings.TrimPrefix(sealTOTPPendingCookieForTest(t, secretKey, userID, false), totpPendingCookieName)
+	}
+	pendingCookie := securePendingCookie(user.ID)
 	if viaOIDC {
 		pendingCookie = stageTOTPGatedOIDCSignIn(t, app, database, stub, user.ID)
 	}
@@ -77,7 +82,7 @@ func newTOTPChallengeResetFixture(t *testing.T, slug string, viaOIDC bool) totpC
 		rawSecret:     rawSecret,
 		pendingCookie: pendingCookie,
 		probeSecret:   probeSecret,
-		probeCookie:   sealTOTPPendingCookieForTest(t, secretKey, probeUser.ID, false),
+		probeCookie:   securePendingCookie(probeUser.ID),
 	}
 }
 
@@ -102,7 +107,7 @@ func stageTOTPGatedOIDCSignIn(t *testing.T, app *fiber.App, database *gorm.DB, s
 	}
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -114,11 +119,11 @@ func stageTOTPGatedOIDCSignIn(t *testing.T, app *fiber.App, database *gorm.DB, s
 	callbackRequest.Header.Set("Cookie", stateCookie.String())
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
-	pendingCookie := responseCookie(callbackResponse.Cookies(), totpPendingCookieName)
+	pendingCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, totpPendingCookieName))
 	if pendingCookie == nil || strings.TrimSpace(pendingCookie.Value) == "" {
 		t.Fatal("expected a TOTP pending cookie from the OIDC callback")
 	}
-	return totpPendingCookieName + "=" + pendingCookie.Value
+	return secureWireName(t, totpPendingCookieName) + "=" + pendingCookie.Value
 }
 
 // sendTOTPChallengeJSON submits code as a JSON client and returns the status

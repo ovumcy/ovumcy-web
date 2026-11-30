@@ -324,7 +324,7 @@ func TestOIDCCallbackIssuesTheLanguageCookieFromTheStoredPreference(t *testing.T
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -383,7 +383,7 @@ func TestOIDCCallbackTeardownRetractsTheLanguageCookieItJustIssued(t *testing.T)
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -403,7 +403,7 @@ func TestOIDCCallbackTeardownRetractsTheLanguageCookieItJustIssued(t *testing.T)
 	}
 
 	// The auth cookie's retraction is the anchor: the teardown ran at all.
-	clearedAuth := responseCookie(callbackResponse.Cookies(), authCookieName)
+	clearedAuth := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
 	if clearedAuth == nil || strings.TrimSpace(clearedAuth.Value) != "" {
 		t.Fatalf("expected the teardown to retract the auth cookie, got %#v", clearedAuth)
 	}

@@ -510,7 +510,7 @@ func mintSealedCookieForSweep(t *testing.T, handler *Handler, name string, probe
 	})
 	defer func() { _ = response.Body.Close() }()
 
-	cookie := responseCookie(response.Cookies(), name)
+	cookie := responseCookie(response.Cookies(), sweepWireName(t, handler, name))
 	if cookie == nil || strings.TrimSpace(cookie.Value) == "" {
 		t.Fatalf("%s: the mint wrote no sealed cookie", name)
 	}
@@ -525,12 +525,24 @@ func readSealedCookieForSweep(
 	t.Helper()
 
 	honoured := false
-	response := runSealedCookieProbeRequest(t, map[string]string{name: sealed}, func(c fiber.Ctx) error {
+	response := runSealedCookieProbeRequest(t, map[string]string{sweepWireName(t, handler, name): sealed}, func(c fiber.Ctx) error {
 		honoured = honours(handler, c)
 		return nil
 	})
 	defer func() { _ = response.Body.Close() }()
 	return honoured
+}
+
+// sweepWireName is the cookie's name on the wire for the handler under test,
+// derived from that handler: a COOKIE_SECURE handler carries it prefixed.
+func sweepWireName(t *testing.T, handler *Handler, name string) string {
+	t.Helper()
+
+	spec, ok := sealedCookieSpecsByName[name]
+	if !ok {
+		t.Fatalf("%s: no declared sealed cookie spec carries this name", name)
+	}
+	return handler.cookieName(spec)
 }
 
 func runSealedCookieProbeRequest(t *testing.T, cookies map[string]string, run func(c fiber.Ctx) error) *http.Response {
@@ -895,6 +907,7 @@ func sealedCookieRosterFrom(t *testing.T, files []*ast.File) []string {
 var notSealedCookieNames = map[string]string{
 	"ovumcy_lang": "the chosen interface language — a display preference the client is meant to read (HTTPOnly:false, one year), written straight through c.Cookie by setLanguageCookie with no payload to bound",
 	"ovumcy_tz":   "the browser's IANA timezone — the same shape, set from the page's own script and read back for rendering: a preference, not a credential, and nothing in it is usable on replay",
+	"ovumcy_csrf": "the fiber csrf middleware's double-submit token, written by the middleware itself (cmd/ovumcy) and bounded by its own server-side idle timeout; internal/api names it only to expire the pre-prefix copy (WEB-573)",
 }
 
 // unsweptCookieFinding is one cookie-name constant the cross-check refuses,

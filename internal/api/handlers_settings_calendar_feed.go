@@ -106,7 +106,7 @@ func (handler *Handler) issueCalendarFeedToken(c fiber.Ctx, mutation healthMutat
 		// that was never stored; withdraw it rather than clearing the browser's
 		// copy, which may hold the unseen reveal of the link that keeps serving.
 		if errors.Is(err, services.ErrCalendarFeedTokenPersist) {
-			withdrawSealedCookie(c, calendarFeedRevealCookieSpec)
+			handler.withdrawSealedCookie(c, calendarFeedRevealCookieSpec)
 		}
 		return handler.failMutation(c, mutation, settingsCalendarFeedUpdateErrorSpec())
 	}
@@ -226,7 +226,7 @@ func (handler *Handler) ShowCalendarFeedRevealPage(c fiber.Ctx) error {
 // else: whether the value is any good is still the handler's question, on the
 // owner's own visit.
 func (handler *Handler) refuseCalendarFeedRevealRequest(c fiber.Ctx, reason string) error {
-	if strings.TrimSpace(c.Cookies(calendarFeedRevealCookieName)) != "" {
+	if handler.requestSealedCookie(c, calendarFeedRevealCookieSpec) != "" {
 		handler.logEgressDenied(c, calendarFeedRevealEgress, reason)
 	}
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")

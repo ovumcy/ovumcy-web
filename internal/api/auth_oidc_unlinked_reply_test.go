@@ -37,7 +37,7 @@ func runOIDCCallbackWithAuthError(t *testing.T, authErr error, auditLogEnabled b
 	})
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -65,7 +65,7 @@ func runOIDCCallbackWithAuthError(t *testing.T, authErr error, auditLogEnabled b
 		setCookies: strings.Join(setCookies, ","),
 		body:       string(body),
 	}
-	if flashCookie := responseCookie(response.Cookies(), exemptFlashCookieName); flashCookie != nil && strings.TrimSpace(flashCookie.Value) != "" {
+	if flashCookie := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName)); flashCookie != nil && strings.TrimSpace(flashCookie.Value) != "" {
 		reply.authError = decodeExemptFlashCookieForTest(t, flashCookie.Value).AuthError
 	}
 	return reply

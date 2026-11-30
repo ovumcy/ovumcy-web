@@ -77,6 +77,16 @@ func newRateLimitTestHandlerAndDB(t *testing.T) (*api.Handler, *gorm.DB) {
 func newRateLimitTestHandlerAndDBAtLocation(t *testing.T, location *time.Location) (*api.Handler, *gorm.DB) {
 	t.Helper()
 
+	return newRateLimitTestHandlerAndDBWith(t, location, false)
+}
+
+// newRateLimitTestHandlerAndDBWith is newRateLimitTestHandlerAndDBAtLocation
+// with the handler's COOKIE_SECURE posture chosen. It must match the
+// runtimeConfig.CookieSecure the app is built with: the composition root
+// passes one value to both.
+func newRateLimitTestHandlerAndDBWith(t *testing.T, location *time.Location, cookieSecure bool) (*api.Handler, *gorm.DB) {
+	t.Helper()
+
 	tempDB, err := os.CreateTemp("", "ovumcy-rate-limit-*.db")
 	if err != nil {
 		t.Fatalf("create rate-limit test database path: %v", err)
@@ -102,7 +112,7 @@ func newRateLimitTestHandlerAndDBAtLocation(t *testing.T, location *time.Locatio
 		rateLimitTestHandlerSecretKey,
 		location,
 		i18nManager,
-		false,
+		cookieSecure,
 		bootstrap.BuildDependencies(db.NewRepositories(database), []byte(rateLimitTestSecretKey), i18nManager, bootstrap.Options{
 			AuthSessionEpoch: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 			RegistrationMode: services.RegistrationModeOpen,

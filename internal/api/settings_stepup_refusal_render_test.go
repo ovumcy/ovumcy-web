@@ -44,7 +44,7 @@ import (
 func renderSettingsAfterCallback(t *testing.T, fixture *oidcStepupFixture, callbackResponse *http.Response) string {
 	t.Helper()
 
-	flashCookie := responseCookie(callbackResponse.Cookies(), flashCookieName)
+	flashCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected the callback to set a flash cookie carrying the refusal")
 	}
@@ -168,7 +168,7 @@ func TestSettingsStepupRefusalsRenderOnTheSettingsPage(t *testing.T) {
 			if callbackResponse.StatusCode != http.StatusSeeOther {
 				t.Fatalf("refused step-up callback = %d, want 303 back to /settings", callbackResponse.StatusCode)
 			}
-			if payload := decodeFlashCookieForTest(t, responseCookie(callbackResponse.Cookies(), flashCookieName).Value); payload.SettingsError != testCase.flashKey {
+			if payload := decodeFlashCookieForTest(t, responseCookie(callbackResponse.Cookies(), secureWireName(t, flashCookieName)).Value); payload.SettingsError != testCase.flashKey {
 				t.Fatalf("expected refusal %q on the settings flash channel, got %q (auth channel holds %q)", testCase.flashKey, payload.SettingsError, payload.AuthError)
 			}
 
@@ -828,7 +828,7 @@ func TestLocalPasswordSetupCommitFailureRendersOnTheSettingsPage(t *testing.T) {
 		t.Fatalf("callback after a failed commit redirected to %q, want /settings", location)
 	}
 	wantKey := mapSettingsPasswordChangeError(services.ErrSettingsPasswordUpdateFailed).Key
-	flashCookie := responseCookie(callbackResponse.Cookies(), flashCookieName)
+	flashCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil {
 		t.Fatal("expected the callback to set a flash cookie carrying the refusal")
 	}
@@ -1134,7 +1134,7 @@ func assertSignedOutRefusal(t *testing.T, response *http.Response, wantKey strin
 			t.Fatalf("expected the refusal to land on /login, got Location %q", location)
 		}
 	}
-	flashCookie := responseCookie(response.Cookies(), flashCookieName)
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a flash cookie carrying the refusal")
 	}
@@ -1178,7 +1178,7 @@ func TestErasureStepupReissueFailureLandsOnLogin(t *testing.T) {
 		t.Fatalf("expected the wipe to have committed before the re-issue failed, day entries = %d", got)
 	}
 	assertSignedOutRefusal(t, callbackResponse, settingsDataClearedSignInAgainErrorSpec().Key, false)
-	authCookie := responseCookie(callbackResponse.Cookies(), authCookieName)
+	authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatalf("expected the auth cookie to be cleared after the refused re-issue, got %v", authCookie)
 	}

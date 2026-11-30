@@ -32,7 +32,7 @@ func TestResetPasswordRedeemLoserOfConcurrentRedeemGetsInvalidTokenAndClearedCoo
 	user := createOnboardingTestUser(t, database, "reset-concurrent-loser@example.com", "StrongPass1", true)
 
 	recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
-	resetCookieValue := requestResetCookieByRecoveryCode(t, app, user.Email, recoveryCode, "StrongPass1")
+	resetCookieValue := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, recoveryCode, "StrongPass1")
 
 	const winnerHash = "$2a$10$winner-of-the-concurrent-redeem-hash"
 	const winnerCallback = "test:reset-cas-concurrent-winner"
@@ -65,7 +65,7 @@ func TestResetPasswordRedeemLoserOfConcurrentRedeemGetsInvalidTokenAndClearedCoo
 	}
 	t.Cleanup(func() { _ = database.Callback().Update().Remove(casCallback) })
 
-	response := redeemResetCookie(t, app, resetCookieValue, "EvenStronger2")
+	response := redeemResetCookie(t, app, resetPasswordCookieName, resetCookieValue, "EvenStronger2")
 
 	if !fired.Load() || !reachedCAS.Load() {
 		t.Fatalf("anchor: the winner must land after the redeem's read (fired=%v) and the loser must still reach its compare-and-swap write (reached=%v)", fired.Load(), reachedCAS.Load())

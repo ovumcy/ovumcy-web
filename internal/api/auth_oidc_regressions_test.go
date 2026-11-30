@@ -326,7 +326,7 @@ func TestOIDCStartRedirectSetsSealedStateCookie(t *testing.T) {
 	}
 	assertOIDCDeadline(t, stub.lastStartDeadline)
 
-	stateCookie := responseCookie(response.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(response.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected sealed OIDC state cookie")
 	}
@@ -364,7 +364,7 @@ func TestOIDCStartFailureClearsStateCookieAndFlashesLoginError(t *testing.T) {
 	}
 	assertOIDCDeadline(t, stub.lastStartDeadline)
 
-	stateCookie := responseCookie(response.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(response.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie to be cleared on start failure")
 	}
@@ -374,7 +374,7 @@ func TestOIDCStartFailureClearsStateCookieAndFlashesLoginError(t *testing.T) {
 	// /auth/oidc/start is an unguarded GET, no CSRF token possible on a safe
 	// method: its own AuthError write goes through the exempt channel
 	// (WEB-40), never the shared page slot.
-	flashCookie := responseCookie(response.Cookies(), exemptFlashCookieName)
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected exempt-channel flash cookie on OIDC start failure")
 	}
@@ -403,7 +403,7 @@ func TestOIDCCallbackSkipsCSRFAndFallsBackToStateValidation(t *testing.T) {
 	// POST /auth/oidc/callback is the sole CSRF exemption: its state-mismatch
 	// refusal goes through the exempt channel (WEB-40), never the shared page
 	// slot a pending same-origin flash occupies.
-	if flashValue := responseCookieValue(response.Cookies(), exemptFlashCookieName); flashValue == "" {
+	if flashValue := responseCookieValue(response.Cookies(), secureWireName(t, exemptFlashCookieName)); flashValue == "" {
 		t.Fatal("expected exempt-channel flash cookie for invalid OIDC callback")
 	}
 }
@@ -429,7 +429,7 @@ func TestOIDCCallbackSuccessIssuesLocalAuthCookie(t *testing.T) {
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -457,14 +457,14 @@ func TestOIDCCallbackSuccessIssuesLocalAuthCookie(t *testing.T) {
 	}
 	assertOIDCDeadline(t, stub.lastAuthDeadline)
 
-	authCookie := responseCookie(callbackResponse.Cookies(), authCookieName)
+	authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatal("expected local auth cookie after successful OIDC callback")
 	}
 	if strings.Contains(authCookie.Value, "provider-code") {
 		t.Fatalf("did not expect auth cookie to expose provider code: %q", authCookie.Value)
 	}
-	clearedStateCookie := responseCookie(callbackResponse.Cookies(), oidcStateCookieName)
+	clearedStateCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if clearedStateCookie == nil {
 		t.Fatal("expected OIDC state cookie to be cleared after callback")
 	}
@@ -500,7 +500,7 @@ func TestOIDCCallbackMismatchingStateLeavesTheStateCookieForTheRealReturn(t *tes
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -521,7 +521,7 @@ func TestOIDCCallbackMismatchingStateLeavesTheStateCookieForTheRealReturn(t *tes
 	if location := stray.Header.Get("Location"); location != "/login" {
 		t.Fatalf("expected the refusal to land on /login, got %q", location)
 	}
-	if retracted := responseCookie(stray.Cookies(), oidcStateCookieName); retracted != nil && strings.TrimSpace(retracted.Value) == "" {
+	if retracted := responseCookie(stray.Cookies(), secureWireName(t, oidcStateCookieName)); retracted != nil && strings.TrimSpace(retracted.Value) == "" {
 		t.Fatal("a mismatching callback must not expire the sign-in state cookie")
 	}
 	if stub.lastAuthCode != "" {
@@ -535,7 +535,7 @@ func TestOIDCCallbackMismatchingStateLeavesTheStateCookieForTheRealReturn(t *tes
 	if location := real.Header.Get("Location"); location != "/dashboard" {
 		t.Fatalf("expected the real callback to sign in, got %q", location)
 	}
-	if authCookie := responseCookie(real.Cookies(), authCookieName); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
+	if authCookie := responseCookie(real.Cookies(), secureWireName(t, authCookieName)); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatal("expected the real callback to issue the session cookie")
 	}
 }
@@ -677,7 +677,7 @@ func TestOIDCCallbackProviderErrorRedirectsToLoginWithoutLeakingProviderError(t 
 	})
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -702,7 +702,7 @@ func TestOIDCCallbackProviderErrorRedirectsToLoginWithoutLeakingProviderError(t 
 		t.Fatalf("did not expect OIDC authenticate call on provider error, got %q", stub.lastAuthCode)
 	}
 
-	flashCookie := responseCookie(callbackResponse.Cookies(), exemptFlashCookieName)
+	flashCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected exempt-channel flash cookie on OIDC provider error")
 	}
@@ -723,7 +723,7 @@ func TestOIDCCallbackAccountUnavailableRedirectsToLogin(t *testing.T) {
 	})
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -742,10 +742,10 @@ func TestOIDCCallbackAccountUnavailableRedirectsToLogin(t *testing.T) {
 	}
 	assertOIDCDeadline(t, stub.lastAuthDeadline)
 
-	if authCookie := responseCookie(callbackResponse.Cookies(), authCookieName); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
+	if authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName)); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatal("did not expect auth cookie on unavailable OIDC account")
 	}
-	flashCookie := responseCookie(callbackResponse.Cookies(), exemptFlashCookieName)
+	flashCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected exempt-channel flash cookie on unavailable OIDC account")
 	}
@@ -777,7 +777,7 @@ func TestOIDCCallbackResetRequiredRedirectsToResetPassword(t *testing.T) {
 	})
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -796,11 +796,11 @@ func TestOIDCCallbackResetRequiredRedirectsToResetPassword(t *testing.T) {
 	}
 	assertOIDCDeadline(t, stub.lastAuthDeadline)
 
-	resetCookie := responseCookie(callbackResponse.Cookies(), resetPasswordCookieName)
+	resetCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, resetPasswordCookieName))
 	if resetCookie == nil || strings.TrimSpace(resetCookie.Value) == "" {
 		t.Fatal("expected reset-password cookie for forced OIDC reset")
 	}
-	if authCookie := responseCookie(callbackResponse.Cookies(), authCookieName); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
+	if authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName)); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatal("did not expect auth cookie on forced OIDC reset")
 	}
 }
@@ -855,7 +855,7 @@ func TestOIDCCallbackForLinkedTOTPAccountGatesOnTheSecondFactor(t *testing.T) {
 	}
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -872,10 +872,10 @@ func TestOIDCCallbackForLinkedTOTPAccountGatesOnTheSecondFactor(t *testing.T) {
 	if location := callbackResponse.Header.Get("Location"); location != "/auth/2fa" {
 		t.Fatalf("expected redirect to /auth/2fa, got %q", location)
 	}
-	if authCookie := responseCookie(callbackResponse.Cookies(), authCookieName); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
+	if authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName)); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatal("did not expect an auth cookie before the TOTP challenge is completed")
 	}
-	pendingCookie := responseCookie(callbackResponse.Cookies(), totpPendingCookieName)
+	pendingCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, totpPendingCookieName))
 	if pendingCookie == nil || strings.TrimSpace(pendingCookie.Value) == "" {
 		t.Fatal("expected a TOTP pending cookie from the OIDC callback")
 	}
@@ -919,11 +919,11 @@ func TestOIDCCallbackForLinkedTOTPAccountGatesOnTheSecondFactor(t *testing.T) {
 		"code": {code},
 	}.Encode()))
 	challengeRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	challengeRequest.Header.Set("Cookie", totpPendingCookieName+"="+pendingCookie.Value)
+	challengeRequest.Header.Set("Cookie", secureWireName(t, totpPendingCookieName)+"="+pendingCookie.Value)
 
 	challengeResponse := mustAppResponse(t, app, challengeRequest)
 	assertStatusCode(t, challengeResponse, http.StatusSeeOther)
-	sessionCookie := responseCookie(challengeResponse.Cookies(), authCookieName)
+	sessionCookie := responseCookie(challengeResponse.Cookies(), secureWireName(t, authCookieName))
 	if sessionCookie == nil || strings.TrimSpace(sessionCookie.Value) == "" {
 		t.Fatal("expected an auth cookie after completing the TOTP challenge")
 	}
@@ -982,7 +982,7 @@ func TestOIDCCallbackForLinkedTOTPAccountWithNoLogoutStateCompletesChallengeClea
 	}
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -995,7 +995,7 @@ func TestOIDCCallbackForLinkedTOTPAccountWithNoLogoutStateCompletesChallengeClea
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
 
-	pendingCookie := responseCookie(callbackResponse.Cookies(), totpPendingCookieName)
+	pendingCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, totpPendingCookieName))
 	if pendingCookie == nil || strings.TrimSpace(pendingCookie.Value) == "" {
 		t.Fatal("expected a TOTP pending cookie from the OIDC callback")
 	}
@@ -1023,11 +1023,11 @@ func TestOIDCCallbackForLinkedTOTPAccountWithNoLogoutStateCompletesChallengeClea
 		"code": {code},
 	}.Encode()))
 	challengeRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	challengeRequest.Header.Set("Cookie", totpPendingCookieName+"="+pendingCookie.Value)
+	challengeRequest.Header.Set("Cookie", secureWireName(t, totpPendingCookieName)+"="+pendingCookie.Value)
 	challengeResponse := mustAppResponse(t, app, challengeRequest)
 	assertStatusCode(t, challengeResponse, http.StatusSeeOther)
 
-	sessionCookie := responseCookie(challengeResponse.Cookies(), authCookieName)
+	sessionCookie := responseCookie(challengeResponse.Cookies(), secureWireName(t, authCookieName))
 	if sessionCookie == nil || strings.TrimSpace(sessionCookie.Value) == "" {
 		t.Fatal("expected an auth cookie after completing the TOTP challenge")
 	}
@@ -1042,7 +1042,7 @@ func TestOIDCCallbackForLinkedTOTPAccountWithNoLogoutStateCompletesChallengeClea
 		t.Fatal("expected no OIDC logout state attached to a session minted with no logout material to carry")
 	}
 
-	bridgeCookie := responseCookie(challengeResponse.Cookies(), oidcLogoutBridgeCookieName)
+	bridgeCookie := responseCookie(challengeResponse.Cookies(), secureWireName(t, oidcLogoutBridgeCookieName))
 	if bridgeCookie == nil || strings.TrimSpace(bridgeCookie.Value) != "" {
 		t.Fatal("expected the TOTP challenge to clear the OIDC logout bridge cookie, same as every other session-mint path")
 	}
@@ -1116,7 +1116,7 @@ func TestOIDCCallbackPersistsProviderLogoutStateOnSuccessfulLogin(t *testing.T) 
 	})
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -1136,7 +1136,7 @@ func TestOIDCCallbackPersistsProviderLogoutStateOnSuccessfulLogin(t *testing.T) 
 		t.Fatalf("successful OIDC login with a provider logout state must land authenticated at %q, got %q", wantLocation, location)
 	}
 
-	authCookie := responseCookie(callbackResponse.Cookies(), authCookieName)
+	authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatal("expected a live auth cookie after a successful OIDC login; the logout-state save must not clear the session")
 	}
@@ -1233,7 +1233,7 @@ func TestOIDCCallbackPendingLinkNeverMintsPendingCookieAndRedirectsToLogin(t *te
 	})
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -1250,10 +1250,10 @@ func TestOIDCCallbackPendingLinkNeverMintsPendingCookieAndRedirectsToLogin(t *te
 	if location := response.Header.Get("Location"); location != "/login" {
 		t.Fatalf("expected redirect to /login (link-confirm route removed for good), got %q", location)
 	}
-	if authCookie := responseCookie(response.Cookies(), authCookieName); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatalf("did not expect auth cookie to be issued, got %q", authCookie.Value)
 	}
-	flashCookie := responseCookie(response.Cookies(), exemptFlashCookieName)
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected exempt-channel flash cookie explaining the refusal")
 	}
@@ -1269,7 +1269,7 @@ func TestOIDCCallbackPendingLinkNeverMintsPendingCookieAndRedirectsToLogin(t *te
 		t.Fatalf("expected no ovumcy_oidc_link_pending cookie, got %q", pending.Value)
 	}
 	for _, cookie := range response.Cookies() {
-		if cookie.Name != exemptFlashCookieName && cookie.Name != oidcStateCookieName {
+		if cookie.Name != secureWireName(t, exemptFlashCookieName) && cookie.Name != secureWireName(t, oidcStateCookieName) {
 			t.Fatalf("expected only the exempt flash cookie and the state cookie's clear, got unexpected cookie %q", cookie.Name)
 		}
 	}

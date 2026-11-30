@@ -650,7 +650,9 @@ func TestVerifyTOTP2FAEnrollmentClearsTheSetupCookieWhenTheSessionReissueIsRefus
 			if err != nil {
 				t.Fatalf("GenerateCode: %v", err)
 			}
-			setupCookie := sealTOTPSetupCookieForTest(t, []byte("test-secret-key"), user.ID, key.Secret())
+			setupWireName := handler.cookieName(totpSetupCookieSpec)
+			setupCookie := setupWireName + strings.TrimPrefix(
+				sealTOTPSetupCookieForTest(t, []byte("test-secret-key"), user.ID, key.Secret()), totpSetupCookieName)
 
 			response := probeVerifyTOTPEnrollment(t, handler, &user, code, setupCookie)
 			defer func() { _ = response.Body.Close() }()
@@ -666,7 +668,7 @@ func TestVerifyTOTP2FAEnrollmentClearsTheSetupCookieWhenTheSessionReissueIsRefus
 				t.Fatal("the probe never reached the session re-issue: EnableTOTP did not persist the enrollment")
 			}
 
-			authCookie := responseCookie(response.Cookies(), authCookieName)
+			authCookie := responseCookie(response.Cookies(), handler.cookieName(authCookieSpec))
 			if authCookie == nil {
 				t.Fatal("expected the response to write the auth cookie either way — its value is what says which arm ran")
 			}
@@ -674,7 +676,7 @@ func TestVerifyTOTP2FAEnrollmentClearsTheSetupCookieWhenTheSessionReissueIsRefus
 				t.Fatalf("auth cookie re-issued = %t, want %t: the case did not take the arm it was built for", reissued, testCase.wantReissuedAuth)
 			}
 
-			cleared := responseCookie(response.Cookies(), totpSetupCookieName)
+			cleared := responseCookie(response.Cookies(), setupWireName)
 			if cleared == nil || cleared.Value != "" {
 				t.Fatal("the spent setup cookie survived the response: EnableTOTP already persisted the secret, so the raw enrollment seed this cookie carries must not ride the browser for the rest of its TTL")
 			}

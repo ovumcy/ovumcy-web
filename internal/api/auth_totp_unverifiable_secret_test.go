@@ -111,7 +111,7 @@ func TestOIDCCallbackRoutesRequiresPasswordResetToResetEvenWithoutMustChangePass
 	})
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -128,13 +128,13 @@ func TestOIDCCallbackRoutesRequiresPasswordResetToResetEvenWithoutMustChangePass
 	if location := callbackResponse.Header.Get("Location"); location != "/reset-password" {
 		t.Fatalf("expected redirect to /reset-password, got %q", location)
 	}
-	if c := responseCookie(callbackResponse.Cookies(), totpPendingCookieName); c != nil && strings.TrimSpace(c.Value) != "" {
+	if c := responseCookie(callbackResponse.Cookies(), secureWireName(t, totpPendingCookieName)); c != nil && strings.TrimSpace(c.Value) != "" {
 		t.Fatal("did not expect a TOTP pending cookie when RequiresPasswordReset is set")
 	}
-	if authCookie := responseCookie(callbackResponse.Cookies(), authCookieName); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
+	if authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName)); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatal("did not expect an auth cookie — RequiresPasswordReset must route to reset, not straight through")
 	}
-	resetCookie := responseCookie(callbackResponse.Cookies(), resetPasswordCookieName)
+	resetCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, resetPasswordCookieName))
 	if resetCookie == nil || strings.TrimSpace(resetCookie.Value) == "" {
 		t.Fatal("expected a reset-password cookie")
 	}

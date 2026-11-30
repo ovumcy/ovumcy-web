@@ -160,7 +160,7 @@ func (handler *Handler) popFlashCookie(c fiber.Ctx) FlashPayload {
 }
 
 func (handler *Handler) popFlashCookieBySpec(c fiber.Ctx, cookieName string, spec sealedCookieSpec) FlashPayload {
-	raw := strings.TrimSpace(c.Cookies(cookieName))
+	raw := handler.requestSealedCookie(c, spec)
 	if raw == "" {
 		return FlashPayload{}
 	}

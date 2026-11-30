@@ -118,7 +118,7 @@ func TestOIDCIdentityLinkConfirmRefusalLandsOnSettings(t *testing.T) {
 			if response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/settings" {
 				t.Fatalf("expected a 303 to /settings, got %d to %q", response.StatusCode, response.Header.Get("Location"))
 			}
-			flashCookie := responseCookie(response.Cookies(), flashCookieName)
+			flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 			if flashCookie == nil {
 				t.Fatal("expected a refusal flash")
 			}
@@ -127,7 +127,7 @@ func TestOIDCIdentityLinkConfirmRefusalLandsOnSettings(t *testing.T) {
 			}
 			// A storage fault keeps the confirmation for a retry; every other
 			// refusal spends it.
-			spent := responseCookie(response.Cookies(), oidcLinkPendingCookieName)
+			spent := responseCookie(response.Cookies(), secureWireName(t, oidcLinkPendingCookieName))
 			if keeps := errors.Is(tc.confirmErr, services.ErrOIDCIdentityResolveFailed); keeps != (spent == nil) || (spent != nil && strings.TrimSpace(spent.Value) != "") {
 				t.Fatalf("expected the pending link kept=%t, got %v", keeps, spent)
 			}
@@ -193,7 +193,7 @@ func postOIDCIdentityLinkStepupStartWithPassword(t *testing.T, fixture *oidcStep
 // a step-up callback parked.
 func readOIDCLinkPendingCookie(t *testing.T, response *http.Response) string {
 	t.Helper()
-	cookie := responseCookie(response.Cookies(), oidcLinkPendingCookieName)
+	cookie := responseCookie(response.Cookies(), secureWireName(t, oidcLinkPendingCookieName))
 	if cookie == nil || strings.TrimSpace(cookie.Value) == "" {
 		t.Fatal("expected the callback to park the identity in the pending-link cookie")
 	}
@@ -270,7 +270,7 @@ func TestOIDCIdentityLinkStepupStartRefusesWithoutALiveSession(t *testing.T) {
 		t.Fatalf("expected 401 with no session, got %d", response.StatusCode)
 	}
 	for _, cookie := range response.Cookies() {
-		if cookie.Name == oidcStepupCookieName && cookie.Value != "" {
+		if cookie.Name == secureWireName(t, oidcStepupCookieName) && cookie.Value != "" {
 			t.Fatal("expected no step-up cookie to be minted for an unauthenticated request")
 		}
 	}
@@ -317,7 +317,7 @@ func TestOIDCIdentityLinkStepupStartSurfacesAProviderFailure(t *testing.T) {
 		t.Fatal("expected the start to fail when the provider is unreachable")
 	}
 	for _, cookie := range response.Cookies() {
-		if cookie.Name == oidcStepupCookieName && cookie.Value != "" {
+		if cookie.Name == secureWireName(t, oidcStepupCookieName) && cookie.Value != "" {
 			t.Fatal("expected no usable step-up cookie after a failed start")
 		}
 	}
@@ -451,7 +451,7 @@ func TestOIDCIdentityLinkStepupCallbackRefusesAStaleReauth(t *testing.T) {
 	if fixture.oidcStub.lastConfirmLinkUserID != 0 {
 		t.Fatal("a stale reauth must never persist a link")
 	}
-	flashCookie := responseCookie(callbackResponse.Cookies(), flashCookieName)
+	flashCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a flash cookie carrying the refusal")
 	}
@@ -485,10 +485,10 @@ func TestOIDCIdentityLinkStepupCallbackAnswersAHolderSignInStopsShortOf(t *testi
 		if callbackResponse.StatusCode != http.StatusSeeOther {
 			t.Fatalf("%s: expected a redirect, got %d", name, callbackResponse.StatusCode)
 		}
-		if cookie := responseCookie(callbackResponse.Cookies(), oidcLinkPendingCookieName); cookie != nil && strings.TrimSpace(cookie.Value) != "" {
+		if cookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, oidcLinkPendingCookieName)); cookie != nil && strings.TrimSpace(cookie.Value) != "" {
 			t.Fatalf("%s: a refused claim must park no pending link", name)
 		}
-		flashCookie := responseCookie(callbackResponse.Cookies(), flashCookieName)
+		flashCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, flashCookieName))
 		if flashCookie == nil {
 			t.Fatalf("%s: expected a flash cookie carrying the refusal", name)
 		}
@@ -517,14 +517,14 @@ func TestOIDCIdentityLinkStepupCallbackRefusesAForeignSession(t *testing.T) {
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	// A session for a DIFFERENT account than the one the step-up cookie names.
 	otherUser := createOnboardingTestUser(t, fixture.database, "settings-oidc-link-intruder@example.com", "StrongPass1", true)
-	request.Header.Set("Cookie", joinCookieHeader(issueAuthCookieForUser(t, otherUser), stepupCookie))
+	request.Header.Set("Cookie", joinCookieHeader(issueAuthCookieForUserNamed(t, otherUser, secureWireName(t, authCookieName)), stepupCookie))
 	response := mustAppResponse(t, fixture.app, request)
 	defer func() { _ = response.Body.Close() }()
 
 	if fixture.oidcStub.lastConfirmLinkUserID != 0 {
 		t.Fatal("a step-up presented with another owner's session must link nothing")
 	}
-	flashCookie := responseCookie(response.Cookies(), flashCookieName)
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a flash cookie carrying the refusal")
 	}
@@ -562,7 +562,7 @@ func TestOIDCIdentityLinkStepupCallbackLinksNothingBeforeTheOwnerConfirms(t *tes
 	if callbackResponse.StatusCode != http.StatusSeeOther || callbackResponse.Header.Get("Location") != oidcLinkConfirmPagePath {
 		t.Fatalf("expected a 303 to %s, got %d to %q", oidcLinkConfirmPagePath, callbackResponse.StatusCode, callbackResponse.Header.Get("Location"))
 	}
-	if reissued := responseCookie(callbackResponse.Cookies(), authCookieName); reissued != nil {
+	if reissued := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName)); reissued != nil {
 		t.Fatalf("the callback changed nothing and must not touch the session, got %v", reissued)
 	}
 	pendingCookie := readOIDCLinkPendingCookie(t, callbackResponse)
@@ -627,7 +627,7 @@ func TestOIDCIdentityLinkConfirmPageWithoutAPendingLinkLandsOnSettings(t *testin
 
 	for name, cookie := range map[string]string{
 		"no pending link":           fixture.authCookie,
-		"another account's pending": joinCookieHeader(issueAuthCookieForUser(t, otherUser), pendingCookie),
+		"another account's pending": joinCookieHeader(issueAuthCookieForUserNamed(t, otherUser, secureWireName(t, authCookieName)), pendingCookie),
 	} {
 		request := httptest.NewRequest(http.MethodGet, oidcLinkConfirmPagePath, nil)
 		request.Header.Set("Cookie", cookie)
@@ -668,7 +668,7 @@ func TestOIDCIdentityLinkStepupCompletesAndCreatesTheBinding(t *testing.T) {
 		t.Fatalf("expected a 303 to /settings, got %d to %q", confirmResponse.StatusCode, confirmResponse.Header.Get("Location"))
 	}
 
-	flashCookie := responseCookie(confirmResponse.Cookies(), flashCookieName)
+	flashCookie := responseCookie(confirmResponse.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a success flash cookie")
 	}
@@ -677,11 +677,11 @@ func TestOIDCIdentityLinkStepupCompletesAndCreatesTheBinding(t *testing.T) {
 	}
 	// The link revoked every earlier session in the same write; this device is
 	// re-issued one rather than signed out.
-	if reissued := responseCookie(confirmResponse.Cookies(), authCookieName); reissued == nil || strings.TrimSpace(reissued.Value) == "" {
+	if reissued := responseCookie(confirmResponse.Cookies(), secureWireName(t, authCookieName)); reissued == nil || strings.TrimSpace(reissued.Value) == "" {
 		t.Fatal("expected the link to re-issue this device's auth cookie")
 	}
 	// The pending link is spent.
-	if spent := responseCookie(confirmResponse.Cookies(), oidcLinkPendingCookieName); spent == nil || strings.TrimSpace(spent.Value) != "" {
+	if spent := responseCookie(confirmResponse.Cookies(), secureWireName(t, oidcLinkPendingCookieName)); spent == nil || strings.TrimSpace(spent.Value) != "" {
 		t.Fatalf("expected the confirm to clear the pending-link cookie, got %v", spent)
 	}
 }
@@ -724,7 +724,7 @@ func TestOIDCIdentityLinkConfirmRefusesWithoutAPendingLinkOfThisAccount(t *testi
 		pendingCookie string
 	}{
 		"no pending link":           {authCookie: fixture.authCookie},
-		"another account's pending": {authCookie: issueAuthCookieForUser(t, otherUser), pendingCookie: pendingCookie},
+		"another account's pending": {authCookie: issueAuthCookieForUserNamed(t, otherUser, secureWireName(t, authCookieName)), pendingCookie: pendingCookie},
 	} {
 		response := postOIDCIdentityLinkConfirm(t, fixture, tc.authCookie, tc.pendingCookie, true)
 		_ = response.Body.Close()
@@ -734,7 +734,7 @@ func TestOIDCIdentityLinkConfirmRefusesWithoutAPendingLinkOfThisAccount(t *testi
 		if response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/settings" {
 			t.Fatalf("%s: expected a 303 to /settings, got %d to %q", name, response.StatusCode, response.Header.Get("Location"))
 		}
-		flashCookie := responseCookie(response.Cookies(), flashCookieName)
+		flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 		if flashCookie == nil {
 			t.Fatalf("%s: expected a refusal flash", name)
 		}
@@ -763,7 +763,7 @@ func TestOIDCIdentityLinkConfirmFromAnEarlierSessionVersionAnswersStale(t *testi
 	}
 	reissuedUser := fixture.user
 	reissuedUser.AuthSessionVersion = bumped
-	reissuedAuthCookie := issueAuthCookieForUser(t, reissuedUser)
+	reissuedAuthCookie := issueAuthCookieForUserNamed(t, reissuedUser, secureWireName(t, authCookieName))
 
 	// The interstitial offers no confirm form for it either.
 	pageRequest := httptest.NewRequest(http.MethodGet, oidcLinkConfirmPagePath, nil)
@@ -773,7 +773,7 @@ func TestOIDCIdentityLinkConfirmFromAnEarlierSessionVersionAnswersStale(t *testi
 	if page.StatusCode != http.StatusSeeOther || page.Header.Get("Location") != "/settings" {
 		t.Fatalf("expected the page to land on /settings for a stale pending link, got %d to %q", page.StatusCode, page.Header.Get("Location"))
 	}
-	if spent := responseCookie(page.Cookies(), oidcLinkPendingCookieName); spent == nil || strings.TrimSpace(spent.Value) != "" {
+	if spent := responseCookie(page.Cookies(), secureWireName(t, oidcLinkPendingCookieName)); spent == nil || strings.TrimSpace(spent.Value) != "" {
 		t.Fatalf("expected the page to clear the stale pending link, got %v", spent)
 	}
 
@@ -789,17 +789,17 @@ func TestOIDCIdentityLinkConfirmFromAnEarlierSessionVersionAnswersStale(t *testi
 	if response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/settings" {
 		t.Fatalf("expected a 303 to /settings, got %d to %q", response.StatusCode, response.Header.Get("Location"))
 	}
-	flashCookie := responseCookie(response.Cookies(), flashCookieName)
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil {
 		t.Fatal("expected a refusal flash")
 	}
 	if payload := decodeFlashCookieForTest(t, flashCookie.Value); payload.SettingsError != settingsOIDCReauthStaleErrorSpec().Key || payload.AuthError != "" {
 		t.Fatalf("expected settings error %q and no auth error, got settings=%q auth=%q", settingsOIDCReauthStaleErrorSpec().Key, payload.SettingsError, payload.AuthError)
 	}
-	if authCookie := responseCookie(response.Cookies(), authCookieName); authCookie != nil {
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie != nil {
 		t.Fatalf("the live session must be kept, but the response set the auth cookie to %v", authCookie)
 	}
-	if spent := responseCookie(response.Cookies(), oidcLinkPendingCookieName); spent == nil || strings.TrimSpace(spent.Value) != "" {
+	if spent := responseCookie(response.Cookies(), secureWireName(t, oidcLinkPendingCookieName)); spent == nil || strings.TrimSpace(spent.Value) != "" {
 		t.Fatalf("expected the stale pending link to be cleared, got %v", spent)
 	}
 	if got := storedAuthSessionVersion(t, fixture.database, fixture.user.ID); got != bumped {
@@ -825,10 +825,10 @@ func TestOIDCIdentityLinkConfirmSignsOutOnARevocationAfterTheVersionCheck(t *tes
 	if response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/login" {
 		t.Fatalf("expected a 303 to /login, got %d to %q", response.StatusCode, response.Header.Get("Location"))
 	}
-	if authCookie := responseCookie(response.Cookies(), authCookieName); authCookie == nil || strings.TrimSpace(authCookie.Value) != "" {
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie == nil || strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatalf("expected the auth cookie to be cleared, got %v", authCookie)
 	}
-	flashCookie := responseCookie(response.Cookies(), flashCookieName)
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || decodeFlashCookieForTest(t, flashCookie.Value).AuthError != authSessionCreateErrorSpec().Key {
 		t.Fatalf("expected the %q auth flash", authSessionCreateErrorSpec().Key)
 	}
@@ -836,8 +836,9 @@ func TestOIDCIdentityLinkConfirmSignsOutOnARevocationAfterTheVersionCheck(t *tes
 
 // pendingCookieAfter is the pending-link cookie a browser sends on its next
 // request: the one it held, unless the response replaced or cleared it.
-func pendingCookieAfter(response *http.Response, held string) string {
-	cookie := responseCookie(response.Cookies(), oidcLinkPendingCookieName)
+func pendingCookieAfter(t *testing.T, response *http.Response, held string) string {
+	t.Helper()
+	cookie := responseCookie(response.Cookies(), secureWireName(t, oidcLinkPendingCookieName))
 	switch {
 	case cookie == nil:
 		return held
@@ -875,14 +876,14 @@ func TestOIDCIdentityLinkCancelRetractsThePendingLink(t *testing.T) {
 	if cancel.StatusCode != http.StatusSeeOther || cancel.Header.Get("Location") != "/settings" {
 		t.Fatalf("expected the cancel to 303 to /settings, got %d to %q", cancel.StatusCode, cancel.Header.Get("Location"))
 	}
-	flashCookie := responseCookie(cancel.Cookies(), flashCookieName)
+	flashCookie := responseCookie(cancel.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || decodeFlashCookieForTest(t, flashCookie.Value).SettingsSuccess != "oidc_link_cancelled" {
 		t.Fatal("expected the oidc_link_cancelled flash")
 	}
-	if authCookie := responseCookie(cancel.Cookies(), authCookieName); authCookie != nil {
+	if authCookie := responseCookie(cancel.Cookies(), secureWireName(t, authCookieName)); authCookie != nil {
 		t.Fatalf("the cancel must leave the session alone, got %v", authCookie)
 	}
-	nextPending := pendingCookieAfter(cancel, pendingCookie)
+	nextPending := pendingCookieAfter(t, cancel, pendingCookie)
 
 	request = httptest.NewRequest(http.MethodGet, oidcLinkConfirmPagePath, nil)
 	request.Header.Set("Cookie", joinCookieHeader(fixture.authCookie, nextPending))
@@ -915,7 +916,7 @@ func TestOIDCIdentityLinkCancelRefusesWithoutCSRF(t *testing.T) {
 	if response.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected the CSRF middleware to refuse the cancel with 403, got %d", response.StatusCode)
 	}
-	if pendingCookieAfter(response, pendingCookie) != pendingCookie {
+	if pendingCookieAfter(t, response, pendingCookie) != pendingCookie {
 		t.Fatal("a refused cancel must leave the pending link in place")
 	}
 }
@@ -957,7 +958,7 @@ func TestOIDCIdentityLinkStepupStartRequiresTheAccountPassword(t *testing.T) {
 				t.Fatalf("expected error key %q, got %q", tc.wantKey, body)
 			}
 			for _, cookie := range response.Cookies() {
-				if cookie.Name == oidcStepupCookieName && cookie.Value != "" {
+				if cookie.Name == secureWireName(t, oidcStepupCookieName) && cookie.Value != "" {
 					t.Fatal("expected no step-up cookie without the account password")
 				}
 			}
@@ -1046,7 +1047,7 @@ func TestOIDCIdentityUnlinkActsForTheSessionOwnerAndReissuesTheSession(t *testin
 		t.Fatalf("expected unlink of identity %d for user %d, got identity %d for user %d",
 			fixture.identity.ID, fixture.user.ID, fixture.oidcStub.lastUnlinkIdentityID, fixture.oidcStub.lastUnlinkUserID)
 	}
-	if reissued := responseCookie(response.Cookies(), authCookieName); reissued == nil || strings.TrimSpace(reissued.Value) == "" {
+	if reissued := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); reissued == nil || strings.TrimSpace(reissued.Value) == "" {
 		t.Fatal("expected the unlink to re-issue this device's auth cookie")
 	}
 }
@@ -1077,7 +1078,7 @@ func TestOIDCIdentityUnlinkMapsServiceRefusals(t *testing.T) {
 		if response.StatusCode != tc.wantStatus {
 			t.Fatalf("%s: expected %d, got %d", name, tc.wantStatus, response.StatusCode)
 		}
-		if cookie := responseCookie(response.Cookies(), authCookieName); cookie != nil && cookie.Value != "" {
+		if cookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); cookie != nil && cookie.Value != "" {
 			t.Fatalf("%s: a refused unlink must not re-issue a session", name)
 		}
 	}
@@ -1143,7 +1144,7 @@ func TestOIDCIdentityUnlinkHTMXSuccessRedirectsViaHXRedirect(t *testing.T) {
 	if redirect := response.Header.Get("HX-Redirect"); redirect != "/settings" {
 		t.Fatalf("expected HX-Redirect /settings, got %q", redirect)
 	}
-	flashCookie := responseCookie(response.Cookies(), flashCookieName)
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a success flash cookie on the HTMX unlink")
 	}
@@ -1165,7 +1166,7 @@ func TestOIDCIdentityUnlinkBrowserSuccessRedirectsToSettings(t *testing.T) {
 	if location := response.Header.Get("Location"); location != "/settings" {
 		t.Fatalf("expected redirect to /settings, got %q", location)
 	}
-	flashCookie := responseCookie(response.Cookies(), flashCookieName)
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a success flash cookie on the plain unlink")
 	}
@@ -1332,7 +1333,7 @@ func TestOIDCIdentityLinkStepupReissueFailureIsReportedAsARefusal(t *testing.T) 
 	if location := callbackResponse.Header.Get("Location"); location != "/login" {
 		t.Fatalf("expected the refused reissue to land on /login, got %q", location)
 	}
-	flashCookie := responseCookie(callbackResponse.Cookies(), flashCookieName)
+	flashCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a flash cookie carrying the refused reissue")
 	}
@@ -1387,7 +1388,7 @@ func TestOIDCIdentityLinkStepupVersionRaceDuringReissueIsReportedAsARefusal(t *t
 	if location := callbackResponse.Header.Get("Location"); location != "/login" {
 		t.Fatalf("expected the version-race refusal to land on /login, got %q", location)
 	}
-	flashCookie := responseCookie(callbackResponse.Cookies(), flashCookieName)
+	flashCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a flash cookie carrying the version-race refusal")
 	}
@@ -1399,7 +1400,7 @@ func TestOIDCIdentityLinkStepupVersionRaceDuringReissueIsReportedAsARefusal(t *t
 	// The session must not survive the race: this device's own cookie was
 	// cleared by refuseSessionRevokedDuring, exactly as for every other
 	// sign-out-everywhere event it answers.
-	authCookie := responseCookie(callbackResponse.Cookies(), authCookieName)
+	authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatalf("expected the auth cookie to be cleared after the version race, got %v", authCookie)
 	}

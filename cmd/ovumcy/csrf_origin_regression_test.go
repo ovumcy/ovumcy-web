@@ -125,12 +125,12 @@ func issueCSRFProbeCredentials(t *testing.T, app *fiber.App, posture csrfProbePo
 
 	var cookie string
 	for _, candidate := range response.Cookies() {
-		if candidate.Name == "ovumcy_csrf" {
+		if candidate.Name == "__Host-ovumcy_csrf" {
 			cookie = candidate.Name + "=" + candidate.Value
 		}
 	}
 	if cookie == "" {
-		t.Fatal("expected the csrf middleware to set the ovumcy_csrf cookie on the safe request")
+		t.Fatal("expected the csrf middleware to set the __Host-ovumcy_csrf cookie on the safe request")
 	}
 	return csrfProbeCredentials{token: token, cookie: cookie}
 }

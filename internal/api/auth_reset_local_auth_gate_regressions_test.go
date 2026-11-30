@@ -53,16 +53,16 @@ func TestRecoveryResetRedeemRefusesOnceLocalPublicAuthIsOff(t *testing.T) {
 	user := createOnboardingTestUser(t, database, "reset-gate-recovery@example.com", "StrongPass1", true)
 
 	recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
-	resetCookieValue := requestResetCookieByRecoveryCode(t, app, user.Email, recoveryCode, "StrongPass1")
+	resetCookieValue := requestResetCookieByRecoveryCode(t, app, secureWireName(t, resetPasswordCookieName), user.Email, recoveryCode, "StrongPass1")
 
 	stub.localPublicAuthEnabled = false
 
-	response := redeemResetCookie(t, app, resetCookieValue, "EvenStronger2")
+	response := redeemResetCookie(t, app, secureWireName(t, resetPasswordCookieName), resetCookieValue, "EvenStronger2")
 	assertStatusCode(t, response, http.StatusForbidden)
 	if got := readAPIError(t, response.Body); got != "local recovery unavailable" {
 		t.Fatalf("expected %q, got %q", "local recovery unavailable", got)
 	}
-	if authCookie := responseCookie(response.Cookies(), authCookieName); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatalf("expected a refused redeem to mint no session, got %#v", authCookie)
 	}
 
@@ -93,7 +93,7 @@ func TestForcedResetFromLocalLoginRedeemRefusedWhenLocalPublicAuthIsOff(t *testi
 		t.Fatalf("mark user must_change_password: %v", err)
 	}
 
-	resetCookieValue := forcedLocalResetCookieFromLogin(t, app, user.Email, "StrongPass1")
+	resetCookieValue := forcedLocalResetCookieFromLogin(t, app, secureWireName(t, resetPasswordCookieName), user.Email, "StrongPass1")
 
 	// The login above is itself a successful local authentication, and
 	// AuthService.rehashPasswordIfStale opportunistically upgrades a
@@ -109,12 +109,12 @@ func TestForcedResetFromLocalLoginRedeemRefusedWhenLocalPublicAuthIsOff(t *testi
 
 	stub.localPublicAuthEnabled = false
 
-	response := redeemResetCookie(t, app, resetCookieValue, "EvenStronger2")
+	response := redeemResetCookie(t, app, secureWireName(t, resetPasswordCookieName), resetCookieValue, "EvenStronger2")
 	assertStatusCode(t, response, http.StatusForbidden)
 	if got := readAPIError(t, response.Body); got != "local recovery unavailable" {
 		t.Fatalf("expected %q, got %q", "local recovery unavailable", got)
 	}
-	if authCookie := responseCookie(response.Cookies(), authCookieName); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatalf("expected a refused redeem to mint no session, got %#v", authCookie)
 	}
 
@@ -143,11 +143,11 @@ func TestForcedResetFromLocalLoginRedeemSucceedsWhenLocalPublicAuthIsOn(t *testi
 		t.Fatalf("mark user must_change_password: %v", err)
 	}
 
-	resetCookieValue := forcedLocalResetCookieFromLogin(t, app, user.Email, "StrongPass1")
+	resetCookieValue := forcedLocalResetCookieFromLogin(t, app, secureWireName(t, resetPasswordCookieName), user.Email, "StrongPass1")
 
-	response := redeemResetCookie(t, app, resetCookieValue, "EvenStronger2")
+	response := redeemResetCookie(t, app, secureWireName(t, resetPasswordCookieName), resetCookieValue, "EvenStronger2")
 	assertStatusCode(t, response, http.StatusOK)
-	if authCookie := responseCookie(response.Cookies(), authCookieName); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatalf("expected the forced-from-local redeem to mint a session while local sign-in stays on, got %#v", authCookie)
 	}
 }
@@ -165,13 +165,13 @@ func TestForcedResetFromOIDCRedeemSurvivesLocalPublicAuthBeingOff(t *testing.T) 
 	}
 	user.MustChangePassword = true
 
-	resetCookieValue := forcedOIDCResetCookieFromCallback(t, app, stub, user)
+	resetCookieValue := forcedOIDCResetCookieFromCallback(t, app, secureWireName(t, oidcStateCookieName), secureWireName(t, resetPasswordCookieName), stub, user)
 
 	stub.localPublicAuthEnabled = false
 
-	response := redeemResetCookie(t, app, resetCookieValue, "EvenStronger2")
+	response := redeemResetCookie(t, app, secureWireName(t, resetPasswordCookieName), resetCookieValue, "EvenStronger2")
 	assertStatusCode(t, response, http.StatusOK)
-	if authCookie := responseCookie(response.Cookies(), authCookieName); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatalf("expected the forced-from-OIDC redeem to mint a session even with local sign-in off, got %#v", authCookie)
 	}
 }
@@ -208,12 +208,12 @@ func TestForcedResetFromOIDCExpiredTokenGetsInvalidTokenNotLocalAuthDisabled(t *
 	}
 	resetCookieValue := mustSealResetCookieValueForTest(t, []byte(testAppSecretKey), expiredToken)
 
-	response := redeemResetCookie(t, app, resetCookieValue, "EvenStronger2")
+	response := redeemResetCookie(t, app, secureWireName(t, resetPasswordCookieName), resetCookieValue, "EvenStronger2")
 	assertStatusCode(t, response, http.StatusBadRequest)
 	if got := readAPIError(t, response.Body); got != "invalid reset token" {
 		t.Fatalf("expected %q, got %q", "invalid reset token", got)
 	}
-	if authCookie := responseCookie(response.Cookies(), authCookieName); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie != nil && strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatalf("expected a refused redeem to mint no session, got %#v", authCookie)
 	}
 
@@ -240,7 +240,7 @@ func TestLegacyOrUnrecognisedPurposeResetTokenRedeemRefusedAsInvalid(t *testing.
 	legacyToken := mustSignResetTokenForTest(t, user.ID, user.PasswordHash, time.Now().Add(10*time.Minute), time.Now())
 	resetCookieValue := mustSealResetCookieValueForTest(t, []byte(testAppSecretKey), legacyToken)
 
-	response := redeemResetCookie(t, app, resetCookieValue, "EvenStronger2")
+	response := redeemResetCookie(t, app, secureWireName(t, resetPasswordCookieName), resetCookieValue, "EvenStronger2")
 	assertStatusCode(t, response, http.StatusBadRequest)
 	if got := readAPIError(t, response.Body); got != "invalid reset token" {
 		t.Fatalf("expected %q, got %q", "invalid reset token", got)
@@ -258,20 +258,20 @@ func TestResetPasswordPageFollowsTheRedeemGate(t *testing.T) {
 	user := createOnboardingTestUser(t, database, "reset-gate-page@example.com", "StrongPass1", true)
 
 	recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
-	recoveryCookie := requestResetCookieByRecoveryCode(t, app, user.Email, recoveryCode, "StrongPass1")
+	recoveryCookie := requestResetCookieByRecoveryCode(t, app, secureWireName(t, resetPasswordCookieName), user.Email, recoveryCode, "StrongPass1")
 
 	forcedLocalUser := createOnboardingTestUser(t, database, "reset-gate-page-forced-local@example.com", "StrongPass1", true)
 	if err := database.Model(&models.User{}).Where("id = ?", forcedLocalUser.ID).Update("must_change_password", true).Error; err != nil {
 		t.Fatalf("mark user must_change_password: %v", err)
 	}
-	forcedLocalCookie := forcedLocalResetCookieFromLogin(t, app, forcedLocalUser.Email, "StrongPass1")
+	forcedLocalCookie := forcedLocalResetCookieFromLogin(t, app, secureWireName(t, resetPasswordCookieName), forcedLocalUser.Email, "StrongPass1")
 
 	forcedOIDCUser := createOnboardingTestUser(t, database, "reset-gate-page-forced-oidc@example.com", "StrongPass1", true)
 	if err := database.Model(&models.User{}).Where("id = ?", forcedOIDCUser.ID).Update("must_change_password", true).Error; err != nil {
 		t.Fatalf("mark user must_change_password: %v", err)
 	}
 	forcedOIDCUser.MustChangePassword = true
-	forcedOIDCCookie := forcedOIDCResetCookieFromCallback(t, app, stub, forcedOIDCUser)
+	forcedOIDCCookie := forcedOIDCResetCookieFromCallback(t, app, secureWireName(t, oidcStateCookieName), secureWireName(t, resetPasswordCookieName), stub, forcedOIDCUser)
 
 	expiredForcedOIDCToken, err := services.BuildPasswordResetToken(
 		[]byte(testAppSecretKey), forcedOIDCUser.ID, forcedOIDCUser.PasswordHash, forcedOIDCUser.AuthSessionVersion, testAuthSessionEpoch,
@@ -298,7 +298,7 @@ func TestResetPasswordPageFollowsTheRedeemGate(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodGet, "/reset-password", nil)
 			if testCase.cookie != "" {
-				request.Header.Set("Cookie", resetPasswordCookieName+"="+testCase.cookie)
+				request.Header.Set("Cookie", secureWireName(t, resetPasswordCookieName)+"="+testCase.cookie)
 			}
 			response := mustAppResponse(t, app, request)
 			assertStatusCode(t, response, testCase.wantStatus)
@@ -311,7 +311,7 @@ func TestResetPasswordPageFollowsTheRedeemGate(t *testing.T) {
 			// visit must not be answered with a Set-Cookie for a value nobody
 			// sent, which is the rule the TOTP readers already follow.
 			if testCase.cookie == "" {
-				if retracted := responseCookie(response.Cookies(), resetPasswordCookieName); retracted != nil {
+				if retracted := responseCookie(response.Cookies(), secureWireName(t, resetPasswordCookieName)); retracted != nil {
 					t.Fatalf("expected no reset-password cookie header on a request that carried none, got %#v", retracted)
 				}
 			}
@@ -322,7 +322,7 @@ func TestResetPasswordPageFollowsTheRedeemGate(t *testing.T) {
 	// the same answer the redeem gate gives — not a silent /login bounce that
 	// would misattribute the refusal to the instance toggle.
 	expiredRequest := httptest.NewRequest(http.MethodGet, "/reset-password", nil)
-	expiredRequest.Header.Set("Cookie", resetPasswordCookieName+"="+expiredForcedOIDCCookie)
+	expiredRequest.Header.Set("Cookie", secureWireName(t, resetPasswordCookieName)+"="+expiredForcedOIDCCookie)
 	expiredResponse := mustAppResponse(t, app, expiredRequest)
 	body := mustReadBodyString(t, expiredResponse.Body)
 	assertBodyContainsAll(t, body,
@@ -341,7 +341,7 @@ func newLocalAuthGateTestApp(t *testing.T) (*fiber.App, *gorm.DB, *stubOIDCWorkf
 	return app, database, stub
 }
 
-func redeemResetCookie(t *testing.T, app *fiber.App, resetCookieValue string, password string) *http.Response {
+func redeemResetCookie(t *testing.T, app *fiber.App, resetCookieName string, resetCookieValue string, password string) *http.Response {
 	t.Helper()
 
 	form := url.Values{
@@ -351,7 +351,7 @@ func redeemResetCookie(t *testing.T, app *fiber.App, resetCookieValue string, pa
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/password-resets/redeem", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("Cookie", resetPasswordCookieName+"="+resetCookieValue)
+	request.Header.Set("Cookie", resetCookieName+"="+resetCookieValue)
 	return mustAppResponse(t, app, request)
 }
 
@@ -359,7 +359,7 @@ func redeemResetCookie(t *testing.T, app *fiber.App, resetCookieValue string, pa
 // than sealing a cookie by hand, so the payload under test is the one
 // production writes: the plain login route authenticates with a LOCAL
 // password, so LoginService mints PasswordResetTokenPurposeForcedLocal.
-func forcedLocalResetCookieFromLogin(t *testing.T, app *fiber.App, email string, password string) string {
+func forcedLocalResetCookieFromLogin(t *testing.T, app *fiber.App, resetCookieName string, email string, password string) string {
 	t.Helper()
 
 	form := url.Values{"email": {email}, "password": {password}}
@@ -368,7 +368,7 @@ func forcedLocalResetCookieFromLogin(t *testing.T, app *fiber.App, email string,
 	response := mustAppResponse(t, app, request)
 	assertStatusCode(t, response, http.StatusSeeOther)
 
-	cookieValue := responseCookieValue(response.Cookies(), resetPasswordCookieName)
+	cookieValue := responseCookieValue(response.Cookies(), resetCookieName)
 	if cookieValue == "" {
 		t.Fatal("expected the forced-reset login to seal a reset-password cookie")
 	}
@@ -381,11 +381,11 @@ func forcedLocalResetCookieFromLogin(t *testing.T, app *fiber.App, email string,
 // row). The callback authenticates purely through the OIDC exchange the stub
 // stands in for — no local password is ever checked — so the mint must carry
 // PasswordResetTokenPurposeForcedOIDC.
-func forcedOIDCResetCookieFromCallback(t *testing.T, app *fiber.App, stub *stubOIDCWorkflowService, user models.User) string {
+func forcedOIDCResetCookieFromCallback(t *testing.T, app *fiber.App, stateCookieName string, resetCookieName string, stub *stubOIDCWorkflowService, user models.User) string {
 	t.Helper()
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), stateCookieName)
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -409,7 +409,7 @@ func forcedOIDCResetCookieFromCallback(t *testing.T, app *fiber.App, stub *stubO
 		t.Fatalf("expected the OIDC callback to route the forced-reset user to /reset-password, got %q", location)
 	}
 
-	cookieValue := responseCookieValue(callbackResponse.Cookies(), resetPasswordCookieName)
+	cookieValue := responseCookieValue(callbackResponse.Cookies(), resetCookieName)
 	if cookieValue == "" {
 		t.Fatal("expected the OIDC callback to seal a reset-password cookie for a forced-reset user")
 	}

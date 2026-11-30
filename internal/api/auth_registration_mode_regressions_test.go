@@ -397,7 +397,7 @@ func TestLoginAndRegistrationModesComposeForAnAnonymousVisitorAtEveryCell(t *tes
 			signIn.Header.Set("Accept", "application/json")
 			signIn.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			signInResponse := mustAppResponse(t, app, signIn)
-			sessionCookie := responseCookie(signInResponse.Cookies(), authCookieName)
+			sessionCookie := responseCookie(signInResponse.Cookies(), secureWireName(t, authCookieName))
 			signedIn := sessionCookie != nil && cellCookieIsLive(sessionCookie)
 			if cell.localPublicAuth() {
 				assertStatusCode(t, signInResponse, http.StatusOK)
@@ -429,7 +429,7 @@ func runCellOIDCCallback(t *testing.T, app *fiber.App, provider *cellOIDCProvide
 	t.Helper()
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil || provider.lastState == "" {
 		return cellCallbackReply{response: startResponse}
 	}
@@ -450,7 +450,7 @@ func runCellOIDCCallback(t *testing.T, app *fiber.App, provider *cellOIDCProvide
 
 func cellReplyFlashKey(t *testing.T, response *http.Response) string {
 	t.Helper()
-	cookie := responseCookie(response.Cookies(), exemptFlashCookieName)
+	cookie := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if cookie == nil || strings.TrimSpace(cookie.Value) == "" {
 		return ""
 	}
@@ -503,11 +503,11 @@ func observeCellReply(t *testing.T, response *http.Response, database *gorm.DB, 
 		}
 		masked.RawExpires = ""
 		switch cookie.Name {
-		case exemptFlashCookieName:
+		case secureWireName(t, exemptFlashCookieName):
 			masked.Value = "<flash>"
-		case authCookieName:
+		case secureWireName(t, authCookieName):
 			observation.hasAuthCookie = observation.hasAuthCookie || cellCookieIsLive(cookie)
-		case oidcLinkPendingCookieName:
+		case secureWireName(t, oidcLinkPendingCookieName):
 			observation.hasPendingCookie = observation.hasPendingCookie || cellCookieIsLive(cookie)
 		}
 		observation.cookieLines = append(observation.cookieLines, masked.String())

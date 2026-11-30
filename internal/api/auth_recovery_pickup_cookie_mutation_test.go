@@ -83,7 +83,7 @@ func TestRecoveryCodeIssuanceCookieCarriesFutureExpiry(t *testing.T) {
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	cookie := responseCookie(response.Cookies(), recoveryCodeCookieName)
+	cookie := responseCookie(response.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if cookie == nil {
 		t.Fatal("expected a recovery-code Set-Cookie in the response")
 	}
@@ -146,13 +146,13 @@ func TestRecoveryCodeDisplayStateRejectsForeignUserID(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), recoveryCodeCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed recovery cookie for owner A in response")
 	}
 
 	openRequest := httptest.NewRequest(http.MethodGet, "/open", nil)
-	openRequest.Header.Set("Cookie", recoveryCodeCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, recoveryCodeCookieName)+"="+cookieValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -238,13 +238,13 @@ func TestRecoveryCodeDeliveryStampsIssuingUser(t *testing.T) {
 	}
 	defer func() { _ = renderResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(renderResponse.Cookies(), recoveryCodeCookieName)
+	cookieValue := responseCookieValue(renderResponse.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected the delivery to seal the recovery-code cookie")
 	}
 
 	openRequest := httptest.NewRequest(http.MethodGet, "/open", nil)
-	openRequest.Header.Set("Cookie", recoveryCodeCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, recoveryCodeCookieName)+"="+cookieValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -257,7 +257,7 @@ func TestRecoveryCodeDeliveryStampsIssuingUser(t *testing.T) {
 	}
 
 	foreignRequest := httptest.NewRequest(http.MethodGet, "/open-foreign", nil)
-	foreignRequest.Header.Set("Cookie", recoveryCodeCookieName+"="+cookieValue)
+	foreignRequest.Header.Set("Cookie", secureWireName(t, recoveryCodeCookieName)+"="+cookieValue)
 	foreignResponse, err := app.Test(foreignRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open-foreign request: %v", err)

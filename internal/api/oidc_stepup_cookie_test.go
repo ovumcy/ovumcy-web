@@ -320,7 +320,7 @@ func TestPopOIDCStepupCookieWrongKey(t *testing.T) {
 	}
 	defer func() { _ = setResp.Body.Close() }()
 	for _, c := range setResp.Cookies() {
-		if c.Name == oidcStepupCookieName {
+		if c.Name == secureWireName(t, oidcStepupCookieName) {
 			cookieValue = c.Value
 		}
 	}
@@ -332,7 +332,7 @@ func TestPopOIDCStepupCookieWrongKey(t *testing.T) {
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 	popReq := httptest.NewRequest("GET", security.OIDCCallbackPath, nil)
-	popReq.Header.Set("Cookie", oidcStepupCookieName+"="+cookieValue)
+	popReq.Header.Set("Cookie", secureWireName(t, oidcStepupCookieName)+"="+cookieValue)
 	popResp, err := popApp.Test(popReq, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("pop request: %v", err)

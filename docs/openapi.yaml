@@ -115,7 +115,9 @@ components:
       description: |
         Sealed session cookie issued by `POST /api/v1/sessions` (or by completing
         the OIDC sign-in flow). Verified against `users.auth_session_version` on
-        every request. See [SECURITY.md](../SECURITY.md#cookies).
+        every request. On an instance with `COOKIE_SECURE=true` its name is
+        `__Host-ovumcy_auth`; the unprefixed name is not read there. See
+        [SECURITY.md](../SECURITY.md#cookies).
     csrfToken:
       type: apiKey
       in: header
@@ -128,7 +130,8 @@ components:
         state-changing request — including register, login, and password-reset
         — requires the token. Programmatic clients read it from the
         `ovumcy_csrf` cookie set on any GET (for example `GET /login`) and echo
-        it in the `X-CSRF-Token` header or `csrf_token` form field. See
+        it in the `X-CSRF-Token` header or `csrf_token` form field. With
+        `COOKIE_SECURE=true` the cookie is `__Host-ovumcy_csrf`. See
         [CSRF middleware configuration](../cmd/ovumcy/main.go).
 
   parameters:

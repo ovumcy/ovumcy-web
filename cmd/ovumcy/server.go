@@ -429,6 +429,7 @@ func configureFiberMiddleware(app *fiber.App, config runtimeConfig, handler *api
 		LimitReached: newCalendarPageRateLimitHandler(handler),
 	}))
 	app.Use(handler.LanguageMiddleware)
+	app.Use(handler.RetirePrePrefixCookies)
 	app.Use(csrf.New(csrfMiddlewareConfig(config.CookieSecure, handler)))
 }
 
@@ -528,7 +529,10 @@ func csrfMiddlewareConfig(cookieSecure bool, handler *api.Handler) csrf.Config {
 		// Fiber v3 removed KeyLookup and ContextKey: the token source is now a
 		// typed extractors.Extractor (see api.CSRFTokenExtractor, form-then-
 		// header) and the token is read back via csrf.TokenFromContext.
-		CookieName:     "ovumcy_csrf",
+		// `__Host-ovumcy_csrf` under COOKIE_SECURE (WEB-573). The prefix needs
+		// Path=/, pinned rather than left to the framework default.
+		CookieName:     api.CSRFCookieWireName(cookieSecure),
+		CookiePath:     "/",
 		CookieSameSite: "Lax",
 		CookieHTTPOnly: true,
 		CookieSecure:   cookieSecure,

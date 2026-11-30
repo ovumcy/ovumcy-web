@@ -120,7 +120,7 @@ func (handler *Handler) setOIDCStepupContinuationCookie(c fiber.Ctx, continuatio
 // (cmd/ovumcy), so within a running instance a codec that failed once fails
 // for every later request and no flow it refuses can complete.
 func (handler *Handler) peekOIDCStepupContinuationCookie(c fiber.Ctx) oidcStepupContinuation {
-	raw := strings.TrimSpace(c.Cookies(oidcStepupContinuationCookieName))
+	raw := handler.requestSealedCookie(c, oidcStepupContinuationCookieSpec)
 	if raw == "" {
 		return oidcStepupContinuation{}
 	}

@@ -90,7 +90,7 @@ func verifiedEmail(claims security.OIDCClaims) string {
 // for the account presenting it and has not expired. Every rejection clears the
 // cookie on the way out, as the TOTP cookie readers do.
 func (handler *Handler) parseOIDCLinkPendingCookie(c fiber.Ctx, sessionUserID uint) (oidcLinkPendingCookiePayload, error) {
-	raw := strings.TrimSpace(c.Cookies(oidcLinkPendingCookieName))
+	raw := handler.requestSealedCookie(c, oidcLinkPendingCookieSpec)
 	if raw == "" {
 		return oidcLinkPendingCookiePayload{}, errors.New("oidc link pending cookie missing")
 	}

@@ -272,8 +272,18 @@ func TestCalendarFeedRouteSetsNoCookieOnTheProductionStack(t *testing.T) {
 
 // loginOnProductionStack seeds an owner with a real password hash and signs in
 // through the production login route, CSRF included, returning the auth
-// cookie as a Cookie header value.
+// cookie as a Cookie header value. The stack is a plain one (COOKIE_SECURE
+// off), so both cookies carry their unprefixed names.
 func loginOnProductionStack(t *testing.T, app *fiber.App, database *gorm.DB, email string) string {
+	t.Helper()
+
+	return loginOnProductionStackNamed(t, app, database, email, "ovumcy_csrf", "ovumcy_auth")
+}
+
+// loginOnProductionStackNamed is loginOnProductionStack for a stack whose CSRF
+// and auth cookies go out under the given wire names; it refuses a login
+// response that carries no auth cookie of exactly that name.
+func loginOnProductionStackNamed(t *testing.T, app *fiber.App, database *gorm.DB, email, csrfCookieName, authCookieName string) string {
 	t.Helper()
 
 	const password = "StrongPass1"
@@ -286,7 +296,7 @@ func loginOnProductionStack(t *testing.T, app *fiber.App, database *gorm.DB, ema
 		t.Fatalf("set password hash: %v", err)
 	}
 
-	token, csrfCookie := issueCSRFFormCredentials(t, app)
+	token, csrfCookie := issueCSRFFormCredentialsNamed(t, app, csrfCookieName)
 	form := url.Values{"csrf_token": {token}, "email": {email}, "password": {password}}
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/sessions", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -301,9 +311,9 @@ func loginOnProductionStack(t *testing.T, app *fiber.App, database *gorm.DB, ema
 	if response.StatusCode != http.StatusSeeOther {
 		t.Fatalf("expected login status 303, got %d", response.StatusCode)
 	}
-	cookie := testResponseCookie(response.Cookies(), "ovumcy_auth")
+	cookie := testResponseCookie(response.Cookies(), authCookieName)
 	if cookie == nil || cookie.Value == "" {
-		t.Fatal("auth cookie is missing in login response")
+		t.Fatalf("auth cookie %s is missing in login response; Set-Cookie: %q", authCookieName, response.Header.Values("Set-Cookie"))
 	}
 	return cookie.Name + "=" + cookie.Value
 }

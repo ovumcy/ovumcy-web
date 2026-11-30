@@ -131,7 +131,7 @@ func (fixture *oidcStepupFixture) postStart(t *testing.T, newPassword, confirmPa
 func readStepupCookie(t *testing.T, response *http.Response) string {
 	t.Helper()
 	for _, c := range response.Cookies() {
-		if c.Name == oidcStepupCookieName && c.Value != "" {
+		if c.Name == secureWireName(t, oidcStepupCookieName) && c.Value != "" {
 			return c.Name + "=" + c.Value
 		}
 	}
@@ -279,7 +279,7 @@ func TestOIDCStartLocalPasswordSetupRejectsWeakPassword(t *testing.T) {
 		t.Fatal("must not initiate reauth when password validation fails")
 	}
 	for _, c := range response.Cookies() {
-		if c.Name == oidcStepupCookieName && c.Value != "" {
+		if c.Name == secureWireName(t, oidcStepupCookieName) && c.Value != "" {
 			t.Fatal("must not issue stepup cookie when password validation fails")
 		}
 	}
@@ -434,10 +434,10 @@ func TestOIDCCompleteLocalPasswordSetupHandsTheRevealOverSameOrigin(t *testing.T
 	if handoff := mustReadBodyString(t, bounceResponse.Body); !strings.Contains(handoff, oidcCallbackContinuePath) {
 		t.Fatalf("expected the hand-off document to navigate to %s, got %q", oidcCallbackContinuePath, handoff)
 	}
-	if reveal := responseCookie(bounceResponse.Cookies(), recoveryCodeCookieName); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
+	if reveal := responseCookie(bounceResponse.Cookies(), secureWireName(t, recoveryCodeCookieName)); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
 		t.Fatal("the bounce must not mint the reveal before the owner's session has been identified")
 	}
-	continuationCookie := responseCookie(bounceResponse.Cookies(), oidcStepupContinuationCookieName)
+	continuationCookie := responseCookie(bounceResponse.Cookies(), secureWireName(t, oidcStepupContinuationCookieName))
 	if continuationCookie == nil || strings.TrimSpace(continuationCookie.Value) == "" {
 		t.Fatal("expected the cross-site callback to seal a step-up continuation")
 	}
@@ -471,11 +471,11 @@ func TestOIDCCompleteLocalPasswordSetupHandsTheRevealOverSameOrigin(t *testing.T
 	// The reveal itself still has to ride the response, and the session with it:
 	// finalizing bumps AuthSessionVersion, so the handoff navigation carries the
 	// re-minted auth cookie or lands on /login instead.
-	revealCookie := responseCookie(callbackResponse.Cookies(), recoveryCodeCookieName)
+	revealCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if revealCookie == nil || strings.TrimSpace(revealCookie.Value) == "" {
 		t.Fatal("expected the callback to seal the one-time reveal cookie")
 	}
-	authCookie := responseCookie(callbackResponse.Cookies(), authCookieName)
+	authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatal("expected the callback to re-mint the auth cookie the handoff navigation carries")
 	}

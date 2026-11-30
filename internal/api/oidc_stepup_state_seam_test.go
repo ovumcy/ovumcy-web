@@ -193,7 +193,7 @@ func TestStepupDispatchRefusesACallbackStateThatDoesNotMatch(t *testing.T) {
 				})
 
 				assertFlashRefusal(t, response)
-				flash := decodeFlashCookieForTest(t, responseCookie(response.Cookies(), flashCookieName).Value)
+				flash := decodeFlashCookieForTest(t, responseCookie(response.Cookies(), secureWireName(t, flashCookieName)).Value)
 				if flash.SettingsError != mismatchKey {
 					t.Fatalf("expected the state-mismatch refusal %q for the %s callback state, got %q", mismatchKey, shape, flash.SettingsError)
 				}
@@ -234,7 +234,7 @@ func TestStepupDispatchLetsAMatchingStateReachItsCompletion(t *testing.T) {
 				}
 				// No flash at all is the part the seam cannot imitate: every
 				// answer it has is a flashed refusal.
-				if flash := responseCookie(response.Cookies(), flashCookieName); flash != nil && strings.TrimSpace(flash.Value) != "" {
+				if flash := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); flash != nil && strings.TrimSpace(flash.Value) != "" {
 					payload := decodeFlashCookieForTest(t, flash.Value)
 					t.Fatalf("expected no flash from the nothing-left-to-do arm of the local-password completion, got %+v — the seam answered instead of the completion", payload)
 				}
@@ -246,7 +246,7 @@ func TestStepupDispatchLetsAMatchingStateReachItsCompletion(t *testing.T) {
 			reached: func(t *testing.T, _ *stepupSeamHarness, _ models.User, response *http.Response) {
 				assertFlashRefusal(t, response)
 				wanted := settingsErasureNeedsAccountPasswordErrorSpec().Key
-				flash := decodeFlashCookieForTest(t, responseCookie(response.Cookies(), flashCookieName).Value)
+				flash := decodeFlashCookieForTest(t, responseCookie(response.Cookies(), secureWireName(t, flashCookieName)).Value)
 				if flash.SettingsError != wanted {
 					t.Fatalf("expected the erasure completion's own refusal %q, got %q — the seam refused before the completion ran", wanted, flash.SettingsError)
 				}
@@ -262,7 +262,7 @@ func TestStepupDispatchLetsAMatchingStateReachItsCompletion(t *testing.T) {
 				if location := response.Header.Get("Location"); location != oidcLinkConfirmPagePath {
 					t.Fatalf("expected the completion to send the owner to %s, got %q — the seam answered instead of the completion", oidcLinkConfirmPagePath, location)
 				}
-				if pending := responseCookie(response.Cookies(), oidcLinkPendingCookieName); pending == nil || strings.TrimSpace(pending.Value) == "" {
+				if pending := responseCookie(response.Cookies(), secureWireName(t, oidcLinkPendingCookieName)); pending == nil || strings.TrimSpace(pending.Value) == "" {
 					t.Fatal("expected the identity-link completion to park the identity in the pending-link cookie")
 				}
 				// The side effect, not only the answer: the completion asked

@@ -67,7 +67,7 @@ func assertOIDCCallbackRefusesTheForcedReset(t *testing.T, stub *stubOIDCWorkflo
 	})
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -84,7 +84,7 @@ func assertOIDCCallbackRefusesTheForcedReset(t *testing.T, stub *stubOIDCWorkflo
 	if location := callbackResponse.Header.Get("Location"); location != "/login" {
 		t.Fatalf("expected redirect to /login, got %q", location)
 	}
-	for _, name := range []string{resetPasswordCookieName, authCookieName, totpPendingCookieName} {
+	for _, name := range []string{secureWireName(t, resetPasswordCookieName), secureWireName(t, authCookieName), secureWireName(t, totpPendingCookieName)} {
 		if c := responseCookie(callbackResponse.Cookies(), name); c != nil && strings.TrimSpace(c.Value) != "" {
 			t.Fatalf("did not expect a %s cookie for an account without a local password", name)
 		}
@@ -92,7 +92,7 @@ func assertOIDCCallbackRefusesTheForcedReset(t *testing.T, stub *stubOIDCWorkflo
 	if !strings.Contains(logOutput, wantCause) {
 		t.Fatalf("expected the %s cause in the audit line, got %q", wantCause, logOutput)
 	}
-	flash := responseCookie(callbackResponse.Cookies(), exemptFlashCookieName)
+	flash := responseCookie(callbackResponse.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if flash == nil {
 		t.Fatal("expected a flash cookie carrying the refusal")
 	}
@@ -149,7 +149,7 @@ func TestResetRequiredAuditLineNamesItsCause(t *testing.T) {
 			auditLogEnabled: true,
 		})
 		startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-		stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+		stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 		if stateCookie == nil {
 			t.Fatal("expected OIDC state cookie from start flow")
 		}

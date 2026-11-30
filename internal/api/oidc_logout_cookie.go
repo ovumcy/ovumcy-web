@@ -53,7 +53,7 @@ func (handler *Handler) setOIDCLogoutBridgeCookie(c fiber.Ctx, sessionID string,
 }
 
 func (handler *Handler) readOIDCLogoutBridgeCookie(c fiber.Ctx, now time.Time) oidcLogoutBridgeCookiePayload {
-	raw := strings.TrimSpace(c.Cookies(oidcLogoutBridgeCookieName))
+	raw := handler.requestSealedCookie(c, oidcLogoutBridgeCookieSpec)
 	if raw == "" {
 		return oidcLogoutBridgeCookiePayload{}
 	}

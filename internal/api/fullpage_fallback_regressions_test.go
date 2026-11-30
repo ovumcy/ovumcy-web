@@ -357,7 +357,7 @@ func TestFullPageFallbackStepupRedirects(t *testing.T) {
 	app, database, _ := newFullPageFallbackApp(t, onboardingTestAppOptions{oidcService: stub, cookieSecure: true})
 
 	localUser := createOnboardingTestUser(t, database, "fullpage-stepup-local@example.com", "StrongPass1", true)
-	localCookie := loginAndExtractAuthCookie(t, app, localUser.Email, "StrongPass1")
+	localCookie := loginAndExtractAuthCookieNamed(t, app, localUser.Email, "StrongPass1", secureWireName(t, authCookieName))
 
 	t.Run("stepup callback without session redirects to settings", func(t *testing.T) {
 		stepupCookie, seedResponse := seedCookieHeader(t, app, "/__seed/oidc-stepup?user_id=777")
@@ -402,7 +402,7 @@ func TestFullPageFallbackStepupRedirects(t *testing.T) {
 		}
 
 		form := url.Values{"new_password": {"FreshStrong2"}, "confirm_password": {"FreshStrong2"}}
-		response := fullPageRequest(t, app, http.MethodPost, "/api/v1/users/current/password/step-up", form, authCookieName+"="+sealed)
+		response := fullPageRequest(t, app, http.MethodPost, "/api/v1/users/current/password/step-up", form, secureWireName(t, authCookieName)+"="+sealed)
 		defer func() { _ = response.Body.Close() }()
 
 		// The browser form submit must not be answered with a cross-origin 3xx:

@@ -60,7 +60,7 @@ func TestResetPasswordCookieFlagsFollowCookieSecureConfig(t *testing.T) {
 				t.Fatalf("expected status 303, got %d", response.StatusCode)
 			}
 
-			resetCookie := responseCookie(response.Cookies(), resetPasswordCookieName)
+			resetCookie := responseCookie(response.Cookies(), (&Handler{cookieSecure: tc.cookieSecure}).cookieName(resetPasswordCookieSpec))
 			if resetCookie == nil {
 				t.Fatalf("expected reset-password cookie in response")
 			}
@@ -106,13 +106,13 @@ func TestResetPasswordCookieRoundTripPreservesPayload(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), resetPasswordCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, resetPasswordCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed reset password cookie in response")
 	}
 
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", resetPasswordCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, resetPasswordCookieName)+"="+cookieValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -152,14 +152,14 @@ func TestResetPasswordCookieRejectsTamperedByte(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), resetPasswordCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, resetPasswordCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed reset password cookie in response")
 	}
 
 	tampered := flipLastBaseEncodedByte(t, cookieValue)
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", resetPasswordCookieName+"="+tampered)
+	openRequest.Header.Set("Cookie", secureWireName(t, resetPasswordCookieName)+"="+tampered)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open tampered request: %v", err)
@@ -205,13 +205,13 @@ func TestResetPasswordCookieRejectsForeignKey(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), resetPasswordCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, resetPasswordCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed reset password cookie in response")
 	}
 
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", resetPasswordCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, resetPasswordCookieName)+"="+cookieValue)
 	openResponse, err := openingApp.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -290,7 +290,7 @@ func TestResetPasswordCookieReaderClearsOnNonJSONPlaintext(t *testing.T) {
 	})
 
 	request := httptest.NewRequest("GET", "/open", nil)
-	request.Header.Set("Cookie", resetPasswordCookieName+"="+sealed)
+	request.Header.Set("Cookie", secureWireName(t, resetPasswordCookieName)+"="+sealed)
 	response, err := app.Test(request, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -326,7 +326,7 @@ func TestResetPasswordCookieReaderClearsOnBlankToken(t *testing.T) {
 	})
 
 	request := httptest.NewRequest("GET", "/open", nil)
-	request.Header.Set("Cookie", resetPasswordCookieName+"="+cookieValue)
+	request.Header.Set("Cookie", secureWireName(t, resetPasswordCookieName)+"="+cookieValue)
 	response, err := app.Test(request, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
