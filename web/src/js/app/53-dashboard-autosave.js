@@ -1387,8 +1387,11 @@
 
   function forgetDaySaveInFlight(event) {
     var form = dayEditorFormFromEvent(event);
-    // An abort is the unload itself; the pagehide resend still needs the note.
-    if (form && htmxDetail(event).finished) {
+    // Only an answer ends the save. Chromium fails an open fetch with a network
+    // error when the page unloads, before pagehide, and the resend there still
+    // needs the note; after a real network failure it stays too, so leaving
+    // the unsaved entry still asks and still resends it.
+    if (form && htmxDetail(event).xhr) {
       form.__ovumcyDaySaveInFlight = null;
     }
   }
