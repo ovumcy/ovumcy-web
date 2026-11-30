@@ -112,6 +112,8 @@
       openConfirm(detail.question, acceptLabel).then(function (confirmed) {
         if (confirmed) {
           detail.issueRequest(true);
+        } else if (typeof detail.dropRequest === "function") {
+          detail.dropRequest();
         }
       });
     });

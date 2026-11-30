@@ -1089,7 +1089,7 @@
       scheduleClearSuccessStatus(target);
     });
 
-    document.addEventListener(HTMX_EVENT.afterSwap, function (event) {
+    document.addEventListener(HTMX_EVENT.afterSettle, function (event) {
       var target = statusContainerFor(htmxDetail(event).target, requestSourceFromEvent(event));
       if (!target) {
         return;

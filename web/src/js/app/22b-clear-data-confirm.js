@@ -171,6 +171,9 @@
       // One pre-check and one confirm at a time: a second click while either
       // is open would otherwise queue a second DELETE behind the first.
       if (source.dataset.passwordPrecheckPending === "1") {
+        if (typeof detail.dropRequest === "function") {
+          detail.dropRequest();
+        }
         return;
       }
       source.dataset.passwordPrecheckPending = "1";
@@ -185,6 +188,8 @@
           source.dataset.passwordPrecheckPending = "";
           if (confirmed) {
             detail.issueRequest(true);
+          } else if (typeof detail.dropRequest === "function") {
+            detail.dropRequest();
           }
         });
     });

@@ -13,6 +13,10 @@
     responseError: "htmx:response:error",
     beforeSwap: "htmx:before:swap",
     afterSwap: "htmx:after:swap",
+    // htmx 2's afterSettle came after every afterSwap listener had run; htmx 4
+    // settles before after:swap, so finally:swap is the event that keeps that
+    // order (a focus restore must not be overridden by a swap handler).
+    afterSettle: "htmx:finally:swap",
     // After the swap and on every outcome, as htmx 2's afterRequest was;
     // htmx 4's own after:request fires before the swap and the error event.
     requestDone: "htmx:finally:request",
@@ -61,7 +65,12 @@
       return detail || {};
     }
     var xhr = htmxResponseView(ctx);
-    var failed = String(ctx.status || "").indexOf("error") === 0;
+    var status = String(ctx.status || "");
+    // A plain abort (the page unloading, hx-sync replacing it) is not an
+    // outcome: htmx 2 fired no afterRequest for it. A timeout aborts with the
+    // reason "timeout" and counts as a failure.
+    var aborted = status.indexOf("error: AbortError") === 0;
+    var failed = !aborted && status.indexOf("error") === 0;
     var swap = String(ctx.swap || "").trim();
     return {
       ctx: ctx,
@@ -76,10 +85,14 @@
       // extension, 204, hx-swap="none").
       shouldSwap: swap !== "none" && swap.indexOf("none ") !== 0,
       // False for a request that ended before it was sent (a declined
-      // confirm, a cancelled before:request): htmx 2 fired no afterRequest.
+      // confirm, a cancelled before:request) or was aborted: htmx 2 fired no
+      // afterRequest for either.
       finished: failed || !!xhr,
       question: ctx.confirm || null,
-      issueRequest: detail.issueRequest
+      issueRequest: detail.issueRequest,
+      // A confirm that ends in neither call holds the element's request queue
+      // for good under htmx 4: the next submit of that form never goes out.
+      dropRequest: detail.dropRequest
     };
   }
 

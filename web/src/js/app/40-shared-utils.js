@@ -119,10 +119,10 @@
     }
     function retry() {
       if (Date.now() > deadline || attempt()) {
-        document.removeEventListener(HTMX_EVENT.afterSwap, retry);
+        document.removeEventListener(HTMX_EVENT.afterSettle, retry);
       }
     }
-    document.addEventListener(HTMX_EVENT.afterSwap, retry);
+    document.addEventListener(HTMX_EVENT.afterSettle, retry);
   }
 
   function parseDateValue(value) {
