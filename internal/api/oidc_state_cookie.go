@@ -107,7 +107,7 @@ func (handler *Handler) setOIDCStateCookie(c fiber.Ctx, state oidcAuthState) err
 // no flow this arm refuses can complete. A second Handler — which only tests
 // build — would get its own attempt.
 func (handler *Handler) peekOIDCStateCookie(c fiber.Ctx) oidcAuthState {
-	raw := strings.TrimSpace(c.Cookies(oidcStateCookieName))
+	raw := handler.requestSealedCookie(c, oidcStateCookieSpec)
 	if raw == "" {
 		return oidcAuthState{}
 	}

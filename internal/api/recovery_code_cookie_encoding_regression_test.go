@@ -124,13 +124,13 @@ func TestRecoveryCodeCookieRoundTripPreservesPayload(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), recoveryCodeCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed recovery cookie in response")
 	}
 
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", recoveryCodeCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, recoveryCodeCookieName)+"="+cookieValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -167,14 +167,14 @@ func TestRecoveryCodeCookieRejectsTamperedByte(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), recoveryCodeCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed recovery cookie in response")
 	}
 
 	tampered := flipLastBaseEncodedByte(t, cookieValue)
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", recoveryCodeCookieName+"="+tampered)
+	openRequest.Header.Set("Cookie", secureWireName(t, recoveryCodeCookieName)+"="+tampered)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open tampered request: %v", err)
@@ -256,34 +256,34 @@ func TestRecoveryCodeCookieRefusesUnattributedOwner(t *testing.T) {
 	// The writer refuses a zero owner id and leaves no cookie behind.
 	unattributedSeal := mustReachNoContent(t, app, "/seal-unattributed", "", "the in-handler zero-owner-id rejection")
 	defer func() { _ = unattributedSeal.Body.Close() }()
-	if written := responseCookieValue(unattributedSeal.Cookies(), recoveryCodeCookieName); written != "" {
+	if written := responseCookieValue(unattributedSeal.Cookies(), secureWireName(t, recoveryCodeCookieName)); written != "" {
 		t.Fatalf("a refused seal must not leave a usable recovery cookie, got %q", written)
 	}
 
 	// Positive anchor: owner A's own reveal still works.
 	ownedSeal := mustReachNoContent(t, app, "/seal", "", "the owner-A seal")
 	defer func() { _ = ownedSeal.Body.Close() }()
-	ownedCookie := responseCookieValue(ownedSeal.Cookies(), recoveryCodeCookieName)
+	ownedCookie := responseCookieValue(ownedSeal.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if ownedCookie == "" {
 		t.Fatal("expected a sealed recovery cookie for owner A")
 	}
-	ownedResponse := mustReachNoContent(t, app, "/open", recoveryCodeCookieName+"="+ownedCookie, "the in-handler owner-A reveal assertion")
+	ownedResponse := mustReachNoContent(t, app, "/open", secureWireName(t, recoveryCodeCookieName)+"="+ownedCookie, "the in-handler owner-A reveal assertion")
 	defer func() { _ = ownedResponse.Body.Close() }()
 
 	// The same well-formed payload reveals nothing to a session with no id.
-	sessionlessResponse := mustReachNoContent(t, app, "/open-sessionless", recoveryCodeCookieName+"="+ownedCookie, "the in-handler sessionless assertion")
+	sessionlessResponse := mustReachNoContent(t, app, "/open-sessionless", secureWireName(t, recoveryCodeCookieName)+"="+ownedCookie, "the in-handler sessionless assertion")
 	defer func() { _ = sessionlessResponse.Body.Close() }()
 
 	// An unattributed payload reveals nothing and is cleared on the way out.
 	craftedSeal := mustReachNoContent(t, app, "/seal-unattributed-payload", "", "the unattributed-payload seal")
 	defer func() { _ = craftedSeal.Body.Close() }()
-	craftedCookie := responseCookieValue(craftedSeal.Cookies(), recoveryCodeCookieName)
+	craftedCookie := responseCookieValue(craftedSeal.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if craftedCookie == "" {
 		t.Fatal("expected a sealed unattributed payload to drive the read path")
 	}
-	craftedResponse := mustReachNoContent(t, app, "/open-unattributed", recoveryCodeCookieName+"="+craftedCookie, "the in-handler unattributed-payload assertion")
+	craftedResponse := mustReachNoContent(t, app, "/open-unattributed", secureWireName(t, recoveryCodeCookieName)+"="+craftedCookie, "the in-handler unattributed-payload assertion")
 	defer func() { _ = craftedResponse.Body.Close() }()
-	assertRevealCookieCleared(t, craftedResponse, recoveryCodeCookieName)
+	assertRevealCookieCleared(t, craftedResponse, secureWireName(t, recoveryCodeCookieName))
 }
 
 func TestRecoveryCodeCookieRejectsForeignKey(t *testing.T) {
@@ -320,13 +320,13 @@ func TestRecoveryCodeCookieRejectsForeignKey(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), recoveryCodeCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed recovery cookie in response")
 	}
 
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", recoveryCodeCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, recoveryCodeCookieName)+"="+cookieValue)
 	openResponse, err := openingApp.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)

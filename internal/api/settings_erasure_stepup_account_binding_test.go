@@ -26,7 +26,7 @@ func TestErasureStepupStartRefusesAPageFromAnotherAccount(t *testing.T) {
 
 			fixture := newOIDCStepupFixture(t, "erasure-binding-"+strings.ReplaceAll(strings.TrimPrefix(path, "/api/v1/users/current/"), "/", "-")+"@example.com")
 			other := createOnboardingTestUser(t, fixture.database, "erasure-binding-other-"+strings.ReplaceAll(path, "/", "-")+"@example.com", "StrongPass1", true)
-			otherBinding := renderedDayFormAccount(t, fixture.app, issueAuthCookieForUser(t, other), "/settings")
+			otherBinding := renderedDayFormAccount(t, fixture.app, issueAuthCookieForUserNamed(t, other, secureWireName(t, authCookieName)), "/settings")
 			ownBinding := renderedDayFormAccount(t, fixture.app, fixture.authCookie, "/settings")
 
 			start := func(binding string) *http.Response {
@@ -43,7 +43,7 @@ func TestErasureStepupStartRefusesAPageFromAnotherAccount(t *testing.T) {
 				return mustAppResponse(t, fixture.app, request)
 			}
 			armedStepup := func(response *http.Response) bool {
-				cookie := responseCookie(response.Cookies(), oidcStepupCookieName)
+				cookie := responseCookie(response.Cookies(), secureWireName(t, oidcStepupCookieName))
 				return cookie != nil && cookie.Value != ""
 			}
 

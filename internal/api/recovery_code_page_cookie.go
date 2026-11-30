@@ -169,7 +169,7 @@ func (handler *Handler) readRecoveryCodeDisplayState(c fiber.Ctx, userID uint, f
 		Surface:        recoveryCodeSurfaceDedicated,
 	}
 
-	raw := strings.TrimSpace(c.Cookies(recoveryCodeCookieName))
+	raw := handler.requestSealedCookie(c, recoveryCodeCookieSpec)
 	if raw == "" {
 		return state
 	}

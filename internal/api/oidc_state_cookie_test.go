@@ -46,7 +46,7 @@ func TestPeekOIDCStateCookieRejectsExpiredPayload(t *testing.T) {
 	})
 
 	request := httptest.NewRequest("GET", security.OIDCCallbackPath, nil)
-	request.Header.Set("Cookie", oidcStateCookieName+"="+sealed)
+	request.Header.Set("Cookie", secureWireName(t, oidcStateCookieName)+"="+sealed)
 	response, testErr := app.Test(request, testConfigNoTimeout)
 	if testErr != nil {
 		t.Fatalf("request failed: %v", testErr)
@@ -91,13 +91,13 @@ func TestOIDCStateCookieRoundTripPreservesPayload(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), oidcStateCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed oidc state cookie in response")
 	}
 
 	openRequest := httptest.NewRequest("GET", security.OIDCCallbackPath, nil)
-	openRequest.Header.Set("Cookie", oidcStateCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, oidcStateCookieName)+"="+cookieValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -143,13 +143,13 @@ func TestOIDCStateCookieRejectsForeignKey(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), oidcStateCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed oidc state cookie in response")
 	}
 
 	openRequest := httptest.NewRequest("GET", security.OIDCCallbackPath, nil)
-	openRequest.Header.Set("Cookie", oidcStateCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, oidcStateCookieName)+"="+cookieValue)
 	openResponse, err := openingApp.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -190,14 +190,14 @@ func TestOIDCStateCookieRejectsTamperedByte(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), oidcStateCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed oidc state cookie in response")
 	}
 
 	tampered := flipLastBaseEncodedByte(t, cookieValue)
 	openRequest := httptest.NewRequest("GET", security.OIDCCallbackPath, nil)
-	openRequest.Header.Set("Cookie", oidcStateCookieName+"="+tampered)
+	openRequest.Header.Set("Cookie", secureWireName(t, oidcStateCookieName)+"="+tampered)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open tampered request: %v", err)

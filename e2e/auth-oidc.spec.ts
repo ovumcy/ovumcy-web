@@ -83,9 +83,7 @@ async function signInViaOIDCOnlyAndEnableLocalPassword(
       page.locator('[data-settings-local-password-form] button[type="submit"]').click(),
     ]);
     await expect(page).toHaveURL(/\/settings(?:\?.*)?$/);
-    expect(
-      (await page.context().cookies()).some((cookie) => cookie.name === 'ovumcy_recovery_code' && cookie.value !== ''),
-    ).toBe(false);
+    expect((await cookieByName(page.context(), 'ovumcy_recovery_code'))?.value ?? '').toBe('');
   } else {
     // "Already set" is confirmed positively, not inferred from the setup form's
     // absence: an enrolled account renders the change-password variant, which
@@ -213,7 +211,7 @@ test.describe('Auth: OIDC login entry', () => {
     // removed the public link-confirm route and the cookie it used to read
     // entirely, so there is nothing left for a browser to be handed off to.
     expect(await cookieByName(context, 'ovumcy_auth')).toBeFalsy();
-    expect(await cookieByName(context, 'ovumcy_oidc_link_pending')).toBeFalsy();
+    expect(await cookieByName(context, 'ovumcy_oidc_link_confirm')).toBeFalsy();
 
     // The link is made from an authenticated session instead, so sign in with
     // the account's existing method first.

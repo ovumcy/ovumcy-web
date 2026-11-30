@@ -61,9 +61,8 @@ test.describe('Auth: register, login, logout', () => {
     await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
     expectNoSensitiveAuthParams(page.url());
 
-    const cookies = await context.cookies();
     for (const name of ['ovumcy_auth', 'ovumcy_recovery_code']) {
-      expect(cookies.find((cookie) => cookie.name === name)).toBeUndefined();
+      expect(await cookieByName(context, name)).toBeUndefined();
     }
 
     const errorBanner = page.locator('.status-error');

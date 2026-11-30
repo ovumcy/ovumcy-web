@@ -197,7 +197,7 @@ func (handler *Handler) setRegisterPickupCookie(c fiber.Ctx, payload registerPic
 }
 
 func (handler *Handler) popRegisterPickupCookie(c fiber.Ctx) (registerPickupPayload, bool) {
-	raw := strings.TrimSpace(c.Cookies(registerPickupCookieName))
+	raw := handler.requestSealedCookie(c, registerPickupCookieSpec)
 	if raw == "" {
 		return registerPickupPayload{}, false
 	}

@@ -181,21 +181,21 @@ func TestForcedResetFromOIDCOnAnOIDCOnlyInstanceMintsNoRecoveryCode(t *testing.T
 	user.MustChangePassword = true
 	user.RecoveryCodeHash = priorHash
 
-	resetCookieValue := forcedOIDCResetCookieFromCallback(t, app, stub, user)
+	resetCookieValue := forcedOIDCResetCookieFromCallback(t, app, secureWireName(t, oidcStateCookieName), secureWireName(t, resetPasswordCookieName), stub, user)
 	stub.localPublicAuthEnabled = false
 
-	response := redeemResetCookie(t, app, resetCookieValue, "EvenStronger2")
+	response := redeemResetCookie(t, app, secureWireName(t, resetPasswordCookieName), resetCookieValue, "EvenStronger2")
 	defer func() { _ = response.Body.Close() }()
 	assertStatusCode(t, response, http.StatusOK)
 
-	if reveal := responseCookie(response.Cookies(), recoveryCodeCookieName); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
-		t.Fatalf("expected no %s cookie on an oidc_only instance", recoveryCodeCookieName)
+	if reveal := responseCookie(response.Cookies(), secureWireName(t, recoveryCodeCookieName)); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
+		t.Fatalf("expected no %s cookie on an oidc_only instance", secureWireName(t, recoveryCodeCookieName))
 	}
 	body := mustReadBodyString(t, response.Body)
 	if strings.Contains(body, "recovery_code") || strings.Contains(body, "/recovery-code") {
 		t.Fatalf("expected the answer not to name the reveal surface, got %q", body)
 	}
-	authCookie := responseCookie(response.Cookies(), authCookieName)
+	authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatal("expected the reset to re-issue the auth cookie past its own session bump")
 	}
@@ -233,7 +233,7 @@ func TestForcedResetFromOIDCOnAnOIDCOnlyInstanceRedirectsPastTheReveal(t *testin
 	}
 	user.MustChangePassword = true
 
-	resetCookieValue := forcedOIDCResetCookieFromCallback(t, app, stub, user)
+	resetCookieValue := forcedOIDCResetCookieFromCallback(t, app, secureWireName(t, oidcStateCookieName), secureWireName(t, resetPasswordCookieName), stub, user)
 	stub.localPublicAuthEnabled = false
 
 	response := redeemResetCookieAsBrowser(t, app, resetCookieValue, "EvenStronger2")
@@ -242,10 +242,10 @@ func TestForcedResetFromOIDCOnAnOIDCOnlyInstanceRedirectsPastTheReveal(t *testin
 	if location := response.Header.Get("Location"); location != "/dashboard" {
 		t.Fatalf("expected a redirect to /dashboard, got %q", location)
 	}
-	if reveal := responseCookie(response.Cookies(), recoveryCodeCookieName); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
-		t.Fatalf("expected no %s cookie on an oidc_only instance", recoveryCodeCookieName)
+	if reveal := responseCookie(response.Cookies(), secureWireName(t, recoveryCodeCookieName)); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
+		t.Fatalf("expected no %s cookie on an oidc_only instance", secureWireName(t, recoveryCodeCookieName))
 	}
-	if authCookie := responseCookie(response.Cookies(), authCookieName); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatal("expected the reset to issue a session")
 	}
 }

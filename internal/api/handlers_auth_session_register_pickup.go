@@ -203,7 +203,7 @@ func (handler *Handler) refuseRegisterPickupRequest(c fiber.Ctx, reason string) 
 	// This refusal fires on exactly the request requireFirstPartyRequest
 	// exists to name (WEB-40): the exempt channel, never the shared page slot
 	// a same-origin navigation may have pending. See exemptFlashCookieSpec.
-	if strings.TrimSpace(c.Cookies(registerPickupCookieName)) != "" {
+	if handler.requestSealedCookie(c, registerPickupCookieSpec) != "" {
 		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: "register pickup unavailable"})
 	}
 	handler.logSecurityEvent(c, "auth.register_pickup", "redirect_signin", securityEventField("reason", reason))

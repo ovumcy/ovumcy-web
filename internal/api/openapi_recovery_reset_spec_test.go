@@ -26,7 +26,7 @@ func TestPasswordResetRedeemBrowserSurfaceRedirectsToRecoveryCode(t *testing.T) 
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "redeem-browser-redirect@example.com", "StrongPass1", true)
 	recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
-	resetCookie := requestResetCookieByRecoveryCode(t, app, user.Email, recoveryCode, "StrongPass1")
+	resetCookie := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, recoveryCode, "StrongPass1")
 
 	form := url.Values{
 		"password":         {"EvenStronger2"},
@@ -60,7 +60,7 @@ func TestPasswordResetRedeemHTMXSurfaceAnswersHXRedirectNotJSON(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "redeem-htmx-surface@example.com", "StrongPass1", true)
 	recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
-	resetCookie := requestResetCookieByRecoveryCode(t, app, user.Email, recoveryCode, "StrongPass1")
+	resetCookie := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, recoveryCode, "StrongPass1")
 
 	form := url.Values{
 		"password":         {"EvenStronger2"},
@@ -131,17 +131,17 @@ func TestForcedResetFromOIDCUnverifiableTOTPRedeemCompletesRecovery(t *testing.T
 
 	stub.localPublicAuthEnabled = false
 
-	response := redeemResetCookie(t, app, resetCookie, "EvenStronger2")
+	response := redeemResetCookie(t, app, secureWireName(t, resetPasswordCookieName), resetCookie, "EvenStronger2")
 	assertStatusCode(t, response, http.StatusOK)
 
 	payload := readRecoveryCodeFlowJSON(t, response)
 	if payload["ok"] != true || payload["next_step"] != nil || payload["next_path"] != nil {
 		t.Fatalf("expected a plain ok answer with no reveal step on an oidc_only instance, got %#v", payload)
 	}
-	if reveal := responseCookie(response.Cookies(), recoveryCodeCookieName); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
-		t.Fatalf("expected no %s cookie on an oidc_only instance", recoveryCodeCookieName)
+	if reveal := responseCookie(response.Cookies(), secureWireName(t, recoveryCodeCookieName)); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
+		t.Fatalf("expected no %s cookie on an oidc_only instance", secureWireName(t, recoveryCodeCookieName))
 	}
-	if authCookie := responseCookie(response.Cookies(), authCookieName); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatal("expected the forced reset to issue a session")
 	}
 }
@@ -159,7 +159,7 @@ func forcedOIDCResetCookieFromUnverifiableTOTPCallback(t *testing.T, app *fiber.
 	t.Helper()
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -183,7 +183,7 @@ func forcedOIDCResetCookieFromUnverifiableTOTPCallback(t *testing.T, app *fiber.
 		t.Fatalf("expected the OIDC callback to route the forced-reset user to /reset-password, got %q", location)
 	}
 
-	cookieValue := responseCookieValue(callbackResponse.Cookies(), resetPasswordCookieName)
+	cookieValue := responseCookieValue(callbackResponse.Cookies(), secureWireName(t, resetPasswordCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected the OIDC callback to seal a reset-password cookie for a forced-reset user")
 	}

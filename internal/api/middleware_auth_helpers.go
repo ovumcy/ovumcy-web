@@ -18,7 +18,7 @@ func (handler *Handler) respondSessionFault(c fiber.Ctx) error {
 }
 
 func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
-	rawToken := strings.TrimSpace(c.Cookies(authCookieName))
+	rawToken := handler.requestSealedCookie(c, authCookieSpec)
 	if rawToken == "" {
 		return nil, errors.New("missing auth cookie")
 	}

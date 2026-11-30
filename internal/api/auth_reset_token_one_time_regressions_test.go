@@ -20,7 +20,7 @@ func TestResetPasswordTokenCannotBeReusedAfterSuccessfulReset(t *testing.T) {
 	user := createOnboardingTestUser(t, database, "reset-one-time@example.com", "StrongPass1", true)
 
 	recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
-	resetCookieValue := requestResetCookieByRecoveryCode(t, app, user.Email, recoveryCode, "StrongPass1")
+	resetCookieValue := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, recoveryCode, "StrongPass1")
 
 	firstResetForm := url.Values{
 		"password":         {"EvenStronger2"},
@@ -146,7 +146,7 @@ func TestOriginalRecoveryCodeRejectedAfterCompletedReset(t *testing.T) {
 	user := createOnboardingTestUser(t, database, "recovery-rotation-http@example.com", "StrongPass1", true)
 
 	originalRecoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
-	resetCookieValue := requestResetCookieByRecoveryCode(t, app, user.Email, originalRecoveryCode, "StrongPass1")
+	resetCookieValue := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, originalRecoveryCode, "StrongPass1")
 
 	resetForm := url.Values{
 		"password":         {"EvenStronger2"},
@@ -195,7 +195,7 @@ func TestOriginalRecoveryCodeRejectedAfterCompletedReset(t *testing.T) {
 	}
 }
 
-func requestResetCookieByRecoveryCode(t *testing.T, app *fiber.App, email string, recoveryCode string, password string) string {
+func requestResetCookieByRecoveryCode(t *testing.T, app *fiber.App, resetCookieName string, email string, recoveryCode string, password string) string {
 	t.Helper()
 
 	form := url.Values{
@@ -215,7 +215,7 @@ func requestResetCookieByRecoveryCode(t *testing.T, app *fiber.App, email string
 	if response.StatusCode != http.StatusSeeOther {
 		t.Fatalf("expected forgot-password status 303, got %d", response.StatusCode)
 	}
-	resetCookie := responseCookie(response.Cookies(), resetPasswordCookieName)
+	resetCookie := responseCookie(response.Cookies(), resetCookieName)
 	if resetCookie == nil || strings.TrimSpace(resetCookie.Value) == "" {
 		t.Fatalf("expected reset-password cookie in forgot-password response")
 	}

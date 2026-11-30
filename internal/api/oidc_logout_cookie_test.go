@@ -53,13 +53,13 @@ func TestOIDCLogoutBridgeCookieRoundTripPreservesPayload(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), oidcLogoutBridgeCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, oidcLogoutBridgeCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed oidc logout bridge cookie in response")
 	}
 
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", oidcLogoutBridgeCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, oidcLogoutBridgeCookieName)+"="+cookieValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -100,14 +100,14 @@ func TestOIDCLogoutBridgeCookieRejectsTamperedByte(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), oidcLogoutBridgeCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, oidcLogoutBridgeCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed oidc logout bridge cookie in response")
 	}
 
 	tampered := flipLastBaseEncodedByte(t, cookieValue)
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", oidcLogoutBridgeCookieName+"="+tampered)
+	openRequest.Header.Set("Cookie", secureWireName(t, oidcLogoutBridgeCookieName)+"="+tampered)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open tampered request: %v", err)
@@ -118,7 +118,7 @@ func TestOIDCLogoutBridgeCookieRejectsTamperedByte(t *testing.T) {
 	}
 	// The reader's tamper branch must also retract the cookie on THIS response,
 	// not merely refuse to decode it on a later re-open.
-	assertSealedCookieCleared(t, openResponse.Cookies(), oidcLogoutBridgeCookieName, oidcLogoutBridgePath)
+	assertSealedCookieCleared(t, openResponse.Cookies(), secureWireName(t, oidcLogoutBridgeCookieName), oidcLogoutBridgePath)
 }
 
 func TestOIDCLogoutBridgeCookieRejectsForeignKey(t *testing.T) {
@@ -156,13 +156,13 @@ func TestOIDCLogoutBridgeCookieRejectsForeignKey(t *testing.T) {
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
 
-	cookieValue := responseCookieValue(sealResponse.Cookies(), oidcLogoutBridgeCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, oidcLogoutBridgeCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed oidc logout bridge cookie in response")
 	}
 
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", oidcLogoutBridgeCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, oidcLogoutBridgeCookieName)+"="+cookieValue)
 	openResponse, err := openingApp.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -173,7 +173,7 @@ func TestOIDCLogoutBridgeCookieRejectsForeignKey(t *testing.T) {
 	}
 	// A rotated-key handler must retract the cookie on THIS response, not
 	// merely refuse to decode it on a later re-open.
-	assertSealedCookieCleared(t, openResponse.Cookies(), oidcLogoutBridgeCookieName, oidcLogoutBridgePath)
+	assertSealedCookieCleared(t, openResponse.Cookies(), secureWireName(t, oidcLogoutBridgeCookieName), oidcLogoutBridgePath)
 }
 
 // TestOIDCLogoutBridgeCookieRefusesToMintWithoutAnOwner pins the seal-time
@@ -216,7 +216,7 @@ func TestOIDCLogoutBridgeCookieRefusesToMintWithoutAnOwner(t *testing.T) {
 	if refused.StatusCode != fiber.StatusNoContent {
 		t.Fatalf("expected /seal-unattributed to reach 204, got %d; the in-handler refusal may have been skipped", refused.StatusCode)
 	}
-	assertSealedCookieCleared(t, refused.Cookies(), oidcLogoutBridgeCookieName, oidcLogoutBridgePath)
+	assertSealedCookieCleared(t, refused.Cookies(), secureWireName(t, oidcLogoutBridgeCookieName), oidcLogoutBridgePath)
 
 	minted, err := app.Test(httptest.NewRequest("GET", "/seal-attributed", nil), testConfigNoTimeout)
 	if err != nil {
@@ -226,7 +226,7 @@ func TestOIDCLogoutBridgeCookieRefusesToMintWithoutAnOwner(t *testing.T) {
 	if minted.StatusCode != fiber.StatusNoContent {
 		t.Fatalf("expected /seal-attributed to reach 204, got %d", minted.StatusCode)
 	}
-	if responseCookieValue(minted.Cookies(), oidcLogoutBridgeCookieName) == "" {
+	if responseCookieValue(minted.Cookies(), secureWireName(t, oidcLogoutBridgeCookieName)) == "" {
 		t.Fatal("the same call naming an owner must mint a bridge cookie; without this anchor the refusal above proves nothing")
 	}
 }
@@ -274,7 +274,7 @@ func TestOIDCLogoutBridgeCookieRefusesAnUnattributedPayloadAndRetractsIt(t *test
 	})
 
 	request := httptest.NewRequest("GET", "/open", nil)
-	request.Header.Set("Cookie", oidcLogoutBridgeCookieName+"="+sealed)
+	request.Header.Set("Cookie", secureWireName(t, oidcLogoutBridgeCookieName)+"="+sealed)
 	response, err := app.Test(request, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -284,7 +284,7 @@ func TestOIDCLogoutBridgeCookieRefusesAnUnattributedPayloadAndRetractsIt(t *test
 		t.Fatalf("expected /open to reach 204, got %d; the in-handler refusal may have been skipped", response.StatusCode)
 	}
 
-	assertSealedCookieCleared(t, response.Cookies(), oidcLogoutBridgeCookieName, oidcLogoutBridgePath)
+	assertSealedCookieCleared(t, response.Cookies(), secureWireName(t, oidcLogoutBridgeCookieName), oidcLogoutBridgePath)
 }
 
 // flipLastBaseEncodedByte XORs the last byte of the base64url-decoded portion

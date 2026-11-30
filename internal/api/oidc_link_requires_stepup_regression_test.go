@@ -64,7 +64,7 @@ func sealPendingLinkCookie(t *testing.T, secret []byte, userID uint, version int
 	if err != nil {
 		t.Fatalf("seal pending: %v", err)
 	}
-	return oidcLinkPendingCookieName + "=" + sealed
+	return secureWireName(t, oidcLinkPendingCookieName) + "=" + sealed
 }
 
 // confirmLinkWithPendingCookie posts the interstitial's confirm as the
@@ -128,7 +128,7 @@ func TestOIDCLinkNeverBindsAForeignSubjectWithoutAFreshStepUp(t *testing.T) {
 		t.Helper()
 		start := mustAppResponse(t, fixture.app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 		defer func() { _ = start.Body.Close() }()
-		stateCookie := responseCookie(start.Cookies(), oidcStateCookieName)
+		stateCookie := responseCookie(start.Cookies(), secureWireName(t, oidcStateCookieName))
 		if stateCookie == nil || fixture.oidcStub.lastStartState == "" {
 			t.Fatal("fixture: the start route minted no sign-in state")
 		}
@@ -160,7 +160,7 @@ func TestOIDCLinkNeverBindsAForeignSubjectWithoutAFreshStepUp(t *testing.T) {
 			assertCallbackWasAnOrdinarySignIn(t, fixture, response)
 		}},
 		{"callback with a valid sign-in state and a forged step-up cookie", func(t *testing.T, fixture *oidcStepupFixture) {
-			response := callbackWith(t, fixture, oidcStepupCookieName+"=forged-not-sealed")
+			response := callbackWith(t, fixture, secureWireName(t, oidcStepupCookieName)+"=forged-not-sealed")
 			defer func() { _ = response.Body.Close() }()
 			assertCallbackWasAnOrdinarySignIn(t, fixture, response)
 		}},
@@ -183,7 +183,7 @@ func TestOIDCLinkNeverBindsAForeignSubjectWithoutAFreshStepUp(t *testing.T) {
 			}
 			// Not the owner's return trip, so it must not spend the owner's
 			// step-up: the cookie stays for the real callback.
-			if retracted := responseCookie(response.Cookies(), oidcStepupCookieName); retracted != nil {
+			if retracted := responseCookie(response.Cookies(), secureWireName(t, oidcStepupCookieName)); retracted != nil {
 				t.Fatalf("a callback for another state touched the owner's step-up cookie: %+v", retracted)
 			}
 
@@ -223,7 +223,7 @@ func TestOIDCLinkNeverBindsAForeignSubjectWithoutAFreshStepUp(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/auth/oidc/callback", strings.NewReader(form.Encode()))
 			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			request.Header.Set("Accept", "application/json")
-			request.Header.Set("Cookie", joinCookieHeader(issueAuthCookieForUser(t, other), stepup))
+			request.Header.Set("Cookie", joinCookieHeader(issueAuthCookieForUserNamed(t, other, secureWireName(t, authCookieName)), stepup))
 			response := mustAppResponse(t, fixture.app, request)
 			defer func() { _ = response.Body.Close() }()
 
@@ -245,7 +245,7 @@ func TestOIDCLinkNeverBindsAForeignSubjectWithoutAFreshStepUp(t *testing.T) {
 			assertLinkConfirmRefused(t, response, staleSpec)
 		}},
 		{"confirm with a forged pending cookie", func(t *testing.T, fixture *oidcStepupFixture) {
-			response := confirmLinkWithPendingCookie(t, fixture, oidcLinkPendingCookieName+"=forged-not-sealed")
+			response := confirmLinkWithPendingCookie(t, fixture, secureWireName(t, oidcLinkPendingCookieName)+"=forged-not-sealed")
 			defer func() { _ = response.Body.Close() }()
 			assertLinkConfirmRefused(t, response, staleSpec)
 		}},
@@ -315,7 +315,7 @@ func TestOIDCLinkNeverBindsAForeignSubjectWithoutAFreshStepUp(t *testing.T) {
 		}
 		revoked := fixture.user
 		revoked.AuthSessionVersion = storedAuthSessionVersion(t, fixture.database, fixture.user.ID)
-		fixture.authCookie = issueAuthCookieForUser(t, revoked)
+		fixture.authCookie = issueAuthCookieForUserNamed(t, revoked, secureWireName(t, authCookieName))
 		rowsBefore := oidcIdentityRowCount(t, fixture)
 
 		response := confirmLinkWithPendingCookie(t, fixture, pending)
@@ -383,7 +383,7 @@ func TestOIDCLinkBindsTheSubjectThroughTheLegitimateStepUp(t *testing.T) {
 	if got := storedAuthSessionVersion(t, fixture.database, fixture.user.ID); got != versionBefore+1 {
 		t.Fatalf("control: expected AuthSessionVersion %d, got %d", versionBefore+1, got)
 	}
-	if reissued := responseCookie(response.Cookies(), authCookieName); reissued == nil || strings.TrimSpace(reissued.Value) == "" {
+	if reissued := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); reissued == nil || strings.TrimSpace(reissued.Value) == "" {
 		t.Fatal("control: the link must re-issue this device's session")
 	}
 }
@@ -397,11 +397,11 @@ func assertSettingsRefusalRedirect(t *testing.T, response *http.Response, want A
 	}
 	// A request that does not state Sec-Fetch-Site: same-origin lands its
 	// refusal in the CSRF-exempt flash slot, a stated one in the ordinary slot.
-	flash := mustReadExemptFlashPayload
-	if responseCookie(response.Cookies(), flashCookieName) != nil {
-		flash = mustReadFlashPayload
+	flashName := exemptFlashCookieName
+	if responseCookie(response.Cookies(), secureWireName(t, flashCookieName)) != nil {
+		flashName = flashCookieName
 	}
-	if got := flash(t, []byte(testAppSecretKey), response.Cookies()).SettingsError; got != want.Key {
+	if got := mustReadFlashPayloadFromCookie(t, []byte(testAppSecretKey), response.Cookies(), flashName, secureWireName(t, flashName)).SettingsError; got != want.Key {
 		t.Fatalf("expected the settings flash %q, got %q", want.Key, got)
 	}
 }
@@ -414,7 +414,7 @@ func assertLinkStartRefusedBeforeAnyStepup(t *testing.T, fixture *oidcStepupFixt
 	if response.StatusCode != want.Status {
 		t.Fatalf("expected the link step-up refused with %d, got %d", want.Status, response.StatusCode)
 	}
-	if cookie := responseCookie(response.Cookies(), oidcStepupCookieName); cookie != nil && cookie.Value != "" {
+	if cookie := responseCookie(response.Cookies(), secureWireName(t, oidcStepupCookieName)); cookie != nil && cookie.Value != "" {
 		t.Fatal("a step-up cookie was minted without the account password")
 	}
 	if fixture.oidcStub.lastReauthState != "" {
@@ -440,7 +440,7 @@ func assertCallbackWasAnOrdinarySignIn(t *testing.T, fixture *oidcStepupFixture,
 
 func assertNoPendingLinkParked(t *testing.T, response *http.Response) {
 	t.Helper()
-	if cookie := responseCookie(response.Cookies(), oidcLinkPendingCookieName); cookie != nil && cookie.Value != "" {
+	if cookie := responseCookie(response.Cookies(), secureWireName(t, oidcLinkPendingCookieName)); cookie != nil && cookie.Value != "" {
 		t.Fatal("the callback parked an identity for the owner to confirm")
 	}
 }

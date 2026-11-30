@@ -1,0 +1,66 @@
+package api
+
+import (
+	"strings"
+
+	"github.com/gofiber/fiber/v3"
+)
+
+// csrfCookieName is the base name of the fiber csrf middleware's token cookie.
+// The middleware is mounted in cmd/ovumcy and reads its cookie by the wire name
+// CSRFCookieWireName returns; the retraction of the pre-prefix copy
+// (expireRetiredCookies) needs the base name here.
+const csrfCookieName = "ovumcy_csrf"
+
+const (
+	hostCookiePrefix   = "__Host-"
+	secureCookiePrefix = "__Secure-"
+)
+
+// cookieWireName is the one place a cookie's name on the wire is decided. Under
+// COOKIE_SECURE a Path=/ cookie takes `__Host-` and any other path `__Secure-`:
+// the browser then refuses one set by a sibling subdomain for the parent domain
+// (cookie tossing, WEB-573). With COOKIE_SECURE off the name is unchanged, since
+// a prefixed cookie needs Secure and a secure origin to be stored at all.
+func cookieWireName(name, path string, secure bool) string {
+	if !secure {
+		return name
+	}
+	if path == "/" {
+		return hostCookiePrefix + name
+	}
+	return secureCookiePrefix + name
+}
+
+// cookieName is the spec's cookie under its wire name for this deployment. The
+// sealing AAD stays bound to spec.name, so the prefix changes where a value is
+// carried, never what it opens to.
+func (handler *Handler) cookieName(spec sealedCookieSpec) string {
+	return cookieWireName(spec.name, spec.path, handler.cookieSecure)
+}
+
+// requestSealedCookie is the raw value the request carries for the spec's
+// cookie, read under its wire name only: a same-named cookie without the
+// prefix is exactly what a sibling subdomain could have planted.
+func (handler *Handler) requestSealedCookie(c fiber.Ctx, spec sealedCookieSpec) string {
+	return strings.TrimSpace(c.Cookies(handler.cookieName(spec)))
+}
+
+// CSRFCookieWireName is the csrf middleware's cookie name for a deployment;
+// the middleware is mounted at Path=/.
+func CSRFCookieWireName(cookieSecure bool) string {
+	return cookieWireName(csrfCookieName, "/", cookieSecure)
+}
+
+// RetirePrePrefixCookies expires, under COOKIE_SECURE, the unprefixed auth and
+// CSRF cookies a browser still holds from before WEB-573. Neither name is read
+// any more, so the stale session cookie would otherwise ride along on every
+// request until it expired. The calendar feed is skipped: it never sets a
+// cookie (docs/SECURITY_INVARIANTS.md → Calendar feed subscription), and the
+// predicate is the one the CSRF middleware's Next keys on.
+func (handler *Handler) RetirePrePrefixCookies(c fiber.Ctx) error {
+	if handler.cookieSecure && !IsCalendarFeedRequest(c.Method(), c.Path()) {
+		handler.expireRetiredCookies(c)
+	}
+	return c.Next()
+}

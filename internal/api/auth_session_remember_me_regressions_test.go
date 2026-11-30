@@ -84,9 +84,9 @@ func mintSessionByRecoveryReset(t *testing.T) *http.Response {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "remember-recovery@example.com", "StrongPass1", true)
 	recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
-	resetCookieValue := requestResetCookieByRecoveryCode(t, app, user.Email, recoveryCode, "StrongPass1")
+	resetCookieValue := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, recoveryCode, "StrongPass1")
 
-	return redeemResetCookie(t, app, resetCookieValue, "EvenStronger2")
+	return redeemResetCookie(t, app, resetPasswordCookieName, resetCookieValue, "EvenStronger2")
 }
 
 func mintSessionByRegisterPickup(t *testing.T) *http.Response {

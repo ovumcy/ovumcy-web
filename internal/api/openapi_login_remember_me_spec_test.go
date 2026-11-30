@@ -148,7 +148,7 @@ func TestOpenAPILoginRememberMeIsNotCarriedThroughAForcedReset(t *testing.T) {
 	}
 
 	issuedFrom := time.Now()
-	redeemResponse := redeemResetCookie(t, app, resetCookie, "EvenStronger2")
+	redeemResponse := redeemResetCookie(t, app, resetPasswordCookieName, resetCookie, "EvenStronger2")
 	issuedTo := time.Now()
 	assertStatusCode(t, redeemResponse, http.StatusOK)
 	assertRememberMeSpecCookie(t, redeemResponse, false, false, sessionScoped, issuedFrom, issuedTo)

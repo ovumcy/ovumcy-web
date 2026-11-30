@@ -47,7 +47,7 @@ func TestCalendarFeedRevealCookieRoundTripPreservesURL(t *testing.T) {
 
 	cookieValue := sealAndExtractCalendarFeedRevealCookie(t, app)
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", calendarFeedRevealCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, calendarFeedRevealCookieName)+"="+cookieValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)
@@ -84,7 +84,7 @@ func TestCalendarFeedRevealCookieRejectsTamperedByte(t *testing.T) {
 	cookieValue := sealAndExtractCalendarFeedRevealCookie(t, app)
 	tampered := flipLastBaseEncodedByte(t, cookieValue)
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", calendarFeedRevealCookieName+"="+tampered)
+	openRequest.Header.Set("Cookie", secureWireName(t, calendarFeedRevealCookieName)+"="+tampered)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open tampered request: %v", err)
@@ -94,7 +94,7 @@ func TestCalendarFeedRevealCookieRejectsTamperedByte(t *testing.T) {
 	if openResponse.StatusCode != fiber.StatusNoContent {
 		t.Fatalf("expected /open to reach 204, got %d; the in-handler tampered-cookie assertion may have been skipped", openResponse.StatusCode)
 	}
-	assertRevealCookieCleared(t, openResponse, calendarFeedRevealCookieName)
+	assertRevealCookieCleared(t, openResponse, secureWireName(t, calendarFeedRevealCookieName))
 }
 
 // TestCalendarFeedRevealCookieRefusesToSealWithoutASelector pins the setter
@@ -118,7 +118,7 @@ func TestCalendarFeedRevealCookieRefusesToSealWithoutASelector(t *testing.T) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	for _, cookie := range resp.Cookies() {
-		if cookie.Name == calendarFeedRevealCookieName && cookie.Value != "" {
+		if cookie.Name == secureWireName(t, calendarFeedRevealCookieName) && cookie.Value != "" {
 			t.Fatal("expected no sealed reveal cookie for an empty selector")
 		}
 	}
@@ -169,7 +169,7 @@ func TestCalendarFeedRevealCookieEmptyURLGuardsAndRejects(t *testing.T) {
 	}
 	// setCalendarFeedRevealCookie clears any prior cookie on refusal, on this
 	// same response, rather than merely declining to mint a new one.
-	assertRevealCookieCleared(t, blankResp, calendarFeedRevealCookieName)
+	assertRevealCookieCleared(t, blankResp, secureWireName(t, calendarFeedRevealCookieName))
 
 	// Empty-payload seal + open.
 	sealResp, err := app.Test(httptest.NewRequest("GET", "/seal-empty-payload", nil), testConfigNoTimeout)
@@ -177,12 +177,12 @@ func TestCalendarFeedRevealCookieEmptyURLGuardsAndRejects(t *testing.T) {
 		t.Fatalf("seal-empty-payload request: %v", err)
 	}
 	defer func() { _ = sealResp.Body.Close() }()
-	cookieValue := responseCookieValue(sealResp.Cookies(), calendarFeedRevealCookieName)
+	cookieValue := responseCookieValue(sealResp.Cookies(), secureWireName(t, calendarFeedRevealCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected a sealed empty-payload cookie")
 	}
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", calendarFeedRevealCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, calendarFeedRevealCookieName)+"="+cookieValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open empty-payload request: %v", err)
@@ -192,7 +192,7 @@ func TestCalendarFeedRevealCookieEmptyURLGuardsAndRejects(t *testing.T) {
 	if openResponse.StatusCode != fiber.StatusNoContent {
 		t.Fatalf("expected /open to reach 204, got %d; the in-handler empty-payload assertion may have been skipped", openResponse.StatusCode)
 	}
-	assertRevealCookieCleared(t, openResponse, calendarFeedRevealCookieName)
+	assertRevealCookieCleared(t, openResponse, secureWireName(t, calendarFeedRevealCookieName))
 }
 
 // TestCalendarFeedRevealCookieRejectsSealedNonJSON covers the unmarshal-failure
@@ -222,12 +222,12 @@ func TestCalendarFeedRevealCookieRejectsSealedNonJSON(t *testing.T) {
 		t.Fatalf("seal-nonjson request: %v", err)
 	}
 	defer func() { _ = sealResp.Body.Close() }()
-	cookieValue := responseCookieValue(sealResp.Cookies(), calendarFeedRevealCookieName)
+	cookieValue := responseCookieValue(sealResp.Cookies(), secureWireName(t, calendarFeedRevealCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected a sealed non-json cookie")
 	}
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", calendarFeedRevealCookieName+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, calendarFeedRevealCookieName)+"="+cookieValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open non-json request: %v", err)
@@ -237,7 +237,7 @@ func TestCalendarFeedRevealCookieRejectsSealedNonJSON(t *testing.T) {
 	if openResponse.StatusCode != fiber.StatusNoContent {
 		t.Fatalf("expected /open to reach 204, got %d; the in-handler non-json assertion may have been skipped", openResponse.StatusCode)
 	}
-	assertRevealCookieCleared(t, openResponse, calendarFeedRevealCookieName)
+	assertRevealCookieCleared(t, openResponse, secureWireName(t, calendarFeedRevealCookieName))
 }
 
 // TestCalendarFeedRevealCookieRefusesUnattributedOwner pins both halves of the
@@ -313,31 +313,31 @@ func TestCalendarFeedRevealCookieRefusesUnattributedOwner(t *testing.T) {
 	// The writer refuses a zero owner id and leaves no cookie behind.
 	unattributedSeal := mustReachNoContent(t, app, "/seal-unattributed", "", "the in-handler zero-owner-id rejection")
 	defer func() { _ = unattributedSeal.Body.Close() }()
-	assertRevealCookieCleared(t, unattributedSeal, calendarFeedRevealCookieName)
+	assertRevealCookieCleared(t, unattributedSeal, secureWireName(t, calendarFeedRevealCookieName))
 
 	// Positive anchor: owner A's own reveal still works.
 	ownedCookie := sealAndExtractCalendarFeedRevealCookie(t, app)
-	ownedResponse := mustReachNoContent(t, app, "/open", calendarFeedRevealCookieName+"="+ownedCookie, "the in-handler owner-A reveal assertion")
+	ownedResponse := mustReachNoContent(t, app, "/open", secureWireName(t, calendarFeedRevealCookieName)+"="+ownedCookie, "the in-handler owner-A reveal assertion")
 	defer func() { _ = ownedResponse.Body.Close() }()
 
 	// The same well-formed payload reveals nothing to a session with no id, and
 	// that refusal clears the cookie on this response too (sealedPayloadBelongsToSession
 	// treats a zero session id as unattributed, the same failure branch as a
 	// corrupt payload).
-	sessionlessResponse := mustReachNoContent(t, app, "/open-sessionless", calendarFeedRevealCookieName+"="+ownedCookie, "the in-handler sessionless assertion")
+	sessionlessResponse := mustReachNoContent(t, app, "/open-sessionless", secureWireName(t, calendarFeedRevealCookieName)+"="+ownedCookie, "the in-handler sessionless assertion")
 	defer func() { _ = sessionlessResponse.Body.Close() }()
-	assertRevealCookieCleared(t, sessionlessResponse, calendarFeedRevealCookieName)
+	assertRevealCookieCleared(t, sessionlessResponse, secureWireName(t, calendarFeedRevealCookieName))
 
 	// An unattributed payload reveals nothing and is cleared on the way out.
 	craftedSeal := mustReachNoContent(t, app, "/seal-unattributed-payload", "", "the unattributed-payload seal")
 	defer func() { _ = craftedSeal.Body.Close() }()
-	craftedCookie := responseCookieValue(craftedSeal.Cookies(), calendarFeedRevealCookieName)
+	craftedCookie := responseCookieValue(craftedSeal.Cookies(), secureWireName(t, calendarFeedRevealCookieName))
 	if craftedCookie == "" {
 		t.Fatal("expected a sealed unattributed payload to drive the read path")
 	}
-	craftedResponse := mustReachNoContent(t, app, "/open-unattributed", calendarFeedRevealCookieName+"="+craftedCookie, "the in-handler unattributed-payload assertion")
+	craftedResponse := mustReachNoContent(t, app, "/open-unattributed", secureWireName(t, calendarFeedRevealCookieName)+"="+craftedCookie, "the in-handler unattributed-payload assertion")
 	defer func() { _ = craftedResponse.Body.Close() }()
-	assertRevealCookieCleared(t, craftedResponse, calendarFeedRevealCookieName)
+	assertRevealCookieCleared(t, craftedResponse, secureWireName(t, calendarFeedRevealCookieName))
 }
 
 // mustReachNoContent drives one GET (optionally carrying a Cookie header) and
@@ -375,7 +375,7 @@ func sealAndExtractCalendarFeedRevealCookie(t *testing.T, app *fiber.App) string
 		t.Fatalf("seal request: %v", err)
 	}
 	defer func() { _ = sealResponse.Body.Close() }()
-	cookieValue := responseCookieValue(sealResponse.Cookies(), calendarFeedRevealCookieName)
+	cookieValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, calendarFeedRevealCookieName))
 	if cookieValue == "" {
 		t.Fatal("expected sealed reveal cookie in response")
 	}

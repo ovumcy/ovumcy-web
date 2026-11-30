@@ -349,8 +349,11 @@ func TestCSRFMiddlewareConfigUsesCookieSecureFlag(t *testing.T) {
 	if !secureConfig.CookieHTTPOnly {
 		t.Fatal("expected csrf cookie to be httpOnly")
 	}
-	if secureConfig.CookieName != "ovumcy_csrf" {
-		t.Fatalf("expected csrf cookie name ovumcy_csrf, got %q", secureConfig.CookieName)
+	if secureConfig.CookieName != "__Host-ovumcy_csrf" {
+		t.Fatalf("expected csrf cookie name __Host-ovumcy_csrf, got %q", secureConfig.CookieName)
+	}
+	if secureConfig.CookiePath != "/" {
+		t.Fatalf("a __Host- cookie needs Path=/, got %q", secureConfig.CookiePath)
 	}
 	if secureConfig.Extractor.Extract == nil {
 		t.Fatal("expected csrf extractor to be wired")
@@ -367,6 +370,9 @@ func TestCSRFMiddlewareConfigUsesCookieSecureFlag(t *testing.T) {
 	insecureConfig := csrfMiddlewareConfig(false, handler)
 	if insecureConfig.CookieSecure {
 		t.Fatal("expected csrf cookie secure flag to be disabled")
+	}
+	if insecureConfig.CookieName != "ovumcy_csrf" {
+		t.Fatalf("with COOKIE_SECURE off the csrf cookie keeps its name ovumcy_csrf, got %q", insecureConfig.CookieName)
 	}
 }
 

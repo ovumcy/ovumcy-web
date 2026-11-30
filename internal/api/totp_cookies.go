@@ -93,7 +93,7 @@ func (handler *Handler) setTOTPPendingCookie(c fiber.Ctx, userID uint, sessionVe
 // A missing value is the one branch that clears nothing: there is no value to
 // retract, and an empty cookie is already the cleared state.
 func (handler *Handler) parseTOTPPendingCookie(c fiber.Ctx) (totpPendingCookiePayload, error) {
-	raw := strings.TrimSpace(c.Cookies(totpPendingCookieName))
+	raw := handler.requestSealedCookie(c, totpPendingCookieSpec)
 	if raw == "" {
 		return totpPendingCookiePayload{}, errors.New("totp pending cookie missing")
 	}
@@ -186,7 +186,7 @@ func (handler *Handler) setTOTPSetupCookie(c fiber.Ctx, userID uint, rawSecret s
 // nobody completed, so an abandoned or expired one left in place keeps that
 // secret in transport on every later request of the session.
 func (handler *Handler) parseTOTPSetupCookie(c fiber.Ctx, sessionUserID uint) (string, error) {
-	raw := strings.TrimSpace(c.Cookies(totpSetupCookieName))
+	raw := handler.requestSealedCookie(c, totpSetupCookieSpec)
 	if raw == "" {
 		return "", errors.New("totp setup cookie missing")
 	}

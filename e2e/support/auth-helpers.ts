@@ -228,9 +228,30 @@ export async function openForgotPasswordRecoveryStep(page: Page, email: string):
   await expect(page.locator('#recovery-code')).toBeVisible();
 }
 
+// The cookies the server scopes to a path narrower than "/" (the OIDC callback,
+// the step-up hand-off and the logout bridge): `__Secure-` rather than `__Host-`.
+const NARROW_PATH_COOKIES = new Set([
+  'ovumcy_oidc_auth',
+  'ovumcy_oidc_stepup',
+  'ovumcy_oidc_stepup_continue',
+  'ovumcy_oidc_logout_bridge',
+]);
+
+// cookieWireName mirrors the server's resolver (internal/api/cookie_wire_name.go):
+// under COOKIE_SECURE a sealed cookie or ovumcy_csrf carries `__Host-`, or
+// `__Secure-` on a narrow path; with it off the base name is the wire name.
+export function cookieWireName(name: string): string {
+  if (String(process.env.COOKIE_SECURE ?? 'false').trim().toLowerCase() !== 'true') {
+    return name;
+  }
+  return (NARROW_PATH_COOKIES.has(name) ? '__Secure-' : '__Host-') + name;
+}
+
+/** Finds a server cookie by its base name, under the wire name this run uses. */
 export async function cookieByName(context: BrowserContext, name: string) {
+  const wireName = cookieWireName(name);
   const cookies = await context.cookies();
-  return cookies.find((cookie) => cookie.name === name);
+  return cookies.find((cookie) => cookie.name === wireName);
 }
 
 export async function enableClipboardRoundTripIfSupported(

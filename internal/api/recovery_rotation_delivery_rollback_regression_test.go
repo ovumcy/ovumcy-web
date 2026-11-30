@@ -45,13 +45,13 @@ func loadUserRowForRotationTest(t *testing.T, database *gorm.DB, userID uint) mo
 	return row
 }
 
-func assertRotationLeftRowAndCookiesUntouched(t *testing.T, database *gorm.DB, before models.User, response *http.Response) {
+func assertRotationLeftRowAndCookiesUntouched(t *testing.T, database *gorm.DB, before models.User, response *http.Response, wireNames ...string) {
 	t.Helper()
 	after := loadUserRowForRotationTest(t, database, before.ID)
 	if !reflect.DeepEqual(before, after) {
 		t.Fatalf("a rotation whose delivery failed changed the users row:\nbefore %+v\nafter  %+v", before, after)
 	}
-	for _, name := range []string{authCookieName, recoveryCodeCookieName} {
+	for _, name := range wireNames {
 		if cookie := responseCookie(response.Cookies(), name); cookie != nil && strings.TrimSpace(cookie.Value) != "" {
 			t.Fatalf("a rotation whose delivery failed must not set %s", name)
 		}
@@ -65,7 +65,7 @@ func TestResetPasswordDeliveryFailureLeavesTheAccountAsItWas(t *testing.T) {
 	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{sessionIssuanceFault: fault})
 	user := createOnboardingTestUser(t, database, "web58-reset@example.com", "StrongPass1", true)
 	recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
-	resetCookie := requestResetCookieByRecoveryCode(t, app, user.Email, recoveryCode, "StrongPass1")
+	resetCookie := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, recoveryCode, "StrongPass1")
 
 	redeem := func() *http.Response {
 		form := url.Values{"password": {"EvenStronger2"}, "confirm_password": {"EvenStronger2"}}
@@ -87,7 +87,7 @@ func TestResetPasswordDeliveryFailureLeavesTheAccountAsItWas(t *testing.T) {
 	if got := readAPIError(t, refused.Body); got != authSessionCreateErrorSpec().Key {
 		t.Fatalf("expected %q, got %q", authSessionCreateErrorSpec().Key, got)
 	}
-	assertRotationLeftRowAndCookiesUntouched(t, database, before, refused)
+	assertRotationLeftRowAndCookiesUntouched(t, database, before, refused, authCookieName, recoveryCodeCookieName)
 	if cookie := responseCookie(refused.Cookies(), resetPasswordCookieName); cookie != nil && strings.TrimSpace(cookie.Value) == "" {
 		t.Fatal("the reset token is still valid after a rolled-back redeem, so its cookie must not be retracted")
 	}
@@ -132,7 +132,7 @@ func TestRegenerateRecoveryCodeDeliveryFailureLeavesTheAccountAsItWas(t *testing
 	if got := readAPIError(t, refused.Body); got != authSessionCreateErrorSpec().Key {
 		t.Fatalf("expected %q, got %q", authSessionCreateErrorSpec().Key, got)
 	}
-	assertRotationLeftRowAndCookiesUntouched(t, ctx.database, before, refused)
+	assertRotationLeftRowAndCookiesUntouched(t, ctx.database, before, refused, authCookieName, recoveryCodeCookieName)
 
 	// The session the owner is using was not revoked.
 	probe := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
@@ -186,7 +186,7 @@ func TestRegenerateRecoveryCodeWriteFailureIsNotReportedAsADeliveryFailure(t *te
 	if got := readAPIError(t, refused.Body); got != "failed to update recovery code" {
 		t.Fatalf("expected the regeneration error, got %q", got)
 	}
-	assertRotationLeftRowAndCookiesUntouched(t, ctx.database, before, refused)
+	assertRotationLeftRowAndCookiesUntouched(t, ctx.database, before, refused, authCookieName, recoveryCodeCookieName)
 }
 
 func TestLocalPasswordSetupDeliveryFailureLeavesTheAccountAsItWas(t *testing.T) {
@@ -208,7 +208,7 @@ func TestLocalPasswordSetupDeliveryFailureLeavesTheAccountAsItWas(t *testing.T) 
 	if err := database.Create(&oidcUser).Error; err != nil {
 		t.Fatalf("create oidc-only user: %v", err)
 	}
-	authCookie := issueAuthCookieForUser(t, oidcUser)
+	authCookie := issueAuthCookieForUserNamed(t, oidcUser, secureWireName(t, authCookieName))
 	stepupCookie, stateValue := seedStepupCookie(t, app, handler, oidcUser.ID)
 
 	before := loadUserRowForRotationTest(t, database, oidcUser.ID)
@@ -226,14 +226,14 @@ func TestLocalPasswordSetupDeliveryFailureLeavesTheAccountAsItWas(t *testing.T) 
 	}
 	// Every refusal on this callback takes the same 303, so the flash is what
 	// names the cause: the delivery failure, not the write it rolled back.
-	flash := responseCookie(refused.Cookies(), flashCookieName)
+	flash := responseCookie(refused.Cookies(), secureWireName(t, flashCookieName))
 	if flash == nil || strings.TrimSpace(flash.Value) == "" {
 		t.Fatal("expected the refusal to carry a settings flash")
 	}
 	if got := decodeFlashCookieForTest(t, flash.Value).SettingsError; got != authSessionCreateErrorSpec().Key {
 		t.Fatalf("expected the flash to carry %q, got %q", authSessionCreateErrorSpec().Key, got)
 	}
-	assertRotationLeftRowAndCookiesUntouched(t, database, before, refused)
+	assertRotationLeftRowAndCookiesUntouched(t, database, before, refused, secureWireName(t, authCookieName), secureWireName(t, recoveryCodeCookieName))
 
 	handler.sessionIssuanceFault = nil
 	probe := httptest.NewRequest(http.MethodGet, "/dashboard", nil)

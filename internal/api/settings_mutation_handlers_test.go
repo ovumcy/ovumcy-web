@@ -370,7 +370,7 @@ func TestCompleteLocalPasswordSetupReauth_SuccessIssuesRecoveryCode(t *testing.T
 	if err := database.Create(&oidcUser).Error; err != nil {
 		t.Fatalf("create oidc-only user: %v", err)
 	}
-	authCookie := issueAuthCookieForUser(t, oidcUser)
+	authCookie := issueAuthCookieForUserNamed(t, oidcUser, secureWireName(t, authCookieName))
 
 	// Seed a step-up cookie for this user and learn its sealed State value so the
 	// callback's state check passes.
@@ -402,8 +402,8 @@ func TestCompleteLocalPasswordSetupReauth_SuccessIssuesRecoveryCode(t *testing.T
 	if loc := resp.Header.Get("Location"); loc != "" {
 		t.Fatalf("stepup success must not redirect into the guarded reveal; got Location %q", loc)
 	}
-	if cookie := responseCookie(resp.Cookies(), recoveryCodeCookieName); cookie == nil || strings.TrimSpace(cookie.Value) == "" {
-		t.Fatalf("stepup success must set the %s issuance cookie", recoveryCodeCookieName)
+	if cookie := responseCookie(resp.Cookies(), secureWireName(t, recoveryCodeCookieName)); cookie == nil || strings.TrimSpace(cookie.Value) == "" {
+		t.Fatalf("stepup success must set the %s issuance cookie", secureWireName(t, recoveryCodeCookieName))
 	}
 
 	// The password setup must have committed (local auth now enabled).
@@ -483,7 +483,7 @@ func seedStepupCookie(t *testing.T, app *fiber.App, _ *Handler, userID uint) (st
 		t.Fatalf("decode seeded stepup state: %v", err)
 	}
 
-	cookie := responseCookie(resp.Cookies(), oidcStepupCookieName)
+	cookie := responseCookie(resp.Cookies(), secureWireName(t, oidcStepupCookieName))
 	if cookie == nil {
 		t.Fatal("seed route did not set the stepup cookie")
 	}

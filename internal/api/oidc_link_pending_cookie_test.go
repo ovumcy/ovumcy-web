@@ -39,7 +39,7 @@ func TestOIDCLinkPendingCookieSetterRefusesAPayloadThatNamesNoOneOrNothing(t *te
 		if setErr == nil {
 			t.Fatalf("%s: expected the setter to refuse", name)
 		}
-		if cookie := responseCookie(response.Cookies(), oidcLinkPendingCookieName); cookie == nil || strings.TrimSpace(cookie.Value) != "" {
+		if cookie := responseCookie(response.Cookies(), secureWireName(t, oidcLinkPendingCookieName)); cookie == nil || strings.TrimSpace(cookie.Value) != "" {
 			t.Fatalf("%s: expected the refusal to retract the cookie, got %v", name, cookie)
 		}
 	}
@@ -76,7 +76,7 @@ func TestOIDCLinkPendingCookieReaderRefusesAPayloadMissingItsVersionOrIdentity(t
 		sealed := resealSealedPayloadForSweep(t, handler, oidcLinkPendingCookieName, plaintext)
 
 		var readErr error
-		response := runSealedCookieProbeRequest(t, map[string]string{oidcLinkPendingCookieName: sealed}, func(c fiber.Ctx) error {
+		response := runSealedCookieProbeRequest(t, map[string]string{secureWireName(t, oidcLinkPendingCookieName): sealed}, func(c fiber.Ctx) error {
 			_, readErr = handler.parseOIDCLinkPendingCookie(c, sealedExpirySweepUserID)
 			return nil
 		})
@@ -84,7 +84,7 @@ func TestOIDCLinkPendingCookieReaderRefusesAPayloadMissingItsVersionOrIdentity(t
 		if readErr == nil {
 			t.Fatalf("%s: expected the reader to refuse", name)
 		}
-		if cookie := responseCookie(response.Cookies(), oidcLinkPendingCookieName); cookie == nil || strings.TrimSpace(cookie.Value) != "" {
+		if cookie := responseCookie(response.Cookies(), secureWireName(t, oidcLinkPendingCookieName)); cookie == nil || strings.TrimSpace(cookie.Value) != "" {
 			t.Fatalf("%s: expected the refusal to retract the cookie, got %v", name, cookie)
 		}
 	}
@@ -192,7 +192,7 @@ func TestPendingCookieSettersRefuseToSealWhenTheServiceHoldsNoSessionEpoch(t *te
 		if linkErr == nil || !strings.Contains(linkErr.Error(), services.ErrAuthSessionEpochUnavailable.Error()) {
 			t.Fatalf("%s: the link setter must refuse with the epoch-unavailable error, got %v", name, linkErr)
 		}
-		if cookie := responseCookie(linkResponse.Cookies(), oidcLinkPendingCookieName); cookie == nil || strings.TrimSpace(cookie.Value) != "" {
+		if cookie := responseCookie(linkResponse.Cookies(), secureWireName(t, oidcLinkPendingCookieName)); cookie == nil || strings.TrimSpace(cookie.Value) != "" {
 			t.Fatalf("%s: the link setter must retract the cookie, got %v", name, cookie)
 		}
 
@@ -205,7 +205,7 @@ func TestPendingCookieSettersRefuseToSealWhenTheServiceHoldsNoSessionEpoch(t *te
 		if totpErr == nil || !strings.Contains(totpErr.Error(), services.ErrAuthSessionEpochUnavailable.Error()) {
 			t.Fatalf("%s: the totp setter must refuse with the epoch-unavailable error, got %v", name, totpErr)
 		}
-		if cookie := responseCookie(totpResponse.Cookies(), totpPendingCookieName); cookie != nil && strings.TrimSpace(cookie.Value) != "" {
+		if cookie := responseCookie(totpResponse.Cookies(), secureWireName(t, totpPendingCookieName)); cookie != nil && strings.TrimSpace(cookie.Value) != "" {
 			t.Fatalf("%s: the totp setter must not seal a cookie, got %v", name, cookie)
 		}
 		if handler.sessionEpochCurrent(testAuthSessionEpoch) {

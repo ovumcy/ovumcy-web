@@ -976,7 +976,7 @@ func newRateLimitedFormErrorTestHandler(t *testing.T) *Handler {
 
 func mustReadFlashPayload(t *testing.T, secretKey []byte, cookies []*http.Cookie) FlashPayload {
 	t.Helper()
-	return mustReadFlashPayloadFromCookie(t, secretKey, cookies, flashCookieName)
+	return mustReadFlashPayloadFromCookie(t, secretKey, cookies, flashCookieName, flashCookieName)
 }
 
 // mustReadExemptFlashPayload is mustReadFlashPayload's twin for the WEB-40
@@ -985,15 +985,17 @@ func mustReadFlashPayload(t *testing.T, secretKey []byte, cookies []*http.Cookie
 // flashCookieName.
 func mustReadExemptFlashPayload(t *testing.T, secretKey []byte, cookies []*http.Cookie) FlashPayload {
 	t.Helper()
-	return mustReadFlashPayloadFromCookie(t, secretKey, cookies, exemptFlashCookieName)
+	return mustReadFlashPayloadFromCookie(t, secretKey, cookies, exemptFlashCookieName, exemptFlashCookieName)
 }
 
-func mustReadFlashPayloadFromCookie(t *testing.T, secretKey []byte, cookies []*http.Cookie, cookieName string) FlashPayload {
+// mustReadFlashPayloadFromCookie finds the cookie under wireName and opens it
+// under cookieName: the sealing AAD is the base name, whatever the wire carries.
+func mustReadFlashPayloadFromCookie(t *testing.T, secretKey []byte, cookies []*http.Cookie, cookieName string, wireName string) FlashPayload {
 	t.Helper()
 
-	rawValue := responseCookieValue(cookies, cookieName)
+	rawValue := responseCookieValue(cookies, wireName)
 	if rawValue == "" {
-		t.Fatalf("expected %s cookie in response", cookieName)
+		t.Fatalf("expected %s cookie in response", wireName)
 	}
 
 	codec, err := newSecureCookieCodec(secretKey)

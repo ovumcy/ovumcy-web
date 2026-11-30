@@ -61,7 +61,7 @@ func TestOIDCCallbackStateMismatchDoesNotClobberAPendingPageFlash(t *testing.T) 
 		"code":  {"whatever"},
 	}.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.Header.Set("Cookie", flashCookieName+"="+pendingFlash)
+	request.Header.Set("Cookie", secureWireName(t, flashCookieName)+"="+pendingFlash)
 
 	response := mustAppResponse(t, app, request)
 	assertStatusCode(t, response, http.StatusSeeOther)
@@ -72,10 +72,10 @@ func TestOIDCCallbackStateMismatchDoesNotClobberAPendingPageFlash(t *testing.T) 
 	// The invariant: this response carries no Set-Cookie for the page slot at
 	// all — neither an overwrite nor a clear — so the value the browser
 	// already holds survives untouched.
-	if touched := responseCookie(response.Cookies(), flashCookieName); touched != nil {
+	if touched := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); touched != nil {
 		t.Fatalf("a token-less callback refusal must not touch the page flash cookie at all, got %#v", touched)
 	}
-	exempt := responseCookie(response.Cookies(), exemptFlashCookieName)
+	exempt := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if exempt == nil || strings.TrimSpace(exempt.Value) == "" {
 		t.Fatal("expected the refusal on the exempt channel")
 	}
@@ -104,7 +104,7 @@ func TestPopFlashCookiePageSlotWinsWhenBothChannelsArePending(t *testing.T) {
 	})
 
 	request := httptest.NewRequest(http.MethodGet, "/probe", nil)
-	request.Header.Set("Cookie", joinCookieHeader(flashCookieName+"="+pageFlash, exemptFlashCookieName+"="+exemptFlash))
+	request.Header.Set("Cookie", joinCookieHeader(secureWireName(t, flashCookieName)+"="+pageFlash, secureWireName(t, exemptFlashCookieName)+"="+exemptFlash))
 	response := mustAppResponse(t, app, request)
 	assertStatusCode(t, response, http.StatusOK)
 
@@ -117,14 +117,14 @@ func TestPopFlashCookiePageSlotWinsWhenBothChannelsArePending(t *testing.T) {
 	}
 
 	// The page slot is always single-use, cleared on this pop.
-	if cleared := responseCookie(response.Cookies(), flashCookieName); cleared == nil || cleared.Value != "" {
+	if cleared := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); cleared == nil || cleared.Value != "" {
 		t.Fatalf("expected the page flash cookie retracted, got %#v", cleared)
 	}
 	// The exempt slot is retracted too, not left standing: nothing read its
 	// message this time, and leaving it sealed would surface it on a later,
 	// unrelated render once the page slot that outranked it is gone. The
 	// token-less message is the one to drop.
-	if cleared := responseCookie(response.Cookies(), exemptFlashCookieName); cleared == nil || cleared.Value != "" {
+	if cleared := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName)); cleared == nil || cleared.Value != "" {
 		t.Fatalf("expected the exempt flash cookie retracted when the page slot wins, got %#v", cleared)
 	}
 }
@@ -146,7 +146,7 @@ func TestPopFlashCookieShowsExemptChannelWhenPageSlotIsEmpty(t *testing.T) {
 	})
 
 	request := httptest.NewRequest(http.MethodGet, "/probe", nil)
-	request.Header.Set("Cookie", exemptFlashCookieName+"="+exemptFlash)
+	request.Header.Set("Cookie", secureWireName(t, exemptFlashCookieName)+"="+exemptFlash)
 	response := mustAppResponse(t, app, request)
 	assertStatusCode(t, response, http.StatusOK)
 
@@ -175,16 +175,16 @@ func TestOIDCStepupContinueCrossSiteRefusalDoesNotClobberAPendingPageFlash(t *te
 	pendingFlash := sealPendingPageFlash(t, FlashPayload{SettingsSuccess: "password_changed"})
 
 	request := httptest.NewRequest(http.MethodGet, oidcCallbackContinuePath, nil)
-	request.Header.Set("Cookie", flashCookieName+"="+pendingFlash)
+	request.Header.Set("Cookie", secureWireName(t, flashCookieName)+"="+pendingFlash)
 	crossSiteNavigation.applyTo(request)
 
 	response := mustAppResponse(t, app, request)
 	assertStatusCode(t, response, http.StatusSeeOther)
 
-	if touched := responseCookie(response.Cookies(), flashCookieName); touched != nil {
+	if touched := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); touched != nil {
 		t.Fatalf("a cross-site continue-route refusal must not touch the page flash cookie, got %#v", touched)
 	}
-	if exempt := responseCookie(response.Cookies(), exemptFlashCookieName); exempt == nil || strings.TrimSpace(exempt.Value) == "" {
+	if exempt := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName)); exempt == nil || strings.TrimSpace(exempt.Value) == "" {
 		t.Fatal("expected the refusal on the exempt channel")
 	}
 }
@@ -202,7 +202,7 @@ func TestRegisterPickupCrossSiteRefusalDoesNotClobberAPendingPageFlash(t *testin
 	if seed.StatusCode != http.StatusSeeOther {
 		t.Fatalf("seed register failed: status %d", seed.StatusCode)
 	}
-	pickup := responseCookieValue(seed.Cookies(), registerPickupCookieName)
+	pickup := responseCookieValue(seed.Cookies(), secureWireName(t, registerPickupCookieName))
 	if pickup == "" {
 		t.Fatal("expected a register-pickup cookie from the seed registration")
 	}
@@ -210,16 +210,16 @@ func TestRegisterPickupCrossSiteRefusalDoesNotClobberAPendingPageFlash(t *testin
 	pendingFlash := sealPendingPageFlash(t, FlashPayload{SettingsSuccess: "password_changed"})
 
 	request := httptest.NewRequest(http.MethodGet, "/register/welcome", nil)
-	request.Header.Set("Cookie", joinCookieHeader(registerPickupCookieName+"="+pickup, flashCookieName+"="+pendingFlash))
+	request.Header.Set("Cookie", joinCookieHeader(secureWireName(t, registerPickupCookieName)+"="+pickup, secureWireName(t, flashCookieName)+"="+pendingFlash))
 	crossSiteNavigation.applyTo(request)
 
 	response := mustAppResponse(t, app, request)
 	assertStatusCode(t, response, http.StatusSeeOther)
 
-	if touched := responseCookie(response.Cookies(), flashCookieName); touched != nil {
+	if touched := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); touched != nil {
 		t.Fatalf("a cross-site register-pickup refusal must not touch the page flash cookie, got %#v", touched)
 	}
-	if exempt := responseCookie(response.Cookies(), exemptFlashCookieName); exempt == nil || strings.TrimSpace(exempt.Value) == "" {
+	if exempt := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName)); exempt == nil || strings.TrimSpace(exempt.Value) == "" {
 		t.Fatal("expected the refusal on the exempt channel")
 	}
 }
@@ -262,7 +262,7 @@ func TestOIDCCallbackSameSiteStateMismatchDoesNotClobberAPendingPageFlash(t *tes
 		"code":  {"whatever"},
 	}.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.Header.Set("Cookie", joinCookieHeader(fixture.authCookie, stepupCookie, flashCookieName+"="+pendingFlash))
+	request.Header.Set("Cookie", joinCookieHeader(fixture.authCookie, stepupCookie, secureWireName(t, flashCookieName)+"="+pendingFlash))
 	sameSiteNavigation.applyTo(request)
 
 	response := mustAppResponse(t, fixture.app, request)
@@ -271,10 +271,10 @@ func TestOIDCCallbackSameSiteStateMismatchDoesNotClobberAPendingPageFlash(t *tes
 		t.Fatalf("expected redirect to /settings, got %q", location)
 	}
 
-	if touched := responseCookie(response.Cookies(), flashCookieName); touched != nil {
+	if touched := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); touched != nil {
 		t.Fatalf("a same-site callback refusal must not touch the page flash cookie, got %#v", touched)
 	}
-	exempt := responseCookie(response.Cookies(), exemptFlashCookieName)
+	exempt := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if exempt == nil || strings.TrimSpace(exempt.Value) == "" {
 		t.Fatal("expected the refusal on the exempt channel")
 	}
@@ -303,14 +303,14 @@ func TestRegisterPickupMissingWithSameOriginFetchMetadataWritesThePageFlash(t *t
 		t.Fatalf("expected redirect to /login, got %q", location)
 	}
 
-	page := responseCookie(response.Cookies(), flashCookieName)
+	page := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if page == nil || strings.TrimSpace(page.Value) == "" {
 		t.Fatal("expected a stated same-origin request to write the page flash slot")
 	}
 	if payload := decodeFlashCookieForTest(t, page.Value); payload.AuthError == "" {
 		t.Fatalf("expected an auth_error on the page slot, got %+v", payload)
 	}
-	if exempt := responseCookie(response.Cookies(), exemptFlashCookieName); exempt != nil && strings.TrimSpace(exempt.Value) != "" {
+	if exempt := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName)); exempt != nil && strings.TrimSpace(exempt.Value) != "" {
 		t.Fatalf("expected no exempt-channel flash for a stated same-origin request, got %#v", exempt)
 	}
 }
@@ -338,15 +338,15 @@ func TestOIDCStepupContinueNoContinuationWithMissingFetchMetadataDoesNotClobberA
 	// arm. No Sec-Fetch-Site header is set either — the "family stripped" case
 	// requireFirstPartyRequest lets through unproven.
 	request := httptest.NewRequest(http.MethodGet, oidcCallbackContinuePath, nil)
-	request.Header.Set("Cookie", flashCookieName+"="+pendingFlash)
+	request.Header.Set("Cookie", secureWireName(t, flashCookieName)+"="+pendingFlash)
 
 	response := mustAppResponse(t, app, request)
 	assertStatusCode(t, response, http.StatusSeeOther)
 
-	if touched := responseCookie(response.Cookies(), flashCookieName); touched != nil {
+	if touched := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); touched != nil {
 		t.Fatalf("a no-continuation refusal with no Fetch Metadata must not touch the page flash cookie, got %#v", touched)
 	}
-	if exempt := responseCookie(response.Cookies(), exemptFlashCookieName); exempt == nil || strings.TrimSpace(exempt.Value) == "" {
+	if exempt := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName)); exempt == nil || strings.TrimSpace(exempt.Value) == "" {
 		t.Fatal("expected the refusal on the exempt channel")
 	}
 }
@@ -366,15 +366,15 @@ func TestRegisterPickupMissingWithMissingFetchMetadataDoesNotClobberAPendingPage
 	pendingFlash := sealPendingPageFlash(t, FlashPayload{SettingsSuccess: "password_changed"})
 
 	request := httptest.NewRequest(http.MethodGet, "/register/welcome", nil)
-	request.Header.Set("Cookie", flashCookieName+"="+pendingFlash)
+	request.Header.Set("Cookie", secureWireName(t, flashCookieName)+"="+pendingFlash)
 
 	response := mustAppResponse(t, app, request)
 	assertStatusCode(t, response, http.StatusSeeOther)
 
-	if touched := responseCookie(response.Cookies(), flashCookieName); touched != nil {
+	if touched := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); touched != nil {
 		t.Fatalf("a missing-pickup refusal with no Fetch Metadata must not touch the page flash cookie, got %#v", touched)
 	}
-	if exempt := responseCookie(response.Cookies(), exemptFlashCookieName); exempt == nil || strings.TrimSpace(exempt.Value) == "" {
+	if exempt := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName)); exempt == nil || strings.TrimSpace(exempt.Value) == "" {
 		t.Fatal("expected the refusal on the exempt channel")
 	}
 }

@@ -118,7 +118,7 @@ func TestOIDCStartLocalPasswordSetupStartReauthError(t *testing.T) {
 
 	assertStatusCode(t, resp, http.StatusServiceUnavailable)
 	for _, c := range resp.Cookies() {
-		if c.Name == oidcStepupCookieName && c.Value != "" {
+		if c.Name == secureWireName(t, oidcStepupCookieName) && c.Value != "" {
 			t.Fatal("expected stepup cookie to be cleared after start error")
 		}
 	}
@@ -197,7 +197,7 @@ func TestOIDCCompleteLocalPasswordSetupProviderErrorParam(t *testing.T) {
 	if location := callbackResponse.Header.Get("Location"); location != "/settings" {
 		t.Fatalf("expected redirect to /settings, got %q", location)
 	}
-	if flashValue := responseCookieValue(callbackResponse.Cookies(), flashCookieName); flashValue == "" {
+	if flashValue := responseCookieValue(callbackResponse.Cookies(), secureWireName(t, flashCookieName)); flashValue == "" {
 		t.Fatal("expected flash cookie on provider error callback")
 	}
 

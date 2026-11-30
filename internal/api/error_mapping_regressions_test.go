@@ -846,14 +846,14 @@ func TestRespondAuthRateLimitedFallsBackThroughAuthFlash(t *testing.T) {
 	if response.StatusCode != fiber.StatusSeeOther {
 		t.Fatalf("expected 303 redirect for HTML rate-limited auth form, got %d", response.StatusCode)
 	}
-	if pageCookie := responseCookie(response.Cookies(), flashCookieName); pageCookie != nil && pageCookie.Value != "" {
+	if pageCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); pageCookie != nil && pageCookie.Value != "" {
 		t.Fatalf("did not expect the rate limiter to write the page flash cookie, got %#v", pageCookie)
 	}
-	exemptCookie := responseCookie(response.Cookies(), exemptFlashCookieName)
+	exemptCookie := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if exemptCookie == nil || exemptCookie.Value == "" {
 		t.Fatal("expected the exempt flash cookie carrying the rate-limited auth error")
 	}
-	payload := mustReadFlashPayloadFromCookie(t, handler.secretKey, response.Cookies(), exemptFlashCookieName)
+	payload := mustReadFlashPayloadFromCookie(t, handler.secretKey, response.Cookies(), exemptFlashCookieName, secureWireName(t, exemptFlashCookieName))
 	if payload.AuthError != "too many login attempts" {
 		t.Fatalf("expected flash auth_error %q, got %q", "too many login attempts", payload.AuthError)
 	}

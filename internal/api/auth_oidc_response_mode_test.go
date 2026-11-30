@@ -48,7 +48,7 @@ func startQueryModeOIDC(t *testing.T) (app *fiber.App, stub *stubOIDCWorkflowSer
 
 	startResponse := mustAppResponse(t, builtApp, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
-	cookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	cookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if cookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}
@@ -84,7 +84,7 @@ func TestOIDCCallbackQueryModeGETSucceedsWithSealedState(t *testing.T) {
 	if stub.lastAuthCode != "provider-code" {
 		t.Fatalf("expected callback code read from query to reach OIDC service, got %q", stub.lastAuthCode)
 	}
-	authCookie := responseCookie(callbackResponse.Cookies(), authCookieName)
+	authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatal("expected local auth cookie after successful query-mode GET callback")
 	}
@@ -179,7 +179,7 @@ func TestHeadQueryModeCallbackDoesNotConsumeTheStateCookie(t *testing.T) {
 	if stub.lastAuthCode != "" {
 		t.Fatalf("HEAD on the query-mode callback must not reach the provider exchange, got code %q", stub.lastAuthCode)
 	}
-	if retracted := responseCookie(headResponse.Cookies(), oidcStateCookieName); retracted != nil {
+	if retracted := responseCookie(headResponse.Cookies(), secureWireName(t, oidcStateCookieName)); retracted != nil {
 		t.Fatalf("expected HEAD on the query-mode callback to leave the sealed state cookie untouched, got Set-Cookie %#v", retracted)
 	}
 }
@@ -218,7 +218,7 @@ func TestOIDCCallbackFormPostModeIgnoresQuery(t *testing.T) {
 	})
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
 	}

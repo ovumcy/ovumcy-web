@@ -133,7 +133,7 @@ func TestTOTPPendingCookieExpiryHonorsFiveMinuteTTL(t *testing.T) {
 		t.Fatalf("expected status 204, got %d", response.StatusCode)
 	}
 
-	sealed := responseCookieValue(response.Cookies(), totpPendingCookieName)
+	sealed := responseCookieValue(response.Cookies(), secureWireName(t, totpPendingCookieName))
 	if sealed == "" {
 		t.Fatal("expected a sealed TOTP pending cookie")
 	}
@@ -186,7 +186,7 @@ func TestResetPasswordCookieIsSessionScopedAndTokenTTLIsTenMinutes(t *testing.T)
 		t.Fatalf("expected status 204, got %d", response.StatusCode)
 	}
 
-	cookie := responseCookie(response.Cookies(), resetPasswordCookieName)
+	cookie := responseCookie(response.Cookies(), secureWireName(t, resetPasswordCookieName))
 	if cookie == nil {
 		t.Fatal("expected a reset-password Set-Cookie")
 	}
@@ -223,7 +223,7 @@ func TestRecoveryCodeCookieExpiresHonorsTwentyMinuteTTL(t *testing.T) {
 		t.Fatalf("expected status 204, got %d", response.StatusCode)
 	}
 
-	cookie := responseCookie(response.Cookies(), recoveryCodeCookieName)
+	cookie := responseCookie(response.Cookies(), secureWireName(t, recoveryCodeCookieName))
 	if cookie == nil {
 		t.Fatal("expected a recovery-code Set-Cookie")
 	}
@@ -265,7 +265,7 @@ func TestClearSealedCookieBackdatesExpiryIntoThePast(t *testing.T) {
 		t.Fatalf("expected status 204, got %d", response.StatusCode)
 	}
 
-	cookie := responseCookie(response.Cookies(), resetPasswordCookieName)
+	cookie := responseCookie(response.Cookies(), secureWireName(t, resetPasswordCookieName))
 	if cookie == nil {
 		t.Fatal("expected a clearing Set-Cookie")
 	}
@@ -362,7 +362,7 @@ func TestReadRecoveryCodeDisplayStateEmptyTargetDerivesFromPath(t *testing.T) {
 	})
 
 	request := httptest.NewRequest(http.MethodGet, "/read", nil)
-	request.Header.Set("Cookie", recoveryCodeCookieName+"="+sealed)
+	request.Header.Set("Cookie", secureWireName(t, recoveryCodeCookieName)+"="+sealed)
 	response, err := app.Test(request, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("request: %v", err)
@@ -403,7 +403,7 @@ func TestFlashCookieExpiresHonorsFiveMinuteTTL(t *testing.T) {
 		t.Fatalf("expected status 204, got %d", response.StatusCode)
 	}
 
-	cookie := responseCookie(response.Cookies(), flashCookieName)
+	cookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if cookie == nil {
 		t.Fatal("expected a flash Set-Cookie")
 	}
@@ -452,7 +452,7 @@ func TestCalendarFeedRevealCookieExpiresHonorsTwentyMinuteTTL(t *testing.T) {
 		t.Fatalf("expected status 204, got %d", response.StatusCode)
 	}
 
-	cookie := responseCookie(response.Cookies(), calendarFeedRevealCookieName)
+	cookie := responseCookie(response.Cookies(), secureWireName(t, calendarFeedRevealCookieName))
 	if cookie == nil {
 		t.Fatal("expected a calendar-feed-reveal Set-Cookie")
 	}

@@ -224,7 +224,7 @@ func (handler *Handler) setOIDCStepupCookie(c fiber.Ctx, state oidcStepupState) 
 // Handler (cmd/ovumcy), so within a running instance a codec that failed once
 // fails for every later request and no flow it refuses can complete.
 func (handler *Handler) peekOIDCStepupCookie(c fiber.Ctx) oidcStepupState {
-	raw := strings.TrimSpace(c.Cookies(oidcStepupCookieName))
+	raw := handler.requestSealedCookie(c, oidcStepupCookieSpec)
 	if raw == "" {
 		return oidcStepupState{}
 	}

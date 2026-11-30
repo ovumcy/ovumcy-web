@@ -241,7 +241,7 @@ func TestRecoveryCodeRevealRefusesAForeignRequestWithoutSpendingTheMark(t *testi
 			email := "recovery-reveal-guard-" + strings.ReplaceAll(testCase.name, " ", "-") + "@example.com"
 			user := createOnboardingTestUser(t, database, email, "StrongPass1", true)
 			recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
-			resetCookie := requestResetCookieByRecoveryCode(t, app, user.Email, recoveryCode, "StrongPass1")
+			resetCookie := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, recoveryCode, "StrongPass1")
 
 			redeemed := redeemResetCookieAsBrowser(t, app, resetCookie, "EvenStronger2")
 			assertStatusCode(t, redeemed, http.StatusSeeOther)

@@ -158,7 +158,7 @@ func TestErasureStepupDeletesAccountOnlyAfterAFreshReauth(t *testing.T) {
 	// password-gated route, so this arm must retract the session's cookies too —
 	// the language cache included, since the account it mirrored no longer
 	// exists. The auth cookie's retraction is the anchor that the teardown ran.
-	clearedAuth := responseCookie(callbackResponse.Cookies(), authCookieName)
+	clearedAuth := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
 	if clearedAuth == nil || strings.TrimSpace(clearedAuth.Value) != "" {
 		t.Fatalf("expected the step-up deletion to retract the auth cookie, got %#v", clearedAuth)
 	}
@@ -248,7 +248,7 @@ func TestErasureStepupStartSurfacesAProviderFailure(t *testing.T) {
 		t.Fatal("expected the start to fail when the provider is unreachable")
 	}
 	for _, cookie := range response.Cookies() {
-		if cookie.Name == oidcStepupCookieName && cookie.Value != "" {
+		if cookie.Name == secureWireName(t, oidcStepupCookieName) && cookie.Value != "" {
 			t.Fatal("expected no usable step-up cookie after a failed start")
 		}
 	}
@@ -321,7 +321,7 @@ func TestErasureStepupCallbackRefusesAForeignSession(t *testing.T) {
 	form := url.Values{"state": {state}, "code": {"callback-code"}}
 	request := httptest.NewRequest(http.MethodPost, "/auth/oidc/callback", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.Header.Set("Cookie", joinCookieHeader(issueAuthCookieForUser(t, intruder), stepupCookie))
+	request.Header.Set("Cookie", joinCookieHeader(issueAuthCookieForUserNamed(t, intruder, secureWireName(t, authCookieName)), stepupCookie))
 	response := mustAppResponse(t, fixture.app, request)
 	defer func() { _ = response.Body.Close() }()
 
@@ -334,7 +334,7 @@ func TestErasureStepupCallbackRefusesAForeignSession(t *testing.T) {
 
 	// Every earlier refusal in the callback also leaves both diaries intact, so
 	// the counts alone cannot say which check stopped this. Pin the mismatch key.
-	flashCookie := responseCookie(response.Cookies(), flashCookieName)
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a flash cookie carrying the refusal")
 	}

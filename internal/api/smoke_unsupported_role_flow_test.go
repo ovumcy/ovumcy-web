@@ -62,7 +62,7 @@ func assertRoleRefusedResetRedeemWritesNothing(t *testing.T, purpose string) {
 	var resetCookieValue string
 	if purpose == services.PasswordResetTokenPurposeRecovery {
 		// The recovery purpose is minted by the real start route, as a browser gets it.
-		resetCookieValue = requestResetCookieByRecoveryCode(t, app, user.Email, recoveryCode, "StrongPass1")
+		resetCookieValue = requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, recoveryCode, "StrongPass1")
 	} else {
 		// The forced purposes are built directly, not through the login and OIDC
 		// routes that mint them in production: this pins the redeem-side resolver
