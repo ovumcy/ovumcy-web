@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 export const appBundleSources = [
   "./web/src/js/app/00-core.js",
+  "./web/src/js/app/05-htmx-events.js",
   "./web/src/js/app/10-language-auth-transitions.js",
   "./web/src/js/app/20-password-toggles.js",
   "./web/src/js/app/21-login-form-ui.js",
@@ -35,6 +36,11 @@ const settingsExportBundleSources = [
   "./web/src/js/settings-export/10-context-range-summary.js",
   "./web/src/js/settings-export/20-calendar-controller.js",
   "./web/src/js/settings-export/30-export-and-bootstrap.js"
+];
+
+export const htmxVendorSources = [
+  "./node_modules/htmx.org/dist/htmx.min.js",
+  "./node_modules/htmx.org/dist/ext/htmx-2-compat.min.js"
 ];
 
 const settingsImportBundleSources = [
@@ -115,12 +121,16 @@ function build() {
 
   const htmxLicenseBanner =
     "/*!\n" +
-    ` * htmx.org ${htmxVersion}\n` +
+    ` * htmx.org ${htmxVersion} with its htmx-2-compat extension\n` +
     " * 0BSD License, see THIRD_PARTY_LICENSES.md\n" +
     " */\n";
 
-  const htmxSource = readFileSync("./node_modules/htmx.org/dist/htmx.min.js", "utf8");
-  writeLF("./web/static/js/htmx.min.js", htmxLicenseBanner + htmxSource);
+  // The extension registers itself on load, so it must run after htmx and
+  // before app.js; one file keeps that order without another script tag.
+  const htmxSource = htmxVendorSources
+    .map((source) => readFileSync(source, "utf8").trimEnd())
+    .join("\n");
+  writeLF("./web/static/js/htmx.min.js", htmxLicenseBanner + htmxSource + "\n");
 
   const buildTargets = [
     ["./web/src/js/theme-bootstrap.js", "./web/static/js/theme-bootstrap.js"],

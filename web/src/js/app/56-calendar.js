@@ -114,7 +114,7 @@
   // its own leaves focus where the page put it; one loaded for editing is
   // still brought into view, since the owner came to type into it.
   function focusOpenedDayPanel(event) {
-    var detail = event.detail || {};
+    var detail = htmxDetail(event);
     var target = detail.target || event.target;
     if (!target || target.id !== "day-editor") {
       return;
@@ -123,7 +123,7 @@
     if (!heading) {
       return;
     }
-    var source = (detail.requestConfig && detail.requestConfig.elt) || detail.elt;
+    var source = detail.elt;
     if (source && source.hasAttribute && source.hasAttribute("data-day-editor-autoload")) {
       if (source.getAttribute("data-day-editor-autoload") === "edit") {
         revealDayPanel(target, heading);
@@ -177,7 +177,7 @@
           }
         });
 
-        root.addEventListener("htmx:afterSwap", focusOpenedDayPanel);
+        root.addEventListener(HTMX_EVENT.afterSwap, focusOpenedDayPanel);
       }
 
       syncCalendarSelection(root);

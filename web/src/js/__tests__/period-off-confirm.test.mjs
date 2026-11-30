@@ -8,7 +8,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 const QUESTION = "Un-marking this day moves the start of your cycle. Your statistics will be recalculated.";
@@ -193,13 +193,13 @@ test("the calendar editor's save answer hands its toggle the question too", asyn
     </form>`);
     const editor = document.querySelector("[data-day-editor-form]");
     const editorToggle = editor.querySelector("[data-period-toggle]");
-    const answer = (successful, header) => editor.dispatchEvent(new window.CustomEvent("htmx:afterRequest", {
+    const answer = (successful, header) => editor.dispatchEvent(new window.CustomEvent("htmx:finally:request", {
       bubbles: true,
-      detail: {
+      detail: htmx4Detail({
         elt: editor,
         successful,
-        xhr: { responseText: "", getResponseHeader: (name) => (name === "X-Ovumcy-Period-Off-Confirm" ? header : name === "X-Ovumcy-Period-Off-Confirm-Key" ? KEY : null) },
-      },
+        xhr: { status: successful ? 200 : 409, responseText: "", getResponseHeader: (name) => (name === "X-Ovumcy-Period-Off-Confirm" ? header : name === "X-Ovumcy-Period-Off-Confirm-Key" ? KEY : null) },
+      }),
     }));
 
     answer(false, encodeURIComponent(QUESTION));

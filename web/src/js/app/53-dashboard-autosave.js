@@ -1355,29 +1355,30 @@
     event.returnValue = "";
   }
 
-  // An explicit Save goes out through htmx on an XMLHttpRequest, which the
-  // browser cancels with the page. The body that request carries is noted
+  // An explicit Save goes out through htmx on a fetch, which the browser
+  // cancels with the page. The body that request carries is noted
   // when it is sent, so the unload path can hand that same body — not
   // whatever the form holds by then — to a keepalive request that outlives
   // the page. The day upsert is a full-form, idempotent PUT: should the
   // original also land, the second write changes nothing.
   function rememberDaySaveInFlight(event) {
     var form = dayEditorFormFromEvent(event);
-    var config = event && event.detail ? event.detail.requestConfig : null;
+    var ctx = htmxDetail(event).ctx;
+    var request = ctx ? ctx.request : null;
     var verb;
 
-    if (!form || !config || config.elt !== form) {
+    if (!form || !request || ctx.sourceElement !== form) {
       return;
     }
-    verb = String(config.verb || "").toUpperCase();
+    verb = String(request.method || "").toUpperCase();
     if (!verb || verb === "GET") {
       return;
     }
     form.__ovumcyDaySaveInFlight = {
       method: verb,
-      url: String(config.path || ""),
-      headers: Object.assign({}, config.headers || {}),
-      body: new URLSearchParams(config.formData).toString(),
+      url: String(request.action || ""),
+      headers: Object.assign({}, request.headers || {}),
+      body: new URLSearchParams(request.body || "").toString(),
       resent: false
     };
   }
@@ -1552,14 +1553,14 @@
 
   // A day form submitted through htmx (the calendar's Save, Enter in a
   // journal field) carries hx-put; it goes out as the partial write instead.
-  // The request config's formData is replaced as well as its parameters, so
-  // the unload guard notes the body that was actually sent.
+  // The request body is replaced, so the unload guard notes the body that was
+  // actually sent.
   function convertDaySaveToPatch(event) {
-    var detail = event ? event.detail : null;
-    var form = detail ? detail.elt : null;
+    var ctx = htmxDetail(event).ctx;
+    var request = ctx ? ctx.request : null;
+    var form = ctx ? ctx.sourceElement : null;
     var sent = [];
     var formData;
-    var parameters = {};
     var owner = dayEditorFormFromEvent(event);
 
     // Any request of the form starts with no stale verdict: the last answered
@@ -1570,24 +1571,18 @@
     if (!form || !form.matches || !form.matches(DAY_SAVE_FORM_SELECTOR)) {
       return;
     }
-    if (String(detail.verb || "").toLowerCase() !== "put" || !detail.formData || typeof detail.formData.forEach !== "function") {
+    if (String(request.method || "").toLowerCase() !== "put" || !request.body || typeof request.body.forEach !== "function") {
       return;
     }
-    detail.formData.forEach(function (value, name) {
+    request.body.forEach(function (value, name) {
       sent.push([name, String(value)]);
     });
     formData = new window.FormData();
     dayPatchEntries(sent, dayFormBaseEntries(form)).forEach(function (entry) {
       formData.append(entry[0], entry[1]);
-      if (Object.prototype.hasOwnProperty.call(parameters, entry[0])) {
-        parameters[entry[0]] = [].concat(parameters[entry[0]], entry[1]);
-      } else {
-        parameters[entry[0]] = entry[1];
-      }
     });
-    detail.verb = "patch";
-    detail.formData = formData;
-    detail.parameters = parameters;
+    request.method = "PATCH";
+    request.body = formData;
     form.__ovumcyDayPatchSentEntries = sent.filter(function (entry) {
       return entry[0] !== "csrf_token";
     });
@@ -1598,13 +1593,13 @@
   // unless a later save's answer (the autosave's) already became the base.
   function promoteDaySaveBase(event) {
     var form = dayEditorFormFromEvent(event);
-    var detail = event ? event.detail : null;
+    var detail = htmxDetail(event);
     var previousState;
-    if (!form || !form.__ovumcyDayPatchSentEntries) {
+    if (!form || !form.__ovumcyDayPatchSentEntries || !detail.finished) {
       return;
     }
     form.__ovumcyDayPatchAnswerStale = isStaleDaySaveAnswer(form, form.__ovumcyDayPatchSentSequence);
-    if (detail && detail.successful && acceptDaySaveSequence(form, form.__ovumcyDayPatchSentSequence)) {
+    if (detail.successful && acceptDaySaveSequence(form, form.__ovumcyDayPatchSentSequence)) {
       previousState = isDashboardSaveForm(form) ? form.__ovumcyPersistedState : null;
       setDayFormBase(form, form.__ovumcyDayPatchSentEntries, false);
       refreshDashboardStatusHeaderIfMoved(previousState, form.__ovumcyPersistedState);
@@ -1760,10 +1755,10 @@
     }
     document.body.dataset.daySaveUnloadGuardBound = "1";
 
-    document.body.addEventListener("htmx:configRequest", convertDaySaveToPatch);
-    document.body.addEventListener("htmx:beforeSend", rememberDaySaveInFlight);
-    document.body.addEventListener("htmx:afterRequest", promoteDaySaveBase);
-    document.body.addEventListener("htmx:afterRequest", forgetDaySaveInFlight);
+    document.addEventListener(HTMX_EVENT.configRequest, convertDaySaveToPatch);
+    document.addEventListener(HTMX_EVENT.beforeRequest, rememberDaySaveInFlight);
+    document.addEventListener(HTMX_EVENT.requestDone, promoteDaySaveBase);
+    document.addEventListener(HTMX_EVENT.requestDone, forgetDaySaveInFlight);
     // Decides the prompt, sends nothing: the owner may yet stay.
     window.addEventListener("beforeunload", function (event) {
       var forms = daySaveFormsOwnedByUnloadGuard();

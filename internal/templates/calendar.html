@@ -57,7 +57,7 @@
     <div
       id="calendar-grid-refresh"
       hx-get="/calendar?month={{.MonthValue}}"
-      hx-trigger="calendar-day-updated from:body"
+      hx-trigger="calendar-day-updated from:document"
       hx-select="#calendar-grid-panel"
       hx-target="#calendar-grid-panel"
       hx-swap="outerHTML"

@@ -26,7 +26,7 @@ function copyCheckoutForBuild(root) {
   ]) {
     cpSync(join(repoRoot, path), join(root, path), { recursive: true });
   }
-  for (const path of ["package.json", "dist/htmx.min.js"]) {
+  for (const path of ["package.json", "dist/htmx.min.js", "dist/ext/htmx-2-compat.min.js"]) {
     cpSync(join(repoRoot, "node_modules/htmx.org", path), join(root, "node_modules/htmx.org", path));
   }
   mkdirSync(join(root, "web/static/js"), { recursive: true });

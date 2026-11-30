@@ -1,4 +1,4 @@
-// HIGH gap #2 from the JS coverage audit: the htmx:responseError handler
+// HIGH gap #2 from the JS coverage audit: the htmx:response:error handler
 // installed by web/src/js/app/30-feedback-htmx.js used to assign the raw
 // response body via `target.innerHTML = responseText` (the Sprint 3 #9
 // finding). The handler now parses the fragment with DOMParser and rebuilds
@@ -11,7 +11,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -21,16 +21,13 @@ const PAGE = `<!doctype html><html><head></head><body>
 
 function fireResponseError(window, responseText) {
   const target = window.document.getElementById("status-target");
-  const detail = {
-    target,
-    xhr: { responseText },
-  };
-  const event = new window.CustomEvent("htmx:responseError", { detail });
+  const detail = htmx4Detail({ target, xhr: { status: 500, responseText } });
+  const event = new window.CustomEvent("htmx:response:error", { detail, bubbles: true });
   window.document.body.dispatchEvent(event);
   return target;
 }
 
-test("htmx:responseError swap preserves a plain status-error message", async () => {
+test("htmx:response:error swap preserves a plain status-error message", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
     const target = fireResponseError(
@@ -47,7 +44,7 @@ test("htmx:responseError swap preserves a plain status-error message", async () 
   }
 });
 
-test("htmx:responseError swap strips embedded <script> tags from the response", async () => {
+test("htmx:response:error swap strips embedded <script> tags from the response", async () => {
   // This is the load-bearing contract: if the server ever (incorrectly)
   // emitted unescaped HTML inside an error fragment, the OLD innerHTML
   // path would have parsed and executed it. The new path collapses the
@@ -90,7 +87,7 @@ test("htmx:responseError swap strips embedded <script> tags from the response", 
   }
 });
 
-test("htmx:responseError swap strips attribute-based XSS like onerror", async () => {
+test("htmx:response:error swap strips attribute-based XSS like onerror", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
     const target = fireResponseError(
@@ -104,7 +101,7 @@ test("htmx:responseError swap strips attribute-based XSS like onerror", async ()
   }
 });
 
-test("htmx:responseError ignores responses that do not look like a status-error fragment", async () => {
+test("htmx:response:error ignores responses that do not look like a status-error fragment", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
     const target = fireResponseError(

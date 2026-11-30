@@ -5,7 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -141,7 +141,7 @@ test("the arrowed-to day keeps focus and the Tab stop across a swap; a pick hand
     const document = window.document;
     cell(document, oct(5)).focus();
     key(window, cell(document, oct(5)), "ArrowDown");
-    document.body.dispatchEvent(new window.CustomEvent("htmx:afterSwap", { detail: { target: document.body }, bubbles: true }));
+    document.body.dispatchEvent(new window.CustomEvent("htmx:after:swap", { detail: htmx4Detail({ target: document.body, successful: true }), bubbles: true }));
     assert.equal(document.activeElement, cell(document, oct(12)));
     assert.deepEqual(stops(document), [cell(document, oct(12))]);
 

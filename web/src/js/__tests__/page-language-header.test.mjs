@@ -4,32 +4,32 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
 function dispatchConfigRequest(window, verb) {
-  const detail = { verb, parameters: {}, headers: {} };
-  window.document.body.dispatchEvent(new window.CustomEvent("htmx:configRequest", { detail }));
-  return detail;
+  const detail = htmx4Detail({ request: { method: verb.toUpperCase(), body: new window.FormData(), headers: {} } });
+  window.document.body.dispatchEvent(new window.CustomEvent("htmx:config:request", { detail, bubbles: true }));
+  return detail.ctx.request;
 }
 
 for (const verb of ["get", "post"]) {
-  test(`htmx:configRequest sends the page language on a ${verb.toUpperCase()}`, async () => {
+  test(`htmx:config:request sends the page language on a ${verb.toUpperCase()}`, async () => {
     const dom = await loadDOMWithScript(APP_BUNDLE, {
       html: `<!doctype html><html lang="fr"><head></head><body></body></html>`,
     });
     try {
       const detail = dispatchConfigRequest(dom.window, verb);
       assert.equal(detail.headers["X-Ovumcy-Page-Lang"], "fr");
-      assert.equal(detail.parameters["X-Ovumcy-Page-Lang"], undefined, "the language travels as a header, not a parameter");
+      assert.equal(detail.body.has("X-Ovumcy-Page-Lang"), false, "the language travels as a header, not a body field");
     } finally {
       dom.window.close();
     }
   });
 }
 
-test("htmx:configRequest sends no page language when the page declares none", async () => {
+test("htmx:config:request sends no page language when the page declares none", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, {
     html: `<!doctype html><html><head></head><body></body></html>`,
   });

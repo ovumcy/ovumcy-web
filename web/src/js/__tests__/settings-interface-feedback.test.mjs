@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadDOMWithScript, readAppBundle } from "./_helpers.mjs";
+import { loadDOMWithScript, readAppBundle, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -60,9 +60,9 @@ test("a successful in-place save makes the saved selection the clean baseline", 
   document.querySelector('input[name="theme"][value="dark"]').click();
   assert.equal(form.dataset.settingsDraftDirty, "true");
 
-  const event = new dom.window.CustomEvent("htmx:afterRequest", {
+  const event = new dom.window.CustomEvent("htmx:finally:request", {
     bubbles: true,
-    detail: { elt: form, successful: true },
+    detail: htmx4Detail({ elt: form, successful: true }),
   });
   form.dispatchEvent(event);
   assert.equal(form.dataset.settingsDraftDirty, "false");
@@ -81,9 +81,9 @@ test("an account with no stored language can save the rendered one without a dra
   assert.equal(save.disabled, false);
   assert.equal(discard.disabled, true);
 
-  form.dispatchEvent(new dom.window.CustomEvent("htmx:afterRequest", {
+  form.dispatchEvent(new dom.window.CustomEvent("htmx:finally:request", {
     bubbles: true,
-    detail: { elt: form, successful: true },
+    detail: htmx4Detail({ elt: form, successful: true }),
   }));
   assert.equal(save.disabled, true);
   assert.equal(document.querySelector("[data-settings-interface-language-unsaved-hint]").hidden, true);

@@ -14,7 +14,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -402,17 +402,17 @@ test("an htmx save still open with a newer edit behind it leaves as one request 
     notes.value = "what the htmx save carries";
     notes.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     journal.dispatchEvent(
-      new dom.window.CustomEvent("htmx:beforeSend", {
+      new dom.window.CustomEvent("htmx:before:request", {
         bubbles: true,
-        detail: {
-          requestConfig: {
-            elt: journal,
-            verb: "put",
-            path: `/api/v1/days/${TODAY}`,
+        detail: htmx4Detail({
+          elt: journal,
+          request: {
+            method: "PUT",
+            action: `/api/v1/days/${TODAY}`,
             headers: { "HX-Request": "true", "X-CSRF-Token": "unit-test-token" },
-            formData: new dom.window.FormData(journal),
+            body: new dom.window.FormData(journal),
           },
-        },
+        }),
       })
     );
 

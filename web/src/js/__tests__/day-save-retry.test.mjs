@@ -11,7 +11,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -141,9 +141,10 @@ async function attemptDashboardSave(window) {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function fireOnForm(window, name, detail) {
+function fireOnForm(window, name, fields) {
   const form = dayEditorForm(window);
-  form.dispatchEvent(new window.CustomEvent(name, { detail, bubbles: true }));
+  const answer = name === "htmx:response:error" && fields.xhr && fields.xhr.status === undefined ? { ...fields, xhr: { status: 500, ...fields.xhr } } : fields;
+  form.dispatchEvent(new window.CustomEvent(name, { detail: htmx4Detail({ elt: form, ...answer }), bubbles: true }));
   return form;
 }
 
@@ -168,7 +169,7 @@ function assertEntryIntact(window) {
 test("a transport failure renders the neutral retry notice and keeps the entry", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
-    fireOnForm(dom.window, "htmx:sendError", { xhr: {} });
+    fireOnForm(dom.window, "htmx:error", { successful: false });
 
     const notice = failureNotice(dom.window);
     assert.ok(notice, "the failure path must render a notice into the save-status container");
@@ -187,7 +188,7 @@ test("a transport failure renders the neutral retry notice and keeps the entry",
 test("a failed save never announces a success", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
-    fireOnForm(dom.window, "htmx:sendError", { xhr: {} });
+    fireOnForm(dom.window, "htmx:error", { successful: false });
 
     assert.equal(
       dom.window.document.querySelectorAll("#calendar-save-status .status-ok").length,
@@ -205,7 +206,7 @@ test("the failure notice is the neutral surface, not the error one", async () =>
   // the markup has to say so.
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
-    fireOnForm(dom.window, "htmx:sendError", { xhr: {} });
+    fireOnForm(dom.window, "htmx:error", { successful: false });
 
     const notice = failureNotice(dom.window);
     assert.ok(notice.classList.contains("status-notice"));
@@ -228,7 +229,7 @@ test("the failure notice is the neutral surface, not the error one", async () =>
 test("the retry resubmits the same form node with the same values", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
-    const form = fireOnForm(dom.window, "htmx:sendError", { xhr: {} });
+    const form = fireOnForm(dom.window, "htmx:error", { successful: false });
 
     let submittedNote = null;
     let submissions = 0;
@@ -255,7 +256,7 @@ test("the retry resubmits the same form node with the same values", async () => 
 test("a rejected save shows the server's own message and still offers a retry", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
-    fireOnForm(dom.window, "htmx:responseError", {
+    fireOnForm(dom.window, "htmx:response:error", {
       target: dom.window.document.getElementById("calendar-save-status"),
       xhr: {
         responseText:
@@ -286,7 +287,7 @@ test("a rejected save never scripts the server response into the page", async ()
       dom.window.__unitTestXSSFired = true;
     };
 
-    fireOnForm(dom.window, "htmx:responseError", {
+    fireOnForm(dom.window, "htmx:response:error", {
       target: dom.window.document.getElementById("calendar-save-status"),
       xhr: {
         responseText:
@@ -385,7 +386,7 @@ test("an htmx-reported failure on the dashboard form renders the same notice", a
   try {
     dom.window.document.querySelector("#today-notes").value = TYPED_NOTE;
     dashboardSaveForm(dom.window).dispatchEvent(
-      new dom.window.CustomEvent("htmx:sendError", { detail: { xhr: {} }, bubbles: true })
+      new dom.window.CustomEvent("htmx:error", { detail: htmx4Detail({ elt: dashboardSaveForm(dom.window), successful: false }), bubbles: true })
     );
 
     const notice = dashboardFailureNotice(dom.window);
@@ -429,13 +430,12 @@ test("a calendar save still on the wire is re-sent with keepalive only once the 
     binding.name = "day_form_account";
     binding.value = "unit-test-unload-binding";
     form.insertBefore(binding, form.firstChild);
-    fireOnForm(dom.window, "htmx:beforeSend", {
-      requestConfig: {
-        elt: form,
-        verb: "put",
-        path: "/api/v1/days/2026-08-11",
+    fireOnForm(dom.window, "htmx:before:request", {
+      request: {
+        method: "PUT",
+        action: "/api/v1/days/2026-08-11",
         headers: { "HX-Request": "true", "X-CSRF-Token": "unit-test-token" },
-        formData: new dom.window.FormData(form),
+        body: new dom.window.FormData(form),
       },
     });
     // What the request carries is what goes out again, not a later edit.
@@ -471,7 +471,7 @@ test("a calendar save still on the wire is re-sent with keepalive only once the 
     pageHide();
     assert.equal(calls.length, 1, "the same save is not sent twice");
 
-    fireOnForm(dom.window, "htmx:afterRequest", { xhr: {} });
+    fireOnForm(dom.window, "htmx:finally:request", { successful: true });
     assert.equal(leave(), false, "a finished save leaves nothing to re-send or warn about");
     assert.equal(calls.length, 1);
   } finally {
@@ -514,7 +514,7 @@ function assertNothingStored(window) {
 test("a session-expired calendar save offers sign-in in a new tab and keeps the entry", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: withSignInLabel(PAGE) });
   try {
-    fireOnForm(dom.window, "htmx:responseError", {
+    fireOnForm(dom.window, "htmx:response:error", {
       target: dom.window.document.getElementById("calendar-save-status"),
       xhr: { status: 401, responseText: SESSION_EXPIRED_FRAGMENT },
     });
@@ -577,7 +577,7 @@ test("a session-expired autosave offers sign-in, and the retry after it re-sends
 test("only a session-expired refusal offers the sign-in link", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: withSignInLabel(PAGE) });
   try {
-    fireOnForm(dom.window, "htmx:responseError", {
+    fireOnForm(dom.window, "htmx:response:error", {
       target: dom.window.document.getElementById("calendar-save-status"),
       xhr: {
         responseText:
@@ -586,7 +586,7 @@ test("only a session-expired refusal offers the sign-in link", async () => {
     });
     assert.equal(failureNotice(dom.window).querySelector("[data-day-save-sign-in]"), null);
 
-    fireOnForm(dom.window, "htmx:sendError", { xhr: {} });
+    fireOnForm(dom.window, "htmx:error", { successful: false });
     assert.equal(failureNotice(dom.window).querySelector("[data-day-save-sign-in]"), null);
   } finally {
     dom.window.close();
@@ -598,7 +598,7 @@ test("a failed save writes no draft to client storage", async () => {
   // If a future "helpful" draft cache lands, this test is the one that says no.
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: PAGE });
   try {
-    fireOnForm(dom.window, "htmx:sendError", { xhr: {} });
+    fireOnForm(dom.window, "htmx:error", { successful: false });
     const retry = dom.window.document.querySelector("#calendar-save-status [data-day-save-retry]");
     dom.window.document.querySelector("#calendar-notes").value = TYPED_NOTE;
     retry.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -637,7 +637,7 @@ function assertAccountChangedNotice(notice, surface) {
 test("a calendar save refused for another account offers no retry and keeps the entry", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: withSignInLabel(PAGE) });
   try {
-    fireOnForm(dom.window, "htmx:responseError", {
+    fireOnForm(dom.window, "htmx:response:error", {
       target: dom.window.document.getElementById("calendar-save-status"),
       xhr: { status: 409, responseText: ACCOUNT_CHANGED_FRAGMENT },
     });
@@ -708,8 +708,8 @@ for (const [surface, fragment, key, text] of [
     try {
       const editor = dom.window.document.getElementById("day-editor");
       editor.dispatchEvent(
-        new dom.window.CustomEvent("htmx:responseError", {
-          detail: { target: editor, xhr: { status: 409, responseText: fragment } },
+        new dom.window.CustomEvent("htmx:response:error", {
+          detail: htmx4Detail({ target: editor, xhr: { status: 409, responseText: fragment } }),
           bubbles: true,
         })
       );
@@ -739,8 +739,8 @@ test("a refused control inside an open editor keeps the typed entry and leads it
     const control = dom.window.document.getElementById("cycle-start");
     const refuse = () =>
       control.dispatchEvent(
-        new dom.window.CustomEvent("htmx:responseError", {
-          detail: { target: editor, elt: control, xhr: { status: 409, responseText: ACCOUNT_CHANGED_FRAGMENT } },
+        new dom.window.CustomEvent("htmx:response:error", {
+          detail: htmx4Detail({ target: editor, elt: control, xhr: { status: 409, responseText: ACCOUNT_CHANGED_FRAGMENT } }),
           bubbles: true,
         })
       );
@@ -783,8 +783,8 @@ async function withScrollIntoViewRecorded(page, run) {
 
 function refuseOn(window, target, fragment, elt) {
   target.dispatchEvent(
-    new window.CustomEvent("htmx:responseError", {
-      detail: { target, elt, xhr: { status: 409, responseText: fragment } },
+    new window.CustomEvent("htmx:response:error", {
+      detail: htmx4Detail({ target, elt, xhr: { status: 409, responseText: fragment } }),
       bubbles: true,
     })
   );
@@ -868,8 +868,8 @@ test("a refused calendar grid refresh keeps the grid and leads it with the notic
     const announcer = dom.window.document.querySelector("[data-calendar-refusal-announcer]");
     const refuse = () =>
       panel.dispatchEvent(
-        new dom.window.CustomEvent("htmx:responseError", {
-          detail: { target: panel, xhr: { status: 409, responseText: GRID_ACCOUNT_CHANGED_FRAGMENT } },
+        new dom.window.CustomEvent("htmx:response:error", {
+          detail: htmx4Detail({ target: panel, xhr: { status: 409, responseText: GRID_ACCOUNT_CHANGED_FRAGMENT } }),
           bubbles: true,
         })
       );
@@ -926,8 +926,8 @@ test("a repeated identical refusal empties the live region in its own task and r
     const announcer = dom.window.document.querySelector("[data-calendar-refusal-announcer]");
     const refuse = () =>
       panel.dispatchEvent(
-        new dom.window.CustomEvent("htmx:responseError", {
-          detail: { target: panel, xhr: { status: 409, responseText: GRID_ACCOUNT_CHANGED_FRAGMENT } },
+        new dom.window.CustomEvent("htmx:response:error", {
+          detail: htmx4Detail({ target: panel, xhr: { status: 409, responseText: GRID_ACCOUNT_CHANGED_FRAGMENT } }),
           bubbles: true,
         })
       );
@@ -973,8 +973,8 @@ test("a refused editor fetch is announced through the page's live region too", a
   try {
     const editor = dom.window.document.getElementById("day-editor");
     editor.dispatchEvent(
-      new dom.window.CustomEvent("htmx:responseError", {
-        detail: { target: editor, xhr: { status: 409, responseText: OPEN_ACCOUNT_CHANGED_FRAGMENT } },
+      new dom.window.CustomEvent("htmx:response:error", {
+        detail: htmx4Detail({ target: editor, xhr: { status: 409, responseText: OPEN_ACCOUNT_CHANGED_FRAGMENT } }),
         bubbles: true,
       })
     );
@@ -994,8 +994,8 @@ test("without the page's live region the notice is still shown", async () => {
   try {
     const panel = dom.window.document.getElementById("calendar-grid-panel");
     panel.dispatchEvent(
-      new dom.window.CustomEvent("htmx:responseError", {
-        detail: { target: panel, xhr: { status: 409, responseText: GRID_ACCOUNT_CHANGED_FRAGMENT } },
+      new dom.window.CustomEvent("htmx:response:error", {
+        detail: htmx4Detail({ target: panel, xhr: { status: 409, responseText: GRID_ACCOUNT_CHANGED_FRAGMENT } }),
         bubbles: true,
       })
     );
@@ -1013,11 +1013,11 @@ test("a day editor fetch that fails for another reason is left to the generic ha
   try {
     const editor = dom.window.document.getElementById("day-editor");
     editor.dispatchEvent(
-      new dom.window.CustomEvent("htmx:responseError", {
-        detail: {
+      new dom.window.CustomEvent("htmx:response:error", {
+        detail: htmx4Detail({
           target: editor,
           xhr: { status: 400, responseText: '<div class="status-error" data-flash-key="error.invalid_payload">bad</div>' },
-        },
+        }),
         bubbles: true,
       })
     );

@@ -8,7 +8,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -46,7 +46,7 @@ function swapSuccess(window, islandId, kind) {
   const island = window.document.getElementById(islandId);
   const kindAttr = kind ? ` data-status-kind="${kind}"` : "";
   island.innerHTML = `<div class="status-ok"${kindAttr} data-flash-key="settings.success.password_changed">Saved.</div>`;
-  island.dispatchEvent(new window.CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target: island } }));
+  island.dispatchEvent(new window.CustomEvent("htmx:after:swap", { bubbles: true, detail: htmx4Detail({ target: island, successful: true }) }));
 }
 
 test("a success that clears-fields empties the form's password inputs and fires input on each", async () => {

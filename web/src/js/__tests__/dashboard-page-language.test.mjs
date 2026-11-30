@@ -5,7 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 const DAY = "2026-08-12";
@@ -122,17 +122,17 @@ test("a dashboard autosave answered without HX-Refresh does not reload", async (
 function beginHTMXDaySave(window) {
   const journal = window.document.querySelector("[data-dashboard-save-form]");
   journal.dispatchEvent(
-    new window.CustomEvent("htmx:beforeSend", {
+    new window.CustomEvent("htmx:before:request", {
       bubbles: true,
-      detail: {
-        requestConfig: {
-          elt: journal,
-          verb: "put",
-          path: `/api/v1/days/${DAY}`,
+      detail: htmx4Detail({
+        elt: journal,
+        request: {
+          method: "PUT",
+          action: `/api/v1/days/${DAY}`,
           headers: { "HX-Request": "true" },
-          formData: new window.FormData(journal),
+          body: new window.FormData(journal),
         },
-      },
+      }),
     })
   );
   return journal;
@@ -144,9 +144,9 @@ for (const refresh of [true, false]) {
     try {
       const journal = beginHTMXDaySave(dom.window);
       journal.dispatchEvent(
-        new dom.window.CustomEvent("htmx:beforeOnLoad", {
+        new dom.window.CustomEvent("htmx:before:response", {
           bubbles: true,
-          detail: { xhr: { getResponseHeader: (name) => (refresh && name === "HX-Refresh" ? "true" : null) } },
+          detail: htmx4Detail({ elt: journal, xhr: { status: 200, getResponseHeader: (name) => (refresh && name === "HX-Refresh" ? "true" : null) } }),
         })
       );
 

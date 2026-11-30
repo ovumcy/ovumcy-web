@@ -263,12 +263,13 @@
         // An in-place save (same language) leaves the page as it is, so the
         // saved selection becomes the new baseline: the form is clean again and
         // the leave guard does not prompt for what was just saved.
-        root.addEventListener("htmx:afterRequest", function (event) {
-          var source = event && event.detail && event.detail.elt ? event.detail.elt : event.target;
-          if (!source || source !== this) {
+        root.addEventListener(HTMX_EVENT.requestDone, function (event) {
+          var detail = htmxDetail(event);
+          var source = detail.elt || event.target;
+          if (!source || source !== this || !detail.finished) {
             return;
           }
-          if (event.detail && event.detail.successful) {
+          if (detail.successful) {
             this.__ovumcySettingsInterfaceState.initial = currentSettingsInterfaceSelection(this);
             this.__ovumcySettingsInterfaceState.languageUnsaved = false;
             this.removeAttribute("data-settings-interface-language-unsaved");

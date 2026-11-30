@@ -13,7 +13,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, readTimezoneBootstrap, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, readTimezoneBootstrap, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -84,10 +84,9 @@ test("attaches no timezone header to an htmx request from an anonymous page", as
     beforeRun: stubTimezone("Europe/Belgrade"),
   });
   try {
-    const detail = { verb: "post", headers: {}, parameters: {} };
-    const event = new dom.window.Event("htmx:configRequest", { bubbles: true });
-    event.detail = detail;
-    dom.window.document.body.dispatchEvent(event);
+    const ctxDetail = htmx4Detail({ request: { method: "POST", body: new dom.window.FormData(), headers: {} } });
+    const detail = ctxDetail.ctx.request;
+    dom.window.document.body.dispatchEvent(new dom.window.CustomEvent("htmx:config:request", { detail: ctxDetail, bubbles: true }));
 
     assert.equal(
       detail.headers["X-Ovumcy-Timezone"],
@@ -110,10 +109,9 @@ test("attaches the timezone header to an htmx request from a signed-in page", as
     beforeRun: stubTimezone("Europe/Belgrade"),
   });
   try {
-    const detail = { verb: "post", headers: {}, parameters: {} };
-    const event = new dom.window.Event("htmx:configRequest", { bubbles: true });
-    event.detail = detail;
-    dom.window.document.body.dispatchEvent(event);
+    const ctxDetail = htmx4Detail({ request: { method: "POST", body: new dom.window.FormData(), headers: {} } });
+    const detail = ctxDetail.ctx.request;
+    dom.window.document.body.dispatchEvent(new dom.window.CustomEvent("htmx:config:request", { detail: ctxDetail, bubbles: true }));
 
     assert.equal(
       detail.headers["X-Ovumcy-Timezone"],

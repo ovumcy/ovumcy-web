@@ -6,7 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -77,8 +77,8 @@ function swapPanel(window, source) {
   const editor = window.document.getElementById("day-editor");
   editor.innerHTML = PANEL;
   editor.dispatchEvent(
-    new window.CustomEvent("htmx:afterSwap", {
-      detail: { target: editor, requestConfig: { elt: source } },
+    new window.CustomEvent("htmx:after:swap", {
+      detail: htmx4Detail({ elt: source, target: editor, successful: true }),
       bubbles: true,
     }),
   );
@@ -190,7 +190,7 @@ test("the arrowed-to day keeps the Tab stop across a swap; a click hands it back
     cell(document, 2).focus();
     key(window, cell(document, 2), "ArrowRight");
     key(window, cell(document, 3), "ArrowRight");
-    document.body.dispatchEvent(new window.CustomEvent("htmx:afterSwap", { detail: { target: document.body }, bubbles: true }));
+    document.body.dispatchEvent(new window.CustomEvent("htmx:after:swap", { detail: htmx4Detail({ target: document.body, successful: true }), bubbles: true }));
     const stop = () => [...document.querySelectorAll("button[data-day]")].filter((button) => button.getAttribute("tabindex") === "0");
     assert.deepEqual(stop(), [cell(document, 4)]);
 

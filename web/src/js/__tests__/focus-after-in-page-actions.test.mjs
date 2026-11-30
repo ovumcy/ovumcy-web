@@ -6,7 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -18,10 +18,10 @@ const SAVE_PAGE = `<!doctype html><html><head></head><body>
   </form>
 </body></html>`;
 
-function htmxEvent(window, name, form, detail = {}) {
+function htmxEvent(window, name, form, fields = {}) {
   const event = new window.CustomEvent(name, {
     bubbles: true,
-    detail: { elt: form, target: form, successful: true, xhr: null, ...detail },
+    detail: htmx4Detail({ elt: form, target: form, successful: true, ...fields }),
   });
   form.dispatchEvent(event);
 }
@@ -46,12 +46,12 @@ test("a save that disables the focused button gives it focus back when it is ena
     const button = form.querySelector("[data-save-button]");
     button.focus();
 
-    htmxEvent(window, "htmx:beforeRequest", form);
+    htmxEvent(window, "htmx:before:request", form);
     assert.equal(button.disabled, true);
     blurLikeABrowser(button);
     assert.equal(document.activeElement, document.body, "the disabled button lost focus, as in a browser");
 
-    htmxEvent(window, "htmx:afterRequest", form);
+    htmxEvent(window, "htmx:finally:request", form);
     assert.equal(button.disabled, false);
     assert.equal(document.activeElement, button);
   } finally {
@@ -69,10 +69,10 @@ test("a save does not take focus from a field the owner moved to while it was in
     const notes = form.querySelector("textarea");
     button.focus();
 
-    htmxEvent(window, "htmx:beforeRequest", form);
+    htmxEvent(window, "htmx:before:request", form);
     blurLikeABrowser(button);
     notes.focus();
-    htmxEvent(window, "htmx:afterRequest", form);
+    htmxEvent(window, "htmx:finally:request", form);
 
     assert.equal(document.activeElement, notes);
   } finally {
@@ -87,8 +87,8 @@ test("a save that never held focus does not grab it", async () => {
     const document = window.document;
     const form = document.getElementById("day-form");
 
-    htmxEvent(window, "htmx:beforeRequest", form);
-    htmxEvent(window, "htmx:afterRequest", form);
+    htmxEvent(window, "htmx:before:request", form);
+    htmxEvent(window, "htmx:finally:request", form);
 
     assert.equal(document.activeElement, document.body);
   } finally {
@@ -157,7 +157,7 @@ test("a reload asked by a control that names a focus target carries the name acr
   try {
     const { window } = dom;
     const form = window.document.getElementById("goal");
-    htmxEvent(window, "htmx:beforeOnLoad", form, { xhr: refreshResponse("true") });
+    htmxEvent(window, "htmx:before:response", form, { xhr: refreshResponse("true") });
     assert.match(window.sessionStorage.getItem("ovumcy:focus-after-reload"), /^\d+\|\[data-usage-goal-chip\]$/);
   } finally {
     dom.window.close();
@@ -168,8 +168,8 @@ test("a reload from a control with no focus target, or an answer without HX-Refr
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: RELOAD_FORM_PAGE });
   try {
     const { window } = dom;
-    htmxEvent(window, "htmx:beforeOnLoad", window.document.getElementById("plain"), { xhr: refreshResponse("true") });
-    htmxEvent(window, "htmx:beforeOnLoad", window.document.getElementById("goal"), { xhr: refreshResponse(null) });
+    htmxEvent(window, "htmx:before:response", window.document.getElementById("plain"), { xhr: refreshResponse("true") });
+    htmxEvent(window, "htmx:before:response", window.document.getElementById("goal"), { xhr: refreshResponse(null) });
     assert.equal(window.sessionStorage.getItem("ovumcy:focus-after-reload"), null);
   } finally {
     dom.window.close();
@@ -217,10 +217,10 @@ test("a save button already busy keeps the focus note of the first request", asy
     const button = form.querySelector("[data-save-button]");
     button.focus();
 
-    htmxEvent(window, "htmx:beforeRequest", form);
+    htmxEvent(window, "htmx:before:request", form);
     blurLikeABrowser(button);
-    htmxEvent(window, "htmx:beforeRequest", form);
-    htmxEvent(window, "htmx:afterRequest", form);
+    htmxEvent(window, "htmx:before:request", form);
+    htmxEvent(window, "htmx:finally:request", form);
 
     assert.equal(document.activeElement, button);
   } finally {
@@ -242,7 +242,7 @@ test("a target that arrives with a later swap is focused when it settles", async
 
     const editor = document.getElementById("day-editor");
     editor.innerHTML = `<button type="submit" data-day-cycle-start-button>Mark</button>`;
-    editor.dispatchEvent(new window.CustomEvent("htmx:afterSettle", { bubbles: true, detail: { target: editor } }));
+    editor.dispatchEvent(new window.CustomEvent("htmx:after:swap", { bubbles: true, detail: htmx4Detail({ target: editor, successful: true }) }));
 
     assert.equal(document.activeElement, editor.querySelector("button"));
   } finally {

@@ -9,7 +9,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 const DAY = "2026-08-12";
@@ -46,8 +46,8 @@ async function saveDay(form) {
   const region = window.document.getElementById("calendar-save-status");
   region.innerHTML = SAVED_FRAGMENT;
   formNode.dispatchEvent(
-    new window.CustomEvent("htmx:afterSwap", {
-      detail: { target: region, xhr: { status: 200, responseText: SAVED_FRAGMENT } },
+    new window.CustomEvent("htmx:after:swap", {
+      detail: htmx4Detail({ target: region, xhr: { status: 200, responseText: SAVED_FRAGMENT } }),
       bubbles: true,
     }),
   );

@@ -5,7 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -142,8 +142,9 @@ const REMINDERS_PAGE = `<!doctype html><html lang="en"><head></head>
   <div id="outside" class="save-status"></div>
 </body></html>`;
 
-for (const name of ["htmx:sendError", "htmx:sendAbort", "htmx:timeout"]) {
-  test(`${name} on a settings form replaces a stale success with the failure copy`, async () => {
+// htmx 4 reports a send error, an abort and a timeout alike as htmx:error.
+for (const name of ["a send error", "an abort", "a timeout"]) {
+  test(`${name} (htmx:error) on a settings form replaces a stale success with the failure copy`, async () => {
     const dom = await loadDOMWithScript(APP_BUNDLE, { html: REMINDERS_PAGE });
     try {
       const doc = dom.window.document;
@@ -151,7 +152,7 @@ for (const name of ["htmx:sendError", "htmx:sendAbort", "htmx:timeout"]) {
       const form = doc.getElementById("reminders");
       form.querySelector("[data-save-button]").disabled = true;
       form.dispatchEvent(
-        new dom.window.CustomEvent(name, { bubbles: true, detail: { target: island, elt: form } })
+        new dom.window.CustomEvent("htmx:error", { bubbles: true, detail: htmx4Detail({ target: island, elt: form, successful: false }) })
       );
 
       assert.equal(island.textContent.trim(), "Request failed. Please try again.");
@@ -185,10 +186,13 @@ function swapCard(window, afterHTML) {
   const doc = window.document;
   const old = doc.getElementById("settings-symptoms");
   doc.getElementById("save-1").focus();
-  old.dispatchEvent(new window.CustomEvent("htmx:beforeSwap", { bubbles: true, detail: { target: old, shouldSwap: true } }));
+  // htmx 4 keeps the one context from before:swap to after:swap, and its
+  // target is the replaced node.
+  const detail = htmx4Detail({ target: old, swap: "outerHTML", successful: true });
+  old.dispatchEvent(new window.CustomEvent("htmx:before:swap", { bubbles: true, cancelable: true, detail }));
   old.outerHTML = afterHTML;
   const fresh = doc.getElementById("settings-symptoms");
-  fresh.dispatchEvent(new window.CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target: old } }));
+  fresh.dispatchEvent(new window.CustomEvent("htmx:after:swap", { bubbles: true, detail }));
   return fresh;
 }
 
@@ -244,11 +248,11 @@ function stubScroll(window) {
 }
 
 function beforeSwap(window, target, shouldSwap = true) {
-  target.dispatchEvent(new window.CustomEvent("htmx:beforeSwap", { bubbles: true, detail: { target, shouldSwap } }));
+  target.dispatchEvent(new window.CustomEvent("htmx:before:swap", { bubbles: true, cancelable: true, detail: htmx4Detail({ target, swap: shouldSwap ? "innerHTML" : "none", successful: true }) }));
 }
 
 function afterSwap(window, root, target) {
-  root.dispatchEvent(new window.CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target } }));
+  root.dispatchEvent(new window.CustomEvent("htmx:after:swap", { bubbles: true, detail: htmx4Detail({ target, successful: true }) }));
 }
 
 test("a swap that carries the marker announces the described message through one page-level live region", async () => {
@@ -330,7 +334,7 @@ test("overlapping swaps each keep their own focus memory", async () => {
   }
 });
 
-test("a beforeSwap that never swapped leaves no memory behind", async () => {
+test("a before:swap that never swapped leaves no memory behind", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: `<!doctype html><html><body>${SYMPTOMS_BEFORE}</body></html>` });
   try {
     const doc = dom.window.document;
@@ -338,7 +342,7 @@ test("a beforeSwap that never swapped leaves no memory behind", async () => {
     const card = doc.getElementById("settings-symptoms");
     doc.getElementById("save-1").focus();
     beforeSwap(dom.window, card, false);
-    card.dispatchEvent(new dom.window.CustomEvent("htmx:afterRequest", { bubbles: true, detail: { target: card } }));
+    card.dispatchEvent(new dom.window.CustomEvent("htmx:finally:request", { bubbles: true, detail: htmx4Detail({ target: card, successful: true }) }));
     doc.activeElement.blur();
     afterSwap(dom.window, card, card);
     assert.equal(doc.activeElement.tagName, "BODY", "a later swap is not repaired on the strength of a swap that never happened");
@@ -362,12 +366,12 @@ test("a transport failure outside the settings page says so in the form's own is
     const doc = dom.window.document;
     const island = doc.getElementById("usage-goal-status");
     doc.getElementById("usage-goal").dispatchEvent(
-      new dom.window.CustomEvent("htmx:timeout", { bubbles: true, detail: { target: island, elt: doc.getElementById("usage-goal") } })
+      new dom.window.CustomEvent("htmx:error", { bubbles: true, detail: htmx4Detail({ target: island, elt: doc.getElementById("usage-goal"), successful: false }) })
     );
     assert.equal(island.textContent.trim(), "Request failed. Please try again.");
 
     const lonely = doc.getElementById("no-island");
-    lonely.dispatchEvent(new dom.window.CustomEvent("htmx:timeout", { bubbles: true, detail: { elt: lonely } }));
+    lonely.dispatchEvent(new dom.window.CustomEvent("htmx:error", { bubbles: true, detail: htmx4Detail({ elt: lonely, successful: false }) }));
     assert.equal(doc.querySelectorAll(".status-error").length, 1, "a form with no resolvable island is left alone");
   } finally {
     dom.window.close();

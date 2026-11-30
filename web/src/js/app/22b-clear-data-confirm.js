@@ -157,11 +157,12 @@
     // An hx-confirm form that names a password pre-check (delete account)
     // validates the password first; the generic htmx:confirm handler in
     // 22-confirm-modal.js leaves such a form to this one.
-    document.body.addEventListener("htmx:confirm", function (event) {
-      var source = event && event.detail ? (event.detail.elt || event.target) : null;
+    document.body.addEventListener(HTMX_EVENT.confirm, function (event) {
+      var detail = htmxDetail(event);
+      var source = detail.elt || event.target;
       var validateAction;
 
-      if (!source || !source.matches || !source.matches("form[data-password-precheck-action]") || !event.detail.question) {
+      if (!source || !source.matches || !source.matches("form[data-password-precheck-action]") || !detail.question) {
         return;
       }
 
@@ -178,12 +179,12 @@
           if (!validated) {
             return false;
           }
-          return openClearDataConfirm(event.detail.question, source.getAttribute("data-confirm-accept") || "");
+          return openClearDataConfirm(detail.question, source.getAttribute("data-confirm-accept") || "");
         })
         .then(function (confirmed) {
           source.dataset.passwordPrecheckPending = "";
           if (confirmed) {
-            event.detail.issueRequest(true);
+            detail.issueRequest(true);
           }
         });
     });

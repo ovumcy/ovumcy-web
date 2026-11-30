@@ -183,7 +183,7 @@ test("a chart without the hover opt-in grows no readout, and a re-render replace
   plain.setAttribute("data-chart", JSON.stringify({ kind: "bar", labels: ["Jan"], values: [28] }));
   chart.window.document.body.appendChild(plain);
   chart.window.document.body.dispatchEvent(
-    new chart.window.CustomEvent("htmx:afterSwap", { bubbles: true, detail: { target: plain } }),
+    new chart.window.CustomEvent("htmx:after:swap", { bubbles: true, detail: { ctx: { target: plain } } }),
   );
 
   assert.equal(

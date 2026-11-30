@@ -5,7 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 const TODAY = "2026-08-12";
@@ -209,16 +209,16 @@ test("an htmx day save goes out as the partial write", async () => {
   try {
     const form = dom.window.document.querySelector("[data-dashboard-save-form]");
     form.querySelector("#today-notes").value = "typed";
-    const detail = { elt: form, verb: "put", formData: new dom.window.FormData(form), parameters: {}, headers: {} };
-    form.dispatchEvent(new dom.window.CustomEvent("htmx:configRequest", { bubbles: true, detail }));
+    const detail = htmx4Detail({ elt: form, request: { method: "PUT", body: new dom.window.FormData(form), headers: {} } });
+    form.dispatchEvent(new dom.window.CustomEvent("htmx:config:request", { bubbles: true, detail }));
 
-    assert.equal(detail.verb, "patch");
-    const body = new URLSearchParams(detail.formData);
+    assert.equal(detail.ctx.request.method, "PATCH");
+    const body = new URLSearchParams(detail.ctx.request.body);
     assert.deepEqual(body.getAll("notes"), ["typed"]);
     assert.deepEqual(body.getAll("base_notes"), ["rendered"]);
     assert.equal(body.has("is_period"), false, "the untouched period is not restated");
     assert.equal(body.has("_method"), false);
-    assert.deepEqual(detail.parameters.notes, "typed", "htmx builds its body from the parameters");
+    assert.deepEqual(detail.ctx.request.body.getAll("notes"), ["typed"], "htmx sends the replaced body");
   } finally {
     dom.window.close();
   }
@@ -244,16 +244,16 @@ async function loadHeldJournal(html) {
 }
 
 function htmxSave(window, form) {
-  const detail = { elt: form, verb: "put", formData: new window.FormData(form), parameters: {}, headers: {} };
-  form.dispatchEvent(new window.CustomEvent("htmx:configRequest", { bubbles: true, detail }));
-  const answer = () => form.dispatchEvent(new window.CustomEvent("htmx:afterRequest", { bubbles: true, detail: { elt: form, successful: true } }));
-  answer.body = () => new URLSearchParams(detail.formData);
+  const detail = htmx4Detail({ elt: form, request: { method: "PUT", body: new window.FormData(form), headers: {} } });
+  form.dispatchEvent(new window.CustomEvent("htmx:config:request", { bubbles: true, detail }));
+  const answer = () => form.dispatchEvent(new window.CustomEvent("htmx:finally:request", { bubbles: true, detail: htmx4Detail({ elt: form, successful: true }) }));
+  answer.body = () => new URLSearchParams(detail.ctx.request.body);
   // A refusal reaches the page as htmx delivers it: the error event first, then
   // the end of the request.
   answer.refuse = (status, responseText) => {
-    const xhr = { status, responseText, getResponseHeader: () => null };
-    form.dispatchEvent(new window.CustomEvent("htmx:responseError", { bubbles: true, detail: { elt: form, target: form, xhr } }));
-    form.dispatchEvent(new window.CustomEvent("htmx:afterRequest", { bubbles: true, detail: { elt: form, xhr, successful: false } }));
+    const refusal = htmx4Detail({ elt: form, target: form, xhr: { status, responseText, getResponseHeader: () => null } });
+    form.dispatchEvent(new window.CustomEvent("htmx:response:error", { bubbles: true, detail: refusal }));
+    form.dispatchEvent(new window.CustomEvent("htmx:finally:request", { bubbles: true, detail: refusal }));
   };
   return answer;
 }

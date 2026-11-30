@@ -12,7 +12,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -87,10 +87,10 @@ function dayForm(window) {
   return window.document.querySelector("[data-day-editor-form]");
 }
 
-function fireResponseError(window, xhr, pathInfo = { requestPath: "/api/v1/days/2026-08-11" }) {
+function fireResponseError(window, xhr) {
   dayForm(window).dispatchEvent(
-    new window.CustomEvent("htmx:responseError", {
-      detail: { xhr, target: window.document.getElementById("calendar-save-status"), pathInfo },
+    new window.CustomEvent("htmx:response:error", {
+      detail: htmx4Detail({ elt: dayForm(window), target: window.document.getElementById("calendar-save-status"), xhr }),
       bubbles: true,
     })
   );
@@ -216,10 +216,10 @@ test("the Retry after a refresh sends the fresh token", async () => {
       .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
     assert.ok(submissions > 0, "Retry resubmits the form");
 
-    const detail = { verb: "put", parameters: {}, headers: {} };
-    dom.window.document.body.dispatchEvent(new dom.window.CustomEvent("htmx:configRequest", { detail }));
-    assert.equal(detail.headers["X-CSRF-Token"], FRESH_TOKEN);
-    assert.equal(detail.parameters.csrf_token, FRESH_TOKEN);
+    const detail = htmx4Detail({ request: { method: "PUT", body: new dom.window.FormData(), headers: {} } });
+    dom.window.document.body.dispatchEvent(new dom.window.CustomEvent("htmx:config:request", { detail, bubbles: true }));
+    assert.equal(detail.ctx.request.headers["X-CSRF-Token"], FRESH_TOKEN);
+    assert.equal(detail.ctx.request.body.get("csrf_token"), FRESH_TOKEN);
   } finally {
     dom.window.close();
   }
@@ -403,8 +403,8 @@ const CONTROL_PAGE = `<!doctype html><html><head><meta name="csrf-token" content
 
 function refuseControl(window, id, target, xhr) {
   window.document.getElementById(id).dispatchEvent(
-    new window.CustomEvent("htmx:responseError", {
-      detail: { xhr, target, pathInfo: { requestPath: "/api/v1/days/2026-08-12" } },
+    new window.CustomEvent("htmx:response:error", {
+      detail: htmx4Detail({ elt: window.document.getElementById(id), target, xhr }),
       bubbles: true,
     })
   );
@@ -524,8 +524,8 @@ test("a CSRF 403 on any htmx control refreshes the token, and another 403 does n
     dom.window.document.body.appendChild(other);
     const fire = (requestPath, responseText) =>
       other.dispatchEvent(
-        new dom.window.CustomEvent("htmx:responseError", {
-          detail: { xhr: { status: 403, responseText }, target: other, pathInfo: { requestPath } },
+        new dom.window.CustomEvent("htmx:response:error", {
+          detail: htmx4Detail({ elt: other, target: other, xhr: { status: 403, responseText } }),
           bubbles: true,
         })
       );

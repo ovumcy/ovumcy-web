@@ -574,10 +574,11 @@
           }
         });
 
-        root.addEventListener("htmx:afterRequest", function (event) {
-          var source = event && event.detail && event.detail.elt ? event.detail.elt : event.target;
+        root.addEventListener(HTMX_EVENT.requestDone, function (event) {
+          var detail = htmxDetail(event);
+          var source = detail.elt || event.target;
           var form = source && source.matches && source.matches("form[data-onboarding-form-step]") ? source : null;
-          if (!form || !event.detail || !event.detail.successful) {
+          if (!form || !detail.successful) {
             return;
           }
 
