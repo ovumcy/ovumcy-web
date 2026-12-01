@@ -29,6 +29,13 @@ func TestBBTDetectionRangeBoundsAreInclusive(t *testing.T) {
 		}
 	}
 
+	if got := bbtDetectionExclusion(models.DailyLog{CycleFactorKeys: []string{models.CycleFactorIllness}}); got != BBTExclusionNone {
+		t.Fatalf("expected a day with no reading to have nothing to exclude, got %q", got)
+	}
+	if got := bbtExclusionLabelKey(BBTExclusionNone); got != "" {
+		t.Fatalf("expected no label for a reading the detector read, got %q", got)
+	}
+
 	tagged := models.DailyLog{BBT: new(38.4), CycleFactorKeys: []string{models.CycleFactorIllness}}
 	if got := bbtDetectionExclusion(tagged); got != BBTExclusionOutOfRange {
 		t.Fatalf("expected the range to name an out-of-range reading on a tagged day, got %q", got)
