@@ -649,7 +649,7 @@
   "stats.cycle_stack_row_fertile": "Finestra fertile stimata: dal giorno %d al giorno %d.",
   "stats.cycle_stack_row_no_shift": "La temperatura è stata registrata nella maggior parte dei giorni di questo ciclo e non mostra un rialzo confermato.",
   "stats.cycle_stack_no_shift_tag": "nessun rialzo",
-  "stats.cycle_stack_no_shift_note": "Nessun rialzo: la temperatura è stata registrata nella maggior parte dei giorni di quel ciclo e il controllo non ha trovato un rialzo sostenuto. Quel ciclo è escluso dalla stima della tua fase luteale e le sue fasi stimate non vengono disegnate. Descrive solo le tue misurazioni registrate.",
+  "stats.cycle_stack_no_shift_note": "Nessun rialzo: la temperatura è stata registrata nella maggior parte dei giorni del ciclo e il controllo non ha trovato un rialzo sostenuto. Un ciclo così è escluso dalla stima della tua fase luteale e le sue fasi stimate non vengono disegnate. Descrive solo le tue misurazioni registrate.",
   "stats.cycle_stack_legend_period": "Mestruazioni",
   "stats.cycle_stack_legend_fertile": "Finestra fertile stimata",
   "stats.cycle_stack_legend_other": "Altri giorni",

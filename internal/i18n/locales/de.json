@@ -649,7 +649,7 @@
   "stats.cycle_stack_row_fertile": "Geschätztes fruchtbares Fenster: Tag %d bis Tag %d.",
   "stats.cycle_stack_row_no_shift": "In diesem Zyklus wurde an den meisten Tagen gemessen; die Temperaturen zeigen keinen bestätigten Anstieg.",
   "stats.cycle_stack_no_shift_tag": "kein Anstieg",
-  "stats.cycle_stack_no_shift_note": "Kein Anstieg: In diesem Zyklus wurde an den meisten Tagen gemessen, und die Anstiegsprüfung fand keinen anhaltenden Anstieg. Der Zyklus fließt nicht in die Schätzung deiner Lutealphase ein, und seine geschätzten Phasen werden nicht gezeichnet. Das beschreibt nur deine erfassten Werte.",
+  "stats.cycle_stack_no_shift_note": "Kein Anstieg: Im Zyklus wurde an den meisten Tagen gemessen, und die Anstiegsprüfung fand keinen anhaltenden Anstieg. Ein solcher Zyklus fließt nicht in die Schätzung deiner Lutealphase ein, und seine geschätzten Phasen werden nicht gezeichnet. Das beschreibt nur deine erfassten Werte.",
   "stats.cycle_stack_legend_period": "Periode",
   "stats.cycle_stack_legend_fertile": "Geschätztes fruchtbares Fenster",
   "stats.cycle_stack_legend_other": "Übrige Tage",

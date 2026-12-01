@@ -838,7 +838,7 @@
   "stats.cycle_stack_row_fertile": "Fenêtre fertile estimée : du jour %d au jour %d.",
   "stats.cycle_stack_row_no_shift": "La température a été relevée la plupart des jours de ce cycle et ne montre aucune montée confirmée.",
   "stats.cycle_stack_no_shift_tag": "pas de montée",
-  "stats.cycle_stack_no_shift_note": "Pas de montée : la température a été relevée la plupart des jours de ce cycle et la vérification n'a trouvé aucune montée durable. Ce cycle est exclu de l'estimation de votre phase lutéale et ses phases estimées ne sont pas dessinées. Cela décrit uniquement vos relevés enregistrés.",
+  "stats.cycle_stack_no_shift_note": "Pas de montée : la température a été relevée la plupart des jours du cycle et la vérification n'a trouvé aucune montée durable. Un tel cycle est exclu de l'estimation de votre phase lutéale et ses phases estimées ne sont pas dessinées. Cela décrit uniquement vos relevés enregistrés.",
   "stats.cycle_stack_legend_period": "Règles",
   "stats.cycle_stack_legend_fertile": "Fenêtre fertile estimée",
   "stats.cycle_stack_legend_other": "Autres jours",
