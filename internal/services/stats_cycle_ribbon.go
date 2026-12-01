@@ -42,6 +42,9 @@ type StatsCycleRibbon struct {
 	// AxisTruncated reports that at least one cycle is longer than the axis the
 	// DOM bound allows, so the stack is no longer a complete comparison.
 	AxisTruncated bool
+	// HasNoTemperatureShift reports that at least one row is NoTemperatureShift,
+	// so the stack explains the tag once beneath it.
+	HasNoTemperatureShift bool
 	// TotalCycles is every completed cycle the account has, so a caption can say
 	// the drawn rows are the latest of that many rather than all of them.
 	TotalCycles int
@@ -57,6 +60,12 @@ type StatsCycleRibbonRow struct {
 	// off the drawing — only off CycleLength beside it. Two such rows are the
 	// same width whatever their lengths, and without this flag nothing said so.
 	Truncated bool
+	// NoTemperatureShift marks a cycle whose temperatures were recorded densely
+	// enough to answer and show no confirmed shift
+	// (CompletedCycleWithoutTemperatureShift). Set only while the BBT field is
+	// visible. The row then draws recorded days only: an inferred ovulation,
+	// fertile window or luteal span would contradict the cycle's own record.
+	NoTemperatureShift bool
 	// LoggedDays, FertileStartDay and FertileEndDay restate the bands as numbers
 	// for a reader who cannot see them. The fertile window is zero unless the row
 	// drew an estimated one, under the same gates as the bar itself.
@@ -113,22 +122,28 @@ func buildStatsCycleRibbon(user *models.User, stats CycleStats, logs []models.Da
 	showPhases := user != nil && user.ShowHistoricalPhases && !PredictionsSuppressed(user, stats)
 	luteal := ResolveLutealPhase(stats.LutealPhase)
 	loggedByDay := statsCycleRibbonLoggedDays(logs)
+	showBBT := TrackingVisibilityForUser(user).ShowBBTField
 
 	rows := make([]StatsCycleRibbonRow, 0, len(shown))
 	axisTruncated := false
+	hasNoShift := false
 	for _, cycle := range shown {
-		row := statsCycleRibbonRow(cycle, axisDays, luteal, showPhases, loggedByDay)
+		noShift := showBBT && CompletedCycleWithoutTemperatureShift(logs, cycle.Start, cycle.NextStart, cycle.Start.Location())
+		row := statsCycleRibbonRow(cycle, axisDays, luteal, showPhases && !noShift, loggedByDay)
+		row.NoTemperatureShift = noShift
 		axisTruncated = axisTruncated || row.Truncated
+		hasNoShift = hasNoShift || noShift
 		rows = append(rows, row)
 	}
 
 	return StatsCycleRibbon{
-		Visible:       true,
-		AxisDays:      axisDays,
-		ShowPhases:    showPhases,
-		AxisTruncated: axisTruncated,
-		TotalCycles:   len(completedCycles),
-		Rows:          rows,
+		Visible:               true,
+		AxisDays:              axisDays,
+		ShowPhases:            showPhases,
+		AxisTruncated:         axisTruncated,
+		HasNoTemperatureShift: hasNoShift,
+		TotalCycles:           len(completedCycles),
+		Rows:                  rows,
 	}
 }
 

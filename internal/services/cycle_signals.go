@@ -264,10 +264,45 @@ func ConfirmedOvulationSupersedes(user *models.User, logs []models.DailyLog, sta
 	return confirmed
 }
 
+// A completed cycle's detection series is assessable — dense enough that "the
+// detector found no shift" is an answer about the cycle rather than about gaps
+// in the record — when it holds at least bbtAssessableMinReadings readings AND
+// readings on at least two thirds of the cycle's days. Both are an engineering
+// heuristic, not a clinical criterion: the minimum is the detector's own
+// 6-reading coverline window plus a 3-day streak, and the density floor keeps a
+// sparse record from reading as a cycle without a rise.
+const bbtAssessableMinReadings = bbtCoverlineWindow + bbtElevatedStreakDays
+
+func bbtSeriesAssessable(readings int, cycleLength int) bool {
+	return readings >= bbtAssessableMinReadings && readings*3 >= cycleLength*2
+}
+
+// CompletedCycleWithoutTemperatureShift reports whether a completed cycle
+// [cycleStart, nextStart) has an assessable detection series in which the shared
+// detector confirms no shift. It is a statement about the recorded
+// temperatures, never a diagnosis: such a cycle contributes no luteal sample
+// and its inferred ovulation marks come off the stats stack.
+func CompletedCycleWithoutTemperatureShift(logs []models.DailyLog, cycleStart time.Time, nextStart time.Time, location *time.Location) bool {
+	points := collectCycleBBTPoints(logs, cycleStart, nextStart, location)
+	if !bbtSeriesAssessable(len(points), CalendarDaysBetween(cycleStart, nextStart)) {
+		return false
+	}
+	_, found := ovulationDateFromBBTPoints(points, cycleStart)
+	return !found
+}
+
+// inferObservedOvulationDate is a completed cycle's observed ovulation: the
+// detector's day, else the egg-white peak — unless the temperatures were
+// recorded densely enough to answer and answered "no shift". The mucus
+// fallback then stays silent: it would name an ovulation the cycle's own
+// thermal record does not show.
 func inferObservedOvulationDate(logs []models.DailyLog, cycleStart time.Time, nextStart time.Time, location *time.Location) time.Time {
-	bbtDate := inferBBTOvulationDate(logs, cycleStart, nextStart, location)
-	if !bbtDate.IsZero() {
+	points := collectCycleBBTPoints(logs, cycleStart, nextStart, location)
+	if bbtDate, found := ovulationDateFromBBTPoints(points, cycleStart); found {
 		return bbtDate
+	}
+	if bbtSeriesAssessable(len(points), CalendarDaysBetween(cycleStart, nextStart)) {
+		return time.Time{}
 	}
 	return inferEggWhiteOvulationDate(logs, cycleStart, nextStart, location)
 }
@@ -276,10 +311,15 @@ func inferObservedOvulationDate(logs []models.DailyLog, cycleStart time.Time, ne
 // — seriesEnd exclusive, and the caller's to choose: the next observed start for
 // a completed cycle, currentCycleDetectionBound for the current one.
 func inferBBTOvulationDate(logs []models.DailyLog, cycleStart time.Time, seriesEnd time.Time, location *time.Location) time.Time {
-	recordedDays, dayValues := bbtSeriesFromPoints(collectCycleBBTPoints(logs, cycleStart, seriesEnd, location))
+	date, _ := ovulationDateFromBBTPoints(collectCycleBBTPoints(logs, cycleStart, seriesEnd, location), cycleStart)
+	return date
+}
+
+func ovulationDateFromBBTPoints(points []cycleBBTPoint, cycleStart time.Time) (time.Time, bool) {
+	recordedDays, dayValues := bbtSeriesFromPoints(points)
 	firstHighDay, _, ok := detectBBTShiftFirstHighDay(recordedDays, dayValues)
 	if !ok {
-		return time.Time{}
+		return time.Time{}, false
 	}
 
 	// Ovulation precedes the sustained thermal shift: basal temperature rises the
@@ -308,7 +348,7 @@ func inferBBTOvulationDate(logs []models.DailyLog, cycleStart time.Time, seriesE
 	// Every consumer reads this value as a calendar day only
 	// (CalendarDaysBetween in the luteal inference, CalendarDayKey on the grid),
 	// so re-anchoring it moves no date on any surface.
-	return dateOnly(cycleStart).AddDate(0, 0, ovulationCycleDay-1)
+	return dateOnly(cycleStart).AddDate(0, 0, ovulationCycleDay-1), true
 }
 
 // detectBBTShiftFirstHighDay is the one shared "3-over-6" detector: luteal

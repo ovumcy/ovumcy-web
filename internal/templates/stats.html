@@ -374,7 +374,7 @@
           {{/* The bands are decoration for the eye; this is the same row in words.
                The visible date and length beside the band are hidden from
                assistive tech so the row is not read twice. */}}
-          <span class="sr-only" data-cycle-stack-row-summary>{{printf (t $.Messages "stats.cycle_stack_row_summary") (formatLocalizedDate $.Lang .Start "display") .CycleLength (t $.Messages "common.days_short") .PeriodLength (t $.Messages "common.days_short") .LoggedDays}}{{if .FertileStartDay}} {{printf (t $.Messages "stats.cycle_stack_row_fertile") .FertileStartDay .FertileEndDay}}{{end}}</span>
+          <span class="sr-only" data-cycle-stack-row-summary>{{printf (t $.Messages "stats.cycle_stack_row_summary") (formatLocalizedDate $.Lang .Start "display") .CycleLength (t $.Messages "common.days_short") .PeriodLength (t $.Messages "common.days_short") .LoggedDays}}{{if .FertileStartDay}} {{printf (t $.Messages "stats.cycle_stack_row_fertile") .FertileStartDay .FertileEndDay}}{{end}}{{if .NoTemperatureShift}} {{t $.Messages "stats.cycle_stack_row_no_shift"}}{{end}}</span>
           <span class="stats-cycle-stack-label" aria-hidden="true">{{formatLocalizedDate $.Lang .Start "display"}}</span>
           <span class="stats-cycle-stack-band" aria-hidden="true" {{if .Truncated}}data-truncated="true"{{end}}>
             {{range .Days}}
@@ -389,7 +389,7 @@
               {{if .IsLogged}}data-logged="true"{{end}}></span>
             {{end}}
           </span>
-          <span class="stats-cycle-stack-length" aria-hidden="true">{{formatQuantity $.Lang .CycleLength (t $.Messages "common.days_short")}}</span>
+          <span class="stats-cycle-stack-length" aria-hidden="true">{{formatQuantity $.Lang .CycleLength (t $.Messages "common.days_short")}}{{if .NoTemperatureShift}} <span class="journal-muted font-normal" data-cycle-stack-no-shift>{{t $.Messages "stats.cycle_stack_no_shift_tag"}}</span>{{end}}</span>
         </li>
         {{end}}
       </ol>
@@ -414,6 +414,7 @@
            decoration; this notice is the disclosure and is not, since a reader
            who cannot see the equal widths needs it most. The true length is
            printed beside every row either way. */}}
+      {{if .CycleRibbon.HasNoTemperatureShift}}<p class="journal-muted mt-3 text-xs" data-cycle-stack-no-shift-note>{{t .Messages "stats.cycle_stack_no_shift_note"}}</p>{{end}}
       {{if .CycleRibbon.AxisTruncated}}<p class="journal-muted mt-3 text-xs" data-cycle-stack-truncated-notice>{{t .Messages "stats.cycle_stack_truncated"}}</p>{{end}}
     </section>
     {{end}}
