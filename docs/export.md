@@ -178,7 +178,30 @@ The body limit is sized to the entry cap (20 000 day records serialize to roughl
 
 Error responses use stable, PII-free keys: `400 invalid import file` (not valid JSON), the two 413s above, and `500 failed to import data`.
 
-Importing from other trackers (e.g. Drip) is out of scope for this endpoint — see [issue #116](https://github.com/ovumcy/ovumcy-web/issues/116).
+### Writing a file by hand
+
+The endpoint reads no other tracker's export format (see [issue #116](https://github.com/ovumcy/ovumcy-web/issues/116)). History from another app or device can still be brought in by converting it into the JSON shape above and restoring that file. The [stability rules](#stability) below cover this shape, so a converter written for it keeps working across minor and patch releases.
+
+Only `date` is required. Every other field may be left out, `exported_at` and `symptoms` included: a missing field is read as its neutral value (not a period day, flow `none`, no temperature). Keys the format does not define are ignored. A minimal file:
+
+```json
+{
+  "entries": [
+    { "date": "2026-03-02", "period": true, "flow": "medium" },
+    { "date": "2026-03-03", "period": true, "flow": "light", "bbt": 36.45 },
+    { "date": "2026-03-14", "bbt": 36.7, "cervical_mucus": "eggwhite", "notes": "from another tracker" }
+  ]
+}
+```
+
+When converting:
+
+- `bbt` is always Celsius: convert Fahrenheit readings first, `(°F − 32) × 5 / 9`. A reading outside 34.0–43.0 °C is read as "not measured", and the rest of the day still imports.
+- `flow` counts only on a day with `"period": true`; on any other day it is stored as `none`.
+- A date may appear once per file. A second record for the same date is counted in `rejected` and not written.
+- A period or a pregnancy-test result dated more than two days past today refuses the whole file, as the day form refuses such a save.
+- The restore never overwrites a day the account already has. Restore the converted file before logging those days by hand, or the hand-logged days win.
+- There is no field for where a day came from; put the source in `notes` to keep it.
 
 ## Stability
 
