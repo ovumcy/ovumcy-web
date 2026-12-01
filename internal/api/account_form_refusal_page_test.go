@@ -182,7 +182,9 @@ func TestNoJSAccountFormHandlerRefusalKeepsItsFlashRedirect(t *testing.T) {
 	}
 	flashed := false
 	for _, cookie := range response.Cookies() {
-		flashed = flashed || cookie.Name == secureWireName(t, flashCookieName)
+		// newRefusalPageContext runs with COOKIE_SECURE off: the plain name is
+		// the one this app writes.
+		flashed = flashed || cookie.Name == wireNameFor(t, flashCookieName, false)
 	}
 	if !flashed {
 		t.Fatal("the handler refusal no longer carries its flash cookie")

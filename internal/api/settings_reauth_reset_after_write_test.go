@@ -239,8 +239,8 @@ func TestDeleteAccountResetsSettingsReauthOnlyAfterTheDeleteCommits(t *testing.T
 					t.Fatalf("recreate the owner under id %d: %v", ctx.user.ID, err)
 				}
 				ctx.user = recreated
-				ctx.authCookie = issueAuthCookieForUser(t, recreated)
-				ctx.csrfCookie, ctx.csrfToken = loadSettingsCSRFContext(t, ctx.app, ctx.authCookie)
+				ctx.authCookie = issueAuthCookieForUserNamed(t, recreated, cookieHeaderName(ctx.authCookie))
+				ctx.csrfCookie, ctx.csrfToken = loadSettingsCSRFContextNamed(t, ctx.app, ctx.authCookie, ctx.csrfCookie.Name)
 			},
 		}
 	}, "delete-account")
@@ -399,7 +399,7 @@ func TestOIDCIdentityUnlinkResetsSettingsReauthOnlyAfterTheUnlinkCommits(t *test
 				targets = targets[1:]
 				reloaded, _ := storedSettingsReauthUser(t, fixture.database, fixture.user.ID)
 				fixture.user = reloaded
-				fixture.authCookie = issueAuthCookieForUser(t, reloaded)
+				fixture.authCookie = issueAuthCookieForUserNamed(t, reloaded, wireNameFor(t, authCookieName, fixture.cookieSecure))
 			},
 		}
 	}, "oidc-unlink")

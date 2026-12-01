@@ -1095,7 +1095,7 @@ func TestClearAllDataAnswersARefusedSessionReissueByFormat(t *testing.T) {
 					t.Fatalf("expected the JSON envelope to carry %q, got %q", wantKey, body)
 				}
 			} else {
-				assertSignedOutRefusal(t, response, wantKey, testCase.htmx)
+				assertSignedOutRefusal(t, response, wantKey, testCase.htmx, true)
 			}
 
 			// Anti-vacuity: the wipe itself must have happened, so a refusal above
@@ -1116,7 +1116,7 @@ func TestClearAllDataAnswersARefusedSessionReissueByFormat(t *testing.T) {
 // refusal rides the auth flash channel, and the browser is sent to /login — by
 // 303, or by HX-Redirect for an HTMX caller. A redirect to /settings would be
 // bounced to /login by the cleared cookie and arrive there without the message.
-func assertSignedOutRefusal(t *testing.T, response *http.Response, wantKey string, htmx bool) {
+func assertSignedOutRefusal(t *testing.T, response *http.Response, wantKey string, htmx bool, cookieSecure bool) {
 	t.Helper()
 
 	if htmx {
@@ -1134,7 +1134,7 @@ func assertSignedOutRefusal(t *testing.T, response *http.Response, wantKey strin
 			t.Fatalf("expected the refusal to land on /login, got Location %q", location)
 		}
 	}
-	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
+	flashCookie := responseCookie(response.Cookies(), wireNameFor(t, flashCookieName, cookieSecure))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a flash cookie carrying the refusal")
 	}
@@ -1177,7 +1177,7 @@ func TestErasureStepupReissueFailureLandsOnLogin(t *testing.T) {
 	if got := countStepupDayEntries(t, fixture); got != 0 {
 		t.Fatalf("expected the wipe to have committed before the re-issue failed, day entries = %d", got)
 	}
-	assertSignedOutRefusal(t, callbackResponse, settingsDataClearedSignInAgainErrorSpec().Key, false)
+	assertSignedOutRefusal(t, callbackResponse, settingsDataClearedSignInAgainErrorSpec().Key, false, fixture.cookieSecure)
 	authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatalf("expected the auth cookie to be cleared after the refused re-issue, got %v", authCookie)

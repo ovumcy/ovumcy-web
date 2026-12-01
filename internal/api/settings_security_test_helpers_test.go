@@ -149,10 +149,26 @@ func (ctx *settingsSecurityTestContext) refreshAuthCookie(t *testing.T) {
 		t.Fatalf("reload user for auth refresh: %v", err)
 	}
 	ctx.user = reloaded
-	ctx.authCookie = issueAuthCookieForUser(t, reloaded)
+	// The re-issue keeps the wire name the context's cookie already travels
+	// under: the app decided it (COOKIE_SECURE prefixes it), not this helper.
+	ctx.authCookie = issueAuthCookieForUserNamed(t, reloaded, cookieHeaderName(ctx.authCookie))
+}
+
+// cookieHeaderName is the name half of a "name=value" Cookie header pair.
+func cookieHeaderName(pair string) string {
+	name, _, _ := strings.Cut(pair, "=")
+	return name
 }
 
 func loadSettingsCSRFContext(t *testing.T, app *fiber.App, authCookie string) (*http.Cookie, string) {
+	t.Helper()
+	return loadSettingsCSRFContextNamed(t, app, authCookie, CSRFCookieWireName(false))
+}
+
+// loadSettingsCSRFContextNamed is loadSettingsCSRFContext for an app whose CSRF
+// cookie goes out under csrfWireName (CSRFCookieWireName(true) under
+// COOKIE_SECURE).
+func loadSettingsCSRFContextNamed(t *testing.T, app *fiber.App, authCookie string, csrfWireName string) (*http.Cookie, string) {
 	t.Helper()
 
 	request := httptest.NewRequest(http.MethodGet, "/settings", nil)
@@ -174,9 +190,9 @@ func loadSettingsCSRFContext(t *testing.T, app *fiber.App, authCookie string) (*
 		t.Fatalf("read settings body for csrf context: %v", err)
 	}
 	csrfToken := extractCSRFTokenFromHTML(t, string(body))
-	csrfCookie := responseCookie(response.Cookies(), "ovumcy_csrf")
+	csrfCookie := responseCookie(response.Cookies(), csrfWireName)
 	if csrfCookie == nil || strings.TrimSpace(csrfCookie.Value) == "" {
-		t.Fatalf("expected csrf cookie in settings response")
+		t.Fatalf("expected csrf cookie %s in settings response", csrfWireName)
 	}
 
 	return csrfCookie, csrfToken

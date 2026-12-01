@@ -292,7 +292,7 @@ func testCSRFMiddlewareConfig(cookieSecure bool, handler *Handler) csrf.Config {
 			}
 			return IsCalendarFeedRequest(c.Method(), c.Path())
 		},
-		CookieName:     "ovumcy_csrf",
+		CookieName:     CSRFCookieWireName(cookieSecure),
 		CookieSameSite: "Lax",
 		CookieHTTPOnly: true,
 		CookieSecure:   cookieSecure,

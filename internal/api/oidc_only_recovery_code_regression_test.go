@@ -34,8 +34,8 @@ func TestLocalPasswordSetupOnAnOIDCOnlyInstanceMintsNoRecoveryCode(t *testing.T)
 	defer func() { _ = callbackResponse.Body.Close() }()
 	assertStatusCode(t, callbackResponse, http.StatusOK)
 
-	if reveal := responseCookie(callbackResponse.Cookies(), recoveryCodeCookieName); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
-		t.Fatalf("expected no %s cookie on an oidc_only instance", recoveryCodeCookieName)
+	if reveal := responseCookie(callbackResponse.Cookies(), secureWireName(t, recoveryCodeCookieName)); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
+		t.Fatalf("expected no %s cookie on an oidc_only instance", secureWireName(t, recoveryCodeCookieName))
 	}
 	body := mustReadBodyString(t, callbackResponse.Body)
 	if strings.Contains(body, "/recovery-code") {
@@ -44,14 +44,14 @@ func TestLocalPasswordSetupOnAnOIDCOnlyInstanceMintsNoRecoveryCode(t *testing.T)
 	if !strings.Contains(body, "/settings") {
 		t.Fatalf("expected the handoff to return to /settings, got %q", body)
 	}
-	flash := responseCookie(callbackResponse.Cookies(), flashCookieName)
+	flash := responseCookie(callbackResponse.Cookies(), secureWireName(t, flashCookieName))
 	if flash == nil || strings.TrimSpace(flash.Value) == "" {
 		t.Fatal("expected a settings success flash for the enrolled password")
 	}
 	if got := decodeFlashCookieForTest(t, flash.Value).SettingsSuccess; got != "local_password_set" {
 		t.Fatalf("expected settings success %q, got %q", "local_password_set", got)
 	}
-	authCookie := responseCookie(callbackResponse.Cookies(), authCookieName)
+	authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		t.Fatal("expected the enrollment to re-issue the auth cookie past its own session bump")
 	}
@@ -236,7 +236,7 @@ func TestForcedResetFromOIDCOnAnOIDCOnlyInstanceRedirectsPastTheReveal(t *testin
 	resetCookieValue := forcedOIDCResetCookieFromCallback(t, app, secureWireName(t, oidcStateCookieName), secureWireName(t, resetPasswordCookieName), stub, user)
 	stub.localPublicAuthEnabled = false
 
-	response := redeemResetCookieAsBrowser(t, app, resetCookieValue, "EvenStronger2")
+	response := redeemResetCookieAsBrowser(t, app, secureWireName(t, resetPasswordCookieName), resetCookieValue, "EvenStronger2")
 	defer func() { _ = response.Body.Close() }()
 	assertStatusCode(t, response, http.StatusSeeOther)
 	if location := response.Header.Get("Location"); location != "/dashboard" {

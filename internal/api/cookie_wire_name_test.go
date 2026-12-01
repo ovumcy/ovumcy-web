@@ -45,6 +45,19 @@ func secureWireName(t *testing.T, name string) string {
 	return cookieWireName(spec.name, spec.path, true)
 }
 
+// wireNameFor is a sealed cookie's (or the CSRF cookie's) name on a deployment
+// whose COOKIE_SECURE is cookieSecure, for helpers shared by secure and plain
+// test apps: exactly one name per deployment, the one that deployment reads.
+func wireNameFor(t *testing.T, name string, cookieSecure bool) string {
+	t.Helper()
+
+	secure := secureWireName(t, name)
+	if cookieSecure {
+		return secure
+	}
+	return name
+}
+
 func TestCookieWireNameFollowsPathAndCookieSecure(t *testing.T) {
 	cases := []struct {
 		name, path string
@@ -144,6 +157,11 @@ func TestEverySealedCookieSpecWritesClearsAndReadsUnderItsWireName(t *testing.T)
 			expired := responseCookie(cleared.Cookies(), wire)
 			if expired == nil || expired.Value != "" || !expired.Expires.Before(time.Now()) || expired.Path != spec.path {
 				t.Fatalf("the clear did not expire %s at Path=%s; Set-Cookie: %q", wire, spec.path, cleared.Header.Values("Set-Cookie"))
+			}
+			// A prefixed cookie without Secure is rejected by the browser, so
+			// a clear that drops it leaves the live value in place.
+			if !expired.Secure || expired.Domain != "" {
+				t.Fatalf("the clear of %s needs Secure and no Domain for its prefix; got Secure=%t Domain=%q", wire, expired.Secure, expired.Domain)
 			}
 
 			plain := newSealedExpirySweepHandler()

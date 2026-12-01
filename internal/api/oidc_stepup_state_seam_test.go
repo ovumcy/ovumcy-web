@@ -104,7 +104,7 @@ func (harness *stepupSeamHarness) signedInOwner(t *testing.T, email string, loca
 	if err := harness.database.Create(&user).Error; err != nil {
 		t.Fatalf("create the step-up owner: %v", err)
 	}
-	return user, issueAuthCookieForUser(t, user)
+	return user, issueAuthCookieForUserNamed(t, user, secureWireName(t, authCookieName))
 }
 
 func (harness *stepupSeamHarness) dispatch(t *testing.T, state oidcStepupState, exchange oidcCallbackExchange, cookieHeader string) *http.Response {

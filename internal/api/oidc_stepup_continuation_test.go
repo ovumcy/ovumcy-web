@@ -41,7 +41,7 @@ func continueLeg(t *testing.T, fixture *oidcStepupFixture, cookieHeader string) 
 
 func continuationFromBounce(t *testing.T, response *http.Response) *http.Cookie {
 	t.Helper()
-	continuation := responseCookie(response.Cookies(), oidcStepupContinuationCookieName)
+	continuation := responseCookie(response.Cookies(), secureWireName(t, oidcStepupContinuationCookieName))
 	if continuation == nil || strings.TrimSpace(continuation.Value) == "" {
 		t.Fatal("expected the cross-site callback to seal a step-up continuation")
 	}
@@ -78,7 +78,7 @@ func TestCrossSiteStepupCallbackRefusesAStateThatDoesNotMatchWithoutSpendingTheC
 	// The step-up cookie is SameSite=None, so any site can cause a request
 	// carrying it. Spending it on a state that does not match would let a
 	// stranger cancel a step-up the owner is in the middle of.
-	if spent := responseCookie(response.Cookies(), oidcStepupCookieName); spent != nil && strings.TrimSpace(spent.Value) == "" {
+	if spent := responseCookie(response.Cookies(), secureWireName(t, oidcStepupCookieName)); spent != nil && strings.TrimSpace(spent.Value) == "" {
 		t.Fatal("a mismatching callback must not expire the owner's step-up cookie")
 	}
 
@@ -152,7 +152,7 @@ func TestStepupContinueRouteRefusesAnOffOriginNavigation(t *testing.T) {
 	refused := mustAppResponse(t, fixture.app, request)
 	defer func() { _ = refused.Body.Close() }()
 	assertStatusCode(t, refused, http.StatusSeeOther)
-	if reveal := responseCookie(refused.Cookies(), recoveryCodeCookieName); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
+	if reveal := responseCookie(refused.Cookies(), secureWireName(t, recoveryCodeCookieName)); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
 		t.Fatal("an off-origin navigation must not complete the step-up")
 	}
 
@@ -183,7 +183,7 @@ func TestCrossSiteStepupContinuationIsSingleUse(t *testing.T) {
 	first := continueLeg(t, fixture, joinCookieHeader(fixture.authCookie, cookiePair(continuation)))
 	defer func() { _ = first.Body.Close() }()
 	assertStatusCode(t, first, http.StatusSeeOther)
-	if cleared := responseCookie(first.Cookies(), oidcStepupContinuationCookieName); cleared == nil || strings.TrimSpace(cleared.Value) != "" {
+	if cleared := responseCookie(first.Cookies(), secureWireName(t, oidcStepupContinuationCookieName)); cleared == nil || strings.TrimSpace(cleared.Value) != "" {
 		t.Fatal("expected the continue leg to expire the continuation it spent")
 	}
 
@@ -408,10 +408,10 @@ func TestSameSiteStepupCallbackStillCompletesDirectly(t *testing.T) {
 	response := postOIDCStepupCallback(t, fixture, stepupCookie, state, "callback-code")
 	defer func() { _ = response.Body.Close() }()
 
-	if continuation := responseCookie(response.Cookies(), oidcStepupContinuationCookieName); continuation != nil && strings.TrimSpace(continuation.Value) != "" {
+	if continuation := responseCookie(response.Cookies(), secureWireName(t, oidcStepupContinuationCookieName)); continuation != nil && strings.TrimSpace(continuation.Value) != "" {
 		t.Fatal("a same-site callback must complete directly, without bouncing")
 	}
-	if reveal := responseCookie(response.Cookies(), recoveryCodeCookieName); reveal == nil || strings.TrimSpace(reveal.Value) == "" {
+	if reveal := responseCookie(response.Cookies(), secureWireName(t, recoveryCodeCookieName)); reveal == nil || strings.TrimSpace(reveal.Value) == "" {
 		t.Fatal("expected the same-site callback to complete the local-password setup and mint the reveal")
 	}
 }
@@ -428,7 +428,7 @@ func assertFlashRefusal(t *testing.T, response *http.Response) {
 	if location := response.Header.Get("Location"); location != "/settings" {
 		t.Fatalf("expected the refusal to land on /settings, got %q", location)
 	}
-	flash := responseCookie(response.Cookies(), flashCookieName)
+	flash := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flash == nil || strings.TrimSpace(flash.Value) == "" {
 		t.Fatal("expected the refusal to carry a flash the settings page renders")
 	}
@@ -472,10 +472,10 @@ func assertCrossSiteStepupRefusal(t *testing.T, response *http.Response) {
 	// The cross-site leg is a token-less write (WEB-40): it seals into the
 	// exempt channel, never the shared page slot, so it never carries
 	// flashCookieName at all.
-	if pageFlash := responseCookie(response.Cookies(), flashCookieName); pageFlash != nil && strings.TrimSpace(pageFlash.Value) != "" {
+	if pageFlash := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); pageFlash != nil && strings.TrimSpace(pageFlash.Value) != "" {
 		t.Fatalf("a cross-site step-up refusal must not touch the shared page flash slot, got %#v", pageFlash)
 	}
-	flash := responseCookie(response.Cookies(), exemptFlashCookieName)
+	flash := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if flash == nil || strings.TrimSpace(flash.Value) == "" {
 		t.Fatal("expected the refusal to carry an exempt-channel flash the settings page renders")
 	}
@@ -486,7 +486,7 @@ func assertCrossSiteStepupRefusal(t *testing.T, response *http.Response) {
 	if payload.SettingsSuccess != "" {
 		t.Fatalf("a refusal must not also flash a success, got %+v", payload)
 	}
-	if continuation := responseCookie(response.Cookies(), oidcStepupContinuationCookieName); continuation != nil && strings.TrimSpace(continuation.Value) != "" {
+	if continuation := responseCookie(response.Cookies(), secureWireName(t, oidcStepupContinuationCookieName)); continuation != nil && strings.TrimSpace(continuation.Value) != "" {
 		t.Fatal("a refused cross-site callback must not park a continuation")
 	}
 }
@@ -519,10 +519,10 @@ func TestSameSiteStepupCallbackRefusalStillRedirects(t *testing.T) {
 	if location := response.Header.Get("Location"); location != "/settings" {
 		t.Fatalf("expected the refusal to land on /settings, got %q", location)
 	}
-	if pageFlash := responseCookie(response.Cookies(), flashCookieName); pageFlash != nil && strings.TrimSpace(pageFlash.Value) != "" {
+	if pageFlash := responseCookie(response.Cookies(), secureWireName(t, flashCookieName)); pageFlash != nil && strings.TrimSpace(pageFlash.Value) != "" {
 		t.Fatalf("expected no page-slot flash with no Fetch Metadata sent, got %#v", pageFlash)
 	}
-	exempt := responseCookie(response.Cookies(), exemptFlashCookieName)
+	exempt := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName))
 	if exempt == nil || strings.TrimSpace(exempt.Value) == "" {
 		t.Fatal("expected the refusal to carry an exempt-channel flash the settings page renders")
 	}

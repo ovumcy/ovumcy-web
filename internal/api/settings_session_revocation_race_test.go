@@ -137,7 +137,7 @@ func TestDeleteAccountStepupRefusesASessionARevocationCommittedMidwayWouldNotRea
 	if location := response.Header.Get("Location"); location != "/login" {
 		t.Fatalf("expected the signed-out refusal to land on /login, got %d %q", response.StatusCode, location)
 	}
-	if cleared := responseCookie(response.Cookies(), authCookieName); cleared == nil || strings.TrimSpace(cleared.Value) != "" {
+	if cleared := responseCookie(response.Cookies(), wireNameFor(t, authCookieName, fixture.cookieSecure)); cleared == nil || strings.TrimSpace(cleared.Value) != "" {
 		t.Fatalf("expected the refusal to clear the auth cookie, got %#v", cleared)
 	}
 }
@@ -220,8 +220,11 @@ func TestDeleteAccountRefusesASessionARevocationCommittedMidwayWouldNotReach(t *
 
 // revokingWriteRun is one site's request, prepared up to the point of sending.
 type revokingWriteRun struct {
-	app        *fiber.App
-	database   *gorm.DB
+	app *fiber.App
+	// cookieSecure is the app's COOKIE_SECURE, which decides the wire names
+	// its auth and flash cookies are written under.
+	cookieSecure bool
+	database     *gorm.DB
 	userID     uint
 	authCookie string
 	send       func() *http.Response
@@ -435,11 +438,12 @@ func erasureRevokingWriteSites() []revokingWriteSite {
 				stepupCookie := readStepupCookie(t, startResponse)
 				state := extractStepupCallbackState(t, fixture)
 				return revokingWriteRun{
-					app:        fixture.app,
-					database:   fixture.database,
-					userID:     fixture.user.ID,
-					authCookie: fixture.authCookie,
-					flash:      true,
+					app:          fixture.app,
+					cookieSecure: fixture.cookieSecure,
+					database:     fixture.database,
+					userID:       fixture.user.ID,
+					authCookie:   fixture.authCookie,
+					flash:        true,
 					send: func() *http.Response {
 						response := postOIDCStepupCallback(t, fixture, stepupCookie, state, "callback-code")
 						t.Cleanup(func() { _ = response.Body.Close() })
@@ -530,7 +534,7 @@ func TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotR
 					t.Fatalf("expected the change to succeed, got %d: %s", response.StatusCode, mustReadBodyString(t, response.Body))
 				}
 				if run.flash {
-					assertNoSettingsErrorFlash(t, response)
+					assertNoSettingsErrorFlash(t, response, run.cookieSecure)
 				}
 				if effectAfter == effectBefore {
 					t.Fatalf("expected the site's write to land, stored value unchanged: %s", effectAfter)
@@ -545,7 +549,7 @@ func TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotR
 				if mode.revoke {
 					return
 				}
-				if !linkConfirmSessionOpensDashboard(t, run.app, response) {
+				if !linkConfirmSessionOpensDashboard(t, run.app, response, run.cookieSecure) {
 					t.Fatal("expected the re-issued session to open /dashboard")
 				}
 				assertPreRequestSessionRevoked(t, run.app, run.authCookie)
@@ -611,14 +615,14 @@ func TestSettingsPostureReissueFailureAnswersSignedOut(t *testing.T) {
 func assertMappedRefusal(t *testing.T, run revokingWriteRun, response *http.Response, spec APIErrorSpec) {
 	t.Helper()
 	if run.flash || run.htmx {
-		assertSignedOutRefusal(t, response, spec.Key, run.htmx)
+		assertSignedOutRefusal(t, response, spec.Key, run.htmx, run.cookieSecure)
 	} else {
 		body := mustReadBodyString(t, response.Body)
 		if response.StatusCode != spec.Status || !strings.Contains(body, spec.Key) {
 			t.Fatalf("expected %d %q, got %d: %s", spec.Status, spec.Key, response.StatusCode, body)
 		}
 	}
-	assertAuthCookieCleared(t, run.app, response)
+	assertAuthCookieCleared(t, run.app, response, run.cookieSecure)
 }
 
 // assertRevokedMidwayRefusal is assertMappedRefusal pinned to
@@ -640,20 +644,20 @@ func assertIdentityChangeAppliedRefusal(t *testing.T, run revokingWriteRun, resp
 	assertMappedRefusal(t, run, response, authIdentityChangeAppliedSignInAgainErrorSpec())
 }
 
-func assertAuthCookieCleared(t *testing.T, app *fiber.App, response *http.Response) {
+func assertAuthCookieCleared(t *testing.T, app *fiber.App, response *http.Response, cookieSecure bool) {
 	t.Helper()
-	authCookie := responseCookie(response.Cookies(), authCookieName)
+	authCookie := responseCookie(response.Cookies(), wireNameFor(t, authCookieName, cookieSecure))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) != "" {
 		t.Fatalf("expected the auth cookie cleared, got %+v", authCookie)
 	}
-	if linkConfirmSessionOpensDashboard(t, app, response) {
+	if linkConfirmSessionOpensDashboard(t, app, response, cookieSecure) {
 		t.Fatal("expected no usable session after the refusal")
 	}
 }
 
-func assertNoSettingsErrorFlash(t *testing.T, response *http.Response) {
+func assertNoSettingsErrorFlash(t *testing.T, response *http.Response, cookieSecure bool) {
 	t.Helper()
-	flashCookie := responseCookie(response.Cookies(), flashCookieName)
+	flashCookie := responseCookie(response.Cookies(), wireNameFor(t, flashCookieName, cookieSecure))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		return
 	}
@@ -878,7 +882,7 @@ func TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNot
 				}
 			}
 
-			run := revokingWriteRun{app: fixture.app, flash: !tc.unlink, htmx: tc.htmx}
+			run := revokingWriteRun{app: fixture.app, cookieSecure: fixture.cookieSecure, flash: !tc.unlink, htmx: tc.htmx}
 			if tc.wantRefused {
 				if tc.wantChangeApplied {
 					assertIdentityChangeAppliedRefusal(t, run, response)
@@ -891,12 +895,12 @@ func TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNot
 				t.Fatalf("expected the change to succeed, got %d: %s", response.StatusCode, mustReadBodyString(t, response.Body))
 			}
 			if !tc.unlink {
-				flashCookie := responseCookie(response.Cookies(), flashCookieName)
+				flashCookie := responseCookie(response.Cookies(), wireNameFor(t, flashCookieName, fixture.cookieSecure))
 				if flashCookie == nil || decodeFlashCookieForTest(t, flashCookie.Value).SettingsSuccess != "oidc_identity_linked" {
 					t.Fatal("expected the oidc_identity_linked flash")
 				}
 			}
-			if !linkConfirmSessionOpensDashboard(t, fixture.app, response) {
+			if !linkConfirmSessionOpensDashboard(t, fixture.app, response, fixture.cookieSecure) {
 				t.Fatal("expected the re-issued session to open /dashboard")
 			}
 			if !tc.fromStoredVersion {
@@ -946,9 +950,9 @@ func storedAuthSessionVersion(t *testing.T, database *gorm.DB, userID uint) int 
 
 // linkConfirmSessionOpensDashboard reports whether the auth cookie the
 // response set, if any, is accepted on the next request.
-func linkConfirmSessionOpensDashboard(t *testing.T, app *fiber.App, response *http.Response) bool {
+func linkConfirmSessionOpensDashboard(t *testing.T, app *fiber.App, response *http.Response, cookieSecure bool) bool {
 	t.Helper()
-	authCookie := responseCookie(response.Cookies(), authCookieName)
+	authCookie := responseCookie(response.Cookies(), wireNameFor(t, authCookieName, cookieSecure))
 	if authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
 		return false
 	}

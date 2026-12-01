@@ -41,9 +41,9 @@ func TestOIDCStartLocalPasswordSetupRejectsLocalAuthAlreadyEnabled(t *testing.T)
 	if err := database.Create(&user).Error; err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	authCookie := issueAuthCookieForUser(t, user)
+	authCookie := issueAuthCookieForUserNamed(t, user, secureWireName(t, authCookieName))
 
-	csrfCookie, csrfToken := loadSettingsCSRFContext(t, app, authCookie)
+	csrfCookie, csrfToken := loadSettingsCSRFContextNamed(t, app, authCookie, CSRFCookieWireName(true))
 	form := url.Values{
 		"new_password":     {"EvenStronger2"},
 		"confirm_password": {"EvenStronger2"},
@@ -86,9 +86,9 @@ func TestOIDCStartLocalPasswordSetupOIDCServiceDisabled(t *testing.T) {
 	if err := database.Create(&user).Error; err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	authCookie := issueAuthCookieForUser(t, user)
+	authCookie := issueAuthCookieForUserNamed(t, user, secureWireName(t, authCookieName))
 
-	csrfCookie, csrfToken := loadSettingsCSRFContext(t, app, authCookie)
+	csrfCookie, csrfToken := loadSettingsCSRFContextNamed(t, app, authCookie, CSRFCookieWireName(true))
 	form := url.Values{
 		"new_password":     {"EvenStronger2"},
 		"confirm_password": {"EvenStronger2"},
