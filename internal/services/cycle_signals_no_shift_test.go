@@ -116,6 +116,12 @@ func TestStatsCycleRibbonLabelsTheNoShiftCycleAndDropsItsInferredMarks(t *testin
 		}
 	}
 
+	ovulation := map[string]bool{}
+	appendHistoricalCycles(map[string]bool{}, map[string]bool{}, map[string]bool{}, ovulation, logs, CycleStats{LutealPhase: 14}, owner, BoundaryContext{}, time.UTC)
+	if len(ovulation) != 2 || ovulation[third.AddDate(0, 0, 13).Format("2006-01-02")] {
+		t.Fatalf("expected the calendar to shade the two shifted cycles only, got %v", ovulation)
+	}
+
 	owner.TrackBBT = false
 	hidden := buildStatsCycleRibbon(owner, CycleStats{LutealPhase: 14}, logs, spans)
 	if hidden.HasNoTemperatureShift || hidden.Rows[2].NoTemperatureShift {

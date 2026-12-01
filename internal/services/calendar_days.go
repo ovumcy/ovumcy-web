@@ -564,12 +564,19 @@ func appendHistoricalCycles(preFertileMap map[string]bool, fertilityEdgeMap map[
 
 	luteal := ResolveLutealPhase(stats.LutealPhase)
 	periodLength := predictedPeriodLength(stats.AveragePeriodLength)
+	showBBT := TrackingVisibilityForUser(user).ShowBBTField
 
 	for index := range len(starts) - 1 {
 		cycleStart := starts[index]
 		nextStart := starts[index+1]
 		cycleLen := CalendarDaysBetween(cycleStart, nextStart)
 		if cycleLen <= 0 {
+			continue
+		}
+		// The stats stack's rule, so the two never disagree about one cycle: a
+		// cycle whose own temperature record shows no shift gets no inferred
+		// window or ovulation.
+		if showBBT && CompletedCycleWithoutTemperatureShift(logs, cycleStart, nextStart, location) {
 			continue
 		}
 		window := PredictCycleWindow(cycleStart, cycleLen, luteal)
