@@ -549,6 +549,47 @@ func TestImportServiceRejectsInvalidDates(t *testing.T) {
 	}
 }
 
+// TestImportServiceRestoresAHandWrittenMinimalFile pins the documented contract
+// for a file converted from another tracker: only `date` is required, the
+// envelope's `exported_at` and every other field may be absent, and an unknown
+// key is ignored rather than rejecting the day.
+func TestImportServiceRestoresAHandWrittenMinimalFile(t *testing.T) {
+	dayService, database := newDayServiceIntegration(t)
+	repositories := db.NewRepositories(database)
+	symptomService := NewSymptomService(repositories.Symptoms)
+	user := createDayServiceTestUser(t, database, "import-minimal@example.com")
+
+	raw := []byte(`{"entries":[
+		{"date":"2026-10-01","period":true,"flow":"medium"},
+		{"date":"2026-10-15","bbt":36.7,"source":"converted"}
+	]}`)
+
+	importService := newImportServiceIntegration(t, database, symptomService)
+	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if result.Added != 2 || result.Skipped != 0 || result.Rejected != 0 {
+		t.Fatalf("expected 2 added, got %+v", result)
+	}
+
+	periodDay, err := dayService.FetchLogByDate(context.Background(), user.ID, time.Date(2026, time.October, 1, 0, 0, 0, 0, time.UTC), time.UTC)
+	if err != nil {
+		t.Fatalf("reload period day: %v", err)
+	}
+	if !periodDay.IsPeriod || periodDay.Flow != models.FlowMedium || periodDay.BBT != nil {
+		t.Fatalf("period day not restored as written: period=%v flow=%q bbt=%v", periodDay.IsPeriod, periodDay.Flow, periodDay.BBT)
+	}
+
+	bbtDay, err := dayService.FetchLogByDate(context.Background(), user.ID, time.Date(2026, time.October, 15, 0, 0, 0, 0, time.UTC), time.UTC)
+	if err != nil {
+		t.Fatalf("reload bbt day: %v", err)
+	}
+	if bbtDay.IsPeriod || bbtDay.BBT == nil || *bbtDay.BBT != 36.7 {
+		t.Fatalf("bbt day not restored as written: period=%v bbt=%v", bbtDay.IsPeriod, bbtDay.BBT)
+	}
+}
+
 // TestImportServiceForeignJSONImportsNothing accepts a syntactically valid JSON
 // document that simply isn't an Ovumcy export: no entries means nothing is
 // written, and it is not treated as an error.
