@@ -52,6 +52,21 @@ func TestStatsPageWithoutExcludedReadingsCarriesNoBracketNote(t *testing.T) {
 	}
 }
 
+// WEB-578: a shift confirmed by an exception says which one; no shift, no line.
+func TestStatsPageNamesTheExceptionThatConfirmedTheShift(t *testing.T) {
+	rendered := statsBBTPanelPageWithValues(t, []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9},
+		[]float64{36.20, 36.20, 36.20, 36.20, 36.20, 36.20, 36.30, 36.30, 36.30, 36.25})
+	if !strings.Contains(rendered, `data-bbt-shift-rule="fourth_reading"`) || !strings.Contains(rendered, "fourth-reading exception") {
+		t.Fatal("expected the chart to name the fourth-reading exception")
+	}
+
+	unconfirmed := statsBBTPanelPageWithValues(t, []int{0, 1, 2, 3, 4, 5, 6, 7, 8},
+		[]float64{36.20, 36.20, 36.20, 36.20, 36.20, 36.20, 36.30, 36.30, 36.30})
+	if strings.Contains(unconfirmed, "data-bbt-shift-rule") {
+		t.Fatal("expected no rule line while the rise is unconfirmed")
+	}
+}
+
 func statsBBTPanelPageWithValues(t *testing.T, bbtOffsets []int, values []float64) string {
 	t.Helper()
 
@@ -136,6 +151,9 @@ func TestStatsPageDatesTheMarkerAndFlagsItsTableRow(t *testing.T) {
 	}
 	if !strings.Contains(rendered, "data-bbt-coverline-hint") {
 		t.Fatal("expected the coverline explanation beside a drawn coverline")
+	}
+	if !strings.Contains(rendered, `data-bbt-shift-rule="standard"`) {
+		t.Fatal("expected the chart to name the standard rule for this shift")
 	}
 	if !strings.Contains(rendered, `aria-describedby="stats-bbt-summary stats-bbt-caption stats-bbt-table-toggle"`) {
 		t.Fatal("expected the chart to point at its table toggle")

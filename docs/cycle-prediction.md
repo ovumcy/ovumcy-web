@@ -338,7 +338,18 @@ classical symptothermal ("3-over-6") one:
   undisturbed temperatures. The maximum (not the mean) is used so ordinary
   follicular-phase noise cannot slip past the threshold.
 - **Shift** — **3 calendar-consecutive** recorded days all strictly above the
-  coverline, with the **third day at least 0.2 °C above** it.
+  coverline, with the **third day at least 0.2 °C above** it (the standard
+  rule). Two published symptothermal exceptions also confirm a shift; each
+  needs a **fourth** calendar-consecutive recorded day, and they never combine:
+  - **Fourth reading** — days 1–3 above the coverline but the third short of
+    the 0.2 °C margin: a fourth day strictly above the coverline confirms.
+  - **One dip** — day 1 above; exactly one of days 2–3 at or below the coverline
+    (not counted), the other above; the fourth day at least 0.2 °C above.
+
+  Candidates are tried in cycle-day order and the standard rule first, so a
+  shift the standard rule confirmed keeps its day; an exception can only find a
+  shift where none was confirmed, or an earlier one. The stats chart names the
+  rule that confirmed the drawn shift.
 - **Ovulation estimate** — the calendar day **before** the first elevated day
   (the rise follows ovulation by about a day).
 - **Disturbance exclusion** — readings on days tagged with the `illness` or

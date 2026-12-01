@@ -243,21 +243,15 @@ func TestBBTShiftDisturbedDayDoesNotConsumeAWindowSlot(t *testing.T) {
 	}
 }
 
-// TestBBTShiftSlowRiseIsNotConfirmed characterises the strictest departure from
-// the source protocol: Sensiplan's first exception rule accepts a rise whose
-// third day misses the 0.2 °C margin by waiting for a fourth day, which only has
-// to stay above the coverline — it would confirm this cycle on the evening of
-// cycle day 15. The product never does.
-//
-// The reason is not that the steps are small. A candidate is judged on how far
-// its THIRD day stands above the coverline, so a run climbing 0.1 °C a day over
-// a flat window does confirm — that third day is 0.3 °C above it. This fixture
-// fails because its three elevated days are all 36.30 against a 36.20 window:
-// 0.1 °C short on the third. What then stops every later candidate is the
-// coverline being recomputed from the six recordings before it — from cycle day
-// 13 on, the window already contains a 36.30, and no day of this rise is
-// strictly above it. The 36.50 on day 15 arrives with only itself left.
-func TestBBTShiftSlowRiseIsNotConfirmed(t *testing.T) {
+// TestBBTShiftSlowRiseConfirmsOnTheFourthReading pins Sensiplan's first
+// exception rule (WEB-578): a rise whose third day misses the 0.2 °C margin is
+// confirmed by a fourth calendar-consecutive day that only has to stay above
+// the coverline. Before WEB-578 this cycle was never confirmed: its three
+// elevated days are all 36.30 against a 36.20 window, 0.1 °C short on the third,
+// and every later candidate's recomputed coverline already holds a 36.30. The
+// 36.50 on day 15 now confirms the candidate starting on day 12, so ovulation is
+// cycle day 11 — the evening of day 15 is when the confirmation becomes known.
+func TestBBTShiftSlowRiseConfirmsOnTheFourthReading(t *testing.T) {
 	readings := []cyclesignalsWindowReading{
 		{cycleDay: 6, value: 36.20},
 		{cycleDay: 7, value: 36.20},
@@ -271,17 +265,19 @@ func TestBBTShiftSlowRiseIsNotConfirmed(t *testing.T) {
 		{cycleDay: 15, value: 36.50},
 	}
 
-	if firstHighDay, coverline, ok := cyclesignalsWindowDetect(t, readings); ok {
-		t.Fatalf("expected no shift for a stepwise rise, got first elevated day %d over coverline %v", firstHighDay, coverline)
-	}
-
-	ovulation := inferBBTOvulationDate(
+	recordedDays, dayValues := bbtSeriesFromPoints(collectCycleBBTPoints(
 		cyclesignalsWindowLogs(t, readings),
 		cyclesignalsCovDay(t, cyclesignalsWindowCycleStart),
 		cyclesignalsCovDay(t, cyclesignalsWindowNextStart),
 		time.UTC,
-	)
-	if !ovulation.IsZero() {
-		t.Fatalf("expected no ovulation estimate from a stepwise rise, got %s", ovulation.Format("2006-01-02"))
+	))
+	shift, ok := detectBBTShift(recordedDays, dayValues)
+	if !ok || shift.FirstHighDay != 12 || shift.Rule != BBTShiftRuleFourthReading {
+		t.Fatalf("expected the fourth-reading rule to confirm a shift from cycle day 12, got %+v ok=%v", shift, ok)
+	}
+
+	// Without the fourth reading the rule has nothing to confirm with.
+	if _, _, ok := cyclesignalsWindowDetect(t, readings[:len(readings)-1]); ok {
+		t.Fatal("three readings short of the margin must not confirm a shift on their own")
 	}
 }

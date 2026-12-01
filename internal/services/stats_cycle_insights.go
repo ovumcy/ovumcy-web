@@ -31,6 +31,9 @@ type StatsBBTChartViewData struct {
 	// HasExcluded is set when at least one charted reading is bracketed: the
 	// detector left it out (bbtDetectionExclusion), so the page explains why.
 	HasExcluded bool
+	// ShiftRule names the detector rule that confirmed the drawn shift
+	// (BBTShiftRule*); empty whenever HasBaseline is false.
+	ShiftRule string
 	// ShiftNotAssessed is set while ConfirmedOvulationWithheld holds: the shift
 	// is not evaluated then, so the text may claim neither a shift nor its
 	// absence (WEB-375).
@@ -317,10 +320,13 @@ func buildCurrentCycleBBTChart(language string, stats CycleStats, logs []models.
 	}
 
 	detectionDays, detectionValues := bbtSeriesFromPoints(collectCycleBBTPoints(logs, cycleStart, currentCycleDetectionBound(today, location), location))
-	firstHighDay, coverline, hasShift := detectBBTShiftFirstHighDay(detectionDays, detectionValues)
-	markerIndex, hasMarker := probableOvulationMarkerIndex(firstHighDay, hasShift, len(labels))
+	shift, hasShift := detectBBTShift(detectionDays, detectionValues)
+	markerIndex, hasMarker := probableOvulationMarkerIndex(shift.FirstHighDay, hasShift, len(labels))
 	points := buildCurrentCycleBBTChartPoints(language, cycleStart, labels, values)
-	chart := newCurrentCycleBBTChartViewData(labels, values, coverline, hasShift, markerIndex, hasMarker, points)
+	chart := newCurrentCycleBBTChartViewData(labels, values, shift.Coverline, hasShift, markerIndex, hasMarker, points)
+	if chart.HasBaseline {
+		chart.ShiftRule = shift.Rule
+	}
 	for cycleDay, reason := range currentCycleBBTExclusions(logs, cycleStart, today, location) {
 		if index := cycleDay - 1; index >= 0 && index < len(chart.Points) && chart.Points[index].HasValue {
 			chart.Points[index].ExclusionLabelKey = bbtExclusionLabelKey(reason)
@@ -353,7 +359,7 @@ func buildOwnerCurrentCycleBBTChart(user *models.User, language string, stats Cy
 	chart := buildCurrentCycleBBTChart(language, stats, logs, now, location)
 	chart.ShiftNotAssessed = ConfirmedOvulationWithheld(user, stats)
 	if _, confirmed := ConfirmedCurrentCycleOvulation(user, logs, stats, DateAtLocation(now, location), location); !confirmed {
-		chart.Baseline, chart.HasBaseline = 0, false
+		chart.Baseline, chart.HasBaseline, chart.ShiftRule = 0, false, ""
 		chart.MarkerIndex, chart.HasMarker, chart.MarkerDate = 0, false, ""
 		for index := range chart.Points {
 			chart.Points[index].IsMarker = false
@@ -464,6 +470,20 @@ func currentCycleBBTExclusions(logs []models.DailyLog, cycleStart time.Time, tod
 		}
 	}
 	return reasons
+}
+
+// ShiftRuleLabelKey names the sentence stating which rule confirmed the drawn
+// shift; empty when no shift is drawn.
+func (chart StatsBBTChartViewData) ShiftRuleLabelKey() string {
+	switch chart.ShiftRule {
+	case BBTShiftRuleStandard:
+		return "stats.bbt_shift_rule_standard"
+	case BBTShiftRuleFourthReading:
+		return "stats.bbt_shift_rule_fourth_reading"
+	case BBTShiftRuleOneDip:
+		return "stats.bbt_shift_rule_one_dip"
+	}
+	return ""
 }
 
 func bbtExclusionLabelKey(reason string) string {
