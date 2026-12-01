@@ -1,5 +1,14 @@
 (() => {
-  const COOKIE_NAME = "ovumcy_tz";
+  const BASE_COOKIE_NAME = "ovumcy_tz";
+  const HOST_COOKIE_NAME = "__Host-ovumcy_tz";
+
+  // The server names the cookie's wire name in base.html: `__Host-ovumcy_tz`
+  // under COOKIE_SECURE (WEB-582). Anything else falls back to the base name.
+  function timezoneCookieName() {
+    const meta = document.querySelector('meta[name="ovumcy-timezone-cookie"]');
+    const name = meta ? String(meta.getAttribute("content") || "").trim() : "";
+    return name === HOST_COOKIE_NAME ? HOST_COOKIE_NAME : BASE_COOKIE_NAME;
+  }
 
   function isSafeClientTimezone(value) {
     if (!value || value.length > 128) {
@@ -42,5 +51,5 @@
   }
 
   window.__ovumcyTimezone = timezone;
-  writeClientCookie(COOKIE_NAME, timezone);
+  writeClientCookie(timezoneCookieName(), timezone);
 })();

@@ -10,7 +10,7 @@ A legacy decrypt path exists for ciphertexts written by Ovumcy versions before a
 
 ## Cookies
 
-Ovumcy uses only first-party cookies. Cookies marked **Sealed** are encrypted with AES-256-GCM under a key derived from `SECRET_KEY` via HKDF-SHA256 and bound to the cookie name through the AEAD authentication tag, so a value from one cookie cannot be reused as another. `Secure` defaults to the operator's `COOKIE_SECURE` setting unless noted otherwise. The names below are the base names: under `COOKIE_SECURE` every sealed cookie and `ovumcy_csrf` go out as `__Host-<name>` at `Path=/` or `__Secure-<name>` on a narrower path, while the AAD stays bound to the base name; `ovumcy_lang` and `ovumcy_tz` are never prefixed ([auth cookie scoping](auth-cookie-scoping.md)).
+Ovumcy uses only first-party cookies. Cookies marked **Sealed** are encrypted with AES-256-GCM under a key derived from `SECRET_KEY` via HKDF-SHA256 and bound to the cookie name through the AEAD authentication tag, so a value from one cookie cannot be reused as another. `Secure` defaults to the operator's `COOKIE_SECURE` setting unless noted otherwise. The names below are the base names: under `COOKIE_SECURE` every sealed cookie and `ovumcy_csrf` go out as `__Host-<name>` at `Path=/` or `__Secure-<name>` on a narrower path, while the AAD stays bound to the base name; `ovumcy_lang` and `ovumcy_tz` go out as `__Host-ovumcy_lang` and `__Host-ovumcy_tz` (WEB-582) ([auth cookie scoping](auth-cookie-scoping.md)).
 
 | Name | Purpose | TTL | Path | HttpOnly | SameSite | Secure | Sealed |
 | --- | --- | --- | --- | --- | --- | --- | --- |

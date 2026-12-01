@@ -339,8 +339,8 @@ func TestOIDCCallbackIssuesTheLanguageCookieFromTheStoredPreference(t *testing.T
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
-	if got := responseCookieValue(callbackResponse.Cookies(), languageCookieName); got != "ru" {
-		t.Fatalf("expected the OIDC callback to re-issue ovumcy_lang=ru from the account, got %q", got)
+	if got := responseCookieValue(callbackResponse.Cookies(), hostPrefixedPreferenceCookie(languageCookieName)); got != "ru" {
+		t.Fatalf("expected the OIDC callback to re-issue __Host-ovumcy_lang=ru from the account, got %q", got)
 	}
 }
 
@@ -407,7 +407,7 @@ func TestOIDCCallbackTeardownRetractsTheLanguageCookieItJustIssued(t *testing.T)
 	if clearedAuth == nil || strings.TrimSpace(clearedAuth.Value) != "" {
 		t.Fatalf("expected the teardown to retract the auth cookie, got %#v", clearedAuth)
 	}
-	clearedLanguage := responseCookie(callbackResponse.Cookies(), languageCookieName)
+	clearedLanguage := responseCookie(callbackResponse.Cookies(), hostPrefixedPreferenceCookie(languageCookieName))
 	if clearedLanguage == nil || clearedLanguage.Value != "" {
 		t.Fatalf("expected the teardown to retract the language cookie it issued, got %#v", clearedLanguage)
 	}

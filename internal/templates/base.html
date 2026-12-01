@@ -20,8 +20,11 @@
        ovumcy_tz cookie synchronously on every page it loads on, so serving it
        to an anonymous page would put the cookie straight back after a sign-out
        retracted it — the login page this very redirect lands on. There is also
-       nothing for it to do there: no anonymous surface renders a date. */}}
-  {{if .CurrentUser}}<script src="/static/js/timezone-bootstrap.js?v={{.AssetVersion}}"></script>{{end}}
+       nothing for it to do there: no anonymous surface renders a date.
+       Both writers (the bootstrap and app.js) take the cookie's wire name from
+       the meta tag: `__Host-ovumcy_tz` under COOKIE_SECURE (WEB-582). */}}
+  {{if .CurrentUser}}<meta name="ovumcy-timezone-cookie" content="{{.TimezoneCookieName}}">
+  <script src="/static/js/timezone-bootstrap.js?v={{.AssetVersion}}"></script>{{end}}
   <link rel="stylesheet" href="/static/css/tailwind.css?v={{.AssetVersion}}">
   <script defer src="/static/js/htmx.min.js?v={{.AssetVersion}}"></script>
   <script defer src="/static/js/app.js?v={{.AssetVersion}}"></script>

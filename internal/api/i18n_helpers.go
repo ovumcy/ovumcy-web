@@ -154,6 +154,11 @@ func (handler *Handler) withTemplateDefaults(c fiber.Ctx, data fiber.Map) fiber.
 		data["OnboardingPending"] = services.RequiresOnboarding(user)
 	}
 
+	// The page scripts write ovumcy_tz under this name; under COOKIE_SECURE it
+	// is `__Host-ovumcy_tz`, which the scripts cannot infer from the page's
+	// scheme alone (TLS may end at a proxy in front of a plain-HTTP origin).
+	data["TimezoneCookieName"] = handler.preferenceCookieName(timezoneCookieName)
+
 	if _, ok := data["AssetVersion"]; !ok {
 		data["AssetVersion"] = handler.assetVersion
 	}

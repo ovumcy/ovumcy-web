@@ -24,6 +24,7 @@
   var THEME_COLOR_LIGHT = "#fff9f0";
   var THEME_COLOR_DARK = "#18141f";
   var TIMEZONE_COOKIE_NAME = "ovumcy_tz";
+  var TIMEZONE_HOST_COOKIE_NAME = "__Host-ovumcy_tz";
   var TIMEZONE_HEADER_NAME = "X-Ovumcy-Timezone";
   var DAY_FORM_ACCOUNT_HEADER_NAME = "X-Ovumcy-Day-Form-Account";
   var PAGE_LANGUAGE_HEADER_NAME = "X-Ovumcy-Page-Lang";
@@ -348,6 +349,14 @@
     document.cookie = cookie;
   }
 
+  // The server names the cookie's wire name in base.html: `__Host-ovumcy_tz`
+  // under COOKIE_SECURE (WEB-582). Anything else falls back to the base name.
+  function timezoneCookieName() {
+    var meta = document.querySelector('meta[name="ovumcy-timezone-cookie"]');
+    var name = meta ? String(meta.getAttribute("content") || "").trim() : "";
+    return name === TIMEZONE_HOST_COOKIE_NAME ? TIMEZONE_HOST_COOKIE_NAME : TIMEZONE_COOKIE_NAME;
+  }
+
   function initClientTimezone() {
     if (!signedInPage()) {
       return;
@@ -357,7 +366,7 @@
       return;
     }
     window.__ovumcyTimezone = timezone;
-    writeClientCookie(TIMEZONE_COOKIE_NAME, timezone);
+    writeClientCookie(timezoneCookieName(), timezone);
   }
 
   function currentPageLanguage() {

@@ -1,4 +1,5 @@
 import { type Page } from '@playwright/test';
+import { cookieWireName } from './auth-helpers';
 
 const TIMEZONE_COOKIE_NAME = 'ovumcy_tz';
 const TIMEZONE_HEADER_NAME = 'X-Ovumcy-Timezone';
@@ -26,9 +27,10 @@ export async function setRequestTimezoneFromBrowser(page: Page): Promise<string>
   const origin = new URL(page.url()).origin;
   await page.context().addCookies([
     {
-      name: TIMEZONE_COOKIE_NAME,
+      name: cookieWireName(TIMEZONE_COOKIE_NAME),
       value: timezone,
       url: origin,
+      secure: origin.startsWith('https:'),
       sameSite: 'Lax',
     },
   ]);

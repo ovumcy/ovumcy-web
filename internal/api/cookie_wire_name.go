@@ -41,6 +41,21 @@ func (handler *Handler) cookieName(spec sealedCookieSpec) string {
 	return cookieWireName(spec.name, spec.path, handler.cookieSecure)
 }
 
+// preferenceCookieName is a plaintext preference cookie (languageCookieName,
+// timezoneCookieName) under its wire name. Both are Path=/, so COOKIE_SECURE
+// gives them `__Host-` (WEB-582): a sibling subdomain could otherwise plant
+// ovumcy_tz for the parent domain and move the day autosave and onboarding
+// write to. Page JS writes the timezone cookie under the name base.html hands it.
+func (handler *Handler) preferenceCookieName(name string) string {
+	return cookieWireName(name, "/", handler.cookieSecure)
+}
+
+// requestPreferenceCookie is the request's value of a preference cookie, read
+// under its wire name only, like requestSealedCookie.
+func (handler *Handler) requestPreferenceCookie(c fiber.Ctx, name string) string {
+	return strings.TrimSpace(c.Cookies(handler.preferenceCookieName(name)))
+}
+
 // requestSealedCookie is the raw value the request carries for the spec's
 // cookie, read under its wire name only: a same-named cookie without the
 // prefix is exactly what a sibling subdomain could have planted.
@@ -73,14 +88,16 @@ func CSRFCookieWireName(cookieSecure bool) string {
 }
 
 // RetirePrePrefixCookies expires, under COOKIE_SECURE, the unprefixed auth and
-// CSRF cookies a browser still holds from before WEB-573. Neither name is read
-// any more, so the stale session cookie would otherwise ride along on every
+// CSRF cookies a browser still holds from before WEB-573, and the unprefixed
+// language and timezone cookies from before WEB-582. None of these names is
+// read any more, so the stale session cookie would otherwise ride along on every
 // request until it expired. The calendar feed is skipped: it never sets a
 // cookie (docs/SECURITY_INVARIANTS.md → Calendar feed subscription), and the
 // predicate is the one the CSRF middleware's Next keys on.
 func (handler *Handler) RetirePrePrefixCookies(c fiber.Ctx) error {
 	if handler.cookieSecure && !IsCalendarFeedRequest(c.Method(), c.Path()) {
 		handler.expireRetiredCookies(c)
+		handler.expireRetiredPreferenceCookies(c)
 	}
 	return c.Next()
 }

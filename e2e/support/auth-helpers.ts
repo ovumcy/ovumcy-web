@@ -238,7 +238,8 @@ const NARROW_PATH_COOKIES = new Set([
 ]);
 
 // cookieWireName mirrors the server's resolver (internal/api/cookie_wire_name.go):
-// under COOKIE_SECURE a sealed cookie or ovumcy_csrf carries `__Host-`, or
+// under COOKIE_SECURE a sealed cookie, ovumcy_csrf, ovumcy_lang or ovumcy_tz
+// carries `__Host-`, or
 // `__Secure-` on a narrow path; with it off the base name is the wire name.
 export function cookieWireName(name: string): string {
   if (String(process.env.COOKIE_SECURE ?? 'false').trim().toLowerCase() !== 'true') {

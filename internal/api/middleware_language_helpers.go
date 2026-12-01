@@ -1,7 +1,6 @@
 package api
 
 import (
-	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -79,13 +78,14 @@ func (handler *Handler) resolveOwnerRequestTimezone(c fiber.Ctx, user *models.Us
 	if user != nil {
 		storedTimezone = user.Timezone
 	}
+	requestTimezoneCookie := handler.requestPreferenceCookie(c, timezoneCookieName)
 	requestLocation, timezoneCookieValue := resolveRequestLocation(
 		c.Get(timezoneHeaderName),
-		c.Cookies(timezoneCookieName),
+		requestTimezoneCookie,
 		storedTimezone,
 		handler.location,
 	)
-	if timezoneCookieValue != "" && strings.TrimSpace(c.Cookies(timezoneCookieName)) != timezoneCookieValue {
+	if timezoneCookieValue != "" && requestTimezoneCookie != timezoneCookieValue {
 		handler.setTimezoneCookie(c, timezoneCookieValue)
 	}
 	c.Locals(contextLocationKey, requestLocation)
@@ -107,7 +107,7 @@ func (handler *Handler) resolveRequestLanguage(c fiber.Ctx) string {
 // fallback: ok is false for an unsupported cookie, which still outranks the
 // header, and for a header naming no shipped locale.
 func (handler *Handler) requestNamedLanguage(c fiber.Ctx) (string, bool) {
-	if cookieLanguage := c.Cookies(languageCookieName); cookieLanguage != "" {
+	if cookieLanguage := handler.requestPreferenceCookie(c, languageCookieName); cookieLanguage != "" {
 		if !handler.i18n.IsSupportedLanguage(cookieLanguage) {
 			return "", false
 		}
@@ -189,6 +189,35 @@ func (handler *Handler) clearTimezoneCookie(c fiber.Ctx) {
 		SameSite: "Lax",
 		Expires:  time.Now().Add(-1 * time.Hour),
 	})
+}
+
+// expireRetiredPreferenceCookies expires the unprefixed ovumcy_lang and
+// ovumcy_tz a browser still holds from before WEB-582; RetirePrePrefixCookies
+// calls it under COOKIE_SECURE only, where neither name is read any more. A copy
+// a sibling planted with Domain= is a different cookie and outlives this expiry,
+// which is why the reads never fall back to the unprefixed name.
+func (handler *Handler) expireRetiredPreferenceCookies(c fiber.Ctx) {
+	expired := time.Now().Add(-time.Hour)
+	if c.Cookies(languageCookieName) != "" {
+		c.Cookie(&fiber.Cookie{
+			Name:     languageCookieName,
+			Value:    "",
+			Path:     "/",
+			Secure:   true,
+			SameSite: "Lax",
+			Expires:  expired,
+		})
+	}
+	if c.Cookies(timezoneCookieName) != "" {
+		c.Cookie(&fiber.Cookie{
+			Name:     timezoneCookieName,
+			Value:    "",
+			Path:     "/",
+			Secure:   true,
+			SameSite: "Lax",
+			Expires:  expired,
+		})
+	}
 }
 
 // setTimezoneCookie issues ovumcy_tz as a browser-session cookie (no Expires,
