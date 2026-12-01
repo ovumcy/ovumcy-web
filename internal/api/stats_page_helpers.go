@@ -277,6 +277,8 @@ func (handler *Handler) buildStatsPageData(ctx context.Context, user *models.Use
 		"HasSymptomPatterns":                  viewData.HasSymptomPatterns,
 		"HasCurrentCycleBBTChart":             viewData.HasCurrentCycleBBTChart,
 		"BBTHasBaseline":                      viewData.CurrentCycleBBTChart.HasBaseline,
+		"BBTShiftRule":                        viewData.CurrentCycleBBTChart.ShiftRule,
+		"BBTShiftRuleKey":                     viewData.CurrentCycleBBTChart.ShiftRuleLabelKey(),
 		"BBTHasPreviousCycle":                 viewData.CurrentCycleBBTChart.HasPreviousCycle,
 		"BBTValueDecimals":                    viewData.CurrentCycleBBTChart.ValueDecimals(),
 		"BBTExcludedNote":                     buildStatsBBTExcludedNote(messages, language, viewData.CurrentCycleBBTChart),

@@ -17,7 +17,8 @@ type cycleBBTPoint struct {
 // "3-over-6" coverline rule (#249): the sliding coverline is the maximum of the
 // bbtCoverlineWindow immediately preceding undisturbed recorded temperatures;
 // a shift is bbtElevatedStreakDays calendar-consecutive days strictly above the
-// coverline, with the third day at least bbtThirdDayMarginCelsius above it.
+// coverline, with the third day at least bbtThirdDayMarginCelsius above it, or
+// one of the two four-day exceptions (detectBBTShift).
 // Ovulation is estimated as the calendar day before the first elevated day.
 const (
 	bbtCoverlineWindow       = 6
@@ -359,20 +360,56 @@ func ovulationDateFromBBTPoints(points []cycleBBTPoint, cycleStart time.Time) (t
 // immediately preceding recorded temperatures (max, not mean, so ordinary
 // follicular noise cannot slip past). A shift is three consecutive calendar
 // days (cycle days n, n+1, n+2), all recorded, the first two strictly above
-// the coverline and the third at least bbtThirdDayMarginCelsius above it.
+// the coverline and the third at least bbtThirdDayMarginCelsius above it — or
+// one of the exceptions detectBBTShift documents.
 // recordedDays must be sorted ascending; dayValues maps each recorded cycle
 // day to its temperature, and every value must have passed IsValidDayBBT
 // (bbtStoredUnits converts to int64 without a range check of its own).
 // Returns the first elevated cycle day and the coverline in effect.
 func detectBBTShiftFirstHighDay(recordedDays []int, dayValues map[int]float64) (int, float64, bool) {
+	shift, ok := detectBBTShift(recordedDays, dayValues)
+	return shift.FirstHighDay, shift.Coverline, ok
+}
+
+// Which rule confirmed a shift (WEB-578). The two exceptions are the published
+// symptothermal ones and never combine: each needs a fourth calendar-consecutive
+// recorded day after the first elevated one, so a shift they confirm is
+// confirmed a day later than a standard one would be.
+const (
+	// BBTShiftRuleStandard: days 1–3 above the coverline, day 3 at least
+	// bbtThirdDayMarginCelsius above it.
+	BBTShiftRuleStandard = "standard"
+	// BBTShiftRuleFourthReading: days 1–3 above, day 3 short of the margin, and
+	// day 4 above the coverline too.
+	BBTShiftRuleFourthReading = "fourth_reading"
+	// BBTShiftRuleOneDip: day 1 above; exactly one of days 2–3 at or below the
+	// coverline and not counted; the other above; day 4 at least the margin
+	// above it.
+	BBTShiftRuleOneDip = "one_dip"
+)
+
+const bbtExceptionStreakDays = bbtElevatedStreakDays + 1
+
+type bbtShift struct {
+	FirstHighDay int
+	Coverline    float64
+	Rule         string
+}
+
+// detectBBTShift is detectBBTShiftFirstHighDay with the rule that confirmed
+// the shift. Candidates are tried in cycle-day order and the first that any
+// rule confirms wins, standard rule first, so a cycle the standard rule
+// confirmed before the exceptions existed keeps the same day.
+func detectBBTShift(recordedDays []int, dayValues map[int]float64) (bbtShift, bool) {
 	// The threshold checks run in stored units (bbtStoredUnits), where adding
 	// the margin is exact.
 	marginUnits := bbtStoredUnits(bbtThirdDayMarginCelsius)
 	for index := bbtCoverlineWindow; index+bbtElevatedStreakDays-1 < len(recordedDays); index++ {
-		dayOne := recordedDays[index]
-		dayTwo := recordedDays[index+1]
-		dayThree := recordedDays[index+2]
-		if dayTwo != dayOne+1 || dayThree != dayTwo+1 {
+		run := 1
+		for run < bbtExceptionStreakDays && index+run < len(recordedDays) && recordedDays[index+run] == recordedDays[index]+run {
+			run++
+		}
+		if run < bbtElevatedStreakDays {
 			continue
 		}
 
@@ -383,16 +420,31 @@ func detectBBTShiftFirstHighDay(recordedDays []int, dayValues map[int]float64) (
 			}
 		}
 		coverlineUnits := bbtStoredUnits(coverline)
+		above := func(offset int) bool {
+			return bbtStoredUnits(dayValues[recordedDays[index+offset]]) > coverlineUnits
+		}
+		clears := func(offset int) bool {
+			return bbtStoredUnits(dayValues[recordedDays[index+offset]]) >= coverlineUnits+marginUnits
+		}
 
-		if bbtStoredUnits(dayValues[dayOne]) <= coverlineUnits || bbtStoredUnits(dayValues[dayTwo]) <= coverlineUnits {
+		if !above(0) {
 			continue
 		}
-		if bbtStoredUnits(dayValues[dayThree]) < coverlineUnits+marginUnits {
-			continue
+		rule := ""
+		switch {
+		case above(1) && clears(2):
+			rule = BBTShiftRuleStandard
+		case run < bbtExceptionStreakDays:
+		case above(1) && above(2) && above(3):
+			rule = BBTShiftRuleFourthReading
+		case above(1) != above(2) && clears(3):
+			rule = BBTShiftRuleOneDip
 		}
-		return dayOne, coverline, true
+		if rule != "" {
+			return bbtShift{FirstHighDay: recordedDays[index], Coverline: coverline, Rule: rule}, true
+		}
 	}
-	return 0, 0, false
+	return bbtShift{}, false
 }
 
 // bbtSeriesFromPoints converts ordered points into the recordedDays/dayValues
