@@ -649,7 +649,7 @@
   "stats.cycle_stack_row_fertile": "Estimated fertile window: day %d to day %d.",
   "stats.cycle_stack_row_no_shift": "Temperatures were recorded on most days of this cycle and show no confirmed shift.",
   "stats.cycle_stack_no_shift_tag": "no shift",
-  "stats.cycle_stack_no_shift_note": "No shift: temperatures were recorded on most days of that cycle and the shift check found no sustained rise. That cycle is left out of your luteal-phase estimate and its estimated phases are not drawn. This describes your recorded readings only.",
+  "stats.cycle_stack_no_shift_note": "No shift: temperatures were recorded on most days of the cycle and the shift check found no sustained rise. Such a cycle is left out of your luteal-phase estimate and its estimated phases are not drawn. This describes your recorded readings only.",
   "stats.cycle_stack_legend_period": "Period",
   "stats.cycle_stack_legend_fertile": "Estimated fertile window",
   "stats.cycle_stack_legend_other": "Other days",
