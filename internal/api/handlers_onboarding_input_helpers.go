@@ -29,13 +29,13 @@ func onboardingFormTimezoneValue(c fiber.Ctx) string {
 
 func (handler *Handler) requestLocationFromOnboardingForm(c fiber.Ctx) *time.Location {
 	if location, canonical, ok := parseRequestTimezone(c.Get(timezoneHeaderName)); ok {
-		if strings.TrimSpace(c.Cookies(timezoneCookieName)) != canonical {
+		if handler.requestPreferenceCookie(c, timezoneCookieName) != canonical {
 			handler.setTimezoneCookie(c, canonical)
 		}
 		return location
 	}
 
-	if location, _, ok := parseRequestTimezone(c.Cookies(timezoneCookieName)); ok {
+	if location, _, ok := parseRequestTimezone(handler.requestPreferenceCookie(c, timezoneCookieName)); ok {
 		return location
 	}
 

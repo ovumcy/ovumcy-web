@@ -42,7 +42,7 @@ func TestSecureLanguageCookieEnabledWhenConfigured(t *testing.T) {
 	response := mustAppResponse(t, app, request)
 	assertStatusCode(t, response, http.StatusSeeOther)
 
-	languageCookie := responseCookie(response.Cookies(), languageCookieName)
+	languageCookie := responseCookie(response.Cookies(), hostPrefixedPreferenceCookie(languageCookieName))
 	if languageCookie == nil {
 		t.Fatal("expected language cookie on language switch")
 	}

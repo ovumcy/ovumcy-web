@@ -133,11 +133,11 @@ func TestSecureProductionStackRefusesAnUnprefixedCSRFCookie(t *testing.T) {
 // except on the calendar feed, which never sets a cookie. A plain stack keeps
 // those names live and expires nothing.
 func TestSecureProductionStackExpiresPrePrefixCookies(t *testing.T) {
-	const stale = "ovumcy_auth=stale-session; ovumcy_csrf=stale-token"
+	const stale = "ovumcy_auth=stale-session; ovumcy_csrf=stale-token; ovumcy_lang=ru; ovumcy_tz=Pacific/Kiritimati"
 
 	secureApp, _ := newCookiePrefixTestApp(t, true)
 	page := cookiePrefixGet(t, secureApp, "/privacy", stale)
-	for _, name := range []string{"ovumcy_auth", "ovumcy_csrf"} {
+	for _, name := range []string{"ovumcy_auth", "ovumcy_csrf", "ovumcy_lang", "ovumcy_tz"} {
 		cookie := testResponseCookie(page.Cookies(), name)
 		if cookie == nil || !cookieIsExpired(cookie) || cookie.Path != "/" {
 			t.Fatalf("a secure stack did not expire the pre-prefix %s; Set-Cookie: %q", name, page.Header.Values("Set-Cookie"))
@@ -152,12 +152,12 @@ func TestSecureProductionStackExpiresPrePrefixCookies(t *testing.T) {
 
 	plainApp, database := newCookiePrefixTestApp(t, false)
 	authCookie := loginOnProductionStack(t, plainApp, database, "cookie-prefix-plain@example.com")
-	dashboard := cookiePrefixGet(t, plainApp, "/dashboard", authCookie)
+	dashboard := cookiePrefixGet(t, plainApp, "/dashboard", authCookie+"; ovumcy_lang=ru; ovumcy_tz=Pacific/Kiritimati")
 	if dashboard.StatusCode != http.StatusOK {
 		t.Fatalf("a plain stack's ovumcy_auth session did not reach /dashboard: %d", dashboard.StatusCode)
 	}
 	for _, cookie := range dashboard.Cookies() {
-		if (cookie.Name == "ovumcy_auth" || cookie.Name == "ovumcy_csrf") && cookieIsExpired(cookie) {
+		if (cookie.Name == "ovumcy_auth" || cookie.Name == "ovumcy_csrf" || cookie.Name == "ovumcy_lang" || cookie.Name == "ovumcy_tz") && cookieIsExpired(cookie) {
 			t.Fatalf("a plain stack expired its live %s", cookie.Name)
 		}
 	}

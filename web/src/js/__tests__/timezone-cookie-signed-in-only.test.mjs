@@ -148,6 +148,50 @@ for (const [label, source] of [
   ["the app bundle", APP_BUNDLE],
   ["the early timezone bootstrap", readTimezoneBootstrap()],
 ]) {
+  // WEB-582: under COOKIE_SECURE base.html names `__Host-ovumcy_tz`, and the
+  // writer must use exactly that name with the attributes the prefix demands
+  // (Secure, Path=/, no Domain) — an unprefixed copy is one the server ignores.
+  test(`${label} writes the wire name base.html hands it`, async () => {
+    const writes = [];
+    const html = page("America/Toronto").replace(
+      "<head></head>",
+      '<head><meta name="ovumcy-timezone-cookie" content="__Host-ovumcy_tz"></head>',
+    );
+    const dom = await loadDOMWithScript(source, {
+      html,
+      beforeRun: captureCookieWrites("Europe/Belgrade", writes),
+    });
+    try {
+      assert.ok(writes.length > 0, "the writer must have run");
+      for (const cookie of writes) {
+        assert.match(cookie, /^__Host-ovumcy_tz=Europe\/Belgrade; Path=\/; SameSite=Lax; Secure$/);
+      }
+      assert.equal(cookieValue(dom.window, "__Host-ovumcy_tz"), "Europe/Belgrade");
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  test(`${label} refuses a wire name it does not know`, async () => {
+    const writes = [];
+    const html = page("America/Toronto").replace(
+      "<head></head>",
+      '<head><meta name="ovumcy-timezone-cookie" content="ovumcy_auth"></head>',
+    );
+    const dom = await loadDOMWithScript(source, {
+      html,
+      beforeRun: captureCookieWrites("Europe/Belgrade", writes),
+    });
+    try {
+      assert.ok(writes.length > 0, "the writer must have run");
+      for (const cookie of writes) {
+        assert.ok(cookie.startsWith("ovumcy_tz="), `only ovumcy_tz may be written, got ${cookie}`);
+      }
+    } finally {
+      dom.window.close();
+    }
+  });
+
   test(`${label} writes ovumcy_tz as a browser-session cookie`, async () => {
     const writes = [];
     const dom = await loadDOMWithScript(source, {

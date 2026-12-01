@@ -20,6 +20,10 @@ that implies. SEC-L9 described the gap as a design note; WEB-573 closed it for `
 - The read side resolves the name with fasthttp's first-match scan over the `Cookie:` header
   (`RequestHeader.Cookie` → `peekArgStr`). With a prefixed name that scan can only meet cookies the browser
   accepted under the prefix rules.
+- The plaintext preference cookies `ovumcy_lang` and `ovumcy_tz` are `Path=/` and take `__Host-` under
+  `COOKIE_SECURE` as well (WEB-582), through `handler.preferenceCookieName`. The page scripts write
+  `ovumcy_tz` too, so `base.html` hands them the wire name in `<meta name="ovumcy-timezone-cookie">`; the
+  scheme alone cannot tell them, since TLS may end at a proxy. Their unprefixed copies are expired the same way.
 - On upgrade, a browser still holds the pre-prefix `ovumcy_auth` and `ovumcy_csrf`. The server no longer reads
   them, and `RetirePrePrefixCookies` expires them on the browser's next request under `COOKIE_SECURE` (never on
   the calendar feed, which sets no cookie). The cost is one forced sign-in per browser.
@@ -42,7 +46,7 @@ posture; OIDC already refuses to start without `COOKIE_SECURE`.
 
 | Posture | Name on the wire | Planted same-name cookie |
 | --- | --- | --- |
-| `COOKIE_SECURE=true` | `__Host-ovumcy_auth`, `__Host-ovumcy_csrf`; `__Secure-` on narrow paths | `__Host-`: refused by the browser; the unprefixed name is not read and is expired on sight. `__Secure-` (OIDC narrow-path cookies): possible from a sibling on HTTPS, but refused on read — the payload's binder hash must match the browser's `__Host-ovumcy_oidc_binder` |
+| `COOKIE_SECURE=true` | `__Host-ovumcy_auth`, `__Host-ovumcy_csrf`, `__Host-ovumcy_lang`, `__Host-ovumcy_tz`; `__Secure-` on narrow paths | `__Host-`: refused by the browser; the unprefixed name is not read and is expired on sight. `__Secure-` (OIDC narrow-path cookies): possible from a sibling on HTTPS, but refused on read — the payload's binder hash must match the browser's `__Host-ovumcy_oidc_binder` |
 | `COOKIE_SECURE=false` | `ovumcy_auth`, `ovumcy_csrf` | Possible from a sibling subdomain or plain-HTTP path; first match wins |
 
 Tests: the `COOKIE_SECURE` cookie-prefix row of the Test Enforcement Matrix in [SECURITY.md](../../SECURITY.md).

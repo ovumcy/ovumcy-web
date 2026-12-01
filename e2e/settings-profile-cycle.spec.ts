@@ -10,6 +10,7 @@ import { checkStyledControl } from './support/form-helpers';
 import {
   completeOnboardingIfPresent,
   continueFromRecoveryCode,
+  cookieByName,
   createCredentials,
   expectInlineRegisterRecoveryStep,
   readRecoveryCode,
@@ -696,7 +697,7 @@ test.describe('Settings: profile and cycle', () => {
     await completeOnboardingWithStartDate(page, selectedStart);
 
     const expectedTimezone = await browserTimezone(page);
-    const timezoneCookie = (await page.context().cookies()).find((cookie) => cookie.name === 'ovumcy_tz');
+    const timezoneCookie = await cookieByName(page.context(), 'ovumcy_tz');
     expect(timezoneCookie?.value || '').toBe(expectedTimezone);
 
     await page.goto('/settings');
