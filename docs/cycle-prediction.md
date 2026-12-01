@@ -288,7 +288,8 @@ These are the exact cases asserted by the reference tests.
   and in which the check finds **no** shift contributes no sample at all: the
   mucus fallback is not consulted for it, since it would name an ovulation the
   cycle's own temperature record does not show. The stats page's cycle stack
-  labels such a cycle "no shift" and draws only its recorded days. Both
+  labels such a cycle "no shift" and draws only its recorded days, and the
+  calendar shades no estimated window or ovulation for it. Both
   thresholds are an engineering heuristic, not a clinical criterion, and the
   label describes the readings, never the owner's body. With little or no
   such data, or with fewer than two surviving samples, the fixed 14-day default
