@@ -252,7 +252,7 @@ func TestSetAndPopOIDCStepupCookieRoundTrip(t *testing.T) {
 	}
 	defer func() { _ = setResp.Body.Close() }()
 	for _, c := range setResp.Cookies() {
-		if c.Name == oidcStepupCookieName {
+		if c.Name == handler.cookieName(oidcStepupCookieSpec) {
 			cookieValue = c.Value
 		}
 	}
@@ -267,7 +267,7 @@ func TestSetAndPopOIDCStepupCookieRoundTrip(t *testing.T) {
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 	popReq := httptest.NewRequest("GET", security.OIDCCallbackPath, nil)
-	popReq.Header.Set("Cookie", oidcStepupCookieName+"="+cookieValue)
+	popReq.Header.Set("Cookie", handler.cookieName(oidcStepupCookieSpec)+"="+cookieValue)
 	popResp, err := popApp.Test(popReq, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("pop request: %v", err)
@@ -324,6 +324,9 @@ func TestPopOIDCStepupCookieWrongKey(t *testing.T) {
 			cookieValue = c.Value
 		}
 	}
+	if cookieValue == "" {
+		t.Fatal("expected the signer to set the stepup cookie")
+	}
 
 	popApp := fiber.New()
 	var popped oidcStepupState
@@ -378,7 +381,7 @@ func TestPopOIDCStepupCookieExpiredPayload(t *testing.T) {
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 	req := httptest.NewRequest("GET", security.OIDCCallbackPath, nil)
-	req.Header.Set("Cookie", oidcStepupCookieName+"="+sealed)
+	req.Header.Set("Cookie", handler.cookieName(oidcStepupCookieSpec)+"="+sealed)
 	resp, err := app.Test(req, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("request: %v", err)
@@ -407,7 +410,7 @@ func TestClearOIDCStepupCookieExpiresInPast(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 
 	for _, c := range resp.Cookies() {
-		if c.Name == oidcStepupCookieName {
+		if c.Name == handler.cookieName(oidcStepupCookieSpec) {
 			if c.Value != "" {
 				t.Fatalf("expected cleared cookie to have empty value, got %q", c.Value)
 			}

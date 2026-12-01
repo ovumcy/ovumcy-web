@@ -98,7 +98,7 @@ func newOIDCStepupFixtureWithOptions(t *testing.T, email string, options onboard
 		database:      database,
 		user:          user,
 		identity:      identity,
-		authCookie:    issueAuthCookieForUser(t, user),
+		authCookie:    issueAuthCookieForUserNamed(t, user, secureWireName(t, authCookieName)),
 		oidcStub:      stub,
 		cookieSecure:  true,
 		stepupIssuer:  issuer,
@@ -108,7 +108,7 @@ func newOIDCStepupFixtureWithOptions(t *testing.T, email string, options onboard
 
 func (fixture *oidcStepupFixture) settingsCSRF(t *testing.T) (*http.Cookie, string) {
 	t.Helper()
-	return loadSettingsCSRFContext(t, fixture.app, fixture.authCookie)
+	return loadSettingsCSRFContextNamed(t, fixture.app, fixture.authCookie, CSRFCookieWireName(fixture.cookieSecure))
 }
 
 func (fixture *oidcStepupFixture) postStart(t *testing.T, newPassword, confirmPassword string) *http.Response {

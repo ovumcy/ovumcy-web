@@ -243,7 +243,7 @@ func TestRecoveryCodeRevealRefusesAForeignRequestWithoutSpendingTheMark(t *testi
 			recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
 			resetCookie := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, recoveryCode, "StrongPass1")
 
-			redeemed := redeemResetCookieAsBrowser(t, app, resetCookie, "EvenStronger2")
+			redeemed := redeemResetCookieAsBrowser(t, app, resetPasswordCookieName, resetCookie, "EvenStronger2")
 			assertStatusCode(t, redeemed, http.StatusSeeOther)
 			authCookie := responseCookie(redeemed.Cookies(), authCookieName)
 			revealCookie := responseCookie(redeemed.Cookies(), recoveryCodeCookieName)
@@ -273,13 +273,13 @@ func TestRecoveryCodeRevealRefusesAForeignRequestWithoutSpendingTheMark(t *testi
 // redeemResetCookieAsBrowser is the HTML arm of the redeem: the JSON one answers
 // 200 with the code in the body, which is not the surface this reveal guard is
 // about.
-func redeemResetCookieAsBrowser(t *testing.T, app *fiber.App, resetCookieValue string, password string) *http.Response {
+func redeemResetCookieAsBrowser(t *testing.T, app *fiber.App, resetCookieName string, resetCookieValue string, password string) *http.Response {
 	t.Helper()
 
 	form := url.Values{"password": {password}, "confirm_password": {password}}
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/password-resets/redeem", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.Header.Set("Cookie", resetPasswordCookieName+"="+resetCookieValue)
+	request.Header.Set("Cookie", resetCookieName+"="+resetCookieValue)
 	return mustAppResponse(t, app, request)
 }
 

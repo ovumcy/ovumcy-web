@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -77,6 +78,53 @@ func TestSecureProductionStackIssuesPrefixedCookieNames(t *testing.T) {
 	refused := cookiePrefixGet(t, app, "/dashboard", unprefixed)
 	if refused.StatusCode == http.StatusOK {
 		t.Fatal("the same sealed value under the unprefixed ovumcy_auth still signed in")
+	}
+}
+
+// TestSecureProductionStackRefusesAnUnprefixedCSRFCookie is the CSRF half of the
+// cookie-tossing defence (WEB-573): a sibling subdomain can plant `ovumcy_csrf`
+// for the parent domain together with a token it knows, so under COOKIE_SECURE
+// the double-submit check must read `__Host-ovumcy_csrf` only. The same value
+// and token under the prefixed name pass the check, which shows the refusal is
+// the name's doing and not a stale token's.
+func TestSecureProductionStackRefusesAnUnprefixedCSRFCookie(t *testing.T) {
+	app, _ := newCookiePrefixTestApp(t, true)
+	token, prefixed := issueCSRFFormCredentialsNamed(t, app, "__Host-ovumcy_csrf")
+	planted := "ovumcy_csrf=" + strings.TrimPrefix(prefixed, "__Host-ovumcy_csrf=")
+
+	post := func(t *testing.T, cookie string, viaHeader bool) int {
+		t.Helper()
+		form := url.Values{"email": {"csrf-prefix@example.com"}, "password": {"WrongPass9"}}
+		if !viaHeader {
+			form.Set("csrf_token", token)
+		}
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/sessions", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if viaHeader {
+			request.Header.Set("X-CSRF-Token", token)
+		}
+		request.Header.Set("Cookie", cookie)
+		response, err := app.Test(request, testConfigNoTimeout)
+		if err != nil {
+			t.Fatalf("POST /api/v1/sessions: %v", err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		return response.StatusCode
+	}
+
+	for _, viaHeader := range []bool{false, true} {
+		name := "form"
+		if viaHeader {
+			name = "header"
+		}
+		t.Run(name, func(t *testing.T) {
+			if status := post(t, planted, viaHeader); status != http.StatusForbidden {
+				t.Fatalf("a planted unprefixed ovumcy_csrf with its matching token passed the CSRF check: %d", status)
+			}
+			if status := post(t, prefixed, viaHeader); status == http.StatusForbidden {
+				t.Fatal("the same token under __Host-ovumcy_csrf was refused too; the refusal above proves nothing about the name")
+			}
+		})
 	}
 }
 

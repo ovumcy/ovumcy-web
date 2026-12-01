@@ -196,7 +196,7 @@ func TestOIDCStepupContinueCrossSiteRefusalDoesNotClobberAPendingPageFlash(t *te
 func TestRegisterPickupCrossSiteRefusalDoesNotClobberAPendingPageFlash(t *testing.T) {
 	t.Parallel()
 
-	app, _ := newOnboardingTestApp(t)
+	app, _ := newOnboardingTestAppWithCookieSecure(t, true)
 
 	seed := mustAppResponse(t, app, registerRequest("pickup-crosssite@example.com"))
 	if seed.StatusCode != http.StatusSeeOther {
@@ -292,7 +292,7 @@ func TestOIDCCallbackSameSiteStateMismatchDoesNotClobberAPendingPageFlash(t *tes
 func TestRegisterPickupMissingWithSameOriginFetchMetadataWritesThePageFlash(t *testing.T) {
 	t.Parallel()
 
-	app, _ := newOnboardingTestApp(t)
+	app, _ := newOnboardingTestAppWithCookieSecure(t, true)
 
 	request := httptest.NewRequest(http.MethodGet, "/register/welcome", nil)
 	sameOriginNavigation.applyTo(request)
@@ -361,7 +361,7 @@ func TestOIDCStepupContinueNoContinuationWithMissingFetchMetadataDoesNotClobberA
 func TestRegisterPickupMissingWithMissingFetchMetadataDoesNotClobberAPendingPageFlash(t *testing.T) {
 	t.Parallel()
 
-	app, _ := newOnboardingTestApp(t)
+	app, _ := newOnboardingTestAppWithCookieSecure(t, true)
 
 	pendingFlash := sealPendingPageFlash(t, FlashPayload{SettingsSuccess: "password_changed"})
 

@@ -45,7 +45,8 @@ info:
     documented per path below.
 
     Authentication & authorization — most endpoints require the sealed
-    `ovumcy_auth` session cookie issued by `POST /api/v1/sessions`. Endpoints
+    `ovumcy_auth` session cookie issued by `POST /api/v1/sessions`
+    (`__Host-ovumcy_auth` under `COOKIE_SECURE=true`). Endpoints
     marked **owner only** additionally require the caller's `role` to be
     `owner`; non-owner roles receive `403`. State-changing endpoints also
     require a valid CSRF token. See [SECURITY.md](../SECURITY.md#cookies) for

@@ -168,7 +168,7 @@ func TestResetPasswordCookieRejectsTamperedByte(t *testing.T) {
 	if openResponse.StatusCode != fiber.StatusNoContent {
 		t.Fatalf("expected /open to reach 204, got %d; the in-handler tampered-cookie assertion may have been skipped", openResponse.StatusCode)
 	}
-	assertSealedCookieCleared(t, openResponse.Cookies(), resetPasswordCookieName, resetPasswordCookieSpec.path)
+	assertSealedCookieCleared(t, openResponse.Cookies(), secureWireName(t, resetPasswordCookieName), resetPasswordCookieSpec.path)
 }
 
 func TestResetPasswordCookieRejectsForeignKey(t *testing.T) {
@@ -220,7 +220,7 @@ func TestResetPasswordCookieRejectsForeignKey(t *testing.T) {
 	if openResponse.StatusCode != fiber.StatusNoContent {
 		t.Fatalf("expected /open to reach 204, got %d; the in-handler foreign-key assertion may have been skipped", openResponse.StatusCode)
 	}
-	assertSealedCookieCleared(t, openResponse.Cookies(), resetPasswordCookieName, resetPasswordCookieSpec.path)
+	assertSealedCookieCleared(t, openResponse.Cookies(), secureWireName(t, resetPasswordCookieName), resetPasswordCookieSpec.path)
 }
 
 // TestResetPasswordCookieReaderClearsWhenCodecUnavailable drives
@@ -255,7 +255,7 @@ func TestResetPasswordCookieReaderClearsWhenCodecUnavailable(t *testing.T) {
 	if response.StatusCode != fiber.StatusNoContent {
 		t.Fatalf("expected /open to reach 204, got %d; the in-handler assertion may have been skipped", response.StatusCode)
 	}
-	assertSealedCookieCleared(t, response.Cookies(), resetPasswordCookieName, resetPasswordCookieSpec.path)
+	assertSealedCookieCleared(t, response.Cookies(), handler.cookieName(resetPasswordCookieSpec), resetPasswordCookieSpec.path)
 }
 
 // TestResetPasswordCookieReaderClearsOnNonJSONPlaintext drives
@@ -299,7 +299,7 @@ func TestResetPasswordCookieReaderClearsOnNonJSONPlaintext(t *testing.T) {
 	if response.StatusCode != fiber.StatusNoContent {
 		t.Fatalf("expected /open to reach 204, got %d; the in-handler assertion may have been skipped", response.StatusCode)
 	}
-	assertSealedCookieCleared(t, response.Cookies(), resetPasswordCookieName, resetPasswordCookieSpec.path)
+	assertSealedCookieCleared(t, response.Cookies(), handler.cookieName(resetPasswordCookieSpec), resetPasswordCookieSpec.path)
 }
 
 // TestResetPasswordCookieReaderClearsOnBlankToken drives readResetPasswordCookie's
@@ -335,5 +335,5 @@ func TestResetPasswordCookieReaderClearsOnBlankToken(t *testing.T) {
 	if response.StatusCode != fiber.StatusNoContent {
 		t.Fatalf("expected /open to reach 204, got %d; the in-handler assertion may have been skipped", response.StatusCode)
 	}
-	assertSealedCookieCleared(t, response.Cookies(), resetPasswordCookieName, resetPasswordCookieSpec.path)
+	assertSealedCookieCleared(t, response.Cookies(), handler.cookieName(resetPasswordCookieSpec), resetPasswordCookieSpec.path)
 }

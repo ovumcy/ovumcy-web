@@ -166,14 +166,16 @@ func assertStepupCallbackFaultFlash(t *testing.T, response *http.Response) {
 	if location := response.Header.Get("Location"); location != "/settings" {
 		t.Fatalf("Location %q, want /settings", location)
 	}
-	flashCookie := responseCookie(response.Cookies(), flashCookieName)
+	// The step-up fixture runs under COOKIE_SECURE, so both cookies travel
+	// under their prefixed names.
+	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || strings.TrimSpace(flashCookie.Value) == "" {
 		t.Fatal("expected a flash cookie carrying the fault")
 	}
 	if got, want := decodeFlashCookieForTest(t, flashCookie.Value).SettingsError, settingsSessionFaultErrorSpec().Key; got != want {
 		t.Fatalf("flash SettingsError = %q, want %q", got, want)
 	}
-	if cookie := responseCookie(response.Cookies(), authCookieName); cookie != nil {
-		t.Fatalf("a storage fault set the cookie %q", authCookieName)
+	if cookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); cookie != nil {
+		t.Fatalf("a storage fault set the cookie %q", secureWireName(t, authCookieName))
 	}
 }

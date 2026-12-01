@@ -233,9 +233,10 @@ func rememberMeSpecLoginRequest(transport string, email string, remember bool) *
 // is truncated to the second before comparing.
 func assertRememberMeSpecCookie(t *testing.T, response *http.Response, remember bool, cookieSecure bool, lifetime time.Duration, issuedFrom time.Time, issuedTo time.Time) {
 	t.Helper()
-	cookie := responseCookie(response.Cookies(), authCookieName)
+	wireName := wireNameFor(t, authCookieName, cookieSecure)
+	cookie := responseCookie(response.Cookies(), wireName)
 	if cookie == nil || cookie.Value == "" {
-		t.Fatal("expected an ovumcy_auth cookie")
+		t.Fatalf("expected an %s cookie", wireName)
 	}
 	earliest := issuedFrom.Add(lifetime).Truncate(time.Second)
 	latest := issuedTo.Add(lifetime)
@@ -260,7 +261,7 @@ func assertRememberMeSpecCookie(t *testing.T, response *http.Response, remember 
 		}
 	} else {
 		for _, header := range response.Header.Values("Set-Cookie") {
-			if !strings.HasPrefix(header, authCookieName+"=") {
+			if !strings.HasPrefix(header, wireName+"=") {
 				continue
 			}
 			lower := strings.ToLower(header)

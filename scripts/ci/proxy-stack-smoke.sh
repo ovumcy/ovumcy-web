@@ -237,8 +237,8 @@ sign_in() { # email password [extra curl args...]
 }
 code="$(sign_in smoke@example.com "$password")"
 signin_headers="$(client cat /tmp/signin.headers | tr -d '\r')"
-grep -qiE '^set-cookie: ovumcy_auth=[^;]+;.*secure' <<<"$signin_headers" \
-  || fail "sign-in answered $code without a Secure ovumcy_auth cookie: $(grep -oiE '^(HTTP[^ ]* [0-9]+|location: .*|set-cookie: [a-z_]+)' <<<"$signin_headers" | cut -c1-80 | tr '\n' '|')"
+grep -qiE '^set-cookie: __Host-ovumcy_auth=[^;]+;.*secure' <<<"$signin_headers" \
+  || fail "sign-in answered $code without a Secure __Host-ovumcy_auth cookie: $(grep -oiE '^(HTTP[^ ]* [0-9]+|location: .*|set-cookie: [a-z_-]+)' <<<"$signin_headers" | cut -c1-80 | tr '\n' '|')"
 signed_in="$(client "${curl_tls[@]}" -b /tmp/jar -o /dev/null -w '%{http_code} %{redirect_url}' "https://$host/dashboard")"
 case "$signed_in" in
   *"/login"*) fail "the session cookie was not accepted: /dashboard answered '$signed_in'" ;;

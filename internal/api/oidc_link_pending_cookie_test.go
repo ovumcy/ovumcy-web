@@ -128,7 +128,7 @@ func TestOIDCIdentityLinkConfirmRefusesWhileOIDCIsOff(t *testing.T) {
 	if page.StatusCode != http.StatusSeeOther || page.Header.Get("Location") != "/settings" {
 		t.Fatalf("expected the page to send the owner to /settings while OIDC is off, got %d to %q", page.StatusCode, page.Header.Get("Location"))
 	}
-	if cookie := responseCookie(response.Cookies(), oidcLinkPendingCookieName); cookie == nil || strings.TrimSpace(cookie.Value) != "" {
+	if cookie := responseCookie(response.Cookies(), secureWireName(t, oidcLinkPendingCookieName)); cookie == nil || strings.TrimSpace(cookie.Value) != "" {
 		t.Fatalf("expected the pending link to be dropped, got %v", cookie)
 	}
 }
@@ -162,7 +162,7 @@ func TestOIDCIdentityLinkConfirmMapsALinkRefusal(t *testing.T) {
 		if response.StatusCode != tc.want.Status || key != tc.want.Key {
 			t.Fatalf("%s: expected %d %q, got %d %q", name, tc.want.Status, tc.want.Key, response.StatusCode, key)
 		}
-		cookie := responseCookie(response.Cookies(), oidcLinkPendingCookieName)
+		cookie := responseCookie(response.Cookies(), secureWireName(t, oidcLinkPendingCookieName))
 		if kept := cookie == nil; kept != tc.keepPending {
 			t.Fatalf("%s: pending link kept=%t, want %t (cookie %v)", name, kept, tc.keepPending, cookie)
 		}

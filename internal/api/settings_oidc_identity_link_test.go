@@ -101,7 +101,7 @@ func TestOIDCIdentityLinkConfirmRefusalLandsOnSettings(t *testing.T) {
 				return pending
 			}
 			sendConfirm := func(pendingCookie string, htmx bool) *http.Response {
-				csrfCookie, csrfToken := loadSettingsCSRFContext(t, fixture.app, fixture.authCookie)
+				csrfCookie, csrfToken := fixture.settingsCSRF(t)
 				request := httptest.NewRequest(http.MethodPost, "/api/v1/users/current/oidc/link/confirm", strings.NewReader(url.Values{"csrf_token": {csrfToken}}.Encode()))
 				request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 				if htmx {
@@ -211,7 +211,7 @@ func postOIDCIdentityLinkConfirm(t *testing.T, fixture *oidcStepupFixture, authC
 // forms, confirm or cancel, as a browser form submit.
 func postOIDCIdentityLinkInterstitialForm(t *testing.T, fixture *oidcStepupFixture, path string, authCookie string, pendingCookie string, withCSRF bool) *http.Response {
 	t.Helper()
-	csrfCookie, csrfToken := loadSettingsCSRFContext(t, fixture.app, authCookie)
+	csrfCookie, csrfToken := loadSettingsCSRFContextNamed(t, fixture.app, authCookie, CSRFCookieWireName(fixture.cookieSecure))
 	form := url.Values{}
 	if withCSRF {
 		form.Set("csrf_token", csrfToken)
@@ -1218,7 +1218,7 @@ func TestOIDCIdentityUnlinkReissueFailureIsReportedAsARefusal(t *testing.T) {
 					t.Fatalf("expected the refused-reissue key %q in the body, got %q", wantSpec.Key, body)
 				}
 			} else {
-				assertSignedOutRefusal(t, response, wantSpec.Key, testCase.htmx)
+				assertSignedOutRefusal(t, response, wantSpec.Key, testCase.htmx, true)
 			}
 			// Anti-vacuity: the unlink itself ran before the reissue was asked, so
 			// a refusal above can only have come from the reissue and not from the

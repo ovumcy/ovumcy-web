@@ -568,11 +568,11 @@ func TestSSOSignInStartDropsAnAbandonedStepup(t *testing.T) {
 	defer func() { _ = signInStart.Body.Close() }()
 	assertStatusCode(t, signInStart, http.StatusTemporaryRedirect)
 
-	retracted := responseCookie(signInStart.Cookies(), oidcStepupCookieName)
+	retracted := responseCookie(signInStart.Cookies(), secureWireName(t, oidcStepupCookieName))
 	if retracted == nil || strings.TrimSpace(retracted.Value) != "" {
 		t.Fatal("expected the sign-in start to retract the abandoned step-up cookie")
 	}
-	stateCookie := responseCookie(signInStart.Cookies(), oidcStateCookieName)
+	stateCookie := responseCookie(signInStart.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil || strings.TrimSpace(stateCookie.Value) == "" {
 		t.Fatal("expected the sign-in start to mint a state cookie")
 	}
@@ -626,7 +626,7 @@ func TestSSOSignInStartDropsAnAbandonedStepupContinuation(t *testing.T) {
 	defer func() { _ = signInStart.Body.Close() }()
 	assertStatusCode(t, signInStart, http.StatusTemporaryRedirect)
 
-	retracted := responseCookie(signInStart.Cookies(), oidcStepupContinuationCookieName)
+	retracted := responseCookie(signInStart.Cookies(), secureWireName(t, oidcStepupContinuationCookieName))
 	if retracted == nil || strings.TrimSpace(retracted.Value) != "" {
 		t.Fatal("expected the sign-in start to retract the abandoned step-up continuation")
 	}
@@ -656,12 +656,12 @@ func TestCrossSiteSSOSignInStartLeavesAStepupInFlight(t *testing.T) {
 	defer func() { _ = signInStart.Body.Close() }()
 	assertStatusCode(t, signInStart, http.StatusTemporaryRedirect)
 
-	for _, name := range []string{oidcStepupCookieName, oidcStepupContinuationCookieName} {
+	for _, name := range []string{secureWireName(t, oidcStepupCookieName), secureWireName(t, oidcStepupContinuationCookieName)} {
 		if written := responseCookie(signInStart.Cookies(), name); written != nil {
 			t.Fatalf("a cross-site sign-in start must not touch %s, got Set-Cookie %q", name, written.String())
 		}
 	}
-	if stateCookie := responseCookie(signInStart.Cookies(), oidcStateCookieName); stateCookie == nil || strings.TrimSpace(stateCookie.Value) == "" {
+	if stateCookie := responseCookie(signInStart.Cookies(), secureWireName(t, oidcStateCookieName)); stateCookie == nil || strings.TrimSpace(stateCookie.Value) == "" {
 		t.Fatal("expected the cross-site sign-in start to still mint a state cookie")
 	}
 }
