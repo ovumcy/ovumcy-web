@@ -225,9 +225,9 @@ type revokingWriteRun struct {
 	// its auth and flash cookies are written under.
 	cookieSecure bool
 	database     *gorm.DB
-	userID     uint
-	authCookie string
-	send       func() *http.Response
+	userID       uint
+	authCookie   string
+	send         func() *http.Response
 	// flash marks a site that answers a browser navigation with a flash and a
 	// redirect rather than with the mapped JSON error; htmx marks one answered
 	// to an HTMX request, whose redirect rides HX-Redirect.
