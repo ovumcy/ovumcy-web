@@ -282,7 +282,15 @@ These are the exact cases asserted by the reference tests.
   the owner's body. The cervical-mucus signal estimates ovulation as the day
   after the last egg-white (peak-quality) mucus day of the cycle; self-observed
   peak days can differ from reference ovulation by a day or more, which is
-  another reason the inferred luteal length stays an estimate. With little or no
+  another reason the inferred luteal length stays an estimate. A completed cycle
+  whose temperatures were recorded densely enough to answer — at least 9
+  readings the shift check uses, on at least two thirds of the cycle's days —
+  and in which the check finds **no** shift contributes no sample at all: the
+  mucus fallback is not consulted for it, since it would name an ovulation the
+  cycle's own temperature record does not show. The stats page's cycle stack
+  labels such a cycle "no shift" and draws only its recorded days. Both
+  thresholds are an engineering heuristic, not a clinical criterion, and the
+  label describes the readings, never the owner's body. With little or no
   such data, or with fewer than two surviving samples, the fixed 14-day default
   stands — it is the model's constant, not a value observed from this owner, and
   no surface may present it as evidence of a personalised luteal phase.
