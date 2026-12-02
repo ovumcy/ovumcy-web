@@ -23,15 +23,10 @@ func (handler *Handler) ExportJSON(c fiber.Ctx) error {
 	}
 	location := handler.requestLocation(c)
 	now := handler.clockNow().In(location)
-	entries, err := handler.exportService.BuildJSONEntries(c.Context(), user.ID, from, to, location)
+	entries, cycles, err := handler.exportService.BuildJSONEntriesInCycles(c.Context(), user, from, to, services.DateAtLocation(now, location), location)
 	if err != nil {
 		return handler.failEgress(c, exportJSONEgress, exportFetchLogsErrorSpec())
 	}
-	cycles, err := handler.exportService.BuildCycles(c.Context(), user, from, to, services.DateAtLocation(now, location), location)
-	if err != nil {
-		return handler.failEgress(c, exportJSONEgress, exportFetchLogsErrorSpec())
-	}
-	cycles.PlaceJSONEntries(entries)
 
 	payload := fiber.Map{
 		"exported_at": now.Format(time.RFC3339),

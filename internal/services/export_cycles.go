@@ -106,16 +106,39 @@ func (cycles ExportCycles) Position(date string) (int, int) {
 	return 0, 0
 }
 
-func (cycles ExportCycles) PlaceJSONEntries(entries []ExportJSONEntry) {
+// BuildJSONEntriesInCycles is BuildJSONEntries with each entry placed in its
+// cycle; the cycles come back for the opt-in section.
+func (service *ExportService) BuildJSONEntriesInCycles(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, location *time.Location) ([]ExportJSONEntry, ExportCycles, error) {
+	entries, err := service.BuildJSONEntries(ctx, user.ID, from, to, location)
+	if err != nil {
+		return nil, ExportCycles{}, err
+	}
+	cycles, err := service.BuildCycles(ctx, user, from, to, today, location)
+	if err != nil {
+		return nil, ExportCycles{}, err
+	}
 	for index := range entries {
 		entries[index].CycleNumber, entries[index].CycleDay = cycles.Position(entries[index].Date)
 	}
+	return entries, cycles, nil
 }
 
-func (cycles ExportCycles) PlaceCSVRows(rows []ExportCSVRow) {
+// BuildCSVRowsInCycles is BuildCSVRows with the onboarding start's row
+// (WithOnboardingStartRow) and each row placed in its cycle.
+func (service *ExportService) BuildCSVRowsInCycles(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, location *time.Location) ([]ExportCSVRow, error) {
+	rows, err := service.BuildCSVRows(ctx, user.ID, from, to, location)
+	if err != nil {
+		return nil, err
+	}
+	cycles, err := service.BuildCycles(ctx, user, from, to, today, location)
+	if err != nil {
+		return nil, err
+	}
+	rows = WithOnboardingStartRow(rows, ExportOnboardingStart(user, from, to))
 	for index := range rows {
 		rows[index].CycleNumber, rows[index].CycleDay = cycles.Position(rows[index].Date)
 	}
+	return rows, nil
 }
 
 func (summary ExportCycleSummary) Columns() []string {

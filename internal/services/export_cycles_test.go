@@ -104,6 +104,66 @@ func TestExportCyclesLeaveOutACycleWhoseNextStartIsAhead(t *testing.T) {
 	}
 }
 
+// failingSecondReadDayReader serves the first read and fails every later one,
+// the cycle read that follows the range read.
+type failingSecondReadDayReader struct {
+	logs  []models.DailyLog
+	reads int
+}
+
+func (reader *failingSecondReadDayReader) FetchLogsForOptionalRange(context.Context, uint, *time.Time, *time.Time, *time.Location) ([]models.DailyLog, error) {
+	reader.reads++
+	if reader.reads > 1 {
+		return nil, context.DeadlineExceeded
+	}
+	return reader.logs, nil
+}
+
+func TestExportBuildsInCyclesFailWhenTheCycleReadFails(t *testing.T) {
+	user := &models.User{ID: 42}
+	today := time.Now().UTC()
+	service := NewExportService(&failingSecondReadDayReader{}, &stubExportSymptomReader{})
+	if _, _, err := service.BuildJSONEntriesInCycles(context.Background(), user, nil, nil, today, time.UTC); err == nil {
+		t.Fatal("expected the JSON build to fail with the cycle read")
+	}
+	service = NewExportService(&failingSecondReadDayReader{}, &stubExportSymptomReader{})
+	if _, err := service.BuildCSVRowsInCycles(context.Background(), user, nil, nil, today, time.UTC); err == nil {
+		t.Fatal("expected the CSV build to fail with the cycle read")
+	}
+	service = NewExportService(&stubExportDayReader{err: context.Canceled}, &stubExportSymptomReader{})
+	if _, _, err := service.BuildJSONEntriesInCycles(context.Background(), user, nil, nil, today, time.UTC); err == nil {
+		t.Fatal("expected the JSON build to fail with the range read")
+	}
+	if _, err := service.BuildCSVRowsInCycles(context.Background(), user, nil, nil, today, time.UTC); err == nil {
+		t.Fatal("expected the CSV build to fail with the range read")
+	}
+}
+
+func TestExportCycleCSVLabelsNameEveryVerdictAndRule(t *testing.T) {
+	for value, want := range map[string]string{
+		CycleHistoryShiftConfirmed:     "Confirmed",
+		CycleHistoryShiftNone:          "None detected",
+		CycleHistoryShiftNotAssessable: "Not assessable",
+	} {
+		if got := csvCycleShiftLabel(value); got != want {
+			t.Fatalf("csvCycleShiftLabel(%q) = %q, want %q", value, got, want)
+		}
+	}
+	for value, want := range map[string]string{
+		BBTShiftRuleStandard:      "Standard",
+		BBTShiftRuleFourthReading: "Fourth reading",
+		BBTShiftRuleOneDip:        "One dip",
+		"":                        "",
+	} {
+		if got := csvCycleShiftRuleLabel(value); got != want {
+			t.Fatalf("csvCycleShiftRuleLabel(%q) = %q, want %q", value, got, want)
+		}
+	}
+	if number, day := (ExportCycles{starts: []string{"2026-01-05"}}).Position("not-a-date"); number != 0 || day != 0 {
+		t.Fatalf("expected no position for a malformed date, got %d/%d", number, day)
+	}
+}
+
 func TestExportCyclesPassTheReadErrorOn(t *testing.T) {
 	service := NewExportService(&stubExportDayReader{err: context.Canceled}, &stubExportSymptomReader{})
 	if _, err := service.BuildCycles(context.Background(), &models.User{ID: 42}, nil, nil, time.Now().UTC(), time.UTC); err == nil {

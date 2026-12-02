@@ -94,6 +94,7 @@ func TestExportIsAuditedAsHealthEgressOnEveryOutcome(t *testing.T) {
 	}{
 		{format: "csv", path: "/api/v1/exports/csv"},
 		{format: "json", path: "/api/v1/exports/json"},
+		{format: "cycles_csv", path: "/api/v1/exports/cycles"},
 		{format: "summary", path: "/api/v1/exports/summary"},
 	} {
 		t.Run(testCase.format, func(t *testing.T) {

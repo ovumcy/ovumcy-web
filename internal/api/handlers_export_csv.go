@@ -24,16 +24,10 @@ func (handler *Handler) ExportCSV(c fiber.Ctx) error {
 	}
 	location := handler.requestLocation(c)
 	now := handler.clockNow().In(location)
-	rows, err := handler.exportService.BuildCSVRows(c.Context(), user.ID, from, to, location)
+	rows, err := handler.exportService.BuildCSVRowsInCycles(c.Context(), user, from, to, services.DateAtLocation(now, location), location)
 	if err != nil {
 		return handler.failEgress(c, exportCSVEgress, exportFetchLogsErrorSpec())
 	}
-	cycles, err := handler.exportService.BuildCycles(c.Context(), user, from, to, services.DateAtLocation(now, location), location)
-	if err != nil {
-		return handler.failEgress(c, exportCSVEgress, exportFetchLogsErrorSpec())
-	}
-	rows = services.WithOnboardingStartRow(rows, services.ExportOnboardingStart(user, from, to))
-	cycles.PlaceCSVRows(rows)
 
 	records := make([][]string, 0, len(rows))
 	for _, row := range rows {
