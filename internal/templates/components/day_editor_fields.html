@@ -235,14 +235,14 @@
 {{$sensation := dayMucusSensation .Entry}}
 {{$appearance := dayMucusAppearance .Entry}}
 <p class="journal-muted text-sm">{{t .Messages "dashboard.mucus_sensation"}}</p>
-<div class="cervical-mucus-row{{if .Compact}} cervical-mucus-row-compact{{end}}" role="radiogroup" aria-label="{{t .Messages "dashboard.mucus_sensation"}}" data-mucus-sensation-group>
+<div class="cervical-mucus-row{{if .Compact}} cervical-mucus-row-compact{{end}}" role="radiogroup" aria-label="{{t .Messages "dashboard.mucus_sensation"}}">
   {{template "mucus_sensation_option" (dict "Messages" .Messages "Selected" $sensation "Value" "none" "Compact" .Compact)}}
   {{template "mucus_sensation_option" (dict "Messages" .Messages "Selected" $sensation "Value" "dry" "Compact" .Compact)}}
   {{template "mucus_sensation_option" (dict "Messages" .Messages "Selected" $sensation "Value" "moist" "Compact" .Compact)}}
   {{template "mucus_sensation_option" (dict "Messages" .Messages "Selected" $sensation "Value" "wet" "Compact" .Compact)}}
 </div>
 <p class="journal-muted text-sm">{{t .Messages "dashboard.mucus_appearance"}}</p>
-<div class="cervical-mucus-row{{if .Compact}} cervical-mucus-row-compact{{end}}" role="radiogroup" aria-label="{{t .Messages "dashboard.mucus_appearance"}}" data-mucus-appearance-group>
+<div class="cervical-mucus-row{{if .Compact}} cervical-mucus-row-compact{{end}}" role="radiogroup" aria-label="{{t .Messages "dashboard.mucus_appearance"}}">
   {{template "mucus_appearance_option" (dict "Messages" .Messages "Selected" $appearance "Value" "none" "Compact" .Compact)}}
   {{template "mucus_appearance_option" (dict "Messages" .Messages "Selected" $appearance "Value" "creamy" "Compact" .Compact)}}
   {{template "mucus_appearance_option" (dict "Messages" .Messages "Selected" $appearance "Value" "stretchy" "Compact" .Compact)}}
