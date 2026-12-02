@@ -353,7 +353,7 @@
                 <tr data-bbt-table-row data-cycle-day="{{.Day}}"{{if .IsMarker}} data-bbt-marker-row{{end}}{{if .IsExcluded}} data-bbt-excluded-row{{end}}>
                   <th scope="row">{{.DayLabel}}{{if .IsMarker}} <span class="chart-table-marker">({{t $.Messages "stats.bbt_probable_ovulation"}})</span>{{end}}</th>
                   <td>{{.Date}}</td>
-                  <td data-bbt-table-value>{{if .HasValue}}{{if .IsExcluded}}[{{joinUnit .ValueText $bbtUnit}}] <span class="chart-table-marker" data-bbt-excluded-reason>({{t $.Messages .ExclusionLabelKey}})</span>{{else}}{{joinUnit .ValueText $bbtUnit}}{{end}}{{else}}{{$bbtNoReading}}{{end}}</td>
+                  <td data-bbt-table-value>{{if .HasValue}}{{if .IsExcluded}}[{{joinUnit .ValueText $bbtUnit}}] <span class="chart-table-marker" data-bbt-excluded-reason>({{t $.Messages .ExclusionLabelKey}})</span>{{else}}{{joinUnit .ValueText $bbtUnit}}{{end}}{{if .FarFromUsual}} <span class="chart-table-marker" data-bbt-far-from-usual>({{printf (t $.Messages "stats.bbt_far_from_usual") .TimeText .UsualTimeText}})</span>{{end}}{{if .NewThermometer}} <span class="chart-table-marker" data-bbt-new-thermometer>({{t $.Messages "stats.bbt_new_thermometer"}})</span>{{end}}{{else}}{{$bbtNoReading}}{{end}}</td>
                   {{if $.BBTHasPreviousCycle}}<td data-bbt-table-previous>{{if .PreviousValueText}}{{joinUnit .PreviousValueText $bbtUnit}}{{else}}{{$bbtNoReading}}{{end}}</td>{{end}}
                 </tr>
                 {{end}}

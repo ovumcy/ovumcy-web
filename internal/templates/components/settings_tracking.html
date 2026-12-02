@@ -45,6 +45,21 @@
           </span>
         </label>
 
+        {{/* Rendered whatever the temperature toggle says: the form is a
+             snapshot, and a toggle left out of it would switch the stored
+             setting off on the next save. The details show only while both
+             are on. */}}
+        <label
+          class="period-toggle"
+          data-binary-toggle
+          data-active="{{if .TrackBBTDetails}}true{{else}}false{{end}}"
+          data-tracking-setting="track-bbt-details">
+          <input type="checkbox" name="track_bbt_details" value="true" data-binary-toggle-input {{if .TrackBBTDetails}}checked{{end}}>
+          <span class="period-toggle-copy settings-tracking-toggle-copy">
+            <span class="period-toggle-main"><span aria-hidden="true">{{template "icon" "thermometer"}}</span> {{t .Messages "settings.tracking.track_bbt_details"}}</span>
+          </span>
+        </label>
+
         <label
           class="period-toggle"
           data-binary-toggle

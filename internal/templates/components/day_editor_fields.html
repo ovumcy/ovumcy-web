@@ -36,6 +36,39 @@
       {{if .Excluded}}checked{{end}}>
     <span class="chip chip-sm"><span class="symptom-label">{{t .Messages "dashboard.bbt_excluded"}}</span></span>
   </label>
+  {{/* The reading's measurement details, behind their own opt-in setting.
+       Every call site passes ShowDetails, Time, Site and NewThermometer; a
+       form without them keeps the stored details on save. */}}
+  {{if .ShowDetails}}
+  <div class="space-y-2" data-bbt-details>
+    <label class="field-label" for="{{.FieldID}}-time">{{t .Messages "dashboard.bbt_time"}}</label>
+    <input
+      type="time"
+      id="{{.FieldID}}-time"
+      name="bbt_time"
+      value="{{.Time}}"
+      step="60"
+      class="input-field">
+    <label class="field-label" for="{{.FieldID}}-site">{{t .Messages "dashboard.bbt_site"}}</label>
+    <select id="{{.FieldID}}-site" name="bbt_site" class="input-field">
+      <option value="" {{if eq .Site ""}}selected{{end}}>{{t .Messages "dashboard.bbt_site_none"}}</option>
+      <option value="oral" {{if eq .Site "oral"}}selected{{end}}>{{t .Messages "dashboard.bbt_site_oral"}}</option>
+      <option value="vaginal" {{if eq .Site "vaginal"}}selected{{end}}>{{t .Messages "dashboard.bbt_site_vaginal"}}</option>
+      <option value="rectal" {{if eq .Site "rectal"}}selected{{end}}>{{t .Messages "dashboard.bbt_site_rectal"}}</option>
+      <option value="axillary" {{if eq .Site "axillary"}}selected{{end}}>{{t .Messages "dashboard.bbt_site_axillary"}}</option>
+    </select>
+    <label class="choice-option">
+      <input
+        type="checkbox"
+        id="{{.FieldID}}-new-thermometer"
+        name="new_thermometer"
+        value="true"
+        class="choice-input"
+        {{if .NewThermometer}}checked{{end}}>
+      <span class="chip chip-sm"><span class="symptom-label">{{t .Messages "dashboard.new_thermometer"}}</span></span>
+    </label>
+  </div>
+  {{end}}
 </fieldset>
 {{end}}
 {{/* cycle_start_question asks, beside the period toggle, whether a new cycle

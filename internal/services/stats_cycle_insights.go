@@ -141,6 +141,14 @@ type StatsBBTChartPointViewData struct {
 	// PreviousValueText is the previous cycle's reading on the same cycle day,
 	// empty when it has none or the chart carries no overlay.
 	PreviousValueText string
+	// The measurement details (annotateCurrentCycleBBTDetails), set only while
+	// the owner records them. FarFromUsual is a note for the owner, never an
+	// input to detection: TimeText is when this reading was taken and
+	// UsualTimeText the median time of the cycle's other readings.
+	FarFromUsual   bool
+	TimeText       string
+	UsualTimeText  string
+	NewThermometer bool
 }
 
 // IsExcluded reports whether the chart brackets this reading.
@@ -357,6 +365,11 @@ func buildOwnerCurrentCycleBBTChart(user *models.User, language string, stats Cy
 		return StatsBBTChartViewData{}
 	}
 	chart := buildCurrentCycleBBTChart(language, stats, logs, now, location)
+	if TrackingVisibilityForUser(user).ShowBBTDetails {
+		if cycleStart, today, ok := resolveCurrentCycleBBTBounds(stats, now, location); ok {
+			annotateCurrentCycleBBTDetails(chart.Points, logs, cycleStart, today, location)
+		}
+	}
 	chart.ShiftNotAssessed = ConfirmedOvulationWithheld(user, stats)
 	if _, confirmed := ConfirmedCurrentCycleOvulation(user, logs, stats, DateAtLocation(now, location), location); !confirmed {
 		chart.Baseline, chart.HasBaseline, chart.ShiftRule = 0, false, ""

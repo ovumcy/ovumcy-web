@@ -83,15 +83,6 @@ func IsValidDayBBTSite(value string) bool {
 	return site == models.BBTSiteNone || NormalizeDayBBTSite(site) == site
 }
 
-// BBTSiteTranslationKey names the label of a stored site; "" for none.
-func BBTSiteTranslationKey(site string) string {
-	normalized := NormalizeDayBBTSite(site)
-	if normalized == models.BBTSiteNone {
-		return ""
-	}
-	return "dashboard.bbt_site." + normalized
-}
-
 // dayBBTDetails is the three details as one value, so every reader normalizes
 // them by the same rule.
 type dayBBTDetails struct {
