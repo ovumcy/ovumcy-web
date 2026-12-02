@@ -522,6 +522,32 @@ func TestCsvPregnancyTestLabel(t *testing.T) {
 	}
 }
 
+func TestCsvMucusPairLabels(t *testing.T) {
+	sensations := []struct{ value, want string }{
+		{models.MucusSensationDry, "Dry"},
+		{models.MucusSensationMoist, "Moist"},
+		{models.MucusSensationWet, "Wet"},
+		{models.MucusSensationNone, "None"},
+		{"bogus-value", "None"},
+	}
+	for _, testCase := range sensations {
+		if got := csvMucusSensationLabel(testCase.value); got != testCase.want {
+			t.Fatalf("csvMucusSensationLabel(%q) = %q, want %q", testCase.value, got, testCase.want)
+		}
+	}
+	appearances := []struct{ value, want string }{
+		{models.MucusAppearanceCreamy, "Creamy"},
+		{models.MucusAppearanceStretchy, "Stretchy"},
+		{models.MucusAppearanceNone, "None"},
+		{"bogus-value", "None"},
+	}
+	for _, testCase := range appearances {
+		if got := csvMucusAppearanceLabel(testCase.value); got != testCase.want {
+			t.Fatalf("csvMucusAppearanceLabel(%q) = %q, want %q", testCase.value, got, testCase.want)
+		}
+	}
+}
+
 func mustParseExportDay(t *testing.T, raw string) time.Time {
 	t.Helper()
 	parsed, err := time.ParseInLocation("2006-01-02", raw, time.UTC)
