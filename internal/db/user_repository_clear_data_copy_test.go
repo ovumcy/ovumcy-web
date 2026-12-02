@@ -30,7 +30,7 @@ var clearDataCopyGroups = map[string][]string{
 		"unpredictable_cycle", "long_period_warning_cycle_start", "last_period_start", "age_group", "usage_goal",
 	},
 	"preferences": {
-		"track_bbt", "temperature_unit", "track_cervical_mucus", "track_lh_test", "hide_sex_chip",
+		"track_bbt", "temperature_unit", "track_cervical_mucus", "track_lh_test", "track_bbt_details", "hide_sex_chip",
 		"hide_cycle_factors", "hide_notes_field", "show_historical_phases", "week_starts_on",
 		"shown_period_tip", "shown_dashboard_tour_tip", "shown_sex_settings_tip", "shown_cervical_mucus_tip",
 		"timezone",

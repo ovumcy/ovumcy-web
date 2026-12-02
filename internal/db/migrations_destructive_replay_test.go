@@ -258,7 +258,10 @@ INSERT INTO %s (id, user_id, date) SELECT id, user_id, date FROM %s;`
   pregnancy_test TEXT NOT NULL DEFAULT 'none',
   auto_filled BOOLEAN,
   lh_test TEXT NOT NULL DEFAULT 'none',
-  bbt_excluded BOOLEAN NOT NULL DEFAULT 0
+  bbt_excluded BOOLEAN NOT NULL DEFAULT 0,
+  bbt_time_minutes INTEGER,
+  bbt_site TEXT NOT NULL DEFAULT '',
+  new_thermometer BOOLEAN NOT NULL DEFAULT 0
 );
 INSERT INTO %s SELECT * FROM %s;`
 
