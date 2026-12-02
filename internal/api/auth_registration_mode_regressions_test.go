@@ -444,7 +444,7 @@ func runCellOIDCCallback(t *testing.T, app *fiber.App, provider *cellOIDCProvide
 		callback = httptest.NewRequest(http.MethodPost, security.OIDCCallbackPath, strings.NewReader(values.Encode()))
 		callback.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
-	callback.Header.Set("Cookie", stateCookie.String())
+	callback.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 	return cellCallbackReply{response: mustAppResponse(t, app, callback), started: true}
 }
 

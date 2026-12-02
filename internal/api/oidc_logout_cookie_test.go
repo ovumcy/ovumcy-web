@@ -58,8 +58,13 @@ func TestOIDCLogoutBridgeCookieRoundTripPreservesPayload(t *testing.T) {
 		t.Fatal("expected sealed oidc logout bridge cookie in response")
 	}
 
+	binderValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, oidcBinderCookieName))
+	if binderValue == "" {
+		t.Fatal("expected the binder cookie in the sealing response")
+	}
+
 	openRequest := httptest.NewRequest("GET", "/open", nil)
-	openRequest.Header.Set("Cookie", secureWireName(t, oidcLogoutBridgeCookieName)+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, oidcLogoutBridgeCookieName)+"="+cookieValue+"; "+secureWireName(t, oidcBinderCookieName)+"="+binderValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)

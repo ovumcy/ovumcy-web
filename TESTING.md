@@ -89,6 +89,7 @@ here.)
 | `ovumcy_oidc_stepup` | ✓ | ✓ | †  |
 | `ovumcy_oidc_stepup_continue` | ✓ | ✓ | †  |
 | `ovumcy_oidc_logout_bridge` | ✓ | ✓ | †  |
+| `ovumcy_oidc_binder` | ✓ | ✓ | †  |
 | `ovumcy_oidc_link_confirm` | ✓ | ✓ | †  |
 | `ovumcy_totp_pending` | ✓ | ✓ | ✓  |
 | `ovumcy_totp_setup` | ✓ | ✓ | ✓  |

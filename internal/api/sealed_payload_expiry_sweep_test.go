@@ -295,6 +295,15 @@ var sealedCookieExpiryProbes = map[string]sealedCookieExpiryProbe{
 			return strings.TrimSpace(handler.readOIDCLogoutBridgeCookie(c, time.Now()).SessionID) != ""
 		},
 	},
+	oidcBinderCookieName: {
+		mint: func(handler *Handler, c fiber.Ctx) error {
+			_, err := handler.oidcBinderHash(c)
+			return err
+		},
+		honours: func(handler *Handler, c fiber.Ctx) bool {
+			return handler.requestOIDCBinder(c, time.Now()) != ""
+		},
+	},
 	registerPickupCookieName: {
 		mint: func(handler *Handler, c fiber.Ctx) error {
 			payload, err := newRegisterPickupPayload(time.Now(), "OVUM-A1B2-C3D4-E5F6")
@@ -505,10 +514,11 @@ func (repo sealedSweepAuthRepo) FindByIDOptional(ctx context.Context, userID uin
 func mintSealedCookieForSweep(t *testing.T, handler *Handler, name string, probe sealedCookieExpiryProbe) string {
 	t.Helper()
 
-	response := runSealedCookieProbeRequest(t, nil, func(c fiber.Ctx) error {
+	response := runSealedCookieProbeRequest(t, withSweepBinder(handler, nil), func(c fiber.Ctx) error {
 		return probe.mint(handler, c)
 	})
 	defer func() { _ = response.Body.Close() }()
+	rememberSweepBinder(handler, response)
 
 	cookie := responseCookie(response.Cookies(), sweepWireName(t, handler, name))
 	if cookie == nil || strings.TrimSpace(cookie.Value) == "" {
@@ -525,7 +535,7 @@ func readSealedCookieForSweep(
 	t.Helper()
 
 	honoured := false
-	response := runSealedCookieProbeRequest(t, map[string]string{sweepWireName(t, handler, name): sealed}, func(c fiber.Ctx) error {
+	response := runSealedCookieProbeRequest(t, withSweepBinder(handler, map[string]string{sweepWireName(t, handler, name): sealed}), func(c fiber.Ctx) error {
 		honoured = honours(handler, c)
 		return nil
 	})

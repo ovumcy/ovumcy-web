@@ -35,6 +35,7 @@ const (
 	oidcStepupContinuationCookieName = "ovumcy_oidc_stepup_continue"
 	oidcCallbackContinuePath         = "/auth/oidc/callback/continue"
 	oidcLogoutBridgeCookieName       = "ovumcy_oidc_logout_bridge"
+	oidcBinderCookieName             = "ovumcy_oidc_binder"
 	totpPendingCookieName            = "ovumcy_totp_pending"
 	totpSetupCookieName              = "ovumcy_totp_setup"
 	oidcLinkPendingCookieName        = "ovumcy_oidc_link_confirm"

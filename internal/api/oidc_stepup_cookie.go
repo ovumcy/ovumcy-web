@@ -70,6 +70,7 @@ type oidcStepupState struct {
 	PasswordHash string                     `json:"password_hash"`
 	Operation    oidcStepupErasureOperation `json:"operation,omitempty"`
 	ExpiresAt    string                     `json:"expires_at"`
+	BinderHash   string                     `json:"binder_hash"`
 }
 
 // newOIDCStepupState builds the local-password-setup state, which carries the
@@ -190,6 +191,11 @@ func (handler *Handler) setOIDCStepupCookie(c fiber.Ctx, state oidcStepupState) 
 	if !state.validAt(time.Now()) {
 		return errors.New("oidc stepup cookie payload is required")
 	}
+	binderHash, err := handler.oidcBinderHash(c)
+	if err != nil {
+		return err
+	}
+	state.BinderHash = binderHash
 
 	payload, err := json.Marshal(state)
 	if err != nil {
@@ -245,7 +251,7 @@ func (handler *Handler) peekOIDCStepupCookie(c fiber.Ctx) oidcStepupState {
 		handler.clearOIDCStepupCookie(c)
 		return oidcStepupState{}
 	}
-	if !state.validAt(time.Now()) {
+	if !state.validAt(time.Now()) || !handler.requestMatchesOIDCBinder(c, state.BinderHash) {
 		handler.clearOIDCStepupCookie(c)
 		return oidcStepupState{}
 	}

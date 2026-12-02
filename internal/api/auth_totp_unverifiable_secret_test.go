@@ -121,7 +121,7 @@ func TestOIDCCallbackRoutesRequiresPasswordResetToResetEvenWithoutMustChangePass
 		"code":  {"provider-code"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, fiber.StatusSeeOther)

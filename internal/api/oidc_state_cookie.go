@@ -19,6 +19,7 @@ type oidcAuthState struct {
 	Nonce        string `json:"nonce"`
 	CodeVerifier string `json:"code_verifier"`
 	ExpiresAt    string `json:"expires_at"`
+	BinderHash   string `json:"binder_hash"`
 }
 
 func newOIDCAuthState(now time.Time) (oidcAuthState, error) {
@@ -72,6 +73,11 @@ func (handler *Handler) setOIDCStateCookie(c fiber.Ctx, state oidcAuthState) err
 	if !state.validAt(time.Now()) {
 		return errors.New("oidc state cookie payload is required")
 	}
+	binderHash, err := handler.oidcBinderHash(c)
+	if err != nil {
+		return err
+	}
+	state.BinderHash = binderHash
 
 	payload, err := json.Marshal(state)
 	if err != nil {
@@ -128,7 +134,9 @@ func (handler *Handler) peekOIDCStateCookie(c fiber.Ctx) oidcAuthState {
 		handler.clearOIDCStateCookie(c)
 		return oidcAuthState{}
 	}
-	if !state.validAt(time.Now()) {
+	// A payload minted for another browser's binder is one a sibling subdomain
+	// planted (WEB-581): refused and retracted like any other unusable value.
+	if !state.validAt(time.Now()) || !handler.requestMatchesOIDCBinder(c, state.BinderHash) {
 		handler.clearOIDCStateCookie(c)
 		return oidcAuthState{}
 	}

@@ -439,7 +439,7 @@ func TestOIDCCallbackSuccessIssuesLocalAuthCookie(t *testing.T) {
 		"code":  {"provider-code"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
@@ -512,7 +512,7 @@ func TestOIDCCallbackMismatchingStateLeavesTheStateCookieForTheRealReturn(t *tes
 			"code":  {code},
 		}.Encode()))
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		request.Header.Set("Cookie", stateCookie.String())
+		request.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 		return mustAppResponse(t, app, request)
 	}
 
@@ -585,7 +585,7 @@ func TestSSOSignInStartDropsAnAbandonedStepup(t *testing.T) {
 		"code":  {"provider-code"},
 	}.Encode()))
 	callback.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callback.Header.Set("Cookie", cookiePair(stateCookie))
+	callback.Header.Set("Cookie", withOIDCBinder(t, signInStart, cookiePair(stateCookie)))
 	completed := mustAppResponse(t, fixture.app, callback)
 	defer func() { _ = completed.Body.Close() }()
 	if location := completed.Header.Get("Location"); location == "/settings" {
@@ -688,7 +688,7 @@ func TestOIDCCallbackProviderErrorRedirectsToLoginWithoutLeakingProviderError(t 
 		"error_description": {"operator rejected sign-in"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
@@ -733,7 +733,7 @@ func TestOIDCCallbackAccountUnavailableRedirectsToLogin(t *testing.T) {
 		"code":  {"provider-code"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
@@ -787,7 +787,7 @@ func TestOIDCCallbackResetRequiredRedirectsToResetPassword(t *testing.T) {
 		"code":  {"provider-code"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
@@ -865,7 +865,7 @@ func TestOIDCCallbackForLinkedTOTPAccountGatesOnTheSecondFactor(t *testing.T) {
 		"code":  {"provider-code"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
@@ -991,7 +991,7 @@ func TestOIDCCallbackForLinkedTOTPAccountWithNoLogoutStateCompletesChallengeClea
 		"code":  {"provider-code"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
 
@@ -1126,7 +1126,7 @@ func TestOIDCCallbackPersistsProviderLogoutStateOnSuccessfulLogin(t *testing.T) 
 		"code":  {"provider-code"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
@@ -1243,7 +1243,7 @@ func TestOIDCCallbackPendingLinkNeverMintsPendingCookieAndRedirectsToLogin(t *te
 		"code":  {"provider-code"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	response := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, response, http.StatusSeeOther)

@@ -25,6 +25,7 @@ var sealedCookieSpecsByName = map[string]sealedCookieSpec{
 	oidcStepupCookieName:             oidcStepupCookieSpec,
 	oidcStepupContinuationCookieName: oidcStepupContinuationCookieSpec,
 	oidcLogoutBridgeCookieName:       oidcLogoutBridgeCookieSpec,
+	oidcBinderCookieName:             oidcBinderCookieSpec,
 	oidcLinkPendingCookieName:        oidcLinkPendingCookieSpec,
 	totpPendingCookieName:            totpPendingCookieSpec,
 	totpSetupCookieName:              totpSetupCookieSpec,

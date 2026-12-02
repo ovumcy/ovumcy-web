@@ -42,7 +42,7 @@ posture; OIDC already refuses to start without `COOKIE_SECURE`.
 
 | Posture | Name on the wire | Planted same-name cookie |
 | --- | --- | --- |
-| `COOKIE_SECURE=true` | `__Host-ovumcy_auth`, `__Host-ovumcy_csrf`; `__Secure-` on narrow paths | `__Host-`: refused by the browser; the unprefixed name is not read and is expired on sight. `__Secure-` (OIDC narrow-path cookies): still possible from a sibling on HTTPS (WEB-581) |
+| `COOKIE_SECURE=true` | `__Host-ovumcy_auth`, `__Host-ovumcy_csrf`; `__Secure-` on narrow paths | `__Host-`: refused by the browser; the unprefixed name is not read and is expired on sight. `__Secure-` (OIDC narrow-path cookies): possible from a sibling on HTTPS, but refused on read — the payload's binder hash must match the browser's `__Host-ovumcy_oidc_binder` |
 | `COOKIE_SECURE=false` | `ovumcy_auth`, `ovumcy_csrf` | Possible from a sibling subdomain or plain-HTTP path; first match wins |
 
 Tests: the `COOKIE_SECURE` cookie-prefix row of the Test Enforcement Matrix in [SECURITY.md](../../SECURITY.md).

@@ -85,6 +85,13 @@ func (handler *Handler) setOIDCStepupContinuationCookie(c fiber.Ctx, continuatio
 	if !continuation.validAt(time.Now()) {
 		return errors.New("oidc stepup continuation cookie payload is required")
 	}
+	// The callback that parks this matched the step-up against the binder the
+	// request presented, which oidcBinderHash keeps, so the hash is unchanged.
+	binderHash, err := handler.oidcBinderHash(c)
+	if err != nil {
+		return err
+	}
+	continuation.Stepup.BinderHash = binderHash
 
 	payload, err := json.Marshal(continuation)
 	if err != nil {
@@ -136,7 +143,7 @@ func (handler *Handler) peekOIDCStepupContinuationCookie(c fiber.Ctx) oidcStepup
 		handler.clearOIDCStepupContinuationCookie(c)
 		return oidcStepupContinuation{}
 	}
-	if !continuation.validAt(time.Now()) {
+	if !continuation.validAt(time.Now()) || !handler.requestMatchesOIDCBinder(c, continuation.Stepup.BinderHash) {
 		handler.clearOIDCStepupContinuationCookie(c)
 		return oidcStepupContinuation{}
 	}

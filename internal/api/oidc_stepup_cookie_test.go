@@ -238,7 +238,7 @@ func TestSetAndPopOIDCStepupCookieRoundTrip(t *testing.T) {
 		t.Fatalf("create state: %v", err)
 	}
 
-	var cookieValue string
+	var cookieValue, binderValue string
 	setApp := fiber.New()
 	setApp.Get("/set", func(c fiber.Ctx) error {
 		if err := handler.setOIDCStepupCookie(c, original); err != nil {
@@ -255,9 +255,15 @@ func TestSetAndPopOIDCStepupCookieRoundTrip(t *testing.T) {
 		if c.Name == handler.cookieName(oidcStepupCookieSpec) {
 			cookieValue = c.Value
 		}
+		if c.Name == handler.cookieName(oidcBinderCookieSpec) {
+			binderValue = c.Value
+		}
 	}
 	if cookieValue == "" {
 		t.Fatal("expected stepup cookie to be set")
+	}
+	if binderValue == "" {
+		t.Fatal("expected binder cookie to be set")
 	}
 
 	popApp := fiber.New()
@@ -267,7 +273,7 @@ func TestSetAndPopOIDCStepupCookieRoundTrip(t *testing.T) {
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 	popReq := httptest.NewRequest("GET", security.OIDCCallbackPath, nil)
-	popReq.Header.Set("Cookie", handler.cookieName(oidcStepupCookieSpec)+"="+cookieValue)
+	popReq.Header.Set("Cookie", handler.cookieName(oidcStepupCookieSpec)+"="+cookieValue+"; "+handler.cookieName(oidcBinderCookieSpec)+"="+binderValue)
 	popResp, err := popApp.Test(popReq, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("pop request: %v", err)
