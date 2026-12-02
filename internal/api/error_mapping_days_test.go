@@ -93,6 +93,16 @@ func TestMapDayUpsertError(t *testing.T) {
 			want: globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid lh test value"),
 		},
 		{
+			name: "invalid bbt time",
+			err:  services.ErrInvalidDayBBTTime,
+			want: globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid bbt time value"),
+		},
+		{
+			name: "invalid bbt site",
+			err:  services.ErrInvalidDayBBTSite,
+			want: globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid bbt site value"),
+		},
+		{
 			name: "create failed",
 			err:  services.ErrDayEntryCreateFailed,
 			want: globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to create day"),
