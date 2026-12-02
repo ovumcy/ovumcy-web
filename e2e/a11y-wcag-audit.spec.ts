@@ -8,6 +8,7 @@ import {
   registerOwnerViaUI,
 } from './support/auth-helpers';
 import { applyTheme, expectTextContrastAA, measureTextContrast } from './support/contrast-helpers';
+import { openLanguageMenu } from './support/language-helpers';
 import { isoToday, markCycleStart, shiftISODate } from './support/stats-helpers';
 import { setRequestTimezoneFromBrowser } from './support/timezone-helpers';
 
@@ -41,6 +42,7 @@ test.describe('WCAG AA audit regressions', () => {
     // was measured (1.98:1 in light, 3.35:1 in dark, on an 11.5px label).
     await page.goto('/login');
     await expect(page).toHaveURL(/\/login$/);
+    await openLanguageMenu(page);
 
     for (const theme of THEMES) {
       await applyTheme(page, theme);

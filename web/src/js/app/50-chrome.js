@@ -73,6 +73,32 @@
     syncMobileMenu(button, menu);
   }
 
+  // The language list is a native <details>, so it opens and submits with no
+  // script; this only adds the dismissals a <details> lacks (Escape, outside click).
+  function bindLanguageMenu() {
+    var menu = document.querySelector("[data-language-menu]");
+    if (!menu || menu.dataset.languageMenuBound === "1") {
+      return;
+    }
+    menu.dataset.languageMenuBound = "1";
+
+    document.addEventListener("click", function (event) {
+      if (menu.open && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    });
+    menu.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape" || !menu.open) {
+        return;
+      }
+      menu.open = false;
+      var summary = menu.querySelector("summary");
+      if (summary) {
+        summary.focus();
+      }
+    });
+  }
+
   // The compact offer is a single row and only appears while the browser has a
   // native prompt to run: the manual home-screen instructions live in settings,
   // where they do not cost first-screen space.

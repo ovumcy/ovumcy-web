@@ -188,14 +188,8 @@
 }
 
 @utility lang-switch {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.15rem;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line-soft);
-  background: var(--surface-tint);
-  padding: 0.2rem;
+  position: relative;
+  display: inline-block;
 
   & .lang-link-active {
     background: linear-gradient(135deg, #7f4f24, #8f5d2b);
@@ -241,9 +235,86 @@
       var(--elevation-1);
   }
 
-  @media (max-width: 640px) {
-    justify-content: flex-end;
+}
+
+/* One compact trigger, however many locales ship: a native <details>, so the
+   list opens with no JavaScript; the options stay submit buttons of the /lang
+   form. The list floats under the trigger and never widens the header row. */
+@utility lang-menu {
+  position: relative;
+}
+
+@utility lang-menu-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-soft);
+  background: var(--surface-tint);
+  padding: 0.28rem 0.75rem;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-primary);
+
+  &::-webkit-details-marker {
+    display: none;
   }
+
+  &::after {
+    content: '';
+    width: 0.4rem;
+    height: 0.4rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateY(-0.1rem) rotate(45deg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 640px) {
+    padding: 0.24rem 0.6rem;
+  }
+}
+
+@utility lang-menu-code {
+  letter-spacing: 0.04em;
+}
+
+@utility lang-menu-name {
+  font-weight: 600;
+
+  @media (max-width: 480px) {
+    display: none;
+  }
+}
+
+@utility lang-menu-list {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 11rem;
+  max-height: min(70vh, 22rem);
+  overflow-y: auto;
+  border-radius: 1rem;
+  border: 1px solid var(--line-soft);
+  background: var(--bg-card);
+  box-shadow: var(--elevation-2);
+  padding: 0.3rem;
+}
+
+@utility lang-link-code {
+  min-width: 1.75rem;
+  text-align: start;
 }
 
 @utility settings-interface-grid {
@@ -291,7 +362,8 @@
   appearance: none;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
   min-width: 2rem;
   min-height: 2.5rem;
   border-radius: var(--radius-pill);

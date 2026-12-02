@@ -9,6 +9,7 @@
   function initCSPFriendlyComponents() {
     dropNoJSOnlyControls(document);
     bindMobileMenu();
+    bindLanguageMenu();
     bindPWAInstallOffer();
     bindPWAInstallSettingsRow();
     if (typeof window.__ovumcyBindLocalizedDateFields === "function") {

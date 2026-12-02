@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from './support/fixtures';
+import { openLanguageMenu } from './support/language-helpers';
 import { registerAndOnboardWithStartDaysAgo } from './support/stats-helpers';
 
 /**
@@ -69,6 +70,7 @@ test.describe('Forced colors: selected and current states keep a non-fill cue', 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/login');
     await expectForcedColors(page);
+    await openLanguageMenu(page);
 
     const active = await geometryCue(page.locator('.lang-switch .lang-link[aria-pressed="true"]'));
     const inactive = await geometryCue(page.locator('.lang-switch .lang-link[aria-pressed="false"]').first());
