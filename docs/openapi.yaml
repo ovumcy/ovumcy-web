@@ -449,7 +449,7 @@ components:
         saved settings, normalised the way they are stored (an omitted
         `temperature_unit` reads as `c`, an unrecognised `week_starts_on` as
         `sunday`).
-      required: [ok, status, track_bbt, temperature_unit, track_cervical_mucus, track_lh_test, hide_sex_chip, hide_cycle_factors, hide_notes_field, show_historical_phases, week_starts_on]
+      required: [ok, status, track_bbt, temperature_unit, track_cervical_mucus, track_lh_test, track_bbt_details, hide_sex_chip, hide_cycle_factors, hide_notes_field, show_historical_phases, week_starts_on]
       properties:
         ok:
           type: boolean
@@ -463,6 +463,7 @@ components:
           enum: [c, f]
         track_cervical_mucus: { type: boolean }
         track_lh_test: { type: boolean }
+        track_bbt_details: { type: boolean }
         hide_sex_chip: { type: boolean }
         hide_cycle_factors: { type: boolean }
         hide_notes_field: { type: boolean }
@@ -891,6 +892,9 @@ components:
         base_sex_activity: { type: string }
         base_bbt: { type: [number, 'null'] }
         base_bbt_excluded: { type: boolean }
+        base_bbt_time: { type: string }
+        base_bbt_site: { type: string }
+        base_new_thermometer: { type: boolean }
         base_cervical_mucus: { type: string }
         base_pregnancy_test: { type: string }
         base_lh_test: { type: string }
@@ -951,6 +955,27 @@ components:
             the reading stays stored and charted. Stored as false on a day
             without a reading. A form save from an account that hides
             temperature does not read it either.
+        bbt_time:
+          type: string
+          default: ''
+          description: >-
+            Local time of day the reading was taken, `HH:MM` (00:00 to 23:59);
+            empty when not recorded. Any other spelling is refused with 400.
+            Stored empty on a day without a reading; a form save from an
+            account without the measurement-details setting does not read it.
+        bbt_site:
+          type: string
+          enum: ['', oral, vaginal, rectal, axillary]
+          default: ''
+          description: >-
+            Where the reading was taken; empty when not recorded. Another value
+            is refused with 400. Stored empty on a day without a reading.
+        new_thermometer:
+          type: boolean
+          default: false
+          description: >-
+            Marks the first reading on a new thermometer. Stored as false on a
+            day without a reading.
         cervical_mucus:
           type: string
           enum: [none, dry, moist, creamy, eggwhite]
@@ -985,7 +1010,7 @@ components:
         `GET /api/v1/days/{date}` answers for a day without one. `date` is
         stored as UTC midnight on disk and returned as that calendar day, with
         no timezone shift.
-      required: [id, user_id, date, is_period, flow, mood, sex_activity, bbt_excluded, cervical_mucus, pregnancy_test, lh_test]
+      required: [id, user_id, date, is_period, flow, mood, sex_activity, bbt_excluded, bbt_time, bbt_site, new_thermometer, cervical_mucus, pregnancy_test, lh_test]
       properties:
         id:
           type: integer
@@ -1017,6 +1042,16 @@ components:
         bbt_excluded:
           type: boolean
           description: True when the owner left this day's reading out of the temperature-shift check; always false without a reading.
+        bbt_time:
+          type: string
+          description: Local time of day the reading was taken, `HH:MM`; empty when not recorded or without a reading.
+        bbt_site:
+          type: string
+          enum: ['', oral, vaginal, rectal, axillary]
+          description: Where the reading was taken; empty when not recorded or without a reading.
+        new_thermometer:
+          type: boolean
+          description: True on the first reading taken with a new thermometer; always false without a reading.
         cervical_mucus:
           type: string
           enum: [none, dry, moist, creamy, eggwhite]
@@ -1477,6 +1512,24 @@ components:
             temperature-shift check. Absent in an export written before the
             flag existed; on import an absent value reads as false, and a flag
             beside no reading is dropped.
+        bbt_time:
+          type: string
+          description: >-
+            Local time of day the reading was taken, `HH:MM`; empty when not
+            recorded. Absent in an export written before the measurement
+            details existed; on import an absent or malformed value reads as
+            not recorded.
+        bbt_site:
+          type: string
+          description: >-
+            `oral`, `vaginal`, `rectal` or `axillary`; empty when not recorded.
+            On import an absent or unknown value reads as not recorded.
+        new_thermometer:
+          type: boolean
+          description: >-
+            True on the first reading taken with a new thermometer. On import
+            an absent value reads as false, and a marker beside no reading is
+            dropped.
         cervical_mucus:
           type: string
           enum: [none, dry, moist, creamy, eggwhite]
@@ -1707,6 +1760,7 @@ components:
           enum: [c, f]
         track_cervical_mucus: { type: boolean }
         track_lh_test: { type: boolean }
+        track_bbt_details: { type: boolean }
         hide_sex_chip: { type: boolean }
         hide_cycle_factors: { type: boolean }
         hide_notes_field: { type: boolean }
@@ -2755,7 +2809,9 @@ paths:
         read time and never stored: `id` is `0`, `user_id` is the caller,
         `date` is the requested date, `is_period`, `cycle_start` and
         `is_uncertain` are `false`, `flow`, `sex_activity`, `cervical_mucus`,
-        `pregnancy_test` and `lh_test` are `none`, `mood` is `0`, `notes` is empty,
+        `pregnancy_test` and `lh_test` are `none`, `bbt_excluded` and
+        `new_thermometer` are `false`, `bbt_time` and `bbt_site` are empty,
+        `mood` is `0`, `notes` is empty,
         `cycle_factor_keys` and `symptom_ids` are `[]`, `bbt` is absent, and
         `created_at` and `updated_at` are `0001-01-01T00:00:00Z`.
         `id: 0` means "no stored record"; a stored record always has a

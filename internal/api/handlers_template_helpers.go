@@ -80,6 +80,7 @@ func newTemplateFuncMap() template.FuncMap {
 			return value != nil && services.IsValidDayBBT(value)
 		},
 		"displayBBT":                services.FormatDayBBTForInputLocalized,
+		"displayBBTTime":            services.FormatDayBBTTime,
 		"temperatureInputSeparator": services.TemperatureInputSeparator,
 		"displayBBTLocalized":       services.FormatDayBBTForDisplay,
 		"temperatureUnitSymbol":     services.TemperatureUnitSymbol,

@@ -57,6 +57,20 @@ var dayFieldConflictCases = map[string]dayFieldConflictCase{
 		},
 		written: func(in *DayEntryInput) { in.BBTExcluded = true },
 	},
+	// The measurement details are compared on their raw base, as the
+	// exclusion is; the seeded day has a reading and no details.
+	"BBTTime": {
+		base:    func(in *DayEntryInput) { in.BBTTimeMinutes = new(6 * 60) },
+		written: func(in *DayEntryInput) { in.BBTTimeMinutes = new(7 * 60) },
+	},
+	"BBTSite": {
+		base:    func(in *DayEntryInput) { in.BBTSite = models.BBTSiteOral },
+		written: func(in *DayEntryInput) { in.BBTSite = models.BBTSiteVaginal },
+	},
+	"NewThermometer": {
+		base:    func(in *DayEntryInput) { in.NewThermometer = true },
+		written: func(in *DayEntryInput) { in.NewThermometer = true },
+	},
 	"CervicalMucus": {
 		base:    func(in *DayEntryInput) { in.CervicalMucus = models.CervicalMucusDry },
 		written: func(in *DayEntryInput) { in.CervicalMucus = models.CervicalMucusMoist },
