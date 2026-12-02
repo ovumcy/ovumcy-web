@@ -63,7 +63,7 @@ func (handler *Handler) oidcBinderHash(c fiber.Ctx) (string, error) {
 	if binder == "" {
 		minted, err := security.RandomString(43, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
 		if err != nil {
-			return "", err
+			return "", err // codecov:ignore -- defensive: RandomString fails only on a crypto/rand error
 		}
 		binder = minted
 	}
