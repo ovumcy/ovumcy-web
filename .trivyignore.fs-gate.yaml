@@ -8,14 +8,4 @@
 # Each entry is bounded by `expired_at`: on that date the gate fails again and the
 # entry must be re-judged, not silently renewed.
 
-vulnerabilities:
-  - id: CVE-2026-112366
-    paths:
-      - package-lock.json
-    expired_at: 2027-02-18
-    statement: >-
-      picomatch <= 4.0.7 ReDoS (GHSA-fc5q-39xc-vjpf), no patched release. Dev-only:
-      pulled by @tailwindcss/cli (@parcel/watcher) and typescript-eslint (tinyglobby)
-      for the CSS build and lint, with glob patterns from repository config. The
-      runtime image is a Go binary plus built assets and carries no node_modules;
-      trivy-image stays green.
+vulnerabilities: []
