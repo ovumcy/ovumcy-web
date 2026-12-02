@@ -170,6 +170,11 @@ func (handler *Handler) clearAuthCookie(c fiber.Ctx) {
 // page's language away from a visitor whose session merely lapsed, and would let
 // anyone reset a browser's rendering language with one unauthenticated request.
 // The deliberate ends clear both through clearSessionEndCookies below.
+//
+// `ovumcy_oidc_binder` is retracted by neither helper: sign-out itself mints or
+// refreshes it for the provider logout bridge that follows, it outlives no flow
+// by more than its own 30-minute bound, and it is inert without a flow payload
+// minted for it (WEB-581).
 func (handler *Handler) clearAuthRelatedCookies(c fiber.Ctx) {
 	handler.clearRejectedSessionCookies(c)
 	handler.clearOIDCLogoutBridgeCookie(c)

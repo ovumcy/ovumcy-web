@@ -229,32 +229,13 @@ func (handler *Handler) setOIDCStepupCookie(c fiber.Ctx, state oidcStepupState) 
 // Handler — per instance, not per process — and the server composes one
 // Handler (cmd/ovumcy), so within a running instance a codec that failed once
 // fails for every later request and no flow it refuses can complete.
+//
+// The binder (WEB-581) is checked by readBoundOIDCCookie, which tries every
+// same-named value presented; see peekOIDCStateCookie.
 func (handler *Handler) peekOIDCStepupCookie(c fiber.Ctx) oidcStepupState {
-	raw := handler.requestSealedCookie(c, oidcStepupCookieSpec)
-	if raw == "" {
-		return oidcStepupState{}
-	}
-
-	codec, err := handler.cookieCodec()
-	if err != nil {
-		handler.clearOIDCStepupCookie(c)
-		return oidcStepupState{}
-	}
-	decoded, err := codec.open(oidcStepupCookieName, raw)
-	if err != nil {
-		handler.clearOIDCStepupCookie(c)
-		return oidcStepupState{}
-	}
-
-	state := oidcStepupState{}
-	if err := json.Unmarshal(decoded, &state); err != nil {
-		handler.clearOIDCStepupCookie(c)
-		return oidcStepupState{}
-	}
-	if !state.validAt(time.Now()) || !handler.requestMatchesOIDCBinder(c, state.BinderHash) {
-		handler.clearOIDCStepupCookie(c)
-		return oidcStepupState{}
-	}
+	state, _ := readBoundOIDCCookie(handler, c, oidcStepupCookieSpec,
+		func(state oidcStepupState) bool { return state.validAt(time.Now()) },
+		func(state oidcStepupState) string { return state.BinderHash })
 	return state
 }
 

@@ -84,12 +84,16 @@ func (handler *Handler) oidcBinderHash(c fiber.Ctx) (string, error) {
 // none that opens and is still valid. A presented value it refuses is retracted
 // in this response, the convention every sealed-cookie reader follows; a mint
 // later in the same response overwrites that clear.
+//
+// `__Host-` admits one cookie of this name per host, so a request carrying two
+// is carrying one this host never set: both are refused, and neither is
+// retracted, since the clear would reach only the browser's own copy.
 func (handler *Handler) requestOIDCBinder(c fiber.Ctx, now time.Time) string {
-	raw := handler.requestSealedCookie(c, oidcBinderCookieSpec)
-	if raw == "" {
+	values := handler.requestSealedCookieValues(c, oidcBinderCookieSpec)
+	if len(values) != 1 {
 		return ""
 	}
-	decoded, err := handler.openCookieValue(oidcBinderCookieName, raw)
+	decoded, err := handler.openCookieValue(oidcBinderCookieName, values[0])
 	if err != nil {
 		handler.clearSealedCookie(c, oidcBinderCookieSpec)
 		return ""
@@ -102,16 +106,54 @@ func (handler *Handler) requestOIDCBinder(c fiber.Ctx, now time.Time) string {
 	return strings.TrimSpace(payload.Binder)
 }
 
-// requestMatchesOIDCBinder reports whether a payload's binder hash is the one
-// for the binder this request presents. An empty hash on either side never
-// matches: a payload without a binder is refused, not exempted.
-func (handler *Handler) requestMatchesOIDCBinder(c fiber.Ctx, payloadHash string) bool {
-	payloadHash = strings.TrimSpace(payloadHash)
-	if payloadHash == "" {
-		return false
+// readBoundOIDCCookie is the shared reader of the four OIDC flow cookies. It
+// returns the first value presented under spec's name that opens, decodes,
+// passes valid, and carries the hash of the binder this browser presents. Every
+// presented value is tried because a sibling's planted copy arrives beside the
+// browser's own under the same name and may be sent first; taking only the
+// first would let the planted copy shadow, and the refusal then clear, the
+// owner's live flow.
+//
+// When values were presented and none qualifies, the cookie is retracted in
+// this response (the convention every sealed-cookie reader follows). The clear
+// carries no Domain, so it reaches the host's own copy only; a planted Domain
+// copy is outside this host's reach and is refused again on every request.
+func readBoundOIDCCookie[T any](
+	handler *Handler, c fiber.Ctx, spec sealedCookieSpec, valid func(T) bool, binderHash func(T) string,
+) (T, bool) {
+	var zero T
+	values := handler.requestSealedCookieValues(c, spec)
+	if len(values) == 0 {
+		return zero, false
 	}
-	binder := handler.requestOIDCBinder(c, time.Now())
-	if binder == "" {
+
+	binder, binderRead := "", false
+	for _, raw := range values {
+		decoded, err := handler.openCookieValue(spec.name, raw)
+		if err != nil {
+			continue
+		}
+		var payload T
+		if err := json.Unmarshal(decoded, &payload); err != nil || !valid(payload) {
+			continue
+		}
+		if !binderRead {
+			binder, binderRead = handler.requestOIDCBinder(c, time.Now()), true
+		}
+		if binderMatches(binder, binderHash(payload)) {
+			return payload, true
+		}
+	}
+	handler.clearSealedCookie(c, spec)
+	return zero, false
+}
+
+// binderMatches reports whether payloadHash is the hash of binder. An empty
+// value on either side never matches: a payload without a binder is refused,
+// not exempted.
+func binderMatches(binder string, payloadHash string) bool {
+	payloadHash = strings.TrimSpace(payloadHash)
+	if binder == "" || payloadHash == "" {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(hashOIDCBinder(binder)), []byte(payloadHash)) == 1

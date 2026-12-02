@@ -37,6 +37,7 @@ func TestSealedCookieCrossSiteSpecsDeclareForceSecure(t *testing.T) {
 	for name, spec := range map[string]sealedCookieSpec{
 		"oidc state":  oidcStateCookieSpec,
 		"oidc stepup": oidcStepupCookieSpec,
+		"oidc binder": oidcBinderCookieSpec,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -61,6 +62,7 @@ func TestWriteSealedCookieForcesSecureForCrossSiteSpecs(t *testing.T) {
 	}{
 		"oidc state (cross-site, forced)":  {spec: oidcStateCookieSpec, wantSecure: true, wantSameSiteRaw: http.SameSiteNoneMode},
 		"oidc stepup (cross-site, forced)": {spec: oidcStepupCookieSpec, wantSecure: true, wantSameSiteRaw: http.SameSiteNoneMode},
+		"oidc binder (cross-site, forced)": {spec: oidcBinderCookieSpec, wantSecure: true, wantSameSiteRaw: http.SameSiteNoneMode},
 		"auth (same-site, not forced)":     {spec: authCookieSpec, wantSecure: false, wantSameSiteRaw: http.SameSiteLaxMode},
 	}
 
@@ -155,6 +157,7 @@ func TestClearSealedCookieForcesSecureForCrossSiteSpecs(t *testing.T) {
 	}{
 		"oidc state (cross-site, forced)":  {spec: oidcStateCookieSpec, wantSecure: true},
 		"oidc stepup (cross-site, forced)": {spec: oidcStepupCookieSpec, wantSecure: true},
+		"oidc binder (cross-site, forced)": {spec: oidcBinderCookieSpec, wantSecure: true},
 		"auth (same-site, not forced)":     {spec: authCookieSpec, wantSecure: false},
 	}
 

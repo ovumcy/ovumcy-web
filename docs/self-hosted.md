@@ -887,8 +887,8 @@ state: the transient cookies in it are mutually exclusive by lifecycle — a pas
 2FA-setup cookie never coexist — and the three OIDC cookies are each `Path`-scoped to the one
 endpoint that consumes them, so none of them rides on an ordinary page request at all:
 `ovumcy_oidc_auth` and `ovumcy_oidc_stepup` on `/auth/oidc/callback`, and `ovumcy_oidc_logout_bridge`
-on `/auth/oidc/logout`. Their binder, `ovumcy_oidc_binder`, is the one OIDC cookie at `/`: about 150
-bytes, present for 30 minutes after an OIDC sign-in, step-up or sign-out starts. Ovumcy on
+on `/auth/oidc/logout`. Their binder, `ovumcy_oidc_binder`, is the one OIDC cookie at `/`: about 200
+bytes with its name, present for 30 minutes after an OIDC sign-in, step-up or sign-out starts. Ovumcy on
 its own therefore stays far below the buffer in every state a real flow produces, but the margin comes
 from those exclusions, not from a large absolute gap.
 
