@@ -208,7 +208,8 @@ func (handler *Handler) clearRejectedSessionCookies(c fiber.Ctx) {
 // The split is the whole point. Neither cookie is sealed or scoped to a session:
 // `ovumcy_lang` is a pre-auth cache of the account column, re-issued from it by
 // setAuthCookie at every session issue, and `ovumcy_tz` is the browser's own
-// timezone, re-issued by LanguageMiddleware from the request header. Left behind
+// timezone, re-issued by resolveOwnerRequestTimezone from the request header
+// once a session verifies (never for an anonymous request). Left behind
 // by a sign-out they disclose, on a shared or borrowed browser, that this app is
 // used here, in which language, and from which region — before anyone has
 // authenticated. Cleared on a session REJECTION they would instead be a nuisance
