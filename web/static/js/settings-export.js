@@ -1014,6 +1014,10 @@
 
       var requestBody = rangeController.buildExportRequestBody().toString();
       var type = (action.getAttribute("data-export-type") || "csv").toLowerCase();
+      var cyclesToggle = context.section.querySelector("[data-export-cycles]");
+      if (type === "json" && cyclesToggle && cyclesToggle.checked) {
+        requestBody += (requestBody ? "&" : "") + "cycles=1";
+      }
 
       action.classList.add("btn-loading");
       setButtonDisabled(action, true);
@@ -1103,6 +1107,16 @@
     rangeController.updatePresetState();
     rangeController.setExportActionsDisabled(false);
     summaryController.scheduleRefresh();
+  }
+
+  var cyclesToggle = section.querySelector("[data-export-cycles]");
+  var cyclesAction = section.querySelector("[data-export-cycles-action]");
+  if (cyclesToggle && cyclesAction) {
+    var syncCyclesAction = function () {
+      cyclesAction.classList.toggle("hidden", !cyclesToggle.checked);
+    };
+    cyclesToggle.addEventListener("change", syncCyclesAction);
+    syncCyclesAction();
   }
 
   bindRangeInput(context.fromInput, "from", onRangeChanged);

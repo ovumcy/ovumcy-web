@@ -23,33 +23,42 @@ func (handler *Handler) ExportCSV(c fiber.Ctx) error {
 		return handler.respondMappedError(c, *spec)
 	}
 	location := handler.requestLocation(c)
+	now := handler.clockNow().In(location)
 	rows, err := handler.exportService.BuildCSVRows(c.Context(), user.ID, from, to, location)
 	if err != nil {
 		return handler.failEgress(c, exportCSVEgress, exportFetchLogsErrorSpec())
 	}
+	cycles, err := handler.exportService.BuildCycles(c.Context(), user, from, to, services.DateAtLocation(now, location), location)
+	if err != nil {
+		return handler.failEgress(c, exportCSVEgress, exportFetchLogsErrorSpec())
+	}
 	rows = services.WithOnboardingStartRow(rows, services.ExportOnboardingStart(user, from, to))
-	now := handler.clockNow().In(location)
+	cycles.PlaceCSVRows(rows)
 
-	var output bytes.Buffer
-	writer := csv.NewWriter(&output)
-	// The three build branches below are defensive: this csv.Writer writes into a
-	// bytes.Buffer, whose Write never returns an error, so no request reaches them.
-	if err := writer.Write(services.ExportCSVHeaders()); err != nil {
-		return handler.failEgress(c, exportCSVEgress, exportBuildErrorSpec()) // codecov:ignore -- unreachable: bytes.Buffer writes cannot fail
-	}
-
+	records := make([][]string, 0, len(rows))
 	for _, row := range rows {
-		if err := writer.Write(row.Columns()); err != nil {
-			return handler.failEgress(c, exportCSVEgress, exportBuildErrorSpec()) // codecov:ignore -- unreachable: bytes.Buffer writes cannot fail
-		}
+		records = append(records, row.Columns())
 	}
-
-	writer.Flush()
-	if err := writer.Error(); err != nil {
+	output, err := encodeExportCSV(services.ExportCSVHeaders(), records)
+	if err != nil {
 		return handler.failEgress(c, exportCSVEgress, exportBuildErrorSpec()) // codecov:ignore -- unreachable: bytes.Buffer writes cannot fail
 	}
 
 	setExportAttachmentHeaders(c, "text/csv", buildExportFilename(now, "csv"))
 	handler.logEgressSuccess(c, exportCSVEgress)
-	return c.Send(output.Bytes())
+	return c.Send(output)
+}
+
+// encodeExportCSV writes into a bytes.Buffer, whose Write never returns an
+// error, so its error branch is defensive.
+func encodeExportCSV(headers []string, records [][]string) ([]byte, error) {
+	var output bytes.Buffer
+	writer := csv.NewWriter(&output)
+	if err := writer.Write(headers); err != nil {
+		return nil, err // codecov:ignore -- unreachable: bytes.Buffer writes cannot fail
+	}
+	if err := writer.WriteAll(records); err != nil {
+		return nil, err // codecov:ignore -- unreachable: bytes.Buffer writes cannot fail
+	}
+	return output.Bytes(), nil
 }

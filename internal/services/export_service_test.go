@@ -655,9 +655,10 @@ func assertExportCSVTrackingColumns(t *testing.T, columns []string, indexByHeade
 	// Append-only stability contract: Cycle start and Uncertain keep their
 	// positions after Pregnancy test, then the LH test column, and the BBT
 	// excluded column, then the three measurement-detail columns, then the two
-	// mucus observations are appended last (docs/export.md "Stability").
+	// mucus observations, then the cycle number and day are appended last
+	// (docs/export.md "Stability").
 	headers := ExportCSVHeaders()
-	want := []string{"Cycle start", "Uncertain", "LH test", "BBT excluded", "BBT time", "BBT site", "New thermometer", "Mucus sensation", "Mucus appearance"}
+	want := []string{"Cycle start", "Uncertain", "LH test", "BBT excluded", "BBT time", "BBT site", "New thermometer", "Mucus sensation", "Mucus appearance", "Cycle number", "Cycle day"}
 	if got := headers[len(headers)-len(want):]; !slices.Equal(got, want) {
 		t.Fatalf("expected the appended tail %v, got %v", want, got)
 	}

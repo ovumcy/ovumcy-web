@@ -97,6 +97,9 @@ Field semantics:
 | `notes` | string | Free-text note. |
 | `cycle_start` | boolean | Whether the day is the manually marked start of a cycle. Owner-only. |
 | `is_uncertain` | boolean | Whether the owner flagged this day's data as uncertain. Owner-only. |
+| `cycle_number` | integer, optional | The day's cycle, counted from 1 at the first cycle start inside the exported range (the start the stats page counts, by the same rule). A cycle opened before the range is not counted, so its days carry neither key: the range limits what leaves the instance. Ignored on import. |
+| `cycle_day` | integer, optional | The day's place in its cycle, from 1. Present exactly when `cycle_number` is. Ignored on import. |
+| `cycles` | array, optional | Top level, beside `entries`. Present only when the request carries `cycles=1` (Settings → Export → "Include detected cycle summaries"); see [Cycle summaries](#cycle-summaries). Ignored on import. |
 
 The `symptoms` object always contains the same 16 keys, in this order: `cramps`, `headache`, `acne`, `mood`, `bloating`, `fatigue`, `breast_tenderness`, `back_pain`, `nausea`, `spotting`, `irritability`, `insomnia`, `food_cravings`, `diarrhea`, `constipation`, `swelling`. Any other symptom configured by the owner appears in `other_symptoms` as a free-text name.
 
@@ -117,8 +120,10 @@ Cramps, Headache, Acne, Mood, Bloating, Fatigue, Breast tenderness,
 Back pain, Nausea, Spotting, Irritability, Insomnia, Food cravings,
 Diarrhea, Constipation, Swelling, Cycle factors, Other, Notes, Pregnancy test,
 Cycle start, Uncertain, LH test, BBT excluded, BBT time, BBT site,
-New thermometer, Mucus sensation, Mucus appearance
+New thermometer, Mucus sensation, Mucus appearance, Cycle number, Cycle day
 ```
+
+- `Cycle number` and `Cycle day` are appended after `Mucus appearance`, the same values as the JSON `cycle_number` and `cycle_day`; both cells are empty on a day before the first cycle start inside the range.
 
 - `BBT excluded` is appended after `LH test`: `Yes` when the owner left that day's reading out of the temperature-shift check, `No` otherwise.
 - `BBT time`, `BBT site` and `New thermometer` are appended after `BBT excluded`. `BBT time` is `HH:MM` and `BBT site` the same lowercase value as the JSON `bbt_site`; both cells are empty when nothing was recorded. `New thermometer` is `Yes`/`No`. On a day without a reading they are empty, empty and `No`.
@@ -139,6 +144,22 @@ Cell semantics:
 - `Cycle start` and `Uncertain` are `Yes`/`No`. They are the last two columns, appended after `Pregnancy test` so existing column positions stay stable, per the stability rule below. `Cycle start` marks the manually flagged start of a cycle; `Uncertain` marks a day the owner flagged as uncertain. Both are owner-only.
 - `LH test` is the last column, appended after `Uncertain` so existing column positions stay stable. It is `Negative` or `Positive`, and the cell is empty when no result was recorded.
 - The owner's onboarding start (the JSON export's `last_period_start`, under the same range rule) is marked `Cycle start = Yes` on its row. Setup now logs that day as a period day (`Period = Yes`, `Cycle start = Yes`), with auto period fill on or off, so the calendar and both exports agree on it. An account set up before that change, whose start has no logged day, is not backfilled: its file carries a bare row holding only the date and the mark (`Period = No`). Correcting the start in Settings moves that mark to the new date with its period day (a bare old-start row is deleted, one holding other data keeps it without the mark), and replacing the start by marking another day moves the stored start to that day, so the export never carries two starts for one period.
+
+## Cycle summaries
+
+An opt-in description of each completed cycle: the JSON export's `cycles` section with `cycles=1`, and the same rows as their own CSV file from `GET /api/v1/exports/cycles` (`filename=ovumcy-cycles-<date>.csv`, same range parameters, owner only). A cycle is listed when it opened inside the range, its last day is inside it too, and its next start is not after today; oldest first. Every value describes recorded days, as the stats page's cycle history table does; nothing is projected, and nothing is summarised across cycles. The table's luteal length is left out: it is counted from an estimated ovulation. No egress other than these owner downloads carries them.
+
+| JSON field | CSV column | Notes |
+| --- | --- | --- |
+| `cycle` | `Cycle` | The cycle's `cycle_number`. |
+| `start` | `Start` | `YYYY-MM-DD`. |
+| `length` | `Length` | Days up to the next start. |
+| `shift` | `Temperature shift` | `confirmed` / `no_shift` / `not_assessable` (CSV: `Confirmed`, `None detected`, `Not assessable`) — what the temperature-shift check found in the cycle's readings; `not_assessable` when too few readings were recorded to tell. |
+| `shift_rule` | `Shift rule` | The rule that confirmed the shift: `standard`, `fourth_reading`, `one_dip` (CSV: `Standard`, `Fourth reading`, `One dip`); `""` without one. |
+| `first_high_cycle_day` | `First higher reading (cycle day)` | Cycle day of the shift's first higher reading; `0` (CSV: empty) without a shift. |
+| `excluded_readings` | `Excluded readings` | Readings the owner left out of the check. |
+| `new_thermometer_cycle_day` | `New thermometer (cycle day)` | First day marked as a new thermometer; `0` / empty when none. |
+| `last_peak_mucus_cycle_day` | `Last peak-type mucus (cycle day)` | Last day recording a wet sensation or stretchy appearance; `0` / empty when none. |
 
 ## Summary Export
 

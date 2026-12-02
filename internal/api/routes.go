@@ -157,6 +157,7 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 	exports.Get("/summary", handler.ExportSummary)
 	exports.Get("/csv", handler.ExportCSV)
 	exports.Get("/json", handler.ExportJSON)
+	exports.Get("/cycles", handler.ExportCyclesCSV)
 
 	imports := v1.Group("/imports", handler.AuthRequired)
 	imports.Post("/json", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(dayImportMutation), handler.ImportJSON)

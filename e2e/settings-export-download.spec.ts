@@ -99,7 +99,7 @@ async function registerOwnerAndSeedExportFixture(page: Page, prefix: string): Pr
   return dates;
 }
 
-async function applyPresetAndDownload(page: Page, type: 'csv' | 'json', preset: string) {
+async function applyPresetAndDownload(page: Page, type: 'csv' | 'json' | 'cycles', preset: string) {
   // `applyPreset` writes the range synchronously into the from/to fields and
   // `updatePresetState` marks the matching button `btn-primary` in the same
   // tick (10-context-range-summary.js); there is no aria-pressed attribute.
@@ -110,7 +110,7 @@ async function applyPresetAndDownload(page: Page, type: 'csv' | 'json', preset: 
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.locator(`[data-export-action][data-export-type="${type}"]`).click(),
+    page.locator(`[data-export-action][data-export-endpoint="/api/v1/exports/${type}"]`).click(),
   ]);
 
   const downloadPath = await download.path();
@@ -171,6 +171,8 @@ test.describe('Settings: export download buttons', () => {
         'New thermometer',
         'Mucus sensation',
         'Mucus appearance',
+        'Cycle number',
+        'Cycle day',
       ].join(',')
     );
     for (const [date, mark] of [
@@ -250,5 +252,24 @@ test.describe('Settings: export download buttons', () => {
     expect(within365Dates.has(dates.within90)).toBe(true);
     expect(within365Dates.has(dates.within365)).toBe(true);
     expect(within365Dates.has(dates.withinAllOnly)).toBe(false);
+  });
+
+  test('Cycle summaries: opt-in adds the JSON section and the cycles CSV', async ({ page }) => {
+    await registerOwnerAndSeedExportFixture(page, 'export-cycles');
+
+    const plain = await applyPresetAndDownload(page, 'json', 'all');
+    expect(JSON.parse(plain.content)).not.toHaveProperty('cycles');
+
+    const cyclesAction = page.locator('[data-export-endpoint="/api/v1/exports/cycles"]');
+    await expect(cyclesAction).toBeHidden();
+    await page.locator('[data-export-cycles]').check();
+    await expect(cyclesAction).toBeVisible();
+
+    const withCycles = await applyPresetAndDownload(page, 'json', 'all');
+    expect(Array.isArray((JSON.parse(withCycles.content) as { cycles?: unknown }).cycles)).toBe(true);
+
+    const cyclesCSV = await applyPresetAndDownload(page, 'cycles', 'all');
+    expect(cyclesCSV.download.suggestedFilename()).toMatch(/^ovumcy-cycles-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(cyclesCSV.content.split('\n')[0]).toMatch(/^Cycle,Start,Length,Temperature shift,/);
   });
 });
