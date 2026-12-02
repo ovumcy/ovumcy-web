@@ -76,7 +76,7 @@ func describeCycleHistoryTemperatures(row *StatsCycleHistoryRow, logs []models.D
 			ovulationCycleDay := CalendarDaysBetween(cycle.Start, ovulationDateForFirstHighDay(cycle.Start, shift.FirstHighDay)) + 1
 			row.LutealLength = calcLutealPhase(cycle.CycleLength, ovulationCycleDay)
 		}
-	case CompletedCycleWithoutTemperatureShift(logs, cycle.Start, cycle.NextStart, location):
+	case bbtSeriesAssessable(len(points), cycle.CycleLength):
 		row.ShiftStatus = CycleHistoryShiftNone
 	default:
 		row.ShiftStatus = CycleHistoryShiftNotAssessable
