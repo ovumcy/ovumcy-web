@@ -162,7 +162,7 @@ func TestErasureStepupDeletesAccountOnlyAfterAFreshReauth(t *testing.T) {
 	if clearedAuth == nil || strings.TrimSpace(clearedAuth.Value) != "" {
 		t.Fatalf("expected the step-up deletion to retract the auth cookie, got %#v", clearedAuth)
 	}
-	clearedLanguage := responseCookie(callbackResponse.Cookies(), languageCookieName)
+	clearedLanguage := responseCookie(callbackResponse.Cookies(), hostPrefixedPreferenceCookie(languageCookieName))
 	if clearedLanguage == nil || clearedLanguage.Value != "" {
 		t.Fatalf("expected the step-up deletion to retract the language cookie, got %#v", clearedLanguage)
 	}
