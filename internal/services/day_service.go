@@ -352,10 +352,13 @@ func mergePreservedDayEntryInput(existing models.DailyLog, payload DayEntryInput
 	// The details belong to the reading too, and a form that shows the
 	// temperature without them (the details setting is off) does not speak for
 	// them: both keep what is stored, beside whichever reading is saved.
+	// Only the stored half is normalized here: details the payload carries
+	// reach NormalizeDayEntryInput's validation as sent, so a malformed time
+	// or site is refused rather than silently dropped, and its own
+	// normalization keeps them only beside a reading.
 	if payload.PreserveBBT || payload.PreserveBBTDetails {
-		payload.setBBTDetails(storedDayBBTDetails(existing))
+		payload.setBBTDetails(normalizeDayBBTDetails(payload.BBT, storedDayBBTDetails(existing)))
 	}
-	payload.setBBTDetails(normalizeDayBBTDetails(payload.BBT, payload.bbtDetails()))
 	if payload.PreserveCervicalMucus {
 		payload.CervicalMucus = NormalizeDayCervicalMucus(existing.CervicalMucus)
 	}
