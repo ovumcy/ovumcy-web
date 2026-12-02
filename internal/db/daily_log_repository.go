@@ -188,6 +188,7 @@ func findDailyLogInDayRange(query *gorm.DB, userID uint, dayStart time.Time, day
 			"mood",
 			"sex_activity",
 			"bbt",
+			"bbt_excluded",
 			"cervical_mucus",
 			"pregnancy_test",
 			"lh_test",
