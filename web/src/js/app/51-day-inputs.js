@@ -334,19 +334,27 @@
     return false;
   }
 
-  // The server stores the reading's exclusion only beside a reading, so a tick
-  // saved before the reading would be stored off while the box still showed
-  // it ticked. The box waits for a reading; clearing the reading clears it.
-  function syncBBTExclusionToggle(input) {
+  // The server stores the reading's exclusion and measurement details only
+  // beside a reading, so a value saved before the reading would be stored empty
+  // while the field still showed it. They wait for a reading; clearing the
+  // reading clears them.
+  function syncBBTReadingDependents(input) {
     var fieldset = input && input.closest ? input.closest("fieldset") : null;
-    var toggle = fieldset ? fieldset.querySelector("[data-bbt-excluded-toggle]") : null;
-    if (!toggle) {
-      return;
-    }
+    var dependents = fieldset
+      ? fieldset.querySelectorAll("[data-bbt-excluded-toggle], [data-bbt-details] input, [data-bbt-details] select")
+      : [];
     var empty = String(input.value || "").trim() === "";
-    toggle.disabled = empty;
-    if (empty) {
-      toggle.checked = false;
+    for (var index = 0; index < dependents.length; index++) {
+      var field = dependents[index];
+      field.disabled = empty;
+      if (!empty) {
+        continue;
+      }
+      if (field.type === "checkbox") {
+        field.checked = false;
+      } else {
+        field.value = "";
+      }
     }
   }
 
@@ -367,7 +375,7 @@
 
         input.addEventListener("input", function () {
           syncTemperatureInput(this, false);
-          syncBBTExclusionToggle(this);
+          syncBBTReadingDependents(this);
         });
 
         input.addEventListener("blur", function () {
@@ -389,7 +397,7 @@
       }
 
       syncTemperatureInput(input, false);
-      syncBBTExclusionToggle(input);
+      syncBBTReadingDependents(input);
     }
   }
 

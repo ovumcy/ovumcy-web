@@ -38,7 +38,8 @@
   </label>
   {{/* The reading's measurement details, behind their own opt-in setting.
        Every call site passes ShowDetails, Time, Site and NewThermometer; a
-       form without them keeps the stored details on save. */}}
+       form without them keeps the stored details on save. Stored only beside
+       a reading, so the field script disables them until there is one. */}}
   {{if .ShowDetails}}
   <div class="space-y-2" data-bbt-details>
     <label class="field-label" for="{{.FieldID}}-time">{{t .Messages "dashboard.bbt_time"}}</label>

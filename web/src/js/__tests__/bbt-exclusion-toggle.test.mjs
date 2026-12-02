@@ -54,3 +54,55 @@ test("clearing the reading clears and closes a ticked exclusion", async () => {
     assert.equal(new FormData(form).has("bbt_excluded"), false);
   });
 });
+
+function detailsPage(value) {
+  const detail = value ? ` value="07:15"` : "";
+  return `<!doctype html><html><head></head><body>
+  <form><fieldset>
+    <input type="text" id="calendar-bbt" name="bbt" value="${value}" data-temperature-input
+      data-temperature-separator="." data-temperature-min="34" data-temperature-max="43"
+      data-temperature-range-error="range">
+    <input type="checkbox" id="calendar-bbt-excluded" name="bbt_excluded" value="true" data-bbt-excluded-toggle>
+    <div data-bbt-details>
+      <input type="time" id="calendar-bbt-time" name="bbt_time"${detail}>
+      <select id="calendar-bbt-site" name="bbt_site">
+        <option value="">-</option><option value="oral"${value ? " selected" : ""}>oral</option>
+      </select>
+      <input type="checkbox" id="calendar-bbt-new-thermometer" name="new_thermometer" value="true"${value ? " checked" : ""}>
+    </div>
+  </fieldset></form>
+</body></html>`;
+}
+
+test("the measurement details wait for a reading too", async () => {
+  await withPage(detailsPage(""), ({ type, form }) => {
+    const document = form.ownerDocument;
+    const fields = ["calendar-bbt-time", "calendar-bbt-site", "calendar-bbt-new-thermometer"].map((id) =>
+      document.getElementById(id)
+    );
+    for (const field of fields) {
+      assert.equal(field.disabled, true, `${field.id}: no reading, no detail`);
+    }
+    type("36.6");
+    for (const field of fields) {
+      assert.equal(field.disabled, false, `${field.id} opens with a reading`);
+    }
+  });
+});
+
+test("clearing the reading clears and closes every measurement detail", async () => {
+  await withPage(detailsPage("36.6"), ({ type, form, FormData }) => {
+    const data = () => new FormData(form);
+    assert.equal(data().get("bbt_time"), "07:15");
+    assert.equal(data().get("bbt_site"), "oral");
+    assert.equal(data().get("new_thermometer"), "true");
+    type("");
+    for (const name of ["bbt_time", "bbt_site", "new_thermometer"]) {
+      assert.equal(data().has(name), false, `${name} is not sent without a reading`);
+    }
+    type("36.7");
+    assert.equal(data().get("bbt_time"), "", "a retyped reading does not revive the cleared time");
+    assert.equal(data().get("bbt_site"), "");
+    assert.equal(data().has("new_thermometer"), false);
+  });
+});
