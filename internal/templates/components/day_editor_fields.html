@@ -23,7 +23,8 @@
   <p id="{{.FieldID}}-hint" class="journal-muted text-xs">{{.TemperatureRangeHint}}</p>
   {{/* The owner's exclusion of this reading from the temperature-shift check.
        It rides the temperature's fieldset, so an account hiding the reading
-       hides it too; a save without a reading stores it off. */}}
+       hides it too; a save without a reading stores it off, and the field
+       script keeps it disabled until there is a reading. */}}
   <label class="choice-option">
     <input
       type="checkbox"
@@ -31,6 +32,7 @@
       name="bbt_excluded"
       value="true"
       class="choice-input"
+      data-bbt-excluded-toggle
       {{if .Excluded}}checked{{end}}>
     <span class="chip chip-sm"><span class="symptom-label">{{t .Messages "dashboard.bbt_excluded"}}</span></span>
   </label>
