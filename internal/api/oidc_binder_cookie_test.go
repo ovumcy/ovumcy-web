@@ -159,13 +159,7 @@ func binderReaderCases(t *testing.T) []binderReaderCase {
 			name: "step-up hand-off",
 			spec: oidcStepupContinuationCookieSpec,
 			mint: func(handler *Handler, c fiber.Ctx) error {
-				state := stepupState()
-				hash, err := handler.oidcBinderHash(c)
-				if err != nil {
-					return err
-				}
-				state.BinderHash = hash
-				continuation, err := newOIDCStepupContinuation(time.Now(), state, "provider-code")
+				continuation, err := newOIDCStepupContinuation(time.Now(), stepupState(), "provider-code")
 				if err != nil {
 					return err
 				}
@@ -360,5 +354,99 @@ func TestOIDCBinderCookieIsHostPrefixedAndCrossSite(t *testing.T) {
 	}
 	if binder.Path != "/" || binder.Domain != "" || !binder.Secure || !binder.HttpOnly || binder.SameSite != http.SameSiteNoneMode {
 		t.Fatalf("binder must be Path=/, host-only, Secure, HttpOnly, SameSite=None; got %q", binder.String())
+	}
+}
+
+// TestOIDCFlowSettersRefuseWhenTheBinderCannotBeSealed holds every setter to
+// minting nothing unbound: a deployment whose codec never builds cannot seal a
+// binder, and the flow cookie must not go out without one.
+func TestOIDCFlowSettersRefuseWhenTheBinderCannotBeSealed(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range binderReaderCases(t) {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			handler := newKeylessSealedCookieHandler()
+			app := fiber.New()
+			app.Get("/mint", func(c fiber.Ctx) error {
+				if err := testCase.mint(handler, c); err == nil {
+					return c.SendStatus(fiber.StatusNoContent)
+				}
+				return c.SendStatus(fiber.StatusConflict)
+			})
+			response, err := app.Test(httptest.NewRequest(http.MethodGet, "/mint", nil), testConfigNoTimeout)
+			if err != nil {
+				t.Fatalf("mint: %v", err)
+			}
+			defer func() { _ = response.Body.Close() }()
+			assertStatusCode(t, response, http.StatusConflict)
+			if flow := responseCookie(response.Cookies(), handler.cookieName(testCase.spec)); flow != nil && flow.Value != "" {
+				t.Fatalf("a %s cookie went out without a binder: %q", testCase.name, flow.String())
+			}
+		})
+	}
+}
+
+func TestOIDCStepupContinuationRefusesAStepupBoundToAnotherBrowser(t *testing.T) {
+	t.Parallel()
+
+	handler := newStepupTestHandler(t)
+	app := fiber.New()
+	app.Get("/park", func(c fiber.Ctx) error {
+		state, err := newOIDCIdentityLinkStepupState(time.Now(), 42)
+		if err != nil {
+			return err
+		}
+		state.BinderHash = hashOIDCBinder("another-browser")
+		continuation, err := newOIDCStepupContinuation(time.Now(), state, "provider-code")
+		if err != nil {
+			return err
+		}
+		if err := handler.setOIDCStepupContinuationCookie(c, continuation); err == nil {
+			return c.SendStatus(fiber.StatusNoContent)
+		}
+		return c.SendStatus(fiber.StatusConflict)
+	})
+	response, err := app.Test(httptest.NewRequest(http.MethodGet, "/park", nil), testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("park: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	assertStatusCode(t, response, http.StatusConflict)
+	if parked := responseCookie(response.Cookies(), handler.cookieName(oidcStepupContinuationCookieSpec)); parked != nil {
+		t.Fatalf("another browser's step-up was parked: %q", parked.String())
+	}
+}
+
+// TestOIDCBinderReaderKeepsABinderMintedEarlierInTheResponse holds the reader
+// to the binder this response already wrote: an unusable binder on the request
+// must not queue a clear over the fresh one.
+func TestOIDCBinderReaderKeepsABinderMintedEarlierInTheResponse(t *testing.T) {
+	t.Parallel()
+
+	handler := newStepupTestHandler(t)
+	app := fiber.New()
+	app.Get("/mint-then-read", func(c fiber.Ctx) error {
+		hash, err := handler.oidcBinderHash(c)
+		if err != nil {
+			return err
+		}
+		if read := handler.requestOIDCBinder(c, time.Now()); read == "" || hashOIDCBinder(read) != hash {
+			return c.SendStatus(fiber.StatusConflict)
+		}
+		return c.SendStatus(fiber.StatusNoContent)
+	})
+	request := httptest.NewRequest(http.MethodGet, "/mint-then-read", nil)
+	request.Header.Set("Cookie", handler.cookieName(oidcBinderCookieSpec)+"=forged")
+	response, err := app.Test(request, testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("mint then read: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	assertStatusCode(t, response, http.StatusNoContent)
+	binder := responseCookie(response.Cookies(), handler.cookieName(oidcBinderCookieSpec))
+	if binder == nil || strings.TrimSpace(binder.Value) == "" {
+		t.Fatal("the binder minted in this response was replaced by a clear")
 	}
 }
