@@ -11,7 +11,7 @@ import (
 // The temperature's measurement details (migration 050): the local time of day
 // the reading was taken, the measurement site and a marker for the first
 // reading on a new thermometer. They are recorded behind the owner's
-// track_bbt_details setting, describe a reading, and are owner-only like the
+// measurement-details setting, describe a reading, and are owner-only like the
 // reading itself: owner pages and the owner's own export, never the .ics feed
 // or a webhook. No estimate reads them.
 

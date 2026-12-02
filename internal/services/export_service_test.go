@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -627,19 +628,12 @@ func assertExportCSVTrackingColumns(t *testing.T, columns []string, indexByHeade
 	}
 	// Append-only stability contract: Cycle start and Uncertain keep their
 	// positions after Pregnancy test, then the LH test column, and the BBT
-	// excluded column is appended last (docs/export.md "Stability").
+	// excluded column, then the three measurement-detail columns are appended
+	// last (docs/export.md "Stability").
 	headers := ExportCSVHeaders()
-	if got := headers[len(headers)-4]; got != "Cycle start" {
-		t.Fatalf("expected fourth-to-last header to be Cycle start, got %q", got)
-	}
-	if got := headers[len(headers)-3]; got != "Uncertain" {
-		t.Fatalf("expected third-to-last header to be Uncertain, got %q", got)
-	}
-	if got := headers[len(headers)-2]; got != "LH test" {
-		t.Fatalf("expected second-to-last header to be LH test, got %q", got)
-	}
-	if got := headers[len(headers)-1]; got != "BBT excluded" {
-		t.Fatalf("expected last header to be BBT excluded, got %q", got)
+	want := []string{"Cycle start", "Uncertain", "LH test", "BBT excluded", "BBT time", "BBT site", "New thermometer"}
+	if got := headers[len(headers)-len(want):]; !slices.Equal(got, want) {
+		t.Fatalf("expected the appended tail %v, got %v", want, got)
 	}
 	if got := csvLHTestLabel(models.LHTestNone); got != "" {
 		t.Fatalf("expected an empty cell for no LH test result, got %q", got)

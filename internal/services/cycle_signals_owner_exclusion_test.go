@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -154,7 +155,8 @@ func TestBBTExclusionRoundTripsThroughTheExportAndImportsFalseFromAnOldFile(t *t
 
 	row := ExportCSVRow{BBT: new(36.55), BBTExcluded: true}
 	columns, headers := row.Columns(), ExportCSVHeaders()
-	if len(columns) != len(headers) || headers[len(headers)-1] != "BBT excluded" || columns[len(columns)-1] != "Yes" {
-		t.Fatalf("CSV column: header %q value %q (%d/%d)", headers[len(headers)-1], columns[len(columns)-1], len(headers), len(columns))
+	index := slices.Index(headers, "BBT excluded")
+	if len(columns) != len(headers) || index < 0 || columns[index] != "Yes" {
+		t.Fatalf("CSV column: header at %d of %d, %d values", index, len(headers), len(columns))
 	}
 }
