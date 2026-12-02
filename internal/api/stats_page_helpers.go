@@ -269,6 +269,7 @@ func (handler *Handler) buildStatsPageData(ctx context.Context, user *models.Use
 		"BBTChartPoints":                      viewData.CurrentCycleBBTChart.Points,
 		"BBTUnitLabel":                        translateMessage(messages, viewData.CurrentCycleBBTChart.UnitLabelKey()),
 		"CycleRibbon":                         viewData.CycleRibbon,
+		"CycleHistory":                        viewData.CycleHistory,
 		"PhaseMoodInsights":                   viewData.PhaseMoodInsights,
 		"PhaseSymptomInsights":                viewData.PhaseSymptomInsights,
 		"Statements":                          viewData.Statements,

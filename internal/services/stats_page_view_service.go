@@ -64,6 +64,7 @@ type StatsPageViewData struct {
 	SymptomCounts                     []StatsSymptomCountViewData
 	CurrentCycleBBTChart              StatsBBTChartViewData
 	CycleRibbon                       StatsCycleRibbon
+	CycleHistory                      StatsCycleHistory
 	PhaseMoodInsights                 []StatsPhaseMoodInsight
 	PhaseSymptomInsights              []StatsPhaseSymptomInsight
 	Statements                        []StatsStatement
@@ -114,6 +115,7 @@ type statsOwnerInsightsViewData struct {
 	symptomPatterns         []StatsSymptomPatternViewData
 	currentCycleBBTChart    StatsBBTChartViewData
 	cycleRibbon             StatsCycleRibbon
+	cycleHistory            StatsCycleHistory
 	phaseSymptomInsights    []StatsPhaseSymptomInsight
 	statements              []StatsStatement
 	hasPhaseSymptomInsights bool
@@ -206,6 +208,7 @@ func (service *StatsService) BuildStatsPageViewData(ctx context.Context, user *m
 		SymptomCounts:                       symptomCounts,
 		CurrentCycleBBTChart:                ownerInsights.currentCycleBBTChart,
 		CycleRibbon:                         ownerInsights.cycleRibbon,
+		CycleHistory:                        ownerInsights.cycleHistory,
 		PhaseMoodInsights:                   phaseMoodInsights,
 		PhaseSymptomInsights:                ownerInsights.phaseSymptomInsights,
 		Statements:                          ownerInsights.statements,
@@ -291,6 +294,10 @@ func (service *StatsService) buildOwnerStatsInsights(ctx context.Context, user *
 	if trend, ok := buildCycleLengthTrendStatement(completedCycleLengths); ok {
 		insights.statements = append(insights.statements, trend)
 	}
+	today := DateAtLocation(now, location)
+	boundaryCtx := BoundaryContextFor(user, today)
+	completedCycles := buildCompletedCycleSpans(logs, location, boundaryCtx)
+	insights.cycleHistory = buildStatsCycleHistory(user, stats, logs, completedCycles, today, location)
 	if service.symptoms == nil {
 		return insights, nil
 	}
@@ -299,8 +306,6 @@ func (service *StatsService) buildOwnerStatsInsights(ctx context.Context, user *
 	if err != nil {
 		return statsOwnerInsightsViewData{}, fmt.Errorf("%w: %v", ErrStatsPageViewLoadSymptoms, err)
 	}
-	boundaryCtx := BoundaryContextFor(user, DateAtLocation(now, location))
-	completedCycles := buildCompletedCycleSpans(logs, location, boundaryCtx)
 	insights.cycleRibbon = buildStatsCycleRibbon(user, stats, logs, completedCycles)
 	insights.lastCycleSymptoms = buildLastCycleSymptomCounts(language, logs, completedCycles, symptomByID, location)
 	insights.symptomPatterns = buildSymptomPatternInsights(logs, completedCycles, symptomByID, location)
