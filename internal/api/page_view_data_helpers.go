@@ -56,6 +56,7 @@ func (handler *Handler) buildDashboardViewData(ctx context.Context, user *models
 		"ReminderBannerDaysUntil":               viewData.ReminderBanner.DaysUntil,
 		"ReminderBannerCountable":               viewData.ReminderBanner.Countable,
 		"ReminderBannerApproximate":             viewData.ReminderBanner.Approximate,
+		"TemperatureShiftBanner":                viewData.TemperatureShiftBanner,
 		"Today":                                 viewData.Today.Format("2006-01-02"),
 		"TodayDateRaw":                          viewData.Today,
 		"Yesterday":                             viewData.Yesterday.Format("2006-01-02"),

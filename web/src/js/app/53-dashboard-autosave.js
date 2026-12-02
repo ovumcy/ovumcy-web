@@ -410,6 +410,7 @@
     { selector: "[data-dashboard-cycle-ribbon]", anchorOnly: false },
     { selector: "[data-dashboard-prediction-explainer]", anchorOnly: false },
     { selector: "[data-dashboard-reminder-banner]", anchorOnly: false },
+    { selector: "[data-dashboard-temperature-shift]", anchorOnly: false },
     { selector: "[data-dashboard-cycle-warnings]", anchorOnly: false },
     { selector: "[data-dashboard-prediction-disclaimer]", anchorOnly: true },
     { selector: "[data-dashboard-factor-hint]", anchorOnly: false }

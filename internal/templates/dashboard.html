@@ -299,6 +299,17 @@
       </p>
       {{end}}
 
+      {{if and .IsOwner .TemperatureShiftBanner.Show}}
+      {{/* After the fact, from recorded readings: never a fertility status.
+           Shown under the confirmed day's own gate; re-fetched and swapped
+           after a pregnancy-result save. */}}
+      <p class="dashboard-status-notice text-sm" data-dashboard-temperature-shift>
+        {{printf (t .Messages "dashboard.temperature_shift_confirmed") (formatLocalizedDate .Lang .TemperatureShiftBanner.Since "display")}}
+        {{printf (tn .Messages .Lang "dashboard.temperature_shift_readings_above" .TemperatureShiftBanner.ReadingsAbove) .TemperatureShiftBanner.ReadingsAbove}}
+        <span class="journal-muted" data-dashboard-temperature-shift-qualifier>{{t .Messages "dashboard.temperature_shift_qualifier"}}</span>
+      </p>
+      {{end}}
+
       {{if or .CycleDataStale .LateCycle.Visible .NextPeriodInPast .OvulationInPast}}
       {{/* The warnings block is re-fetched and swapped after a pregnancy-result save. */}}
       <div class="dashboard-status-warnings text-sm" data-dashboard-cycle-warnings>

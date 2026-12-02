@@ -190,6 +190,14 @@ func currentCycleDetectionBound(today time.Time, location *time.Location) time.T
 // that a surface which has already resolved it does not resolve a second,
 // possibly different one.
 func ConfirmedCurrentCycleOvulation(user *models.User, logs []models.DailyLog, stats CycleStats, today time.Time, location *time.Location) (time.Time, bool) {
+	shift, ok := ConfirmedCurrentCycleShift(user, logs, stats, today, location)
+	return shift.OvulationDate, ok
+}
+
+// ConfirmedCurrentCycleShift is ConfirmedCurrentCycleOvulation with the shift
+// behind the day; both answer under the one gate below, so a surface describing
+// the shift cannot show it where the confirmed day is withheld.
+func ConfirmedCurrentCycleShift(user *models.User, logs []models.DailyLog, stats CycleStats, today time.Time, location *time.Location) (ConfirmedTemperatureShift, bool) {
 	// The two PROJECTED dates used to stand in this gate beside the recorded
 	// anchor: a projection the model withheld (no ovulation date, no next period
 	// start) withheld the confirmation too — "until the window itself follows
@@ -202,7 +210,7 @@ func ConfirmedCurrentCycleOvulation(user *models.User, logs []models.DailyLog, s
 	// LastPeriodStart stays: it is a RECORDED cycle start and the detection
 	// series' own lower bound below, not a projection.
 	if user == nil || !user.TrackBBT || stats.LastPeriodStart.IsZero() {
-		return time.Time{}, false
+		return ConfirmedTemperatureShift{}, false
 	}
 
 	// The gate lives HERE rather than at each surface, so the calendar, the
@@ -214,19 +222,45 @@ func ConfirmedCurrentCycleOvulation(user *models.User, logs []models.DailyLog, s
 	// and this day was read off recorded temperatures instead. Every surface
 	// still withholds the window and the fertility status derived from it.
 	if ConfirmedOvulationWithheld(user, stats) {
-		return time.Time{}, false
+		return ConfirmedTemperatureShift{}, false
 	}
 
 	cycleStart := CalendarDay(stats.LastPeriodStart, location)
 	if CalendarDaysBetween(cycleStart, today) < 0 {
-		return time.Time{}, false
+		return ConfirmedTemperatureShift{}, false
 	}
 
-	signal := inferBBTOvulationDate(logs, cycleStart, currentCycleDetectionBound(today, location), location)
-	if signal.IsZero() {
-		return time.Time{}, false
+	points := collectCycleBBTPoints(logs, cycleStart, currentCycleDetectionBound(today, location), location)
+	recordedDays, dayValues := bbtSeriesFromPoints(points)
+	shift, found := detectBBTShift(recordedDays, dayValues)
+	if !found {
+		return ConfirmedTemperatureShift{}, false
 	}
-	return signal, true
+	coverlineUnits := bbtStoredUnits(shift.Coverline)
+	readingsAbove := 0
+	for _, point := range points {
+		if point.CycleDay >= shift.FirstHighDay && bbtStoredUnits(point.Value) > coverlineUnits {
+			readingsAbove++
+		}
+	}
+	return ConfirmedTemperatureShift{
+		OvulationDate:          ovulationDateForFirstHighDay(cycleStart, shift.FirstHighDay),
+		FirstHighDate:          cycleDayDate(cycleStart, shift.FirstHighDay),
+		Rule:                   shift.Rule,
+		ReadingsAboveCoverline: readingsAbove,
+	}, true
+}
+
+// ConfirmedTemperatureShift is the current cycle's confirmed thermal shift:
+// the ovulation day ConfirmedCurrentCycleOvulation names, the first elevated
+// day, the rule that confirmed it, and how many detection readings from the
+// first elevated day on stayed strictly above the coverline. It describes
+// recorded readings after the fact and carries no fertility claim.
+type ConfirmedTemperatureShift struct {
+	OvulationDate          time.Time
+	FirstHighDate          time.Time
+	Rule                   string
+	ReadingsAboveCoverline int
 }
 
 // ConfirmedOvulationSupersedes reports whether a PROJECTED ovulation day is one
@@ -322,7 +356,10 @@ func ovulationDateFromBBTPoints(points []cycleBBTPoint, cycleStart time.Time) (t
 	if !ok {
 		return time.Time{}, false
 	}
+	return ovulationDateForFirstHighDay(cycleStart, firstHighDay), true
+}
 
+func ovulationDateForFirstHighDay(cycleStart time.Time, firstHighDay int) time.Time {
 	// Ovulation precedes the sustained thermal shift: basal temperature rises the
 	// day after ovulation, so the estimate is the day before the first elevated
 	// day, clamped at the cycle start; the series' upper edge is the caller's
@@ -349,7 +386,13 @@ func ovulationDateFromBBTPoints(points []cycleBBTPoint, cycleStart time.Time) (t
 	// Every consumer reads this value as a calendar day only
 	// (CalendarDaysBetween in the luteal inference, CalendarDayKey on the grid),
 	// so re-anchoring it moves no date on any surface.
-	return dateOnly(cycleStart).AddDate(0, 0, ovulationCycleDay-1), true
+	return cycleDayDate(cycleStart, ovulationCycleDay)
+}
+
+// cycleDayDate is cycle day n as a UTC-anchored calendar day, for the reason
+// ovulationDateForFirstHighDay gives.
+func cycleDayDate(cycleStart time.Time, cycleDay int) time.Time {
+	return dateOnly(cycleStart).AddDate(0, 0, cycleDay-1)
 }
 
 // detectBBTShiftFirstHighDay is the one shared "3-over-6" detector: luteal
