@@ -384,6 +384,20 @@ classical symptothermal ("3-over-6") one:
   of range or on a tagged day — stays on the stats chart, in its table and in
   the export, drawn in square brackets with the reason, and a note under the
   chart names the range. Nothing is deleted or rewritten.
+- **Measurement details (opt-in).** With the "BBT measurement details"
+  tracking setting on (off by default), the day editor records beside the
+  temperature the local time it was taken (`bbt_time`), the site — oral,
+  vaginal, rectal or axillary; methods treat axillary as the least reliable
+  site — and a "new thermometer" marker for the first reading on a new
+  device. A day without a reading stores none of them. In the stats table a
+  reading taken far from the owner's usual time carries a note "measured at
+  HH:MM, usual HH:MM": the usual time is the median of the times of the same
+  cycle's **other** timed readings, at least 3 of them are needed, and "far"
+  is a difference of 60 minutes or more, read around the clock (23:30 and
+  00:15 are 45 minutes apart). A new-thermometer reading carries a marker.
+  Both are display only: they never change the detection and never exclude a
+  reading (only the owner's exclusion above does), and no fertility claim is
+  derived from any detail.
 - With fewer than 6 undisturbed in-range readings before a candidate day, or without a
   qualifying 3-day run, no shift is reported: the chart draws no coverline and
   no marker, and the luteal inference falls back to the cervical-mucus signal

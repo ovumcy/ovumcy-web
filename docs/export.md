@@ -35,6 +35,9 @@ Response body:
       "sex_activity": "protected",
       "bbt": 36.7,
       "bbt_excluded": false,
+      "bbt_time": "06:45",
+      "bbt_site": "oral",
+      "new_thermometer": false,
       "cervical_mucus": "creamy",
       "pregnancy_test": "negative",
       "lh_test": "none",
@@ -78,6 +81,9 @@ Field semantics:
 | `sex_activity` | string | One of `none`, `protected`, `unprotected`. |
 | `bbt` | float | Basal body temperature in Celsius, always — storage is canonical Celsius regardless of the account's display unit, and export emits the stored value unconverted. Emitted only when measured; the key is absent on unmeasured days. On import, an absent key, an explicit `null`, or a legacy `0` are all read as "not measured"; a value outside the accepted range is read as "not measured" too, like any other malformed field, rather than rejecting the day. |
 | `bbt_excluded` | boolean | `true` when the owner left that day's reading out of the temperature-shift check; the reading itself is still in `bbt`. Always `false` on a day without a reading. Absent from an export written before it existed; import reads an absent value as `false`, and drops a `true` beside no reading. |
+| `bbt_time` | string | Local wall-clock time the reading was taken, `HH:MM` (`00:00`–`23:59`); `""` when none was recorded and always `""` on a day without a reading. Absent from an export written before migration 050; import reads an absent key, a malformed time, or a time beside no reading as "not recorded". |
+| `bbt_site` | string | Where the reading was taken: `oral`, `vaginal`, `rectal` or `axillary`; `""` when none was recorded and always `""` on a day without a reading. Absent from an export written before migration 050; import reads an absent key, an unknown site, or a site beside no reading as "not recorded". |
+| `new_thermometer` | boolean | `true` when the owner marked the reading as the first on a new thermometer. Always `false` on a day without a reading. Absent from an export written before migration 050; import reads an absent value as `false`, and drops a `true` beside no reading. |
 | `cervical_mucus` | string | One of `none`, `dry`, `moist`, `creamy`, `eggwhite`. |
 | `pregnancy_test` | string | One of `none`, `negative`, `positive`. |
 | `lh_test` | string | One of `none`, `negative`, `positive`. A stored result only: it is never read by the cycle or ovulation estimates. Absent from an export written before it existed; import reads an absent or unknown value as `none`. |
@@ -106,10 +112,12 @@ Date, Period, Flow, Mood rating, Sex activity, BBT (C), Cervical mucus,
 Cramps, Headache, Acne, Mood, Bloating, Fatigue, Breast tenderness,
 Back pain, Nausea, Spotting, Irritability, Insomnia, Food cravings,
 Diarrhea, Constipation, Swelling, Cycle factors, Other, Notes, Pregnancy test,
-Cycle start, Uncertain, LH test, BBT excluded
+Cycle start, Uncertain, LH test, BBT excluded, BBT time, BBT site,
+New thermometer
 ```
 
 - `BBT excluded` is appended after `LH test`: `Yes` when the owner left that day's reading out of the temperature-shift check, `No` otherwise.
+- `BBT time`, `BBT site` and `New thermometer` are appended after `BBT excluded`. `BBT time` is `HH:MM` and `BBT site` the same lowercase value as the JSON `bbt_site`; both cells are empty when nothing was recorded. `New thermometer` is `Yes`/`No`. On a day without a reading they are empty, empty and `No`.
 
 Cell semantics:
 
