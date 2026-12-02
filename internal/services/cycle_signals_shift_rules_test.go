@@ -46,9 +46,16 @@ func TestBBTShiftRulesNameWhichRuleConfirmed(t *testing.T) {
 	}
 }
 
-func TestBBTShiftRuleLabelKeyIsEmptyWithoutADrawnShift(t *testing.T) {
-	if key := (StatsBBTChartViewData{}).ShiftRuleLabelKey(); key != "" {
-		t.Fatalf("a chart without a shift names rule %q", key)
+func TestBBTShiftRuleLabelKeyNamesEachRule(t *testing.T) {
+	for rule, want := range map[string]string{
+		"":                        "",
+		BBTShiftRuleStandard:      "stats.bbt_shift_rule_standard",
+		BBTShiftRuleFourthReading: "stats.bbt_shift_rule_fourth_reading",
+		BBTShiftRuleOneDip:        "stats.bbt_shift_rule_one_dip",
+	} {
+		if key := (StatsBBTChartViewData{ShiftRule: rule}).ShiftRuleLabelKey(); key != want {
+			t.Fatalf("rule %q names %q, want %q", rule, key, want)
+		}
 	}
 }
 
