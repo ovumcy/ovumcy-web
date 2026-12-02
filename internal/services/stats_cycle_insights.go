@@ -38,11 +38,25 @@ type StatsBBTChartViewData struct {
 	// TemperatureUnit is the unit every number above is expressed in. The zero
 	// value is storage's Celsius; inTemperatureUnit is the only way to another.
 	TemperatureUnit string
+	// PreviousCycleValues is the previous completed cycle's readings, aligned
+	// to Labels by cycle day (withPreviousCycleOverlay); set only with
+	// HasPreviousCycle.
+	PreviousCycleValues []*float64
+	HasPreviousCycle    bool
 }
 
 // BaselineText prints the coverline at the precision of every other reading.
 func (chart StatsBBTChartViewData) BaselineText(language string) string {
-	return formatBBTChartPointValue(language, chart.Baseline)
+	return formatBBTChartValueIn(language, chart.Baseline, chart.TemperatureUnit)
+}
+
+// ValueDecimals is the precision formatBBTChartValueIn prints in the chart's
+// unit, handed to the chart script for the coverline label it draws itself.
+func (chart StatsBBTChartViewData) ValueDecimals() int {
+	if NormalizeTemperatureUnit(chart.TemperatureUnit) == TemperatureUnitFahrenheit {
+		return 2
+	}
+	return numberDecimals
 }
 
 // UnitLabelKey names the catalogue entry for the unit the chart's numbers are
@@ -67,28 +81,43 @@ func (chart StatsBBTChartViewData) inTemperatureUnit(language string, unit strin
 		return chart
 	}
 
-	values := make([]*float64, len(chart.Values))
-	for index, value := range chart.Values {
-		if value != nil {
-			converted := roundTemperatureValue(celsiusToFahrenheit(*value))
-			values[index] = &converted
-		}
-	}
+	values := fahrenheitSeries(chart.Values)
+	previous := fahrenheitSeries(chart.PreviousCycleValues)
 	points := make([]StatsBBTChartPointViewData, len(chart.Points))
 	copy(points, chart.Points)
 	for index := range points {
 		if points[index].HasValue && index < len(values) && values[index] != nil {
-			points[index].ValueText = formatBBTChartPointValue(language, *values[index])
+			points[index].ValueText = formatBBTChartValueIn(language, *values[index], TemperatureUnitFahrenheit)
+		}
+		if index < len(previous) && previous[index] != nil {
+			points[index].PreviousValueText = formatBBTChartValueIn(language, *previous[index], TemperatureUnitFahrenheit)
 		}
 	}
 
 	chart.Values = values
+	if chart.HasPreviousCycle {
+		chart.PreviousCycleValues = previous
+	}
 	chart.Points = points
 	if chart.HasBaseline {
 		chart.Baseline = roundTemperatureValue(celsiusToFahrenheit(chart.Baseline))
 	}
 	chart.TemperatureUnit = TemperatureUnitFahrenheit
 	return chart
+}
+
+func fahrenheitSeries(celsius []*float64) []*float64 {
+	if celsius == nil {
+		return nil
+	}
+	converted := make([]*float64, len(celsius))
+	for index, value := range celsius {
+		if value != nil {
+			fahrenheit := roundTemperatureValue(celsiusToFahrenheit(*value))
+			converted[index] = &fahrenheit
+		}
+	}
+	return converted
 }
 
 // StatsBBTChartPointViewData is one plotted day, spelled out for the surfaces
@@ -106,6 +135,9 @@ type StatsBBTChartPointViewData struct {
 	// ExclusionLabelKey names why the detector skipped this reading
 	// (bbtDetectionExclusion); empty for a reading it read.
 	ExclusionLabelKey string
+	// PreviousValueText is the previous cycle's reading on the same cycle day,
+	// empty when it has none or the chart carries no overlay.
+	PreviousValueText string
 }
 
 // IsExcluded reports whether the chart brackets this reading.
@@ -327,6 +359,9 @@ func buildOwnerCurrentCycleBBTChart(user *models.User, language string, stats Cy
 			chart.Points[index].IsMarker = false
 		}
 	}
+	if cycleStart, today, ok := resolveCurrentCycleBBTBounds(stats, now, location); ok {
+		chart = chart.withPreviousCycleOverlay(user, language, logs, cycleStart, today, location)
+	}
 	return chart
 }
 
@@ -359,6 +394,17 @@ func buildCurrentCycleBBTChartPoints(language string, cycleStart time.Time, labe
 // number on the page.
 func formatBBTChartPointValue(language string, value float64) string {
 	return FormatLocalizedNumber(language, value)
+}
+
+// formatBBTChartValueIn is formatBBTChartPointValue for a value already in
+// unit: Fahrenheit keeps the hundredth (trailing zeros trimmed, as the day
+// editor shows it), since a tenth of a °F is coarser than the readings
+// Fahrenheit thermometers report.
+func formatBBTChartValueIn(language string, value float64, unit string) string {
+	if NormalizeTemperatureUnit(unit) == TemperatureUnitFahrenheit {
+		return formatLocalizedNumberAt(language, value, 2)
+	}
+	return formatBBTChartPointValue(language, value)
 }
 
 func resolveCurrentCycleBBTBounds(stats CycleStats, now time.Time, location *time.Location) (time.Time, time.Time, bool) {

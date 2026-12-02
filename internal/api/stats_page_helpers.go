@@ -52,6 +52,9 @@ func mapStatsBBTChartData(chart services.StatsBBTChartViewData, messages map[str
 	if chart.HasBaseline {
 		payload["baseline"] = chart.Baseline
 	}
+	if chart.HasPreviousCycle {
+		payload["previous"] = chart.PreviousCycleValues
+	}
 	if chart.HasMarker {
 		payload["markerIndex"] = chart.MarkerIndex
 		if chart.MarkerLabelKey != "" {
@@ -274,6 +277,8 @@ func (handler *Handler) buildStatsPageData(ctx context.Context, user *models.Use
 		"HasSymptomPatterns":                  viewData.HasSymptomPatterns,
 		"HasCurrentCycleBBTChart":             viewData.HasCurrentCycleBBTChart,
 		"BBTHasBaseline":                      viewData.CurrentCycleBBTChart.HasBaseline,
+		"BBTHasPreviousCycle":                 viewData.CurrentCycleBBTChart.HasPreviousCycle,
+		"BBTValueDecimals":                    viewData.CurrentCycleBBTChart.ValueDecimals(),
 		"BBTExcludedNote":                     buildStatsBBTExcludedNote(messages, language, viewData.CurrentCycleBBTChart),
 		"BBTReadingCount":                     viewData.CurrentCycleBBTChart.ReadingCount,
 		"BBTReadingsRequired":                 viewData.CurrentCycleBBTChart.ReadingsRequired,
