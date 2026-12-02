@@ -22,6 +22,7 @@ type oidcLogoutBridgeCookiePayload struct {
 	SessionID     string `json:"session_id"`
 	UserID        uint   `json:"user_id"`
 	ExpiresAtUnix int64  `json:"expires_at_unix"`
+	BinderHash    string `json:"binder_hash"`
 }
 
 // setOIDCLogoutBridgeCookie seals the bridge handle for one owner's sign-out.
@@ -39,10 +40,15 @@ func (handler *Handler) setOIDCLogoutBridgeCookie(c fiber.Ctx, sessionID string,
 		now = time.Now()
 	}
 	expiresAt := now.UTC().Add(time.Minute)
+	binderHash, err := handler.oidcBinderHash(c)
+	if err != nil {
+		return err
+	}
 	bridgePayload := oidcLogoutBridgeCookiePayload{
 		SessionID:     sessionID,
 		UserID:        userID,
 		ExpiresAtUnix: expiresAt.Unix(),
+		BinderHash:    binderHash,
 	}
 
 	serialized, err := json.Marshal(bridgePayload)
@@ -65,7 +71,7 @@ func (handler *Handler) readOIDCLogoutBridgeCookie(c fiber.Ctx, now time.Time) o
 	}
 
 	payload := oidcLogoutBridgeCookiePayload{}
-	if err := json.Unmarshal(decoded, &payload); err != nil || !payload.validAt(now) {
+	if err := json.Unmarshal(decoded, &payload); err != nil || !payload.validAt(now) || !handler.requestMatchesOIDCBinder(c, payload.BinderHash) {
 		handler.clearOIDCLogoutBridgeCookie(c)
 		return oidcLogoutBridgeCookiePayload{}
 	}

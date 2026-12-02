@@ -335,7 +335,7 @@ func TestOIDCCallbackIssuesTheLanguageCookieFromTheStoredPreference(t *testing.T
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	callbackRequest.Header.Set("Accept-Language", "en")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
@@ -394,7 +394,7 @@ func TestOIDCCallbackTeardownRetractsTheLanguageCookieItJustIssued(t *testing.T)
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	callbackRequest.Header.Set("Accept-Language", "en")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)

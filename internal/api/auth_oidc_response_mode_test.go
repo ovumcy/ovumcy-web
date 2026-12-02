@@ -61,7 +61,7 @@ func startQueryModeOIDC(t *testing.T) (app *fiber.App, stub *stubOIDCWorkflowSer
 	if stub.lastStartVerifier != "" && strings.Contains(cookie.Value, stub.lastStartVerifier) {
 		t.Fatal("OIDC state cookie must be sealed; the raw PKCE verifier must not appear in plaintext")
 	}
-	return builtApp, stub, cookie.String(), stub.lastStartState
+	return builtApp, stub, withOIDCBinder(t, startResponse, cookie.String()), stub.lastStartState
 }
 
 func TestOIDCCallbackQueryModeGETSucceedsWithSealedState(t *testing.T) {
@@ -229,7 +229,7 @@ func TestOIDCCallbackFormPostModeIgnoresQuery(t *testing.T) {
 	}.Encode()
 	callbackRequest := httptest.NewRequest(http.MethodPost, target, strings.NewReader(""))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse := mustAppResponse(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, http.StatusSeeOther)

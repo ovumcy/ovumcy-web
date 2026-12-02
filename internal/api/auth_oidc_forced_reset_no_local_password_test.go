@@ -77,7 +77,7 @@ func assertOIDCCallbackRefusesTheForcedReset(t *testing.T, stub *stubOIDCWorkflo
 		"code":  {"provider-code"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	callbackResponse, logOutput := captureAuditedRequest(t, app, callbackRequest)
 	assertStatusCode(t, callbackResponse, fiber.StatusSeeOther)
@@ -159,7 +159,7 @@ func TestResetRequiredAuditLineNamesItsCause(t *testing.T) {
 			"code":  {"provider-code"},
 		}.Encode()))
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		request.Header.Set("Cookie", stateCookie.String())
+		request.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 		response, logOutput := captureAuditedRequest(t, app, request)
 		assertStatusCode(t, response, fiber.StatusSeeOther)
 		if line := securityEventLine(t, logOutput, "auth.oidc_callback", "reset_required"); !strings.Contains(line, "cause") || !strings.Contains(line, services.ResetCauseMustChangePassword) {

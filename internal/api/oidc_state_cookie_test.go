@@ -96,8 +96,13 @@ func TestOIDCStateCookieRoundTripPreservesPayload(t *testing.T) {
 		t.Fatal("expected sealed oidc state cookie in response")
 	}
 
+	binderValue := responseCookieValue(sealResponse.Cookies(), secureWireName(t, oidcBinderCookieName))
+	if binderValue == "" {
+		t.Fatal("expected the binder cookie in the sealing response")
+	}
+
 	openRequest := httptest.NewRequest("GET", security.OIDCCallbackPath, nil)
-	openRequest.Header.Set("Cookie", secureWireName(t, oidcStateCookieName)+"="+cookieValue)
+	openRequest.Header.Set("Cookie", secureWireName(t, oidcStateCookieName)+"="+cookieValue+"; "+secureWireName(t, oidcBinderCookieName)+"="+binderValue)
 	openResponse, err := app.Test(openRequest, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("open request: %v", err)

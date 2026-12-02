@@ -136,7 +136,7 @@ func TestOIDCLinkNeverBindsAForeignSubjectWithoutAFreshStepUp(t *testing.T) {
 		request := httptest.NewRequest(http.MethodPost, "/auth/oidc/callback", strings.NewReader(form.Encode()))
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		request.Header.Set("Accept", "application/json")
-		request.Header.Set("Cookie", joinCookieHeader(fixture.authCookie, cookiePair(stateCookie), stepup))
+		request.Header.Set("Cookie", withOIDCBinder(t, start, joinCookieHeader(fixture.authCookie, cookiePair(stateCookie), stepup)))
 		return mustAppResponse(t, fixture.app, request)
 	}
 

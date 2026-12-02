@@ -20,7 +20,9 @@ const (
 // cookieWireName is the one place a cookie's name on the wire is decided. Under
 // COOKIE_SECURE a Path=/ cookie takes `__Host-` and any other path `__Secure-`.
 // Only `__Host-` makes the browser refuse one set by a sibling subdomain for the
-// parent domain (cookie tossing, WEB-573); `__Secure-` allows Domain (WEB-581). With COOKIE_SECURE off the name is unchanged, since
+// parent domain (cookie tossing, WEB-573); `__Secure-` allows Domain, which the
+// OIDC binder answers for the narrow-path cookies (oidc_binder_cookie.go,
+// WEB-581). With COOKIE_SECURE off the name is unchanged, since
 // a prefixed cookie needs Secure and a secure origin to be stored at all.
 func cookieWireName(name, path string, secure bool) string {
 	if !secure {

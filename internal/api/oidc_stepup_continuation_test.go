@@ -146,7 +146,8 @@ func TestStepupContinueRouteRefusesAnOffOriginNavigation(t *testing.T) {
 	// could complete an erasure or a link at a moment of its choosing.
 	request := httptest.NewRequest(http.MethodGet, oidcCallbackContinuePath, nil)
 	request.Header.Set("Accept", "text/html,application/xhtml+xml")
-	request.Header.Set("Cookie", joinCookieHeader(fixture.authCookie, cookiePair(continuation)))
+	ownerCookies := withOIDCBinder(t, startResponse, joinCookieHeader(fixture.authCookie, cookiePair(continuation)))
+	request.Header.Set("Cookie", ownerCookies)
 	crossSiteNavigation.applyTo(request)
 
 	refused := mustAppResponse(t, fixture.app, request)
@@ -157,7 +158,7 @@ func TestStepupContinueRouteRefusesAnOffOriginNavigation(t *testing.T) {
 	}
 
 	// The owner's own return still works: the refusal spent nothing.
-	completed := continueLeg(t, fixture, joinCookieHeader(fixture.authCookie, cookiePair(continuation)))
+	completed := continueLeg(t, fixture, ownerCookies)
 	defer func() { _ = completed.Body.Close() }()
 	assertStatusCode(t, completed, http.StatusOK)
 }

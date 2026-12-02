@@ -47,7 +47,7 @@ func runOIDCCallbackWithAuthError(t *testing.T, authErr error, auditLogEnabled b
 		"code":  {"provider-code"},
 	}.Encode()))
 	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", stateCookie.String())
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
 
 	response := mustAppResponse(t, app, callbackRequest)
 	setCookies := make([]string, 0, len(response.Cookies()))

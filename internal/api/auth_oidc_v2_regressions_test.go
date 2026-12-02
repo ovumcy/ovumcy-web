@@ -451,7 +451,7 @@ func TestOIDCLogoutBridgeRedirectDegradesALegacyBridgeCookieToLocalSignOut(t *te
 	if err != nil {
 		t.Fatalf("marshal legacy bridge payload: %v", err)
 	}
-	legacyCookie := oidcLogoutBridgeCookieName + "=" + mustSealOIDCLogoutBridgePayload(t, serialized)
+	legacyCookie := oidcLogoutBridgeCookieName + "=" + mustSealOIDCLogoutBridgePayload(t, serialized) + "; " + mustBuildOIDCBinderCookiePair(t)
 
 	request := httptest.NewRequest(http.MethodGet, oidcLogoutBridgeRedirectPath, nil)
 	request.Header.Set("Cookie", legacyCookie)
@@ -579,11 +579,38 @@ func mustBuildOIDCLogoutBridgeCookieHeader(t *testing.T, sessionID string, userI
 		SessionID:     sessionID,
 		UserID:        userID,
 		ExpiresAtUnix: 4102444800,
+		BinderHash:    hashOIDCBinder(testLogoutBridgeBinder),
 	})
 	if err != nil {
 		t.Fatalf("marshal oidc logout bridge cookie payload: %v", err)
 	}
-	return oidcLogoutBridgeCookieName + "=" + mustSealOIDCLogoutBridgePayload(t, serialized)
+	return oidcLogoutBridgeCookieName + "=" + mustSealOIDCLogoutBridgePayload(t, serialized) + "; " + mustBuildOIDCBinderCookiePair(t)
+}
+
+// testLogoutBridgeBinder is the browser binder the hand-built bridge cookies
+// are minted for; mustBuildOIDCBinderCookiePair is the matching binder cookie
+// the same simulated browser presents beside them.
+const testLogoutBridgeBinder = "logout-bridge-test-binder-value-0123456789ab"
+
+func mustBuildOIDCBinderCookiePair(t *testing.T) string {
+	t.Helper()
+
+	serialized, err := json.Marshal(oidcBinderPayload{
+		Binder:    testLogoutBridgeBinder,
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	})
+	if err != nil {
+		t.Fatalf("marshal oidc binder payload: %v", err)
+	}
+	codec, err := newSecureCookieCodec([]byte("test-secret-key"))
+	if err != nil {
+		t.Fatalf("init secure cookie codec: %v", err)
+	}
+	sealed, err := codec.seal(oidcBinderCookieName, serialized)
+	if err != nil {
+		t.Fatalf("seal oidc binder payload: %v", err)
+	}
+	return oidcBinderCookieName + "=" + sealed
 }
 
 func mustSealOIDCLogoutBridgePayload(t *testing.T, serialized []byte) string {

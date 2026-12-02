@@ -132,7 +132,7 @@ func readStepupCookie(t *testing.T, response *http.Response) string {
 	t.Helper()
 	for _, c := range response.Cookies() {
 		if c.Name == secureWireName(t, oidcStepupCookieName) && c.Value != "" {
-			return c.Name + "=" + c.Value
+			return withOIDCBinder(t, response, c.Name+"="+c.Value)
 		}
 	}
 	t.Fatal("expected ovumcy_oidc_stepup cookie in start response")
@@ -447,7 +447,7 @@ func TestOIDCCompleteLocalPasswordSetupHandsTheRevealOverSameOrigin(t *testing.T
 	// guard and still admit the owner's own return.
 	continueRequest := httptest.NewRequest(http.MethodGet, oidcCallbackContinuePath, nil)
 	continueRequest.Header.Set("Accept", "text/html,application/xhtml+xml")
-	continueRequest.Header.Set("Cookie", joinCookieHeader(fixture.authCookie, cookiePair(continuationCookie)))
+	continueRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, joinCookieHeader(fixture.authCookie, cookiePair(continuationCookie))))
 	sameOriginNavigation.applyTo(continueRequest)
 
 	callbackResponse := mustAppResponse(t, fixture.app, continueRequest)
