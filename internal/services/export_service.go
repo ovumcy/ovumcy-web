@@ -638,6 +638,8 @@ func csvCycleFactorLabel(key string) string {
 		return "Sleep disruption"
 	case models.CycleFactorMedicationChange:
 		return "Medication change"
+	case models.CycleFactorAlcohol:
+		return "Alcohol"
 	default:
 		return ""
 	}

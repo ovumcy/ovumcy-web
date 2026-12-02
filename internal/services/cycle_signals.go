@@ -505,7 +505,7 @@ func bbtSeriesFromPoints(points []cycleBBTPoint) ([]int, map[int]float64) {
 // collectCycleBBTPoints builds the detection series: one undisturbed reading
 // per calendar day (the latest same-day reading wins, matching the chart
 // series). Readings bbtDetectionExclusion names — outside the detection range,
-// or on a day tagged illness or sleep_disruption — are excluded entirely: a
+// or on a day tagged illness, sleep_disruption or alcohol — are excluded entirely: a
 // fever must neither inflate the coverline nor confirm an elevated streak.
 // seriesEnd is exclusive and belongs to the caller: the next observed start for
 // a completed cycle, currentCycleDetectionBound for the current one.
@@ -540,10 +540,12 @@ func collectCycleBBTPoints(logs []models.DailyLog, cycleStart time.Time, seriesE
 }
 
 // isBBTDisturbedLog reports whether the day carries a factor that distorts
-// basal temperature independently of ovulation (#249 disturbance rejection).
+// basal temperature independently of ovulation (#249 disturbance rejection;
+// alcohol added by WEB-578).
 func isBBTDisturbedLog(logEntry models.DailyLog) bool {
 	for _, factorKey := range logEntry.CycleFactorKeys {
-		if factorKey == models.CycleFactorIllness || factorKey == models.CycleFactorSleepDisruption {
+		switch factorKey {
+		case models.CycleFactorIllness, models.CycleFactorSleepDisruption, models.CycleFactorAlcohol:
 			return true
 		}
 	}

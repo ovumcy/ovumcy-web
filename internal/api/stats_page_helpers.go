@@ -200,7 +200,7 @@ func buildStatsBBTExcludedNote(messages map[string]string, language string, char
 	unit := translateMessage(messages, chart.UnitLabelKey())
 	pattern, translated := lookupMessage(messages, "stats.bbt_excluded_note")
 	if !translated {
-		pattern = "Readings in brackets are left out of the temperature-shift check: values below %s or above %s, and days tagged Illness or Sleep disruption. They stay in your records."
+		pattern = "Readings in brackets are left out of the temperature-shift check: values below %s or above %s, and days tagged Illness, Sleep disruption or Alcohol. They stay in your records."
 	}
 	return fmt.Sprintf(pattern, services.JoinUnit(low, unit), services.JoinUnit(high, unit))
 }

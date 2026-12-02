@@ -12,6 +12,7 @@ var supportedDayCycleFactorKeys = []string{
 	models.CycleFactorTravel,
 	models.CycleFactorSleepDisruption,
 	models.CycleFactorMedicationChange,
+	models.CycleFactorAlcohol,
 }
 
 func SupportedDayCycleFactorKeys() []string {
@@ -32,6 +33,8 @@ func DayCycleFactorTranslationKey(key string) string {
 		return "dashboard.cycle_factors.sleep_disruption"
 	case models.CycleFactorMedicationChange:
 		return "dashboard.cycle_factors.medication_change"
+	case models.CycleFactorAlcohol:
+		return "dashboard.cycle_factors.alcohol"
 	default:
 		return ""
 	}
@@ -49,6 +52,8 @@ func DayCycleFactorIcon(key string) string {
 		return "🌙"
 	case models.CycleFactorMedicationChange:
 		return "💊"
+	case models.CycleFactorAlcohol:
+		return "🍷"
 	default:
 		return "•"
 	}
@@ -103,6 +108,8 @@ func normalizeDayCycleFactorKey(key string) string {
 		return models.CycleFactorSleepDisruption
 	case models.CycleFactorMedicationChange:
 		return models.CycleFactorMedicationChange
+	case models.CycleFactorAlcohol:
+		return models.CycleFactorAlcohol
 	default:
 		return ""
 	}
