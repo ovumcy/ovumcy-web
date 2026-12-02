@@ -58,6 +58,8 @@ var exportCSVHeaders = []string{
 	"BBT time",
 	"BBT site",
 	"New thermometer",
+	"Mucus sensation",
+	"Mucus appearance",
 }
 
 // exportSymptomColumnsByName maps a symptom's name onto the built-in KEY whose
@@ -187,6 +189,8 @@ type ExportJSONEntry struct {
 	BBTSite       string             `json:"bbt_site"`
 	NewThermo     bool               `json:"new_thermometer"`
 	CervicalMucus string             `json:"cervical_mucus"`
+	MucusSense    string             `json:"mucus_sensation"`
+	MucusAppear   string             `json:"mucus_appearance"`
 	PregnancyTest string             `json:"pregnancy_test"`
 	LHTest        string             `json:"lh_test"`
 	CycleFactors  []string           `json:"cycle_factors"`
@@ -209,6 +213,8 @@ type ExportCSVRow struct {
 	BBTSite       string
 	NewThermo     bool
 	CervicalMucus string
+	MucusSense    string
+	MucusAppear   string
 	PregnancyTest string
 	LHTest        string
 	CycleFactors  []string
@@ -332,7 +338,9 @@ func (service *ExportService) BuildJSONEntries(ctx context.Context, userID uint,
 			BBTTime:       FormatDayBBTTime(exportBBTDetails(logEntry).TimeMinutes),
 			BBTSite:       exportBBTDetails(logEntry).Site,
 			NewThermo:     exportBBTDetails(logEntry).NewThermometer,
-			CervicalMucus: NormalizeDayCervicalMucus(logEntry.CervicalMucus),
+			CervicalMucus: exportCervicalMucus(logEntry),
+			MucusSense:    exportMucusSensation(logEntry),
+			MucusAppear:   exportMucusAppearance(logEntry),
 			PregnancyTest: NormalizeDayPregnancyTest(logEntry.PregnancyTest),
 			LHTest:        NormalizeDayLHTest(logEntry.LHTest),
 			CycleFactors:  normalizeExportCycleFactorKeys(logEntry.CycleFactorKeys),
@@ -366,7 +374,9 @@ func (service *ExportService) BuildCSVRows(ctx context.Context, userID uint, fro
 			BBTTime:       FormatDayBBTTime(exportBBTDetails(logEntry).TimeMinutes),
 			BBTSite:       exportBBTDetails(logEntry).Site,
 			NewThermo:     exportBBTDetails(logEntry).NewThermometer,
-			CervicalMucus: csvCervicalMucusLabel(logEntry.CervicalMucus),
+			CervicalMucus: csvCervicalMucusLabel(exportCervicalMucus(logEntry)),
+			MucusSense:    csvMucusSensationLabel(exportMucusSensation(logEntry)),
+			MucusAppear:   csvMucusAppearanceLabel(exportMucusAppearance(logEntry)),
 			PregnancyTest: csvPregnancyTestLabel(logEntry.PregnancyTest),
 			LHTest:        csvLHTestLabel(logEntry.LHTest),
 			CycleFactors:  csvCycleFactorLabels(logEntry.CycleFactorKeys),
@@ -460,7 +470,25 @@ func (row ExportCSVRow) Columns() []string {
 		row.BBTTime,
 		row.BBTSite,
 		csvYesNo(row.NewThermo),
+		row.MucusSense,
+		row.MucusAppear,
 	}
+}
+
+// The one-field cervical_mucus is exported derived from the pair, the value a
+// day save writes, so the three columns of a day always agree.
+func exportCervicalMucus(logEntry models.DailyLog) string {
+	return DeriveCervicalMucus(storedDayMucus(logEntry))
+}
+
+func exportMucusSensation(logEntry models.DailyLog) string {
+	sensation, _ := storedDayMucus(logEntry)
+	return sensation
+}
+
+func exportMucusAppearance(logEntry models.DailyLog) string {
+	_, appearance := storedDayMucus(logEntry)
+	return appearance
 }
 
 // exportBBTDetails carries the measurement details only beside the reading the
@@ -616,6 +644,30 @@ func csvCervicalMucusLabel(value string) string {
 		return "Creamy"
 	case models.CervicalMucusEggWhite:
 		return "Egg white"
+	default:
+		return "None"
+	}
+}
+
+func csvMucusSensationLabel(value string) string {
+	switch NormalizeDayMucusSensation(value) {
+	case models.MucusSensationDry:
+		return "Dry"
+	case models.MucusSensationMoist:
+		return "Moist"
+	case models.MucusSensationWet:
+		return "Wet"
+	default:
+		return "None"
+	}
+}
+
+func csvMucusAppearanceLabel(value string) string {
+	switch NormalizeDayMucusAppearance(value) {
+	case models.MucusAppearanceCreamy:
+		return "Creamy"
+	case models.MucusAppearanceStretchy:
+		return "Stretchy"
 	default:
 		return "None"
 	}

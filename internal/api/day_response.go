@@ -28,6 +28,8 @@ type dayResponse struct {
 	BBTSite         string    `json:"bbt_site"`
 	NewThermometer  bool      `json:"new_thermometer"`
 	CervicalMucus   string    `json:"cervical_mucus"`
+	MucusSensation  string    `json:"mucus_sensation"`
+	MucusAppearance string    `json:"mucus_appearance"`
 	PregnancyTest   string    `json:"pregnancy_test"`
 	LHTest          string    `json:"lh_test"`
 	CycleFactorKeys []string  `json:"cycle_factor_keys"`
@@ -57,6 +59,8 @@ func newDayResponse(entry models.DailyLog) dayResponse {
 		BBTSite:         services.NormalizeDayBBTSite(entry.BBTSite),
 		NewThermometer:  entry.NewThermometer,
 		CervicalMucus:   entry.CervicalMucus,
+		MucusSensation:  services.NormalizeDayMucusSensation(entry.MucusSensation),
+		MucusAppearance: services.NormalizeDayMucusAppearance(entry.MucusAppearance),
 		PregnancyTest:   entry.PregnancyTest,
 		LHTest:          entry.LHTest,
 		CycleFactorKeys: entry.CycleFactorKeys,

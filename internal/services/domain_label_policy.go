@@ -49,18 +49,27 @@ func SexActivityTranslationKey(value string) string {
 	}
 }
 
-func CervicalMucusTranslationKey(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case models.CervicalMucusDry:
-		return "dashboard.cervical_mucus.dry"
-	case models.CervicalMucusMoist:
-		return "dashboard.cervical_mucus.moist"
-	case models.CervicalMucusCreamy:
-		return "dashboard.cervical_mucus.creamy"
-	case models.CervicalMucusEggWhite:
-		return "dashboard.cervical_mucus.eggwhite"
+func MucusSensationTranslationKey(value string) string {
+	switch NormalizeDayMucusSensation(value) {
+	case models.MucusSensationDry:
+		return "dashboard.mucus_sensation.dry"
+	case models.MucusSensationMoist:
+		return "dashboard.mucus_sensation.moist"
+	case models.MucusSensationWet:
+		return "dashboard.mucus_sensation.wet"
 	default:
-		return "dashboard.cervical_mucus.none"
+		return "dashboard.mucus_sensation.none"
+	}
+}
+
+func MucusAppearanceTranslationKey(value string) string {
+	switch NormalizeDayMucusAppearance(value) {
+	case models.MucusAppearanceCreamy:
+		return "dashboard.mucus_appearance.creamy"
+	case models.MucusAppearanceStretchy:
+		return "dashboard.mucus_appearance.stretchy"
+	default:
+		return "dashboard.mucus_appearance.none"
 	}
 }
 

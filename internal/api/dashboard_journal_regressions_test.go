@@ -489,7 +489,7 @@ func TestDashboardJournalKeepsRareFieldsBehindOneDisclosure(t *testing.T) {
 		{hook: htmlNodeAttrEquals("data-dashboard-section", "mood"), inside: false, name: "mood"},
 		{hook: htmlNodeAttrEquals("data-dashboard-section", "symptoms"), inside: false, name: "symptoms"},
 		{hook: htmlNodeAttrEquals("name", "sex_activity"), inside: true, name: "intimacy"},
-		{hook: htmlNodeAttrEquals("name", "cervical_mucus"), inside: true, name: "cervical mucus"},
+		{hook: htmlNodeAttrEquals("name", "mucus_sensation"), inside: true, name: "cervical mucus"},
 		{hook: htmlNodeAttrEquals("name", "lh_test"), inside: true, name: "the LH test"},
 		{hook: htmlNodeHasAttr("data-pregnancy-test"), inside: true, name: "the pregnancy test"},
 		{hook: htmlNodeAttrEquals("id", "dashboard-bbt"), inside: true, name: "BBT"},
@@ -548,7 +548,7 @@ func TestDashboardJournalMoreDisclosureOpensForDataItHolds(t *testing.T) {
 		document := mustParseHTMLDocument(t, mustRenderDashboard(t, app, authCookie, "en"))
 		form := dashboardSaveForm(t, document)
 
-		if htmlFindElement(form, htmlNodeAttrEquals("name", "cervical_mucus")) != nil {
+		if htmlFindElement(form, htmlNodeAttrEquals("name", "mucus_sensation")) != nil {
 			t.Fatal("expected an untracked field to stay absent from the form, not to be folded into the disclosure")
 		}
 		if htmlHasAttr(dashboardMoreDisclosure(t, form), "open") {

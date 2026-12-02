@@ -453,7 +453,7 @@ test.describe('Settings: profile and cycle', () => {
     });
     expect(invalidState.valid).toBe(false);
     expect(invalidState.validationMessage).not.toBe('');
-    await expect(page.locator('[data-dashboard-save-form] input[name="cervical_mucus"][value="dry"]')).toBeVisible();
+    await expect(page.locator('[data-dashboard-save-form] input[name="mucus_sensation"][value="dry"]')).toBeVisible();
     await expect(page.locator('[data-dashboard-save-form] [data-sex-activity-details]')).toHaveCount(0);
     await saveDashboardEntry(page, async () => {
       await bbtInput.fill('98.6');
@@ -496,7 +496,7 @@ test.describe('Settings: profile and cycle', () => {
     await page.goto('/dashboard');
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.locator('[data-dashboard-save-form] input[name="bbt"]')).toHaveCount(0);
-    await expect(page.locator('[data-dashboard-save-form] input[name="cervical_mucus"][value="dry"]')).toHaveCount(0);
+    await expect(page.locator('[data-dashboard-save-form] input[name="mucus_sensation"][value="dry"]')).toHaveCount(0);
     await expect(page.locator('[data-dashboard-save-form] [data-lh-test-option]')).toHaveCount(0);
     await openDashboardMoreFields(page);
     await expect(page.locator('[data-dashboard-save-form] [data-sex-activity-details]')).toBeVisible();

@@ -566,7 +566,7 @@ func inferEggWhiteOvulationDate(logs []models.DailyLog, cycleStart time.Time, ne
 		if day.Before(cycleStart) || !day.Before(nextStart) {
 			continue
 		}
-		if NormalizeDayCervicalMucus(logEntry.CervicalMucus) != models.CervicalMucusEggWhite {
+		if !DayHasPeakMucus(logEntry) {
 			continue
 		}
 		lastEggWhite = day
@@ -575,8 +575,10 @@ func inferEggWhiteOvulationDate(logs []models.DailyLog, cycleStart time.Time, ne
 		return lastEggWhite
 	}
 
-	// Peak-day rule: the last day of fertile-quality (egg-white) mucus is the peak
-	// fertility signal, and ovulation most commonly follows it by about a day.
+	// Peak-day rule: the last day of peak-type mucus — a wet or slippery
+	// sensation or clear, stretchy mucus, the more fertile of the two
+	// observations (IsPeakMucus) — is the peak fertility signal, and ovulation
+	// most commonly follows it by about a day.
 	// Estimate ovulation as the day after the peak, clamped to stay before the
 	// next cycle start (a peak on the final cycle day keeps the peak day itself).
 	//

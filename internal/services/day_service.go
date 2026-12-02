@@ -33,7 +33,9 @@ type DayEntryInput struct {
 	BBTTimeMinutes  *int
 	BBTSite         string
 	NewThermometer  bool
-	CervicalMucus   string
+	CervicalMucus   string // derived from the pair (normalizeDayMucusInput); a write naming neither half is mapped from it
+	MucusSensation  string
+	MucusAppearance string
 	PregnancyTest   string
 	LHTest          string
 	CycleFactorKeys []string
@@ -187,6 +189,8 @@ func fetchLogByDate(ctx context.Context, find func(context.Context, uint, time.T
 			Mood:            0,
 			SexActivity:     models.SexActivityNone,
 			CervicalMucus:   models.CervicalMucusNone,
+			MucusSensation:  models.MucusSensationNone,
+			MucusAppearance: models.MucusAppearanceNone,
 			PregnancyTest:   models.PregnancyTestNone,
 			LHTest:          models.LHTestNone,
 			CycleFactorKeys: []string{},
@@ -194,7 +198,8 @@ func fetchLogByDate(ctx context.Context, find func(context.Context, uint, time.T
 		}, nil
 	}
 	entry.SexActivity = NormalizeDaySexActivity(entry.SexActivity)
-	entry.CervicalMucus = NormalizeDayCervicalMucus(entry.CervicalMucus)
+	entry.MucusSensation, entry.MucusAppearance = storedDayMucus(entry)
+	entry.CervicalMucus = DeriveCervicalMucus(entry.MucusSensation, entry.MucusAppearance)
 	entry.PregnancyTest = NormalizeDayPregnancyTest(entry.PregnancyTest)
 	entry.LHTest = NormalizeDayLHTest(entry.LHTest)
 	entry.CycleFactorKeys, _ = NormalizeDayCycleFactorKeys(entry.CycleFactorKeys)
@@ -277,6 +282,8 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 		entry.BBTSite = payload.BBTSite
 		entry.NewThermometer = payload.NewThermometer
 		entry.CervicalMucus = payload.CervicalMucus
+		entry.MucusSensation = payload.MucusSensation
+		entry.MucusAppearance = payload.MucusAppearance
 		entry.PregnancyTest = payload.PregnancyTest
 		entry.LHTest = payload.LHTest
 		entry.CycleFactorKeys = payload.CycleFactorKeys
@@ -302,6 +309,8 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 		BBTSite:         payload.BBTSite,
 		NewThermometer:  payload.NewThermometer,
 		CervicalMucus:   payload.CervicalMucus,
+		MucusSensation:  payload.MucusSensation,
+		MucusAppearance: payload.MucusAppearance,
 		PregnancyTest:   payload.PregnancyTest,
 		LHTest:          payload.LHTest,
 		CycleFactorKeys: payload.CycleFactorKeys,
@@ -360,7 +369,8 @@ func mergePreservedDayEntryInput(existing models.DailyLog, payload DayEntryInput
 		payload.setBBTDetails(normalizeDayBBTDetails(payload.BBT, storedDayBBTDetails(existing)))
 	}
 	if payload.PreserveCervicalMucus {
-		payload.CervicalMucus = NormalizeDayCervicalMucus(existing.CervicalMucus)
+		payload.MucusSensation, payload.MucusAppearance = storedDayMucus(existing)
+		payload.CervicalMucus = DeriveCervicalMucus(payload.MucusSensation, payload.MucusAppearance)
 	}
 	if payload.PreserveLHTest {
 		payload.LHTest = NormalizeDayLHTest(existing.LHTest)
@@ -393,7 +403,9 @@ type DayEntryFields struct {
 	BBTTime         bool
 	BBTSite         bool
 	NewThermometer  bool
-	CervicalMucus   bool
+	CervicalMucus   bool // the one-field key; named without either half it states the whole pair
+	MucusSensation  bool
+	MucusAppearance bool
 	PregnancyTest   bool
 	LHTest          bool
 	CycleFactorKeys bool
@@ -458,9 +470,21 @@ func mergeDayEntryPatch(existing models.DailyLog, patch DayEntryInput, fields Da
 	}
 	// The details, like the exclusion, describe the merged reading.
 	merged.setBBTDetails(normalizeDayBBTDetails(merged.BBT, merged.bbtDetails()))
-	if !fields.CervicalMucus {
-		merged.CervicalMucus = NormalizeDayCervicalMucus(existing.CervicalMucus)
+	sensation, appearance := storedDayMucus(existing)
+	if fields.CervicalMucus && !fields.MucusSensation && !fields.MucusAppearance {
+		// The one-field key alone: its value is validated as sent by
+		// NormalizeDayEntryInput, which maps it onto the pair.
+		sensation, appearance = "", ""
+	} else {
+		if fields.MucusSensation {
+			sensation = patch.MucusSensation
+		}
+		if fields.MucusAppearance {
+			appearance = patch.MucusAppearance
+		}
+		merged.CervicalMucus = DeriveCervicalMucus(sensation, appearance)
 	}
+	merged.MucusSensation, merged.MucusAppearance = sensation, appearance
 	if !fields.PregnancyTest {
 		merged.PregnancyTest = NormalizeDayPregnancyTest(existing.PregnancyTest)
 	}
@@ -527,6 +551,8 @@ func dayEntryPatchConflicts(existing models.DailyLog, written DayEntryInput, fie
 		conflicts(fields.BBTSite, base.Fields.BBTSite, func(a, b DayEntryInput) bool { return a.BBTSite == b.BBTSite }) ||
 		conflicts(fields.NewThermometer, base.Fields.NewThermometer, func(a, b DayEntryInput) bool { return a.NewThermometer == b.NewThermometer }) ||
 		conflicts(fields.CervicalMucus, base.Fields.CervicalMucus, func(a, b DayEntryInput) bool { return a.CervicalMucus == b.CervicalMucus }) ||
+		conflicts(fields.MucusSensation, base.Fields.MucusSensation, func(a, b DayEntryInput) bool { return a.MucusSensation == b.MucusSensation }) ||
+		conflicts(fields.MucusAppearance, base.Fields.MucusAppearance, func(a, b DayEntryInput) bool { return a.MucusAppearance == b.MucusAppearance }) ||
 		conflicts(fields.PregnancyTest, base.Fields.PregnancyTest, func(a, b DayEntryInput) bool { return a.PregnancyTest == b.PregnancyTest }) ||
 		conflicts(fields.LHTest, base.Fields.LHTest, func(a, b DayEntryInput) bool { return a.LHTest == b.LHTest }) ||
 		conflicts(fields.CycleFactorKeys, base.Fields.CycleFactorKeys, func(a, b DayEntryInput) bool { return slices.Equal(a.CycleFactorKeys, b.CycleFactorKeys) }) ||
@@ -554,6 +580,8 @@ func dayLogFromEntryInput(input DayEntryInput) models.DailyLog {
 		BBTSite:         input.BBTSite,
 		NewThermometer:  input.NewThermometer,
 		CervicalMucus:   input.CervicalMucus,
+		MucusSensation:  input.MucusSensation,
+		MucusAppearance: input.MucusAppearance,
 		PregnancyTest:   input.PregnancyTest,
 		LHTest:          input.LHTest,
 		CycleFactorKeys: input.CycleFactorKeys,
@@ -1118,6 +1146,8 @@ func (service *DayService) manualCycleStartPayload(ctx context.Context, userID u
 	if !IsValidDayFlow(payload.Flow) {
 		payload.Flow = models.FlowNone
 	}
+	payload.MucusSensation, payload.MucusAppearance = storedDayMucus(existingEntry)
+	payload.CervicalMucus = DeriveCervicalMucus(payload.MucusSensation, payload.MucusAppearance)
 	return payload, nil
 }
 

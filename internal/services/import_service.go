@@ -372,6 +372,16 @@ func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 		bbtTime = nil
 	}
 	input.setBBTDetails(normalizeDayBBTDetails(input.BBT, dayBBTDetails{TimeMinutes: bbtTime, Site: entry.BBTSite, NewThermometer: entry.NewThermo}))
+	// A file written before migration 051 carries cervical_mucus alone and is
+	// mapped onto the pair as the migration mapped stored days. A half the file
+	// names out of vocabulary counts as absent.
+	if IsValidDayMucusSensation(entry.MucusSense) {
+		input.MucusSensation = entry.MucusSense
+	}
+	if IsValidDayMucusAppearance(entry.MucusAppear) {
+		input.MucusAppearance = entry.MucusAppear
+	}
+	input = normalizeDayMucusInput(input)
 	if !input.IsPeriod {
 		input.Flow = models.FlowNone
 	}
@@ -475,6 +485,8 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 				BBTSite:         day.input.BBTSite,
 				NewThermometer:  day.input.NewThermometer,
 				CervicalMucus:   day.input.CervicalMucus,
+				MucusSensation:  day.input.MucusSensation,
+				MucusAppearance: day.input.MucusAppearance,
 				PregnancyTest:   day.input.PregnancyTest,
 				LHTest:          day.input.LHTest,
 				CycleFactorKeys: day.input.CycleFactorKeys,

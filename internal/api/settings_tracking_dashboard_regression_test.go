@@ -64,7 +64,7 @@ func TestTrackingSettingsExposeBBTAndCervicalMucusOnDashboard(t *testing.T) {
 
 	assertBodyContainsAll(t, rendered,
 		bodyStringMatch{fragment: `id="dashboard-bbt"`, message: "expected dashboard BBT field after enabling tracking"},
-		bodyStringMatch{fragment: `name="cervical_mucus"`, message: "expected dashboard cervical mucus controls after enabling tracking"},
+		bodyStringMatch{fragment: `name="mucus_sensation"`, message: "expected dashboard cervical mucus controls after enabling tracking"},
 	)
 }
 
