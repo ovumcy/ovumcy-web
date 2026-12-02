@@ -31,10 +31,14 @@ func TestDashboardRendersTheTemperatureShiftBannerBesideItsQualifier(t *testing.
 	}
 	text := normalizeHTMLText(htmlNodeText(banner))
 	since := services.LocalizedDateDisplay("en", services.AddCalendarDays(today, -2, time.UTC))
-	for _, want := range []string{"Temperature shift confirmed", since, "3 readings above the coverline", "not a fertility status"} {
+	for _, want := range []string{"Temperature shift confirmed", since, "3 readings above the coverline"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("banner = %q, want it to contain %q", text, want)
 		}
+	}
+	qualifier := dashboardElementByDataAttr(banner, "data-dashboard-temperature-shift-qualifier")
+	if qualifier == nil || !strings.Contains(normalizeHTMLText(htmlNodeText(qualifier)), "not a fertility status") {
+		t.Fatalf("banner = %q, want its after-the-fact qualifier inside it", text)
 	}
 	if strings.Contains(strings.ToLower(text), "not fertile") || strings.Contains(strings.ToLower(text), "safe") {
 		t.Fatalf("banner = %q reads as a fertility status", text)
