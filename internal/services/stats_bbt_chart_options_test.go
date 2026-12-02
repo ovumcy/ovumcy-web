@@ -85,6 +85,21 @@ func TestBBTChartOverlayNeedsAsManyReadingsAsAChartOfItsOwn(t *testing.T) {
 	}
 }
 
+// TestBBTChartOverlayWithNoReadingInsideTheAxisDrawsNothing covers a previous
+// cycle charted only on days past the current axis: clipping leaves nothing,
+// and an empty overlay is no overlay.
+func TestBBTChartOverlayWithNoReadingInsideTheAxisDrawsNothing(t *testing.T) {
+	chart, logs, cycleStart, today := bbtOverlayFixture(t, 0)
+	previousStart := statscycleinsightsCovDay(t, "2025-12-04")
+	for offset := 10; offset < 20; offset++ {
+		logs = append(logs, models.DailyLog{Date: previousStart.AddDate(0, 0, offset), BBT: new(36.20)})
+	}
+
+	if overlaid := chart.withPreviousCycleOverlay(nil, "en", logs, cycleStart, today, time.UTC); overlaid.HasPreviousCycle || overlaid.PreviousCycleValues != nil {
+		t.Fatal("expected no overlay when every previous reading falls past the current axis")
+	}
+}
+
 // TestBBTChartFahrenheitKeepsTheHundredth pins the °F precision: a reading,
 // its table text, the overlay and the coverline label keep two decimals (a
 // tenth of a °F is coarser than a Fahrenheit thermometer reads), while Celsius
