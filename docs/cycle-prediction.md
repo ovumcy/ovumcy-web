@@ -350,6 +350,12 @@ classical symptothermal ("3-over-6") one:
   shift the standard rule confirmed keeps its day; an exception can only find a
   shift where none was confirmed, or an earlier one. The stats chart names the
   rule that confirmed the drawn shift.
+- **Dashboard banner** — where the dashboard names a confirmed ovulation day,
+  a line describes the shift after the fact: the date of the first elevated
+  day and how many readings since then are strictly above the coverline (a
+  dip is a reading, not counted). It is worded as an estimate from recorded
+  temperatures, sits above the page's disclaimer, and states no fertility
+  status. It has no gate of its own (`ConfirmedCurrentCycleShift`).
 - **Ovulation estimate** — the calendar day **before** the first elevated day
   (the rise follows ovulation by about a day).
 - **Disturbance exclusion** — readings on days tagged with the `illness` or

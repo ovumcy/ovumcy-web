@@ -67,6 +67,7 @@ type DashboardViewData struct {
 	CycleContext                      DashboardCycleContext
 	CycleHero                         DashboardCycleHero
 	ReminderBanner                    DashboardReminderBanner
+	TemperatureShiftBanner            DashboardTemperatureShiftBanner
 	Today                             time.Time
 	Yesterday                         time.Time
 	YesterdayMonth                    string
@@ -237,6 +238,7 @@ func (service *DashboardViewService) BuildDashboardViewData(ctx context.Context,
 		CycleContext:                      cycleContext,
 		CycleHero:                         BuildDashboardCycleHero(user, confirmedStats, cycleContext, dashboardCycleHeroInput{Logs: logs, Today: today, Location: location}),
 		ReminderBanner:                    reminderBanner,
+		TemperatureShiftBanner:            BuildDashboardTemperatureShiftBanner(user, logs, stats, today, location),
 		Today:                             today,
 		Yesterday:                         yesterday,
 		YesterdayMonth:                    yesterday.Format("2006-01"),
