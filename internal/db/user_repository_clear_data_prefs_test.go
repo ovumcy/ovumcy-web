@@ -72,6 +72,7 @@ func TestClearAllDataResetsDisplayPreferences(t *testing.T) {
 		"track_bbt":              true,
 		"track_cervical_mucus":   true,
 		"track_lh_test":          true,
+		"track_bbt_details":      true,
 		"hide_sex_chip":          true,
 		"hide_cycle_factors":     true,
 		"hide_notes_field":       true,
@@ -85,7 +86,7 @@ func TestClearAllDataResetsDisplayPreferences(t *testing.T) {
 	}
 
 	got := reloadUserForWebhook(t, repo, user.ID)
-	if got.TrackBBT || got.TrackCervicalMucus || got.TrackLHTest || got.HideSexChip || got.HideCycleFactors || got.HideNotesField {
+	if got.TrackBBT || got.TrackCervicalMucus || got.TrackLHTest || got.TrackBBTDetails || got.HideSexChip || got.HideCycleFactors || got.HideNotesField {
 		t.Fatalf("expected tracking toggles reset to false, got %+v", got)
 	}
 	if got.ShowHistoricalPhases {

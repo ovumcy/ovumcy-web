@@ -30,6 +30,13 @@ const (
 	LHTestNone     = "none"
 	LHTestNegative = "negative"
 	LHTestPositive = "positive"
+
+	// BBT measurement sites (050). The empty site means "not recorded".
+	BBTSiteNone     = ""
+	BBTSiteOral     = "oral"
+	BBTSiteVaginal  = "vaginal"
+	BBTSiteRectal   = "rectal"
+	BBTSiteAxillary = "axillary"
 )
 
 type DailyLog struct {
@@ -43,7 +50,10 @@ type DailyLog struct {
 	Mood            int       `gorm:"not null;default:0"`
 	SexActivity     string    `gorm:"column:sex_activity;not null;default:none"`
 	BBT             *float64  `gorm:"column:bbt"`
-	BBTExcluded     bool      `gorm:"column:bbt_excluded;not null;default:false"` // owner leaves the reading out of shift detection (049); false without a reading
+	BBTExcluded     bool      `gorm:"column:bbt_excluded;not null;default:false"`    // owner leaves the reading out of shift detection (049); false without a reading
+	BBTTimeMinutes  *int      `gorm:"column:bbt_time_minutes"`                       // local minute of day 0..1439 the reading was taken (050); nil when not recorded
+	BBTSite         string    `gorm:"column:bbt_site;not null;default:''"`           // one of the BBTSite* values (050); "" when not recorded
+	NewThermometer  bool      `gorm:"column:new_thermometer;not null;default:false"` // first reading on a new thermometer (050); false without a reading
 	CervicalMucus   string    `gorm:"column:cervical_mucus;not null;default:none"`
 	PregnancyTest   string    `gorm:"column:pregnancy_test;not null;default:none"`
 	LHTest          string    `gorm:"column:lh_test;not null;default:none"`

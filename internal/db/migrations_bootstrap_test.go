@@ -1362,6 +1362,10 @@ var dailyLogsTrackingContract = []struct {
 	// replacement for the stored 0 that migration 024 retired.
 	{Column: "bbt", NotNull: false},
 	{Column: "bbt_excluded", NotNull: true},
+	// bbt_time_minutes is nullable on purpose: NULL means "time not recorded".
+	{Column: "bbt_time_minutes", NotNull: false},
+	{Column: "bbt_site", NotNull: true},
+	{Column: "new_thermometer", NotNull: true},
 	{Column: "cervical_mucus", NotNull: true},
 	{Column: "pregnancy_test", NotNull: true},
 	// symptom_ids stays nullable — migration 003 rebuilds the SQLite table for
