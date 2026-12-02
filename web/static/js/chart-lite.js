@@ -41,6 +41,15 @@
   // text equivalent underneath it, so hovering can never be the only way to a
   // value.
   var HOVER_ATTRIBUTE = "data-chart-hover";
+
+  // The previous-cycle overlay is opt-in, remembered like the dashboard's
+  // cycle-view choices. The server clips it to the days the current cycle
+  // already spans, so it never runs ahead of today.
+  var OVERLAY_ATTRIBUTE = "data-chart-overlay-visible";
+  var OVERLAY_TOGGLE_SELECTOR = "[data-chart-overlay-toggle]";
+  var OVERLAY_STORAGE_KEY = "ovumcy_bbt_previous_cycle";
+  var OVERLAY_DASH = [2, 4];
+  var OVERLAY_POINT_RADIUS = 2;
   // Past these fractions of the plot width the tooltip would hang off the
   // shell, so it anchors by its near edge instead of by its centre.
   var TOOLTIP_START_FRACTION = 0.18;
@@ -149,6 +158,17 @@
         baseline = null;
       }
 
+      // The previous cycle's readings by cycle day, aligned to the labels; a
+      // gap is null exactly as in the main series.
+      var previousSource = kind === "line" && Array.isArray(parsed.previous) ? parsed.previous : [];
+      var previous = [];
+      var hasPrevious = false;
+      for (var previousIndex = 0; previousIndex < labels.length; previousIndex++) {
+        var previousValue = toFiniteNumber(previousSource[previousIndex]);
+        previous.push(previousValue);
+        hasPrevious = hasPrevious || isFiniteNumber(previousValue);
+      }
+
       var markerIndex = toFiniteNumber(parsed.markerIndex);
       if (!isFiniteNumber(markerIndex) || markerIndex < 0 || markerIndex >= labels.length) {
         markerIndex = null;
@@ -163,6 +183,7 @@
         valueTexts: valueTexts,
         excluded: excluded,
         baseline: baseline,
+        previous: hasPrevious ? previous : null,
         kind: kind,
         markerIndex: markerIndex,
         markerLabel: toText(parsed.markerLabel).trim()
@@ -413,6 +434,44 @@
     }
 
     context.stroke();
+    context.restore();
+  }
+
+  // The overlay sits under the current series in a thin dotted stroke with
+  // small plain dots: it is context, and must not compete with the current
+  // cycle's line, its dashed coverline or its ringed markers.
+  function drawOverlaySeries(context, values, xForIndex, yForValue, color) {
+    context.save();
+    context.setLineDash(OVERLAY_DASH);
+    context.strokeStyle = color;
+    context.lineWidth = HAIRLINE_WIDTH;
+    context.beginPath();
+    var hasSegment = false;
+    for (var index = 0; index < values.length; index++) {
+      if (!isFiniteNumber(values[index])) {
+        hasSegment = false;
+        continue;
+      }
+      var x = xForIndex(index);
+      var y = yForValue(values[index]);
+      if (!hasSegment) {
+        context.moveTo(x, y);
+        hasSegment = true;
+      } else {
+        context.lineTo(x, y);
+      }
+    }
+    context.stroke();
+    context.setLineDash([]);
+    context.fillStyle = color;
+    for (var pointIndex = 0; pointIndex < values.length; pointIndex++) {
+      if (!isFiniteNumber(values[pointIndex])) {
+        continue;
+      }
+      context.beginPath();
+      context.arc(xForIndex(pointIndex), yForValue(values[pointIndex]), OVERLAY_POINT_RADIUS, 0, Math.PI * 2);
+      context.fill();
+    }
     context.restore();
   }
 
@@ -800,7 +859,9 @@
     var context = canvasBundle.context;
     var padding = { top: 26, right: 22, bottom: 40, left: 46 };
     var isFahrenheitUnit = container.getAttribute("data-value-unit") === "fahrenheit";
-    var domain = createDomain(chartData.values, chartData.baseline, chartData.kind, isFahrenheitUnit);
+    var overlay = chartData.previous && container.hasAttribute(OVERLAY_ATTRIBUTE) ? chartData.previous : null;
+    var domainValues = overlay ? chartData.values.concat(overlay) : chartData.values;
+    var domain = createDomain(domainValues, chartData.baseline, chartData.kind, isFahrenheitUnit);
 
     if (!domain) {
       renderMessage(container, emptyText);
@@ -808,8 +869,14 @@
     }
 
     var ticks = domainTicks(domain);
-    var tickDecimals = valueDecimals;
-    if (decimalsAttribute === null) {
+    // A reading may carry more precision than the axis needs (°F to the
+    // hundredth on a 0.4 step), so a chart may fix its tick precision apart.
+    var tickDecimalsAttribute = container.getAttribute("data-tick-decimals");
+    var tickDecimals = tickDecimalsAttribute === null ? valueDecimals : Number(tickDecimalsAttribute);
+    if (!isFiniteNumber(tickDecimals)) {
+      tickDecimals = valueDecimals;
+    }
+    if (decimalsAttribute === null && tickDecimalsAttribute === null) {
       tickDecimals = 0;
       while (tickDecimals < 2 && ticks.some(function (tick) { return Number(tick.toFixed(tickDecimals)) !== tick; })) {
         tickDecimals++;
@@ -846,6 +913,7 @@
       dot: cssVar("--chart-dot", "#b9753e"),
       baseline: cssVar("--chart-baseline", "#9f8a75"),
       label: cssVar("--text-muted", "#9b8b7a"),
+      overlay: cssVar("--chart-overlay", cssVar("--text-muted", "#9b8b7a")),
       surface: cssVar("--bg-card", "#ffffff")
     };
 
@@ -854,6 +922,10 @@
 
     if (hasBaseline) {
       drawBaseline(context, padding, innerWidth, innerHeight, yForValue, chartData.baseline, baselineLabel, valueSuffix, valueDecimals, colors.baseline);
+    }
+
+    if (overlay) {
+      drawOverlaySeries(context, overlay, xForIndex, yForValue, colors.overlay);
     }
 
     // Both series are drawn as points on a connecting line. Cycle lengths used
@@ -909,6 +981,70 @@
     }
   }
 
+  function readOverlayPreference() {
+    try {
+      return window.localStorage.getItem(OVERLAY_STORAGE_KEY) === "on";
+    } catch {
+      return false;
+    }
+  }
+
+  function writeOverlayPreference(visible) {
+    try {
+      window.localStorage.setItem(OVERLAY_STORAGE_KEY, visible ? "on" : "off");
+    } catch {
+      // Storage may be refused (a private window); the choice then lasts
+      // this view only.
+    }
+  }
+
+  function overlayChartFor(toggle) {
+    var id = toggle.getAttribute("data-chart-overlay-toggle");
+    return id ? document.getElementById(id) : null;
+  }
+
+  function setOverlayVisible(chart, visible) {
+    if (visible) {
+      chart.setAttribute(OVERLAY_ATTRIBUTE, "");
+    } else {
+      chart.removeAttribute(OVERLAY_ATTRIBUTE);
+    }
+  }
+
+  // The toggle ships hidden: with no script there is no canvas to lay the
+  // overlay on. Binding it restores the remembered choice before the paint.
+  function bindOverlayToggles(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    var toggles = scope.querySelectorAll(OVERLAY_TOGGLE_SELECTOR);
+    var visible = readOverlayPreference();
+    for (var index = 0; index < toggles.length; index++) {
+      var chart = overlayChartFor(toggles[index]);
+      if (!chart) {
+        continue;
+      }
+      toggles[index].checked = visible;
+      setOverlayVisible(chart, visible);
+      var control = toggles[index].closest("[data-chart-overlay-control]");
+      if (control) {
+        control.hidden = false;
+      }
+    }
+  }
+
+  document.addEventListener("change", function (event) {
+    var toggle = event && event.target;
+    if (!toggle || typeof toggle.matches !== "function" || !toggle.matches(OVERLAY_TOGGLE_SELECTOR)) {
+      return;
+    }
+    var chart = overlayChartFor(toggle);
+    if (!chart) {
+      return;
+    }
+    setOverlayVisible(chart, toggle.checked);
+    writeOverlayPreference(toggle.checked);
+    drawChart(chart);
+  });
+
   var resizeTimer = null;
   function scheduleRender() {
     if (resizeTimer !== null) {
@@ -920,6 +1056,7 @@
   }
 
   window.addEventListener("DOMContentLoaded", function () {
+    bindOverlayToggles(document);
     renderCharts(document);
   });
 
@@ -974,6 +1111,7 @@
     if (target && !target.isConnected) {
       target = target.id ? document.getElementById(target.id) : null;
     }
+    bindOverlayToggles(document);
     renderCharts(target || document);
   });
 })();

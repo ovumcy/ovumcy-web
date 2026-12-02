@@ -305,7 +305,8 @@
           data-error-text='{{t .Messages "stats.chart_unavailable"}}'
           data-value-suffix='{{unitSuffix .BBTUnitLabel}}'
           data-value-unit='{{if eq .BBTUnitLabel (t .Messages "stats.bbt_unit_fahrenheit")}}fahrenheit{{else}}celsius{{end}}'
-          data-value-decimals="1"
+          data-value-decimals="{{.BBTValueDecimals}}"
+          data-tick-decimals="1"
           data-baseline-label='{{t .Messages "stats.bbt_baseline"}}'
           data-chart-hover
           data-hover-day-label='{{t .Messages "stats.bbt_table_day"}}'
@@ -315,7 +316,19 @@
           aria-describedby="stats-bbt-summary stats-bbt-caption stats-bbt-table-toggle"
           class="chart-shell">
         </div>
+        {{if .BBTHasPreviousCycle}}
+        {{/* Hidden until chart-lite binds it: without the script there is no
+             canvas to lay the overlay on, and the table column below carries
+             the same readings. */}}
+        <div data-chart-overlay-control hidden>
+          <label class="journal-muted mt-3 flex items-center gap-2 text-xs">
+            <input type="checkbox" data-chart-overlay-toggle="bbt-chart">
+            {{t .Messages "stats.bbt_overlay_toggle"}}
+          </label>
+        </div>
+        {{end}}
         <p id="stats-bbt-summary" class="journal-muted mt-3 text-xs">{{.BBTChartSummary}}</p>
+        {{if .BBTHasPreviousCycle}}<p class="journal-muted mt-2 text-xs" data-bbt-overlay-note>{{t .Messages "stats.bbt_overlay_note"}}</p>{{end}}
         {{if .BBTHasBaseline}}<p class="journal-muted mt-2 text-xs" data-bbt-coverline-hint>{{t .Messages "stats.bbt_coverline_hint"}}</p>{{end}}
         {{if .BBTExcludedNote}}<p class="journal-muted mt-2 text-xs" data-bbt-excluded-note>{{.BBTExcludedNote}}</p>{{end}}
         <p id="stats-bbt-caption" class="journal-muted mt-2 text-sm">{{t .Messages "stats.bbt_caption"}}</p>
@@ -331,6 +344,7 @@
                   <th scope="col">{{t .Messages "stats.bbt_table_day"}}</th>
                   <th scope="col">{{t .Messages "stats.bbt_table_date"}}</th>
                   <th scope="col">{{t .Messages "stats.bbt_table_value"}}</th>
+                  {{if .BBTHasPreviousCycle}}<th scope="col" data-bbt-table-previous-header>{{t .Messages "stats.bbt_table_previous"}}</th>{{end}}
                 </tr>
               </thead>
               <tbody>
@@ -339,6 +353,7 @@
                   <th scope="row">{{.DayLabel}}{{if .IsMarker}} <span class="chart-table-marker">({{t $.Messages "stats.bbt_probable_ovulation"}})</span>{{end}}</th>
                   <td>{{.Date}}</td>
                   <td data-bbt-table-value>{{if .HasValue}}{{if .IsExcluded}}[{{joinUnit .ValueText $bbtUnit}}] <span class="chart-table-marker" data-bbt-excluded-reason>({{t $.Messages .ExclusionLabelKey}})</span>{{else}}{{joinUnit .ValueText $bbtUnit}}{{end}}{{else}}{{$bbtNoReading}}{{end}}</td>
+                  {{if $.BBTHasPreviousCycle}}<td data-bbt-table-previous>{{if .PreviousValueText}}{{joinUnit .PreviousValueText $bbtUnit}}{{else}}{{$bbtNoReading}}{{end}}</td>{{end}}
                 </tr>
                 {{end}}
               </tbody>

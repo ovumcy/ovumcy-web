@@ -409,6 +409,14 @@ promised: the day is inferred from the signal, and, as above, the first elevated
 reading lags the LH-anchored day by days on average. Treat the marker as
 indicative, not diagnostic.
 
+Once drawn, the coverline runs across the whole charted cycle, from day 1 to
+the last day with a reading. An optional overlay lays the previous completed
+cycle's readings over the chart by cycle day. It is cut off at the last day
+this cycle has charted, so it never extends past today, and it carries no
+coverline, marker or shift verdict of its own: a past cycle is a comparison,
+never a forecast for this one. A previous cycle with fewer than five readings
+is not overlaid. In °F every reading and the coverline print to the hundredth.
+
 ## Early cycles — what is computed but not shown
 
 The math above runs from the first day logged, but a projection whose only source

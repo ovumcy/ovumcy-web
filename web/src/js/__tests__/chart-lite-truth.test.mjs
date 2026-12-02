@@ -523,3 +523,119 @@ test("BBT labels use the page language's separator", async () => {
   }
   assert.equal(labelInsidePlot(calls, box).text, `Coverline 36,3${NBSP}°C`);
 });
+
+// The dashed coverline stroke (the overlay is dotted, the series solid).
+function coverlinePath(calls) {
+  return paths(calls).find((group) =>
+    group.terminators.some((call) => call.op === "stroke" && call.dash.length === 2 && call.dash[0] === 6),
+  );
+}
+
+function overlayPath(calls) {
+  return paths(calls).find((group) =>
+    group.terminators.some((call) => call.op === "stroke" && call.dash.length === 2 && call.dash[0] === 2),
+  );
+}
+
+test("the coverline runs across the whole charted cycle, edge to edge of the plot", async () => {
+  const values = [36.3, 36.35, 36.4, 36.3, 36.35, 36.4, 36.7, 36.75, 36.8];
+  const calls = await drawChart(
+    { kind: "line", labels: values.map((_, index) => String(index + 1)), values, baseline: 36.4 },
+    BBT_ATTRIBUTES,
+  );
+
+  const box = gridBox(calls);
+  const coverline = coverlinePath(calls);
+  assert.ok(coverline, "the coverline is drawn");
+  const xs = coverline.ops.map((op) => op.args[0]);
+  assert.equal(Math.min(...xs), box.left, "it starts at cycle day 1's edge, not at the shift");
+  assert.equal(Math.max(...xs), box.right, "it runs to the last charted day");
+});
+
+test("the previous-cycle overlay draws only when switched on, dotted and under the series", async () => {
+  const values = [36.3, 36.35, 36.4, 36.3, 36.35, 36.4];
+  const previous = [36.1, null, 36.2, 36.25, 35.9, 36.3];
+  const payload = { kind: "line", labels: values.map((_, index) => String(index + 1)), values, previous };
+
+  const off = await drawChart(payload, BBT_ATTRIBUTES);
+  assert.equal(overlayPath(off), undefined, "no overlay until the owner turns it on");
+  assert.equal(markers(off).length, values.length, "only the current readings get points");
+
+  const on = await drawChart(payload, { ...BBT_ATTRIBUTES, "data-chart-overlay-visible": "" });
+  const overlay = overlayPath(on);
+  assert.ok(overlay, "the overlay is drawn when switched on");
+  assert.equal(overlay.ops.filter((op) => op.op === "moveTo").length, 2, "a missing previous reading is a gap");
+  const groups = paths(on);
+  const overlayIndex = groups.findIndex((group) =>
+    group.terminators.some((call) => call.op === "stroke" && call.dash.length === 2 && call.dash[0] === 2),
+  );
+  const seriesIndex = groups.findIndex(
+    (group, index) =>
+      index > 0 &&
+      group.ops.length > 0 &&
+      group.ops.every((op) => op.op === "moveTo" || op.op === "lineTo") &&
+      group.terminators.some((call) => call.op === "stroke" && call.dash.length === 0),
+  );
+  assert.ok(overlayIndex > 0 && overlayIndex < seriesIndex, "the overlay is drawn beneath the current series");
+  const overlayDots = markers(on).filter((marker) => marker.radius === 2);
+  assert.equal(overlayDots.length, 5, "every previous reading gets a small plain dot");
+  assert.equal(markers(on).length - overlayDots.length, values.length, "the current points are unchanged");
+
+  const box = gridBox(on);
+  const lowest = Math.min(...axisTicks(on, box).map((tick) => tick.value));
+  assert.ok(lowest <= 35.9, `the axis widens to the overlay's lowest reading (lowest tick ${lowest})`);
+});
+
+test("a chart may fix its tick precision apart from its value precision", async () => {
+  const values = [97.34, 97.43, 97.61, 97.52, 98.06, 98.24, 98.33];
+  const calls = await drawChart(
+    { kind: "line", labels: values.map((_, index) => String(index + 1)), values, baseline: 97.61 },
+    {
+      "data-value-suffix": "°F",
+      "data-value-decimals": "2",
+      "data-tick-decimals": "1",
+      "data-baseline-label": "Coverline",
+      "data-value-unit": "fahrenheit",
+    },
+  );
+
+  const box = gridBox(calls);
+  for (const tick of axisTicks(calls, box)) {
+    assert.match(tick.text, /^\d+\.\d°F$/, `ticks keep one decimal (saw "${tick.text}")`);
+  }
+  assert.equal(labelInsidePlot(calls, box).text, "Coverline 97.61°F", "the coverline keeps the hundredth");
+});
+
+test("the overlay toggle is revealed, restores the remembered choice and repaints on change", async () => {
+  const payload = { kind: "line", labels: ["1", "2", "3", "4", "5"], values: [36.3, 36.4, 36.35, 36.4, 36.3], previous: [36.1, 36.2, 36.2, 36.3, 36.2] };
+  const html = `<!doctype html><html><head></head><body>
+    <div id="bbt-chart" class="chart-shell" data-chart='${JSON.stringify(payload)}' data-value-suffix="°C" data-value-decimals="1"></div>
+    <div data-chart-overlay-control hidden><label><input type="checkbox" data-chart-overlay-toggle="bbt-chart"> Show</label></div>
+  </body></html>`;
+
+  let context = null;
+  const dom = await loadDOMWithScript(CHART_LITE, {
+    html,
+    beforeRun(win) {
+      win.localStorage.setItem("ovumcy_bbt_previous_cycle", "on");
+      context = createRecordingContext();
+      win.HTMLCanvasElement.prototype.getContext = () => context;
+    },
+  });
+  const { document } = dom.window;
+  const chart = document.getElementById("bbt-chart");
+  const toggle = document.querySelector("[data-chart-overlay-toggle]");
+
+  assert.equal(document.querySelector("[data-chart-overlay-control]").hidden, false, "the script reveals the toggle");
+  assert.equal(toggle.checked, true, "the remembered choice is restored");
+  assert.ok(chart.hasAttribute("data-chart-overlay-visible"), "and applied before the paint");
+  assert.ok(overlayPath(context.calls), "the overlay is painted");
+
+  toggle.checked = false;
+  toggle.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  assert.equal(chart.hasAttribute("data-chart-overlay-visible"), false);
+  assert.equal(dom.window.localStorage.getItem("ovumcy_bbt_previous_cycle"), "off", "the choice is remembered");
+  const start = context.calls.map((call) => call.op).lastIndexOf("clearRect");
+  assert.equal(overlayPath(context.calls.slice(start)), undefined, "the repaint drops the overlay");
+  dom.window.close();
+});
