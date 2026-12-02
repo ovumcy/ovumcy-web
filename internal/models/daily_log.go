@@ -43,6 +43,7 @@ type DailyLog struct {
 	Mood            int       `gorm:"not null;default:0"`
 	SexActivity     string    `gorm:"column:sex_activity;not null;default:none"`
 	BBT             *float64  `gorm:"column:bbt"`
+	BBTExcluded     bool      `gorm:"column:bbt_excluded;not null;default:false"` // owner leaves the reading out of shift detection (049); false without a reading
 	CervicalMucus   string    `gorm:"column:cervical_mucus;not null;default:none"`
 	PregnancyTest   string    `gorm:"column:pregnancy_test;not null;default:none"`
 	LHTest          string    `gorm:"column:lh_test;not null;default:none"`

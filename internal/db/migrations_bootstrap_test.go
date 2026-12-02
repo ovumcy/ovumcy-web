@@ -1361,6 +1361,7 @@ var dailyLogsTrackingContract = []struct {
 	// bbt is nullable on purpose: NULL means "not measured", the sentinel-free
 	// replacement for the stored 0 that migration 024 retired.
 	{Column: "bbt", NotNull: false},
+	{Column: "bbt_excluded", NotNull: true},
 	{Column: "cervical_mucus", NotNull: true},
 	{Column: "pregnancy_test", NotNull: true},
 	// symptom_ids stays nullable — migration 003 rebuilds the SQLite table for
