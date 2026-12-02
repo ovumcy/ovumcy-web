@@ -398,8 +398,8 @@ type bbtShift struct {
 
 // detectBBTShift is detectBBTShiftFirstHighDay with the rule that confirmed
 // the shift. Candidates are tried in cycle-day order and the first that any
-// rule confirms wins, standard rule first, so a cycle the standard rule
-// confirmed before the exceptions existed keeps the same day.
+// rule confirms wins, standard rule first at the same candidate; an earlier
+// candidate an exception confirms therefore moves the shift earlier.
 func detectBBTShift(recordedDays []int, dayValues map[int]float64) (bbtShift, bool) {
 	// The threshold checks run in stored units (bbtStoredUnits), where adding
 	// the margin is exact.
