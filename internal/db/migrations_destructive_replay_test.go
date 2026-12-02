@@ -261,7 +261,9 @@ INSERT INTO %s (id, user_id, date) SELECT id, user_id, date FROM %s;`
   bbt_excluded BOOLEAN NOT NULL DEFAULT 0,
   bbt_time_minutes INTEGER,
   bbt_site TEXT NOT NULL DEFAULT '',
-  new_thermometer BOOLEAN NOT NULL DEFAULT 0
+  new_thermometer BOOLEAN NOT NULL DEFAULT 0,
+  mucus_sensation TEXT NOT NULL DEFAULT 'none',
+  mucus_appearance TEXT NOT NULL DEFAULT 'none'
 );
 INSERT INTO %s SELECT * FROM %s;`
 
@@ -607,10 +609,12 @@ func seedFullyMigratedDatabaseWithSentinelDay(t *testing.T, databasePath string)
 		`INSERT INTO daily_logs (
 			user_id, date, is_period, flow, symptom_ids, notes, created_at, updated_at,
 			mood, sex_activity, bbt, cervical_mucus, cycle_start, is_uncertain,
-			cycle_factor_keys, pregnancy_test
+			cycle_factor_keys, pregnancy_test, mucus_sensation, mucus_appearance
 		) VALUES (
 			(SELECT id FROM users WHERE email = ?), ?, 1, 'light', '[1,2]', 'replay-sentinel',
-			CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?, ?, ?
+			CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?, ?, ?,
+			-- the pair a post-051 write stores beside cervical_mucus 'creamy'
+			'none', 'creamy'
 		)`,
 		"replay-owner@example.com",
 		sentinel.Date,

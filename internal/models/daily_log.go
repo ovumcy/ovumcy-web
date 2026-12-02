@@ -23,6 +23,17 @@ const (
 	CervicalMucusCreamy   = "creamy"
 	CervicalMucusEggWhite = "eggwhite"
 
+	// Cervical mucus as two observations (051); cervical_mucus is derived from
+	// the pair on every write. "none" is nothing felt / nothing seen.
+	MucusSensationNone  = "none"
+	MucusSensationDry   = "dry"
+	MucusSensationMoist = "moist"
+	MucusSensationWet   = "wet"
+
+	MucusAppearanceNone     = "none"
+	MucusAppearanceCreamy   = "creamy"
+	MucusAppearanceStretchy = "stretchy"
+
 	PregnancyTestNone     = "none"
 	PregnancyTestNegative = "negative"
 	PregnancyTestPositive = "positive"
@@ -54,7 +65,9 @@ type DailyLog struct {
 	BBTTimeMinutes  *int      `gorm:"column:bbt_time_minutes"`                       // local minute of day 0..1439 the reading was taken (050); nil when not recorded
 	BBTSite         string    `gorm:"column:bbt_site;not null;default:''"`           // one of the BBTSite* values (050); "" when not recorded
 	NewThermometer  bool      `gorm:"column:new_thermometer;not null;default:false"` // first reading on a new thermometer (050); false without a reading
-	CervicalMucus   string    `gorm:"column:cervical_mucus;not null;default:none"`
+	CervicalMucus   string    `gorm:"column:cervical_mucus;not null;default:none"`   // derived from the pair below (051)
+	MucusSensation  string    `gorm:"column:mucus_sensation;not null;default:none"`  // one of the MucusSensation* values (051)
+	MucusAppearance string    `gorm:"column:mucus_appearance;not null;default:none"` // one of the MucusAppearance* values (051)
 	PregnancyTest   string    `gorm:"column:pregnancy_test;not null;default:none"`
 	LHTest          string    `gorm:"column:lh_test;not null;default:none"`
 	CycleFactorKeys []string  `gorm:"column:cycle_factor_keys;serializer:json"`

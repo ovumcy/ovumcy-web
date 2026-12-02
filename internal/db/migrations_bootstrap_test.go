@@ -1367,6 +1367,8 @@ var dailyLogsTrackingContract = []struct {
 	{Column: "bbt_site", NotNull: true},
 	{Column: "new_thermometer", NotNull: true},
 	{Column: "cervical_mucus", NotNull: true},
+	{Column: "mucus_sensation", NotNull: true},
+	{Column: "mucus_appearance", NotNull: true},
 	{Column: "pregnancy_test", NotNull: true},
 	// symptom_ids stays nullable — migration 003 rebuilds the SQLite table for
 	// exactly that, and the insert probe in assertPostgresDailyLogsSchemaReconciled
