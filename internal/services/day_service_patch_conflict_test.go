@@ -45,6 +45,18 @@ var dayFieldConflictCases = map[string]dayFieldConflictCase{
 		base:    func(in *DayEntryInput) { in.BBT = new(36.7) },
 		written: func(in *DayEntryInput) { in.BBT = new(36.9) },
 	},
+	// A flag has two values, so base and written agree here and both differ
+	// from the stored false. The base carries a reading because a flag beside
+	// no reading normalizes to false, which would read as the stored value.
+	"BBTExcluded": {
+		base: func(in *DayEntryInput) {
+			if in.BBT == nil {
+				in.BBT = new(36.55)
+			}
+			in.BBTExcluded = true
+		},
+		written: func(in *DayEntryInput) { in.BBTExcluded = true },
+	},
 	"CervicalMucus": {
 		base:    func(in *DayEntryInput) { in.CervicalMucus = models.CervicalMucusDry },
 		written: func(in *DayEntryInput) { in.CervicalMucus = models.CervicalMucusMoist },

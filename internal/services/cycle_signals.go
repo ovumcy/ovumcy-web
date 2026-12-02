@@ -42,6 +42,7 @@ const (
 const (
 	BBTExclusionNone       = ""
 	BBTExclusionOutOfRange = "out_of_range"
+	BBTExclusionManual     = "manual"
 	BBTExclusionDisturbed  = "disturbed"
 )
 
@@ -49,6 +50,8 @@ const (
 // skips: collectCycleBBTPoints drops them and the stats chart brackets them,
 // so the bracket can never disagree with what the detector read. Range first:
 // an out-of-range reading on a tagged day is out of range whatever the tag.
+// The owner's own exclusion (DailyLog.BBTExcluded) comes next and outranks a
+// factor tag, since it is the more direct statement about that reading.
 func bbtDetectionExclusion(logEntry models.DailyLog) string {
 	if logEntry.BBT == nil {
 		return BBTExclusionNone
@@ -56,6 +59,9 @@ func bbtDetectionExclusion(logEntry models.DailyLog) string {
 	units := bbtStoredUnits(*logEntry.BBT)
 	if units < bbtStoredUnits(MinDetectionBBTCelsius) || units > bbtStoredUnits(MaxDetectionBBTCelsius) {
 		return BBTExclusionOutOfRange
+	}
+	if logEntry.BBTExcluded {
+		return BBTExclusionManual
 	}
 	if isBBTDisturbedLog(logEntry) {
 		return BBTExclusionDisturbed
@@ -505,7 +511,8 @@ func bbtSeriesFromPoints(points []cycleBBTPoint) ([]int, map[int]float64) {
 // collectCycleBBTPoints builds the detection series: one undisturbed reading
 // per calendar day (the latest same-day reading wins, matching the chart
 // series). Readings bbtDetectionExclusion names — outside the detection range,
-// or on a day tagged illness, sleep_disruption or alcohol — are excluded entirely: a
+// excluded by the owner, or on a day tagged illness, sleep_disruption or
+// alcohol — are excluded entirely: a
 // fever must neither inflate the coverline nor confirm an elevated streak.
 // seriesEnd is exclusive and belongs to the caller: the next observed start for
 // a completed cycle, currentCycleDetectionBound for the current one.

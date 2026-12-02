@@ -34,6 +34,7 @@ Response body:
       "mood_rating": 3,
       "sex_activity": "protected",
       "bbt": 36.7,
+      "bbt_excluded": false,
       "cervical_mucus": "creamy",
       "pregnancy_test": "negative",
       "lh_test": "none",
@@ -76,6 +77,7 @@ Field semantics:
 | `mood_rating` | integer | User-selected mood scale. Zero means unset. |
 | `sex_activity` | string | One of `none`, `protected`, `unprotected`. |
 | `bbt` | float | Basal body temperature in Celsius, always — storage is canonical Celsius regardless of the account's display unit, and export emits the stored value unconverted. Emitted only when measured; the key is absent on unmeasured days. On import, an absent key, an explicit `null`, or a legacy `0` are all read as "not measured"; a value outside the accepted range is read as "not measured" too, like any other malformed field, rather than rejecting the day. |
+| `bbt_excluded` | boolean | `true` when the owner left that day's reading out of the temperature-shift check; the reading itself is still in `bbt`. Always `false` on a day without a reading. Absent from an export written before it existed; import reads an absent value as `false`, and drops a `true` beside no reading. |
 | `cervical_mucus` | string | One of `none`, `dry`, `moist`, `creamy`, `eggwhite`. |
 | `pregnancy_test` | string | One of `none`, `negative`, `positive`. |
 | `lh_test` | string | One of `none`, `negative`, `positive`. A stored result only: it is never read by the cycle or ovulation estimates. Absent from an export written before it existed; import reads an absent or unknown value as `none`. |
@@ -104,8 +106,10 @@ Date, Period, Flow, Mood rating, Sex activity, BBT (C), Cervical mucus,
 Cramps, Headache, Acne, Mood, Bloating, Fatigue, Breast tenderness,
 Back pain, Nausea, Spotting, Irritability, Insomnia, Food cravings,
 Diarrhea, Constipation, Swelling, Cycle factors, Other, Notes, Pregnancy test,
-Cycle start, Uncertain, LH test
+Cycle start, Uncertain, LH test, BBT excluded
 ```
+
+- `BBT excluded` is appended after `LH test`: `Yes` when the owner left that day's reading out of the temperature-shift check, `No` otherwise.
 
 Cell semantics:
 

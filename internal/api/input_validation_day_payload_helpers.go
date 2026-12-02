@@ -93,6 +93,9 @@ func parseDayPayloadUnderPrefix(c fiber.Ctx, user *models.User, formBody bool, h
 			if err != nil {
 				return payload, err
 			}
+			// The exclusion checkbox sits in the temperature's fieldset and is
+			// hidden with it.
+			payload.BBTExcluded = services.ParseBoolLike(formBodyValue(c, prefix+"bbt_excluded"))
 		}
 
 		// symptom_ids stays deliberately lenient: an unparseable member of a
@@ -171,6 +174,7 @@ type dayPayloadPresence struct {
 	Mood            json.RawMessage `json:"mood"`
 	SexActivity     json.RawMessage `json:"sex_activity"`
 	BBT             json.RawMessage `json:"bbt"`
+	BBTExcluded     json.RawMessage `json:"bbt_excluded"`
 	CervicalMucus   json.RawMessage `json:"cervical_mucus"`
 	PregnancyTest   json.RawMessage `json:"pregnancy_test"`
 	LHTest          json.RawMessage `json:"lh_test"`
@@ -217,6 +221,7 @@ func parseDayPayloadFieldsUnderPrefix(c fiber.Ctx, formBody bool, hidden preserv
 			Mood:            presence.Mood != nil,
 			SexActivity:     presence.SexActivity != nil,
 			BBT:             presence.BBT != nil,
+			BBTExcluded:     presence.BBTExcluded != nil,
 			CervicalMucus:   presence.CervicalMucus != nil,
 			PregnancyTest:   presence.PregnancyTest != nil,
 			LHTest:          presence.LHTest != nil,
@@ -233,6 +238,7 @@ func parseDayPayloadFieldsUnderPrefix(c fiber.Ctx, formBody bool, hidden preserv
 		Mood:            formValuePresent(c, prefix+"mood"),
 		SexActivity:     !hidden.SexActivity && formValuePresent(c, prefix+"sex_activity"),
 		BBT:             !hidden.BBT && formValuePresent(c, prefix+"bbt"),
+		BBTExcluded:     !hidden.BBT && formValuePresent(c, prefix+"bbt_excluded"),
 		CervicalMucus:   !hidden.CervicalMucus && formValuePresent(c, prefix+"cervical_mucus"),
 		PregnancyTest:   formValuePresent(c, prefix+"pregnancy_test"),
 		LHTest:          !hidden.LHTest && formValuePresent(c, prefix+"lh_test"),

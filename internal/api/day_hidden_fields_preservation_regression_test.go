@@ -12,6 +12,45 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
+// TestDayAPIPersistsTheOwnersBBTExclusion drives the flag through the JSON
+// save and the partial write: a full save stores it beside a reading, a patch
+// that does not name it keeps it, a patch naming it changes it, and a day left
+// without a reading stores it false whichever write removed the reading.
+func TestDayAPIPersistsTheOwnersBBTExclusion(t *testing.T) {
+	t.Parallel()
+
+	app, database := newOnboardingTestApp(t)
+	user := createOnboardingTestUser(t, database, "day-bbt-excluded@example.com", "StrongPass1", true)
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+	const path = "/api/v1/days/2026-03-05"
+
+	steps := []struct {
+		method string
+		body   string
+		want   bool
+	}{
+		{http.MethodPut, `{"bbt":36.6,"bbt_excluded":true}`, true},
+		{http.MethodPatch, `{"notes":"unrelated"}`, true},
+		{http.MethodPatch, `{"bbt_excluded":false}`, false},
+		{http.MethodPatch, `{"bbt_excluded":true}`, true},
+		{http.MethodPatch, `{"bbt":null}`, false},
+		{http.MethodPut, `{"bbt_excluded":true}`, false},
+	}
+	for index, step := range steps {
+		status, raw := sendDayRequest(t, app, step.method, path, authCookie, "", step.body)
+		if status != http.StatusOK {
+			t.Fatalf("step %d %s %s: status %d (%s)", index, step.method, step.body, status, raw)
+		}
+		day := getDayForTest(t, app, path, authCookie, "")
+		if day.ID == 0 {
+			t.Fatalf("step %d: the day was not stored", index)
+		}
+		if day.BBTExcluded != step.want {
+			t.Fatalf("step %d %s %s: bbt_excluded = %v, want %v", index, step.method, step.body, day.BBTExcluded, step.want)
+		}
+	}
+}
+
 func TestDashboardFormSavePreservesHiddenOwnerOnlyFields(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "hidden-fields-preserve@example.com", "StrongPass1", true)

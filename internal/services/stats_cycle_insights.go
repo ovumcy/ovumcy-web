@@ -490,6 +490,8 @@ func bbtExclusionLabelKey(reason string) string {
 	switch reason {
 	case BBTExclusionOutOfRange:
 		return "stats.bbt_excluded_out_of_range"
+	case BBTExclusionManual:
+		return "stats.bbt_excluded_manual"
 	case BBTExclusionDisturbed:
 		return "stats.bbt_excluded_disturbed"
 	}
