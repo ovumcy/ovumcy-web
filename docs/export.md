@@ -79,7 +79,7 @@ Field semantics:
 | `cervical_mucus` | string | One of `none`, `dry`, `moist`, `creamy`, `eggwhite`. |
 | `pregnancy_test` | string | One of `none`, `negative`, `positive`. |
 | `lh_test` | string | One of `none`, `negative`, `positive`. A stored result only: it is never read by the cycle or ovulation estimates. Absent from an export written before it existed; import reads an absent or unknown value as `none`. |
-| `cycle_factors` | array of strings | Factor keys recorded that day, from the closed catalog `stress`, `illness`, `travel`, `sleep_disruption`, `medication_change`. Any other key is dropped on import. |
+| `cycle_factors` | array of strings | Factor keys recorded that day, from the closed catalog `stress`, `illness`, `travel`, `sleep_disruption`, `medication_change`, `alcohol`. Any other key is dropped on import. |
 | `symptoms` | object of booleans | Flags for the 16 built-in symptoms. Always present, even when all false. |
 | `other_symptoms` | array of strings | Names of owner-managed custom symptoms recorded that day. |
 | `notes` | string | Free-text note. |
@@ -114,7 +114,7 @@ Cell semantics:
 - `Swelling` was appended after `Constipation` (the last symptom column at the time) rather than at the very end of the file; every column at or after `Cycle factors` therefore shifted one position to the right for files generated after this change. Downstream consumers reading columns by position (not by header name) must account for the shift.
 - `Flow`, `Sex activity`, `Cervical mucus`, `Pregnancy test` are human-readable, capitalized labels (e.g. `Spotting`, `Protected`, `Egg white`, `Negative`), not the same lowercase enum strings used by the JSON export.
 - `BBT (C)` is always the stored value in Celsius; storage is canonical Celsius regardless of the account's display unit, and export emits it unconverted. The cell is empty on days with no measurement. The header keeps the literal text `BBT (C)` for stability even though it always holds Celsius.
-- `Cycle factors` is a `; `-separated list of the same human-readable labels the app shows (`Stress`, `Illness`, `Travel`, `Sleep disruption`, `Medication change`) — not the lowercase keys the JSON export emits; empty when none were recorded.
+- `Cycle factors` is a `; `-separated list of the same human-readable labels the app shows (`Stress`, `Illness`, `Travel`, `Sleep disruption`, `Medication change`, `Alcohol`) — not the lowercase keys the JSON export emits; empty when none were recorded.
 - `Other` is a `; `-separated list of owner-managed custom symptom names; empty when none.
 - `Notes` is the free-text note; the CSV writer quotes the cell as needed.
 - CSV-injection mitigation: `Cycle factors`, `Other`, and `Notes` are the only cells built from user-entered text. If such a cell (after stripping leading spaces) starts with `=`, `+`, `-`, `@`, or a tab/CR/LF, a leading `'` is prepended so spreadsheet apps do not interpret it as a formula.

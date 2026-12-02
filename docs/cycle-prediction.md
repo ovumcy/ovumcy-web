@@ -358,9 +358,9 @@ classical symptothermal ("3-over-6") one:
   status. It has no gate of its own (`ConfirmedCurrentCycleShift`).
 - **Ovulation estimate** — the calendar day **before** the first elevated day
   (the rise follows ovulation by about a day).
-- **Disturbance exclusion** — readings on days tagged with the `illness` or
-  `sleep_disruption` cycle factors are excluded from the detection series
-  entirely: a fever or short-sleep reading must neither inflate the coverline
+- **Disturbance exclusion** — readings on days tagged with the `illness`,
+  `sleep_disruption` or `alcohol` cycle factors are excluded from the detection
+  series entirely: a fever, short-sleep or after-drinking reading must neither inflate the coverline
   (masking a real shift) nor count as an elevated day (faking one). This is the
   single sanctioned case where daily cycle factors influence a computation —
   they still never alter the calendar prediction formulas above.
@@ -402,7 +402,7 @@ deliberate rather than gaps:
   candidate from the six recordings before it, so those first elevated readings
   join the window the later days are measured against and lift the bar to their
   own level.
-- **A disturbed day is dropped whole.** An `illness` or `sleep_disruption` tag
+- **A disturbed day is dropped whole.** An `illness`, `sleep_disruption` or `alcohol` tag
   removes the reading from the detection series without asking whether its value
   actually stands out from its neighbours — broader than the reference method's
   bracketing of a single outlying value, and the reason a tagged day does not
