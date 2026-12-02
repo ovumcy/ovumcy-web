@@ -435,6 +435,50 @@
     </section>
     {{end}}
 
+    {{if and .IsOwner .CycleHistory.Rows}}
+    {{/* Completed cycles as recorded (GH #1394): no window, no projection and
+         no row summarising across cycles. The luteal column is inferred from
+         the estimated ovulation, so it carries the estimate qualifier and sits
+         under the page's standing disclaimer. */}}
+    {{$history := .CycleHistory}}
+    <section class="card p-4 sm:p-5" data-stats-cycle-history>
+      <h2 class="journal-subtitle">{{t .Messages "stats.cycle_history_title"}}</h2>
+      <p class="journal-muted mt-1 text-sm">{{t .Messages "stats.cycle_history_subtitle"}}</p>
+      <div class="chart-table-scroll mt-3">
+        <table class="chart-table" data-cycle-history-table>
+          <caption class="chart-table-caption">{{t .Messages "stats.cycle_history_caption"}}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{{t .Messages "stats.cycle_history_start"}}</th>
+              <th scope="col">{{t .Messages "stats.cycle_history_length"}}</th>
+              {{if $history.ShowBBT}}
+              <th scope="col">{{t .Messages "stats.cycle_history_shift"}}</th>
+              {{if $history.ShowLuteal}}<th scope="col" data-cycle-history-luteal-header>{{t .Messages "stats.cycle_history_luteal"}}</th>{{end}}
+              <th scope="col">{{t .Messages "stats.cycle_history_excluded"}}</th>
+              {{if $history.ShowDetails}}<th scope="col" data-cycle-history-details-header>{{t .Messages "stats.cycle_history_details"}}</th>{{end}}
+              {{end}}
+            </tr>
+          </thead>
+          <tbody>
+            {{range $history.Rows}}
+            <tr data-cycle-history-row>
+              <th scope="row">{{formatLocalizedDate $.Lang .Start "display"}}</th>
+              <td>{{formatQuantity $.Lang .CycleLength (t $.Messages "common.days_short")}}</td>
+              {{if $history.ShowBBT}}
+              <td data-cycle-history-shift="{{.ShiftStatus}}"{{if .ShiftRule}} data-cycle-history-rule="{{.ShiftRule}}"{{end}}>{{t $.Messages .ShiftLabelKey}}</td>
+              {{if $history.ShowLuteal}}<td data-cycle-history-luteal>{{if .LutealLength}}{{formatQuantity $.Lang .LutealLength (t $.Messages "common.days_short")}}{{else}}—{{end}}</td>{{end}}
+              <td data-cycle-history-excluded="{{.ExcludedReadings}}">{{.ExcludedReadings}}</td>
+              {{if $history.ShowDetails}}<td data-cycle-history-details>{{if .NewThermometerDay}}<span class="block" data-cycle-history-new-thermometer>{{printf (t $.Messages "stats.cycle_history_new_thermometer") .NewThermometerDay}}</span>{{end}}{{if .FarFromUsualCount}}<span class="block" data-cycle-history-far-from-usual>{{printf (tn $.Messages $.Lang "stats.cycle_history_far_from_usual" .FarFromUsualCount) .FarFromUsualCount}}</span>{{end}}{{if not (or .NewThermometerDay .FarFromUsualCount)}}—{{end}}</td>{{end}}
+              {{end}}
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{if $history.ShowBBT}}<p class="journal-muted mt-3 text-xs" data-cycle-history-note>{{t .Messages "stats.cycle_history_bbt_note"}}</p>{{end}}
+    </section>
+    {{end}}
+
     <div class="grid gap-6 lg:grid-cols-[2fr_1fr] lg:items-start">
       <section class="card p-4 sm:p-5 stats-trend-panel">
         {{/* The caption names the window the chart covers. With no chart there

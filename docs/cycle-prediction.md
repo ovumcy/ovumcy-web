@@ -289,7 +289,13 @@ These are the exact cases asserted by the reference tests.
   mucus fallback is not consulted for it, since it would name an ovulation the
   cycle's own temperature record does not show. The stats page's cycle stack
   labels such a cycle "no shift" and draws only its recorded days, and the
-  calendar shades no estimated window or ovulation for it. Both
+  calendar shades no estimated window or ovulation for it. The stats page's
+  cycle history table states the same verdict per completed cycle (shift
+  confirmed and by which rule, no shift, or not assessable), with the luteal
+  length of a confirmed cycle counted from that cycle's estimated ovulation,
+  marked as an estimate and withheld while predictions are suppressed. It
+  describes past cycles only: no window, no projection, no cross-cycle
+  summary. Both
   thresholds are an engineering heuristic, not a clinical criterion, and the
   label describes the readings, never the owner's body. With little or no
   such data, or with fewer than two surviving samples, the fixed 14-day default
