@@ -157,6 +157,7 @@ func TestSettingsTrackingSectionRendersExpectedToggleContracts(t *testing.T) {
 
 	expectedToggles := []string{
 		"track-bbt",
+		"track-bbt-details",
 		"track-cervical-mucus",
 		"show-sex-chip",
 		"show-cycle-factors",
@@ -200,6 +201,7 @@ func TestSettingsTrackingTogglesReflectPersistedState(t *testing.T) {
 			name: "every stored column set",
 			stored: map[string]any{
 				"track_bbt":              true,
+				"track_bbt_details":      true,
 				"track_cervical_mucus":   true,
 				"hide_sex_chip":          true,
 				"hide_cycle_factors":     true,
@@ -208,6 +210,7 @@ func TestSettingsTrackingTogglesReflectPersistedState(t *testing.T) {
 			},
 			expects: map[string]bool{
 				"track-bbt":              true,
+				"track-bbt-details":      true,
 				"track-cervical-mucus":   true,
 				"show-sex-chip":          false,
 				"show-cycle-factors":     false,
@@ -219,6 +222,7 @@ func TestSettingsTrackingTogglesReflectPersistedState(t *testing.T) {
 			name: "every stored column clear",
 			stored: map[string]any{
 				"track_bbt":              false,
+				"track_bbt_details":      false,
 				"track_cervical_mucus":   false,
 				"hide_sex_chip":          false,
 				"hide_cycle_factors":     false,
@@ -227,6 +231,7 @@ func TestSettingsTrackingTogglesReflectPersistedState(t *testing.T) {
 			},
 			expects: map[string]bool{
 				"track-bbt":              false,
+				"track-bbt-details":      false,
 				"track-cervical-mucus":   false,
 				"show-sex-chip":          true,
 				"show-cycle-factors":     true,
