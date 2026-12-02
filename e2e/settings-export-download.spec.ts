@@ -166,6 +166,9 @@ test.describe('Settings: export download buttons', () => {
         'Uncertain',
         'LH test',
         'BBT excluded',
+        'BBT time',
+        'BBT site',
+        'New thermometer',
       ].join(',')
     );
     for (const [date, mark] of [
