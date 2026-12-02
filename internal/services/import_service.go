@@ -360,6 +360,10 @@ func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 		CycleFactorKeys: cycleFactors,
 		Notes:           TrimDayNotes(entry.Notes),
 	}
+	// A file written before the flag existed has no bbt_excluded key, which
+	// decodes as false: every reading it carries is counted, as it was. A flag
+	// beside no surviving reading excludes nothing and is dropped.
+	input.BBTExcluded = normalizeDayBBTExcluded(input.BBT, entry.BBTExcluded)
 	if !input.IsPeriod {
 		input.Flow = models.FlowNone
 	}
@@ -458,6 +462,7 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 				Mood:            day.input.Mood,
 				SexActivity:     day.input.SexActivity,
 				BBT:             day.input.BBT,
+				BBTExcluded:     day.input.BBTExcluded,
 				CervicalMucus:   day.input.CervicalMucus,
 				PregnancyTest:   day.input.PregnancyTest,
 				LHTest:          day.input.LHTest,

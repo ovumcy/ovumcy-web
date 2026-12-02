@@ -890,6 +890,7 @@ components:
         base_mood: { type: integer }
         base_sex_activity: { type: string }
         base_bbt: { type: [number, 'null'] }
+        base_bbt_excluded: { type: boolean }
         base_cervical_mucus: { type: string }
         base_pregnancy_test: { type: string }
         base_lh_test: { type: string }
@@ -942,6 +943,14 @@ components:
             physiological range is refused with 400 rather than emptied (a form
             save from an account that hides temperature does not read the field
             at all).
+        bbt_excluded:
+          type: boolean
+          default: false
+          description: >-
+            Leaves this day's temperature out of the temperature-shift check;
+            the reading stays stored and charted. Stored as false on a day
+            without a reading. A form save from an account that hides
+            temperature does not read it either.
         cervical_mucus:
           type: string
           enum: [none, dry, moist, creamy, eggwhite]
@@ -976,7 +985,7 @@ components:
         `GET /api/v1/days/{date}` answers for a day without one. `date` is
         stored as UTC midnight on disk and returned as that calendar day, with
         no timezone shift.
-      required: [id, user_id, date, is_period, flow, mood, sex_activity, cervical_mucus, pregnancy_test, lh_test]
+      required: [id, user_id, date, is_period, flow, mood, sex_activity, bbt_excluded, cervical_mucus, pregnancy_test, lh_test]
       properties:
         id:
           type: integer
@@ -1005,6 +1014,9 @@ components:
             preference (write-side unit conversion happens on input; storage
             and this response are canonical Celsius). Present only when
             measured; absent when not measured.
+        bbt_excluded:
+          type: boolean
+          description: True when the owner left this day's reading out of the temperature-shift check; always false without a reading.
         cervical_mucus:
           type: string
           enum: [none, dry, moist, creamy, eggwhite]
@@ -1458,6 +1470,13 @@ components:
             other malformed field, not rejected — an import restores the file
             around it instead of refusing the day, which is the opposite of what
             a day write does with the same value.
+        bbt_excluded:
+          type: boolean
+          description: >-
+            True when the owner left this day's reading out of the
+            temperature-shift check. Absent in an export written before the
+            flag existed; on import an absent value reads as false, and a flag
+            beside no reading is dropped.
         cervical_mucus:
           type: string
           enum: [none, dry, moist, creamy, eggwhite]

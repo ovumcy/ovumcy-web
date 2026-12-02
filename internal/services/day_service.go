@@ -29,6 +29,7 @@ type DayEntryInput struct {
 	Mood            int
 	SexActivity     string
 	BBT             *float64
+	BBTExcluded     bool
 	CervicalMucus   string
 	PregnancyTest   string
 	LHTest          string
@@ -194,6 +195,7 @@ func fetchLogByDate(ctx context.Context, find func(context.Context, uint, time.T
 	if !IsValidDayBBT(entry.BBT) {
 		entry.BBT = nil
 	}
+	entry.BBTExcluded = normalizeDayBBTExcluded(entry.BBT, entry.BBTExcluded)
 	return entry, nil
 }
 
@@ -262,6 +264,7 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 		entry.Mood = payload.Mood
 		entry.SexActivity = payload.SexActivity
 		entry.BBT = payload.BBT
+		entry.BBTExcluded = payload.BBTExcluded
 		entry.CervicalMucus = payload.CervicalMucus
 		entry.PregnancyTest = payload.PregnancyTest
 		entry.LHTest = payload.LHTest
@@ -283,6 +286,7 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 		Mood:            payload.Mood,
 		SexActivity:     payload.SexActivity,
 		BBT:             payload.BBT,
+		BBTExcluded:     payload.BBTExcluded,
 		CervicalMucus:   payload.CervicalMucus,
 		PregnancyTest:   payload.PregnancyTest,
 		LHTest:          payload.LHTest,
@@ -327,6 +331,9 @@ func mergePreservedDayEntryInput(existing models.DailyLog, payload DayEntryInput
 		} else {
 			payload.BBT = nil
 		}
+		// The exclusion belongs to the reading: a form that does not show the
+		// temperature does not speak for it either.
+		payload.BBTExcluded = normalizeDayBBTExcluded(payload.BBT, existing.BBTExcluded)
 	}
 	if payload.PreserveCervicalMucus {
 		payload.CervicalMucus = NormalizeDayCervicalMucus(existing.CervicalMucus)
@@ -358,6 +365,7 @@ type DayEntryFields struct {
 	Mood            bool
 	SexActivity     bool
 	BBT             bool
+	BBTExcluded     bool
 	CervicalMucus   bool
 	PregnancyTest   bool
 	LHTest          bool
@@ -406,6 +414,12 @@ func mergeDayEntryPatch(existing models.DailyLog, patch DayEntryInput, fields Da
 			merged.BBT = existing.BBT
 		}
 	}
+	if !fields.BBTExcluded {
+		merged.BBTExcluded = existing.BBTExcluded
+	}
+	// A merged day without a reading has nothing to exclude, whichever half
+	// the flag came from.
+	merged.BBTExcluded = normalizeDayBBTExcluded(merged.BBT, merged.BBTExcluded)
 	if !fields.CervicalMucus {
 		merged.CervicalMucus = NormalizeDayCervicalMucus(existing.CervicalMucus)
 	}
@@ -461,6 +475,7 @@ func dayEntryPatchConflicts(existing models.DailyLog, written DayEntryInput, fie
 		conflicts(fields.Mood, base.Fields.Mood, func(a, b DayEntryInput) bool { return a.Mood == b.Mood }) ||
 		conflicts(fields.SexActivity, base.Fields.SexActivity, func(a, b DayEntryInput) bool { return a.SexActivity == b.SexActivity }) ||
 		conflicts(fields.BBT, base.Fields.BBT, func(a, b DayEntryInput) bool { return sameStoredDayBBT(a.BBT, b.BBT) }) ||
+		conflicts(fields.BBTExcluded, base.Fields.BBTExcluded, func(a, b DayEntryInput) bool { return a.BBTExcluded == b.BBTExcluded }) ||
 		conflicts(fields.CervicalMucus, base.Fields.CervicalMucus, func(a, b DayEntryInput) bool { return a.CervicalMucus == b.CervicalMucus }) ||
 		conflicts(fields.PregnancyTest, base.Fields.PregnancyTest, func(a, b DayEntryInput) bool { return a.PregnancyTest == b.PregnancyTest }) ||
 		conflicts(fields.LHTest, base.Fields.LHTest, func(a, b DayEntryInput) bool { return a.LHTest == b.LHTest }) ||
@@ -484,6 +499,7 @@ func dayLogFromEntryInput(input DayEntryInput) models.DailyLog {
 		Mood:            input.Mood,
 		SexActivity:     input.SexActivity,
 		BBT:             input.BBT,
+		BBTExcluded:     input.BBTExcluded,
 		CervicalMucus:   input.CervicalMucus,
 		PregnancyTest:   input.PregnancyTest,
 		LHTest:          input.LHTest,
@@ -1035,6 +1051,7 @@ func (service *DayService) manualCycleStartPayload(ctx context.Context, userID u
 		Mood:            existingEntry.Mood,
 		SexActivity:     NormalizeDaySexActivity(existingEntry.SexActivity),
 		BBT:             existingEntry.BBT,
+		BBTExcluded:     existingEntry.BBTExcluded,
 		CervicalMucus:   NormalizeDayCervicalMucus(existingEntry.CervicalMucus),
 		PregnancyTest:   NormalizeDayPregnancyTest(existingEntry.PregnancyTest),
 		LHTest:          NormalizeDayLHTest(existingEntry.LHTest),

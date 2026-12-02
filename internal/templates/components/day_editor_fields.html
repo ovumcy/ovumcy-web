@@ -21,6 +21,20 @@
     <span class="measurement-field-unit">{{.TemperatureUnitSymbol}}</span>
   </div>
   <p id="{{.FieldID}}-hint" class="journal-muted text-xs">{{.TemperatureRangeHint}}</p>
+  {{/* The owner's exclusion of this reading from the temperature-shift check.
+       It rides the temperature's fieldset, so an account hiding the reading
+       hides it too; a save without a reading stores it off. */}}
+  <label class="choice-option">
+    <input
+      type="checkbox"
+      id="{{.FieldID}}-excluded"
+      name="bbt_excluded"
+      value="true"
+      class="choice-input"
+      data-bbt-excluded-input
+      {{if .Excluded}}checked{{end}}>
+    <span class="chip chip-sm"><span class="symptom-label">{{t .Messages "dashboard.bbt_excluded"}}</span></span>
+  </label>
 </fieldset>
 {{end}}
 {{/* cycle_start_question asks, beside the period toggle, whether a new cycle

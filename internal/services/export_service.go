@@ -54,6 +54,7 @@ var exportCSVHeaders = []string{
 	"Cycle start",
 	"Uncertain",
 	"LH test",
+	"BBT excluded",
 }
 
 // exportSymptomColumnsByName maps a symptom's name onto the built-in KEY whose
@@ -178,6 +179,7 @@ type ExportJSONEntry struct {
 	MoodRating    int                `json:"mood_rating"`
 	SexActivity   string             `json:"sex_activity"`
 	BBT           *float64           `json:"bbt,omitempty"`
+	BBTExcluded   bool               `json:"bbt_excluded"`
 	CervicalMucus string             `json:"cervical_mucus"`
 	PregnancyTest string             `json:"pregnancy_test"`
 	LHTest        string             `json:"lh_test"`
@@ -196,6 +198,7 @@ type ExportCSVRow struct {
 	MoodRating    int
 	SexActivity   string
 	BBT           *float64
+	BBTExcluded   bool
 	CervicalMucus string
 	PregnancyTest string
 	LHTest        string
@@ -316,6 +319,7 @@ func (service *ExportService) BuildJSONEntries(ctx context.Context, userID uint,
 			MoodRating:    normalizeExportMood(logEntry.Mood),
 			SexActivity:   NormalizeDaySexActivity(logEntry.SexActivity),
 			BBT:           normalizeExportBBT(logEntry.BBT),
+			BBTExcluded:   exportBBTExcluded(logEntry),
 			CervicalMucus: NormalizeDayCervicalMucus(logEntry.CervicalMucus),
 			PregnancyTest: NormalizeDayPregnancyTest(logEntry.PregnancyTest),
 			LHTest:        NormalizeDayLHTest(logEntry.LHTest),
@@ -346,6 +350,7 @@ func (service *ExportService) BuildCSVRows(ctx context.Context, userID uint, fro
 			MoodRating:    normalizeExportMood(logEntry.Mood),
 			SexActivity:   csvSexActivityLabel(logEntry.SexActivity),
 			BBT:           normalizeExportBBT(logEntry.BBT),
+			BBTExcluded:   exportBBTExcluded(logEntry),
 			CervicalMucus: csvCervicalMucusLabel(logEntry.CervicalMucus),
 			PregnancyTest: csvPregnancyTestLabel(logEntry.PregnancyTest),
 			LHTest:        csvLHTestLabel(logEntry.LHTest),
@@ -436,7 +441,14 @@ func (row ExportCSVRow) Columns() []string {
 		csvYesNo(row.CycleStart),
 		csvYesNo(row.IsUncertain),
 		row.LHTest,
+		csvYesNo(row.BBTExcluded),
 	}
+}
+
+// exportBBTExcluded carries the owner's exclusion only beside the reading the
+// export carries, so a file never states an exclusion of nothing.
+func exportBBTExcluded(logEntry models.DailyLog) bool {
+	return normalizeDayBBTExcluded(normalizeExportBBT(logEntry.BBT), logEntry.BBTExcluded)
 }
 
 func buildExportSymptomFlags(symptomIDs []uint, symptomNames map[uint]string) (ExportSymptomFlags, []string) {

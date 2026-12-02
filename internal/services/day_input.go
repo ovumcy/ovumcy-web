@@ -65,8 +65,17 @@ func NormalizeDayEntryInput(input DayEntryInput) (DayEntryInput, error) {
 	input.LHTest = NormalizeDayLHTest(input.LHTest)
 	input.CycleFactorKeys = normalizedCycleFactors
 	input.BBT = normalizeStoredDayBBT(input.BBT)
+	input.BBTExcluded = normalizeDayBBTExcluded(input.BBT, input.BBTExcluded)
 	input.Notes = TrimDayNotes(input.Notes)
 	return input, nil
+}
+
+// normalizeDayBBTExcluded keeps the owner's exclusion only beside a reading.
+// The flag describes a reading, so a day without one stores false: removing a
+// reading also removes its exclusion, and a reading entered later on the same
+// day starts out counted.
+func normalizeDayBBTExcluded(bbt *float64, excluded bool) bool {
+	return excluded && bbt != nil
 }
 
 // dropPreservedDayEntryFields neutralises every field this write marked

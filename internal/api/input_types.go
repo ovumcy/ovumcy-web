@@ -26,6 +26,7 @@ type dayPayload struct {
 	Mood            int      `json:"mood"`
 	SexActivity     string   `json:"sex_activity"`
 	BBT             *float64 `json:"bbt"`
+	BBTExcluded     bool     `json:"bbt_excluded"`
 	CervicalMucus   string   `json:"cervical_mucus"`
 	PregnancyTest   string   `json:"pregnancy_test"`
 	LHTest          string   `json:"lh_test"`

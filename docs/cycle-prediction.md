@@ -364,6 +364,14 @@ classical symptothermal ("3-over-6") one:
   (masking a real shift) nor count as an elevated day (faking one). This is the
   single sanctioned case where daily cycle factors influence a computation —
   they still never alter the calendar prediction formulas above.
+- **Owner exclusion** — the day editor has a "leave this reading out" toggle
+  beside the temperature (`bbt_excluded`). A reading the owner excludes leaves
+  the detection series the same way a tagged one does; the stats chart keeps
+  the point, in brackets, with the reason "excluded by you". The reading stays
+  stored and exported. Range comes first (an out-of-range reading is named out
+  of range), then the owner's exclusion, then a factor tag. A day without a
+  reading stores the toggle off. The toggle only changes which readings the
+  detector evaluates: no fertile or not-fertile status is derived from it.
 - **Detection range** — a reading below **35.0 °C** or above **37.8 °C** is
   also left out of the detection series. The input accepts 34.0–43.0 °C so a
   typo is caught without refusing a real thermometer value; inside that, a
