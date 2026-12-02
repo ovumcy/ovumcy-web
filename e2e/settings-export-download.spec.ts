@@ -165,6 +165,7 @@ test.describe('Settings: export download buttons', () => {
         'Cycle start',
         'Uncertain',
         'LH test',
+        'BBT excluded',
       ].join(',')
     );
     for (const [date, mark] of [
