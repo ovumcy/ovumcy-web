@@ -55,8 +55,8 @@ type oidcBinderLocalsKey struct{}
 // completable; one minted earlier in this same response is reused, so two
 // payloads in one response cannot disagree.
 func (handler *Handler) oidcBinderHash(c fiber.Ctx) (string, error) {
-	if hash, ok := c.Locals(oidcBinderLocalsKey{}).(string); ok && hash != "" {
-		return hash, nil
+	if binder, ok := c.Locals(oidcBinderLocalsKey{}).(string); ok && binder != "" {
+		return hashOIDCBinder(binder), nil
 	}
 	now := time.Now()
 	binder := handler.requestOIDCBinder(c, now)
@@ -75,9 +75,8 @@ func (handler *Handler) oidcBinderHash(c fiber.Ctx) (string, error) {
 	if err := handler.writeSealedCookie(c, oidcBinderCookieSpec, serialized, expiresAt); err != nil {
 		return "", err
 	}
-	hash := hashOIDCBinder(binder)
-	c.Locals(oidcBinderLocalsKey{}, hash)
-	return hash, nil
+	c.Locals(oidcBinderLocalsKey{}, binder)
+	return hashOIDCBinder(binder), nil
 }
 
 // requestOIDCBinder is the binder this request presents, or "" when it carries
@@ -89,6 +88,11 @@ func (handler *Handler) oidcBinderHash(c fiber.Ctx) (string, error) {
 // is carrying one this host never set: both are refused, and neither is
 // retracted, since the clear would reach only the browser's own copy.
 func (handler *Handler) requestOIDCBinder(c fiber.Ctx, now time.Time) string {
+	// A binder this response already wrote is the browser's from here on; a
+	// clear queued now would replace it.
+	if binder, ok := c.Locals(oidcBinderLocalsKey{}).(string); ok && binder != "" {
+		return binder
+	}
 	values := handler.requestSealedCookieValues(c, oidcBinderCookieSpec)
 	if len(values) != 1 {
 		return ""
