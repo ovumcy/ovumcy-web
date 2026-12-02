@@ -134,6 +134,21 @@ func TestMergePreservedDayEntryInputKeepsTheStoredDetailsAFormDoesNotShow(t *tes
 	}
 }
 
+// A hidden form keeps the stored details, but a stored value no write could
+// produce (a minute past the day, an unknown site) is dropped rather than
+// carried, so it can never make the owner's next save refuse.
+func TestMergePreservedDayEntryInputDropsAStoredDetailNoWriteCouldProduce(t *testing.T) {
+	existing := models.DailyLog{BBT: new(36.5), BBTTimeMinutes: new(1440), BBTSite: "ear", NewThermometer: true}
+	got := mergePreservedDayEntryInput(existing, DayEntryInput{Flow: models.FlowNone, BBT: new(36.7), PreserveBBTDetails: true})
+	if got.BBTTimeMinutes != nil || got.BBTSite != models.BBTSiteNone || !got.NewThermometer {
+		t.Fatalf("expected the malformed stored details dropped and the marker kept, got %v %q %v", got.BBTTimeMinutes, got.BBTSite, got.NewThermometer)
+	}
+	got.PreserveBBTDetails = false
+	if _, err := NormalizeDayEntryInput(got); err != nil {
+		t.Fatalf("the kept details must pass validation: %v", err)
+	}
+}
+
 func TestMergeDayEntryPatchKeepsTheDetailsItDoesNotName(t *testing.T) {
 	existing := models.DailyLog{BBT: new(36.5), BBTTimeMinutes: new(360), BBTSite: models.BBTSiteOral, NewThermometer: true}
 
