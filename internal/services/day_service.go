@@ -467,6 +467,10 @@ type DayEntryBase struct {
 func dayEntryPatchConflicts(existing models.DailyLog, written DayEntryInput, fields DayEntryFields, base DayEntryBase) bool {
 	stored := normalizedStoredDayEntry(existing)
 	based := normalizedStoredDayEntry(dayLogFromEntryInput(base.Values))
+	// A base names only the fields the write changed, so an exclusion's base
+	// arrives without its reading; normalized against that absent reading it
+	// would always read false and refuse every untick of a stored exclusion.
+	based.BBTExcluded = base.Values.BBTExcluded
 	conflicts := func(named bool, hasBase bool, equal func(a DayEntryInput, b DayEntryInput) bool) bool {
 		return named && hasBase && !equal(stored, based) && !equal(stored, written)
 	}
