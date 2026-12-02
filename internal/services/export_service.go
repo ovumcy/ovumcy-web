@@ -55,6 +55,9 @@ var exportCSVHeaders = []string{
 	"Uncertain",
 	"LH test",
 	"BBT excluded",
+	"BBT time",
+	"BBT site",
+	"New thermometer",
 }
 
 // exportSymptomColumnsByName maps a symptom's name onto the built-in KEY whose
@@ -180,6 +183,9 @@ type ExportJSONEntry struct {
 	SexActivity   string             `json:"sex_activity"`
 	BBT           *float64           `json:"bbt,omitempty"`
 	BBTExcluded   bool               `json:"bbt_excluded"`
+	BBTTime       string             `json:"bbt_time"`
+	BBTSite       string             `json:"bbt_site"`
+	NewThermo     bool               `json:"new_thermometer"`
 	CervicalMucus string             `json:"cervical_mucus"`
 	PregnancyTest string             `json:"pregnancy_test"`
 	LHTest        string             `json:"lh_test"`
@@ -199,6 +205,9 @@ type ExportCSVRow struct {
 	SexActivity   string
 	BBT           *float64
 	BBTExcluded   bool
+	BBTTime       string
+	BBTSite       string
+	NewThermo     bool
 	CervicalMucus string
 	PregnancyTest string
 	LHTest        string
@@ -320,6 +329,9 @@ func (service *ExportService) BuildJSONEntries(ctx context.Context, userID uint,
 			SexActivity:   NormalizeDaySexActivity(logEntry.SexActivity),
 			BBT:           normalizeExportBBT(logEntry.BBT),
 			BBTExcluded:   exportBBTExcluded(logEntry),
+			BBTTime:       FormatDayBBTTime(exportBBTDetails(logEntry).TimeMinutes),
+			BBTSite:       exportBBTDetails(logEntry).Site,
+			NewThermo:     exportBBTDetails(logEntry).NewThermometer,
 			CervicalMucus: NormalizeDayCervicalMucus(logEntry.CervicalMucus),
 			PregnancyTest: NormalizeDayPregnancyTest(logEntry.PregnancyTest),
 			LHTest:        NormalizeDayLHTest(logEntry.LHTest),
@@ -351,6 +363,9 @@ func (service *ExportService) BuildCSVRows(ctx context.Context, userID uint, fro
 			SexActivity:   csvSexActivityLabel(logEntry.SexActivity),
 			BBT:           normalizeExportBBT(logEntry.BBT),
 			BBTExcluded:   exportBBTExcluded(logEntry),
+			BBTTime:       FormatDayBBTTime(exportBBTDetails(logEntry).TimeMinutes),
+			BBTSite:       exportBBTDetails(logEntry).Site,
+			NewThermo:     exportBBTDetails(logEntry).NewThermometer,
 			CervicalMucus: csvCervicalMucusLabel(logEntry.CervicalMucus),
 			PregnancyTest: csvPregnancyTestLabel(logEntry.PregnancyTest),
 			LHTest:        csvLHTestLabel(logEntry.LHTest),
@@ -442,7 +457,16 @@ func (row ExportCSVRow) Columns() []string {
 		csvYesNo(row.IsUncertain),
 		row.LHTest,
 		csvYesNo(row.BBTExcluded),
+		row.BBTTime,
+		row.BBTSite,
+		csvYesNo(row.NewThermo),
 	}
+}
+
+// exportBBTDetails carries the measurement details only beside the reading the
+// export carries, by the rule a day save keeps them.
+func exportBBTDetails(logEntry models.DailyLog) dayBBTDetails {
+	return normalizeDayBBTDetails(normalizeExportBBT(logEntry.BBT), storedDayBBTDetails(logEntry))
 }
 
 // exportBBTExcluded carries the owner's exclusion only beside the reading the

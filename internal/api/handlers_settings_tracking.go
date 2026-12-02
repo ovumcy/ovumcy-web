@@ -37,6 +37,7 @@ func (handler *Handler) UpdateTrackingSettings(c fiber.Ctx) error {
 			"temperature_unit":       services.NormalizeTemperatureUnit(update.TemperatureUnit),
 			"track_cervical_mucus":   update.TrackCervicalMucus,
 			"track_lh_test":          update.TrackLHTest,
+			"track_bbt_details":      update.TrackBBTDetails,
 			"hide_sex_chip":          hidden.HideSexChip,
 			"hide_cycle_factors":     hidden.HideCycleFactors,
 			"hide_notes_field":       hidden.HideNotesField,
@@ -72,6 +73,7 @@ func parseTrackingSettingsInput(c fiber.Ctx) (services.TrackingSettingsUpdate, e
 			TemperatureUnit:    input.TemperatureUnit,
 			TrackCervicalMucus: input.TrackCervicalMucus,
 			TrackLHTest:        input.TrackLHTest,
+			TrackBBTDetails:    input.TrackBBTDetails,
 			Visibility: services.TrackingVisibilityFromHiddenColumns(services.TrackingHiddenColumns{
 				HideSexChip:      input.HideSexChip,
 				HideCycleFactors: input.HideCycleFactors,
@@ -87,6 +89,7 @@ func parseTrackingSettingsInput(c fiber.Ctx) (services.TrackingSettingsUpdate, e
 		TemperatureUnit:    c.FormValue("temperature_unit"),
 		TrackCervicalMucus: services.ParseBoolLike(c.FormValue("track_cervical_mucus")),
 		TrackLHTest:        services.ParseBoolLike(c.FormValue("track_lh_test")),
+		TrackBBTDetails:    services.ParseBoolLike(c.FormValue("track_bbt_details")),
 		Visibility: services.TrackingVisibility{
 			ShowSexChip:      services.ParseBoolLike(c.FormValue("show_sex_chip")),
 			ShowCycleFactors: services.ParseBoolLike(c.FormValue("show_cycle_factors")),

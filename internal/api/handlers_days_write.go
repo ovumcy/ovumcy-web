@@ -39,6 +39,7 @@ type preservedDayFields struct {
 	BBT           bool
 	CervicalMucus bool
 	LHTest        bool
+	BBTDetails    bool
 	CycleFactors  bool
 	Notes         bool
 }
@@ -70,6 +71,7 @@ func hiddenDayFields(user *models.User, formBody bool) preservedDayFields {
 		BBT:           visibility.BBTFieldHidden(),
 		CervicalMucus: visibility.CervicalMucusHidden(),
 		LHTest:        visibility.LHTestHidden(),
+		BBTDetails:    visibility.BBTDetailsHidden(),
 		CycleFactors:  visibility.CycleFactorsHidden(),
 		Notes:         visibility.NotesFieldHidden(),
 	}
@@ -216,6 +218,9 @@ func buildUpsertDayEntryInput(payload dayPayload, cleanSymptomIDs []uint, hidden
 		SexActivity:           payload.SexActivity,
 		BBT:                   payload.BBT,
 		BBTExcluded:           payload.BBTExcluded,
+		BBTTimeMinutes:        payload.BBTTimeMinutes,
+		BBTSite:               payload.BBTSite,
+		NewThermometer:        payload.NewThermometer,
 		CervicalMucus:         payload.CervicalMucus,
 		PregnancyTest:         payload.PregnancyTest,
 		LHTest:                payload.LHTest,
@@ -224,6 +229,7 @@ func buildUpsertDayEntryInput(payload dayPayload, cleanSymptomIDs []uint, hidden
 		SymptomIDs:            cleanSymptomIDs,
 		PreserveSexActivity:   hidden.SexActivity,
 		PreserveBBT:           hidden.BBT,
+		PreserveBBTDetails:    hidden.BBTDetails,
 		PreserveCervicalMucus: hidden.CervicalMucus,
 		PreserveLHTest:        hidden.LHTest,
 		PreserveCycleFactors:  hidden.CycleFactors,

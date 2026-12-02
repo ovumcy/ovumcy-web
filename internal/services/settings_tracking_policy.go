@@ -10,6 +10,7 @@ type TrackingSettingsUpdate struct {
 	TemperatureUnit      string
 	TrackCervicalMucus   bool
 	TrackLHTest          bool
+	TrackBBTDetails      bool
 	Visibility           TrackingVisibility
 	ShowHistoricalPhases bool
 	WeekStartsOn         string
@@ -23,6 +24,7 @@ func (service *SettingsService) ApplyTrackingSettings(user *models.User, update 
 	user.TemperatureUnit = NormalizeTemperatureUnit(update.TemperatureUnit)
 	user.TrackCervicalMucus = update.TrackCervicalMucus
 	user.TrackLHTest = update.TrackLHTest
+	user.TrackBBTDetails = update.TrackBBTDetails
 	update.Visibility.ApplyToUser(user)
 	user.ShowHistoricalPhases = update.ShowHistoricalPhases
 	user.WeekStartsOn = NormalizeWeekStart(update.WeekStartsOn)

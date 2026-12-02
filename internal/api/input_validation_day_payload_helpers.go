@@ -97,6 +97,13 @@ func parseDayPayloadUnderPrefix(c fiber.Ctx, user *models.User, formBody bool, h
 			// hidden with it.
 			payload.BBTExcluded = services.ParseBoolLike(formBodyValue(c, prefix+"bbt_excluded"))
 		}
+		// The measurement details show beside the temperature only when the
+		// details setting is on; a form without them does not speak for them.
+		if !hidden.BBTDetails {
+			payload.BBTTime = formBodyValue(c, prefix+"bbt_time")
+			payload.BBTSite = formBodyValue(c, prefix+"bbt_site")
+			payload.NewThermometer = services.ParseBoolLike(formBodyValue(c, prefix+"new_thermometer"))
+		}
 
 		// symptom_ids stays deliberately lenient: an unparseable member of a
 		// multi-value is dropped rather than refused, which is the tolerance a
@@ -128,6 +135,17 @@ func parseDayPayloadUnderPrefix(c fiber.Ctx, user *models.User, formBody bool, h
 	payload.PregnancyTest = services.NormalizeDayPregnancyTest(payload.PregnancyTest)
 	payload.LHTest = services.NormalizeDayLHTest(payload.LHTest)
 	payload.Notes = strings.TrimSpace(payload.Notes)
+	// The details are validated strictly: a time that is not HH:MM or a site
+	// outside the four is refused, never collapsed to "not recorded".
+	bbtTime, err := services.ParseDayBBTTime(payload.BBTTime)
+	if err != nil {
+		return payload, err
+	}
+	payload.BBTTimeMinutes = bbtTime
+	if !services.IsValidDayBBTSite(payload.BBTSite) {
+		return payload, services.ErrInvalidDayBBTSite
+	}
+	payload.BBTSite = services.NormalizeDayBBTSite(payload.BBTSite)
 
 	return payload, nil
 }
@@ -175,6 +193,9 @@ type dayPayloadPresence struct {
 	SexActivity     json.RawMessage `json:"sex_activity"`
 	BBT             json.RawMessage `json:"bbt"`
 	BBTExcluded     json.RawMessage `json:"bbt_excluded"`
+	BBTTime         json.RawMessage `json:"bbt_time"`
+	BBTSite         json.RawMessage `json:"bbt_site"`
+	NewThermometer  json.RawMessage `json:"new_thermometer"`
 	CervicalMucus   json.RawMessage `json:"cervical_mucus"`
 	PregnancyTest   json.RawMessage `json:"pregnancy_test"`
 	LHTest          json.RawMessage `json:"lh_test"`
@@ -222,6 +243,9 @@ func parseDayPayloadFieldsUnderPrefix(c fiber.Ctx, formBody bool, hidden preserv
 			SexActivity:     presence.SexActivity != nil,
 			BBT:             presence.BBT != nil,
 			BBTExcluded:     presence.BBTExcluded != nil,
+			BBTTime:         presence.BBTTime != nil,
+			BBTSite:         presence.BBTSite != nil,
+			NewThermometer:  presence.NewThermometer != nil,
 			CervicalMucus:   presence.CervicalMucus != nil,
 			PregnancyTest:   presence.PregnancyTest != nil,
 			LHTest:          presence.LHTest != nil,
@@ -239,6 +263,9 @@ func parseDayPayloadFieldsUnderPrefix(c fiber.Ctx, formBody bool, hidden preserv
 		SexActivity:     !hidden.SexActivity && formValuePresent(c, prefix+"sex_activity"),
 		BBT:             !hidden.BBT && formValuePresent(c, prefix+"bbt"),
 		BBTExcluded:     !hidden.BBT && formValuePresent(c, prefix+"bbt_excluded"),
+		BBTTime:         !hidden.BBTDetails && formValuePresent(c, prefix+"bbt_time"),
+		BBTSite:         !hidden.BBTDetails && formValuePresent(c, prefix+"bbt_site"),
+		NewThermometer:  !hidden.BBTDetails && formValuePresent(c, prefix+"new_thermometer"),
 		CervicalMucus:   !hidden.CervicalMucus && formValuePresent(c, prefix+"cervical_mucus"),
 		PregnancyTest:   formValuePresent(c, prefix+"pregnancy_test"),
 		LHTest:          !hidden.LHTest && formValuePresent(c, prefix+"lh_test"),

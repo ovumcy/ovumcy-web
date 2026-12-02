@@ -24,6 +24,9 @@ type dayResponse struct {
 	SexActivity     string    `json:"sex_activity"`
 	BBT             *float64  `json:"bbt,omitempty"`
 	BBTExcluded     bool      `json:"bbt_excluded"`
+	BBTTime         string    `json:"bbt_time"`
+	BBTSite         string    `json:"bbt_site"`
+	NewThermometer  bool      `json:"new_thermometer"`
 	CervicalMucus   string    `json:"cervical_mucus"`
 	PregnancyTest   string    `json:"pregnancy_test"`
 	LHTest          string    `json:"lh_test"`
@@ -50,6 +53,9 @@ func newDayResponse(entry models.DailyLog) dayResponse {
 		SexActivity:     entry.SexActivity,
 		BBT:             entry.BBT,
 		BBTExcluded:     entry.BBTExcluded,
+		BBTTime:         services.FormatDayBBTTime(entry.BBTTimeMinutes),
+		BBTSite:         services.NormalizeDayBBTSite(entry.BBTSite),
+		NewThermometer:  entry.NewThermometer,
 		CervicalMucus:   entry.CervicalMucus,
 		PregnancyTest:   entry.PregnancyTest,
 		LHTest:          entry.LHTest,
