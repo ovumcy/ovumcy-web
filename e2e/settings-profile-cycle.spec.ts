@@ -363,6 +363,8 @@ test.describe('Settings: profile and cycle', () => {
     const trackCervicalMucus = trackingSection.locator('input[name="track_cervical_mucus"]');
     const trackLHTest = trackingSection.locator('input[name="track_lh_test"]');
     const trackLHTestToggle = trackingSection.locator('[data-tracking-setting="track-lh-test"]');
+    const trackBBTDetails = trackingSection.locator('input[name="track_bbt_details"]');
+    const trackBBTDetailsToggle = trackingSection.locator('[data-tracking-setting="track-bbt-details"]');
     const showSexChip = trackingSection.locator('input[name="show_sex_chip"]');
     const trackBBTToggle = trackingSection.locator('[data-tracking-setting="track-bbt"]');
     const trackCervicalMucusToggle = trackingSection.locator('[data-tracking-setting="track-cervical-mucus"]');
@@ -390,6 +392,9 @@ test.describe('Settings: profile and cycle', () => {
     await expect(trackCervicalMucus).not.toBeChecked();
     await expect(trackLHTest).not.toBeChecked();
     await expect(trackLHTestToggle).toContainText(localeText('en', 'settings.tracking.track_lh_test'));
+    await expect(trackBBTDetails).not.toBeChecked();
+    await expect(trackBBTDetailsToggle).toHaveAttribute('data-active', 'false');
+    await expect(trackBBTDetailsToggle).toContainText(localeText('en', 'settings.tracking.track_bbt_details'));
     await expect(showSexChip).toBeChecked();
     await expect(trackBBTToggle).toHaveAttribute('data-active', 'false');
     await expect(trackCervicalMucusToggle).toHaveAttribute('data-active', 'false');
