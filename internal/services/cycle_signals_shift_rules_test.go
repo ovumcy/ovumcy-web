@@ -46,6 +46,12 @@ func TestBBTShiftRulesNameWhichRuleConfirmed(t *testing.T) {
 	}
 }
 
+func TestBBTShiftRuleLabelKeyIsEmptyWithoutADrawnShift(t *testing.T) {
+	if key := (StatsBBTChartViewData{}).ShiftRuleLabelKey(); key != "" {
+		t.Fatalf("a chart without a shift names rule %q", key)
+	}
+}
+
 // An exception needs four calendar-consecutive recorded days: a gap before the
 // fourth leaves the rise unconfirmed.
 func TestBBTShiftExceptionNeedsAConsecutiveFourthDay(t *testing.T) {
