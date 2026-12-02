@@ -101,6 +101,7 @@ func TestGetDayWithoutRecordAnswersTheDocumentedPlaceholder(t *testing.T) {
 			"is_uncertain":      `false`,
 			"flow":              `"none"`,
 			"sex_activity":      `"none"`,
+			"bbt_excluded":      `false`,
 			"cervical_mucus":    `"none"`,
 			"pregnancy_test":    `"none"`,
 			"lh_test":           `"none"`,
