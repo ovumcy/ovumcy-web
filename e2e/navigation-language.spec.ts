@@ -107,6 +107,46 @@ test.describe('Navigation and language switch', () => {
     }
   });
 
+  test('the language control is one compact, keyboard-operable menu that names the active language', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/login');
+
+    const menu = page.locator('[data-language-switch-form] [data-language-menu]');
+    const summary = menu.locator('summary');
+    await expect(menu).not.toHaveAttribute('open', '');
+    // Closed: the options are not rendered, so the header row stays one control.
+    await expect(page.locator('[data-language-switch-option]').first()).toBeHidden();
+    await assertNoHorizontalOverflow(page);
+
+    await expect(summary).toHaveAttribute('aria-label', /: English$/);
+    await expect(summary).toHaveAttribute(
+      'aria-label',
+      new RegExp(`^${localeText('en', 'lang.switch')}:`)
+    );
+
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(menu).toHaveAttribute('open', '');
+    await expect(page.locator('[data-language-switch-option="en"]')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await assertNoHorizontalOverflow(page);
+
+    await page.keyboard.press('Escape');
+    await expect(menu).not.toHaveAttribute('open', '');
+    await expect(summary).toBeFocused();
+
+    await summary.click();
+    await page.mouse.click(5, 400);
+    await expect(menu).not.toHaveAttribute('open', '');
+
+    await switchPublicLanguage(page, 'ru');
+    await expect(summary).toHaveAttribute('aria-label', /: Русский$/);
+  });
+
   test('language switch while logged in keeps current page and translates navigation/settings', async ({
     page,
   }) => {

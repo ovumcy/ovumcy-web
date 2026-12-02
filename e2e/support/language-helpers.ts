@@ -2,11 +2,20 @@ import { expect, type Page } from '@playwright/test';
 
 import { saveInterfaceSettingsForm } from './settings-interface-helpers';
 
+export async function openLanguageMenu(page: Page): Promise<void> {
+  const menu = page.locator('[data-language-switch-form] [data-language-menu]');
+  await expect(menu).toBeVisible();
+  if ((await menu.getAttribute('open')) === null) {
+    await menu.locator('summary').click();
+  }
+  await expect(menu).toHaveAttribute('open', '');
+}
+
 export async function switchPublicLanguage(page: Page, code: string): Promise<void> {
   const form = page.locator('[data-language-switch-form]');
   const button = form.locator(`[data-language-switch-option="${code}"]`);
 
-  await expect(form).toBeVisible();
+  await openLanguageMenu(page);
   await expect(button).toBeVisible();
 
   await Promise.all([

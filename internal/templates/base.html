@@ -60,17 +60,28 @@
                  account now signed in. A signed-out page carries none and switches
                  the cookie alone. */}}
             {{if .CurrentUser}}<input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">{{end}}
-            {{range .LanguageOptions}}
-            <button
-              type="submit"
-              name="lang"
-              value="{{.Code}}"
-              class="lang-link{{if .Active}} lang-link-active{{end}}"
-              data-language-switch-option="{{.Code}}"
-              aria-pressed="{{if .Active}}true{{else}}false{{end}}">
-              {{.Label}}
-            </button>
-            {{end}}
+            <details class="lang-menu" data-language-menu>
+              {{range .LanguageOptions}}{{if .Active}}
+              <summary class="lang-menu-summary" aria-label="{{t $.Messages "lang.switch"}}: {{.NativeName}}">
+                <span class="lang-menu-code" aria-hidden="true">{{.Label}}</span>
+                <span class="lang-menu-name" aria-hidden="true">{{.NativeName}}</span>
+              </summary>
+              {{end}}{{end}}
+              <div class="lang-menu-list">
+                {{range .LanguageOptions}}
+                <button
+                  type="submit"
+                  name="lang"
+                  value="{{.Code}}"
+                  class="lang-link{{if .Active}} lang-link-active{{end}}"
+                  data-language-switch-option="{{.Code}}"
+                  aria-pressed="{{if .Active}}true{{else}}false{{end}}">
+                  <span class="lang-link-code" aria-hidden="true">{{.Label}}</span>
+                  <span>{{.NativeName}}</span>
+                </button>
+                {{end}}
+              </div>
+            </details>
           </form>
           {{end}}
 

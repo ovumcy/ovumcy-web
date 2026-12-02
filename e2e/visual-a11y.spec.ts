@@ -364,20 +364,21 @@ test.describe('Visual and accessibility regressions', () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
-    // Pre-auth language pills are auth-free — check them before registering.
+    // The pre-auth language control is auth-free — check it before registering.
     await page.goto('/login');
-    const pills = page.locator('.lang-switch .lang-link');
-    const pillCount = await pills.count();
-    expect(pillCount).toBeGreaterThan(0);
-    const pillRowTops = new Set<number>();
-    for (let index = 0; index < pillCount; index++) {
-      const box = await pills.nth(index).boundingBox();
-      expect(box, `language pill ${index} must have a visible box`).not.toBeNull();
-      expect(box!.height, 'language pill must be at least 40px tall').toBeGreaterThanOrEqual(40);
-      pillRowTops.add(Math.round(box!.y));
+    const trigger = page.locator('.lang-switch summary');
+    const triggerBox = await trigger.boundingBox();
+    expect(triggerBox, 'language trigger must have a visible box').not.toBeNull();
+    expect(triggerBox!.height, 'language trigger must be at least 40px tall').toBeGreaterThanOrEqual(40);
+    await trigger.click();
+    const options = page.locator('.lang-switch .lang-link');
+    const optionCount = await options.count();
+    expect(optionCount).toBeGreaterThan(0);
+    for (let index = 0; index < optionCount; index++) {
+      const box = await options.nth(index).boundingBox();
+      expect(box, `language option ${index} must have a visible box`).not.toBeNull();
+      expect(box!.height, 'language option must be at least 40px tall').toBeGreaterThanOrEqual(40);
     }
-    // Enlarging the tap area must not break the single-row layout at 390px.
-    expect(pillRowTops.size, 'language pills must stay on a single row at 390px').toBe(1);
     await assertNoHorizontalOverflow(page);
 
     // Owner bottom tabbar links must fill the visible bar (>=44px effective).

@@ -8,6 +8,8 @@ import (
 type languageSwitchOption struct {
 	Code  string
 	Label string
+	// NativeName is the language's own name, never translated.
+	NativeName string
 	// AccessibleName spells the language in its own script and keeps the visible
 	// Label inside it, so a screen reader does not announce a bare "de".
 	AccessibleName string
@@ -32,12 +34,15 @@ func buildLanguageSwitchOptions(messages map[string]string, currentLanguage stri
 		}
 		label := localizedLanguageSwitchLabel(messages, normalizedCode)
 		accessibleName := label
+		nativeName := label
 		if endonym, known := languageEndonyms[normalizedCode]; known {
 			accessibleName = endonym + " (" + label + ")"
+			nativeName = endonym
 		}
 		options = append(options, languageSwitchOption{
 			Code:           normalizedCode,
 			Label:          label,
+			NativeName:     nativeName,
 			AccessibleName: accessibleName,
 			Active:         normalizedCode == currentLanguage,
 		})
