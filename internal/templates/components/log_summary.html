@@ -47,7 +47,14 @@
     <p><span class="journal-muted">{{t .Messages "dashboard.bbt"}}{{t .Messages "common.colon"}}</span> {{displayBBTLocalized .Lang .Log.BBT .TemperatureUnit}} {{temperatureUnitSymbol .TemperatureUnit}}</p>
     {{end}}
     {{if ne .Log.CervicalMucus "none"}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.cervical_mucus"}}{{t .Messages "common.colon"}}</span> {{cervicalMucusLabel .Messages .Log.CervicalMucus}}</p>
+    {{$sensation := dayMucusSensation .Log}}
+    {{$appearance := dayMucusAppearance .Log}}
+    {{if ne $sensation "none"}}
+    <p><span class="journal-muted">{{t .Messages "dashboard.mucus_sensation"}}{{t .Messages "common.colon"}}</span> {{mucusSensationLabel .Messages $sensation}}</p>
+    {{end}}
+    {{if ne $appearance "none"}}
+    <p><span class="journal-muted">{{t .Messages "dashboard.mucus_appearance"}}{{t .Messages "common.colon"}}</span> {{mucusAppearanceLabel .Messages $appearance}}</p>
+    {{end}}
     {{end}}
     {{if ne .Log.LHTest "none"}}
     <p><span class="journal-muted">{{t .Messages "dashboard.lh_test"}}{{t .Messages "common.colon"}}</span> {{lhTestLabel .Messages .Log.LHTest}}</p>

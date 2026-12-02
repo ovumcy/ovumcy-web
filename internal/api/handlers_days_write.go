@@ -222,6 +222,8 @@ func buildUpsertDayEntryInput(payload dayPayload, cleanSymptomIDs []uint, hidden
 		BBTSite:               payload.BBTSite,
 		NewThermometer:        payload.NewThermometer,
 		CervicalMucus:         payload.CervicalMucus,
+		MucusSensation:        payload.MucusSensation,
+		MucusAppearance:       payload.MucusAppearance,
 		PregnancyTest:         payload.PregnancyTest,
 		LHTest:                payload.LHTest,
 		CycleFactorKeys:       payload.CycleFactorKeys,

@@ -80,6 +80,8 @@ func parseDayPayloadUnderPrefix(c fiber.Ctx, user *models.User, formBody bool, h
 		}
 		if !hidden.CervicalMucus {
 			payload.CervicalMucus = strings.ToLower(strings.TrimSpace(formBodyValue(c, prefix+"cervical_mucus")))
+			payload.MucusSensation = formBodyValue(c, prefix+"mucus_sensation")
+			payload.MucusAppearance = formBodyValue(c, prefix+"mucus_appearance")
 		}
 		payload.PregnancyTest = strings.ToLower(strings.TrimSpace(formBodyValue(c, prefix+"pregnancy_test")))
 		if !hidden.LHTest {
@@ -132,6 +134,11 @@ func parseDayPayloadUnderPrefix(c fiber.Ctx, user *models.User, formBody bool, h
 	}
 	payload.SexActivity = services.NormalizeDaySexActivity(payload.SexActivity)
 	payload.CervicalMucus = services.NormalizeDayCervicalMucus(payload.CervicalMucus)
+	// The pair stays as sent: an absent half is empty, which the service reads
+	// as "not stated" (a write naming neither maps cervical_mucus), and a value
+	// outside the vocabulary is refused there.
+	payload.MucusSensation = strings.ToLower(strings.TrimSpace(payload.MucusSensation))
+	payload.MucusAppearance = strings.ToLower(strings.TrimSpace(payload.MucusAppearance))
 	payload.PregnancyTest = services.NormalizeDayPregnancyTest(payload.PregnancyTest)
 	payload.LHTest = services.NormalizeDayLHTest(payload.LHTest)
 	payload.Notes = strings.TrimSpace(payload.Notes)
@@ -197,6 +204,8 @@ type dayPayloadPresence struct {
 	BBTSite         json.RawMessage `json:"bbt_site"`
 	NewThermometer  json.RawMessage `json:"new_thermometer"`
 	CervicalMucus   json.RawMessage `json:"cervical_mucus"`
+	MucusSensation  json.RawMessage `json:"mucus_sensation"`
+	MucusAppearance json.RawMessage `json:"mucus_appearance"`
 	PregnancyTest   json.RawMessage `json:"pregnancy_test"`
 	LHTest          json.RawMessage `json:"lh_test"`
 	CycleFactorKeys json.RawMessage `json:"cycle_factor_keys"`
@@ -247,6 +256,8 @@ func parseDayPayloadFieldsUnderPrefix(c fiber.Ctx, formBody bool, hidden preserv
 			BBTSite:         presence.BBTSite != nil,
 			NewThermometer:  presence.NewThermometer != nil,
 			CervicalMucus:   presence.CervicalMucus != nil,
+			MucusSensation:  presence.MucusSensation != nil,
+			MucusAppearance: presence.MucusAppearance != nil,
 			PregnancyTest:   presence.PregnancyTest != nil,
 			LHTest:          presence.LHTest != nil,
 			CycleFactorKeys: presence.CycleFactorKeys != nil,
@@ -267,6 +278,8 @@ func parseDayPayloadFieldsUnderPrefix(c fiber.Ctx, formBody bool, hidden preserv
 		BBTSite:         !hidden.BBTDetails && formValuePresent(c, prefix+"bbt_site"),
 		NewThermometer:  !hidden.BBTDetails && formValuePresent(c, prefix+"new_thermometer"),
 		CervicalMucus:   !hidden.CervicalMucus && formValuePresent(c, prefix+"cervical_mucus"),
+		MucusSensation:  !hidden.CervicalMucus && formValuePresent(c, prefix+"mucus_sensation"),
+		MucusAppearance: !hidden.CervicalMucus && formValuePresent(c, prefix+"mucus_appearance"),
 		PregnancyTest:   formValuePresent(c, prefix+"pregnancy_test"),
 		LHTest:          !hidden.LHTest && formValuePresent(c, prefix+"lh_test"),
 		CycleFactorKeys: !hidden.CycleFactors && postArgs.Has(prefix+"cycle_factor_keys"),

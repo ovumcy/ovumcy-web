@@ -445,7 +445,7 @@ func dashboardOwnerVisibilityState(user *models.User, today time.Time, now time.
 func dashboardHighFertilityBadge(user *models.User, stats CycleStats, todayLog models.DailyLog) bool {
 	return IsOwnerUser(user) &&
 		!FertilityObservationSuppressed(user, stats) &&
-		NormalizeDayCervicalMucus(todayLog.CervicalMucus) == models.CervicalMucusEggWhite
+		DayHasPeakMucus(todayLog)
 }
 
 const (

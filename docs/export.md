@@ -39,6 +39,8 @@ Response body:
       "bbt_site": "oral",
       "new_thermometer": false,
       "cervical_mucus": "creamy",
+      "mucus_sensation": "moist",
+      "mucus_appearance": "creamy",
       "pregnancy_test": "negative",
       "lh_test": "none",
       "cycle_factors": ["stress", "travel"],
@@ -84,7 +86,9 @@ Field semantics:
 | `bbt_time` | string | Local wall-clock time the reading was taken, `HH:MM` (`00:00`–`23:59`); `""` when none was recorded and always `""` on a day without a reading. Absent from an export written before migration 050; import reads an absent key, a malformed time, or a time beside no reading as "not recorded". |
 | `bbt_site` | string | Where the reading was taken: `oral`, `vaginal`, `rectal` or `axillary`; `""` when none was recorded and always `""` on a day without a reading. Absent from an export written before migration 050; import reads an absent key, an unknown site, or a site beside no reading as "not recorded". |
 | `new_thermometer` | boolean | `true` when the owner marked the reading as the first on a new thermometer. Always `false` on a day without a reading. Absent from an export written before migration 050; import reads an absent value as `false`, and drops a `true` beside no reading. |
-| `cervical_mucus` | string | One of `none`, `dry`, `moist`, `creamy`, `eggwhite`. |
+| `cervical_mucus` | string | One of `none`, `dry`, `moist`, `creamy`, `eggwhite`. Since migration 051 it is derived from the two fields below: the most fertile quality the day recorded, so `eggwhite` for peak-type mucus (a `wet` sensation or a `stretchy` appearance), then `creamy`, `moist`, `dry`, `none`. Kept for files and converters that read the one field. On import it is read only when the record carries neither `mucus_sensation` nor `mucus_appearance`, and is then mapped: `dry` and `moist` to the sensation, `creamy` to a `creamy` appearance, `eggwhite` to a `stretchy` appearance, `none` to `none` for both. |
+| `mucus_sensation` | string | What was felt: `none` (nothing felt), `dry`, `moist`, `wet` (wet or slippery). Absent from an export written before migration 051; import then maps `cervical_mucus` as above, and reads an unknown value as absent. |
+| `mucus_appearance` | string | What was seen: `none` (nothing seen), `creamy` (thick, creamy or sticky), `stretchy` (clear or stretchy). Absent from an export written before migration 051; import as for `mucus_sensation`. |
 | `pregnancy_test` | string | One of `none`, `negative`, `positive`. |
 | `lh_test` | string | One of `none`, `negative`, `positive`. A stored result only: it is never read by the cycle or ovulation estimates. Absent from an export written before it existed; import reads an absent or unknown value as `none`. |
 | `cycle_factors` | array of strings | Factor keys recorded that day, from the closed catalog `stress`, `illness`, `travel`, `sleep_disruption`, `medication_change`, `alcohol`. Any other key is dropped on import. |
@@ -113,11 +117,12 @@ Cramps, Headache, Acne, Mood, Bloating, Fatigue, Breast tenderness,
 Back pain, Nausea, Spotting, Irritability, Insomnia, Food cravings,
 Diarrhea, Constipation, Swelling, Cycle factors, Other, Notes, Pregnancy test,
 Cycle start, Uncertain, LH test, BBT excluded, BBT time, BBT site,
-New thermometer
+New thermometer, Mucus sensation, Mucus appearance
 ```
 
 - `BBT excluded` is appended after `LH test`: `Yes` when the owner left that day's reading out of the temperature-shift check, `No` otherwise.
 - `BBT time`, `BBT site` and `New thermometer` are appended after `BBT excluded`. `BBT time` is `HH:MM` and `BBT site` the same lowercase value as the JSON `bbt_site`; both cells are empty when nothing was recorded. `New thermometer` is `Yes`/`No`. On a day without a reading they are empty, empty and `No`.
+- `Mucus sensation` (`None`, `Dry`, `Moist`, `Wet`) and `Mucus appearance` (`None`, `Creamy`, `Stretchy`) are appended after `New thermometer`. `Cervical mucus` keeps its position and labels, derived from the pair as the JSON `cervical_mucus` is.
 
 Cell semantics:
 

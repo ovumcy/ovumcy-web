@@ -169,6 +169,8 @@ test.describe('Settings: export download buttons', () => {
         'BBT time',
         'BBT site',
         'New thermometer',
+        'Mucus sensation',
+        'Mucus appearance',
       ].join(',')
     );
     for (const [date, mark] of [

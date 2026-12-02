@@ -106,6 +106,8 @@ func TestGetDayWithoutRecordAnswersTheDocumentedPlaceholder(t *testing.T) {
 			"bbt_site":          `""`,
 			"new_thermometer":   `false`,
 			"cervical_mucus":    `"none"`,
+			"mucus_sensation":   `"none"`,
+			"mucus_appearance":  `"none"`,
 			"pregnancy_test":    `"none"`,
 			"lh_test":           `"none"`,
 			"mood":              `0`,

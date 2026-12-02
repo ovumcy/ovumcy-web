@@ -65,8 +65,11 @@ func domainLabelTranslationKeys(t *testing.T) map[string]string {
 	for _, activity := range []string{models.SexActivityNone, models.SexActivityProtected, models.SexActivityUnprotected, "unrecognized"} {
 		add("sex activity "+activity, SexActivityTranslationKey(activity))
 	}
-	for _, mucus := range []string{models.CervicalMucusNone, models.CervicalMucusDry, models.CervicalMucusMoist, models.CervicalMucusCreamy, models.CervicalMucusEggWhite, "unrecognized"} {
-		add("cervical mucus "+mucus, CervicalMucusTranslationKey(mucus))
+	for _, sensation := range []string{models.MucusSensationNone, models.MucusSensationDry, models.MucusSensationMoist, models.MucusSensationWet, "unrecognized"} {
+		add("mucus sensation "+sensation, MucusSensationTranslationKey(sensation))
+	}
+	for _, appearance := range []string{models.MucusAppearanceNone, models.MucusAppearanceCreamy, models.MucusAppearanceStretchy, "unrecognized"} {
+		add("mucus appearance "+appearance, MucusAppearanceTranslationKey(appearance))
 	}
 	for _, result := range []string{models.PregnancyTestNone, models.PregnancyTestNegative, models.PregnancyTestPositive, "unrecognized"} {
 		add("pregnancy test "+result, PregnancyTestTranslationKey(result))

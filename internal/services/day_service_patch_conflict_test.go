@@ -75,6 +75,14 @@ var dayFieldConflictCases = map[string]dayFieldConflictCase{
 		base:    func(in *DayEntryInput) { in.CervicalMucus = models.CervicalMucusDry },
 		written: func(in *DayEntryInput) { in.CervicalMucus = models.CervicalMucusMoist },
 	},
+	"MucusSensation": {
+		base:    func(in *DayEntryInput) { in.MucusSensation = models.MucusSensationDry },
+		written: func(in *DayEntryInput) { in.MucusSensation = models.MucusSensationWet },
+	},
+	"MucusAppearance": {
+		base:    func(in *DayEntryInput) { in.MucusAppearance = models.MucusAppearanceNone },
+		written: func(in *DayEntryInput) { in.MucusAppearance = models.MucusAppearanceStretchy },
+	},
 	"PregnancyTest": {
 		base:    func(in *DayEntryInput) { in.PregnancyTest = models.PregnancyTestNone },
 		written: func(in *DayEntryInput) { in.PregnancyTest = models.PregnancyTestPositive },

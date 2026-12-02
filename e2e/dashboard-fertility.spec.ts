@@ -40,6 +40,10 @@ async function registerAndSetEggwhiteToday(
   page: Page,
   prefix: string,
   completedCycles: number = COMPLETED_CYCLES_FOR_FERTILITY,
+  peakObservation: { name: 'mucus_sensation' | 'mucus_appearance'; value: string } = {
+    name: 'mucus_appearance',
+    value: 'stretchy',
+  },
 ): Promise<void> {
   const credentials = createCredentials(prefix);
   await registerOwnerViaUI(page, credentials);
@@ -65,7 +69,9 @@ async function registerAndSetEggwhiteToday(
   const today = await todayISOFromDashboard(page);
   const dayForm = await openCalendarDayEditor(page, today);
   await dayForm
-    .locator('label.choice-option:has(input[name="cervical_mucus"][value="eggwhite"])')
+    .locator(
+      `label.choice-option:has(input[name="${peakObservation.name}"][value="${peakObservation.value}"])`,
+    )
     .click();
   const gridRefresh = await watchCalendarGridRefresh(page);
   const [request] = await Promise.all([
@@ -123,6 +129,23 @@ test.describe('Dashboard: fertility badge', () => {
     // the variant is proved by the attribute above rather than by two negated
     // class checks.
     await expect(fertilityBadge).toContainText(localeText('en', 'dashboard.high_fertility_badge'));
+  });
+
+  test('a wet sensation alone is peak-type mucus: it saves, reloads and shows the badge', async ({ page }) => {
+    await registerAndSetEggwhiteToday(page, 'fertility-wet', COMPLETED_CYCLES_FOR_FERTILITY, {
+      name: 'mucus_sensation',
+      value: 'wet',
+    });
+
+    const today = await todayISOFromDashboard(page);
+    const dayForm = await openCalendarDayEditor(page, today);
+    await expect(dayForm.locator('input[name="mucus_sensation"][value="wet"]')).toBeChecked();
+    await expect(dayForm.locator('input[name="mucus_appearance"][value="none"]')).toBeChecked();
+
+    await page.goto('/dashboard');
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const fertilityBadge = page.locator('[data-dashboard-status-line] [data-fertility-badge]');
+    await expect(fertilityBadge).toBeVisible();
   });
 
   test('eggwhite cervical mucus shows the badge while the account has no completed cycle', async ({

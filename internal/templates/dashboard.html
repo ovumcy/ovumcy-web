@@ -532,7 +532,7 @@
               {{if .OnceTips.CervicalMucusExplainer}}
               <p class="dashboard-once-tip journal-muted text-sm" data-once-tip="cervical-mucus-explainer" hidden>{{t .Messages "dashboard.cervical_mucus_explainer"}}</p>
               {{end}}
-              {{template "cervical_mucus_options" (dict "Messages" .Messages "SelectedCervicalMucus" .TodayEntry.CervicalMucus "Compact" false)}}
+              {{template "cervical_mucus_options" (dict "Messages" .Messages "Entry" .TodayEntry "Compact" false)}}
             </fieldset>
             {{end}}
 

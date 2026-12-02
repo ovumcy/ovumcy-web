@@ -41,9 +41,14 @@ func newTemplateFuncMap() template.FuncMap {
 		"sexActivityLabel": func(messages map[string]string, value string) string {
 			return translateMessage(messages, services.SexActivityTranslationKey(value))
 		},
-		"cervicalMucusLabel": func(messages map[string]string, value string) string {
-			return translateMessage(messages, services.CervicalMucusTranslationKey(value))
+		"mucusSensationLabel": func(messages map[string]string, value string) string {
+			return translateMessage(messages, services.MucusSensationTranslationKey(value))
 		},
+		"mucusAppearanceLabel": func(messages map[string]string, value string) string {
+			return translateMessage(messages, services.MucusAppearanceTranslationKey(value))
+		},
+		"dayMucusSensation":  services.DayMucusSensation,
+		"dayMucusAppearance": services.DayMucusAppearance,
 		"usageGoalLabel": func(messages map[string]string, value string) string {
 			return translateMessage(messages, services.UsageGoalTranslationKey(value))
 		},

@@ -202,26 +202,50 @@
   </div>
 </details>
 {{end}}
-{{define "cervical_mucus_option"}}
+{{/* Cervical mucus is two observations (WEB-586): what is felt and what is
+     seen, each its own radio group; "none" is nothing felt / nothing seen.
+     .Entry is the stored day, read through dayMucusSensation/Appearance. */}}
+{{define "mucus_sensation_option"}}
 <label class="choice-option">
   <input
     type="radio"
-    name="cervical_mucus"
+    name="mucus_sensation"
     value="{{.Value}}"
     class="choice-input"
-    {{if eq .SelectedCervicalMucus .Value}}checked{{end}}>
+    {{if eq .Selected .Value}}checked{{end}}>
   <span class="chip chip-stack{{if .Compact}} chip-sm{{end}}">
-    <span>{{cervicalMucusLabel .Messages .Value}}</span>
+    <span>{{mucusSensationLabel .Messages .Value}}</span>
+  </span>
+</label>
+{{end}}
+{{define "mucus_appearance_option"}}
+<label class="choice-option">
+  <input
+    type="radio"
+    name="mucus_appearance"
+    value="{{.Value}}"
+    class="choice-input"
+    {{if eq .Selected .Value}}checked{{end}}>
+  <span class="chip chip-stack{{if .Compact}} chip-sm{{end}}">
+    <span>{{mucusAppearanceLabel .Messages .Value}}</span>
   </span>
 </label>
 {{end}}
 {{define "cervical_mucus_options"}}
-<div class="cervical-mucus-row{{if .Compact}} cervical-mucus-row-compact{{end}}">
-  {{template "cervical_mucus_option" (dict "Messages" .Messages "SelectedCervicalMucus" .SelectedCervicalMucus "Value" "none" "Compact" .Compact)}}
-  {{template "cervical_mucus_option" (dict "Messages" .Messages "SelectedCervicalMucus" .SelectedCervicalMucus "Value" "dry" "Compact" .Compact)}}
-  {{template "cervical_mucus_option" (dict "Messages" .Messages "SelectedCervicalMucus" .SelectedCervicalMucus "Value" "moist" "Compact" .Compact)}}
-  {{template "cervical_mucus_option" (dict "Messages" .Messages "SelectedCervicalMucus" .SelectedCervicalMucus "Value" "creamy" "Compact" .Compact)}}
-  {{template "cervical_mucus_option" (dict "Messages" .Messages "SelectedCervicalMucus" .SelectedCervicalMucus "Value" "eggwhite" "Compact" .Compact)}}
+{{$sensation := dayMucusSensation .Entry}}
+{{$appearance := dayMucusAppearance .Entry}}
+<p class="journal-muted text-sm">{{t .Messages "dashboard.mucus_sensation"}}</p>
+<div class="cervical-mucus-row{{if .Compact}} cervical-mucus-row-compact{{end}}" role="radiogroup" aria-label="{{t .Messages "dashboard.mucus_sensation"}}" data-mucus-sensation-group>
+  {{template "mucus_sensation_option" (dict "Messages" .Messages "Selected" $sensation "Value" "none" "Compact" .Compact)}}
+  {{template "mucus_sensation_option" (dict "Messages" .Messages "Selected" $sensation "Value" "dry" "Compact" .Compact)}}
+  {{template "mucus_sensation_option" (dict "Messages" .Messages "Selected" $sensation "Value" "moist" "Compact" .Compact)}}
+  {{template "mucus_sensation_option" (dict "Messages" .Messages "Selected" $sensation "Value" "wet" "Compact" .Compact)}}
+</div>
+<p class="journal-muted text-sm">{{t .Messages "dashboard.mucus_appearance"}}</p>
+<div class="cervical-mucus-row{{if .Compact}} cervical-mucus-row-compact{{end}}" role="radiogroup" aria-label="{{t .Messages "dashboard.mucus_appearance"}}" data-mucus-appearance-group>
+  {{template "mucus_appearance_option" (dict "Messages" .Messages "Selected" $appearance "Value" "none" "Compact" .Compact)}}
+  {{template "mucus_appearance_option" (dict "Messages" .Messages "Selected" $appearance "Value" "creamy" "Compact" .Compact)}}
+  {{template "mucus_appearance_option" (dict "Messages" .Messages "Selected" $appearance "Value" "stretchy" "Compact" .Compact)}}
 </div>
 {{end}}
 {{/* The LH (ovulation) test is a plain three-way choice, like the mucus group:

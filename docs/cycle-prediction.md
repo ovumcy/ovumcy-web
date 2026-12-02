@@ -280,7 +280,14 @@ These are the exact cases asserted by the reference tests.
   uses, which excludes it — so a discarded sample is one this inference declines
   to average, never a measurement shown to be wrong and never a statement about
   the owner's body. The cervical-mucus signal estimates ovulation as the day
-  after the last egg-white (peak-quality) mucus day of the cycle; self-observed
+  after the last peak-type mucus day of the cycle. Mucus is recorded as two
+  observations, the sensation (nothing felt, dry, moist, wet / slippery) and
+  the appearance (nothing seen, thick / creamy / sticky, clear / stretchy), and
+  a day is peak-type when the more fertile of the two is: a wet or slippery
+  sensation, or clear, stretchy mucus. Days recorded before the split
+  (`eggwhite`) read as clear / stretchy, so their estimate is unchanged
+  (regression: `TestMucusOvulationEstimateReadsAWetSensationAsThePeak`,
+  `TestLegacyCervicalMucusRoundTripsThroughThePair`). Self-observed
   peak days can differ from reference ovulation by a day or more, which is
   another reason the inferred luteal length stays an estimate. A completed cycle
   whose temperatures were recorded densely enough to answer — at least 9

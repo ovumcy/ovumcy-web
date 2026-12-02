@@ -39,7 +39,7 @@ func NormalizeDayEntryInput(input DayEntryInput) (DayEntryInput, error) {
 	if !IsValidDayBBT(input.BBT) {
 		return input, ErrInvalidDayBBT
 	}
-	if !IsValidDayCervicalMucus(input.CervicalMucus) {
+	if !IsValidDayCervicalMucus(input.CervicalMucus) || !IsValidDayMucusSensation(input.MucusSensation) || !IsValidDayMucusAppearance(input.MucusAppearance) {
 		return input, ErrInvalidDayCervicalMucus
 	}
 	if !IsValidDayPregnancyTest(input.PregnancyTest) {
@@ -66,7 +66,7 @@ func NormalizeDayEntryInput(input DayEntryInput) (DayEntryInput, error) {
 	}
 	input.Flow = NormalizeDayFlow(input.Flow)
 	input.SexActivity = NormalizeDaySexActivity(input.SexActivity)
-	input.CervicalMucus = NormalizeDayCervicalMucus(input.CervicalMucus)
+	input = normalizeDayMucusInput(input)
 	input.PregnancyTest = NormalizeDayPregnancyTest(input.PregnancyTest)
 	input.LHTest = NormalizeDayLHTest(input.LHTest)
 	input.CycleFactorKeys = normalizedCycleFactors
