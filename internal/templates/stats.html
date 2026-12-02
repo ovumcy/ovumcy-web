@@ -313,7 +313,7 @@
           data-hover-empty-text='{{t .Messages "stats.bbt_table_no_reading"}}'
           role="img"
           aria-labelledby="stats-bbt-title"
-          aria-describedby="stats-bbt-summary stats-bbt-caption stats-bbt-table-toggle"
+          aria-describedby="stats-bbt-summary{{if .BBTHasPreviousCycle}} stats-bbt-overlay-note{{end}} stats-bbt-caption stats-bbt-table-toggle"
           class="chart-shell">
         </div>
         {{if .BBTHasPreviousCycle}}
@@ -328,7 +328,7 @@
         </div>
         {{end}}
         <p id="stats-bbt-summary" class="journal-muted mt-3 text-xs">{{.BBTChartSummary}}</p>
-        {{if .BBTHasPreviousCycle}}<p class="journal-muted mt-2 text-xs" data-bbt-overlay-note>{{t .Messages "stats.bbt_overlay_note"}}</p>{{end}}
+        {{if .BBTHasPreviousCycle}}<p id="stats-bbt-overlay-note" class="journal-muted mt-2 text-xs" data-bbt-overlay-note>{{t .Messages "stats.bbt_overlay_note"}}</p>{{end}}
         {{if .BBTHasBaseline}}<p class="journal-muted mt-2 text-xs" data-bbt-coverline-hint>{{t .Messages "stats.bbt_coverline_hint"}}</p>{{end}}
         {{if .BBTExcludedNote}}<p class="journal-muted mt-2 text-xs" data-bbt-excluded-note>{{.BBTExcludedNote}}</p>{{end}}
         <p id="stats-bbt-caption" class="journal-muted mt-2 text-sm">{{t .Messages "stats.bbt_caption"}}</p>

@@ -42,6 +42,9 @@ func TestStatsPageBBTOverlayCarriesThePreviousCycleUpToToday(t *testing.T) {
 	if got := htmlAttr(chart, "data-value-decimals"); got != "2" {
 		t.Fatalf("°F data-value-decimals = %q, want 2", got)
 	}
+	if got := htmlAttr(chart, "aria-describedby"); !strings.Contains(got, "stats-bbt-overlay-note") {
+		t.Fatalf("aria-describedby = %q, want the overlay note among the chart's descriptions", got)
+	}
 	if got := htmlAttr(chart, "data-tick-decimals"); got != "1" {
 		t.Fatalf("data-tick-decimals = %q, want 1", got)
 	}
