@@ -144,7 +144,7 @@ func (handler *Handler) ensureRequestMessages(c fiber.Ctx) {
 
 func (handler *Handler) setLanguageCookie(c fiber.Ctx, language string) {
 	c.Cookie(&fiber.Cookie{
-		Name:     languageCookieName,
+		Name:     handler.preferenceCookieName(languageCookieName),
 		Value:    handler.i18n.NormalizeLanguage(language),
 		Path:     "/",
 		HTTPOnly: false,
@@ -162,7 +162,7 @@ func (handler *Handler) setLanguageCookie(c fiber.Ctx, language string) {
 // visitor that this app was used and in which language.
 func (handler *Handler) clearLanguageCookie(c fiber.Ctx) {
 	c.Cookie(&fiber.Cookie{
-		Name:     languageCookieName,
+		Name:     handler.preferenceCookieName(languageCookieName),
 		Value:    "",
 		Path:     "/",
 		HTTPOnly: false,
@@ -181,7 +181,7 @@ func (handler *Handler) clearLanguageCookie(c fiber.Ctx) {
 // owner lives in — a weaker disclosure than the language, in the same class.
 func (handler *Handler) clearTimezoneCookie(c fiber.Ctx) {
 	c.Cookie(&fiber.Cookie{
-		Name:     timezoneCookieName,
+		Name:     handler.preferenceCookieName(timezoneCookieName),
 		Value:    "",
 		Path:     "/",
 		HTTPOnly: false,
@@ -225,7 +225,7 @@ func (handler *Handler) expireRetiredPreferenceCookies(c fiber.Ctx) {
 // the request-side fallback, so nothing is lost when the browser drops it.
 func (handler *Handler) setTimezoneCookie(c fiber.Ctx, timezone string) {
 	c.Cookie(&fiber.Cookie{
-		Name:     timezoneCookieName,
+		Name:     handler.preferenceCookieName(timezoneCookieName),
 		Value:    timezone,
 		Path:     "/",
 		HTTPOnly: false,
