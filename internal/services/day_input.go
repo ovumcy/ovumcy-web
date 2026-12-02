@@ -48,6 +48,12 @@ func NormalizeDayEntryInput(input DayEntryInput) (DayEntryInput, error) {
 	if !IsValidDayLHTest(input.LHTest) {
 		return input, ErrInvalidDayLHTest
 	}
+	if !IsValidDayBBTTimeMinutes(input.BBTTimeMinutes) {
+		return input, ErrInvalidDayBBTTime
+	}
+	if !IsValidDayBBTSite(input.BBTSite) {
+		return input, ErrInvalidDayBBTSite
+	}
 	normalizedCycleFactors, allCycleFactorsValid := NormalizeDayCycleFactorKeys(input.CycleFactorKeys)
 	if !allCycleFactorsValid {
 		return input, ErrInvalidDayCycleFactors
@@ -66,6 +72,7 @@ func NormalizeDayEntryInput(input DayEntryInput) (DayEntryInput, error) {
 	input.CycleFactorKeys = normalizedCycleFactors
 	input.BBT = normalizeStoredDayBBT(input.BBT)
 	input.BBTExcluded = normalizeDayBBTExcluded(input.BBT, input.BBTExcluded)
+	input.setBBTDetails(normalizeDayBBTDetails(input.BBT, input.bbtDetails()))
 	input.Notes = TrimDayNotes(input.Notes)
 	return input, nil
 }

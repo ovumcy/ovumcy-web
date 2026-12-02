@@ -32,6 +32,10 @@ type TrackingVisibility struct {
 	ShowBBTField      bool
 	ShowCervicalMucus bool
 	ShowLHTest        bool
+	// ShowBBTDetails is the temperature's measurement details (time, site,
+	// new thermometer): they describe a reading, so they show only beside the
+	// temperature field, behind their own opt-in setting.
+	ShowBBTDetails bool
 }
 
 // TrackingHiddenColumns is the stored, inverted spelling of the same three
@@ -75,6 +79,7 @@ func TrackingVisibilityForUser(user *models.User) TrackingVisibility {
 	visibility.ShowBBTField = user.TrackBBT
 	visibility.ShowCervicalMucus = user.TrackCervicalMucus
 	visibility.ShowLHTest = user.TrackLHTest
+	visibility.ShowBBTDetails = user.TrackBBT && user.TrackBBTDetails
 	return visibility
 }
 
@@ -130,4 +135,8 @@ func (visibility TrackingVisibility) CervicalMucusHidden() bool {
 
 func (visibility TrackingVisibility) LHTestHidden() bool {
 	return !visibility.ShowLHTest
+}
+
+func (visibility TrackingVisibility) BBTDetailsHidden() bool {
+	return !visibility.ShowBBTDetails
 }

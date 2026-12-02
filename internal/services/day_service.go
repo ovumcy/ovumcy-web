@@ -30,6 +30,9 @@ type DayEntryInput struct {
 	SexActivity     string
 	BBT             *float64
 	BBTExcluded     bool
+	BBTTimeMinutes  *int
+	BBTSite         string
+	NewThermometer  bool
 	CervicalMucus   string
 	PregnancyTest   string
 	LHTest          string
@@ -53,6 +56,9 @@ type DayEntryInput struct {
 	PeriodFromStoredStart bool
 	PreserveSexActivity   bool
 	PreserveBBT           bool
+	// PreserveBBTDetails keeps the stored measurement details when the form
+	// shows the temperature but not its details (the details setting is off).
+	PreserveBBTDetails    bool
 	PreserveCervicalMucus bool
 	PreserveLHTest        bool
 	PreserveCycleFactors  bool
@@ -196,6 +202,8 @@ func fetchLogByDate(ctx context.Context, find func(context.Context, uint, time.T
 		entry.BBT = nil
 	}
 	entry.BBTExcluded = normalizeDayBBTExcluded(entry.BBT, entry.BBTExcluded)
+	details := normalizeDayBBTDetails(entry.BBT, storedDayBBTDetails(entry))
+	entry.BBTTimeMinutes, entry.BBTSite, entry.NewThermometer = details.TimeMinutes, details.Site, details.NewThermometer
 	return entry, nil
 }
 
@@ -265,6 +273,9 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 		entry.SexActivity = payload.SexActivity
 		entry.BBT = payload.BBT
 		entry.BBTExcluded = payload.BBTExcluded
+		entry.BBTTimeMinutes = payload.BBTTimeMinutes
+		entry.BBTSite = payload.BBTSite
+		entry.NewThermometer = payload.NewThermometer
 		entry.CervicalMucus = payload.CervicalMucus
 		entry.PregnancyTest = payload.PregnancyTest
 		entry.LHTest = payload.LHTest
@@ -287,6 +298,9 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 		SexActivity:     payload.SexActivity,
 		BBT:             payload.BBT,
 		BBTExcluded:     payload.BBTExcluded,
+		BBTTimeMinutes:  payload.BBTTimeMinutes,
+		BBTSite:         payload.BBTSite,
+		NewThermometer:  payload.NewThermometer,
 		CervicalMucus:   payload.CervicalMucus,
 		PregnancyTest:   payload.PregnancyTest,
 		LHTest:          payload.LHTest,
@@ -335,6 +349,13 @@ func mergePreservedDayEntryInput(existing models.DailyLog, payload DayEntryInput
 		// temperature does not speak for it either.
 		payload.BBTExcluded = normalizeDayBBTExcluded(payload.BBT, existing.BBTExcluded)
 	}
+	// The details belong to the reading too, and a form that shows the
+	// temperature without them (the details setting is off) does not speak for
+	// them: both keep what is stored, beside whichever reading is saved.
+	if payload.PreserveBBT || payload.PreserveBBTDetails {
+		payload.setBBTDetails(storedDayBBTDetails(existing))
+	}
+	payload.setBBTDetails(normalizeDayBBTDetails(payload.BBT, payload.bbtDetails()))
 	if payload.PreserveCervicalMucus {
 		payload.CervicalMucus = NormalizeDayCervicalMucus(existing.CervicalMucus)
 	}
@@ -366,6 +387,9 @@ type DayEntryFields struct {
 	SexActivity     bool
 	BBT             bool
 	BBTExcluded     bool
+	BBTTime         bool
+	BBTSite         bool
+	NewThermometer  bool
 	CervicalMucus   bool
 	PregnancyTest   bool
 	LHTest          bool
@@ -420,6 +444,17 @@ func mergeDayEntryPatch(existing models.DailyLog, patch DayEntryInput, fields Da
 	// A merged day without a reading has nothing to exclude, whichever half
 	// the flag came from.
 	merged.BBTExcluded = normalizeDayBBTExcluded(merged.BBT, merged.BBTExcluded)
+	if !fields.BBTTime {
+		merged.BBTTimeMinutes = existing.BBTTimeMinutes
+	}
+	if !fields.BBTSite {
+		merged.BBTSite = existing.BBTSite
+	}
+	if !fields.NewThermometer {
+		merged.NewThermometer = existing.NewThermometer
+	}
+	// The details, like the exclusion, describe the merged reading.
+	merged.setBBTDetails(normalizeDayBBTDetails(merged.BBT, merged.bbtDetails()))
 	if !fields.CervicalMucus {
 		merged.CervicalMucus = NormalizeDayCervicalMucus(existing.CervicalMucus)
 	}
@@ -471,6 +506,11 @@ func dayEntryPatchConflicts(existing models.DailyLog, written DayEntryInput, fie
 	// arrives without its reading; normalized against that absent reading it
 	// would always read false and refuse every untick of a stored exclusion.
 	based.BBTExcluded = base.Values.BBTExcluded
+	// The measurement details are kept beside a reading by the same rule, so
+	// their base is compared raw for the same reason.
+	based.BBTTimeMinutes = base.Values.BBTTimeMinutes
+	based.BBTSite = NormalizeDayBBTSite(base.Values.BBTSite)
+	based.NewThermometer = base.Values.NewThermometer
 	conflicts := func(named bool, hasBase bool, equal func(a DayEntryInput, b DayEntryInput) bool) bool {
 		return named && hasBase && !equal(stored, based) && !equal(stored, written)
 	}
@@ -480,6 +520,9 @@ func dayEntryPatchConflicts(existing models.DailyLog, written DayEntryInput, fie
 		conflicts(fields.SexActivity, base.Fields.SexActivity, func(a, b DayEntryInput) bool { return a.SexActivity == b.SexActivity }) ||
 		conflicts(fields.BBT, base.Fields.BBT, func(a, b DayEntryInput) bool { return sameStoredDayBBT(a.BBT, b.BBT) }) ||
 		conflicts(fields.BBTExcluded, base.Fields.BBTExcluded, func(a, b DayEntryInput) bool { return a.BBTExcluded == b.BBTExcluded }) ||
+		conflicts(fields.BBTTime, base.Fields.BBTTime, func(a, b DayEntryInput) bool { return sameDayBBTTime(a.BBTTimeMinutes, b.BBTTimeMinutes) }) ||
+		conflicts(fields.BBTSite, base.Fields.BBTSite, func(a, b DayEntryInput) bool { return a.BBTSite == b.BBTSite }) ||
+		conflicts(fields.NewThermometer, base.Fields.NewThermometer, func(a, b DayEntryInput) bool { return a.NewThermometer == b.NewThermometer }) ||
 		conflicts(fields.CervicalMucus, base.Fields.CervicalMucus, func(a, b DayEntryInput) bool { return a.CervicalMucus == b.CervicalMucus }) ||
 		conflicts(fields.PregnancyTest, base.Fields.PregnancyTest, func(a, b DayEntryInput) bool { return a.PregnancyTest == b.PregnancyTest }) ||
 		conflicts(fields.LHTest, base.Fields.LHTest, func(a, b DayEntryInput) bool { return a.LHTest == b.LHTest }) ||
@@ -504,6 +547,9 @@ func dayLogFromEntryInput(input DayEntryInput) models.DailyLog {
 		SexActivity:     input.SexActivity,
 		BBT:             input.BBT,
 		BBTExcluded:     input.BBTExcluded,
+		BBTTimeMinutes:  input.BBTTimeMinutes,
+		BBTSite:         input.BBTSite,
+		NewThermometer:  input.NewThermometer,
 		CervicalMucus:   input.CervicalMucus,
 		PregnancyTest:   input.PregnancyTest,
 		LHTest:          input.LHTest,
@@ -1056,6 +1102,9 @@ func (service *DayService) manualCycleStartPayload(ctx context.Context, userID u
 		SexActivity:     NormalizeDaySexActivity(existingEntry.SexActivity),
 		BBT:             existingEntry.BBT,
 		BBTExcluded:     existingEntry.BBTExcluded,
+		BBTTimeMinutes:  existingEntry.BBTTimeMinutes,
+		BBTSite:         existingEntry.BBTSite,
+		NewThermometer:  existingEntry.NewThermometer,
 		CervicalMucus:   NormalizeDayCervicalMucus(existingEntry.CervicalMucus),
 		PregnancyTest:   NormalizeDayPregnancyTest(existingEntry.PregnancyTest),
 		LHTest:          NormalizeDayLHTest(existingEntry.LHTest),

@@ -364,6 +364,14 @@ func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 	// decodes as false: every reading it carries is counted, as it was. A flag
 	// beside no surviving reading excludes nothing and is dropped.
 	input.BBTExcluded = normalizeDayBBTExcluded(input.BBT, entry.BBTExcluded)
+	// A file written before migration 050 has no detail keys: every reading
+	// imports without a time, a site or a new-thermometer marker. A malformed
+	// time or an unknown site is "not recorded", by the leniency above.
+	bbtTime, err := ParseDayBBTTime(entry.BBTTime)
+	if err != nil {
+		bbtTime = nil
+	}
+	input.setBBTDetails(normalizeDayBBTDetails(input.BBT, dayBBTDetails{TimeMinutes: bbtTime, Site: entry.BBTSite, NewThermometer: entry.NewThermo}))
 	if !input.IsPeriod {
 		input.Flow = models.FlowNone
 	}
@@ -463,6 +471,9 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 				SexActivity:     day.input.SexActivity,
 				BBT:             day.input.BBT,
 				BBTExcluded:     day.input.BBTExcluded,
+				BBTTimeMinutes:  day.input.BBTTimeMinutes,
+				BBTSite:         day.input.BBTSite,
+				NewThermometer:  day.input.NewThermometer,
 				CervicalMucus:   day.input.CervicalMucus,
 				PregnancyTest:   day.input.PregnancyTest,
 				LHTest:          day.input.LHTest,

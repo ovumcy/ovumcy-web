@@ -87,6 +87,7 @@ type DashboardViewData struct {
 	ShowBBTField                      bool
 	ShowCervicalMucus                 bool
 	ShowLHTest                        bool
+	ShowBBTDetails                    bool
 	ShowCycleFactors                  bool
 	ShowNotesField                    bool
 	MoreFieldsOpen                    bool
@@ -138,6 +139,7 @@ type DayEditorViewData struct {
 	ShowBBTField               bool
 	ShowCervicalMucus          bool
 	ShowLHTest                 bool
+	ShowBBTDetails             bool
 	ShowCycleFactors           bool
 	ShowNotesField             bool
 	AllowManualCycleStart      bool
@@ -258,6 +260,7 @@ func (service *DashboardViewService) BuildDashboardViewData(ctx context.Context,
 		ShowBBTField:                      visibility.ShowBBTField,
 		ShowCervicalMucus:                 visibility.ShowCervicalMucus,
 		ShowLHTest:                        visibility.ShowLHTest,
+		ShowBBTDetails:                    visibility.ShowBBTDetails,
 		ShowCycleFactors:                  visibility.ShowCycleFactors,
 		ShowNotesField:                    visibility.ShowNotesField,
 		MoreFieldsOpen:                    dashboardMoreFieldsHoldData(todayLog, visibility, timingFrame.BBTInVisibleTier),
@@ -301,6 +304,7 @@ type dashboardOwnerVisibility struct {
 	ShowBBTField          bool
 	ShowCervicalMucus     bool
 	ShowLHTest            bool
+	ShowBBTDetails        bool
 	ShowCycleFactors      bool
 	ShowNotesField        bool
 	AllowManualCycleStart bool
@@ -424,6 +428,7 @@ func dashboardOwnerVisibilityState(user *models.User, today time.Time, now time.
 		ShowBBTField:          isOwner && visibility.ShowBBTField,
 		ShowCervicalMucus:     isOwner && visibility.ShowCervicalMucus,
 		ShowLHTest:            isOwner && visibility.ShowLHTest,
+		ShowBBTDetails:        isOwner && visibility.ShowBBTDetails,
 		ShowCycleFactors:      isOwner && visibility.ShowCycleFactors,
 		ShowNotesField:        isOwner && visibility.ShowNotesField,
 		AllowManualCycleStart: isOwner && IsAllowedManualCycleStartDate(today, now, location),
@@ -517,6 +522,7 @@ func (service *DashboardViewService) BuildDayEditorViewData(ctx context.Context,
 		ShowBBTField:           visibility.ShowBBTField,
 		ShowCervicalMucus:      visibility.ShowCervicalMucus,
 		ShowLHTest:             visibility.ShowLHTest,
+		ShowBBTDetails:         visibility.ShowBBTDetails,
 		ShowCycleFactors:       visibility.ShowCycleFactors,
 		ShowNotesField:         visibility.ShowNotesField,
 		AllowManualCycleStart:  visibility.AllowManualCycleStart,

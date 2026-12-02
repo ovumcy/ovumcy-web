@@ -79,6 +79,7 @@ func (handler *Handler) buildSettingsViewData(c fiber.Ctx, user *models.User, fl
 		"TemperatureUnit":        viewData.TemperatureUnit,
 		"TrackCervicalMucus":     viewData.TrackCervicalMucus,
 		"TrackLHTest":            viewData.TrackLHTest,
+		"TrackBBTDetails":        viewData.TrackBBTDetails,
 		"ShowSexChip":            viewData.ShowSexChip,
 		"ShowCycleFactors":       viewData.ShowCycleFactors,
 		"ShowNotesField":         viewData.ShowNotesField,

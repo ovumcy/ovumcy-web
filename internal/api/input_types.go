@@ -27,6 +27,10 @@ type dayPayload struct {
 	SexActivity     string   `json:"sex_activity"`
 	BBT             *float64 `json:"bbt"`
 	BBTExcluded     bool     `json:"bbt_excluded"`
+	BBTTime         string   `json:"bbt_time"`
+	BBTTimeMinutes  *int     `json:"-"`
+	BBTSite         string   `json:"bbt_site"`
+	NewThermometer  bool     `json:"new_thermometer"`
 	CervicalMucus   string   `json:"cervical_mucus"`
 	PregnancyTest   string   `json:"pregnancy_test"`
 	LHTest          string   `json:"lh_test"`
@@ -88,6 +92,7 @@ type trackingSettingsInput struct {
 	TemperatureUnit      string `json:"temperature_unit" form:"temperature_unit"`
 	TrackCervicalMucus   bool   `json:"track_cervical_mucus" form:"track_cervical_mucus"`
 	TrackLHTest          bool   `json:"track_lh_test" form:"track_lh_test"`
+	TrackBBTDetails      bool   `json:"track_bbt_details" form:"track_bbt_details"`
 	HideSexChip          bool   `json:"hide_sex_chip" form:"hide_sex_chip"`
 	HideCycleFactors     bool   `json:"hide_cycle_factors" form:"hide_cycle_factors"`
 	HideNotesField       bool   `json:"hide_notes_field" form:"hide_notes_field"`

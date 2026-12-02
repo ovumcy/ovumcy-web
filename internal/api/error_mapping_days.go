@@ -47,6 +47,10 @@ func mapDayUpsertError(err error) APIErrorSpec {
 		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid cervical mucus value")
 	case errors.Is(err, services.ErrInvalidDayPregnancyTest):
 		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid pregnancy test value")
+	case errors.Is(err, services.ErrInvalidDayBBTTime):
+		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid bbt time value")
+	case errors.Is(err, services.ErrInvalidDayBBTSite):
+		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid bbt site value")
 	case errors.Is(err, services.ErrInvalidDayLHTest):
 		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid lh test value")
 	case errors.Is(err, services.ErrInvalidDayCycleFactors):

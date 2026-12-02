@@ -85,6 +85,7 @@ type SettingsPageViewData struct {
 	TemperatureUnit        string
 	TrackCervicalMucus     bool
 	TrackLHTest            bool
+	TrackBBTDetails        bool
 	// The three section toggles are rendered positively; the stored columns are
 	// inverted and are converted exactly once, in tracking_visibility.go.
 	ShowSexChip             bool
@@ -190,6 +191,7 @@ func buildResolvedSettingsUser(user *models.User, persisted models.User, today t
 	resolvedUser.TemperatureUnit = NormalizeTemperatureUnit(persisted.TemperatureUnit)
 	resolvedUser.TrackCervicalMucus = persisted.TrackCervicalMucus
 	resolvedUser.TrackLHTest = persisted.TrackLHTest
+	resolvedUser.TrackBBTDetails = persisted.TrackBBTDetails
 	TrackingVisibilityForUser(&persisted).ApplyToUser(&resolvedUser)
 	resolvedUser.ShowHistoricalPhases = persisted.ShowHistoricalPhases
 	resolvedUser.WeekStartsOn = NormalizeWeekStart(persisted.WeekStartsOn)
@@ -236,6 +238,7 @@ func buildSettingsPageBaseViewData(user models.User, lastPeriodStart string, tod
 		TemperatureUnit:        user.TemperatureUnit,
 		TrackCervicalMucus:     user.TrackCervicalMucus,
 		TrackLHTest:            user.TrackLHTest,
+		TrackBBTDetails:        user.TrackBBTDetails,
 		ShowSexChip:            visibility.ShowSexChip,
 		ShowCycleFactors:       visibility.ShowCycleFactors,
 		ShowNotesField:         visibility.ShowNotesField,
