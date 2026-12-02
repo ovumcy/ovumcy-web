@@ -235,26 +235,39 @@ func TestOIDCFlowCookiesAreHonouredOnlyWithTheBinderTheyWereMintedFor(t *testing
 			}
 
 			flowA, binderA := mint()
-			_, binderB := mint()
+			flowB, binderB := mint()
 
 			for name, header := range map[string]string{
 				"no binder":              flowA,
 				"another browser's":      flowA + "; " + binderB,
 				"an unsealed binder":     flowA + "; " + handler.cookieName(oidcBinderCookieSpec) + "=forged",
 				"the binder, unprefixed": flowA + "; " + oidcBinderCookieName + "=" + strings.SplitN(binderA, "=", 2)[1],
+				// __Host- admits one per host: a second binder is one this host
+				// never set, and neither copy is trusted.
+				"a duplicate binder": flowA + "; " + binderB + "; " + binderA,
 			} {
 				response := read(header)
-				assertStatusCode(t, response, http.StatusConflict)
-				retracted := responseCookie(response.Cookies(), handler.cookieName(testCase.spec))
-				_ = response.Body.Close()
-				if retracted == nil || strings.TrimSpace(retracted.Value) != "" {
-					t.Fatalf("%s: a refused %s cookie must be retracted in the refusing response", name, testCase.name)
+				if response.StatusCode != http.StatusConflict {
+					t.Fatalf("%s: expected the %s cookie to be refused, got status %d", name, testCase.name, response.StatusCode)
 				}
+				assertSealedCookieCleared(t, response.Cookies(), handler.cookieName(testCase.spec), testCase.spec.path)
+				_ = response.Body.Close()
 			}
 
-			response := read(flowA + "; " + binderA)
-			defer func() { _ = response.Body.Close() }()
-			assertStatusCode(t, response, http.StatusNoContent)
+			for name, header := range map[string]string{
+				"its own binder": flowA + "; " + binderA,
+				// A sibling's planted copy is sent beside the owner's own under
+				// the same name, possibly first: it must neither shadow the
+				// owner's flow nor get it retracted.
+				"a planted copy sent first": flowB + "; " + flowA + "; " + binderA,
+			} {
+				response := read(header)
+				assertStatusCode(t, response, http.StatusNoContent)
+				if touched := responseCookie(response.Cookies(), handler.cookieName(testCase.spec)); touched != nil {
+					t.Fatalf("%s: an honoured %s cookie must not be touched, got %q", name, testCase.name, touched.String())
+				}
+				_ = response.Body.Close()
+			}
 		})
 	}
 }

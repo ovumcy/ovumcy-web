@@ -487,7 +487,7 @@ func seedStepupCookie(t *testing.T, app *fiber.App, _ *Handler, userID uint) (st
 	if cookie == nil {
 		t.Fatal("seed route did not set the stepup cookie")
 	}
-	return cookiePair(cookie), seeded.State
+	return withOIDCBinder(t, resp, cookiePair(cookie)), seeded.State
 }
 
 // localizedSettingsSymptomStatusForTest drives localizedSettingsSymptomStatus with

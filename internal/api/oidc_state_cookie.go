@@ -112,34 +112,15 @@ func (handler *Handler) setOIDCStateCookie(c fiber.Ctx, state oidcAuthState) err
 // running instance a codec that failed once fails for every later request and
 // no flow this arm refuses can complete. A second Handler — which only tests
 // build — would get its own attempt.
+//
+// A payload minted for another browser's binder is one a sibling subdomain
+// planted (WEB-581): readBoundOIDCCookie refuses it like any other unusable
+// value, and tries every same-named value so a planted copy cannot shadow the
+// owner's own.
 func (handler *Handler) peekOIDCStateCookie(c fiber.Ctx) oidcAuthState {
-	raw := handler.requestSealedCookie(c, oidcStateCookieSpec)
-	if raw == "" {
-		return oidcAuthState{}
-	}
-
-	codec, err := handler.cookieCodec()
-	if err != nil {
-		handler.clearOIDCStateCookie(c)
-		return oidcAuthState{}
-	}
-	decoded, err := codec.open(oidcStateCookieName, raw)
-	if err != nil {
-		handler.clearOIDCStateCookie(c)
-		return oidcAuthState{}
-	}
-
-	state := oidcAuthState{}
-	if err := json.Unmarshal(decoded, &state); err != nil {
-		handler.clearOIDCStateCookie(c)
-		return oidcAuthState{}
-	}
-	// A payload minted for another browser's binder is one a sibling subdomain
-	// planted (WEB-581): refused and retracted like any other unusable value.
-	if !state.validAt(time.Now()) || !handler.requestMatchesOIDCBinder(c, state.BinderHash) {
-		handler.clearOIDCStateCookie(c)
-		return oidcAuthState{}
-	}
+	state, _ := readBoundOIDCCookie(handler, c, oidcStateCookieSpec,
+		func(state oidcAuthState) bool { return state.validAt(time.Now()) },
+		func(state oidcAuthState) string { return state.BinderHash })
 	return state
 }
 

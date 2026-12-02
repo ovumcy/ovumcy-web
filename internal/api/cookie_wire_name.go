@@ -48,6 +48,24 @@ func (handler *Handler) requestSealedCookie(c fiber.Ctx, spec sealedCookieSpec) 
 	return strings.TrimSpace(c.Cookies(handler.cookieName(spec)))
 }
 
+// requestSealedCookieValues is every non-empty value the request carries under
+// the spec's wire name, in header order. A `__Secure-` cookie a sibling planted
+// with Domain arrives beside the host's own under the same name, and may come
+// first, so a reader that must tell them apart reads them all.
+func (handler *Handler) requestSealedCookieValues(c fiber.Ctx, spec sealedCookieSpec) []string {
+	name := handler.cookieName(spec)
+	var values []string
+	for key, value := range c.Request().Header.Cookies() {
+		if string(key) != name {
+			continue
+		}
+		if trimmed := strings.TrimSpace(string(value)); trimmed != "" {
+			values = append(values, trimmed)
+		}
+	}
+	return values
+}
+
 // CSRFCookieWireName is the csrf middleware's cookie name for a deployment;
 // the middleware is mounted at Path=/.
 func CSRFCookieWireName(cookieSecure bool) string {

@@ -59,22 +59,9 @@ func (handler *Handler) setOIDCLogoutBridgeCookie(c fiber.Ctx, sessionID string,
 }
 
 func (handler *Handler) readOIDCLogoutBridgeCookie(c fiber.Ctx, now time.Time) oidcLogoutBridgeCookiePayload {
-	raw := handler.requestSealedCookie(c, oidcLogoutBridgeCookieSpec)
-	if raw == "" {
-		return oidcLogoutBridgeCookiePayload{}
-	}
-
-	decoded, err := handler.openCookieValue(oidcLogoutBridgeCookieName, raw)
-	if err != nil {
-		handler.clearOIDCLogoutBridgeCookie(c)
-		return oidcLogoutBridgeCookiePayload{}
-	}
-
-	payload := oidcLogoutBridgeCookiePayload{}
-	if err := json.Unmarshal(decoded, &payload); err != nil || !payload.validAt(now) || !handler.requestMatchesOIDCBinder(c, payload.BinderHash) {
-		handler.clearOIDCLogoutBridgeCookie(c)
-		return oidcLogoutBridgeCookiePayload{}
-	}
+	payload, _ := readBoundOIDCCookie(handler, c, oidcLogoutBridgeCookieSpec,
+		func(payload oidcLogoutBridgeCookiePayload) bool { return payload.validAt(now) },
+		func(payload oidcLogoutBridgeCookiePayload) string { return payload.BinderHash })
 	return payload
 }
 

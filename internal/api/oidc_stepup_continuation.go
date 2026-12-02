@@ -85,11 +85,15 @@ func (handler *Handler) setOIDCStepupContinuationCookie(c fiber.Ctx, continuatio
 	if !continuation.validAt(time.Now()) {
 		return errors.New("oidc stepup continuation cookie payload is required")
 	}
-	// The callback that parks this matched the step-up against the binder the
-	// request presented, which oidcBinderHash keeps, so the hash is unchanged.
+	// The hand-off is bound to the browser in this request. A step-up that
+	// already names a binder must name this one: parking another browser's
+	// step-up here would hand its completion to this browser.
 	binderHash, err := handler.oidcBinderHash(c)
 	if err != nil {
 		return err
+	}
+	if continuation.Stepup.BinderHash != "" && continuation.Stepup.BinderHash != binderHash {
+		return errors.New("oidc stepup continuation names another browser's binder")
 	}
 	continuation.Stepup.BinderHash = binderHash
 
@@ -126,27 +130,13 @@ func (handler *Handler) setOIDCStepupContinuationCookie(c fiber.Ctx, continuatio
 // per instance rather than per process; the server composes one Handler
 // (cmd/ovumcy), so within a running instance a codec that failed once fails
 // for every later request and no flow it refuses can complete.
+//
+// The binder (WEB-581) is checked by readBoundOIDCCookie, which tries every
+// same-named value presented; see peekOIDCStateCookie.
 func (handler *Handler) peekOIDCStepupContinuationCookie(c fiber.Ctx) oidcStepupContinuation {
-	raw := handler.requestSealedCookie(c, oidcStepupContinuationCookieSpec)
-	if raw == "" {
-		return oidcStepupContinuation{}
-	}
-
-	decoded, err := handler.openCookieValue(oidcStepupContinuationCookieName, raw)
-	if err != nil {
-		handler.clearOIDCStepupContinuationCookie(c)
-		return oidcStepupContinuation{}
-	}
-
-	continuation := oidcStepupContinuation{}
-	if err := json.Unmarshal(decoded, &continuation); err != nil {
-		handler.clearOIDCStepupContinuationCookie(c)
-		return oidcStepupContinuation{}
-	}
-	if !continuation.validAt(time.Now()) || !handler.requestMatchesOIDCBinder(c, continuation.Stepup.BinderHash) {
-		handler.clearOIDCStepupContinuationCookie(c)
-		return oidcStepupContinuation{}
-	}
+	continuation, _ := readBoundOIDCCookie(handler, c, oidcStepupContinuationCookieSpec,
+		func(continuation oidcStepupContinuation) bool { return continuation.validAt(time.Now()) },
+		func(continuation oidcStepupContinuation) string { return continuation.Stepup.BinderHash })
 	return continuation
 }
 
