@@ -162,6 +162,9 @@
     root = root || form;
     bindBinaryToggles(root);
     bindDashboardNotesCounters(root);
+    // The fields that wait for a reading follow the restored one; left
+    // disabled beside it they would drop out of the undo's own save.
+    bindTemperatureInputs(root);
     syncPeriodToggleState(root);
     syncNoteDisclosure(root);
   }
