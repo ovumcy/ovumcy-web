@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 	"gorm.io/gorm"
 )
@@ -152,5 +153,59 @@ func TestPutDayIgnoresABase(t *testing.T) {
 	}
 	if notes, _ := storedDayNotesForConflictTest(t, database, user.ID); notes != "mine" {
 		t.Fatalf("expected the full write to replace the note, got %q", notes)
+	}
+}
+
+// The day form's partial write sends an unticked exclusion as the field with
+// no value; a write naming only the reading leaves the exclusion as stored.
+func TestPatchDayFormClearsAndKeepsTheBBTExclusion(t *testing.T) {
+	t.Parallel()
+
+	app, database := newOnboardingTestApp(t)
+	user := createOnboardingTestUser(t, database, "patch-day-bbt-excluded-form@example.com", "StrongPass1", true)
+	if err := database.Model(&models.User{}).Where("id = ?", user.ID).Update("track_bbt", true).Error; err != nil {
+		t.Fatalf("track bbt: %v", err)
+	}
+	cookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+	day, err := services.ParseDayDate("2026-02-10", time.UTC)
+	if err != nil {
+		t.Fatalf("parse day: %v", err)
+	}
+	stored := func() bool {
+		t.Helper()
+		entry, err := fetchLogByDateForTest(database, user.ID, day, time.UTC)
+		if err != nil {
+			t.Fatalf("fetch day: %v", err)
+		}
+		return entry.BBTExcluded
+	}
+	patchForm := func(form url.Values) {
+		t.Helper()
+		response := sendDayWriteForConflictTest(t, app, http.MethodPatch, cookie, fiber.MIMEApplicationForm, form.Encode(), func(request *http.Request) {
+			request.Header.Set("HX-Request", "true")
+			bindDayWriteForTest(t, request, user.ID)
+		})
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("form patch %v: expected 200, got %d", form, response.StatusCode)
+		}
+	}
+
+	if response := sendDayWriteForConflictTest(t, app, http.MethodPut, cookie, fiber.MIMEApplicationJSON, `{"bbt":36.6,"bbt_excluded":true}`, nil); response.StatusCode != http.StatusOK {
+		t.Fatalf("seed: expected 200, got %d", response.StatusCode)
+	}
+
+	patchForm(url.Values{"bbt": {"36.7"}, "base_bbt": {"36.6"}})
+	if !stored() {
+		t.Fatal("a write naming only the reading dropped the stored exclusion")
+	}
+
+	patchForm(url.Values{"bbt_excluded": {""}, "base_bbt_excluded": {"true"}})
+	if stored() {
+		t.Fatal("an unticked exclusion did not clear the stored flag")
+	}
+
+	patchForm(url.Values{"bbt_excluded": {"true"}, "base_bbt_excluded": {""}})
+	if !stored() {
+		t.Fatal("a ticked exclusion beside the stored reading was not stored")
 	}
 }
