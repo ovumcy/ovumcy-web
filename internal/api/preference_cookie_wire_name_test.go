@@ -142,6 +142,25 @@ func TestLanguageSwitchWritesTheHostPrefixedCookieUnderCookieSecure(t *testing.T
 	}
 }
 
+func TestLogoutRetractsBothHostPrefixedPreferenceCookiesUnderCookieSecure(t *testing.T) {
+	app, database := newOnboardingTestAppWithCookieSecure(t, true)
+	user := createOnboardingTestUser(t, database, "secure-logout-prefs@example.com", "StrongPass1", true)
+	authCookie := loginAndExtractAuthCookieNamed(t, app, user.Email, "StrongPass1", secureWireName(t, authCookieName))
+
+	request := httptest.NewRequest(http.MethodDelete, "/api/v1/sessions/current", nil)
+	request.Header.Set("Cookie", joinCookieHeader(authCookie,
+		"__Host-"+languageCookieName+"=ru", "__Host-"+timezoneCookieName+"=America/Toronto"))
+	response := mustAppResponse(t, app, request)
+	assertStatusCode(t, response, http.StatusSeeOther)
+
+	for _, name := range []string{languageCookieName, timezoneCookieName} {
+		cleared := responseCookie(response.Cookies(), "__Host-"+name)
+		if cleared == nil || cleared.Value != "" || !cleared.Expires.Before(time.Now()) || !cleared.Secure || cleared.Path != "/" || cleared.Domain != "" {
+			t.Fatalf("sign-out did not retract __Host-%s; Set-Cookie: %q", name, response.Header.Values("Set-Cookie"))
+		}
+	}
+}
+
 func TestRetiredPreferenceCookiesExpireUnderCookieSecureOnly(t *testing.T) {
 	expire := func(handler *Handler, cookies map[string]string) *http.Response {
 		return runSealedCookieProbeRequest(t, cookies, func(c fiber.Ctx) error {

@@ -47,6 +47,10 @@ posture; OIDC already refuses to start without `COOKIE_SECURE`.
 | Posture | Name on the wire | Planted same-name cookie |
 | --- | --- | --- |
 | `COOKIE_SECURE=true` | `__Host-ovumcy_auth`, `__Host-ovumcy_csrf`, `__Host-ovumcy_lang`, `__Host-ovumcy_tz`; `__Secure-` on narrow paths | `__Host-`: refused by the browser; the unprefixed name is not read and is expired on sight. `__Secure-` (OIDC narrow-path cookies): possible from a sibling on HTTPS, but refused on read — the payload's binder hash must match the browser's `__Host-ovumcy_oidc_binder` |
-| `COOKIE_SECURE=false` | `ovumcy_auth`, `ovumcy_csrf` | Possible from a sibling subdomain or plain-HTTP path; first match wins |
+| `COOKIE_SECURE=false` | `ovumcy_auth`, `ovumcy_csrf`, `ovumcy_lang`, `ovumcy_tz` | Possible from a sibling subdomain or plain-HTTP path; first match wins |
+
+Switching `COOKIE_SECURE` from true to false leaves the browser's `__Host-` copies unread and unexpired until
+they lapse: the session and CSRF cookies on their own TTLs, `__Host-ovumcy_tz` with the browser session, and
+`__Host-ovumcy_lang` after up to a year. Sign-out in the plain posture retracts only the unprefixed names.
 
 Tests: the `COOKIE_SECURE` cookie-prefix row of the Test Enforcement Matrix in [SECURITY.md](../../SECURITY.md).
