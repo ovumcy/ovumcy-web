@@ -24,6 +24,8 @@ type StatsCycleHistoryRow struct {
 	// stack's no-shift tag is, so it stays under a suppressed prediction.
 	ShiftStatus string
 	ShiftRule   string
+	// FirstHighDay is the cycle day of the shift's first higher reading.
+	FirstHighDay int
 	// LutealLength counts the days after the estimated ovulation (the day
 	// before the first elevated reading), as the luteal inference does. It is
 	// inferred history, so it follows the inferred phases' gate
@@ -72,6 +74,7 @@ func describeCycleHistoryTemperatures(row *StatsCycleHistoryRow, logs []models.D
 	case found:
 		row.ShiftStatus = CycleHistoryShiftConfirmed
 		row.ShiftRule = shift.Rule
+		row.FirstHighDay = shift.FirstHighDay
 		if history.ShowLuteal {
 			ovulationCycleDay := CalendarDaysBetween(cycle.Start, ovulationDateForFirstHighDay(cycle.Start, shift.FirstHighDay)) + 1
 			row.LutealLength = calcLutealPhase(cycle.CycleLength, ovulationCycleDay)

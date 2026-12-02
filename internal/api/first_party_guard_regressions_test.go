@@ -633,6 +633,7 @@ var nonMutatingGETRoutes = []string{
 	"GET /api/v1/days/:date",
 	"GET /api/v1/exports",
 	"GET /api/v1/exports/csv",
+	"GET /api/v1/exports/cycles",
 	"GET /api/v1/exports/json",
 	"GET /api/v1/exports/summary",
 	"GET /api/v1/imports",

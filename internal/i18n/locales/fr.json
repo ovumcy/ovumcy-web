@@ -302,6 +302,9 @@
 
   "settings.export_csv": "Exporter en CSV",
   "settings.export_json": "Exporter en JSON",
+  "settings.export_include_cycles": "Inclure les résumés de cycles détectés",
+  "settings.export_include_cycles_hint": "Ajoute chaque cycle terminé, tel que le décrivent la vérification de la hausse de température et vos saisies, au fichier JSON et dans un fichier CSV séparé. Aucune prédiction.",
+  "settings.export_cycles_csv": "Résumés de cycles en CSV",
   "settings.export_presets": "Préréglages",
   "settings.export_preset_all": "Toute la période",
   "settings.export_preset_30": "30 jours",

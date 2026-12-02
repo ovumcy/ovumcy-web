@@ -1587,6 +1587,16 @@ components:
           type: array
           items: { type: string }
         notes: { type: string }
+        cycle_number:
+          type: integer
+          minimum: 1
+          description: >-
+            The day's cycle, counted from 1 at the first cycle start inside the
+            exported range. Absent before that start. Ignored on import.
+        cycle_day:
+          type: integer
+          minimum: 1
+          description: The day's place in its cycle, from 1; absent with `cycle_number`. Ignored on import.
 
     ExportSymptomFlags:
       type: object
@@ -1646,6 +1656,35 @@ components:
             no logged day carries. Absent when the account has none, or when the
             requested `from`/`to` range leaves it out. Restore sets it only on an
             account that holds none.
+        cycles:
+          type: array
+          description: >-
+            Present only with `cycles=1`. The completed cycles that lie wholly
+            inside the range, oldest first. Ignored on import.
+          items:
+            $ref: '#/components/schemas/ExportCycleSummary'
+      additionalProperties: false
+
+    ExportCycleSummary:
+      type: object
+      required: [cycle, start, length, shift, shift_rule, first_high_cycle_day, excluded_readings, new_thermometer_cycle_day, last_peak_mucus_cycle_day]
+      description: >-
+        One completed cycle as its records describe it. A cycle day of 0 means
+        none was recorded or detected.
+      properties:
+        cycle: { type: integer, minimum: 1 }
+        start: { type: string, format: date }
+        length: { type: integer, minimum: 1 }
+        shift:
+          type: string
+          enum: [confirmed, no_shift, not_assessable]
+        shift_rule:
+          type: string
+          enum: ['', standard, fourth_reading, one_dip]
+        first_high_cycle_day: { type: integer, minimum: 0 }
+        excluded_readings: { type: integer, minimum: 0 }
+        new_thermometer_cycle_day: { type: integer, minimum: 0 }
+        last_peak_mucus_cycle_day: { type: integer, minimum: 0 }
       additionalProperties: false
 
     ExportSummary:
@@ -3343,6 +3382,30 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /api/v1/exports/cycles:
+    get:
+      tags: [export]
+      summary: Download the completed cycles' summaries as CSV (owner only).
+      parameters:
+        - $ref: '#/components/parameters/FromQuery'
+        - $ref: '#/components/parameters/ToQuery'
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: CSV download, one row per ExportCycleSummary.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              example: 'attachment; filename="ovumcy-cycles-2026-05-17.csv"'
+          content:
+            text/csv:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /api/v1/exports/json:
     get:
       tags: [export]
@@ -3350,6 +3413,11 @@ paths:
       parameters:
         - $ref: '#/components/parameters/FromQuery'
         - $ref: '#/components/parameters/ToQuery'
+        - name: cycles
+          in: query
+          required: false
+          description: '`1` adds the `cycles` section.'
+          schema: { type: string, enum: ['1', 'true', 'on'] }
       security:
         - sessionCookie: []
       responses:

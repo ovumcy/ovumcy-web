@@ -60,6 +60,8 @@ var exportCSVHeaders = []string{
 	"New thermometer",
 	"Mucus sensation",
 	"Mucus appearance",
+	"Cycle number",
+	"Cycle day",
 }
 
 // exportSymptomColumnsByName maps a symptom's name onto the built-in KEY whose
@@ -197,6 +199,8 @@ type ExportJSONEntry struct {
 	Symptoms      ExportSymptomFlags `json:"symptoms"`
 	OtherSymptoms []string           `json:"other_symptoms"`
 	Notes         string             `json:"notes"`
+	CycleNumber   int                `json:"cycle_number,omitempty"`
+	CycleDay      int                `json:"cycle_day,omitempty"`
 }
 
 type ExportCSVRow struct {
@@ -221,6 +225,8 @@ type ExportCSVRow struct {
 	Symptoms      ExportSymptomFlags
 	OtherSymptoms []string
 	Notes         string
+	CycleNumber   int
+	CycleDay      int
 }
 
 func NewExportService(days ExportDayReader, symptoms ExportSymptomReader) *ExportService {
@@ -397,10 +403,7 @@ func ExportOnboardingStart(user *models.User, from *time.Time, to *time.Time) st
 		return ""
 	}
 	day := dateOnly(*user.LastPeriodStart)
-	if from != nil && CalendarDaysBetween(dateOnly(*from), day) < 0 {
-		return ""
-	}
-	if to != nil && CalendarDaysBetween(dateOnly(*to), day) > 0 {
+	if !exportRangeHoldsDay(from, to, day) {
 		return ""
 	}
 	return day.Format(exportDateLayout)
@@ -472,6 +475,8 @@ func (row ExportCSVRow) Columns() []string {
 		csvYesNo(row.NewThermo),
 		row.MucusSense,
 		row.MucusAppear,
+		csvCycleDay(row.CycleNumber),
+		csvCycleDay(row.CycleDay),
 	}
 }
 

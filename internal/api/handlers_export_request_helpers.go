@@ -54,7 +54,11 @@ func (handler *Handler) exportUserAndRange(c fiber.Ctx, kind healthEgressKind) (
 }
 
 func buildExportFilename(now time.Time, extension string) string {
-	return fmt.Sprintf("ovumcy-export-%s.%s", now.Format("2006-01-02"), extension)
+	return buildExportFilenameFor("ovumcy-export", now, extension)
+}
+
+func buildExportFilenameFor(prefix string, now time.Time, extension string) string {
+	return fmt.Sprintf("%s-%s.%s", prefix, now.Format("2006-01-02"), extension)
 }
 
 func setExportAttachmentHeaders(c fiber.Ctx, contentType string, filename string) {
