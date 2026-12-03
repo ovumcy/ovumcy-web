@@ -478,7 +478,7 @@
   // A marker is a disc with a ring of the surface colour around it, so that a
   // point stays readable where the series line passes underneath it. Only a
   // logged value gets one: an unlogged day is a gap in the series.
-  function drawValuePoints(context, values, xForIndex, yForValue, color, ringColor, excluded) {
+  function drawValuePoints(context, values, xForIndex, yForValue, color, ringColor, excluded, clampY) {
     for (var index = 0; index < values.length; index++) {
       if (!isFiniteNumber(values[index])) {
         continue;
@@ -488,7 +488,9 @@
       var y = yForValue(values[index]);
 
       if (excluded && excluded[index]) {
-        drawExcludedPoint(context, x, y, color, ringColor);
+        // The axis ignores an excluded reading, so an outlier is held at the
+        // plot edge; its true value is in the hover text and the table.
+        drawExcludedPoint(context, x, clampY ? clampY(y) : y, color, ringColor);
         continue;
       }
 
@@ -536,7 +538,7 @@
     context.restore();
   }
 
-  function drawVerticalMarker(context, padding, height, xForIndex, markerIndex, label, color) {
+  function drawVerticalMarker(context, padding, height, xForIndex, markerIndex, label, color, canvasWidth) {
     if (!isFiniteNumber(markerIndex)) {
       return;
     }
@@ -558,9 +560,15 @@
 
     context.fillStyle = color;
     context.font = "10px Quicksand, Nunito, sans-serif";
-    context.textAlign = "left";
     context.textBaseline = "top";
-    context.fillText(label, markerX + 6, padding.top + 4);
+    // Right of the marker, unless that would run off the canvas.
+    if (markerX + 6 + context.measureText(label).width > canvasWidth - 2) {
+      context.textAlign = "right";
+      context.fillText(label, markerX - 6, padding.top + 4);
+    } else {
+      context.textAlign = "left";
+      context.fillText(label, markerX + 6, padding.top + 4);
+    }
   }
 
   var LABEL_GAP = 4;
@@ -860,7 +868,15 @@
     var padding = { top: 26, right: 22, bottom: 40, left: 46 };
     var isFahrenheitUnit = container.getAttribute("data-value-unit") === "fahrenheit";
     var overlay = chartData.previous && container.hasAttribute(OVERLAY_ATTRIBUTE) ? chartData.previous : null;
-    var domainValues = overlay ? chartData.values.concat(overlay) : chartData.values;
+    // A reading the shift check set aside neither joins the line nor sets the
+    // axis; with nothing but excluded readings they are all there is to draw.
+    var plotValues = chartData.values.map(function (value, index) {
+      return chartData.excluded[index] ? null : value;
+    });
+    if (!numericValues(plotValues).length) {
+      plotValues = chartData.values;
+    }
+    var domainValues = overlay ? plotValues.concat(overlay) : plotValues;
     var domain = createDomain(domainValues, chartData.baseline, chartData.kind, isFahrenheitUnit);
 
     if (!domain) {
@@ -934,16 +950,18 @@
     // carries the same values honestly on a domain that separates them.
     drawValueLine(
       context,
-      chartData.values,
+      plotValues,
       xForIndex,
       yForValue,
       colors.line,
       chartData.kind === "bar" ? HAIRLINE_WIDTH : SERIES_LINE_WIDTH
     );
-    drawValuePoints(context, chartData.values, xForIndex, yForValue, colors.dot, colors.surface, chartData.excluded);
+    drawValuePoints(context, chartData.values, xForIndex, yForValue, colors.dot, colors.surface, chartData.excluded, function (y) {
+      return Math.min(padding.top + innerHeight, Math.max(padding.top, y));
+    });
 
     if (isFiniteNumber(chartData.markerIndex)) {
-      drawVerticalMarker(context, padding, innerHeight, xForIndex, chartData.markerIndex, chartData.markerLabel, colors.baseline);
+      drawVerticalMarker(context, padding, innerHeight, xForIndex, chartData.markerIndex, chartData.markerLabel, colors.baseline, size.width);
     }
     drawXLabels(context, chartData.labels, xForIndex, size.height, padding, colors.label);
     drawYLabels(context, ticks, padding, yForValue, valueSuffix, tickDecimals, colors.label);
