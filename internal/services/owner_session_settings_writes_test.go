@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -16,6 +17,7 @@ import (
 func boundSettingsService(database *gorm.DB) *SettingsService {
 	repositories := db.NewRepositories(database)
 	service := NewSettingsService(repositories.Users)
+	service.AttachDayLogReader(NewDayService(repositories.DailyLogs, repositories.Users))
 	service.BindOwnerSessionTx(func(ctx context.Context, fn func(DayLogRepository) error) error {
 		return repositories.DailyLogs.WithinTransaction(ctx, func(tx *db.DailyLogRepository) error {
 			return fn(tx)
@@ -34,6 +36,10 @@ type settingsWrite struct {
 var ownerSessionSettingsWrites = []settingsWrite{
 	{"cycle settings", func(ctx context.Context, service *SettingsService, userID uint) error {
 		return service.SaveCycleSettings(ctx, userID, CycleSettingsUpdate{Present: CycleSettingsMembers{CycleLength: true}, CycleLength: 33})
+	}},
+	{"period start", func(ctx context.Context, service *SettingsService, userID uint) error {
+		start := time.Date(2026, time.March, 3, 0, 0, 0, 0, time.UTC)
+		return service.SaveCycleSettings(ctx, userID, CycleSettingsUpdate{LastPeriodStartSet: true, LastPeriodStart: &start})
 	}},
 	{"usage goal", func(ctx context.Context, service *SettingsService, userID uint) error {
 		_, err := service.SaveUsageGoal(ctx, userID, models.UsageGoalAvoid)
@@ -71,8 +77,9 @@ func assertSettingsWritesHonorOwnerSession(t *testing.T, database *gorm.DB) {
 	t.Helper()
 	service := boundSettingsService(database)
 	userID := createDayServiceTestUser(t, database, "settings-owner-session@example.com").ID
-	if err := database.Exec(`UPDATE users SET auth_session_version = 2 WHERE id = ?`, userID).Error; err != nil {
-		t.Fatalf("bump version: %v", err)
+	seededStart := time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC)
+	if err := database.Exec(`UPDATE users SET auth_session_version = 2, last_period_start = ? WHERE id = ?`, seededStart, userID).Error; err != nil {
+		t.Fatalf("seed owner: %v", err)
 	}
 	before := loadOwnerPreferences(t, database, userID)
 

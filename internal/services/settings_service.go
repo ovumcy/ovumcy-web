@@ -170,8 +170,21 @@ func (service *SettingsService) withinOwnerSession(ctx context.Context, userID u
 		if users == nil {
 			return errOwnerTxHandleUnsupported
 		}
-		return fn(&SettingsService{users: users, dayLogs: service.dayLogs})
+		txService := &SettingsService{users: users}
+		if service.dayLogs != nil {
+			// Read on the transaction's own connection: a pool read while it
+			// holds the write lock would need a second connection.
+			txService.dayLogs = txDayLogReader{logs: tx}
+		}
+		return fn(txService)
 	})
+}
+
+// txDayLogReader reads the owner's day logs on a transaction's handle.
+type txDayLogReader struct{ logs DayLogRepository }
+
+func (reader txDayLogReader) FetchAllLogsForUser(ctx context.Context, userID uint) ([]models.DailyLog, error) {
+	return reader.logs.ListByUser(ctx, userID)
 }
 
 func NewSettingsService(users SettingsUserRepository) *SettingsService {
