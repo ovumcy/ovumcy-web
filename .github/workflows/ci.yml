@@ -2094,7 +2094,19 @@ jobs:
         #     orphan keeps /var/lib/dpkg/lock-frontend, so the next attempt dies
         #     at once on `Could not get lock` — observed, exit 100. A bounded
         #     single attempt fails honestly; a retry only fails twice.
-        run: timeout 1500 npx playwright install --with-deps chromium firefox webkit
+        #
+        # 2026-12-03 (WEB-600): main went red twice more on this bound (exit 124)
+        # with no code cause. The retry is therefore moved INSIDE apt, which
+        # retries one failed fetch and never dies mid-transaction, so the lock
+        # problem above does not arise. apt.conf(5) documents both options:
+        # `Acquire::http::Timeout` drops a connection idle for that many seconds
+        # and `Acquire::Retries` re-attempts a failed download that many times
+        # (https://manpages.debian.org/stable/apt/apt.conf.5.en.html). A dead
+        # mirror now costs about 3 x 30 s, not the whole outer bound, which stays
+        # as the backstop.
+        run: |
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99-ci-fail-fast >/dev/null
+          timeout 1500 npx playwright install --with-deps chromium firefox webkit
 
       - name: Install Playwright OS dependencies (cache hit)
         if: steps.playwright-cache.outputs.cache-hit == 'true'
@@ -2117,7 +2129,19 @@ jobs:
         #     orphan keeps /var/lib/dpkg/lock-frontend, so the next attempt dies
         #     at once on `Could not get lock` — observed, exit 100. A bounded
         #     single attempt fails honestly; a retry only fails twice.
-        run: timeout 1200 npx playwright install-deps chromium firefox webkit
+        #
+        # 2026-12-03 (WEB-600): main went red twice more on this bound (exit 124)
+        # with no code cause. The retry is therefore moved INSIDE apt, which
+        # retries one failed fetch and never dies mid-transaction, so the lock
+        # problem above does not arise. apt.conf(5) documents both options:
+        # `Acquire::http::Timeout` drops a connection idle for that many seconds
+        # and `Acquire::Retries` re-attempts a failed download that many times
+        # (https://manpages.debian.org/stable/apt/apt.conf.5.en.html). A dead
+        # mirror now costs about 3 x 30 s, not the whole outer bound, which stays
+        # as the backstop.
+        run: |
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99-ci-fail-fast >/dev/null
+          timeout 1200 npx playwright install-deps chromium firefox webkit
 
       - name: Run Playwright cross-browser smoke
         run: npm run e2e:cross-browser
