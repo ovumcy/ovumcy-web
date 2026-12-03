@@ -3426,7 +3426,10 @@ paths:
         - name: cycles
           in: query
           required: false
-          description: '`1` adds the `cycles` section.'
+          description: >-
+            Opt-in for the `cycles` section. `1`, `true` and `on`
+            (case-insensitive) add it; absent or any other value leaves it
+            out, which is the default.
           schema: { type: string, enum: ['1', 'true', 'on'] }
       security:
         - sessionCookie: []

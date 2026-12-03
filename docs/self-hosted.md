@@ -741,7 +741,8 @@ An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `C
   everything written after it was taken. If the rows are deleted from `schema_migrations` by hand
   instead, the older binary ignores the columns, and deleting a day, clearing data or deleting the account
   still removes them with the day rows. `048` adds three per-account "shown once" tip flags
-  (dashboard tour, sex settings, cervical mucus), so the tips show again. `049` adds the per-day
+  (dashboard tour, sex settings, cervical mucus), so the tips show again. Deleting only the `048` row
+  and re-upgrading is safe: the runner skips an `ADD COLUMN` whose column already exists. `049` adds the per-day
   "exclude this temperature from shift detection" flag: an older binary reads every excluded reading
   again, so a shift can move or appear. `050` adds the "Temperature details" switch (off by default) and,
   per day, the reading's time of day, measurement site and new-thermometer marker; the readings themselves
