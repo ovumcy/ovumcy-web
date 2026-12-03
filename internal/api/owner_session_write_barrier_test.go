@@ -25,11 +25,19 @@ import (
 // This barrier finds the class instead of its instances. From every
 // *api.Handler method it walks the production call graph — static calls, method
 // values, and interface calls resolved to every module type that implements
-// the interface (class-hierarchy analysis, so it over-approximates, never
-// under-) — and stops at a repository write to the erased rows. A function
-// literal handed to a guard (ownerSessionGuards) runs under the check, so the
-// walk does not enter it unguarded. Every write still reached is a finding
-// unless ownerSessionUncheckedWrites names its edge with a reason.
+// the interface (class-hierarchy analysis, which over-approximates the edges it
+// does follow) — and stops at a repository write to the erased rows. It does not
+// follow a call through a func-typed variable, field or parameter: the
+// transaction runners and guard callbacks are the only such calls on these
+// paths, and the guards are recognised by name. A function literal handed to a
+// guard (ownerSessionGuards) runs under the check, so the walk does not enter
+// it unguarded. Every write still reached is a finding unless
+// ownerSessionUncheckedWrites names its edge with a reason.
+//
+// Out of its scope: whether a guarded write uses the transaction's handle
+// rather than the base repository. That is a lock wait, not a write outliving
+// the wipe, and refuseBaseWriteInOwnerTx plus the tx-bound services cover it at
+// run time.
 //
 // Anti-vacuity is by name, never by count: the day upsert and the import must
 // be reachable from a handler and must reach a write only through a guard.
@@ -50,8 +58,8 @@ var ownerScopedUserColumnWrites = map[string]bool{
 
 // ownerSessionGuards run their func-typed argument under the owner-session
 // check. The forwarding methods fall back to an unchecked call only when no
-// transaction runner is configured, which bootstrap never leaves unset (pinned
-// by the bootstrap wiring tests); the value says so per entry.
+// transaction runner is configured, which bootstrap.BuildDependencies never
+// leaves unset; the value says so per entry.
 var ownerSessionGuards = map[string]string{
 	modulePath + "/internal/services.withinOwnerSessionTransaction":             "the check itself",
 	"(*" + modulePath + "/internal/services.DayService).withinTransaction":      "forwards to withinOwnerSessionTransaction; bootstrap always sets runInTx",
@@ -206,7 +214,7 @@ func (graph *writeGraph) link(node *writeNode, declName string, declFn *types.Fu
 			}
 			graph.checkGuardParamSite(node.info, expr)
 			if sel, ok := expr.Fun.(*ast.SelectorExpr); ok && gormWriteMethods[sel.Sel.Name] {
-				if fn, ok := node.info.Uses[sel.Sel].(*types.Func); ok && namedTypeString(fn.Signature().Recv().Type()) == "gorm.io/gorm.DB" {
+				if fn, ok := node.info.Uses[sel.Sel].(*types.Func); ok && fn.Signature().Recv() != nil && namedTypeString(fn.Signature().Recv().Type()) == "gorm.io/gorm.DB" {
 					node.gormWrit = true
 				}
 			}
