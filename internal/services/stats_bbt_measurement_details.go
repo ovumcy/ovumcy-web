@@ -42,18 +42,30 @@ func annotateCurrentCycleBBTDetails(points []StatsBBTChartPointViewData, logs []
 			timeByIndex[index] = *details.TimeMinutes
 		}
 	}
+	annotateUsualTimes(points, timeByIndex)
+}
 
-	for index, minutes := range timeByIndex {
-		others := make([]int, 0, len(timeByIndex)-1)
-		for otherIndex, otherMinutes := range timeByIndex {
-			if otherIndex != index {
-				others = append(others, otherMinutes)
-			}
-		}
-		if len(others) < bbtUsualTimeMinimumOthers {
-			continue
-		}
-		usual := circularMedianMinutes(others)
+// annotateUsualTimes notes the readings far from the usual time of the
+// cycle's other timed readings. A point's usual time is the circular median
+// (usualTimeTable) of the others taken in cycle-day order; the work is bounded
+// by the minutes of the day, not by the cycle's length.
+func annotateUsualTimes(points []StatsBBTChartPointViewData, timeByIndex map[int]int) {
+	if len(timeByIndex)-1 < bbtUsualTimeMinimumOthers {
+		return
+	}
+	indices := make([]int, 0, len(timeByIndex))
+	for index := range timeByIndex {
+		indices = append(indices, index)
+	}
+	sort.Ints(indices)
+	minutesByRank := make([]int, len(indices))
+	for rank, index := range indices {
+		minutesByRank[rank] = timeByIndex[index]
+	}
+	table := newUsualTimeTable(minutesByRank)
+	for rank, index := range indices {
+		minutes := minutesByRank[rank]
+		usual := table.usualWithout(minutes, rank)
 		if circularMinuteDistance(minutes, usual) < bbtFarFromUsualMinutes {
 			continue
 		}
@@ -61,6 +73,98 @@ func annotateCurrentCycleBBTDetails(points []StatsBBTChartPointViewData, logs []
 		points[index].TimeText = FormatDayBBTTime(&minutes)
 		points[index].UsualTimeText = FormatDayBBTTime(&usual)
 	}
+}
+
+// usualTimeTable gives the circular median of a set of minutes of the day
+// with one of them left out. The times are unwrapped around the one closest
+// to all the others (so readings either side of midnight sit together; a tie
+// goes to the earliest-ranked), and the ordinary median of their offsets from
+// it is taken; an even count averages the middle two.
+type usualTimeTable struct {
+	total    int
+	distinct []int
+	counts   [minutesPerDay]int
+	first    [minutesPerDay]int
+	second   [minutesPerDay]int
+	spread   [minutesPerDay]int
+	cache    map[[2]int]int
+}
+
+func newUsualTimeTable(minutesByRank []int) *usualTimeTable {
+	table := &usualTimeTable{total: len(minutesByRank), cache: make(map[[2]int]int)}
+	for rank, minutes := range minutesByRank {
+		switch table.counts[minutes] {
+		case 0:
+			table.first[minutes] = rank
+			table.distinct = append(table.distinct, minutes)
+		case 1:
+			table.second[minutes] = rank
+		}
+		table.counts[minutes]++
+	}
+	for _, candidate := range table.distinct {
+		for _, other := range table.distinct {
+			table.spread[candidate] += table.counts[other] * circularMinuteDistance(candidate, other)
+		}
+	}
+	return table
+}
+
+// usualWithout is the usual time of every minute but the one at rank, whose
+// value is left. Leaving out a value's first occurrence moves that value's
+// rank to its second one.
+func (table *usualTimeTable) usualWithout(left int, rank int) int {
+	leftFirst := 0
+	if rank == table.first[left] {
+		leftFirst = 1
+	}
+	key := [2]int{left, leftFirst}
+	if usual, ok := table.cache[key]; ok {
+		return usual
+	}
+
+	anchor, bestSpread, bestRank := -1, 0, 0
+	for _, candidate := range table.distinct {
+		count, candidateRank := table.counts[candidate], table.first[candidate]
+		if candidate == left {
+			count--
+			if leftFirst == 1 {
+				candidateRank = table.second[candidate]
+			}
+		}
+		if count == 0 {
+			continue
+		}
+		spread := table.spread[candidate] - circularMinuteDistance(candidate, left)
+		if anchor < 0 || spread < bestSpread || (spread == bestSpread && candidateRank < bestRank) {
+			anchor, bestSpread, bestRank = candidate, spread, candidateRank
+		}
+	}
+
+	size := table.total - 1
+	lowPosition, highPosition := (size-1)/2, size/2
+	low, high, seen := 0, 0, 0
+	for offset := -minutesPerDay / 2; offset < minutesPerDay/2 && seen <= highPosition; offset++ {
+		value := ((anchor+offset)%minutesPerDay + minutesPerDay) % minutesPerDay
+		count := table.counts[value]
+		if value == left {
+			count--
+		}
+		if seen <= lowPosition && lowPosition < seen+count {
+			low = offset
+		}
+		if highPosition < seen+count {
+			high = offset
+		}
+		seen += count
+	}
+	median := high
+	if size%2 == 0 {
+		median = (low + high) / 2
+	}
+	usual := ((anchor+median)%minutesPerDay + minutesPerDay) % minutesPerDay
+	table.cache[key] = usual
+	return usual
 }
 
 // circularMinuteDistance is the distance between two minutes of the day
@@ -74,39 +178,4 @@ func circularMinuteDistance(a int, b int) int {
 		diff = minutesPerDay - diff
 	}
 	return diff
-}
-
-// circularMedianMinutes is the median of minutes of the day read around the
-// clock. The times are unwrapped around the one closest to all the others (so
-// readings either side of midnight sit together), and the ordinary median of
-// their offsets from it is taken; an even count averages the middle two.
-func circularMedianMinutes(minutes []int) int {
-	anchor, bestSpread := minutes[0], -1
-	for _, candidate := range minutes {
-		spread := 0
-		for _, other := range minutes {
-			spread += circularMinuteDistance(candidate, other)
-		}
-		if bestSpread < 0 || spread < bestSpread {
-			anchor, bestSpread = candidate, spread
-		}
-	}
-
-	offsets := make([]int, 0, len(minutes))
-	for _, value := range minutes {
-		offset := (value - anchor) % minutesPerDay
-		if offset < -minutesPerDay/2 {
-			offset += minutesPerDay
-		} else if offset >= minutesPerDay/2 {
-			offset -= minutesPerDay
-		}
-		offsets = append(offsets, offset)
-	}
-	sort.Ints(offsets)
-	middle := len(offsets) / 2
-	median := offsets[middle]
-	if len(offsets)%2 == 0 {
-		median = (offsets[middle-1] + offsets[middle]) / 2
-	}
-	return ((anchor+median)%minutesPerDay + minutesPerDay) % minutesPerDay
 }
