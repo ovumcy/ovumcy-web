@@ -4608,16 +4608,20 @@
 
     & td {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
-      gap: 1rem;
+      gap: 0 1rem;
       padding-block: 0.15rem;
       text-align: end;
+      overflow-wrap: anywhere;
 
       &::before {
         content: attr(data-label);
+        min-width: 0;
         color: var(--ink-muted);
         font-weight: 600;
         text-align: start;
+        overflow-wrap: anywhere;
       }
     }
   }
