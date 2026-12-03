@@ -53,6 +53,16 @@ info:
     cookie attributes and [SECURITY.md#password--auth-policy](../SECURITY.md#password--auth-policy)
     for session semantics.
 
+    Cookie names — every cookie named in this document (`ovumcy_auth`,
+    `ovumcy_csrf`, `ovumcy_lang`, `ovumcy_totp_pending`, `ovumcy_totp_setup`,
+    `ovumcy_reset_password`, `ovumcy_calendar_feed`) is given by its base name,
+    which is its wire name only when `COOKIE_SECURE` is off. With
+    `COOKIE_SECURE=true` each of these (all `Path=/`) is sent and read as
+    `__Host-` plus the base name, for example `__Host-ovumcy_csrf`, and the
+    unprefixed name is not read. A client generated from the spec must send the
+    prefixed name on such an instance; the `sessionCookie` scheme's `name` can
+    only hold the base name.
+
     Rate limits — the v1 auth endpoints (`/api/v1/sessions`, `/api/v1/users`,
     `/api/v1/password-resets`) carry per-IP HTTP rate limits with additional
     per-account budgets enforced by `AuthAttemptPolicy`. Specific defaults
