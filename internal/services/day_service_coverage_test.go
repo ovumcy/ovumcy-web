@@ -699,7 +699,7 @@ func TestDayService_UpsertWithAutoFillAt_TxErrorPropagates(t *testing.T) {
 
 	service := NewDayServiceWithTx(logs, users, failingRunner)
 
-	_, err := service.UpsertDayEntryWithAutoFillAt(context.Background(),
+	_, err := service.UpsertDayEntryWithAutoFillAt(ownerCtx(10),
 		10,
 		time.Date(2026, time.February, 10, 0, 0, 0, 0, time.UTC),
 		DayEntryInput{IsPeriod: false, Flow: models.FlowNone},
@@ -740,7 +740,7 @@ func TestDayService_MarkCycleStartManually_TxErrorPropagates(t *testing.T) {
 
 	service := NewDayServiceWithTx(logs, users, failingRunner)
 
-	err := service.MarkCycleStartManually(context.Background(), 10, targetDay, targetDay, time.UTC, ManualCycleStartOptions{})
+	err := service.MarkCycleStartManually(ownerCtx(10), 10, targetDay, targetDay, time.UTC, ManualCycleStartOptions{})
 	// The injected error itself must come back. `err != nil` would also be
 	// satisfied by the pre-transaction refusals this function can return
 	// before the runner is ever reached (ErrManualCycleStartDateInvalid,

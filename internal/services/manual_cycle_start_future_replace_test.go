@@ -18,7 +18,7 @@ import (
 func markOverStoredStart(t *testing.T, email string, mark time.Time, now time.Time, location *time.Location) (models.User, []models.DailyLog, error) {
 	t.Helper()
 	repositories, userID := markMoveOwner(t, email, true)
-	err := markMoveDayService(repositories).MarkCycleStartManually(context.Background(), userID, mark, now, location, ManualCycleStartOptions{ReplaceExisting: true, MarkUncertain: true})
+	err := markMoveDayService(repositories).MarkCycleStartManually(ownerCtx(userID), userID, mark, now, location, ManualCycleStartOptions{ReplaceExisting: true, MarkUncertain: true})
 	user := markMoveStored(t, repositories, userID)
 	if user.LastPeriodStart == nil {
 		t.Fatal("stored start was cleared")
@@ -85,7 +85,7 @@ func TestManualCycleStartOnAFutureDayOverAnotherStartStillReplaces(t *testing.T)
 	}
 	now := time.Date(2026, time.September, 17, 12, 0, 0, 0, time.UTC)
 
-	err := markMoveDayService(repositories).MarkCycleStartManually(context.Background(), userID, startMoveDay(time.September, 18), now, time.UTC, ManualCycleStartOptions{ReplaceExisting: true, MarkUncertain: true})
+	err := markMoveDayService(repositories).MarkCycleStartManually(ownerCtx(userID), userID, startMoveDay(time.September, 18), now, time.UTC, ManualCycleStartOptions{ReplaceExisting: true, MarkUncertain: true})
 	if err != nil {
 		t.Fatalf("MarkCycleStartManually: %v", err)
 	}
