@@ -68,6 +68,26 @@ func TestMapSymptomUpdateArchiveAndRestoreErrors(t *testing.T) {
 		want APIErrorSpec
 	}{
 		{
+			name: "create owner session refused",
+			got:  mapSymptomCreateError(services.ErrAuthSessionVersionChanged),
+			want: unauthorizedErrorSpec(),
+		},
+		{
+			name: "update owner session refused",
+			got:  mapSymptomUpdateError(services.ErrAuthSessionVersionChanged),
+			want: unauthorizedErrorSpec(),
+		},
+		{
+			name: "archive owner session refused",
+			got:  mapSymptomArchiveError(services.ErrAuthSessionVersionChanged),
+			want: unauthorizedErrorSpec(),
+		},
+		{
+			name: "restore owner session refused",
+			got:  mapSymptomRestoreError(services.ErrAuthSessionVersionChanged),
+			want: unauthorizedErrorSpec(),
+		},
+		{
 			name: "update builtin forbidden",
 			got:  mapSymptomUpdateError(services.ErrBuiltinSymptomEditForbidden),
 			want: settingsFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "built-in symptom cannot be edited"),

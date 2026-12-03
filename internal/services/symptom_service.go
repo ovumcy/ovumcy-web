@@ -41,6 +41,8 @@ type SymptomRepository interface {
 type SymptomService struct {
 	symptoms         SymptomRepository
 	reservedNameKeys map[string]struct{}
+	runInTx          DayLogTxRunner
+	txSymptoms       func(DayLogRepository) SymptomRepository
 }
 
 // legacyEntryPickerHiddenSymptoms names the builtins the day-entry picker keeps
@@ -80,7 +82,49 @@ func (service *SymptomService) WithRepository(symptoms SymptomRepository) *Sympt
 	return &SymptomService{symptoms: symptoms, reservedNameKeys: service.reservedNameKeys}
 }
 
+// BindOwnerSessionTx runs the owner's catalogue writes in runInTx under the
+// owner-session check (withinOwnerSessionTransaction): a create, edit, hide or
+// restore authenticated before clear-data never commits after the wipe.
+// txSymptoms is the symptom repository on the transaction's handle; a handle it
+// yields none for is refused rather than written beside the transaction.
+func (service *SymptomService) BindOwnerSessionTx(runInTx DayLogTxRunner, txSymptoms func(DayLogRepository) SymptomRepository) {
+	service.runInTx = runInTx
+	service.txSymptoms = txSymptoms
+}
+
+// withinOwnerSession runs fn on this service bound to the checked transaction's
+// handle. Unbound (no runner: a transaction-scoped service, or a unit test) it
+// runs fn on this service as it is.
+func (service *SymptomService) withinOwnerSession(ctx context.Context, userID uint, fn func(*SymptomService) error) error {
+	if service.runInTx == nil {
+		return fn(service)
+	}
+	return withinOwnerSessionTransaction(ctx, service.runInTx, userID, func(tx DayLogRepository) error {
+		var symptoms SymptomRepository
+		if service.txSymptoms != nil {
+			symptoms = service.txSymptoms(tx)
+		}
+		if symptoms == nil {
+			return errOwnerTxHandleUnsupported
+		}
+		return fn(service.WithRepository(symptoms))
+	})
+}
+
 func (service *SymptomService) CreateSymptomForUser(ctx context.Context, userID uint, name string, icon string, color string) (models.SymptomType, error) {
+	var symptom models.SymptomType
+	err := service.withinOwnerSession(ctx, userID, func(txService *SymptomService) error {
+		var err error
+		symptom, err = txService.createSymptom(ctx, userID, name, icon, color)
+		return err
+	})
+	if err != nil {
+		return models.SymptomType{}, err
+	}
+	return symptom, nil
+}
+
+func (service *SymptomService) createSymptom(ctx context.Context, userID uint, name string, icon string, color string) (models.SymptomType, error) {
 	normalized, err := service.normalizeCustomSymptomInput(ctx, userID, 0, name, icon, color, defaultSymptomColor)
 	if err != nil {
 		if isSymptomValidationError(err) {
@@ -115,6 +159,19 @@ func isSymptomNameConstraintViolation(err error) bool {
 }
 
 func (service *SymptomService) UpdateSymptomForUser(ctx context.Context, userID uint, symptomID uint, name string, icon string, color string) (models.SymptomType, error) {
+	var symptom models.SymptomType
+	err := service.withinOwnerSession(ctx, userID, func(txService *SymptomService) error {
+		var err error
+		symptom, err = txService.updateSymptom(ctx, userID, symptomID, name, icon, color)
+		return err
+	})
+	if err != nil {
+		return models.SymptomType{}, err
+	}
+	return symptom, nil
+}
+
+func (service *SymptomService) updateSymptom(ctx context.Context, userID uint, symptomID uint, name string, icon string, color string) (models.SymptomType, error) {
 	symptom, err := service.symptoms.FindByIDForUser(ctx, symptomID, userID)
 	if err != nil {
 		return models.SymptomType{}, fmt.Errorf("%w: %v", ErrSymptomNotFound, err)
@@ -144,6 +201,12 @@ func (service *SymptomService) UpdateSymptomForUser(ctx context.Context, userID 
 }
 
 func (service *SymptomService) ArchiveSymptomForUser(ctx context.Context, userID uint, symptomID uint, archivedAt time.Time) error {
+	return service.withinOwnerSession(ctx, userID, func(txService *SymptomService) error {
+		return txService.archiveSymptom(ctx, userID, symptomID, archivedAt)
+	})
+}
+
+func (service *SymptomService) archiveSymptom(ctx context.Context, userID uint, symptomID uint, archivedAt time.Time) error {
 	symptom, err := service.symptoms.FindByIDForUser(ctx, symptomID, userID)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrSymptomNotFound, err)
@@ -164,6 +227,12 @@ func (service *SymptomService) ArchiveSymptomForUser(ctx context.Context, userID
 }
 
 func (service *SymptomService) RestoreSymptomForUser(ctx context.Context, userID uint, symptomID uint) error {
+	return service.withinOwnerSession(ctx, userID, func(txService *SymptomService) error {
+		return txService.restoreSymptom(ctx, userID, symptomID)
+	})
+}
+
+func (service *SymptomService) restoreSymptom(ctx context.Context, userID uint, symptomID uint) error {
 	symptom, err := service.symptoms.FindByIDForUser(ctx, symptomID, userID)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrSymptomNotFound, err)

@@ -27,10 +27,13 @@ func mapSymptomNameValidationError(err error) (APIErrorSpec, bool) {
 	}
 }
 
-// mapSymptomCreateError has one non-validation outcome by construction:
+// mapSymptomCreateError: apart from the owner-session refusal,
 // services.ErrCreateSymptomFailed is the only failure the create path reports
 // past name validation, and an unrecognized error is answered the same way.
 func mapSymptomCreateError(err error) APIErrorSpec {
+	if spec, refused := ownerSessionRefusalSpec(err); refused {
+		return spec
+	}
 	if spec, ok := mapSymptomNameValidationError(err); ok {
 		return spec
 	}
@@ -38,6 +41,9 @@ func mapSymptomCreateError(err error) APIErrorSpec {
 }
 
 func mapSymptomUpdateError(err error) APIErrorSpec {
+	if spec, refused := ownerSessionRefusalSpec(err); refused {
+		return spec
+	}
 	if spec, ok := mapSymptomNameValidationError(err); ok {
 		return spec
 	}
@@ -55,6 +61,9 @@ func mapSymptomUpdateError(err error) APIErrorSpec {
 }
 
 func mapSymptomArchiveError(err error) APIErrorSpec {
+	if spec, refused := ownerSessionRefusalSpec(err); refused {
+		return spec
+	}
 	switch {
 	case errors.Is(err, services.ErrSymptomNotFound):
 		return settingsFormErrorSpec(fiber.StatusNotFound, APIErrorCategoryNotFound, "symptom not found")
@@ -69,6 +78,9 @@ func mapSymptomArchiveError(err error) APIErrorSpec {
 }
 
 func mapSymptomRestoreError(err error) APIErrorSpec {
+	if spec, refused := ownerSessionRefusalSpec(err); refused {
+		return spec
+	}
 	switch {
 	case errors.Is(err, services.ErrSymptomNotFound):
 		return settingsFormErrorSpec(fiber.StatusNotFound, APIErrorCategoryNotFound, "symptom not found")

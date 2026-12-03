@@ -19,3 +19,15 @@ func TestImportSymptomsInTxBindsOnlyTheDatabaseHandle(t *testing.T) {
 		t.Fatal("expected a handle that is not the database's to get none")
 	}
 }
+
+// TestSymptomsOnTxHandleBindsOnlyTheDatabaseHandle: the catalogue writes get
+// a symptom repository only on the database's transaction handle; any other
+// handle gets none, so the write is refused.
+func TestSymptomsOnTxHandleBindsOnlyTheDatabaseHandle(t *testing.T) {
+	if symptomsOnTxHandle(&db.DailyLogRepository{}) == nil {
+		t.Fatal("expected the database handle to get a transaction-bound symptom repository")
+	}
+	if symptomsOnTxHandle(nil) != nil {
+		t.Fatal("expected a handle that is not the database's to get none")
+	}
+}

@@ -97,12 +97,6 @@ func VerifySchemaInvariants(ctx context.Context, repositories *db.Repositories) 
 	return repositories.Health.VerifyNormalizedEmailIndex(ctx)
 }
 
-// BuildNotifyService assembles the request-free webhook notify pass (issue #124,
-// slice 3) from the SAME repositories and secret the web path uses, so a future
-// in-process scheduler (#125) can reuse this exact recipe. secretKey decrypts
-// each owner's stored webhook_url (aad-bound to the owner id); blockPrivateAddresses
-// wires the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES egress gate. The
-// returned service reaches a real socket only through the hardened deliverer.
 // importSymptomsInTx binds the restore's symptom writes to its day-write
 // transaction. A handle that is not the database's yields none, and the import
 // then refuses rather than write symptoms beside the transaction.
@@ -116,6 +110,23 @@ func importSymptomsInTx(symptomService *services.SymptomService) services.Import
 	}
 }
 
+// symptomsOnTxHandle is the symptom repository on a day-write transaction's
+// handle; a handle that is not the database's yields none, and the catalogue
+// write is refused.
+func symptomsOnTxHandle(tx services.DayLogRepository) services.SymptomRepository {
+	handle, ok := tx.(*db.DailyLogRepository)
+	if !ok {
+		return nil
+	}
+	return handle.SymptomRepository()
+}
+
+// BuildNotifyService assembles the request-free webhook notify pass (issue #124,
+// slice 3) from the SAME repositories and secret the web path uses, so a future
+// in-process scheduler (#125) can reuse this exact recipe. secretKey decrypts
+// each owner's stored webhook_url (aad-bound to the owner id); blockPrivateAddresses
+// wires the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES egress gate. The
+// returned service reaches a real socket only through the hardened deliverer.
 func BuildNotifyService(repositories *db.Repositories, secretKey []byte, i18nManager *i18n.Manager, blockPrivateAddresses bool) *services.WebhookNotifyService {
 	webhookSettings := services.NewWebhookSettingsService(repositories.Users, secretKey)
 	deliverer := services.NewWebhookDeliverer(blockPrivateAddresses)
@@ -154,6 +165,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		reservedSymptomNames = services.BuiltinSymptomReservedNames(i18nManager)
 	}
 	symptomService := services.NewSymptomService(repositories.Symptoms, reservedSymptomNames...)
+	symptomService.BindOwnerSessionTx(dayLogTxRunner, symptomsOnTxHandle)
 	registrationService := services.NewRegistrationService(authService, repositories.Users, opts.RegistrationMode)
 	viewerService := services.NewViewerService(dayService, symptomService)
 	statsService := services.NewStatsService(dayService, symptomService)
