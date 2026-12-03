@@ -67,6 +67,7 @@ type StatsPageViewData struct {
 	CycleHistory                      StatsCycleHistory
 	PhaseMoodInsights                 []StatsPhaseMoodInsight
 	PhaseSymptomInsights              []StatsPhaseSymptomInsight
+	SexActivityInsight                StatsSexActivityInsight
 	Statements                        []StatsStatement
 	HasStatements                     bool
 	HasLastCycleSymptoms              bool
@@ -78,6 +79,11 @@ type StatsPageViewData struct {
 	HasCurrentCycleBBTChart           bool
 	HasPhaseMoodInsights              bool
 	HasPhaseSymptomInsights           bool
+	// ShowSexActivityPanel is the owner tracking sex activity at all; the
+	// distribution renders only with HasSexActivityInsight, the empty state
+	// otherwise.
+	ShowSexActivityPanel  bool
+	HasSexActivityInsight bool
 	// ShowIrregularityNotice gates both the irregularity notice and the
 	// irregular-mode recommendation in the stats template: they are two
 	// strings shown under one condition (was two always-equal fields).
@@ -134,6 +140,7 @@ func (service *StatsService) BuildStatsPageViewData(ctx context.Context, user *m
 	symptomCounts := buildStatsSymptomCountViewData(language, frequencies)
 	boundaryCtx := BoundaryContextFor(user, DateAtLocation(now, location))
 	phaseMoodInsights, hasPhaseMoodInsights := service.BuildPhaseMoodInsights(user, baseData.logs, location, boundaryCtx)
+	sexActivityInsight, hasSexActivityInsight := BuildSexActivityInsight(user, baseData.logs, location, boundaryCtx)
 	// The completed-cycle LENGTHS feed the statements section and the short- and
 	// long-cycle notes below: they are the same series the trend chart draws, and
 	// those consumers read values out of it. Whether the insights are unlocked is
@@ -211,6 +218,9 @@ func (service *StatsService) BuildStatsPageViewData(ctx context.Context, user *m
 		CycleHistory:                        ownerInsights.cycleHistory,
 		PhaseMoodInsights:                   phaseMoodInsights,
 		PhaseSymptomInsights:                ownerInsights.phaseSymptomInsights,
+		SexActivityInsight:                  sexActivityInsight,
+		ShowSexActivityPanel:                sexActivityPanelVisible(user),
+		HasSexActivityInsight:               hasSexActivityInsight,
 		Statements:                          ownerInsights.statements,
 		HasStatements:                       len(ownerInsights.statements) > 0,
 		HasLastCycleSymptoms:                len(ownerInsights.lastCycleSymptoms) > 0,
