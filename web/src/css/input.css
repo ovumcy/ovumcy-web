@@ -5987,6 +5987,14 @@
     outline: 1px solid CanvasText;
   }
 
+  /* The /stats stack's key is the same case: its swatches are the band's day
+     cells. */
+  [data-cycle-stack-legend] .stats-cycle-stack-day {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
   /* The toggle is a picture of a switch drawn with fills, so it draws itself
      in system colours: off is a hollow track with a CanvasText thumb at the
      start, on is a Highlight track with the thumb moved across. */
