@@ -122,13 +122,18 @@ func (service *ImportService) BindSymptomsInTx(bind ImportSymptomsInTx) {
 	service.symptomsInTx = bind
 }
 
-func (service *ImportService) symptomsOn(tx DayLogRepository) ImportSymptomReconciler {
+// symptomsOn is the reconciler for tx: the bound one, or — only for an
+// untransacted handle — the base one (refuseBaseWriteInOwnerTx).
+func (service *ImportService) symptomsOn(tx DayLogRepository) (ImportSymptomReconciler, error) {
 	if service.symptomsInTx != nil {
 		if bound := service.symptomsInTx(tx); bound != nil {
-			return bound
+			return bound, nil
 		}
 	}
-	return service.symptoms
+	if err := refuseBaseWriteInOwnerTx(tx); err != nil {
+		return nil, err
+	}
+	return service.symptoms, nil
 }
 
 func (service *ImportService) withinTransaction(ctx context.Context, userID uint, fn func(DayLogRepository) error) error {
@@ -490,7 +495,11 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 		}
 		// Custom symptoms are created only for days that will be written: a file
 		// of days the owner already has imports nothing and leaves no symptom.
-		catalogByKey, builtins, err := reconcileSymptoms(ctx, service.symptomsOn(txLogs), userID, customSymptomNamesOfNewDays(planned, existing))
+		symptoms, err := service.symptomsOn(txLogs)
+		if err != nil {
+			return ErrImportWriteFailed
+		}
+		catalogByKey, builtins, err := reconcileSymptoms(ctx, symptoms, userID, customSymptomNamesOfNewDays(planned, existing))
 		if err != nil {
 			return err
 		}

@@ -91,6 +91,24 @@ func refreshLutealPhaseUnderOwnerSession(ctx context.Context, users DayUserRepos
 		if writer, ok := txLogs.(ownerColumnsWriter); ok {
 			return writer.UpdateLutealPhase(ctx, userID, lutealPhase)
 		}
+		if err := refuseBaseWriteInOwnerTx(txLogs); err != nil {
+			return err
+		}
 		return users.UpdateByID(ctx, userID, map[string]any{"luteal_phase": lutealPhase})
 	})
+}
+
+// errOwnerTxHandleUnsupported: a checked transaction's handle cannot make a
+// write on the transaction itself.
+var errOwnerTxHandleUnsupported = errors.New("owner-session transaction handle cannot write this column")
+
+// refuseBaseWriteInOwnerTx refuses a write through the base repository while
+// tx is a checked transaction's handle (it ran the owner-session check): that
+// write would wait on the users row the transaction itself holds. Only an
+// untransacted handle (no runner configured) falls back to the base repository.
+func refuseBaseWriteInOwnerTx(tx DayLogRepository) error {
+	if _, checked := tx.(ownerSessionVersionLocker); checked {
+		return errOwnerTxHandleUnsupported
+	}
+	return nil
 }

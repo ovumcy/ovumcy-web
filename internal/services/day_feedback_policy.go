@@ -151,6 +151,9 @@ func (service *DayService) AcknowledgeLongPeriodWarning(ctx context.Context, use
 		if writer, ok := txLogs.(ownerColumnsWriter); ok {
 			return writer.SetLongPeriodWarningCycleStart(ctx, userID, cycleStart)
 		}
+		if err := refuseBaseWriteInOwnerTx(txLogs); err != nil {
+			return err
+		}
 		return service.users.UpdateByID(ctx, userID, map[string]any{
 			"long_period_warning_cycle_start": cycleStart,
 		})

@@ -92,6 +92,38 @@ func TestOwnerSessionRefusalReachesTheTransport(t *testing.T) {
 	}
 }
 
+// checkedOnlyTxLogs passes the owner-session check but cannot write owner
+// columns or symptoms on the transaction.
+type checkedOnlyTxLogs struct{ importStubLogs }
+
+func (*checkedOnlyTxLogs) RequireOwnerSessionVersionForUpdate(context.Context, uint, int) error {
+	return nil
+}
+
+// TestCheckedTxRefusesABaseHandleWrite: a checked transaction whose handle
+// cannot make a write itself refuses it instead of writing through the base
+// repository, which would wait on the users row the transaction holds.
+func TestCheckedTxRefusesABaseHandleWrite(t *testing.T) {
+	handle := &checkedOnlyTxLogs{}
+	runner := func(ctx context.Context, fn func(DayLogRepository) error) error { return fn(handle) }
+	ctx := ownerCtx(1)
+
+	days := NewDayServiceWithTx(handle, importStubUsers{}, runner)
+	if err := days.AcknowledgeLongPeriodWarning(ctx, 1, time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC), time.UTC); !errors.Is(err, errOwnerTxHandleUnsupported) {
+		t.Fatalf("expected the ack to be refused, got %v", err)
+	}
+	if err := refreshLutealPhaseUnderOwnerSession(ctx, importStubUsers{}, days.withinTransaction, 1, time.Now(), time.UTC); !errors.Is(err, errOwnerTxHandleUnsupported) {
+		t.Fatalf("expected the luteal refresh to be refused, got %v", err)
+	}
+
+	imports := NewImportService(handle, importStubUsers{}, &importStubReconciler{}, runner)
+	imports.BindSymptomsInTx(func(DayLogRepository) ImportSymptomReconciler { return nil })
+	raw := []byte(`{"entries":[{"date":"2026-03-01","period":true,"flow":"light","cycle_factors":[]}]}`)
+	if _, err := imports.ImportJSON(ctx, 1, raw, time.UTC); !errors.Is(err, ErrImportWriteFailed) {
+		t.Fatalf("expected the import to be refused, got %v", err)
+	}
+}
+
 func TestImportLutealRefreshHonorsOwnerSession(t *testing.T) {
 	_, database := newDayServiceIntegration(t)
 	service := newImportServiceIntegration(t, database, NewSymptomService(db.NewRepositories(database).Symptoms))
