@@ -30,4 +30,11 @@ func TestSymptomsOnTxHandleBindsOnlyTheDatabaseHandle(t *testing.T) {
 	if symptomsOnTxHandle(nil) != nil {
 		t.Fatal("expected a handle that is not the database's to get none")
 	}
+	bindUsers := usersOnTxHandle(db.NewUserRepository(nil))
+	if bindUsers(&db.DailyLogRepository{}) == nil {
+		t.Fatal("expected the database handle to get a transaction-bound user repository")
+	}
+	if bindUsers(nil) != nil {
+		t.Fatal("expected a handle that is not the database's to get no user repository")
+	}
 }
