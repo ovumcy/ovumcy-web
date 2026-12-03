@@ -200,6 +200,7 @@ func TestEveryEgressMutationRebuildsItsBlockFromAReadAfterTheWrite(t *testing.T)
 			app.Use(func(c fiber.Ctx) error {
 				reloaded := reloadEgressUser(t, database, owner.ID)
 				c.Locals(contextUserKey, &reloaded)
+				c.SetContext(services.WithOwnerSession(c.Context(), reloaded.ID, reloaded.AuthSessionVersion))
 				return c.Next()
 			})
 			app.Delete("/api/v1/users/current/webhook", handler.RemoveWebhookDestination)
@@ -267,6 +268,7 @@ func TestEveryEgressMutationAnswersARefusalWithTheRebuiltCard(t *testing.T) {
 	app.Use(func(c fiber.Ctx) error {
 		reloaded := reloadEgressUser(t, database, owner.ID)
 		c.Locals(contextUserKey, &reloaded)
+		c.SetContext(services.WithOwnerSession(c.Context(), reloaded.ID, reloaded.AuthSessionVersion))
 		return c.Next()
 	})
 	app.Post("/api/v1/users/current/webhook", handler.UpdateWebhookSettings)
@@ -634,6 +636,7 @@ func TestWebhookRemovalAnswersAMappedFailureWhenTheWriteDoesNotLand(t *testing.T
 	app.Use(handler.LanguageMiddleware)
 	app.Use(func(c fiber.Ctx) error {
 		c.Locals(contextUserKey, owner)
+		c.SetContext(services.WithOwnerSession(c.Context(), owner.ID, owner.AuthSessionVersion))
 		return c.Next()
 	})
 	app.Delete("/api/v1/users/current/webhook", handler.RemoveWebhookDestination)
@@ -670,6 +673,7 @@ func TestEgressMutationAnswersAMappedErrorWhenTheRebuildCannotRead(t *testing.T)
 	app.Use(handler.LanguageMiddleware)
 	app.Use(func(c fiber.Ctx) error {
 		c.Locals(contextUserKey, owner)
+		c.SetContext(services.WithOwnerSession(c.Context(), owner.ID, owner.AuthSessionVersion))
 		return c.Next()
 	})
 	app.Delete("/api/v1/users/current/calendar-feed", handler.RevokeCalendarFeed)
@@ -711,6 +715,7 @@ func TestWebhookJSONSaveAnswersAMappedErrorWhenTheReadAfterTheWriteFails(t *test
 	app.Use(handler.LanguageMiddleware)
 	app.Use(func(c fiber.Ctx) error {
 		c.Locals(contextUserKey, owner)
+		c.SetContext(services.WithOwnerSession(c.Context(), owner.ID, owner.AuthSessionVersion))
 		return c.Next()
 	})
 	app.Post("/api/v1/users/current/webhook", handler.UpdateWebhookSettings)
@@ -771,6 +776,7 @@ func TestARefusalFallsBackToTheMappedErrorWhenTheRebuildCannotRead(t *testing.T)
 	app.Use(handler.LanguageMiddleware)
 	app.Use(func(c fiber.Ctx) error {
 		c.Locals(contextUserKey, owner)
+		c.SetContext(services.WithOwnerSession(c.Context(), owner.ID, owner.AuthSessionVersion))
 		return c.Next()
 	})
 	app.Post("/api/v1/users/current/webhook", handler.UpdateWebhookSettings)

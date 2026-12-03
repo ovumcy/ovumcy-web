@@ -9,6 +9,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 	"golang.org/x/net/html"
 )
 
@@ -28,6 +29,7 @@ func egressFeedbackAnswer(t *testing.T, seed egressRenderRow, method string, pat
 	app.Use(func(c fiber.Ctx) error {
 		reloaded := reloadEgressUser(t, database, owner.ID)
 		c.Locals(contextUserKey, &reloaded)
+		c.SetContext(services.WithOwnerSession(c.Context(), reloaded.ID, reloaded.AuthSessionVersion))
 		return c.Next()
 	})
 	app.Delete("/api/v1/users/current/webhook", handler.RemoveWebhookDestination)
