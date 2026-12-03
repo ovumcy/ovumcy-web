@@ -1,6 +1,6 @@
 ### Security
 
-- **With `COOKIE_SECURE=true`, session and CSRF cookies carry the `__Host-`/`__Secure-` prefix.** The auth
+- **Breaking: with `COOKIE_SECURE=true`, session and CSRF cookies carry the `__Host-`/`__Secure-` prefix.** The auth
   cookie is now `__Host-ovumcy_auth`, the CSRF cookie `__Host-ovumcy_csrf`, and every other sealed cookie
   takes `__Host-` (or `__Secure-` for the OIDC callback, step-up and logout-bridge cookies, which live on a
   narrower path). Browsers refuse a `__Host-` cookie set by another subdomain, so an application on a

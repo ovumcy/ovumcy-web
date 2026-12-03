@@ -686,6 +686,10 @@ Read this before the first start of v2.0.0 on a database a v1.9.x release wrote.
 
 - **`GET /api/v1/stats/overview` no longer reports `fertile` as a `current_phase`.** v1.9.2 returned it on fertile-window days; from 2.0.0 the phase is one of `menstrual`, `follicular`, `ovulation`, `luteal` or `unknown`, and whether today falls inside the estimated fertile window is the separate field `current_fertility` (`fertile`, `outside_estimated_window` or `unknown`). A client that switches on `current_phase == "fertile"` never matches again: read `current_fertility` instead.
 
+### Upgrading from v2.3.x: cookie prefixes
+
+With `COOKIE_SECURE=true`, the session, CSRF, language and timezone cookies now carry the `__Host-` prefix (`__Secure-` for the OIDC callback, step-up and logout-bridge cookies). **Every browser is signed out once** on the first request after the upgrade: the old `ovumcy_auth` is no longer read, and the server expires it. Tell the owners on the instance to sign in again; nothing is lost. A reverse proxy or API client that reads or sends a cookie by name must use the prefixed name. An instance with `COOKIE_SECURE=false` keeps the unprefixed names and is not signed out.
+
 ### Downgrade Caveats
 
 Migrations are forward-only. There is no `down.sql` and no automated rollback path.
@@ -732,6 +736,18 @@ An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `C
   row is deleted from `schema_migrations` by hand instead, the older binary ignores both columns:
   it neither shows nor exports the stored results, and deleting a day, clearing data or deleting
   the account still removes them with the day rows.
+- **Migrations `048`–`051` are additive; a downgrade loses what they record.** A v2.x binary refuses a
+  database this release has migrated, so a downgrade means restoring a pre-upgrade backup, which lacks
+  everything written after it was taken. If the rows are deleted from `schema_migrations` by hand
+  instead, the older binary ignores the columns, and deleting a day, clearing data or deleting the account
+  still removes them with the day rows. `048` adds three per-account "shown once" tip flags
+  (dashboard tour, sex settings, cervical mucus), so the tips show again. `049` adds the per-day
+  "exclude this temperature from shift detection" flag: an older binary reads every excluded reading
+  again, so a shift can move or appear. `050` adds the "Temperature details" switch (off by default) and,
+  per day, the reading's time of day, measurement site and new-thermometer marker; the readings themselves
+  are untouched. `051` splits cervical mucus into sensation and appearance and backfills both from
+  `cervical_mucus`, which is still written from the pair on every save, so an older binary keeps its
+  one-field view and only the split detail is lost.
 - **The session epoch (v2.3.0) is not a migration, and a restore under an older release bypasses
   it.** The first start of v2.3.0 signs every owner out once. An older release ignores the epoch,
   so a backup restored while it runs leaves the stored epoch unrotated, and after the re-upgrade
