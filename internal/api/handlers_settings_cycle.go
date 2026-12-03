@@ -25,7 +25,7 @@ func (handler *Handler) UpdateCycleSettings(c fiber.Ctx) error {
 		return handler.failMutation(c, cycleSettingsMutation, settingsValidationErrorSpec(parseError))
 	}
 	if err := handler.settingsService.SaveCycleSettings(c.Context(), user.ID, input); err != nil {
-		return handler.failMutation(c, cycleSettingsMutation, settingsCycleUpdateErrorSpec())
+		return handler.failMutation(c, cycleSettingsMutation, ownerSessionRefusalOrSpec(err, settingsCycleUpdateErrorSpec()))
 	}
 
 	handler.settingsService.ApplyCycleSettings(user, input)
@@ -45,7 +45,7 @@ func (handler *Handler) UpdateCycleSettings(c fiber.Ctx) error {
 func (handler *Handler) updateUsageGoalOnly(c fiber.Ctx, user *models.User, rawUsageGoal string) error {
 	usageGoal, err := handler.settingsService.SaveUsageGoal(c.Context(), user.ID, rawUsageGoal)
 	if err != nil {
-		return handler.failMutation(c, cycleSettingsMutation, settingsCycleUpdateErrorSpec())
+		return handler.failMutation(c, cycleSettingsMutation, ownerSessionRefusalOrSpec(err, settingsCycleUpdateErrorSpec()))
 	}
 
 	handler.settingsService.ApplyUsageGoal(user, usageGoal)

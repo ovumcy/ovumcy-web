@@ -45,7 +45,7 @@ func (handler *Handler) UpdateTimezone(c fiber.Ctx) error {
 
 	changed, err := handler.settingsService.PersistTimezone(c.Context(), user.ID, user.Timezone, canonical)
 	if err != nil {
-		return handler.failMutation(c, timezoneSettingsMutation, settingsTimezoneUpdateErrorSpec())
+		return handler.failMutation(c, timezoneSettingsMutation, ownerSessionRefusalOrSpec(err, settingsTimezoneUpdateErrorSpec()))
 	}
 	if changed {
 		user.Timezone = canonical

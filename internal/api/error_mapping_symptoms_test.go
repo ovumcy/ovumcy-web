@@ -68,6 +68,16 @@ func TestMapSymptomUpdateArchiveAndRestoreErrors(t *testing.T) {
 		want APIErrorSpec
 	}{
 		{
+			name: "settings save owner session refused",
+			got:  ownerSessionRefusalOrSpec(services.ErrAuthSessionVersionChanged, settingsTrackingUpdateErrorSpec()),
+			want: unauthorizedErrorSpec(),
+		},
+		{
+			name: "settings save other failure",
+			got:  ownerSessionRefusalOrSpec(errors.New("storage fault"), settingsTrackingUpdateErrorSpec()),
+			want: settingsTrackingUpdateErrorSpec(),
+		},
+		{
 			name: "create owner session refused",
 			got:  mapSymptomCreateError(services.ErrAuthSessionVersionChanged),
 			want: unauthorizedErrorSpec(),

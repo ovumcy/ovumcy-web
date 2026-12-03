@@ -94,6 +94,13 @@ func NewUserRepository(database *gorm.DB) *UserRepository {
 	return &UserRepository{database: database}
 }
 
+// OnTransactionOf is this repository, with its calendar-feed fence, on the
+// handle of logs: inside DailyLogRepository.WithinTransaction its writes commit
+// or roll back with that transaction, under its owner-session check.
+func (repo *UserRepository) OnTransactionOf(logs *DailyLogRepository) *UserRepository {
+	return &UserRepository{database: logs.database, calendarFeedFence: repo.calendarFeedFence}
+}
+
 // advanceCalendarFeedFence is called by every write that changes which calendar
 // feeds are armed, and every one of them calls it BEFORE that write. The rule
 // is that the fence may never be BEHIND the row state. Advancing after leaves a

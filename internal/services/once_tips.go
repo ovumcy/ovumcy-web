@@ -46,13 +46,19 @@ func PendingOnceTipsFor(user *models.User) PendingOnceTips {
 // keys; a column chosen at runtime is what they refuse.
 func (service *SettingsService) MarkOnceTipShown(ctx context.Context, userID uint, tip string) error {
 	switch tip {
-	case OnceTipDashboardFirstTour:
-		return service.users.UpdateByID(ctx, userID, map[string]any{"shown_dashboard_tour_tip": true})
-	case OnceTipSexSectionSettings:
-		return service.users.UpdateByID(ctx, userID, map[string]any{"shown_sex_settings_tip": true})
-	case OnceTipCervicalMucusExplainer:
-		return service.users.UpdateByID(ctx, userID, map[string]any{"shown_cervical_mucus_tip": true})
+	case OnceTipDashboardFirstTour, OnceTipSexSectionSettings, OnceTipCervicalMucusExplainer:
 	default:
 		return ErrUnknownOnceTip
 	}
+	// The flags are users columns clear-data resets.
+	return service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
+		switch tip {
+		case OnceTipDashboardFirstTour:
+			return txService.users.UpdateByID(ctx, userID, map[string]any{"shown_dashboard_tour_tip": true})
+		case OnceTipSexSectionSettings:
+			return txService.users.UpdateByID(ctx, userID, map[string]any{"shown_sex_settings_tip": true})
+		default:
+			return txService.users.UpdateByID(ctx, userID, map[string]any{"shown_cervical_mucus_tip": true})
+		}
+	})
 }

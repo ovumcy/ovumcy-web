@@ -19,7 +19,7 @@ func (handler *Handler) UpdateTrackingSettings(c fiber.Ctx) error {
 	}
 
 	if err := handler.settingsService.SaveTrackingSettings(c.Context(), user.ID, update); err != nil {
-		return handler.failMutation(c, trackingSettingsMutation, settingsTrackingUpdateErrorSpec())
+		return handler.failMutation(c, trackingSettingsMutation, ownerSessionRefusalOrSpec(err, settingsTrackingUpdateErrorSpec()))
 	}
 
 	handler.settingsService.ApplyTrackingSettings(user, update)

@@ -127,6 +127,10 @@ type SettingsService struct {
 	// start's fill days are removed only while the old start still opens the
 	// newest cycle. Without it a move fills the new start and removes nothing.
 	dayLogs SettingsDayLogReader
+	// runInTx and txUsers run the preference writes under the owner-session
+	// check (BindOwnerSessionTx).
+	runInTx DayLogTxRunner
+	txUsers func(DayLogRepository) SettingsUserRepository
 }
 
 // SettingsDayLogReader is the day-log read a Settings start move needs; the
@@ -139,6 +143,35 @@ type SettingsDayLogReader interface {
 // before it removes the old start's fill days. Call it from bootstrap.
 func (service *SettingsService) AttachDayLogReader(reader SettingsDayLogReader) {
 	service.dayLogs = reader
+}
+
+// BindOwnerSessionTx runs the preference writes clear-data resets in runInTx
+// under the owner-session check (withinOwnerSessionTransaction), so a save
+// authenticated before the wipe never commits after it. txUsers is the user
+// repository on the transaction's handle; a handle it yields none for is
+// refused rather than written beside the transaction.
+func (service *SettingsService) BindOwnerSessionTx(runInTx DayLogTxRunner, txUsers func(DayLogRepository) SettingsUserRepository) {
+	service.runInTx = runInTx
+	service.txUsers = txUsers
+}
+
+// withinOwnerSession runs fn on this service's users bound to the checked
+// transaction's handle. Unbound (no runner: a unit test) it runs fn on this
+// service as it is.
+func (service *SettingsService) withinOwnerSession(ctx context.Context, userID uint, fn func(*SettingsService) error) error {
+	if service.runInTx == nil {
+		return fn(service)
+	}
+	return withinOwnerSessionTransaction(ctx, service.runInTx, userID, func(tx DayLogRepository) error {
+		var users SettingsUserRepository
+		if service.txUsers != nil {
+			users = service.txUsers(tx)
+		}
+		if users == nil {
+			return errOwnerTxHandleUnsupported
+		}
+		return fn(&SettingsService{users: users, dayLogs: service.dayLogs})
+	})
 }
 
 func NewSettingsService(users SettingsUserRepository) *SettingsService {
@@ -194,7 +227,9 @@ func (service *SettingsService) PersistTimezone(ctx context.Context, userID uint
 	if newTimezone == "" || newTimezone == currentTimezone {
 		return false, nil
 	}
-	if err := service.users.UpdateUserTimezone(ctx, userID, newTimezone); err != nil {
+	if err := service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
+		return txService.users.UpdateUserTimezone(ctx, userID, newTimezone)
+	}); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -226,7 +261,9 @@ func (service *SettingsService) SaveReminderLeadDays(ctx context.Context, userID
 	if rawLeadDays == NormalizeReminderLeadDays(currentLeadDays) {
 		return false, nil
 	}
-	if err := service.users.UpdateReminderLeadDays(ctx, userID, rawLeadDays); err != nil {
+	if err := service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
+		return txService.users.UpdateReminderLeadDays(ctx, userID, rawLeadDays)
+	}); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -306,6 +343,12 @@ func (service *SettingsService) ValidateCurrentPassword(user *models.User, rawPa
 // the defect this endpoint exists not to have — inside one request or across
 // two that overlap.
 func (service *SettingsService) SaveCycleSettings(ctx context.Context, userID uint, settings CycleSettingsUpdate) error {
+	return service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
+		return txService.saveCycleSettings(ctx, userID, settings)
+	})
+}
+
+func (service *SettingsService) saveCycleSettings(ctx context.Context, userID uint, settings CycleSettingsUpdate) error {
 	updates := map[string]any{}
 	if settings.Present.CycleLength {
 		updates["cycle_length"] = settings.CycleLength
@@ -585,7 +628,9 @@ func periodFillLength(periodLength int) int {
 // reaches this method.
 func (service *SettingsService) SaveUsageGoal(ctx context.Context, userID uint, rawUsageGoal string) (string, error) {
 	usageGoal := NormalizeUsageGoal(rawUsageGoal)
-	if err := service.users.UpdateByID(ctx, userID, map[string]any{"usage_goal": usageGoal}); err != nil {
+	if err := service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
+		return txService.users.UpdateByID(ctx, userID, map[string]any{"usage_goal": usageGoal})
+	}); err != nil {
 		return "", err
 	}
 	return usageGoal, nil
@@ -624,17 +669,19 @@ func (service *SettingsService) SaveInterfaceLanguage(ctx context.Context, userI
 // through TrackingVisibility.HiddenColumns — the one place that negation lives.
 func (service *SettingsService) SaveTrackingSettings(ctx context.Context, userID uint, settings TrackingSettingsUpdate) error {
 	hidden := settings.Visibility.HiddenColumns()
-	return service.users.UpdateByID(ctx, userID, map[string]any{
-		"track_bbt":              settings.TrackBBT,
-		"temperature_unit":       NormalizeTemperatureUnit(settings.TemperatureUnit),
-		"track_cervical_mucus":   settings.TrackCervicalMucus,
-		"track_lh_test":          settings.TrackLHTest,
-		"track_bbt_details":      settings.TrackBBTDetails,
-		"hide_sex_chip":          hidden.HideSexChip,
-		"hide_cycle_factors":     hidden.HideCycleFactors,
-		"hide_notes_field":       hidden.HideNotesField,
-		"show_historical_phases": settings.ShowHistoricalPhases,
-		"week_starts_on":         NormalizeWeekStart(settings.WeekStartsOn),
+	return service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
+		return txService.users.UpdateByID(ctx, userID, map[string]any{
+			"track_bbt":              settings.TrackBBT,
+			"temperature_unit":       NormalizeTemperatureUnit(settings.TemperatureUnit),
+			"track_cervical_mucus":   settings.TrackCervicalMucus,
+			"track_lh_test":          settings.TrackLHTest,
+			"track_bbt_details":      settings.TrackBBTDetails,
+			"hide_sex_chip":          hidden.HideSexChip,
+			"hide_cycle_factors":     hidden.HideCycleFactors,
+			"hide_notes_field":       hidden.HideNotesField,
+			"show_historical_phases": settings.ShowHistoricalPhases,
+			"week_starts_on":         NormalizeWeekStart(settings.WeekStartsOn),
+		})
 	})
 }
 
