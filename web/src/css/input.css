@@ -4551,6 +4551,26 @@
   overflow: auto;
 }
 
+/* Cycle history: every row stays visible and the table scrolls sideways only;
+   the focus ring shows where keyboard scrolling lands. */
+@utility cycle-history-scroll {
+  overflow-x: auto;
+
+  & table {
+    min-width: max-content;
+  }
+
+  & th,
+  & td {
+    white-space: nowrap;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ink-strong);
+    outline-offset: 2px;
+  }
+}
+
 @utility chart-table {
   width: 100%;
   border-collapse: collapse;
