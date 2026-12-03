@@ -29,14 +29,50 @@ type OnboardingUserRepository interface {
 
 type OnboardingService struct {
 	users OnboardingUserRepository
+	// runInTx and txUsers run the onboarding writes under the owner-session
+	// check (BindOwnerSessionTx).
+	runInTx DayLogTxRunner
+	txUsers func(DayLogRepository) OnboardingUserRepository
 }
 
 func NewOnboardingService(users OnboardingUserRepository) *OnboardingService {
 	return &OnboardingService{users: users}
 }
 
+// BindOwnerSessionTx runs the onboarding writes in runInTx under the
+// owner-session check (withinOwnerSessionTransaction): clear-data resets every
+// column they write and erases the days the completion seeds, so a write
+// authenticated before the wipe never commits after it. txUsers is the user
+// repository on the transaction's handle; a handle it yields none for is
+// refused rather than written beside the transaction.
+func (service *OnboardingService) BindOwnerSessionTx(runInTx DayLogTxRunner, txUsers func(DayLogRepository) OnboardingUserRepository) {
+	service.runInTx = runInTx
+	service.txUsers = txUsers
+}
+
+// withinOwnerSession runs fn on this service's users bound to the checked
+// transaction's handle. Unbound (no runner: a unit test) it runs fn on this
+// service as it is.
+func (service *OnboardingService) withinOwnerSession(ctx context.Context, userID uint, fn func(*OnboardingService) error) error {
+	if service.runInTx == nil {
+		return fn(service)
+	}
+	return withinOwnerSessionTransaction(ctx, service.runInTx, userID, func(tx DayLogRepository) error {
+		var users OnboardingUserRepository
+		if service.txUsers != nil {
+			users = service.txUsers(tx)
+		}
+		if users == nil {
+			return errOwnerTxHandleUnsupported
+		}
+		return fn(&OnboardingService{users: users})
+	})
+}
+
 func (service *OnboardingService) SaveStep1(ctx context.Context, userID uint, valuesStart time.Time) error {
-	return service.users.SaveOnboardingStep1(ctx, userID, valuesStart)
+	return service.withinOwnerSession(ctx, userID, func(tx *OnboardingService) error {
+		return tx.users.SaveOnboardingStep1(ctx, userID, valuesStart)
+	})
 }
 
 // SkipStep1 answers step 1 with "I'll add it later". The account is left with
@@ -46,7 +82,9 @@ func (service *OnboardingService) SaveStep1(ctx context.Context, userID uint, va
 // stored: the caller carries it to the completion (see
 // CompleteOnboardingSkippingStart), because the schema has no column for it.
 func (service *OnboardingService) SkipStep1(ctx context.Context, userID uint) error {
-	return service.users.ClearOnboardingStart(ctx, userID)
+	return service.withinOwnerSession(ctx, userID, func(tx *OnboardingService) error {
+		return tx.users.ClearOnboardingStart(ctx, userID)
+	})
 }
 
 func (service *OnboardingService) ValidateStep1StartDate(start time.Time, now time.Time, location *time.Location) error {
@@ -87,15 +125,17 @@ func (service *OnboardingService) ValidateAndParseStep1StartDate(raw string, now
 // cycle form alone, so a step-2 save can never overwrite an answer given there.
 func (service *OnboardingService) SaveStep2(ctx context.Context, userID uint, cycleLength int, periodLength int, autoPeriodFill bool, irregularCycle bool, usageGoal string) (int, int, error) {
 	safeCycleLength, safePeriodLength := SanitizeOnboardingCycleAndPeriod(cycleLength, periodLength)
-	if err := service.users.SaveOnboardingStep2(
-		ctx,
-		userID,
-		safeCycleLength,
-		safePeriodLength,
-		autoPeriodFill,
-		irregularCycle,
-		NormalizeUsageGoal(usageGoal),
-	); err != nil {
+	if err := service.withinOwnerSession(ctx, userID, func(tx *OnboardingService) error {
+		return tx.users.SaveOnboardingStep2(
+			ctx,
+			userID,
+			safeCycleLength,
+			safePeriodLength,
+			autoPeriodFill,
+			irregularCycle,
+			NormalizeUsageGoal(usageGoal),
+		)
+	}); err != nil {
 		return 0, 0, err
 	}
 	return safeCycleLength, safePeriodLength, nil
@@ -139,6 +179,21 @@ func (service *OnboardingService) CompleteOnboardingSkippingStart(ctx context.Co
 }
 
 func (service *OnboardingService) completeOnboarding(ctx context.Context, userID uint, now time.Time, location *time.Location, language string, skippedStart bool) (time.Time, error) {
+	var seeded time.Time
+	err := service.withinOwnerSession(ctx, userID, func(tx *OnboardingService) error {
+		var err error
+		seeded, err = tx.completeOnboardingWith(ctx, userID, now, location, language, skippedStart)
+		return err
+	})
+	if err != nil {
+		return time.Time{}, err
+	}
+	return seeded, nil
+}
+
+// completeOnboardingWith reads the answers and completes on service's users,
+// so under the owner-session check both run on the checked transaction.
+func (service *OnboardingService) completeOnboardingWith(ctx context.Context, userID uint, now time.Time, location *time.Location, language string, skippedStart bool) (time.Time, error) {
 	current, err := service.users.FindByID(ctx, userID)
 	if err != nil {
 		return time.Time{}, err

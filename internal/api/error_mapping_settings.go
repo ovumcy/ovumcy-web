@@ -223,6 +223,9 @@ func settingsWebhookUpdateErrorSpec() APIErrorSpec {
 // sentinels, no classifier indirection). ErrWebhookURLInvalid is the owner's
 // fault (bad/empty/non-http(s) URL) → 400; anything else is an internal failure.
 func mapSettingsWebhookSaveError(err error) APIErrorSpec {
+	if spec, refused := ownerSessionRefusalSpec(err); refused {
+		return spec
+	}
 	if errors.Is(err, services.ErrWebhookURLInvalid) {
 		return settingsWebhookInvalidURLErrorSpec()
 	}

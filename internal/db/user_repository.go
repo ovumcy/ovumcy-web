@@ -88,6 +88,47 @@ type UserRepository struct {
 	// changes feed state; the advance is then a no-op. Production wiring goes
 	// through bootstrap.BuildRepositories, which always attaches one.
 	calendarFeedFence CalendarFeedFence
+	// ownerSession, when set (UnderOwnerSession), is checked inside every fenced
+	// write's own transaction before the write runs.
+	ownerSession *ownerSessionBinding
+}
+
+type ownerSessionBinding struct {
+	userID         uint
+	sessionVersion int
+}
+
+// UnderOwnerSession is this repository with every fenced write (the ones that
+// go through advanceCalendarFeedFence*) refused with
+// models.ErrAuthSessionVersionChanged unless userID's stored
+// auth_session_version is still sessionVersion. The check locks the owner row
+// inside the write's own transaction, which the fence opens while holding its
+// writer lock. Clear-data takes the fence lock before the row lock too, so the
+// order is the same on every path: a refused write cannot outlive the wipe,
+// and the guard cannot deadlock with it, as an owner-row lock taken around
+// the fence would. Writes that bypass the fence are not checked; callers hand
+// out only the fenced write they bound this for.
+func (repo *UserRepository) UnderOwnerSession(userID uint, sessionVersion int) *UserRepository {
+	return &UserRepository{
+		database:          repo.database,
+		calendarFeedFence: repo.calendarFeedFence,
+		ownerSession:      &ownerSessionBinding{userID: userID, sessionVersion: sessionVersion},
+	}
+}
+
+// checkedWrite is write preceded, on the same transaction, by the
+// owner-session check UnderOwnerSession bound.
+func (repo *UserRepository) checkedWrite(ctx context.Context, write func(tx *gorm.DB) error) func(tx *gorm.DB) error {
+	binding := repo.ownerSession
+	if binding == nil {
+		return write
+	}
+	return func(tx *gorm.DB) error {
+		if err := requireOwnerSessionVersionForUpdate(ctx, tx, binding.userID, binding.sessionVersion); err != nil {
+			return err
+		}
+		return write(tx)
+	}
 }
 
 func NewUserRepository(database *gorm.DB) *UserRepository {
@@ -166,7 +207,7 @@ func (repo *UserRepository) advanceCalendarFeedFence(ctx context.Context, write 
 	if repo.calendarFeedFence != nil {
 		advance = repo.calendarFeedFence.Advance
 	}
-	return runFencedWrite(ctx, repo.database, advance, write)
+	return runFencedWrite(ctx, repo.database, advance, repo.checkedWrite(ctx, write))
 }
 
 // advanceCalendarFeedFenceOrRefuse is the form for every write that revokes
@@ -183,7 +224,7 @@ func (repo *UserRepository) advanceCalendarFeedFence(ctx context.Context, write 
 // restoring that backup before the next boot reads as continuity and revives
 // what the write revoked.
 func (repo *UserRepository) advanceCalendarFeedFenceOrRefuse(ctx context.Context, write func(tx *gorm.DB) error) error {
-	return advanceFenceOrRefuse(ctx, repo.database, repo.calendarFeedFence, write)
+	return advanceFenceOrRefuse(ctx, repo.database, repo.calendarFeedFence, repo.checkedWrite(ctx, write))
 }
 
 func advanceFenceOrRefuse(ctx context.Context, database *gorm.DB, fence CalendarFeedFence, write func(tx *gorm.DB) error) error {
@@ -215,7 +256,7 @@ func (repo *UserRepository) advanceCalendarFeedFenceBestEffort(ctx context.Conte
 	if repo.calendarFeedFence != nil {
 		advance = repo.calendarFeedFence.AdvanceOrDiverge
 	}
-	return runFencedWrite(ctx, repo.database, advance, write)
+	return runFencedWrite(ctx, repo.database, advance, repo.checkedWrite(ctx, write))
 }
 
 func (repo *UserRepository) CountUsers(ctx context.Context) (int64, error) {

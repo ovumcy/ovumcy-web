@@ -134,6 +134,17 @@ func usersOnTxHandle(users *db.UserRepository) func(services.DayLogRepository) s
 	}
 }
 
+// onboardingUsersOnTxHandle is usersOnTxHandle for the onboarding writes.
+func onboardingUsersOnTxHandle(users *db.UserRepository) func(services.DayLogRepository) services.OnboardingUserRepository {
+	return func(tx services.DayLogRepository) services.OnboardingUserRepository {
+		handle, ok := tx.(*db.DailyLogRepository)
+		if !ok {
+			return nil
+		}
+		return users.OnTransactionOf(handle)
+	}
+}
+
 // BuildNotifyService assembles the request-free webhook notify pass (issue #124,
 // slice 3) from the SAME repositories and secret the web path uses, so a future
 // in-process scheduler (#125) can reuse this exact recipe. secretKey decrypts
@@ -185,6 +196,11 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 	calendarViewService := services.NewCalendarViewService(dayService, statsService)
 	calendarFeedService := services.NewCalendarFeedService(repositories.Users, dayService, i18nDisclaimerProvider{manager: i18nManager}, secretKey)
 	calendarFeedSettingsService := services.NewCalendarFeedSettingsService(repositories.Users, secretKey)
+	calendarFeedSettingsService.BindOwnerSession(func(userID uint, sessionVersion int) services.CalendarFeedTokenWriter {
+		return repositories.Users.UnderOwnerSession(userID, sessionVersion)
+	})
+	onboardingService := services.NewOnboardingService(repositories.Users)
+	onboardingService.BindOwnerSessionTx(dayLogTxRunner, onboardingUsersOnTxHandle(repositories.Users))
 	dashboardViewService := services.NewDashboardViewService(statsService, viewerService, dayService)
 	exportService := services.NewExportService(dayService, symptomService)
 	importService := services.NewImportService(dailyLogs, repositories.Users, symptomService, dayLogTxRunner)
@@ -206,6 +222,9 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		services.DefaultSettingsReauthAttemptsWindow,
 	)
 	webhookSettingsService := services.NewWebhookSettingsService(repositories.Users, secretKey)
+	webhookSettingsService.BindOwnerSession(func(userID uint, sessionVersion int) services.WebhookSettingsWriter {
+		return repositories.Users.UnderOwnerSession(userID, sessionVersion)
+	})
 	egressLedgerService := services.NewEgressLedgerService(webhookSettingsService, calendarFeedSettingsService, opts.OutboundDeliveryEnabled).
 		WithCycleDayReminders(repositories.CycleDayReminders)
 	totpService := services.NewTOTPService(repositories.Users, secretKey, attemptLimiter)
@@ -258,7 +277,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		SettingsViewService:    services.NewSettingsViewService(settingsService, exportService, symptomService, egressLedgerService),
 		WebhookSettingsService: webhookSettingsService,
 		CycleDayReminders:      services.NewCycleDayReminderService(repositories.CycleDayReminders),
-		OnboardingService:      services.NewOnboardingService(repositories.Users),
+		OnboardingService:      onboardingService,
 		SetupService:           services.NewSetupService(repositories.Users),
 		TOTPService:            totpService,
 		ReadinessService:       services.NewReadinessService(repositories.Health),

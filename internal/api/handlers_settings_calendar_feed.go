@@ -108,7 +108,7 @@ func (handler *Handler) issueCalendarFeedToken(c fiber.Ctx, mutation healthMutat
 		if errors.Is(err, services.ErrCalendarFeedTokenPersist) {
 			handler.withdrawSealedCookie(c, calendarFeedRevealCookieSpec)
 		}
-		return handler.failMutation(c, mutation, settingsCalendarFeedUpdateErrorSpec())
+		return handler.failMutation(c, mutation, ownerSessionRefusalOrSpec(err, settingsCalendarFeedUpdateErrorSpec()))
 	}
 
 	handler.logMutationSuccess(c, mutation)

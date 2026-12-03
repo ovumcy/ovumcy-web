@@ -52,6 +52,41 @@ func withinOwnerSessionTransaction(ctx context.Context, runInTx DayLogTxRunner, 
 	})
 }
 
+// ownerSessionVersionFor is the session version ctx's owner session carries for
+// userID. A context with no owner session, an owner other than userID, or a
+// zero userID is the refusal withinOwnerSessionTransaction gives.
+func ownerSessionVersionFor(ctx context.Context, userID uint) (int, error) {
+	owner, ok := ctx.Value(ownerSessionContextKey{}).(ownerSession)
+	if !ok || userID == 0 || owner.userID != userID {
+		return 0, ErrAuthSessionVersionChanged
+	}
+	return owner.sessionVersion, nil
+}
+
+// OwnerSessionBinder binds a repository to the owner-session check for one
+// owner and session version, run inside each of its fenced writes' own
+// transaction (db.UserRepository.UnderOwnerSession). A nil result is refused.
+type OwnerSessionBinder[T any] func(userID uint, sessionVersion int) T
+
+// withinFencedOwnerSession runs fn on the repository bind yields for the
+// session ctx carries for userID. Unbound (nil bind: a unit test) it runs fn on
+// unbound as it is.
+func withinFencedOwnerSession[T comparable](ctx context.Context, bind OwnerSessionBinder[T], unbound T, userID uint, fn func(T) error) error {
+	if bind == nil {
+		return fn(unbound)
+	}
+	version, err := ownerSessionVersionFor(ctx, userID)
+	if err != nil {
+		return err
+	}
+	var none T
+	users := bind(userID, version)
+	if users == none {
+		return errOwnerTxHandleUnsupported
+	}
+	return fn(users)
+}
+
 // ownerSessionRefusalOr keeps the owner-session refusal recognizable through a
 // caller that reports every other failure as fallback: the transport answers
 // the refusal as a signed-out session, not as a write fault.

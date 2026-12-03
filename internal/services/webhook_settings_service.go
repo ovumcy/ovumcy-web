@@ -123,6 +123,29 @@ type WebhookSettingsRepository interface {
 type WebhookSettingsService struct {
 	users     WebhookSettingsRepository
 	secretKey []byte
+	// ownerSessionUsers binds the owner's form save to the owner-session check
+	// (BindOwnerSession).
+	ownerSessionUsers OwnerSessionBinder[WebhookSettingsWriter]
+}
+
+// WebhookSettingsWriter is the settings save's one write.
+type WebhookSettingsWriter interface {
+	SaveWebhookSettings(ctx context.Context, userID uint, settings models.WebhookSettingsColumns) error
+}
+
+// BindOwnerSession runs the owner's form save under the owner-session check, so
+// a save authenticated before clear-data never re-arms an endpoint after the
+// wipe. bind yields the writer checked inside the fenced write's own
+// transaction. The operator CLI's save has no owner session and stays unbound.
+func (service *WebhookSettingsService) BindOwnerSession(bind OwnerSessionBinder[WebhookSettingsWriter]) {
+	service.ownerSessionUsers = bind
+}
+
+// withinOwnerSession runs fn on the checked writer for the request's session.
+// Unbound (a unit test, the notify pass) it runs fn on this service's
+// repository.
+func (service *WebhookSettingsService) withinOwnerSession(ctx context.Context, userID uint, fn func(WebhookSettingsWriter) error) error {
+	return withinFencedOwnerSession[WebhookSettingsWriter](ctx, service.ownerSessionUsers, service.users, userID, fn)
 }
 
 // NewWebhookSettingsService creates a WebhookSettingsService. secretKey is used
@@ -219,6 +242,11 @@ func validateWebhookAuthority(parsed *url.URL) error {
 // It does not bump auth_session_version: a notification-preference change is not
 // a security-posture change.
 func (service *WebhookSettingsService) SaveWebhookSettings(ctx context.Context, userID uint, update WebhookSettingsUpdate) error {
+	return service.saveWebhookSettings(ctx, userID, update, service.users)
+}
+
+// saveWebhookSettings is SaveWebhookSettings writing through users.
+func (service *WebhookSettingsService) saveWebhookSettings(ctx context.Context, userID uint, update WebhookSettingsUpdate, users WebhookSettingsWriter) error {
 	columns := models.WebhookSettingsColumns{
 		Enabled:               update.Enabled,
 		NotifyPeriod:          update.NotifyPeriod,
@@ -236,7 +264,7 @@ func (service *WebhookSettingsService) SaveWebhookSettings(ctx context.Context, 
 			return fmt.Errorf("%w: delivery cannot be enabled over an endpoint this instance cannot read", ErrWebhookURLUnreadable)
 		}
 		columns.KeepEncryptedURL = true
-		return service.users.SaveWebhookSettings(ctx, userID, columns)
+		return users.SaveWebhookSettings(ctx, userID, columns)
 	}
 
 	trimmedURL := strings.TrimSpace(update.URL)
@@ -276,7 +304,7 @@ func (service *WebhookSettingsService) SaveWebhookSettings(ctx context.Context, 
 	}
 	columns.ClearLastDeliveredAt = service.destinationNotProvablyUnchanged(ctx, userID, destination)
 
-	return service.users.SaveWebhookSettings(ctx, userID, columns)
+	return users.SaveWebhookSettings(ctx, userID, columns)
 }
 
 // destinationNotProvablyUnchanged decides the fate of the delivery mark for the
@@ -378,7 +406,9 @@ func (service *WebhookSettingsService) SaveWebhookSettingsFromForm(ctx context.C
 		update.URL = storedURL
 	}
 
-	return service.SaveWebhookSettings(ctx, userID, update)
+	return service.withinOwnerSession(ctx, userID, func(users WebhookSettingsWriter) error {
+		return service.saveWebhookSettings(ctx, userID, update, users)
+	})
 }
 
 // DecryptWebhookURL opens a stored webhook_url ciphertext for the given user,

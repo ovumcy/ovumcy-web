@@ -41,7 +41,7 @@ func (handler *Handler) OnboardingStep1(c fiber.Ctx) error {
 		saveErr = handler.onboardingSvc.SaveStep1(c.Context(), user.ID, values.Start)
 	}
 	if saveErr != nil {
-		return handler.failMutation(c, onboardingCycleStartMutation, onboardingSaveStepErrorSpec())
+		return handler.failMutation(c, onboardingCycleStartMutation, ownerSessionRefusalOrSpec(saveErr, onboardingSaveStepErrorSpec()))
 	}
 
 	handler.logMutationSuccess(c, onboardingCycleStartMutation)
@@ -91,7 +91,7 @@ func (handler *Handler) OnboardingStep2(c fiber.Ctx) error {
 		values.UsageGoal,
 	)
 	if err != nil {
-		return handler.failMutation(c, onboardingCycleMutation, onboardingSaveStepErrorSpec())
+		return handler.failMutation(c, onboardingCycleMutation, ownerSessionRefusalOrSpec(err, onboardingSaveStepErrorSpec()))
 	}
 	completeOnboarding := handler.onboardingSvc.CompleteOnboardingForUser
 	if onboardingSkipRequested(c) {
@@ -111,7 +111,7 @@ func (handler *Handler) OnboardingStep2(c fiber.Ctx) error {
 			}
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/onboarding?step=1")
 		}
-		return handler.failMutation(c, onboardingCycleMutation, onboardingFinishErrorSpec())
+		return handler.failMutation(c, onboardingCycleMutation, ownerSessionRefusalOrSpec(err, onboardingFinishErrorSpec()))
 	}
 	handler.logMutationSuccess(c, onboardingCycleMutation)
 	if isHTMX(c) {

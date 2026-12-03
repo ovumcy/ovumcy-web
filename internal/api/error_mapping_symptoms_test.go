@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -76,6 +77,16 @@ func TestMapSymptomUpdateArchiveAndRestoreErrors(t *testing.T) {
 			name: "settings save other failure",
 			got:  ownerSessionRefusalOrSpec(errors.New("storage fault"), settingsTrackingUpdateErrorSpec()),
 			want: settingsTrackingUpdateErrorSpec(),
+		},
+		{
+			name: "webhook save owner session refused",
+			got:  mapSettingsWebhookSaveError(services.ErrAuthSessionVersionChanged),
+			want: unauthorizedErrorSpec(),
+		},
+		{
+			name: "feed mint owner session refused",
+			got:  ownerSessionRefusalOrSpec(fmt.Errorf("%w: %w", services.ErrCalendarFeedTokenPersist, services.ErrAuthSessionVersionChanged), settingsCalendarFeedUpdateErrorSpec()),
+			want: unauthorizedErrorSpec(),
 		},
 		{
 			name: "create owner session refused",
