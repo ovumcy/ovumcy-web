@@ -21,6 +21,7 @@ function copyCheckoutForBuild(root) {
     "web/src/js/app",
     "web/src/js/settings-export",
     "web/src/js/settings-import",
+    "web/src/js/htmx-setup.js",
     "web/src/js/theme-bootstrap.js",
     "web/src/js/timezone-bootstrap.js"
   ]) {

@@ -1,16 +1,16 @@
 // htmx keeps page snapshots in localStorage for its history cache, which would
 // leave rendered health data on the device after sign-out (WEB-563). The
-// bootstrap turns history off before any swap can take a snapshot.
+// htmx setup turns history off before any swap can take a snapshot.
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readHtmxSetup, loadDOMWithScript } from "./_helpers.mjs";
 
-const APP_BUNDLE = readAppBundle();
+const HTMX_SETUP = readHtmxSetup();
 
-test("the bootstrap turns htmx history off and quiets the compat extension", async () => {
+test("the htmx setup turns htmx history off and quiets the compat extension", async () => {
   let config;
-  const dom = await loadDOMWithScript(APP_BUNDLE, {
+  const dom = await loadDOMWithScript(HTMX_SETUP, {
     html: "<!doctype html><html><head></head><body></body></html>",
     beforeRun(window) {
       config = { history: true };
@@ -26,9 +26,9 @@ test("the bootstrap turns htmx history off and quiets the compat extension", asy
   }
 });
 
-test("the bootstrap registers an extension that makes htmx code evaluation throw", async () => {
+test("the htmx setup registers an extension that makes htmx code evaluation throw", async () => {
   const registered = {};
-  const dom = await loadDOMWithScript(APP_BUNDLE, {
+  const dom = await loadDOMWithScript(HTMX_SETUP, {
     html: "<!doctype html><html><head></head><body></body></html>",
     beforeRun(window) {
       window.htmx = {

@@ -1,6 +1,6 @@
 // Trusted Types (WEB-575): the CSP enforces `require-trusted-types-for 'script'`
 // and allows the policies "ovumcy-htmx" and "ovumcy", with no default policy and
-// no 'allow-duplicates'. The app bundle creates each once; htmx gets one through
+// no 'allow-duplicates'. htmx-setup.js and the app bundle create one each; htmx gets one through
 // initSecurity, the other never leaves the app's own HTML parser.
 
 import test from "node:test";
@@ -8,12 +8,13 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
+import { readAppBundle, readHtmxBundle, readHtmxSetup, loadDOMWithScript } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..", "..", "..");
-const HTMX_BUNDLE = readFileSync(path.join(repoRoot, "web", "static", "js", "htmx.min.js"), "utf8");
+const HTMX_BUNDLE = readHtmxBundle();
+const HTMX_SETUP = readHtmxSetup();
 const BLANK = "<!doctype html><html><head></head><body></body></html>";
 
 class FakeTrustedHTML {
@@ -63,7 +64,7 @@ function enforceTrustedHTML(window) {
 async function bootApp(options = {}) {
   const trustedTypes = fakeTrustedTypes(options);
   const registered = {};
-  const dom = await loadDOMWithScript(APP_BUNDLE, {
+  const dom = await loadDOMWithScript(`${HTMX_SETUP}\n;${APP_BUNDLE}`, {
     html: BLANK,
     beforeRun(window) {
       window.trustedTypes = trustedTypes.api;
@@ -91,7 +92,7 @@ function cspDirectives() {
   return new Map(policy.split(";").map((part) => part.trim().split(/\s+/)).map(([name, ...values]) => [name, values]));
 }
 
-test("the app creates exactly the CSP's two policies, once each", async () => {
+test("the client creates exactly the CSP's two policies, once each", async () => {
   const { dom, created } = await bootApp();
   try {
     const names = created.map((policy) => policy.name).sort();
