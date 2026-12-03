@@ -97,6 +97,31 @@
     return value || fallback;
   }
 
+  // Canvas text is sized in px, so it follows the reader's root font size only
+  // by being scaled with it (never below the designed size).
+  var textScale = 1;
+  function readTextScale() {
+    var size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return isFiniteNumber(size) && size > 0 ? Math.min(2.5, Math.max(1, size / 16)) : 1;
+  }
+  function chartFont(px) {
+    return Math.round(px * textScale * 10) / 10 + "px Quicksand, Nunito, sans-serif";
+  }
+
+  // While printing, the ink is fixed: the page's print styles flip the colour
+  // tokens to black on white, but a canvas keeps whatever it was painted with,
+  // and the tokens are not yet in print mode when beforeprint fires.
+  var printing = false;
+  var PRINT_COLORS = {
+    grid: "rgba(0, 0, 0, 0.18)",
+    line: "#8a4a1f",
+    dot: "#8a4a1f",
+    baseline: "#555555",
+    label: "#333333",
+    overlay: "#555555",
+    surface: "#ffffff"
+  };
+
   function parseChartData(container) {
     var raw = container.getAttribute("data-chart");
     if (!raw) {
@@ -385,7 +410,7 @@
 
     if (baselineLabel && baselineLabel.trim()) {
       context.fillStyle = color;
-      context.font = "10px Quicksand, Nunito, sans-serif";
+      context.font = chartFont(10);
       context.textAlign = "right";
       context.textBaseline = "bottom";
       // The label belongs to the plot area, so it is inset from every edge of
@@ -596,15 +621,23 @@
     }
 
     context.fillStyle = color;
-    context.font = "10px Quicksand, Nunito, sans-serif";
+    context.font = chartFont(10);
     context.textBaseline = "top";
-    // Right of the marker, unless that would run off the canvas.
-    if (markerX + 6 + context.measureText(label).width > canvasWidth - 2) {
+    var labelWidth = context.measureText(label).width;
+    if (labelWidth > canvasWidth - 4) {
+      context.font = chartFont((10 * (canvasWidth - 4)) / labelWidth);
+      labelWidth = context.measureText(label).width;
+    }
+    // Right of the marker, else left of it, else pinned inside the canvas.
+    if (markerX + 6 + labelWidth <= canvasWidth - 2) {
+      context.textAlign = "left";
+      context.fillText(label, markerX + 6, padding.top + 4);
+    } else if (markerX - 6 - labelWidth >= 2) {
       context.textAlign = "right";
       context.fillText(label, markerX - 6, padding.top + 4);
     } else {
-      context.textAlign = "left";
-      context.fillText(label, markerX + 6, padding.top + 4);
+      context.textAlign = "right";
+      context.fillText(label, canvasWidth - 2, padding.top + 4);
     }
   }
 
@@ -613,7 +646,7 @@
 
   function drawXLabels(context, labels, xForIndex, canvasHeight, padding, color) {
     context.fillStyle = color;
-    context.font = "12px Quicksand, Nunito, sans-serif";
+    context.font = chartFont(12);
     context.textAlign = "center";
     context.textBaseline = "top";
 
@@ -663,7 +696,7 @@
 
   function drawYLabels(context, ticks, padding, yForValue, valueSuffix, valueDecimals, color) {
     context.fillStyle = color;
-    context.font = "12px Quicksand, Nunito, sans-serif";
+    context.font = chartFont(12);
     context.textAlign = "right";
     context.textBaseline = "middle";
 
@@ -902,7 +935,13 @@
       return;
     }
     var context = canvasBundle.context;
-    var padding = { top: 26, right: 22, bottom: 40, left: 46 };
+    textScale = readTextScale();
+    var padding = {
+      top: Math.round(26 * textScale),
+      right: 22,
+      bottom: Math.round(40 * textScale),
+      left: Math.round(46 * textScale)
+    };
     var isFahrenheitUnit = container.getAttribute("data-value-unit") === "fahrenheit";
     var overlay = chartData.previous && container.hasAttribute(OVERLAY_ATTRIBUTE) ? chartData.previous : null;
     // A reading the shift check set aside neither joins the line nor sets the
@@ -937,7 +976,7 @@
     }
 
     // The gutter follows the widest tick, so a three-digit °F label is not cut.
-    context.font = "12px Quicksand, Nunito, sans-serif";
+    context.font = chartFont(12);
     for (var tickIndex = 0; tickIndex < ticks.length; tickIndex++) {
       var tickWidth = context.measureText(formatChartValue(ticks[tickIndex], valueSuffix, tickDecimals, true)).width;
       padding.left = Math.max(padding.left, Math.ceil(tickWidth) + 8 + Y_LABEL_MARGIN);
@@ -969,6 +1008,9 @@
       overlay: cssVar("--chart-overlay", cssVar("--text-muted", "#9b8b7a")),
       surface: cssVar("--bg-card", "#ffffff")
     };
+    if (printing) {
+      colors = PRINT_COLORS;
+    }
 
     context.clearRect(0, 0, size.width, size.height);
     drawGrid(context, padding, innerWidth, ticks, yForValue, colors.grid);
@@ -1126,6 +1168,22 @@
   });
 
   window.addEventListener("resize", scheduleRender);
+
+  // The print pass is synchronous: the page is laid out for paper right after
+  // beforeprint returns, so a debounced repaint would miss it.
+  function setPrinting(value) {
+    if (printing === value) {
+      return;
+    }
+    printing = value;
+    renderCharts(document);
+  }
+  window.addEventListener("beforeprint", function () {
+    setPrinting(true);
+  });
+  window.addEventListener("afterprint", function () {
+    setPrinting(false);
+  });
 
   // The canvas takes its ink from CSS variables read at draw time, so a theme
   // change needs a repaint to reach it: the system scheme through the media
