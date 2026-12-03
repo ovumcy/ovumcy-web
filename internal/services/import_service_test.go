@@ -97,7 +97,7 @@ func TestImportServiceRoundTripPreservesEntries(t *testing.T) {
 	target := createDayServiceTestUser(t, database, "import-roundtrip-target@example.com")
 	importService := newImportServiceIntegration(t, database, symptomService)
 
-	result, err := importService.ImportJSON(context.Background(), target.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(target.ID), target.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestImportServiceSkipsExistingDays(t *testing.T) {
 	raw, _ := json.Marshal(payload)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -176,7 +176,7 @@ func TestImportServiceCreatesNoCustomSymptomsForDaysItSkips(t *testing.T) {
 	raw, _ := json.Marshal(payload)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestImportServiceDropsCycleStartOnNonPeriodDay(t *testing.T) {
 	raw, _ := json.Marshal(payload)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	if _, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC); err != nil {
+	if _, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -240,7 +240,7 @@ func TestImportServiceRejectsDuplicateDatesWithinFile(t *testing.T) {
 	raw, _ := json.Marshal(payload)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -273,7 +273,7 @@ func TestImportServiceRejectsADateTheRequestZoneNeverHad(t *testing.T) {
 	raw, _ := json.Marshal(payload)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, apia)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, apia)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -378,7 +378,7 @@ func TestImportServiceBatchInsertsManyUniqueDays(t *testing.T) {
 
 	importService := newImportServiceIntegration(t, database, symptomService)
 
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -394,7 +394,7 @@ func TestImportServiceBatchInsertsManyUniqueDays(t *testing.T) {
 		t.Fatalf("expected %d persisted rows, got %d", MaxImportEntries, stored)
 	}
 
-	reResult, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	reResult, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("re-import: %v", err)
 	}
@@ -421,7 +421,7 @@ func TestImportServiceHandlesUnorderedDates(t *testing.T) {
 	raw, _ := json.Marshal(payload)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -458,7 +458,7 @@ func TestImportServiceCapsCustomSymptomCreation(t *testing.T) {
 	raw, _ := json.Marshal(payload)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -500,7 +500,7 @@ func TestImportServiceSanitizesGarbageValues(t *testing.T) {
 	raw, _ := json.Marshal(payload)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -540,7 +540,7 @@ func TestImportServiceRejectsInvalidDates(t *testing.T) {
 	raw, _ := json.Marshal(payload)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -565,7 +565,7 @@ func TestImportServiceRestoresAHandWrittenMinimalFile(t *testing.T) {
 	]}`)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -600,7 +600,7 @@ func TestImportServiceForeignJSONImportsNothing(t *testing.T) {
 	user := createDayServiceTestUser(t, database, "import-foreign@example.com")
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, []byte(`{"foo":1,"bar":[1,2,3]}`), time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, []byte(`{"foo":1,"bar":[1,2,3]}`), time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -635,7 +635,7 @@ func TestImportServiceRejectsMarkupSymptomNames(t *testing.T) {
 	raw, _ := json.Marshal(payload)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -682,7 +682,7 @@ func TestImportServiceScopesResolvedSymptomsToImportingOwner(t *testing.T) {
 		{Date: "2026-06-15", Period: false, CycleFactors: []string{}, OtherSymptoms: []string{"Shared Name"}},
 	}})
 	importService := newImportServiceIntegration(t, database, symptomService)
-	if _, err := importService.ImportJSON(context.Background(), ownerA.ID, raw, time.UTC); err != nil {
+	if _, err := importService.ImportJSON(ownerCtx(ownerA.ID), ownerA.ID, raw, time.UTC); err != nil {
 		t.Fatalf("import for owner A: %v", err)
 	}
 
@@ -779,7 +779,7 @@ func TestImportServiceBBTCompatibilityAcrossLegacyAndCurrentPayloads(t *testing.
 	]}`)
 
 	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -871,7 +871,7 @@ func TestImportServiceRoundsAnImportedBBTOntoTheStoredGrid(t *testing.T) {
 
 	raw := []byte(`{"entries":[{"date":"2026-07-05","period":false,"bbt":36.123456,"cycle_factors":[]}]}`)
 	importService := newImportServiceIntegration(t, database, symptomService)
-	if _, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC); err != nil {
+	if _, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 

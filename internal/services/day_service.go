@@ -120,11 +120,12 @@ func NewDayServiceWithTx(logs DayLogRepository, users DayUserRepository, runInTx
 	}
 }
 
-// withinTransaction runs fn atomically when a runner is configured, otherwise
-// it executes fn directly against the non-transactional repository.
-func (service *DayService) withinTransaction(ctx context.Context, fn func(DayLogRepository) error) error {
+// withinTransaction runs fn atomically under the owner-session check
+// (withinOwnerSessionTransaction) when a runner is configured, otherwise it
+// executes fn directly against the non-transactional repository.
+func (service *DayService) withinTransaction(ctx context.Context, userID uint, fn func(DayLogRepository) error) error {
 	if service.runInTx != nil {
-		return service.runInTx(ctx, fn)
+		return withinOwnerSessionTransaction(ctx, service.runInTx, userID, fn)
 	}
 	return fn(service.logs)
 }
@@ -704,7 +705,7 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 // so a write that depends on the stored row reads the row it replaces.
 func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID uint, dayStart time.Time, now time.Time, location *time.Location, resolve func(*DayService) (DayEntryInput, error)) (models.DailyLog, error) {
 	var entry models.DailyLog
-	if err := service.withinTransaction(ctx, func(txLogs DayLogRepository) error {
+	if err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
 		txService, innerErr := service.lockedTxService(ctx, txLogs, userID)
 		if innerErr != nil {
 			return ErrDayEntryLoadFailed
@@ -1008,7 +1009,7 @@ func (service *DayService) DeleteDayEntry(ctx context.Context, userID uint, day 
 		location = time.UTC
 	}
 	dayStart, _ := DayRange(day, location)
-	if err := service.withinTransaction(ctx, func(txLogs DayLogRepository) error {
+	if err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
 		txService, err := service.lockedTxService(ctx, txLogs, userID)
 		if err != nil {
 			return ErrDayEntryLoadFailed
@@ -1051,7 +1052,7 @@ func (service *DayService) MarkCycleStartManually(ctx context.Context, userID ui
 	}
 
 	dayStart, _ := DayRange(day, location)
-	if err := service.withinTransaction(ctx, func(txLogs DayLogRepository) error {
+	if err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
 		txService, err := service.lockedTxService(ctx, txLogs, userID)
 		if err != nil {
 			return ErrDayEntryLoadFailed

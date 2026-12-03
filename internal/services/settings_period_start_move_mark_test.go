@@ -164,7 +164,7 @@ func TestManualCycleStartReplaceMovesTheStoredStart(t *testing.T) {
 	repositories, userID := markMoveOwner(t, "mark-replace-stored@example.com", true)
 	now := time.Date(2026, time.October, 5, 12, 0, 0, 0, time.UTC)
 
-	err := markMoveDayService(repositories).MarkCycleStartManually(context.Background(), userID, startMoveDay(time.September, 16), now, time.UTC, ManualCycleStartOptions{ReplaceExisting: true, MarkUncertain: true})
+	err := markMoveDayService(repositories).MarkCycleStartManually(ownerCtx(userID), userID, startMoveDay(time.September, 16), now, time.UTC, ManualCycleStartOptions{ReplaceExisting: true, MarkUncertain: true})
 	if err != nil {
 		t.Fatalf("MarkCycleStartManually: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestManualCycleStartReplaceOfAnotherStartLeavesTheStoredStart(t *testing.T)
 	}
 	now := time.Date(2026, time.October, 5, 12, 0, 0, 0, time.UTC)
 
-	err := markMoveDayService(repositories).MarkCycleStartManually(context.Background(), userID, startMoveDay(time.September, 16), now, time.UTC, ManualCycleStartOptions{ReplaceExisting: true, MarkUncertain: true})
+	err := markMoveDayService(repositories).MarkCycleStartManually(ownerCtx(userID), userID, startMoveDay(time.September, 16), now, time.UTC, ManualCycleStartOptions{ReplaceExisting: true, MarkUncertain: true})
 	if err != nil {
 		t.Fatalf("MarkCycleStartManually: %v", err)
 	}

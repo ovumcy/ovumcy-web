@@ -34,7 +34,7 @@ func TestImportServiceRefusesAFileRecordingAFutureObservation(t *testing.T) {
 				{Date: importDayKey(-3), Period: true, Flow: models.FlowLight, OtherSymptoms: []string{"Restored ache"}, CycleFactors: []string{}},
 				future,
 			}})
-			_, err := newImportServiceIntegration(t, database, symptomService).ImportJSON(context.Background(), user.ID, raw, time.UTC)
+			_, err := newImportServiceIntegration(t, database, symptomService).ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 			if !errors.Is(err, ErrImportFutureObservation) {
 				t.Fatalf("expected ErrImportFutureObservation, got %v", err)
 			}
@@ -128,7 +128,7 @@ func TestImportServiceKeepsTheSaveBoundForObservations(t *testing.T) {
 		{Date: importDayKey(manualCycleStartFutureDays), Period: true, Flow: models.FlowLight, CycleFactors: []string{}},
 		{Date: importDayKey(manualCycleStartFutureDays + 3), Period: true, Flow: models.FlowLight, CycleFactors: []string{}},
 	}})
-	result, err := newImportServiceIntegration(t, database, symptomService).ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := newImportServiceIntegration(t, database, symptomService).ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}

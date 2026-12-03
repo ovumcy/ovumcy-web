@@ -95,6 +95,7 @@ func assertConcurrentDayPatchesBothLand(t *testing.T, database *gorm.DB, seedExi
 
 	repos := NewRepositories(database)
 	userID := createDailyLogTestUser(t, database, "concurrent-day-patch@example.com")
+	ctx = services.WithOwnerSession(ctx, userID, 1)
 	day := time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC)
 	if seedExisting {
 		if err := repos.DailyLogs.Create(ctx, &models.DailyLog{UserID: userID, Date: day, Mood: 1, Notes: "before"}); err != nil {
@@ -280,6 +281,7 @@ func TestPutAfterAConcurrentPatchKeepsTheHiddenFieldOnPostgres(t *testing.T) {
 
 	repos := NewRepositories(database)
 	userID := createDailyLogTestUser(t, database, "put-after-patch@example.com")
+	ctx = services.WithOwnerSession(ctx, userID, 1)
 	day := time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC)
 	if err := repos.DailyLogs.Create(ctx, &models.DailyLog{UserID: userID, Date: day, Mood: 1, Notes: "before"}); err != nil {
 		t.Fatalf("seed day: %v", err)

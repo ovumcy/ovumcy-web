@@ -52,7 +52,7 @@ func withdrawFixture(t *testing.T, email string, autoFill bool) (*DayService, *d
 func withdrawSave(t *testing.T, service *DayService, userID uint, day time.Time, input DayEntryInput) {
 	t.Helper()
 	now := time.Date(2026, time.October, 5, 12, 0, 0, 0, time.UTC)
-	if _, err := service.UpsertDayEntryWithAutoFillAt(context.Background(), userID, day, input, now, time.UTC); err != nil {
+	if _, err := service.UpsertDayEntryWithAutoFillAt(ownerCtx(userID), userID, day, input, now, time.UTC); err != nil {
 		t.Fatalf("save %s: %v", day.Format("2006-01-02"), err)
 	}
 }
@@ -127,14 +127,14 @@ func withdrawCalendarPaintsPeriod(stored models.User, logs []models.DailyLog, da
 // another day of the fill keeps the start.
 func TestDeletingTheOnboardingStartDayWithdrawsTheStart(t *testing.T) {
 	service, repositories, userID := withdrawFixture(t, "withdraw-delete@example.com", true)
-	if err := service.DeleteDayEntry(context.Background(), userID, startMoveDay(time.September, 16), time.UTC); err != nil {
+	if err := service.DeleteDayEntry(ownerCtx(userID), userID, startMoveDay(time.September, 16), time.UTC); err != nil {
 		t.Fatalf("delete 09-16: %v", err)
 	}
 	if stored, _ := withdrawReload(t, repositories, userID); stored.LastPeriodStart == nil {
 		t.Fatal("deleting a later fill day cleared last_period_start, want it kept")
 	}
 
-	if err := service.DeleteDayEntry(context.Background(), userID, startMoveDay(time.September, 14), time.UTC); err != nil {
+	if err := service.DeleteDayEntry(ownerCtx(userID), userID, startMoveDay(time.September, 14), time.UTC); err != nil {
 		t.Fatalf("delete 09-14: %v", err)
 	}
 	stored, logs := withdrawReload(t, repositories, userID)
@@ -178,7 +178,7 @@ func TestTheDayEditorTicksAStoredStartWithoutARow(t *testing.T) {
 	if kept, _ := withdrawReload(t, repositories, userID); kept.LastPeriodStart == nil {
 		t.Fatal("a mood-only write without the form's stored-start field withdrew the start")
 	}
-	if err := repositories.DailyLogs.DeleteByUserAndDayRange(context.Background(), userID, day, day.AddDate(0, 0, 1)); err != nil {
+	if err := repositories.DailyLogs.DeleteByUserAndDayRange(ownerCtx(userID), userID, day, day.AddDate(0, 0, 1)); err != nil {
 		t.Fatalf("reset the start date's row: %v", err)
 	}
 
@@ -202,7 +202,7 @@ func TestRowlessPatchReadsTheStoredStartOnTheDayTransaction(t *testing.T) {
 	start := startMoveDay(time.September, 14)
 	patch := func() models.DailyLog {
 		t.Helper()
-		saved, err := service.PatchDayEntryWithAutoFillAt(context.Background(), userID, start,
+		saved, err := service.PatchDayEntryWithAutoFillAt(ownerCtx(userID), userID, start,
 			DayEntryInput{Mood: 3}, DayEntryFields{Mood: true}, DayEntryBase{}, now, time.UTC)
 		if err != nil {
 			t.Fatalf("patch: %v", err)
@@ -213,7 +213,7 @@ func TestRowlessPatchReadsTheStoredStartOnTheDayTransaction(t *testing.T) {
 	if stored, err := repositories.DailyLogs.LoadLastPeriodStartForUpdate(context.Background(), userID); err != nil || stored == nil || !dateOnly(*stored).Equal(start) {
 		t.Fatalf("expected the stored start %s read on the repository handle, got %v (%v)", start.Format("2006-01-02"), stored, err)
 	}
-	if err := repositories.Users.UpdateByID(context.Background(), userID, map[string]any{"last_period_start": nil}); err != nil {
+	if err := repositories.Users.UpdateByID(ownerCtx(userID), userID, map[string]any{"last_period_start": nil}); err != nil {
 		t.Fatalf("withdraw start: %v", err)
 	}
 	if saved := patch(); saved.IsPeriod {
