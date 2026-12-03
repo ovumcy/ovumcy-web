@@ -274,7 +274,7 @@ test("an unlogged day is a gap: a null draws no marker and breaks the line", asy
   }
 });
 
-test("a reading the shift check skipped is a hollow point between brackets, still on the line", async () => {
+test("a reading the shift check skipped is a hollow point between brackets, off the line", async () => {
   const values = [36.5, 36.55, 38.2, 36.6, 36.62];
   const excluded = ["", "", "outside the detection range", "", ""];
   const calls = await drawChart(
@@ -298,7 +298,7 @@ test("a reading the shift check skipped is a hollow point between brackets, stil
   const xs = brackets[0].ops.map((op) => op.args[0]);
   assert.ok(Math.min(...xs) < hollow[0].x && Math.max(...xs) > hollow[0].x, "the brackets enclose the point");
 
-  assert.equal(valueLine(calls).points.length, 5, "the excluded reading stays on the series line");
+  assert.equal(valueLine(calls).points.length, 4, "the excluded reading is left off the series line");
 });
 
 test("the BBT axis scales to the readings, with a tick every 0.2 °C", async () => {
