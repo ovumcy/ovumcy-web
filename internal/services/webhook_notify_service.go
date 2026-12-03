@@ -713,6 +713,7 @@ func userFromNotifyRecord(record models.WebhookNotifyRecord) models.User {
 		IrregularCycle:     record.IrregularCycle,
 		UnpredictableCycle: record.UnpredictableCycle,
 		LastPeriodStart:    record.LastPeriodStart,
+		TrackBBT:           record.TrackBBT,
 	}
 }
 
