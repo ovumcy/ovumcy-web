@@ -43,28 +43,30 @@ import (
 // be reachable from a handler and must reach a write only through a guard.
 
 // ownerScopedWriteRepositories are the repositories whose writes touch rows
-// clear-data erases or resets: daily_logs, symptom_types, and the users
-// columns the day-write transaction handle writes.
+// clear-data erases or resets: daily_logs, symptom_types, and the users row.
+// Every users write counts, because which columns a method writes is not
+// visible to this walk; a write of a column clear-data keeps is allowlisted
+// with that reason.
 var ownerScopedWriteRepositories = map[string]bool{
 	modulePath + "/internal/db.DailyLogRepository": true,
 	modulePath + "/internal/db.SymptomRepository":  true,
+	modulePath + "/internal/db.UserRepository":     true,
 }
 
-// ownerScopedUserColumnWrites are UserRepository writes of a users column
-// clear-data resets, which is why they count as owner-scoped writes too.
-var ownerScopedUserColumnWrites = map[string]bool{
-	"(*" + modulePath + "/internal/db.UserRepository).UpdateByID": true,
-}
+// ownerScopedUserColumnWrites are writes outside those repositories that count
+// as owner-scoped writes too. Empty: UserRepository is covered whole above.
+var ownerScopedUserColumnWrites = map[string]bool{}
 
 // ownerSessionGuards run their func-typed argument under the owner-session
 // check. The forwarding methods fall back to an unchecked call only when no
 // transaction runner is configured, which bootstrap.BuildDependencies never
 // leaves unset; the value says so per entry.
 var ownerSessionGuards = map[string]string{
-	modulePath + "/internal/services.withinOwnerSessionTransaction":             "the check itself",
-	"(*" + modulePath + "/internal/services.DayService).withinTransaction":      "forwards to withinOwnerSessionTransaction; bootstrap always sets runInTx",
-	"(*" + modulePath + "/internal/services.ImportService).withinTransaction":   "forwards to withinOwnerSessionTransaction; bootstrap always sets runInTx",
-	"(*" + modulePath + "/internal/services.SymptomService).withinOwnerSession": "forwards to withinOwnerSessionTransaction; bootstrap binds BindOwnerSessionTx",
+	modulePath + "/internal/services.withinOwnerSessionTransaction":              "the check itself",
+	"(*" + modulePath + "/internal/services.DayService).withinTransaction":       "forwards to withinOwnerSessionTransaction; bootstrap always sets runInTx",
+	"(*" + modulePath + "/internal/services.ImportService).withinTransaction":    "forwards to withinOwnerSessionTransaction; bootstrap always sets runInTx",
+	"(*" + modulePath + "/internal/services.SymptomService).withinOwnerSession":  "forwards to withinOwnerSessionTransaction; bootstrap binds BindOwnerSessionTx",
+	"(*" + modulePath + "/internal/services.SettingsService).withinOwnerSession": "forwards to withinOwnerSessionTransaction; bootstrap binds BindOwnerSessionTx",
 }
 
 // ownerSessionGuardParams are func-typed parameters a function only ever
@@ -78,10 +80,45 @@ var ownerSessionGuardParams = map[string]string{
 // clear-data or is out of the class.
 var ownerSessionUncheckedWrites = map[string]string{
 	"(*services.SymptomService).ensureBuiltinSymptomsListed -> (*db.SymptomRepository).CreateBatch": "seeds only missing built-in catalogue rows; clear-data keeps built-ins, so the seed restores nothing it erased",
-	"(*services.SettingsService).SaveCycleSettings -> (*db.UserRepository).UpdateByID":              "open sibling (WEB-598 checklist): cycle preferences clear-data resets, written unchecked",
-	"(*services.SettingsService).SaveTrackingSettings -> (*db.UserRepository).UpdateByID":           "open sibling (WEB-598 checklist): tracking toggles clear-data resets, written unchecked",
-	"(*services.SettingsService).SaveUsageGoal -> (*db.UserRepository).UpdateByID":                  "open sibling (WEB-598 checklist): usage goal clear-data resets, written unchecked",
-	"(*services.SettingsService).MarkOnceTipShown -> (*db.UserRepository).UpdateByID":               "open sibling (WEB-598 checklist): once-tip flags clear-data resets, written unchecked",
+
+	// Revocations and credential writes: each is itself a compare-and-set from
+	// the session version its re-auth verified (a session clear-data revoked
+	// fails it) or only bumps the version further, and writes columns
+	// clear-data keeps (constitution: Session invalidation).
+	"(*services.SettingsService).ClearAllData -> (*db.UserRepository).ClearAllDataAndResetSettings":                              "the wipe itself, compare-and-set on auth_session_version",
+	"(*services.SettingsService).DeleteAccount -> (*db.UserRepository).DeleteAccountFromAuthSessionVersion":                      "erasure, compare-and-set on auth_session_version",
+	"(*services.SettingsService).ChangePassword -> (*db.UserRepository).UpdatePasswordAndRevokeSessions":                         "credential write, compare-and-set on auth_session_version; clear-data keeps the password",
+	"(*services.SettingsService).FinalizeLocalPasswordSetup -> (*db.UserRepository).UpdatePasswordRecoveryCodeAndRevokeSessions": "credential write, compare-and-set on auth_session_version; clear-data keeps the password",
+	"(*services.AuthService).RegenerateRecoveryCode -> (*db.UserRepository).UpdateRecoveryCodeHashAndRevokeSessions":             "credential write, compare-and-set on auth_session_version; clear-data keeps the recovery code",
+	"(*services.TOTPService).EnableTOTP -> (*db.UserRepository).UpdateTOTPFieldsAndRevokeSessions":                               "second-factor write, compare-and-set on auth_session_version; clear-data keeps TOTP state",
+	"(*services.TOTPService).DisableTOTP -> (*db.UserRepository).UpdateTOTPFieldsAndRevokeSessions":                              "second-factor write, compare-and-set on auth_session_version; clear-data keeps TOTP state",
+	"(*services.AuthService).RevokeAuthSessions -> (*db.UserRepository).BumpAuthSessionVersion":                                  "a revocation: after the wipe it only revokes further",
+	"(*services.AuthService).ClaimRecoveryCodeReveal -> (*db.UserRepository).ClaimRecoveryCodeReveal":                            "one-time reveal claim of the recovery code, which clear-data keeps",
+	// Sign-in and sign-up: no owner session exists yet, and the columns are
+	// credentials clear-data keeps or a new account's row.
+	"(*services.AuthService).rehashPasswordIfStale -> (*db.UserRepository).UpgradePasswordHashCAS":                                         "sign-in hash upgrade, compare-and-set on the hash; clear-data keeps the password",
+	"(*services.AuthService).ResetPasswordAndRotateRecoveryCodeCAS -> (*db.UserRepository).UpdatePasswordRecoveryCodeAndRevokeSessionsCAS": "pre-session reset, compare-and-set; clear-data keeps credentials",
+	"(*services.TOTPService).ValidateCode -> (*db.UserRepository).ClaimTOTPStep":                                                           "sign-in replay guard; clear-data keeps TOTP state",
+	"(*services.TOTPService).ValidateCode -> (*db.UserRepository).UpgradeTOTPSecretCiphertextCAS":                                          "sign-in ciphertext upgrade, compare-and-set; clear-data keeps TOTP state",
+	"(*services.RegistrationService).RegisterOwnerAccount -> (*db.UserRepository).CreateUserWithSymptoms":                                  "sign-up creates a new account; no wipe can precede it",
+	"(*services.RegistrationService).AutoProvisionOwnerAccount -> (*db.UserRepository).CreateUserWithSymptoms":                             "first OIDC sign-in creates a new account; no wipe can precede it",
+	// Columns clear-data deliberately keeps.
+	"(*services.SettingsService).UpdateDisplayName -> (*db.UserRepository).UpdateDisplayName":                      "clear-data keeps the display name",
+	"(*services.SettingsService).SaveInterfaceLanguage -> (*db.UserRepository).UpdateInterfaceLanguage":            "clear-data keeps interface_language (TestClearAllDataPreservesInterfaceLanguage)",
+	"(*services.CalendarFeedService).markPolled -> (*db.UserRepository).MarkCalendarFeedPolled":                    "token-authenticated feed poll, no owner session; poll bookkeeping only",
+	"(*services.CalendarFeedService).backfillVerifierMAC -> (*db.UserRepository).BackfillCalendarFeedVerifierMAC":  "token-authenticated feed poll, no owner session; verifier bookkeeping only",
+	"(*services.CalendarFeedSettingsService).ClaimFeedReveal -> (*db.UserRepository).ClaimCalendarFeedReveal":      "one-time reveal claim; it arms nothing",
+	"(*services.CalendarFeedSettingsService).RevokeFeedToken -> (*db.UserRepository).ClearCalendarFeedToken":       "a revocation: after the wipe it only clears again",
+	"(*services.WebhookSettingsService).RemoveWebhookDestination -> (*db.UserRepository).RemoveWebhookDestination": "a removal: after the wipe it only clears again",
+	// Open siblings, tracked on the WEB-598 checklist with a ready brief: each
+	// writes a column clear-data resets (a feed token, a webhook endpoint, the
+	// onboarding answers incl. last_period_start) without the check.
+	"(*services.CalendarFeedSettingsService).GenerateFeedToken -> (*db.UserRepository).SaveCalendarFeedToken": "open sibling (WEB-598 checklist): re-arms a feed the wipe removed",
+	"(*services.WebhookSettingsService).SaveWebhookSettings -> (*db.UserRepository).SaveWebhookSettings":      "open sibling (WEB-598 checklist): re-arms an endpoint the wipe cleared",
+	"(*services.OnboardingService).SaveStep1 -> (*db.UserRepository).SaveOnboardingStep1":                     "open sibling (WEB-598 checklist): onboarding answers clear-data resets",
+	"(*services.OnboardingService).SaveStep2 -> (*db.UserRepository).SaveOnboardingStep2":                     "open sibling (WEB-598 checklist): onboarding answers clear-data resets",
+	"(*services.OnboardingService).SkipStep1 -> (*db.UserRepository).ClearOnboardingStart":                    "open sibling (WEB-598 checklist): onboarding answers clear-data resets",
+	"(*services.OnboardingService).completeOnboarding -> (*db.UserRepository).CompleteOnboarding":             "open sibling (WEB-598 checklist): onboarding answers clear-data resets",
 }
 
 // ownerSessionAntiVacuity are reached from a handler and write only under a

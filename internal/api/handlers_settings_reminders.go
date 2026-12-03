@@ -50,7 +50,7 @@ func (handler *Handler) UpdateReminderSettings(c fiber.Ctx) error {
 		if errors.Is(err, services.ErrReminderLeadDaysOutOfRange) {
 			return handler.failMutation(c, reminderSettingsMutation, settingsReminderLeadDaysInvalidErrorSpec())
 		}
-		return handler.failMutation(c, reminderSettingsMutation, settingsRemindersUpdateErrorSpec())
+		return handler.failMutation(c, reminderSettingsMutation, ownerSessionRefusalOrSpec(err, settingsRemindersUpdateErrorSpec()))
 	}
 	if changed {
 		user.ReminderLeadDays = input.ReminderLeadDays

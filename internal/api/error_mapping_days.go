@@ -31,6 +31,15 @@ func ownerSessionRefusalSpec(err error) (APIErrorSpec, bool) {
 	return APIErrorSpec{}, false
 }
 
+// ownerSessionRefusalOrSpec is ownerSessionRefusalSpec for a write whose every
+// other failure has the one answer fallback.
+func ownerSessionRefusalOrSpec(err error, fallback APIErrorSpec) APIErrorSpec {
+	if spec, refused := ownerSessionRefusalSpec(err); refused {
+		return spec
+	}
+	return fallback
+}
+
 func mapDayUpsertError(err error) APIErrorSpec {
 	if spec, refused := ownerSessionRefusalSpec(err); refused {
 		return spec

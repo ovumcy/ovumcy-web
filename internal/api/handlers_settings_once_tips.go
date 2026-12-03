@@ -33,7 +33,7 @@ func (handler *Handler) MarkOnceTipShown(c fiber.Ctx) error {
 	case errors.Is(err, services.ErrUnknownOnceTip):
 		return handler.respondMappedError(c, settingsInvalidInputErrorSpec())
 	case err != nil:
-		return handler.respondMappedError(c, settingsInterfaceUpdateErrorSpec())
+		return handler.respondMappedError(c, ownerSessionRefusalOrSpec(err, settingsInterfaceUpdateErrorSpec()))
 	}
 	return c.SendStatus(fiber.StatusNoContent)
 }

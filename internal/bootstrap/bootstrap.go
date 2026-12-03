@@ -121,6 +121,19 @@ func symptomsOnTxHandle(tx services.DayLogRepository) services.SymptomRepository
 	return handle.SymptomRepository()
 }
 
+// usersOnTxHandle binds users to a day-write transaction's handle for the
+// settings writes clear-data resets; a handle that is not the database's
+// yields none, and the write is refused.
+func usersOnTxHandle(users *db.UserRepository) func(services.DayLogRepository) services.SettingsUserRepository {
+	return func(tx services.DayLogRepository) services.SettingsUserRepository {
+		handle, ok := tx.(*db.DailyLogRepository)
+		if !ok {
+			return nil
+		}
+		return users.OnTransactionOf(handle)
+	}
+}
+
 // BuildNotifyService assembles the request-free webhook notify pass (issue #124,
 // slice 3) from the SAME repositories and secret the web path uses, so a future
 // in-process scheduler (#125) can reuse this exact recipe. secretKey decrypts
@@ -177,6 +190,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 	importService := services.NewImportService(dailyLogs, repositories.Users, symptomService, dayLogTxRunner)
 	importService.BindSymptomsInTx(importSymptomsInTx(symptomService))
 	settingsService := services.NewSettingsService(repositories.Users)
+	settingsService.BindOwnerSessionTx(dayLogTxRunner, usersOnTxHandle(repositories.Users))
 	// A Settings start move removes the old start's fill days only while the
 	// owner's logs still show it opening the newest cycle.
 	settingsService.AttachDayLogReader(dayService)
