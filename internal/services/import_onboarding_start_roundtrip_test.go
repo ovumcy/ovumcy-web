@@ -118,6 +118,7 @@ func TestImportJSONReportsAFailedOnboardingStartRestore(t *testing.T) {
 	symptomService := NewSymptomService(repositories.Symptoms)
 	working := newImportServiceIntegration(t, database, symptomService)
 	service := NewImportService(working.logs, failingSettingsUsers{DayUserRepository: repositories.Users}, symptomService, working.runInTx)
+	service.BindSymptomsInTx(working.symptomsInTx)
 
 	target := createDayServiceTestUser(t, database, "onboarding-restore-failure@example.com")
 	payload := []byte(`{"last_period_start":"2026-03-01","entries":[{"date":"2026-03-20","period":true,"flow":"medium","cycle_factors":[]}]}`)

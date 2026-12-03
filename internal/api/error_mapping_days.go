@@ -21,7 +21,20 @@ func mapDayRangeError(err error) APIErrorSpec {
 	}
 }
 
+// ownerSessionRefusalSpec answers a write the owner-session check refused (a
+// clear-data or another revocation committed since the request authenticated)
+// exactly as AuthRequired answers a revoked session on an API path.
+func ownerSessionRefusalSpec(err error) (APIErrorSpec, bool) {
+	if errors.Is(err, services.ErrAuthSessionVersionChanged) {
+		return unauthorizedErrorSpec(), true
+	}
+	return APIErrorSpec{}, false
+}
+
 func mapDayUpsertError(err error) APIErrorSpec {
+	if spec, refused := ownerSessionRefusalSpec(err); refused {
+		return spec
+	}
 	switch {
 	case errors.Is(err, services.ErrManualCycleStartDateInvalid):
 		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid cycle start day")
@@ -70,10 +83,14 @@ func mapDayUpsertError(err error) APIErrorSpec {
 	}
 }
 
-// mapDayDeleteError has a single outcome by construction: services.ErrDeleteDayFailed
-// is the only failure the delete path reports, and an unrecognized error is
-// answered the same way rather than by status granularity a client cannot use.
-func mapDayDeleteError(error) APIErrorSpec {
+// mapDayDeleteError: apart from the owner-session refusal,
+// services.ErrDeleteDayFailed is the only failure the delete path reports, and
+// an unrecognized error is answered the same way rather than by status
+// granularity a client cannot use.
+func mapDayDeleteError(err error) APIErrorSpec {
+	if spec, refused := ownerSessionRefusalSpec(err); refused {
+		return spec
+	}
 	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to delete day")
 }
 

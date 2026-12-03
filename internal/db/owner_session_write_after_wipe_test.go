@@ -36,6 +36,23 @@ func ownerDataLeftAfterWipe(t *testing.T, database *gorm.DB, userID uint) (int64
 	return days, owner.LastPeriodStart != nil
 }
 
+// assertWipeResetHolds: the wipe's reset of the derived owner columns holds and
+// no custom symptom an import would create survives it.
+func assertWipeResetHolds(t *testing.T, database *gorm.DB, userID uint) {
+	t.Helper()
+	var custom int64
+	if err := database.Model(&models.SymptomType{}).Where("user_id = ? AND is_builtin = ?", userID, false).Count(&custom).Error; err != nil {
+		t.Fatalf("count custom symptoms: %v", err)
+	}
+	var owner models.User
+	if err := database.Select("id", "luteal_phase", "long_period_warning_cycle_start").Where("id = ?", userID).First(&owner).Error; err != nil {
+		t.Fatalf("load owner: %v", err)
+	}
+	if custom != 0 || owner.LongPeriodWarningCycleStart != nil || owner.LutealPhase != 14 {
+		t.Fatalf("expected the wipe's reset to hold, got %d custom symptoms, long-period ack %v, luteal phase %d", custom, owner.LongPeriodWarningCycleStart, owner.LutealPhase)
+	}
+}
+
 // assertNoWriteOutlivesClearData: a day write or an import authenticated at
 // the session version clear-data revokes writes nothing once the wipe has
 // committed, and a write racing the wipe either lands before it (and is wiped)
@@ -47,10 +64,14 @@ func assertNoWriteOutlivesClearData(t *testing.T, database *gorm.DB) {
 	repos := NewRepositories(database)
 	runner := ownerSessionTxRunner(repos)
 	days := services.NewDayServiceWithTx(repos.DailyLogs, repos.Users, runner)
-	imports := services.NewImportService(repos.DailyLogs, repos.Users, services.NewSymptomService(repos.Symptoms), runner)
+	symptoms := services.NewSymptomService(repos.Symptoms)
+	imports := services.NewImportService(repos.DailyLogs, repos.Users, symptoms, runner)
+	imports.BindSymptomsInTx(func(tx services.DayLogRepository) services.ImportSymptomReconciler {
+		return symptoms.WithRepository(tx.(*DailyLogRepository).SymptomRepository())
+	})
 	day := time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC)
 	now := day.AddDate(0, 0, 2)
-	payload := []byte(`{"entries":[{"date":"2026-03-10","period":true,"flow":"light"}],"last_period_start":"2026-03-10"}`)
+	payload := []byte(`{"entries":[{"date":"2026-03-10","period":true,"flow":"light","other_symptoms":["Wipe residue"]}],"last_period_start":"2026-03-10"}`)
 
 	t.Run("stale session after the wipe", func(t *testing.T) {
 		userID := createDailyLogTestUser(t, database, "stale-after-wipe@example.com")
@@ -65,9 +86,13 @@ func assertNoWriteOutlivesClearData(t *testing.T, database *gorm.DB) {
 		if _, err := imports.ImportJSON(stale, userID, payload, time.UTC); err == nil {
 			t.Fatal("expected the revoked session's import to be refused")
 		}
+		if err := days.AcknowledgeLongPeriodWarning(stale, userID, day, time.UTC); !errors.Is(err, models.ErrAuthSessionVersionChanged) {
+			t.Fatalf("expected the revoked session's long-period ack to be refused, got %v", err)
+		}
 		if n, hasStart := ownerDataLeftAfterWipe(t, database, userID); n != 0 || hasStart {
 			t.Fatalf("expected nothing written after the wipe, got %d days, start set=%v", n, hasStart)
 		}
+		assertWipeResetHolds(t, database, userID)
 
 		fresh := services.WithOwnerSession(ctx, userID, 2)
 		if _, err := days.UpsertDayEntryWithAutoFillAt(fresh, userID, day, services.DayEntryInput{IsPeriod: true, Flow: models.FlowLight}, now, time.UTC); err != nil {
@@ -94,7 +119,7 @@ func assertNoWriteOutlivesClearData(t *testing.T, database *gorm.DB) {
 			session := services.WithOwnerSession(ctx, userID, 1)
 			start := make(chan struct{})
 			var wait sync.WaitGroup
-			var writeErr, importErr, clearErr error
+			var writeErr, importErr, ackErr, clearErr error
 			wait.Go(func() {
 				<-start
 				_, writeErr = days.UpsertDayEntryWithAutoFillAt(session, userID, day.AddDate(0, 0, -1), services.DayEntryInput{Flow: models.FlowNone, Mood: 3}, now, time.UTC)
@@ -102,6 +127,10 @@ func assertNoWriteOutlivesClearData(t *testing.T, database *gorm.DB) {
 			wait.Go(func() {
 				<-start
 				_, importErr = imports.ImportJSON(session, userID, payload, time.UTC)
+			})
+			wait.Go(func() {
+				<-start
+				ackErr = days.AcknowledgeLongPeriodWarning(session, userID, day, time.UTC)
 			})
 			wait.Go(func() {
 				<-start
@@ -118,9 +147,13 @@ func assertNoWriteOutlivesClearData(t *testing.T, database *gorm.DB) {
 			if importErr != nil && !errors.Is(importErr, models.ErrAuthSessionVersionChanged) && !errors.Is(importErr, services.ErrImportWriteFailed) {
 				t.Fatalf("import: %v", importErr)
 			}
+			if ackErr != nil && !errors.Is(ackErr, models.ErrAuthSessionVersionChanged) {
+				t.Fatalf("long-period ack: %v", ackErr)
+			}
 			if n, hasStart := ownerDataLeftAfterWipe(t, database, userID); n != 0 || hasStart {
 				t.Fatalf("iteration %d: expected nothing to outlive the wipe, got %d days, start set=%v", i, n, hasStart)
 			}
+			assertWipeResetHolds(t, database, userID)
 		}
 	})
 }

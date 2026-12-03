@@ -387,6 +387,36 @@ func (repo *DailyLogRepository) RestoreLastPeriodStartIfUnset(ctx context.Contex
 		Update("last_period_start", day).Error
 }
 
+// UpdateLutealPhase writes the owner's derived users.luteal_phase cache on this
+// repository's handle, so inside WithinTransaction it commits under the
+// transaction's owner-session check. A zero userID is refused.
+func (repo *DailyLogRepository) UpdateLutealPhase(ctx context.Context, userID uint, lutealPhase int) error {
+	if userID == 0 {
+		return errors.New("user id is required")
+	}
+	return repo.database.WithContext(ctx).Model(&models.User{}).
+		Where("id = ?", userID).
+		Update("luteal_phase", lutealPhase).Error
+}
+
+// SetLongPeriodWarningCycleStart records the cycle whose long-period warning
+// the owner acknowledged, on this repository's handle (see UpdateLutealPhase).
+// A zero userID is refused.
+func (repo *DailyLogRepository) SetLongPeriodWarningCycleStart(ctx context.Context, userID uint, cycleStart time.Time) error {
+	if userID == 0 {
+		return errors.New("user id is required")
+	}
+	return repo.database.WithContext(ctx).Model(&models.User{}).
+		Where("id = ?", userID).
+		Update("long_period_warning_cycle_start", cycleStart).Error
+}
+
+// SymptomRepository is a symptom repository on this repository's handle: inside
+// WithinTransaction its writes commit or roll back with the transaction.
+func (repo *DailyLogRepository) SymptomRepository() *SymptomRepository {
+	return NewSymptomRepository(repo.database)
+}
+
 // UpdateSymptomIDs updates only the symptom_ids column, scoped by user_id so the
 // write can only touch a row whose user_id matches the entry's own UserID
 // (defense-in-depth, mirroring Save and the read/delete methods).

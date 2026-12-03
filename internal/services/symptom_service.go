@@ -74,6 +74,12 @@ func NewSymptomService(symptoms SymptomRepository, reservedBuiltinNames ...strin
 	}
 }
 
+// WithRepository is this service, with its reserved names, on symptoms — for
+// a transaction-scoped repository.
+func (service *SymptomService) WithRepository(symptoms SymptomRepository) *SymptomService {
+	return &SymptomService{symptoms: symptoms, reservedNameKeys: service.reservedNameKeys}
+}
+
 func (service *SymptomService) CreateSymptomForUser(ctx context.Context, userID uint, name string, icon string, color string) (models.SymptomType, error) {
 	normalized, err := service.normalizeCustomSymptomInput(ctx, userID, 0, name, icon, color, defaultSymptomColor)
 	if err != nil {

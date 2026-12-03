@@ -150,6 +150,13 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 	dashboardViewService := services.NewDashboardViewService(statsService, viewerService, dayService)
 	exportService := services.NewExportService(dayService, symptomService)
 	importService := services.NewImportService(dailyLogs, repositories.Users, symptomService, dayLogTxRunner)
+	importService.BindSymptomsInTx(func(tx services.DayLogRepository) services.ImportSymptomReconciler {
+		handle, ok := tx.(*db.DailyLogRepository)
+		if !ok {
+			return nil
+		}
+		return symptomService.WithRepository(handle.SymptomRepository())
+	})
 	settingsService := services.NewSettingsService(repositories.Users)
 	// A Settings start move removes the old start's fill days only while the
 	// owner's logs still show it opening the newest cycle.

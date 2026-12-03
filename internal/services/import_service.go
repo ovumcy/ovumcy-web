@@ -95,6 +95,8 @@ type ImportService struct {
 	users    DayUserRepository
 	symptoms ImportSymptomReconciler
 	runInTx  DayLogTxRunner
+
+	symptomsInTx ImportSymptomsInTx
 }
 
 // NewImportService wires the restore path. runInTx may be nil (tests with
@@ -107,6 +109,26 @@ func NewImportService(logs DayLogRepository, users DayUserRepository, symptoms I
 		symptoms: symptoms,
 		runInTx:  runInTx,
 	}
+}
+
+// ImportSymptomsInTx returns the custom-symptom reconciler bound to the
+// transaction handle tx, or nil when tx offers none.
+type ImportSymptomsInTx func(tx DayLogRepository) ImportSymptomReconciler
+
+// BindSymptomsInTx wires how the restore reaches symptoms on its day-write
+// transaction. Without it (in-memory stubs) symptoms are reconciled through the
+// base reconciler.
+func (service *ImportService) BindSymptomsInTx(bind ImportSymptomsInTx) {
+	service.symptomsInTx = bind
+}
+
+func (service *ImportService) symptomsOn(tx DayLogRepository) ImportSymptomReconciler {
+	if service.symptomsInTx != nil {
+		if bound := service.symptomsInTx(tx); bound != nil {
+			return bound
+		}
+	}
+	return service.symptoms
 }
 
 func (service *ImportService) withinTransaction(ctx context.Context, userID uint, fn func(DayLogRepository) error) error {
@@ -169,7 +191,7 @@ func (service *ImportService) restoreOnboardingStart(ctx context.Context, userID
 		}
 		return service.users.UpdateByID(ctx, userID, map[string]any{"last_period_start": day})
 	}); err != nil {
-		return ErrImportWriteFailed
+		return ownerSessionRefusalOr(err, ErrImportWriteFailed)
 	}
 	return nil
 }
@@ -224,9 +246,8 @@ func (service *ImportService) ImportJSON(ctx context.Context, userID uint, raw [
 	// here rather than threaded through the import route.
 	now := time.Now()
 
-	// Custom symptoms are created only for days that will be written: a file of
-	// days the owner already has imports nothing and must leave no symptom behind.
-	otherOriginals := map[string]string{}
+	// A file holding a future day is refused before the transaction opens; the
+	// transaction re-reads the stored days and checks again before writing.
 	if len(planned) > 0 {
 		existing, err := existingDayKeys(ctx, service.logs, userID, planned)
 		if err != nil {
@@ -235,15 +256,9 @@ func (service *ImportService) ImportJSON(ctx context.Context, userID uint, raw [
 		if err := validateNewDayObservations(planned, existing, now, location); err != nil {
 			return ImportResult{}, err
 		}
-		otherOriginals = customSymptomNamesOfNewDays(planned, existing)
 	}
 
-	catalogByKey, builtins, err := service.reconcileSymptoms(ctx, userID, otherOriginals)
-	if err != nil {
-		return ImportResult{}, err
-	}
-
-	added, skipped, err := service.writeDays(ctx, userID, planned, builtins, catalogByKey, now, location)
+	added, skipped, err := service.writeDays(ctx, userID, planned, now, location)
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -406,11 +421,11 @@ func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 // not already present, up to MaxImportCustomSymptoms new rows. Symptom names
 // that fail validation (too long, reserved, invalid characters) or exceed the
 // cap are silently skipped: the day still imports, just without that
-// association. Created symptoms live outside the day-write transaction, so a
-// later rollback may leave an empty custom symptom behind — harmless,
-// owner-scoped, and now bounded by the cap.
-func (service *ImportService) reconcileSymptoms(ctx context.Context, userID uint, otherOriginals map[string]string) (map[string]uint, []models.SymptomType, error) {
-	catalog, err := service.symptoms.FetchSymptoms(ctx, userID)
+// association. symptoms is the reconciler on the day-write transaction
+// (symptomsOn), so a symptom is created only by an import whose owner-session
+// check passed, and a rollback takes it back.
+func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, otherOriginals map[string]string) (map[string]uint, []models.SymptomType, error) {
+	catalog, err := symptoms.FetchSymptoms(ctx, userID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -437,7 +452,7 @@ func (service *ImportService) reconcileSymptoms(ctx context.Context, userID uint
 		if createdCount >= MaxImportCustomSymptoms {
 			break
 		}
-		created, err := service.symptoms.CreateSymptomForUser(ctx, userID, original, "", "")
+		created, err := symptoms.CreateSymptomForUser(ctx, userID, original, "", "")
 		if err != nil {
 			continue
 		}
@@ -459,7 +474,7 @@ func (service *ImportService) reconcileSymptoms(ctx context.Context, userID uint
 // existing-day set alone decides skip-vs-insert. Counting is derived from slice
 // lengths (not incremented in place) so a SQLITE_BUSY retry of the enclosing
 // transaction recomputes clean totals instead of doubling them.
-func (service *ImportService) writeDays(ctx context.Context, userID uint, planned []plannedImportDay, builtins []models.SymptomType, catalogByKey map[string]uint, now time.Time, location *time.Location) (int, int, error) {
+func (service *ImportService) writeDays(ctx context.Context, userID uint, planned []plannedImportDay, now time.Time, location *time.Location) (int, int, error) {
 	if len(planned) == 0 {
 		return 0, 0, nil
 	}
@@ -471,6 +486,12 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 			return ErrImportWriteFailed
 		}
 		if err := validateNewDayObservations(planned, existing, now, location); err != nil {
+			return err
+		}
+		// Custom symptoms are created only for days that will be written: a file
+		// of days the owner already has imports nothing and leaves no symptom.
+		catalogByKey, builtins, err := reconcileSymptoms(ctx, service.symptomsOn(txLogs), userID, customSymptomNamesOfNewDays(planned, existing))
+		if err != nil {
 			return err
 		}
 
@@ -608,15 +629,5 @@ func (service *ImportService) refreshDerivedCycleSettings(ctx context.Context, u
 	if service == nil || service.users == nil || service.logs == nil {
 		return
 	}
-	logs, err := service.logs.ListByUser(ctx, userID)
-	if err != nil {
-		return
-	}
-	ownerLocation := location
-	boundaryCtx := BoundaryContext{}
-	if userSettings, err := service.users.LoadSettingsByID(ctx, userID); err == nil {
-		ownerLocation = resolveOwnerLocation(userSettings.Timezone, location)
-		boundaryCtx = BoundaryContextFor(&userSettings, time.Time{})
-	}
-	_ = service.users.UpdateByID(ctx, userID, map[string]any{"luteal_phase": deriveUserLutealPhase(logs, now, ownerLocation, boundaryCtx)})
+	_ = refreshLutealPhaseUnderOwnerSession(ctx, service.users, service.withinTransaction, userID, now, location)
 }

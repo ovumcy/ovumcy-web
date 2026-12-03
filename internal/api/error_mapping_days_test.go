@@ -143,6 +143,11 @@ func TestMapDayUpsertError(t *testing.T) {
 			want: globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid cervical mucus value"),
 		},
 		{
+			name: "owner session refused",
+			err:  services.ErrAuthSessionVersionChanged,
+			want: unauthorizedErrorSpec(),
+		},
+		{
 			name: "unknown",
 			err:  errors.New("unknown"),
 			want: globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to update day"),
@@ -169,6 +174,11 @@ func TestMapDayDeleteError(t *testing.T) {
 			name: "delete failed",
 			err:  services.ErrDeleteDayFailed,
 			want: globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to delete day"),
+		},
+		{
+			name: "owner session refused",
+			err:  services.ErrAuthSessionVersionChanged,
+			want: unauthorizedErrorSpec(),
 		},
 		{
 			name: "unknown",

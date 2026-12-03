@@ -1,6 +1,10 @@
 package services
 
-import "context"
+import (
+	"context"
+	"errors"
+	"time"
+)
 
 type ownerSessionContextKey struct{}
 
@@ -45,5 +49,48 @@ func withinOwnerSessionTransaction(ctx context.Context, runInTx DayLogTxRunner, 
 			return err
 		}
 		return fn(txLogs)
+	})
+}
+
+// ownerSessionRefusalOr keeps the owner-session refusal recognizable through a
+// caller that reports every other failure as fallback: the transport answers
+// the refusal as a signed-out session, not as a write fault.
+func ownerSessionRefusalOr(err error, fallback error) error {
+	if errors.Is(err, ErrAuthSessionVersionChanged) {
+		return ErrAuthSessionVersionChanged
+	}
+	return fallback
+}
+
+// ownerColumnsWriter is the transaction handle's writes of derived owner
+// columns (db.DailyLogRepository implements it).
+type ownerColumnsWriter interface {
+	UpdateLutealPhase(ctx context.Context, userID uint, lutealPhase int) error
+	SetLongPeriodWarningCycleStart(ctx context.Context, userID uint, cycleStart time.Time) error
+}
+
+// refreshLutealPhaseUnderOwnerSession recomputes users.luteal_phase from the
+// owner's logs and writes it inside within (the service's owner-session
+// transaction): a recompute racing clear-data is refused rather than writing a
+// value derived from erased days back after the wipe reset the column. The
+// bound is the owner's today; location is only the fallback for an owner with
+// no captured timezone (resolveOwnerLocation) or whose settings fail to load.
+func refreshLutealPhaseUnderOwnerSession(ctx context.Context, users DayUserRepository, within func(context.Context, uint, func(DayLogRepository) error) error, userID uint, now time.Time, location *time.Location) error {
+	ownerLocation := location
+	boundaryCtx := BoundaryContext{}
+	if settings, err := users.LoadSettingsByID(ctx, userID); err == nil {
+		ownerLocation = resolveOwnerLocation(settings.Timezone, location)
+		boundaryCtx = BoundaryContextFor(&settings, time.Time{})
+	}
+	return within(ctx, userID, func(txLogs DayLogRepository) error {
+		logs, err := txLogs.ListByUser(ctx, userID)
+		if err != nil {
+			return err
+		}
+		lutealPhase := deriveUserLutealPhase(logs, now, ownerLocation, boundaryCtx)
+		if writer, ok := txLogs.(ownerColumnsWriter); ok {
+			return writer.UpdateLutealPhase(ctx, userID, lutealPhase)
+		}
+		return users.UpdateByID(ctx, userID, map[string]any{"luteal_phase": lutealPhase})
 	})
 }
