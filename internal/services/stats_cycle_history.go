@@ -53,7 +53,10 @@ func buildStatsCycleHistory(user *models.User, stats CycleStats, logs []models.D
 		ShowDetails: visibility.ShowBBTField && visibility.ShowBBTDetails,
 		ShowLuteal:  visibility.ShowBBTField && !PredictionsSuppressed(user, stats),
 	}
-	sorted := sortDailyLogs(logs)
+	var sorted []models.DailyLog
+	if history.ShowBBT {
+		sorted = sortDailyLogs(logs)
+	}
 	for index := len(completedCycles) - 1; index >= 0; index-- {
 		cycle := completedCycles[index]
 		if CalendarDaysBetween(cycle.NextStart, today) < 0 {
