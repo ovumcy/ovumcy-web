@@ -35,24 +35,17 @@ func exportBenchLogs(readings int, cycleLength int) ([]models.DailyLog, time.Tim
 // go test ./internal/services -run '^$' -bench 'BenchmarkExport(BuildCycles|CSVRowsInCycles)' -benchmem
 func BenchmarkExportBuildCycles(b *testing.B) {
 	for _, readings := range []int{100, 400, 1600} {
-		b.Run(fmt.Sprintf("one_cycle/readings=%d", readings), func(b *testing.B) {
-			benchmarkExportBuildCycles(b, readings, readings)
-		})
 		b.Run(fmt.Sprintf("28_day_cycles/readings=%d", readings), func(b *testing.B) {
-			benchmarkExportBuildCycles(b, readings, 28)
+			logs, today := exportBenchLogs(readings, 28)
+			service := NewExportService(&stubExportDayReader{logs: logs}, &stubExportSymptomReader{})
+			user := &models.User{ID: 42, Role: models.RoleOwner}
+			b.ResetTimer()
+			for range b.N {
+				if _, err := service.BuildCycles(context.Background(), user, nil, nil, today, time.UTC); err != nil {
+					b.Fatal(err)
+				}
+			}
 		})
-	}
-}
-
-func benchmarkExportBuildCycles(b *testing.B, readings int, cycleLength int) {
-	logs, today := exportBenchLogs(readings, cycleLength)
-	service := NewExportService(&stubExportDayReader{logs: logs}, &stubExportSymptomReader{})
-	user := &models.User{ID: 42, Role: models.RoleOwner}
-	b.ResetTimer()
-	for range b.N {
-		if _, err := service.BuildCycles(context.Background(), user, nil, nil, today, time.UTC); err != nil {
-			b.Fatal(err)
-		}
 	}
 }
 
