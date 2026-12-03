@@ -64,11 +64,7 @@ func (service *ExportService) BuildCycles(ctx context.Context, user *models.User
 			continue
 		}
 		key := start.Format(exportDateLayout)
-		startDay, err := time.Parse(exportDateLayout, key)
-		if err != nil {
-			return ExportCycles{}, err
-		}
-		cycles.starts = append(cycles.starts, startDay)
+		cycles.starts = append(cycles.starts, time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC))
 		numbers[key] = len(cycles.starts)
 	}
 
