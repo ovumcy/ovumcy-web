@@ -60,6 +60,8 @@ var positiveTrackingColumnAllowedFiles = map[string]string{
 	filepath.Join("internal", "services", "tracking_visibility.go"):                "the single reader that turns the columns into day-form visibility",
 	filepath.Join("internal", "services", "calendar_days.go"):                      "asks whether a temperature series exists at all, not whether a day form shows the field",
 	filepath.Join("internal", "services", "cycle_signals.go"):                      "the same question, for the cycle signal derived from that series",
+	filepath.Join("internal", "models", "webhook.go"):                              "the notify projection carries whether a temperature series exists at all, for a reminder with no day form",
+	filepath.Join("internal", "services", "webhook_notify_service.go"):             "hands that bit to the reminder pass, which asks whether a shift can be confirmed, not whether a day form shows the field",
 	filepath.Join("internal", "api", "input_types.go"):                             "the published v1 JSON request body",
 	filepath.Join("internal", "api", "handlers_settings_tracking.go"):              "binds and echoes the published v1 JSON keys",
 	filepath.Join("internal", "api", "settings_view_helpers.go"):                   "hands the settings toggles to their template",
