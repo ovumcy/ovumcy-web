@@ -69,6 +69,12 @@ type ownerColumnsWriter interface {
 	SetLongPeriodWarningCycleStart(ctx context.Context, userID uint, cycleStart time.Time) error
 }
 
+// periodTipWriter is the transaction handle's write of the owner's period-tip
+// flag (db.DailyLogRepository implements it).
+type periodTipWriter interface {
+	MarkPeriodTipShown(ctx context.Context, userID uint) error
+}
+
 // refreshLutealPhaseUnderOwnerSession recomputes users.luteal_phase from the
 // owner's logs and writes it inside within (the service's owner-session
 // transaction): a recompute racing clear-data is refused rather than writing a

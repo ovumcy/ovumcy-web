@@ -1041,8 +1041,18 @@ func (service *DayService) AcknowledgePeriodTip(ctx context.Context, userID uint
 	if service == nil || service.users == nil {
 		return nil
 	}
-	return service.users.UpdateByID(ctx, userID, map[string]any{
-		"shown_period_tip": true,
+	// The flag is a users column clear-data resets, so it commits under the
+	// same owner-session check as the day writes.
+	return service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
+		if writer, ok := txLogs.(periodTipWriter); ok {
+			return writer.MarkPeriodTipShown(ctx, userID)
+		}
+		if err := refuseBaseWriteInOwnerTx(txLogs); err != nil {
+			return err
+		}
+		return service.users.UpdateByID(ctx, userID, map[string]any{
+			"shown_period_tip": true,
+		})
 	})
 }
 

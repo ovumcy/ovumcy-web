@@ -411,6 +411,17 @@ func (repo *DailyLogRepository) SetLongPeriodWarningCycleStart(ctx context.Conte
 		Update("long_period_warning_cycle_start", cycleStart).Error
 }
 
+// MarkPeriodTipShown records that the owner was shown the period tip, on this
+// repository's handle (see UpdateLutealPhase). A zero userID is refused.
+func (repo *DailyLogRepository) MarkPeriodTipShown(ctx context.Context, userID uint) error {
+	if userID == 0 {
+		return errors.New("user id is required")
+	}
+	return repo.database.WithContext(ctx).Model(&models.User{}).
+		Where("id = ?", userID).
+		Update("shown_period_tip", true).Error
+}
+
 // SymptomRepository is a symptom repository on this repository's handle: inside
 // WithinTransaction its writes commit or roll back with the transaction.
 func (repo *DailyLogRepository) SymptomRepository() *SymptomRepository {

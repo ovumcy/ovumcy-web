@@ -89,6 +89,16 @@ func assertNoWriteOutlivesClearData(t *testing.T, database *gorm.DB) {
 		if err := days.AcknowledgeLongPeriodWarning(stale, userID, day, time.UTC); !errors.Is(err, models.ErrAuthSessionVersionChanged) {
 			t.Fatalf("expected the revoked session's long-period ack to be refused, got %v", err)
 		}
+		catalogue := services.NewSymptomService(repos.Symptoms)
+		catalogue.BindOwnerSessionTx(runner, func(tx services.DayLogRepository) services.SymptomRepository {
+			return tx.(*DailyLogRepository).SymptomRepository()
+		})
+		if _, err := catalogue.CreateSymptomForUser(stale, userID, "Wipe residue", "", ""); !errors.Is(err, models.ErrAuthSessionVersionChanged) {
+			t.Fatalf("expected the revoked session's symptom create to be refused, got %v", err)
+		}
+		if err := days.AcknowledgePeriodTip(stale, userID); !errors.Is(err, models.ErrAuthSessionVersionChanged) {
+			t.Fatalf("expected the revoked session's period-tip ack to be refused, got %v", err)
+		}
 		if n, hasStart := ownerDataLeftAfterWipe(t, database, userID); n != 0 || hasStart {
 			t.Fatalf("expected nothing written after the wipe, got %d days, start set=%v", n, hasStart)
 		}
