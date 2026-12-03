@@ -3572,12 +3572,12 @@
 
 @utility stats-cycle-stack-row {
   display: grid;
-  grid-template-columns: minmax(4.5rem, auto) 1fr auto;
+  grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr) minmax(0, auto);
   align-items: center;
   gap: 0.6rem;
 
   @media (max-width: 640px) {
-    grid-template-columns: minmax(3.5rem, auto) 1fr auto;
+    grid-template-columns: minmax(3.5rem, auto) minmax(0, 1fr) minmax(0, auto);
     gap: 0.4rem;
   }
 }
@@ -3592,7 +3592,9 @@
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--ink-strong);
-  white-space: nowrap;
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
