@@ -370,7 +370,7 @@
     context.restore();
   }
 
-  function drawBaseline(context, padding, width, height, yForValue, baseline, baselineLabel, valueSuffix, valueDecimals, color) {
+  function drawBaseline(context, padding, width, height, yForValue, baseline, baselineLabel, valueSuffix, valueDecimals, color, obstacles, markerX) {
     var baselineY = yForValue(baseline);
 
     context.save();
@@ -392,15 +392,52 @@
       // it rather than pinned against the right-hand one.
       var text = baselineLabel + " " + formatChartValue(baseline, valueSuffix, valueDecimals);
       var textWidth = context.measureText ? context.measureText(text).width : 0;
-      var labelRight = padding.left + width - BASELINE_LABEL_INSET;
-      if (labelRight - textWidth < padding.left) {
-        labelRight = padding.left + textWidth;
+      var rightEdge = padding.left + width - BASELINE_LABEL_INSET;
+      var leftEdge = padding.left + BASELINE_LABEL_INSET + textWidth;
+      var clampY = function (y) {
+        return Math.min(padding.top + height - BASELINE_LABEL_INSET / 2, Math.max(padding.top + BASELINE_LABEL_INSET, y));
+      };
+      // Above or below the line, at either end: the first place no plotted
+      // point or the marker line runs through wins; right-above is the default.
+      var candidates = [
+        { right: rightEdge, y: clampY(baselineY - 6) },
+        { right: leftEdge, y: clampY(baselineY - 6) },
+        { right: rightEdge, y: clampY(baselineY + 14) },
+        { right: leftEdge, y: clampY(baselineY + 14) }
+      ];
+      var best = null;
+      var bestScore = Infinity;
+      for (var candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
+        var candidate = candidates[candidateIndex];
+        if (candidate.right - textWidth < padding.left) {
+          candidate.right = padding.left + textWidth;
+        }
+        var score = 0;
+        var obstacleList = obstacles || [];
+        for (var obstacleIndex = 0; obstacleIndex < obstacleList.length; obstacleIndex++) {
+          var obstacle = obstacleList[obstacleIndex];
+          if (
+            obstacle.x >= candidate.right - textWidth - MARKER_RADIUS &&
+            obstacle.x <= candidate.right + MARKER_RADIUS &&
+            obstacle.y >= candidate.y - 12 - MARKER_RADIUS &&
+            obstacle.y <= candidate.y + MARKER_RADIUS
+          ) {
+            score++;
+          }
+        }
+        if (
+          isFiniteNumber(markerX) &&
+          markerX >= candidate.right - textWidth - 2 &&
+          markerX <= candidate.right + 2
+        ) {
+          score++;
+        }
+        if (score < bestScore) {
+          best = candidate;
+          bestScore = score;
+        }
       }
-      var labelY = Math.min(
-        padding.top + height - BASELINE_LABEL_INSET / 2,
-        Math.max(padding.top + BASELINE_LABEL_INSET, baselineY - 6)
-      );
-      context.fillText(text, labelRight, labelY);
+      context.fillText(text, best.right, best.y);
     }
   }
 
@@ -937,7 +974,17 @@
     drawGrid(context, padding, innerWidth, ticks, yForValue, colors.grid);
 
     if (hasBaseline) {
-      drawBaseline(context, padding, innerWidth, innerHeight, yForValue, chartData.baseline, baselineLabel, valueSuffix, valueDecimals, colors.baseline);
+      var obstacles = [];
+      for (var plotIndex = 0; plotIndex < chartData.values.length; plotIndex++) {
+        if (isFiniteNumber(chartData.values[plotIndex])) {
+          obstacles.push({
+            x: xForIndex(plotIndex),
+            y: Math.min(padding.top + innerHeight, Math.max(padding.top, yForValue(chartData.values[plotIndex])))
+          });
+        }
+      }
+      var markerX = isFiniteNumber(chartData.markerIndex) ? xForIndex(chartData.markerIndex) : null;
+      drawBaseline(context, padding, innerWidth, innerHeight, yForValue, chartData.baseline, baselineLabel, valueSuffix, valueDecimals, colors.baseline, obstacles, markerX);
     }
 
     if (overlay) {

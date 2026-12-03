@@ -125,3 +125,29 @@ test("the marker label stays to the right of an early marker", async () => {
   const label = calls.find((call) => call.op === "fillText" && call.args[0] === "Probable ovulation");
   assert.equal(label.textAlign, "left");
 });
+
+test("the coverline label keeps clear of the plotted points and the marker", async () => {
+  const count = 19;
+  const values = Array.from({ length: count }, (_, i) => (i < 6 ? null : i < 14 ? 36.4 + (i % 3) * 0.03 : 36.8));
+  const calls = await render(
+    {
+      kind: "line",
+      labels: values.map((_, i) => String(i + 1)),
+      values,
+      baseline: 36.5,
+      markerIndex: 14,
+      markerLabel: "Probable ovulation",
+    },
+    { ...C, "data-baseline-label": "Coverline" },
+  );
+  const label = calls.find((call) => call.op === "fillText" && String(call.args[0]).startsWith("Coverline"));
+  assert.ok(label, "the coverline label is drawn");
+  const width = String(label.args[0]).length * GLYPH_WIDTH;
+  const right = label.args[1];
+  const y = label.args[2];
+  for (const call of calls.filter((entry) => entry.op === "arc" && entry.args[2] === 4.5)) {
+    const [px, py] = call.args;
+    const inside = px >= right - width - 4.5 && px <= right + 4.5 && py >= y - 16.5 && py <= y + 4.5;
+    assert.ok(!inside, `point (${px}, ${py}) sits under the coverline label`);
+  }
+});
