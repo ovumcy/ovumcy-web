@@ -62,6 +62,34 @@ async function seedAccountWithCycles(
     }
   }
 
+  if (symptoms) {
+    // Flat readings across the middle cycle: it completes without a thermal
+    // shift, so its /stats row carries the "no shift" tag (WEB-593). The cycle's
+    // first day is skipped: a PUT replaces the day and would drop its start mark.
+    await page.goto('/dashboard');
+    const csrf = (await page.locator('meta[name="csrf-token"]').getAttribute('content')) ?? '';
+    const tracking = await page.request.patch('/api/v1/users/current/tracking', {
+      headers: { ...apiOriginHeader(page), 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+      data: {
+        track_bbt: true,
+        temperature_unit: 'c',
+        track_cervical_mucus: false,
+        hide_sex_chip: false,
+        hide_cycle_factors: false,
+        hide_notes_field: false,
+        show_historical_phases: false,
+      },
+    });
+    expect(tracking.status(), 'enable temperature tracking').toBeLessThan(400);
+    for (let daysAgo = 41; daysAgo > 28; daysAgo -= 1) {
+      const response = await page.request.put(`/api/v1/days/${shiftISODate(today, -daysAgo)}`, {
+        headers: { ...apiOriginHeader(page), 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+        data: { bbt: 36.2 },
+      });
+      expect(response.status(), `save a flat reading ${daysAgo} days ago`).toBeLessThan(400);
+    }
+  }
+
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/settings');
   // Re-picking the current language is not a change, and the form never submits.
@@ -151,6 +179,7 @@ for (const width of [320, 375]) {
   test.describe(`200% text at ${width}px`, () => {
     for (const { path, lang } of pages) {
       test(`${path} (${lang}) does not scroll sideways`, async ({ page }) => {
+        test.slow();
         const stats = path === '/stats';
         await seedAccountWithCycles(page, `zoom-${width}-${lang}-${path.slice(1)}`, { lang, symptoms: stats });
         await page.setViewportSize({ width, height: 700 });
@@ -166,6 +195,12 @@ for (const width of [320, 375]) {
           expect(dropped, 'at normal text every frequency shares its name line').toEqual([]);
         }
         await zoomTextTo200(page);
+        if (stats) {
+          const tag = page.locator('[data-cycle-stack-no-shift]').first();
+          await expect(tag, 'a no-shift cycle row is on the page').toBeVisible();
+          const box = await tag.boundingBox();
+          expect(box && box.x + box.width, 'the no-shift tag stays inside the viewport').toBeLessThanOrEqual(width);
+        }
 
         const { scrollWidth, clientWidth, wide } = await horizontalOverflow(page);
         expect(scrollWidth, `document is wider than the viewport; offenders: ${wide.join(', ')}`).toBeLessThanOrEqual(
