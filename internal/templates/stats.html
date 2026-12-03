@@ -446,29 +446,31 @@
       <p class="journal-muted mt-1 text-sm">{{t .Messages "stats.cycle_history_subtitle"}}</p>
       <p id="stats-cycle-history-caption" class="chart-table-caption mt-3">{{t .Messages "stats.cycle_history_caption"}}</p>
       <div class="cycle-history-scroll" role="region" tabindex="0" aria-labelledby="stats-cycle-history-title" data-cycle-history-scroll>
-        <table class="chart-table" data-cycle-history-table aria-describedby="stats-cycle-history-caption">
-          <thead>
-            <tr>
-              <th scope="col">{{t .Messages "stats.cycle_history_start"}}</th>
-              <th scope="col">{{t .Messages "stats.cycle_history_length"}}</th>
+        {{/* Below sm the rows stack into labelled cards (CSS display overrides
+             drop the table semantics, so the roles restore them). */}}
+        <table class="chart-table" role="table" data-cycle-history-table aria-describedby="stats-cycle-history-caption">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">{{t .Messages "stats.cycle_history_start"}}</th>
+              <th role="columnheader" scope="col">{{t .Messages "stats.cycle_history_length"}}</th>
               {{if $history.ShowBBT}}
-              <th scope="col">{{t .Messages "stats.cycle_history_shift"}}</th>
-              {{if $history.ShowLuteal}}<th scope="col" data-cycle-history-luteal-header>{{t .Messages "stats.cycle_history_luteal"}}</th>{{end}}
-              <th scope="col">{{t .Messages "stats.cycle_history_excluded"}}</th>
-              {{if $history.ShowDetails}}<th scope="col" data-cycle-history-details-header>{{t .Messages "stats.cycle_history_details"}}</th>{{end}}
+              <th role="columnheader" scope="col">{{t .Messages "stats.cycle_history_shift"}}</th>
+              {{if $history.ShowLuteal}}<th role="columnheader" scope="col" data-cycle-history-luteal-header>{{t .Messages "stats.cycle_history_luteal"}}</th>{{end}}
+              <th role="columnheader" scope="col">{{t .Messages "stats.cycle_history_excluded"}}</th>
+              {{if $history.ShowDetails}}<th role="columnheader" scope="col" data-cycle-history-details-header>{{t .Messages "stats.cycle_history_details"}}</th>{{end}}
               {{end}}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {{range $history.Rows}}
-            <tr data-cycle-history-row>
-              <th scope="row">{{formatLocalizedDate $.Lang .Start "display"}}</th>
-              <td>{{formatQuantity $.Lang .CycleLength (t $.Messages "common.days_short")}}</td>
+            <tr role="row" data-cycle-history-row>
+              <th role="rowheader" scope="row">{{formatLocalizedDate $.Lang .Start "display"}}</th>
+              <td role="cell" data-label="{{t $.Messages "stats.cycle_history_length"}}">{{formatQuantity $.Lang .CycleLength (t $.Messages "common.days_short")}}</td>
               {{if $history.ShowBBT}}
-              <td data-cycle-history-shift="{{.ShiftStatus}}"{{if .ShiftRule}} data-cycle-history-rule="{{.ShiftRule}}"{{end}}>{{t $.Messages .ShiftLabelKey}}</td>
-              {{if $history.ShowLuteal}}<td data-cycle-history-luteal>{{if .LutealLength}}{{formatQuantity $.Lang .LutealLength (t $.Messages "common.days_short")}}{{else}}—{{end}}</td>{{end}}
-              <td data-cycle-history-excluded="{{.ExcludedReadings}}">{{.ExcludedReadings}}</td>
-              {{if $history.ShowDetails}}<td data-cycle-history-details>{{if .NewThermometerDay}}<span class="block" data-cycle-history-new-thermometer>{{printf (t $.Messages "stats.cycle_history_new_thermometer") .NewThermometerDay}}</span>{{end}}{{if .FarFromUsualCount}}<span class="block" data-cycle-history-far-from-usual>{{printf (tn $.Messages $.Lang "stats.cycle_history_far_from_usual" .FarFromUsualCount) .FarFromUsualCount}}</span>{{end}}{{if not (or .NewThermometerDay .FarFromUsualCount)}}—{{end}}</td>{{end}}
+              <td role="cell" data-label="{{t $.Messages "stats.cycle_history_shift"}}" data-cycle-history-shift="{{.ShiftStatus}}"{{if .ShiftRule}} data-cycle-history-rule="{{.ShiftRule}}"{{end}}>{{t $.Messages .ShiftLabelKey}}</td>
+              {{if $history.ShowLuteal}}<td role="cell" data-label="{{t $.Messages "stats.cycle_history_luteal"}}" data-cycle-history-luteal>{{if .LutealLength}}{{formatQuantity $.Lang .LutealLength (t $.Messages "common.days_short")}}{{else}}—{{end}}</td>{{end}}
+              <td role="cell" data-label="{{t $.Messages "stats.cycle_history_excluded"}}" data-cycle-history-excluded="{{.ExcludedReadings}}">{{.ExcludedReadings}}</td>
+              {{if $history.ShowDetails}}<td role="cell" data-label="{{t $.Messages "stats.cycle_history_details"}}" data-cycle-history-details>{{if .NewThermometerDay}}<span class="block" data-cycle-history-new-thermometer>{{printf (t $.Messages "stats.cycle_history_new_thermometer") .NewThermometerDay}}</span>{{end}}{{if .FarFromUsualCount}}<span class="block" data-cycle-history-far-from-usual>{{printf (tn $.Messages $.Lang "stats.cycle_history_far_from_usual" .FarFromUsualCount) .FarFromUsualCount}}</span>{{end}}{{if not (or .NewThermometerDay .FarFromUsualCount)}}—{{end}}</td>{{end}}
               {{end}}
             </tr>
             {{end}}

@@ -4569,6 +4569,58 @@
     outline: 2px solid var(--ink-strong);
     outline-offset: 2px;
   }
+
+  /* Phones: one labelled card per cycle instead of a table wider than the
+     screen. */
+  @media (max-width: 39.999rem) {
+    overflow-x: visible;
+
+    & table,
+    & tbody,
+    & tr {
+      display: block;
+      min-width: 0;
+    }
+
+    & thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    & tr {
+      padding: 0.5rem 0;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    & th,
+    & td {
+      white-space: normal;
+      border-bottom: 0;
+    }
+
+    & tbody th {
+      display: block;
+      padding-bottom: 0.15rem;
+    }
+
+    & td {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-block: 0.15rem;
+      text-align: end;
+
+      &::before {
+        content: attr(data-label);
+        color: var(--ink-muted);
+        font-weight: 600;
+        text-align: start;
+      }
+    }
+  }
 }
 
 @utility chart-table {
