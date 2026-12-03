@@ -103,6 +103,19 @@ func VerifySchemaInvariants(ctx context.Context, repositories *db.Repositories) 
 // each owner's stored webhook_url (aad-bound to the owner id); blockPrivateAddresses
 // wires the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES egress gate. The
 // returned service reaches a real socket only through the hardened deliverer.
+// importSymptomsInTx binds the restore's symptom writes to its day-write
+// transaction. A handle that is not the database's yields none, and the import
+// then refuses rather than write symptoms beside the transaction.
+func importSymptomsInTx(symptomService *services.SymptomService) services.ImportSymptomsInTx {
+	return func(tx services.DayLogRepository) services.ImportSymptomReconciler {
+		handle, ok := tx.(*db.DailyLogRepository)
+		if !ok {
+			return nil
+		}
+		return symptomService.WithRepository(handle.SymptomRepository())
+	}
+}
+
 func BuildNotifyService(repositories *db.Repositories, secretKey []byte, i18nManager *i18n.Manager, blockPrivateAddresses bool) *services.WebhookNotifyService {
 	webhookSettings := services.NewWebhookSettingsService(repositories.Users, secretKey)
 	deliverer := services.NewWebhookDeliverer(blockPrivateAddresses)
@@ -150,13 +163,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 	dashboardViewService := services.NewDashboardViewService(statsService, viewerService, dayService)
 	exportService := services.NewExportService(dayService, symptomService)
 	importService := services.NewImportService(dailyLogs, repositories.Users, symptomService, dayLogTxRunner)
-	importService.BindSymptomsInTx(func(tx services.DayLogRepository) services.ImportSymptomReconciler {
-		handle, ok := tx.(*db.DailyLogRepository)
-		if !ok {
-			return nil
-		}
-		return symptomService.WithRepository(handle.SymptomRepository())
-	})
+	importService.BindSymptomsInTx(importSymptomsInTx(symptomService))
 	settingsService := services.NewSettingsService(repositories.Users)
 	// A Settings start move removes the old start's fill days only while the
 	// owner's logs still show it opening the newest cycle.
