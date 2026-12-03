@@ -1,7 +1,6 @@
 package services
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -36,7 +35,7 @@ func TestImportServiceAcceptsExactlyMaxEntries(t *testing.T) {
 		t.Fatalf("marshal payload: %v", err)
 	}
 
-	result, err := importService.ImportJSON(context.Background(), user.ID, raw, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("exactly MaxImportEntries (%d) must import, got error %v", MaxImportEntries, err)
 	}

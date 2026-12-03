@@ -51,7 +51,7 @@ func TestExportCarriesNoAutoFillMarkAndImportLandsDaysAsOwnerWritten(t *testing.
 	}
 
 	target := createDayServiceTestUser(t, database, "provenance-export-target@example.com")
-	result, err := newImportServiceIntegration(t, database, symptomService).ImportJSON(context.Background(), target.ID, raw, time.UTC)
+	result, err := newImportServiceIntegration(t, database, symptomService).ImportJSON(ownerCtx(target.ID), target.ID, raw, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}

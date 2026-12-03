@@ -81,6 +81,10 @@ func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
 	}
 
 	c.Locals(contextAuthSessionKey, claims)
+	// The day and import write transactions re-check this version under the
+	// owner row lock, so a write this session authorizes cannot commit after a
+	// clear-data that revoked it.
+	c.SetContext(services.WithOwnerSession(c.Context(), user.ID, claims.SessionVersion))
 	// Publish the actor for the whole request, not only on routes that reach
 	// here through AuthRequired. The two step-up completion handlers resolve
 	// their session by calling this directly (the OIDC callback cannot carry

@@ -60,7 +60,7 @@ func TestExportImportRoundTripKeepsTheOnboardingStartAndTheDayCount(t *testing.T
 	importService := newImportServiceIntegration(t, database, symptomService)
 
 	target := createDayServiceTestUser(t, database, "onboarding-roundtrip-target@example.com")
-	result, err := importService.ImportJSON(ctx, target.ID, withStart, time.UTC)
+	result, err := importService.ImportJSON(ownerCtx(target.ID), target.ID, withStart, time.UTC)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestExportImportRoundTripKeepsTheOnboardingStartAndTheDayCount(t *testing.T
 	}
 
 	legacyTarget := createDayServiceTestUser(t, database, "onboarding-roundtrip-legacy@example.com")
-	legacyResult, err := importService.ImportJSON(ctx, legacyTarget.ID, withoutStart, time.UTC)
+	legacyResult, err := importService.ImportJSON(ownerCtx(legacyTarget.ID), legacyTarget.ID, withoutStart, time.UTC)
 	if err != nil {
 		t.Fatalf("import of an export without the field: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestImportJSONReportsAFailedOnboardingStartRestore(t *testing.T) {
 
 	target := createDayServiceTestUser(t, database, "onboarding-restore-failure@example.com")
 	payload := []byte(`{"last_period_start":"2026-03-01","entries":[{"date":"2026-03-20","period":true,"flow":"medium","cycle_factors":[]}]}`)
-	if _, err := service.ImportJSON(context.Background(), target.ID, payload, time.UTC); !errors.Is(err, ErrImportWriteFailed) {
+	if _, err := service.ImportJSON(ownerCtx(target.ID), target.ID, payload, time.UTC); !errors.Is(err, ErrImportWriteFailed) {
 		t.Fatalf("ImportJSON err = %v, want ErrImportWriteFailed", err)
 	}
 }

@@ -109,9 +109,9 @@ func NewImportService(logs DayLogRepository, users DayUserRepository, symptoms I
 	}
 }
 
-func (service *ImportService) withinTransaction(ctx context.Context, fn func(DayLogRepository) error) error {
+func (service *ImportService) withinTransaction(ctx context.Context, userID uint, fn func(DayLogRepository) error) error {
 	if service.runInTx != nil {
-		return service.runInTx(ctx, fn)
+		return withinOwnerSessionTransaction(ctx, service.runInTx, userID, fn)
 	}
 	return fn(service.logs)
 }
@@ -161,10 +161,23 @@ func (service *ImportService) restoreOnboardingStart(ctx context.Context, userID
 	if CalendarDaysBetween(DateAtLocation(now, resolveOwnerLocation(owner.Timezone, location)), day) > 0 {
 		return nil
 	}
-	if err := service.users.UpdateByID(ctx, userID, map[string]any{"last_period_start": day}); err != nil {
+	// The restore commits under the same owner-session check as the days: a
+	// start written after a clear-data wipe would outlive it.
+	if err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
+		if restorer, ok := txLogs.(lastPeriodStartRestorer); ok {
+			return restorer.RestoreLastPeriodStartIfUnset(ctx, userID, day)
+		}
+		return service.users.UpdateByID(ctx, userID, map[string]any{"last_period_start": day})
+	}); err != nil {
 		return ErrImportWriteFailed
 	}
 	return nil
+}
+
+// lastPeriodStartRestorer is the transaction handle's fill of an unset
+// onboarding start (db.DailyLogRepository implements it).
+type lastPeriodStartRestorer interface {
+	RestoreLastPeriodStartIfUnset(ctx context.Context, userID uint, day time.Time) error
 }
 
 // plannedImportDay is a fully validated day held between the parse pass and the
@@ -452,7 +465,7 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 	}
 
 	added, skipped := 0, 0
-	err := service.withinTransaction(ctx, func(txLogs DayLogRepository) error {
+	err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
 		existing, err := existingDayKeys(ctx, txLogs, userID, planned)
 		if err != nil {
 			return ErrImportWriteFailed

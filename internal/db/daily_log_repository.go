@@ -336,6 +336,57 @@ func (repo *DailyLogRepository) LoadLastPeriodStartForUpdate(ctx context.Context
 	return user.LastPeriodStart, nil
 }
 
+// RequireOwnerSessionVersionForUpdate locks the owner row on this repository's
+// handle and refuses with models.ErrAuthSessionVersionChanged unless its
+// auth_session_version is sessionVersion, the version the request's session
+// carries. Run first inside WithinTransaction, it orders the transaction's
+// writes against clear-data, which locks the same row FOR UPDATE and bumps the
+// version: a write whose session the wipe revoked finds the bumped version and
+// writes nothing, so no row it would have written outlives the wipe. On
+// PostgreSQL the read is SELECT … FOR UPDATE; SQLite drops the clause and needs
+// none (BEGIN IMMEDIATE serializes writers). A zero userID, a version below 1
+// and a missing owner row are refusals, never a reason to skip the comparison.
+func (repo *DailyLogRepository) RequireOwnerSessionVersionForUpdate(ctx context.Context, userID uint, sessionVersion int) error {
+	if userID == 0 {
+		return errors.New("user id is required")
+	}
+	if sessionVersion < 1 {
+		return models.ErrAuthSessionVersionChanged
+	}
+	var owner models.User
+	err := repo.database.WithContext(ctx).Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+		Select("id", "auth_session_version").
+		Where("id = ?", userID).
+		First(&owner).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.ErrAuthSessionVersionChanged
+	}
+	if err != nil {
+		return err
+	}
+	stored := owner.AuthSessionVersion
+	if stored < 1 {
+		stored = 1
+	}
+	if stored != sessionVersion {
+		return models.ErrAuthSessionVersionChanged
+	}
+	return nil
+}
+
+// RestoreLastPeriodStartIfUnset sets users.last_period_start for userID to day
+// only while it is unset, on this repository's handle, so inside
+// WithinTransaction it commits under the transaction's owner-session check. A
+// zero userID is refused.
+func (repo *DailyLogRepository) RestoreLastPeriodStartIfUnset(ctx context.Context, userID uint, day time.Time) error {
+	if userID == 0 {
+		return errors.New("user id is required")
+	}
+	return repo.database.WithContext(ctx).Model(&models.User{}).
+		Where("id = ? AND last_period_start IS NULL", userID).
+		Update("last_period_start", day).Error
+}
+
 // UpdateSymptomIDs updates only the symptom_ids column, scoped by user_id so the
 // write can only touch a row whose user_id matches the entry's own UserID
 // (defense-in-depth, mirroring Save and the read/delete methods).
