@@ -23,7 +23,11 @@ func newImportServiceIntegration(t *testing.T, database *gorm.DB, symptomService
 			return fn(tx)
 		})
 	}
-	return NewImportService(dailyLogs, repositories.Users, symptomService, txRunner)
+	service := NewImportService(dailyLogs, repositories.Users, symptomService, txRunner)
+	service.BindSymptomsInTx(func(tx DayLogRepository) ImportSymptomReconciler {
+		return symptomService.WithRepository(tx.(*db.DailyLogRepository).SymptomRepository())
+	})
+	return service
 }
 
 // symptomIDByName seeds the built-in catalog and returns the owner-scoped ID of

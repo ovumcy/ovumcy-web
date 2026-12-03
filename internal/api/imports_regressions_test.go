@@ -154,6 +154,7 @@ func TestMapImportErrorCoversAllBranches(t *testing.T) {
 		{services.ErrImportTooLarge, http.StatusRequestEntityTooLarge, "import file too large"},
 		{services.ErrImportFutureObservation, http.StatusBadRequest, "import file records a future day"},
 		{services.ErrImportWriteFailed, http.StatusInternalServerError, "failed to import data"},
+		{services.ErrAuthSessionVersionChanged, http.StatusUnauthorized, unauthorizedErrorKey},
 		{errors.New("unexpected"), http.StatusInternalServerError, "failed to import data"},
 	}
 	for _, tc := range cases {

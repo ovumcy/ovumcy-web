@@ -1019,7 +1019,7 @@ func (service *DayService) DeleteDayEntry(ctx context.Context, userID uint, day 
 		}
 		return txService.withdrawOnboardingStartOn(ctx, userID, dayStart)
 	}); err != nil {
-		return ErrDeleteDayFailed
+		return ownerSessionRefusalOr(err, ErrDeleteDayFailed)
 	}
 	// DeleteDayEntry carries no instant of its own — the transport never needed
 	// one — and the derived column must still be bounded at the owner's today.
@@ -1401,24 +1401,7 @@ func (service *DayService) refreshDerivedCycleSettings(ctx context.Context, user
 		return
 	}
 
-	logs, err := service.logs.ListByUser(ctx, userID)
-	if err != nil {
-		log.Printf("refreshDerivedCycleSettings: load logs for user %d failed: %v", userID, err)
-		return
-	}
-
-	ownerLocation := location
-	boundaryCtx := BoundaryContext{}
-	if userSettings, err := service.users.LoadSettingsByID(ctx, userID); err != nil {
-		log.Printf("refreshDerivedCycleSettings: load timezone for user %d failed: %v", userID, err)
-	} else {
-		ownerLocation = resolveOwnerLocation(userSettings.Timezone, location)
-		boundaryCtx = BoundaryContextFor(&userSettings, time.Time{})
-	}
-
-	if err := service.users.UpdateByID(ctx, userID, map[string]any{
-		"luteal_phase": deriveUserLutealPhase(logs, now, ownerLocation, boundaryCtx),
-	}); err != nil {
-		log.Printf("refreshDerivedCycleSettings: update luteal_phase for user %d failed: %v", userID, err)
+	if err := refreshLutealPhaseUnderOwnerSession(ctx, service.users, service.withinTransaction, userID, now, location); err != nil {
+		log.Printf("refreshDerivedCycleSettings: luteal_phase for user %d not refreshed: %v", userID, err)
 	}
 }

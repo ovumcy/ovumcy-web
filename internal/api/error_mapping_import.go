@@ -13,6 +13,9 @@ import (
 // a localized message; they must not carry PII (the payload is the owner's own
 // health data and is never echoed back).
 func mapImportError(err error) APIErrorSpec {
+	if spec, refused := ownerSessionRefusalSpec(err); refused {
+		return spec
+	}
 	switch {
 	case errors.Is(err, services.ErrImportMalformed):
 		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid import file")

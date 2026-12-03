@@ -145,8 +145,15 @@ func (service *DayService) AcknowledgeLongPeriodWarning(ctx context.Context, use
 	// bypasses the GORM BeforeSave hook, so we must normalize here explicitly.
 	y, m, d := cycleStart.Date()
 	cycleStart = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	return service.users.UpdateByID(ctx, userID, map[string]any{
-		"long_period_warning_cycle_start": cycleStart,
+	// The ack is a users write a clear-data wipe resets, so it commits under the
+	// same owner-session check as the day writes.
+	return service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
+		if writer, ok := txLogs.(ownerColumnsWriter); ok {
+			return writer.SetLongPeriodWarningCycleStart(ctx, userID, cycleStart)
+		}
+		return service.users.UpdateByID(ctx, userID, map[string]any{
+			"long_period_warning_cycle_start": cycleStart,
+		})
 	})
 }
 

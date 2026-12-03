@@ -41,6 +41,12 @@ func TestRequireOwnerSessionVersionForUpdateRefusesEveryMissingOperand(t *testin
 	if err := repo.RestoreLastPeriodStartIfUnset(ctx, 0, time.Now()); err == nil {
 		t.Fatal("expected a zero user id to be refused by the restore")
 	}
+	if err := repo.UpdateLutealPhase(ctx, 0, 12); err == nil {
+		t.Fatal("expected a zero user id to be refused by the luteal-phase write")
+	}
+	if err := repo.SetLongPeriodWarningCycleStart(ctx, 0, time.Now()); err == nil {
+		t.Fatal("expected a zero user id to be refused by the long-period ack")
+	}
 
 	sqlDB, err := database.DB()
 	if err != nil {
