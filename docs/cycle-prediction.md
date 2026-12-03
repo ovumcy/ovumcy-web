@@ -426,9 +426,9 @@ deliberate rather than gaps:
   it as a change of phase. Here the temperature rule stands alone; the
   cervical-mucus signal is a separate fallback estimate used when no shift is
   found, never a cross-check on one that was.
-- **Only the two exceptions rescue a near miss.** A rise whose third day misses the 0.2 °C margin
-  is confirmed only by the fourth-reading exception (a fourth day above the coverline) or the one-dip
-  exception, both above. What decides a standard-rule candidate is how far its third day stands above
+- **Only the two exceptions rescue a near miss.** A rise the standard rule does not confirm is
+  confirmed only by the fourth-reading exception (a third day short of the 0.2 °C margin, then a fourth
+  day above the coverline) or the one-dip exception, both above. What decides a standard-rule candidate is how far its third day stands above
   the coverline, not how large a single step was: three days climbing 0.1 °C each do confirm over a
   flat window, because the third of them is 0.3 °C above it. A rise that falls short and then keeps
   climbing past what the exceptions allow is never rescued: the coverline is recomputed for each
