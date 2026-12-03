@@ -89,6 +89,10 @@ type WebhookNotifyRecord struct {
 	LastPeriodStart    *time.Time `gorm:"column:last_period_start;type:date"`
 	Timezone           string     `gorm:"column:timezone"`
 
+	// TrackBBT only selects which ovulation reminder fires (a BBT-confirmed shift
+	// supersedes the projected day); no temperature value rides the projection.
+	TrackBBT bool `gorm:"column:track_bbt"`
+
 	// InterfaceLanguage is the UI language the owner chose (users.interface_language,
 	// empty when they never chose one). It is the durable carrier of that choice,
 	// so the notify pass resolves every localized payload field at it instead of

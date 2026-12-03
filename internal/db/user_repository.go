@@ -777,6 +777,7 @@ func (repo *UserRepository) ListAllForNotify(ctx context.Context) ([]models.Webh
 			"irregular_cycle",
 			"unpredictable_cycle",
 			"last_period_start",
+			"track_bbt",
 			"timezone",
 			"interface_language",
 			"webhook_enabled",
