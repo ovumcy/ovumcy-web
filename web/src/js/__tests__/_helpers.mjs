@@ -101,6 +101,15 @@ export function readAppBundle() {
   return readFileSync(path.join(repoRoot, "web", "static", "js", "app.js"), "utf8");
 }
 
+// The setup source on its own; the shipped htmx bundle ends with it minified.
+export function readHtmxSetup() {
+  return readFileSync(path.join(repoRoot, "web", "src", "js", "htmx-setup.js"), "utf8");
+}
+
+export function readHtmxBundle() {
+  return readFileSync(path.join(repoRoot, "web", "static", "js", "htmx.min.js"), "utf8");
+}
+
 export function readSettingsExportBundle() {
   return readFileSync(path.join(repoRoot, "web", "static", "js", "settings-export.js"), "utf8");
 }

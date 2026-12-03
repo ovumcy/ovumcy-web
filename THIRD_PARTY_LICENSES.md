@@ -75,7 +75,8 @@ file, so a row can name a subpackage (`golang.org/x/net/idna`) or appear beside 
 - **Project:** [htmx](https://htmx.org) ([source](https://github.com/bigskysoftware/htmx))
 - **Version:** 4.0.2 (`node_modules/htmx.org`, see `package.json`)
 - **Files:** `web/static/js/htmx.min.js` (`dist/htmx.min.js` followed by the bundled
-  `dist/ext/htmx-2-compat.min.js` extension from the same package)
+  `dist/ext/htmx-2-compat.min.js` extension from the same package, then this project's own
+  `web/src/js/htmx-setup.js`, minified)
 - **License:** 0BSD (Zero-Clause BSD), per `node_modules/htmx.org/LICENSE` and its
   `package.json` (`"license": "BSD-0-Clause"`)
 

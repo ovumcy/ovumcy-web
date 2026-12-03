@@ -32,7 +32,7 @@
   var PARSE_HTML_GLOBAL = "ovumcyParseHTMLDocument";
 
   // Trusted Types (WEB-575): the CSP allows the policies "ovumcy-htmx" and
-  // "ovumcy", each created once, here and in refuseHtmxEval, and no default
+  // "ovumcy", each created once, here and in htmx-setup.js, and no default
   // policy. A browser without Trusted Types gets null and takes plain strings.
   function createTrustedTypesPolicy(name, rules) {
     if (!window.trustedTypes || typeof window.trustedTypes.createPolicy !== "function") {

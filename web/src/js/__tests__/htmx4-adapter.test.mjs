@@ -1,13 +1,14 @@
-// The htmx 4 adapter in web/src/js/app/05-htmx-events.js: a DELETE must keep
-// its fields out of the URL (htmx 4 moves them into the query string, as it
-// does for a GET), and a request context whose target a swap replaced must
-// resolve to the node now on the page.
+// The htmx 4 adapter (web/src/js/htmx-setup.js, which ships inside the htmx
+// bundle, and web/src/js/app/05-htmx-events.js): a DELETE must keep its fields
+// out of the URL (htmx 4 moves them into the query string, as it does for a
+// GET), and a request context whose target a swap replaced must resolve to the
+// node now on the page.
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
+import { readAppBundle, readHtmxSetup, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
-const APP_BUNDLE = readAppBundle();
+const SCRIPTS = `${readHtmxSetup()}\n;${readAppBundle()}`;
 
 const ACCOUNT_PAGE = `<!doctype html><html><head>
   <meta name="csrf-token" content="csrf-token-abc-123">
@@ -18,7 +19,7 @@ const ACCOUNT_PAGE = `<!doctype html><html><head>
 </body></html>`;
 
 function loadAccountPage() {
-  return loadDOMWithScript(APP_BUNDLE, {
+  return loadDOMWithScript(SCRIPTS, {
     html: ACCOUNT_PAGE,
     beforeRun(window) {
       window.htmx = { config: {} };
@@ -94,7 +95,7 @@ test("a PUT and a POST keep their body", async () => {
 const TOGGLE_FIELD = `<div><input type="password" name="password"><button type="button" data-password-toggle>Show</button></div>`;
 
 test("an after:swap whose context holds the replaced node reaches the node that took its place", async () => {
-  const dom = await loadDOMWithScript(APP_BUNDLE, {
+  const dom = await loadDOMWithScript(SCRIPTS, {
     html: `<!doctype html><html><head></head><body><section id="panel"><p>old</p></section></body></html>`,
     beforeRun(window) {
       window.htmx = { config: {} };

@@ -43,6 +43,11 @@ export const htmxVendorSources = [
   "./node_modules/htmx.org/dist/ext/htmx-2-compat.min.js"
 ];
 
+// Appended to the htmx bundle so it runs in the same task as htmx's
+// constructor, before the setTimeout htmx 4 initialises from: a separate
+// script, app.js included, may run after that timer (WEB-597).
+export const htmxSetupSource = "./web/src/js/htmx-setup.js";
+
 const settingsImportBundleSources = [
   "./web/src/js/settings-import/00-restore.js"
 ];
@@ -121,7 +126,7 @@ function build() {
 
   const htmxLicenseBanner =
     "/*!\n" +
-    ` * htmx.org ${htmxVersion} with its htmx-2-compat extension\n` +
+    ` * htmx.org ${htmxVersion} with its htmx-2-compat extension, then Ovumcy's htmx setup\n` +
     " * 0BSD License, see THIRD_PARTY_LICENSES.md\n" +
     " */\n";
 
@@ -129,6 +134,7 @@ function build() {
   // before app.js; one file keeps that order without another script tag.
   const htmxSource = htmxVendorSources
     .map((source) => readFileSync(source, "utf8").trimEnd())
+    .concat(minifyScript(readFileSync(htmxSetupSource, "utf8")).trimEnd())
     .join("\n");
   writeLF("./web/static/js/htmx.min.js", htmxLicenseBanner + htmxSource + "\n");
 
