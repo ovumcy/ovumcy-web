@@ -115,7 +115,9 @@ func assertNoWriteOutlivesClearData(t *testing.T, database *gorm.DB) {
 			if writeErr != nil && !errors.Is(writeErr, models.ErrAuthSessionVersionChanged) {
 				t.Fatalf("day write: %v", writeErr)
 			}
-			_ = importErr
+			if importErr != nil && !errors.Is(importErr, models.ErrAuthSessionVersionChanged) && !errors.Is(importErr, services.ErrImportWriteFailed) {
+				t.Fatalf("import: %v", importErr)
+			}
 			if n, hasStart := ownerDataLeftAfterWipe(t, database, userID); n != 0 || hasStart {
 				t.Fatalf("iteration %d: expected nothing to outlive the wipe, got %d days, start set=%v", i, n, hasStart)
 			}
