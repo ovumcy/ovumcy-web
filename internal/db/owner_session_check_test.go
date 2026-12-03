@@ -47,6 +47,9 @@ func TestRequireOwnerSessionVersionForUpdateRefusesEveryMissingOperand(t *testin
 	if err := repo.SetLongPeriodWarningCycleStart(ctx, 0, time.Now()); err == nil {
 		t.Fatal("expected a zero user id to be refused by the long-period ack")
 	}
+	if err := repo.MarkPeriodTipShown(ctx, 0); err == nil {
+		t.Fatal("expected a zero user id to be refused by the period-tip ack")
+	}
 
 	sqlDB, err := database.DB()
 	if err != nil {
