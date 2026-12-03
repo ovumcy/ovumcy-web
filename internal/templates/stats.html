@@ -642,6 +642,40 @@
       {{end}}
     </div>
     {{end}}
+
+    {{if and .IsOwner .ShowSexActivityPanel}}
+    <section class="card p-4 sm:p-5 space-y-4" data-stats-sex-activity aria-labelledby="sex-activity-title">
+      <div>
+        <h2 id="sex-activity-title" class="journal-subtitle">{{t .Messages "stats.sex_activity_title"}}</h2>
+        <p class="journal-muted mt-1 text-sm">{{t .Messages "stats.sex_activity_subtitle"}}</p>
+      </div>
+      {{if .HasSexActivityInsight}}
+      {{$insight := .SexActivityInsight}}
+      <div data-stats-sex-activity-summary>
+        <p class="text-sm">{{printf (tn .Messages .Lang "stats.sex_activity_summary" $insight.TotalDays) $insight.TotalDays}}</p>
+        <p class="journal-muted text-xs">{{printf (t .Messages "stats.sex_activity_cycles") $insight.CycleCount}}</p>
+      </div>
+      <ul class="grid gap-3 sm:grid-cols-2">
+        {{range $index, $bucket := $insight.Buckets}}
+        <li class="card-quiet card-fit" data-sex-activity-bucket data-day-start="{{$bucket.DayStart}}" data-day-end="{{$bucket.DayEnd}}" data-protected="{{$bucket.Protected}}" data-unprotected="{{$bucket.Unprotected}}">
+          <p id="sex-activity-bucket-{{$index}}" class="text-sm font-semibold text-(--text-primary)">
+            {{if $bucket.DayEnd}}{{printf (t $.Messages "stats.sex_activity_days_range") $bucket.DayStart $bucket.DayEnd}}{{else}}{{printf (t $.Messages "stats.sex_activity_days_open") $bucket.DayStart}}{{end}}
+          </p>
+          <progress class="phase-mood-meter mt-3" value="{{formatFloat $bucket.Percentage}}" max="100" aria-labelledby="sex-activity-title sex-activity-bucket-{{$index}}">{{formatNumber $.Lang $bucket.Percentage}}%</progress>
+          <p class="mt-3 text-sm">{{printf (tn $.Messages $.Lang "stats.sex_activity_bucket_days" $bucket.Total) $bucket.Total}}</p>
+          <p class="journal-muted text-xs">{{t $.Messages "dashboard.sex.protected"}}{{t $.Messages "common.colon"}} {{$bucket.Protected}} · {{t $.Messages "dashboard.sex.unprotected"}}{{t $.Messages "common.colon"}} {{$bucket.Unprotected}}</p>
+        </li>
+        {{end}}
+      </ul>
+      <p class="journal-muted text-xs">{{t .Messages "stats.sex_activity_note"}}</p>
+      {{else}}
+      <div class="stats-empty-state" data-stats-sex-activity-empty>
+        <span class="stats-empty-icon" aria-hidden="true">{{template "icon" "document"}}</span>
+        <p class="journal-muted text-sm">{{t .Messages "stats.sex_activity_empty"}}</p>
+      </div>
+      {{end}}
+    </section>
+    {{end}}
   {{end}}
 
   {{if .IsOwner}}

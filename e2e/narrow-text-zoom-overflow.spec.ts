@@ -60,6 +60,14 @@ async function seedAccountWithCycles(
       });
       expect(response.status(), `save symptoms ${daysAgo} days ago`).toBeLessThan(400);
     }
+    // Enough logged sex days for the WEB-599 panel to draw its buckets.
+    for (const [daysAgo, sexActivity] of [[50, 'protected'], [20, 'unprotected'], [10, 'protected']] as const) {
+      const response = await page.request.put(`/api/v1/days/${shiftISODate(today, -daysAgo)}`, {
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        data: { sex_activity: sexActivity },
+      });
+      expect(response.status(), `save sex activity ${daysAgo} days ago`).toBeLessThan(400);
+    }
   }
 
   if (symptoms) {
@@ -190,6 +198,7 @@ for (const width of [320, 375]) {
           await expect(
             page.locator('[data-stats-last-cycle-symptoms] .stats-symptom-name', { hasText: LONG_SYMPTOM_NAME }),
           ).toBeVisible();
+          await expect(page.locator('[data-sex-activity-bucket]').first()).toBeVisible();
           const { rows, dropped } = await frequenciesBelowTheirName(page);
           expect(rows, 'symptom rows rendered').toBeGreaterThan(1);
           expect(dropped, 'at normal text every frequency shares its name line').toEqual([]);
