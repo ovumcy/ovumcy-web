@@ -62,11 +62,18 @@ var ownerScopedUserColumnWrites = map[string]bool{}
 // transaction runner is configured, which bootstrap.BuildDependencies never
 // leaves unset; the value says so per entry.
 var ownerSessionGuards = map[string]string{
-	modulePath + "/internal/services.withinOwnerSessionTransaction":              "the check itself",
-	"(*" + modulePath + "/internal/services.DayService).withinTransaction":       "forwards to withinOwnerSessionTransaction; bootstrap always sets runInTx",
-	"(*" + modulePath + "/internal/services.ImportService).withinTransaction":    "forwards to withinOwnerSessionTransaction; bootstrap always sets runInTx",
-	"(*" + modulePath + "/internal/services.SymptomService).withinOwnerSession":  "forwards to withinOwnerSessionTransaction; bootstrap binds BindOwnerSessionTx",
-	"(*" + modulePath + "/internal/services.SettingsService).withinOwnerSession": "forwards to withinOwnerSessionTransaction; bootstrap binds BindOwnerSessionTx",
+	modulePath + "/internal/services.withinOwnerSessionTransaction":                "the check itself",
+	"(*" + modulePath + "/internal/services.DayService).withinTransaction":         "forwards to withinOwnerSessionTransaction; bootstrap always sets runInTx",
+	"(*" + modulePath + "/internal/services.ImportService).withinTransaction":      "forwards to withinOwnerSessionTransaction; bootstrap always sets runInTx",
+	"(*" + modulePath + "/internal/services.SymptomService).withinOwnerSession":    "forwards to withinOwnerSessionTransaction; bootstrap binds BindOwnerSessionTx",
+	"(*" + modulePath + "/internal/services.SettingsService).withinOwnerSession":   "forwards to withinOwnerSessionTransaction; bootstrap binds BindOwnerSessionTx",
+	"(*" + modulePath + "/internal/services.OnboardingService).withinOwnerSession": "forwards to withinOwnerSessionTransaction; bootstrap binds BindOwnerSessionTx",
+	// The fenced saves check inside the fence's own transaction instead
+	// (db.UserRepository.UnderOwnerSession): the fence takes its writer lock
+	// before that transaction, so an owner-row lock around it would invert the
+	// order clear-data takes the two in.
+	"(*" + modulePath + "/internal/services.CalendarFeedSettingsService).withinOwnerSession": "hands fn the writer UnderOwnerSession binds; bootstrap binds BindOwnerSession",
+	"(*" + modulePath + "/internal/services.WebhookSettingsService).withinOwnerSession":      "hands fn the writer UnderOwnerSession binds; bootstrap binds BindOwnerSession",
 }
 
 // ownerSessionGuardParams are func-typed parameters a function only ever
@@ -110,15 +117,6 @@ var ownerSessionUncheckedWrites = map[string]string{
 	"(*services.CalendarFeedSettingsService).ClaimFeedReveal -> (*db.UserRepository).ClaimCalendarFeedReveal":      "one-time reveal claim; it arms nothing",
 	"(*services.CalendarFeedSettingsService).RevokeFeedToken -> (*db.UserRepository).ClearCalendarFeedToken":       "a revocation: after the wipe it only clears again",
 	"(*services.WebhookSettingsService).RemoveWebhookDestination -> (*db.UserRepository).RemoveWebhookDestination": "a removal: after the wipe it only clears again",
-	// Open siblings, tracked on the WEB-598 checklist with a ready brief: each
-	// writes a column clear-data resets (a feed token, a webhook endpoint, the
-	// onboarding answers incl. last_period_start) without the check.
-	"(*services.CalendarFeedSettingsService).GenerateFeedToken -> (*db.UserRepository).SaveCalendarFeedToken": "open sibling (WEB-598 checklist): re-arms a feed the wipe removed",
-	"(*services.WebhookSettingsService).SaveWebhookSettings -> (*db.UserRepository).SaveWebhookSettings":      "open sibling (WEB-598 checklist): re-arms an endpoint the wipe cleared",
-	"(*services.OnboardingService).SaveStep1 -> (*db.UserRepository).SaveOnboardingStep1":                     "open sibling (WEB-598 checklist): onboarding answers clear-data resets",
-	"(*services.OnboardingService).SaveStep2 -> (*db.UserRepository).SaveOnboardingStep2":                     "open sibling (WEB-598 checklist): onboarding answers clear-data resets",
-	"(*services.OnboardingService).SkipStep1 -> (*db.UserRepository).ClearOnboardingStart":                    "open sibling (WEB-598 checklist): onboarding answers clear-data resets",
-	"(*services.OnboardingService).completeOnboarding -> (*db.UserRepository).CompleteOnboarding":             "open sibling (WEB-598 checklist): onboarding answers clear-data resets",
 }
 
 // ownerSessionAntiVacuity are reached from a handler and write only under a
@@ -126,6 +124,10 @@ var ownerSessionUncheckedWrites = map[string]string{
 var ownerSessionAntiVacuity = []string{
 	"(*" + modulePath + "/internal/services.DayService).UpsertDayEntryWithAutoFillAt",
 	"(*" + modulePath + "/internal/services.ImportService).ImportJSON",
+	"(*" + modulePath + "/internal/services.CalendarFeedSettingsService).GenerateFeedToken",
+	"(*" + modulePath + "/internal/services.WebhookSettingsService).SaveWebhookSettingsFromForm",
+	"(*" + modulePath + "/internal/services.OnboardingService).SaveStep1",
+	"(*" + modulePath + "/internal/services.OnboardingService).CompleteOnboardingForUser",
 }
 
 var gormWriteMethods = map[string]bool{

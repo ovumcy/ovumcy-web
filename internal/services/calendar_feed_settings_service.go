@@ -74,6 +74,27 @@ type CalendarFeedSettingsRepository interface {
 type CalendarFeedSettingsService struct {
 	users     CalendarFeedSettingsRepository
 	secretKey []byte
+	// ownerSessionUsers binds the mint's write to the owner-session check
+	// (BindOwnerSession).
+	ownerSessionUsers OwnerSessionBinder[CalendarFeedTokenWriter]
+}
+
+// CalendarFeedTokenWriter is the feed mint's one write.
+type CalendarFeedTokenWriter interface {
+	SaveCalendarFeedToken(ctx context.Context, userID uint, columns models.CalendarFeedTokenColumns) error
+}
+
+// BindOwnerSession runs the mint's write under the owner-session check, so a
+// mint authenticated before clear-data never re-arms a feed after the wipe.
+// bind yields the writer checked inside the fenced write's own transaction.
+func (service *CalendarFeedSettingsService) BindOwnerSession(bind OwnerSessionBinder[CalendarFeedTokenWriter]) {
+	service.ownerSessionUsers = bind
+}
+
+// withinOwnerSession runs fn on the checked writer for the request's session.
+// Unbound (a unit test) it runs fn on this service's repository.
+func (service *CalendarFeedSettingsService) withinOwnerSession(ctx context.Context, userID uint, fn func(CalendarFeedTokenWriter) error) error {
+	return withinFencedOwnerSession[CalendarFeedTokenWriter](ctx, service.ownerSessionUsers, service.users, userID, fn)
 }
 
 // NewCalendarFeedSettingsService wires the lifecycle service from the user
@@ -120,7 +141,13 @@ func (service *CalendarFeedSettingsService) GenerateFeedToken(ctx context.Contex
 			return "", fmt.Errorf("%w: %v", ErrCalendarFeedTokenDeliver, err)
 		}
 	}
-	if err := service.users.SaveCalendarFeedToken(ctx, userID, columns); err != nil {
+	if err := service.withinOwnerSession(ctx, userID, func(users CalendarFeedTokenWriter) error {
+		return users.SaveCalendarFeedToken(ctx, userID, columns)
+	}); err != nil {
+		// Kept whole: a half-advanced fence arrives joined to the refusal.
+		if errors.Is(err, ErrAuthSessionVersionChanged) {
+			return "", fmt.Errorf("%w: %w", ErrCalendarFeedTokenPersist, err)
+		}
 		return "", fmt.Errorf("%w: %v", ErrCalendarFeedTokenPersist, err)
 	}
 	return fullToken, nil

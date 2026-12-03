@@ -54,7 +54,7 @@ func (handler *Handler) OnboardingComplete(c fiber.Ctx) error {
 			return handler.failMutation(c, onboardingCompleteMutation, onboardingStepsRequiredErrorSpec())
 		}
 		// codecov:ignore:end
-		return handler.failMutation(c, onboardingCompleteMutation, onboardingFinishErrorSpec())
+		return handler.failMutation(c, onboardingCompleteMutation, ownerSessionRefusalOrSpec(err, onboardingFinishErrorSpec()))
 	}
 
 	handler.logMutationSuccess(c, onboardingCompleteMutation)

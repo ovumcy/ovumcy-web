@@ -347,6 +347,12 @@ func (repo *DailyLogRepository) LoadLastPeriodStartForUpdate(ctx context.Context
 // none (BEGIN IMMEDIATE serializes writers). A zero userID, a version below 1
 // and a missing owner row are refusals, never a reason to skip the comparison.
 func (repo *DailyLogRepository) RequireOwnerSessionVersionForUpdate(ctx context.Context, userID uint, sessionVersion int) error {
+	return requireOwnerSessionVersionForUpdate(ctx, repo.database, userID, sessionVersion)
+}
+
+// requireOwnerSessionVersionForUpdate is RequireOwnerSessionVersionForUpdate on
+// any transaction handle.
+func requireOwnerSessionVersionForUpdate(ctx context.Context, database *gorm.DB, userID uint, sessionVersion int) error {
 	if userID == 0 {
 		return errors.New("user id is required")
 	}
@@ -354,7 +360,7 @@ func (repo *DailyLogRepository) RequireOwnerSessionVersionForUpdate(ctx context.
 		return models.ErrAuthSessionVersionChanged
 	}
 	var owner models.User
-	err := repo.database.WithContext(ctx).Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+	err := database.WithContext(ctx).Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
 		Select("id", "auth_session_version").
 		Where("id = ?", userID).
 		First(&owner).Error
