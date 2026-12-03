@@ -147,6 +147,41 @@ func TestStatsPageRendersTheCycleHistoryTable(t *testing.T) {
 	}
 }
 
+// WEB-591: the history scroller must be keyboard-reachable with a name (Safari
+// does not focus scrollers on its own) and must not be the BBT table's
+// two-axis max-height box.
+func TestStatsCycleHistoryScrollerIsFocusableAndNamed(t *testing.T) {
+	document := mustParseHTMLDocument(t, statsCycleHistoryPage(t, true, true))
+	table := htmlFindElement(document, func(node *html.Node) bool { return htmlHasAttr(node, "data-cycle-history-table") })
+	if table == nil {
+		t.Fatal("expected the history table")
+	}
+	var scroller *html.Node
+	for node := table.Parent; node != nil; node = node.Parent {
+		if htmlHasAttr(node, "data-cycle-history-scroll") {
+			scroller = node
+			break
+		}
+	}
+	if scroller == nil {
+		t.Fatal("expected the table inside a data-cycle-history-scroll wrapper")
+	}
+	if htmlAttr(scroller, "tabindex") != "0" || htmlAttr(scroller, "role") != "region" || strings.TrimSpace(htmlAttr(scroller, "aria-labelledby")) == "" {
+		t.Fatal("expected the scroller to be a focusable, labelled region")
+	}
+	if strings.Contains(htmlAttr(scroller, "class"), "chart-table-scroll") {
+		t.Fatal("expected no vertical max-height scroller on the history table")
+	}
+	labelID := htmlAttr(scroller, "aria-labelledby")
+	label := htmlFindElement(document, func(node *html.Node) bool { return htmlAttr(node, "id") == labelID })
+	if label == nil || strings.TrimSpace(htmlNodeText(label)) == "" {
+		t.Fatalf("expected aria-labelledby %q to name an element with text", labelID)
+	}
+	if htmlFindElement(table, func(node *html.Node) bool { return node.Type == html.ElementNode && node.Data == "caption" }) != nil {
+		t.Fatal("expected the caption outside the scroller")
+	}
+}
+
 func TestStatsCycleHistoryDropsTheTemperatureColumnsWithBBTOff(t *testing.T) {
 	rendered := statsCycleHistoryPage(t, false, true)
 	if !strings.Contains(rendered, "data-cycle-history-row") {

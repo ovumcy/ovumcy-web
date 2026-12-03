@@ -442,11 +442,11 @@
          under the page's standing disclaimer. */}}
     {{$history := .CycleHistory}}
     <section class="card p-4 sm:p-5" data-stats-cycle-history>
-      <h2 class="journal-subtitle">{{t .Messages "stats.cycle_history_title"}}</h2>
+      <h2 id="stats-cycle-history-title" class="journal-subtitle">{{t .Messages "stats.cycle_history_title"}}</h2>
       <p class="journal-muted mt-1 text-sm">{{t .Messages "stats.cycle_history_subtitle"}}</p>
-      <div class="chart-table-scroll mt-3">
-        <table class="chart-table" data-cycle-history-table>
-          <caption class="chart-table-caption">{{t .Messages "stats.cycle_history_caption"}}</caption>
+      <p id="stats-cycle-history-caption" class="chart-table-caption mt-3">{{t .Messages "stats.cycle_history_caption"}}</p>
+      <div class="cycle-history-scroll" role="region" tabindex="0" aria-labelledby="stats-cycle-history-title" data-cycle-history-scroll>
+        <table class="chart-table" data-cycle-history-table aria-describedby="stats-cycle-history-caption">
           <thead>
             <tr>
               <th scope="col">{{t .Messages "stats.cycle_history_start"}}</th>
