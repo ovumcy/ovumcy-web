@@ -1,6 +1,6 @@
 ### Security
 
-- **With `COOKIE_SECURE=true`, the language and timezone cookies carry the `__Host-` prefix too.** They are
+- **Breaking: with `COOKIE_SECURE=true`, the language and timezone cookies carry the `__Host-` prefix too.** They are
   now `__Host-ovumcy_lang` and `__Host-ovumcy_tz`. An application on a sibling subdomain could set an
   `ovumcy_tz` for the whole domain and so move the day the dashboard saves to and the dates onboarding
   records; the server no longer reads the unprefixed names, and expires a browser's old copies on its next
