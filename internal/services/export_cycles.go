@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -28,7 +29,7 @@ type ExportCycleSummary struct {
 // before the range is not counted: the range limits what leaves the instance,
 // and a cycle day there would date a start the file does not carry.
 type ExportCycles struct {
-	starts    []string
+	starts    []time.Time
 	Summaries []ExportCycleSummary
 }
 
@@ -63,18 +64,27 @@ func (service *ExportService) BuildCycles(ctx context.Context, user *models.User
 			continue
 		}
 		key := start.Format(exportDateLayout)
-		cycles.starts = append(cycles.starts, key)
+		startDay, err := time.Parse(exportDateLayout, key)
+		if err != nil {
+			return ExportCycles{}, err
+		}
+		cycles.starts = append(cycles.starts, startDay)
 		numbers[key] = len(cycles.starts)
 	}
 
+	sorted := sortDailyLogs(logs)
 	for _, span := range buildCompletedCycleSpans(logs, location, boundaryCtx) {
+		if err := ctx.Err(); err != nil {
+			return ExportCycles{}, err
+		}
 		number, ok := numbers[span.Start.Format(exportDateLayout)]
 		lastDay := AddCalendarDays(span.NextStart, -1, location)
 		if !ok || CalendarDaysBetween(span.NextStart, today) < 0 || !exportRangeHoldsDay(from, to, lastDay) {
 			continue
 		}
+		spanLogs := completedCycleSpanLogs(sorted, span)
 		row := StatsCycleHistoryRow{Start: span.Start, CycleLength: span.CycleLength}
-		describeCycleHistoryTemperatures(&row, logs, span, location, StatsCycleHistory{ShowBBT: true, ShowDetails: true})
+		describeCycleHistoryTemperatures(&row, spanLogs, span, location, StatsCycleHistory{ShowBBT: true, ShowDetails: true})
 		cycles.Summaries = append(cycles.Summaries, ExportCycleSummary{
 			Cycle:                  number,
 			Start:                  span.Start.Format(exportDateLayout),
@@ -84,7 +94,7 @@ func (service *ExportService) BuildCycles(ctx context.Context, user *models.User
 			FirstHighCycleDay:      row.FirstHighDay,
 			ExcludedReadings:       row.ExcludedReadings,
 			NewThermometerCycleDay: row.NewThermometerDay,
-			LastPeakMucusCycleDay:  lastPeakMucusCycleDay(logs, span, location),
+			LastPeakMucusCycleDay:  lastPeakMucusCycleDay(spanLogs, span, location),
 		})
 	}
 	return cycles, nil
@@ -97,13 +107,11 @@ func (cycles ExportCycles) Position(date string) (int, int) {
 	if err != nil {
 		return 0, 0
 	}
-	for index := len(cycles.starts) - 1; index >= 0; index-- {
-		if cycles.starts[index] <= date {
-			start, _ := time.Parse(exportDateLayout, cycles.starts[index])
-			return index + 1, CalendarDaysBetween(start, day) + 1
-		}
+	count := sort.Search(len(cycles.starts), func(index int) bool { return cycles.starts[index].After(day) })
+	if count == 0 {
+		return 0, 0
 	}
-	return 0, 0
+	return count, CalendarDaysBetween(cycles.starts[count-1], day) + 1
 }
 
 // BuildJSONEntriesInCycles is BuildJSONEntries with each entry placed in its

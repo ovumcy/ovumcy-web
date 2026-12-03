@@ -1,6 +1,7 @@
 package services
 
 import (
+	"sort"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -52,6 +53,7 @@ func buildStatsCycleHistory(user *models.User, stats CycleStats, logs []models.D
 		ShowDetails: visibility.ShowBBTField && visibility.ShowBBTDetails,
 		ShowLuteal:  visibility.ShowBBTField && !PredictionsSuppressed(user, stats),
 	}
+	sorted := sortDailyLogs(logs)
 	for index := len(completedCycles) - 1; index >= 0; index-- {
 		cycle := completedCycles[index]
 		if CalendarDaysBetween(cycle.NextStart, today) < 0 {
@@ -59,11 +61,22 @@ func buildStatsCycleHistory(user *models.User, stats CycleStats, logs []models.D
 		}
 		row := StatsCycleHistoryRow{Start: cycle.Start, CycleLength: cycle.CycleLength}
 		if history.ShowBBT {
-			describeCycleHistoryTemperatures(&row, logs, cycle, location, history)
+			describeCycleHistoryTemperatures(&row, completedCycleSpanLogs(sorted, cycle), cycle, location, history)
 		}
 		history.Rows = append(history.Rows, row)
 	}
 	return history
+}
+
+// completedCycleSpanLogs is the part of the date-sorted logs a completed
+// cycle's walks can read: its days, with two days' margin either side for a
+// stored date's zone offset. Each walk still filters by the cycle's own days.
+func completedCycleSpanLogs(sorted []models.DailyLog, cycle completedCycleSpan) []models.DailyLog {
+	from := cycle.Start.AddDate(0, 0, -2)
+	to := cycle.NextStart.AddDate(0, 0, 2)
+	low := sort.Search(len(sorted), func(index int) bool { return !sorted[index].Date.Before(from) })
+	high := sort.Search(len(sorted), func(index int) bool { return sorted[index].Date.After(to) })
+	return sorted[low:high]
 }
 
 func describeCycleHistoryTemperatures(row *StatsCycleHistoryRow, logs []models.DailyLog, cycle completedCycleSpan, location *time.Location, history StatsCycleHistory) {

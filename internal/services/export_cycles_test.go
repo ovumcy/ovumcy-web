@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -159,8 +160,18 @@ func TestExportCycleCSVLabelsNameEveryVerdictAndRule(t *testing.T) {
 			t.Fatalf("csvCycleShiftRuleLabel(%q) = %q, want %q", value, got, want)
 		}
 	}
-	if number, day := (ExportCycles{starts: []string{"2026-01-05"}}).Position("not-a-date"); number != 0 || day != 0 {
+	if number, day := (ExportCycles{starts: []time.Time{time.Date(2026, time.January, 5, 0, 0, 0, 0, time.UTC)}}).Position("not-a-date"); number != 0 || day != 0 {
 		t.Fatalf("expected no position for a malformed date, got %d/%d", number, day)
+	}
+}
+
+func TestExportCyclesStopOnACancelledRequest(t *testing.T) {
+	logs, _, third := exportCyclesFixture(t)
+	service := NewExportService(&stubExportDayReader{logs: logs}, &stubExportSymptomReader{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := service.BuildCycles(ctx, &models.User{ID: 42, Role: models.RoleOwner}, nil, nil, third.AddDate(0, 0, 30), time.UTC); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected the cancelled request to stop the cycle walk, got %v", err)
 	}
 }
 
