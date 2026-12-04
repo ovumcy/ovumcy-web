@@ -13,8 +13,9 @@ import (
 
 // A stored day whose flow and BBT site are padded or mixed-case reads
 // normalised on the API and preselects in the day editor, and a write naming
-// cervical_mucus with a value outside its vocabulary is refused with 400
-// instead of erasing the stored pair.
+// cervical_mucus, pregnancy_test, sex_activity or lh_test with a value outside
+// its vocabulary is refused with 400 instead of erasing the stored value — a
+// recorded positive pregnancy test among them.
 func TestDayFieldsReadNormalisedAndAnInvalidEnumIsRefused(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "normalised-transport@example.com", "StrongPass1", true)
@@ -31,6 +32,7 @@ func TestDayFieldsReadNormalisedAndAnInvalidEnumIsRefused(t *testing.T) {
 		UserID: user.ID, Date: day, IsPeriod: true, BBT: &bbt,
 		MucusSensation: models.MucusSensationDry, MucusAppearance: models.MucusAppearanceCreamy,
 		CervicalMucus: models.CervicalMucusCreamy, PregnancyTest: models.PregnancyTestPositive,
+		SexActivity: models.SexActivityProtected, LHTest: models.LHTestPositive,
 	}).Error; err != nil {
 		t.Fatalf("create day: %v", err)
 	}
@@ -66,16 +68,25 @@ func TestDayFieldsReadNormalisedAndAnInvalidEnumIsRefused(t *testing.T) {
 		t.Error("bbt_site: the stored 'ORAL ' does not preselect oral")
 	}
 
-	status, raw = sendDayRequest(t, app, http.MethodPatch, path, authCookie, "", `{"cervical_mucus":"foo"}`)
-	if status != http.StatusBadRequest {
-		t.Errorf("PATCH cervical_mucus=foo answered %d, want 400: %s", status, raw)
+	for _, body := range []string{
+		`{"cervical_mucus":"foo"}`,
+		`{"pregnancy_test":"maybe"}`,
+		`{"sex_activity":"x"}`,
+		`{"lh_test":"x"}`,
+	} {
+		status, raw = sendDayRequest(t, app, http.MethodPatch, path, authCookie, "", body)
+		if status != http.StatusBadRequest {
+			t.Errorf("PATCH %s answered %d, want 400: %s", body, status, raw)
+		}
 	}
 	var kept models.DailyLog
 	if err := database.Where("user_id = ? AND date = ?", user.ID, day).First(&kept).Error; err != nil {
 		t.Fatalf("reload: %v", err)
 	}
 	if kept.MucusSensation != models.MucusSensationDry || kept.MucusAppearance != models.MucusAppearanceCreamy ||
-		kept.PregnancyTest != models.PregnancyTestPositive {
-		t.Fatalf("a refused PATCH changed the day: %q %q %q", kept.MucusSensation, kept.MucusAppearance, kept.PregnancyTest)
+		kept.PregnancyTest != models.PregnancyTestPositive || kept.SexActivity != models.SexActivityProtected ||
+		kept.LHTest != models.LHTestPositive {
+		t.Fatalf("a refused PATCH changed the day: %q %q %q %q %q",
+			kept.MucusSensation, kept.MucusAppearance, kept.PregnancyTest, kept.SexActivity, kept.LHTest)
 	}
 }
