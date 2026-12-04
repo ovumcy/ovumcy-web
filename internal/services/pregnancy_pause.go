@@ -31,7 +31,7 @@ import (
 func ResolvePregnancyPause(logs []models.DailyLog, ctx BoundaryContext) (time.Time, bool) {
 	var latestPositive time.Time
 	for _, logEntry := range logs {
-		if logEntry.PregnancyTest != models.PregnancyTestPositive {
+		if DayPregnancyTest(logEntry) != models.PregnancyTestPositive {
 			continue
 		}
 		if latestPositive.IsZero() || logEntry.Date.After(latestPositive) {

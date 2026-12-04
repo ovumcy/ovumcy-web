@@ -35,8 +35,9 @@ func NormalizeDaySexActivity(value string) string {
 	}
 }
 
-// DaySexActivity, DayPregnancyTest and DayLHTest are a stored day's values as
-// reads show them, never the raw columns: a row may hold ' NONE ' or 'Positive'.
+// DaySexActivity, DayPregnancyTest, DayLHTest, DayFlow and DayBBTSite are a
+// stored day's values as reads show them, never the raw columns: a row may
+// hold ' NONE ' or 'Positive'.
 func DaySexActivity(entry models.DailyLog) string {
 	return NormalizeDaySexActivity(entry.SexActivity)
 }
@@ -47,6 +48,14 @@ func DayPregnancyTest(entry models.DailyLog) string {
 
 func DayLHTest(entry models.DailyLog) string {
 	return NormalizeDayLHTest(entry.LHTest)
+}
+
+func DayFlow(entry models.DailyLog) string {
+	return NormalizeDayFlow(entry.Flow)
+}
+
+func DayBBTSite(entry models.DailyLog) string {
+	return NormalizeDayBBTSite(entry.BBTSite)
 }
 
 func IsValidDaySexActivity(value string) bool {

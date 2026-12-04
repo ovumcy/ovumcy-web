@@ -67,7 +67,7 @@
 
     <fieldset class="space-y-2" data-period-fields {{if not .Log.IsPeriod}}hidden{{end}}>
       <legend class="field-label">{{t .Messages "dashboard.flow"}}</legend>
-      {{template "period_flow_options" (dict "Messages" .Messages "SelectedFlow" .Log.Flow "Compact" true "DisableWhenNotPeriod" true "CurrentIsPeriod" .Log.IsPeriod)}}
+      {{template "period_flow_options" (dict "Messages" .Messages "SelectedFlow" (dayFlow .Log) "Compact" true "DisableWhenNotPeriod" true "CurrentIsPeriod" .Log.IsPeriod)}}
       {{if .ShowSpottingCycleWarning}}
       <p class="journal-muted text-sm">{{t .Messages "dashboard.spotting_cycle_warning"}}</p>
       {{end}}
@@ -93,7 +93,7 @@
       "Excluded" .Log.BBTExcluded
       "ShowDetails" .ShowBBTDetails
       "Time" (displayBBTTime .Log.BBTTimeMinutes)
-      "Site" .Log.BBTSite
+      "Site" (dayBBTSite .Log)
       "NewThermometer" .Log.NewThermometer
       "TemperatureUnit" .TemperatureUnit
       "TemperatureInputMin" .TemperatureInputMin

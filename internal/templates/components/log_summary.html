@@ -4,7 +4,7 @@
     <p><span class="journal-muted">{{t .Messages "dashboard.period_day"}}{{t .Messages "common.colon"}}</span> {{if .Log.IsPeriod}}{{t .Messages "common.yes"}}{{else}}{{t .Messages "common.no"}}{{end}}</p>
     <p><span class="journal-muted">{{t .Messages "dashboard.mood"}}{{t .Messages "common.colon"}}</span> {{if gt .Log.Mood 0}}<span aria-hidden="true">{{moodEmoji .Log.Mood}}</span> <span data-mood-name-key="{{moodLabelKey .Log.Mood}}">{{moodLabel .Messages .Log.Mood}}</span>{{else}}{{.NoDataLabel}}{{end}}</p>
     {{if .Log.IsPeriod}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.flow"}}{{t .Messages "common.colon"}}</span> {{if eq .Log.Flow "none"}}{{t .Messages "dashboard.flow.unspecified"}}{{else}}{{flowLabel .Messages .Log.Flow}}{{end}}</p>
+    <p><span class="journal-muted">{{t .Messages "dashboard.flow"}}{{t .Messages "common.colon"}}</span> {{$flow := dayFlow .Log}}{{if eq $flow "none"}}{{t .Messages "dashboard.flow.unspecified"}}{{else}}{{flowLabel .Messages $flow}}{{end}}</p>
     {{end}}
   </div>
 

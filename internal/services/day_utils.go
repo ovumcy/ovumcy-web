@@ -264,7 +264,8 @@ func DayHasData(entry models.DailyLog) bool {
 	if strings.TrimSpace(entry.Notes) != "" {
 		return true
 	}
-	return strings.TrimSpace(entry.Flow) != "" && entry.Flow != models.FlowNone
+	flow := comparableDayFlow(entry.Flow)
+	return flow != "" && flow != models.FlowNone
 }
 
 // comparableDayFlow folds a flow to the spelling writes store (trimmed,

@@ -19,7 +19,7 @@ const noBreakSpace = string(rune(0x00a0))
 
 // TestMigration052MapsMixedCaseAndPaddedCervicalMucus replays migration 052 on
 // both engines over days whose cervical_mucus differs from the vocabulary only
-// in case or in the whitespace strings.TrimSpace cuts. Those days, and a
+// in case or in ASCII whitespace and the no-break space. Those days, and a
 // canonical value still on a none/none pair, get 051's mapping and a canonical
 // cervical_mucus. A day whose pair is already set and an out-of-vocabulary
 // value keep every column, and a second replay changes nothing.
@@ -49,6 +49,10 @@ func TestMigration052MapsMixedCaseAndPaddedCervicalMucus(t *testing.T) {
 			{"sticky", "none", "none"},
 			{"egg white", "none", "none"},
 			{" NONE ", "none", "none"},
+			// Padding outside 052's trim set: the row stays, the reader maps it
+			// (TestStoredDayFieldsReadNormalisedOnSQLite).
+			{" dry", "none", "none"},
+			{"\u0085creamy", "none", "none"},
 		}
 		want := []migration052Row{
 			{"eggwhite", "none", "stretchy"},
@@ -65,6 +69,8 @@ func TestMigration052MapsMixedCaseAndPaddedCervicalMucus(t *testing.T) {
 			seeds[11],
 			seeds[12],
 			seeds[13],
+			seeds[14],
+			seeds[15],
 		}
 
 		start := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
