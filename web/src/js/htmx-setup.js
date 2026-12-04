@@ -38,66 +38,41 @@
   // an answer that declares a shadow root: the app never sends one, and a
   // shadow root would put markup out of reach of htmx's script handling and of
   // the app's document-level guards.
-  // The scan follows the HTML tokenizer's attribute rules rather than a regex:
-  // an attribute may follow a quoted value with no space, a quote inside an
-  // unquoted value is plain text, and a ">" inside a quoted one does not end
-  // the tag. It is linear in the answer; an unterminated quote is refused.
-  function isTagSpace(ch) {
-    return ch === " " || ch === "\t" || ch === "\n" || ch === "\f" || ch === "\r";
-  }
+  // The check parses the answer rather than scanning it: htmx parses the same
+  // string with Document.parseHTMLUnsafe (or DOMParser), and DOMParser builds
+  // the same tree but leaves a declarative shadow root as its <template>, so
+  // what is read here is what the browser would attach. The parse needs
+  // TrustedHTML under the CSP; it gets it from this same policy, which passes
+  // the string through only while the probe runs.
+  var probingShadowRoot = false;
 
-  function declaresShadowRoot(html) {
-    var text = String(html).toLowerCase();
-    var length = text.length;
-    var at = text.indexOf("<template");
-    while (at !== -1) {
-      var j = at + 9;
-      var ch = text.charAt(j);
-      if (isTagSpace(ch) || ch === "/" || ch === ">") {
-        while (j < length) {
-          while (j < length && (isTagSpace(text.charAt(j)) || text.charAt(j) === "/")) {
-            j++;
-          }
-          if (j >= length || text.charAt(j) === ">") {
-            break;
-          }
-          var nameStart = j;
-          j++;
-          while (j < length && !isTagSpace(text.charAt(j)) && "/>=".indexOf(text.charAt(j)) === -1) {
-            j++;
-          }
-          if (text.slice(nameStart, j).indexOf("shadowroot") === 0) {
-            return true;
-          }
-          while (j < length && isTagSpace(text.charAt(j))) {
-            j++;
-          }
-          if (text.charAt(j) !== "=") {
-            continue;
-          }
-          j++;
-          while (j < length && isTagSpace(text.charAt(j))) {
-            j++;
-          }
-          var quote = text.charAt(j);
-          if (quote === "\"" || quote === "'") {
-            var close = text.indexOf(quote, j + 1);
-            // A candidate inside a comment or another tag's attribute is not a
-            // tag, so its "value" may swallow a real <template>; refuse then.
-            if (close === -1 || text.slice(j, close).indexOf("<template") !== -1) {
-              return true;
-            }
-            j = close + 1;
-          } else {
-            while (j < length && !isTagSpace(text.charAt(j)) && text.charAt(j) !== ">") {
-              j++;
-            }
-          }
+  function templateDeclaresShadowRoot(root) {
+    var templates = root.querySelectorAll("template");
+    for (var i = 0; i < templates.length; i++) {
+      var attributes = templates[i].attributes;
+      for (var k = 0; k < attributes.length; k++) {
+        if (attributes[k].name.indexOf("shadowroot") === 0) {
+          return true;
         }
       }
-      at = text.indexOf("<template", Math.max(j, at + 1));
+      if (templateDeclaresShadowRoot(templates[i].content)) {
+        return true;
+      }
     }
     return false;
+  }
+
+  function declaresShadowRoot(html, policy) {
+    var parsable = String(html);
+    if (policy) {
+      probingShadowRoot = true;
+      try {
+        parsable = policy.createHTML(parsable);
+      } finally {
+        probingShadowRoot = false;
+      }
+    }
+    return templateDeclaresShadowRoot(new DOMParser().parseFromString(parsable, "text/html"));
   }
 
   function refuseHtmxEval() {
@@ -109,7 +84,10 @@
     };
     var rules = {
       createHTML: function (html) {
-        if (declaresShadowRoot(html)) {
+        if (probingShadowRoot) {
+          return html;
+        }
+        if (declaresShadowRoot(html, policy)) {
           throw new Error("htmx declarative shadow roots are disabled");
         }
         return html;

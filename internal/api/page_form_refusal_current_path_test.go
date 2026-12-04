@@ -3,6 +3,7 @@ package api
 import (
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -58,6 +59,43 @@ func TestLanguageSwitchRefusalBackLinkReflectsOnlyAPlainPagePath(t *testing.T) {
 		}
 		if got := html.UnescapeString(href); got != want {
 			t.Fatalf("next %q: back link = %q, want %q", next, got, want)
+		}
+	}
+}
+
+// TestLanguageSwitchRefusalReadsNextOnlyFromAPlainFormBody: a refusal can run
+// ahead of the body-limit guard, so a multipart or encoded body is never parsed
+// for its back link; the urlencoded form the switcher sends still is.
+func TestLanguageSwitchRefusalReadsNextOnlyFromAPlainFormBody(t *testing.T) {
+	t.Parallel()
+
+	ctx := newRefusalPageContext(t, "lang-refusal-body-kind@example.com")
+	multipart := "--b\r\nContent-Disposition: form-data; name=\"next\"\r\n\r\n/calendar\r\n--b--\r\n"
+	for _, tc := range []struct {
+		name, contentType, encoding, body, want string
+	}{
+		{"multipart", "multipart/form-data; boundary=b", "", multipart, "/"},
+		{"encoded form", "application/x-www-form-urlencoded", "identity", "next=%2Fcalendar", "/"},
+		{"plain form with charset", "application/x-www-form-urlencoded; charset=UTF-8", "", "next=%2Fcalendar", "/calendar"},
+	} {
+		request := httptest.NewRequest(http.MethodPost, LanguageSwitchPath, strings.NewReader(tc.body))
+		request.Header.Set("Content-Type", tc.contentType)
+		if tc.encoding != "" {
+			request.Header.Set("Content-Encoding", tc.encoding)
+		}
+		request.Header.Set("Accept", noJSBrowserAccept)
+		response := mustAppResponse(t, ctx.app, request)
+		body := mustReadBodyString(t, response.Body)
+		_ = response.Body.Close()
+
+		_, section, _ := strings.Cut(body, "data-page-form-refusal")
+		_, href, found := strings.Cut(section, `<a href="`)
+		href, _, closed := strings.Cut(href, `"`)
+		if !found || !closed {
+			t.Fatalf("%s: refusal page (status %d) has no back link: %s", tc.name, response.StatusCode, body)
+		}
+		if got := html.UnescapeString(href); got != tc.want {
+			t.Fatalf("%s: back link = %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }

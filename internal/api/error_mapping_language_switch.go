@@ -39,8 +39,17 @@ func isLanguageSwitchPageNavigation(c fiber.Ctx) bool {
 // the page does not reflect what such a post names: the query keeps only the
 // current-path allowlist, and a path outside the plain page-path shape falls
 // back to "/".
+//
+// A refusal can run ahead of requestBodyLimitGuard (the edge limiter) or answer
+// its 413, so `next` is read only from the plain urlencoded body the /lang form
+// sends: a multipart or Content-Encoding body is never parsed or decoded here.
 func languageSwitchBackPath(c fiber.Ctx) string {
-	back := services.SanitizeCurrentPathQuery(services.SanitizeRedirectPath(c.FormValue("next"), "/"))
+	request := c.Request()
+	mediaType, _, _ := strings.Cut(string(request.Header.ContentType()), ";")
+	if len(request.Header.ContentEncoding()) != 0 || !strings.EqualFold(strings.TrimSpace(mediaType), fiber.MIMEApplicationForm) {
+		return "/"
+	}
+	back := services.SanitizeCurrentPathQuery(services.SanitizeRedirectPath(string(request.PostArgs().Peek("next")), "/"))
 	path, _, _ := strings.Cut(back, "?")
 	if !isPlainPagePath(path) {
 		return "/"

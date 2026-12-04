@@ -29,3 +29,24 @@ func TestSanitizeCSVTextCellNeutralizesAFormulaBehindInvisibleLeadingCharacters(
 		}
 	}
 }
+
+// A ';'-separated import (the de/fr spreadsheet default) splits a joined list
+// cell back into its items, so an item behind the first one is a cell start too.
+func TestSanitizeCSVTextListNeutralizesEveryItemNotOnlyTheFirst(t *testing.T) {
+	cases := []struct {
+		items []string
+		want  string
+	}{
+		{[]string{"headache", "=HYPERLINK(\"x\")"}, "headache; '=HYPERLINK(\"x\")"},
+		{[]string{"a", " +1", "\xe2\x80\x8b@SUM(A1)"}, "a; ' +1; '\xe2\x80\x8b@SUM(A1)"},
+		{[]string{"=1", "b"}, "'=1; b"},
+		{[]string{"\xe2\x80\x8b", "-1"}, "\xe2\x80\x8b; '-1"},
+		{[]string{"cramps", "a=b"}, "cramps; a=b"},
+		{nil, ""},
+	}
+	for _, tc := range cases {
+		if got := sanitizeCSVTextList(tc.items); got != tc.want {
+			t.Fatalf("%q exported as %q, want %q", tc.items, got, tc.want)
+		}
+	}
+}

@@ -135,9 +135,15 @@ test("ovumcy-htmx refuses an answer that declares a shadow root", async () => {
       "<template ' shadowrootmode=open></template>",
       '<template a"b shadowrootmode=open></template>',
       '<template =x shadowrootmode=open></template>',
-      '<template title="never closed shadowrootmode=open>',
       '<!-- <template a=" --> <template shadowrootmode=open> <p title="x">',
-      "<p title=\"<template a='\"><template shadowrootmode=open><i title='x'>"
+      "<p title=\"<template a='\"><template shadowrootmode=open><i title='x'>",
+      // WEB-601 D3: a real one behind an unquoted value or a comment-like
+      // quoted value, and one nested in another template's content.
+      "<p a=<template><template/shadowrootmode=open></template>",
+      '<template a="<!--"><template/shadowrootmode=open></template></template>',
+      "<template a=x<template><template/shadowrootmode=open></template></template>",
+      "<template><template><template shadowrootmode=closed></template></template></template>",
+      "<table><tr><td><template shadowrootmode=open></template></td></tr></table>"
     ]) {
       assert.throws(() => htmxPolicy.createHTML(answer), /declarative shadow roots are disabled/, answer);
     }
@@ -145,7 +151,12 @@ test("ovumcy-htmx refuses an answer that declares a shadow root", async () => {
       '<template id="row"><p>shadowrootmode</p></template>',
       '<template data-x="shadowrootmode"></template>',
       "<p>&lt;template shadowrootmode=open&gt;</p>",
-      '<templates shadowrootmode="open"></templates>'
+      '<templates shadowrootmode="open"></templates>',
+      // EOF inside the tag: the parser drops it, so no template is built.
+      '<template title="never closed shadowrootmode=open>',
+      '<template a="<template/shadowrootmode=open>"></template>',
+      "<!-- <template shadowrootmode=open> -->",
+      "<textarea><template shadowrootmode=open></textarea>"
     ]) {
       assert.equal(String(htmxPolicy.createHTML(answer)), answer);
     }
@@ -248,11 +259,14 @@ function clientSources() {
 test("no client source writes or parses an HTML string outside parseHTMLDocument", () => {
   const sink = /\.(?:innerHTML|outerHTML)\s*\+?=(?!=)|insertAdjacentHTML|document\.write|srcdoc|parseFromString|parseHTMLUnsafe|createContextualFragment|setHTMLUnsafe/g;
   const core = path.join(repoRoot, "web", "src", "js", "app", "00-core.js");
+  const htmxSetup = path.join(repoRoot, "web", "src", "js", "htmx-setup.js");
   const offenders = [];
   for (const file of clientSources()) {
     const code = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
     const hits = code.match(sink) || [];
-    const allowed = file === core ? ["parseFromString"] : [];
+    // htmx-setup.js runs before app.js can publish parseHTMLDocument, so its
+    // shadow-root probe parses once, through its own ovumcy-htmx policy.
+    const allowed = file === core || file === htmxSetup ? ["parseFromString"] : [];
     if (hits.join() !== allowed.join()) {
       offenders.push(`${path.relative(repoRoot, file)}: ${hits.join(", ")}`);
     }
