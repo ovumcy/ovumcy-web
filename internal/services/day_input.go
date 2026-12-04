@@ -96,10 +96,11 @@ func normalizeDayBBTExcluded(bbt *float64, excluded bool) bool {
 // Transport declines to read a hidden field at all (parseDayPayload), so no
 // HTTP request delivers a value here any more; keeping the rule in the service
 // is what makes it the service's own rather than a property of one transport.
-// Every one but notes could refuse a day this way — transport passes sex
-// activity and cervical mucus on as sent, only trimmed and lower-cased — and
-// all five are dropped so the rule does not have to be re-derived from what
-// each transport happens to sanitize.
+// Even before that, only bbt, cycle factors and cervical mucus could refuse a
+// day this way — transport normalizes sex activity to a valid spelling, passes
+// cervical mucus on as sent (trimmed, lower-cased) and merely trims notes —
+// and all five are dropped so the rule does not have to be re-derived from
+// what each transport happens to sanitize.
 //
 // On a day that does not exist yet there is nothing to merge, and this is then
 // the whole answer: a hidden field starts neutral instead of storing a value
