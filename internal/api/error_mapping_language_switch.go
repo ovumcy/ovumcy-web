@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"html/template"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/httpx"
@@ -33,8 +34,32 @@ func isLanguageSwitchPageNavigation(c fiber.Ctx) bool {
 // often an idle CSRF token — is a dead end. /lang is the one plain form that
 // carries a `next` field to read the back link from; the plain auth-form pages
 // (WEB-84) have no such field and use a fixed, route-mapped back path instead.
+//
+// A refusal is the arm a cross-site post reaches (it carries no CSRF token), so
+// the page does not reflect what such a post names: the query keeps only the
+// current-path allowlist, and a path outside the plain page-path shape falls
+// back to "/".
 func languageSwitchBackPath(c fiber.Ctx) string {
-	return services.SanitizeRedirectPath(c.FormValue("next"), "/")
+	back := services.SanitizeCurrentPathQuery(services.SanitizeRedirectPath(c.FormValue("next"), "/"))
+	path, _, _ := strings.Cut(back, "?")
+	if !isPlainPagePath(path) {
+		return "/"
+	}
+	return back
+}
+
+func isPlainPagePath(path string) bool {
+	if path == "" || path[0] != '/' || len(path) > 128 {
+		return false
+	}
+	for _, char := range path {
+		switch {
+		case char >= 'a' && char <= 'z', char >= '0' && char <= '9', char == '/', char == '-', char == '_':
+		default:
+			return false
+		}
+	}
+	return !strings.Contains(path, "//")
 }
 
 // sendStatusFragmentWithBackLink answers one mapped spec as the shared status

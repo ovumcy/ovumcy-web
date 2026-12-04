@@ -89,8 +89,9 @@ const pageFormRefusalTemplate = "page_form_refusal"
 // address goes through the same query allowlist as every other page's
 // (currentPathWithQuery): on /lang the back path is the form's own `next`, so a
 // cross-site post would otherwise put any query it likes into the switcher and
-// the outgoing privacy link. The link back itself keeps the whole `next` — it is
-// where a granted switch would have redirected.
+// the outgoing privacy link. The link back is filtered the same way
+// (languageSwitchBackPath), so the refusal reflects nothing a cross-site post
+// names beyond a plain page path and the allowlisted query.
 //
 // Should the page fail to render, the bare fragment carries the same refusal
 // rather than a template error mapped back into this branch.
