@@ -241,7 +241,7 @@ func TestImportRestoreOfTheOnboardingStartReportsAStorageFailure(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			service := &ImportService{users: users}
-			err := service.restoreOnboardingStart(context.Background(), 1, json.RawMessage(`"2026-09-14"`), now, time.UTC)
+			_, err := service.importAt(context.Background(), 1, []byte(`{"entries":[],"last_period_start":"2026-09-14"}`), now, time.UTC)
 			if !errors.Is(err, ErrImportWriteFailed) {
 				t.Fatalf("err = %v, want ErrImportWriteFailed", err)
 			}
@@ -274,7 +274,11 @@ func TestImportRestoresTheOnboardingStartOnlyWhereTheAccountHasNone(t *testing.T
 		t.Run(testCase.name, func(t *testing.T) {
 			users := &onboardingImportUsers{user: testCase.user}
 			service := &ImportService{users: users}
-			if err := service.restoreOnboardingStart(context.Background(), 1, testCase.raw, now, time.UTC); err != nil {
+			payload := []byte(`{"entries":[]}`)
+			if testCase.raw != nil {
+				payload = []byte(`{"entries":[],"last_period_start":` + string(testCase.raw) + `}`)
+			}
+			if _, err := service.importAt(context.Background(), 1, payload, now, time.UTC); err != nil {
 				t.Fatal(err)
 			}
 			if wrote := len(users.updates) == 1; wrote != testCase.wantWrite {

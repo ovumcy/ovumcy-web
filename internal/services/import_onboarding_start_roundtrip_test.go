@@ -125,6 +125,15 @@ func TestImportJSONReportsAFailedOnboardingStartRestore(t *testing.T) {
 	if _, err := service.ImportJSON(ownerCtx(target.ID), target.ID, payload, time.UTC); !errors.Is(err, ErrImportWriteFailed) {
 		t.Fatalf("ImportJSON err = %v, want ErrImportWriteFailed", err)
 	}
+	// The refusal comes before anything commits: an import never reports a
+	// failure over days it has already written.
+	logs, err := repositories.DailyLogs.ListByUser(context.Background(), target.ID)
+	if err != nil {
+		t.Fatalf("list days: %v", err)
+	}
+	if len(logs) != 0 {
+		t.Fatalf("a failed import left %d days committed, want none", len(logs))
+	}
 }
 
 func TestExportOnboardingStartFollowsTheRequestedRange(t *testing.T) {
