@@ -8,6 +8,43 @@ import (
 	"testing"
 )
 
+// TestLanguageSwitchRefusalBackLinkReflectsOnlyAPlainPagePath: the refusal is
+// what a cross-site post reaches, so its back link keeps a plain page path and
+// the allowlisted query only; any other `next` sends the browser to "/".
+func TestLanguageSwitchRefusalBackLinkReflectsOnlyAPlainPagePath(t *testing.T) {
+	t.Parallel()
+
+	ctx := newRefusalPageContext(t, "lang-refusal-back-link@example.com")
+	for next, want := range map[string]string{
+		"/calendar?month=2026-01&error=leak-probe": "/calendar?month=2026-01",
+		"/Leak-Probe":                    "/",
+		"/static/leak-probe.js":          "/",
+		"/settings/%3Cleak-probe%3E":     "/",
+		"https://example.com/leak-probe": "/",
+	} {
+		request := languageSwitchRequest("ru", next, "")
+		request.Header.Set("Accept", noJSBrowserAccept)
+		response := mustAppResponse(t, ctx.app, request)
+		body := mustReadBodyString(t, response.Body)
+		_ = response.Body.Close()
+		assertStatusCode(t, response, http.StatusForbidden)
+
+		_, section, found := strings.Cut(body, "data-page-form-refusal")
+		section, _, closed := strings.Cut(section, "</section>")
+		if !found || !closed {
+			t.Fatalf("next %q: refusal page lacks its content section: %s", next, body)
+		}
+		_, href, found := strings.Cut(section, `<a href="`)
+		href, _, closed = strings.Cut(href, `"`)
+		if !found || !closed {
+			t.Fatalf("next %q: refusal page has no back link: %s", next, section)
+		}
+		if got := html.UnescapeString(href); got != want {
+			t.Fatalf("next %q: back link = %q, want %q", next, got, want)
+		}
+	}
+}
+
 // TestLanguageSwitchRefusalPageFiltersItsOwnAddressQuery submits the language
 // switch the way a page that is not ours would — no CSRF token, a `next` path
 // carrying an address the app never asked for — and reads the refusal page's
@@ -28,8 +65,9 @@ func TestLanguageSwitchRefusalPageFiltersItsOwnAddressQuery(t *testing.T) {
 
 	assertStatusCode(t, response, http.StatusForbidden)
 	body := mustReadBodyString(t, response.Body)
-	// The refusal's own back link is the form's `next`, exactly where a granted
-	// switch would have redirected; the layout around it is what is read here.
+	// The refusal's own back link is pinned by
+	// TestLanguageSwitchRefusalBackLinkReflectsOnlyAPlainPagePath; the layout
+	// around it is what is read here.
 	before, rest, found := strings.Cut(body, "data-page-form-refusal")
 	_, after, closed := strings.Cut(rest, "</section>")
 	if !found || !closed {

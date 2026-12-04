@@ -77,7 +77,9 @@ func sanitizeRequestLogSegment(segment string) string {
 	case isOpaqueRequestLogSegment(segment):
 		return ":token"
 	default:
-		return segment
+		// A near-miss of the feed URL ("<token>.ics.bak", "<token>;x") is no
+		// route and no whole-segment token, yet still carries the token value.
+		return logOpaqueTokenPattern.ReplaceAllString(segment, ":token")
 	}
 }
 

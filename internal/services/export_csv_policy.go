@@ -1,6 +1,6 @@
 package services
 
-import "strings"
+import "unicode"
 
 func sanitizeCSVTextCell(value string) string {
 	if value == "" {
@@ -13,16 +13,20 @@ func sanitizeCSVTextCell(value string) string {
 	return value
 }
 
+// hasDangerousCSVPrefix reads past every leading space, invisible format
+// character and non-breaking space a spreadsheet skips before it decides a
+// cell is a formula, and checks the first visible character, full-width
+// operators included.
 func hasDangerousCSVPrefix(value string) bool {
-	trimmed := strings.TrimLeft(value, " ")
-	if trimmed == "" {
+	for _, char := range value {
+		switch char {
+		case '=', '+', '-', '@', '\t', '\r', '\n', '＝', '＋', '－', '＠':
+			return true
+		}
+		if unicode.IsSpace(char) || unicode.IsControl(char) || unicode.Is(unicode.Cf, char) {
+			continue
+		}
 		return false
 	}
-
-	switch trimmed[0] {
-	case '=', '+', '-', '@', '\t', '\r', '\n':
-		return true
-	default:
-		return false
-	}
+	return false
 }

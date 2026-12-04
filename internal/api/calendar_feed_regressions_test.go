@@ -330,6 +330,21 @@ func TestSanitizeRequestLogPathMasksRawTokenDotICSFallback(t *testing.T) {
 	}
 }
 
+// A near-miss of the feed URL matches no route and is no whole-segment token,
+// so it reaches the raw-path fallback; the token inside it stays masked.
+func TestSanitizeRequestLogPathMasksATokenInsideANearMissSegment(t *testing.T) {
+	rawToken := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789ABCDEFGHJKLMNP"
+	for _, segment := range []string{rawToken + ".ics.bak", rawToken + ".ics~", rawToken + ";x", "x." + rawToken + ".ics"} {
+		got := sanitizeRequestLogPath("/calendar/feed/" + segment)
+		if strings.Contains(got, rawToken) {
+			t.Fatalf("near-miss %q leaked the token: %q", segment, got)
+		}
+	}
+	if got := sanitizeRequestLogPath("/calendar/feed/short.ics.bak"); got != "/calendar/feed/short.ics.bak" {
+		t.Fatalf("a segment with no token-length run must stay readable, got %q", got)
+	}
+}
+
 // TestCalendarFeedIsRateLimitedPerIP drives a REAL limiter.New mounted on the
 // feed prefix and asserts the endpoint returns 429 once the per-IP budget is
 // exceeded, with an integer Retry-After no greater than the window.
