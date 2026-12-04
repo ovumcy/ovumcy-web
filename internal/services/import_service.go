@@ -164,41 +164,43 @@ type importPayloadEnvelope struct {
 	LastPeriodStart json.RawMessage `json:"last_period_start"`
 }
 
-// restoreOnboardingStart puts the exported onboarding start back as the
-// account's last_period_start. Like the day restore it only fills a gap: an
-// account that already holds a start keeps it, and an unreadable or future
-// value is ignored rather than failing the restore of the days.
-func (service *ImportService) restoreOnboardingStart(ctx context.Context, userID uint, raw json.RawMessage, now time.Time, location *time.Location) error {
+// plannedOnboardingStart reads the exported onboarding start the restore puts
+// back as the account's last_period_start, or nil when there is none to put
+// back. Like the day restore it only fills a gap: an account that already
+// holds a start keeps it, and an unreadable or future value is ignored rather
+// than failing the restore of the days. It runs before the write transaction,
+// so a failed read refuses the import before anything commits.
+func (service *ImportService) plannedOnboardingStart(ctx context.Context, userID uint, raw json.RawMessage, now time.Time, location *time.Location) (*time.Time, error) {
 	var value string
 	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
-		return nil
+		return nil, nil
 	}
 	parsed, err := ParseDayDate(strings.TrimSpace(value), location)
 	if err != nil || service.users == nil {
-		return nil
+		return nil, nil
 	}
 	owner, err := service.users.LoadSettingsByID(ctx, userID)
 	if err != nil {
-		return ErrImportWriteFailed
+		return nil, ErrImportWriteFailed
 	}
 	if owner.LastPeriodStart != nil && !owner.LastPeriodStart.IsZero() {
-		return nil
+		return nil, nil
 	}
 	day := CalendarDay(parsed, time.UTC)
 	if CalendarDaysBetween(DateAtLocation(now, resolveOwnerLocation(owner.Timezone, location)), day) > 0 {
-		return nil
+		return nil, nil
 	}
-	// The restore commits under the same owner-session check as the days: a
-	// start written after a clear-data wipe would outlive it.
-	if err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
-		if restorer, ok := txLogs.(lastPeriodStartRestorer); ok {
-			return restorer.RestoreLastPeriodStartIfUnset(ctx, userID, day)
-		}
-		return service.users.UpdateByID(ctx, userID, map[string]any{"last_period_start": day})
-	}); err != nil {
-		return ownerSessionRefusalOr(err, ErrImportWriteFailed)
+	return &day, nil
+}
+
+// restoreOnboardingStart writes the planned start on the write transaction's
+// handle, so it commits or rolls back with the days: an import never answers
+// with an error after its days have committed.
+func (service *ImportService) restoreOnboardingStart(ctx context.Context, txLogs DayLogRepository, userID uint, day time.Time) error {
+	if restorer, ok := txLogs.(lastPeriodStartRestorer); ok {
+		return restorer.RestoreLastPeriodStartIfUnset(ctx, userID, day)
 	}
-	return nil
+	return service.users.UpdateByID(ctx, userID, map[string]any{"last_period_start": day})
 }
 
 // lastPeriodStartRestorer is the transaction handle's fill of an unset
@@ -225,6 +227,13 @@ type plannedImportDay struct {
 // already exist are left untouched (skipped). location canonicalizes the
 // calendar day; the stored Date is UTC-midnight, matching the export shape.
 func (service *ImportService) ImportJSON(ctx context.Context, userID uint, raw []byte, location *time.Location) (ImportResult, error) {
+	// A restore carries no instant of its own; the observation bound and the
+	// derived column are both held at the owner's today, so the clock is read
+	// here rather than threaded through the import route.
+	return service.importAt(ctx, userID, raw, time.Now(), location)
+}
+
+func (service *ImportService) importAt(ctx context.Context, userID uint, raw []byte, now time.Time, location *time.Location) (ImportResult, error) {
 	if location == nil {
 		location = time.UTC
 	}
@@ -246,11 +255,6 @@ func (service *ImportService) ImportJSON(ctx context.Context, userID uint, raw [
 
 	planned, rejected := service.planEntries(entries, location)
 
-	// A restore carries no instant of its own; the observation bound and the
-	// derived column are both held at the owner's today, so the clock is read
-	// here rather than threaded through the import route.
-	now := time.Now()
-
 	// A file holding a future day is refused before the transaction opens; the
 	// transaction re-reads the stored days and checks again before writing.
 	if len(planned) > 0 {
@@ -263,12 +267,13 @@ func (service *ImportService) ImportJSON(ctx context.Context, userID uint, raw [
 		}
 	}
 
-	added, skipped, err := service.writeDays(ctx, userID, planned, now, location)
+	onboardingStart, err := service.plannedOnboardingStart(ctx, userID, envelope.LastPeriodStart, now, location)
 	if err != nil {
 		return ImportResult{}, err
 	}
 
-	if err := service.restoreOnboardingStart(ctx, userID, envelope.LastPeriodStart, now, location); err != nil {
+	added, skipped, err := service.writeDays(ctx, userID, planned, onboardingStart, now, location)
+	if err != nil {
 		return ImportResult{}, err
 	}
 	service.refreshDerivedCycleSettings(ctx, userID, now, location)
@@ -479,13 +484,24 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 // existing-day set alone decides skip-vs-insert. Counting is derived from slice
 // lengths (not incremented in place) so a SQLITE_BUSY retry of the enclosing
 // transaction recomputes clean totals instead of doubling them.
-func (service *ImportService) writeDays(ctx context.Context, userID uint, planned []plannedImportDay, now time.Time, location *time.Location) (int, int, error) {
-	if len(planned) == 0 {
+func (service *ImportService) writeDays(ctx context.Context, userID uint, planned []plannedImportDay, onboardingStart *time.Time, now time.Time, location *time.Location) (int, int, error) {
+	if len(planned) == 0 && onboardingStart == nil {
 		return 0, 0, nil
 	}
 
 	added, skipped := 0, 0
+	// The days and the onboarding start commit in one transaction under the
+	// owner-session check: neither outlives a clear-data wipe, and a failure
+	// in either rolls back both.
 	err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
+		if onboardingStart != nil {
+			if err := service.restoreOnboardingStart(ctx, txLogs, userID, *onboardingStart); err != nil {
+				return ErrImportWriteFailed
+			}
+		}
+		if len(planned) == 0 {
+			return nil
+		}
 		existing, err := existingDayKeys(ctx, txLogs, userID, planned)
 		if err != nil {
 			return ErrImportWriteFailed
@@ -541,6 +557,10 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 			})
 		}
 
+		if err := dropCompetingImportedCycleStarts(ctx, txLogs, userID, newEntries); err != nil {
+			return ErrImportWriteFailed
+		}
+
 		if err := txLogs.CreateBatch(ctx, newEntries); err != nil {
 			return ErrImportWriteFailed
 		}
@@ -554,6 +574,66 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 	}
 
 	return added, skipped, nil
+}
+
+// dropCompetingImportedCycleStarts holds the file's cycle-start marks to the
+// rule a day save holds: one start per period episode. An episode that already
+// holds a stored start keeps it and loses the file's marks; otherwise the
+// earliest marked day of the file keeps its mark. A dropped mark clears the
+// day's uncertainty flag with it, as a replaced start does on a save.
+func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogRepository, userID uint, newEntries []models.DailyLog) error {
+	marked := make([]int, 0)
+	for index := range newEntries {
+		if newEntries[index].CycleStart {
+			marked = append(marked, index)
+		}
+	}
+	if len(marked) == 0 {
+		return nil
+	}
+	stored, err := txLogs.ListByUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	combined := make([]models.DailyLog, 0, len(stored)+len(newEntries))
+	combined = append(append(combined, stored...), newEntries...)
+	clusters := buildPeriodClusters(combined)
+	clusterOf := func(day time.Time) int {
+		canonical := dateOnly(day)
+		index := sort.Search(len(clusters), func(i int) bool { return !clusters[i].End.Before(canonical) })
+		if index < len(clusters) && withinPeriodCluster(canonical, clusters[index].Start, clusters[index].End) {
+			return index
+		}
+		return -1
+	}
+
+	taken := make(map[int]struct{}, len(clusters))
+	for _, entry := range stored {
+		if !entry.IsPeriod || !entry.CycleStart {
+			continue
+		}
+		if cluster := clusterOf(entry.Date); cluster >= 0 {
+			taken[cluster] = struct{}{}
+		}
+	}
+
+	sort.SliceStable(marked, func(i, j int) bool {
+		return newEntries[marked[i]].Date.Before(newEntries[marked[j]].Date)
+	})
+	for _, index := range marked {
+		cluster := clusterOf(newEntries[index].Date)
+		if cluster < 0 {
+			continue
+		}
+		if _, held := taken[cluster]; held {
+			newEntries[index].CycleStart = false
+			newEntries[index].IsUncertain = false
+			continue
+		}
+		taken[cluster] = struct{}{}
+	}
+	return nil
 }
 
 // existingDayKeys returns the set of calendar-day keys the owner already has
