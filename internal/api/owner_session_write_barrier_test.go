@@ -679,7 +679,7 @@ func pinnedChecksGateTheWrite(guard string, node *writeNode, required []string) 
 	funcParams := map[types.Object]bool{}
 	if node.fn != nil {
 		params := node.fn.Type().(*types.Signature).Params()
-		for i := 0; i < params.Len(); i++ {
+		for i := range params.Len() {
 			if _, ok := params.At(i).Type().Underlying().(*types.Signature); ok {
 				funcParams[params.At(i)] = true
 			}
