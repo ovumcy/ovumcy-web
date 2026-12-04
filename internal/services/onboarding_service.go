@@ -75,8 +75,23 @@ func (service *OnboardingService) withinOwnerSession(ctx context.Context, userID
 
 func (service *OnboardingService) SaveStep1(ctx context.Context, userID uint, valuesStart time.Time) error {
 	return service.withinOwnerSession(ctx, userID, func(tx *OnboardingService) error {
-		return tx.users.SaveOnboardingStep1(ctx, userID, valuesStart)
+		return tx.completedOrStepError(ctx, userID, tx.users.SaveOnboardingStep1(ctx, userID, valuesStart))
 	})
+}
+
+// completedOrStepError reads a refused step write: the repository writes a
+// step only on an owner still in onboarding, so a step that lost the race to a
+// completion (a late submit, a second tab) is ErrOnboardingCompletionNotNeeded,
+// which the handler answers as it answers a completed account up front.
+func (service *OnboardingService) completedOrStepError(ctx context.Context, userID uint, err error) error {
+	if err == nil {
+		return nil
+	}
+	current, findErr := service.users.FindByID(ctx, userID)
+	if findErr == nil && current.Role == models.RoleOwner && current.OnboardingCompleted {
+		return ErrOnboardingCompletionNotNeeded
+	}
+	return err
 }
 
 // SkipStep1 answers step 1 with "I'll add it later". The account is left with
@@ -87,7 +102,7 @@ func (service *OnboardingService) SaveStep1(ctx context.Context, userID uint, va
 // CompleteOnboardingSkippingStart), because the schema has no column for it.
 func (service *OnboardingService) SkipStep1(ctx context.Context, userID uint) error {
 	return service.withinOwnerSession(ctx, userID, func(tx *OnboardingService) error {
-		return tx.users.ClearOnboardingStart(ctx, userID)
+		return tx.completedOrStepError(ctx, userID, tx.users.ClearOnboardingStart(ctx, userID))
 	})
 }
 
@@ -130,7 +145,7 @@ func (service *OnboardingService) ValidateAndParseStep1StartDate(raw string, now
 func (service *OnboardingService) SaveStep2(ctx context.Context, userID uint, cycleLength int, periodLength int, autoPeriodFill bool, irregularCycle bool, usageGoal string) (int, int, error) {
 	safeCycleLength, safePeriodLength := SanitizeOnboardingCycleAndPeriod(cycleLength, periodLength)
 	if err := service.withinOwnerSession(ctx, userID, func(tx *OnboardingService) error {
-		return tx.users.SaveOnboardingStep2(
+		return tx.completedOrStepError(ctx, userID, tx.users.SaveOnboardingStep2(
 			ctx,
 			userID,
 			safeCycleLength,
@@ -138,7 +153,7 @@ func (service *OnboardingService) SaveStep2(ctx context.Context, userID uint, cy
 			autoPeriodFill,
 			irregularCycle,
 			NormalizeUsageGoal(usageGoal),
-		)
+		))
 	}); err != nil {
 		return 0, 0, err
 	}

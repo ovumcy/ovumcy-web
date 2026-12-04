@@ -93,6 +93,20 @@ func TestStaleSessionSymptomCreateAnswersSignedOutOnEveryTransport(t *testing.T)
 			wantStatus:   http.StatusSeeOther,
 			wantLocation: "/login",
 		},
+		{
+			// A script's fetch would follow a 303 to a 200 and read the refused
+			// write as saved (25-timezone-sync.js, 52-dashboard.js).
+			name:       "fetch without accept",
+			headers:    map[string]string{},
+			wantStatus: http.StatusUnauthorized,
+			wantBody:   `"error":"unauthorized"`,
+		},
+		{
+			name:       "fetch default accept",
+			headers:    map[string]string{"Accept": "*/*", "X-Requested-With": "XMLHttpRequest"},
+			wantStatus: http.StatusUnauthorized,
+			wantBody:   `"error":"unauthorized"`,
+		},
 	}
 
 	for _, testCase := range cases {
@@ -132,6 +146,8 @@ func TestStaleSessionSymptomCreateAnswersSignedOutOnEveryTransport(t *testing.T)
 				if flash.AuthError != unauthorizedErrorKey {
 					t.Fatalf("expected the sign-in page's notice to ride flash.AuthError, got %+v", flash)
 				}
+			} else if cookie := responseCookie(response.Cookies(), handler.cookieName(flashCookieSpec)); cookie != nil {
+				t.Fatalf("expected no flash on the 401 envelope, got Set-Cookie %q", cookie.String())
 			}
 
 			var custom int64

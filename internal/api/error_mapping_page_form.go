@@ -36,7 +36,7 @@ func plainPageFormBackPath(c fiber.Ctx) (string, bool) {
 	if (c.Method() != fiber.MethodPost && !arrivedAsOverriddenFormPost(c)) || responseFormat(c) != httpx.ResponseFormatHTML {
 		return "", false
 	}
-	if !strings.Contains(strings.ToLower(c.Get(fiber.HeaderAccept)), "text/html") {
+	if !acceptsHTMLPage(c) {
 		return "", false
 	}
 	path := httpx.RoutingNormalizedPath(c.Path())
