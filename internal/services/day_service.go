@@ -474,8 +474,13 @@ func mergeDayEntryPatch(existing models.DailyLog, patch DayEntryInput, fields Da
 	sensation, appearance := storedDayMucus(existing)
 	if fields.CervicalMucus && !fields.MucusSensation && !fields.MucusAppearance {
 		// The one-field key alone: its value is validated as sent by
-		// NormalizeDayEntryInput, which maps it onto the pair.
-		sensation, appearance = "", ""
+		// NormalizeDayEntryInput, which maps it onto the pair. A value the
+		// stored pair already derives to (an older client echoing what it
+		// read) keeps the pair, so wet+creamy is not cut down to stretchy.
+		if !IsValidDayCervicalMucus(patch.CervicalMucus) ||
+			NormalizeDayCervicalMucus(patch.CervicalMucus) != DeriveCervicalMucus(sensation, appearance) {
+			sensation, appearance = "", ""
+		}
 	} else {
 		if fields.MucusSensation {
 			sensation = patch.MucusSensation
