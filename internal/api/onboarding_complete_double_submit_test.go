@@ -42,7 +42,7 @@ func TestOnboardingCompleteDoubleSubmitLandsOnTheDashboard(t *testing.T) {
 	if err != nil {
 		t.Fatalf("request: %v", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/dashboard" {
 		t.Fatalf("expected 303 to /dashboard, got %d %q", response.StatusCode, response.Header.Get("Location"))
 	}
