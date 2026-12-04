@@ -5,7 +5,7 @@ package services
 // zone.
 //
 // inferBBTOvulationDate returned cycleStart.AddDate(0, 0, ovulationCycleDay-1)
-// and inferEggWhiteOvulationDate returned lastEggWhite.AddDate(0, 0, 1), both
+// and inferPeakMucusOvulationDate returned lastPeakMucus.AddDate(0, 0, 1), both
 // anchored at location midnight. AddDate re-enters time.Date in that location,
 // and in a UTC-minus zone whose DST jump lands on midnight (America/Santiago
 // 2026-09-06, America/Havana 2026-03-08) no instant exists at 00:00 local on
@@ -188,7 +188,7 @@ func TestInferEggWhiteOvulationDateNamesTheSkippedMidnightDay(t *testing.T) {
 			nextStart := CalendarDay(cyclesignalsCovDay(t, testCase.nextStartDay), testCase.location)
 
 			logs := []models.DailyLog{cyclesignalsCovMucusLog(t, testCase.peakDay, models.CervicalMucusEggWhite)}
-			result := inferEggWhiteOvulationDate(logs, cycleStart, nextStart, testCase.location)
+			result := inferPeakMucusOvulationDate(logs, cycleStart, nextStart, testCase.location)
 			if result.IsZero() {
 				t.Fatal("expected an ovulation estimate from the egg-white peak")
 			}
@@ -224,7 +224,7 @@ func TestInferEggWhiteOvulationDateStillClampsAPeakOnTheLastCycleDay(t *testing.
 			nextStart := CalendarDay(cyclesignalsCovDay(t, "2026-09-07"), testCase.location)
 
 			logs := []models.DailyLog{cyclesignalsCovMucusLog(t, "2026-09-06", models.CervicalMucusEggWhite)}
-			result := inferEggWhiteOvulationDate(logs, cycleStart, nextStart, testCase.location)
+			result := inferPeakMucusOvulationDate(logs, cycleStart, nextStart, testCase.location)
 			if got := CalendarDayKey(result); got != "2026-09-06" {
 				t.Fatalf("inferred ovulation = %s, want 2026-09-06: peak + 1 reaches the next cycle start, so the estimate clamps to the peak day", got)
 			}

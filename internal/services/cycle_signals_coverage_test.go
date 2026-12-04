@@ -623,7 +623,7 @@ func TestCycleSignals_InferEggWhiteOvulationDate_OnlyEggWhiteIsAccepted(t *testi
 		cyclesignalsCovMucusLog(t, "2025-01-20", models.CervicalMucusMoist),
 	}
 
-	result := inferEggWhiteOvulationDate(logs, cycleStart, nextStart, time.UTC)
+	result := inferPeakMucusOvulationDate(logs, cycleStart, nextStart, time.UTC)
 	if result.IsZero() {
 		t.Fatalf("expected non-zero ovulation date from egg-white observation")
 	}
@@ -642,7 +642,7 @@ func TestCycleSignals_InferEggWhiteOvulationDate_NoEggWhiteReturnsZero(t *testin
 		cyclesignalsCovMucusLog(t, "2025-01-15", models.CervicalMucusMoist),
 	}
 
-	result := inferEggWhiteOvulationDate(logs, cycleStart, nextStart, time.UTC)
+	result := inferPeakMucusOvulationDate(logs, cycleStart, nextStart, time.UTC)
 	if !result.IsZero() {
 		t.Fatalf("expected zero date with no egg-white observations, got %s", result.Format("2006-01-02"))
 	}
@@ -660,7 +660,7 @@ func TestCycleSignals_InferEggWhiteOvulationDate_ReturnsDayAfterLastEggWhiteInCy
 		cyclesignalsCovMucusLog(t, "2025-01-30", models.CervicalMucusEggWhite),
 	}
 
-	result := inferEggWhiteOvulationDate(logs, cycleStart, nextStart, time.UTC)
+	result := inferPeakMucusOvulationDate(logs, cycleStart, nextStart, time.UTC)
 	// Peak day = last in-window egg-white Jan14 → ovulation the day after = Jan15.
 	if got := result.Format("2006-01-02"); got != "2025-01-15" {
 		t.Fatalf("expected ovulation on 2025-01-15 (day after last in-window egg-white), got %s", got)
@@ -679,7 +679,7 @@ func TestCycleSignals_InferEggWhiteOvulationDate_PeakOnLastCycleDayClampsToPeak(
 		cyclesignalsCovMucusLog(t, "2025-01-28", models.CervicalMucusEggWhite),
 	}
 
-	result := inferEggWhiteOvulationDate(logs, cycleStart, nextStart, time.UTC)
+	result := inferPeakMucusOvulationDate(logs, cycleStart, nextStart, time.UTC)
 	if got := result.Format("2006-01-02"); got != "2025-01-28" {
 		t.Fatalf("expected ovulation clamped to peak day 2025-01-28, got %s", got)
 	}
