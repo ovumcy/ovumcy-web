@@ -637,6 +637,24 @@ func assertOwnerSessionGuardBodies(t *testing.T, graph *writeGraph) {
 			}
 		}
 	}
+	for key := range ownerSessionUngatedBranches {
+		guard, call, _ := strings.Cut(key, " ")
+		if node := graph.declByName(guard); node == nil || !bodyCalls(node, call) {
+			t.Errorf("ungated branch %q is no longer in its guard; drop it", key)
+		}
+	}
+}
+
+// bodyCalls reports a call spelled call in node's body.
+func bodyCalls(node *writeNode, call string) bool {
+	hit := false
+	ast.Inspect(node.body, func(n ast.Node) bool {
+		if expr, ok := n.(*ast.CallExpr); ok && types.ExprString(expr) == call {
+			hit = true
+		}
+		return !hit
+	})
+	return hit
 }
 
 // ownerSessionGatedWrites are the gorm calls a pinned check must precede.
@@ -814,6 +832,9 @@ func returnsError(info *types.Info, call *ast.CallExpr) bool {
 // errorTestedAndReturned: object is returned, or read in the condition of an
 // if whose body returns.
 func errorTestedAndReturned(node *writeNode, object types.Object) bool {
+	if object == nil {
+		return false
+	}
 	found := false
 	ast.Inspect(node.body, func(n ast.Node) bool {
 		switch stmt := n.(type) {
