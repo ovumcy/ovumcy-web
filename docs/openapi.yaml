@@ -3020,7 +3020,9 @@ paths:
         day is stored as `none`. A body that omits `is_period` leaves the
         period flag, the flow and the cycle start as stored. Values are
         validated and refused exactly as under `PUT`, and the answer is the
-        same: the whole day as persisted.
+        same: the whole day as persisted. A named enum field with a value
+        outside its vocabulary is refused with `400` and the stored value
+        stays — `{"pregnancy_test": "maybe"}` never clears a recorded test.
 
         A field may carry its base — `base_<key>`, the value the edit was
         based on — and the write is then conditional on it, field by field
