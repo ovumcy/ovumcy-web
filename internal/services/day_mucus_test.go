@@ -55,7 +55,7 @@ func TestMucusOvulationEstimateReadsAWetSensationAsThePeak(t *testing.T) {
 		"legacy row only":   {Date: peak, CervicalMucus: models.CervicalMucusEggWhite},
 		"creamy is no peak": {Date: peak, MucusSensation: models.MucusSensationMoist, MucusAppearance: models.MucusAppearanceCreamy},
 	} {
-		got := inferEggWhiteOvulationDate([]models.DailyLog{entry}, cycleStart, nextStart, time.UTC)
+		got := inferPeakMucusOvulationDate([]models.DailyLog{entry}, cycleStart, nextStart, time.UTC)
 		if name == "creamy is no peak" {
 			if !got.IsZero() {
 				t.Errorf("%s: expected no estimate, got %s", name, got)

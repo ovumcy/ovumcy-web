@@ -333,7 +333,7 @@ func CompletedCycleWithoutTemperatureShift(logs []models.DailyLog, cycleStart ti
 }
 
 // inferObservedOvulationDate is a completed cycle's observed ovulation: the
-// detector's day, else the egg-white peak — unless the temperatures were
+// detector's day, else the peak-type mucus day — unless the temperatures were
 // recorded densely enough to answer and answered "no shift". The mucus
 // fallback then stays silent: it would name an ovulation the cycle's own
 // thermal record does not show.
@@ -345,7 +345,7 @@ func inferObservedOvulationDate(logs []models.DailyLog, cycleStart time.Time, ne
 	if bbtSeriesAssessable(len(points), CalendarDaysBetween(cycleStart, nextStart)) {
 		return time.Time{}
 	}
-	return inferEggWhiteOvulationDate(logs, cycleStart, nextStart, location)
+	return inferPeakMucusOvulationDate(logs, cycleStart, nextStart, location)
 }
 
 // inferBBTOvulationDate reads the detection series over [cycleStart, seriesEnd)
@@ -559,8 +559,8 @@ func isBBTDisturbedLog(logEntry models.DailyLog) bool {
 	return false
 }
 
-func inferEggWhiteOvulationDate(logs []models.DailyLog, cycleStart time.Time, nextStart time.Time, location *time.Location) time.Time {
-	lastEggWhite := time.Time{}
+func inferPeakMucusOvulationDate(logs []models.DailyLog, cycleStart time.Time, nextStart time.Time, location *time.Location) time.Time {
+	lastPeakMucus := time.Time{}
 	for _, logEntry := range sortDailyLogs(logs) {
 		day := CalendarDay(logEntry.Date, location)
 		if day.Before(cycleStart) || !day.Before(nextStart) {
@@ -569,10 +569,10 @@ func inferEggWhiteOvulationDate(logs []models.DailyLog, cycleStart time.Time, ne
 		if !DayHasPeakMucus(logEntry) {
 			continue
 		}
-		lastEggWhite = day
+		lastPeakMucus = day
 	}
-	if lastEggWhite.IsZero() {
-		return lastEggWhite
+	if lastPeakMucus.IsZero() {
+		return lastPeakMucus
 	}
 
 	// Peak-day rule: the last day of peak-type mucus — a wet or slippery
@@ -589,7 +589,7 @@ func inferEggWhiteOvulationDate(logs []models.DailyLog, cycleStart time.Time, ne
 	// zone too — compared as instants, a UTC-anchored day reads as EARLIER than
 	// the same day anchored in a UTC-minus zone, so the clamp would let the
 	// estimate land on the next cycle start itself.
-	peakDay := dateOnly(lastEggWhite)
+	peakDay := dateOnly(lastPeakMucus)
 	estimated := peakDay.AddDate(0, 0, 1)
 	if CalendarDaysBetween(estimated, nextStart) <= 0 {
 		return peakDay
