@@ -294,3 +294,39 @@ func TestDailyLogEarliestDateByUserIsOwnerScoped(t *testing.T) {
 		t.Fatalf("failed read: found %v, err %v; want an error", found, err)
 	}
 }
+
+// An absent owner is invalid input, never an unscoped query: every owner-keyed
+// read and the day delete refuse a zero userID, and the refused delete leaves
+// stored days alone.
+func TestDailyLogOwnerKeyedReadsAndDeleteRefuseAZeroOwner(t *testing.T) {
+	database := openSQLiteForMigrationBootstrapTest(t, filepath.Join(t.TempDir(), "daily-zero-owner.db"))
+	owner := createDailyLogTestUser(t, database, "daily-zero-owner@example.com")
+	repo := NewDailyLogRepository(database)
+	ctx := context.Background()
+	day := time.Date(2025, time.March, 4, 0, 0, 0, 0, time.UTC)
+	next := day.AddDate(0, 0, 1)
+	seed := models.DailyLog{UserID: owner, Date: day, Flow: models.FlowNone, SexActivity: models.SexActivityNone, CervicalMucus: models.CervicalMucusNone}
+	requireNoErr(t, repo.Create(ctx, &seed), "seed day")
+
+	if _, err := repo.ListByUser(ctx, 0); !errors.Is(err, ErrDailyLogOwnerRequired) {
+		t.Fatalf("ListByUser: got %v, want ErrDailyLogOwnerRequired", err)
+	}
+	if _, err := repo.ListByUserRange(ctx, 0, &day, &next); !errors.Is(err, ErrDailyLogOwnerRequired) {
+		t.Fatalf("ListByUserRange: got %v, want ErrDailyLogOwnerRequired", err)
+	}
+	if _, err := repo.ListByUserDayRange(ctx, 0, day, next); !errors.Is(err, ErrDailyLogOwnerRequired) {
+		t.Fatalf("ListByUserDayRange: got %v, want ErrDailyLogOwnerRequired", err)
+	}
+	if _, found, err := repo.FindByUserAndDayRange(ctx, 0, day, next); found || !errors.Is(err, ErrDailyLogOwnerRequired) {
+		t.Fatalf("FindByUserAndDayRange: found %v, err %v; want ErrDailyLogOwnerRequired", found, err)
+	}
+	if _, found, err := repo.FindByUserAndDayRangeForUpdate(ctx, 0, day, next); found || !errors.Is(err, ErrDailyLogOwnerRequired) {
+		t.Fatalf("FindByUserAndDayRangeForUpdate: found %v, err %v; want ErrDailyLogOwnerRequired", found, err)
+	}
+	if err := repo.DeleteByUserAndDayRange(ctx, 0, day, next); !errors.Is(err, ErrDailyLogOwnerRequired) {
+		t.Fatalf("DeleteByUserAndDayRange: got %v, want ErrDailyLogOwnerRequired", err)
+	}
+	if _, found, err := repo.FindByUserAndDayRange(ctx, owner, day, next); err != nil || !found {
+		t.Fatalf("owner day after refused delete: found %v, err %v; want it kept", found, err)
+	}
+}

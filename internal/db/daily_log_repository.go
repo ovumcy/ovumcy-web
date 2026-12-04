@@ -50,6 +50,9 @@ func NewDailyLogRepository(database *gorm.DB) *DailyLogRepository {
 }
 
 func (repo *DailyLogRepository) ListByUser(ctx context.Context, userID uint) ([]models.DailyLog, error) {
+	if userID == 0 {
+		return nil, ErrDailyLogOwnerRequired
+	}
 	logs := make([]models.DailyLog, 0)
 	if err := repo.database.WithContext(ctx).Where("user_id = ?", userID).Order("date ASC, id ASC").Find(&logs).Error; err != nil {
 		return nil, err
@@ -122,6 +125,9 @@ func (repo *DailyLogRepository) markSpottingSymptom(ctx context.Context, userID 
 }
 
 func (repo *DailyLogRepository) ListByUserRange(ctx context.Context, userID uint, fromStart *time.Time, toEnd *time.Time) ([]models.DailyLog, error) {
+	if userID == 0 {
+		return nil, ErrDailyLogOwnerRequired
+	}
 	query := repo.database.WithContext(ctx).Model(&models.DailyLog{}).Where("user_id = ?", userID)
 	if fromStart != nil {
 		query = query.Where("date >= ?", *fromStart)
@@ -141,6 +147,9 @@ func (repo *DailyLogRepository) ListByUserRange(ctx context.Context, userID uint
 }
 
 func (repo *DailyLogRepository) ListByUserDayRange(ctx context.Context, userID uint, dayStart time.Time, dayEnd time.Time) ([]models.DailyLog, error) {
+	if userID == 0 {
+		return nil, ErrDailyLogOwnerRequired
+	}
 	logs := make([]models.DailyLog, 0)
 	if err := repo.database.WithContext(ctx).
 		Where("user_id = ? AND date >= ? AND date < ?", userID, dayStart, dayEnd).
@@ -175,6 +184,9 @@ func (repo *DailyLogRepository) FindByUserAndDayRangeForUpdate(ctx context.Conte
 }
 
 func findDailyLogInDayRange(query *gorm.DB, userID uint, dayStart time.Time, dayEnd time.Time) (models.DailyLog, bool, error) {
+	if userID == 0 {
+		return models.DailyLog{}, false, ErrDailyLogOwnerRequired
+	}
 	entry := models.DailyLog{}
 	result := query.
 		Select(
@@ -283,6 +295,9 @@ func (repo *DailyLogRepository) Save(ctx context.Context, entry *models.DailyLog
 }
 
 func (repo *DailyLogRepository) DeleteByUserAndDayRange(ctx context.Context, userID uint, dayStart time.Time, dayEnd time.Time) error {
+	if userID == 0 {
+		return ErrDailyLogOwnerRequired
+	}
 	return repo.database.WithContext(ctx).Where("user_id = ? AND date >= ? AND date < ?", userID, dayStart, dayEnd).Delete(&models.DailyLog{}).Error
 }
 
