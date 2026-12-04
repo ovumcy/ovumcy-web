@@ -287,7 +287,7 @@ func TestUpsertDayPersistsLongPeriodWarningAcknowledgement(t *testing.T) {
 	}
 }
 
-func TestUpsertDayNormalizesUnknownPregnancyTest(t *testing.T) {
+func TestUpsertDayRefusesAnUnknownPregnancyTest(t *testing.T) {
 	t.Parallel()
 
 	app, database := newOnboardingTestApp(t)
@@ -316,20 +316,16 @@ func TestUpsertDayNormalizesUnknownPregnancyTest(t *testing.T) {
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", response.StatusCode)
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected status 400, got %d", response.StatusCode)
 	}
 
-	day, err := services.ParseDayDate("2026-02-22", time.UTC)
-	if err != nil {
-		t.Fatalf("parse day for assertion: %v", err)
+	var stored int64
+	if err := database.Model(&models.DailyLog{}).Where("user_id = ?", user.ID).Count(&stored).Error; err != nil {
+		t.Fatalf("count stored logs: %v", err)
 	}
-	entry, err := fetchLogByDateForTest(database, user.ID, day, time.UTC)
-	if err != nil {
-		t.Fatalf("load stored log: %v", err)
-	}
-	if entry.PregnancyTest != models.PregnancyTestNone {
-		t.Fatalf("expected unknown pregnancy test normalized to %q, got %q", models.PregnancyTestNone, entry.PregnancyTest)
+	if stored != 0 {
+		t.Fatalf("a refused write stored %d day(s)", stored)
 	}
 }
 
