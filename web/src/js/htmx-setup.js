@@ -34,7 +34,14 @@
   // it and "ovumcy", each created once: this one here, the other in app.js):
   // htmx parses every answer through createHTML before it swaps, and copies a
   // <script> in an answer through createScript, which refuses it, so a swap
-  // that carries one fails instead of running it.
+  // that carries one fails instead of running it. createHTML likewise refuses
+  // an answer that declares a shadow root: the app never sends one, and a
+  // shadow root would put markup out of reach of htmx's script handling and of
+  // the app's document-level guards.
+  // Quoted attribute values are skipped whole because a ">" inside one does
+  // not end the tag.
+  var declaresShadowRoot = /<template(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*?[\s/]shadowroot/i;
+
   function refuseHtmxEval() {
     if (typeof htmx.registerExtension !== "function") {
       return;
@@ -44,6 +51,9 @@
     };
     var rules = {
       createHTML: function (html) {
+        if (declaresShadowRoot.test(String(html))) {
+          throw new Error("htmx declarative shadow roots are disabled");
+        }
         return html;
       },
       createScript: function () {
