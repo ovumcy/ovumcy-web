@@ -142,3 +142,9 @@ func DayMucusAppearance(entry models.DailyLog) string {
 	_, appearance := storedDayMucus(entry)
 	return appearance
 }
+
+// DayCervicalMucus is a stored day's one-field value, derived from its pair,
+// never the raw column: a row written before migration 052 may hold ' NONE '.
+func DayCervicalMucus(entry models.DailyLog) string {
+	return DeriveCervicalMucus(storedDayMucus(entry))
+}
