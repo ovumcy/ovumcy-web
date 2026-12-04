@@ -49,6 +49,7 @@ func newTemplateFuncMap() template.FuncMap {
 		},
 		"dayMucusSensation":  services.DayMucusSensation,
 		"dayMucusAppearance": services.DayMucusAppearance,
+		"dayCervicalMucus":   services.DayCervicalMucus,
 		"usageGoalLabel": func(messages map[string]string, value string) string {
 			return translateMessage(messages, services.UsageGoalTranslationKey(value))
 		},
