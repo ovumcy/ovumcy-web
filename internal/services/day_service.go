@@ -1138,30 +1138,10 @@ func (service *DayService) manualCycleStartPayload(ctx context.Context, userID u
 	if err != nil {
 		return DayEntryInput{}, err
 	}
-
-	symptomIDs := make([]uint, len(existingEntry.SymptomIDs))
-	copy(symptomIDs, existingEntry.SymptomIDs)
-
-	payload := DayEntryInput{
-		IsPeriod:        true,
-		Flow:            DayFlow(existingEntry),
-		Mood:            existingEntry.Mood,
-		SexActivity:     NormalizeDaySexActivity(existingEntry.SexActivity),
-		BBT:             existingEntry.BBT,
-		BBTExcluded:     existingEntry.BBTExcluded,
-		BBTTimeMinutes:  existingEntry.BBTTimeMinutes,
-		BBTSite:         existingEntry.BBTSite,
-		NewThermometer:  existingEntry.NewThermometer,
-		CervicalMucus:   NormalizeDayCervicalMucus(existingEntry.CervicalMucus),
-		PregnancyTest:   NormalizeDayPregnancyTest(existingEntry.PregnancyTest),
-		LHTest:          NormalizeDayLHTest(existingEntry.LHTest),
-		CycleFactorKeys: append([]string{}, existingEntry.CycleFactorKeys...),
-		Notes:           existingEntry.Notes,
-		SymptomIDs:      symptomIDs,
-	}
-	payload.MucusSensation, payload.MucusAppearance = storedDayMucus(existingEntry)
-	payload.CervicalMucus = DeriveCervicalMucus(payload.MucusSensation, payload.MucusAppearance)
-	return payload, nil
+	// A partial write that names only is_period: every other field is carried
+	// through the same normalising reads, so a hand-edited stored value is kept
+	// or dropped exactly as a partial day write would, never refused.
+	return mergeDayEntryPatch(existingEntry, DayEntryInput{IsPeriod: true}, DayEntryFields{IsPeriod: true}), nil
 }
 
 func (service *DayService) persistManualCycleStartFlags(ctx context.Context, userID uint, day time.Time, location *time.Location, options ManualCycleStartOptions, policy ManualCycleStartPolicy) (models.DailyLog, error) {
