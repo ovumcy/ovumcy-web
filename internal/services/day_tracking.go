@@ -35,6 +35,20 @@ func NormalizeDaySexActivity(value string) string {
 	}
 }
 
+// DaySexActivity, DayPregnancyTest and DayLHTest are a stored day's values as
+// reads show them, never the raw columns: a row may hold ' NONE ' or 'Positive'.
+func DaySexActivity(entry models.DailyLog) string {
+	return NormalizeDaySexActivity(entry.SexActivity)
+}
+
+func DayPregnancyTest(entry models.DailyLog) string {
+	return NormalizeDayPregnancyTest(entry.PregnancyTest)
+}
+
+func DayLHTest(entry models.DailyLog) string {
+	return NormalizeDayLHTest(entry.LHTest)
+}
+
 func IsValidDaySexActivity(value string) bool {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "", models.SexActivityNone, models.SexActivityProtected, models.SexActivityUnprotected:
