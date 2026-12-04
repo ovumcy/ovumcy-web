@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -204,10 +205,12 @@ func TestRetiredSealedCookieSpecsCoverEveryOtherSealedCookie(t *testing.T) {
 
 	response := run(newSealedExpirySweepHandler())
 	defer func() { _ = response.Body.Close() }()
-	for name, spec := range retired {
+	for name := range retired {
+		spec := sealedCookieSpecsByName[name]
 		cookie := responseCookie(response.Cookies(), name)
-		if cookie == nil || cookie.Value != "" || !cookie.Expires.Before(time.Now()) || cookie.Path != spec.path || !cookie.Secure || cookie.Domain != "" {
-			t.Fatalf("a secure deployment did not expire the pre-prefix %s at Path=%s; Set-Cookie: %q", name, spec.path, response.Header.Values("Set-Cookie"))
+		if cookie == nil || cookie.Value != "" || !cookie.Expires.Before(time.Now()) || cookie.Path != spec.path || !cookie.Secure || cookie.Domain != "" ||
+			!strings.Contains(strings.ToLower(cookie.Raw), "samesite="+strings.ToLower(spec.sameSiteOrLax())) {
+			t.Fatalf("a secure deployment did not expire the pre-prefix %s at Path=%s SameSite=%s; Set-Cookie: %q", name, spec.path, spec.sameSiteOrLax(), response.Header.Values("Set-Cookie"))
 		}
 	}
 
