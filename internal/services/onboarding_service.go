@@ -79,9 +79,10 @@ func (service *OnboardingService) SaveStep1(ctx context.Context, userID uint, va
 	})
 }
 
-// completedOrStepError reads a refused step write: the repository writes a
-// step only on an owner still in onboarding, so a step that lost the race to a
-// completion (a late submit, a second tab) is ErrOnboardingCompletionNotNeeded,
+// completedOrStepError reads a refused onboarding write, a step or the
+// completion: the repository writes either only on an owner still in
+// onboarding, so a write that lost the race to a completion (a late submit, a
+// second tab) is ErrOnboardingCompletionNotNeeded,
 // which the handler answers as it answers a completed account up front.
 func (service *OnboardingService) completedOrStepError(ctx context.Context, userID uint, err error) error {
 	if err == nil {
