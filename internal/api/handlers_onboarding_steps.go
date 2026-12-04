@@ -97,7 +97,10 @@ func (handler *Handler) OnboardingStep2(c fiber.Ctx) error {
 	if onboardingSkipRequested(c) {
 		completeOnboarding = handler.onboardingSvc.CompleteOnboardingSkippingStart
 	}
-	if _, err := completeOnboarding(c.Context(), user.ID, handler.clockNow(), location, handler.onboardingAccountLanguage(c)); err != nil {
+	// ErrOnboardingCompletionNotNeeded: a completion committed after the
+	// RequiresOnboarding check above (a double submit), so the owner is done and
+	// takes the success path, as OnboardingComplete does.
+	if _, err := completeOnboarding(c.Context(), user.ID, handler.clockNow(), location, handler.onboardingAccountLanguage(c)); err != nil && !errors.Is(err, services.ErrOnboardingCompletionNotNeeded) {
 		if errors.Is(err, services.ErrOnboardingStepsRequired) {
 			// The step-2 columns are persisted at this point; only the completion
 			// (which seeds the first period's day entries) did not run, so the
