@@ -9,6 +9,313 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 *New entries accumulate as per-pull-request fragments in [changelog.d/](changelog.d/) and are assembled here at release.*
 
+## [2.4.0] - 2026-12-05
+
+### Added
+
+- **Alcohol is a daily cycle factor.** The factor chips gain "Alcohol", and the export carries it (`alcohol`
+  in JSON, `Alcohol` in CSV). Like Illness and Sleep disruption, a temperature reading on a day tagged
+  Alcohol is left out of the temperature-shift check: it stays on the chart in brackets with the reason,
+  and in your records and export. The note under the chart names all three factors.
+
+- **BBT measurement details.** A new tracking setting, "BBT measurement details" (off by default), adds the
+  time of the reading, where it was taken (oral, vaginal, rectal or armpit) and a "new thermometer" marker
+  beside the temperature in the day editor. The stats table notes a reading taken an hour or more from your
+  usual time (the median of the cycle's other readings, once there are three) and marks a new thermometer.
+  The note is information only: it never changes the temperature-shift check. The export carries the
+  details (`bbt_time`, `bbt_site`, `new_thermometer` in JSON; `BBT time`, `BBT site`, `New thermometer` in
+  CSV); an older export imports without them.
+
+- **Leave one temperature reading out of the shift check.** The day editor gains a toggle beside the
+  temperature. A reading you mark is left out of the temperature-shift check: it stays on the chart in
+  brackets with the reason "excluded by you", and in your records and export (`bbt_excluded` in JSON,
+  `BBT excluded` in CSV). An export made before this version imports with every reading counted.
+
+- **The BBT chart can lay the previous cycle over this one.** A "Show the previous cycle" switch under
+  the stats chart draws the previous completed cycle's readings as a dotted line by cycle day, and the
+  readings table gains a matching column. The overlay stops at the last day this cycle has charted, so
+  it never reaches a day not yet lived, and it carries no coverline or marker of its own: it is a
+  comparison, not a forecast. The switch is off until turned on and is remembered in the browser. The
+  previous cycle needs at least five readings to be shown.
+
+- **The dashboard describes a confirmed temperature shift.** Once your temperatures confirm a shift in
+  the current cycle, a line under the status header says when the rise began and how many readings since
+  then are above the coverline. It is an after-the-fact estimate from your recorded readings, shown with
+  the usual disclaimer, and never says whether you are or are not fertile. It appears exactly where the
+  dashboard already names a temperature-confirmed ovulation day.
+
+- **The stats page lists your completed cycles in a history table.** Each row shows the cycle's start and length and, with BBT tracking on, whether the temperature check confirmed a shift (and by which rule), found none, or had too few readings to tell, the number of excluded readings, and the luteal length of a confirmed cycle, marked as an estimate. With measurement details on, it also notes a new thermometer and readings taken far from the usual time. The table describes past cycles only and predicts nothing.
+
+- **Exports place each day in its cycle, and can describe your completed cycles.** Every exported day now carries its cycle number and cycle day (JSON `cycle_number`/`cycle_day`, two new CSV columns at the end), counted from the first cycle start inside the exported range. An optional "Include detected cycle summaries" checkbox adds a `cycles` section to the JSON export and offers the same rows as a separate CSV file: each completed cycle's start and length, what the temperature-shift check found and by which rule, the cycle day of the first higher reading, excluded readings, a new thermometer, and the last day of peak-type mucus. These describe recorded cycles only; nothing is predicted. Existing files and the restore keep working: the restore ignores the new fields.
+
+- **Stats: logged sex by cycle day.** `/stats` gains a panel counting the days you marked sex in completed cycles, grouped by week of the cycle and split into protected and unprotected. It reads only what you logged — no estimated fertile window or ovulation day — needs three completed cycles and three logged days (an empty state until then), and is absent while the intimacy section is hidden in settings. Nothing new leaves the instance: the calendar feed and webhooks carry none of it.
+
+- **Traefik reverse-proxy example stacks.** `docs/examples/reverse-proxy/traefik/` (SQLite) and `traefik-postgres/` join the Caddy and Nginx examples as supported public deployment paths: Traefik v3 routing from a file with no Docker socket mounted, Let's Encrypt over the TLS-ALPN challenge, and the dashboard, API and access log off. The operator guide lists them and gains "Using an Existing Traefik" for instances already running Traefik with the docker provider.
+
+### Changed
+
+- **Official domains listed.** README and SECURITY.md name the domains Ovumcy operates (`ovumcy.com`, `ovumcy.app`, `ovumcy.cloud`, `ovumcy.org`), so a look-alike site is easier to spot.
+
+- **`Referrer-Policy` is now `same-origin`** (was `strict-origin-when-cross-origin`). Every response the server sends carries the new value, so self-hosted instances without a proxy overriding it see the change: links to other sites no longer receive a `Referer` naming the instance. Not `no-referrer`, which makes browsers send forms with `Origin: null` and breaks CSRF validation (docs/SECURITY_INVARIANTS.md).
+
+- **Dedicated security contact.** Vulnerability reports by email now go to `security@ovumcy.app` (SECURITY.md).
+
+- **The Caddy example stacks now publish `443/udp`.** `caddy` and `caddy-postgres` already announced HTTP/3 with an `Alt-Svc` header but only published `443/tcp`, so clients could never use it. Open UDP 443 in your firewall as well; if it stays closed, clients keep using HTTP/2.
+
+- **The main client script ships minified.** `web/static/js/app.js` is now built with esbuild
+  (about 327 KB → 122 KB, 77 KB → 31 KB gzipped); behaviour and the Content-Security-Policy are
+  unchanged. esbuild is a pinned build-time dev dependency only and adds no code to the bundle.
+
+- **The temperature-shift check skips readings outside 35.0–37.8 °C.** A basal reading below 35.0 °C or
+  above 37.8 °C (95.00–100.04 °F) stays stored, charted and exported, but no longer counts toward the
+  coverline or a confirmed shift, so one fever-range value can neither hide a real shift nor fake one. The
+  stats chart draws every reading the check skipped — out of range, or on a day tagged Illness or Sleep
+  disruption — in square brackets, the table names the reason, and a note under the chart states the
+  range. A confirmed shift, and the luteal length learned from past cycles, can move for an account that
+  has such readings.
+
+- **Fahrenheit readings on the BBT chart keep two decimals.** The table, the hover readout, the
+  coverline label and the summary print a °F reading to the hundredth (97.61 °F rather than 97.6 °F),
+  as the day editor already did; Celsius stays at the tenth and the axis keeps one decimal.
+
+- **A completed cycle with no temperature shift is labelled as such.** When a past cycle's temperatures
+  were recorded on most of its days and the shift check finds no sustained rise, the Insights cycle stack
+  marks it "no shift" and draws only its recorded days, the calendar shades no estimated window for it,
+  and the cycle no longer contributes to the personal luteal-phase estimate (the egg-white fallback is
+  not used for it). The luteal length learned from past cycles can move for an account that has such a
+  cycle.
+
+- **The temperature-shift check accepts the two published exception rules, and the chart names the rule.**
+  When the third elevated reading is less than 0.2 °C above the coverline, a fourth reading above the
+  coverline confirms the shift; one reading at or below the coverline inside the rise is not counted when
+  the next readings stay above it and the fourth clears the 0.2 °C margin. The two never combine. Under the
+  stats chart a line now says whether the drawn shift was confirmed by the standard rule or by which
+  exception. A confirmed shift, and the luteal length learned from past cycles, can appear or move earlier
+  for an account whose rises fit an exception.
+
+- **Cervical mucus is recorded as two observations.** The day form asks what you feel (nothing felt, dry,
+  moist, wet / slippery) and what you see (nothing seen, thick / creamy / sticky, clear / stretchy)
+  instead of one combined choice. Existing days carry over: dry and moist become the sensation, creamy and
+  egg white the appearance, so no past estimate changes. The ovulation estimate's mucus fallback now takes
+  the more fertile of the two as the peak, so a wet, slippery feeling counts as well as clear, stretchy
+  mucus, and the dashboard's mucus badge reads "Peak-type mucus logged today". The export adds
+  `mucus_sensation` and `mucus_appearance` (JSON) and `Mucus sensation`, `Mucus appearance` (CSV, last
+  columns); `cervical_mucus` stays, derived from the pair, and an older export imports through it.
+
+- **Compact language switcher.** The sign-in, registration and onboarding header shows one button
+  with the active language and opens a list of languages by their own names, instead of a row with
+  a button per language. It works without JavaScript (the list is a native disclosure that posts
+  `/lang`), closes on Escape or a click outside, and a screen reader hears the language in use.
+
+- **The day CSV export gains eight columns at the end.** In order after `LH test`: `BBT excluded`, `BBT time`, `BBT site`, `New thermometer`, `Mucus sensation`, `Mucus appearance`, `Cycle number`, `Cycle day`. Existing column positions are unchanged, so a consumer reading by position keeps working; one reading by header name sees the new names. The separate cycle-summary CSV (`/api/v1/exports/cycles`) is a new file with its own header row.
+
+- **CI apt fetches fail fast.** The Playwright OS-dependency steps set apt fetch timeout and retries, so a dead mirror no longer turns main red.
+
+- **Migration 052 names the whitespace it trims.** Its comment lists the characters the backfill
+  cuts and notes that the reader maps a day padded with any other Unicode space. No behaviour
+  change.
+
+- German and French copy on the sex-activity chart and two statistics hints uses the formal address the rest of those locales uses.
+
+- **The Nginx and Traefik example stacks now serve HTTP/3.** All four stacks (`nginx`, `nginx-postgres`, `traefik`, `traefik-postgres`) publish `443/udp` next to `443/tcp` and announce HTTP/3 with an `Alt-Svc` header, so open UDP 443 in your firewall as well. If it stays closed, clients keep using HTTP/2. A spoofed `X-Real-IP` or `X-Forwarded-For` is discarded over HTTP/3 as over the other protocols (checked by the proxy-stack smoke).
+
+- **Every response now asks search engines to stay out.** The server sends `X-Robots-Tag: noindex, nofollow` on all answers (previously `noindex` on the not-found page and the `.ics` feed only), and serves `/robots.txt` disallowing every path.
+- **Responses now carry `Cross-Origin-Resource-Policy: same-origin`.** Another site can no longer load the instance's pages, API answers or assets as a subresource. A proxy or page that embeds the instance's assets from a different origin would need its own exception.
+- **Versioned static assets are now cached for a year.** A `/static` request carrying the running release's own `?v=` token is answered `Cache-Control: public, max-age=31536000, immutable`, so browsers stop revalidating CSS and JS every hour. Only a commit-revision token qualifies; `dev`, `-dirty`, a hand-set `BUILD_REVISION` and any other token keep `max-age=3600`.
+- **The Caddy example stacks no longer announce the proxy.** Both Caddyfiles drop the `Via: 1.1 Caddy` and `Server: Caddy` headers. The self-hosting guide now covers what the public edge reveals: Certificate Transparency logs make the hostname public (a wildcard certificate hides it), and how to publish your own `security.txt`.
+
+- **The onboarding date picker is one Tab stop.** As on the calendar page, Tab reaches the month once (the selected day, else today) and the arrow keys move by a day or a week, skipping days that cannot be picked. Picking a day from the keyboard keeps focus on it instead of dropping it when the month redraws.
+- **The cycle and period length sliders read their value in words.** In onboarding and in Settings, a screen reader now hears "28 days" (pluralised in every language) instead of the abbreviated readout, and the onboarding sliders announce their helper text.
+- **The chart script loads only on the stats page**, so other pages download less.
+
+- **The `ovumcy_tz` timezone cookie now ends with the browser session.** It used to be kept for a year, although the zone is stored on the account and the cookie is only a fallback, so on a shared browser it outlived the session and revealed which region the app was used from. A page shown while signed out also drops the tab's record of the last timezone sync.
+- **One-time dashboard tips are now remembered by the account, not by the browser.** The first-dashboard tour, the intimacy-settings hint and the cervical mucus explainer used to be marked as seen in browser storage. That mark outlived a sign-out on a shared device and was lost on every new browser. Each tip now shows once per account, on any device, and clearing your data shows them again. Marks left by an earlier version are moved to your account on your next visit. A page shown while signed out removes any that remain. Migration 048 adds three columns to `users`.
+
+- **A closed `/register` page now says registration is closed.** With `REGISTRATION_MODE=closed` the heading no longer reads "Create your account", and the page shows the same line as the sign-in screen: the host you are on and a link to where your data lives.
+- **The "Where your data lives" notice names the server.** On the registration and privacy pages it now opens with "Your data is stored on the server at" and the host you are on, instead of "this instance's server". Settings → Data carries the same sentence with a link to the full notice. The host is the one the request arrived on (honouring `X-Forwarded-Host` only from a trusted proxy); nothing is configured or fetched.
+
+- **The ribbon's screen-reader summary stays short for scattered entries.** Up to three runs of logged days are still read one by one; past that the summary says how many days are logged and between which cycle days, instead of one "Logged entry" clause per run.
+
+- **OpenAPI once-tips body.** `POST /api/v1/users/current/once-tips` lists the form body (`application/x-www-form-urlencoded`) the handler also binds, beside JSON.
+
+- **OpenAPI cookie names.** `docs/openapi.yaml` now states that every cookie it names is a base name, sent as `__Host-` plus that name under `COOKIE_SECURE=true`, so a client generated from the spec knows to prefix it.
+
+- **`PATCH /users/current/tracking` is a full snapshot.** A tracking flag left out of the body reads `false`, it is not a no-op; an omitted `temperature_unit` reads `c` and an omitted `week_starts_on` reads `sunday` (`docs/openapi.yaml`). A client that sends only the flag it changes must send the others too.
+
+### Fixed
+
+- **A missing `/static` path now answers with the security headers.** A request for an absent asset or a directory under `/static` rendered the not-found page without `Content-Security-Policy`, `X-Frame-Options`, `Referrer-Policy` and the other default headers, because the embedded file server reset the response first. It now carries the full set and `Cache-Control: no-store`.
+- **The OIDC hand-off page no longer passes its URL on as a `Referer`.** In `OIDC_RESPONSE_MODE=query` that URL carries the authorization code; the interstitial now sends `Referrer-Policy: no-referrer`, so the next request does not repeat the code into proxy logs.
+
+- **The cycle-strip key on the statistics page keeps its colours in a Windows high-contrast theme**, so each swatch matches the strip it explains.
+- **Chart labels on the statistics page follow the browser's text size**, so they stay readable on a narrow screen and with a larger root font.
+- **Charts printed from the statistics page use print ink**: a dark theme no longer prints pale text on white paper.
+
+- **Day reads normalise sex activity, pregnancy test and LH test like they already do the mucus.** The day API and the day summary read these three through the same normalising helpers, so a value stored with stray case or spaces (for example ` NONE `) no longer opens an empty observations block or reaches API clients unnormalised.
+
+- **Day editors preselect the stored choice.** The calendar day editor and the dashboard journal
+  now preselect sex activity, pregnancy test and LH test from the same normalised value the
+  read-only summary shows, so a value stored with padding or different letter case no longer
+  opens with nothing selected.
+
+- **A restore either succeeds whole or writes nothing.** The onboarding start a backup carries now commits in the same transaction as its days, and the account read it needs runs before anything is written, so an import can no longer report a failure over days it has already saved.
+- **A restore keeps one cycle start per period.** A start in the file that falls inside a period that already has a start is dropped, and two starts in one new period keep only the earlier, the same rule a day save holds.
+
+- **Russian wording: the polite "Вы/Ваш" is capitalised everywhere.** The temperature-shift, cycle-history and sex-activity strings added in this release used lowercase "вы/ваш", unlike the rest of the Russian interface.
+
+- **A cervical mucus value stored with different case or spacing carries over.** Migration `052`
+  gives a day whose `cervical_mucus` reads, say, `Eggwhite` or ` dry` the sensation and appearance
+  migration `051` gives the canonical value, and stores that value in lowercase. Before, such a day
+  kept an empty pair, and a later write naming that pair could erase the observation. Only a hand
+  edit or an import that bypassed validation could store such a value.
+
+- **An older client that sends back the one-field `cervical_mucus` value it read no longer overwrites the day's sensation and appearance.** A `PATCH` naming only `cervical_mucus` keeps the stored pair when the value matches what the pair already reads as (for example a wet sensation with creamy mucus, which reads `eggwhite`); a different value still replaces the pair.
+
+- **Day reads show cervical mucus from the stored sensation and appearance, not a raw legacy value.** The day API's `cervical_mucus` (and the pair, for a row that only has the old one-field value) and the day summary's mucus block now come from the same helper, so a value stored with stray case or spaces (for example ` NONE `) no longer shows an empty mucus block or reaches API clients unnormalised.
+
+- **The cycle history table on the statistics page now fits a phone screen.** Below the small breakpoint each completed cycle is a labelled card with every column visible; on wider screens the table scrolls sideways only. The scroller can be reached and scrolled with the keyboard (including in Safari) under an accessible name, and its caption sits outside it.
+
+- **The temperature chart no longer lets an excluded reading stretch it.** A reading set aside from the shift check is still drawn bracketed, but it no longer joins the line or sets the vertical axis (an outlier is held at the plot edge; its value stays in the hover text and the table). The ovulation marker's label moves to the left of the marker when it would run off the right edge.
+
+- **The "no shift" tag on the Insights cycle stack no longer widens the page at large text sizes.** On a
+  narrow phone with text enlarged to 200%, the tag next to a cycle's length overflowed the screen; it now
+  wraps inside its column.
+
+- **Large histories export and chart quickly again.** The cycle export, the CSV and JSON exports and the
+  stats cycle history read each cycle's own days instead of the whole history once per cycle, and the
+  "far from your usual time" note is computed in time bounded by the minutes of the day rather than
+  cubic in the cycle's readings. About four years of daily readings exported in tens of seconds before;
+  the output is unchanged, and an export stops when its request is cancelled.
+
+- **An unknown pregnancy test, LH test or sex activity value no longer erases the stored one.** A
+  day write (`PUT` or `PATCH`) naming `pregnancy_test`, `lh_test` or `sex_activity` with a value
+  outside its vocabulary is now refused with 400 and nothing is stored. Before, it was stored as
+  none, so a PATCH with `pregnancy_test=maybe` erased a recorded positive test and lifted the
+  prediction pause. API clients that sent such values now get 400 instead of a silent `none`.
+
+- **A recorded positive pregnancy test pauses predictions whatever its stored spelling.** A day
+  stored as `POSITIVE` or ` Positive ` (a hand edit) already read as positive everywhere else,
+  but the prediction pause compared the raw value and stayed off.
+- **An invalid `cervical_mucus` no longer erases the mucus pair.** A day write naming
+  `cervical_mucus` with a value outside its vocabulary is now refused with 400, as an invalid
+  `mucus_sensation` or `mucus_appearance` already was. Before, it was stored as none, so a PATCH
+  with `cervical_mucus=foo` cleared the pair.
+- **Flow and BBT site read normalised.** The day API, the day editors and the day summary show
+  the flow and the BBT site of a day stored with padding or different letter case.
+
+- **A second onboarding completion can no longer rewrite a finished account.** The completion write now matches only an account still in onboarding, so one that lost to an earlier completion writes nothing (its period fill rolls back with it) and lands on the dashboard like a completed account.
+
+- **Marking a cycle start keeps the day's flow whatever its stored spelling.** A day stored with
+  flow ` Light ` or `LIGHT` (a hand edit) is now saved as light when it is marked as a new cycle
+  start; before, the cycle start saved it as none.
+
+- **Marking a cycle start reads the day's other fields as a partial edit does.** A hand-edited
+  stored value outside its range (a mood of 9, an unknown cycle factor) is now dropped when the day
+  is marked as a new cycle start, as it already was when another field of the day is edited;
+  before, the cycle start wrote it back unchanged or was refused.
+
+- **A background save refused because the session was revoked mid-request no longer reads as saved.** The page's own fetches (the timezone sync, the one-time tip record) send no `text/html` Accept, so they now get `401 {"error":"unauthorized"}` instead of a redirect to the sign-in page that the fetch followed to a `200`. HTMX and plain-form requests still go to the sign-in page.
+- **A late onboarding step can no longer overwrite a finished account.** A step 1 or step 2 submitted from a second tab after onboarding completed used to rewrite the cycle settings, and could clear the last period start. The step now writes only while onboarding is open; a late one writes nothing and lands on the dashboard.
+
+- **Paths that only start with `/static` now answer with `Cache-Control: no-store`.** A request such as `/staticfoo` is not an asset, but the cache exemption matched the spelling, so its not-found page went out without `no-store`. The exemption now covers `/static` and `/static/…` only.
+
+- **Keyboard focus is visible on every control.** The skip link, language switcher, password toggle, toggles, toast close button and other controls drew their focus ring in faint translucent colours, and the cycle-length slider and symptom icons showed focus only as a soft shadow that disappears in Windows high-contrast mode. They now all use the solid focus colour, and the dark-theme ring is lighter so it stands out next to primary buttons too.
+- **The confirmation dialog's buttons always have a name.** "Cancel" and "Yes, delete" are now part of the page itself in your language, instead of appearing only once the dialog's script has run.
+- **Screen readers hear the dashboard's cycle map once, not day by day.** The map used to announce every day of the cycle as a separate image. Its spoken summary now also says which days have a logged entry, so the individual days are hidden from screen readers.
+
+- **Ovulation reminder after a confirmed temperature shift.** The webhook reminder pass now knows
+  whether an account tracks basal body temperature, so once the temperatures have confirmed the
+  shift it no longer sends the superseded projected ovulation day. Nothing new leaves the
+  instance: only the existing reminder is withheld.
+
+### Security
+
+- **Trusted Types are enforced.** The Content-Security-Policy adds `require-trusted-types-for 'script';
+  trusted-types ovumcy-htmx ovumcy`: the browser refuses an HTML or script string at a DOM sink unless one
+  of the app's two named policies produced it. htmx parses its answers through `ovumcy-htmx`, which refuses
+  scripts; the app reads server answers through `ovumcy` only into inert documents. There is no default
+  policy. A reverse proxy must pass the app's CSP through unchanged: dropping either directive removes the
+  protection, and a second CSP header of its own with another `trusted-types` list stops every page update.
+
+- **A sibling subdomain can no longer sign a browser into another account through the OIDC callback.**
+  The OIDC sign-in, step-up and sign-out cookies live on narrow paths, where the `__Secure-` prefix does
+  not stop an application on a sibling subdomain from planting one. Each of them is now bound to a random
+  per-browser value in a new `__Host-ovumcy_oidc_binder` cookie, and a flow cookie that browser did not
+  start is refused. A sign-in or step-up already in progress during the upgrade has to be started again.
+
+- **CSV export neutralises formulas hidden behind invisible characters.** A cell is now checked at its first visible character, past leading spaces, non-breaking and zero-width spaces and byte-order marks, and full-width `＝ ＋ － ＠` count as formula starts.
+- **A calendar-feed token stays masked in the request log on a mistyped feed address.** A path segment that holds the token next to other text (for example `<token>.ics.bak`) now has the token run masked as well.
+- **A refused language switch reflects only a plain page path.** Its back link keeps the allowlisted query only and falls back to `/` for any other `next` value.
+
+- **htmx refuses an answer that declares a shadow root** (`<template shadowrootmode>` or the older `shadowroot`), as it already refuses one carrying a `<script>`. The app never sends one; a swap that carries one fails instead of attaching markup that htmx's script handling and the page's guards do not see.
+
+- **Every pre-prefix sealed cookie is expired after an upgrade.** Under `COOKIE_SECURE` a browser still holding the unprefixed copy of a flash, handoff, TOTP or OIDC flow cookie from before the cookie prefixes now has it expired on its next request at its own path, as the old session and CSRF cookies already were, instead of carrying it until it lapsed.
+
+- **Day reads and the day delete refuse a missing owner.** The owner-keyed day lookups and the per-day delete now reject a zero owner id outright, as the other day writes already did, instead of running a query with no owner in it.
+
+- **htmx's guards no longer wait for the app script.** The settings and request guards htmx needs
+  (a DELETE keeps its fields, the account password among them, in the request body; script
+  evaluation stays refused) now ship inside `htmx.min.js`. A slow or failed `app.js` could
+  otherwise let the delete-account and 2FA-disable forms send their fields in the URL.
+
+- **Nothing an import or a day save leaves on the account outlives a data wipe.** The custom symptoms a JSON import creates, the luteal-phase estimate recomputed after a save or import, and the long-period warning acknowledgement are now written under the same session check as the days themselves, so a request signed in before "Clear all data" can no longer put them back after the wipe. Such a request now answers as a signed-out session (401) instead of a server error.
+
+- **Symptom edits, the period tip and Settings saves no longer outlive a data wipe.** Creating, renaming, hiding or restoring a custom symptom, dismissing the period tip, and saving cycle, usage-goal, tracking, timezone, reminder or once-tip preferences now run under the same session check as day saves, so a request signed in before "Clear all data" can no longer bring a symptom back or a reset preference back after the wipe. Such a request now answers as a signed-out session (401).
+
+- **Calendar links, webhook settings and onboarding no longer outlive a data wipe.** Creating or rotating a calendar subscription link, saving webhook settings, and the onboarding steps now run under the same session check as day saves, so a request signed in before "Clear all data" can no longer re-arm a calendar feed or a webhook endpoint, or bring onboarding answers back, after the wipe. Such a request now answers as a signed-out session (401).
+
+- **No day write or import outlives a data wipe.** A day save, delete, cycle-start mark or JSON import whose request was signed in before "Clear all data" could commit after the wipe and leave that entry behind. Each of these writes now re-checks the session against the account inside its transaction and writes nothing when the wipe has revoked it.
+
+- **Cycle-day reminder rules written by a revoked session no longer outlive clear-data.** Creating or editing a reminder now runs the same owner-session check as day, symptom and settings writes: a request whose session was revoked mid-flight (clear-data, a password change, a sign-out of all devices) is refused with a signed-out answer instead of leaving a rule, whose label may name a medication, behind the wipe.
+- **The remaining owner-session gaps are closed.** A bound repository refuses a write for any owner other than the one whose session it checked; a settings or symptom service left unbound refuses a signed-in request instead of writing unchecked; onboarding completion is re-checked under the owner-row lock, so a duplicate submit cannot seed the period twice; symptom reads refuse a missing owner id.
+
+- **A write refused because the session was revoked mid-request now signs the browser out cleanly.** On settings, symptoms, reminders, onboarding and restore, an HTMX or plain-form request goes to the sign-in page with its notice instead of re-rendering the page for a session that no longer exists (the symptom catalogue used to answer `200`). A day write keeps its in-place `401` notice, so the entry being typed is not lost. JSON clients still get `401 {"error":"unauthorized"}`.
+- **Defence in depth around the owner-session check.** Day and restore writes on a service left unbound now refuse a signed-in request instead of writing unchecked, as the other services already did. A calendar-feed-fenced write can no longer run on a repository bound to an open transaction (that order could deadlock against clear-data). Onboarding writes refuse a row that is not an owner's at the database layer too. The write barrier now fails when a pinned check sits outside the block of the write it guards, or when its refusal is not returned.
+
+- **The request log masks a `:`-prefixed path segment.** On a request no route matched, `/calendar/feed/:<token>.ics` logged the feed token verbatim; a raw path's segments are now masked whatever they start with, and only a registered route's template keeps its parameter names.
+- **The htmx shadow-root guard parses the answer.** `ovumcy-htmx` decides whether an answer declares a shadow root from the tree the HTML parser builds, nested templates included, instead of scanning the markup.
+- **CSV export guards every item of a joined list.** Cycle factors and other symptoms are neutralised item by item, so a `;`-separated import that splits the cell starts no formula.
+- **A refused language switch reads `next` from a plain form only.** A multipart or `Content-Encoding` body is no longer parsed for the back link; the link falls back to `/`.
+
+- **The CSRF token in each page is now masked afresh on every render.** A compressed response no longer repeats the same secret bytes from one request to the next, which closes the BREACH-style length oracle on the token. Forms, htmx requests and the `X-CSRF-Token` header keep working unchanged; a client that sends the raw cookie value is still accepted.
+
+- **Breaking: with `COOKIE_SECURE=true`, session and CSRF cookies carry the `__Host-`/`__Secure-` prefix.** The auth
+  cookie is now `__Host-ovumcy_auth`, the CSRF cookie `__Host-ovumcy_csrf`, and every other sealed cookie
+  takes `__Host-` (or `__Secure-` for the OIDC callback, step-up and logout-bridge cookies, which live on a
+  narrower path). Browsers refuse a `__Host-` cookie set by another subdomain, so an application on a
+  sibling subdomain can no longer plant a session or a known CSRF token for the instance. **Upgrading signs
+  every browser out once:** the old `ovumcy_auth` is no longer read, and the server expires it and the old
+  `ovumcy_csrf` on the next request. Instances with `COOKIE_SECURE=false` keep the unprefixed names and are
+  not signed out. An API client that sends the session cookie by name must use the prefixed name on a
+  `COOKIE_SECURE` instance.
+
+- **Breaking: with `COOKIE_SECURE=true`, the language and timezone cookies carry the `__Host-` prefix too.** They are
+  now `__Host-ovumcy_lang` and `__Host-ovumcy_tz`. An application on a sibling subdomain could set an
+  `ovumcy_tz` for the whole domain and so move the day the dashboard saves to and the dates onboarding
+  records; the server no longer reads the unprefixed names, and expires a browser's old copies on its next
+  request. The page writes the timezone again on its next load; a language saved in Settings is re-issued
+  from the account at the next sign-in, which the `__Host-ovumcy_auth` rename already forces once.
+  Instances with `COOKIE_SECURE=false` keep the unprefixed names.
+
+### Internal
+
+- **Every reverse-proxy example stack is booted in CI.** On each published release, and on any change to the stacks, the check or the image build, a new workflow starts the Caddy, Nginx and Traefik stacks (SQLite and Postgres) as shipped and checks that the app's response headers arrive unchanged, that a client-sent `X-Real-IP` or `X-Forwarded-For` does not reach the app as the client address, that http redirects to https, and that sign-in works over HTTPS. `scripts/ci/proxy-stack-smoke.sh <stack>` runs the same check locally.
+
+### Dependencies
+
+- Raise the npm override floors for `cross-spawn` to 7.1 (CVE-2026-137199, command injection on Windows batch spawns) and `minimatch` to 11.0.7 (CVE-2026-140008, quadratic pattern compile); both are development-only.
+
+- **Go modules:** `fasthttp` v1.80.0 (from v1.79.0).
+- **Development and CI only:** CodeQL action 4.39.5, cosign-installer 4.1.4, setup-oras 2.0.4,
+  Scorecard action 2.6.0, `typescript-eslint` 8.74.0, `@types/node` 26.6.11.
+
+- **htmx 4.** The vendored `htmx.min.js` moves from htmx.org 2.0.11 to 4.0.2, bundled with its
+  `htmx-2-compat` extension (implicit attribute inheritance; 4xx/5xx answers stay unswapped). The
+  app's listeners use the htmx 4 event names and request context. A DELETE still sends its fields
+  in the request body, never in the URL, and htmx's JavaScript evaluation stays disabled. One
+  change: after a calendar save fails for lack of a connection, leaving the page asks first and
+  re-sends that entry, as it already did while a save was still on the way.
+
 ## [2.3.0] - 2026-11-27
 
 ### Added
@@ -8785,7 +9092,8 @@ build-hardening work. No database migrations; no breaking API changes.
   - CSV/JSON export,
   - Russian/English localization.
 
-[Unreleased]: https://github.com/ovumcy/ovumcy-web/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/ovumcy/ovumcy-web/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/ovumcy/ovumcy-web/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.1.0...v2.2.0
