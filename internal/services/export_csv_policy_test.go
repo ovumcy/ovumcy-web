@@ -23,7 +23,7 @@ func TestSanitizeCSVTextCellNeutralizesAFormulaBehindInvisibleLeadingCharacters(
 			t.Fatalf("%q exported as %q, want it neutralized", value, got)
 		}
 	}
-	for _, value := range []string{"", "headache", " cramps", "1+1", "a=b"} {
+	for _, value := range []string{"", "headache", " cramps", "1+1", "a=b", "   ", "\xe2\x80\x8b\xef\xbb\xbf"} {
 		if got := sanitizeCSVTextCell(value); got != value {
 			t.Fatalf("%q exported as %q, want it unchanged", value, got)
 		}
