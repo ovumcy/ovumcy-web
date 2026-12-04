@@ -15,6 +15,8 @@ type migration052Row struct {
 	MucusAppearance string
 }
 
+const noBreakSpace = string(rune(0x00a0))
+
 // TestMigration052MapsMixedCaseAndPaddedCervicalMucus replays migration 052 on
 // both engines over days whose cervical_mucus differs from the vocabulary only
 // in case or in the whitespace strings.TrimSpace cuts. Those days, and a
@@ -35,7 +37,7 @@ func TestMigration052MapsMixedCaseAndPaddedCervicalMucus(t *testing.T) {
 			{" Creamy ", "none", "none"},
 			{"dry\r\n", "none", "none"},
 			{"\tEggWhite", "none", "none"},
-			{"moist ", "none", "none"},
+			{"moist" + noBreakSpace, "none", "none"},
 			{"\vCreamy\f", "none", "none"},
 			// Canonical value on a pair 051 never reached.
 			{"dry", "none", "none"},
