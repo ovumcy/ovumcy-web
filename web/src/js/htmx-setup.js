@@ -82,7 +82,9 @@
           var quote = text.charAt(j);
           if (quote === "\"" || quote === "'") {
             var close = text.indexOf(quote, j + 1);
-            if (close === -1) {
+            // A candidate inside a comment or another tag's attribute is not a
+            // tag, so its "value" may swallow a real <template>; refuse then.
+            if (close === -1 || text.slice(j, close).indexOf("<template") !== -1) {
               return true;
             }
             j = close + 1;

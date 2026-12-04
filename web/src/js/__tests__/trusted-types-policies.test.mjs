@@ -135,7 +135,9 @@ test("ovumcy-htmx refuses an answer that declares a shadow root", async () => {
       "<template ' shadowrootmode=open></template>",
       '<template a"b shadowrootmode=open></template>',
       '<template =x shadowrootmode=open></template>',
-      '<template title="never closed shadowrootmode=open>'
+      '<template title="never closed shadowrootmode=open>',
+      '<!-- <template a=" --> <template shadowrootmode=open> <p title="x">',
+      "<p title=\"<template a='\"><template shadowrootmode=open><i title='x'>"
     ]) {
       assert.throws(() => htmxPolicy.createHTML(answer), /declarative shadow roots are disabled/, answer);
     }
