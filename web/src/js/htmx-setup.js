@@ -68,6 +68,10 @@
 
   function declaresShadowRoot(html, policy) {
     var parsable = String(html);
+    // A <template> element only comes from that literal start tag.
+    if (parsable.toLowerCase().indexOf("<template") === -1) {
+      return false;
+    }
     if (policy) {
       probingShadowRoot = true;
       try {

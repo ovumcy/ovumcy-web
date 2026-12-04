@@ -44,8 +44,12 @@ func TestSafeRequestLogPathMasksTheFeedTokenWhenNoRouteMatched(t *testing.T) {
 		if strings.Contains(logged, rawToken) {
 			t.Fatalf("suffix %q: the unrouted fallback logged the token: %q", suffix, logged)
 		}
-		if !strings.HasPrefix(logged, "/calendar/feed/:token") {
-			t.Fatalf("suffix %q: the unrouted fallback logged %q, want /calendar/feed/:token.ics", suffix, logged)
+		want := "/calendar/feed/:token.ics"
+		if !strings.HasSuffix(strings.ToLower(segment), ".ics") {
+			want = "/calendar/feed/:token"
+		}
+		if logged != want {
+			t.Fatalf("suffix %q: the unrouted fallback logged %q, want %q", suffix, logged, want)
 		}
 	}
 }
