@@ -156,7 +156,8 @@ test("ovumcy-htmx refuses an answer that declares a shadow root", async () => {
       '<template title="never closed shadowrootmode=open>',
       '<template a="<template/shadowrootmode=open>"></template>',
       "<!-- <template shadowrootmode=open> -->",
-      "<textarea><template shadowrootmode=open></textarea>"
+      "<textarea><template shadowrootmode=open></textarea>",
+      "<svg><template shadowrootmode=open></template></svg>"
     ]) {
       assert.equal(String(htmxPolicy.createHTML(answer)), answer);
     }

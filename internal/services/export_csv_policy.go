@@ -5,27 +5,25 @@ import (
 	"unicode"
 )
 
-// sanitizeCSVTextList guards each item before the "; " join as well as the
-// joined cell: a spreadsheet that imports with ';' as its separator (the
-// de/fr default) splits the cell back into items, and each one then starts a
-// cell of its own.
 func sanitizeCSVTextList(items []string) string {
-	guarded := make([]string, len(items))
-	for index, item := range items {
-		guarded[index] = sanitizeCSVTextCell(item)
-	}
-	return sanitizeCSVTextCell(strings.Join(guarded, "; "))
+	return sanitizeCSVTextCell(strings.Join(items, "; "))
 }
 
+// sanitizeCSVTextCell neutralizes a formula at the start of the cell and after
+// every ';': a spreadsheet that imports with ';' as its separator (the de/fr
+// default) splits the cell there, and each piece then starts a cell of its own.
 func sanitizeCSVTextCell(value string) string {
 	if value == "" {
 		return ""
 	}
 
-	if hasDangerousCSVPrefix(value) {
-		return "'" + value
+	pieces := strings.Split(value, ";")
+	for index, piece := range pieces {
+		if hasDangerousCSVPrefix(piece) {
+			pieces[index] = "'" + piece
+		}
 	}
-	return value
+	return strings.Join(pieces, ";")
 }
 
 // hasDangerousCSVPrefix reads past every leading space, invisible format

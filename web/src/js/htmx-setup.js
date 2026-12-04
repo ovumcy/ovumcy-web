@@ -49,6 +49,10 @@
   function templateDeclaresShadowRoot(root) {
     var templates = root.querySelectorAll("template");
     for (var i = 0; i < templates.length; i++) {
+      // An SVG or MathML <template> has no content and declares nothing.
+      if (!templates[i].content) {
+        continue;
+      }
       var attributes = templates[i].attributes;
       for (var k = 0; k < attributes.length; k++) {
         if (attributes[k].name.indexOf("shadowroot") === 0) {
