@@ -73,7 +73,11 @@ func (handler *Handler) respondGlobalMappedError(c fiber.Ctx, spec APIErrorSpec)
 
 func (handler *Handler) respondMappedError(c fiber.Ctx, spec APIErrorSpec) error {
 	if spec.signsOut {
-		return handler.respondSignedOutRefusal(c, unauthorizedErrorSpec())
+		// The spec its mapper built, not a fresh unauthorizedErrorSpec(): the
+		// 401 stays reachable only from the owner-session mappers, which the
+		// OpenAPI reachability walk reads per route.
+		spec.signsOut = false
+		return handler.respondSignedOutRefusal(c, spec)
 	}
 	switch spec.Target {
 	case APIErrorTargetAuthForm:
