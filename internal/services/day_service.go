@@ -1144,7 +1144,7 @@ func (service *DayService) manualCycleStartPayload(ctx context.Context, userID u
 
 	payload := DayEntryInput{
 		IsPeriod:        true,
-		Flow:            existingEntry.Flow,
+		Flow:            DayFlow(existingEntry),
 		Mood:            existingEntry.Mood,
 		SexActivity:     NormalizeDaySexActivity(existingEntry.SexActivity),
 		BBT:             existingEntry.BBT,
@@ -1158,9 +1158,6 @@ func (service *DayService) manualCycleStartPayload(ctx context.Context, userID u
 		CycleFactorKeys: append([]string{}, existingEntry.CycleFactorKeys...),
 		Notes:           existingEntry.Notes,
 		SymptomIDs:      symptomIDs,
-	}
-	if !IsValidDayFlow(payload.Flow) {
-		payload.Flow = models.FlowNone
 	}
 	payload.MucusSensation, payload.MucusAppearance = storedDayMucus(existingEntry)
 	payload.CervicalMucus = DeriveCervicalMucus(payload.MucusSensation, payload.MucusAppearance)
