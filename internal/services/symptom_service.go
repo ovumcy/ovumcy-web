@@ -43,6 +43,9 @@ type SymptomService struct {
 	reservedNameKeys map[string]struct{}
 	runInTx          DayLogTxRunner
 	txSymptoms       func(DayLogRepository) SymptomRepository
+	// inCheckedTx: WithRepository scoped this service to a transaction its
+	// caller already runs under the owner-session check.
+	inCheckedTx bool
 }
 
 // legacyEntryPickerHiddenSymptoms names the builtins the day-entry picker keeps
@@ -79,7 +82,7 @@ func NewSymptomService(symptoms SymptomRepository, reservedBuiltinNames ...strin
 // WithRepository is this service, with its reserved names, on symptoms — for
 // a transaction-scoped repository.
 func (service *SymptomService) WithRepository(symptoms SymptomRepository) *SymptomService {
-	return &SymptomService{symptoms: symptoms, reservedNameKeys: service.reservedNameKeys}
+	return &SymptomService{symptoms: symptoms, reservedNameKeys: service.reservedNameKeys, inCheckedTx: true}
 }
 
 // BindOwnerSessionTx runs the owner's catalogue writes in runInTx under the
@@ -93,10 +96,17 @@ func (service *SymptomService) BindOwnerSessionTx(runInTx DayLogTxRunner, txSymp
 }
 
 // withinOwnerSession runs fn on this service bound to the checked transaction's
-// handle. Unbound (no runner: a transaction-scoped service, or a unit test) it
-// runs fn on this service as it is.
+// handle. Unbound (no runner) it runs fn on this service as it is only when
+// WithRepository scoped it to a checked transaction or the context carries no
+// owner session (a unit test, an operator CLI); a request's owner session is
+// refused (refuseUnboundOwnerSession).
 func (service *SymptomService) withinOwnerSession(ctx context.Context, userID uint, fn func(*SymptomService) error) error {
 	if service.runInTx == nil {
+		if !service.inCheckedTx {
+			if err := refuseUnboundOwnerSession(ctx); err != nil {
+				return err
+			}
+		}
 		return fn(service)
 	}
 	return withinOwnerSessionTransaction(ctx, service.runInTx, userID, func(tx DayLogRepository) error {

@@ -198,6 +198,11 @@ func (service *OnboardingService) completeOnboardingWith(ctx context.Context, us
 	if err != nil {
 		return time.Time{}, err
 	}
+	// Re-read under the lock: a completion that committed after the handler's
+	// eligibility check must not seed the period a second time.
+	if !RequiresOnboarding(&current) {
+		return time.Time{}, ErrOnboardingCompletionNotNeeded
+	}
 	if current.LastPeriodStart == nil && !skippedStart {
 		return time.Time{}, ErrOnboardingStepsRequired
 	}

@@ -87,6 +87,21 @@ func withinFencedOwnerSession[T comparable](ctx context.Context, bind OwnerSessi
 	return fn(users)
 }
 
+// errOwnerSessionUnbound: a service bootstrap never bound to the owner-session
+// check was handed a request's owner session. Its write would run unchecked, so
+// it is refused as a wiring fault.
+var errOwnerSessionUnbound = errors.New("owner-session check is not bound for this write")
+
+// refuseUnboundOwnerSession is the refusal an unbound service gives a context
+// carrying an owner session: only a request authenticated through the session
+// funnel carries one, and its write must run under the check.
+func refuseUnboundOwnerSession(ctx context.Context) error {
+	if _, ok := ctx.Value(ownerSessionContextKey{}).(ownerSession); ok {
+		return errOwnerSessionUnbound
+	}
+	return nil
+}
+
 // ownerSessionRefusalOr keeps the owner-session refusal recognizable through a
 // caller that reports every other failure as fallback: the transport answers
 // the refusal as a signed-out session, not as a write fault.

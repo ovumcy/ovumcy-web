@@ -14,9 +14,10 @@ import (
 
 // TestBuildDependenciesBindsTheEgressAndOnboardingWritesToTheOwnerSession: the
 // services the handler gets from BuildDependencies refuse a feed mint, a
-// webhook save and an onboarding write from a session a revocation has since
-// bumped. The services fall back to an unchecked write only when unbound, so
-// this is what proves production binds them.
+// webhook save, an onboarding, settings, symptom and cycle-day reminder write
+// from a session a revocation has since bumped. Unbound, the services refuse a
+// request's owner session or, for the fenced ones, run unchecked, so this is
+// what proves production binds every one.
 func TestBuildDependenciesBindsTheEgressAndOnboardingWritesToTheOwnerSession(t *testing.T) {
 	database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "owner-session-binding.db")})
 	if err != nil {
@@ -45,6 +46,23 @@ func TestBuildDependenciesBindsTheEgressAndOnboardingWritesToTheOwnerSession(t *
 	}
 	if err := deps.OnboardingService.SaveStep1(stale, owner.ID, time.Date(2026, time.March, 2, 0, 0, 0, 0, time.UTC)); !errors.Is(err, services.ErrAuthSessionVersionChanged) {
 		t.Fatalf("expected the stale onboarding write to be refused, got %v", err)
+	}
+	if _, err := deps.SettingsService.PersistTimezone(stale, owner.ID, "", "Europe/Berlin"); !errors.Is(err, services.ErrAuthSessionVersionChanged) {
+		t.Fatalf("expected the stale settings write to be refused, got %v", err)
+	}
+	if _, err := deps.SymptomService.CreateSymptomForUser(stale, owner.ID, "Binding check", "", "#112233"); !errors.Is(err, services.ErrAuthSessionVersionChanged) {
+		t.Fatalf("expected the stale symptom write to be refused, got %v", err)
+	}
+	rule := models.CycleDayReminderInput{CycleDay: 3, RemindAtHour: 9}
+	if err := deps.CycleDayReminders.Create(stale, owner.ID, rule); !errors.Is(err, services.ErrAuthSessionVersionChanged) {
+		t.Fatalf("expected the stale reminder create to be refused, got %v", err)
+	}
+	if rules, err := repositories.CycleDayReminders.ListByUser(context.Background(), owner.ID); err != nil || len(rules) != 0 {
+		t.Fatalf("expected no reminder written by the stale session, got %d (%v)", len(rules), err)
+	}
+	current := services.WithOwnerSession(context.Background(), owner.ID, 2)
+	if err := deps.CycleDayReminders.Create(current, owner.ID, rule); err != nil {
+		t.Fatalf("expected the current session's reminder create to commit, got %v", err)
 	}
 	bindUsers := onboardingUsersOnTxHandle(db.NewUserRepository(nil))
 	if bindUsers(&db.DailyLogRepository{}) == nil || bindUsers(nil) != nil {

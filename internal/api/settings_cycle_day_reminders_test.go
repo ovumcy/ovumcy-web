@@ -11,6 +11,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 	"gorm.io/gorm"
 )
 
@@ -254,6 +255,7 @@ func newCycleDayReminderHandlerApp(t *testing.T, withUser bool) (*fiber.App, *go
 		app.Use(func(c fiber.Ctx) error {
 			current := user
 			c.Locals(contextUserKey, &current)
+			c.SetContext(services.WithOwnerSession(c.Context(), current.ID, current.AuthSessionVersion))
 			return c.Next()
 		})
 	}

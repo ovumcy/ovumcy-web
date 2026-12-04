@@ -26,10 +26,36 @@ const cycleDayReminderUniqueConstraint = "cycle_day_reminders(user_id, cycle_day
 // loses that rule's claim and nothing else.
 type CycleDayReminderRepository struct {
 	database *gorm.DB
+	// ownerSession, when set (UnderOwnerSession), is checked inside Create's
+	// and Update's own transaction before the write runs.
+	ownerSession *ownerSessionBinding
 }
 
 func NewCycleDayReminderRepository(database *gorm.DB) *CycleDayReminderRepository {
 	return &CycleDayReminderRepository{database: database}
+}
+
+// UnderOwnerSession is this repository with Create and Update refused with
+// models.ErrAuthSessionVersionChanged unless userID's stored
+// auth_session_version is still sessionVersion, checked under the owner-row
+// lock in the write's own transaction. Clear-data erases the rules (a label
+// may name a medication) and bumps the version in one transaction, so a rule
+// a session revoked mid-request writes cannot outlive the wipe. Delete is not
+// checked: after the wipe it only removes again.
+func (repo *CycleDayReminderRepository) UnderOwnerSession(userID uint, sessionVersion int) *CycleDayReminderRepository {
+	return &CycleDayReminderRepository{
+		database:     repo.database,
+		ownerSession: &ownerSessionBinding{userID: userID, sessionVersion: sessionVersion},
+	}
+}
+
+// requireOwnerSession is the bound owner-session check on tx; unbound it
+// passes.
+func (repo *CycleDayReminderRepository) requireOwnerSession(ctx context.Context, tx *gorm.DB, userID uint) error {
+	if repo.ownerSession == nil {
+		return nil
+	}
+	return repo.ownerSession.require(ctx, tx, userID)
 }
 
 // ListByUser returns the owner's rules ordered by cycle day, then hour.
@@ -53,6 +79,9 @@ func (repo *CycleDayReminderRepository) Create(ctx context.Context, userID uint,
 		return err
 	}
 	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := repo.requireOwnerSession(ctx, tx, userID); err != nil {
+			return err
+		}
 		if err := lockCycleDayReminderOwnerTx(tx, userID); err != nil {
 			return err
 		}
@@ -104,24 +133,29 @@ func (repo *CycleDayReminderRepository) Update(ctx context.Context, userID uint,
 	if ruleID == 0 {
 		return ErrCycleDayReminderNotFound
 	}
-	// The CASE reads the stored cycle_day: SET expressions see the row as it was
-	// before the update.
-	result := repo.database.WithContext(ctx).Model(&models.CycleDayReminder{}).
-		Where("id = ? AND user_id = ?", ruleID, userID).
-		Updates(map[string]any{
-			"cycle_day":      input.CycleDay,
-			"remind_at_hour": input.RemindAtHour,
-			"label":          input.Label,
-			"send_label":     input.SendLabel,
-			"last_sent_on":   gorm.Expr("CASE WHEN cycle_day = ? THEN last_sent_on ELSE NULL END", input.CycleDay),
-		})
-	if err := classifyUniqueConstraintError(result.Error, cycleDayReminderUniqueConstraint); err != nil {
-		return err
-	}
-	if result.RowsAffected == 0 {
-		return ErrCycleDayReminderNotFound
-	}
-	return nil
+	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := repo.requireOwnerSession(ctx, tx, userID); err != nil {
+			return err
+		}
+		// The CASE reads the stored cycle_day: SET expressions see the row as it
+		// was before the update.
+		result := tx.Model(&models.CycleDayReminder{}).
+			Where("id = ? AND user_id = ?", ruleID, userID).
+			Updates(map[string]any{
+				"cycle_day":      input.CycleDay,
+				"remind_at_hour": input.RemindAtHour,
+				"label":          input.Label,
+				"send_label":     input.SendLabel,
+				"last_sent_on":   gorm.Expr("CASE WHEN cycle_day = ? THEN last_sent_on ELSE NULL END", input.CycleDay),
+			})
+		if err := classifyUniqueConstraintError(result.Error, cycleDayReminderUniqueConstraint); err != nil {
+			return err
+		}
+		if result.RowsAffected == 0 {
+			return ErrCycleDayReminderNotFound
+		}
+		return nil
+	})
 }
 
 // Delete removes one of the owner's rules.
