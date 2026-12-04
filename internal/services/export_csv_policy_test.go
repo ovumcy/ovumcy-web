@@ -37,16 +37,21 @@ func TestSanitizeCSVTextListNeutralizesEveryItemNotOnlyTheFirst(t *testing.T) {
 		items []string
 		want  string
 	}{
-		{[]string{"headache", "=HYPERLINK(\"x\")"}, "headache; '=HYPERLINK(\"x\")"},
-		{[]string{"a", " +1", "\xe2\x80\x8b@SUM(A1)"}, "a; ' +1; '\xe2\x80\x8b@SUM(A1)"},
+		{[]string{"headache", "=HYPERLINK(\"x\")"}, "headache;' =HYPERLINK(\"x\")"},
+		{[]string{"a", "+1", "\xe2\x80\x8b@SUM(A1)"}, "a;' +1;' \xe2\x80\x8b@SUM(A1)"},
 		{[]string{"=1", "b"}, "'=1; b"},
-		{[]string{"\xe2\x80\x8b", "-1"}, "\xe2\x80\x8b; '-1"},
+		{[]string{"\xe2\x80\x8b", "-1"}, "\xe2\x80\x8b;' -1"},
 		{[]string{"cramps", "a=b"}, "cramps; a=b"},
+		// An item or a note with its own ';' splits there too.
+		{[]string{"a;=1+1"}, "a;'=1+1"},
 		{nil, ""},
 	}
 	for _, tc := range cases {
 		if got := sanitizeCSVTextList(tc.items); got != tc.want {
 			t.Fatalf("%q exported as %q, want %q", tc.items, got, tc.want)
 		}
+	}
+	if got := sanitizeCSVTextCell(`x;=HYPERLINK("http://a","b")`); got != `x;'=HYPERLINK("http://a","b")` {
+		t.Fatalf("a note's formula after ';' exported as %q", got)
 	}
 }

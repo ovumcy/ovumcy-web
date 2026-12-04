@@ -3,6 +3,7 @@ package api
 import (
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -37,7 +38,11 @@ func sanitizeRequestLogPath(path string) string {
 }
 
 func sanitizeRawRequestLogSegment(segment string) string {
-	return sanitizeRequestLogSegment(strings.TrimLeft(strings.TrimSpace(segment), ":"))
+	// Colons and spaces together: a space between two colons must not leave a
+	// ':' for sanitizeRequestLogSegment's own TrimSpace to expose.
+	return sanitizeRequestLogSegment(strings.TrimLeftFunc(segment, func(char rune) bool {
+		return char == ':' || unicode.IsSpace(char)
+	}))
 }
 
 func sanitizeLogPathSegments(path string, sanitizeSegment func(string) string) string {

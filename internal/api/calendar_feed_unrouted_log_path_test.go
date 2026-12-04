@@ -9,6 +9,17 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
+// A raw request line may carry unencoded Unicode spaces between the colons.
+func TestSanitizeRequestLogPathMasksATokenBehindColonsAndSpaces(t *testing.T) {
+	const rawToken = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789ABCDEFGHJKLMNP"
+	for _, segment := range []string{": :" + rawToken + ".ics", "　:" + rawToken + ".ics", ": :" + rawToken} {
+		got := sanitizeRequestLogPath("/calendar/feed/" + segment)
+		if strings.Contains(got, rawToken) || !strings.HasPrefix(got, "/calendar/feed/:token") {
+			t.Fatalf("segment %q logged as %q", segment, got)
+		}
+	}
+}
+
 // TestSafeRequestLogPathMasksTheFeedTokenWhenNoRouteMatched drives
 // SafeRequestLogPath itself on a request no route owns: the only thing the
 // context offers is a USE route, so the function falls back to the raw path and
