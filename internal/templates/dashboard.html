@@ -519,7 +519,7 @@
               <div class="dashboard-once-tip journal-muted text-sm" data-once-tip="sex-section-settings" hidden>{{t .Messages "dashboard.sex_settings_hint"}}</div>
               {{end}}
               <div class="pt-2">
-                {{template "sex_activity_field" (dict "Messages" .Messages "SelectedSexActivity" .TodayEntry.SexActivity "Compact" false)}}
+                {{template "sex_activity_field" (dict "Messages" .Messages "SelectedSexActivity" (daySexActivity .TodayEntry) "Compact" false)}}
               </div>
               {{else}}
               <p class="journal-muted text-sm">{{t .Messages "dashboard.intimacy_hidden_hint"}}</p>
@@ -539,13 +539,13 @@
             {{if .ShowLHTest}}
             <fieldset class="space-y-2">
               <legend class="field-label">{{t .Messages "dashboard.lh_test"}}</legend>
-              {{template "lh_test_options" (dict "Messages" .Messages "SelectedLHTest" .TodayEntry.LHTest "Compact" false)}}
+              {{template "lh_test_options" (dict "Messages" .Messages "SelectedLHTest" (dayLHTest .TodayEntry) "Compact" false)}}
             </fieldset>
             {{end}}
 
             <fieldset id="dashboard-pregnancy-test" class="space-y-2">
               <legend class="field-label">{{t .Messages "dashboard.pregnancy_test"}}</legend>
-              {{template "pregnancy_test_options" (dict "Messages" .Messages "SelectedPregnancyTest" .TodayEntry.PregnancyTest "Compact" false)}}
+              {{template "pregnancy_test_options" (dict "Messages" .Messages "SelectedPregnancyTest" (dayPregnancyTest .TodayEntry) "Compact" false)}}
             </fieldset>
 
             {{if and .ShowBBTField (not .ShowBBTInVisibleTier)}}
