@@ -118,6 +118,34 @@ test("htmx gets ovumcy-htmx: HTML passes through, a script is refused", async ()
   }
 });
 
+test("ovumcy-htmx refuses an answer that declares a shadow root", async () => {
+  const { dom, created } = await bootApp();
+  try {
+    const htmxPolicy = created.find((policy) => policy.name === "ovumcy-htmx");
+    for (const answer of [
+      '<div><template shadowrootmode="open"><p>x</p></template></div>',
+      "<TEMPLATE ShadowRootMode=closed></TEMPLATE>",
+      "<template shadowroot=open></template>",
+      '<template\nclass="a" shadowrootmode="open"></template>',
+      '<template title="a>b" shadowrootmode="open"></template>',
+      "<template/shadowrootmode=open></template>",
+      '<template shadowrootdelegatesfocus shadowrootmode="open"></template>'
+    ]) {
+      assert.throws(() => htmxPolicy.createHTML(answer), /declarative shadow roots are disabled/, answer);
+    }
+    for (const answer of [
+      '<template id="row"><p>shadowrootmode</p></template>',
+      '<template data-x="shadowrootmode"></template>',
+      "<p>&lt;template shadowrootmode=open&gt;</p>",
+      '<templates shadowrootmode="open"></templates>'
+    ]) {
+      assert.equal(String(htmxPolicy.createHTML(answer)), answer);
+    }
+  } finally {
+    dom.window.close();
+  }
+});
+
 test("the app's HTML parser reads through ovumcy and is published read-only", async () => {
   const { dom, created } = await bootApp();
   try {
