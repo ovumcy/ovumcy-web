@@ -6,8 +6,8 @@
 -- hand edit or an import that bypassed validation.
 --
 -- This backfill gives those days 051's mapping, read from cervical_mucus with
--- the whitespace the app's reader trims (space, tab, line feed, vertical tab,
--- form feed, carriage return, no-break space) cut from both ends and ASCII
+-- space, tab, line feed, vertical tab, form feed, carriage return and the
+-- no-break space cut from both ends and ASCII
 -- letters lowercased: dry and moist become the sensation, creamy and eggwhite
 -- the appearance (eggwhite to stretchy). The same update stores that
 -- canonical value in cervical_mucus. It touches only a day whose pair still
@@ -16,6 +16,12 @@
 -- is already set, and a value outside the vocabulary, stay as they are. LOWER
 -- runs under the C collation so a database with a Turkish locale lowercases
 -- I the way SQLite does.
+--
+-- The app's reader trims more than this set: strings.TrimSpace also cuts the
+-- other Unicode spaces (NEL, EM SPACE and the like). A day padded with one of
+-- those keeps its none/none pair here, and the reader still maps it from
+-- cervical_mucus (storedDayMucus), so the observation shows and a write that
+-- names one half keeps the other.
 --
 -- Rollback: none needed, the change adds no schema. The original spelling of
 -- a normalised value is not kept. Deleting the 052 row from schema_migrations
