@@ -8,6 +8,23 @@ import (
 	"testing"
 )
 
+func TestIsPlainPagePathRefusesEmptyRelativeAndOverlongPaths(t *testing.T) {
+	t.Parallel()
+
+	for path, want := range map[string]bool{
+		"":                             false,
+		"calendar":                     false,
+		"/" + strings.Repeat("a", 128): false,
+		"/" + strings.Repeat("a", 127): true,
+		"/settings/data-export_1":      true,
+		"/a//b":                        false,
+	} {
+		if got := isPlainPagePath(path); got != want {
+			t.Fatalf("isPlainPagePath(%.20q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
 // TestLanguageSwitchRefusalBackLinkReflectsOnlyAPlainPagePath: the refusal is
 // what a cross-site post reaches, so its back link keeps a plain page path and
 // the allowlisted query only; any other `next` sends the browser to "/".
