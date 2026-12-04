@@ -103,11 +103,46 @@ func (handler *Handler) withdrawSealedCookie(c fiber.Ctx, spec sealedCookieSpec)
 // before WEB-573; sealed-cookie-guard holds this list to exactly these two.
 var retiredCookieNames = [...]string{authCookieName, csrfCookieName}
 
+// retiredSealedCookieSpecs are the other sealed cookies whose unprefixed copy a
+// browser may still hold from before WEB-573. Under COOKIE_SECURE every spec's
+// wire name carries a prefix, so the unprefixed name is never a live cookie and
+// expiring it at the spec's own path is always safe.
+var retiredSealedCookieSpecs = [...]sealedCookieSpec{
+	flashCookieSpec,
+	exemptFlashCookieSpec,
+	recoveryCodeCookieSpec,
+	calendarFeedRevealCookieSpec,
+	registerPickupCookieSpec,
+	resetPasswordCookieSpec,
+	oidcStateCookieSpec,
+	oidcStepupCookieSpec,
+	oidcStepupContinuationCookieSpec,
+	oidcLogoutBridgeCookieSpec,
+	oidcBinderCookieSpec,
+	oidcLinkPendingCookieSpec,
+	totpPendingCookieSpec,
+	totpSetupCookieSpec,
+}
+
 // expireRetiredCookies expires each retired cookie the request still carries,
 // so the browser drops a copy no handler reads any more.
 func (handler *Handler) expireRetiredCookies(c fiber.Ctx) {
 	if !handler.cookieSecure {
 		return
+	}
+	for _, spec := range retiredSealedCookieSpecs {
+		if c.Cookies(spec.name) == "" {
+			continue
+		}
+		c.Cookie(&fiber.Cookie{
+			Name:     spec.name,
+			Value:    "",
+			Path:     spec.path,
+			HTTPOnly: true,
+			Secure:   true,
+			SameSite: spec.sameSiteOrLax(),
+			Expires:  time.Now().Add(-time.Hour),
+		})
 	}
 	for _, retiredCookieName := range retiredCookieNames {
 		if c.Cookies(retiredCookieName) == "" {
