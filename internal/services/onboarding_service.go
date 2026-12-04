@@ -237,7 +237,7 @@ func (service *OnboardingService) completeOnboardingWith(ctx context.Context, us
 	if current.LastPeriodStart == nil {
 		// Typed nil: the repository settles the flag and the preferences and
 		// writes no day, so a zero time never reaches its fill loop.
-		if err := service.users.CompleteOnboarding(ctx, userID, nil, time.Time{}, current.AutoPeriodFill, languageToStore, weekStart); err != nil {
+		if err := service.completedOrStepError(ctx, userID, service.users.CompleteOnboarding(ctx, userID, nil, time.Time{}, current.AutoPeriodFill, languageToStore, weekStart)); err != nil {
 			return time.Time{}, err
 		}
 		return time.Time{}, nil
@@ -251,7 +251,7 @@ func (service *OnboardingService) completeOnboardingWith(ctx context.Context, us
 	// owner's location and handed over as the UTC-midnight calendar day the
 	// repository iterates.
 	fillEndDay := CalendarDay(periodFillLastDay(startDay, periodLength, now, location), time.UTC)
-	if err := service.users.CompleteOnboarding(ctx, userID, &startDay, fillEndDay, current.AutoPeriodFill, languageToStore, weekStart); err != nil {
+	if err := service.completedOrStepError(ctx, userID, service.users.CompleteOnboarding(ctx, userID, &startDay, fillEndDay, current.AutoPeriodFill, languageToStore, weekStart)); err != nil {
 		return time.Time{}, err
 	}
 	return startDay, nil

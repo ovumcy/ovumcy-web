@@ -86,7 +86,7 @@ func TestSettingsStartMoveKeepsALegacyStampedFill(t *testing.T) {
 	_, database := newDayServiceIntegration(t)
 	repositories := db.NewRepositories(database)
 	user := createDayServiceTestUser(t, database, "start-move-legacy-fill@example.com")
-	if err := repositories.Users.UpdateByID(ctx, user.ID, map[string]any{"auto_period_fill": true}); err != nil {
+	if err := repositories.Users.UpdateByID(ctx, user.ID, map[string]any{"auto_period_fill": true, "onboarding_completed": false}); err != nil {
 		t.Fatalf("enable auto-fill: %v", err)
 	}
 	if err := repositories.Users.CompleteOnboarding(ctx, user.ID, new(startMoveDay(time.September, 14)), startMoveDay(time.September, 18), true, "", ""); err != nil {

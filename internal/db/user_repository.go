@@ -2568,7 +2568,9 @@ func (repo *UserRepository) CompleteOnboarding(ctx context.Context, userID uint,
 		if weekStart != "" {
 			updates["week_starts_on"] = weekStart
 		}
-		return requireOnboardingOwnerRow(query.Where("role = ?", models.RoleOwner).Updates(updates))
+		// A completed owner matches no row, so the refusal also rolls back the
+		// day fill above: a second completion never seeds the period again.
+		return requireOnboardingOwnerRow(query.Where("role = ? AND onboarding_completed = ?", models.RoleOwner, false).Updates(updates))
 	})
 }
 

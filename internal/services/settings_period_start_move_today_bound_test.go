@@ -19,7 +19,7 @@ func startMoveTodayBoundOwner(t *testing.T, email string, fill func(*db.Reposito
 	_, database := newDayServiceIntegration(t)
 	repositories := db.NewRepositories(database)
 	user := createDayServiceTestUser(t, database, email)
-	if err := repositories.Users.UpdateByID(context.Background(), user.ID, map[string]any{"auto_period_fill": true, "period_length": 5}); err != nil {
+	if err := repositories.Users.UpdateByID(context.Background(), user.ID, map[string]any{"auto_period_fill": true, "period_length": 5, "onboarding_completed": false}); err != nil {
 		t.Fatalf("enable auto-fill: %v", err)
 	}
 	if err := fill(repositories, user.ID); err != nil {
