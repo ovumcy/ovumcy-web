@@ -996,8 +996,9 @@ components:
             The one-field mucus value, kept for older clients. Read only when
             the body names neither mucus_sensation nor mucus_appearance, and
             then mapped onto them (dry and moist to the sensation, creamy to a
-            creamy appearance, eggwhite to a stretchy appearance). The stored
-            value is always derived from the pair.
+            creamy appearance, eggwhite to a stretchy appearance). Under PATCH,
+            a value the stored pair already derives to keeps the stored pair.
+            The stored value is always derived from the pair.
         mucus_sensation:
           type: string
           enum: [none, dry, moist, wet]
