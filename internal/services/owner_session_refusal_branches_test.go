@@ -109,6 +109,15 @@ func TestUnboundSettingsAndSymptomServicesRefuseARequestSession(t *testing.T) {
 		t.Fatalf("symptoms: expected the unbound refusal before the write, got err=%v ran=%v", err, ran)
 	}
 
+	onboarding := &OnboardingService{}
+	if err := onboarding.withinOwnerSession(request, 1, func(*OnboardingService) error { return body() }); !errors.Is(err, errOwnerSessionUnbound) || ran {
+		t.Fatalf("onboarding: expected the unbound refusal before the write, got err=%v ran=%v", err, ran)
+	}
+	reminders := NewCycleDayReminderService(&recordingReminderStore{})
+	if err := reminders.withinOwnerSession(request, 1, func(CycleDayReminderStore) error { return body() }); !errors.Is(err, errOwnerSessionUnbound) || ran {
+		t.Fatalf("fenced: expected the unbound refusal before the write, got err=%v ran=%v", err, ran)
+	}
+
 	if err := settings.withinOwnerSession(context.Background(), 1, func(*SettingsService) error { return body() }); err != nil || !ran {
 		t.Fatalf("settings: expected a context without a session to run, got err=%v ran=%v", err, ran)
 	}
