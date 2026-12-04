@@ -89,6 +89,10 @@ func TestSettingsStartMoveKeepsATodayOnboardingsSingleDay(t *testing.T) {
 		if err := repositories.Users.SaveOnboardingStep2(ctx, userID, 28, 5, true, false, ""); err != nil {
 			return err
 		}
+		// The fixture owner is created onboarded; completion runs only once.
+		if err := repositories.Users.UpdateByID(ctx, userID, map[string]any{"onboarding_completed": false}); err != nil {
+			return err
+		}
 		_, err := NewOnboardingService(repositories.Users).CompleteOnboardingForUser(ctx, userID, startMoveTodayBoundNow, time.UTC, "")
 		return err
 	})

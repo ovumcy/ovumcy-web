@@ -22,6 +22,8 @@ func completeOnboardingOn(t *testing.T, email string, autoFill bool) ([]models.D
 		"auto_period_fill":  autoFill,
 		"period_length":     5,
 		"last_period_start": start,
+		// The fixture owner is created onboarded; completion runs only once.
+		"onboarding_completed": false,
 	}); err != nil {
 		t.Fatalf("save the setup answers: %v", err)
 	}

@@ -144,3 +144,72 @@ func TestOnboardingCompletionRecheckedUnderTheLock(t *testing.T) {
 		t.Fatalf("expected no period seeded, got %d rows", len(logs))
 	}
 }
+
+// lutealRefreshHandle is a checked transaction's handle that serves logs and
+// records the luteal write.
+type lutealRefreshHandle struct {
+	DayLogRepository
+	logs    []models.DailyLog
+	listErr error
+	written *int
+}
+
+func (handle *lutealRefreshHandle) ListByUser(context.Context, uint) ([]models.DailyLog, error) {
+	return handle.logs, handle.listErr
+}
+
+func (handle *lutealRefreshHandle) UpdateLutealPhase(_ context.Context, _ uint, lutealPhase int) error {
+	handle.written = &lutealPhase
+	return nil
+}
+
+func (*lutealRefreshHandle) SetLongPeriodWarningCycleStart(context.Context, uint, time.Time) error {
+	return nil
+}
+
+type lutealRefreshUsers struct {
+	importStubUsers
+	settings models.User
+}
+
+func (users lutealRefreshUsers) LoadSettingsByID(context.Context, uint) (models.User, error) {
+	return users.settings, nil
+}
+
+// TestLutealRefreshReadsTheOwnerStartAndRefusesAFailedRead: the refresh counts
+// the owner's stored start as a cycle boundary (without it these logs hold one
+// cycle too few to refine), and a failed read of the logs is an error, never a
+// silent skip.
+func TestLutealRefreshReadsTheOwnerStartAndRefusesAFailedRead(t *testing.T) {
+	origin := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	logs := lutealRoundTripLogs(t, origin, 28, []int{15, 15}, lutealSignalBBT)
+	withoutFirstStart := make([]models.DailyLog, 0, len(logs))
+	for _, log := range logs {
+		if log.IsPeriod && CalendarDaysBetween(origin, log.Date) < 7 {
+			continue
+		}
+		withoutFirstStart = append(withoutFirstStart, log)
+	}
+	now := origin.AddDate(0, 0, 2*28+5).Add(9 * time.Hour)
+	withStart := deriveUserLutealPhase(withoutFirstStart, now, time.UTC, BoundaryContext{OnboardingStart: origin})
+	withoutStart := deriveUserLutealPhase(withoutFirstStart, now, time.UTC, BoundaryContext{})
+	if withStart == withoutStart {
+		t.Fatalf("fixture: the stored start must change the derived value, both gave %d", withStart)
+	}
+
+	handle := &lutealRefreshHandle{logs: withoutFirstStart}
+	within := func(ctx context.Context, _ uint, fn func(DayLogRepository) error) error { return fn(handle) }
+	users := lutealRefreshUsers{settings: models.User{LastPeriodStart: &origin}}
+	if err := refreshLutealPhaseUnderOwnerSession(context.Background(), users, within, 1, now, time.UTC); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if handle.written == nil || *handle.written != withStart {
+		t.Fatalf("expected the refresh to write %d from the stored start, got %v", withStart, handle.written)
+	}
+
+	failing := &lutealRefreshHandle{listErr: errors.New("read failed")}
+	within = func(ctx context.Context, _ uint, fn func(DayLogRepository) error) error { return fn(failing) }
+	if err := refreshLutealPhaseUnderOwnerSession(context.Background(), users, within, 1, now, time.UTC); err == nil || failing.written != nil {
+		t.Fatalf("expected the failed read to refuse the write, got err=%v written=%v", err, failing.written)
+	}
+}

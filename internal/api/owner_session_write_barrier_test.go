@@ -35,9 +35,12 @@ import (
 // ownerSessionUncheckedWrites names its edge with a reason.
 //
 // Out of its scope: whether a guarded write uses the transaction's handle
-// rather than the base repository. That is a lock wait, not a write outliving
-// the wipe, and refuseBaseWriteInOwnerTx plus the tx-bound services cover it at
-// run time.
+// rather than the base repository. Under a transaction-handle guard that is a
+// lock wait, not a write outliving the wipe, and refuseBaseWriteInOwnerTx plus
+// the tx-bound services cover it at run time. Under a fenced guard (the
+// writer UnderOwnerSession binds) a base-repository write would be unchecked:
+// the run-time tests that assert the base store stays unwritten carry that
+// (TestCycleDayReminderWritesRunOnTheBoundStore, the bootstrap binding test).
 //
 // Anti-vacuity is by name, never by count: the day upsert and the import must
 // be reachable from a handler and must reach a write only through a guard.
@@ -97,14 +100,14 @@ var ownerSessionCheckBodies = map[string][]string{
 	servicesPkg + ".withinOwnerSessionTransaction":                {"(" + servicesPkg + ".ownerSessionVersionLocker).RequireOwnerSessionVersionForUpdate"},
 	"(*" + servicesPkg + ".DayService).withinTransaction":         {servicesPkg + ".withinOwnerSessionTransaction"},
 	"(*" + servicesPkg + ".ImportService).withinTransaction":      {servicesPkg + ".withinOwnerSessionTransaction"},
-	"(*" + servicesPkg + ".OnboardingService).withinOwnerSession": {servicesPkg + ".withinOwnerSessionTransaction"},
+	"(*" + servicesPkg + ".OnboardingService).withinOwnerSession": {servicesPkg + ".withinOwnerSessionTransaction", servicesPkg + ".refuseUnboundOwnerSession"},
 	"(*" + servicesPkg + ".SymptomService).withinOwnerSession":    {servicesPkg + ".withinOwnerSessionTransaction", servicesPkg + ".refuseUnboundOwnerSession"},
 	"(*" + servicesPkg + ".SettingsService).withinOwnerSession":   {servicesPkg + ".withinOwnerSessionTransaction", servicesPkg + ".refuseUnboundOwnerSession"},
 
 	"(*" + servicesPkg + ".CalendarFeedSettingsService).withinOwnerSession":   {servicesPkg + ".withinFencedOwnerSession"},
 	"(*" + servicesPkg + ".WebhookSettingsService).withinOwnerSession":        {servicesPkg + ".withinFencedOwnerSession"},
 	"(*" + servicesPkg + ".CycleDayReminderService).withinOwnerSession":       {servicesPkg + ".withinFencedOwnerSession"},
-	servicesPkg + ".withinFencedOwnerSession":                                 {servicesPkg + ".ownerSessionVersionFor"},
+	servicesPkg + ".withinFencedOwnerSession":                                 {servicesPkg + ".ownerSessionVersionFor", servicesPkg + ".refuseUnboundOwnerSession"},
 	"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFence":                {"(*" + dbPkg + ".UserRepository).checkedWrite"},
 	"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFenceOrRefuse":        {"(*" + dbPkg + ".UserRepository).checkedWrite"},
 	"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFenceBestEffort":      {"(*" + dbPkg + ".UserRepository).checkedWrite"},
