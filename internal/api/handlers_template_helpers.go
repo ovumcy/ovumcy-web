@@ -53,6 +53,8 @@ func newTemplateFuncMap() template.FuncMap {
 		"daySexActivity":     services.DaySexActivity,
 		"dayPregnancyTest":   services.DayPregnancyTest,
 		"dayLHTest":          services.DayLHTest,
+		"dayFlow":            services.DayFlow,
+		"dayBBTSite":         services.DayBBTSite,
 		"usageGoalLabel": func(messages map[string]string, value string) string {
 			return translateMessage(messages, services.UsageGoalTranslationKey(value))
 		},

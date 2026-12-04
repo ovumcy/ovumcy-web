@@ -132,15 +132,17 @@ func parseDayPayloadUnderPrefix(c fiber.Ctx, user *models.User, formBody bool, h
 	if payload.Flow == "" {
 		payload.Flow = models.FlowNone
 	}
-	payload.SexActivity = services.NormalizeDaySexActivity(payload.SexActivity)
-	payload.CervicalMucus = services.NormalizeDayCervicalMucus(payload.CervicalMucus)
-	// The pair stays as sent: an absent half is empty, which the service reads
-	// as "not stated" (a write naming neither maps cervical_mucus), and a value
-	// outside the vocabulary is refused there.
+	// The enumerated values stay as sent, trimmed and lower-cased: an absent
+	// value is empty, which the service reads as none (or, for the mucus pair,
+	// "not stated"), and a value outside the vocabulary is refused there with
+	// 400. Collapsing it to none here would let a typo erase a stored value —
+	// a PATCH naming cervical_mucus=foo cleared the pair.
+	payload.SexActivity = strings.ToLower(strings.TrimSpace(payload.SexActivity))
+	payload.CervicalMucus = strings.ToLower(strings.TrimSpace(payload.CervicalMucus))
 	payload.MucusSensation = strings.ToLower(strings.TrimSpace(payload.MucusSensation))
 	payload.MucusAppearance = strings.ToLower(strings.TrimSpace(payload.MucusAppearance))
-	payload.PregnancyTest = services.NormalizeDayPregnancyTest(payload.PregnancyTest)
-	payload.LHTest = services.NormalizeDayLHTest(payload.LHTest)
+	payload.PregnancyTest = strings.ToLower(strings.TrimSpace(payload.PregnancyTest))
+	payload.LHTest = strings.ToLower(strings.TrimSpace(payload.LHTest))
 	payload.Notes = strings.TrimSpace(payload.Notes)
 	// The details are validated strictly: a time that is not HH:MM or a site
 	// outside the four is refused, never collapsed to "not recorded".
