@@ -8,6 +8,22 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
+// revokedSessionDayWriteSpec is the owner-session refusal of a day write: the
+// stale cookies are retracted, and HTMX keeps the 401 fragment.
+func revokedSessionDayWriteSpec() APIErrorSpec {
+	spec := unauthorizedErrorSpec()
+	spec.sessionRevoked = true
+	return spec
+}
+
+// revokedSessionSignedOutSpec is the owner-session refusal of every other
+// write: the browser is also sent to the sign-in page.
+func revokedSessionSignedOutSpec() APIErrorSpec {
+	spec := revokedSessionDayWriteSpec()
+	spec.signsOut = true
+	return spec
+}
+
 func TestMapDayRangeError(t *testing.T) {
 	testCases := []struct {
 		name string
@@ -145,7 +161,7 @@ func TestMapDayUpsertError(t *testing.T) {
 		{
 			name: "owner session refused",
 			err:  services.ErrAuthSessionVersionChanged,
-			want: unauthorizedErrorSpec(),
+			want: revokedSessionDayWriteSpec(),
 		},
 		{
 			name: "unknown",
@@ -178,7 +194,7 @@ func TestMapDayDeleteError(t *testing.T) {
 		{
 			name: "owner session refused",
 			err:  services.ErrAuthSessionVersionChanged,
-			want: unauthorizedErrorSpec(),
+			want: revokedSessionDayWriteSpec(),
 		},
 		{
 			name: "unknown",

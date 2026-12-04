@@ -114,7 +114,7 @@ func TestImportRefusesWholeWhenTheCycleStartHistoryReadFails(t *testing.T) {
 		})
 	})
 	service.BindSymptomsInTx(func(tx DayLogRepository) ImportSymptomReconciler {
-		return symptomService.WithRepository(tx.(failingHistoryDayLogs).SymptomRepository())
+		return symptomService.OnCheckedTransaction(tx.(failingHistoryDayLogs).SymptomRepository())
 	})
 
 	payload := []byte(`{"entries":[{"date":"2026-03-02","period":true,"flow":"medium","cycle_start":true,"cycle_factors":[]}]}`)

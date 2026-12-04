@@ -127,6 +127,9 @@ func (service *DayService) withinTransaction(ctx context.Context, userID uint, f
 	if service.runInTx != nil {
 		return withinOwnerSessionTransaction(ctx, service.runInTx, userID, fn)
 	}
+	if err := refuseUnboundOwnerSession(ctx); err != nil {
+		return err
+	}
 	return fn(service.logs)
 }
 

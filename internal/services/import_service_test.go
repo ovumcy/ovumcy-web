@@ -25,7 +25,7 @@ func newImportServiceIntegration(t *testing.T, database *gorm.DB, symptomService
 	}
 	service := NewImportService(dailyLogs, repositories.Users, symptomService, txRunner)
 	service.BindSymptomsInTx(func(tx DayLogRepository) ImportSymptomReconciler {
-		return symptomService.WithRepository(tx.(*db.DailyLogRepository).SymptomRepository())
+		return symptomService.OnCheckedTransaction(tx.(*db.DailyLogRepository).SymptomRepository())
 	})
 	return service
 }
