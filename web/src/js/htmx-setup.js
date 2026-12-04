@@ -38,9 +38,65 @@
   // an answer that declares a shadow root: the app never sends one, and a
   // shadow root would put markup out of reach of htmx's script handling and of
   // the app's document-level guards.
-  // Quoted attribute values are skipped whole because a ">" inside one does
-  // not end the tag.
-  var declaresShadowRoot = /<template(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*?[\s/]shadowroot/i;
+  // The scan follows the HTML tokenizer's attribute rules rather than a regex:
+  // an attribute may follow a quoted value with no space, a quote inside an
+  // unquoted value is plain text, and a ">" inside a quoted one does not end
+  // the tag. It is linear in the answer; an unterminated quote is refused.
+  function isTagSpace(ch) {
+    return ch === " " || ch === "\t" || ch === "\n" || ch === "\f" || ch === "\r";
+  }
+
+  function declaresShadowRoot(html) {
+    var text = String(html).toLowerCase();
+    var length = text.length;
+    var at = text.indexOf("<template");
+    while (at !== -1) {
+      var j = at + 9;
+      var ch = text.charAt(j);
+      if (isTagSpace(ch) || ch === "/" || ch === ">") {
+        while (j < length) {
+          while (j < length && (isTagSpace(text.charAt(j)) || text.charAt(j) === "/")) {
+            j++;
+          }
+          if (j >= length || text.charAt(j) === ">") {
+            break;
+          }
+          var nameStart = j;
+          j++;
+          while (j < length && !isTagSpace(text.charAt(j)) && "/>=".indexOf(text.charAt(j)) === -1) {
+            j++;
+          }
+          if (text.slice(nameStart, j).indexOf("shadowroot") === 0) {
+            return true;
+          }
+          while (j < length && isTagSpace(text.charAt(j))) {
+            j++;
+          }
+          if (text.charAt(j) !== "=") {
+            continue;
+          }
+          j++;
+          while (j < length && isTagSpace(text.charAt(j))) {
+            j++;
+          }
+          var quote = text.charAt(j);
+          if (quote === "\"" || quote === "'") {
+            var close = text.indexOf(quote, j + 1);
+            if (close === -1) {
+              return true;
+            }
+            j = close + 1;
+          } else {
+            while (j < length && !isTagSpace(text.charAt(j)) && text.charAt(j) !== ">") {
+              j++;
+            }
+          }
+        }
+      }
+      at = text.indexOf("<template", Math.max(j, at + 1));
+    }
+    return false;
+  }
 
   function refuseHtmxEval() {
     if (typeof htmx.registerExtension !== "function") {
@@ -51,7 +107,7 @@
     };
     var rules = {
       createHTML: function (html) {
-        if (declaresShadowRoot.test(String(html))) {
+        if (declaresShadowRoot(html)) {
           throw new Error("htmx declarative shadow roots are disabled");
         }
         return html;

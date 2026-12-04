@@ -129,7 +129,13 @@ test("ovumcy-htmx refuses an answer that declares a shadow root", async () => {
       '<template\nclass="a" shadowrootmode="open"></template>',
       '<template title="a>b" shadowrootmode="open"></template>',
       "<template/shadowrootmode=open></template>",
-      '<template shadowrootdelegatesfocus shadowrootmode="open"></template>'
+      '<template shadowrootdelegatesfocus shadowrootmode="open"></template>',
+      '<template id="a"shadowrootmode=open></template>',
+      '<template a=x"y shadowrootmode=open></template>',
+      "<template ' shadowrootmode=open></template>",
+      '<template a"b shadowrootmode=open></template>',
+      '<template =x shadowrootmode=open></template>',
+      '<template title="never closed shadowrootmode=open>'
     ]) {
       assert.throws(() => htmxPolicy.createHTML(answer), /declarative shadow roots are disabled/, answer);
     }
@@ -141,6 +147,9 @@ test("ovumcy-htmx refuses an answer that declares a shadow root", async () => {
     ]) {
       assert.equal(String(htmxPolicy.createHTML(answer)), answer);
     }
+    const started = Date.now();
+    htmxPolicy.createHTML("<template a=b ".repeat(50000));
+    assert.ok(Date.now() - started < 1000, "the scan stays linear on unclosed template tags");
   } finally {
     dom.window.close();
   }
