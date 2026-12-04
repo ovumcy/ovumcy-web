@@ -125,7 +125,10 @@ var retiredSealedCookieSpecs = [...]sealedCookieSpec{
 }
 
 // expireRetiredCookies expires each retired cookie the request still carries,
-// so the browser drops a copy no handler reads any more.
+// so the browser drops a copy no handler reads any more. It reaches only the
+// host-only copies this app issued: a Domain= copy a sibling planted cannot be
+// named, since the request does not say which domain a cookie belongs to; it
+// stays until it expires and is never read (SECURITY.md, cookie prefixes).
 func (handler *Handler) expireRetiredCookies(c fiber.Ctx) {
 	if !handler.cookieSecure {
 		return

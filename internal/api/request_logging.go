@@ -19,15 +19,28 @@ func SafeRequestLogPath(c fiber.Ctx) string {
 		if routePath == "/*" || routePath == "*" {
 			return routePath
 		}
-		if routePath != "" && !strings.EqualFold(strings.TrimSpace(route.Method), "USE") {
-			return sanitizeRequestLogPath(routePath)
+		// fiber's unmatched-request fallback route carries the raw path in Path
+		// and no handlers; only a registered route's Path is a template.
+		if routePath != "" && len(route.Handlers) > 0 && !strings.EqualFold(strings.TrimSpace(route.Method), "USE") {
+			return sanitizeLogPathSegments(routePath, sanitizeRequestLogSegment)
 		}
 	}
 
 	return sanitizeRequestLogPath(strings.TrimSpace(c.Path()))
 }
 
+// sanitizeRequestLogPath masks a raw request path. Unlike a route template, a
+// raw path is request data: a ':'-prefixed segment ("/calendar/feed/:<token>.ics")
+// is not a parameter name and must not pass through verbatim.
 func sanitizeRequestLogPath(path string) string {
+	return sanitizeLogPathSegments(path, sanitizeRawRequestLogSegment)
+}
+
+func sanitizeRawRequestLogSegment(segment string) string {
+	return sanitizeRequestLogSegment(strings.TrimLeft(strings.TrimSpace(segment), ":"))
+}
+
+func sanitizeLogPathSegments(path string, sanitizeSegment func(string) string) string {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return "/"
@@ -38,7 +51,7 @@ func sanitizeRequestLogPath(path string) string {
 		if index == 0 {
 			continue
 		}
-		segments[index] = sanitizeRequestLogSegment(segment)
+		segments[index] = sanitizeSegment(segment)
 	}
 
 	sanitized := strings.Join(segments, "/")

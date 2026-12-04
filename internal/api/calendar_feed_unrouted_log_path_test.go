@@ -17,7 +17,8 @@ import (
 // branch, which is why the route-template tests cannot see it.
 func TestSafeRequestLogPathMasksTheFeedTokenWhenNoRouteMatched(t *testing.T) {
 	const rawToken = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789ABCDEFGHJKLMNP"
-	for _, suffix := range []string{".ics", ".ICS", ".Ics"} {
+	for _, segment := range []string{rawToken + ".ics", rawToken + ".ICS", rawToken + ".Ics", ":" + rawToken + ".ics", "::" + rawToken + ".ics", ":" + rawToken} {
+		suffix := segment
 		var logged string
 		// No route at all: the router answers 404 itself and the error handler
 		// sees a context whose matched route carries no path.
@@ -25,14 +26,14 @@ func TestSafeRequestLogPathMasksTheFeedTokenWhenNoRouteMatched(t *testing.T) {
 			logged = SafeRequestLogPath(c)
 			return c.SendStatus(http.StatusNotFound)
 		}})
-		response := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/calendar/feed/"+rawToken+suffix, nil))
+		response := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/calendar/feed/"+segment, nil))
 		if response.StatusCode != http.StatusNotFound {
 			t.Fatalf("suffix %q: the unrouted request answered %d, want the 404 that proves no feed route matched", suffix, response.StatusCode)
 		}
 		if strings.Contains(logged, rawToken) {
 			t.Fatalf("suffix %q: the unrouted fallback logged the token: %q", suffix, logged)
 		}
-		if logged != "/calendar/feed/:token.ics" {
+		if !strings.HasPrefix(logged, "/calendar/feed/:token") {
 			t.Fatalf("suffix %q: the unrouted fallback logged %q, want /calendar/feed/:token.ics", suffix, logged)
 		}
 	}

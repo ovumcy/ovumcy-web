@@ -58,6 +58,9 @@ test.describe('htmx guards do not wait for app.js', () => {
   });
 
   test('a delayed app.js: the delete-account DELETE keeps the password in its body', async ({ page }) => {
+    // Sign-up plus a page whose load waits on the held script runs 30-45 s on
+    // a loaded host, past the default 30 s budget (WEB-601 D7).
+    test.slow();
     let releaseAppJs = () => {};
     const appJsHeld = new Promise<void>((resolve) => (releaseAppJs = resolve));
     await page.route(/\/static\/js\/app\.js/, async (route) => {

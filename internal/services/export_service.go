@@ -434,8 +434,8 @@ func WithOnboardingStartRow(rows []ExportCSVRow, onboardingStart string) []Expor
 }
 
 func (row ExportCSVRow) Columns() []string {
-	cycleFactors := sanitizeCSVTextCell(strings.Join(row.CycleFactors, "; "))
-	otherSymptoms := sanitizeCSVTextCell(strings.Join(row.OtherSymptoms, "; "))
+	cycleFactors := sanitizeCSVTextList(row.CycleFactors)
+	otherSymptoms := sanitizeCSVTextList(row.OtherSymptoms)
 	notes := sanitizeCSVTextCell(row.Notes)
 
 	return []string{
