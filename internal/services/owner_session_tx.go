@@ -69,10 +69,14 @@ func ownerSessionVersionFor(ctx context.Context, userID uint) (int, error) {
 type OwnerSessionBinder[T any] func(userID uint, sessionVersion int) T
 
 // withinFencedOwnerSession runs fn on the repository bind yields for the
-// session ctx carries for userID. Unbound (nil bind: a unit test) it runs fn on
-// unbound as it is.
+// session ctx carries for userID. Unbound (nil bind) it refuses a request's
+// owner session (refuseUnboundOwnerSession) and runs fn on unbound only for a
+// context with none: a unit test, an operator CLI, the notify pass.
 func withinFencedOwnerSession[T comparable](ctx context.Context, bind OwnerSessionBinder[T], unbound T, userID uint, fn func(T) error) error {
 	if bind == nil {
+		if err := refuseUnboundOwnerSession(ctx); err != nil {
+			return err
+		}
 		return fn(unbound)
 	}
 	version, err := ownerSessionVersionFor(ctx, userID)

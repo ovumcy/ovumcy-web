@@ -51,10 +51,14 @@ func (service *OnboardingService) BindOwnerSessionTx(runInTx DayLogTxRunner, txU
 }
 
 // withinOwnerSession runs fn on this service's users bound to the checked
-// transaction's handle. Unbound (no runner: a unit test) it runs fn on this
-// service as it is.
+// transaction's handle. Unbound (no runner) it refuses a request's owner
+// session (refuseUnboundOwnerSession) and runs fn on this service as it is
+// only for a context with none: a unit test.
 func (service *OnboardingService) withinOwnerSession(ctx context.Context, userID uint, fn func(*OnboardingService) error) error {
 	if service.runInTx == nil {
+		if err := refuseUnboundOwnerSession(ctx); err != nil {
+			return err
+		}
 		return fn(service)
 	}
 	return withinOwnerSessionTransaction(ctx, service.runInTx, userID, func(tx DayLogRepository) error {
@@ -200,7 +204,7 @@ func (service *OnboardingService) completeOnboardingWith(ctx context.Context, us
 	}
 	// Re-read under the lock: a completion that committed after the handler's
 	// eligibility check must not seed the period a second time.
-	if !RequiresOnboarding(&current) {
+	if current.OnboardingCompleted {
 		return time.Time{}, ErrOnboardingCompletionNotNeeded
 	}
 	if current.LastPeriodStart == nil && !skippedStart {
