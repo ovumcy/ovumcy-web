@@ -140,11 +140,11 @@ func TestLanguageSwitchTransportRefusalsAnswerThePage(t *testing.T) {
 	offsite := url.Values{"lang": {"ru"}, "next": {"//elsewhere.example/phish"}}
 	requireLanguageSwitchPage(t, "off-site next", sendLanguageSwitchRefusal(t, faulty, http.MethodPost, offsite, nil), http.StatusInternalServerError, "/")
 
-	// The redirect sanitizer admits a same-origin path carrying `"` and `<`, so
-	// the page's URL escaping is what keeps a crafted next inside the href.
+	// The redirect sanitizer admits a same-origin path carrying `"` and `<`; the
+	// refusal keeps only a plain page path, so such a next links back to "/".
 	breakout := url.Values{"lang": {"ru"}, "next": {`/"><x>`}}
 	answer := sendLanguageSwitchRefusal(t, faulty, http.MethodPost, breakout, nil)
-	requireLanguageSwitchPage(t, "markup in next", answer, http.StatusInternalServerError, "/%22%3e%3cx%3e")
+	requireLanguageSwitchPage(t, "markup in next", answer, http.StatusInternalServerError, "/")
 	if strings.Contains(answer.body, "<x>") {
 		t.Fatalf("markup in next: the crafted path reached the page unescaped: %q", answer.body)
 	}
