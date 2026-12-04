@@ -749,6 +749,11 @@ An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `C
   are untouched. `051` splits cervical mucus into sensation and appearance and backfills both from
   `cervical_mucus`, which is still written from the pair on every save, so an older binary keeps its
   one-field view and only the split detail is lost.
+- **Migration `052` is an additive data fix.** It gives a day whose `cervical_mucus` differs from
+  the vocabulary only in case or surrounding spaces (`Eggwhite`, ` dry`), a value only a hand edit
+  or an import that bypassed validation can store, the sensation and appearance `051` gives the
+  canonical value, and stores that value in lowercase. It adds no column. The original spelling is
+  not kept, so going back means restoring the pre-upgrade backup.
 - **The session epoch (v2.3.0) is not a migration, and a restore under an older release bypasses
   it.** The first start of v2.3.0 signs every owner out once. An older release ignores the epoch,
   so a backup restored while it runs leaves the stored epoch unrotated, and after the re-upgrade
