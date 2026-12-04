@@ -135,8 +135,8 @@ func parseDayPayloadUnderPrefix(c fiber.Ctx, user *models.User, formBody bool, h
 	// The enumerated values stay as sent, trimmed and lower-cased: an absent
 	// value is empty, which the service reads as none (or, for the mucus pair,
 	// "not stated"), and a value outside the vocabulary is refused there with
-	// 400. Collapsing it to none here would let a typo erase a stored value —
-	// a PATCH naming cervical_mucus=foo cleared the pair.
+	// 400. Collapsing it to none here would let an invalid value erase the
+	// stored one.
 	payload.SexActivity = strings.ToLower(strings.TrimSpace(payload.SexActivity))
 	payload.CervicalMucus = strings.ToLower(strings.TrimSpace(payload.CervicalMucus))
 	payload.MucusSensation = strings.ToLower(strings.TrimSpace(payload.MucusSensation))
