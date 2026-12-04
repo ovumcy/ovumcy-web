@@ -27,8 +27,8 @@ that implies. SEC-L9 described the gap as a design note; WEB-573 closed it for `
 - On upgrade, a browser still holds the pre-prefix `ovumcy_auth` and `ovumcy_csrf`. The server no longer reads
   them, and `RetirePrePrefixCookies` expires them on the browser's next request under `COOKIE_SECURE` (never on
   the calendar feed, which sets no cookie). The cost is one forced sign-in per browser.
-  Pre-prefix TOTP-setup, reset and flash copies are not retired the same way: the server never reads them, and
-  they expire on their own.
+  The pre-prefix copies of every other sealed cookie (flash, handoffs, TOTP, OIDC flow cookies) are never read
+  either; the same sweep expires each at its own path and `SameSite` (`retiredSealedCookieSpecs`).
 
 ## What that implies
 

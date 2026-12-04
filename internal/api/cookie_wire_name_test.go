@@ -174,9 +174,55 @@ func TestEverySealedCookieSpecWritesClearsAndReadsUnderItsWireName(t *testing.T)
 	}
 }
 
+// Every other sealed cookie's unprefixed copy is retired too, at its own path
+// and SameSite, so a pre-WEB-573 TOTP-setup, reset or flash cookie stops riding
+// along; the auth spec is retired by name with the CSRF cookie.
+func TestRetiredSealedCookieSpecsCoverEveryOtherSealedCookie(t *testing.T) {
+	retired := make(map[string]sealedCookieSpec, len(retiredSealedCookieSpecs))
+	for _, spec := range retiredSealedCookieSpecs {
+		retired[spec.name] = spec
+	}
+	for name := range sealedCookieSpecsByName {
+		if _, listed := retired[name]; listed == (name == authCookieName) {
+			t.Fatalf("retiredSealedCookieSpecs and the sealed roster disagree on %q", name)
+		}
+	}
+	if len(retired) != len(sealedCookieSpecsByName)-1 {
+		t.Fatalf("retiredSealedCookieSpecs holds %d specs, want every sealed cookie but auth (%d)", len(retired), len(sealedCookieSpecsByName)-1)
+	}
+
+	stale := make(map[string]string, len(retired))
+	for name := range retired {
+		stale[name] = "stale"
+	}
+	run := func(handler *Handler) *http.Response {
+		return runSealedCookieProbeRequest(t, stale, func(c fiber.Ctx) error {
+			handler.expireRetiredCookies(c)
+			return nil
+		})
+	}
+
+	response := run(newSealedExpirySweepHandler())
+	defer func() { _ = response.Body.Close() }()
+	for name, spec := range retired {
+		cookie := responseCookie(response.Cookies(), name)
+		if cookie == nil || cookie.Value != "" || !cookie.Expires.Before(time.Now()) || cookie.Path != spec.path || !cookie.Secure || cookie.Domain != "" {
+			t.Fatalf("a secure deployment did not expire the pre-prefix %s at Path=%s; Set-Cookie: %q", name, spec.path, response.Header.Values("Set-Cookie"))
+		}
+	}
+
+	plain := newSealedExpirySweepHandler()
+	plain.cookieSecure = false
+	kept := run(plain)
+	defer func() { _ = kept.Body.Close() }()
+	if values := kept.Header.Values("Set-Cookie"); len(values) != 0 {
+		t.Fatalf("with COOKIE_SECURE off the unprefixed names are the live ones, yet got Set-Cookie %q", values)
+	}
+}
+
 func TestRetiredCookieNamesAreExactlyThePrePrefixAuthAndCSRF(t *testing.T) {
 	if retiredCookieNames != [...]string{"ovumcy_auth", "ovumcy_csrf"} {
-		t.Fatalf("retiredCookieNames = %v: the retraction is declared for the pre-prefix auth and CSRF names only", retiredCookieNames)
+		t.Fatalf("retiredCookieNames = %v: the by-name retraction is declared for the pre-prefix auth and CSRF names only", retiredCookieNames)
 	}
 
 	expire := func(handler *Handler, cookies map[string]string) *http.Response {
