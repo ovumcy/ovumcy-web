@@ -62,5 +62,5 @@ jobs:
             done
             if [ "$state" != CLEAN ]; then echo "#$n skip: $state"; continue; fi
 
-            gh pr merge "$n" --auto && echo "#$n queued"
+            gh pr merge "$n" --auto && echo "#$n queued" || echo "#$n skip: enqueue refused"
           done
