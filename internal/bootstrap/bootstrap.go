@@ -225,6 +225,10 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 	webhookSettingsService.BindOwnerSession(func(userID uint, sessionVersion int) services.WebhookSettingsWriter {
 		return repositories.Users.UnderOwnerSession(userID, sessionVersion)
 	})
+	cycleDayReminderService := services.NewCycleDayReminderService(repositories.CycleDayReminders)
+	cycleDayReminderService.BindOwnerSession(func(userID uint, sessionVersion int) services.CycleDayReminderStore {
+		return repositories.CycleDayReminders.UnderOwnerSession(userID, sessionVersion)
+	})
 	egressLedgerService := services.NewEgressLedgerService(webhookSettingsService, calendarFeedSettingsService, opts.OutboundDeliveryEnabled).
 		WithCycleDayReminders(repositories.CycleDayReminders)
 	totpService := services.NewTOTPService(repositories.Users, secretKey, attemptLimiter)
@@ -276,7 +280,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		SettingsService:        settingsService,
 		SettingsViewService:    services.NewSettingsViewService(settingsService, exportService, symptomService, egressLedgerService),
 		WebhookSettingsService: webhookSettingsService,
-		CycleDayReminders:      services.NewCycleDayReminderService(repositories.CycleDayReminders),
+		CycleDayReminders:      cycleDayReminderService,
 		OnboardingService:      onboardingService,
 		SetupService:           services.NewSetupService(repositories.Users),
 		TOTPService:            totpService,

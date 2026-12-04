@@ -31,6 +31,9 @@ func NewSymptomRepository(database *gorm.DB) *SymptomRepository {
 }
 
 func (repo *SymptomRepository) CountBuiltinByUser(ctx context.Context, userID uint) (int64, error) {
+	if err := requireUserOwnerID(userID); err != nil {
+		return 0, err
+	}
 	var count int64
 	if err := repo.database.WithContext(ctx).Model(&models.SymptomType{}).
 		Where("user_id = ? AND is_builtin = ?", userID, true).
@@ -41,6 +44,9 @@ func (repo *SymptomRepository) CountBuiltinByUser(ctx context.Context, userID ui
 }
 
 func (repo *SymptomRepository) CountByUserAndIDs(ctx context.Context, userID uint, ids []uint) (int64, error) {
+	if err := requireUserOwnerID(userID); err != nil {
+		return 0, err
+	}
 	var count int64
 	if err := repo.database.WithContext(ctx).Model(&models.SymptomType{}).
 		Where("user_id = ? AND id IN ?", userID, ids).
@@ -51,6 +57,9 @@ func (repo *SymptomRepository) CountByUserAndIDs(ctx context.Context, userID uin
 }
 
 func (repo *SymptomRepository) ListByUser(ctx context.Context, userID uint) ([]models.SymptomType, error) {
+	if err := requireUserOwnerID(userID); err != nil {
+		return nil, err
+	}
 	symptoms := make([]models.SymptomType, 0)
 	if err := repo.database.WithContext(ctx).Where("user_id = ?", userID).Find(&symptoms).Error; err != nil {
 		return nil, err
@@ -108,6 +117,9 @@ func (repo *SymptomRepository) CreateBatch(ctx context.Context, symptoms []model
 }
 
 func (repo *SymptomRepository) FindByIDForUser(ctx context.Context, symptomID uint, userID uint) (models.SymptomType, error) {
+	if err := requireUserOwnerID(userID); err != nil {
+		return models.SymptomType{}, err
+	}
 	symptom := models.SymptomType{}
 	if err := repo.database.WithContext(ctx).Where("id = ? AND user_id = ?", symptomID, userID).First(&symptom).Error; err != nil {
 		return models.SymptomType{}, err

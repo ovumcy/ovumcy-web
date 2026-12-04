@@ -259,6 +259,9 @@ func mapCycleDayReminderDeleteError(err error) APIErrorSpec {
 }
 
 func mapCycleDayReminderError(err error) APIErrorSpec {
+	if spec, refused := ownerSessionRefusalSpec(err); refused {
+		return spec
+	}
 	switch {
 	case errors.Is(err, errCycleDayReminderMalformedBody):
 		return settingsInvalidInputErrorSpec()

@@ -116,15 +116,29 @@ func (repo *UserRepository) UnderOwnerSession(userID uint, sessionVersion int) *
 	}
 }
 
-// checkedWrite is write preceded, on the same transaction, by the
-// owner-session check UnderOwnerSession bound.
-func (repo *UserRepository) checkedWrite(ctx context.Context, write func(tx *gorm.DB) error) func(tx *gorm.DB) error {
+// newAccountOwnerID is the owner a fenced account creation writes for: none
+// yet, so a repository bound to an owner session refuses it.
+const newAccountOwnerID uint = 0
+
+// require is the owner-session check on tx for a write of userID's rows. A
+// write for any owner other than the one the session was checked for is
+// refused, or the check would vouch for rows it never looked at.
+func (binding *ownerSessionBinding) require(ctx context.Context, tx *gorm.DB, userID uint) error {
+	if userID == 0 || userID != binding.userID {
+		return models.ErrAuthSessionVersionChanged
+	}
+	return requireOwnerSessionVersionForUpdate(ctx, tx, binding.userID, binding.sessionVersion)
+}
+
+// checkedWrite is write of userID's rows preceded, on the same transaction, by
+// the owner-session check UnderOwnerSession bound.
+func (repo *UserRepository) checkedWrite(ctx context.Context, userID uint, write func(tx *gorm.DB) error) func(tx *gorm.DB) error {
 	binding := repo.ownerSession
 	if binding == nil {
 		return write
 	}
 	return func(tx *gorm.DB) error {
-		if err := requireOwnerSessionVersionForUpdate(ctx, tx, binding.userID, binding.sessionVersion); err != nil {
+		if err := binding.require(ctx, tx, userID); err != nil {
 			return err
 		}
 		return write(tx)
@@ -202,12 +216,12 @@ func (repo *UserRepository) OnTransactionOf(logs *DailyLogRepository) *UserRepos
 // The fence file is written first; write — the row write — then runs inside
 // the transaction that records the database half (runFencedWrite). A refusal
 // never runs write.
-func (repo *UserRepository) advanceCalendarFeedFence(ctx context.Context, write func(tx *gorm.DB) error) error {
+func (repo *UserRepository) advanceCalendarFeedFence(ctx context.Context, userID uint, write func(tx *gorm.DB) error) error {
 	var advance calendarFeedFenceAdvance
 	if repo.calendarFeedFence != nil {
 		advance = repo.calendarFeedFence.Advance
 	}
-	return runFencedWrite(ctx, repo.database, advance, repo.checkedWrite(ctx, write))
+	return runFencedWrite(ctx, repo.database, advance, repo.checkedWrite(ctx, userID, write))
 }
 
 // advanceCalendarFeedFenceOrRefuse is the form for every write that revokes
@@ -223,8 +237,8 @@ func (repo *UserRepository) advanceCalendarFeedFence(ctx context.Context, write 
 // leaves the file at the token a backup taken before the write also holds, so
 // restoring that backup before the next boot reads as continuity and revives
 // what the write revoked.
-func (repo *UserRepository) advanceCalendarFeedFenceOrRefuse(ctx context.Context, write func(tx *gorm.DB) error) error {
-	return advanceFenceOrRefuse(ctx, repo.database, repo.calendarFeedFence, repo.checkedWrite(ctx, write))
+func (repo *UserRepository) advanceCalendarFeedFenceOrRefuse(ctx context.Context, userID uint, write func(tx *gorm.DB) error) error {
+	return advanceFenceOrRefuse(ctx, repo.database, repo.calendarFeedFence, repo.checkedWrite(ctx, userID, write))
 }
 
 func advanceFenceOrRefuse(ctx context.Context, database *gorm.DB, fence CalendarFeedFence, write func(tx *gorm.DB) error) error {
@@ -251,12 +265,12 @@ func advanceFenceOrRefuse(ctx context.Context, database *gorm.DB, fence Calendar
 // token mint, neither half written over a writable fence — WOULD lose the
 // record, and takes an OS-level entropy fault; the fence marks it unreachable
 // for the same reason.
-func (repo *UserRepository) advanceCalendarFeedFenceBestEffort(ctx context.Context, write func(tx *gorm.DB) error) error {
+func (repo *UserRepository) advanceCalendarFeedFenceBestEffort(ctx context.Context, userID uint, write func(tx *gorm.DB) error) error {
 	var advance calendarFeedFenceAdvance
 	if repo.calendarFeedFence != nil {
 		advance = repo.calendarFeedFence.AdvanceOrDiverge
 	}
-	return runFencedWrite(ctx, repo.database, advance, repo.checkedWrite(ctx, write))
+	return runFencedWrite(ctx, repo.database, advance, repo.checkedWrite(ctx, userID, write))
 }
 
 func (repo *UserRepository) CountUsers(ctx context.Context) (int64, error) {
@@ -381,7 +395,7 @@ func (repo *UserRepository) SetUserEmailByIDAndRevokeSessions(ctx context.Contex
 		return false, err
 	}
 	var rehomed bool
-	err := repo.advanceCalendarFeedFenceOrRefuse(ctx, func(tx *gorm.DB) error {
+	err := repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		result := tx.Model(&models.User{}).
 			Where("id = ? AND email = ?", userID, fromEmail).
 			Updates(map[string]any{
@@ -447,7 +461,7 @@ func (repo *UserRepository) Create(ctx context.Context, user *models.User) error
 	if err := requireOwnerRole(user); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFenceOrRefuse(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, newAccountOwnerID, func(tx *gorm.DB) error {
 		return classifyUserCreateError(tx.Create(user).Error)
 	})
 }
@@ -456,7 +470,7 @@ func (repo *UserRepository) CreateUserWithSymptoms(ctx context.Context, user *mo
 	if err := requireOwnerRole(user); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFenceOrRefuse(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, newAccountOwnerID, func(tx *gorm.DB) error {
 		if err := classifyUserCreateError(tx.Create(user).Error); err != nil {
 			return err
 		}
@@ -691,7 +705,7 @@ func (repo *UserRepository) SaveWebhookSettings(ctx context.Context, userID uint
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFence(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFence(ctx, userID, func(tx *gorm.DB) error {
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
@@ -738,7 +752,7 @@ func (repo *UserRepository) RemoveWebhookDestination(ctx context.Context, userID
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFence(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFence(ctx, userID, func(tx *gorm.DB) error {
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
@@ -1134,7 +1148,7 @@ func (repo *UserRepository) SaveCalendarFeedToken(ctx context.Context, userID ui
 	// Fence file ahead of the row write, marker in its transaction: see
 	// advanceCalendarFeedFence. A rotation retires the previous token, so this
 	// write is a revocation as much as ClearCalendarFeedToken is.
-	return repo.advanceCalendarFeedFence(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFence(ctx, userID, func(tx *gorm.DB) error {
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
@@ -1293,7 +1307,7 @@ func (repo *UserRepository) ClearCalendarFeedToken(ctx context.Context, userID u
 	// advanceCalendarFeedFence. This write IS the revocation, so the fence has
 	// to be ahead of it — a crash in between then leaves the owner's intent
 	// enforced at the next boot instead of lost.
-	return repo.advanceCalendarFeedFence(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFence(ctx, userID, func(tx *gorm.DB) error {
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
@@ -1510,7 +1524,7 @@ func (repo *UserRepository) UpdateRecoveryCodeHashAndRevokeSessions(ctx context.
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFenceOrRefuse(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		if _, err := updateFromAuthSessionVersionTx(tx, userID, expectedSessionVersion, map[string]any{
 			"recovery_code_hash":            recoveryHash,
 			"recovery_code_revealed_at":     nil,
@@ -1565,7 +1579,7 @@ func (repo *UserRepository) UpdatePasswordAndRevokeSessions(ctx context.Context,
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFenceOrRefuse(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		_, err := updateFromAuthSessionVersionTx(tx, userID, expectedSessionVersion, map[string]any{
 			"password_hash":        passwordHash,
 			"must_change_password": mustChangePassword,
@@ -1609,7 +1623,7 @@ func (repo *UserRepository) ForceResetPasswordAndRevokeSessions(ctx context.Cont
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFenceOrRefuse(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil {
 			return err // codecov:ignore -- userID already passed requireUserOwnerID above, the helper's only refusal
@@ -1697,7 +1711,7 @@ func (repo *UserRepository) UpdatePasswordRecoveryCodeAndRevokeSessions(ctx cont
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFenceOrRefuse(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		if _, err := updateFromAuthSessionVersionTx(tx, userID, expectedSessionVersion, map[string]any{
 			"password_hash":             passwordHash,
 			"recovery_code_hash":        recoveryHash,
@@ -1761,7 +1775,7 @@ func (repo *UserRepository) UpdatePasswordRecoveryCodeAndRevokeSessionsCAS(ctx c
 	if oldSessionVersion < 1 {
 		return ErrResetTokenAlreadyConsumed
 	}
-	return repo.advanceCalendarFeedFenceOrRefuse(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		result := tx.Model(&models.User{}).
 			Where("id = ? AND password_hash = ?", userID, oldPasswordHash).
 			Where("auth_session_version = ?", oldSessionVersion).
@@ -1797,7 +1811,7 @@ func (repo *UserRepository) BumpAuthSessionVersion(ctx context.Context, userID u
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFenceOrRefuse(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
@@ -1832,7 +1846,7 @@ func (repo *UserRepository) UpdateTOTPFieldsAndRevokeSessions(ctx context.Contex
 	if enabled && lastUsedStep <= 0 {
 		return ErrTOTPEnrollmentStepMissing
 	}
-	return repo.advanceCalendarFeedFenceOrRefuse(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		_, err := updateFromAuthSessionVersionTx(tx, userID, expectedSessionVersion, map[string]any{
 			"totp_secret":         encryptedSecret,
 			"totp_enabled":        enabled,
@@ -2198,7 +2212,7 @@ func (repo *UserRepository) ClearAllDataAndResetSettings(ctx context.Context, us
 		return err
 	}
 	// The wipe takes the owner's feed with it: see advanceCalendarFeedFenceBestEffort.
-	return repo.advanceCalendarFeedFenceBestEffort(ctx, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceBestEffort(ctx, userID, func(tx *gorm.DB) error {
 		owner, err := scopedUserUpdateTx(tx, userID)
 		if err != nil {
 			return err
@@ -2350,7 +2364,7 @@ func (repo *UserRepository) DeleteAccountAndRelatedData(ctx context.Context, use
 	// The erased account's feed leaves with its row, which is a removal like any
 	// other: a restore that brings the account back brings its subscribe URL
 	// back with it. See advanceCalendarFeedFenceBestEffort.
-	err := repo.advanceCalendarFeedFenceBestEffort(ctx, func(tx *gorm.DB) error {
+	err := repo.advanceCalendarFeedFenceBestEffort(ctx, userID, func(tx *gorm.DB) error {
 		if err := deleteAccountChildRowsTx(tx, userID); err != nil {
 			return err
 		}
@@ -2376,7 +2390,7 @@ func (repo *UserRepository) DeleteAccountFromAuthSessionVersion(ctx context.Cont
 	}
 	// For the reason DeleteAccountAndRelatedData gives; a refused erasure costs
 	// one spare file advance, which its rollback records alone, never a revival.
-	err := repo.advanceCalendarFeedFenceBestEffort(ctx, func(tx *gorm.DB) error {
+	err := repo.advanceCalendarFeedFenceBestEffort(ctx, userID, func(tx *gorm.DB) error {
 		// The claim comes first so the row lock it takes holds every
 		// concurrent revocation off until the erasure commits or rolls back.
 		if _, err := updateFromAuthSessionVersionTx(tx, userID, expectedSessionVersion, nil); err != nil {

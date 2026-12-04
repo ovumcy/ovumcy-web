@@ -1,0 +1,4 @@
+### Security
+
+- **Cycle-day reminder rules written by a revoked session no longer outlive clear-data.** Creating or editing a reminder now runs the same owner-session check as day, symptom and settings writes: a request whose session was revoked mid-flight (clear-data, a password change, a sign-out of all devices) is refused with a signed-out answer instead of leaving a rule, whose label may name a medication, behind the wipe.
+- **The remaining owner-session gaps are closed.** A bound repository refuses a write for any owner other than the one whose session it checked; a settings or symptom service left unbound refuses a signed-in request instead of writing unchecked; onboarding completion is re-checked under the owner-row lock, so a duplicate submit cannot seed the period twice; symptom reads refuse a missing owner id.

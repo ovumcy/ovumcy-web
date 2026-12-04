@@ -39,10 +39,26 @@ type CycleDayReminderStore interface {
 // rules (WEB-383). Every write is owner-scoped by the store.
 type CycleDayReminderService struct {
 	store CycleDayReminderStore
+	// ownerSessionStore yields the store bound to the owner-session check
+	// (BindOwnerSession).
+	ownerSessionStore OwnerSessionBinder[CycleDayReminderStore]
 }
 
 func NewCycleDayReminderService(store CycleDayReminderStore) *CycleDayReminderService {
 	return &CycleDayReminderService{store: store}
+}
+
+// BindOwnerSession runs the owner's rule creates and edits on the store bind
+// yields for the request's session (db.CycleDayReminderRepository's
+// UnderOwnerSession): a rule written by a session revoked mid-request, by
+// clear-data among others, is refused instead of outliving the wipe.
+func (service *CycleDayReminderService) BindOwnerSession(bind OwnerSessionBinder[CycleDayReminderStore]) {
+	service.ownerSessionStore = bind
+}
+
+// withinOwnerSession runs fn on the store bound to ctx's owner session.
+func (service *CycleDayReminderService) withinOwnerSession(ctx context.Context, userID uint, fn func(CycleDayReminderStore) error) error {
+	return withinFencedOwnerSession(ctx, service.ownerSessionStore, service.store, userID, fn)
 }
 
 // List returns the owner's rules.
@@ -62,7 +78,9 @@ func (service *CycleDayReminderService) Create(ctx context.Context, userID uint,
 	if err != nil {
 		return err
 	}
-	return mapCycleDayReminderWriteError(service.store.Create(ctx, userID, normalized))
+	return mapCycleDayReminderWriteError(service.withinOwnerSession(ctx, userID, func(store CycleDayReminderStore) error {
+		return store.Create(ctx, userID, normalized)
+	}))
 }
 
 // Update validates and rewrites one of the owner's rules.
@@ -77,7 +95,9 @@ func (service *CycleDayReminderService) Update(ctx context.Context, userID uint,
 	if err != nil {
 		return err
 	}
-	return mapCycleDayReminderWriteError(service.store.Update(ctx, userID, ruleID, normalized))
+	return mapCycleDayReminderWriteError(service.withinOwnerSession(ctx, userID, func(store CycleDayReminderStore) error {
+		return store.Update(ctx, userID, ruleID, normalized)
+	}))
 }
 
 // Delete removes one of the owner's rules.

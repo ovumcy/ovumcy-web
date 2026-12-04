@@ -131,6 +131,9 @@ type SettingsService struct {
 	// check (BindOwnerSessionTx).
 	runInTx DayLogTxRunner
 	txUsers func(DayLogRepository) SettingsUserRepository
+	// inCheckedTx: this service is the one withinOwnerSession hands fn, already
+	// inside the checked transaction.
+	inCheckedTx bool
 }
 
 // SettingsDayLogReader is the day-log read a Settings start move needs; the
@@ -156,10 +159,16 @@ func (service *SettingsService) BindOwnerSessionTx(runInTx DayLogTxRunner, txUse
 }
 
 // withinOwnerSession runs fn on this service's users bound to the checked
-// transaction's handle. Unbound (no runner: a unit test) it runs fn on this
-// service as it is.
+// transaction's handle. Unbound (no runner) it refuses a request's owner
+// session (refuseUnboundOwnerSession) and runs fn on this service as it is
+// only for a context with none: a unit test or an operator CLI.
 func (service *SettingsService) withinOwnerSession(ctx context.Context, userID uint, fn func(*SettingsService) error) error {
 	if service.runInTx == nil {
+		if !service.inCheckedTx {
+			if err := refuseUnboundOwnerSession(ctx); err != nil {
+				return err
+			}
+		}
 		return fn(service)
 	}
 	return withinOwnerSessionTransaction(ctx, service.runInTx, userID, func(tx DayLogRepository) error {
@@ -170,7 +179,7 @@ func (service *SettingsService) withinOwnerSession(ctx context.Context, userID u
 		if users == nil {
 			return errOwnerTxHandleUnsupported
 		}
-		txService := &SettingsService{users: users}
+		txService := &SettingsService{users: users, inCheckedTx: true}
 		if service.dayLogs != nil {
 			// Read on the transaction's own connection: a pool read while it
 			// holds the write lock would need a second connection.

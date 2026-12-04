@@ -43,14 +43,15 @@ import (
 // be reachable from a handler and must reach a write only through a guard.
 
 // ownerScopedWriteRepositories are the repositories whose writes touch rows
-// clear-data erases or resets: daily_logs, symptom_types, and the users row.
-// Every users write counts, because which columns a method writes is not
-// visible to this walk; a write of a column clear-data keeps is allowlisted
-// with that reason.
+// clear-data erases or resets: daily_logs, symptom_types, cycle_day_reminders
+// (a label may name a medication), and the users row. Every users write
+// counts, because which columns a method writes is not visible to this walk; a
+// write of a column clear-data keeps is allowlisted with that reason.
 var ownerScopedWriteRepositories = map[string]bool{
-	modulePath + "/internal/db.DailyLogRepository": true,
-	modulePath + "/internal/db.SymptomRepository":  true,
-	modulePath + "/internal/db.UserRepository":     true,
+	modulePath + "/internal/db.DailyLogRepository":         true,
+	modulePath + "/internal/db.SymptomRepository":          true,
+	modulePath + "/internal/db.UserRepository":             true,
+	modulePath + "/internal/db.CycleDayReminderRepository": true,
 }
 
 // ownerScopedUserColumnWrites are writes outside those repositories that count
@@ -74,12 +75,63 @@ var ownerSessionGuards = map[string]string{
 	// order clear-data takes the two in.
 	"(*" + modulePath + "/internal/services.CalendarFeedSettingsService).withinOwnerSession": "hands fn the writer UnderOwnerSession binds; bootstrap binds BindOwnerSession",
 	"(*" + modulePath + "/internal/services.WebhookSettingsService).withinOwnerSession":      "hands fn the writer UnderOwnerSession binds; bootstrap binds BindOwnerSession",
+	"(*" + modulePath + "/internal/services.CycleDayReminderService).withinOwnerSession":     "hands fn the store UnderOwnerSession binds; bootstrap binds BindOwnerSession",
 }
 
 // ownerSessionGuardParams are func-typed parameters a function only ever
 // receives a guard for (checked at every call site by the barrier).
 var ownerSessionGuardParams = map[string]string{
 	modulePath + "/internal/services.refreshLutealPhaseUnderOwnerSession": "within",
+}
+
+const (
+	servicesPkg = modulePath + "/internal/services"
+	dbPkg       = modulePath + "/internal/db"
+)
+
+// ownerSessionCheckBodies pins what each guard, and each helper a guard
+// delegates to, must itself call, down to the locked read of the owner row.
+// Recognising a guard by name alone passed a guard gutted to a bare call of fn;
+// with the pins that guard turns this barrier red. Every guard has an entry.
+var ownerSessionCheckBodies = map[string][]string{
+	servicesPkg + ".withinOwnerSessionTransaction":                {"(" + servicesPkg + ".ownerSessionVersionLocker).RequireOwnerSessionVersionForUpdate"},
+	"(*" + servicesPkg + ".DayService).withinTransaction":         {servicesPkg + ".withinOwnerSessionTransaction"},
+	"(*" + servicesPkg + ".ImportService).withinTransaction":      {servicesPkg + ".withinOwnerSessionTransaction"},
+	"(*" + servicesPkg + ".OnboardingService).withinOwnerSession": {servicesPkg + ".withinOwnerSessionTransaction"},
+	"(*" + servicesPkg + ".SymptomService).withinOwnerSession":    {servicesPkg + ".withinOwnerSessionTransaction", servicesPkg + ".refuseUnboundOwnerSession"},
+	"(*" + servicesPkg + ".SettingsService).withinOwnerSession":   {servicesPkg + ".withinOwnerSessionTransaction", servicesPkg + ".refuseUnboundOwnerSession"},
+
+	"(*" + servicesPkg + ".CalendarFeedSettingsService).withinOwnerSession":   {servicesPkg + ".withinFencedOwnerSession"},
+	"(*" + servicesPkg + ".WebhookSettingsService).withinOwnerSession":        {servicesPkg + ".withinFencedOwnerSession"},
+	"(*" + servicesPkg + ".CycleDayReminderService).withinOwnerSession":       {servicesPkg + ".withinFencedOwnerSession"},
+	servicesPkg + ".withinFencedOwnerSession":                                 {servicesPkg + ".ownerSessionVersionFor"},
+	"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFence":                {"(*" + dbPkg + ".UserRepository).checkedWrite"},
+	"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFenceOrRefuse":        {"(*" + dbPkg + ".UserRepository).checkedWrite"},
+	"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFenceBestEffort":      {"(*" + dbPkg + ".UserRepository).checkedWrite"},
+	"(*" + dbPkg + ".UserRepository).checkedWrite":                            {"(*" + dbPkg + ".ownerSessionBinding).require"},
+	"(*" + dbPkg + ".CycleDayReminderRepository).Create":                      {"(*" + dbPkg + ".CycleDayReminderRepository).requireOwnerSession"},
+	"(*" + dbPkg + ".CycleDayReminderRepository).Update":                      {"(*" + dbPkg + ".CycleDayReminderRepository).requireOwnerSession"},
+	"(*" + dbPkg + ".CycleDayReminderRepository).requireOwnerSession":         {"(*" + dbPkg + ".ownerSessionBinding).require"},
+	"(*" + dbPkg + ".ownerSessionBinding).require":                            {dbPkg + ".requireOwnerSessionVersionForUpdate"},
+	"(*" + dbPkg + ".DailyLogRepository).RequireOwnerSessionVersionForUpdate": {dbPkg + ".requireOwnerSessionVersionForUpdate"},
+	// The load-bearing site: the owner row read under a write lock.
+	ownerSessionLoadBearingCheck: {"(*gorm.io/gorm.DB).Clauses", "(*gorm.io/gorm.DB).First"},
+}
+
+// ownerSessionLoadBearingCheck is where every guard's chain ends. Anti-vacuity:
+// the pins must reach it, or they pin forwarding and nothing that refuses.
+const ownerSessionLoadBearingCheck = dbPkg + ".requireOwnerSessionVersionForUpdate"
+
+// ownerSessionFencedHops are the edges the pins cannot see: a call through
+// the func value bootstrap binds. withinFencedOwnerSession hands fn what bind
+// yields, the repository UnderOwnerSession bound, whose fenced writes run the
+// check; bootstrap's TestBuildDependenciesBindsTheEgressAndOnboardingWritesToTheOwnerSession
+// pins the binding at run time.
+var ownerSessionFencedHops = map[string][]string{
+	servicesPkg + ".withinFencedOwnerSession": {
+		"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFence",
+		"(*" + dbPkg + ".CycleDayReminderRepository).Create",
+	},
 }
 
 // ownerSessionUncheckedWrites names an owner-scoped write a handler reaches
@@ -117,6 +169,7 @@ var ownerSessionUncheckedWrites = map[string]string{
 	"(*services.CalendarFeedSettingsService).ClaimFeedReveal -> (*db.UserRepository).ClaimCalendarFeedReveal":      "one-time reveal claim; it arms nothing",
 	"(*services.CalendarFeedSettingsService).RevokeFeedToken -> (*db.UserRepository).ClearCalendarFeedToken":       "a revocation: after the wipe it only clears again",
 	"(*services.WebhookSettingsService).RemoveWebhookDestination -> (*db.UserRepository).RemoveWebhookDestination": "a removal: after the wipe it only clears again",
+	"(*services.CycleDayReminderService).Delete -> (*db.CycleDayReminderRepository).Delete":                        "a removal: after the wipe it only removes again",
 }
 
 // ownerSessionAntiVacuity are reached from a handler and write only under a
@@ -128,6 +181,8 @@ var ownerSessionAntiVacuity = []string{
 	"(*" + modulePath + "/internal/services.WebhookSettingsService).SaveWebhookSettingsFromForm",
 	"(*" + modulePath + "/internal/services.OnboardingService).SaveStep1",
 	"(*" + modulePath + "/internal/services.OnboardingService).CompleteOnboardingForUser",
+	"(*" + modulePath + "/internal/services.CycleDayReminderService).Create",
+	"(*" + modulePath + "/internal/services.CycleDayReminderService).Update",
 }
 
 var gormWriteMethods = map[string]bool{
@@ -279,7 +334,15 @@ func (graph *writeGraph) link(node *writeNode, declName string, declFn *types.Fu
 }
 
 func writeCalleeObject(info *types.Info, call *ast.CallExpr) types.Object {
-	switch fun := call.Fun.(type) {
+	fun := call.Fun
+	// An explicit instantiation, f[T](...), names f.
+	switch index := fun.(type) {
+	case *ast.IndexExpr:
+		fun = index.X
+	case *ast.IndexListExpr:
+		fun = index.X
+	}
+	switch fun := fun.(type) {
 	case *ast.Ident:
 		return info.Uses[fun]
 	case *ast.SelectorExpr:
@@ -499,6 +562,7 @@ func TestEveryOwnerScopedWriteFromAHandlerRunsUnderTheOwnerSessionCheck(t *testi
 	for _, site := range graph.guardArgSite {
 		t.Errorf("a guard parameter receives something other than a guard: %s", shortWriteName(site))
 	}
+	assertOwnerSessionGuardBodies(t, graph)
 
 	reach := graph.reachFromHandlers()
 	for _, name := range ownerSessionAntiVacuity {
@@ -530,6 +594,85 @@ func TestEveryOwnerScopedWriteFromAHandlerRunsUnderTheOwnerSessionCheck(t *testi
 			t.Errorf("allowlisted edge %q is no longer reached; drop it", edge)
 		}
 	}
+}
+
+// assertOwnerSessionGuardBodies: every guard is pinned, every pinned body still
+// makes its calls, and every guard's pinned chain ends at the locked check.
+func assertOwnerSessionGuardBodies(t *testing.T, graph *writeGraph) {
+	t.Helper()
+	for name := range ownerSessionGuards {
+		if _, pinned := ownerSessionCheckBodies[name]; !pinned {
+			t.Errorf("guard %s has no body pin in ownerSessionCheckBodies; a gutted body would pass on its name", shortWriteName(name))
+		}
+	}
+	for name, required := range ownerSessionCheckBodies {
+		calls, ok := graph.callsIn(name)
+		if !ok {
+			t.Errorf("pinned %s is declared nowhere in the tree", shortWriteName(name))
+			continue
+		}
+		for _, callee := range required {
+			if calls[callee] == nil {
+				t.Errorf("%s no longer calls %s; it would vouch for writes nothing checks", shortWriteName(name), shortWriteName(callee))
+			}
+		}
+	}
+	for name := range ownerSessionGuards {
+		if !graph.pinsReachLoadBearingCheck(name, map[string]bool{}) {
+			t.Errorf("the pins from guard %s never reach %s; they pin forwarding, not the check", shortWriteName(name), shortWriteName(ownerSessionLoadBearingCheck))
+		}
+	}
+}
+
+// callsIn is every function name's body calls, keyed by full name.
+func (graph *writeGraph) callsIn(name string) (map[string]*types.Func, bool) {
+	node := graph.declByName(name)
+	if node == nil {
+		return nil, false
+	}
+	calls := map[string]*types.Func{}
+	ast.Inspect(node.body, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if fn, ok := writeCalleeObject(node.info, call).(*types.Func); ok {
+				calls[fn.Origin().FullName()] = fn
+			}
+		}
+		return true
+	})
+	return calls, true
+}
+
+// pinsReachLoadBearingCheck follows name's pinned callees, an interface method
+// to every module implementation of it, to ownerSessionLoadBearingCheck.
+func (graph *writeGraph) pinsReachLoadBearingCheck(name string, seen map[string]bool) bool {
+	if name == ownerSessionLoadBearingCheck {
+		return true
+	}
+	if seen[name] {
+		return false
+	}
+	seen[name] = true
+	calls, _ := graph.callsIn(name)
+	for _, hop := range ownerSessionFencedHops[name] {
+		if graph.pinsReachLoadBearingCheck(hop, seen) {
+			return true
+		}
+	}
+	for _, callee := range ownerSessionCheckBodies[name] {
+		next := []string{callee}
+		if _, pinned := ownerSessionCheckBodies[callee]; !pinned && calls[callee] != nil {
+			next = next[:0]
+			for _, impl := range graph.targets(calls[callee]) {
+				next = append(next, impl.name)
+			}
+		}
+		for _, candidate := range next {
+			if graph.pinsReachLoadBearingCheck(candidate, seen) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (graph *writeGraph) hasDecl(name string) bool {
