@@ -46,7 +46,7 @@ func assertManualCycleStartKeepsAStoredUnnormalisedFlow(t *testing.T, setup func
 	}
 }
 
-// A hand-edited stored value outside the day vocabulary (mood 9, BBT 99 °C,
+// A hand-edited stored value outside the day vocabulary (mood 9, BBT 99 °C, an
 // unknown cycle factor, padded sex activity) must not turn a manual cycle start
 // into a refusal: the payload reads each field the way a partial day write
 // does, dropping what is invalid and keeping the rest.
@@ -60,7 +60,7 @@ func assertManualCycleStartTreatsHandEditedValuesAsAPartialWrite(t *testing.T, s
 	}
 
 	targetDay := time.Date(2026, time.February, 18, 0, 0, 0, 0, time.UTC)
-	entry := models.DailyLog{UserID: user.ID, Date: targetDay, Flow: models.FlowNone, Notes: "keep this note"}
+	entry := models.DailyLog{UserID: user.ID, Date: targetDay, Flow: models.FlowNone, Notes: "keep this note", CycleFactorKeys: []string{models.CycleFactorStress, "not_a_factor"}}
 	if err := database.Create(&entry).Error; err != nil {
 		t.Fatalf("create log: %v", err)
 	}
@@ -84,6 +84,9 @@ func assertManualCycleStartTreatsHandEditedValuesAsAPartialWrite(t *testing.T, s
 	}
 	if updated.SexActivity != models.SexActivityProtected || updated.Notes != "keep this note" {
 		t.Fatalf("expected the valid fields kept, got sex_activity=%q notes=%q", updated.SexActivity, updated.Notes)
+	}
+	if len(updated.CycleFactorKeys) != 1 || updated.CycleFactorKeys[0] != models.CycleFactorStress {
+		t.Fatalf("expected only the known cycle factor kept, got %#v", updated.CycleFactorKeys)
 	}
 }
 
