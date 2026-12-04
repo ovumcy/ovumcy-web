@@ -67,7 +67,7 @@ func assertNoWriteOutlivesClearData(t *testing.T, database *gorm.DB) {
 	symptoms := services.NewSymptomService(repos.Symptoms)
 	imports := services.NewImportService(repos.DailyLogs, repos.Users, symptoms, runner)
 	imports.BindSymptomsInTx(func(tx services.DayLogRepository) services.ImportSymptomReconciler {
-		return symptoms.WithRepository(tx.(*DailyLogRepository).SymptomRepository())
+		return symptoms.OnCheckedTransaction(tx.(*DailyLogRepository).SymptomRepository())
 	})
 	day := time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC)
 	now := day.AddDate(0, 0, 2)

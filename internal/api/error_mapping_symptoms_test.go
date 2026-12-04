@@ -71,7 +71,7 @@ func TestMapSymptomUpdateArchiveAndRestoreErrors(t *testing.T) {
 		{
 			name: "settings save owner session refused",
 			got:  ownerSessionRefusalOrSpec(services.ErrAuthSessionVersionChanged, settingsTrackingUpdateErrorSpec()),
-			want: unauthorizedErrorSpec(),
+			want: revokedSessionSignedOutSpec(),
 		},
 		{
 			name: "settings save other failure",
@@ -81,32 +81,32 @@ func TestMapSymptomUpdateArchiveAndRestoreErrors(t *testing.T) {
 		{
 			name: "webhook save owner session refused",
 			got:  mapSettingsWebhookSaveError(services.ErrAuthSessionVersionChanged),
-			want: unauthorizedErrorSpec(),
+			want: revokedSessionSignedOutSpec(),
 		},
 		{
 			name: "feed mint owner session refused",
 			got:  ownerSessionRefusalOrSpec(fmt.Errorf("%w: %w", services.ErrCalendarFeedTokenPersist, services.ErrAuthSessionVersionChanged), settingsCalendarFeedUpdateErrorSpec()),
-			want: unauthorizedErrorSpec(),
+			want: revokedSessionSignedOutSpec(),
 		},
 		{
 			name: "create owner session refused",
 			got:  mapSymptomCreateError(services.ErrAuthSessionVersionChanged),
-			want: unauthorizedErrorSpec(),
+			want: revokedSessionSignedOutSpec(),
 		},
 		{
 			name: "update owner session refused",
 			got:  mapSymptomUpdateError(services.ErrAuthSessionVersionChanged),
-			want: unauthorizedErrorSpec(),
+			want: revokedSessionSignedOutSpec(),
 		},
 		{
 			name: "archive owner session refused",
 			got:  mapSymptomArchiveError(services.ErrAuthSessionVersionChanged),
-			want: unauthorizedErrorSpec(),
+			want: revokedSessionSignedOutSpec(),
 		},
 		{
 			name: "restore owner session refused",
 			got:  mapSymptomRestoreError(services.ErrAuthSessionVersionChanged),
-			want: unauthorizedErrorSpec(),
+			want: revokedSessionSignedOutSpec(),
 		},
 		{
 			name: "update builtin forbidden",

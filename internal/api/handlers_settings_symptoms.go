@@ -48,6 +48,10 @@ func (handler *Handler) buildSettingsSymptomsSectionData(c fiber.Ctx, user *mode
 }
 
 func (handler *Handler) respondSymptomMutationError(c fiber.Ctx, user *models.User, spec APIErrorSpec, state settingsSymptomSectionState) error {
+	if spec.sessionRevoked {
+		// The catalogue cannot render for a session that no longer exists.
+		return handler.respondMappedError(c, spec)
+	}
 	if isHTMX(c) {
 		if state.Row.SymptomID != 0 {
 			state.Row.ErrorMessage = spec.Key

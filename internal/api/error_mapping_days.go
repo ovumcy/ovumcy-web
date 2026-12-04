@@ -23,10 +23,22 @@ func mapDayRangeError(err error) APIErrorSpec {
 
 // ownerSessionRefusalSpec answers a write the owner-session check refused (a
 // clear-data or another revocation committed since the request authenticated)
-// exactly as AuthRequired answers a revoked session on an API path.
+// with the 401 AuthRequired gives a revoked session on an API path; a browser
+// is sent to the sign-in page.
 func ownerSessionRefusalSpec(err error) (APIErrorSpec, bool) {
+	spec, refused := dayWriteOwnerSessionRefusalSpec(err)
+	spec.signsOut = refused
+	return spec, refused
+}
+
+// dayWriteOwnerSessionRefusalSpec is ownerSessionRefusalSpec for a day write:
+// HTMX keeps the 401 fragment the day editor answers with a sign-in link in a
+// new tab, so the entry being typed is not navigated away.
+func dayWriteOwnerSessionRefusalSpec(err error) (APIErrorSpec, bool) {
 	if errors.Is(err, services.ErrAuthSessionVersionChanged) {
-		return unauthorizedErrorSpec(), true
+		spec := unauthorizedErrorSpec()
+		spec.sessionRevoked = true
+		return spec, true
 	}
 	return APIErrorSpec{}, false
 }
@@ -41,7 +53,7 @@ func ownerSessionRefusalOrSpec(err error, fallback APIErrorSpec) APIErrorSpec {
 }
 
 func mapDayUpsertError(err error) APIErrorSpec {
-	if spec, refused := ownerSessionRefusalSpec(err); refused {
+	if spec, refused := dayWriteOwnerSessionRefusalSpec(err); refused {
 		return spec
 	}
 	switch {
@@ -97,7 +109,7 @@ func mapDayUpsertError(err error) APIErrorSpec {
 // an unrecognized error is answered the same way rather than by status
 // granularity a client cannot use.
 func mapDayDeleteError(err error) APIErrorSpec {
-	if spec, refused := ownerSessionRefusalSpec(err); refused {
+	if spec, refused := dayWriteOwnerSessionRefusalSpec(err); refused {
 		return spec
 	}
 	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to delete day")

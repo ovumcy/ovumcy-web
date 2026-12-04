@@ -113,6 +113,14 @@ func TestUnboundSettingsAndSymptomServicesRefuseARequestSession(t *testing.T) {
 	if err := onboarding.withinOwnerSession(request, 1, func(*OnboardingService) error { return body() }); !errors.Is(err, errOwnerSessionUnbound) || ran {
 		t.Fatalf("onboarding: expected the unbound refusal before the write, got err=%v ran=%v", err, ran)
 	}
+	days := &DayService{}
+	if err := days.withinTransaction(request, 1, func(DayLogRepository) error { return body() }); !errors.Is(err, errOwnerSessionUnbound) || ran {
+		t.Fatalf("days: expected the unbound refusal before the write, got err=%v ran=%v", err, ran)
+	}
+	imports := &ImportService{}
+	if err := imports.withinTransaction(request, 1, func(DayLogRepository) error { return body() }); !errors.Is(err, errOwnerSessionUnbound) || ran {
+		t.Fatalf("imports: expected the unbound refusal before the write, got err=%v ran=%v", err, ran)
+	}
 	reminders := NewCycleDayReminderService(&recordingReminderStore{})
 	if err := reminders.withinOwnerSession(request, 1, func(CycleDayReminderStore) error { return body() }); !errors.Is(err, errOwnerSessionUnbound) || ran {
 		t.Fatalf("fenced: expected the unbound refusal before the write, got err=%v ran=%v", err, ran)
@@ -122,7 +130,7 @@ func TestUnboundSettingsAndSymptomServicesRefuseARequestSession(t *testing.T) {
 		t.Fatalf("settings: expected a context without a session to run, got err=%v ran=%v", err, ran)
 	}
 	ran = false
-	if err := symptoms.WithRepository(nil).withinOwnerSession(request, 1, func(*SymptomService) error { return body() }); err != nil || !ran {
+	if err := symptoms.OnCheckedTransaction(nil).withinOwnerSession(request, 1, func(*SymptomService) error { return body() }); err != nil || !ran {
 		t.Fatalf("symptoms: expected a service scoped to a checked transaction to run, got err=%v ran=%v", err, ran)
 	}
 	if !errors.Is(ownerSessionRefusalOr(errOwnerSessionUnbound, ErrImportWriteFailed), ErrImportWriteFailed) {

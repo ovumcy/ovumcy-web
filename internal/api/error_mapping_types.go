@@ -28,6 +28,16 @@ type APIErrorSpec struct {
 	Status   int
 	Key      string
 	Target   APIErrorTarget
+	// sessionRevoked marks the owner-session refusal: a revocation committed
+	// after the request authenticated. Its cookies are left alone: a response
+	// that lands after a session re-issued in the same browser would retract the
+	// fresh one, and the next request with the stale cookie clears it
+	// (authenticateRequest). Not serialized: the envelope stays the plain 401.
+	sessionRevoked bool
+	// signsOut sends a revoked browser to the sign-in page
+	// (respondSignedOutRefusal). Day writes leave it unset: their 401 fragment
+	// keeps the unsaved entry on the page and offers sign-in in a new tab.
+	signsOut bool
 }
 
 func globalErrorSpec(status int, category APIErrorCategory, key string) APIErrorSpec {
@@ -62,6 +72,9 @@ func (handler *Handler) respondGlobalMappedError(c fiber.Ctx, spec APIErrorSpec)
 }
 
 func (handler *Handler) respondMappedError(c fiber.Ctx, spec APIErrorSpec) error {
+	if spec.signsOut {
+		return handler.respondSignedOutRefusal(c, unauthorizedErrorSpec())
+	}
 	switch spec.Target {
 	case APIErrorTargetAuthForm:
 		return handler.respondAuthError(c, spec)
