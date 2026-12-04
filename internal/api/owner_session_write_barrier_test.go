@@ -98,8 +98,8 @@ const (
 // with the pins that guard turns this barrier red. Every guard has an entry.
 var ownerSessionCheckBodies = map[string][]string{
 	servicesPkg + ".withinOwnerSessionTransaction":                {"(" + servicesPkg + ".ownerSessionVersionLocker).RequireOwnerSessionVersionForUpdate"},
-	"(*" + servicesPkg + ".DayService).withinTransaction":         {servicesPkg + ".withinOwnerSessionTransaction"},
-	"(*" + servicesPkg + ".ImportService).withinTransaction":      {servicesPkg + ".withinOwnerSessionTransaction"},
+	"(*" + servicesPkg + ".DayService).withinTransaction":         {servicesPkg + ".withinOwnerSessionTransaction", servicesPkg + ".refuseUnboundOwnerSession"},
+	"(*" + servicesPkg + ".ImportService).withinTransaction":      {servicesPkg + ".withinOwnerSessionTransaction", servicesPkg + ".refuseUnboundOwnerSession"},
 	"(*" + servicesPkg + ".OnboardingService).withinOwnerSession": {servicesPkg + ".withinOwnerSessionTransaction", servicesPkg + ".refuseUnboundOwnerSession"},
 	"(*" + servicesPkg + ".SymptomService).withinOwnerSession":    {servicesPkg + ".withinOwnerSessionTransaction", servicesPkg + ".refuseUnboundOwnerSession"},
 	"(*" + servicesPkg + ".SettingsService).withinOwnerSession":   {servicesPkg + ".withinOwnerSessionTransaction", servicesPkg + ".refuseUnboundOwnerSession"},
@@ -627,6 +627,236 @@ func assertOwnerSessionGuardBodies(t *testing.T, graph *writeGraph) {
 			t.Errorf("the pins from guard %s never reach %s; they pin forwarding, not the check", shortWriteName(name), shortWriteName(ownerSessionLoadBearingCheck))
 		}
 	}
+	for name, required := range ownerSessionCheckBodies {
+		if name == ownerSessionLoadBearingCheck {
+			continue // its pins are the locked read's own builder calls
+		}
+		if node := graph.declByName(name); node != nil {
+			for _, finding := range pinnedChecksGateTheWrite(name, node, required) {
+				t.Errorf("%s: %s", shortWriteName(name), finding)
+			}
+		}
+	}
+}
+
+// ownerSessionGatedWrites are the gorm calls a pinned check must precede.
+var ownerSessionGatedWrites = map[string]bool{
+	"(*gorm.io/gorm.DB).Create":          true,
+	"(*gorm.io/gorm.DB).CreateInBatches": true,
+	"(*gorm.io/gorm.DB).FirstOrCreate":   true,
+	"(*gorm.io/gorm.DB).Save":            true,
+	"(*gorm.io/gorm.DB).Update":          true,
+	"(*gorm.io/gorm.DB).Updates":         true,
+	"(*gorm.io/gorm.DB).UpdateColumn":    true,
+	"(*gorm.io/gorm.DB).UpdateColumns":   true,
+	"(*gorm.io/gorm.DB).Delete":          true,
+	"(*gorm.io/gorm.DB).Exec":            true,
+}
+
+// ownerSessionUngatedBranches are writes a guard runs with no check of its own,
+// keyed by guard and call, with the reason.
+var ownerSessionUngatedBranches = map[string]string{
+	"(*" + servicesPkg + ".SymptomService).withinOwnerSession fn(service)":  "inCheckedTx: OnCheckedTransaction's caller already holds the checked transaction",
+	"(*" + servicesPkg + ".SettingsService).withinOwnerSession fn(service)": "inCheckedTx: the service withinOwnerSession built inside its checked transaction",
+}
+
+// pinnedCheck is one pinned call and the block its statement sits in.
+type pinnedCheck struct {
+	call  *ast.CallExpr
+	block ast.Node
+}
+
+// pinnedChecksGateTheWrite: a pinned call whose error is neither returned nor
+// tested with a returning branch refuses nothing, and a write — a call of the
+// body's func-typed parameter, or a gorm write — must follow a pinned call
+// whose block encloses it: a check moved below its write, or into a sibling
+// branch, is caught. Allowlisted exceptions: ownerSessionUngatedBranches.
+func pinnedChecksGateTheWrite(guard string, node *writeNode, required []string) []string {
+	pinned := map[string]bool{}
+	for _, name := range required {
+		pinned[name] = true
+	}
+	funcParams := map[types.Object]bool{}
+	if node.fn != nil {
+		params := node.fn.Type().(*types.Signature).Params()
+		for i := 0; i < params.Len(); i++ {
+			if _, ok := params.At(i).Type().Underlying().(*types.Signature); ok {
+				funcParams[params.At(i)] = true
+			}
+		}
+	}
+
+	var findings []string
+	var stack []ast.Node
+	var checks []pinnedCheck
+	var writes []*ast.CallExpr
+	writeAncestors := map[*ast.CallExpr]map[ast.Node]bool{}
+	ast.Inspect(node.body, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		if call, ok := n.(*ast.CallExpr); ok {
+			name := ""
+			if fn, ok := writeCalleeObject(node.info, call).(*types.Func); ok {
+				name = fn.Origin().FullName()
+			}
+			isWrite := false
+			switch {
+			case pinned[name]:
+				checks = append(checks, pinnedCheck{call: call, block: innermostBlock(stack)})
+				if dropped := droppedCheckError(node, stack, call); dropped != "" {
+					findings = append(findings, fmt.Sprintf("the result of %s is %s; a check whose refusal is not returned refuses nothing", shortWriteName(name), dropped))
+				}
+			case ownerSessionGatedWrites[name]:
+				isWrite = true
+			default:
+				// A parameter handed a literal is a runner (runInTx): the literal's
+				// own calls are the writes, and the walk judges them there.
+				ident, ok := call.Fun.(*ast.Ident)
+				isWrite = ok && funcParams[node.info.Uses[ident]] && !takesFuncLit(call)
+			}
+			if isWrite {
+				writes = append(writes, call)
+				ancestors := map[ast.Node]bool{}
+				for _, ancestor := range stack {
+					ancestors[ancestor] = true
+				}
+				writeAncestors[call] = ancestors
+			}
+		}
+		stack = append(stack, n)
+		return true
+	})
+	for _, write := range writes {
+		if ownerSessionUngatedBranches[guard+" "+types.ExprString(write)] != "" {
+			continue
+		}
+		gated := false
+		for _, check := range checks {
+			if check.call.Pos() < write.Pos() && writeAncestors[write][check.block] {
+				gated = true
+				break
+			}
+		}
+		if !gated {
+			findings = append(findings, fmt.Sprintf("the write %s is not preceded by a pinned check in a block enclosing it", types.ExprString(write)))
+		}
+	}
+	return findings
+}
+
+// innermostBlock is the nearest block statement on stack.
+func innermostBlock(stack []ast.Node) ast.Node {
+	for i := len(stack) - 1; i >= 0; i-- {
+		if block, ok := stack[i].(*ast.BlockStmt); ok {
+			return block
+		}
+	}
+	return nil
+}
+
+func takesFuncLit(call *ast.CallExpr) bool {
+	for _, arg := range call.Args {
+		if _, ok := arg.(*ast.FuncLit); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// droppedCheckError names how an error-returning check's result escapes being
+// a refusal, or "" when it is returned directly, or tested in an if whose body
+// returns — the comparison itself, or a name it is bound to.
+func droppedCheckError(node *writeNode, stack []ast.Node, call *ast.CallExpr) string {
+	if !returnsError(node.info, call) || len(stack) == 0 {
+		return ""
+	}
+	switch parent := stack[len(stack)-1].(type) {
+	case *ast.ReturnStmt:
+		return ""
+	case *ast.BinaryExpr:
+		if len(stack) > 1 {
+			if ifStmt, ok := stack[len(stack)-2].(*ast.IfStmt); ok && ifStmt.Cond == parent && bodyReturns(ifStmt.Body) {
+				return ""
+			}
+		}
+		return "compared without a returning branch"
+	case *ast.AssignStmt:
+		last, ok := parent.Lhs[len(parent.Lhs)-1].(*ast.Ident)
+		if !ok || last.Name == "_" {
+			return "assigned to _"
+		}
+		object := node.info.Defs[last]
+		if object == nil {
+			object = node.info.Uses[last]
+		}
+		if errorTestedAndReturned(node, object) {
+			return ""
+		}
+		return "bound to " + last.Name + " and never tested with a returning branch"
+	}
+	return "neither returned nor tested"
+}
+
+// returnsError reports whether call's last result is an error.
+func returnsError(info *types.Info, call *ast.CallExpr) bool {
+	typ := info.TypeOf(call)
+	if tuple, ok := typ.(*types.Tuple); ok {
+		if tuple.Len() == 0 {
+			return false
+		}
+		typ = tuple.At(tuple.Len() - 1).Type()
+	}
+	return typ != nil && types.Identical(typ, types.Universe.Lookup("error").Type())
+}
+
+// errorTestedAndReturned: object is returned, or read in the condition of an
+// if whose body returns.
+func errorTestedAndReturned(node *writeNode, object types.Object) bool {
+	found := false
+	ast.Inspect(node.body, func(n ast.Node) bool {
+		switch stmt := n.(type) {
+		case *ast.ReturnStmt:
+			for _, result := range stmt.Results {
+				if ident, ok := result.(*ast.Ident); ok && node.info.Uses[ident] == object {
+					found = true
+				}
+			}
+		case *ast.IfStmt:
+			if stmt.Cond != nil && mentions(node.info, stmt.Cond, object) && bodyReturns(stmt.Body) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+func mentions(info *types.Info, expr ast.Expr, object types.Object) bool {
+	hit := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if ident, ok := n.(*ast.Ident); ok && info.Uses[ident] == object {
+			hit = true
+		}
+		return !hit
+	})
+	return hit
+}
+
+// bodyReturns reports a return statement in block outside nested literals.
+func bodyReturns(block *ast.BlockStmt) bool {
+	hit := false
+	ast.Inspect(block, func(n ast.Node) bool {
+		switch n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			hit = true
+		}
+		return !hit
+	})
+	return hit
 }
 
 // callsIn is every function name's body calls, keyed by full name.

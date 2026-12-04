@@ -91,7 +91,15 @@ type UserRepository struct {
 	// ownerSession, when set (UnderOwnerSession), is checked inside every fenced
 	// write's own transaction before the write runs.
 	ownerSession *ownerSessionBinding
+	// onCheckedTx (OnTransactionOf): the handle is a transaction that already
+	// holds the owner row, so a fenced write here would take the fence's writer
+	// lock after the row — the reverse of clear-data's order — and is refused.
+	onCheckedTx bool
 }
+
+// errFencedWriteInsideTransaction refuses a calendar-feed-fenced write on a
+// repository OnTransactionOf bound to an open transaction.
+var errFencedWriteInsideTransaction = errors.New("calendar-feed fenced write refused inside an open transaction")
 
 type ownerSessionBinding struct {
 	userID         uint
@@ -113,6 +121,7 @@ func (repo *UserRepository) UnderOwnerSession(userID uint, sessionVersion int) *
 		database:          repo.database,
 		calendarFeedFence: repo.calendarFeedFence,
 		ownerSession:      &ownerSessionBinding{userID: userID, sessionVersion: sessionVersion},
+		onCheckedTx:       repo.onCheckedTx,
 	}
 }
 
@@ -149,11 +158,22 @@ func NewUserRepository(database *gorm.DB) *UserRepository {
 	return &UserRepository{database: database}
 }
 
-// OnTransactionOf is this repository, with its calendar-feed fence, on the
-// handle of logs: inside DailyLogRepository.WithinTransaction its writes commit
-// or roll back with that transaction, under its owner-session check.
+// OnTransactionOf is this repository on the handle of logs: inside
+// DailyLogRepository.WithinTransaction its writes commit or roll back with that
+// transaction, under its owner-session check. Its fenced writes refuse
+// (errFencedWriteInsideTransaction): they run on the unbound repository, whose
+// fence lock is taken before the owner row.
 func (repo *UserRepository) OnTransactionOf(logs *DailyLogRepository) *UserRepository {
-	return &UserRepository{database: logs.database, calendarFeedFence: repo.calendarFeedFence}
+	return &UserRepository{database: logs.database, onCheckedTx: true}
+}
+
+// refuseFencedWriteInsideTransaction is the onCheckedTx refusal every fenced
+// write helper checks first.
+func (repo *UserRepository) refuseFencedWriteInsideTransaction() error {
+	if repo.onCheckedTx {
+		return errFencedWriteInsideTransaction
+	}
+	return nil
 }
 
 // advanceCalendarFeedFence is called by every write that changes which calendar
@@ -217,6 +237,9 @@ func (repo *UserRepository) OnTransactionOf(logs *DailyLogRepository) *UserRepos
 // the transaction that records the database half (runFencedWrite). A refusal
 // never runs write.
 func (repo *UserRepository) advanceCalendarFeedFence(ctx context.Context, userID uint, write func(tx *gorm.DB) error) error {
+	if err := repo.refuseFencedWriteInsideTransaction(); err != nil {
+		return err
+	}
 	var advance calendarFeedFenceAdvance
 	if repo.calendarFeedFence != nil {
 		advance = repo.calendarFeedFence.Advance
@@ -238,6 +261,9 @@ func (repo *UserRepository) advanceCalendarFeedFence(ctx context.Context, userID
 // restoring that backup before the next boot reads as continuity and revives
 // what the write revoked.
 func (repo *UserRepository) advanceCalendarFeedFenceOrRefuse(ctx context.Context, userID uint, write func(tx *gorm.DB) error) error {
+	if err := repo.refuseFencedWriteInsideTransaction(); err != nil {
+		return err
+	}
 	return advanceFenceOrRefuse(ctx, repo.database, repo.calendarFeedFence, repo.checkedWrite(ctx, userID, write))
 }
 
@@ -266,6 +292,9 @@ func advanceFenceOrRefuse(ctx context.Context, database *gorm.DB, fence Calendar
 // record, and takes an OS-level entropy fault; the fence marks it unreachable
 // for the same reason.
 func (repo *UserRepository) advanceCalendarFeedFenceBestEffort(ctx context.Context, userID uint, write func(tx *gorm.DB) error) error {
+	if err := repo.refuseFencedWriteInsideTransaction(); err != nil {
+		return err
+	}
 	var advance calendarFeedFenceAdvance
 	if repo.calendarFeedFence != nil {
 		advance = repo.calendarFeedFence.AdvanceOrDiverge
@@ -2147,13 +2176,9 @@ func (repo *UserRepository) LoadSettingsByID(ctx context.Context, userID uint) (
 }
 
 func (repo *UserRepository) SaveOnboardingStep1(ctx context.Context, userID uint, start time.Time) error {
-	query, err := repo.scopedUserUpdate(ctx, userID)
-	if err != nil {
-		return err
-	}
-	return query.Updates(map[string]any{
+	return repo.updateOnboardingOwner(ctx, userID, map[string]any{
 		"last_period_start": start,
-	}).Error
+	})
 }
 
 // ClearOnboardingStart answers step 1 with "later": last_period_start returns
@@ -2161,31 +2186,23 @@ func (repo *UserRepository) SaveOnboardingStep1(ctx context.Context, userID uint
 // onboarding stored, so a skip never leaves a start the owner no longer stands
 // behind.
 func (repo *UserRepository) ClearOnboardingStart(ctx context.Context, userID uint) error {
-	query, err := repo.scopedUserUpdate(ctx, userID)
-	if err != nil {
-		return err
-	}
-	return query.Updates(map[string]any{
+	return repo.updateOnboardingOwner(ctx, userID, map[string]any{
 		"last_period_start": nil,
-	}).Error
+	})
 }
 
 // SaveOnboardingStep2 writes the columns the second onboarding step owns.
 // age_group is not among them — onboarding no longer collects it, and the
 // column is written by the settings cycle form only.
 func (repo *UserRepository) SaveOnboardingStep2(ctx context.Context, userID uint, cycleLength int, periodLength int, autoPeriodFill bool, irregularCycle bool, usageGoal string) error {
-	query, err := repo.scopedUserUpdate(ctx, userID)
-	if err != nil {
-		return err
-	}
-	return query.Updates(map[string]any{
+	return repo.updateOnboardingOwner(ctx, userID, map[string]any{
 		"cycle_length":     cycleLength,
 		"period_length":    periodLength,
 		"luteal_phase":     14,
 		"auto_period_fill": autoPeriodFill,
 		"irregular_cycle":  irregularCycle,
 		"usage_goal":       usageGoal,
-	}).Error
+	})
 }
 
 // ClearAllDataAndResetSettings erases the owner's logs and custom symptoms and
@@ -2551,6 +2568,29 @@ func (repo *UserRepository) CompleteOnboarding(ctx context.Context, userID uint,
 		if weekStart != "" {
 			updates["week_starts_on"] = weekStart
 		}
-		return query.Updates(updates).Error
+		return requireOnboardingOwnerRow(query.Where("role = ?", models.RoleOwner).Updates(updates))
 	})
+}
+
+// requireOnboardingOwnerRow refuses an onboarding write that matched no
+// owner's row, so the role check does not rest on the handler alone; inside
+// CompleteOnboarding's transaction the refusal also rolls back its day writes.
+func requireOnboardingOwnerRow(result *gorm.DB) error {
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrUserOwnerRequired
+	}
+	return nil
+}
+
+// updateOnboardingOwner writes one onboarding step's columns on userID's row
+// while it is an owner's (requireOnboardingOwnerRow).
+func (repo *UserRepository) updateOnboardingOwner(ctx context.Context, userID uint, updates map[string]any) error {
+	query, err := repo.scopedUserUpdate(ctx, userID)
+	if err != nil {
+		return err
+	}
+	return requireOnboardingOwnerRow(query.Where("role = ?", models.RoleOwner).Updates(updates))
 }

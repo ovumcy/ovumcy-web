@@ -106,7 +106,7 @@ func importSymptomsInTx(symptomService *services.SymptomService) services.Import
 		if !ok {
 			return nil
 		}
-		return symptomService.WithRepository(handle.SymptomRepository())
+		return symptomService.OnCheckedTransaction(handle.SymptomRepository())
 	}
 }
 

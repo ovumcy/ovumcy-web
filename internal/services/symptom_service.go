@@ -79,9 +79,11 @@ func NewSymptomService(symptoms SymptomRepository, reservedBuiltinNames ...strin
 	}
 }
 
-// WithRepository is this service, with its reserved names, on symptoms — for
-// a transaction-scoped repository.
-func (service *SymptomService) WithRepository(symptoms SymptomRepository) *SymptomService {
+// OnCheckedTransaction is this service, with its reserved names, on symptoms:
+// a repository on a transaction its caller already runs under the
+// owner-session check. Its writes skip the unbound refusal on that promise, so
+// it is for that handle only.
+func (service *SymptomService) OnCheckedTransaction(symptoms SymptomRepository) *SymptomService {
 	return &SymptomService{symptoms: symptoms, reservedNameKeys: service.reservedNameKeys, inCheckedTx: true}
 }
 
@@ -97,7 +99,7 @@ func (service *SymptomService) BindOwnerSessionTx(runInTx DayLogTxRunner, txSymp
 
 // withinOwnerSession runs fn on this service bound to the checked transaction's
 // handle. Unbound (no runner) it runs fn on this service as it is only when
-// WithRepository scoped it to a checked transaction or the context carries no
+// OnCheckedTransaction scoped it to a checked transaction or the context carries no
 // owner session (a unit test, an operator CLI); a request's owner session is
 // refused (refuseUnboundOwnerSession).
 func (service *SymptomService) withinOwnerSession(ctx context.Context, userID uint, fn func(*SymptomService) error) error {
@@ -117,7 +119,7 @@ func (service *SymptomService) withinOwnerSession(ctx context.Context, userID ui
 		if symptoms == nil {
 			return errOwnerTxHandleUnsupported
 		}
-		return fn(service.WithRepository(symptoms))
+		return fn(service.OnCheckedTransaction(symptoms))
 	})
 }
 
