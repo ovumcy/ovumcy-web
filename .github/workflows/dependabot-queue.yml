@@ -12,9 +12,7 @@ on:
     - cron: "17 5 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}
@@ -24,6 +22,11 @@ jobs:
   enqueue:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      # `gh pr merge --auto` enqueues into the merge queue, which needs write
+      # on contents and pull requests. No checkout runs here.
+      contents: write
+      pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
