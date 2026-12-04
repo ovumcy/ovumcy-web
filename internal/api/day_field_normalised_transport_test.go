@@ -13,8 +13,8 @@ import (
 
 // A stored day whose flow and BBT site are padded or mixed-case reads
 // normalised on the API and preselects in the day editor, and a write naming
-// an enumerated field with a value outside its vocabulary is refused with 400
-// instead of erasing what is stored.
+// cervical_mucus with a value outside its vocabulary is refused with 400
+// instead of erasing the stored pair.
 func TestDayFieldsReadNormalisedAndAnInvalidEnumIsRefused(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "normalised-transport@example.com", "StrongPass1", true)
