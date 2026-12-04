@@ -133,7 +133,9 @@ const ownerSessionLoadBearingCheck = dbPkg + ".requireOwnerSessionVersionForUpda
 var ownerSessionFencedHops = map[string][]string{
 	servicesPkg + ".withinFencedOwnerSession": {
 		"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFence",
+		"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFenceOrRefuse",
 		"(*" + dbPkg + ".CycleDayReminderRepository).Create",
+		"(*" + dbPkg + ".CycleDayReminderRepository).Update",
 	},
 }
 
@@ -656,10 +658,14 @@ func (graph *writeGraph) pinsReachLoadBearingCheck(name string, seen map[string]
 	}
 	seen[name] = true
 	calls, _ := graph.callsIn(name)
-	for _, hop := range ownerSessionFencedHops[name] {
-		if graph.pinsReachLoadBearingCheck(hop, seen) {
-			return true
+	if hops := ownerSessionFencedHops[name]; len(hops) > 0 {
+		// Every repository a fenced guard may be handed must end at the check.
+		for _, hop := range hops {
+			if !graph.pinsReachLoadBearingCheck(hop, map[string]bool{name: true}) {
+				return false
+			}
 		}
+		return true
 	}
 	for _, callee := range ownerSessionCheckBodies[name] {
 		next := []string{callee}
