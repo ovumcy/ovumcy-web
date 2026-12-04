@@ -17,10 +17,10 @@ type migration052Row struct {
 
 // TestMigration052MapsMixedCaseAndPaddedCervicalMucus replays migration 052 on
 // both engines over days whose cervical_mucus differs from the vocabulary only
-// in case or surrounding spaces. Those days get 051's mapping and a canonical
-// cervical_mucus. A canonical day, a day whose pair is already set and an
-// out-of-vocabulary value keep every column, and a second replay changes
-// nothing.
+// in case or in the whitespace strings.TrimSpace cuts. Those days, and a
+// canonical value still on a none/none pair, get 051's mapping and a canonical
+// cervical_mucus. A day whose pair is already set and an out-of-vocabulary
+// value keep every column, and a second replay changes nothing.
 func TestMigration052MapsMixedCaseAndPaddedCervicalMucus(t *testing.T) {
 	forEachMigrationReplayStore(t, func(t *testing.T, store migrationReplayStore) {
 		ctx := context.Background()
@@ -33,6 +33,12 @@ func TestMigration052MapsMixedCaseAndPaddedCervicalMucus(t *testing.T) {
 			{" dry", "none", "none"},
 			{"MOIST  ", "none", "none"},
 			{" Creamy ", "none", "none"},
+			{"dry\r\n", "none", "none"},
+			{"\tEggWhite", "none", "none"},
+			{"moist ", "none", "none"},
+			{"\vCreamy\f", "none", "none"},
+			// Canonical value on a pair 051 never reached.
+			{"dry", "none", "none"},
 			// Canonical value with the pair a post-051 write stores.
 			{"creamy", "none", "creamy"},
 			// The pair is already set: the save path owns cervical_mucus here.
@@ -47,11 +53,16 @@ func TestMigration052MapsMixedCaseAndPaddedCervicalMucus(t *testing.T) {
 			{"dry", "dry", "none"},
 			{"moist", "moist", "none"},
 			{"creamy", "none", "creamy"},
-			seeds[4],
-			seeds[5],
-			seeds[6],
-			seeds[7],
-			seeds[8],
+			{"dry", "dry", "none"},
+			{"eggwhite", "none", "stretchy"},
+			{"moist", "moist", "none"},
+			{"creamy", "none", "creamy"},
+			{"dry", "dry", "none"},
+			seeds[9],
+			seeds[10],
+			seeds[11],
+			seeds[12],
+			seeds[13],
 		}
 
 		start := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
