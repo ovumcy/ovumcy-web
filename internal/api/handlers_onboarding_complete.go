@@ -54,6 +54,11 @@ func (handler *Handler) OnboardingComplete(c fiber.Ctx) error {
 			return handler.failMutation(c, onboardingCompleteMutation, onboardingStepsRequiredErrorSpec())
 		}
 		// codecov:ignore:end
+		if errors.Is(err, services.ErrOnboardingCompletionNotNeeded) {
+			// A completion that committed between the eligibility check and
+			// this request's transaction (a double submit): the owner is done.
+			return redirectOrJSON(c, "/dashboard")
+		}
 		return handler.failMutation(c, onboardingCompleteMutation, ownerSessionRefusalOrSpec(err, onboardingFinishErrorSpec()))
 	}
 
