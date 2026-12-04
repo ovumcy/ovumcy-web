@@ -39,10 +39,13 @@
        the same switch that hides the editor's field (ShowBBT). */}}
   {{$showBBT := and .ShowBBT (hasBBT .Log.BBT)}}
   {{$mucus := dayCervicalMucus .Log}}
-  {{if or (ne .Log.SexActivity "none") $showBBT (ne $mucus "none") (ne .Log.PregnancyTest "none") (ne .Log.LHTest "none")}}
+  {{$sex := daySexActivity .Log}}
+  {{$pregnancy := dayPregnancyTest .Log}}
+  {{$lh := dayLHTest .Log}}
+  {{if or (ne $sex "none") $showBBT (ne $mucus "none") (ne $pregnancy "none") (ne $lh "none")}}
   <div class="grid gap-3 sm:grid-cols-2">
-    {{if ne .Log.SexActivity "none"}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.sex"}}{{t .Messages "common.colon"}}</span> {{sexActivityLabel .Messages .Log.SexActivity}}</p>
+    {{if ne $sex "none"}}
+    <p><span class="journal-muted">{{t .Messages "dashboard.sex"}}{{t .Messages "common.colon"}}</span> {{sexActivityLabel .Messages $sex}}</p>
     {{end}}
     {{if $showBBT}}
     <p><span class="journal-muted">{{t .Messages "dashboard.bbt"}}{{t .Messages "common.colon"}}</span> {{displayBBTLocalized .Lang .Log.BBT .TemperatureUnit}} {{temperatureUnitSymbol .TemperatureUnit}}</p>
@@ -57,11 +60,11 @@
     <p><span class="journal-muted">{{t .Messages "dashboard.mucus_appearance"}}{{t .Messages "common.colon"}}</span> {{mucusAppearanceLabel .Messages $appearance}}</p>
     {{end}}
     {{end}}
-    {{if ne .Log.LHTest "none"}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.lh_test"}}{{t .Messages "common.colon"}}</span> {{lhTestLabel .Messages .Log.LHTest}}</p>
+    {{if ne $lh "none"}}
+    <p><span class="journal-muted">{{t .Messages "dashboard.lh_test"}}{{t .Messages "common.colon"}}</span> {{lhTestLabel .Messages $lh}}</p>
     {{end}}
-    {{if ne .Log.PregnancyTest "none"}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.pregnancy_test"}}{{t .Messages "common.colon"}}</span> {{pregnancyTestLabel .Messages .Log.PregnancyTest}}</p>
+    {{if ne $pregnancy "none"}}
+    <p><span class="journal-muted">{{t .Messages "dashboard.pregnancy_test"}}{{t .Messages "common.colon"}}</span> {{pregnancyTestLabel .Messages $pregnancy}}</p>
     {{end}}
   </div>
   {{end}}
