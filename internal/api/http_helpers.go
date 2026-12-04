@@ -1,6 +1,8 @@
 package api
 
 import (
+	"strings"
+
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/csrf"
 	"github.com/ovumcy/ovumcy-web/internal/httpx"
@@ -20,6 +22,12 @@ func redirectOrJSON(c fiber.Ctx, path string) error {
 
 func acceptsJSON(c fiber.Ctx) bool {
 	return responseFormat(c) == httpx.ResponseFormatJSON
+}
+
+// acceptsHTMLPage reports a request whose Accept names text/html: a browser
+// navigation or form post, not a script's fetch (whose default is */*).
+func acceptsHTMLPage(c fiber.Ctx) bool {
+	return strings.Contains(strings.ToLower(c.Get(fiber.HeaderAccept)), "text/html")
 }
 
 func isHTMX(c fiber.Ctx) bool {

@@ -2586,11 +2586,12 @@ func requireOnboardingOwnerRow(result *gorm.DB) error {
 }
 
 // updateOnboardingOwner writes one onboarding step's columns on userID's row
-// while it is an owner's (requireOnboardingOwnerRow).
+// while it is an owner's still in onboarding (requireOnboardingOwnerRow): a
+// late or second-tab step never rewrites a completed account's settings.
 func (repo *UserRepository) updateOnboardingOwner(ctx context.Context, userID uint, updates map[string]any) error {
 	query, err := repo.scopedUserUpdate(ctx, userID)
 	if err != nil {
 		return err
 	}
-	return requireOnboardingOwnerRow(query.Where("role = ?", models.RoleOwner).Updates(updates))
+	return requireOnboardingOwnerRow(query.Where("role = ? AND onboarding_completed = ?", models.RoleOwner, false).Updates(updates))
 }

@@ -83,14 +83,15 @@ func TestSettingsStartMoveKeepsATodayOnboardingsSingleDay(t *testing.T) {
 	ctx := context.Background()
 	start := startMoveDay(time.October, 7)
 	repositories, userID := startMoveTodayBoundOwner(t, "start-move-today-onboarding@example.com", func(repositories *db.Repositories, userID uint) error {
+		// The fixture owner is created onboarded; the steps write only while
+		// onboarding is open, and completion runs only once.
+		if err := repositories.Users.UpdateByID(ctx, userID, map[string]any{"onboarding_completed": false}); err != nil {
+			return err
+		}
 		if err := repositories.Users.SaveOnboardingStep1(ctx, userID, start); err != nil {
 			return err
 		}
 		if err := repositories.Users.SaveOnboardingStep2(ctx, userID, 28, 5, true, false, ""); err != nil {
-			return err
-		}
-		// The fixture owner is created onboarded; completion runs only once.
-		if err := repositories.Users.UpdateByID(ctx, userID, map[string]any{"onboarding_completed": false}); err != nil {
 			return err
 		}
 		_, err := NewOnboardingService(repositories.Users).CompleteOnboardingForUser(ctx, userID, startMoveTodayBoundNow, time.UTC, "")

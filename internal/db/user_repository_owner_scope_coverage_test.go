@@ -21,7 +21,8 @@ func TestUserRepositoryOwnerScopedWritersPersist(t *testing.T) {
 	user := createUserForTimezoneTest(t, repo, "owner-scope-coverage@example.com")
 	ctx := context.Background()
 
-	if err := repo.UpdateByID(ctx, user.ID, map[string]any{"display_name": "Renamed"}); err != nil {
+	// The onboarding steps below write only while onboarding is open.
+	if err := repo.UpdateByID(ctx, user.ID, map[string]any{"display_name": "Renamed", "onboarding_completed": false}); err != nil {
 		t.Fatalf("UpdateByID: %v", err)
 	}
 	reloaded, err := repo.FindByID(ctx, user.ID)

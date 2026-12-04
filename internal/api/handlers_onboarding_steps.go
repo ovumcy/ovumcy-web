@@ -40,6 +40,11 @@ func (handler *Handler) OnboardingStep1(c fiber.Ctx) error {
 	} else {
 		saveErr = handler.onboardingSvc.SaveStep1(c.Context(), user.ID, values.Start)
 	}
+	if errors.Is(saveErr, services.ErrOnboardingCompletionNotNeeded) {
+		// A completion committed after the RequiresOnboarding check above: the
+		// step wrote nothing, and the owner is answered as a completed account.
+		return redirectOrJSON(c, "/dashboard")
+	}
 	if saveErr != nil {
 		return handler.failMutation(c, onboardingCycleStartMutation, ownerSessionRefusalOrSpec(saveErr, onboardingSaveStepErrorSpec()))
 	}
@@ -90,6 +95,10 @@ func (handler *Handler) OnboardingStep2(c fiber.Ctx) error {
 		values.IrregularCycle,
 		values.UsageGoal,
 	)
+	if errors.Is(err, services.ErrOnboardingCompletionNotNeeded) {
+		// As in step 1: a completion won the race, so this step wrote nothing.
+		return redirectOrJSON(c, "/dashboard")
+	}
 	if err != nil {
 		return handler.failMutation(c, onboardingCycleMutation, ownerSessionRefusalOrSpec(err, onboardingSaveStepErrorSpec()))
 	}
