@@ -45,6 +45,21 @@ func TestPatchLegacyMucusEchoingTheStoredValueKeepsThePair(t *testing.T) {
 	}
 }
 
+func TestPatchLegacyMucusRefusesAnInvalidValueOnADayWithoutMucus(t *testing.T) {
+	logs := newDayLogRepositoryStub()
+	service := NewDayService(logs, &dayUserRepositoryStub{})
+	day := time.Date(2026, time.September, 7, 0, 0, 0, 0, time.UTC)
+	logs.entries[logs.dayKey(day)] = models.DailyLog{ID: 1, UserID: 10, Date: day, Notes: "keep me"}
+	logs.nextID = 2
+	if _, err := service.PatchDayEntryWithAutoFillAt(context.Background(), 10, day,
+		DayEntryInput{CervicalMucus: "bogus"}, DayEntryFields{CervicalMucus: true}, DayEntryBase{}, time.Now(), time.UTC); err == nil {
+		t.Fatal("expected an invalid cervical_mucus to be refused even though it normalizes to the stored none")
+	}
+	if kept := logs.entries[logs.dayKey(day)]; kept.Notes != "keep me" {
+		t.Fatalf("expected the stored day untouched, got notes=%q", kept.Notes)
+	}
+}
+
 func TestPatchLegacyMucusNamingAnotherValueReplacesThePair(t *testing.T) {
 	saved := patchLegacyMucus(t, models.CervicalMucusDry)
 	if saved.MucusSensation != models.MucusSensationDry || saved.MucusAppearance != models.MucusAppearanceNone ||
