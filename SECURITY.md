@@ -73,7 +73,7 @@ issues. Use either channel:
 
 - GitHub private vulnerability reporting (preferred):
   https://github.com/ovumcy/ovumcy-web/security/advisories/new
-- Email: security@ovumcy.app (subject: `SECURITY: <short summary>`)
+- Email: security@ovumcy.com (subject: `SECURITY: <short summary>`)
 
 Include impact, reproduction steps, affected endpoints/files, and a suggested
 fix if you have one.
@@ -95,7 +95,7 @@ Ovumcy operates only these domains and their subdomains:
 
 Source code is published only under https://github.com/ovumcy. Any other
 domain that presents itself as Ovumcy is not operated by Ovumcy: do not enter
-a password or recovery phrase there, and report it to security@ovumcy.app.
+a password or recovery phrase there, and report it to security@ovumcy.com.
 
 ## Security Documentation
 
