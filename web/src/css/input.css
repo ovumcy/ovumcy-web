@@ -746,11 +746,13 @@
   line-height: 1;
 }
 
+/* No display name: the chip shows the word "Settings", the only desktop route
+   there, so it keeps the chip's full colour rather than a dimmed hint tone. */
 @utility nav-user-chip-empty {
-  color: var(--text-muted);
+  color: var(--ink-muted);
 
   :root[data-theme='dark'] & {
-    color: #c2b3db;
+    color: #e8dcf7;
   }
 }
 
