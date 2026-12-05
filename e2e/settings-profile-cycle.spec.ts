@@ -621,6 +621,16 @@ test.describe('Settings: profile and cycle', () => {
       'the draft form must declare data-settings-unsaved-prompt'
     ).not.toBe('');
     await expect(page.locator('#confirm-modal-message')).toContainText(declaredUnsavedPrompt);
+    // The two ways out say what they do (stay / leave without saving), never a
+    // generic cancel beside a near-synonym.
+    for (const [attribute, button] of [
+      ['data-settings-unsaved-cancel', '#confirm-modal-cancel'],
+      ['data-settings-unsaved-accept', '#confirm-modal-accept'],
+    ] as const) {
+      const declared = ((await cycleForm.getAttribute(attribute)) ?? '').trim();
+      expect(declared, `the draft form must declare ${attribute}`).not.toBe('');
+      await expect(page.locator(button)).toHaveText(declared);
+    }
     await page.locator('#confirm-modal-cancel').click();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(cycleLength).toHaveValue(String(initialCycleLength + 4));
