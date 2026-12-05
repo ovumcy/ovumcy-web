@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 *New entries accumulate as per-pull-request fragments in [changelog.d/](changelog.d/) and are assembled here at release.*
 
+## [2.4.1] - 2026-12-05
+
+### Fixed
+
+- Settings: the unsaved-changes dialog now offers "Stay" and "Leave without saving" instead of two near-synonyms; the desktop settings entry shows a gear and a "Settings" label; danger-zone buttons line up with their password field; the calendar-feed block lists what it sends as bullets and spaces its options.
+- A light/dark switch is back in the header on every page, sign-in included; it stores the choice at once and the Interface settings card follows it.
+- The dashboard's symptom shortcut uses the symptoms list icon instead of a capsule that read as medication.
+
+### Dependencies
+
+- **Go modules:** `golang-jwt/jwt` v5.4.0 (from v5.3.1; stricter token segment decoding), `fasthttp` v1.81.0
+  (from v1.80.0; a request header block must end in CRLFCRLF), `klauspost/compress` v1.20.5 (from v1.20.4).
+- **Development and CI only:** `actions/setup-node` 7.2.0, Playwright 1.65.2, ESLint 10.16.0, `globals` 17.15.0.
+
 ## [2.4.0] - 2026-12-05
 
 ### Added
@@ -9092,7 +9106,8 @@ build-hardening work. No database migrations; no breaking API changes.
   - CSV/JSON export,
   - Russian/English localization.
 
-[Unreleased]: https://github.com/ovumcy/ovumcy-web/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/ovumcy/ovumcy-web/compare/v2.4.1...HEAD
+[2.4.1]: https://github.com/ovumcy/ovumcy-web/compare/v2.4.0...v2.4.1
 [2.4.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/ovumcy/ovumcy-web/compare/v2.2.0...v2.2.1
