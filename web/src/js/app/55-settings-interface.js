@@ -294,6 +294,49 @@
     }
   }
 
+  // The header switch stores the theme at once. On the settings page the
+  // Interface card adopts it as its saved baseline, so a flip from the header
+  // neither shows as an unsaved draft nor gets undone by Discard.
+  function syncThemeToggles() {
+    var dark = currentTheme() === THEME_DARK ? "true" : "false";
+    var toggles = document.querySelectorAll("[data-theme-toggle]");
+    for (var index = 0; index < toggles.length; index++) {
+      toggles[index].setAttribute("aria-pressed", dark);
+    }
+  }
+
+  function bindThemeToggles() {
+    var toggles = document.querySelectorAll("[data-theme-toggle]");
+    for (var index = 0; index < toggles.length; index++) {
+      var toggle = toggles[index];
+      if (toggle.dataset.themeToggleBound === "1") {
+        continue;
+      }
+      toggle.dataset.themeToggleBound = "1";
+      toggle.addEventListener("click", function () {
+        var next = currentTheme() === THEME_DARK ? THEME_LIGHT : THEME_DARK;
+        writeStoredTheme(next);
+        applyTheme(next);
+
+        var roots = document.querySelectorAll("[data-settings-interface-form]");
+        for (var rootIndex = 0; rootIndex < roots.length; rootIndex++) {
+          var state = roots[rootIndex].__ovumcySettingsInterfaceState;
+          if (state) {
+            state.initial.theme = next;
+          }
+          setRadioGroupValue(roots[rootIndex], "theme", next);
+          syncSettingsInterfaceForm(roots[rootIndex]);
+        }
+      });
+    }
+
+    if (document.documentElement.dataset.themeToggleObserved !== "1" && typeof MutationObserver === "function") {
+      document.documentElement.dataset.themeToggleObserved = "1";
+      new MutationObserver(syncThemeToggles).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    }
+    syncThemeToggles();
+  }
+
   function syncIconOptionButtons(root, activeIcon) {
     if (!root || !root.querySelectorAll) {
       return;

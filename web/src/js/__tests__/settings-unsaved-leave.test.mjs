@@ -21,6 +21,7 @@ function settingsPage() {
   return `<!doctype html>
 <html lang="en"><head><meta name="csrf-token" content="test-token"></head>
 <body>
+  <a href="/dashboard" id="leave-link">Today</a>
   <div data-settings-sections>
     <details id="settings-cycle" data-settings-cycle-form data-settings-section open>
       <form
@@ -29,7 +30,8 @@ function settingsPage() {
         hx-patch="/api/v1/users/current/cycle"
         data-settings-draft-form="cycle"
         data-settings-unsaved-prompt="Leave without saving?"
-        data-settings-unsaved-accept="Discard">
+        data-settings-unsaved-accept="Leave without saving"
+        data-settings-unsaved-cancel="Stay">
         <input type="hidden" name="csrf_token" value="test-token">
         <input id="settings-cycle-length" type="range" min="15" max="90" name="cycle_length" value="28" data-settings-cycle-length>
         <span data-settings-cycle-length-value>28</span>
@@ -235,6 +237,30 @@ test("a dirty cycle draft arms the leave prompt and puts nothing on the wire", a
       "31",
       "the edit stays on screen for a cancelled navigation"
     );
+  } finally {
+    dom.window.close();
+  }
+});
+
+// The in-page dialog names both ways out by what they do: a generic "Cancel"
+// beside "Discard changes" reads as two words for the same thing.
+test("a guarded leave names the stay and leave buttons from the draft form", async () => {
+  const { dom } = await loadSettings();
+  try {
+    const opened = [];
+    dom.window.__ovumcyOpenConfirm = (...args) => {
+      opened.push(args);
+      return Promise.resolve(false);
+    };
+    const cycleLength = dom.window.document.querySelector("#settings-cycle-length");
+    cycleLength.value = "31";
+    fire(cycleLength, "input");
+
+    dom.window.document.querySelector("#leave-link").click();
+    await settle();
+
+    assert.deepEqual(opened, [["Leave without saving?", "Leave without saving", "Stay"]]);
+    assert.equal(cycleLength.value, "31", "choosing to stay keeps the draft");
   } finally {
     dom.window.close();
   }

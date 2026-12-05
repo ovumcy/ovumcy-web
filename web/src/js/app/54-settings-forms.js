@@ -271,9 +271,10 @@
   function confirmSettingsDraftDiscard(form, onAccept) {
     var message = String(form && form.getAttribute ? form.getAttribute("data-settings-unsaved-prompt") || "" : "");
     var acceptLabel = String(form && form.getAttribute ? form.getAttribute("data-settings-unsaved-accept") || "" : "");
+    var cancelLabel = String(form && form.getAttribute ? form.getAttribute("data-settings-unsaved-cancel") || "" : "");
 
     if (typeof window.__ovumcyOpenConfirm === "function") {
-      window.__ovumcyOpenConfirm(message, acceptLabel).then(function (accepted) {
+      window.__ovumcyOpenConfirm(message, acceptLabel, cancelLabel).then(function (accepted) {
         if (accepted && typeof onAccept === "function") {
           onAccept();
         }

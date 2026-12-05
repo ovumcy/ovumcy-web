@@ -13,7 +13,8 @@
       class="mt-4 space-y-4"
       data-settings-draft-form="cycle"
       data-settings-unsaved-prompt="{{t .Messages "settings.draft.unsaved_prompt"}}"
-      data-settings-unsaved-accept="{{t .Messages "settings.draft.discard"}}"
+      data-settings-unsaved-accept="{{t .Messages "settings.draft.leave"}}"
+      data-settings-unsaved-cancel="{{t .Messages "settings.draft.stay"}}"
       data-save-feedback>
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="_method" value="PATCH">
