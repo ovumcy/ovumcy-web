@@ -9,7 +9,9 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
-var errCompletionMatchedNoRow = errors.New("completion matched no owner row")
+// errCompletionMatchedNoRow is the repository's refusal of a completion whose
+// owner-in-onboarding guard matched no row.
+var errCompletionMatchedNoRow = models.ErrUserOwnerRequired
 
 // completedMeanwhileRepo refuses the completion write as the repository does
 // for an account a concurrent completion already finished, and from then on

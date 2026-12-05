@@ -26,9 +26,12 @@
     }
 
     function openConfirm(question, acceptLabel, cancelLabel) {
+      // An open dialog keeps its place: swapping a late question in (a
+      // clear-data pre-check resolving under the leave dialog) would put its
+      // accept button under a click aimed at the open one. The late request
+      // is refused instead.
       if (pendingResolve) {
-        pendingResolve(false);
-        pendingResolve = null;
+        return Promise.resolve(false);
       }
 
       previouslyFocused = document.activeElement && document.activeElement !== document.body
