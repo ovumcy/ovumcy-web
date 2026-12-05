@@ -29,7 +29,7 @@ import (
 // requireUserOwnerID directly before building the query, so a zero id cannot
 // hide behind that silence.
 // TestUserRepositoryUpdatesGoThroughTheScopingHelper enforces both shapes.
-var ErrUserOwnerRequired = errors.New("user owner is required")
+var ErrUserOwnerRequired = models.ErrUserOwnerRequired
 
 // CalendarFeedFence records, OUTSIDE the database, that the set of armed
 // calendar feeds — or a session, credential or login identity — just changed. Every write below that arms, rotates or removes

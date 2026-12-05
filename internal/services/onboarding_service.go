@@ -84,9 +84,11 @@ func (service *OnboardingService) SaveStep1(ctx context.Context, userID uint, va
 // onboarding, so a write that lost the race to a completion (a late submit, a
 // second tab) is ErrOnboardingCompletionNotNeeded,
 // which the handler answers as it answers a completed account up front.
+// Only the guard's own refusal (no row matched) is read that way: any other
+// error, a storage fault included, is returned as itself so it is logged.
 func (service *OnboardingService) completedOrStepError(ctx context.Context, userID uint, err error) error {
-	if err == nil {
-		return nil
+	if !errors.Is(err, models.ErrUserOwnerRequired) {
+		return err
 	}
 	current, findErr := service.users.FindByID(ctx, userID)
 	if findErr == nil && current.Role == models.RoleOwner && current.OnboardingCompleted {

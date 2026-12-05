@@ -531,11 +531,19 @@ func (handler *Handler) redirectSignedOutRefusal(c fiber.Ctx, spec APIErrorSpec)
 }
 
 // respondSignedOutRefusal is redirectSignedOutRefusal for a route that also
-// serves JSON clients: they have no page to land on and keep the mapped status
-// and key.
+// serves scripts. A JSON client keeps the mapped status and key, and so does a
+// fetch naming neither JSON nor text/html (*/* or no Accept): it would follow a
+// 303 to the sign-in page's 200 and read the refused or half-applied change as
+// saved. Only HTMX and a page navigation are sent to /login. Every signed-out
+// refusal a script can reach goes through here, owner-session mappers included,
+// so this is the one fence. Regression:
+// TestEverySignedOutRefusalCallerKeepsAFetchOnTheEnvelope.
 func (handler *Handler) respondSignedOutRefusal(c fiber.Ctx, spec APIErrorSpec) error {
 	if acceptsJSON(c) {
 		return handler.respondMappedError(c, spec)
+	}
+	if !isHTMX(c) && !acceptsHTMLPage(c) {
+		return handler.apiError(c, spec)
 	}
 	return handler.redirectSignedOutRefusal(c, spec)
 }

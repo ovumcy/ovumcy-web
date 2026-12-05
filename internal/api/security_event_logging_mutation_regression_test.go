@@ -821,14 +821,18 @@ var errAuditedMutationStorage = errors.New("storage refused")
 // replacement, so an onboarding storage-failure arm can be reached without
 // disturbing the users table the auth middleware reads.
 type stubOnboardingRepository struct {
-	findByID  func(ctx context.Context, userID uint) (models.User, error)
-	saveStep1 func(ctx context.Context, userID uint, start time.Time) error
-	saveStep2 func(ctx context.Context, userID uint, cycleLength int, periodLength int, autoPeriodFill bool, irregularCycle bool, usageGoal string) error
-	complete  func(ctx context.Context, userID uint, start *time.Time, fillEndDay time.Time, autoPeriodFill bool, language string, weekStart string) error
+	findByID   func(ctx context.Context, userID uint) (models.User, error)
+	saveStep1  func(ctx context.Context, userID uint, start time.Time) error
+	saveStep2  func(ctx context.Context, userID uint, cycleLength int, periodLength int, autoPeriodFill bool, irregularCycle bool, usageGoal string) error
+	complete   func(ctx context.Context, userID uint, start *time.Time, fillEndDay time.Time, autoPeriodFill bool, language string, weekStart string) error
+	clearStart func(ctx context.Context, userID uint) error
 }
 
-func (repo stubOnboardingRepository) ClearOnboardingStart(context.Context, uint) error {
-	return errAuditedMutationStorage
+func (repo stubOnboardingRepository) ClearOnboardingStart(ctx context.Context, userID uint) error {
+	if repo.clearStart == nil {
+		return errAuditedMutationStorage
+	}
+	return repo.clearStart(ctx, userID)
 }
 
 func (repo stubOnboardingRepository) FindByID(ctx context.Context, userID uint) (models.User, error) {

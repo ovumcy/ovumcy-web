@@ -155,9 +155,11 @@ func TestDeleteAccountRefusesASessionARevocationCommittedMidwayWouldNotReach(t *
 		name              string
 		email             string
 		browserForm       bool
+		transport         revokingWriteTransport
 		fromStoredVersion bool
 	}{
 		{name: "json", email: "json"},
+		{name: "fetch", email: "fetch", transport: revokingWriteFetch},
 		{name: "browser form", email: "browser", browserForm: true},
 		{name: "negative control: delete from the stored version", email: "control", fromStoredVersion: true},
 	} {
@@ -166,7 +168,7 @@ func TestDeleteAccountRefusesASessionARevocationCommittedMidwayWouldNotReach(t *
 
 			hooks := &revokingWriteHooks{}
 			ctx := revokingWriteSettingsContext(t, "race-delete-account-"+mode.email+"@example.com", hooks)
-			run := settingsRevokingWriteRun(t, ctx, http.MethodDelete, "/api/v1/users/current", url.Values{"password": {"StrongPass1"}}, "", false)
+			run := settingsRevokingWriteRun(t, ctx, http.MethodDelete, "/api/v1/users/current", url.Values{"password": {"StrongPass1"}}, "", mode.transport)
 			if mode.browserForm {
 				run.flash = true
 				run.send = func() *http.Response {
@@ -263,18 +265,44 @@ func revokingWriteSettingsContext(t *testing.T, email string, hooks *revokingWri
 	return newSettingsSecurityTestContextWithOptions(t, email, onboardingTestAppOptions{enableCSRF: true, auditLogEnabled: true, revokingWrites: hooks, sessionIssuanceFault: hooks.sessionIssuanceFault})
 }
 
-func settingsRevokingWriteRun(t *testing.T, ctx settingsSecurityTestContext, method string, path string, form url.Values, extraCookie string, htmx bool) revokingWriteRun {
+// revokingWriteTransport is how a site's request is sent: as a JSON client, as
+// the settings page's HTMX form, or as a script's fetch naming neither (Accept
+// */*). The fetch keeps the mapped envelope: a 303 to /login would be followed
+// to a 200 and read as saved.
+type revokingWriteTransport int
+
+const (
+	revokingWriteJSON revokingWriteTransport = iota
+	revokingWriteHTMX
+	revokingWriteFetch
+)
+
+func (transport revokingWriteTransport) siteSuffix() (string, string) {
+	switch transport {
+	case revokingWriteHTMX:
+		return " (HTMX)", "-htmx"
+	case revokingWriteFetch:
+		return " (fetch)", "-fetch"
+	default:
+		return "", ""
+	}
+}
+
+func settingsRevokingWriteRun(t *testing.T, ctx settingsSecurityTestContext, method string, path string, form url.Values, extraCookie string, transport revokingWriteTransport) revokingWriteRun {
 	t.Helper()
 	return revokingWriteRun{
 		app:        ctx.app,
 		database:   ctx.database,
 		userID:     ctx.user.ID,
 		authCookie: ctx.authCookie,
-		htmx:       htmx,
+		htmx:       transport == revokingWriteHTMX,
 		send: func() *http.Response {
 			headers := map[string]string{"Accept": "application/json"}
-			if htmx {
+			switch transport {
+			case revokingWriteHTMX:
 				headers = map[string]string{"HX-Request": "true"}
+			case revokingWriteFetch:
+				headers = map[string]string{"Accept": "*/*"}
 			}
 			if extraCookie != "" {
 				headers["Cookie"] = joinCookieHeader(ctx.authCookie, cookiePair(ctx.csrfCookie), extraCookie)
@@ -294,8 +322,15 @@ func storedUserForRace(t *testing.T, database *gorm.DB, userID uint) models.User
 }
 
 func revokingWriteSites() []revokingWriteSite {
-	sites := append(settingsPostureRevokingWriteSites(false), settingsPostureRevokingWriteSites(true)...)
-	return append(sites, erasureRevokingWriteSites()...)
+	return append(allSettingsPostureRevokingWriteSites(), erasureRevokingWriteSites()...)
+}
+
+func allSettingsPostureRevokingWriteSites() []revokingWriteSite {
+	var sites []revokingWriteSite
+	for _, transport := range []revokingWriteTransport{revokingWriteJSON, revokingWriteHTMX, revokingWriteFetch} {
+		sites = append(sites, settingsPostureRevokingWriteSites(transport)...)
+	}
+	return sites
 }
 
 // settingsPostureRevokingWriteSites are the settings-page posture changes that
@@ -303,11 +338,8 @@ func revokingWriteSites() []revokingWriteSite {
 // the one a signed-out refusal reaches from the browser: the cookie is already
 // cleared, so the answer has to send the page to /login rather than swap an
 // error envelope into a page that no longer has a session.
-func settingsPostureRevokingWriteSites(htmx bool) []revokingWriteSite {
-	suffix, tag := "", ""
-	if htmx {
-		suffix, tag = " (HTMX)", "-htmx"
-	}
+func settingsPostureRevokingWriteSites(transport revokingWriteTransport) []revokingWriteSite {
+	suffix, tag := transport.siteSuffix()
 	return []revokingWriteSite{
 		{
 			name:                 "password change" + suffix,
@@ -321,7 +353,7 @@ func settingsPostureRevokingWriteSites(htmx bool) []revokingWriteSite {
 					"current_password": {"StrongPass1"},
 					"new_password":     {"EvenStronger2"},
 					"confirm_password": {"EvenStronger2"},
-				}, "", htmx)
+				}, "", transport)
 			},
 			effect: func(t *testing.T, database *gorm.DB, userID uint) string {
 				return storedUserForRace(t, database, userID).PasswordHash
@@ -331,7 +363,7 @@ func settingsPostureRevokingWriteSites(htmx bool) []revokingWriteSite {
 			name: "recovery code regeneration" + suffix,
 			prepare: func(t *testing.T, hooks *revokingWriteHooks) revokingWriteRun {
 				ctx := revokingWriteSettingsContext(t, "race-recovery-regenerate"+tag+"@example.com", hooks)
-				return settingsRevokingWriteRun(t, ctx, http.MethodPost, "/api/v1/users/current/recovery-code", url.Values{"password": {"StrongPass1"}}, "", htmx)
+				return settingsRevokingWriteRun(t, ctx, http.MethodPost, "/api/v1/users/current/recovery-code", url.Values{"password": {"StrongPass1"}}, "", transport)
 			},
 			effect: func(t *testing.T, database *gorm.DB, userID uint) string {
 				return storedUserForRace(t, database, userID).RecoveryCodeHash
@@ -354,7 +386,7 @@ func settingsPostureRevokingWriteSites(htmx bool) []revokingWriteSite {
 					t.Fatalf("GenerateCode: %v", err)
 				}
 				setupCookie := sealTOTPSetupCookieForTest(t, []byte(testAppSecretKey), ctx.user.ID, key.Secret())
-				return settingsRevokingWriteRun(t, ctx, http.MethodPut, "/api/v1/users/current/2fa", url.Values{"code": {code}, "password": {"StrongPass1"}}, setupCookie, htmx)
+				return settingsRevokingWriteRun(t, ctx, http.MethodPut, "/api/v1/users/current/2fa", url.Values{"code": {code}, "password": {"StrongPass1"}}, setupCookie, transport)
 			},
 			effect: func(t *testing.T, database *gorm.DB, userID uint) string {
 				user := storedUserForRace(t, database, userID)
@@ -373,7 +405,7 @@ func settingsPostureRevokingWriteSites(htmx bool) []revokingWriteSite {
 					t.Fatalf("EnableTOTP setup: %v", err)
 				}
 				ctx.refreshAuthCookie(t)
-				return settingsRevokingWriteRun(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", url.Values{"password": {"StrongPass1"}}, "", htmx)
+				return settingsRevokingWriteRun(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", url.Values{"password": {"StrongPass1"}}, "", transport)
 			},
 			effect: func(t *testing.T, database *gorm.DB, userID uint) string {
 				user := storedUserForRace(t, database, userID)
@@ -383,26 +415,32 @@ func settingsPostureRevokingWriteSites(htmx bool) []revokingWriteSite {
 	}
 }
 
+func clearDataRevokingWriteSite(transport revokingWriteTransport) revokingWriteSite {
+	suffix, tag := transport.siteSuffix()
+	return revokingWriteSite{
+		name: "clear data" + suffix,
+		prepare: func(t *testing.T, hooks *revokingWriteHooks) revokingWriteRun {
+			ctx := revokingWriteSettingsContext(t, "race-clear-data"+tag+"@example.com", hooks)
+			day := models.DailyLog{UserID: ctx.user.ID, Date: time.Date(2026, time.March, 3, 0, 0, 0, 0, time.UTC), IsPeriod: true, Flow: models.FlowMedium}
+			if err := ctx.database.Create(&day).Error; err != nil {
+				t.Fatalf("create a tracked day: %v", err)
+			}
+			return settingsRevokingWriteRun(t, ctx, http.MethodPost, "/api/v1/users/current/data-wipe", url.Values{"password": {"StrongPass1"}}, "", transport)
+		},
+		effect: func(t *testing.T, database *gorm.DB, userID uint) string {
+			var days int64
+			if err := database.Model(&models.DailyLog{}).Where("user_id = ?", userID).Count(&days).Error; err != nil {
+				t.Fatalf("count tracked days: %v", err)
+			}
+			return fmt.Sprintf("days=%d", days)
+		},
+	}
+}
+
 func erasureRevokingWriteSites() []revokingWriteSite {
 	return []revokingWriteSite{
-		{
-			name: "clear data",
-			prepare: func(t *testing.T, hooks *revokingWriteHooks) revokingWriteRun {
-				ctx := revokingWriteSettingsContext(t, "race-clear-data@example.com", hooks)
-				day := models.DailyLog{UserID: ctx.user.ID, Date: time.Date(2026, time.March, 3, 0, 0, 0, 0, time.UTC), IsPeriod: true, Flow: models.FlowMedium}
-				if err := ctx.database.Create(&day).Error; err != nil {
-					t.Fatalf("create a tracked day: %v", err)
-				}
-				return settingsRevokingWriteRun(t, ctx, http.MethodPost, "/api/v1/users/current/data-wipe", url.Values{"password": {"StrongPass1"}}, "", false)
-			},
-			effect: func(t *testing.T, database *gorm.DB, userID uint) string {
-				var days int64
-				if err := database.Model(&models.DailyLog{}).Where("user_id = ?", userID).Count(&days).Error; err != nil {
-					t.Fatalf("count tracked days: %v", err)
-				}
-				return fmt.Sprintf("days=%d", days)
-			},
-		},
+		clearDataRevokingWriteSite(revokingWriteJSON),
+		clearDataRevokingWriteSite(revokingWriteFetch),
 		{
 			// The same wipe submitted by a plain browser form: the refused write
 			// has already cleared the cookie, so the answer has to land on /login
@@ -414,7 +452,7 @@ func erasureRevokingWriteSites() []revokingWriteSite {
 				if err := ctx.database.Create(&day).Error; err != nil {
 					t.Fatalf("create a tracked day: %v", err)
 				}
-				run := settingsRevokingWriteRun(t, ctx, http.MethodPost, "/api/v1/users/current/data-wipe", url.Values{"password": {"StrongPass1"}}, "", false)
+				run := settingsRevokingWriteRun(t, ctx, http.MethodPost, "/api/v1/users/current/data-wipe", url.Values{"password": {"StrongPass1"}}, "", revokingWriteJSON)
 				run.flash = true
 				run.send = func() *http.Response {
 					return settingsFormRequestWithCSRF(t, ctx, http.MethodPost, "/api/v1/users/current/data-wipe", url.Values{"password": {"StrongPass1"}}, map[string]string{"Accept": "text/html"})
@@ -574,7 +612,7 @@ func TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotR
 // t.Parallel(): the stream is the package-wide *log.Logger, and asserting on
 // it races against any OTHER test writing through it concurrently.
 func TestSettingsPostureReissueFailureAnswersSignedOut(t *testing.T) {
-	for _, site := range append(settingsPostureRevokingWriteSites(false), settingsPostureRevokingWriteSites(true)...) {
+	for _, site := range allSettingsPostureRevokingWriteSites() {
 		if !site.reissuesAfterCommit {
 			continue
 		}
@@ -620,6 +658,9 @@ func assertMappedRefusal(t *testing.T, run revokingWriteRun, response *http.Resp
 		body := mustReadBodyString(t, response.Body)
 		if response.StatusCode != spec.Status || !strings.Contains(body, spec.Key) {
 			t.Fatalf("expected %d %q, got %d: %s", spec.Status, spec.Key, response.StatusCode, body)
+		}
+		if contentType := response.Header.Get("Content-Type"); !strings.HasPrefix(contentType, fiber.MIMEApplicationJSON) {
+			t.Fatalf("expected the JSON envelope, got Content-Type %q", contentType)
 		}
 	}
 	assertAuthCookieCleared(t, run.app, response, run.cookieSecure)
@@ -766,7 +807,14 @@ func TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNot
 		// htmx sends the unlink as the settings page's HTMX request instead of
 		// JSON, so the signed-out refusal has a page to redirect.
 		htmx bool
+		// fetch sends the request as a script's fetch (Accept */*), which keeps
+		// the mapped envelope instead of following a redirect to /login.
+		fetch bool
 	}{
+		{name: "link (fetch): sign-out before the write", fetch: true, revokeBefore: true, wantRefused: true},
+		{name: "link (fetch): sign-out after the write", fetch: true, revokeAfter: true, wantRefused: true, wantChangeApplied: true},
+		{name: "unlink (fetch): sign-out before the write", unlink: true, fetch: true, revokeBefore: true, wantRefused: true},
+		{name: "unlink (fetch): sign-out after the write", unlink: true, fetch: true, revokeAfter: true, wantRefused: true, wantChangeApplied: true},
 		{name: "link: sign-out before the write", revokeBefore: true, wantRefused: true},
 		{name: "link: sign-out after the write", revokeAfter: true, wantRefused: true, wantChangeApplied: true},
 		{name: "link: sign-out before an already-linked confirmation", alreadyLinked: true, revokeBefore: true, wantRefused: true, wantChangeApplied: true},
@@ -814,9 +862,12 @@ func TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNot
 				identityID := strconv.FormatUint(uint64(fixture.identity.ID), 10)
 				send = func() *http.Response {
 					var response *http.Response
-					if tc.htmx {
+					switch {
+					case tc.htmx:
 						response = deleteOIDCIdentityWithFormat(t, fixture, identityID, linkFixturePassword, "text/html", true)
-					} else {
+					case tc.fetch:
+						response = deleteOIDCIdentityWithFormat(t, fixture, identityID, linkFixturePassword, "*/*", false)
+					default:
 						response = deleteOIDCIdentity(t, fixture, identityID, linkFixturePassword, true)
 					}
 					t.Cleanup(func() { _ = response.Body.Close() })
@@ -825,7 +876,11 @@ func TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNot
 			} else {
 				pendingCookie := readOIDCLinkPendingCookie(t, runOIDCIdentityLinkCallback(t, fixture))
 				send = func() *http.Response {
-					response := postOIDCIdentityLinkConfirm(t, fixture, fixture.authCookie, pendingCookie, true)
+					accept := noJSBrowserAccept
+					if tc.fetch {
+						accept = "*/*"
+					}
+					response := postOIDCIdentityLinkInterstitialFormAccepting(t, fixture, "/api/v1/users/current/oidc/link/confirm", fixture.authCookie, pendingCookie, true, accept)
 					t.Cleanup(func() { _ = response.Body.Close() })
 					return response
 				}
@@ -882,7 +937,7 @@ func TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNot
 				}
 			}
 
-			run := revokingWriteRun{app: fixture.app, cookieSecure: fixture.cookieSecure, flash: !tc.unlink, htmx: tc.htmx}
+			run := revokingWriteRun{app: fixture.app, cookieSecure: fixture.cookieSecure, flash: !tc.unlink && !tc.fetch, htmx: tc.htmx}
 			if tc.wantRefused {
 				if tc.wantChangeApplied {
 					assertIdentityChangeAppliedRefusal(t, run, response)

@@ -2726,7 +2726,10 @@ paths:
             schema: { $ref: '#/components/schemas/OnboardingStep1Request' }
       responses:
         '200':
-          description: Saved.
+          description: |
+            Saved, or onboarding is already complete. An account that finished onboarding
+            first (before this request, or while it ran) writes nothing and gets the same
+            answer: onboarding is done and the next stop is `/dashboard`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OkResponse' }
@@ -2759,7 +2762,9 @@ paths:
             schema: { $ref: '#/components/schemas/OnboardingStep2Request' }
       responses:
         '200':
-          description: Saved; onboarding is finalized inside the handler.
+          description: |
+            Saved; onboarding is finalized inside the handler. As in step 1, an account that
+            finished onboarding first writes nothing and gets the same answer.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OkResponse' }

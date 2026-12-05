@@ -77,12 +77,6 @@ func (handler *Handler) respondMappedError(c fiber.Ctx, spec APIErrorSpec) error
 		// 401 stays reachable only from the owner-session mappers, which the
 		// OpenAPI reachability walk reads per route.
 		spec.signsOut = false
-		// Only a page navigation can follow a redirect to /login. A script's
-		// fetch names no text/html, follows the 303 to a 200 and would read the
-		// refused write as saved, so it keeps the 401 envelope.
-		if !isHTMX(c) && !acceptsHTMLPage(c) {
-			return handler.apiError(c, spec)
-		}
 		return handler.respondSignedOutRefusal(c, spec)
 	}
 	switch spec.Target {

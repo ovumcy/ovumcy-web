@@ -1,0 +1,5 @@
+### Fixed
+
+- **A script's request to a security setting no longer reads a refused change as saved.** Changing the password, regenerating the recovery code, turning two-factor sign-in on or off, linking or unlinking a sign-in provider, clearing data and deleting the account answer a session revoked mid-request with the JSON error (`401`, or the mapped status) when the request names neither JSON nor `text/html`, as the other routes already did. HTMX and plain-form requests still go to the sign-in page.
+- **A storage fault during onboarding is reported as a save error.** It used to be relabelled as "onboarding already complete" whenever the account read as completed afterwards, so it was never logged.
+- **A confirm dialog that is open keeps its place.** A data-wipe confirmation that became ready while the "leave without saving" dialog was open used to replace it, putting the wipe's confirm button under a click meant for the other dialog. The late confirmation is now dropped; submit the wipe again.

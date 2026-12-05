@@ -70,4 +70,10 @@ var (
 	// ErrCycleDayReminderLimit reports that the owner already holds
 	// CycleDayReminderMaxPerOwner rules.
 	ErrCycleDayReminderLimit = errors.New("cycle-day reminder limit reached")
+	// ErrUserOwnerRequired reports a write meant for exactly one account that
+	// found none to act on: a zero id, or a guarded update whose guard matched
+	// no row. Raised by the user repository; the onboarding service reads it to
+	// tell a step that lost the race to a completion from a storage fault, which
+	// must surface as itself.
+	ErrUserOwnerRequired = errors.New("user owner is required")
 )

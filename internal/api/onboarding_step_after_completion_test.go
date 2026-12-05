@@ -3,7 +3,6 @@ package api
 import (
 	"bytes"
 	"context"
-	"errors"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -22,7 +21,7 @@ import (
 // — never the save error, and no audit line, since nothing was written.
 func TestOnboardingStepAfterCompletionLandsOnTheDashboard(t *testing.T) {
 	start := time.Date(2026, time.March, 2, 0, 0, 0, 0, time.UTC)
-	errNoRow := errors.New("onboarding step matched no row")
+	errNoRow := models.ErrUserOwnerRequired
 	recent := time.Now().UTC().AddDate(0, 0, -3).Format("2006-01-02")
 
 	routes := []struct {
@@ -65,8 +64,9 @@ func TestOnboardingStepAfterCompletionLandsOnTheDashboard(t *testing.T) {
 					findByID: func(context.Context, uint) (models.User, error) {
 						return models.User{ID: 4, Role: models.RoleOwner, OnboardingCompleted: true, LastPeriodStart: &start}, nil
 					},
-					saveStep1: func(context.Context, uint, time.Time) error { return errNoRow },
-					saveStep2: func(context.Context, uint, int, int, bool, bool, string) error { return errNoRow },
+					saveStep1:  func(context.Context, uint, time.Time) error { return errNoRow },
+					saveStep2:  func(context.Context, uint, int, int, bool, bool, string) error { return errNoRow },
+					clearStart: func(context.Context, uint) error { return errNoRow },
 					complete: func(context.Context, uint, *time.Time, time.Time, bool, string, string) error {
 						completed = true
 						return nil

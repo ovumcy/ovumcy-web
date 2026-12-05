@@ -211,6 +211,13 @@ func postOIDCIdentityLinkConfirm(t *testing.T, fixture *oidcStepupFixture, authC
 // forms, confirm or cancel, as a browser form submit.
 func postOIDCIdentityLinkInterstitialForm(t *testing.T, fixture *oidcStepupFixture, path string, authCookie string, pendingCookie string, withCSRF bool) *http.Response {
 	t.Helper()
+	return postOIDCIdentityLinkInterstitialFormAccepting(t, fixture, path, authCookie, pendingCookie, withCSRF, noJSBrowserAccept)
+}
+
+// postOIDCIdentityLinkInterstitialFormAccepting is the same submit under the
+// given Accept; "*/*" is a script's fetch of the same form.
+func postOIDCIdentityLinkInterstitialFormAccepting(t *testing.T, fixture *oidcStepupFixture, path string, authCookie string, pendingCookie string, withCSRF bool, accept string) *http.Response {
+	t.Helper()
 	csrfCookie, csrfToken := loadSettingsCSRFContextNamed(t, fixture.app, authCookie, CSRFCookieWireName(fixture.cookieSecure))
 	form := url.Values{}
 	if withCSRF {
@@ -218,6 +225,7 @@ func postOIDCIdentityLinkInterstitialForm(t *testing.T, fixture *oidcStepupFixtu
 	}
 	request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Accept", accept)
 	request.Header.Set("Cookie", joinCookieHeader(settingsCookieHeader(authCookie, csrfCookie), pendingCookie))
 	return mustAppResponse(t, fixture.app, request)
 }
