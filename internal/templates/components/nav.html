@@ -7,9 +7,14 @@
   aria-label="{{if hasDisplayName .CurrentUser}}{{userIdentity .CurrentUser}}{{else}}{{t .Messages "nav.profile_name_hint"}}{{end}}"
   {{if .Active}}aria-current="page"{{end}}
   {{if .SwapOOB}}hx-swap-oob="outerHTML"{{end}}>
-  <span class="nav-user-chip-icon" aria-hidden="true">{{template "icon" "user"}}</span>
+  {{/* A gear, not an avatar: this chip is the only desktop route to settings, and a
+       person glyph reads as "profile". Without a display name the visible word is
+       the section name, which the accessible name (profile_name_hint) contains. */}}
+  <span class="nav-user-chip-icon" aria-hidden="true">{{template "icon" "settings"}}</span>
   {{if hasDisplayName .CurrentUser}}
   <span class="nav-user-chip-label" data-current-user-identity>{{userIdentity .CurrentUser}}</span>
+  {{else}}
+  <span class="nav-user-chip-label">{{t .Messages "nav.settings"}}</span>
   {{end}}
 </a>
 {{end}}

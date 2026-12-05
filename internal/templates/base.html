@@ -51,6 +51,20 @@
         </a>
 
         <div class="ml-auto flex min-w-0 items-center gap-3">
+          {{/* Every page, signed in or not: the Interface card in settings is
+               the only other place the theme is chosen, and a signed-out page
+               has no settings. Script-only — without JS there is nothing to flip. */}}
+          <button
+            type="button"
+            class="theme-toggle"
+            data-theme-toggle
+            data-scripted-only
+            aria-pressed="false"
+            aria-label="{{t .Messages "theme.toggle_dark"}}"
+            title="{{t .Messages "theme.toggle_dark"}}">
+            <span class="theme-toggle-moon" aria-hidden="true">{{template "icon" "moon"}}</span>
+            <span class="theme-toggle-sun" aria-hidden="true">{{template "icon" "sun"}}</span>
+          </button>
           {{if and (or (not .CurrentUser) .HideNavigation) (not .HideLanguageSwitch)}}
           <form action="/lang" method="post" class="lang-switch" aria-label="{{t .Messages "lang.switch"}}" data-language-switch-form>
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">

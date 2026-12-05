@@ -474,6 +474,38 @@
   }
 }
 
+/* The header theme switch: one tap flips light/dark and stores it, the same
+   preference the settings Interface card edits. It shows the theme it switches
+   TO — a moon on a light page, a sun on a dark one. */
+@utility theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 auto;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--text-primary);
+
+  & .theme-toggle-sun {
+    display: none;
+  }
+
+  :root[data-theme='dark'] & {
+    background: rgba(47, 38, 63, 0.86);
+
+    & .theme-toggle-sun {
+      display: inline-flex;
+    }
+
+    & .theme-toggle-moon {
+      display: none;
+    }
+  }
+}
+
 @utility settings-section-nav {
   /* Section index (jump links) — one link per rendered section, danger zone
      included, so nothing destructive is reachable only by scrolling. On >=640px
@@ -3776,6 +3808,19 @@
 
   & .save-status {
     flex: 1 1 14rem;
+  }
+
+  /* A re-authentication row centres its button on the INPUT, not on the label +
+     input block: bottoms meet, then the button lifts by half the height gap
+     (input-field ~3.24rem tall, btn-secondary/btn-danger 2.75rem). */
+  @media (min-width: 641px) {
+    &:has(> .settings-reauth-field) {
+      align-items: flex-end;
+    }
+
+    & > .settings-reauth-field ~ :is(.btn-secondary, .btn-danger) {
+      margin-bottom: 0.25rem;
+    }
   }
 
   @media (max-width: 640px) {

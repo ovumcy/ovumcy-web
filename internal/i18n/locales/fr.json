@@ -12,6 +12,7 @@
   "theme.name.dark": "Sombre",
   "theme.name.light": "Clair",
   "theme.name.system": "Système",
+  "theme.toggle_dark": "Thème sombre",
 
   "meta.title.login": "Ovumcy | Connexion",
   "meta.title.register": "Ovumcy | Inscription",
@@ -234,6 +235,8 @@
   "settings.interface.cycle_view_ring": "Anneau",
   "settings.interface.cycle_view_ribbon": "Ruban",
   "settings.draft.discard": "Ignorer les modifications",
+  "settings.draft.leave": "Quitter sans enregistrer",
+  "settings.draft.stay": "Rester",
   "settings.draft.unsaved_prompt": "Vous avez des modifications de paramètres non enregistrées. Quitter sans enregistrer ?",
   "settings.interface.save": "Enregistrer",
   "settings.interface.discard": "Ignorer",

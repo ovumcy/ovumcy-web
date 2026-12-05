@@ -25,7 +25,7 @@
       resolve(accepted);
     }
 
-    function openConfirm(question, acceptLabel) {
+    function openConfirm(question, acceptLabel, cancelLabel) {
       if (pendingResolve) {
         pendingResolve(false);
         pendingResolve = null;
@@ -36,7 +36,7 @@
         : null;
 
       messageNode.textContent = question || "";
-      cancelButton.textContent = document.body.getAttribute("data-confirm-cancel") || "Cancel";
+      cancelButton.textContent = cancelLabel || document.body.getAttribute("data-confirm-cancel") || "Cancel";
       acceptButton.textContent = acceptLabel || document.body.getAttribute("data-confirm-delete") || "Delete";
       modal.classList.remove("hidden");
       modal.setAttribute("aria-hidden", "false");

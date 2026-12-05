@@ -10,6 +10,7 @@
     dropNoJSOnlyControls(document);
     bindMobileMenu();
     bindLanguageMenu();
+    bindThemeToggles();
     bindPWAInstallOffer();
     bindPWAInstallSettingsRow();
     if (typeof window.__ovumcyBindLocalizedDateFields === "function") {
