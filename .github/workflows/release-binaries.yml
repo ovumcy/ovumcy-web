@@ -53,16 +53,18 @@ jobs:
             exit 1
           fi
 
+      # Checks out the default branch, not an event-supplied ref: the tagged
+      # commit is switched to only after the step below has validated it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ github.event.workflow_run.head_branch }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Refuse a tag that moved or that main does not contain
         shell: bash
         run: |
-          git fetch --no-tags --force origin "+refs/heads/main:refs/remotes/origin/main"
+          git fetch --force origin "+refs/heads/main:refs/remotes/origin/main" \
+            "+refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
           tag_sha="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
           if [ "$tag_sha" != "$RUN_SHA" ]; then
             echo "::error::${RELEASE_TAG} points at ${tag_sha}, but the image was built from ${RUN_SHA}"
@@ -72,6 +74,7 @@ jobs:
             echo "::error::${RELEASE_TAG} (${tag_sha}) is not on main"
             exit 1
           fi
+          git checkout --quiet --detach "$tag_sha"
           echo "TAG_SHA=${tag_sha}" >> "$GITHUB_ENV"
           echo "TAG_EPOCH=$(git show -s --format=%ct "$tag_sha")" >> "$GITHUB_ENV"
 
