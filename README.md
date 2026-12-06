@@ -153,7 +153,8 @@ Each new GitHub Release carries static Linux binaries for `amd64` and `arm64` (`
 
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS
-gh attestation verify ovumcy_<tag>_linux_amd64.tar.gz --repo ovumcy/ovumcy-web
+gh attestation verify ovumcy_<tag>_linux_amd64.tar.gz --repo ovumcy/ovumcy-web \
+  --signer-workflow ovumcy/ovumcy-web/.github/workflows/release-binaries.yml
 tar -xzf ovumcy_<tag>_linux_amd64.tar.gz
 ```
 
@@ -166,7 +167,7 @@ export CALENDAR_FEED_FENCE_PATH=/var/lib/ovumcy-fence/calendar-feed.fence
 ./ovumcy_<tag>_linux_amd64/ovumcy
 ```
 
-Run it as an unprivileged user that owns both directories. Leave `CALENDAR_FEED_FENCE_REQUIRE_MOUNT` unset unless the fence directory is a mount of its own: the container image sets it, and it refuses a fence directory that sits on the root filesystem. Listening address, HTTPS and backups work as described for the source build below and in [docs/self-hosted.md](docs/self-hosted.md).
+Run it as an unprivileged user that owns both directories. Leave `CALENDAR_FEED_FENCE_REQUIRE_MOUNT` unset unless the fence directory is a mount of its own: the container image sets it, and it refuses a fence directory on the root filesystem or in memory (`tmpfs`, such as `/run` or `/dev/shm`). Listening address, HTTPS and backups work as described for the source build below and in [docs/self-hosted.md](docs/self-hosted.md).
 
 <a id="manual" name="manual"></a>
 ### From source
@@ -194,6 +195,7 @@ Or keep the secret in a readable file and point `SECRET_KEY_FILE` at that path:
 
 ```bash
 export SECRET_KEY_FILE=/absolute/path/to/ovumcy-secret.txt
+export CALENDAR_FEED_FENCE_PATH=/absolute/path/outside/backups/calendar-feed.fence
 go run ./cmd/ovumcy
 ```
 
@@ -201,11 +203,13 @@ PowerShell:
 
 ```powershell
 $env:SECRET_KEY = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+$env:CALENDAR_FEED_FENCE_PATH = "C:\\path\\outside\\backups\\calendar-feed.fence"
 go run ./cmd/ovumcy
 ```
 
 ```powershell
 $env:SECRET_KEY_FILE = "C:\\path\\to\\ovumcy-secret.txt"
+$env:CALENDAR_FEED_FENCE_PATH = "C:\\path\\outside\\backups\\calendar-feed.fence"
 go run ./cmd/ovumcy
 ```
 
