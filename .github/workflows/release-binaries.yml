@@ -1,58 +1,79 @@
 name: Release binaries
 
-# Attaches prebuilt static Linux binaries to a published GitHub Release, for
-# installs that run the server without Docker. The build mirrors the
-# Dockerfile's (CGO off, -trimpath, buildVersion = the tagged commit) and adds
-# the timetzdata tag, since a bare host may ship no /usr/share/zoneinfo while the
-# image copies one in. Templates, assets, locales and migrations are embedded,
-# and the compiled frontend is tracked, so no Node step is needed.
+# Builds static Linux binaries for a release tag and attaches them to a DRAFT
+# GitHub Release, for installs that run the server without Docker. Releases are
+# immutable once published, so assets can only land before publication: this
+# workflow creates (or refills) the draft, and publishing it stays a manual step.
+#
+# It runs only after "Docker Image" succeeded on the tag push, so the binaries
+# inherit every gate the image release passes (verify-release-tag, main
+# containment, the required lanes) and never ship for a tag whose image did not.
+#
+# The build mirrors the Dockerfile's (CGO off, -trimpath, buildVersion = the
+# tagged commit) and adds the timetzdata tag, since a bare host may ship no
+# /usr/share/zoneinfo while the image copies one in. Templates, assets, locales
+# and migrations are embedded and the compiled frontend is tracked, so no Node
+# step is needed. Recovery after a failed run: `gh run rerun <run id>`.
 #
 # Three jobs keep each token to what it needs: build (read-only), attest (OIDC
-# provenance) and upload (the only job that can write to a release).
+# provenance) and release (the only job that can write a release).
 
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["Docker Image"]
+    types: [completed]
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-binaries-${{ github.event.release.tag_name }}
+  group: release-binaries-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
   build:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+      RUN_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - name: Refuse a malformed tag name
         shell: bash
         run: |
           if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::release tag '$RELEASE_TAG' is not a vX.Y.Z tag"
+            echo "::error::'$RELEASE_TAG' is not a vX.Y.Z tag"
             exit 1
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ github.event.release.tag_name }}
+          ref: refs/tags/${{ github.event.workflow_run.head_branch }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Refuse a tag that main does not contain
+      - name: Refuse a tag that moved or that main does not contain
         shell: bash
         run: |
+          git fetch --no-tags --force origin "+refs/heads/main:refs/remotes/origin/main"
           tag_sha="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
+          if [ "$tag_sha" != "$RUN_SHA" ]; then
+            echo "::error::${RELEASE_TAG} points at ${tag_sha}, but the image was built from ${RUN_SHA}"
+            exit 1
+          fi
           if ! git merge-base --is-ancestor "$tag_sha" refs/remotes/origin/main; then
             echo "::error::${RELEASE_TAG} (${tag_sha}) is not on main"
             exit 1
           fi
           echo "TAG_SHA=${tag_sha}" >> "$GITHUB_ENV"
+          echo "TAG_EPOCH=$(git show -s --format=%ct "$tag_sha")" >> "$GITHUB_ENV"
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -62,7 +83,8 @@ jobs:
       - name: Build and package
         shell: bash
         run: |
-          mkdir -p "${RUNNER_TEMP}/dist"
+          out="${RUNNER_TEMP}/out"
+          mkdir -p "$out/assets"
           for arch in amd64 arm64; do
             name="ovumcy_${RELEASE_TAG}_linux_${arch}"
             stage="${RUNNER_TEMP}/stage/${name}"
@@ -71,12 +93,25 @@ jobs:
               -ldflags="-s -w -X main.buildVersion=${TAG_SHA}" \
               -o "${stage}/ovumcy" ./cmd/ovumcy
             cp LICENSE "$stage/"
-            tar -C "${RUNNER_TEMP}/stage" --owner=0 --group=0 --numeric-owner \
-              -czf "${RUNNER_TEMP}/dist/${name}.tar.gz" "$name"
+            tar -C "${RUNNER_TEMP}/stage" --sort=name --mtime="@${TAG_EPOCH}" \
+              --owner=0 --group=0 --numeric-owner -cf - "$name" \
+              | gzip -n -9 > "$out/assets/${name}.tar.gz"
           done
-          cd "${RUNNER_TEMP}/dist"
-          sha256sum -- *.tar.gz > SHA256SUMS
-          cat SHA256SUMS
+          (cd "$out/assets" && sha256sum -- *.tar.gz > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Extract the release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          version="${RELEASE_TAG#v}"
+          awk -v head="## [${version}]" '
+            index($0, head) == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > "${RUNNER_TEMP}/out/notes.md"
+          if ! grep -q '[^[:space:]]' "${RUNNER_TEMP}/out/notes.md"; then
+            echo "::error::CHANGELOG.md has no [${version}] section"
+            exit 1
+          fi
 
       - name: Boot the amd64 binary and read its pages
         shell: bash
@@ -87,18 +122,28 @@ jobs:
           export DB_PATH="$smoke/data/ovumcy.db"
           export CALENDAR_FEED_FENCE_PATH="$smoke/fence/calendar-feed.fence"
           export LISTEN_ADDRESS=127.0.0.1 PORT=18080
+          base=http://127.0.0.1:18080
           "${RUNNER_TEMP}/stage/ovumcy_${RELEASE_TAG}_linux_amd64/ovumcy" > "$smoke/server.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for _ in $(seq 1 30); do
-            curl -fsS -o /dev/null http://127.0.0.1:18080/readyz && break
+            curl -fsS -o /dev/null "$base/readyz" && break
             sleep 1
           done
           status=0
-          curl -fsS -o /dev/null http://127.0.0.1:18080/readyz || status=1
-          curl -fsS -o /dev/null http://127.0.0.1:18080/login || status=1
+          kill -0 "$pid" || status=1
+          curl -fsS -o /dev/null "$base/readyz" || status=1
+          login="$(curl -fsS "$base/login")" || status=1
+          asset=""
+          if [[ "$login" =~ (/static/[^\"?]+) ]]; then asset="${BASH_REMATCH[1]}"; fi
+          if [ -z "$asset" ]; then
+            echo "::error::the login page links no /static asset"
+            status=1
+          else
+            curl -fsS -o /dev/null "$base$asset" || status=1
+          fi
           if [ "$status" -ne 0 ]; then
-            echo "::error::the built binary did not serve /readyz and /login"
+            echo "::error::the built binary did not serve /readyz, /login and a static asset"
             cat "$smoke/server.log"
             exit 1
           fi
@@ -106,7 +151,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-binaries
-          path: ${{ runner.temp }}/dist/
+          path: ${{ runner.temp }}/out/
           if-no-files-found: error
           retention-days: 1
 
@@ -123,30 +168,47 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-binaries
-          path: ${{ runner.temp }}/dist
+          path: ${{ runner.temp }}/out
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ runner.temp }}/dist/*.tar.gz
+          subject-path: ${{ runner.temp }}/out/assets/*.tar.gz
 
-  upload:
+  release:
     needs: attest
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-binaries
-          path: ${{ runner.temp }}/dist
+          path: ${{ runner.temp }}/out
 
-      - name: Attach to the release
+      # SHA256SUMS goes up last, so its presence marks a complete set; a re-run
+      # refills a draft with --clobber. A published release is immutable.
+      - name: Create or refill the draft release
         shell: bash
         run: |
-          cd "${RUNNER_TEMP}/dist"
+          cd "${RUNNER_TEMP}/out/assets"
           sha256sum --check SHA256SUMS
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" -- *.tar.gz SHA256SUMS
+          draft="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
+            --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\") | .draft")"
+          case "$draft" in
+            "")
+              gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+                --title "$RELEASE_TAG" --notes-file ../notes.md -- *.tar.gz
+              ;;
+            true)
+              gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber -- *.tar.gz
+              ;;
+            *)
+              echo "::error::${RELEASE_TAG} is already published; a published release is immutable and takes no assets"
+              exit 1
+              ;;
+          esac
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber SHA256SUMS
