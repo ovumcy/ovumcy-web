@@ -1,0 +1,152 @@
+name: Release binaries
+
+# Attaches prebuilt static Linux binaries to a published GitHub Release, for
+# installs that run the server without Docker. The build mirrors the
+# Dockerfile's (CGO off, -trimpath, buildVersion = the tagged commit) and adds
+# the timetzdata tag, since a bare host may ship no /usr/share/zoneinfo while the
+# image copies one in. Templates, assets, locales and migrations are embedded,
+# and the compiled frontend is tracked, so no Node step is needed.
+#
+# Three jobs keep each token to what it needs: build (read-only), attest (OIDC
+# provenance) and upload (the only job that can write to a release).
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-binaries-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Refuse a malformed tag name
+        shell: bash
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::release tag '$RELEASE_TAG' is not a vX.Y.Z tag"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse a tag that main does not contain
+        shell: bash
+        run: |
+          tag_sha="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
+          if ! git merge-base --is-ancestor "$tag_sha" refs/remotes/origin/main; then
+            echo "::error::${RELEASE_TAG} (${tag_sha}) is not on main"
+            exit 1
+          fi
+          echo "TAG_SHA=${tag_sha}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build and package
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP}/dist"
+          for arch in amd64 arm64; do
+            name="ovumcy_${RELEASE_TAG}_linux_${arch}"
+            stage="${RUNNER_TEMP}/stage/${name}"
+            mkdir -p "$stage"
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -tags timetzdata \
+              -ldflags="-s -w -X main.buildVersion=${TAG_SHA}" \
+              -o "${stage}/ovumcy" ./cmd/ovumcy
+            cp LICENSE "$stage/"
+            tar -C "${RUNNER_TEMP}/stage" --owner=0 --group=0 --numeric-owner \
+              -czf "${RUNNER_TEMP}/dist/${name}.tar.gz" "$name"
+          done
+          cd "${RUNNER_TEMP}/dist"
+          sha256sum -- *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Boot the amd64 binary and read its pages
+        shell: bash
+        run: |
+          smoke="${RUNNER_TEMP}/smoke"
+          mkdir -p "$smoke/data" "$smoke/fence"
+          export SECRET_KEY="$(openssl rand -hex 32)"
+          export DB_PATH="$smoke/data/ovumcy.db"
+          export CALENDAR_FEED_FENCE_PATH="$smoke/fence/calendar-feed.fence"
+          export LISTEN_ADDRESS=127.0.0.1 PORT=18080
+          "${RUNNER_TEMP}/stage/ovumcy_${RELEASE_TAG}_linux_amd64/ovumcy" > "$smoke/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:18080/readyz && break
+            sleep 1
+          done
+          status=0
+          curl -fsS -o /dev/null http://127.0.0.1:18080/readyz || status=1
+          curl -fsS -o /dev/null http://127.0.0.1:18080/login || status=1
+          if [ "$status" -ne 0 ]; then
+            echo "::error::the built binary did not serve /readyz and /login"
+            cat "$smoke/server.log"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-binaries
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  attest:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-binaries
+          path: ${{ runner.temp }}/dist
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/dist/*.tar.gz
+
+  upload:
+    needs: attest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-binaries
+          path: ${{ runner.temp }}/dist
+
+      - name: Attach to the release
+        shell: bash
+        run: |
+          cd "${RUNNER_TEMP}/dist"
+          sha256sum --check SHA256SUMS
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" -- *.tar.gz SHA256SUMS

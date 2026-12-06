@@ -147,6 +147,27 @@ docker buildx imagetools inspect ghcr.io/ovumcy/ovumcy-web:v2.4.1 --format '{{ .
 
 </details>
 
+### Prebuilt binary
+
+Each new GitHub Release carries static Linux binaries for `amd64` and `arm64` (`ovumcy_<tag>_linux_<arch>.tar.gz`), a `SHA256SUMS` file and a build provenance attestation; releases published before these were added have none. The binary is self-contained: templates, assets, translations, migrations and time zone data are built in, so the host needs neither Go nor Node.js, only a CA certificate bundle for outbound HTTPS (OIDC sign-in, webhooks). Verify the archive before you run it:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify ovumcy_<tag>_linux_amd64.tar.gz --repo ovumcy/ovumcy-web
+tar -xzf ovumcy_<tag>_linux_amd64.tar.gz
+```
+
+Then start it with a secret, a database path and a restore fence path. The fence directory must be on persistent storage and outside whatever your database backups capture, and both paths must be absolute: see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). Without `CALENDAR_FEED_FENCE_PATH` the server refuses to start.
+
+```bash
+export SECRET_KEY_FILE=/etc/ovumcy/secret-key
+export DB_PATH=/var/lib/ovumcy/ovumcy.db
+export CALENDAR_FEED_FENCE_PATH=/var/lib/ovumcy-fence/calendar-feed.fence
+./ovumcy_<tag>_linux_amd64/ovumcy
+```
+
+Run it as an unprivileged user that owns both directories. Leave `CALENDAR_FEED_FENCE_REQUIRE_MOUNT` unset unless the fence directory is a mount of its own: the container image sets it, and it refuses a fence directory that sits on the root filesystem. Listening address, HTTPS and backups work as described for the source build below and in [docs/self-hosted.md](docs/self-hosted.md).
+
 <a id="manual" name="manual"></a>
 ### From source
 
@@ -157,12 +178,15 @@ Requirements:
 - Go 1.27.4+
 - Node.js 22+
 
+The server refuses to start without `CALENDAR_FEED_FENCE_PATH`: an absolute path to a file in a directory your database backups skip ([Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence)).
+
 ```bash
 git clone https://github.com/ovumcy/ovumcy-web.git
 cd ovumcy-web
 npm ci
 npm run build
 export SECRET_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+export CALENDAR_FEED_FENCE_PATH=/absolute/path/outside/backups/calendar-feed.fence
 go run ./cmd/ovumcy
 ```
 
