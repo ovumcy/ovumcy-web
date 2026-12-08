@@ -52,7 +52,7 @@ func TestPrivacyRouteRendersPublicPage(t *testing.T) {
 }
 
 // TestPrivacyRouteRendersEverySectionInEveryShippedLocale pins the page's
-// six-locale promise: the shipped set is exactly six, and in each of them every
+// every-locale promise: the shipped set is exactly the seven below, and in each of them every
 // section carries a translated heading and body rather than the message key the
 // renderer falls back to.
 func TestPrivacyRouteRendersEverySectionInEveryShippedLocale(t *testing.T) {
@@ -61,7 +61,7 @@ func TestPrivacyRouteRendersEverySectionInEveryShippedLocale(t *testing.T) {
 		t.Fatalf("i18n.NewManager: %v", err)
 	}
 	languages := manager.SupportedLanguages()
-	if want := []string{"de", "en", "es", "fr", "it", "ru"}; !slices.Equal(languages, want) {
+	if want := []string{"da", "de", "en", "es", "fr", "it", "ru"}; !slices.Equal(languages, want) {
 		t.Fatalf("expected the shipped locales %v, got %v", want, languages)
 	}
 

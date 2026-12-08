@@ -17,6 +17,7 @@ type languageSwitchOption struct {
 }
 
 var languageEndonyms = map[string]string{
+	"da": "Dansk",
 	"de": "Deutsch",
 	"en": "English",
 	"es": "Español",

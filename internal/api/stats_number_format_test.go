@@ -23,7 +23,7 @@ func TestStatsCycleChartSummaryHasNoDoubleStop(t *testing.T) {
 }
 
 func TestStatsCycleChartSummaryAverageUsesTheLanguageSeparator(t *testing.T) {
-	for language, want := range map[string]string{"en": "30.5", "de": "30,5", "fr": "30,5", "ru": "30,5", "es": "30,5", "it": "30,5"} {
+	for language, want := range map[string]string{"en": "30.5", "de": "30,5", "fr": "30,5", "ru": "30,5", "es": "30,5", "it": "30,5", "da": "30,5"} {
 		got := buildStatsCycleChartSummary(mustLocaleMessages(t, language), language, services.StatsPageViewData{
 			Flags:         services.StatsFlags{HasTrendData: true},
 			ChartData:     services.StatsChartViewData{Values: []int{26, 35}, RangeMin: 26, RangeMax: 35},

@@ -57,7 +57,8 @@ func TestDayPanelAndReadRouteShowTheInvalidDayCopyForAMalformedDate(t *testing.T
 // invalid-day key off the locale's own save wording. The wording is not listed
 // here: each locale's label for the day's Save button supplies it, and its first
 // four letters are the stem every inflection of that verb shares (save and
-// saved, speichern and gespeichert, guardar, enregistrer and enregistrée).
+// saved, speichern and gespeichert, guardar, enregistrer and enregistrée). A
+// label shorter than that is the stem itself: Danish "gem" (gem, gemt, gemme).
 func TestInvalidDayCopyMakesNoSaveClaimInAnyLocale(t *testing.T) {
 	t.Parallel()
 
@@ -77,10 +78,10 @@ func TestInvalidDayCopyMakesNoSaveClaimInAnyLocale(t *testing.T) {
 				t.Fatalf("locale %q defines no dashboard.error.invalid_day_entry", language)
 			}
 			label := []rune(strings.ToLower(strings.TrimSpace(messages["dashboard.save_day"])))
-			if len(label) < 4 {
+			if len(label) < 3 {
 				t.Fatalf("locale %q save label %q is too short to derive its save stem", language, string(label))
 			}
-			if stem := string(label[:4]); strings.Contains(copyText, stem) {
+			if stem := string(label[:min(4, len(label))]); strings.Contains(copyText, stem) {
 				t.Errorf("locale %q: the invalid-day copy %q uses the save wording %q; a read or a delete shows it too", language, copyText, stem)
 			}
 		})

@@ -89,7 +89,7 @@ func decimalSeparatorFor(language string) string {
 		lang = lang[:index]
 	}
 	switch lang {
-	case "de", "es", "fr", "it", "ru":
+	case "da", "de", "es", "fr", "it", "ru":
 		return ","
 	default:
 		return "."

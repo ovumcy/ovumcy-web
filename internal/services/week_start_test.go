@@ -72,3 +72,9 @@ func assertKeysEqual(t *testing.T, got, want []string) {
 		}
 	}
 }
+
+func TestDefaultWeekStartForLanguageStartsDanishWeeksOnMonday(t *testing.T) {
+	if got := DefaultWeekStartForLanguage("da"); got != models.WeekStartMonday {
+		t.Fatalf("expected Danish accounts to start the week on Monday, got %q", got)
+	}
+}
