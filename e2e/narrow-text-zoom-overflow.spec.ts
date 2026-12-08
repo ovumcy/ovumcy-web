@@ -7,13 +7,14 @@ import {
 } from './support/stats-helpers';
 import { saveInterfaceSettingsForm } from './support/settings-interface-helpers';
 import { apiOriginHeader } from './support/auth-helpers';
+import { SUPPORTED_LOCALES, type Locale } from './support/locale-helpers';
 
 /**
  * Narrow phones at 200% text (WEB-441, WEB-442, WEB-439, WEB-496): the document
  * never scrolls sideways, and the danger-zone re-authentication row stacks its
  * field over its button instead of squeezing the two side by side.
  */
-type Lang = 'de' | 'en' | 'es' | 'fr' | 'it' | 'ru';
+type Lang = Locale;
 
 /** Near the catalogue's 40-character cap: about the longest name a symptom row carries. */
 const LONG_SYMPTOM_NAME = 'Тянущая боль внизу живота и в пояснице';
@@ -178,7 +179,7 @@ async function horizontalOverflow(page: Page): Promise<{ scrollWidth: number; cl
 
 // Every language on every page: one long word in a single locale (Italian
 // "Approfondimenti") was enough to widen the page.
-const languages: Lang[] = ['de', 'en', 'es', 'fr', 'it', 'ru'];
+const languages: readonly Lang[] = SUPPORTED_LOCALES;
 const pages: { path: string; lang: Lang }[] = [
   ...['/stats', '/dashboard', '/settings'].flatMap((path) => languages.map((lang) => ({ path, lang }))),
 ];

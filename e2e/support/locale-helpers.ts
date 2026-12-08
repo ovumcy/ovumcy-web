@@ -17,9 +17,9 @@ import { join } from 'node:path';
 /**
  * The UI locales `i18n.SupportedLanguages()` ships. `TestLocaleKeysParity`
  * keeps the catalogues key-complete against each other, so every key resolved
- * here resolves in all six.
+ * here resolves in every one of them.
  */
-export const SUPPORTED_LOCALES = ['en', 'ru', 'es', 'fr', 'de', 'it'] as const;
+export const SUPPORTED_LOCALES = ['en', 'ru', 'es', 'fr', 'de', 'it', 'da'] as const;
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 

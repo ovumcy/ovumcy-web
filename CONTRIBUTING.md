@@ -88,7 +88,7 @@ Security issues should not be reported publicly. Use [SECURITY.md](SECURITY.md).
 
 - Keep changes scoped and atomic.
 - Add/adjust tests for behavioral changes.
-- `internal/i18n/locales/en.json` is the canonical source for UI strings. When you add or rename strings, mirror the change in `ru.json`, `es.json`, `fr.json`, `de.json`, and `it.json` (the six locales advertised as supported in the README). If you cannot provide a native translation for a non-`en` locale, copy the English string verbatim and list the copied keys and their locales in the pull request description. The gap cannot be marked in the file itself: the locale files are strict JSON parsed at boot, so a comment breaks startup, an extra key fails `TestLocaleKeysParity`, and a marker inside the value is no longer the verbatim English string.
+- `internal/i18n/locales/en.json` is the canonical source for UI strings. When you add or rename strings, mirror the change in `ru.json`, `es.json`, `fr.json`, `de.json`, `it.json`, and `da.json` (the seven locales advertised as supported in the README). If you cannot provide a native translation for a non-`en` locale, copy the English string verbatim and list the copied keys and their locales in the pull request description. The gap cannot be marked in the file itself: the locale files are strict JSON parsed at boot, so a comment breaks startup, an extra key fails `TestLocaleKeysParity`, and a marker inside the value is no longer the verbatim English string.
 - Do not introduce legacy compatibility paths unless explicitly required.
 - When cutting a release, bump every release-tag mention in README.md (intro blurb, Docker quick
   start image tag, cosign/attestation/SBOM verification examples, Releases section) to the new tag.
