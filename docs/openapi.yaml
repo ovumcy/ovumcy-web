@@ -516,7 +516,7 @@ components:
           enum: [interface_updated]
         language:
           type: string
-          enum: [en, ru, es, fr, de, it]
+          enum: [en, ru, es, fr, de, it, da]
         theme:
           type: string
           enum: [light, dark, system]
@@ -1822,7 +1822,7 @@ components:
       properties:
         language:
           type: string
-          enum: [en, ru, es, fr, de, it]
+          enum: [en, ru, es, fr, de, it, da]
         theme:
           type: string
 

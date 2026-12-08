@@ -124,7 +124,7 @@ func (handler *Handler) requestNamedLanguage(c fiber.Ctx) (string, bool) {
 // an unauthenticated flood. The consequence was that every refusal they
 // rendered had no catalogue in its locals, so the shared status fragment fell
 // back to the machine key and a rate-limited owner read "too_many_login_attempts"
-// in all six languages.
+// in every language.
 //
 // This deliberately does NOT run the whole middleware. Its timezone half can
 // load a zoneinfo entry from a client-supplied name, which is precisely the
