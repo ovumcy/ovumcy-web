@@ -2154,7 +2154,7 @@ paths:
                   description: |
                     Form field name is `lang` (the handler reads `c.FormValue("lang")`) — distinct
                     from the `language` JSON field on `PATCH /api/v1/users/current/interface`. The
-                    shipped codes are `en`, `ru`, `es`, `fr`, `de` and `it`. The value is not
+                    shipped codes are `en`, `ru`, `es`, `fr`, `de`, `it` and `da`. The value is not
                     validated against that list: a blank value is refused with `400`, and any
                     other code the server does not ship falls back to the instance's default
                     language.

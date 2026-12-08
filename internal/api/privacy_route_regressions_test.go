@@ -52,9 +52,9 @@ func TestPrivacyRouteRendersPublicPage(t *testing.T) {
 }
 
 // TestPrivacyRouteRendersEverySectionInEveryShippedLocale pins the page's
-// every-locale promise: the shipped set is exactly the seven below, and in each of them every
-// section carries a translated heading and body rather than the message key the
-// renderer falls back to.
+// every-locale promise: the shipped set is exactly the seven below, and in
+// each of them every section carries a translated heading and body rather
+// than the message key the renderer falls back to.
 func TestPrivacyRouteRendersEverySectionInEveryShippedLocale(t *testing.T) {
 	manager, err := i18n.NewManager("en")
 	if err != nil {
