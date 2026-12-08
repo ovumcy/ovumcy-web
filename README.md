@@ -285,7 +285,7 @@ Ovumcy trades single-device simplicity for self-hosted control, operator-managed
 - Restore from a JSON export in Settings — it only adds days you don't already have; nothing is overwritten or deleted.
 - Optional OIDC sign-in in hybrid or SSO-only mode, with guarded owner auto-provision and provider logout.
 - Optional TOTP two-factor authentication for owner sign-in, working with any RFC 6238 authenticator app (Google Authenticator, 1Password, Aegis, and the like).
-- Speaks English, Russian, Spanish, French, German, and Italian.
+- Speaks English, Russian, Spanish, French, German, Italian, and Danish.
 - Runs self-hosted, either via Docker or as a single Go binary.
 
 ## How Predictions Work
@@ -333,8 +333,9 @@ Full setup steps, exact environment variables, and the CLI reference are in [doc
 | French | `fr` |
 | German | `de` |
 | Italian | `it` |
+| Danish | `da` |
 
-All six are full first-party UI localizations. Operators set the instance default with `DEFAULT_LANGUAGE` (any code above); users switch language from the UI without changing deployment defaults.
+All seven are full first-party UI localizations. Operators set the instance default with `DEFAULT_LANGUAGE` (any code above); users switch language from the UI without changing deployment defaults.
 
 ## Privacy and Security
 
@@ -420,7 +421,7 @@ TRUSTED_PROXIES=127.0.0.1,::1
 The essentials:
 
 - Always set a strong secret through `SECRET_KEY` or `SECRET_KEY_FILE`; the file path must be readable by the running process, which for Docker means a path inside the container.
-- `DEFAULT_LANGUAGE` accepts `en`, `ru`, `es`, `fr`, `de`, and `it`.
+- `DEFAULT_LANGUAGE` accepts `en`, `ru`, `es`, `fr`, `de`, `it`, and `da`.
 - `REGISTRATION_MODE` is `open` or `closed`; use `closed` for pre-provisioned or otherwise operator-restricted internet-facing instances where self-service sign-up must stay disabled.
 - Set `COOKIE_SECURE=true` when serving over HTTPS, and enable `TRUST_PROXY_ENABLED` only behind a trusted reverse proxy.
 - `HOST_BIND_ADDRESS=127.0.0.1` keeps the base compose path local. It is a compose setting, not an app setting: the binary ignores it. The app setting is `LISTEN_ADDRESS`, the IP address the binary listens on when run outside a container: unset, it listens on `PORT` on every IPv4 interface; `127.0.0.1` or `::1` keeps it on loopback; `::` adds every IPv6 interface.

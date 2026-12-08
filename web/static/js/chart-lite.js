@@ -348,7 +348,7 @@
 
   // Languages that print a decimal comma; mirrors decimalSeparatorFor in
   // internal/services/number_format.go.
-  var DECIMAL_COMMA_LANGUAGES = { de: true, es: true, fr: true, it: true, ru: true };
+  var DECIMAL_COMMA_LANGUAGES = { da: true, de: true, es: true, fr: true, it: true, ru: true };
 
   function decimalSeparator() {
     var lang = String(document.documentElement.getAttribute("lang") || "").toLowerCase();

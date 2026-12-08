@@ -34,6 +34,13 @@ type localizedDateNames struct {
 }
 
 var dateNames = map[string]localizedDateNames{
+	"da": {
+		months:        [12]string{"Januar", "Februar", "Marts", "April", "Maj", "Juni", "Juli", "August", "September", "Oktober", "November", "December"},
+		monthsLong:    [12]string{"januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"},
+		monthsShort:   [12]string{"jan.", "feb.", "mar.", "apr.", "maj", "jun.", "jul.", "aug.", "sep.", "okt.", "nov.", "dec."},
+		weekdaysShort: [7]string{"søn.", "man.", "tirs.", "ons.", "tors.", "fre.", "lør."},
+		weekdaysLong:  [7]string{"søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"},
+	},
 	"de": {
 		months:        [12]string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"},
 		monthsLong:    [12]string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"},
@@ -120,6 +127,13 @@ func localizedWeekdayDate(language string, value time.Time, withYear bool) strin
 			return fmt.Sprintf("%s %d %s %d", weekday, value.Day(), month, value.Year())
 		}
 		return fmt.Sprintf("%s %d %s", weekday, value.Day(), month)
+	case "da":
+		// Danish: "man. 21. jul." / "man. 21. jul. 2026" — the ordinal dot
+		// after the day, no comma after the weekday.
+		if withYear {
+			return fmt.Sprintf("%s %d. %s %d", weekday, value.Day(), month, value.Year())
+		}
+		return fmt.Sprintf("%s %d. %s", weekday, value.Day(), month)
 	default:
 		if withYear {
 			return fmt.Sprintf("%s, %s %d, %d", weekday, month, value.Day(), value.Year())
@@ -143,6 +157,9 @@ func LocalizedDashboardDate(language string, value time.Time) string {
 	case "fr", "it":
 		// French and Italian: "lundi 21 mars 2026" / "lunedì 21 luglio 2026"
 		return fmt.Sprintf("%s %d %s %d", weekday, value.Day(), month, value.Year())
+	case "da":
+		// Danish: "mandag den 21. juli 2026"
+		return fmt.Sprintf("%s den %d. %s %d", weekday, value.Day(), month, value.Year())
 	default:
 		return fmt.Sprintf("%s %d, %d, %s", month, value.Day(), value.Year(), weekday)
 	}
@@ -180,7 +197,7 @@ func localizedDayMonth(language string, value time.Time, withYear bool) string {
 			return fmt.Sprintf("%d %s %d", value.Day(), month, value.Year())
 		}
 		return fmt.Sprintf("%d %s", value.Day(), month)
-	case "de":
+	case "da", "de":
 		if withYear {
 			return fmt.Sprintf("%d. %s %d", value.Day(), month, value.Year())
 		}

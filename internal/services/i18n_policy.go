@@ -339,6 +339,18 @@ func LocalizedSymptomFrequencySummary(language string, count int, days int) stri
 		return fmt.Sprintf("%d %s (en %d %s)", count, countWord, days, dayWord)
 	}
 
+	if lang == "da" {
+		countWord := "gange"
+		if count == 1 {
+			countWord = "gang"
+		}
+		dayWord := "dage"
+		if days == 1 {
+			dayWord = "dag"
+		}
+		return fmt.Sprintf("%d %s (på %d %s)", count, countWord, days, dayWord)
+	}
+
 	if lang == "it" {
 		countWord := "volte"
 		if count == 1 {

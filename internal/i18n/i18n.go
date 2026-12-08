@@ -21,11 +21,12 @@ const (
 	LangES = "es"
 	LangFR = "fr"
 	LangIT = "it"
+	LangDA = "da"
 )
 
 // requiredLocales lists every supported language constant; NewManager fails
 // fast at boot if any of them is missing from the embedded locale files.
-var requiredLocales = []string{LangDE, LangEN, LangES, LangRU, LangFR, LangIT}
+var requiredLocales = []string{LangDE, LangEN, LangES, LangRU, LangFR, LangIT, LangDA}
 
 type Manager struct {
 	defaultLanguage string

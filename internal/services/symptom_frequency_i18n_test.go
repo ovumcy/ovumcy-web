@@ -171,3 +171,24 @@ func TestLocalizedSymptomFrequencySummary_FrenchPluralization(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalizedSymptomFrequencySummary_DanishPluralization(t *testing.T) {
+	tests := []struct {
+		name     string
+		count    int
+		days     int
+		expected string
+	}{
+		{name: "singular count and day", count: 1, days: 1, expected: "1 gang (på 1 dag)"},
+		{name: "plural count and day", count: 2, days: 4, expected: "2 gange (på 4 dage)"},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := LocalizedSymptomFrequencySummary("da", testCase.count, testCase.days)
+			if got != testCase.expected {
+				t.Fatalf("expected %q, got %q", testCase.expected, got)
+			}
+		})
+	}
+}
