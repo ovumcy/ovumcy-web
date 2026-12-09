@@ -15,6 +15,7 @@ func TestFormatLocalizedNumberUsesTheLanguageSeparatorAndOneRoundingRule(t *test
 		{"es", 27.5, "27,5"},
 		{"it", 27.5, "27,5"},
 		{"da", 27.5, "27,5"},
+		{"ms", 27.5, "27.5"},
 		{"ru-RU", 27.5, "27,5"},
 		{"xx", 27.5, "27.5"},
 		{"en", 28, "28"},
