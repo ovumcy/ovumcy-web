@@ -7,7 +7,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
-var statsLanguages = []string{"en", "de", "es", "fr", "it", "ms", "ru"}
+var statsLanguages = []string{"en", "da", "de", "es", "fr", "it", "ms", "ru"}
 
 func TestStatsCycleChartSummaryHasNoDoubleStop(t *testing.T) {
 	for _, language := range statsLanguages {
