@@ -75,6 +75,16 @@ func TestLocalizedDashboardDateDanish(t *testing.T) {
 	}
 }
 
+func TestLocalizedDashboardDateMalay(t *testing.T) {
+	value := time.Date(2026, time.February, 18, 0, 0, 0, 0, time.UTC)
+
+	got := LocalizedDashboardDate("ms", value)
+	want := "Rabu, 18 Februari 2026"
+	if got != want {
+		t.Fatalf("expected %q, got %q", want, got)
+	}
+}
+
 func TestLocalizedMonthYear(t *testing.T) {
 	value := time.Date(2026, time.February, 18, 0, 0, 0, 0, time.UTC)
 
@@ -98,6 +108,9 @@ func TestLocalizedMonthYear(t *testing.T) {
 	}
 	if got := LocalizedMonthYear("da", value); got != "Februar 2026" {
 		t.Fatalf("expected danish month-year, got %q", got)
+	}
+	if got := LocalizedMonthYear("ms", value); got != "Februari 2026" {
+		t.Fatalf("expected malay month-year, got %q", got)
 	}
 }
 
@@ -125,6 +138,9 @@ func TestLocalizedDateLabel(t *testing.T) {
 	if got := LocalizedDateLabel("da", value); got != "ons. 18. feb." {
 		t.Fatalf("expected danish date label, got %q", got)
 	}
+	if got := LocalizedDateLabel("ms", value); got != "Rab, 18 Feb" {
+		t.Fatalf("expected malay date label, got %q", got)
+	}
 }
 
 func TestLocalizedDayHeadingNamesTheYearOnlyOutsideTheCurrentYear(t *testing.T) {
@@ -140,6 +156,7 @@ func TestLocalizedDayHeadingNamesTheYearOnlyOutsideTheCurrentYear(t *testing.T) 
 		"fr": "dim 5 oct 2025",
 		"it": "dom 5 ott 2025",
 		"da": "søn. 5. okt. 2025",
+		"ms": "Ahd, 5 Okt 2025",
 	} {
 		if got := LocalizedDayHeading(lang, day, nextYear); got != want {
 			t.Errorf("%s: heading for a day in another year = %q, want %q", lang, got, want)
@@ -174,6 +191,9 @@ func TestLocalizedDateDisplay(t *testing.T) {
 	if got := LocalizedDateDisplay("da", value); got != "29. jan. 2026" {
 		t.Fatalf("expected danish display date, got %q", got)
 	}
+	if got := LocalizedDateDisplay("ms", value); got != "29 Jan 2026" {
+		t.Fatalf("expected malay display date, got %q", got)
+	}
 }
 
 func TestLocalizedDateShort(t *testing.T) {
@@ -199,5 +219,8 @@ func TestLocalizedDateShort(t *testing.T) {
 	}
 	if got := LocalizedDateShort("da", value); got != "29. jan." {
 		t.Fatalf("expected danish short date, got %q", got)
+	}
+	if got := LocalizedDateShort("ms", value); got != "29 Jan" {
+		t.Fatalf("expected malay short date, got %q", got)
 	}
 }

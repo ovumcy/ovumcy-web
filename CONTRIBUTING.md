@@ -88,11 +88,33 @@ Security issues should not be reported publicly. Use [SECURITY.md](SECURITY.md).
 
 - Keep changes scoped and atomic.
 - Add/adjust tests for behavioral changes.
-- `internal/i18n/locales/en.json` is the canonical source for UI strings. When you add or rename strings, mirror the change in `ru.json`, `es.json`, `fr.json`, `de.json`, `it.json`, and `da.json` (the seven locales advertised as supported in the README). If you cannot provide a native translation for a non-`en` locale, copy the English string verbatim and list the copied keys and their locales in the pull request description. The gap cannot be marked in the file itself: the locale files are strict JSON parsed at boot, so a comment breaks startup, an extra key fails `TestLocaleKeysParity`, and a marker inside the value is no longer the verbatim English string.
+- `internal/i18n/locales/en.json` is the canonical source for UI strings. When you add or rename strings, mirror the change in `ru.json`, `es.json`, `fr.json`, `de.json`, `it.json`, `da.json`, and `ms.json` (the eight locales advertised as supported in the README). If you cannot provide a native translation for a non-`en` locale, copy the English string verbatim and list the copied keys and their locales in the pull request description. The gap cannot be marked in the file itself: the locale files are strict JSON parsed at boot, so a comment breaks startup, an extra key fails `TestLocaleKeysParity`, and a marker inside the value is no longer the verbatim English string.
 - Do not introduce legacy compatibility paths unless explicitly required.
 - When cutting a release, bump every release-tag mention in README.md (intro blurb, Docker quick
   start image tag, cosign/attestation/SBOM verification examples, Releases section) to the new tag.
   `go test ./scripts/readmeversion/...` fails if any occurrence disagrees with the others.
+
+## Translation Style
+
+A catalogue value is copy, not a gloss. Translate the intent and keep the tone of the English, then
+read the sentence back in the target language as if it had been written there first: word-for-word
+renderings of English order and idiom read as machine output even when every word is correct.
+
+- Write the target language's own sentence shape. Malay, for example, puts the qualifier after the
+  noun (`simptom tersuai`, not `tersuai simptom`), drops the copula where English needs one, and
+  uses plain imperatives (`Pilih tarikh`) rather than padded requests.
+- Keep one term per concept across the whole catalogue and the Go-side copy (`anggaran` for
+  *estimate*, `ramalan` for *prediction*, `tempoh subur` for *fertile window*, `haid` for *period*).
+  A second synonym for the same concept is the most common way a translation starts to look
+  generated.
+- Address the reader as one person, without a gendered or honorific form, and never with the
+  English `you` visible as a calque.
+- Carry the medical-safety framing into every prediction surface: an estimate word in the target
+  language, in the same places the English has one. Sanitised copy is a defect, not a style choice.
+- Do not inflect a counted noun for plurality unless the language requires it. Malay has a single
+  CLDR plural category, so its plural families carry `key.other` only and no dead `key.one`.
+- Placeholders (`%s`, `%d`) are contracts: keep every one, keep its type, and reorder them only
+  when the target sentence genuinely reads better.
 
 ## Migrations
 

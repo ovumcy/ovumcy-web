@@ -23,6 +23,7 @@ var languageEndonyms = map[string]string{
 	"es": "Español",
 	"fr": "Français",
 	"it": "Italiano",
+	"ms": "Bahasa Melayu",
 	"ru": "Русский",
 }
 
