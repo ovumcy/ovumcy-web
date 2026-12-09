@@ -10,7 +10,7 @@ func TestManagerSupportsGermanLocale(t *testing.T) {
 	manager := newTestI18nManager(t, LangDE)
 
 	supported := manager.SupportedLanguages()
-	if !slices.Equal(supported, []string{LangDA, LangDE, LangEN, LangES, LangFR, LangIT, LangRU}) {
+	if !slices.Equal(supported, []string{LangDA, LangDE, LangEN, LangES, LangFR, LangIT, LangMS, LangRU}) {
 		t.Fatalf("expected sorted supported languages [da de en es fr it ru], got %#v", supported)
 	}
 	if manager.DefaultLanguage() != LangDE {
@@ -72,6 +72,8 @@ func TestMatchAcceptLanguageTellsANegotiatedLanguageFromNone(t *testing.T) {
 		{header: "EN-us", want: LangEN, wantOK: true},
 		{header: "da-DK,da;q=0.9,en;q=0.8", want: LangDA, wantOK: true},
 		{header: "nb, da;q=0.7", want: LangDA, wantOK: true},
+		{header: "ms-MY,ms;q=0.9,en;q=0.8", want: LangMS, wantOK: true},
+		{header: "id, ms;q=0.7", want: LangMS, wantOK: true},
 		{header: "de;q=0, ru;q=0.3", want: LangRU, wantOK: true},
 		{header: "de; Q=0.000", want: "", wantOK: false},
 		{header: "es;q=bogus", want: LangES, wantOK: true},
@@ -92,7 +94,7 @@ func TestMatchAcceptLanguageTellsANegotiatedLanguageFromNone(t *testing.T) {
 }
 
 func TestRequiredLocalesCoversAllSupportedLanguages(t *testing.T) {
-	want := []string{LangDA, LangDE, LangEN, LangES, LangFR, LangIT, LangRU}
+	want := []string{LangDA, LangDE, LangEN, LangES, LangFR, LangIT, LangMS, LangRU}
 
 	got := slices.Clone(requiredLocales)
 	sort.Strings(got)

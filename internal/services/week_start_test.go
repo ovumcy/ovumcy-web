@@ -78,3 +78,9 @@ func TestDefaultWeekStartForLanguageStartsDanishWeeksOnMonday(t *testing.T) {
 		t.Fatalf("expected Danish accounts to start the week on Monday, got %q", got)
 	}
 }
+
+func TestDefaultWeekStartForLanguageStartsMalayWeeksOnMonday(t *testing.T) {
+	if got := DefaultWeekStartForLanguage("ms"); got != models.WeekStartMonday {
+		t.Fatalf("expected Malay accounts to start the week on Monday, got %q", got)
+	}
+}

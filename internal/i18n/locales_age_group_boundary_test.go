@@ -18,6 +18,7 @@ func TestAgeGroupLabelsDoNotOverlapAt45(t *testing.T) {
 		LangES: {"40-44", "45+"},
 		LangIT: {"40-44", "45+"},
 		LangDA: {"40-44", "45+"},
+		LangMS: {"40-44", "45+"},
 		LangFR: {"40–44 ans", "45 ans et plus"},
 	}
 

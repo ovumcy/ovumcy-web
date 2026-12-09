@@ -19,7 +19,7 @@ import { join } from 'node:path';
  * keeps the catalogues key-complete against each other, so every key resolved
  * here resolves in every one of them.
  */
-export const SUPPORTED_LOCALES = ['en', 'ru', 'es', 'fr', 'de', 'it', 'da'] as const;
+export const SUPPORTED_LOCALES = ['en', 'ru', 'es', 'fr', 'de', 'it', 'da', 'ms'] as const;
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 

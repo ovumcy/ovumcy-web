@@ -39,6 +39,7 @@ func TestPredictedDayCopyKeepsAnEstimateWord(t *testing.T) {
 		LangES: {"estimad", "probablemente", "estima"},
 		LangIT: {"stimat", "probabil"},
 		LangDA: {"estimat", "estimer", "forvent", "sandsynlig"},
+		LangMS: {"anggaran", "dijangka"},
 	}
 	keys := []string{
 		"dashboard.next_period_start_window",

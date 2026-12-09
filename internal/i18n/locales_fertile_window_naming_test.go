@@ -40,6 +40,7 @@ func TestPredictionSurfacesCarryAnEstimateQualifier(t *testing.T) {
 		LangFR: regexp.MustCompile(`(?i)estimé|estimation`),
 		LangIT: regexp.MustCompile(`(?i)stimat|stima\b`),
 		LangDA: regexp.MustCompile(`(?i)estimat|estimer|forventet|sandsynlig`),
+		LangMS: regexp.MustCompile(`(?i)anggaran|dijangka`),
 	}
 	keys := []string{
 		"dashboard.high_fertility_badge",
@@ -83,6 +84,7 @@ func TestCalendarLegendNamesOvulationAsAnEstimateInEveryLocale(t *testing.T) {
 		LangFR: regexp.MustCompile(`(?i)estimé`),
 		LangIT: regexp.MustCompile(`(?i)stimat`),
 		LangDA: regexp.MustCompile(`(?i)estimer|forventet`),
+		LangMS: regexp.MustCompile(`(?i)anggaran|dijangka`),
 	}
 	all := mustLoadAllLocaleMessages(t)
 	if len(all) != len(qualifiers) {

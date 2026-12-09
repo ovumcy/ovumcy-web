@@ -172,6 +172,28 @@ func TestLocalizedSymptomFrequencySummary_FrenchPluralization(t *testing.T) {
 	}
 }
 
+func TestLocalizedSymptomFrequencySummary_MalayPluralization(t *testing.T) {
+	// Malay does not inflect for number, so one form covers every count.
+	tests := []struct {
+		name     string
+		count    int
+		days     int
+		expected string
+	}{
+		{name: "singular count and day", count: 1, days: 1, expected: "1 kali (dalam 1 hari)"},
+		{name: "plural count and day", count: 2, days: 4, expected: "2 kali (dalam 4 hari)"},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := LocalizedSymptomFrequencySummary("ms", testCase.count, testCase.days)
+			if got != testCase.expected {
+				t.Fatalf("expected %q, got %q", testCase.expected, got)
+			}
+		})
+	}
+}
+
 func TestLocalizedSymptomFrequencySummary_DanishPluralization(t *testing.T) {
 	tests := []struct {
 		name     string

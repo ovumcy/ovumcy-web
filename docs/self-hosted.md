@@ -135,7 +135,7 @@ Do not start from the base compose file and then expose `8080` publicly as a sho
 
 These settings are valid, but they are not required for a safe first deployment:
 
-- `TZ` and `DEFAULT_LANGUAGE` (`en`, `ru`, `es`, `fr`, `de`, `it`, `da`) for operator preference
+- `TZ` and `DEFAULT_LANGUAGE` (`en`, `ru`, `es`, `fr`, `de`, `it`, `da`, `ms`) for operator preference
 - `DB_PATH` (default `data/ovumcy.db`) if you need the SQLite file somewhere other than the default inside the data volume. The bundled compose files already set it to `/app/data/ovumcy.db`; you only touch it for a non-standard layout or when running the binary or the operator CLI outside compose.
 - `RATE_LIMIT_*` variables if you need stricter or looser local policy — every endpoint's default and its two variable names are tabulated in [docs/security/auth-policy-and-rate-limits.md](security/auth-policy-and-rate-limits.md). Each `*_MAX` has a ceiling and each `*_WINDOW` is held to 1s–24h (1m–24h for the login, register, forgot-password, 2FA-challenge and password-reset-redeem windows, whose pairs are also held to at most 30 requests per minute); a value outside its range is logged at boot and replaced by the default, never applied. `.env.example` lists every ceiling.
 - `AUDIT_LOG_ENABLED` (default `false`) if you want per-action security-event lines for incident investigation. They stay on the host and never leave it, but they carry `user_id` and role, so treat the resulting stream as the same sensitivity class as the database and plan retention for it. Full contract in [docs/security/logging.md](security/logging.md).

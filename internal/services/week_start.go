@@ -40,7 +40,7 @@ func NormalizeWeekStart(raw string) string {
 // (the pre-#225 grid) for English and for no language at all.
 func DefaultWeekStartForLanguage(language string) string {
 	switch strings.ToLower(strings.TrimSpace(language)) {
-	case "da", "de", "es", "fr", "it", "ru":
+	case "da", "de", "es", "fr", "it", "ms", "ru":
 		return models.WeekStartMonday
 	default:
 		return models.DefaultWeekStart

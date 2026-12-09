@@ -39,6 +39,12 @@ func PluralCategory(language string, n int) string {
 			return "one"
 		}
 		return "other"
+	case LangMS:
+		// CLDR Malay has one plural category only: "other". Malay does not
+		// inflect a noun for number, and its count-bearing sentences say
+		// "3 hari" rather than "hari-hari" (reduplication marks plurality of an
+		// unspecified set, never a counted one), so there is no form to select.
+		return "other"
 	default:
 		if n == 1 {
 			return "one"
@@ -63,10 +69,17 @@ func PluralCategory(language string, n int) string {
 // Decision (2026-08-15): keep as production code, documented, rather than
 // resolve the production-scope dead-code finding by duplicating the table.
 func PluralCategories(language string) []string {
-	if strings.ToLower(strings.TrimSpace(language)) == LangRU {
+	switch strings.ToLower(strings.TrimSpace(language)) {
+	case LangRU:
 		return []string{"one", "few", "many"}
+	case LangMS:
+		// Malay carries no singular/plural distinction at all: "other" is the
+		// whole category set, so a Malay plural family owes exactly one value
+		// and must not carry a dead ".one" the parity test would flag.
+		return []string{"other"}
+	default:
+		return []string{"one", "other"}
 	}
-	return []string{"one", "other"}
 }
 
 // TranslatePlural resolves the plural variant of key for count n from a

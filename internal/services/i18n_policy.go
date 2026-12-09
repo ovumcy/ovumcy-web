@@ -363,6 +363,13 @@ func LocalizedSymptomFrequencySummary(language string, count int, days int) stri
 		return fmt.Sprintf("%d %s (in %d %s)", count, countWord, days, dayWord)
 	}
 
+	if lang == "ms" {
+		// Malay does not inflect a noun for number — "kali" and "hari" are the
+		// same word after one and after many — so there is no singular form to
+		// select here, unlike the es/it/en arms above.
+		return fmt.Sprintf("%d kali (dalam %d hari)", count, days)
+	}
+
 	countWord := "times"
 	if count == 1 {
 		countWord = "time"
