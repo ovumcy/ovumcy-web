@@ -665,7 +665,7 @@
   "stats.cycle_stack_truncated": "En cyklus, der er længere end skalaen, bliver skåret af ved kanten. Se den rigtige længde i tallet ved siden af.",
   "stats.cycle_stack_count": "Viser %d af %d afsluttede cyklusser.",
   "stats.cycle_stack_hidden_note": "Ældre cyklusser er ikke med, så hvis der var usædvanligt korte eller lange cyklusser blandt dem, ses de ikke her.",
-  "stats.cycle_stack_row_summary": "Cyklus, der startede %s. Længde: %d %s. Menstruation: %d %s. Dage med registreringer: %d.",
+  "stats.cycle_stack_row_summary": "Cyklus, der startede %s. Længde: %d %s Menstruation: %d %s Dage med registreringer: %d.",
   "stats.cycle_stack_row_fertile": "Frugtbart vindue (estimat): dag %d til dag %d.",
   "stats.cycle_stack_row_no_shift": "Temperaturen er målt de fleste dage i denne cyklus, men der er ikke fundet en tydelig temperaturstigning.",
   "stats.cycle_stack_no_shift_tag": "intet skift",
