@@ -668,6 +668,8 @@ byte-identical as `src/services/__fixtures__/cycle-prediction-golden-vectors.jso
 consumed by its reference tests; the app's cross-repo contract check fails on
 any byte difference, and this copy is the authoritative one.
 
+The BBT observed-ovulation vectors, [`internal/services/testdata/bbt-observed-ovulation-vectors.json`](../internal/services/testdata/bbt-observed-ovulation-vectors.json) (`TestBBTObservedOvulation_GoldenVectors`), are held the same way: byte-identical with ovumcy-app's `src/services/__fixtures__/bbt-observed-ovulation-vectors.json`, checked by its `scripts/check-cross-repo-contracts.mjs`.
+
 The Go source of truth here (`internal/services/cycles.go`) and ovumcy-app's
 TypeScript port (`src/services/cycle-prediction-policy.ts`) are hand-parallel
 implementations. If you change the prediction math, update the fixture here
