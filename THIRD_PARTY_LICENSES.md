@@ -25,12 +25,12 @@ file, so a row can name a subpackage (`golang.org/x/net/idna`) or appear beside 
 | Package | License | Text |
 | --- | --- | --- |
 | `github.com/boombuler/barcode` | MIT | [license text](https://github.com/boombuler/barcode/blob/6c824513bacc/LICENSE) |
-| `github.com/coreos/go-oidc/v3/oidc` | Apache-2.0 | [license text](https://github.com/coreos/go-oidc/blob/v3.21.0/LICENSE) |
+| `github.com/coreos/go-oidc/v3/oidc` | Apache-2.0 | [license text](https://github.com/coreos/go-oidc/blob/v3.22.0/LICENSE) |
 | `github.com/dustin/go-humanize` | MIT | [license text](https://github.com/dustin/go-humanize/blob/v1.0.1/LICENSE) |
 | `github.com/glebarez/go-sqlite` | BSD-3-Clause | [license text](https://github.com/glebarez/go-sqlite/blob/v1.21.2/LICENSE) |
 | `github.com/glebarez/sqlite` | MIT | [license text](https://github.com/glebarez/sqlite/blob/v1.11.0/License) |
-| `github.com/go-jose/go-jose/v4/json` | BSD-3-Clause | [license text](https://github.com/go-jose/go-jose/blob/v4.1.6/json/LICENSE) |
-| `github.com/go-jose/go-jose/v4` | Apache-2.0 | [license text](https://github.com/go-jose/go-jose/blob/v4.1.6/LICENSE) |
+| `github.com/go-jose/go-jose/v4/json` | BSD-3-Clause | [license text](https://github.com/go-jose/go-jose/blob/v4.1.8/json/LICENSE) |
+| `github.com/go-jose/go-jose/v4` | Apache-2.0 | [license text](https://github.com/go-jose/go-jose/blob/v4.1.8/LICENSE) |
 | `github.com/gofiber/fiber/v3` | MIT | [license text](https://github.com/gofiber/fiber/blob/v3.7.0/LICENSE) |
 | `github.com/gofiber/schema` | BSD-3-Clause | [license text](https://github.com/gofiber/schema/blob/v1.9.3/LICENSE) |
 | `github.com/gofiber/utils/v2/simd` | MIT | [license text](https://github.com/gofiber/utils/blob/v2.6.4/simd/LICENSE) |
@@ -56,11 +56,11 @@ file, so a row can name a subpackage (`golang.org/x/net/idna`) or appear beside 
 | `github.com/valyala/bytebufferpool` | MIT | [license text](https://github.com/valyala/bytebufferpool/blob/v1.0.0/LICENSE) |
 | `github.com/valyala/fasthttp/reuseport` | MIT | [license text](https://github.com/valyala/fasthttp/blob/v1.81.0/reuseport/LICENSE) |
 | `github.com/valyala/fasthttp` | MIT | [license text](https://github.com/valyala/fasthttp/blob/v1.81.0/LICENSE) |
-| `golang.org/x/crypto` | BSD-3-Clause | [license text](https://cs.opensource.google/go/x/crypto/+/v0.59.0:LICENSE) |
-| `golang.org/x/net` | BSD-3-Clause | [license text](https://cs.opensource.google/go/x/net/+/v0.63.0:LICENSE) |
+| `golang.org/x/crypto` | BSD-3-Clause | [license text](https://cs.opensource.google/go/x/crypto/+/v0.60.0:LICENSE) |
+| `golang.org/x/net` | BSD-3-Clause | [license text](https://cs.opensource.google/go/x/net/+/v0.64.0:LICENSE) |
 | `golang.org/x/oauth2` | BSD-3-Clause | [license text](https://cs.opensource.google/go/x/oauth2/+/v0.38.0:LICENSE) |
 | `golang.org/x/sync/semaphore` | BSD-3-Clause | [license text](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) |
-| `golang.org/x/sys` | BSD-3-Clause | [license text](https://cs.opensource.google/go/x/sys/+/v0.50.0:LICENSE) |
+| `golang.org/x/sys` | BSD-3-Clause | [license text](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE) |
 | `golang.org/x/text` | BSD-3-Clause | [license text](https://cs.opensource.google/go/x/text/+/v0.44.0:LICENSE) |
 | `gorm.io/driver/postgres` | MIT | [license text](https://github.com/go-gorm/postgres/blob/v1.6.3/License) |
 | `gorm.io/gorm` | MIT | [license text](https://github.com/go-gorm/gorm/blob/v1.31.2/LICENSE) |
