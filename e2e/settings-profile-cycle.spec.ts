@@ -1,3 +1,5 @@
+import { at } from './support/defined';
+import { parseISODateParts } from './support/iso-date-helpers';
 import { expect, test, type Locator, type Page } from './support/fixtures';
 import { fillDateField } from './support/date-field-helpers';
 import {
@@ -72,7 +74,7 @@ async function browserTimezone(page: Page): Promise<string> {
 }
 
 function shiftISODate(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map((part) => Number(part));
+  const [y, m, d] = parseISODateParts(iso);
   const date = new Date(y, m - 1, d);
   date.setDate(date.getDate() + days);
   return toISODate(date);
@@ -217,7 +219,7 @@ test.describe('Settings: profile and cycle', () => {
     await expect(displayNameInput).toHaveValue(newName);
     await expect(navIdentityChip(page)).toContainText(newName);
     await expect(navIdentityChip(page)).not.toContainText(creds.email);
-    await expect(navIdentityChip(page)).not.toContainText(creds.email.split('@')[0]);
+    await expect(navIdentityChip(page)).not.toContainText(at(creds.email.split('@'), 0));
     const identityTextStyles = await navIdentityChip(page)
       .locator('[data-current-user-identity]')
       .evaluate((node) => {
@@ -261,7 +263,7 @@ test.describe('Settings: profile and cycle', () => {
       localeText('en', 'nav.profile_name_hint')
     );
     await expect(navIdentityChip(page)).not.toContainText(creds.email);
-    await expect(navIdentityChip(page)).not.toContainText(creds.email.split('@')[0]);
+    await expect(navIdentityChip(page)).not.toContainText(at(creds.email.split('@'), 0));
   });
 
   test('cycle settings persist, affect dashboard predictions, and reject future last-period date', async ({

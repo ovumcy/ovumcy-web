@@ -1,3 +1,4 @@
+import { parseISODateParts } from './support/iso-date-helpers';
 import { test, expect, type Page } from './support/fixtures';
 import {
   completeOnboardingIfPresent,
@@ -193,7 +194,7 @@ test.describe('Dashboard: fertility badge', () => {
     const today = await todayISOFromDashboard(page);
 
     function shiftISO(iso: string, days: number): string {
-      const [year, month, day] = iso.split('-').map(Number);
+      const [year, month, day] = parseISODateParts(iso);
       const date = new Date(year, month - 1, day);
       date.setDate(date.getDate() + days);
       return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

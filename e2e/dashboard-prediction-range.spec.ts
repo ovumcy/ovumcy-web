@@ -1,3 +1,4 @@
+import { at } from './support/defined';
 import { expect, test } from './support/fixtures';
 import { displayDatesIn } from './support/date-field-helpers';
 import { dashboardNextPeriodText } from './support/dashboard-helpers';
@@ -44,10 +45,10 @@ test.describe('Dashboard prediction range', () => {
     // assertion below follows the fixture instead of a typed day count.
     const completedLengths = cycleStartOffsets
       .slice(1)
-      .map((offset, index) => offset - cycleStartOffsets[index])
+      .map((offset, index) => offset - at(cycleStartOffsets, index))
       .sort((a, b) => a - b);
-    const medianLength = completedLengths[Math.floor(completedLengths.length / 2)];
-    const daysToProjectedStart = cycleStartOffsets[cycleStartOffsets.length - 1] + medianLength;
+    const medianLength = at(completedLengths, Math.floor(completedLengths.length / 2));
+    const daysToProjectedStart = at(cycleStartOffsets, -1) + medianLength;
 
     // The page reads "today" from the request timezone; pin it to the browser's
     // so the rendered dates and the dates computed here share one calendar day.
@@ -65,15 +66,16 @@ test.describe('Dashboard prediction range', () => {
     expect(renderedDates, `regular user with variability should see a range: ${nextPeriodText}`)
       .toHaveLength(2);
     const projectedStart = shiftISODate(today, daysToProjectedStart);
-    expect(renderedDates[0] > today).toBeTruthy();
-    expect(renderedDates[1] > renderedDates[0]).toBeTruthy();
+    const [windowStart, windowEnd] = [at(renderedDates, 0), at(renderedDates, 1)];
+    expect(windowStart > today).toBeTruthy();
+    expect(windowEnd > windowStart).toBeTruthy();
     // The window must contain the day the fixture projects, so two ordered
     // dates drawn from the wrong anchor no longer pass. The bound holds by
     // construction of the symmetric ±span window around the projected start
     // (dashboard_cycle.go), so it checks the anchor date, not the window width.
     expect(
-      renderedDates[0] <= projectedStart && projectedStart <= renderedDates[1],
-      `window ${renderedDates[0]}..${renderedDates[1]} must contain ${projectedStart}`,
+      windowStart <= projectedStart && projectedStart <= windowEnd,
+      `window ${windowStart}..${windowEnd} must contain ${projectedStart}`,
     ).toBeTruthy();
 
     // The range names the quantity it shows, so a regular owner gets no

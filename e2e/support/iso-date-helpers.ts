@@ -9,9 +9,19 @@
  * such edge. Keep it dependency-free.
  */
 
+/** Splits `YYYY-MM-DD` into numeric [year, month, day]; throws on any other shape. */
+export function parseISODateParts(iso: string): [number, number, number] {
+  const parts = iso.split('-').map((part) => Number(part));
+  const [year, month, day] = parts;
+  if (parts.length !== 3 || year === undefined || month === undefined || day === undefined) {
+    throw new Error(`Invalid ISO date: ${iso}`);
+  }
+  return [year, month, day];
+}
+
 /** Shifts an ISO date by whole days in local time (a negative count goes back). */
 export function shiftISODate(iso: string, days: number): string {
-  const [year, month, day] = iso.split('-').map((part) => Number(part));
+  const [year, month, day] = parseISODateParts(iso);
   const shifted = new Date(year, month - 1, day);
   shifted.setDate(shifted.getDate() + days);
   const yyyy = shifted.getFullYear();

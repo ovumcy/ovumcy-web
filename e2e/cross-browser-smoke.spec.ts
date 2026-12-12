@@ -125,7 +125,7 @@ test.describe('Cross-browser smoke', () => {
     test.skip(entries.length === 0, `no engine-specific allowlist entry for ${browserName}`);
 
     // The app's own header, so the probe stops reproducing if the policy changes too.
-    const policy = (await page.request.get('/register')).headers()['content-security-policy'];
+    const policy = (await page.request.get('/register')).headers()['content-security-policy'] ?? '';
     expect(policy).toContain("style-src 'self'");
 
     for (const [index, entry] of entries.entries()) {
