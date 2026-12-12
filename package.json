@@ -34,7 +34,7 @@
     "otplib": "13.6.0",
     "tailwindcss": "^4.3.0",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.75.0"
   },
   "overrides": {
     "@parcel/watcher": "^2.6.0",
