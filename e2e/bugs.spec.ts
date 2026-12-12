@@ -1,3 +1,4 @@
+import { parseISODateParts } from './support/iso-date-helpers';
 import { expect, test, type Page } from './support/fixtures';
 import { fillDateField, formatDisplayDate } from './support/date-field-helpers';
 import { onboardingStepOneSubmit, selectOnboardingStartDate } from './support/onboarding-helpers';
@@ -25,7 +26,7 @@ import {
 import { browserTimezone, setRequestTimezoneFromBrowser } from './support/timezone-helpers';
 
 function shiftISODate(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map((part) => Number(part));
+  const [y, m, d] = parseISODateParts(iso);
   const date = new Date(y, m - 1, d);
   date.setDate(date.getDate() + days);
 
@@ -333,7 +334,7 @@ test.describe('Bug regressions', () => {
       // even with the toggle on. Falls back to the 5th of the prior month until
       // today reaches the 9th.
       const todayISO = await browserLocalISODate(page);
-      const [todayYear, todayMonth, todayDay] = todayISO.split('-').map((part) => Number(part));
+      const [todayYear, todayMonth, todayDay] = parseISODateParts(todayISO);
       const monthAnchor =
         todayDay >= 9 ? new Date(todayYear, todayMonth - 1, 5) : new Date(todayYear, todayMonth - 2, 5);
       const onboardingDate = `${monthAnchor.getFullYear()}-${String(monthAnchor.getMonth() + 1).padStart(2, '0')}-05`;

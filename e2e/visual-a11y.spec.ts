@@ -1,3 +1,4 @@
+import { at } from './support/defined';
 import { expect, test, type Page } from './support/fixtures';
 import { acceptCycleStartConfirms, mutatingRequestsDuring } from './support/confirm-dialog-helpers';
 import {
@@ -54,16 +55,16 @@ async function seedStatsInsightState(page: Page, prefix: string): Promise<void> 
     await markCycleStart(page, cycleStart);
   }
 
-  await saveCycleFactorOnDay(page, shiftISODate(cycleStarts[0], 2), 'stress');
-  await saveCycleFactorOnDay(page, shiftISODate(cycleStarts[1], 2), 'travel');
-  await saveCycleFactorOnDay(page, shiftISODate(cycleStarts[2], 2), 'stress');
+  await saveCycleFactorOnDay(page, shiftISODate(at(cycleStarts, 0), 2), 'stress');
+  await saveCycleFactorOnDay(page, shiftISODate(at(cycleStarts, 1), 2), 'travel');
+  await saveCycleFactorOnDay(page, shiftISODate(at(cycleStarts, 2), 2), 'stress');
 
   const currentCycleStart = shiftISODate(today, -8);
 
   const bbtDays = [0, 1, 2, 3, 4].map((offset) => shiftISODate(currentCycleStart, offset));
   const bbtValues = ['36.40', '36.45', '36.50', '36.55', '36.60'];
   for (let index = 0; index < bbtDays.length; index += 1) {
-    await saveBBTOnDay(page, bbtDays[index], bbtValues[index]);
+    await saveBBTOnDay(page, at(bbtDays, index), at(bbtValues, index));
   }
 }
 
@@ -454,18 +455,19 @@ test.describe('Visual and accessibility regressions', () => {
       // without seeding a cycle per state, and the next applyTheme reload
       // restores them.
       const fills = new Set<string>();
-      for (const [phase, fertility] of [
-        ['menstrual', 'outside_estimated_window'],
-        ['follicular', 'outside_estimated_window'],
-        ['luteal', 'outside_estimated_window'],
-        ['luteal', 'fertile'],
-      ]) {
+      const states: readonly { phase: string; fertility: string }[] = [
+        { phase: 'menstrual', fertility: 'outside_estimated_window' },
+        { phase: 'follicular', fertility: 'outside_estimated_window' },
+        { phase: 'luteal', fertility: 'outside_estimated_window' },
+        { phase: 'luteal', fertility: 'fertile' },
+      ];
+      for (const { phase, fertility } of states) {
         await editor.evaluate(
           (node, value) => {
-            node.setAttribute('data-phase', value[0]);
-            node.setAttribute('data-fertility', value[1]);
+            node.setAttribute('data-phase', value.phase);
+            node.setAttribute('data-fertility', value.fertility);
           },
-          [phase, fertility]
+          { phase, fertility }
         );
         await expect(editor).toHaveAttribute('data-phase', phase);
         await expect(editor).toHaveAttribute('data-fertility', fertility);

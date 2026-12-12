@@ -1,3 +1,4 @@
+import { parseISODateParts } from './support/iso-date-helpers';
 import { expect, test, type Page } from './support/fixtures';
 import {
   completeOnboardingIfPresent,
@@ -14,7 +15,7 @@ import { openCalendarDayEditor, saveDayEditorForm } from './support/stats-helper
 import { setRequestTimezoneFromBrowser } from './support/timezone-helpers';
 
 function shiftISODate(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map((part) => Number(part));
+  const [y, m, d] = parseISODateParts(iso);
   const date = new Date(y, m - 1, d);
   date.setDate(date.getDate() + days);
 
