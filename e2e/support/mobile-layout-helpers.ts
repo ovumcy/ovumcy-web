@@ -62,7 +62,7 @@ function parseColorAlpha(color: string): number | null {
     return null;
   }
 
-  const parts = channels[1]
+  const parts = (channels[1] ?? '')
     .split(/[\s,/]+/)
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
@@ -73,9 +73,13 @@ function parseColorAlpha(color: string): number | null {
     return null;
   }
 
-  const alpha = parts[3].endsWith('%')
-    ? Number.parseFloat(parts[3].slice(0, -1)) / 100
-    : Number.parseFloat(parts[3]);
+  const rawAlpha = parts[3];
+  if (rawAlpha === undefined) {
+    return null;
+  }
+  const alpha = rawAlpha.endsWith('%')
+    ? Number.parseFloat(rawAlpha.slice(0, -1)) / 100
+    : Number.parseFloat(rawAlpha);
   return Number.isFinite(alpha) ? alpha : null;
 }
 
@@ -195,6 +199,10 @@ export async function measureCalendarMonthGrid(page: Page): Promise<CalendarMont
     }
 
     const boxes = cells.map((cell) => cell.getBoundingClientRect());
+    const firstBox = boxes[0];
+    if (!firstBox) {
+      throw new Error('calendar grid has no cells');
+    }
     const rowTops = new Set(boxes.map((box) => Math.round(box.top)));
 
     return {
@@ -204,8 +212,8 @@ export async function measureCalendarMonthGrid(page: Page): Promise<CalendarMont
       tabbarTop: tabbar.getBoundingClientRect().top,
       rows: rowTops.size,
       cellCount: cells.length,
-      cellWidth: boxes[0].width,
-      cellHeight: boxes[0].height,
+      cellWidth: firstBox.width,
+      cellHeight: firstBox.height,
     };
   });
 

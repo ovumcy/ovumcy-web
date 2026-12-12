@@ -28,8 +28,11 @@ async function measure(page: Page) {
     const parse = (value: string): { rgb: Rgb; a: number } => {
       const m = /rgba?\(([^)]+)\)/.exec(value);
       if (!m) throw new Error(`unparsable colour: ${value}`);
-      const parts = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
-      return { rgb: [parts[0], parts[1], parts[2]], a: parts[3] ?? 1 };
+      const [r, g, b, a = 1] = (m[1] ?? '').split(/[ ,/]+/).filter(Boolean).map(Number);
+      if (r === undefined || g === undefined || b === undefined) {
+        throw new Error(`colour has fewer than three channels: ${value}`);
+      }
+      return { rgb: [r, g, b], a };
     };
     const probe = document.createElement('span');
     document.body.appendChild(probe);
@@ -42,7 +45,8 @@ async function measure(page: Page) {
     probe.remove();
     const flatten = (value: string): Rgb => {
       const { rgb, a } = parse(value);
-      return rgb.map((c, i) => c * a + card.rgb[i] * (1 - a)) as Rgb;
+      const mix = (c: number, under: number) => c * a + under * (1 - a);
+      return [mix(rgb[0], card.rgb[0]), mix(rgb[1], card.rgb[1]), mix(rgb[2], card.rgb[2])];
     };
     const lum = ([r, g, b]: Rgb) => {
       const lin = (c: number) => {
@@ -52,8 +56,8 @@ async function measure(page: Page) {
       return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
     };
     const ratio = (a: Rgb, b: Rgb) => {
-      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-      return (hi + 0.05) / (lo + 0.05);
+      const [la, lb] = [lum(a), lum(b)];
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
     };
 
     const swatches: Record<string, number> = {};
@@ -88,15 +92,18 @@ async function focusRingRatio(page: Page): Promise<{ ratio: number; style: strin
   await page.keyboard.press('Tab');
   return today.evaluate((el) => {
     const cs = getComputedStyle(el);
-    const parts = /rgba?\(([^)]+)\)/.exec(cs.outlineColor)![1].split(/[ ,/]+/).map(Number);
+    const parts = (/rgba?\(([^)]+)\)/.exec(cs.outlineColor)?.[1] ?? '').split(/[ ,/]+/).map(Number);
     const lin = (c: number) => {
       const s = c / 255;
       return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
     };
     const lum = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-    const page = getComputedStyle(document.body).backgroundColor.match(/\d+(\.\d+)?/g)!.map(Number);
-    const a = lum(parts[0], parts[1], parts[2]);
-    const b = lum(page[0], page[1], page[2]);
+    const pageRgb = (getComputedStyle(document.body).backgroundColor.match(/\d+(\.\d+)?/g) ?? []).map(Number);
+    // A missing channel becomes NaN, which fails the ratio assertion instead of passing quietly.
+    const [pr = NaN, pg = NaN, pb = NaN] = parts;
+    const [br = NaN, bg = NaN, bb = NaN] = pageRgb;
+    const a = lum(pr, pg, pb);
+    const b = lum(br, bg, bb);
     return {
       ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
       style: `${cs.outlineStyle} ${cs.outlineWidth}`,

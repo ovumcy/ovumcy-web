@@ -11,7 +11,8 @@
     "build": "npm run build:css && npm run build:js",
     "lint": "npm run lint:js && npm run lint:types",
     "lint:js": "eslint --max-warnings=0 web/src/js web/static/js/chart-lite.js web/static/js/settings-export.js scripts e2e playwright.config.ts && node ./scripts/lint-app-bundle.mjs",
-    "lint:types": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint:types": "npm run typecheck",
     "test:unit": "node --test web/src/js/__tests__/*.test.mjs",
     "e2e": "node ./scripts/run-e2e.mjs --mode=stable --project=chromium",
     "e2e:ci": "node ./scripts/run-e2e.mjs --mode=ci --project=chromium",
@@ -33,8 +34,8 @@
     "jsdom": "31.0.1",
     "otplib": "13.6.0",
     "tailwindcss": "^4.3.0",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.75.0"
   },
   "overrides": {
     "@parcel/watcher": "^2.6.0",

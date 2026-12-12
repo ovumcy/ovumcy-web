@@ -48,15 +48,15 @@ for (const theme of ['light', 'dark'] as const) {
     const fg = channels(painted.color);
     expect(bg.length === 3 || bg[3] === 1, `the toast background is opaque, got ${painted.background}`).toBe(true);
 
-    const luminance = ([r, g, b]: number[]): number => {
-      const lin = [r, g, b].map((c) => {
+    const luminance = ([r = NaN, g = NaN, b = NaN]: number[]): number => {
+      const lin = (c: number) => {
         const x = c / 255;
         return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+      };
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
     };
-    const [hi, lo] = [luminance(bg), luminance(fg)].sort((a, b) => b - a);
-    expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(WCAG_AA_TEXT_CONTRAST);
+    const [lumBg, lumFg] = [luminance(bg), luminance(fg)];
+    expect((Math.max(lumBg, lumFg) + 0.05) / (Math.min(lumBg, lumFg) + 0.05)).toBeGreaterThanOrEqual(WCAG_AA_TEXT_CONTRAST);
   });
 }
 

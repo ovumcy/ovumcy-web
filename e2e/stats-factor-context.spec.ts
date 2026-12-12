@@ -1,3 +1,4 @@
+import { at } from './support/defined';
 import { expect, test } from './support/fixtures';
 import { logoutViaAPI } from './support/auth-helpers';
 import { dashboardNextPeriodText } from './support/dashboard-helpers';
@@ -71,7 +72,7 @@ test.describe('Stats factor context', () => {
     // window and a third completed cycle reaches the insights tier the factor
     // context shares. Without it the absent hint proves nothing — a hook that
     // never renders reads exactly the same way.
-    await saveCycleFactorOnDay(page, shiftISODate(cycleStarts[1], 2), 'stress');
+    await saveCycleFactorOnDay(page, shiftISODate(at(cycleStarts, 1), 2), 'stress');
     await markCycleStartViaAPI(page, shiftISODate(today, -84));
 
     await page.goto('/dashboard');
@@ -94,9 +95,9 @@ test.describe('Stats factor context', () => {
       await markCycleStart(page, cycleStart);
     }
 
-    await saveCycleFactorOnDay(page, shiftISODate(cycleStarts[0], 2), 'stress');
-    await saveCycleFactorOnDay(page, shiftISODate(cycleStarts[1], 2), 'travel');
-    await saveCycleFactorOnDay(page, shiftISODate(cycleStarts[2], 2), 'stress');
+    await saveCycleFactorOnDay(page, shiftISODate(at(cycleStarts, 0), 2), 'stress');
+    await saveCycleFactorOnDay(page, shiftISODate(at(cycleStarts, 1), 2), 'travel');
+    await saveCycleFactorOnDay(page, shiftISODate(at(cycleStarts, 2), 2), 'stress');
 
     await page.goto('/dashboard');
     await expect(page).toHaveURL(/\/dashboard$/);
@@ -112,7 +113,7 @@ test.describe('Stats factor context', () => {
     const nextPeriodText = await dashboardNextPeriodText(page);
     const renderedDates = await displayDatesIn(page, nextPeriodText);
     expect(renderedDates, `range mode should render a date range: ${nextPeriodText}`).toHaveLength(2);
-    expect(renderedDates[1] > renderedDates[0]).toBeTruthy();
+    expect(at(renderedDates, 1) > at(renderedDates, 0)).toBeTruthy();
 
     // Range mode, not sparse mode — asserted on the single-valued explainer key
     // rather than by forbidding the sparse phrase, which any rewording defeats.

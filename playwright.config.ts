@@ -25,13 +25,13 @@ const firefoxCoopWorkaround =
     : {};
 
 const envWorkers = Number.parseInt(process.env.PLAYWRIGHT_WORKERS ?? '', 10);
-const workers = Number.isInteger(envWorkers) && envWorkers > 0 ? envWorkers : undefined;
+const workers = Number.isInteger(envWorkers) && envWorkers > 0 ? { workers: envWorkers } : {};
 const isCI = !!process.env.CI;
 
 export default defineConfig({
   testDir: 'e2e',
   timeout: 30 * 1000,
-  workers,
+  ...workers,
   // Fail CI if a `.only` was left in a spec, and retry flaky tests on CI only so
   // local runs surface flakiness instead of hiding it behind retries.
   forbidOnly: isCI,

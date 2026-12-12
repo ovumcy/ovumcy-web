@@ -1,3 +1,4 @@
+import { at } from './support/defined';
 import { test, expect, type Page } from './support/fixtures';
 import { apiOriginHeader } from './support/auth-helpers';
 import {
@@ -85,7 +86,7 @@ test.describe('Stats: BBT chart', () => {
     // Slight upward drift mimics a typical follicular -> luteal pattern.
     const bbtSeries = [36.2, 36.3, 36.35, 36.4, 36.55, 36.7];
     for (let offset = -5; offset <= 0; offset += 1) {
-      await saveDayBBT(page, shiftISODate(today, offset), bbtSeries[offset + 5]);
+      await saveDayBBT(page, shiftISODate(today, offset), at(bbtSeries, offset + 5));
     }
 
     // Sanity-check persistence before asserting the chart renders.
@@ -185,11 +186,11 @@ test.describe('Stats: BBT chart', () => {
     );
     // The same cell the table prints for that day — one reading, one string.
     await expect(bbtChart.locator('[data-chart-tooltip-value]')).toHaveText(
-      expectedCells[hoveredIndex]
+      at(expectedCells, hoveredIndex)
     );
     await expect(
       disclosure.locator('[data-bbt-table-row]').nth(hoveredIndex).locator('[data-bbt-table-value]')
-    ).toHaveText(expectedCells[hoveredIndex]);
+    ).toHaveText(at(expectedCells, hoveredIndex));
 
     // Dismissible: the same readout must not stay pinned over the chart.
     await page.keyboard.press('Escape');

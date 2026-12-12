@@ -1,3 +1,5 @@
+import { at } from './support/defined';
+import { parseISODateParts } from './support/iso-date-helpers';
 import { expect, test, type Locator, type Page } from './support/fixtures';
 import { dashboardNextPeriodText } from './support/dashboard-helpers';
 import {
@@ -32,7 +34,7 @@ function toISODate(date: Date): string {
 }
 
 function shiftISODate(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map((part) => Number(part));
+  const [y, m, d] = parseISODateParts(iso);
   const date = new Date(y, m - 1, d);
   date.setDate(date.getDate() + days);
   return toISODate(date);
@@ -280,10 +282,13 @@ test.describe('Onboarding flow', () => {
       await applyTheme(page, theme);
       await selectOnboardingStartDate(page, today);
 
-      const [selected] = await expectTextContrastAA(
-        page,
-        '.onboarding-day-cell-selected',
-        `onboarding selected day cell (${theme})`
+      const selected = at(
+        await expectTextContrastAA(
+          page,
+          '.onboarding-day-cell-selected',
+          `onboarding selected day cell (${theme})`
+        ),
+        0
       );
       // A selected state is neither a progression nor an uncertainty, so it
       // carries no gradient — and a background-image is exactly what automated

@@ -1,3 +1,4 @@
+import { parseISODateParts } from './support/iso-date-helpers';
 import { expect, test, type Locator, type Page } from './support/fixtures';
 import {
   completeOnboardingIfPresent,
@@ -32,7 +33,7 @@ import {
 } from './support/confirm-dialog-helpers';
 
 function shiftISODate(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map((part) => Number(part));
+  const [y, m, d] = parseISODateParts(iso);
   const date = new Date(y, m - 1, d);
   date.setDate(date.getDate() + days);
 

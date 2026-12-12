@@ -7,7 +7,14 @@ function splitISODate(isoDate: string): { year: string; month: string; day: stri
   }
 
   const [year, month, day] = parts;
-  if (!/^\d{4}$/.test(year) || !/^\d{2}$/.test(month) || !/^\d{2}$/.test(day)) {
+  if (
+    year === undefined ||
+    month === undefined ||
+    day === undefined ||
+    !/^\d{4}$/.test(year) ||
+    !/^\d{2}$/.test(month) ||
+    !/^\d{2}$/.test(day)
+  ) {
     throw new Error(`Invalid ISO date: ${isoDate}`);
   }
 

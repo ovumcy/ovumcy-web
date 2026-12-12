@@ -1,3 +1,4 @@
+import { at } from './support/defined';
 import { expect, test, type Page } from './support/fixtures';
 import {
   completeOnboardingIfPresent,
@@ -176,7 +177,7 @@ test.describe('Navigation and language switch', () => {
     }
 
     // The saved preference survives a reload, not just the htmx swap that set it.
-    const lastLocale = SUPPORTED_LOCALES[SUPPORTED_LOCALES.length - 1];
+    const lastLocale = at(SUPPORTED_LOCALES, -1);
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', lastLocale);
     await expectPageTitle(page, lastLocale, 'settings.title');

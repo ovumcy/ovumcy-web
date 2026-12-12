@@ -95,7 +95,9 @@ test.describe('calendar auto-fill catch-up inside the running period', () => {
   test('a day the owner left un-ticked inside the gap is not refilled', async ({ page }) => {
     const startISO = await onboardWithAutoFillOffAndAnOldPeriodStart(page, 'autofill-topup-unticked');
     const todayISO = isoToday();
-    const [firstGapISO, keptISO, lastGapISO] = [1, 2, 3].map((offset) => shiftISODate(startISO, offset));
+    const firstGapISO = shiftISODate(startISO, 1);
+    const keptISO = shiftISODate(startISO, 2);
+    const lastGapISO = shiftISODate(startISO, 3);
 
     // A notes-only save leaves a row with the period un-ticked on the middle day.
     const keptNote = `topup-kept-${Date.now()}`;

@@ -1,3 +1,4 @@
+import { parseISODateParts } from './support/iso-date-helpers';
 import { expect, test, type Page } from './support/fixtures';
 import { saveSettingsLanguage } from './support/language-helpers';
 import { localeText, localeTextByLocale, type Locale } from './support/locale-helpers';
@@ -39,8 +40,8 @@ const ESTIMATE_PAUSED_KEY = 'dashboard.next_period_estimate_paused';
 
 /** Whole calendar days from `fromISO` to `toISO`, DST-proof (UTC arithmetic). */
 function isoDaysBetween(fromISO: string, toISO: string): number {
-  const [fromYear, fromMonth, fromDay] = fromISO.split('-').map((part) => Number(part));
-  const [toYear, toMonth, toDay] = toISO.split('-').map((part) => Number(part));
+  const [fromYear, fromMonth, fromDay] = parseISODateParts(fromISO);
+  const [toYear, toMonth, toDay] = parseISODateParts(toISO);
   const millisPerDay = 24 * 60 * 60 * 1000;
   return Math.round(
     (Date.UTC(toYear, toMonth - 1, toDay) - Date.UTC(fromYear, fromMonth - 1, fromDay)) /

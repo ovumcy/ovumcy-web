@@ -1,3 +1,4 @@
+import { at } from './support/defined';
 import { expect, test, type Locator, type Page } from './support/fixtures';
 import {
   apiOriginHeader,
@@ -421,11 +422,11 @@ test.describe('Dashboard: today editor', () => {
     // the row is readable before the first tap.
     const scaleEnds = picker.locator('[data-mood-scale-ends]');
     await expect(scaleEnds).toBeVisible();
-    await expect(scaleEnds).toContainText(expectedNames[0]);
-    await expect(scaleEnds).toContainText(expectedNames[expectedNames.length - 1]);
+    await expect(scaleEnds).toContainText(at(expectedNames, 0));
+    await expect(scaleEnds).toContainText(at(expectedNames, -1));
 
     const chosenIndex = Math.floor(steps.length / 2);
-    const chosenOption = picker.locator(`label[data-mood-option="${steps[chosenIndex].step}"]`);
+    const chosenOption = picker.locator(`label[data-mood-option="${at(steps, chosenIndex).step}"]`);
     // Tapped the way it is used: the chip is the affordance, and the row is
     // centred first so the fixed mobile tabbar cannot be what receives the tap.
     const chosenChip = chosenOption.locator('.chip-round');

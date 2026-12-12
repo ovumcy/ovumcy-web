@@ -59,7 +59,7 @@ function parseCssColor(value: string): Rgba | null {
     return null;
   }
 
-  const parts = functional[1].split(/[\s,/]+/).filter((part) => part.length > 0);
+  const parts = (functional[1] ?? '').split(/[\s,/]+/).filter((part) => part.length > 0);
   if (parts.length < 3 || parts.length > 4) {
     return null;
   }
@@ -71,10 +71,14 @@ function parseCssColor(value: string): Rgba | null {
     return Number.isFinite(numeric) ? numeric : null;
   };
 
-  const r = channel(parts[0], 255);
-  const g = channel(parts[1], 255);
-  const b = channel(parts[2], 255);
-  const a = parts.length === 4 ? channel(parts[3], 1) : 1;
+  const [rawR, rawG, rawB, rawA] = parts;
+  if (rawR === undefined || rawG === undefined || rawB === undefined) {
+    return null;
+  }
+  const r = channel(rawR, 255);
+  const g = channel(rawG, 255);
+  const b = channel(rawB, 255);
+  const a = rawA === undefined ? 1 : channel(rawA, 1);
   if (r === null || g === null || b === null || a === null) {
     return null;
   }
