@@ -9,6 +9,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 *New entries accumulate as per-pull-request fragments in [changelog.d/](changelog.d/) and are assembled here at release.*
 
+## [2.5.0] - 2026-12-13
+
+### Added
+
+- **Danish interface language.** Ovumcy can now be used in Danish (`da`): pick "Dansk" in the language switcher or set `DEFAULT_LANGUAGE=da`. Dates use Danish month and weekday names and the ordinal dot ("ons. 18. feb."), numbers use a decimal comma, and new Danish accounts start the week on Monday. Translation contributed by @denogio.
+
+- **Malay interface language.** Ovumcy can now be used in Malay (`ms`): pick "Bahasa Melayu" in the language switcher or set `DEFAULT_LANGUAGE=ms`. Dates use Malay month and weekday names ("Isnin, 5 Januari 2026"), new Malay accounts start the week on Monday, and numbers use a decimal point. Malay has a single plural category, so count-bearing sentences carry one form each.
+
+- **Prebuilt Linux binaries on every release.** Each GitHub Release now carries static `amd64` and `arm64` binaries with a `SHA256SUMS` file and a build provenance attestation, so a non-Docker install needs neither Go nor Node.js (#1465). README › Prebuilt binary covers verification and the required settings.
+
+### Changed
+
+- **Security contact moved to the project domain.** Vulnerability reports by email now go to `security@ovumcy.com` (SECURITY.md).
+
+- **Impersonation reports go to the project domain.** The README now points reports of a site impersonating Ovumcy to `security@ovumcy.com`.
+
+### Fixed
+
+- **Spanish basal temperature abbreviation.** The interface now abbreviates basal body temperature as "TCB" instead of "TBC", which also reads as tuberculosis.
+
+- **Danish statistics page.** The cycle-chart summary and the per-cycle rows no longer print a doubled full stop after the day unit ("28 d..").
+
+- **A script's request to a security setting no longer reads a refused change as saved.** Changing the password, regenerating the recovery code, turning two-factor sign-in on or off, linking or unlinking a sign-in provider, clearing data and deleting the account answer a session revoked mid-request with the JSON error (`401`, or the mapped status) when the request names neither JSON nor `text/html`, as the other routes already did. HTMX and plain-form requests still go to the sign-in page.
+- **A storage fault during onboarding is reported as a save error.** It used to be relabelled as "onboarding already complete" whenever the account read as completed afterwards, so it was never logged.
+- **A confirm dialog that is open keeps its place.** A data-wipe confirmation that became ready while the "leave without saving" dialog was open used to replace it, putting the wipe's confirm button under a click meant for the other dialog. The late confirmation is now dropped; submit the wipe again.
+
+- **The source-build instructions name the restore fence.** README › From source now sets `CALENDAR_FEED_FENCE_PATH`, without which the server refuses to start.
+
+### Security
+
+- **Go toolchain bumped to 1.27.5.** The module's `go` line (`go.mod`) and the runtime image's builder stage (`golang:1.27.5-alpine3.24` in the `Dockerfile`) both move, which clears GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049 and GO-2026-7052 in the standard library (`net/http`, `mime/multipart`, `encoding/json` and others), reported by govulncheck. The final runtime stage is unchanged.
+- **`golang.org/x/net` 0.64.0** clears GO-2026-7051. `golang.org/x/crypto` 0.60.0, `golang.org/x/sys` 0.51.0 and `github.com/coreos/go-oidc/v3` 3.22.0 move with it; `github.com/valyala/fasthttp` stays at 1.81.0 until a Fiber release serves static files under 1.82.
+
+### Internal
+
+- **E2E specs are type-checked under TypeScript 6.0.3 with strict compiler flags.** `tsconfig.json` turns on the stricter checks, the specs and their support helpers are adjusted to pass them, and a new `npm run typecheck` script runs the compiler without emitting.
+
+### Dependencies
+
+- **Go modules:** `golang.org/x/crypto` 0.61.0, `golang.org/x/net` 0.65.0, `golang.org/x/text` 0.45.0, `golang.org/x/tools` 0.54.0.
+- **Container image:** Alpine 3.25.0 (from 3.24.4) for the runtime-assets build stage.
+- **Development and CI only:** `@types/node` 26.6.12, `jsdom` 31.1.0.
+
 ## [2.4.1] - 2026-12-05
 
 ### Fixed
@@ -9106,7 +9149,8 @@ build-hardening work. No database migrations; no breaking API changes.
   - CSV/JSON export,
   - Russian/English localization.
 
-[Unreleased]: https://github.com/ovumcy/ovumcy-web/compare/v2.4.1...HEAD
+[Unreleased]: https://github.com/ovumcy/ovumcy-web/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.4.1...v2.5.0
 [2.4.1]: https://github.com/ovumcy/ovumcy-web/compare/v2.4.0...v2.4.1
 [2.4.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.2.1...v2.3.0
