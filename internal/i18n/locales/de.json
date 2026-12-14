@@ -320,6 +320,7 @@
   "settings.import_failed": "Wiederherstellung fehlgeschlagen. Bitte versuchen Sie es erneut.",
   "settings.import_invalid_file": "Diese Datei ist kein gültiger Ovumcy-Export.",
   "settings.import_too_large": "Diese Datei ist zu groß zum Importieren.",
+  "settings.import_too_many_symptoms": "Diese Datei nennt mehr neue eigene Symptome, als eine Wiederherstellung anlegen kann, daher wurde nichts wiederhergestellt.",
   "settings.import_future_day.one": "Diese Datei enthält eine Periode oder einen Schwangerschaftstest mehr als %d Tag in der Zukunft, daher wurde nichts wiederhergestellt.",
   "settings.import_future_day.other": "Diese Datei enthält eine Periode oder einen Schwangerschaftstest mehr als %d Tage in der Zukunft, daher wurde nichts wiederhergestellt.",
   "settings.data.title": "Ihre Daten",

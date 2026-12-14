@@ -77,6 +77,8 @@
         return context.tooLargeMessage;
       case "import file records a future day":
         return context.futureDayMessage;
+      case "import file names too many new symptoms":
+        return context.tooManySymptomsMessage;
       case "settings form account changed":
         return context.accountChangedMessage;
       default:
@@ -258,6 +260,11 @@
       section,
       "data-import-future-day",
       "This file records a period or a pregnancy test too far ahead, so nothing was restored."
+    ),
+    tooManySymptomsMessage: readTextAttribute(
+      section,
+      "data-import-too-many-symptoms",
+      "This file names more new custom symptoms than one restore can add, so nothing was restored."
     ),
     accountChangedMessage: readTextAttribute(
       section,

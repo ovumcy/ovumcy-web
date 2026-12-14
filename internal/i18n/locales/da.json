@@ -320,6 +320,7 @@
   "settings.import_failed": "Gendannelsen mislykkedes. Prøv igen.",
   "settings.import_invalid_file": "Filen er ikke en gyldig Ovumcy-eksport.",
   "settings.import_too_large": "Filen er for stor til at kunne importeres.",
+  "settings.import_too_many_symptoms": "Filen indeholder flere nye egne symptomer, end én gendannelse kan tilføje. Derfor er intet blevet gendannet.",
   "settings.import_future_day.one": "Filen indeholder en menstruation eller graviditetstest, der ligger mere end %d dag ude i fremtiden. Derfor er intet blevet gendannet.",
   "settings.import_future_day.other": "Filen indeholder en menstruation eller graviditetstest, der ligger mere end %d dage ude i fremtiden. Derfor er intet blevet gendannet.",
   "settings.data.title": "Dine data",

@@ -23,6 +23,8 @@ func mapImportError(err error) APIErrorSpec {
 		return globalErrorSpec(fiber.StatusRequestEntityTooLarge, APIErrorCategoryValidation, "import file too large")
 	case errors.Is(err, services.ErrImportFutureObservation):
 		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "import file records a future day")
+	case errors.Is(err, services.ErrImportTooManyCustomSymptoms):
+		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "import file names too many new symptoms")
 	default:
 		return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to import data")
 	}

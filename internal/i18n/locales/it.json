@@ -320,6 +320,7 @@
   "settings.import_failed": "Ripristino fallito. Riprova.",
   "settings.import_invalid_file": "Questo file non è un'esportazione Ovumcy valida.",
   "settings.import_too_large": "Quel file è troppo grande per l'importazione.",
+  "settings.import_too_many_symptoms": "Questo file contiene più sintomi personalizzati nuovi di quanti un ripristino possa aggiungerne, quindi non è stato ripristinato nulla.",
   "settings.import_future_day.one": "Questo file registra un ciclo o un test di gravidanza a più di %d giorno nel futuro, quindi non è stato ripristinato nulla.",
   "settings.import_future_day.other": "Questo file registra un ciclo o un test di gravidanza a più di %d giorni nel futuro, quindi non è stato ripristinato nulla.",
   "settings.data.title": "I tuoi dati",

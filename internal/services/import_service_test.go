@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -442,35 +443,17 @@ func TestImportServiceHandlesUnorderedDates(t *testing.T) {
 	}
 }
 
-// TestImportServiceCapsCustomSymptomCreation pins the DoS bound: a file naming
-// far more distinct custom symptoms than MaxImportCustomSymptoms creates at most
-// that many rows (the rest are dropped), while the day itself still imports — so
-// a crafted upload cannot force unbounded catalog growth / DB churn.
-func TestImportServiceCapsCustomSymptomCreation(t *testing.T) {
-	_, database := newDayServiceIntegration(t)
-	repositories := db.NewRepositories(database)
-	symptomService := NewSymptomService(repositories.Symptoms)
-	user := createDayServiceTestUser(t, database, "import-symptom-cap@example.com")
-
-	names := make([]string, 0, MaxImportCustomSymptoms+25)
-	for i := range MaxImportCustomSymptoms + 25 {
-		names = append(names, fmt.Sprintf("custom-%04d", i))
+func customSymptomNames(prefix string, count int) []string {
+	names := make([]string, 0, count)
+	for i := range count {
+		names = append(names, fmt.Sprintf("%s-%04d", prefix, i))
 	}
-	payload := importPayload{Entries: []ExportJSONEntry{
-		{Date: "2026-08-01", Period: false, CycleFactors: []string{}, OtherSymptoms: names},
-	}}
-	raw, _ := json.Marshal(payload)
+	return names
+}
 
-	importService := newImportServiceIntegration(t, database, symptomService)
-	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
-	if err != nil {
-		t.Fatalf("import: %v", err)
-	}
-	if result.Added != 1 {
-		t.Fatalf("expected the day to import, got %+v", result)
-	}
-
-	catalog, err := symptomService.FetchSymptoms(context.Background(), user.ID)
+func customSymptomCount(t *testing.T, symptomService *SymptomService, userID uint) int {
+	t.Helper()
+	catalog, err := symptomService.FetchSymptoms(context.Background(), userID)
 	if err != nil {
 		t.Fatalf("fetch symptoms: %v", err)
 	}
@@ -480,8 +463,139 @@ func TestImportServiceCapsCustomSymptomCreation(t *testing.T) {
 			custom++
 		}
 	}
-	if custom != MaxImportCustomSymptoms {
-		t.Fatalf("expected custom symptom creation capped at %d, got %d", MaxImportCustomSymptoms, custom)
+	return custom
+}
+
+func storedDayCount(t *testing.T, database *gorm.DB, userID uint) int64 {
+	t.Helper()
+	var stored int64
+	if err := database.Model(&models.DailyLog{}).Where("user_id = ?", userID).Count(&stored).Error; err != nil {
+		t.Fatalf("count rows: %v", err)
+	}
+	return stored
+}
+
+// TestImportServiceRefusesAFileNeedingMoreCustomSymptomsThanTheCap pins the DoS
+// bound and the all-or-nothing contract together: a file naming one new custom
+// symptom more than MaxImportCustomSymptoms is refused whole. No day is written
+// and the rows created before the refusal are rolled back, so the owner keeps
+// the file to restore once the cause is clear, instead of days restored
+// without their symptoms that every later restore of the file would skip.
+func TestImportServiceRefusesAFileNeedingMoreCustomSymptomsThanTheCap(t *testing.T) {
+	_, database := newDayServiceIntegration(t)
+	repositories := db.NewRepositories(database)
+	symptomService := NewSymptomService(repositories.Symptoms)
+	user := createDayServiceTestUser(t, database, "import-symptom-cap@example.com")
+
+	payload := importPayload{Entries: []ExportJSONEntry{
+		{Date: "2026-08-01", CycleFactors: []string{}, OtherSymptoms: customSymptomNames("custom", MaxImportCustomSymptoms+1)},
+		{Date: "2026-08-02", CycleFactors: []string{}},
+	}}
+	raw, _ := json.Marshal(payload)
+
+	importService := newImportServiceIntegration(t, database, symptomService)
+	_, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
+	if !errors.Is(err, ErrImportTooManyCustomSymptoms) {
+		t.Fatalf("expected ErrImportTooManyCustomSymptoms, got %v", err)
+	}
+	if stored := storedDayCount(t, database, user.ID); stored != 0 {
+		t.Fatalf("expected no day written by a refused restore, got %d", stored)
+	}
+	if custom := customSymptomCount(t, symptomService, user.ID); custom != 0 {
+		t.Fatalf("expected the refused restore to leave no custom symptom, got %d", custom)
+	}
+}
+
+// TestImportServiceRestoresEveryAssociationAtTheCap is the other side of the
+// bound: MaxImportCustomSymptoms new names plus one the owner already has
+// restore in full — the existing name is matched, not counted — and every day
+// carries exactly the symptoms its record names.
+func TestImportServiceRestoresEveryAssociationAtTheCap(t *testing.T) {
+	_, database := newDayServiceIntegration(t)
+	repositories := db.NewRepositories(database)
+	symptomService := NewSymptomService(repositories.Symptoms)
+	user := createDayServiceTestUser(t, database, "import-symptom-at-cap@example.com")
+
+	if err := database.Create(&models.SymptomType{UserID: user.ID, Name: "already-mine", Icon: "x", Color: "#FF0000"}).Error; err != nil {
+		t.Fatalf("seed custom symptom: %v", err)
+	}
+	names := customSymptomNames("custom", MaxImportCustomSymptoms)
+	half := len(names) / 2
+	firstDay := append([]string{"already-mine"}, names[:half]...)
+	secondDay := names[half:]
+	payload := importPayload{Entries: []ExportJSONEntry{
+		{Date: "2026-08-01", CycleFactors: []string{}, OtherSymptoms: firstDay},
+		{Date: "2026-08-02", CycleFactors: []string{}, OtherSymptoms: secondDay},
+	}}
+	raw, _ := json.Marshal(payload)
+
+	importService := newImportServiceIntegration(t, database, symptomService)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if result.Added != 2 {
+		t.Fatalf("expected both days restored, got %+v", result)
+	}
+	if custom := customSymptomCount(t, symptomService, user.ID); custom != MaxImportCustomSymptoms+1 {
+		t.Fatalf("expected %d custom symptoms, got %d", MaxImportCustomSymptoms+1, custom)
+	}
+
+	var logs []models.DailyLog
+	if err := database.Where("user_id = ?", user.ID).Order("date ASC").Find(&logs).Error; err != nil {
+		t.Fatalf("load days: %v", err)
+	}
+	if len(logs) != 2 || len(logs[0].SymptomIDs) != len(firstDay) || len(logs[1].SymptomIDs) != len(secondDay) {
+		t.Fatalf("expected %d and %d symptoms on the two days, got %+v", len(firstDay), len(secondDay), logs)
+	}
+}
+
+// failingSymptomCreator refuses the n-th create with a storage error, the way a
+// failed INSERT reaches the restore.
+type failingSymptomCreator struct {
+	ImportSymptomReconciler
+	failOn int
+	calls  int
+}
+
+func (creator *failingSymptomCreator) CreateSymptomForUser(ctx context.Context, userID uint, name string, icon string, color string) (models.SymptomType, error) {
+	creator.calls++
+	if creator.calls == creator.failOn {
+		return models.SymptomType{}, fmt.Errorf("%w: disk I/O error", ErrCreateSymptomFailed)
+	}
+	return creator.ImportSymptomReconciler.CreateSymptomForUser(ctx, userID, name, icon, color)
+}
+
+// TestImportServiceFailsWholeWhenACustomSymptomCannotBeStored pins that a
+// storage failure on one custom symptom fails the restore and rolls it back,
+// where it used to be skipped and the day counted as restored without it.
+func TestImportServiceFailsWholeWhenACustomSymptomCannotBeStored(t *testing.T) {
+	_, database := newDayServiceIntegration(t)
+	repositories := db.NewRepositories(database)
+	symptomService := NewSymptomService(repositories.Symptoms)
+	user := createDayServiceTestUser(t, database, "import-symptom-store-fail@example.com")
+
+	payload := importPayload{Entries: []ExportJSONEntry{
+		{Date: "2026-08-01", CycleFactors: []string{}, OtherSymptoms: customSymptomNames("custom", 3)},
+	}}
+	raw, _ := json.Marshal(payload)
+
+	importService := newImportServiceIntegration(t, database, symptomService)
+	importService.BindSymptomsInTx(func(tx DayLogRepository) ImportSymptomReconciler {
+		return &failingSymptomCreator{
+			ImportSymptomReconciler: symptomService.OnCheckedTransaction(tx.(*db.DailyLogRepository).SymptomRepository()),
+			failOn:                  2,
+		}
+	})
+	_, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
+	if !errors.Is(err, ErrImportWriteFailed) {
+		t.Fatalf("expected ErrImportWriteFailed, got %v", err)
+	}
+	if stored := storedDayCount(t, database, user.ID); stored != 0 {
+		t.Fatalf("expected no day written by a failed restore, got %d", stored)
+	}
+	if custom := customSymptomCount(t, symptomService, user.ID); custom != 0 {
+		t.Fatalf("expected the failed restore to leave no custom symptom, got %d", custom)
 	}
 }
 

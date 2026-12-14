@@ -189,7 +189,7 @@ Request: `Content-Type: application/json`, body = the raw export file. Requires 
 
 The restore is **additive**: each entry creates its day only if the account does not already have that calendar day. Existing days are never overwritten or deleted, so no re-authentication is required at all (contrast clear-data / delete-account, which always cost one), and re-importing the same file is safe and idempotent.
 
-Every field is re-validated and sanitized server-side (the file is untrusted input): unknown enum values fall back to their neutral default, `notes` is length-capped, invalid cycle-factor keys are dropped, and `cycle_start`/`is_uncertain` are cleared on non-period days. Built-in symptom flags map back to the owner's own catalog; names in `other_symptoms` are matched to existing symptoms or created as custom symptoms. All writes are scoped to the session owner.
+Every field is re-validated and sanitized server-side (the file is untrusted input): unknown enum values fall back to their neutral default, `notes` is length-capped, invalid cycle-factor keys are dropped, and `cycle_start`/`is_uncertain` are cleared on non-period days. Built-in symptom flags map back to the owner's own catalog; names in `other_symptoms` are matched to existing symptoms or created as custom symptoms. A name the custom-symptom rules refuse (too long, invalid characters, a built-in name) is dropped from its day, as an out-of-vocabulary value is; any other failure to create one fails the whole restore. All writes are scoped to the session owner.
 
 Response `200`:
 
@@ -209,12 +209,13 @@ Two independent caps bound a restore, and they surface as **two different 413 ke
 | --- | --- | --- |
 | Request body | **16 MiB** | `413 request_too_large`, enforced at the transport layer before the handler runs — the import service never sees the bytes. Applies to the body as the server reads it, decompressed size included; see below. |
 | Entries per file | **20 000** | `413 import file too large`. Enforced by the import service on the parsed payload. |
+| New custom symptoms per file | **200** | `400 import file names too many new symptoms`. Counts the distinct `other_symptoms` names of the days the restore would add that the account does not already have. The whole file is refused and nothing is restored — a day is never restored without the symptoms its record names. |
 
 The body limit is sized to the entry cap (20 000 day records serialize to roughly 8–12 MiB), so a file at the documented entry ceiling stays comfortably under it. A file that trips the body limit is therefore either far past the entry cap or carrying unusually large `notes`.
 
 **Compressed requests (`Content-Encoding: gzip`/`deflate`/`br`/`zstd`) are bounded by the same 16 MiB, applied twice.** The raw bytes on the wire are capped regardless of encoding, so a compressed body that is itself over 16 MiB is refused while the request is read. A well-compressed body can stay under that on the wire and still expand past 16 MiB, so the cap is applied a second time to the **decompressed** stream, and a body that crosses it is refused there too. Either way the answer is the same `413 request_too_large` and the restore never starts: the import service is never handed a partial or substituted payload, so an oversized upload is never reported as a malformed file. Uncompressed requests only ever meet the first check — their wire size and parsed size are the same number.
 
-Error responses use stable, PII-free keys: `400 invalid import file` (not valid JSON), the two 413s above, and `500 failed to import data`.
+Error responses use stable, PII-free keys: `400 invalid import file` (not valid JSON), `400 import file records a future day`, `400 import file names too many new symptoms`, the two 413s above, and `500 failed to import data` — which a storage failure while creating a custom symptom also answers, with the whole restore rolled back.
 
 ### Writing a file by hand
 

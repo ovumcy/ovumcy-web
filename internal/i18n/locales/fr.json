@@ -342,6 +342,7 @@
   "settings.import_failed": "Échec de la restauration. Veuillez réessayer.",
   "settings.import_invalid_file": "Ce fichier n'est pas un export Ovumcy valide.",
   "settings.import_too_large": "Ce fichier est trop volumineux pour être importé.",
+  "settings.import_too_many_symptoms": "Ce fichier contient plus de nouveaux symptômes personnalisés qu'une restauration ne peut en ajouter ; rien n'a donc été restauré.",
   "settings.import_future_day.one": "Ce fichier enregistre des règles ou un test de grossesse plus de %d jour à l'avance ; rien n'a donc été restauré.",
   "settings.import_future_day.other": "Ce fichier enregistre des règles ou un test de grossesse plus de %d jours à l'avance ; rien n'a donc été restauré.",
 
