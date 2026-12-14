@@ -522,7 +522,10 @@ func TestImportServiceRestoresEveryAssociationAtTheCap(t *testing.T) {
 	names := customSymptomNames("custom", MaxImportCustomSymptoms)
 	half := len(names) / 2
 	firstDay := append([]string{"already-mine"}, names[:half]...)
-	secondDay := names[half:]
+	// A name the symptom rules refuse, sorted after every valid one, is skipped
+	// and never counted against the cap.
+	refused := "zz-" + strings.Repeat("x", 200)
+	secondDay := append(append([]string{}, names[half:]...), refused)
 	payload := importPayload{Entries: []ExportJSONEntry{
 		{Date: "2026-08-01", CycleFactors: []string{}, OtherSymptoms: firstDay},
 		{Date: "2026-08-02", CycleFactors: []string{}, OtherSymptoms: secondDay},
@@ -545,8 +548,8 @@ func TestImportServiceRestoresEveryAssociationAtTheCap(t *testing.T) {
 	if err := database.Where("user_id = ?", user.ID).Order("date ASC").Find(&logs).Error; err != nil {
 		t.Fatalf("load days: %v", err)
 	}
-	if len(logs) != 2 || len(logs[0].SymptomIDs) != len(firstDay) || len(logs[1].SymptomIDs) != len(secondDay) {
-		t.Fatalf("expected %d and %d symptoms on the two days, got %+v", len(firstDay), len(secondDay), logs)
+	if len(logs) != 2 || len(logs[0].SymptomIDs) != len(firstDay) || len(logs[1].SymptomIDs) != len(secondDay)-1 {
+		t.Fatalf("expected %d and %d symptoms on the two days, got %+v", len(firstDay), len(secondDay)-1, logs)
 	}
 }
 
