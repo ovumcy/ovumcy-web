@@ -330,8 +330,5 @@ func (s *Scheduler) untilNextRun(now time.Time) time.Duration {
 // Guard: TestCatchUpAndTimerAgreeOnTodaysFire.
 func (s *Scheduler) localHourReached(now time.Time) bool {
 	location := s.config.Location
-	if location == nil {
-		location = time.UTC
-	}
 	return !now.Before(fireOnCalendarDay(now.In(location), s.config.Hour, location))
 }
