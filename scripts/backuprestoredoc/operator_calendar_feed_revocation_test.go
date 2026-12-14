@@ -366,9 +366,7 @@ func (instance *volumeRunbookInstance) documentedBackup(t *testing.T) {
 func (instance *volumeRunbookInstance) documentedRestore(t *testing.T) {
 	t.Helper()
 
-	if output, err := runVolumeScript(t, instance.workdir, instance.volume, instance.commands.restore); err != nil {
-		t.Fatalf("the documented restore failed: %v\n%s", err, output)
-	}
+	runDocumentedVolumeRestore(t, instance.workdir, instance.volume, instance.commands)
 }
 
 func (instance *volumeRunbookInstance) withDatabase(t *testing.T, fn func(repos *db.Repositories)) {

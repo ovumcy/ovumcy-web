@@ -48,6 +48,8 @@ func TestDocumentedPostgresRestoreReplacesDriftedDataWithTheBackedUpGeneration(t
 		t.Fatal("generation 2 left the dump unchanged: the drift is not observable, so a restore that moved nothing would pass this guard")
 	}
 
+	assertRestoreRefusesACutOffDump(t, container, backupDir, commands, driftedExport)
+
 	restoreOutput := runDocumentedRestore(t, container, backupDir, commands)
 	if strings.Contains(restoreOutput, "ERROR:") {
 		t.Fatalf("the documented restore printed errors, which the runbook says it does not:\n%s", restoreOutput)
@@ -82,12 +84,25 @@ func assertRestoreWithoutTheDocumentedAdditionsChangesNothing(
 	driftToGenerationTwo(t, config, seeded)
 	driftedExport := runDocumentedBackup(t, container, t.TempDir(), commands)
 
-	replay := strings.Replace(commands.replay, onErrorStopFlag+" ", "", 1)
-	if replay == commands.replay {
-		t.Fatalf("removing %q from the documented replay changed nothing, so the counterfactual would run the documented command instead:\n%s", onErrorStopFlag, commands.replay)
+	// The documented restore block with the drop step deleted and the flag
+	// taken off the replay step — the checks and the rollback dump before
+	// them still run as written, and change nothing in the database.
+	var steps []string
+	for _, step := range splitBlankLineSeparated(commands.restore) {
+		switch step {
+		case commands.drop:
+			continue
+		case commands.replay:
+			step = strings.Replace(step, onErrorStopFlag+" ", "", 1)
+			if step == commands.replay {
+				t.Fatalf("removing %q from the documented replay changed nothing, so the counterfactual would run the documented command instead:\n%s", onErrorStopFlag, commands.replay)
+			}
+		}
+		steps = append(steps, step)
 	}
+	withoutAdditions := commands.restoreOf(t, strings.Join(steps, "\n\n"), commands.written(t, backupDir))
 
-	output, err := runRunbookScript(t, container, backupDir, replay)
+	output, err := runRunbookScript(t, container, backupDir, withoutAdditions)
 	if err != nil {
 		t.Fatalf("the runbook records this case as exiting 0; it failed instead: %v\n%s", err, output)
 	}
@@ -144,26 +159,61 @@ func runDocumentedBackup(t *testing.T, container string, dir string, commands ru
 		t.Fatalf("the documented backup command failed: %v\n%s", err, output)
 	}
 
-	export, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(commands.dumpFile)))
+	dumpFile := commands.written(t, dir)
+	export, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(dumpFile)))
 	if err != nil {
-		t.Fatalf("read the dump the documented backup command wrote to %s: %v", commands.dumpFile, err)
+		t.Fatalf("read the dump the documented backup command wrote to %s: %v", dumpFile, err)
 	}
 	if !bytes.Contains(export, []byte("COPY public.users")) {
-		t.Fatalf("the dump written to %s carries no users table, so it is not a dump of this application's database (%d bytes)", commands.dumpFile, len(export))
+		t.Fatalf("the dump written to %s carries no users table, so it is not a dump of this application's database (%d bytes)", dumpFile, len(export))
 	}
 	return export
 }
 
-// runDocumentedRestore runs the two commands of the documented restore, in the
-// documented order, and returns their combined output.
+// runDocumentedRestore runs the documented restore block in dir, pointed at the
+// dump the documented backup wrote there, and returns its output.
 func runDocumentedRestore(t *testing.T, container string, dir string, commands runbookCommands) string {
 	t.Helper()
 
-	output, err := runRunbookScript(t, container, dir, commands.drop, commands.replay)
+	output, err := runRunbookScript(t, container, dir, commands.restoreOf(t, commands.restore, commands.written(t, dir)))
 	if err != nil {
 		t.Fatalf("the documented restore failed: %v\n%s", err, output)
 	}
 	return output
+}
+
+// assertRestoreRefusesACutOffDump points the documented restore at the backed
+// up dump cut off just before pg_dump's completion line — a dump that would
+// replay without a single error — and asserts the restore stops before
+// touching the database: non-zero exit, and the drifted data still in place.
+func assertRestoreRefusesACutOffDump(t *testing.T, container string, backupDir string, commands runbookCommands, driftedExport []byte) {
+	t.Helper()
+
+	dumpFile := commands.written(t, backupDir)
+	complete, err := os.ReadFile(filepath.Join(backupDir, filepath.FromSlash(dumpFile)))
+	if err != nil {
+		t.Fatalf("read the backed-up dump: %v", err)
+	}
+	cut := bytes.Index(complete, []byte("\n-- PostgreSQL database dump complete"))
+	if cut < 0 {
+		t.Fatalf("the backed-up dump %s carries no completion line to cut before", dumpFile)
+	}
+
+	dir := t.TempDir()
+	cutOff := filepath.Join(dir, filepath.FromSlash(dumpFile))
+	if err := os.MkdirAll(filepath.Dir(cutOff), 0o755); err != nil {
+		t.Fatalf("create the directory for the cut-off dump: %v", err)
+	}
+	if err := os.WriteFile(cutOff, complete[:cut+1], 0o644); err != nil {
+		t.Fatalf("write the cut-off dump: %v", err)
+	}
+
+	if output, err := runRunbookScript(t, container, dir, commands.restoreOf(t, commands.restore, dumpFile)); err == nil {
+		t.Fatalf("the documented restore accepted a dump cut off before its completion line:\n%s", output)
+	}
+	if afterExport := runDocumentedBackup(t, container, t.TempDir(), commands); !exportsMatch(afterExport, driftedExport) {
+		t.Fatalf("the refused restore still changed the database:\n%s", differenceReport(driftedExport, afterExport))
+	}
 }
 
 // runRunbookScript runs Postgres commands taken verbatim from the runbook,

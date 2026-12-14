@@ -106,10 +106,22 @@ const (
 var walSetFiles = []string{sqliteDatabaseFile, sqliteDatabaseFile + "-wal", sqliteDatabaseFile + "-shm"}
 
 var (
-	backupFileAssignment = regexp.MustCompile(`(?m)^BACKUP_FILE="([^"]+)"$`)
-	archiveHostDirMount  = regexp.MustCompile(`-v "\$PWD/([^:"]+):/backup`)
-	runbookImageRef      = regexp.MustCompile(`(?m)^\s*(alpine:[^\s\\]+)`)
+	archiveHostDirMount = regexp.MustCompile(`-v "\$PWD/([^:"]+):/backup`)
+	runbookImageRef     = regexp.MustCompile(`(?m)^\s*(alpine:[^\s\\]+)`)
 )
+
+// archiveVariable names the archive in both named-volume blocks, as
+// dumpVariable does the dump in the Postgres ones.
+const archiveVariable = "BACKUP_FILE"
+
+// volumeRestoreSafeguards are the restore's own lines that must have run before
+// the volume is removed: the chosen archive listed and found to carry the
+// database, and the rollback archive in place under its final name.
+var volumeRestoreSafeguards = []string{
+	`tar tzf "/backup/$BACKUP_FILE" > /tmp/list`,
+	`grep -q "ovumcy\.db$" /tmp/list`,
+	`mv "/backup/$ROLLBACK_FILE.tmp" "/backup/$ROLLBACK_FILE"`,
+}
 
 // volumeCommands is the named-volume procedure as the document spells it.
 type volumeCommands struct {
@@ -121,10 +133,13 @@ type volumeCommands struct {
 	// image is the container image both blocks run the archive tooling in,
 	// read out of the document so a tag bump needs no edit here.
 	image string
-	// archiveDir and archiveFile are where the archive lands, relative to the
-	// directory the operator runs in. Both blocks must agree on both.
-	archiveDir  string
-	archiveFile string
+	// archiveDir is where archives land, relative to the directory the
+	// operator runs in; every mount in both blocks must agree on it.
+	archiveDir string
+	// generation and chosen are the archive's naming pattern and the
+	// restore's placeholder, as for the Postgres dump.
+	generation *regexp.Regexp
+	chosen     string
 }
 
 // documentedVolumeCommands reads the named-volume backup and restore out of the
@@ -153,14 +168,47 @@ func documentedVolumeCommands(t *testing.T) volumeCommands {
 		}
 	}
 
-	commands := volumeCommands{
-		backup:      backup,
-		restore:     withoutLifecycleCommands(t, restoreBlock),
-		image:       agreedValue(t, "container image", runbookImageRef, backup, restoreBlock),
-		archiveFile: agreedValue(t, "archive file name", backupFileAssignment, backup, restoreBlock),
-		archiveDir:  agreedValue(t, "archive directory", archiveHostDirMount, backup, restoreBlock),
+	if err := safeguardsPrecede(restoreBlock, "docker volume rm "+dataVolumeName, volumeRestoreSafeguards...); err != nil {
+		t.Fatalf("%s: the named-volume restore %v:\n%s", runbookPath, err, restoreBlock)
 	}
+
+	commands := volumeCommands{
+		backup:     backup,
+		restore:    withoutLifecycleCommands(t, restoreBlock),
+		image:      agreedValue(t, "container image", runbookImageRef, backup, restoreBlock),
+		archiveDir: agreedValue(t, "archive directory", archiveHostDirMount, backup, restoreBlock),
+	}
+	commands.generation, commands.chosen = agreedGeneration(t, backup, restoreBlock, archiveVariable)
 	return commands
+}
+
+// written returns the archive the documented backup wrote under workdir, as
+// the runbook spells its name.
+func (commands volumeCommands) written(t *testing.T, workdir string) string {
+	t.Helper()
+	return writtenGeneration(t, workdir, commands.archiveDir, commands.chosen, commands.generation)
+}
+
+// restoreOf returns the documented restore with its placeholder pointed at
+// file.
+func (commands volumeCommands) restoreOf(t *testing.T, file string) string {
+	t.Helper()
+
+	script, err := pointedAt(commands.restore, archiveVariable, file)
+	if err != nil {
+		t.Fatalf("%s: %v", runbookPath, err)
+	}
+	return script
+}
+
+// runDocumentedVolumeRestore runs the documented restore in workdir, pointed at
+// the archive the documented backup wrote there.
+func runDocumentedVolumeRestore(t *testing.T, workdir string, volume string, commands volumeCommands) {
+	t.Helper()
+
+	if output, err := runVolumeScript(t, workdir, volume, commands.restoreOf(t, commands.written(t, workdir))); err != nil {
+		t.Fatalf("the documented restore failed: %v\n%s", err, output)
+	}
 }
 
 // withoutLifecycleCommands removes the two compose commands that bracket the
@@ -206,16 +254,18 @@ func agreedValue(t *testing.T, name string, pattern *regexp.Regexp, blocks ...st
 
 	agreed := ""
 	for _, block := range blocks {
-		match := pattern.FindStringSubmatch(block)
-		if match == nil {
+		matches := pattern.FindAllStringSubmatch(block, -1)
+		if matches == nil {
 			t.Fatalf("%s: no %s found in:\n%s", runbookPath, name, block)
 		}
-		if agreed == "" {
-			agreed = match[1]
-			continue
-		}
-		if match[1] != agreed {
-			t.Fatalf("%s: the two named-volume blocks disagree on the %s: %q against %q — following the runbook as written would back up one thing and restore another", runbookPath, name, agreed, match[1])
+		for _, match := range matches {
+			if agreed == "" {
+				agreed = match[1]
+				continue
+			}
+			if match[1] != agreed {
+				t.Fatalf("%s: the named-volume blocks disagree on the %s: %q against %q — following the runbook as written would back up one thing and restore another", runbookPath, name, agreed, match[1])
+			}
 		}
 	}
 	return agreed
@@ -294,15 +344,29 @@ func TestDocumentedVolumeRestoreReplacesDriftedDataWithTheArchivedGeneration(t *
 	if output, err := runVolumeScript(t, workdir, volume, commands.backup); err != nil {
 		t.Fatalf("the documented archive command failed: %v\n%s", err, output)
 	}
-	archivePath := filepath.Join(workdir, filepath.FromSlash(commands.archiveDir), commands.archiveFile)
+	archiveFile := commands.written(t, workdir)
+	archivePath := filepath.Join(workdir, filepath.FromSlash(commands.archiveDir), filepath.FromSlash(archiveFile))
 	assertArchiveCarriesTheWholeWALSet(t, archivePath)
 
 	driftVolumeToGenerationTwo(t, volume, commands, seeded)
 	assertVolumeHoldsGenerationTwo(t, volume, commands)
 
-	if output, err := runVolumeScript(t, workdir, volume, commands.restore); err != nil {
-		t.Fatalf("the documented restore failed: %v\n%s", err, output)
+	// The restore pointed at an empty file under the generation's own name
+	// stops at its check, before the volume is removed.
+	emptyDir := t.TempDir()
+	emptyArchive := filepath.Join(emptyDir, filepath.FromSlash(commands.archiveDir), filepath.FromSlash(archiveFile))
+	if err := os.MkdirAll(filepath.Dir(emptyArchive), 0o755); err != nil {
+		t.Fatalf("create the directory for the empty archive: %v", err)
 	}
+	if err := os.WriteFile(emptyArchive, nil, 0o644); err != nil {
+		t.Fatalf("write the empty archive: %v", err)
+	}
+	if output, err := runVolumeScript(t, emptyDir, volume, commands.restoreOf(t, archiveFile)); err == nil {
+		t.Fatalf("the documented restore accepted an empty archive:\n%s", output)
+	}
+	assertVolumeHoldsGenerationTwo(t, volume, commands)
+
+	runDocumentedVolumeRestore(t, workdir, volume, commands)
 
 	withVolumeCopy(t, volume, commands, func(_ string, repos *db.Repositories) {
 		assertGenerationOneReadsBackFrom(t, repos, seeded)

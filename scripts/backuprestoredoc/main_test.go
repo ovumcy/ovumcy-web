@@ -24,9 +24,14 @@
 //
 // What the two halves cover:
 //
-//   - the documented `pg_dump` backup command, and the documented restore in
-//     both its steps — dropping and recreating the `public` schema, then the
-//     `-v ON_ERROR_STOP=1` replay;
+//   - the documented `pg_dump` backup block, and the documented restore block
+//     whole — the checks on the chosen dump and the rollback dump, which have
+//     to come before the destructive line, then dropping and recreating the
+//     `public` schema and the `-v ON_ERROR_STOP=1` replay — run with only its
+//     placeholder pointed at the timestamped dump the backup actually wrote;
+//   - the same restore refusing a dump cut off before its completion line,
+//     and the named-volume restore an empty archive, before anything is
+//     destroyed;
 //   - the claim about what that restore leaves behind, over the application’s
 //     own migrated schema and with a deliberately drifted intermediate
 //     generation, so a restore that moved nothing cannot pass. What "the same
@@ -61,7 +66,9 @@
 package backuprestoredoc
 
 import (
+	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -140,27 +147,41 @@ const (
 // bashBlock matches one fenced shell block of the runbook.
 var bashBlock = regexp.MustCompile("(?s)```bash\n(.*?)```")
 
-// dumpRedirect and replaySource read the dump file path off the two commands
-// that name it. They exist to cross-check the pair: a runbook whose backup
-// writes one path and whose restore replays another documents a restore that
-// cannot work, and no assertion about either command alone would see it.
-var (
-	dumpRedirect = regexp.MustCompile(`>\s*(\S+\.sql)\s*$`)
-	replaySource = regexp.MustCompile(`^cat\s+(\S+\.sql)\s*\|`)
+const (
+	// dumpVariable names the dump in both Postgres blocks: the backup assigns
+	// it a timestamped name, the restore assigns it the generation to restore
+	// and replays from it.
+	dumpVariable = "DUMP_FILE"
+	// rollbackVariable names the copy of the current data each restore block
+	// writes before anything is destroyed.
+	rollbackVariable = "ROLLBACK_FILE"
 )
+
+// postgresRestoreSafeguards are the restore's own lines that must have run
+// before the schema is dropped: the chosen dump checked, and the rollback dump
+// in place under its final name.
+var postgresRestoreSafeguards = []string{
+	`grep -q '^COPY public\.' "$DUMP_FILE"`,
+	`grep -q '^-- PostgreSQL database dump complete' "$DUMP_FILE"`,
+	`mv "$ROLLBACK_FILE.tmp" "$ROLLBACK_FILE"`,
+}
 
 // runbookCommands is the Postgres procedure as the document spells it.
 type runbookCommands struct {
-	// backup is the whole first fenced block — `mkdir -p backups` and the
-	// pg_dump redirect — kept together because the redirect depends on the
-	// mkdir.
+	// backup is the whole first fenced block, run as one script.
 	backup string
-	// drop and replay are the two commands of the restore block, in order.
-	drop   string
-	replay string
-	// dumpFile is the path both of them agree on, relative to the working
-	// directory the operator runs in.
-	dumpFile string
+	// restore is the whole second fenced block. drop and replay are the two of
+	// its blank-line-separated steps that rewrite the database, kept so the
+	// counterfactual can be derived from them.
+	restore string
+	drop    string
+	replay  string
+	// generation is how the backup names a dump, its timestamp turned into a
+	// pattern; chosen is the restore's placeholder for the dump to restore,
+	// which has to match it. The restore runs with only that placeholder
+	// pointed at the dump the backup actually wrote.
+	generation *regexp.Regexp
+	chosen     string
 }
 
 // documentedPostgresCommands reads the Postgres backup and restore commands out
@@ -183,15 +204,23 @@ func documentedPostgresCommands(t *testing.T) runbookCommands {
 		t.Fatalf("%s: the first shell block under %q does not run pg_dump:\n%s", runbookPath, postgresSection, backup)
 	}
 
-	// The restore block is two commands separated by a blank line, and an
-	// operator runs them one after the other. Splitting keeps the failure
-	// legible — which of the two steps died — and gives the counterfactual
-	// below a replay command it can run on its own.
+	// The restore's steps are blank-line separated. The schema drop is the one
+	// step that names it, and the replay is the last, reading the chosen dump
+	// on stdin; the counterfactual is derived from exactly these two.
 	steps := splitBlankLineSeparated(restore)
-	if len(steps) != 2 {
-		t.Fatalf("%s: expected the restore block to be exactly 2 commands (drop the schema, then replay the dump), found %d:\n%s", runbookPath, len(steps), restore)
+	var drops []string
+	for _, step := range steps {
+		if strings.Contains(step, dropSchemaStatement) {
+			drops = append(drops, step)
+		}
 	}
-	drop, replay := steps[0], steps[1]
+	if len(drops) != 1 {
+		t.Fatalf("%s: expected exactly 1 restore step dropping the schema, found %d:\n%s", runbookPath, len(drops), restore)
+	}
+	drop, replay := drops[0], steps[len(steps)-1]
+	if replay == drop || !strings.HasSuffix(replay, `< "$`+dumpVariable+`"`) {
+		t.Fatalf("%s: the restore block no longer ends by replaying \"$%s\" on stdin:\n%s", runbookPath, dumpVariable, restore)
+	}
 
 	for _, required := range []struct {
 		command string
@@ -208,15 +237,37 @@ func documentedPostgresCommands(t *testing.T) runbookCommands {
 		}
 	}
 
-	commands := runbookCommands{backup: backup, drop: drop, replay: replay}
+	commands := runbookCommands{backup: backup, restore: restore, drop: drop, replay: replay}
 	for _, command := range []string{commands.backup, commands.drop, commands.replay} {
 		if !strings.Contains(command, composeExecPrefix) {
 			t.Fatalf("%s: documented command does not reach the database through %q, so this guard cannot run it as written:\n%s", runbookPath, composeExecPrefix, command)
 		}
 	}
 
-	commands.dumpFile = agreedDumpFile(t, commands)
+	if err := safeguardsPrecede(restore, dropSchemaStatement, postgresRestoreSafeguards...); err != nil {
+		t.Fatalf("%s: the Postgres restore %v:\n%s", runbookPath, err, restore)
+	}
+	commands.generation, commands.chosen = agreedGeneration(t, backup, restore, dumpVariable)
 	return commands
+}
+
+// written returns the dump the documented backup wrote in dir, as the runbook
+// spells its path.
+func (commands runbookCommands) written(t *testing.T, dir string) string {
+	t.Helper()
+	return writtenGeneration(t, dir, path.Dir(commands.chosen), commands.chosen, commands.generation)
+}
+
+// restoreOf returns block — the documented restore, or a counterfactual
+// derived from it — with its placeholder pointed at file.
+func (commands runbookCommands) restoreOf(t *testing.T, block string, file string) string {
+	t.Helper()
+
+	script, err := pointedAt(block, dumpVariable, file)
+	if err != nil {
+		t.Fatalf("%s: %v", runbookPath, err)
+	}
+	return script
 }
 
 // runbookSectionText returns the text of one section of the runbook, from its
@@ -253,29 +304,176 @@ func documentSectionText(t *testing.T, docPath, heading string) string {
 	return rest[:len(heading)+end]
 }
 
-// agreedDumpFile returns the dump path named by both the backup and the replay,
-// failing when they disagree.
-func agreedDumpFile(t *testing.T, commands runbookCommands) string {
-	t.Helper()
+// The runbook names every backup generation, and every rollback copy a restore
+// takes, with a UTC timestamp, so a new file never replaces an older one; the
+// restore names the generation to restore as a literal placeholder. A backup
+// that writes one name and a restore that reads another documents a restore
+// that cannot work, and no assertion about either block alone would see it —
+// so the backup's name is turned into a pattern, timestamp included, and the
+// placeholder has to match it.
+var dateStamp = regexp.MustCompile(`\$\(date -u \+([^)\s]+)\)`)
 
-	written := ""
-	for _, line := range strings.Split(commands.backup, "\n") {
-		if match := dumpRedirect.FindStringSubmatch(strings.TrimSpace(line)); match != nil {
-			written = match[1]
+// assignment matches the one line of a block that assigns variable, with an
+// optional trailing comment.
+func assignment(variable string) *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(variable) + `="([^"]*)"[ \t]*(?:#.*)?$`)
+}
+
+// assignedValue returns the value block assigns to variable, which it must
+// assign exactly once.
+func assignedValue(block, variable string) (string, error) {
+	matches := assignment(variable).FindAllStringSubmatch(block, -1)
+	if len(matches) != 1 {
+		return "", fmt.Errorf("expected exactly 1 assignment of %s, found %d in:\n%s", variable, len(matches), block)
+	}
+	return matches[0][1], nil
+}
+
+// namingPattern turns a name carrying exactly one `$(date -u +FORMAT)` into a
+// pattern every name it can expand to matches. Anything else that expands is
+// refused: the pattern would not be the name the shell writes.
+func namingPattern(value string) (*regexp.Regexp, error) {
+	stamps := dateStamp.FindAllStringSubmatchIndex(value, -1)
+	if len(stamps) != 1 {
+		return nil, fmt.Errorf("%q carries %d `$(date -u +…)` timestamps, want exactly 1", value, len(stamps))
+	}
+	stamp := stamps[0]
+	prefix, suffix := value[:stamp[0]], value[stamp[1]:]
+	if strings.Contains(prefix+suffix, "$") {
+		return nil, fmt.Errorf("%q expands something besides its timestamp", value)
+	}
+
+	var pattern strings.Builder
+	format := value[stamp[2]:stamp[3]]
+	for i := 0; i < len(format); i++ {
+		if format[i] != '%' {
+			pattern.WriteString(regexp.QuoteMeta(format[i : i+1]))
+			continue
+		}
+		i++
+		if i == len(format) {
+			return nil, fmt.Errorf("%q ends its date format with a bare %%", value)
+		}
+		switch format[i] {
+		case 'Y':
+			pattern.WriteString(`\d{4}`)
+		case 'm', 'd', 'H', 'M', 'S':
+			pattern.WriteString(`\d{2}`)
+		default:
+			return nil, fmt.Errorf("%q uses date conversion %%%c, which this guard does not know", value, format[i])
 		}
 	}
-	if written == "" {
-		t.Fatalf("%s: the backup block redirects to no .sql file:\n%s", runbookPath, commands.backup)
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(prefix) + pattern.String() + regexp.QuoteMeta(suffix) + `$`), nil
+}
+
+// generationAgreement returns how the backup names a generation and the
+// restore's placeholder for the one to restore, failing unless the placeholder
+// is a name the backup can write and one the restore's own rollback copy
+// cannot take.
+func generationAgreement(backup, restore, variable string) (*regexp.Regexp, string, error) {
+	written, err := assignedValue(backup, variable)
+	if err != nil {
+		return nil, "", fmt.Errorf("the backup block: %w", err)
+	}
+	generation, err := namingPattern(written)
+	if err != nil {
+		return nil, "", fmt.Errorf("the backup block: %w", err)
+	}
+	chosen, err := assignedValue(restore, variable)
+	if err != nil {
+		return nil, "", fmt.Errorf("the restore block: %w", err)
+	}
+	if strings.Contains(chosen, "$") || !generation.MatchString(chosen) {
+		return nil, "", fmt.Errorf("the backup writes %s=%q but the restore reads %q — following the runbook as written would restore the wrong file, or none", variable, written, chosen)
 	}
 
-	match := replaySource.FindStringSubmatch(strings.TrimSpace(commands.replay))
-	if match == nil {
-		t.Fatalf("%s: the dump replay reads from no .sql file:\n%s", runbookPath, commands.replay)
+	rollbackName, err := assignedValue(restore, rollbackVariable)
+	if err != nil {
+		return nil, "", fmt.Errorf("the restore block: %w", err)
 	}
-	if match[1] != written {
-		t.Fatalf("%s: the backup writes %q but the restore replays %q — following the runbook as written would restore the wrong file, or none", runbookPath, written, match[1])
+	rollback, err := namingPattern(rollbackName)
+	if err != nil {
+		return nil, "", fmt.Errorf("the restore block: %w", err)
 	}
-	return written
+	if rollback.MatchString(chosen) {
+		return nil, "", fmt.Errorf("the rollback copy the restore writes (%q) can take the name of the generation being restored (%q)", rollbackName, chosen)
+	}
+	return generation, chosen, nil
+}
+
+func agreedGeneration(t *testing.T, backup, restore, variable string) (*regexp.Regexp, string) {
+	t.Helper()
+
+	generation, chosen, err := generationAgreement(backup, restore, variable)
+	if err != nil {
+		t.Fatalf("%s: %v", runbookPath, err)
+	}
+	return generation, chosen
+}
+
+// pointedAt rewrites the one line of block that assigns variable so that it
+// names file, and changes nothing else — the only rewrite this guard makes to
+// a restore beyond the transport and the volume name.
+func pointedAt(block, variable, file string) (string, error) {
+	if _, err := assignedValue(block, variable); err != nil {
+		return "", err
+	}
+	return assignment(variable).ReplaceAllLiteralString(block, variable+`="`+file+`"`), nil
+}
+
+// safeguardsPrecede fails unless each safeguard line appears in block before
+// the first line containing destructive: a check or a rollback that runs only
+// after the data is gone protects nothing.
+func safeguardsPrecede(block, destructive string, safeguards ...string) error {
+	lines := strings.Split(block, "\n")
+	firstLine := func(substr string) int {
+		for i, line := range lines {
+			if strings.Contains(line, substr) {
+				return i
+			}
+		}
+		return -1
+	}
+
+	at := firstLine(destructive)
+	if at < 0 {
+		return fmt.Errorf("no longer contains %q", destructive)
+	}
+	for _, safeguard := range safeguards {
+		switch found := firstLine(safeguard); {
+		case found < 0:
+			return fmt.Errorf("no longer contains %q", safeguard)
+		case found > at:
+			return fmt.Errorf("runs %q only after %q", safeguard, destructive)
+		}
+	}
+	return nil
+}
+
+// writtenGeneration returns the one generation a documented backup left in
+// hostDir under workdir, spelled the way placeholder spells it. One run of the
+// backup per directory is what every caller does, so a second generation, or
+// a `*.tmp` the backup should have renamed, is a failure rather than a choice.
+func writtenGeneration(t *testing.T, workdir, hostDir, placeholder string, generation *regexp.Regexp) string {
+	t.Helper()
+
+	entries, err := os.ReadDir(filepath.Join(workdir, filepath.FromSlash(hostDir)))
+	if err != nil {
+		t.Fatalf("list what the documented backup wrote to %s: %v", hostDir, err)
+	}
+	var found []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".tmp") {
+			t.Fatalf("the documented backup left %s behind in %s — it renames its file only after the content check, so a `.tmp` means a run that did not finish", entry.Name(), hostDir)
+		}
+		if spelled := path.Join(path.Dir(placeholder), entry.Name()); generation.MatchString(spelled) {
+			found = append(found, spelled)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("expected the documented backup to leave exactly 1 file matching %s in %s, found %v", generation, hostDir, found)
+	}
+	return found[0]
 }
 
 // splitBlankLineSeparated splits a shell block into the commands an operator
@@ -303,11 +501,78 @@ func TestDocumentedPostgresCommandsAreTheOnesThisGuardRuns(t *testing.T) {
 	if !strings.HasPrefix(commands.drop, composeExecPrefix) {
 		t.Errorf("schema-drop step does not start with the documented transport: %q", commands.drop)
 	}
-	if !strings.HasPrefix(commands.replay, "cat ") {
-		t.Errorf("dump replay does not pipe the dump file into psql: %q", commands.replay)
+	if !strings.HasPrefix(commands.replay, composeExecPrefix) || !strings.HasSuffix(commands.replay, `< "$`+dumpVariable+`"`) {
+		t.Errorf("dump replay does not feed the chosen dump to psql on stdin: %q", commands.replay)
 	}
-	if commands.dumpFile == "" {
-		t.Error("no dump file path agreed between the backup and the restore")
+	if !commands.generation.MatchString(commands.chosen) {
+		t.Errorf("the restore's placeholder %q is not a name the backup writes (%s)", commands.chosen, commands.generation)
+	}
+}
+
+// TestGenerationAgreementHoldsTheRestoreToTheBackupsName pins the cross-check
+// that replaced one literal file name shared by both blocks, against fixtures.
+func TestGenerationAgreementHoldsTheRestoreToTheBackupsName(t *testing.T) {
+	const backup = `DUMP_FILE="backups/db-$(date -u +%Y%m%dT%H%M%SZ).sql"`
+	const rollback = `ROLLBACK_FILE="backups/db-rollback-$(date -u +%Y%m%dT%H%M%SZ).sql"`
+
+	generation, chosen, err := generationAgreement(backup, `DUMP_FILE="backups/db-20260101T000000Z.sql"   # the generation to restore`+"\n"+rollback, "DUMP_FILE")
+	if err != nil {
+		t.Fatalf("a placeholder the backup can write was refused: %v", err)
+	}
+	if chosen != "backups/db-20260101T000000Z.sql" {
+		t.Errorf("placeholder read as %q", chosen)
+	}
+	for _, name := range []string{"backups/db-rollback-20260101T000000Z.sql", "backups/db-2026.sql", "db-20260101T000000Z.sql"} {
+		if generation.MatchString(name) {
+			t.Errorf("%s matches %q, which the backup cannot write", generation, name)
+		}
+	}
+
+	for _, refused := range []struct{ name, backup, restore string }{
+		{"another name", backup, `DUMP_FILE="backups/other-20260101T000000Z.sql"` + "\n" + rollback},
+		{"a computed placeholder", backup, `DUMP_FILE="backups/db-$(date -u +%Y%m%dT%H%M%SZ).sql"` + "\n" + rollback},
+		{"no timestamp in the backup", `DUMP_FILE="backups/db.sql"`, `DUMP_FILE="backups/db.sql"` + "\n" + rollback},
+		{"a backup name expanding more than its timestamp", `DUMP_FILE="$DIR/db-$(date -u +%Y%m%dT%H%M%SZ).sql"`, `DUMP_FILE="x/db-20260101T000000Z.sql"` + "\n" + rollback},
+		{"a rollback that can take the restored name", backup, `DUMP_FILE="backups/db-20260101T000000Z.sql"` + "\n" + `ROLLBACK_FILE="backups/db-$(date -u +%Y%m%dT%H%M%SZ).sql"`},
+		{"no rollback", backup, `DUMP_FILE="backups/db-20260101T000000Z.sql"`},
+	} {
+		if _, _, err := generationAgreement(refused.backup, refused.restore, "DUMP_FILE"); err == nil {
+			t.Errorf("%s: accepted", refused.name)
+		}
+	}
+}
+
+// TestPointedAtRewritesOnlyThePlaceholder pins the one rewrite made to a
+// restore block to run it: the placeholder line, nothing around it.
+func TestPointedAtRewritesOnlyThePlaceholder(t *testing.T) {
+	block := "set -euo pipefail\nDUMP_FILE=\"backups/db-20260101T000000Z.sql\"   # the generation to restore\n  -e DUMP_FILE=\"$DUMP_FILE\" \\\ncat \"$DUMP_FILE\""
+	got, err := pointedAt(block, "DUMP_FILE", "backups/db-20261214T101010Z.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "set -euo pipefail\nDUMP_FILE=\"backups/db-20261214T101010Z.sql\"\n  -e DUMP_FILE=\"$DUMP_FILE\" \\\ncat \"$DUMP_FILE\""
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if _, err := pointedAt(block+"\nDUMP_FILE=\"again\"", "DUMP_FILE", "x"); err == nil {
+		t.Error("a block assigning the placeholder twice was rewritten")
+	}
+}
+
+// TestSafeguardsPrecedeRefusesACheckAfterTheDestruction pins the ordering
+// assertion both restore extractions make.
+func TestSafeguardsPrecedeRefusesACheckAfterTheDestruction(t *testing.T) {
+	if err := safeguardsPrecede("check\nrollback\ndestroy", "destroy", "check", "rollback"); err != nil {
+		t.Errorf("the documented order was refused: %v", err)
+	}
+	for _, refused := range []struct{ name, block string }{
+		{"rollback after", "check\ndestroy\nrollback"},
+		{"check missing", "rollback\ndestroy"},
+		{"nothing destroyed", "check\nrollback"},
+	} {
+		if err := safeguardsPrecede(refused.block, "destroy", "check", "rollback"); err == nil {
+			t.Errorf("%s: accepted", refused.name)
+		}
 	}
 }
 
