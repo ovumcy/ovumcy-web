@@ -222,7 +222,8 @@ func TestServerRefusesAForwardedForTrailer(t *testing.T) {
 // RequestHeader.All yields the header section only. fasthttp refuses an
 // X-Forwarded-For trailer at parse and at SetTrailer/AddTrailer, so the
 // closest reachable form is a permitted trailer field parsed into the trailer
-// section; PeekAll still returns it, which anchors that it was parsed.
+// section; PeekAllTrailer returns it, which anchors that it was parsed (since
+// fasthttp 1.83 PeekAll leaves received trailers out too).
 func TestHeaderSectionValuesLeavesOutTrailers(t *testing.T) {
 	raw := "POST /probe HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n" +
 		"Trailer: X-Probe\r\nX-Probe: 203.0.113.7\r\n\r\n" +
@@ -232,7 +233,7 @@ func TestHeaderSectionValuesLeavesOutTrailers(t *testing.T) {
 		t.Fatalf("read: %v", err)
 	}
 	var all []string
-	for _, value := range req.Header.PeekAll("X-Probe") {
+	for _, value := range req.Header.PeekAllTrailer("X-Probe") {
 		all = append(all, string(value))
 	}
 	if !slices.Contains(all, "198.51.100.77") {

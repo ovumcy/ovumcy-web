@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -210,7 +211,10 @@ func (handler *Handler) refuseDayFormReadFromAnotherAccount(c fiber.Ctx, spec AP
 	if !ok {
 		return c.Next() // codecov:ignore -- AuthRequired precedes this on every route that mounts it
 	}
-	if dayFormBindingRefused(handler.dayFormBinder(), user, c.Request().Header.PeekAll(dayFormAccountHeader), isHTMX(c)) {
+	// Cloned because fasthttp reuses PeekAll's slice on the next header read,
+	// which isHTMX makes: uncloned, the binding reads as the HX-Request value.
+	presented := slices.Clone(c.Request().Header.PeekAll(dayFormAccountHeader))
+	if dayFormBindingRefused(handler.dayFormBinder(), user, presented, isHTMX(c)) {
 		handler.logSecurityError(c, dayFormPageReadAction, spec)
 		return handler.respondMappedError(c, spec)
 	}
