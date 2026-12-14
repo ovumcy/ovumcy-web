@@ -145,7 +145,7 @@ func TestWebhookTestMessageIsRateLimitedPerOwner(t *testing.T) {
 	owner := newWebhookTestOwner(t, "webhook-test-limit@example.com", deliverer, true)
 	headers := map[string]string{"Accept": "application/json"}
 
-	for i := 0; i < services.DefaultWebhookTestLimit; i++ {
+	for range services.DefaultWebhookTestLimit {
 		response := settingsFormRequestWithCSRF(t, owner, http.MethodPost, "/api/v1/users/current/webhook/test", url.Values{}, headers)
 		assertStatusCode(t, response, http.StatusOK)
 	}
