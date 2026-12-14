@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -38,15 +39,35 @@ func TestMessagesServesTheMergedCatalogueWithoutCopying(t *testing.T) {
 	}
 }
 
-// TestMessagesForAnUnsupportedDefaultIsNeverNil (WEB-289): the per-call copy
-// answered with a writable empty map when the configured default is not
-// shipped; the cached lookup must not hand back nil.
-func TestMessagesForAnUnsupportedDefaultIsNeverNil(t *testing.T) {
-	manager, err := NewManager("xx")
-	if err != nil {
-		t.Fatalf("init i18n manager: %v", err)
+// TestNewManagerRefusesAnUnsupportedDefault (WEB-609): an unsupported default
+// used to install an empty catalogue, so a request naming no language got an
+// empty medical disclaimer. The manager refuses it, naming the shipped codes.
+func TestNewManagerRefusesAnUnsupportedDefault(t *testing.T) {
+	_, err := NewManager("xx")
+	if err == nil {
+		t.Fatal("NewManager(xx) accepted an unsupported default")
 	}
-	if messages := manager.Messages("xx"); messages == nil {
-		t.Fatal("Messages(xx) is nil under an unsupported default")
+	for _, want := range []string{`"xx"`, "DEFAULT_LANGUAGE", LangEN, LangMS} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q does not name %s", err, want)
+		}
+	}
+}
+
+// TestNewManagerDefaultsEveryLookupToACompleteCatalogue: a blank default is
+// English, a regional tag resolves to its base locale, and every unsupported
+// lookup answers with that default's full catalogue.
+func TestNewManagerDefaultsEveryLookupToACompleteCatalogue(t *testing.T) {
+	for raw, want := range map[string]string{"": LangEN, "  ": LangEN, "de-AT": LangDE, "RU": LangRU} {
+		manager, err := NewManager(raw)
+		if err != nil {
+			t.Fatalf("NewManager(%q): %v", raw, err)
+		}
+		if manager.DefaultLanguage() != want {
+			t.Fatalf("NewManager(%q).DefaultLanguage() = %q, want %q", raw, manager.DefaultLanguage(), want)
+		}
+		if disclaimer := manager.Messages("xx")["medical.disclaimer"]; disclaimer == "" {
+			t.Fatalf("NewManager(%q): Messages(xx) carries no medical disclaimer", raw)
+		}
 	}
 }

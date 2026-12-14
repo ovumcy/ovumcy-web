@@ -425,7 +425,7 @@ TRUSTED_PROXIES=127.0.0.1,::1
 The essentials:
 
 - Always set a strong secret through `SECRET_KEY` or `SECRET_KEY_FILE`; the file path must be readable by the running process, which for Docker means a path inside the container.
-- `DEFAULT_LANGUAGE` accepts `en`, `ru`, `es`, `fr`, `de`, `it`, `da`, and `ms`.
+- `DEFAULT_LANGUAGE` accepts `en`, `ru`, `es`, `fr`, `de`, `it`, `da`, and `ms` (unset or empty means `en`; a regional tag such as `de-AT` resolves to its base language). Any other value refuses the boot, and `ovumcy notify`, with an error listing the supported codes.
 - `REGISTRATION_MODE` is `open` or `closed`; use `closed` for pre-provisioned or otherwise operator-restricted internet-facing instances where self-service sign-up must stay disabled.
 - Set `COOKIE_SECURE=true` when serving over HTTPS, and enable `TRUST_PROXY_ENABLED` only behind a trusted reverse proxy.
 - `HOST_BIND_ADDRESS=127.0.0.1` keeps the base compose path local. It is a compose setting, not an app setting: the binary ignores it. The app setting is `LISTEN_ADDRESS`, the IP address the binary listens on when run outside a container: unset, it listens on `PORT` on every IPv4 interface; `127.0.0.1` or `::1` keeps it on loopback; `::` adds every IPv6 interface.

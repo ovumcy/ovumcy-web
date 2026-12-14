@@ -842,6 +842,28 @@ func fetchStatsOverview(t *testing.T, app *fiber.App, authCookie string) (string
 	return body, payload
 }
 
+// TestStatsOverviewCarriesTheDisclaimerForARequestNamingNoLanguage (WEB-609): a
+// request with no language cookie and no Accept-Language resolves to the
+// server's default catalogue, and the disclaimer must still be resolved text.
+func TestStatsOverviewCarriesTheDisclaimerForARequestNamingNoLanguage(t *testing.T) {
+	app, database, _ := newOnboardingTestAppWithLocation(t, time.UTC)
+	_, authCookie, _ := newStatsOverviewOwner(t, app, database, "overview-headerless@example.com")
+
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/stats/overview", nil)
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("Cookie", joinCookieHeader(authCookie, timezoneCookieName+"=UTC"))
+	request.Header.Set(timezoneHeaderName, "UTC")
+
+	response := mustAppResponse(t, app, request)
+	assertStatusCode(t, response, http.StatusOK)
+	body := mustReadBodyString(t, response.Body)
+	payload := StatsOverviewResponse{}
+	if err := json.Unmarshal([]byte(body), &payload); err != nil {
+		t.Fatalf("decode stats overview payload: %v\n%s", err, body)
+	}
+	assertStatsOverviewFraming(t, payload)
+}
+
 func fetchStatsPageDocument(t *testing.T, app *fiber.App, authCookie string) *html.Node {
 	t.Helper()
 
