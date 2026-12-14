@@ -76,6 +76,9 @@ type onboardingTestAppOptions struct {
 	// "this instance sends no reminders" -- correct, and the reason the egress
 	// matrix has to be able to turn it on to reach the states behind it.
 	outboundDeliveryEnabled bool
+	// webhookBlockPrivateAddresses mirrors the resolved
+	// WEBHOOK_BLOCK_PRIVATE_ADDRESSES gate the settings ledger reports.
+	webhookBlockPrivateAddresses bool
 	// sessionIssuanceFault is installed as the handler's seam of the same name:
 	// while it returns an error, minting a session fails the way no request can
 	// make it fail. Tests arm it after signing in, so the sign-in itself works.
@@ -247,11 +250,12 @@ func newTestHandlerDependencies(database *gorm.DB, i18nManager *i18n.Manager, op
 			// first-party; boot requires it whenever OIDC is on.
 			RedirectURL: testOIDCPostLogoutRedirectURL,
 		},
-		OIDCServiceOverride:     appOptions.oidcService,
-		LoginAttempts:           bootstrap.AttemptLimit{Max: services.DefaultLoginAttemptsLimit, Window: services.DefaultLoginAttemptsWindow},
-		RecoveryAttempts:        bootstrap.AttemptLimit{Max: services.DefaultRecoveryAttemptsLimit, Window: time.Hour},
-		AuditLogEnabled:         appOptions.auditLogEnabled,
-		OutboundDeliveryEnabled: appOptions.outboundDeliveryEnabled,
+		OIDCServiceOverride:          appOptions.oidcService,
+		LoginAttempts:                bootstrap.AttemptLimit{Max: services.DefaultLoginAttemptsLimit, Window: services.DefaultLoginAttemptsWindow},
+		RecoveryAttempts:             bootstrap.AttemptLimit{Max: services.DefaultRecoveryAttemptsLimit, Window: time.Hour},
+		AuditLogEnabled:              appOptions.auditLogEnabled,
+		OutboundDeliveryEnabled:      appOptions.outboundDeliveryEnabled,
+		WebhookBlockPrivateAddresses: appOptions.webhookBlockPrivateAddresses,
 	})
 	if appOptions.dayService != nil {
 		dependencies.DayService = appOptions.dayService(database)

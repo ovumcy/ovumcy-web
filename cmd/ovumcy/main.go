@@ -621,6 +621,7 @@ func bootstrapOptions(config runtimeConfig) bootstrap.Options {
 		AuditLogEnabled: config.AuditLogEnabled,
 		// The same flag that decides whether the scheduler runs decides what the
 		// settings surface may claim about webhook delivery.
-		OutboundDeliveryEnabled: config.ReminderScheduler.Enabled,
+		OutboundDeliveryEnabled:      config.ReminderScheduler.Enabled,
+		WebhookBlockPrivateAddresses: config.WebhookBlockPrivate,
 	}
 }

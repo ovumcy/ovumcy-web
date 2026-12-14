@@ -389,6 +389,35 @@ two rules, so a prediction never lands on different days in the two channels;
 its fallback is the timezone of the request that fetched it, which for a
 calendar client (it sends no browser timezone) is the server's local timezone.
 
+### When nothing arrives
+
+Settings → *Data leaving this instance* shows "No accepted delivery is recorded"
+until a reminder has been accepted with a 2xx. Three causes produce that line;
+the sentence above it and the server log tell them apart:
+
+1. **No reminder pass runs.** `REMINDER_SCHEDULER_ENABLED` ships off. The status
+   then says this instance runs no reminder pass of its own. Set it to `true` or
+   schedule `ovumcy notify` (see above). With it on, the startup log carries a
+   `NOTE: REMINDER_SCHEDULER_ENABLED=true` line.
+2. **The address guard refuses the endpoint.** With `REGISTRATION_MODE=open` (the
+   default) `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` is on, so a LAN or loopback
+   endpoint (a local ntfy or Gotify, a `192.168.x.x` address, `localhost`) is
+   refused. An IP-literal or `localhost` endpoint is reported on the settings
+   page; a hostname that resolves to a private address is refused only when a
+   reminder is due, and the log shows
+   `webhook delivery failed: reason=private_address_blocked host=<name>`. For a
+   single-household instance, set `REGISTRATION_MODE=closed` (which turns the
+   block off by default) or `WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false`. In a
+   container, `localhost` is the container itself, not the host: use an address
+   the container can reach.
+3. **No reminder was due yet.** A reminder goes out only on the day it becomes
+   due (the lead window before an estimated period or ovulation, or a cycle-day
+   rule's day). Before that there is nothing to send. `ovumcy notify --dry-run`
+   lists what the next pass would send.
+
+Other delivery failures (timeout, non-2xx, refused redirect) are logged as
+`webhook delivery failed: reason=<reason> host=<host>`, never with the URL.
+
 ### Security notes
 
 Operator-relevant summary (the full, test-backed claim list lives in

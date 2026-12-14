@@ -185,14 +185,38 @@ func NewWebhookDeliverer(blockPrivateAddresses bool) WebhookDeliverer {
 // without live DNS. Production goes through NewWebhookDeliverer with
 // net.DefaultResolver.
 func newWebhookDelivererWithResolver(blockPrivateAddresses bool, resolver ipResolver) *webhookDeliveryClient {
-	denied := isMetadataIP
-	if blockPrivateAddresses {
-		denied = isPrivateIP
-	}
+	denied := webhookDeniedAddress(blockPrivateAddresses)
 	return &webhookDeliveryClient{
 		httpClient: newWebhookHTTPClient(denied, resolver),
 		denied:     denied,
 	}
+}
+
+// webhookDeniedAddress is the one mapping from the WEBHOOK_BLOCK_PRIVATE_ADDRESSES
+// gate to the address classifier. The deliverer and the settings ledger both
+// read it, so the page cannot report a policy the dialer does not apply.
+func webhookDeniedAddress(blockPrivateAddresses bool) deniedAddress {
+	if blockPrivateAddresses {
+		return isPrivateIP
+	}
+	return isMetadataIP
+}
+
+// WebhookHostRefusedByAddressPolicy reports whether delivery to host is refused
+// before any request leaves, judged without DNS: an IP literal the classifier
+// denies, or — with the gate on — the name localhost, which resolves to
+// loopback from the hosts file. Any other hostname is not resolved here, so a name that resolves to a
+// denied address reads false: resolving it for a page view would tell an owner
+// on an open instance which internal names exist.
+func WebhookHostRefusedByAddressPolicy(host string, blockPrivateAddresses bool) bool {
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if host == "" {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return webhookDeniedAddress(blockPrivateAddresses)(ip)
+	}
+	return blockPrivateAddresses && host == "localhost"
 }
 
 // newWebhookHTTPClient constructs the hardened *http.Client used for every

@@ -54,6 +54,10 @@ type Options struct {
 	// instance every webhook column is inert, and a surface that called such a
 	// row "armed" would claim a capability the process does not have.
 	OutboundDeliveryEnabled bool
+	// WebhookBlockPrivateAddresses is the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES
+	// gate the deliverer is built from, so the settings surface can say when
+	// the stored endpoint is one the guard refuses.
+	WebhookBlockPrivateAddresses bool
 }
 
 // i18nDisclaimerProvider adapts the i18n Manager to services.NotifyCopyProvider:
@@ -230,7 +234,8 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		return repositories.CycleDayReminders.UnderOwnerSession(userID, sessionVersion)
 	})
 	egressLedgerService := services.NewEgressLedgerService(webhookSettingsService, calendarFeedSettingsService, opts.OutboundDeliveryEnabled).
-		WithCycleDayReminders(repositories.CycleDayReminders)
+		WithCycleDayReminders(repositories.CycleDayReminders).
+		WithAddressPolicy(opts.WebhookBlockPrivateAddresses)
 	totpService := services.NewTOTPService(repositories.Users, secretKey, attemptLimiter)
 	// The enrollment-code budget (totp.enroll) books every wrong code a signed-in
 	// owner submits while confirming 2FA. Like settings.reauth above it is not
