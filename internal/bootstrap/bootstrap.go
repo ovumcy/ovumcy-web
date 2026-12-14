@@ -168,6 +168,20 @@ func BuildNotifyService(repositories *db.Repositories, secretKey []byte, i18nMan
 		WithAddressPolicy(blockPrivateAddresses)
 }
 
+// BuildWebhookTestService wires the owner-triggered test message (WEB-613).
+// deliverer must be built from opts.WebhookBlockPrivateAddresses; it is a
+// parameter only so API tests can substitute a capturing stub.
+func BuildWebhookTestService(repositories *db.Repositories, webhookSettings *services.WebhookSettingsService, i18nManager *i18n.Manager, deliverer services.WebhookDeliverer, opts Options) *services.WebhookTestService {
+	return services.NewWebhookTestService(
+		repositories.Users,
+		webhookSettings,
+		deliverer,
+		i18nDisclaimerProvider{manager: i18nManager},
+		opts.OutboundDeliveryEnabled,
+		opts.WebhookBlockPrivateAddresses,
+	)
+}
+
 // BuildDependencies wires the repositories and configuration into the domain
 // services the HTTP handler requires. Both the production binary and the
 // internal/api test helpers call it so their wiring stays identical.
@@ -286,11 +300,13 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		SettingsService:        settingsService,
 		SettingsViewService:    services.NewSettingsViewService(settingsService, exportService, symptomService, egressLedgerService),
 		WebhookSettingsService: webhookSettingsService,
-		CycleDayReminders:      cycleDayReminderService,
-		OnboardingService:      onboardingService,
-		SetupService:           services.NewSetupService(repositories.Users),
-		TOTPService:            totpService,
-		ReadinessService:       services.NewReadinessService(repositories.Health),
-		RegisterPickupTokens:   repositories.RegisterPickupTokens,
+		WebhookTestService: BuildWebhookTestService(repositories, webhookSettingsService, i18nManager,
+			services.NewWebhookDeliverer(opts.WebhookBlockPrivateAddresses), opts),
+		CycleDayReminders:    cycleDayReminderService,
+		OnboardingService:    onboardingService,
+		SetupService:         services.NewSetupService(repositories.Users),
+		TOTPService:          totpService,
+		ReadinessService:     services.NewReadinessService(repositories.Health),
+		RegisterPickupTokens: repositories.RegisterPickupTokens,
 	}
 }

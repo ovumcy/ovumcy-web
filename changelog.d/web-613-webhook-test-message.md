@@ -1,0 +1,2 @@
+### Added
+- **Send a test message to your webhook.** The webhook card has a "Send test message" button on instances that send reminders. It sends one fixed message with no dates or cycle data to the endpoint already saved, through the same address policy as reminders, and says whether it was delivered with the same short reason as the last-failure line. Five tests per hour per account; the result is not stored (#1491).

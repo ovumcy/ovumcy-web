@@ -178,6 +178,26 @@
       </div>
       {{end}}
 
+      {{/* WEB-613: the request names no destination; the server sends a fixed
+           message with no cycle data to the stored endpoint. The answer lands
+           in the webhook island above. */}}
+      {{if .Egress.WebhookTestable}}
+      <div class="space-y-1">
+        <form
+          action="/api/v1/users/current/webhook/test"
+          method="post"
+          hx-post="/api/v1/users/current/webhook/test"
+          hx-target="#settings-egress"
+          hx-swap="outerHTML"
+          data-settings-webhook-test>
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
+          <button type="submit" class="btn-secondary" aria-describedby="settings-webhook-test-hint">{{t .Messages "settings.egress.webhook.test.button"}}</button>
+        </form>
+        <p class="journal-muted text-sm" id="settings-webhook-test-hint">{{t .Messages "settings.egress.webhook.test.hint"}}</p>
+      </div>
+      {{end}}
+
       {{template "settings_cycle_day_reminders" .}}
     </div>
 
@@ -319,7 +339,7 @@
 
 {{define "settings_egress_result"}}
   {{if .EgressErrorKey}}
-  <div class="status-error" data-flash-key="{{.EgressErrorKey}}" data-flash-status="error">{{t .Messages .EgressErrorKey}}</div>
+  <div class="status-error" data-flash-key="{{.EgressErrorKey}}" data-flash-status="error">{{t .Messages .EgressErrorKey}}{{if .EgressTestReasonKey}} <span class="block" data-egress-webhook-test-reason>{{t .Messages .EgressTestReasonKey}}</span>{{end}}</div>
   {{else if .EgressStatusKey}}
   <div class="status-ok" data-flash-key="{{.EgressStatusKey}}" data-flash-status="success">
     <span class="toast-message-wrap">

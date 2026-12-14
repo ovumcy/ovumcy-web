@@ -167,6 +167,7 @@ func settingsFormBackPath(path string) (string, bool) {
 		"/api/v1/users/current/data-wipe/step-up",
 		"/api/v1/users/current/deletion/step-up",
 		"/api/v1/users/current/webhook",
+		"/api/v1/users/current/webhook/test",
 		"/api/v1/users/current/calendar-feed",
 		"/api/v1/users/current/calendar-feed/rotate",
 		"/api/v1/users/current/cycle-day-reminders",

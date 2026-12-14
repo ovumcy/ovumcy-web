@@ -428,6 +428,18 @@ reachable, answered with a redirect, or not accepted. A later accepted delivery,
 changing or removing the endpoint, switching delivery off, and clear-data all
 clear it.
 
+**Send test message.** Where the instance sends reminders
+(`REMINDER_SCHEDULER_ENABLED`), the webhook card offers a button that sends one
+fixed message to the endpoint already saved — never to an address typed with
+the click — through the same address policy, redirect refusal and timeout as a
+reminder. The message carries a title, the medical-safety disclaimer and
+`"type": "test"`; `event_date` is empty, `lead_days` is 0, and ntfy receives a
+neutral check-mark tag. The card answers "delivered" or "not delivered" with the
+same short reason as above, merged the same way when private addresses are
+blocked. The result is not stored and does not change the last-delivered or
+last-failed lines, which describe reminders only. Each owner may send five test
+messages per hour.
+
 ### Security notes
 
 Operator-relevant summary (the full, test-backed claim list lives in

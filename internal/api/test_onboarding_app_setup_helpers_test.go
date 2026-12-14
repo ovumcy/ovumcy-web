@@ -79,6 +79,9 @@ type onboardingTestAppOptions struct {
 	// webhookBlockPrivateAddresses mirrors the resolved
 	// WEBHOOK_BLOCK_PRIVATE_ADDRESSES gate the settings ledger reports.
 	webhookBlockPrivateAddresses bool
+	// webhookTestDeliverer, when set, replaces the real deliverer behind the
+	// webhook test message, so no test reaches a socket.
+	webhookTestDeliverer services.WebhookDeliverer
 	// sessionIssuanceFault is installed as the handler's seam of the same name:
 	// while it returns an error, minting a session fails the way no request can
 	// make it fail. Tests arm it after signing in, so the sign-in itself works.
@@ -259,6 +262,12 @@ func newTestHandlerDependencies(database *gorm.DB, i18nManager *i18n.Manager, op
 	})
 	if appOptions.dayService != nil {
 		dependencies.DayService = appOptions.dayService(database)
+	}
+	if appOptions.webhookTestDeliverer != nil {
+		dependencies.WebhookTestService = bootstrap.BuildWebhookTestService(repositories, dependencies.WebhookSettingsService, i18nManager, appOptions.webhookTestDeliverer, bootstrap.Options{
+			OutboundDeliveryEnabled:      appOptions.outboundDeliveryEnabled,
+			WebhookBlockPrivateAddresses: appOptions.webhookBlockPrivateAddresses,
+		})
 	}
 	if appOptions.revokingWrites != nil {
 		appOptions.revokingWrites.install(&dependencies, repositories.Users)

@@ -30,6 +30,7 @@ type Dependencies struct {
 	SettingsService        *services.SettingsService
 	SettingsViewService    *services.SettingsViewService
 	WebhookSettingsService *services.WebhookSettingsService
+	WebhookTestService     *services.WebhookTestService
 	CycleDayReminders      *services.CycleDayReminderService
 	OnboardingService      *services.OnboardingService
 	SetupService           *services.SetupService
@@ -80,6 +81,7 @@ func (dependencies Dependencies) requirements() []dependencyRequirement {
 		{value: dependencies.SettingsService, message: "settings service is required"},
 		{value: dependencies.SettingsViewService, message: "settings view service is required"},
 		{value: dependencies.WebhookSettingsService, message: "webhook settings service is required"},
+		{value: dependencies.WebhookTestService, message: "webhook test service is required"},
 		{value: dependencies.CycleDayReminders, message: "cycle-day reminder service is required"},
 		{value: dependencies.OnboardingService, message: "onboarding service is required"},
 		{value: dependencies.SetupService, message: "setup service is required"},
