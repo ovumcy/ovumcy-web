@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log"
 	"mime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,7 +74,6 @@ const (
 	// unversioned direct fetch can serve stale bytes while still avoiding
 	// constant revalidation.
 	staticAssetMaxAgeSeconds = 3600
-	staticAssetCacheControl  = "public, max-age=3600"
 
 	// staticAssetImmutableCacheControl replaces that max-age for a request
 	// carrying the running build's own clean ?v= token (newStaticAssetHandler).
@@ -133,6 +133,7 @@ func newStaticAssetHandler(assetVersion string) fiber.Handler {
 		log.Fatalf("static assets init failed: %v", err) // codecov:ignore -- unreachable: the embedded static/ subtree always exists at build time.
 	}
 	immutable := isSingleBuildAssetVersion(assetVersion)
+	cacheControl := "public, max-age=" + strconv.Itoa(staticAssetMaxAgeSeconds)
 	return static.New("", static.Config{
 		FS: assets,
 		// Cache-Control is set here, not via Config.MaxAge: since v3.8.0 MaxAge
@@ -145,7 +146,7 @@ func newStaticAssetHandler(assetVersion string) fiber.Handler {
 			case immutable && c.Query("v") == assetVersion:
 				c.Set(fiber.HeaderCacheControl, staticAssetImmutableCacheControl)
 			default:
-				c.Set(fiber.HeaderCacheControl, staticAssetCacheControl)
+				c.Set(fiber.HeaderCacheControl, cacheControl)
 			}
 			return nil
 		},
