@@ -82,9 +82,7 @@ func TestDocumentedVolumeRestoreLeavesARevokedCalendarFeedRevoked(t *testing.T) 
 		writeVolume(t, volume, commands.image, dir)
 	})
 
-	if output, err := runVolumeScript(t, workdir, volume, commands.restore); err != nil {
-		t.Fatalf("the documented restore failed: %v\n%s", err, output)
-	}
+	runDocumentedVolumeRestore(t, workdir, volume, commands)
 
 	// Boot 2, over the restored volume, with the fence file untouched.
 	withVolumeCopy(t, volume, commands, func(_ string, repos *db.Repositories) {
