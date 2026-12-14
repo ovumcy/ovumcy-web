@@ -25,9 +25,8 @@ const (
 )
 
 const (
-	predictionExplainerPregnancyPausedKey    = "prediction.explainer.pregnancy_paused"
-	predictionExplainerAwaitingFirstCycleKey = "prediction.explainer.awaiting_first_cycle"
-	predictionExplainerBleedingOutsideKey    = "prediction.explainer.bleeding_outside_cycle_start"
+	predictionExplainerPregnancyPausedKey = "prediction.explainer.pregnancy_paused"
+	predictionExplainerBleedingOutsideKey = "prediction.explainer.bleeding_outside_cycle_start"
 )
 
 // predictionExplanationPrimaryCount is the completed-cycle floor for a sentence
@@ -97,9 +96,11 @@ func predictionExplanationPrimaryKey(user *models.User, cycleContext DashboardCy
 	// no completed cycle either, and that sentence names the number of cycles
 	// the rest of that screen is already counting to. Displacing it would have
 	// traded a more specific answer for a more general one. What is left here is
-	// the owner who had no explanation at all.
+	// the owner who had no explanation at all. It takes the floor's own sentence:
+	// a first-cycle sentence promised the window one cycle in, while the floor
+	// withholds it until FertilityMinimumCycles (WEB-609).
 	case cycleContext.AwaitingFirstCycle:
-		return predictionExplainerAwaitingFirstCycleKey
+		return predictionExplainerAwaitingMoreCyclesKey
 	// The next tier up for a regular owner: one or two completed cycles. The
 	// fertility half is still withheld, and the sentence names the number the
 	// floor counts to. Irregular owners never carry it (their sparse branch

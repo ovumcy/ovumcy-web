@@ -211,9 +211,9 @@ func (service *DashboardViewService) BuildDashboardViewData(ctx context.Context,
 	// Wherever the fertility half is withheld the badge words the observation it
 	// is, not the fertile window the header withholds (WEB-426, WEB-471).
 	highFertilityBadgeObserved := showHighFertilityBadge && cycleContext.FertilitySuppressed
-	// The first-cycle explainer already says the window waits for the first
-	// completed cycle; the bridge saying it again was the same sentence twice.
-	showFirstCycleBridge := timingFrame.ShowFirstCycleBridge && predictionExplanation.PrimaryKey != predictionExplainerAwaitingFirstCycleKey
+	// The explainer already names the completed-cycle floor the window waits
+	// for; the bridge saying it again was the same sentence twice.
+	showFirstCycleBridge := timingFrame.ShowFirstCycleBridge && predictionExplanation.PrimaryKey != predictionExplainerAwaitingMoreCyclesKey
 	showSpottingCycleWarning := dashboardSpottingCycleWarning(logs, todayLog, today, location)
 	reminderBanner := DashboardReminderBanner{}
 	if IsOwnerUser(user) {
