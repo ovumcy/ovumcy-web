@@ -192,21 +192,42 @@ jobs:
           name: release-binaries
           path: ${{ runner.temp }}/out
 
-      # SHA256SUMS goes up last, so its presence marks a complete set; a re-run
-      # refills a draft with --clobber. A published release is immutable.
+      # SHA256SUMS goes up last, so its presence marks a complete set: a re-run
+      # deletes the draft's old SHA256SUMS before refilling the archives with
+      # --clobber, so a failed upload never leaves an old checksum list beside
+      # new archives. A tag with a -suffix makes a prerelease, and a reused draft
+      # must already be one. A published release is immutable.
       - name: Create or refill the draft release
         shell: bash
         run: |
           cd "${RUNNER_TEMP}/out/assets"
           sha256sum --check SHA256SUMS
-          draft="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
-            --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\") | .draft")"
+          case "$RELEASE_TAG" in
+            *-*) want_prerelease=true ;;
+            *) want_prerelease=false ;;
+          esac
+          found="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
+            --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\")
+              | [.draft, .prerelease, any(.assets[]; .name == \"SHA256SUMS\")] | map(tostring) | join(\" \")")"
+          if [ "$(printf '%s\n' "$found" | grep -c .)" -gt 1 ]; then
+            echo "::error::more than one release carries ${RELEASE_TAG}; delete the extra drafts"
+            exit 1
+          fi
+          read -r draft prerelease has_sums <<< "$found"
           case "$draft" in
             "")
               gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+                --prerelease="$want_prerelease" \
                 --title "$RELEASE_TAG" --notes-file ../notes.md -- *.tar.gz
               ;;
             true)
+              if [ "$prerelease" != "$want_prerelease" ]; then
+                echo "::error::the ${RELEASE_TAG} draft has prerelease=${prerelease}, the tag wants ${want_prerelease}; fix the draft's flag or delete it"
+                exit 1
+              fi
+              if [ "$has_sums" = true ]; then
+                gh release delete-asset "$RELEASE_TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY" --yes
+              fi
               gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber -- *.tar.gz
               ;;
             *)
