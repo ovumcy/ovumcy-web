@@ -1816,8 +1816,8 @@ jobs:
         # real Playwright dependency is already on the ubuntu-latest image; the
         # nine were all FONTS — fonts-ipafont-gothic (Japanese), fonts-wqy-zenhei
         # (Chinese), fonts-tlwg-loma-otf (Thai), fonts-unifont, fonts-freefont-ttf
-        # and the xfonts-* set. This application ships six locales — de en es fr
-        # it ru — so no CJK or Thai text exists to render, no spec contains a CJK
+        # and the xfonts-* set. This application ships only Latin and Cyrillic locales (see
+        # internal/i18n/i18n.go) — so no CJK or Thai text exists to render, no spec contains a CJK
         # or Thai character, and Cyrillic is served by DejaVu, which the image
         # already carries.
         #
@@ -1978,8 +1978,8 @@ jobs:
         # real Playwright dependency is already on the ubuntu-latest image; the
         # nine were all FONTS — fonts-ipafont-gothic (Japanese), fonts-wqy-zenhei
         # (Chinese), fonts-tlwg-loma-otf (Thai), fonts-unifont, fonts-freefont-ttf
-        # and the xfonts-* set. This application ships six locales — de en es fr
-        # it ru — so no CJK or Thai text exists to render, no spec contains a CJK
+        # and the xfonts-* set. This application ships only Latin and Cyrillic locales (see
+        # internal/i18n/i18n.go) — so no CJK or Thai text exists to render, no spec contains a CJK
         # or Thai character, and Cyrillic is served by DejaVu, which the image
         # already carries.
         #

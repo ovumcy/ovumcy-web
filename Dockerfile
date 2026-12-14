@@ -33,12 +33,12 @@ RUN go build -trimpath -ldflags="-s -w -X main.buildVersion=${BUILD_REVISION}" -
 FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime-assets
 WORKDIR /app
 
-# The two packages are pinned to the revision the v3.24 main repository carried
+# The two packages are pinned to the revision the v3.25 main repository carried
 # when this line was last bumped, so a rebuild of one commit installs the same
 # files. Alpine keeps only the CURRENT revision of a package in a branch, so a
 # pin goes stale as soon as the branch publishes a newer one and the build then
 # fails with "no such package" until the pin is bumped: read the new revisions
-# from the v3.24 main APKINDEX (the `V:` line under `P:tzdata` and
+# from the v3.25 main APKINDEX (the `V:` line under `P:tzdata` and
 # `P:ca-certificates`) or from `apk policy` inside the pinned alpine image, and
 # bump both together with the base image digest above. The runtime stage is
 # `scratch` and carries no package database, so the image scan cannot report
