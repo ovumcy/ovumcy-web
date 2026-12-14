@@ -474,15 +474,17 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 		if _, ok := catalogByKey[key]; ok {
 			continue
 		}
-		if createdCount >= MaxImportCustomSymptoms {
-			return nil, nil, ErrImportTooManyCustomSymptoms
-		}
 		created, err := symptoms.CreateSymptomForUser(ctx, userID, otherOriginals[key], "", "")
 		if isSymptomValidationError(err) {
 			continue
 		}
 		if err != nil {
 			return nil, nil, ErrImportWriteFailed
+		}
+		// Checked after the create so a name the rules refuse never counts; the
+		// row this create stored is taken back by the rollback the refusal causes.
+		if createdCount >= MaxImportCustomSymptoms {
+			return nil, nil, ErrImportTooManyCustomSymptoms
 		}
 		catalogByKey[normalizeSymptomNameKey(created.Name)] = created.ID
 		createdCount++
