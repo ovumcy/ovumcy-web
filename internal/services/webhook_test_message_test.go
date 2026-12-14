@@ -164,7 +164,7 @@ func TestWebhookTestBudgetIsPerOwnerAndCountsEverySend(t *testing.T) {
 	service := newTestSendFixture(deliverer, true, true)
 	start := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 
-	for i := 0; i < DefaultWebhookTestLimit; i++ {
+	for i := range DefaultWebhookTestLimit {
 		if _, err := service.Send(context.Background(), 1, start.Add(time.Duration(i)*time.Minute)); err != nil {
 			t.Fatalf("send %d: %v", i, err)
 		}
@@ -187,7 +187,7 @@ func TestWebhookTestRefusalsSpendNoBudget(t *testing.T) {
 	deliverer := &testSendDeliverer{}
 	service := newTestSendFixture(deliverer, true, true)
 	now := time.Now()
-	for i := 0; i < DefaultWebhookTestLimit+2; i++ {
+	for range DefaultWebhookTestLimit + 2 {
 		_, _ = service.Send(context.Background(), 3, now)
 	}
 	service.users = testSendSource{rows: map[uint]models.User{3: {ID: 3, WebhookURL: "enc:3:https://ntfy.example.test/three"}}}
