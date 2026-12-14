@@ -183,6 +183,26 @@ func TestWebhookTestBudgetIsPerOwnerAndCountsEverySend(t *testing.T) {
 	}
 }
 
+func TestWebhookTestBudgetForgetsOwnersWhoseWindowHasPassed(t *testing.T) {
+	budget := newWebhookTestBudget(DefaultWebhookTestLimit, DefaultWebhookTestWindow)
+	start := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	budget.take(1, start)
+	budget.finish(1)
+	budget.take(2, start.Add(2*DefaultWebhookTestWindow))
+	budget.finish(2)
+	if _, kept := budget.sends[1]; kept || len(budget.sends) != 1 {
+		t.Fatalf("sends=%v, want only owner 2 once owner 1's window passed", budget.sends)
+	}
+}
+
+func TestWebhookTestReturnsALoadFailure(t *testing.T) {
+	service := newTestSendFixture(&testSendDeliverer{}, true, true)
+	service.users = testSendSource{err: errors.New("database is closed")}
+	if _, err := service.Send(context.Background(), 1, time.Now()); err == nil || errors.Is(err, ErrWebhookTestUnavailable) {
+		t.Fatalf("err=%v, want the load failure itself", err)
+	}
+}
+
 func TestWebhookTestRefusalsSpendNoBudget(t *testing.T) {
 	deliverer := &testSendDeliverer{}
 	service := newTestSendFixture(deliverer, true, true)
