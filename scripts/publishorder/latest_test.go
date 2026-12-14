@@ -775,6 +775,7 @@ func releaseRegistryShims(t *testing.T) string {
 		`  case "$ref" in`,
 		`    ghcr.io/*:sha256-*)`,
 		`      if [ -n "${ORAS_INDEX_MISSING:-}" ]; then printf 'Error response from registry: failed to find "%s": %s: not found\n' "$ref" "$ref" >&2; return 1; fi`,
+		`      if [ -n "${ORAS_INDEX_ERROR:-}" ]; then printf '%s\n' "$ORAS_INDEX_ERROR" >&2; return 1; fi`,
 		`      for digest in ${STUB_REFERRERS-` + releaseProvenanceDigest + ` ` + releaseSignatureDigest + `}; do`,
 		`        entries="${entries:+$entries,}{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"$digest\",\"size\":1}"`,
 		`      done`,
@@ -844,6 +845,7 @@ func TestTheMirrorCopyIsVerifiedBeforeLatestMovesAnywhere(t *testing.T) {
 		{name: "GHCR lists no signature of the release", env: map[string]string{"STUB_REFERRERS": releaseProvenanceDigest}, wantHubReads: 0, wantRefusal: "none of the referrers GHCR lists for it is a signature cosign made over it"},
 		{name: "GHCR lists no referrer at all", env: map[string]string{"STUB_REFERRERS": ""}, wantRefusal: "none of the referrers GHCR lists for it is a signature cosign made over it"},
 		{name: "GHCR holds no referrers index", env: map[string]string{"ORAS_INDEX_MISSING": "1"}, wantRefusal: "GHCR lists no referrer of"},
+		{name: "GHCR's referrers index cannot be read", env: map[string]string{"ORAS_INDEX_ERROR": "Error: Get \"https://ghcr.io/v2/\": dial tcp: i/o timeout"}, wantNoVerifyOf: true, wantRefusal: "not because GHCR lacks it"},
 		// The real signature names v2.5.0's index as its subject; handed as the
 		// signature of another digest it is not one.
 		{name: "a signature over another digest", env: map[string]string{"DIGEST": signedDigest, "STUB_DIGEST": signedDigest}, wantHubReads: 1, wantRefusal: "none of the referrers GHCR lists for it is a signature cosign made over it"},
