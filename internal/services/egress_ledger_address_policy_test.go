@@ -3,36 +3,53 @@ package services
 import (
 	"context"
 	"net"
+	"strings"
 	"testing"
 )
 
 // TestWebhookHostRefusedByAddressPolicyAgreesWithTheDeliverer pins the settings
 // verdict to the deliverer's own refusal: for every literal host, the page says
 // "refused" exactly when Deliver refuses it before dialling (WEB-610).
+// It is not parallel: captureLogOutput swaps the process-wide logger.
 func TestWebhookHostRefusedByAddressPolicyAgreesWithTheDeliverer(t *testing.T) {
-	t.Parallel()
-
-	hosts := []string{"127.0.0.1", "192.168.1.20", "10.0.0.5", "::1", "fd00::1", "169.254.169.254", "2001:1::1", "localhost", "LOCALHOST.", "ntfy.example.io", "gotify.lan"}
-	for _, block := range []bool{true, false} {
-		denied := webhookDeniedAddress(block)
-		for _, host := range hosts {
-			got := WebhookHostRefusedByAddressPolicy(host, block)
-			want := false
-			if ip := net.ParseIP(host); ip != nil {
-				want = denied(ip)
-			} else if block && (host == "localhost" || host == "LOCALHOST.") {
-				want = true
-			}
-			if got != want {
-				t.Errorf("block=%t host=%q: refused=%t, want %t", block, host, got, want)
-			}
+	cases := []struct {
+		host            string
+		gateOn, gateOff bool
+	}{
+		{"127.0.0.1", true, false},
+		{"192.168.1.20", true, false},
+		{"10.0.0.5", true, false},
+		{"::1", true, false},
+		{"fd00::1", true, false},
+		{"169.254.169.254", true, true},
+		{"2001:1::1", false, false},
+		{"localhost", true, false},
+		{"LOCALHOST.", true, false},
+		{"ntfy.example.io", false, false},
+		{"gotify.lan", false, false},
+		{"", false, false},
+	}
+	for _, testCase := range cases {
+		if got := WebhookHostRefusedByAddressPolicy(testCase.host, true); got != testCase.gateOn {
+			t.Errorf("gate on, host %q: refused=%t, want %t", testCase.host, got, testCase.gateOn)
+		}
+		if got := WebhookHostRefusedByAddressPolicy(testCase.host, false); got != testCase.gateOff {
+			t.Errorf("gate off, host %q: refused=%t, want %t", testCase.host, got, testCase.gateOff)
 		}
 	}
-	if !WebhookHostRefusedByAddressPolicy("169.254.169.254", false) {
-		t.Fatal("cloud metadata must read refused with the private gate off")
-	}
-	if WebhookHostRefusedByAddressPolicy("gotify.lan", true) {
-		t.Fatal("a hostname must not be judged without resolving it")
+
+	// Every literal the page calls refused is one Deliver refuses before dialling.
+	for _, testCase := range cases {
+		if net.ParseIP(testCase.host) == nil || !testCase.gateOn {
+			continue
+		}
+		target := "http://" + net.JoinHostPort(testCase.host, "9") + "/hook"
+		output := captureLogOutput(t, func() {
+			_ = newWebhookDelivererWithResolver(true, fakeResolver{}).Deliver(context.Background(), target, samplePayload())
+		})
+		if !strings.Contains(output, "webhook delivery skipped: reason=private_address_blocked") {
+			t.Errorf("host %q: page says refused, deliverer logged %q", testCase.host, output)
+		}
 	}
 }
 
@@ -52,7 +69,9 @@ func TestEgressLedgerReportsAnEndpointTheGuardRefuses(t *testing.T) {
 	}{
 		{"loopback literal, gate on", "127.0.0.1", true, true, true, EgressWebhookRefusedAddress, false},
 		{"lan literal, gate on, scheduler off", "192.168.1.20", true, false, true, EgressWebhookRefusedAddress, false},
-		{"lan literal, delivery off", "192.168.1.20", true, true, false, EgressWebhookRefusedAddress, false},
+		{"lan literal, delivery off", "192.168.1.20", true, true, false, EgressWebhookStoredOff, false},
+		{"lan hostname, delivery off", "gotify.lan", true, true, false, EgressWebhookStoredOff, false},
+		{"public literal, gate on", "2001:1::1", true, true, true, EgressWebhookArmed, false},
 		{"lan literal, gate off", "192.168.1.20", false, true, true, EgressWebhookArmed, false},
 		{"lan hostname, gate on", "gotify.lan", true, true, true, EgressWebhookArmed, true},
 		{"public hostname, gate on, scheduler off", "ntfy.example.io", true, false, true, EgressWebhookOutboundDisabled, true},

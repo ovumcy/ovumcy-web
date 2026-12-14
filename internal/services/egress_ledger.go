@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"log"
+	"net"
 	"strings"
 	"time"
 
@@ -51,9 +52,10 @@ const (
 	EgressWebhookUnusable EgressWebhookState = "unusable"
 	// EgressWebhookRefusedAddress — the stored host is an address the delivery
 	// guard refuses before any request leaves (WebhookHostRefusedByAddressPolicy).
-	// Like unusable it is a fact about the stored value that no toggle changes,
-	// and it outranks outbound_disabled because the operator CLI applies the
-	// same guard: a cron-driven pass would refuse it too.
+	// It is evaluated after the delivery-off toggle, so a row the owner switched
+	// off never raises the heading, and it outranks outbound_disabled because
+	// the operator CLI applies the same guard: a cron-driven pass would refuse
+	// it too.
 	EgressWebhookRefusedAddress EgressWebhookState = "refused_address"
 	// EgressWebhookOutboundDisabled — the endpoint is readable but this instance
 	// runs no delivery pass, so nothing will leave by this path whatever the
@@ -400,8 +402,8 @@ func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row E
 			Host:            host,
 			Destination:     webhookDestinationForState(webhookState, display),
 			LastDeliveredAt: deliveryEvidenceForState(webhookState, row.LastDeliveredAt),
-			PrivateAddressesRefused: service.blockPrivateAddresses && host != "" &&
-				webhookState != EgressWebhookRefusedAddress,
+			PrivateAddressesRefused: service.blockPrivateAddresses && row.WebhookEnabled &&
+				host != "" && net.ParseIP(host) == nil && webhookState != EgressWebhookRefusedAddress,
 			PayloadFields: WebhookPayloadFields(),
 		},
 		Feed: EgressFeedLedger{
@@ -435,10 +437,10 @@ func resolveIntrinsicWebhookState(row EgressLedgerInput, display WebhookURLDispl
 		return EgressWebhookUnreadable
 	case strings.TrimSpace(display.Host) == "":
 		return EgressWebhookUnusable
-	case WebhookHostRefusedByAddressPolicy(display.Host, blockPrivateAddresses):
-		return EgressWebhookRefusedAddress
 	case !row.WebhookEnabled:
 		return EgressWebhookStoredOff
+	case WebhookHostRefusedByAddressPolicy(display.Host, blockPrivateAddresses):
+		return EgressWebhookRefusedAddress
 	case !row.NotifyPeriod && !row.NotifyOvulation:
 		return EgressWebhookStoredNoKinds
 	default:
