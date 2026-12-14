@@ -165,6 +165,11 @@ var claimAnchors = []claimAnchor{
 		mirror: []string{"coarse reason", "one generic reason"},
 	},
 	{
+		name:   "test message reaches only the stored endpoint",
+		row:    "webhook test message \\(WEB-613",
+		mirror: []string{"test message", "already stored", "is not stored"},
+	},
+	{
 		name:   "disclaimer in every payload",
 		row:    "mandatory medical-safety disclaimer",
 		mirror: []string{"medical-safety disclaimer"},
