@@ -286,9 +286,6 @@ func egressWebhookPolicyMessageKey(privateAddressesRefused bool) string {
 	return ""
 }
 
-// egressWebhookFailureReasonMessageKey names the sentence for each failure
-// reason. The ledger has already merged the reason for the address policy, so
-// this switch only translates; an unknown value gets the generic sentence.
 func webhookTestableState(state services.EgressWebhookState) bool {
 	switch state {
 	case services.EgressWebhookArmed, services.EgressWebhookStoredOff, services.EgressWebhookStoredNoKinds:
@@ -297,6 +294,9 @@ func webhookTestableState(state services.EgressWebhookState) bool {
 	return false
 }
 
+// egressWebhookFailureReasonMessageKey names the sentence for each failure
+// reason. The ledger has already merged the reason for the address policy, so
+// this switch only translates; an unknown value gets the generic sentence.
 func egressWebhookFailureReasonMessageKey(reason services.WebhookFailureReason) string {
 	switch reason {
 	case services.WebhookFailureInvalidURL:
