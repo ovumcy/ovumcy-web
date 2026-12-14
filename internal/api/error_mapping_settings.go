@@ -238,6 +238,30 @@ func mapSettingsWebhookSaveError(err error) APIErrorSpec {
 	return settingsWebhookUpdateErrorSpec()
 }
 
+func webhookTestUnavailableErrorSpec() APIErrorSpec {
+	return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "webhook test unavailable")
+}
+
+func webhookTestRateLimitedErrorSpec() APIErrorSpec {
+	return settingsFormErrorSpec(fiber.StatusTooManyRequests, APIErrorCategoryRateLimited, "webhook test rate limited")
+}
+
+func webhookTestFailedErrorSpec() APIErrorSpec {
+	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to send webhook test")
+}
+
+// mapWebhookTestError maps a refused test send (WEB-613). Every refusal sent
+// nothing.
+func mapWebhookTestError(err error) APIErrorSpec {
+	switch {
+	case errors.Is(err, services.ErrWebhookTestUnavailable):
+		return webhookTestUnavailableErrorSpec()
+	case errors.Is(err, services.ErrWebhookTestRateLimited):
+		return webhookTestRateLimitedErrorSpec()
+	}
+	return webhookTestFailedErrorSpec()
+}
+
 // settingsWebhookConflictErrorSpec answers a save that lost its pin: another
 // device, the CLI or the remove control changed the delivery configuration
 // after this form was decided, and nothing was written. The rebuilt card shows

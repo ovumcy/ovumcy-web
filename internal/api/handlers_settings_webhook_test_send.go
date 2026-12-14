@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -13,28 +12,6 @@ var webhookTestMutation = healthMutationKind{action: "settings.webhook_test", ta
 // webhookTestNotDeliveredErrorKey is the no-JavaScript answer for a test the
 // endpoint did not take. The reason itself rides the HTMX and JSON answers.
 const webhookTestNotDeliveredErrorKey = "webhook test not delivered"
-
-func webhookTestUnavailableErrorSpec() APIErrorSpec {
-	return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "webhook test unavailable")
-}
-
-func webhookTestRateLimitedErrorSpec() APIErrorSpec {
-	return settingsFormErrorSpec(fiber.StatusTooManyRequests, APIErrorCategoryRateLimited, "webhook test rate limited")
-}
-
-func webhookTestFailedErrorSpec() APIErrorSpec {
-	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to send webhook test")
-}
-
-func mapWebhookTestError(err error) APIErrorSpec {
-	switch {
-	case errors.Is(err, services.ErrWebhookTestUnavailable):
-		return webhookTestUnavailableErrorSpec()
-	case errors.Is(err, services.ErrWebhookTestRateLimited):
-		return webhookTestRateLimitedErrorSpec()
-	}
-	return webhookTestFailedErrorSpec()
-}
 
 // SendWebhookTestMessage sends the fixed test message to the session owner's
 // STORED endpoint (WEB-613). The request carries no destination and no payload:
