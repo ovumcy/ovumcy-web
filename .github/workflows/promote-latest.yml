@@ -470,11 +470,17 @@ jobs:
         # signer, the identity pattern the GHCR step built, before `latest`
         # moves on either registry. A failure here changes no public tag.
         #
-        # ASKED REPEATEDLY, and only about two verdicts: Docker Hub accepts a
-        # signature before its referrers listing shows it (docker-image.yml's
-        # mirror step documents the measurement), so `no signatures found` is
-        # asked again within a bounded budget, and so is a registry's rate
-        # limit, by the same words as the copy step. Any other refusal — an
+        # The signature is read back WITHOUT Docker Hub's referrers listing,
+        # which `cosign verify` reads and which has lagged past 280s behind a
+        # signature already pushed (docker-image.yml's mirror step carries the
+        # measurement). The copy above moved the release's own signature
+        # manifest — the one GHCR lists under its referrers fallback tag
+        # `sha256-<hex>`, a tag and so consistent — onto Docker Hub under its
+        # own digest. That digest is read there, content-addressed; its one
+        # layer is the Sigstore bundle, verified under the same identity
+        # pattern, issuer and trust root `cosign verify` applies, with the
+        # release digest as the in-toto subject. Only a by-digest `not found`
+        # and a registry's rate limit are asked again; any other refusal — an
         # identity that does not match, a transport error — is an answer and
         # ends the step on the first attempt.
         #
@@ -488,8 +494,8 @@ jobs:
           DIGEST: ${{ steps.release.outputs.digest }}
           IMAGE_PATH: ${{ steps.image.outputs.path }}
           IDENTITY_REGEXP: ${{ steps.verify.outputs.identity_regexp }}
-          VERIFY_ATTEMPTS: 6
-          VERIFY_DELAY_SECONDS: 10
+          VERIFY_ATTEMPTS: 4
+          VERIFY_DELAY_SECONDS: 5
           RATE_LIMIT_ATTEMPTS: 4
           RATE_LIMIT_DELAY_SECONDS: 30
         run: |
@@ -504,7 +510,10 @@ jobs:
           headers="$(mktemp)"
           auth="$(mktemp)"
           call_log="$(mktemp)"
-          trap 'rm -f "$token_body" "$headers" "$auth" "$call_log"' EXIT
+          index="$(mktemp)"
+          manifest="$(mktemp)"
+          bundle="$(mktemp)"
+          trap 'rm -f "$token_body" "$headers" "$auth" "$call_log" "$index" "$manifest" "$bundle"' EXIT
 
           # Docker Hub's rate limit is the one answer a curl call asks again.
           # For curl it is the status itself, 429, which `-w '%{http_code}'`
@@ -529,9 +538,9 @@ jobs:
           }
 
           # The same question for a command that prints its refusal, which is
-          # how cosign answers. Matched by words and never by a bare `429`,
-          # which a digest in any other error can contain. The last attempt's
-          # output stays in `call_log` for the verdict below.
+          # how oras and cosign answer. Matched by words and never by a bare
+          # `429`, which a digest in any other error can contain. The last
+          # attempt's output stays in `call_log` for the verdict below.
           rate_limited() {
             local what="$1" attempt=1
             shift
@@ -618,32 +627,118 @@ jobs:
               ;;
           esac
 
+          sha256_of() { printf 'sha256:%s' "$(sha256sum < "$1" | cut -d' ' -f1)"; }
+
+          # The release's referrers as GHCR lists them. GHCR answers the
+          # referrers API with 404, so cosign and `oras copy` both keep them
+          # under this fallback tag; the GHCR verification above read the same
+          # index. Every entry is a candidate: which of them is a signature is
+          # judged from the manifest itself, below.
+          ghcr_index="ghcr.io/${IMAGE_PATH}:sha256-${DIGEST#sha256:}"
+          if ! rate_limited "reading ${ghcr_index}" oras manifest fetch --output "$index" "${ghcr_index}"; then
+            echo "::error::GHCR lists no referrer of ${DIGEST} under ${ghcr_index} — the oras output above says why — so no signature of the release can be looked for on the mirror. Nothing was changed."
+            exit 1
+          fi
+          referrers="$(
+            python3 -c 'import json, re, sys
+          for entry in json.load(open(sys.argv[1], encoding="utf-8")).get("manifests") or []:
+              digest = entry.get("digest", "")
+              if re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                  print(digest)' "$index"
+          )"
+
+          # Prints the bundle layer's digest when the manifest is a cosign
+          # sign/v1 signature over DIGEST, and nothing for any other referrer
+          # (a provenance attestation, an SBOM).
+          signature_layer() {
+            python3 -c 'import json, re, sys
+          manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+          bundle = "application/vnd.dev.sigstore.bundle.v0.3+json"
+          layers = manifest.get("layers") or []
+          if ((manifest.get("subject") or {}).get("digest") == sys.argv[2]
+                  and manifest.get("artifactType") == bundle
+                  and (manifest.get("annotations") or {}).get("dev.sigstore.bundle.predicateType") == "https://sigstore.dev/cosign/sign/v1"
+                  and len(layers) == 1 and layers[0].get("mediaType") == bundle
+                  and re.fullmatch(r"sha256:[0-9a-f]{64}", layers[0].get("digest", ""))):
+              print(layers[0]["digest"])' "$1" "$DIGEST"
+          }
+
+          # Each referrer is asked of Docker Hub BY ITS OWN DIGEST — a
+          # content-addressed read, never the listing. A by-digest read is
+          # expected to answer on the first attempt; the small budget absorbs a
+          # registry blip, not an indexer.
           attempt=1
           while true; do
-            if rate_limited "verifying docker.io/${IMAGE_PATH}@${DIGEST}" cosign verify \
-              --certificate-identity-regexp "${IDENTITY_REGEXP}" \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              "docker.io/${IMAGE_PATH}@${DIGEST}"; then
+            signatures=()
+            missing=0
+            for referrer in ${referrers}; do
+              if ! rate_limited "reading docker.io/${IMAGE_PATH}@${referrer}" oras manifest fetch --output "$manifest" "docker.io/${IMAGE_PATH}@${referrer}"; then
+                if grep -q ': not found' "$call_log"; then
+                  missing=$(( missing + 1 ))
+                  continue
+                fi
+                echo "::error::reading docker.io/${IMAGE_PATH}@${referrer} failed, and not because Docker Hub lacks it — the oras output above says what it is. Nothing was changed."
+                exit 1
+              fi
+              if [ "$(sha256_of "$manifest")" != "$referrer" ]; then
+                echo "::error::Docker Hub answered docker.io/${IMAGE_PATH}@${referrer} with bytes that do not hash to that digest. Nothing was changed."
+                exit 1
+              fi
+              layer="$(signature_layer "$manifest")"
+              if [ -n "$layer" ]; then
+                signatures+=("${referrer} ${layer}")
+              fi
+            done
+            if [ "${#signatures[@]}" -gt 0 ]; then
               break
             fi
 
-            if ! grep -q 'no signatures found' "$call_log"; then
-              echo "::error::docker.io/${IMAGE_PATH}@${DIGEST} did not verify against the release's signer identity, and the refusal is not a missing signature — the cosign output above says what it is. Nothing was changed."
+            if [ "${missing}" -eq 0 ]; then
+              echo "::error::docker.io/${IMAGE_PATH}@${DIGEST} carries no signature of the release: none of the referrers GHCR lists for it is a signature cosign made over it. Nothing was changed."
               exit 1
             fi
-
             if [ "${attempt}" -ge "${VERIFY_ATTEMPTS}" ]; then
-              echo "::error::docker.io/${IMAGE_PATH}@${DIGEST} carries no signature of the release over ${VERIFY_ATTEMPTS} attempts spanning $(( (VERIFY_ATTEMPTS - 1) * VERIFY_DELAY_SECONDS ))s. Nothing was changed."
+              echo "::error::docker.io/${IMAGE_PATH}@${DIGEST} carries no signature of the release over ${VERIFY_ATTEMPTS} attempts spanning $(( (VERIFY_ATTEMPTS - 1) * VERIFY_ATTEMPTS / 2 * VERIFY_DELAY_SECONDS ))s: ${missing} referrer(s) GHCR lists for it are not on Docker Hub. Nothing was changed."
               exit 1
             fi
 
-            echo "attempt ${attempt} of ${VERIFY_ATTEMPTS} found no signature listed for docker.io/${IMAGE_PATH}@${DIGEST}; waiting ${VERIFY_DELAY_SECONDS}s."
+            echo "attempt ${attempt} of ${VERIFY_ATTEMPTS} found ${missing} referrer(s) of docker.io/${IMAGE_PATH}@${DIGEST} missing; waiting $(( attempt * VERIFY_DELAY_SECONDS ))s."
+            sleep "$(( attempt * VERIFY_DELAY_SECONDS ))"
             attempt=$(( attempt + 1 ))
-            sleep "${VERIFY_DELAY_SECONDS}"
           done
 
+          # Any one signature that verifies is enough, as for `cosign verify`.
+          # A refusal is an answer and is not asked again.
+          verified=""
+          for signature in "${signatures[@]}"; do
+            read -r referrer layer <<< "$signature"
+            if ! rate_limited "reading docker.io/${IMAGE_PATH}@${layer}" oras blob fetch --output "$bundle" "docker.io/${IMAGE_PATH}@${layer}"; then
+              echo "::error::reading the signature bundle docker.io/${IMAGE_PATH}@${layer} failed — the oras output above says why. Nothing was changed."
+              exit 1
+            fi
+            if [ "$(sha256_of "$bundle")" != "$layer" ]; then
+              echo "::error::Docker Hub answered docker.io/${IMAGE_PATH}@${layer} with bytes that do not hash to that digest. Nothing was changed."
+              exit 1
+            fi
+            if rate_limited "verifying the signature ${referrer} of docker.io/${IMAGE_PATH}@${DIGEST}" cosign verify-blob-attestation \
+              --new-bundle-format \
+              --bundle "$bundle" \
+              --type https://sigstore.dev/cosign/sign/v1 \
+              --digest "${DIGEST#sha256:}" \
+              --digestAlg sha256 \
+              --certificate-identity-regexp "${IDENTITY_REGEXP}" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com; then
+              verified="$referrer"
+              break
+            fi
+          done
+          if [ -z "$verified" ]; then
+            echo "::error::docker.io/${IMAGE_PATH}@${DIGEST} did not verify against the release's signer identity — the cosign output above says what it is. Nothing was changed."
+            exit 1
+          fi
+
           echo "tag_on_hub=${tag_on_hub}" >> "$GITHUB_OUTPUT"
-          echo "docker.io/${IMAGE_PATH}@${DIGEST} is the release and verifies on the mirror."
+          echo "docker.io/${IMAGE_PATH}@${DIGEST} is the release and verifies on the mirror; Docker Hub holds its signature as ${verified} (attempt ${attempt} of ${VERIFY_ATTEMPTS})."
 
       - name: Check this tag is still the highest stable release
         # Release tag runs of docker-image.yml do not queue behind this
