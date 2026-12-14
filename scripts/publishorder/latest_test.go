@@ -728,53 +728,145 @@ func TestThePromotionReadsAndChecksDigests(t *testing.T) {
 // that give it a digest of its own.
 const hubTagDigest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
+// Real GHCR bytes of release v2.5.0: the signature manifest its tag run's
+// `cosign sign` pushed (a sign/v1 Sigstore bundle as its one layer, the release
+// index as subject), that bundle, and the provenance attestation listed beside
+// it. `oras copy --recursive` moves both manifests onto Docker Hub under these
+// digests, and the read-back below asks for them by exactly these digests.
+const (
+	releaseSubjectDigest     = "sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31"
+	releaseSignatureDigest   = "sha256:210dba8c2e7b4bb4ee3be3e1a610ded986f5bff79a087c40e3f4ee9866ab9dd3"
+	releaseBundleDigest      = "sha256:1bdb44f3e1c6c178245fc3a2c1b1b61ce34f7fe2c98b47cfed0ad9fcec450ba8"
+	releaseProvenanceDigest  = "sha256:513dceca4c44c0bd5ad0add600ef23c5d3c08f52a233c96a229b98efae0572ee"
+	releaseSignatureFixture  = "testdata/ghcr-release-signature-manifest.json"
+	releaseBundleFixture     = "testdata/ghcr-release-signature-bundle.json"
+	releaseProvenanceFixture = "testdata/ghcr-release-provenance-manifest.json"
+)
+
+// releaseRegistryShims returns `oras`, `cosign`, `sleep` and `python3` as shell
+// functions for the verification of the Docker Hub copy. GHCR's referrers
+// fallback tag answers an index of STUB_REFERRERS (the provenance attestation
+// and the signature by default); Docker Hub answers each fixture by its own
+// digest, the signature only after ORAS_MISSES `not found`s; cosign refuses
+// the first COSIGN_FAILS verifications with COSIGN_MESSAGE. `python3` runs the
+// real interpreter for the step's JSON reads and stands in for the token one.
+func releaseRegistryShims(t *testing.T) string {
+	t.Helper()
+
+	python := requirePython(t)
+	fixture := func(name string) string {
+		absolute, err := filepath.Abs(name)
+		if err != nil {
+			t.Fatalf("resolve %s: %v", name, err)
+		}
+		return shellQuote(filepath.ToSlash(absolute))
+	}
+	return strings.Join([]string{
+		`n=0`,
+		`hub_reads=0`,
+		`sleep() { :; }`,
+		// A Windows interpreter ends its lines with CRLF; the runner's does not.
+		`python3() { case "$*" in *'"token"'*) printf 'bearer-secret' ;; *) ` + shellQuote(filepath.ToSlash(python)) + ` "$@" | tr -d '\r' ;; esac; }`,
+		`cosign() { printf 'COSIGN %s\n' "$*" >&2; n=$(( n + 1 )); if [ "$n" -le "${COSIGN_FAILS:-0}" ]; then printf '%s\n' "${COSIGN_MESSAGE:-}" >&2; return 1; fi; }`,
+		`oras() {`,
+		`  printf 'ORAS %s\n' "$*" >&2`,
+		`  local out="$4" ref="$5" wanted="${5##*@}" entries="" digest`,
+		`  case "$1 $2 $3" in "manifest fetch --output"|"blob fetch --output") ;; *) return 0 ;; esac`,
+		`  case "$ref" in`,
+		`    ghcr.io/*:sha256-*)`,
+		`      if [ -n "${ORAS_INDEX_MISSING:-}" ]; then printf 'Error response from registry: failed to find "%s": %s: not found\n' "$ref" "$ref" >&2; return 1; fi`,
+		`      for digest in ${STUB_REFERRERS-` + releaseProvenanceDigest + ` ` + releaseSignatureDigest + `}; do`,
+		`        entries="${entries:+$entries,}{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"$digest\",\"size\":1}"`,
+		`      done`,
+		`      printf '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[%s]}' "$entries" > "$out"`,
+		`      return 0 ;;`,
+		`  esac`,
+		`  if [ -n "${ORAS_READ_ERROR:-}" ]; then printf '%s\n' "$ORAS_READ_ERROR" >&2; return 1; fi`,
+		`  case "$wanted" in`,
+		`    ` + releaseSignatureDigest + `)`,
+		`      hub_reads=$(( hub_reads + 1 ))`,
+		`      if [ "$hub_reads" -gt "${ORAS_MISSES:-0}" ]; then cp ` + fixture(releaseSignatureFixture) + ` "$out"; return 0; fi ;;`,
+		`    ` + releaseProvenanceDigest + `) cp ` + fixture(releaseProvenanceFixture) + ` "$out"; return 0 ;;`,
+		`    ` + releaseBundleDigest + `)`,
+		`      if [ -n "${ORAS_WRONG_BUNDLE:-}" ]; then printf '{}' > "$out"; else cp ` + fixture(releaseBundleFixture) + ` "$out"; fi`,
+		`      return 0 ;;`,
+		`  esac`,
+		`  printf 'Error response from registry: failed to find "%s": %s: not found\n' "$ref" "$ref" >&2`,
+		`  return 1`,
+		`}`,
+	}, "\n")
+}
+
 // TestTheMirrorCopyIsVerifiedBeforeLatestMovesAnywhere runs the verification of
 // the Docker Hub copy: the release digest must be there, the release tag must
-// not name anything else, and the digest must verify there under the identity
-// the GHCR step produced — asked again while the registry's referrers listing
-// catches up, and only about that.
+// not name anything else, and the release's own signature manifest — the one
+// GHCR lists — must be on Docker Hub BY ITS DIGEST, never through the referrers
+// listing, with a bundle that verifies under the identity the GHCR step
+// produced. Only a by-digest `not found` and a rate limit are asked again.
 func TestTheMirrorCopyIsVerifiedBeforeLatestMovesAnywhere(t *testing.T) {
-	// Counting in the function body, not a subshell: the step calls cosign in
-	// an `if`, so the counter survives from one attempt to the next.
-	const cosignStub = `n=0
-sleep() { :; }
-cosign() { printf 'COSIGN %s\n' "$*" >&2; n=$(( n + 1 )); if [ "$n" -le "${COSIGN_FAILS:-0}" ]; then printf '%s\n' "${COSIGN_MESSAGE:-no signatures found}" >&2; return 1; fi; }`
 	const identity = `^stub-identity-the-mirror-must-pass-through@`
-	const verifyCall = "COSIGN verify --certificate-identity-regexp " + identity + " --certificate-oidc-issuer https://token.actions.githubusercontent.com docker.io/" + imagePath + "@" + signedDigest
+	verifyCall := []string{
+		"COSIGN verify-blob-attestation --new-bundle-format --bundle ",
+		" --type https://sigstore.dev/cosign/sign/v1 --digest " + strings.TrimPrefix(releaseSubjectDigest, "sha256:") +
+			" --digestAlg sha256 --certificate-identity-regexp " + identity +
+			" --certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
+	}
+	const (
+		indexRead     = "ORAS manifest fetch --output "
+		signatureRead = " docker.io/" + imagePath + "@" + releaseSignatureDigest + "\n"
+		bundleRead    = " docker.io/" + imagePath + "@" + releaseBundleDigest + "\n"
+		rateLimited   = "Error: TOOMANYREQUESTS: You have reached your pull rate limit"
+	)
+	shims := releaseRegistryShims(t)
 
 	for _, testCase := range []struct {
-		name        string
-		env         map[string]string
-		wantCalls   int
-		wantCurls   int
-		wantTagWord string
-		wantRefusal string
+		name           string
+		env            map[string]string
+		wantCalls      int
+		wantCurls      int
+		wantHubReads   int
+		wantTagWord    string
+		wantRefusal    string
+		wantNoListing  bool
+		wantNoVerifyOf bool
 	}{
-		{name: "the mirror holds the digest, the tag is absent, and it verifies", env: map[string]string{"STUB_DIGEST": signedDigest, "STUB_TAG_STATUS": "404"}, wantCalls: 1, wantTagWord: "absent"},
-		{name: "the mirror already names the release", env: map[string]string{"STUB_DIGEST": signedDigest}, wantCalls: 1, wantTagWord: "present"},
-		{name: "the mirror's release tag is another digest", env: map[string]string{"STUB_DIGEST": signedDigest, "STUB_TAG_DIGEST": hubTagDigest}, wantRefusal: "A release tag is never rewritten"},
-		{name: "the mirror never received the digest", env: map[string]string{"STUB_DIGEST": signedDigest, "STUB_DIGEST_STATUS": "404"}, wantRefusal: "does not hold"},
+		{name: "the mirror holds the digest, the tag is absent, and it verifies", env: map[string]string{"STUB_TAG_STATUS": "404"}, wantCalls: 1, wantHubReads: 1, wantTagWord: "absent"},
+		{name: "the mirror already names the release", wantCalls: 1, wantHubReads: 1, wantTagWord: "present"},
+		{name: "the mirror's release tag is another digest", env: map[string]string{"STUB_TAG_DIGEST": hubTagDigest}, wantRefusal: "A release tag is never rewritten"},
+		{name: "the mirror never received the digest", env: map[string]string{"STUB_DIGEST_STATUS": "404"}, wantRefusal: "does not hold"},
 		{name: "the mirror's digest is another one", env: map[string]string{"STUB_DIGEST": hubTagDigest}, wantRefusal: "does not hold"},
-		{name: "the referrers listing catches up before the attempts run out", env: map[string]string{"STUB_DIGEST": signedDigest, "COSIGN_FAILS": "2"}, wantCalls: 3, wantTagWord: "present"},
-		{name: "the signature never appears", env: map[string]string{"STUB_DIGEST": signedDigest, "COSIGN_FAILS": "99"}, wantCalls: 3, wantRefusal: "carries no signature of the release over 3 attempts"},
-		{name: "a signer that is not the release is an answer, asked once", env: map[string]string{"STUB_DIGEST": signedDigest, "COSIGN_FAILS": "99", "COSIGN_MESSAGE": "none of the signatures were verified against the certificate identity"}, wantCalls: 1, wantRefusal: "did not verify against the release's signer identity"},
-		{name: "an empty identity", env: map[string]string{"STUB_DIGEST": signedDigest, "IDENTITY_REGEXP": ""}, wantRefusal: "accepts any signer"},
-		// A rate limit is the second verdict worth asking again about, and a
-		// separate budget from the missing listing: three attempts here.
-		{name: "a rate limit on the verification lifts", env: map[string]string{"STUB_DIGEST": signedDigest, "COSIGN_FAILS": "2", "COSIGN_MESSAGE": "Error: TOOMANYREQUESTS: You have reached your pull rate limit"}, wantCalls: 3, wantTagWord: "present"},
-		{name: "a rate limit on the verification that never lifts", env: map[string]string{"STUB_DIGEST": signedDigest, "COSIGN_FAILS": "99", "COSIGN_MESSAGE": "Error: TOOMANYREQUESTS: You have reached your pull rate limit"}, wantCalls: 3, wantRefusal: "was refused by a registry's rate limit on all 3 attempts"},
-		{name: "a rate limit on the digest query lifts", env: map[string]string{"STUB_DIGEST": signedDigest, "STUB_RATE_LIMITS": "2", "STUB_RATE_URL": "/manifests/sha256:"}, wantCalls: 1, wantCurls: 3, wantTagWord: "present"},
-		{name: "a rate limit on the digest query that never lifts", env: map[string]string{"STUB_DIGEST": signedDigest, "STUB_RATE_LIMITS": "99", "STUB_RATE_URL": "/manifests/sha256:"}, wantCurls: 3, wantRefusal: "answered HTTP 429"},
-		{name: "a rate limit on the token request lifts", env: map[string]string{"STUB_DIGEST": signedDigest, "STUB_RATE_LIMITS": "1", "STUB_RATE_URL": "auth.docker.io/token"}, wantCalls: 1, wantTagWord: "present"},
-		{name: "a refusal that is not a rate limit is asked once", env: map[string]string{"STUB_DIGEST": signedDigest, "STUB_DIGEST_STATUS": "500"}, wantCurls: 1, wantRefusal: "answered HTTP 500"},
+		// The by-digest read is a registry blip, not an indexer: it is asked
+		// again within the budget, and the verification waits for it.
+		{name: "the signature manifest answers late", env: map[string]string{"ORAS_MISSES": "2"}, wantCalls: 1, wantHubReads: 3, wantTagWord: "present"},
+		{name: "the signature manifest never reaches Docker Hub", env: map[string]string{"ORAS_MISSES": "99"}, wantHubReads: 3, wantRefusal: "carries no signature of the release over 3 attempts"},
+		// An unsigned release is refused, on the first look: no budget makes a
+		// provenance attestation a signature.
+		{name: "GHCR lists no signature of the release", env: map[string]string{"STUB_REFERRERS": releaseProvenanceDigest}, wantHubReads: 0, wantRefusal: "none of the referrers GHCR lists for it is a signature cosign made over it"},
+		{name: "GHCR lists no referrer at all", env: map[string]string{"STUB_REFERRERS": ""}, wantRefusal: "none of the referrers GHCR lists for it is a signature cosign made over it"},
+		{name: "GHCR holds no referrers index", env: map[string]string{"ORAS_INDEX_MISSING": "1"}, wantRefusal: "GHCR lists no referrer of"},
+		// The real signature names v2.5.0's index as its subject; handed as the
+		// signature of another digest it is not one.
+		{name: "a signature over another digest", env: map[string]string{"DIGEST": signedDigest, "STUB_DIGEST": signedDigest}, wantHubReads: 1, wantRefusal: "none of the referrers GHCR lists for it is a signature cosign made over it"},
+		{name: "a signer that is not the release is an answer, asked once", env: map[string]string{"COSIGN_FAILS": "99", "COSIGN_MESSAGE": "none of the signatures were verified against the certificate identity"}, wantCalls: 1, wantHubReads: 1, wantRefusal: "did not verify against the release's signer identity"},
+		{name: "a bundle that does not hash to its layer digest", env: map[string]string{"ORAS_WRONG_BUNDLE": "1"}, wantHubReads: 1, wantNoVerifyOf: true, wantRefusal: "do not hash to that digest"},
+		{name: "a read refused for another reason is an answer", env: map[string]string{"ORAS_READ_ERROR": "Error: Get \"https://registry-1.docker.io/v2/\": dial tcp: i/o timeout"}, wantNoVerifyOf: true, wantRefusal: "not because Docker Hub lacks it"},
+		{name: "an empty identity", env: map[string]string{"IDENTITY_REGEXP": ""}, wantRefusal: "accepts any signer"},
+		// A rate limit is asked again on its own budget: three attempts here.
+		{name: "a rate limit on the verification lifts", env: map[string]string{"COSIGN_FAILS": "2", "COSIGN_MESSAGE": rateLimited}, wantCalls: 3, wantHubReads: 1, wantTagWord: "present"},
+		{name: "a rate limit on the verification that never lifts", env: map[string]string{"COSIGN_FAILS": "99", "COSIGN_MESSAGE": rateLimited}, wantCalls: 3, wantRefusal: "was refused by a registry's rate limit on all 3 attempts"},
+		{name: "a rate limit on a by-digest read that never lifts", env: map[string]string{"ORAS_READ_ERROR": rateLimited}, wantNoVerifyOf: true, wantRefusal: "was refused by a registry's rate limit on all 3 attempts"},
+		{name: "a rate limit on the digest query lifts", env: map[string]string{"STUB_RATE_LIMITS": "2", "STUB_RATE_URL": "/manifests/sha256:"}, wantCalls: 1, wantCurls: 3, wantTagWord: "present"},
+		{name: "a rate limit on the digest query that never lifts", env: map[string]string{"STUB_RATE_LIMITS": "99", "STUB_RATE_URL": "/manifests/sha256:"}, wantCurls: 3, wantRefusal: "answered HTTP 429"},
+		{name: "a rate limit on the token request lifts", env: map[string]string{"STUB_RATE_LIMITS": "1", "STUB_RATE_URL": "auth.docker.io/token"}, wantCalls: 1, wantTagWord: "present"},
+		{name: "a refusal that is not a rate limit is asked once", env: map[string]string{"STUB_DIGEST_STATUS": "500"}, wantCurls: 1, wantRefusal: "answered HTTP 500"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			env := map[string]string{
-				"TAG": "v1.9.2", "DIGEST": signedDigest, "IMAGE_PATH": imagePath,
+				"TAG": "v1.9.2", "DIGEST": releaseSubjectDigest, "STUB_DIGEST": releaseSubjectDigest, "IMAGE_PATH": imagePath,
 				"IDENTITY_REGEXP": identity, "MANIFEST_ACCEPT": "x",
 				// The budget is the fixture's, as the publish job's mirror
 				// fixtures use theirs: what the step owes is to wait out a late
-				// listing and refuse one that never comes.
+				// read and refuse one that never answers.
 				"VERIFY_ATTEMPTS": "3", "VERIFY_DELAY_SECONDS": "0",
 				"RATE_LIMIT_ATTEMPTS": "3", "RATE_LIMIT_DELAY_SECONDS": "0",
 				"STUB_COUNTER": filepath.ToSlash(filepath.Join(t.TempDir(), "counter")),
@@ -782,15 +874,28 @@ cosign() { printf 'COSIGN %s\n' "$*" >&2; n=$(( n + 1 )); if [ "$n" -le "${COSIG
 			for key, value := range testCase.env {
 				env[key] = value
 			}
-			output, written, err := runWorkflowStep(t, promoteWorkflow, promoteJob, promoteHubVerifyStep, hubCurl+"\n"+cosignStub, env)
+			output, written, err := runWorkflowStep(t, promoteWorkflow, promoteJob, promoteHubVerifyStep, hubCurl+"\n"+shims, env)
 
+			// `cosign verify` reads Docker Hub's referrers listing, which is
+			// what this step exists not to ask; no case may reach it.
+			if strings.Contains(output, "COSIGN verify ") || strings.Contains(output, "/referrers/") {
+				t.Errorf("the step asked Docker Hub's referrers listing:\n%s", output)
+			}
 			if testCase.wantCalls > 0 {
-				if got := strings.Count(output, "COSIGN verify "); got != testCase.wantCalls {
-					t.Errorf("the step ran `cosign verify` %d time(s), want %d:\n%s", got, testCase.wantCalls, output)
+				if got := strings.Count(output, "COSIGN verify-blob-attestation "); got != testCase.wantCalls {
+					t.Errorf("the step verified the bundle %d time(s), want %d:\n%s", got, testCase.wantCalls, output)
+				}
+			}
+			if testCase.wantNoVerifyOf && strings.Contains(output, "COSIGN ") {
+				t.Errorf("the step verified a bundle it had not read back intact:\n%s", output)
+			}
+			if testCase.wantHubReads > 0 {
+				if got := strings.Count(output, signatureRead); got != testCase.wantHubReads {
+					t.Errorf("the step read the signature manifest on Docker Hub %d time(s), want %d:\n%s", got, testCase.wantHubReads, output)
 				}
 			}
 			if testCase.wantCurls > 0 {
-				if got := strings.Count(output, "CURL https://registry-1.docker.io/v2/"+imagePath+"/manifests/"+signedDigest+"\n"); got != testCase.wantCurls {
+				if got := strings.Count(output, "CURL https://registry-1.docker.io/v2/"+imagePath+"/manifests/"+releaseSubjectDigest+"\n"); got != testCase.wantCurls {
 					t.Errorf("the step asked Docker Hub for the digest %d time(s), want %d:\n%s", got, testCase.wantCurls, output)
 				}
 			}
@@ -807,9 +912,15 @@ cosign() { printf 'COSIGN %s\n' "$*" >&2; n=$(( n + 1 )); if [ "$n" -le "${COSIG
 			if err != nil {
 				t.Fatalf("the step refused a mirror it owes: %v\n%s", err, output)
 			}
-			if !strings.Contains(output, verifyCall) {
-				t.Errorf("the mirror was not verified as %q:\n%s", verifyCall, output)
-			}
+			// In order: GHCR's index of the release's referrers, the signature
+			// manifest on Docker Hub by its digest, its bundle by the layer's
+			// digest, and only then the verification of that bundle.
+			requireOrderedLines(t, output, append([]string{
+				indexRead,
+				" ghcr.io/" + imagePath + ":sha256-" + strings.TrimPrefix(releaseSubjectDigest, "sha256:") + "\n",
+				"ORAS manifest fetch --output ", signatureRead,
+				"ORAS blob fetch --output ", bundleRead,
+			}, verifyCall...))
 			if want := "tag_on_hub=" + testCase.wantTagWord + "\n"; written != want {
 				t.Errorf("the step exported %q, want %q", written, want)
 			}
@@ -819,8 +930,8 @@ cosign() { printf 'COSIGN %s\n' "$*" >&2; n=$(( n + 1 )); if [ "$n" -le "${COSIG
 
 // TestTheShippedHubVerifyBudgetActuallyWaits judges the numbers the workflow
 // carries, which every fixture above overrides: `VERIFY_ATTEMPTS` trimmed to one
-// restores the one-shot read-back that lost the race against Docker Hub's
-// referrers listing, and the whole package would stay green.
+// turns a registry blip on the by-digest read of the copied signature into a
+// failed promotion, and the whole package would stay green.
 func TestTheShippedHubVerifyBudgetActuallyWaits(t *testing.T) {
 	job := workflowfile.Job(t, promoteWorkflow, promoteJob)
 	env := envConstants(workflowfile.Step(t, promoteWorkflow, promoteJob, job, promoteHubVerifyStep), "\n        env:\n", "          ")
@@ -828,7 +939,7 @@ func TestTheShippedHubVerifyBudgetActuallyWaits(t *testing.T) {
 	for name, atLeast := range map[string]int{"VERIFY_ATTEMPTS": 2, "VERIFY_DELAY_SECONDS": 1} {
 		got, err := strconv.Atoi(env[name])
 		if err != nil || got < atLeast {
-			t.Errorf("%s, step %q declares %s = %q; it must be a number of at least %d, or the step asks once and does not wait for the listing", promoteWorkflow, promoteHubVerifyStep, name, env[name], atLeast)
+			t.Errorf("%s, step %q declares %s = %q; it must be a number of at least %d, or the step asks once and does not wait out a registry blip", promoteWorkflow, promoteHubVerifyStep, name, env[name], atLeast)
 		}
 	}
 }

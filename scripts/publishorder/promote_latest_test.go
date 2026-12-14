@@ -272,14 +272,16 @@ func stepBlockOf(t *testing.T, job, name string) string {
 // TestThePromotionNeverSignsAndCopiesOnlyWithOras holds what makes the Docker
 // Hub copy the release and not a look-alike: this workflow's own identity signs
 // nothing, builds nothing, and the one tool that moves bytes is `oras copy
-// --recursive` between two digest references, in the copy step.
+// --recursive` between two digest references, in the copy step. Every other
+// oras call is a READ — `manifest fetch` and `blob fetch` — in the step that
+// verifies the copy.
 func TestThePromotionNeverSignsAndCopiesOnlyWithOras(t *testing.T) {
 	text := withoutComments(workflowfile.Read(t, promoteWorkflow))
 
 	for _, forbidden := range []string{
 		"cosign sign", "cosign attest", "cosign copy", "cosign clean", "cosign save", "cosign load",
 		"attest-build-provenance", "id-token", "imagetools", "buildx", "docker build", "docker push", "build-push-action",
-		"oras push", "oras tag", "oras attach", "oras manifest", "oras blob",
+		"oras push", "oras tag", "oras attach",
 	} {
 		if strings.Contains(text, forbidden) {
 			t.Errorf("%s names %q outside a comment: this workflow signs nothing and rebuilds no manifest", promoteWorkflow, forbidden)
@@ -290,18 +292,34 @@ func TestThePromotionNeverSignsAndCopiesOnlyWithOras(t *testing.T) {
 	// stands on the line (it runs behind the rate-limit wrapper); the words
 	// "the oras output" in a message are not one.
 	orasCall := regexp.MustCompile(`(?m)\boras\s+(copy|cp|push|pull|tag|attach|discover|resolve|login|logout|manifest|blob|repo|backup|restore)\b(.*)$`)
-	calls := orasCall.FindAllStringSubmatch(text, -1)
-	if len(calls) != 1 {
-		t.Fatalf("%s runs oras %d times, want exactly the one copy", promoteWorkflow, len(calls))
+	var copies []string
+	for _, call := range orasCall.FindAllStringSubmatch(text, -1) {
+		rest := strings.TrimSpace(call[2])
+		switch {
+		case call[1] == "copy":
+			copies = append(copies, rest)
+		case (call[1] == "manifest" || call[1] == "blob") && strings.HasPrefix(rest, "fetch "):
+		default:
+			t.Errorf("%s runs %q: the only oras calls allowed are the one copy and by-digest reads", promoteWorkflow, strings.TrimSpace(call[0]))
+		}
+	}
+	if len(copies) != 1 {
+		t.Fatalf("%s runs `oras copy` %d times, want exactly one", promoteWorkflow, len(copies))
 	}
 	// The destination is the bare repository `oras copy` documents (`<to>[:<tag>]`):
 	// a digest source lands under its own digest, with no tag.
-	if calls[0][1] != "copy" || !strings.HasPrefix(strings.TrimSpace(calls[0][2]), `--recursive "ghcr.io/${IMAGE_PATH}@${DIGEST}" "docker.io/${IMAGE_PATH}";`) {
-		t.Errorf("%s: the oras call is %q, want `oras copy --recursive` from the GHCR digest to the bare Docker Hub repository", promoteWorkflow, strings.TrimSpace(calls[0][0]))
+	if !strings.HasPrefix(copies[0], `--recursive "ghcr.io/${IMAGE_PATH}@${DIGEST}" "docker.io/${IMAGE_PATH}";`) {
+		t.Errorf("%s: the oras copy is %q, want `oras copy --recursive` from the GHCR digest to the bare Docker Hub repository", promoteWorkflow, copies[0])
 	}
 	job := workflowfile.Job(t, promoteWorkflow, promoteJob)
 	if !strings.Contains(stepBlockOf(t, job, promoteHubCopyStep), "oras copy --recursive") {
 		t.Errorf("%s: the oras copy is not in step %q", promoteWorkflow, promoteHubCopyStep)
+	}
+	verify := stepBlockOf(t, job, promoteHubVerifyStep)
+	for _, read := range []string{"oras manifest fetch", "oras blob fetch"} {
+		if got, all := strings.Count(verify, read), strings.Count(text, read); got != all {
+			t.Errorf("%s runs %q outside step %q", promoteWorkflow, read, promoteHubVerifyStep)
+		}
 	}
 }
 
