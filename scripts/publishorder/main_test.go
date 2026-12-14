@@ -335,17 +335,12 @@ func TestTheDockerHubMirrorRunsAfterTheWholeGhcrReleaseIsVerified(t *testing.T) 
 	}
 }
 
-// TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags runs the copy step
-// with `cosign` shadowed. The order rule above reads step names, and a name is
-// all it reads: a mirror step that resolved `<image>:latest` and pushed
-// whatever came back would keep its place in the sequence and put unsigned
-// bytes under a public tag on the other registry.
 // TestTheShippedReadBackBudgetActuallyWaits judges the numbers the workflow
-// ITSELF carries, which every fixture above overrides and therefore none of
-// them can speak for. The defect it refuses is a quiet one: `VERIFY_ATTEMPTS`
-// trimmed to 1 restores the one-shot read-back that lost the race against
-// Docker Hub's referrers listing on run 35606394489, and the whole package
-// stays green, because each case hands the step a budget of its own.
+// ITSELF carries, which every fixture overrides and therefore none of them
+// can speak for. The defect it refuses is a quiet one: `VERIFY_ATTEMPTS`
+// trimmed to 1 leaves the by-digest read of the signature manifest no room
+// for a registry blip, and the whole package stays green, because each case
+// hands the step a budget of its own.
 //
 // The floor is "more than once, and with a pause worth having" rather than a
 // figure copied off the workflow — a bound restating the value it guards
@@ -362,7 +357,7 @@ func TestTheShippedReadBackBudgetActuallyWaits(t *testing.T) {
 		{
 			name:    "VERIFY_ATTEMPTS",
 			atLeast: 2,
-			why:     "one attempt is the one-shot check that asked before the listing existed",
+			why:     "one attempt turns a single registry blip on the by-digest read into a red publish",
 		},
 		{
 			name:    "VERIFY_DELAY_SECONDS",

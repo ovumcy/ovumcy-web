@@ -139,6 +139,11 @@ func alteredBundle(dir string) string {
 	return filepath.ToSlash(path)
 }
 
+// TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags runs the copy step
+// with `cosign` and `oras` shadowed. The order rule reads step names, and a
+// name is all it reads: a mirror step that resolved `<image>:latest` and
+// pushed whatever came back would keep its place in the sequence and put
+// unsigned bytes under a public tag on the other registry.
 func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 	job := workflowfile.Job(t, publishWorkflow, publishJob)
 	bash := requireBash(t)
