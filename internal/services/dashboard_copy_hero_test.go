@@ -85,7 +85,7 @@ func TestBuildOwnerPredictionExplanationNamesBleedingOutsideTheCycleStart(t *tes
 		wantKey string
 	}{
 		"floors cleared":        {context: DashboardCycleContext{BleedingOutsideCycleStart: true}, wantKey: predictionExplainerBleedingOutsideKey},
-		"first-cycle floor":     {context: DashboardCycleContext{BleedingOutsideCycleStart: true, AwaitingFirstCycle: true}, wantKey: predictionExplainerAwaitingFirstCycleKey},
+		"first-cycle floor":     {context: DashboardCycleContext{BleedingOutsideCycleStart: true, AwaitingFirstCycle: true}, wantKey: predictionExplainerAwaitingMoreCyclesKey},
 		"more-cycles floor":     {context: DashboardCycleContext{BleedingOutsideCycleStart: true, AwaitingMoreCycles: true}, wantKey: predictionExplainerAwaitingMoreCyclesKey},
 		"pregnancy pause first": {context: DashboardCycleContext{BleedingOutsideCycleStart: true, PredictionDisabled: true, PregnancyPaused: true}, wantKey: predictionExplainerPregnancyPausedKey},
 	} {

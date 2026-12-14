@@ -147,14 +147,14 @@
               </span>
             </span>
             {{else if .ShowFirstCycleBridge}}
-            {{/* The same slot before the first completed cycle: one line saying
-                 when the window arrives, instead of a date projected from the
-                 onboarding cycle length. */}}
+            {{/* The same slot before the first completed cycle: one line naming
+                 the completed-cycle floor the window waits for, instead of a
+                 date projected from the onboarding cycle length. */}}
             <span class="dashboard-status-separator" aria-hidden="true">·</span>
             <span
               class="dashboard-status-item journal-muted"
               data-dashboard-first-cycle-bridge
-              data-first-cycle-bridge-key="dashboard.fertile_window_after_first_cycle">{{t .Messages "dashboard.fertile_window_after_first_cycle"}}</span>
+              data-first-cycle-bridge-key="dashboard.fertile_window_after_cycle_floor">{{printf (tn .Messages .Lang "dashboard.fertile_window_after_cycle_floor" cycleFloor) cycleFloor}}</span>
             {{else if .ShowMoreCyclesBridge}}
             {{/* The same slot below the completed-cycle floor: the window is
                  still withheld, and the line says it arrives once the

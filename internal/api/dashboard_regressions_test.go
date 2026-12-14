@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -519,7 +520,7 @@ func TestDashboardHeaderWithholdsFertilityUntilThreeCompletedCycles(t *testing.T
 			goal:    models.UsageGoalTrying,
 			// The explainer says when the window arrives, so the bridge
 			// does not say it again (WEB-450).
-			wantExplainerKey: "prediction.explainer.awaiting_first_cycle",
+			wantExplainerKey: "prediction.explainer.awaiting_more_cycles",
 		},
 		"trying to conceive, two completed cycles": {
 			account:          "trying-two-cycles",
@@ -545,7 +546,7 @@ func TestDashboardHeaderWithholdsFertilityUntilThreeCompletedCycles(t *testing.T
 		"general health, fresh baseline": {
 			account:          "health-fresh",
 			goal:             models.UsageGoalHealth,
-			wantExplainerKey: "prediction.explainer.awaiting_first_cycle",
+			wantExplainerKey: "prediction.explainer.awaiting_more_cycles",
 		},
 		"general health, one completed cycle": {
 			account:          "health-one-cycle",
@@ -619,9 +620,10 @@ func TestDashboardHeaderWithholdsFertilityUntilThreeCompletedCycles(t *testing.T
 				t.Fatalf("expected the first-cycle bridge line=%v, got %v", testCase.wantBridge, got)
 			}
 			if bridge != nil {
-				if got := htmlAttr(bridge, "data-first-cycle-bridge-key"); got != "dashboard.fertile_window_after_first_cycle" {
+				if got := htmlAttr(bridge, "data-first-cycle-bridge-key"); got != "dashboard.fertile_window_after_cycle_floor" {
 					t.Fatalf("expected the bridge line to name its copy key, got %q", got)
 				}
+				assertNamesTheCompletedCycleFloor(t, "first-cycle bridge", bridge)
 			}
 
 			moreBridge := htmlFindElement(statusLine, htmlNodeHasAttr("data-dashboard-more-cycles-bridge"))
@@ -632,6 +634,7 @@ func TestDashboardHeaderWithholdsFertilityUntilThreeCompletedCycles(t *testing.T
 				if got := htmlAttr(moreBridge, "data-more-cycles-bridge-key"); got != "dashboard.fertile_window_after_cycle_floor" {
 					t.Fatalf("expected the more-cycles bridge line to name its copy key, got %q", got)
 				}
+				assertNamesTheCompletedCycleFloor(t, "more-cycles bridge", moreBridge)
 			}
 
 			explainer := dashboardElementByDataAttr(document, "data-dashboard-prediction-explainer")
@@ -641,6 +644,8 @@ func TestDashboardHeaderWithholdsFertilityUntilThreeCompletedCycles(t *testing.T
 				}
 			} else if explainer == nil || htmlAttr(explainer, "data-explainer-key") != testCase.wantExplainerKey {
 				t.Fatalf("expected the prediction explainer to name %q", testCase.wantExplainerKey)
+			} else {
+				assertNamesTheCompletedCycleFloor(t, "prediction explainer", explainer)
 			}
 
 			// The tier withholds the two slider-derived items and nothing else.
@@ -651,6 +656,19 @@ func TestDashboardHeaderWithholdsFertilityUntilThreeCompletedCycles(t *testing.T
 				t.Fatal("expected the next-period estimate to survive the tier")
 			}
 		})
+	}
+}
+
+// assertNamesTheCompletedCycleFloor pins a withheld-fertility line to the floor
+// the code applies: a sentence promising the window sooner than
+// FertilityMinimumCycles tells the owner a date the dashboard will not show
+// (WEB-609: the zero-cycle lines said "after your first completed cycle").
+func assertNamesTheCompletedCycleFloor(t *testing.T, surface string, node *html.Node) {
+	t.Helper()
+	text := htmlNodeText(node)
+	floor := regexp.MustCompile(`\b` + strconv.Itoa(services.FertilityMinimumCycles()) + `\b`)
+	if !floor.MatchString(text) {
+		t.Fatalf("expected the %s to name the %d-cycle floor, got %q", surface, services.FertilityMinimumCycles(), text)
 	}
 }
 

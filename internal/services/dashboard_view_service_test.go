@@ -978,7 +978,7 @@ func TestBuildDashboardViewDataSuppressedRibbonKeepsAStatusPastTheMenstrualBlock
 	if hero.CurrentPhase != "withheld" {
 		t.Errorf("CycleHero.CurrentPhase is %q on a suppressed mid-cycle day, want the same status the ribbon cells carry", hero.CurrentPhase)
 	}
-	if viewData.PredictionExplanationPrimaryKey != "prediction.explainer.awaiting_first_cycle" {
+	if viewData.PredictionExplanationPrimaryKey != "prediction.explainer.awaiting_more_cycles" {
 		t.Errorf("prediction explainer is %q, want the first-cycle floor named on the page that goes quiet because of it", viewData.PredictionExplanationPrimaryKey)
 	}
 }

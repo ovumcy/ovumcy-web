@@ -44,7 +44,7 @@ func TestAwaitingMoreCyclesIsOneVerdictAcrossTheDashboardSurfaces(t *testing.T) 
 		{name: "A2 regular avoiding, two cycles", completed: 2, goal: models.UsageGoalAvoid, wantReasons: []SuppressionReason{SuppressionReasonAwaitingMoreCycles}, wantExplainer: "prediction.explainer.awaiting_more_cycles", wantFertility: true},
 		{name: "A3 regular health, one cycle", completed: 1, goal: models.UsageGoalHealth, wantReasons: []SuppressionReason{SuppressionReasonAwaitingMoreCycles}, wantExplainer: "prediction.explainer.awaiting_more_cycles", wantFertility: true},
 		{name: "control: three cycles publish", completed: 3, goal: models.UsageGoalTrying},
-		{name: "control: zero cycles keep the first-cycle reason", completed: 0, goal: models.UsageGoalTrying, wantReasons: []SuppressionReason{SuppressionReasonAwaitingFirstCycle}, wantExplainer: "prediction.explainer.awaiting_first_cycle", wantFertility: true},
+		{name: "control: zero cycles keep the first-cycle reason", completed: 0, goal: models.UsageGoalTrying, wantReasons: []SuppressionReason{SuppressionReasonAwaitingFirstCycle}, wantExplainer: "prediction.explainer.awaiting_more_cycles", wantFertility: true},
 		{name: "control: irregular with two cycles keeps its own reason", completed: 2, irregular: true, goal: models.UsageGoalTrying, wantReasons: []SuppressionReason{SuppressionReasonIrregularNeedsData}, wantExplainer: "prediction.explainer.irregular_sparse", wantFertility: true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {

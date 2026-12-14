@@ -956,8 +956,8 @@ test.describe('Dashboard: today editor', () => {
 
     // What the goal promised at onboarding, on the next load of the page. This
     // account has completed no cycle yet, so no ovulation date: it could only be
-    // the onboarding cycle length projected forward. The first-cycle explainer
-    // says when the window arrives, so the bridge does not say it a second time
+    // the onboarding cycle length projected forward. The explainer names the
+    // completed-cycle floor the window waits for, so the bridge does not say it a second time
     // in the status line. The date itself, once a cycle has been observed, is
     // pinned in the Go render regression
     // (TestDashboardFramesTimingForTheGoalThatIsAboutIt).
@@ -966,7 +966,7 @@ test.describe('Dashboard: today editor', () => {
     await expect(bridge).toHaveCount(0);
     await expect(page.locator('[data-dashboard-prediction-explainer]')).toHaveAttribute(
       'data-explainer-key',
-      'prediction.explainer.awaiting_first_cycle'
+      'prediction.explainer.awaiting_more_cycles'
     );
     await expect(bbtInput).toBeVisible();
     await expect(dashboardMoreDisclosure(page).locator('#dashboard-bbt')).toHaveCount(0);

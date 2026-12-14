@@ -111,7 +111,7 @@ func TestBuildOwnerPredictionExplanationNamesTheFirstCycleFloor(t *testing.T) {
 	owner := &models.User{Role: models.RoleOwner}
 
 	explanation := BuildOwnerPredictionExplanation(owner, DashboardCycleContext{AwaitingFirstCycle: true}, false)
-	if explanation.PrimaryKey != "prediction.explainer.awaiting_first_cycle" {
+	if explanation.PrimaryKey != "prediction.explainer.awaiting_more_cycles" || explanation.PrimaryCount != FertilityMinimumCycles() {
 		t.Fatalf("expected the first-cycle explainer, got %#v", explanation)
 	}
 
