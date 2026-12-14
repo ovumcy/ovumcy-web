@@ -1639,6 +1639,30 @@ func TestStaticAssetsSendCacheControlMaxAge(t *testing.T) {
 	}
 }
 
+// TestStaticAssetRefusalCarriesNoCacheControl: a refusal the static handler
+// answers itself (412 for an If-Match no version satisfies) answers this
+// request's precondition alone, so it must not be stored under the asset's
+// max-age.
+func TestStaticAssetRefusalCarriesNoCacheControl(t *testing.T) {
+	app := fiber.New()
+	app.Use("/static", newStaticAssetHandler(""))
+
+	request := httptest.NewRequest(http.MethodGet, "/static/manifest.webmanifest", nil)
+	request.Header.Set("If-Match", `"no-such-version"`)
+	response, err := app.Test(request, testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("static asset request failed: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	if response.StatusCode != http.StatusPreconditionFailed {
+		t.Fatalf("expected status 412, got %d", response.StatusCode)
+	}
+	if got := response.Header.Get("Cache-Control"); got != "" {
+		t.Fatalf("expected no Cache-Control on a 412, got %q", got)
+	}
+}
+
 // TestVersionedStaticAssetsAreImmutableOnlyUnderTheBuildsOwnToken drives the
 // production stack (the restamp wrapper included, which must not undo the
 // override). Only the running build's own clean token earns immutable; a
