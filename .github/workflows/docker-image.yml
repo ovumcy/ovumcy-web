@@ -2173,7 +2173,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
-          VERIFY_ATTEMPTS: 6
+          VERIFY_ATTEMPTS: 8
           VERIFY_DELAY_SECONDS: 10
           RATE_LIMIT_ATTEMPTS: 4
           RATE_LIMIT_DELAY_SECONDS: 30
@@ -2347,6 +2347,15 @@ jobs:
           #
           # Waiting is the whole of the change: a signature that never appears
           # still fails this step, and no alias is written when it does.
+          #
+          # The pause grows by VERIFY_DELAY_SECONDS per attempt (10s, 20s, …),
+          # so 8 attempts span 280s on 8 manifest reads of the pull quota.
+          # Through 2026-12-13 the listing showed the bundle within 12s on
+          # every main run; runs 49285025546, 49300543921 and 49325578318
+          # found nothing for 50s although each had pushed its bundle
+          # (`org.opencontainers.image.created` 12:40:09Z, 14:00:00Z,
+          # 16:10:11Z) — and the same listing served all three when asked
+          # hours later. A lag, not a missing write.
           attempt=1
           while true; do
             if rate_limited "reading back the signature on ${MIRROR_NAME}@${DIGEST}" cosign verify \
@@ -2372,13 +2381,13 @@ jobs:
             fi
 
             if [ "${attempt}" -ge "${VERIFY_ATTEMPTS}" ]; then
-              echo "::error::${MIRROR_NAME}@${DIGEST} carries no signature this repository issued, over ${VERIFY_ATTEMPTS} attempts spanning $(( (VERIFY_ATTEMPTS - 1) * VERIFY_DELAY_SECONDS ))s. No Docker Hub alias is written, so nothing is published there this run."
+              echo "::error::${MIRROR_NAME}@${DIGEST} carries no signature this repository issued, over ${VERIFY_ATTEMPTS} attempts spanning $(( (VERIFY_ATTEMPTS - 1) * VERIFY_ATTEMPTS / 2 * VERIFY_DELAY_SECONDS ))s. No Docker Hub alias is written, so nothing is published there this run."
               exit 1
             fi
 
-            echo "attempt ${attempt} of ${VERIFY_ATTEMPTS} found no signature listed for ${MIRROR_NAME}@${DIGEST}; waiting ${VERIFY_DELAY_SECONDS}s."
+            echo "attempt ${attempt} of ${VERIFY_ATTEMPTS} found no signature listed for ${MIRROR_NAME}@${DIGEST}; waiting $(( attempt * VERIFY_DELAY_SECONDS ))s."
+            sleep "$(( attempt * VERIFY_DELAY_SECONDS ))"
             attempt=$(( attempt + 1 ))
-            sleep "${VERIFY_DELAY_SECONDS}"
           done
 
           # The SOURCE is a digest throughout, never a tag. A tag is a
