@@ -139,6 +139,23 @@ func TestASameStampAcceptanceClearsAFailureBetweenTwoDeliveries(t *testing.T) {
 	}
 }
 
+// TestMarkWebhookDeliveredReportsAFailedFailureClear: the failure clear runs
+// first and its error is returned, not swallowed before the mark.
+func TestMarkWebhookDeliveredReportsAFailedFailureClear(t *testing.T) {
+	repo := openWebhookRepoForTest(t)
+	user := createUserForTimezoneTest(t, repo, "wh-failure-closed@example.com")
+	sqlDB, err := repo.database.DB()
+	if err != nil {
+		t.Fatalf("sql handle: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if err := repo.MarkWebhookDelivered(context.Background(), user.ID, time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC), 0); err == nil {
+		t.Fatal("a delivery mark on a closed database reported success")
+	}
+}
+
 // TestAccountDeletionLeavesNoFailureRecord: deletion removes the row, so the
 // failure columns go with it.
 func TestAccountDeletionLeavesNoFailureRecord(t *testing.T) {
