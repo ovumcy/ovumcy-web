@@ -44,6 +44,11 @@ type settingsEgressPathView struct {
 	// PolicyKey names the address-policy sentence on the webhook path; empty
 	// where the instance refuses no private address or no host was derived.
 	PolicyKey string
+	// FailureISO/FailureText/FailureReasonKey carry the last failed delivery on
+	// the webhook path (WEB-612); all empty when none is recorded.
+	FailureISO       string
+	FailureText      string
+	FailureReasonKey string
 }
 
 // settingsEgressView is the whole owner-only block.
@@ -151,6 +156,11 @@ func buildSettingsEgressView(c fiber.Ctx, ledger services.EgressLedger, location
 	}
 
 	webhookISO, webhookText := egressTimestampStrings(language, location, ledger.Webhook.LastDeliveredAt)
+	failureISO, failureText := egressTimestampStrings(language, location, ledger.Webhook.LastFailedAt)
+	failureReasonKey := ""
+	if ledger.Webhook.LastFailedAt != nil {
+		failureReasonKey = egressWebhookFailureReasonMessageKey(ledger.Webhook.LastFailureReason)
+	}
 	feedISO, feedText := egressTimestampStrings(language, location, ledger.Feed.RevealedAt)
 	feedPolledISO, feedPolledText := feedPolledDisplayString(language, ledger.Feed.LastPolledOn)
 
@@ -168,6 +178,10 @@ func buildSettingsEgressView(c fiber.Ctx, ledger services.EgressLedger, location
 			EvidenceText: webhookText,
 			PayloadKeys:  egressWebhookPayloadMessageKeys(ledger.Webhook.PayloadFields),
 			PolicyKey:    egressWebhookPolicyMessageKey(ledger.Webhook.PrivateAddressesRefused),
+
+			FailureISO:       failureISO,
+			FailureText:      failureText,
+			FailureReasonKey: failureReasonKey,
 		},
 		CycleDay:         buildSettingsEgressCycleDayView(ledger),
 		WebhookRemovable: ledger.Webhook.State != services.EgressWebhookNotConfigured,
@@ -265,6 +279,25 @@ func egressWebhookPolicyMessageKey(privateAddressesRefused bool) string {
 		return "settings.egress.webhook.private_addresses_refused"
 	}
 	return ""
+}
+
+// egressWebhookFailureReasonMessageKey names the sentence for each failure
+// reason. The ledger has already merged the reason for the address policy, so
+// this switch only translates; an unknown value gets the generic sentence.
+func egressWebhookFailureReasonMessageKey(reason services.WebhookFailureReason) string {
+	switch reason {
+	case services.WebhookFailureInvalidURL:
+		return "settings.egress.webhook.failure_reason.invalid_url"
+	case services.WebhookFailureAddressRefused:
+		return "settings.egress.webhook.failure_reason.address_refused"
+	case services.WebhookFailureUnreachable:
+		return "settings.egress.webhook.failure_reason.unreachable"
+	case services.WebhookFailureRedirectRefused:
+		return "settings.egress.webhook.failure_reason.redirect_refused"
+	case services.WebhookFailureRejected:
+		return "settings.egress.webhook.failure_reason.rejected"
+	}
+	return "settings.egress.webhook.failure_reason.not_delivered"
 }
 
 // egressWebhookStateMessageKey names the sentence for each webhook state.

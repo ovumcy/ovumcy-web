@@ -216,6 +216,11 @@ type EgressWebhookLedger struct {
 	// webhook_last_delivered_at, written after a 2xx. It is suppressed in every
 	// state that cannot vouch for the endpoint it would describe.
 	LastDeliveredAt *time.Time
+	// LastFailedAt and LastFailureReason are the last failed delivery (WEB-612),
+	// suppressed in the same states as LastDeliveredAt. The reason has already
+	// passed PublicWebhookFailureReason for this instance's address policy.
+	LastFailedAt      *time.Time
+	LastFailureReason WebhookFailureReason
 	// PrivateAddressesRefused is the instance's WEBHOOK_BLOCK_PRIVATE_ADDRESSES
 	// gate, reported only where a host was derived: a hostname that resolves to a
 	// private address is refused at send time, which the page can say but not
@@ -333,13 +338,17 @@ type EgressLedgerService struct {
 	feed                    EgressLedgerFeedStatusBuilder
 	outboundDeliveryEnabled bool
 	blockPrivateAddresses   bool
-	cycleDay                EgressLedgerCycleDayReader
+	// showNetworkFailureReasons is false until WithAddressPolicy says private
+	// addresses are allowed, so an unwired ledger renders only merged reasons.
+	showNetworkFailureReasons bool
+	cycleDay                  EgressLedgerCycleDayReader
 }
 
 // WithAddressPolicy wires the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES gate, the
 // same value the deliverer is built from.
 func (service *EgressLedgerService) WithAddressPolicy(blockPrivateAddresses bool) *EgressLedgerService {
 	service.blockPrivateAddresses = blockPrivateAddresses
+	service.showNetworkFailureReasons = !blockPrivateAddresses
 	return service
 }
 
@@ -364,20 +373,27 @@ type EgressLedgerInput struct {
 	NotifyPeriod        bool
 	NotifyOvulation     bool
 	LastDeliveredAt     *time.Time
+	LastFailedAt        *time.Time
+	LastFailureReason   string
 }
 
 // EgressLedgerInputFromUser narrows a loaded row to what the ledger reads. It is
-// the one place a models.User and the ledger meet, and it copies six fields by
-// name — a seventh cannot arrive by widening a struct somewhere else.
+// the one place a models.User and the ledger meet, and it copies eight fields by
+// name — a ninth cannot arrive by widening a struct somewhere else.
 func EgressLedgerInputFromUser(user models.User) EgressLedgerInput {
-	return EgressLedgerInput{
+	input := EgressLedgerInput{
 		UserID:              user.ID,
 		EncryptedWebhookURL: user.WebhookURL,
 		WebhookEnabled:      user.WebhookEnabled,
 		NotifyPeriod:        user.WebhookNotifyPeriod,
 		NotifyOvulation:     user.WebhookNotifyOvulation,
 		LastDeliveredAt:     user.WebhookLastDeliveredAt,
+		LastFailedAt:        user.WebhookLastFailedAt,
 	}
+	if user.WebhookLastFailureReason != nil {
+		input.LastFailureReason = *user.WebhookLastFailureReason
+	}
+	return input
 }
 
 // BuildEgressLedger derives the ledger for one owner. row carries the webhook
@@ -392,16 +408,24 @@ func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row E
 	feedStatus := service.feed.BuildFeedStatus(ctx, row.UserID)
 	feedState := resolveFeedState(feedStatus)
 
+	lastFailedAt := deliveryEvidenceForState(webhookState, row.LastFailedAt)
+	var lastFailureReason WebhookFailureReason
+	if lastFailedAt != nil {
+		lastFailureReason = PublicWebhookFailureReason(WebhookFailureReason(row.LastFailureReason), !service.showNetworkFailureReasons)
+	}
+
 	return EgressLedger{
 		Section: resolveEgressSectionState(intrinsicState, feedState),
 		Webhook: EgressWebhookLedger{
-			State:           webhookState,
-			Enabled:         row.WebhookEnabled,
-			NotifyPeriod:    row.NotifyPeriod,
-			NotifyOvulation: row.NotifyOvulation,
-			Host:            host,
-			Destination:     webhookDestinationForState(webhookState, display),
-			LastDeliveredAt: deliveryEvidenceForState(webhookState, row.LastDeliveredAt),
+			State:             webhookState,
+			Enabled:           row.WebhookEnabled,
+			NotifyPeriod:      row.NotifyPeriod,
+			NotifyOvulation:   row.NotifyOvulation,
+			Host:              host,
+			Destination:       webhookDestinationForState(webhookState, display),
+			LastDeliveredAt:   deliveryEvidenceForState(webhookState, row.LastDeliveredAt),
+			LastFailedAt:      lastFailedAt,
+			LastFailureReason: lastFailureReason,
 			PrivateAddressesRefused: service.blockPrivateAddresses && row.WebhookEnabled &&
 				host != "" && net.ParseIP(host) == nil && webhookState != EgressWebhookRefusedAddress,
 			PayloadFields: WebhookPayloadFields(),

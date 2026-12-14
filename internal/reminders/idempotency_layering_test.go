@@ -115,6 +115,11 @@ func (r *statefulNotifyRepo) ReleaseWebhookWatermark(_ context.Context, userID u
 	return nil
 }
 
+// MarkWebhookFailed is not under test here: the layering tests deliver.
+func (r *statefulNotifyRepo) MarkWebhookFailed(context.Context, uint, time.Time, string, int) error {
+	return nil
+}
+
 // MarkWebhookDelivered mirrors the repository's second write: the epoch the
 // delivering pass pinned must still be the stored one, and the stamp only moves
 // forward. It advances no epoch and touches no watermark, which is what lets the

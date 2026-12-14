@@ -204,6 +204,8 @@ func buildResolvedSettingsUser(user *models.User, persisted models.User, today t
 	// session user is a copy taken at sign-in and would answer "no delivery has
 	// been recorded" for every owner whose delivery happened afterwards.
 	resolvedUser.WebhookLastDeliveredAt = persisted.WebhookLastDeliveredAt
+	resolvedUser.WebhookLastFailedAt = persisted.WebhookLastFailedAt
+	resolvedUser.WebhookLastFailureReason = persisted.WebhookLastFailureReason
 	resolvedUser.LastPeriodStart = persisted.LastPeriodStart
 
 	lastPeriodStart := ""

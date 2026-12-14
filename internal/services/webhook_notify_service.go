@@ -114,6 +114,10 @@ type NotifyUserRepository interface {
 	// no watermark. An error here is a lost ledger entry, never a lost delivery:
 	// the caller logs it and leaves the report alone.
 	MarkWebhookDelivered(ctx context.Context, userID uint, deliveredAt time.Time, configVersion int) error
+	// MarkWebhookFailed records the last failed delivery: the pass clock and a
+	// reason already passed through PublicWebhookFailureReason, pinned to the
+	// same epoch. An error is a lost ledger entry, logged and otherwise ignored.
+	MarkWebhookFailed(ctx context.Context, userID uint, failedAt time.Time, reason string, configVersion int) error
 }
 
 // NotifyLogReader is the narrow read surface for an owner's day logs (the
@@ -247,6 +251,17 @@ type WebhookNotifyService struct {
 	// cycleDayRules is nil until WithCycleDayReminders wires it: the pass then
 	// sends no cycle-day reminder at all.
 	cycleDayRules NotifyCycleDayReminderStore
+	// showNetworkFailureReasons is false until WithAddressPolicy says private
+	// addresses are allowed, so an unwired service stores only merged reasons.
+	showNetworkFailureReasons bool
+}
+
+// WithAddressPolicy wires the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES gate, the
+// same value the deliverer is built from. It decides how coarse the stored
+// failure reason is (PublicWebhookFailureReason).
+func (service *WebhookNotifyService) WithAddressPolicy(blockPrivateAddresses bool) *WebhookNotifyService {
+	service.showNetworkFailureReasons = !blockPrivateAddresses
+	return service
 }
 
 // NewWebhookNotifyService assembles the notify service from its collaborators.
@@ -524,6 +539,7 @@ func (service *WebhookNotifyService) deliverOne(
 		if releaseErr := release(); releaseErr != nil {
 			log.Printf("webhook notify: watermark release failed after a failed delivery, owner id=%d", target.record.ID)
 		}
+		service.recordFailedDelivery(ctx, target.record, now, err)
 		return
 	}
 
@@ -556,6 +572,19 @@ func (service *WebhookNotifyService) deliverOne(
 		log.Printf("webhook notify: delivery mark write failed after an accepted delivery, owner id=%d", target.record.ID)
 	}
 	report.Sent++
+}
+
+// recordFailedDelivery persists the last failed delivery for the owner's
+// settings page (WEB-612). A pass stopped by its own context is not an endpoint
+// failure and records nothing.
+func (service *WebhookNotifyService) recordFailedDelivery(ctx context.Context, record models.WebhookNotifyRecord, now time.Time, deliveryErr error) {
+	if ctx.Err() != nil {
+		return
+	}
+	reason := WebhookFailureReasonFor(deliveryErr, !service.showNetworkFailureReasons)
+	if err := service.users.MarkWebhookFailed(ctx, record.ID, now, string(reason), record.WebhookConfigVersion); err != nil {
+		log.Printf("webhook notify: failure mark write failed after a failed delivery, owner id=%d", record.ID)
+	}
 }
 
 // watermarkForReminderType returns the incoming watermark of the kind a reminder

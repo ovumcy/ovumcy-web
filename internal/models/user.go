@@ -178,6 +178,13 @@ type User struct {
 	// a clear-data wipe alongside both watermarks: a mark must never outlive the
 	// endpoint it was about.
 	WebhookLastDeliveredAt *time.Time `gorm:"column:webhook_last_delivered_at"`
+	// WebhookLastFailedAt and WebhookLastFailureReason record the last FAILED
+	// delivery (migration 053): the pass clock and a coarse code from
+	// services.WebhookFailureReason, never a remote status, body or timing.
+	// Written by MarkWebhookFailed, cleared by MarkWebhookDelivered, and cleared
+	// wherever WebhookLastDeliveredAt is cleared plus on switching delivery off.
+	WebhookLastFailedAt      *time.Time `gorm:"column:webhook_last_failed_at"`
+	WebhookLastFailureReason *string    `gorm:"column:webhook_last_failure_reason"`
 	// ReminderLeadDays is the SHARED lead window (in days) for BOTH the in-app
 	// dashboard banner (issue #123) and webhook reminders: a reminder surfaces
 	// once the predicted event is within this many days of "today". Default 3

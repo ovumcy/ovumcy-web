@@ -180,6 +180,23 @@ type stubNotifyRepo struct {
 	releaseRestored []*time.Time
 	deliveryMarks   []deliveryMark
 	marked          map[uint]time.Time
+	failureMarks    []failureMark
+	failureMarkErr  error
+}
+
+// failureMark records one MarkWebhookFailed call.
+type failureMark struct {
+	userID        uint
+	at            time.Time
+	reason        string
+	configVersion int
+}
+
+func (stub *stubNotifyRepo) MarkWebhookFailed(_ context.Context, userID uint, failedAt time.Time, reason string, configVersion int) error {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	stub.failureMarks = append(stub.failureMarks, failureMark{userID: userID, at: failedAt, reason: reason, configVersion: configVersion})
+	return stub.failureMarkErr
 }
 
 // deliveryMark records one MarkWebhookDelivered call, refused or not.
