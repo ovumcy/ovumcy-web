@@ -160,6 +160,11 @@ var claimAnchors = []claimAnchor{
 		mirror: []string{"host only"},
 	},
 	{
+		name:   "last failure is coarse and merged on open instances",
+		row:    "last failed delivery \\(WEB-612",
+		mirror: []string{"coarse reason", "one generic reason"},
+	},
+	{
 		name:   "disclaimer in every payload",
 		row:    "mandatory medical-safety disclaimer",
 		mirror: []string{"medical-safety disclaimer"},
