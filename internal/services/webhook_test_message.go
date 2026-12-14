@@ -116,6 +116,7 @@ func (service *WebhookTestService) Send(ctx context.Context, userID uint, now ti
 	if !service.budget.take(userID, now) {
 		return WebhookTestOutcome{}, ErrWebhookTestRateLimited
 	}
+	defer service.budget.finish(userID)
 
 	payload := WebhookPayload{
 		Title:      service.localized.Message(user.InterfaceLanguage, webhookTestTitleKey),
@@ -131,22 +132,33 @@ func (service *WebhookTestService) Send(ctx context.Context, userID uint, now ti
 
 // webhookTestBudget is a per-owner sliding window. Every admitted send counts,
 // delivered or not: the budget bounds requests leaving the server, not
-// failures. Memory is one short slice per owner who pressed the button inside
-// the window.
+// failures. One send per owner may be in flight, so a burst cannot hold
+// several workers for the deliverer's whole timeout. Memory is one short slice
+// per owner who pressed the button inside the window.
 type webhookTestBudget struct {
-	mu     sync.Mutex
-	limit  int
-	window time.Duration
-	sends  map[uint][]time.Time
+	mu       sync.Mutex
+	limit    int
+	window   time.Duration
+	sends    map[uint][]time.Time
+	inFlight map[uint]bool
 }
 
 func newWebhookTestBudget(limit int, window time.Duration) *webhookTestBudget {
-	return &webhookTestBudget{limit: limit, window: window, sends: map[uint][]time.Time{}}
+	return &webhookTestBudget{limit: limit, window: window, sends: map[uint][]time.Time{}, inFlight: map[uint]bool{}}
+}
+
+func (budget *webhookTestBudget) finish(userID uint) {
+	budget.mu.Lock()
+	defer budget.mu.Unlock()
+	delete(budget.inFlight, userID)
 }
 
 func (budget *webhookTestBudget) take(userID uint, now time.Time) bool {
 	budget.mu.Lock()
 	defer budget.mu.Unlock()
+	if budget.inFlight[userID] {
+		return false
+	}
 	cutoff := now.Add(-budget.window)
 	for id, stamps := range budget.sends {
 		kept := stamps[:0]
@@ -165,5 +177,6 @@ func (budget *webhookTestBudget) take(userID uint, now time.Time) bool {
 		return false
 	}
 	budget.sends[userID] = append(budget.sends[userID], now)
+	budget.inFlight[userID] = true
 	return true
 }

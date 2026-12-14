@@ -229,6 +229,41 @@ func TestWebhookTestReasonIsThePublicReasonForThisInstance(t *testing.T) {
 	}
 }
 
+type blockingTestSendDeliverer struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (deliverer blockingTestSendDeliverer) Deliver(context.Context, string, WebhookPayload) error {
+	deliverer.entered <- struct{}{}
+	<-deliverer.release
+	return nil
+}
+
+func TestWebhookTestAdmitsOneSendPerOwnerAtATime(t *testing.T) {
+	deliverer := blockingTestSendDeliverer{entered: make(chan struct{}), release: make(chan struct{})}
+	service := newTestSendFixture(nil, true, true)
+	service.deliverer = deliverer
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.Send(context.Background(), 1, time.Now())
+		done <- err
+	}()
+	<-deliverer.entered
+	if _, err := service.Send(context.Background(), 1, time.Now()); !errors.Is(err, ErrWebhookTestRateLimited) {
+		t.Fatalf("a second send while one is in flight: err=%v, want ErrWebhookTestRateLimited", err)
+	}
+	close(deliverer.release)
+	if err := <-done; err != nil {
+		t.Fatalf("first send: %v", err)
+	}
+	go func() { <-deliverer.entered }()
+	if _, err := service.Send(context.Background(), 1, time.Now()); err != nil {
+		t.Fatalf("a send after the first finished: %v", err)
+	}
+}
+
 func TestWebhookTestPayloadTakesANeutralNtfyTag(t *testing.T) {
 	if got := ntfyTagsForReminderType(DueReminderTypeTest); got != webhookNtfyTagsTest {
 		t.Fatalf("tag=%q, want %q", got, webhookNtfyTagsTest)

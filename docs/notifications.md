@@ -438,7 +438,12 @@ neutral check-mark tag. The card answers "delivered" or "not delivered" with the
 same short reason as above, merged the same way when private addresses are
 blocked. The result is not stored and does not change the last-delivered or
 last-failed lines, which describe reminders only. Each owner may send five test
-messages per hour.
+messages per hour, one at a time.
+
+With `WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false` the answer names the reason, so
+every account can learn whether an address it saves is reachable and answers
+2xx. That is the trust the setting already declares; do not combine it with
+open registration.
 
 ### Security notes
 
