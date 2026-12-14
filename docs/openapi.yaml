@@ -582,6 +582,21 @@ components:
           enum: [webhook_removed]
       additionalProperties: false
 
+    WebhookTestResult:
+      type: object
+      required: [ok, delivered]
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+        delivered:
+          type: boolean
+        reason:
+          type: string
+          description: Present only when `delivered` is false.
+          enum: [not_delivered, invalid_url, address_refused, unreachable, redirect_refused, rejected]
+      additionalProperties: false
+
     CycleDayReminderAdded:
       type: object
       required: [ok, status]
@@ -3872,6 +3887,86 @@ paths:
                 error: "failed to update webhook settings"
                 error_detail: { key: "failed to update webhook settings", category: "internal", target: "global" }
         '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/v1/users/current/webhook/test:
+    post:
+      tags: [settings]
+      summary: Send a test message to the stored webhook endpoint (owner only).
+      description: |
+        Sends one fixed message to the endpoint ALREADY stored for the session's
+        owner, through the same guarded deliverer as reminders (address policy,
+        no redirects, bounded timeout). The request names no destination and no
+        payload; any field other than the CSRF token and the form-account binding
+        is ignored. The message carries a title, the medical-safety disclaimer and
+        `type: "test"`: no dates, no cycle data (`event_date` is empty and
+        `lead_days` is 0).
+
+        The answer is coarse: `delivered`, and when false a `reason` from the
+        persisted-failure vocabulary, merged to `not_delivered` while
+        `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` is on. The remote status code, body,
+        timing and connect-error class are never returned. The outcome is not
+        stored: the last-delivered and last-failure marks describe reminders only.
+
+        Offered only where the instance sends reminders
+        (`REMINDER_SCHEDULER_ENABLED`). Limited to a few sends per owner per hour;
+        every admitted send counts, delivered or not. Does NOT bump
+        `auth_session_version`.
+      responses:
+        '200':
+          description: |
+            The send was attempted. `delivered: false` is an outcome, not an
+            error.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookTestResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: |
+            The caller is not the owner, or the request was refused before the handler runs
+            (CSRF) with the `csrf_refused` key.
+
+            A caller that asks for JSON gets the JSON envelope. A browser form submitted without
+            JavaScript, with an `Accept` that names `text/html`, gets the shared localized status
+            fragment as `text/html` instead, ending with a link back to `/settings`. The link is
+            fixed by the route, and no cookie, flash included, is set.
+          content:
+            text/html:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "csrf_refused"
+                error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
+        '409':
+          description: |
+            `webhook test unavailable`: this instance sends no reminders, or no
+            endpoint it can open is stored. Nothing was sent and no budget spent.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "webhook test unavailable"
+                error_detail: { key: "webhook test unavailable", category: "conflict", target: "settings_form" }
+        '429':
+          description: |
+            `webhook test rate limited`: the owner's test budget is spent. Nothing
+            was sent. The instance-wide request limiter answers 429 as well.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "webhook test rate limited"
+                error_detail: { key: "webhook test rate limited", category: "rate_limited", target: "settings_form" }
+        '500':
+          description: |
+            `failed to send webhook test` - an internal failure before the send.
+            `failed to load settings` - the card could not be rebuilt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "failed to send webhook test"
+                error_detail: { key: "failed to send webhook test", category: "internal", target: "global" }
 
   /api/v1/users/current/cycle-day-reminders:
     post:

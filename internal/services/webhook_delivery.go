@@ -82,6 +82,7 @@ const (
 	webhookNtfyTagsPeriod    = "drop_of_blood"
 	webhookNtfyTagsOvulation = "sparkles"
 	webhookNtfyTagsCycleDay  = "calendar"
+	webhookNtfyTagsTest      = "white_check_mark"
 )
 
 // ErrWebhookDeliveryURLScheme is returned when a decrypted URL does not use
@@ -489,6 +490,8 @@ func ntfyTagsForReminderType(reminderType string) string {
 		return webhookNtfyTagsOvulation
 	case DueReminderTypeCycleDay, DueReminderTypeCycleDayHeld:
 		return webhookNtfyTagsCycleDay
+	case DueReminderTypeTest:
+		return webhookNtfyTagsTest
 	}
 	return webhookNtfyTagsPeriod
 }

@@ -52,6 +52,7 @@ type Handler struct {
 	settingsService      *services.SettingsService
 	settingsViewService  *services.SettingsViewService
 	webhookSettingsSvc   *services.WebhookSettingsService
+	webhookTestSvc       *services.WebhookTestService
 	cycleDayReminderSvc  *services.CycleDayReminderService
 	onboardingSvc        *services.OnboardingService
 	setupService         *services.SetupService

@@ -11,3 +11,7 @@ const SettingsWebhookUpdatedStatus = "webhook_updated"
 // "withdrawn" are different events to the owner, and the ledger's whole subject
 // is that a surface says which one happened.
 const SettingsWebhookRemovedStatus = "webhook_removed"
+
+// SettingsWebhookTestDeliveredStatus is the outcome key for a test message the
+// stored endpoint accepted (WEB-613).
+const SettingsWebhookTestDeliveredStatus = "webhook_test_delivered"

@@ -59,9 +59,13 @@ type settingsEgressView struct {
 	Webhook settingsEgressPathView
 	// WebhookRemovable is false only when there is no endpoint to withdraw.
 	WebhookRemovable bool
-	Enabled          bool
-	NotifyPeriod     bool
-	NotifyOvulation  bool
+	// WebhookTestable offers the test message (WEB-613) only for a readable,
+	// usable endpoint on an instance that delivers: the three states the
+	// outbound-disabled overlay replaces.
+	WebhookTestable bool
+	Enabled         bool
+	NotifyPeriod    bool
+	NotifyOvulation bool
 
 	Feed settingsEgressPathView
 	// FeedActionable is false while the row could not be read: offering "create a
@@ -185,6 +189,7 @@ func buildSettingsEgressView(c fiber.Ctx, ledger services.EgressLedger, location
 		},
 		CycleDay:         buildSettingsEgressCycleDayView(ledger),
 		WebhookRemovable: ledger.Webhook.State != services.EgressWebhookNotConfigured,
+		WebhookTestable:  webhookTestableState(ledger.Webhook.State),
 		Enabled:          ledger.Webhook.Enabled,
 		NotifyPeriod:     ledger.Webhook.NotifyPeriod,
 		NotifyOvulation:  ledger.Webhook.NotifyOvulation,
@@ -284,6 +289,14 @@ func egressWebhookPolicyMessageKey(privateAddressesRefused bool) string {
 // egressWebhookFailureReasonMessageKey names the sentence for each failure
 // reason. The ledger has already merged the reason for the address policy, so
 // this switch only translates; an unknown value gets the generic sentence.
+func webhookTestableState(state services.EgressWebhookState) bool {
+	switch state {
+	case services.EgressWebhookArmed, services.EgressWebhookStoredOff, services.EgressWebhookStoredNoKinds:
+		return true
+	}
+	return false
+}
+
 func egressWebhookFailureReasonMessageKey(reason services.WebhookFailureReason) string {
 	switch reason {
 	case services.WebhookFailureInvalidURL:

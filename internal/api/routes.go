@@ -89,6 +89,7 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 	usersCurrent.Patch("/tracking", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(trackingSettingsMutation), handler.UpdateTrackingSettings)
 	usersCurrent.Post("/webhook", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(webhookSettingsMutation), handler.UpdateWebhookSettings)
 	usersCurrent.Delete("/webhook", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(webhookRemoveMutation), handler.RemoveWebhookDestination)
+	usersCurrent.Post("/webhook/test", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(webhookTestMutation), handler.SendWebhookTestMessage)
 	usersCurrent.Post("/calendar-feed", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(calendarFeedGenerateMutation), handler.GenerateCalendarFeed)
 	usersCurrent.Post("/calendar-feed/rotate", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(calendarFeedRotateMutation), handler.RotateCalendarFeed)
 	usersCurrent.Delete("/calendar-feed", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(calendarFeedRevokeMutation), handler.RevokeCalendarFeed)
