@@ -22,6 +22,7 @@ const COPY = {
   failed: "COPY-restore-failed",
   invalidFile: "COPY-invalid-file",
   tooLarge: "COPY-too-large",
+  tooManySymptoms: "COPY-too-many-symptoms",
   accountChanged: "COPY-account-changed",
 };
 
@@ -31,6 +32,7 @@ function importPage() {
       data-import-failed="${COPY.failed}"
       data-import-invalid-file="${COPY.invalidFile}"
       data-import-too-large="${COPY.tooLarge}"
+      data-import-too-many-symptoms="${COPY.tooManySymptoms}"
       data-import-account-changed="${COPY.accountChanged}">
       <form data-import-form>
         <input type="file" data-import-file>
@@ -85,12 +87,14 @@ async function restoreRefusedWith(status, body) {
 
 // One row per refusal key the restore client has copy for. The keys are the
 // server's stable error keys on POST /api/v1/imports/json: the service refusals
-// ("invalid import file", "import file too large"), the account-binding guard
-// ("settings form account changed") and the body-size cap that answers before
-// the handler runs ("request_too_large").
+// ("invalid import file", "import file too large", "import file names too many
+// new symptoms"), the account-binding guard ("settings form account changed")
+// and the body-size cap that answers before the handler runs
+// ("request_too_large").
 const MAPPED = [
   { key: "invalid import file", status: 400, copy: COPY.invalidFile },
   { key: "import file too large", status: 413, copy: COPY.tooLarge },
+  { key: "import file names too many new symptoms", status: 400, copy: COPY.tooManySymptoms },
   { key: "request_too_large", status: 413, copy: COPY.tooLarge },
   { key: "settings form account changed", status: 409, copy: COPY.accountChanged },
 ];

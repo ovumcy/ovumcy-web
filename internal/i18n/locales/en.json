@@ -320,6 +320,7 @@
   "settings.import_failed": "Restore failed. Please try again.",
   "settings.import_invalid_file": "This file isn't a valid Ovumcy export.",
   "settings.import_too_large": "That file is too large to import.",
+  "settings.import_too_many_symptoms": "This file names more new custom symptoms than one restore can add, so nothing was restored.",
   "settings.import_future_day.one": "This file records a period or a pregnancy test more than %d day ahead, so nothing was restored.",
   "settings.import_future_day.other": "This file records a period or a pregnancy test more than %d days ahead, so nothing was restored.",
   "settings.data.title": "Your data",

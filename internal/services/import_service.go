@@ -19,13 +19,13 @@ const MaxImportEntries = 20000
 
 // MaxImportCustomSymptoms bounds how many *new* custom symptoms a single restore
 // may create. Symptom reconciliation creates one row per distinct
-// other_symptoms name, outside the day-write transaction and each preceded by a
-// catalog scan; without this cap a crafted file could force hundreds of
-// thousands of INSERTs (O(n^2) with the growing catalog) plus permanent catalog
-// bloat — a persistent DoS an authenticated owner could self-inflict. The bound
-// is far above any realistic hand-curated catalog; names beyond it are skipped
-// (the day still imports, just without that association), mirroring how an
-// invalid name is dropped. Symmetric to MaxImportEntries for day rows.
+// other_symptoms name, each preceded by a catalog scan; without this cap a
+// crafted file could force hundreds of thousands of INSERTs (O(n^2) with the
+// growing catalog) plus permanent catalog bloat. The bound is far above any
+// realistic hand-curated catalog. A file needing more is refused whole
+// (ErrImportTooManyCustomSymptoms), never restored with some names dropped:
+// the restore is additive, so a day written without its symptoms would be
+// skipped by every later restore of the same file and stay incomplete.
 const MaxImportCustomSymptoms = 200
 
 var (
@@ -40,6 +40,9 @@ var (
 	// or a pregnancy-test result past the day-observation bound a day save holds
 	// (validateDayObservationDate); nothing of the file is restored.
 	ErrImportFutureObservation = errors.New("import payload records a future observation")
+	// ErrImportTooManyCustomSymptoms marks a payload whose new days name more
+	// new custom symptoms than MaxImportCustomSymptoms; nothing is restored.
+	ErrImportTooManyCustomSymptoms = errors.New("import payload names too many new custom symptoms")
 )
 
 // importSymptomFlagGetters mirrors exportSymptomFlagSetters in reverse: given a
@@ -431,12 +434,15 @@ func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 
 // reconcileSymptoms guarantees the built-in catalog exists, indexes it by
 // normalized name, and creates any custom symptom named in the payload that is
-// not already present, up to MaxImportCustomSymptoms new rows. Symptom names
-// that fail validation (too long, reserved, invalid characters) or exceed the
-// cap are silently skipped: the day still imports, just without that
-// association. symptoms is the reconciler on the day-write transaction
-// (symptomsOn), so a symptom is created only by an import whose owner-session
-// check passed, and a rollback takes it back.
+// not already present. A name the symptom rules refuse (too long, reserved,
+// invalid characters) is skipped, as an out-of-vocabulary field is: the day
+// still imports without that association, and every later restore of the file
+// refuses it the same way. Anything else fails the whole restore: a name that
+// would be the (MaxImportCustomSymptoms+1)-th new row
+// (ErrImportTooManyCustomSymptoms), and a storage failure (ErrImportWriteFailed).
+// symptoms is the reconciler on the day-write transaction (symptomsOn), so a
+// symptom is created only by an import whose owner-session check passed, and
+// the rollback either refusal causes takes back every row created before it.
 func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, otherOriginals map[string]string) (map[string]uint, []models.SymptomType, error) {
 	catalog, err := symptoms.FetchSymptoms(ctx, userID)
 	if err != nil {
@@ -457,17 +463,26 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 		}
 	}
 
+	keys := make([]string, 0, len(otherOriginals))
+	for key := range otherOriginals {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
 	createdCount := 0
-	for key, original := range otherOriginals {
+	for _, key := range keys {
 		if _, ok := catalogByKey[key]; ok {
 			continue
 		}
 		if createdCount >= MaxImportCustomSymptoms {
-			break
+			return nil, nil, ErrImportTooManyCustomSymptoms
 		}
-		created, err := symptoms.CreateSymptomForUser(ctx, userID, original, "", "")
-		if err != nil {
+		created, err := symptoms.CreateSymptomForUser(ctx, userID, otherOriginals[key], "", "")
+		if isSymptomValidationError(err) {
 			continue
+		}
+		if err != nil {
+			return nil, nil, ErrImportWriteFailed
 		}
 		catalogByKey[normalizeSymptomNameKey(created.Name)] = created.ID
 		createdCount++

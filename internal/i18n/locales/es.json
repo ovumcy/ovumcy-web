@@ -320,6 +320,7 @@
   "settings.import_failed": "No se pudo restaurar. Inténtalo de nuevo.",
   "settings.import_invalid_file": "Este archivo no es una exportación válida de Ovumcy.",
   "settings.import_too_large": "Ese archivo es demasiado grande para importarlo.",
+  "settings.import_too_many_symptoms": "Este archivo incluye más síntomas personalizados nuevos de los que una restauración puede añadir, así que no se restauró nada.",
   "settings.import_future_day.one": "Este archivo registra un periodo o una prueba de embarazo con más de %d día de antelación, así que no se restauró nada.",
   "settings.import_future_day.other": "Este archivo registra un periodo o una prueba de embarazo con más de %d días de antelación, así que no se restauró nada.",
   "settings.data.title": "Tus datos",
