@@ -112,6 +112,33 @@ func TestEveryWebhookClearPathClearsTheLastFailure(t *testing.T) {
 	}
 }
 
+// TestASameStampAcceptanceClearsAFailureBetweenTwoDeliveries: one pass stamps
+// every write with one clock, so success, failure, success leaves the second
+// delivery mark refused; the failure must still be cleared.
+func TestASameStampAcceptanceClearsAFailureBetweenTwoDeliveries(t *testing.T) {
+	repo := openWebhookRepoForTest(t)
+	ctx := context.Background()
+	user := createUserForTimezoneTest(t, repo, "wh-failure-same-stamp@example.com")
+	epoch := reloadUserForWebhook(t, repo, user.ID).WebhookConfigVersion
+	stamp := time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC)
+	if err := repo.MarkWebhookDelivered(ctx, user.ID, stamp, epoch); err != nil {
+		t.Fatalf("first delivery: %v", err)
+	}
+	if err := repo.MarkWebhookFailed(ctx, user.ID, stamp, "unreachable", epoch); err != nil {
+		t.Fatalf("failure: %v", err)
+	}
+	if reloadUserForWebhook(t, repo, user.ID).WebhookLastFailedAt == nil {
+		t.Fatal("the failure was not recorded, so this case proves nothing")
+	}
+	if err := repo.MarkWebhookDelivered(ctx, user.ID, stamp, epoch); err != nil {
+		t.Fatalf("second delivery: %v", err)
+	}
+	assertWebhookFailureCleared(t, repo, user.ID, "a same-stamp acceptance")
+	if err := repo.MarkWebhookDelivered(ctx, user.ID, stamp, epoch+1); err != nil {
+		t.Fatalf("moved-epoch delivery: %v", err)
+	}
+}
+
 // TestAccountDeletionLeavesNoFailureRecord: deletion removes the row, so the
 // failure columns go with it.
 func TestAccountDeletionLeavesNoFailureRecord(t *testing.T) {

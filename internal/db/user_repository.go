@@ -834,20 +834,30 @@ func (repo *UserRepository) RemoveWebhookDestination(ctx context.Context, userID
 // stored — so a late-returning delivery cannot walk the mark backwards over a
 // newer one. A refused write affects zero rows and is not an error: the mark is
 // already at least as current as this call would make it, or the configuration
-// moved on. It writes ONE column: not the epoch it pins, not a watermark, not
-// auth_session_version.
+// moved on. It writes the mark and clears the last failure (migration 053):
+// not the epoch it pins, not a watermark, not auth_session_version.
 func (repo *UserRepository) MarkWebhookDelivered(ctx context.Context, userID uint, deliveredAt time.Time, configVersion int) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
 	stamp := deliveredAt.UTC()
+	// The failure clear has its own predicate: a pass stamps every write with
+	// one clock, so a second acceptance at the same stamp is refused by the
+	// delivery mark's guard below yet still supersedes a failure between them.
+	if err := repo.database.WithContext(ctx).Model(&models.User{}).
+		Where("id = ? AND webhook_config_version = ?", userID, configVersion).
+		Where("webhook_last_failed_at <= ?", stamp).
+		Updates(map[string]any{
+			"webhook_last_failed_at":      nil,
+			"webhook_last_failure_reason": nil,
+		}).Error; err != nil {
+		return err
+	}
 	return repo.database.WithContext(ctx).Model(&models.User{}).
 		Where("id = ? AND webhook_config_version = ?", userID, configVersion).
 		Where("webhook_last_delivered_at IS NULL OR webhook_last_delivered_at < ?", stamp).
 		Updates(map[string]any{
-			"webhook_last_delivered_at":   stamp,
-			"webhook_last_failed_at":      nil,
-			"webhook_last_failure_reason": nil,
+			"webhook_last_delivered_at": stamp,
 		}).Error
 }
 
