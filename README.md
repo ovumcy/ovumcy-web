@@ -164,8 +164,11 @@ Then start it with a secret, a database path and a restore fence path. The fence
 export SECRET_KEY_FILE=/etc/ovumcy/secret-key
 export DB_PATH=/var/lib/ovumcy/ovumcy.db
 export CALENDAR_FEED_FENCE_PATH=/var/lib/ovumcy-fence/calendar-feed.fence
+export LISTEN_ADDRESS=127.0.0.1
 ./ovumcy_<tag>_linux_amd64/ovumcy
 ```
+
+Keep `LISTEN_ADDRESS` set: unset, the binary listens on every IPv4 interface, with registration open to anyone who reaches it and `COOKIE_SECURE=false`. Expose it through an HTTPS reverse proxy on the same host instead.
 
 Run it as an unprivileged user that owns both directories. Leave `CALENDAR_FEED_FENCE_REQUIRE_MOUNT` unset unless the fence directory is a mount of its own: the container image sets it, and it refuses a fence directory on the root filesystem or in memory (`tmpfs`, such as `/run` or `/dev/shm`). Listening address, HTTPS and backups work as described for the source build below and in [docs/self-hosted.md](docs/self-hosted.md).
 

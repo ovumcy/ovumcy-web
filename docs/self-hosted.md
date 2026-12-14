@@ -449,19 +449,39 @@ The supported self-hosted backup contract is intentionally narrow:
 For the bundled local/private Postgres stack, use native PostgreSQL backup tooling instead of the SQLite archive workflow. Run it with the app stopped (`docker compose stop ovumcy` first, `docker compose start ovumcy` after) and no mutating operator command running: a dump of the running instance can bring back a credential that was being revoked when it was taken, and restores only through [Restoring a backup taken online](#restoring-a-backup-taken-online).
 
 ```bash
+set -euo pipefail
 mkdir -p backups
-docker compose exec -T postgres sh -lc 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backups/ovumcy-postgres.sql
+DUMP_FILE="backups/ovumcy-postgres-$(date -u +%Y%m%dT%H%M%SZ).sql"
+
+docker compose exec -T postgres sh -lc 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$DUMP_FILE.tmp"
+grep -q '^COPY public\.' "$DUMP_FILE.tmp"
+grep -q '^-- PostgreSQL database dump complete' "$DUMP_FILE.tmp"
+mv "$DUMP_FILE.tmp" "$DUMP_FILE"
+echo "$DUMP_FILE"
 ```
 
-Restore with the app stopped, the target database intentionally selected, and the existing schema dropped first:
+Run the backup and restore blocks in this section as scripts (`bash backup.sh`), not pasted into your login shell: under `set -e` the first failing command ends the shell it runs in. Every dump gets a name of its own, so a new one never replaces an older generation; it is written to `*.tmp` and renamed only once it holds table data and ends with `pg_dump`'s completion line, so a failed or cut-off run leaves no file under a backup's name.
+
+Restore with the app stopped, the target database intentionally selected, and the existing schema dropped first. The block checks the dump you chose and takes a rollback dump of the current database, under its own name, before anything is dropped:
 
 ```bash
+set -euo pipefail
+DUMP_FILE="backups/ovumcy-postgres-20260101T000000Z.sql"   # the generation to restore
+ROLLBACK_FILE="backups/ovumcy-postgres-rollback-$(date -u +%Y%m%dT%H%M%SZ).sql"
+
+grep -q '^COPY public\.' "$DUMP_FILE"
+grep -q '^-- PostgreSQL database dump complete' "$DUMP_FILE"
+
+docker compose exec -T postgres sh -lc 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$ROLLBACK_FILE.tmp"
+grep -q '^-- PostgreSQL database dump complete' "$ROLLBACK_FILE.tmp"
+mv "$ROLLBACK_FILE.tmp" "$ROLLBACK_FILE"
+
 docker compose exec -T postgres sh -lc 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB" -c "DROP SCHEMA public CASCADE" -c "CREATE SCHEMA public"'
 
-cat backups/ovumcy-postgres.sql | docker compose exec -T postgres sh -lc 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose exec -T postgres sh -lc 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB"' < "$DUMP_FILE"
 ```
 
-The first command destroys everything currently in that database. Take a fresh rollback backup before running it if you are not already holding one you trust — the same precaution the [named-volume restore](#docker-named-volume-restore) states before `docker volume rm`.
+The `DROP SCHEMA` command destroys everything currently in that database; it runs only after the chosen dump passed both checks and the rollback dump was written. If the restore goes wrong, replay `$ROLLBACK_FILE` through the same two `psql` commands.
 
 Both additions are load-bearing:
 
@@ -485,7 +505,7 @@ Two differences to the dump you took survive it, and neither of them is your dat
 
 Compare two dumps by their `COPY` blocks and their `setval` lines rather than with a byte-for-byte `diff`.
 
-A clean exit now means the two commands ran, not that the data came back: a truncated or empty dump replays into a freshly dropped schema without a single error and exits `0` just the same, leaving the stack healthy and blank. Finish through [Post-Restore Verification](#post-restore-verification) — `/readyz` and a normal page load stay green on an empty database, so neither closes out a Postgres restore either.
+A clean exit now means the two commands ran, not that the data came back. The checks before the drop refuse an empty or cut-off file, not a dump of the wrong generation or of an already empty database: such a dump replays into a freshly dropped schema without a single error and exits `0` just the same, leaving the stack healthy and blank or holding the wrong data. Finish through [Post-Restore Verification](#post-restore-verification) — `/readyz` and a normal page load stay green on an empty database, so neither closes out a Postgres restore either.
 
 Keep the SQL dump and `.env` / application-secret backup separate, just as you would for the SQLite baseline.
 
@@ -530,27 +550,55 @@ A portable manual backup flow is:
 # Stop the app first: archiving the live volume can drop a commit that was
 # already in the database, and the run reports nothing. The stop/start commands
 # are in the paragraph above this block, under "Docker Named Volume Backup".
+set -euo pipefail
 mkdir -p backups
-BACKUP_FILE="ovumcy-data-backup.tgz"
+BACKUP_FILE="ovumcy-data-$(date -u +%Y%m%dT%H%M%SZ).tgz"
 
 docker run --rm \
   -e BACKUP_FILE="$BACKUP_FILE" \
   -v ovumcy_data:/source:ro \
   -v "$PWD/backups:/backup" \
   alpine:3.24.1 \
-  sh -c 'cd /source && tar czf "/backup/$BACKUP_FILE" .'
+  sh -euc 'cd /source
+    tar czf "/backup/$BACKUP_FILE.tmp" .
+    tar tzf "/backup/$BACKUP_FILE.tmp" > /tmp/list
+    grep -q "ovumcy\.db$" /tmp/list
+    mv "/backup/$BACKUP_FILE.tmp" "/backup/$BACKUP_FILE"'
+echo "backups/$BACKUP_FILE"
 ```
+
+Run it as a script (`bash backup.sh`), not pasted into your login shell: under `set -e` the first failing command ends the shell it runs in. Every archive gets a name of its own, so a new one — the rollback backup a restore takes included — never replaces an older generation. It is written to `*.tmp` and renamed only once it lists cleanly and contains `ovumcy.db`, so a failed run leaves no file under a backup's name.
 
 This archive contains sensitive user data. Store it like a secret, not like an ordinary log file.
 
 ## Docker Named Volume Restore
 
-Use this restore flow only when you have already stopped the app and confirmed which backup archive should replace the current data:
+Use this restore flow only when you have already stopped the app and confirmed which backup archive should replace the current data. Run it as a script, like the backup. It checks the chosen archive and writes a rollback archive of the current volume, under its own name, before the volume is removed:
 
 ```bash
-BACKUP_FILE="ovumcy-data-backup.tgz"
+set -euo pipefail
+BACKUP_FILE="ovumcy-data-20260101T000000Z.tgz"   # the generation to restore
+ROLLBACK_FILE="ovumcy-data-rollback-$(date -u +%Y%m%dT%H%M%SZ).tgz"
+
+docker run --rm \
+  -e BACKUP_FILE="$BACKUP_FILE" \
+  -v "$PWD/backups:/backup:ro" \
+  alpine:3.24.1 \
+  sh -euc 'tar tzf "/backup/$BACKUP_FILE" > /tmp/list
+    grep -q "ovumcy\.db$" /tmp/list'
 
 docker compose down
+
+docker run --rm \
+  -e ROLLBACK_FILE="$ROLLBACK_FILE" \
+  -v ovumcy_data:/source:ro \
+  -v "$PWD/backups:/backup" \
+  alpine:3.24.1 \
+  sh -euc 'cd /source
+    tar czf "/backup/$ROLLBACK_FILE.tmp" .
+    tar tzf "/backup/$ROLLBACK_FILE.tmp" > /dev/null
+    mv "/backup/$ROLLBACK_FILE.tmp" "/backup/$ROLLBACK_FILE"'
+
 docker volume rm ovumcy_data
 docker volume create ovumcy_data
 
@@ -580,7 +628,7 @@ volumes:
 
 The scratch stack also needs its own host port. The compose file publishes `${PORT}`, so prefix the scratch `up` with a free one, for example `PORT=8081 docker compose -p ovumcy-scratch -f docker-compose.yml -f docker-compose.scratch.yml up -d`. A variable set in the shell takes precedence over the value in `.env`.
 
-Before removing the existing volume, make a fresh rollback backup if you are not already holding one you trust.
+The rollback archive the block writes is the way back if the restore goes wrong: restore `$ROLLBACK_FILE` with the same block.
 When you restore into a manually recreated named volume, Docker Compose may print a warning that the volume was not created by Compose. In this workflow that warning is expected and does not by itself mean the restore failed.
 After startup, verify the restored app using the health check appropriate for your deployment mode, then work through [Post-Restore Verification](#post-restore-verification) below. The health check tells you the app is up; it cannot tell you the data came back.
 
@@ -597,12 +645,12 @@ After restore:
 1. Confirm the container becomes healthy.
 2. Confirm `/healthz` **and** `/readyz` respond successfully using the health check appropriate for your deployment mode.
 3. Open the main UI once and verify the app renders normally.
-4. Set a new password for an account you can test with — `ovumcy reset-password <email>`, because the restore revoked every local password (step 9) — then sign in and confirm the records are there: open the calendar on a month you know had entries before the backup, or download `Settings → Export` and compare it against an export taken before the restore. Do this even when the app looks perfectly healthy — every signal above stays green on an empty database.
+4. Set a new password for an account you can test with — `ovumcy reset-password <email>` if the restore revoked local passwords (step 9) — then sign in and confirm the records are there: open the calendar on a month you know had entries before the backup, or download `Settings → Export` and compare it against an export taken before the restore. Do this even when the app looks perfectly healthy — every signal above stays green on an empty database.
 5. Confirm the records are the ones **from the backup**, not the ones that were already in place. Before starting the restore, name a signal that is known to differ between the current database and the backup — the entry count for a month you edited since the dump was taken, a specific entry that exists in only one of the two — and check that signal afterwards. Phrase it so it can fail: "the calendar still shows entries" passes on a restore that did nothing, while "July shows 12 entries, not the 3 it showed an hour ago" does not. If you cannot name a differing signal, take a `Settings → Export` immediately before the restore and diff it against one taken after; an export that comes back unchanged after restoring a different generation of data is the failure, not a reassurance.
 6. If you restored with a different `SECRET_KEY`, expect existing auth sessions and sealed cookies to be invalid and require a fresh sign-in. Read that expectation carefully against step 4, because the two failures look similar for one screen and mean opposite things: a changed key does not touch passwords (password hashes do not depend on `SECRET_KEY`) — 2FA is the part that breaks, and the recovery path for it is in [Secret Handling and Rotation](#secret-handling-and-rotation). A sign-in with the password you just set in step 4 that is rejected as *wrong credentials* is not a key symptom at all, and neither is `reset-password` reporting that it found no such account; both mean the account is not in the restored database, which is step 4 failing.
-7. Expect every armed calendar feed to be gone, and tell the owners on this instance to re-generate theirs from `Settings → Calendar feed`. A restore returns the feed columns to their state at backup time, so a subscription an owner revoked or rotated *after* that backup was taken would otherwise come back live at its old URL; the [restore fence](#calendar-feed-restore-fence) disarms all of them on the boot that follows instead, before the instance accepts a request. Read the startup log to confirm it did: a line naming the disarmed count is the fence working. A line saying the fence is *unavailable* means it disarmed for a different reason — it has nowhere to keep its marker — and that it will keep disarming on every start until you mount one. This holds for a revocation made while v2.0.0 or later ran against the database; the one case the fence cannot see, a revocation made under an older release after a downgrade, is in [Downgrade Caveats](#downgrade-caveats). Only the account itself can arm a feed again: every account is the sole owner of its own data, so there is no operator surface that regenerates another owner's subscription. Detail: [docs/gdpr.md → Backup Restore and the Calendar Feed](gdpr.md#backup-restore-and-the-calendar-feed).
+7. When the startup log reports a restore, expect every armed calendar feed to be gone, and tell the owners on this instance to re-generate theirs from `Settings → Calendar feed`. A restore returns the feed columns to their state at backup time, so a subscription an owner revoked or rotated *after* that backup was taken would otherwise come back live at its old URL; the [restore fence](#calendar-feed-restore-fence) disarms all of them on the boot that follows instead, before the instance accepts a request. Read the startup log to confirm it did: a line naming the disarmed count is the fence working. A line saying the fence is *unavailable* means it disarmed for a different reason — it has nowhere to keep its marker — and that it will keep disarming on every start until you mount one. The start reads a restore when the marker inside the restored database differs from the fence file: any backup taken with the server stopped and older than the last change the fence records (a calendar-feed change, a sign-out, a password or other credential change, a webhook change), and every copy taken online once you follow [Restoring a backup taken online](#restoring-a-backup-taken-online), which removes the file for that reason. When the two agree, the start is an ordinary restart and disarms nothing: no change the fence records happened after the backup, so there is nothing to roll back — the case the paragraph after that procedure's steps describes. This holds for a revocation made while v2.0.0 or later ran against the database; the one case the fence cannot see, a revocation made under an older release after a downgrade, is in [Downgrade Caveats](#downgrade-caveats). Only the account itself can arm a feed again: every account is the sole owner of its own data, so there is no operator surface that regenerates another owner's subscription. Detail: [docs/gdpr.md → Backup Restore and the Calendar Feed](gdpr.md#backup-restore-and-the-calendar-feed).
 8. If the backup you restored predates a `clear-data` or account deletion, that erasure did not happen in the restored database — the records it was meant to remove are back, exactly as calendar-feed columns are. `clear-data` and account deletion have no server-side memory of having run once outside the rows they touched, so nothing in the restored data flags that an owner asked to erase it. Check the operator's own request log or ticket history for any clear-data/delete-account request timestamped after the backup, and re-apply it manually if one exists. Detail: [docs/gdpr.md → Backup Restore and Erasure](gdpr.md#backup-restore-and-erasure).
-9. Expect every local password to be revoked, and set a new one for each owner who signs in with a password: `ovumcy reset-password <email>`, through [`docker compose exec`](#running-the-operator-cli-against-the-container) on the running stack. The owner then signs in with it and is made to choose their own. A restore brings back the password hash each account had at backup time, which may be the compromised one an operator reset replaced after it; nothing in the restored rows says which accounts that applies to, so the boot that reads the restore revokes all of them. An owner with a linked OIDC identity can sign in through it instead. The startup line names how many passwords were revoked. Until the server has started once over the restored database, `ovumcy notify` refuses to run, so a cron or sidecar pass cannot deliver to a webhook endpoint the restore brought back.
+9. When the startup log reports a restore, expect every local password to be revoked, and set a new one for each owner who signs in with a password: `ovumcy reset-password <email>`, through [`docker compose exec`](#running-the-operator-cli-against-the-container) on the running stack. The owner then signs in with it and is made to choose their own. A restore brings back the password hash each account had at backup time, which may be the compromised one an operator reset replaced after it; nothing in the restored rows says which accounts that applies to, so the boot that reads the restore revokes all of them. An owner with a linked OIDC identity can sign in through it instead. The startup line names how many passwords were revoked. Until the server has started once over the restored database, `ovumcy notify` refuses to run, so a cron or sidecar pass cannot deliver to a webhook endpoint the restore brought back.
 
 ## Calendar Feed Restore Fence
 
