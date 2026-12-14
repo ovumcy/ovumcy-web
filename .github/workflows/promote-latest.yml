@@ -636,7 +636,11 @@ jobs:
           # judged from the manifest itself, below.
           ghcr_index="ghcr.io/${IMAGE_PATH}:sha256-${DIGEST#sha256:}"
           if ! rate_limited "reading ${ghcr_index}" oras manifest fetch --output "$index" "${ghcr_index}"; then
-            echo "::error::GHCR lists no referrer of ${DIGEST} under ${ghcr_index} — the oras output above says why — so no signature of the release can be looked for on the mirror. Nothing was changed."
+            if grep -q ': not found' "$call_log"; then
+              echo "::error::GHCR lists no referrer of ${DIGEST} under ${ghcr_index}, so no signature of the release can be looked for on the mirror. Nothing was changed."
+            else
+              echo "::error::reading ${ghcr_index} failed, and not because GHCR lacks it — the oras output above says what it is. Nothing was changed."
+            fi
             exit 1
           fi
           referrers="$(
