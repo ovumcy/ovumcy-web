@@ -142,7 +142,7 @@ func New(runner PassRunner, marker MarkerStore, config Config) *Scheduler {
 // sequence the DB close after it. The flow is:
 //
 //  1. Catch-up on start: if the marker shows the last run was before today AND
-//     the local time is already at/after the run hour, run one pass immediately
+//     now is at/after today's fire instant (localHourReached), run one pass immediately
 //     (covers "the process was down when the scheduled hour passed"). A marker
 //     equal to today means a same-day restart — skip, do not re-fire.
 //  2. Loop: arm a timer to the next instant whose local hour == Hour, wait for
@@ -323,8 +323,15 @@ func (s *Scheduler) untilNextRun(now time.Time) time.Duration {
 	return nextRun(now, s.config.Hour, s.config.Location).Sub(now)
 }
 
-// localHourReached reports whether, in the configured location, now is at or past
-// the run hour on its own local day.
+// localHourReached reports whether now is at or past today's fire instant as
+// nextRun computes it. Comparing clock hours instead disagrees on a spring-forward
+// day: a skipped hour resolves to an earlier instant, the timer rolls past it, and
+// catch-up would still wait for an hour that never comes.
+// Guard: TestCatchUpAndTimerAgreeOnTodaysFire.
 func (s *Scheduler) localHourReached(now time.Time) bool {
-	return now.In(s.config.Location).Hour() >= s.config.Hour
+	location := s.config.Location
+	if location == nil {
+		location = time.UTC
+	}
+	return !now.Before(fireOnCalendarDay(now.In(location), s.config.Hour, location))
 }
