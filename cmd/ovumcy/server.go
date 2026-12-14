@@ -66,13 +66,14 @@ const (
 	// fact (docs/self-hosted.md), not an implementation detail.
 	maxRequestHeadBytes = 4096
 
-	// staticAssetMaxAgeSeconds is the Cache-Control max-age (1 hour) fiber sets
-	// on /static responses. Assets are cache-busted by a ?v=<build revision>
+	// staticAssetMaxAgeSeconds is the Cache-Control max-age (1 hour) on
+	// /static responses. Assets are cache-busted by a ?v=<build revision>
 	// query on their <link>/<script> URLs (see base.html), so a stale bundle
 	// self-heals on the next release; the short TTL bounds how long an
 	// unversioned direct fetch can serve stale bytes while still avoiding
 	// constant revalidation.
 	staticAssetMaxAgeSeconds = 3600
+	staticAssetCacheControl  = "public, max-age=3600"
 
 	// staticAssetImmutableCacheControl replaces that max-age for a request
 	// carrying the running build's own clean ?v= token (newStaticAssetHandler).
@@ -113,7 +114,7 @@ func registerStaticContentTypes() {
 
 // newStaticAssetHandler serves the browser static assets embedded into the
 // binary (staticassets.Files) via fiber's static middleware, so the runtime
-// needs no on-disk web/static directory. MaxAge preserves the same public
+// needs no on-disk web/static directory. A served asset carries the same public
 // Cache-Control max-age (staticAssetMaxAgeSeconds) the handler emitted under
 // Fiber v2; assets are cache-busted by the ?v=<build revision> query on their
 // URLs (see base.html). The root argument is empty because the assets are
@@ -133,14 +134,18 @@ func newStaticAssetHandler(assetVersion string) fiber.Handler {
 	}
 	immutable := isSingleBuildAssetVersion(assetVersion)
 	return static.New("", static.Config{
-		FS:     assets,
-		MaxAge: staticAssetMaxAgeSeconds,
-		// Runs after the middleware has set its own max-age, so this one wins.
+		FS: assets,
+		// Cache-Control is set here, not via Config.MaxAge: since v3.8.0 MaxAge
+		// emits a bare "max-age=N", dropping the "public" a shared cache needs.
 		ModifyResponse: func(c fiber.Ctx) error {
 			status := c.Response().StatusCode()
 			served := (status >= fiber.StatusOK && status < fiber.StatusMultipleChoices) || status == fiber.StatusNotModified
-			if immutable && served && c.Query("v") == assetVersion {
+			switch {
+			case !served:
+			case immutable && c.Query("v") == assetVersion:
 				c.Set(fiber.HeaderCacheControl, staticAssetImmutableCacheControl)
+			default:
+				c.Set(fiber.HeaderCacheControl, staticAssetCacheControl)
 			}
 			return nil
 		},
