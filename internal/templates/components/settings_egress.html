@@ -187,6 +187,7 @@
           action="/api/v1/users/current/webhook/test"
           method="post"
           hx-post="/api/v1/users/current/webhook/test"
+          hx-sync="this:drop"
           hx-target="#settings-egress"
           hx-swap="outerHTML"
           data-settings-webhook-test>
