@@ -114,8 +114,9 @@ func isForwardedPort(port string) bool {
 // forwardedHops splits every X-Forwarded-For line of the request's header
 // section, in order, without fiber's IP validation: c.IPs() drops a host:port
 // entry silently, which would hand the walk the client-supplied hop to its left.
-// Header.All, not PeekAll: PeekAll also returns a chunked body's trailers, which
-// come after anything our proxy appended and are the client's to write. fasthttp
+// Header section only: a chunked body's trailers come after anything our proxy
+// appended and are the client's to write (fasthttp before 1.83 returned them
+// from PeekAll; Header.All has never yielded them). fasthttp
 // refuses an X-Forwarded-* trailer today (TestServerRefusesAForwardedForTrailer);
 // the key does not rest on that list (TestHeaderSectionValuesLeavesOutTrailers).
 func forwardedHops(c fiber.Ctx) []string {

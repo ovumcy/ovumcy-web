@@ -237,7 +237,7 @@ func TestHeaderSectionValuesLeavesOutTrailers(t *testing.T) {
 		all = append(all, string(value))
 	}
 	if !slices.Contains(all, "198.51.100.77") {
-		t.Fatalf("PeekAll = %q: the trailer was not parsed, so this test proves nothing", all)
+		t.Fatalf("PeekAllTrailer = %q: the trailer was not parsed, so this test proves nothing", all)
 	}
 	if got := headerSectionValues(&req.Header, []byte("X-Probe")); !slices.Equal(got, []string{"203.0.113.7"}) {
 		t.Fatalf("headerSectionValues = %q, want only the header-section value", got)
