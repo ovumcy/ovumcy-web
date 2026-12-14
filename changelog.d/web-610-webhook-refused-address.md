@@ -1,0 +1,2 @@
+### Fixed
+- **Webhook status says why nothing is delivered.** Settings now report a stored endpoint that this instance's address guard refuses (a LAN or loopback IP, `localhost`, or cloud metadata) instead of calling it ready, note that a hostname resolving to a private address is refused at send time, and say how the operator turns the built-in reminder pass on. docs/notifications.md › When nothing arrives lists the three causes of "No accepted delivery is recorded" (#1491).

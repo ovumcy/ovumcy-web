@@ -49,6 +49,12 @@ const (
 	// from unreadable on purpose: one is a key problem, the other a stored-value
 	// problem, and the owner's next action differs.
 	EgressWebhookUnusable EgressWebhookState = "unusable"
+	// EgressWebhookRefusedAddress — the stored host is an address the delivery
+	// guard refuses before any request leaves (WebhookHostRefusedByAddressPolicy).
+	// Like unusable it is a fact about the stored value that no toggle changes,
+	// and it outranks outbound_disabled because the operator CLI applies the
+	// same guard: a cron-driven pass would refuse it too.
+	EgressWebhookRefusedAddress EgressWebhookState = "refused_address"
 	// EgressWebhookOutboundDisabled — the endpoint is readable but this instance
 	// runs no delivery pass, so nothing will leave by this path whatever the
 	// row says. REMINDER_SCHEDULER_ENABLED ships off, so this is the default
@@ -73,6 +79,7 @@ var EgressWebhookStates = []EgressWebhookState{
 	EgressWebhookNotConfigured,
 	EgressWebhookUnreadable,
 	EgressWebhookUnusable,
+	EgressWebhookRefusedAddress,
 	EgressWebhookOutboundDisabled,
 	EgressWebhookStoredOff,
 	EgressWebhookStoredNoKinds,
@@ -207,7 +214,12 @@ type EgressWebhookLedger struct {
 	// webhook_last_delivered_at, written after a 2xx. It is suppressed in every
 	// state that cannot vouch for the endpoint it would describe.
 	LastDeliveredAt *time.Time
-	PayloadFields   []EgressPayloadField
+	// PrivateAddressesRefused is the instance's WEBHOOK_BLOCK_PRIVATE_ADDRESSES
+	// gate, reported only where a host was derived: a hostname that resolves to a
+	// private address is refused at send time, which the page can say but not
+	// predict without resolving the name.
+	PrivateAddressesRefused bool
+	PayloadFields           []EgressPayloadField
 }
 
 // EgressFeedLedger is the .ics path's rendered account.
@@ -318,7 +330,15 @@ type EgressLedgerService struct {
 	webhook                 EgressLedgerWebhookDisplayBuilder
 	feed                    EgressLedgerFeedStatusBuilder
 	outboundDeliveryEnabled bool
+	blockPrivateAddresses   bool
 	cycleDay                EgressLedgerCycleDayReader
+}
+
+// WithAddressPolicy wires the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES gate, the
+// same value the deliverer is built from.
+func (service *EgressLedgerService) WithAddressPolicy(blockPrivateAddresses bool) *EgressLedgerService {
+	service.blockPrivateAddresses = blockPrivateAddresses
+	return service
 }
 
 // NewEgressLedgerService wires the ledger.
@@ -363,8 +383,9 @@ func EgressLedgerInputFromUser(user models.User) EgressLedgerInput {
 // through its own seam, which is where a load failure becomes "unknown".
 func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row EgressLedgerInput) EgressLedger {
 	display := service.webhook.BuildWebhookURLDisplay(row.UserID, row.EncryptedWebhookURL)
-	intrinsicState := resolveIntrinsicWebhookState(row, display)
+	intrinsicState := resolveIntrinsicWebhookState(row, display, service.blockPrivateAddresses)
 	webhookState := service.applyOutboundDeliveryOverlay(intrinsicState)
+	host := webhookHostForState(webhookState, display)
 
 	feedStatus := service.feed.BuildFeedStatus(ctx, row.UserID)
 	feedState := resolveFeedState(feedStatus)
@@ -376,10 +397,12 @@ func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row E
 			Enabled:         row.WebhookEnabled,
 			NotifyPeriod:    row.NotifyPeriod,
 			NotifyOvulation: row.NotifyOvulation,
-			Host:            webhookHostForState(webhookState, display),
+			Host:            host,
 			Destination:     webhookDestinationForState(webhookState, display),
 			LastDeliveredAt: deliveryEvidenceForState(webhookState, row.LastDeliveredAt),
-			PayloadFields:   WebhookPayloadFields(),
+			PrivateAddressesRefused: service.blockPrivateAddresses && host != "" &&
+				webhookState != EgressWebhookRefusedAddress,
+			PayloadFields: WebhookPayloadFields(),
 		},
 		Feed: EgressFeedLedger{
 			State:          feedState,
@@ -404,7 +427,7 @@ func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row E
 // it out of here is what leaves exactly ONE place that decides whether a row is
 // armed -- the heading needs that judgement too, and a second predicate spelling
 // it out again is the same rule written twice.
-func resolveIntrinsicWebhookState(row EgressLedgerInput, display WebhookURLDisplay) EgressWebhookState {
+func resolveIntrinsicWebhookState(row EgressLedgerInput, display WebhookURLDisplay, blockPrivateAddresses bool) EgressWebhookState {
 	switch {
 	case display.Readability == WebhookURLAbsent:
 		return EgressWebhookNotConfigured
@@ -412,6 +435,8 @@ func resolveIntrinsicWebhookState(row EgressLedgerInput, display WebhookURLDispl
 		return EgressWebhookUnreadable
 	case strings.TrimSpace(display.Host) == "":
 		return EgressWebhookUnusable
+	case WebhookHostRefusedByAddressPolicy(display.Host, blockPrivateAddresses):
+		return EgressWebhookRefusedAddress
 	case !row.WebhookEnabled:
 		return EgressWebhookStoredOff
 	case !row.NotifyPeriod && !row.NotifyOvulation:
@@ -475,7 +500,7 @@ func resolveFeedState(status CalendarFeedStatus) EgressFeedState {
 // the owner switched off, which on that instance wears the same rendered state.
 func resolveEgressSectionState(webhook EgressWebhookState, feed EgressFeedState) EgressSectionState {
 	switch webhook {
-	case EgressWebhookUnreadable, EgressWebhookUnusable:
+	case EgressWebhookUnreadable, EgressWebhookUnusable, EgressWebhookRefusedAddress:
 		return EgressSectionNeedsAttention
 	}
 	switch feed {

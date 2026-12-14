@@ -41,6 +41,9 @@ type settingsEgressPathView struct {
 	PolledKey  string
 	PolledISO  string
 	PolledText string
+	// PolicyKey names the address-policy sentence on the webhook path; empty
+	// where the instance refuses no private address or no host was derived.
+	PolicyKey string
 }
 
 // settingsEgressView is the whole owner-only block.
@@ -164,6 +167,7 @@ func buildSettingsEgressView(c fiber.Ctx, ledger services.EgressLedger, location
 			EvidenceISO:  webhookISO,
 			EvidenceText: webhookText,
 			PayloadKeys:  egressWebhookPayloadMessageKeys(ledger.Webhook.PayloadFields),
+			PolicyKey:    egressWebhookPolicyMessageKey(ledger.Webhook.PrivateAddressesRefused),
 		},
 		CycleDay:         buildSettingsEgressCycleDayView(ledger),
 		WebhookRemovable: ledger.Webhook.State != services.EgressWebhookNotConfigured,
@@ -256,6 +260,13 @@ func egressSectionStateMessageKey(state services.EgressSectionState) string {
 	// codecov:ignore:end
 }
 
+func egressWebhookPolicyMessageKey(privateAddressesRefused bool) string {
+	if privateAddressesRefused {
+		return "settings.egress.webhook.private_addresses_refused"
+	}
+	return ""
+}
+
 // egressWebhookStateMessageKey names the sentence for each webhook state.
 func egressWebhookStateMessageKey(state services.EgressWebhookState) string {
 	switch state {
@@ -265,6 +276,8 @@ func egressWebhookStateMessageKey(state services.EgressWebhookState) string {
 		return "settings.egress.state.webhook.unreadable"
 	case services.EgressWebhookUnusable:
 		return "settings.egress.state.webhook.unusable"
+	case services.EgressWebhookRefusedAddress:
+		return "settings.egress.state.webhook.refused_address"
 	case services.EgressWebhookOutboundDisabled:
 		return "settings.egress.state.webhook.outbound_disabled"
 	case services.EgressWebhookStoredOff:
