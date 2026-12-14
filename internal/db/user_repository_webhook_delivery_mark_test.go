@@ -372,12 +372,11 @@ func TestEveryWebhookURLWriterDecidesTheDeliveryMark(t *testing.T) {
 	}
 
 	// The reverse direction. Only the endpoint writers may name the mark in an
-	// update map: the one write that SETS a value goes through
-	// MarkWebhookDelivered's single-column Update, which is not an update map and
-	// carries its own tests, so anything found here is a second clearing path
-	// nobody declared.
+	// update map, plus MarkWebhookDelivered, the one write that SETS a value (it
+	// clears the last failure beside it, migration 053) and carries its own
+	// tests. Anything else found here is a second clearing path nobody declared.
 	for name := range decides {
-		if writers[name] {
+		if writers[name] || name == "MarkWebhookDelivered" {
 			continue
 		}
 		t.Fatalf("%s puts webhook_last_delivered_at in an update map without writing webhook_url: the mark is cleared only beside the endpoint it was about", name)

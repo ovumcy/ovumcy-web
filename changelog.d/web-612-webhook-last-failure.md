@@ -1,0 +1,2 @@
+### Added
+- **Settings show the last failed webhook delivery.** The webhook card now shows when the last delivery attempt failed and a short reason. On instances that block private addresses (the open-registration default) every network-side reason reads the same, so the page reveals nothing about internal names or addresses; the server log keeps the detail. A later accepted delivery, changing or removing the endpoint, switching delivery off and clear-data clear it. Migration 053 adds two nullable columns; rollback is dropping them (#1491).

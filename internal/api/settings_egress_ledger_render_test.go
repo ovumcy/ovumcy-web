@@ -431,6 +431,16 @@ func TestEgressLedgerViewModelNamesAKeyForEveryState(t *testing.T) {
 	for _, key := range egressWebhookPayloadMessageKeys(services.WebhookPayloadFields()) {
 		assertMessageKeyResolves(t, messages, key, key)
 	}
+	failureKeys := map[string]bool{}
+	for _, reason := range services.WebhookFailureReasons() {
+		key := egressWebhookFailureReasonMessageKey(reason)
+		assertMessageKeyResolves(t, messages, key, string(reason))
+		failureKeys[key] = true
+	}
+	if len(failureKeys) != len(services.WebhookFailureReasons()) {
+		t.Fatalf("two failure reasons share one sentence: %v", failureKeys)
+	}
+	assertMessageKeyResolves(t, messages, "settings.egress.webhook.failure.recorded", "failure.recorded")
 	for _, feed := range []services.EgressFeedLedger{
 		{PayloadFields: services.CalendarFeedPayloadFields()},
 		{PayloadFields: services.CalendarFeedPayloadFields(), DetailedTitles: true},

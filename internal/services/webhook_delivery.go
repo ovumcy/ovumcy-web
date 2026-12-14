@@ -371,7 +371,7 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 
 	if ip := net.ParseIP(parsed.Hostname()); ip != nil && client.denied(ip) {
 		log.Printf("webhook delivery skipped: reason=private_address_blocked host=%s", parsed.Hostname())
-		return fmt.Errorf("webhook delivery to private address refused")
+		return &webhookDeliveryError{reason: WebhookFailureAddressRefused, message: "webhook delivery to private address refused"}
 	}
 
 	// Delivery format is selected by the URL itself. The default is the generic
@@ -445,18 +445,21 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 		// *url.Error; classify it so the reason key is stable without logging the
 		// (secret-bearing) location or the resolved IP.
 		reason := "transport_error"
+		failure := WebhookFailureUnreachable
 		switch {
 		case isRedirectRefusal(err):
 			reason = "redirect_refused"
+			failure = WebhookFailureRedirectRefused
 		case errors.Is(err, errWebhookPrivateAddress):
 			reason = "private_address_blocked"
+			failure = WebhookFailureAddressRefused
 		}
 		log.Printf("webhook delivery failed: reason=%s host=%s", reason, parsed.Hostname())
 		// Return a HOST-ONLY error: the transport error (*url.Error) embeds the full
 		// request URL — which may carry an ntfy token in its userinfo/query — in its
 		// message, so it must never be wrapped (%w) into a returned error a future
 		// caller might log. Reason + host is all a caller needs.
-		return fmt.Errorf("webhook delivery to host %q failed: %s", parsed.Hostname(), reason)
+		return &webhookDeliveryError{reason: failure, message: fmt.Sprintf("webhook delivery to host %q failed: %s", parsed.Hostname(), reason)}
 	}
 	defer func() {
 		// Drain (bounded) and close so the connection can be reused/released; the
@@ -467,7 +470,7 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		log.Printf("webhook delivery failed: reason=non_2xx host=%s status=%d", parsed.Hostname(), response.StatusCode)
-		return fmt.Errorf("webhook delivery to host %q returned status %d", parsed.Hostname(), response.StatusCode)
+		return &webhookDeliveryError{reason: WebhookFailureRejected, message: fmt.Sprintf("webhook delivery to host %q returned status %d", parsed.Hostname(), response.StatusCode)}
 	}
 	return nil
 }

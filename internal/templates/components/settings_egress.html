@@ -46,6 +46,9 @@
            datetime attribute and in its own element, never inside the translated
            sentence, so no locale has to interpolate a date. */}}
       <p class="journal-muted text-sm" data-egress-webhook-evidence>{{t .Messages .Egress.Webhook.EvidenceKey}}{{if .Egress.Webhook.EvidenceISO}} <time datetime="{{.Egress.Webhook.EvidenceISO}}" data-egress-webhook-delivered-at>{{.Egress.Webhook.EvidenceText}}</time>{{end}}</p>
+      {{if .Egress.Webhook.FailureISO}}
+      <p class="journal-muted text-sm" data-egress-webhook-failure data-egress-failure-reason-key="{{.Egress.Webhook.FailureReasonKey}}">{{t .Messages "settings.egress.webhook.failure.recorded"}} <time datetime="{{.Egress.Webhook.FailureISO}}" data-egress-webhook-failed-at>{{.Egress.Webhook.FailureText}}</time> <span class="block" data-egress-webhook-failure-reason>{{t .Messages .Egress.Webhook.FailureReasonKey}}</span></p>
+      {{end}}
 
       <div>
         <p class="field-label">{{t .Messages "settings.egress.payload_heading"}}</p>

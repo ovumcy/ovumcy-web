@@ -418,6 +418,16 @@ the sentence above it and the server log tell them apart:
 Other delivery failures (timeout, non-2xx, refused redirect) are logged as
 `webhook delivery failed: reason=<reason> host=<host>`, never with the URL.
 
+The settings page also shows the last failed attempt: its time and a short
+reason. Where `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` is on (the open-registration
+default), every network-side reason reads the same — "the server log records
+the reason" — so the page cannot be used to probe which internal names or
+addresses exist; the log line above is where the operator finds the detail. With
+the block off, the page names the reason: refused by the address policy, not
+reachable, answered with a redirect, or not accepted. A later accepted delivery,
+changing or removing the endpoint, switching delivery off, and clear-data all
+clear it.
+
 ### Security notes
 
 Operator-relevant summary (the full, test-backed claim list lives in

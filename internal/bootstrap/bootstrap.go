@@ -164,7 +164,8 @@ func BuildNotifyService(repositories *db.Repositories, secretKey []byte, i18nMan
 		webhookSettings,
 		deliverer,
 		i18nDisclaimerProvider{manager: i18nManager},
-	).WithCycleDayReminders(repositories.CycleDayReminders)
+	).WithCycleDayReminders(repositories.CycleDayReminders).
+		WithAddressPolicy(blockPrivateAddresses)
 }
 
 // BuildDependencies wires the repositories and configuration into the domain

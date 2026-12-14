@@ -731,6 +731,13 @@ func (repo *UserRepository) SaveWebhookSettings(ctx context.Context, userID uint
 			updates["webhook_last_delivered_at"] = nil
 		}
 	}
+	// The failure record goes with the delivery mark, and also when delivery is
+	// switched off: a failure shown under a disabled row reads as a current
+	// problem the owner has already acted on.
+	if _, cleared := updates["webhook_last_delivered_at"]; cleared || updates["webhook_enabled"] == false {
+		updates["webhook_last_failed_at"] = nil
+		updates["webhook_last_failure_reason"] = nil
+	}
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
@@ -787,10 +794,12 @@ func (repo *UserRepository) RemoveWebhookDestination(ctx context.Context, userID
 			return err // codecov:ignore -- see above
 		}
 		return query.Updates(map[string]any{
-			"webhook_enabled":           false,
-			"webhook_url":               "",
-			"webhook_last_delivered_at": nil,
-			"webhook_config_version":    gorm.Expr("webhook_config_version + 1"),
+			"webhook_enabled":             false,
+			"webhook_url":                 "",
+			"webhook_last_delivered_at":   nil,
+			"webhook_last_failed_at":      nil,
+			"webhook_last_failure_reason": nil,
+			"webhook_config_version":      gorm.Expr("webhook_config_version + 1"),
 		}).Error
 	})
 }
@@ -835,7 +844,33 @@ func (repo *UserRepository) MarkWebhookDelivered(ctx context.Context, userID uin
 	return repo.database.WithContext(ctx).Model(&models.User{}).
 		Where("id = ? AND webhook_config_version = ?", userID, configVersion).
 		Where("webhook_last_delivered_at IS NULL OR webhook_last_delivered_at < ?", stamp).
-		Update("webhook_last_delivered_at", stamp).Error
+		Updates(map[string]any{
+			"webhook_last_delivered_at":   stamp,
+			"webhook_last_failed_at":      nil,
+			"webhook_last_failure_reason": nil,
+		}).Error
+}
+
+// MarkWebhookFailed records the last FAILED delivery to this owner's endpoint:
+// the pass clock and a coarse reason code the caller has already merged for the
+// instance's address policy. Like MarkWebhookDelivered it is pinned to the
+// revocation epoch the failing pass carried, so a failure against an endpoint
+// the owner has since replaced or withdrawn is not recorded against the new one,
+// and it advances nothing: not the epoch, not a watermark, not the restore
+// fence. The stamp never moves backwards. MarkWebhookDelivered clears both
+// columns. Regression: TestMarkWebhookFailedRecordsUnderTheClaimedEpochOnly.
+func (repo *UserRepository) MarkWebhookFailed(ctx context.Context, userID uint, failedAt time.Time, reason string, configVersion int) error {
+	if err := requireUserOwnerID(userID); err != nil {
+		return err
+	}
+	stamp := failedAt.UTC()
+	return repo.database.WithContext(ctx).Model(&models.User{}).
+		Where("id = ? AND webhook_config_version = ?", userID, configVersion).
+		Where("webhook_last_failed_at IS NULL OR webhook_last_failed_at <= ?", stamp).
+		Updates(map[string]any{
+			"webhook_last_failed_at":      stamp,
+			"webhook_last_failure_reason": reason,
+		}).Error
 }
 
 // ListAllForNotify returns the per-owner projection a future request-free batch
@@ -1477,10 +1512,12 @@ func (repo *UserRepository) RevokeRestoredAccess(ctx context.Context, newEpoch s
 		webhooks := tx.Model(&models.User{}).
 			Where("webhook_url != '' OR webhook_enabled = ?", true).
 			Updates(map[string]any{
-				"webhook_enabled":           false,
-				"webhook_url":               "",
-				"webhook_last_delivered_at": nil,
-				"webhook_config_version":    gorm.Expr("webhook_config_version + 1"),
+				"webhook_enabled":             false,
+				"webhook_url":                 "",
+				"webhook_last_delivered_at":   nil,
+				"webhook_last_failed_at":      nil,
+				"webhook_last_failure_reason": nil,
+				"webhook_config_version":      gorm.Expr("webhook_config_version + 1"),
 			})
 		if webhooks.Error != nil {
 			return webhooks.Error
@@ -1672,15 +1709,17 @@ func (repo *UserRepository) ForceResetPasswordAndRevokeSessions(ctx context.Cont
 		}
 		if clearSecondFactors {
 			maps.Copy(columns, map[string]any{
-				"totp_secret":               "",
-				"totp_enabled":              false,
-				"totp_last_used_step":       0,
-				"recovery_code_hash":        "",
-				"recovery_code_revealed_at": nil,
-				"webhook_enabled":           false,
-				"webhook_url":               "",
-				"webhook_last_delivered_at": nil,
-				"webhook_config_version":    gorm.Expr("webhook_config_version + 1"),
+				"totp_secret":                 "",
+				"totp_enabled":                false,
+				"totp_last_used_step":         0,
+				"recovery_code_hash":          "",
+				"recovery_code_revealed_at":   nil,
+				"webhook_enabled":             false,
+				"webhook_url":                 "",
+				"webhook_last_delivered_at":   nil,
+				"webhook_last_failed_at":      nil,
+				"webhook_last_failure_reason": nil,
+				"webhook_config_version":      gorm.Expr("webhook_config_version + 1"),
 			})
 		}
 		result := query.Updates(columns)
@@ -2152,6 +2191,9 @@ func (repo *UserRepository) LoadSettingsByID(ctx context.Context, userID uint) (
 			// by anything that rendered it, which is the misreading these two
 			// columns exist to replace.
 			"webhook_last_delivered_at",
+			// The last failed delivery (migration 053): a time and a coarse code.
+			"webhook_last_failed_at",
+			"webhook_last_failure_reason",
 			"calendar_feed_key_epoch",
 			// The feed columns the egress ledger reads. The selector says a
 			// token exists; calendar_feed_revealed_at marks the one-time reveal
@@ -2319,9 +2361,11 @@ func (repo *UserRepository) ClearAllDataAndResetSettings(ctx context.Context, us
 			// that gave it meaning. Unlike the reveal marks below, NULL here is
 			// not an armed state — it is "no delivery recorded", which is exactly
 			// true of an account whose endpoint this write just cleared.
-			"webhook_last_delivered_at": nil,
-			"reminder_lead_days":        models.DefaultReminderLeadDays,
-			"webhook_config_version":    gorm.Expr("webhook_config_version + 1"),
+			"webhook_last_delivered_at":   nil,
+			"webhook_last_failed_at":      nil,
+			"webhook_last_failure_reason": nil,
+			"reminder_lead_days":          models.DefaultReminderLeadDays,
+			"webhook_config_version":      gorm.Expr("webhook_config_version + 1"),
 			// Calendar (.ics) feed token: a clear-data wipe revokes the feed by
 			// NULLing all three columns (selector plus both verifier columns —
 			// the MAC arrived with migration 032, after this comment was
