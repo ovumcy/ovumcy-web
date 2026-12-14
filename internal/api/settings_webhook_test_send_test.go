@@ -29,6 +29,26 @@ func (deliverer *capturingTestDeliverer) Deliver(_ context.Context, url string, 
 	return deliverer.err
 }
 
+func (deliverer *capturingTestDeliverer) sends() int {
+	deliverer.mu.Lock()
+	defer deliverer.mu.Unlock()
+	return len(deliverer.urls)
+}
+
+// newSettingsWriteFixture is the account-binding fixture with reminder
+// delivery on and a capturing deliverer, so the webhook test send is offered,
+// rendered and observable.
+func newSettingsWriteFixture(t *testing.T, prefix string) dayFormAccountFixture {
+	t.Helper()
+	deliverer := &capturingTestDeliverer{}
+	fixture := newDayFormAccountFixtureWithOptions(t, prefix, onboardingTestAppOptions{
+		outboundDeliveryEnabled: true,
+		webhookTestDeliverer:    deliverer,
+	})
+	fixture.webhookTest = deliverer
+	return fixture
+}
+
 // failingTestDeliveryError is an error the deliverer's classifier does not
 // know, carrying the kind of detail a remote answer could: it must never reach
 // a response.

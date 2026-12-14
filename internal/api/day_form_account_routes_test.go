@@ -135,6 +135,9 @@ type dayFormAccountFixture struct {
 	first, second               models.User
 	firstCookie, secondCookie   string
 	firstBinding, secondBinding string
+	// webhookTest counts webhook test sends; nil unless the fixture was built
+	// with newSettingsWriteFixture.
+	webhookTest *capturingTestDeliverer
 }
 
 func newDayFormAccountFixture(t *testing.T, prefix string) dayFormAccountFixture {

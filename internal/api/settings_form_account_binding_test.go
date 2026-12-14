@@ -283,6 +283,21 @@ func settingsWriteCases(fixture dayFormAccountFixture) []settingsWriteCase {
 		formCase("POST /api/v1/users/current/webhook", "the webhook form", func(int) url.Values {
 			return url.Values{"webhook_url": {"https://ntfy.example.test/stale-tab"}, "webhook_enabled": {"true"}, "webhook_notify_period": {"true"}}
 		}),
+		{
+			// The test send writes nothing; what a refused stale tab must not do
+			// is send, so the state is the number of sends.
+			route: "POST /api/v1/users/current/webhook/test",
+			shape: "the webhook test button",
+			request: func(t *testing.T, cookie, binding string, page bool, _ int) *http.Request {
+				return boundFormRequest(http.MethodPost, "/api/v1/users/current/webhook/test", url.Values{}, cookie, binding, page)
+			},
+			state: func(t *testing.T, _ *gorm.DB, _ uint) string {
+				if fixture.webhookTest == nil {
+					t.Fatal("the webhook test case needs newSettingsWriteFixture")
+				}
+				return fmt.Sprintf("sends=%d", fixture.webhookTest.sends())
+			},
+		},
 		formCase("DELETE /api/v1/users/current/webhook", "the webhook removal", func(int) url.Values {
 			return url.Values{}
 		}),
@@ -438,7 +453,7 @@ func refuseAPageFromAnotherAccount(t *testing.T, fixture dayFormAccountFixture, 
 func TestEverySettingsWriteRouteRefusesAPageFromAnotherAccount(t *testing.T) {
 	t.Parallel()
 
-	fixture := newDayFormAccountFixture(t, "settings-write-routes")
+	fixture := newSettingsWriteFixture(t, "settings-write-routes")
 	refuseAPageFromAnotherAccount(t, fixture, settingsWriteCases(fixture))
 }
 
@@ -493,7 +508,7 @@ func letOnlyAClientWithoutAPageOmitTheBinding(t *testing.T, fixture dayFormAccou
 func TestSettingsWriteRoutesLetOnlyAClientWithoutAPageOmitTheBinding(t *testing.T) {
 	t.Parallel()
 
-	fixture := newDayFormAccountFixture(t, "settings-write-json")
+	fixture := newSettingsWriteFixture(t, "settings-write-json")
 	letOnlyAClientWithoutAPageOmitTheBinding(t, fixture, settingsWriteCases(fixture))
 }
 
@@ -587,7 +602,7 @@ func TestEveryStateChangingV1RouteIsAccountBoundOrNamedWithItsReason(t *testing.
 	}
 	t.Parallel()
 
-	fixture := newDayFormAccountFixture(t, "settings-route-sweep")
+	fixture := newSettingsWriteFixture(t, "settings-route-sweep")
 	guarded := guardedSettingsRoutes(t, fixture.app)
 	if !routeListHas(guarded, cycleSettingsRouteName) || !routeListHas(guarded, "POST /api/v1/users/current/timezone") {
 		t.Fatalf("the guard detection lost the load-bearing routes it must see, found %v", guarded)
@@ -734,7 +749,7 @@ var settingsWriteVerbs = map[string]string{"hx-post": "POST", "hx-put": "PUT", "
 func TestEveryRenderedSettingsWriteCarriesTheAccountBinding(t *testing.T) {
 	t.Parallel()
 
-	fixture := newDayFormAccountFixture(t, "settings-write-markup")
+	fixture := newSettingsWriteFixture(t, "settings-write-markup")
 	guarded := guardedSettingsRoutes(t, fixture.app)
 	patterns := map[string]*regexp.Regexp{}
 	for _, route := range guarded {

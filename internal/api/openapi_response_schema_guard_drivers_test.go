@@ -508,6 +508,15 @@ func openAPIResponseSchemaGuardTable() []openAPIResponseSchemaGuardEntry {
 			requireSchemaGuardStatus(t, "seed POST /api/v1/users/current/webhook", status, body, http.StatusOK)
 			return owner.send(t, http.MethodDelete, "/api/v1/users/current/webhook", nil)
 		}},
+		{operation: "POST /api/v1/users/current/webhook/test", drive: func(t *testing.T) (int, []byte) {
+			owner := newSchemaGuardOwnerWithOptions(t, onboardingTestAppOptions{
+				outboundDeliveryEnabled: true,
+				webhookTestDeliverer:    &capturingTestDeliverer{err: failingTestDeliveryError{}},
+			})
+			status, body := owner.send(t, http.MethodPost, "/api/v1/users/current/webhook", schemaGuardWebhookSave)
+			requireSchemaGuardStatus(t, "seed POST /api/v1/users/current/webhook", status, body, http.StatusOK)
+			return owner.send(t, http.MethodPost, "/api/v1/users/current/webhook/test", nil)
+		}},
 		{operation: "POST /api/v1/users/current/cycle-day-reminders", drive: func(t *testing.T) (int, []byte) {
 			return newSchemaGuardOwner(t).send(t, http.MethodPost, "/api/v1/users/current/cycle-day-reminders", schemaGuardCycleDayReminder)
 		}},
