@@ -81,7 +81,15 @@ func NewManager(defaultLanguage string) (*Manager, error) {
 	}
 
 	sort.Strings(manager.supported)
-	manager.defaultLanguage = manager.NormalizeLanguage(defaultLanguage)
+	// An unsupported default would leave every request that names no language
+	// on an empty catalogue: no medical disclaimer, raw keys on the pages.
+	manager.defaultLanguage = normalizeLanguageTag(defaultLanguage)
+	if manager.defaultLanguage == "" {
+		manager.defaultLanguage = LangEN
+	}
+	if !manager.isSupported(manager.defaultLanguage) {
+		return nil, fmt.Errorf("unsupported DEFAULT_LANGUAGE %q: supported codes are %s", defaultLanguage, strings.Join(manager.supported, ", "))
+	}
 	manager.mergeCatalogues()
 	return manager, nil
 }
@@ -175,11 +183,6 @@ func (manager *Manager) mergeCatalogues() {
 		maps.Copy(result, defaultMessages)
 		maps.Copy(result, targetMessages)
 		manager.merged[language] = result
-	}
-	// An unsupported default normalizes to "", which no catalogue carries; the
-	// per-call copy this replaced answered it with an empty, writable map.
-	if _, ok := manager.merged[manager.defaultLanguage]; !ok {
-		manager.merged[manager.defaultLanguage] = map[string]string{}
 	}
 }
 

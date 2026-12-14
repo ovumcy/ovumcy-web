@@ -49,8 +49,9 @@ func main() {
 	time.Local = location
 
 	config := mustLoadRuntimeConfig(location)
-	database := mustOpenDatabase(config.DatabaseConfig)
+	// Before the database: a refused DEFAULT_LANGUAGE must not leave migrations applied.
 	i18nManager := mustNewI18nManager(config.DefaultLanguage)
+	database := mustOpenDatabase(config.DatabaseConfig)
 	repositories, calendarFeedFence := bootstrap.BuildRepositories(database, config.CalendarFeedFencePath, calendarFeedFenceOptions(config)...)
 	// The schema check comes first: every pass below assumes the schema the
 	// migrations built, and it only reads.

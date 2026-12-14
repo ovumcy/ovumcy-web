@@ -15,6 +15,24 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
+// TestNotifyRefusesAnUnsupportedDefaultLanguageBeforeOpeningTheDatabase
+// (WEB-609): payload text would fall back to an empty catalogue, so notify
+// refuses the language before it creates or migrates anything.
+func TestNotifyRefusesAnUnsupportedDefaultLanguageBeforeOpeningTheDatabase(t *testing.T) {
+	t.Parallel()
+
+	databasePath := filepath.Join(t.TempDir(), "absent.db")
+	config := db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath}
+	var output bytes.Buffer
+	err := runNotifyOperatorCommand(config, filepath.Join(t.TempDir(), "fence"), testNotifySecretKey, "xx", time.UTC, false, false, nil, &output)
+	if err == nil || !strings.Contains(err.Error(), "unsupported DEFAULT_LANGUAGE") {
+		t.Fatalf("notify with DEFAULT_LANGUAGE=xx: err = %v, want the unsupported-language refusal", err)
+	}
+	if _, statErr := os.Stat(databasePath); !os.IsNotExist(statErr) {
+		t.Fatalf("a refused notify touched the database file: %v", statErr)
+	}
+}
+
 // TestNotifyRefusesARestoredDatabaseUntilTheServerBoots is WEB-408's restore
 // fixture: an owner's endpoint is in a backup, the owner removes it after the
 // backup point — the only change made — and the backup is restored with the

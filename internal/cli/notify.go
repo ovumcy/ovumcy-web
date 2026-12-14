@@ -87,6 +87,11 @@ func runNotifyOperatorCommand(
 		return err
 	}
 
+	i18nManager, err := i18n.NewManager(defaultLanguage)
+	if err != nil {
+		return fmt.Errorf("i18n init failed: %w", err)
+	}
+
 	repositories, fence, closeDatabase, err := openOperatorRepositories(databaseConfig, fencePath)
 	if err != nil {
 		return err
@@ -97,16 +102,6 @@ func runNotifyOperatorCommand(
 	defer cancel()
 	if err := confirmNotifyFenceContinuity(ctx, fencePath, fence, fenceOptOut, output); err != nil {
 		return err
-	}
-
-	i18nManager, err := i18n.NewManager(defaultLanguage)
-	if err != nil {
-		// codecov:ignore -- unreachable from the CLI: NewManager only errors on
-		// corrupt/missing EMBEDDED locales or an absent required locale; the "en"
-		// bundle is embedded and always present, and an unknown defaultLanguage is
-		// normalized (never errors). Kept as a fail-safe against a build that ships
-		// a broken embedded locale set.
-		return fmt.Errorf("i18n init failed: %w", err)
 	}
 
 	service := bootstrap.BuildNotifyService(repositories, []byte(secretKey), i18nManager, blockPrivateAddresses)
