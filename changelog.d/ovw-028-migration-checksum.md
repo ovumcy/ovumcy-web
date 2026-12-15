@@ -1,0 +1,2 @@
+### Security
+- **The migration runner verifies what it already applied.** `schema_migrations` now records a SHA-256 checksum per applied migration, and the server refuses to start — executing nothing — when a migration it ships is recorded with different content. The first start fills the checksum of every existing row. Each migration also runs under a cross-process lock (a Postgres advisory lock; the write lock on SQLite), so two instances starting at once apply each migration once instead of one of them failing. See docs/self-hosted.md, Downgrade Caveats.
