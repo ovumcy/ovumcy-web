@@ -37,10 +37,10 @@ const (
 	// "Origin: null" and no Referer, and the CSRF middleware refuses every form
 	// on an HTTPS request, where it falls back to requiring the Referer.
 	referrerPolicySameOrigin       = "same-origin"
-	permissionsPolicyDefault       = "geolocation=(), camera=(), microphone=(), accelerometer=(), gyroscope=(), payment=(), usb=()"
+	permissionsPolicyDefault       = "geolocation=(), camera=(), microphone=(), accelerometer=(), gyroscope=(), magnetometer=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), screen-wake-lock=(), idle-detection=(), xr-spatial-tracking=(), publickey-credentials-get=(), encrypted-media=(), autoplay=(), picture-in-picture=(), fullscreen=()"
 	crossOriginOpenerPolicyDefault = "same-origin"
 	xFrameOptionsDeny              = "DENY"
-	contentSecurityPolicyDefault   = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; require-trusted-types-for 'script'; trusted-types ovumcy-htmx ovumcy"
+	contentSecurityPolicyDefault   = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; require-trusted-types-for 'script'; trusted-types ovumcy-htmx ovumcy"
 	strictTransportSecurityDefault = "max-age=31536000; includeSubDomains"
 
 	// The resource-side companion of COOP: no other origin may load a response
@@ -136,7 +136,7 @@ func newStaticAssetHandler(assetVersion string) fiber.Handler {
 	assets := embeddedStaticAssets()
 	immutable := isSingleBuildAssetVersion(assetVersion)
 	cacheControl := "public, max-age=" + strconv.Itoa(staticAssetMaxAgeSeconds)
-	return static.New("", static.Config{
+	serve := static.New("", static.Config{
 		FS: assets,
 		// Cache-Control is set here, not via Config.MaxAge: since v3.8.0 MaxAge
 		// emits a bare "max-age=N", dropping the "public" a shared cache needs.
@@ -150,9 +150,20 @@ func newStaticAssetHandler(assetVersion string) fiber.Handler {
 			default:
 				c.Set(fiber.HeaderCacheControl, cacheControl)
 			}
+			if served && string(c.Response().Header.ContentType()) == "image/svg+xml" {
+				c.Set(fiber.HeaderContentType, "image/svg+xml; charset=utf-8")
+			}
 			return nil
 		},
 	})
+	return func(c fiber.Ctx) error {
+		// A file is served under its own name only: "/static/js/app.js/" falls
+		// through to NotFound instead of answering as the file.
+		if strings.HasSuffix(c.Path(), "/") {
+			return c.Next()
+		}
+		return serve(c)
+	}
 }
 
 // embeddedStaticAssets is the /static tree newStaticAssetHandler serves.
