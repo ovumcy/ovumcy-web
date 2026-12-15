@@ -1071,10 +1071,12 @@ jobs:
     runs-on: ubuntu-latest
     # Read by `verify-mirror`. `mirrored` is `true` only when the mirror step
     # itself finished: a skipped mirror (no publishing credential, `:main`
-    # path) leaves it empty, and there is then nothing on Docker Hub to verify.
+    # path) leaves it `false`, and there is then nothing on Docker Hub to
+    # verify. The image path is NOT handed on: a registry username registered
+    # as a secret is a substring of it, and the runner drops a job output that
+    # carries a secret's value, so `verify-mirror` derives the path itself.
     outputs:
       digest: ${{ steps.build.outputs.digest }}
-      image_path: ${{ steps.image.outputs.path }}
       mirrored: ${{ steps.mirror.outcome == 'success' }}
     permissions:
       artifact-metadata: write
@@ -2659,10 +2661,16 @@ jobs:
   # is answered by re-running THIS job: re-running the publish job rebuilds,
   # and a rebuilt digest is refused against a release tag already written.
   # Red here means the release is public and not yet verifiable the documented
-  # way; it never retracts a tag.
+  # way; it never retracts a tag. It does hold back what waits on this
+  # workflow's conclusion — release-binaries.yml on a tag — until the job is
+  # re-run green.
+  #
+  # `!cancelled()` because `publish` always has one skipped ancestor
+  # (`verify-release-tag` off a tag, `confirm-main-tip` on one), and the
+  # implicit `success()` a bare condition gets skips the job over it.
   verify-mirror:
     needs: publish
-    if: ${{ needs.publish.result == 'success' && needs.publish.outputs.mirrored == 'true' }}
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.mirrored == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -2677,14 +2685,14 @@ jobs:
       - name: Verify the Docker Hub mirror the way an operator does
         # No registry login: an operator pulls anonymously, so this does too.
         # The listing is polled first, by Docker Hub's own referrers API, and
-        # only an EMPTY listing is waited on. Then `cosign verify` runs once,
+        # only an EMPTY listing, a throttle (429) or a server error (5xx) is
+        # waited on; any other answer ends the step. Then `cosign verify` runs once,
         # with SECURITY.md's flags pinned to this run's ref and commit — the
         # identity, the workflow ref and the commit an operator checking this
         # build would pin. Any cosign refusal is an answer, never retried.
         shell: bash
         env:
           DIGEST: ${{ needs.publish.outputs.digest }}
-          IMAGE_PATH: ${{ needs.publish.outputs.image_path }}
           SIGNED_REF: ${{ github.ref }}
           SIGNED_SHA: ${{ github.sha }}
           LISTING_ATTEMPTS: 10
@@ -2692,33 +2700,42 @@ jobs:
         run: |
           set -euo pipefail
 
-          case "${DIGEST}" in
-            sha256:[0-9a-f]*) ;;
-            *)
-              echo "::error::the publish job handed on ${DIGEST:-no digest}, so there is nothing to verify on Docker Hub."
-              exit 1
-              ;;
-          esac
-          if [ -z "${IMAGE_PATH}" ] || [ -z "${SIGNED_REF}" ] || [ -z "${SIGNED_SHA}" ]; then
-            echo "::error::the image path, the signed ref or the signed commit reached this step empty, and cosign reads an empty pin as no constraint."
+          if ! [[ "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::the publish job handed on ${DIGEST:-no digest}, which is not a digest, so there is nothing to verify on Docker Hub."
             exit 1
           fi
+          if [ -z "${SIGNED_REF}" ] || [ -z "${SIGNED_SHA}" ]; then
+            echo "::error::the signed ref or the signed commit reached this step empty, and cosign reads an empty pin as no constraint."
+            exit 1
+          fi
+          # The path the publish job mirrors to, derived as its `image` step does.
+          IMAGE_PATH="${GITHUB_REPOSITORY,,}"
           mirror_ref="docker.io/${IMAGE_PATH}@${DIGEST}"
           listing="$(mktemp)"
           trap 'rm -f "$listing"' EXIT
 
           attempt=1
           while true; do
-            token="$(curl -fsS --retry 3 "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${IMAGE_PATH}:pull" \
-              | python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')"
+            if ! token="$(curl -fsS --retry 3 "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${IMAGE_PATH}:pull" \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')"; then
+              echo "::error::Docker Hub issued no anonymous pull token for ${IMAGE_PATH}, so the listing an operator's \`cosign verify\` reads could not be asked."
+              exit 1
+            fi
             status="$(curl -sS -o "$listing" -w '%{http_code}' \
               -H "Authorization: Bearer ${token}" \
               -H 'Accept: application/vnd.oci.image.index.v1+json' \
-              "https://registry-1.docker.io/v2/${IMAGE_PATH}/referrers/${DIGEST}")"
-            if [ "${status}" != "200" ]; then
-              echo "::error::Docker Hub answered the referrers listing of ${mirror_ref} with HTTP ${status}, so an operator's \`cosign verify\` cannot find a signature there."
-              exit 1
-            fi
+              "https://registry-1.docker.io/v2/${IMAGE_PATH}/referrers/${DIGEST}")" || status="transport error"
+            case "${status}" in
+              200) ;;
+              429|5[0-9][0-9]|"transport error")
+                printf '{"manifests":[]}' > "$listing"
+                echo "Docker Hub answered the referrers listing with ${status}; asked again within the budget."
+                ;;
+              *)
+                echo "::error::Docker Hub answered the referrers listing of ${mirror_ref} with HTTP ${status}, so an operator's \`cosign verify\` cannot find a signature there."
+                exit 1
+                ;;
+            esac
             listed="$(python3 -c '
           import json, sys
           index = json.load(open(sys.argv[1], encoding="utf-8"))

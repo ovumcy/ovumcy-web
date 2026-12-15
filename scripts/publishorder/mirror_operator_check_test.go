@@ -32,12 +32,17 @@ func TestTheOperatorsCheckRunsAfterEveryMirroredPublish(t *testing.T) {
 	publish := workflowfile.Job(t, publishWorkflow, publishJob)
 	for _, output := range []string{
 		"digest: ${{ steps.build.outputs.digest }}",
-		"image_path: ${{ steps.image.outputs.path }}",
 		"mirrored: ${{ steps.mirror.outcome == 'success' }}",
 	} {
 		if !strings.Contains(publish, "\n      "+output+"\n") {
 			t.Errorf("%s, job %q no longer exports %q, so %q is handed something other than the digest the mirror step signed and read back", publishWorkflow, publishJob, output, operatorCheckJob)
 		}
+	}
+
+	// The runner drops a job output that carries a secret's value, and the
+	// image path carries the registry username: handed on, it arrives empty.
+	if strings.Contains(publish, "\n      image_path:") {
+		t.Errorf("%s, job %q hands on the image path as an output; the runner drops it whenever a secret is a substring of it, so %q must derive the path itself", publishWorkflow, publishJob, operatorCheckJob)
 	}
 
 	job := workflowfile.Job(t, publishWorkflow, operatorCheckJob)
@@ -49,7 +54,9 @@ func TestTheOperatorsCheckRunsAfterEveryMirroredPublish(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%s, job %q: %v", publishWorkflow, operatorCheckJob, err)
 	}
-	if want := "${{ needs.publish.result == 'success' && needs.publish.outputs.mirrored == 'true' }}"; condition != want {
+	// Without a status function the condition gets an implicit `success()`,
+	// which `publish`'s always-skipped ancestor turns into a skip.
+	if want := "${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.mirrored == 'true' }}"; condition != want {
 		t.Errorf("%s, job %q runs on %q, want %q: every publish that mirrored is checked, and nothing else is", publishWorkflow, operatorCheckJob, condition, want)
 	}
 	if found := workflowfile.JobFailOpenKeys(job); len(found) > 0 {
@@ -82,7 +89,6 @@ func TestTheOperatorsCheckIsTheDocumentedCommand(t *testing.T) {
 
 	for _, env := range []string{
 		"DIGEST: ${{ needs.publish.outputs.digest }}",
-		"IMAGE_PATH: ${{ needs.publish.outputs.image_path }}",
 		"SIGNED_REF: ${{ github.ref }}",
 		"SIGNED_SHA: ${{ github.sha }}",
 	} {
@@ -100,6 +106,7 @@ func TestTheOperatorsCheckIsTheDocumentedCommand(t *testing.T) {
 		`--certificate-github-workflow-ref "${SIGNED_REF}"`,
 		`--certificate-github-workflow-sha "${SIGNED_SHA}"`,
 		`mirror_ref="docker.io/${IMAGE_PATH}@${DIGEST}"`,
+		`IMAGE_PATH="${GITHUB_REPOSITORY,,}"`,
 	} {
 		if !strings.Contains(script, flag) {
 			t.Errorf("step %q no longer runs %s, so what it verifies is not what SECURITY.md tells an operator to run", operatorCheckStep, flag)
@@ -168,6 +175,8 @@ func TestTheOperatorsCheckWaitsOnlyForTheListing(t *testing.T) {
 		{name: "listed late", env: []string{"LISTING_MISSES=" + strconv.Itoa(listingAttempts-1)}, wantListing: listingAttempts, wantCosign: 1},
 		{name: "never listed", env: []string{"LISTING_MISSES=" + strconv.Itoa(listingAttempts)}, wantListing: listingAttempts, wantRefusal: "named no signature of"},
 		{name: "the listing is refused", env: []string{"LISTING_STATUS=404"}, wantListing: 1, wantRefusal: "answered the referrers listing"},
+		{name: "the listing is throttled throughout", env: []string{"LISTING_STATUS=429"}, wantListing: listingAttempts, wantRefusal: "named no signature of"},
+		{name: "a digest of the wrong shape", env: []string{"DIGEST=sha256:a/../x"}, wantRefusal: "which is not a digest"},
 		{name: "cosign refuses", env: []string{"COSIGN_REFUSAL=no matching signatures"}, wantListing: 1, wantCosign: 1, wantRefusal: "no matching signatures"},
 		{name: "the commit pin arrived empty", env: []string{"SIGNED_SHA="}, wantRefusal: "reached this step empty"},
 		{name: "no digest arrived", env: []string{"DIGEST="}, wantRefusal: "nothing to verify on Docker Hub"},
@@ -175,7 +184,7 @@ func TestTheOperatorsCheckWaitsOnlyForTheListing(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			command := runBashScript(t, bash, job, operatorCheckStep, operatorShims(t)+"\n"+script)
 			command.Env = append(os.Environ(),
-				"DIGEST="+hubSubjectDigest, "IMAGE_PATH="+imagePath,
+				"DIGEST="+hubSubjectDigest,
 				"SIGNED_REF=refs/tags/v2.0.0", "SIGNED_SHA="+signedSHA,
 				"GITHUB_REPOSITORY=ovumcy/ovumcy-web",
 				"LISTING_ATTEMPTS="+strconv.Itoa(listingAttempts), "LISTING_DELAY_SECONDS=1",

@@ -84,7 +84,8 @@ serves. Right after the publish, a separate job of the same run runs the `cosign
 above against Docker Hub, anonymously, pinned to the run's own ref and commit, and a daily workflow
 runs it again for `latest` and `main` on both registries. That command finds the signature through
 Docker Hub's referrers listing, which can trail the signature by minutes, so it runs once the tags
-exist: a failure there turns the run red and retracts no tag.
+exist: a failure there turns the run red and retracts no tag, and a release's binaries wait until
+that check is re-run green.
 
 A failed check means the image was not produced by this repository's release workflow. Do not run it.
 
