@@ -37,8 +37,9 @@ var (
 	versionPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 	digestPattern  = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	// A release-tag reference, pinned or not. `:main`, `:latest` and a
-	// `:$TAG` placeholder are left alone: they are not release pins.
-	imageRefPattern = regexp.MustCompile(`ghcr\.io/ovumcy/ovumcy-web:v\d+\.\d+\.\d+(?:@sha256:[0-9a-f]{64})?`)
+	// `:$TAG` placeholder are left alone: they are not release pins. The \b
+	// anchors keep `evilghcr.io/...` and `...:v2.5.0x` out.
+	imageRefPattern = regexp.MustCompile(`\bghcr\.io/ovumcy/ovumcy-web:v\d+\.\d+\.\d+(?:@sha256:[0-9a-f]{64})?\b`)
 )
 
 func main() {
@@ -93,13 +94,15 @@ func run(root, version, digest string, resolve func(string) (string, error), out
 			return err
 		}
 		rel, _ := filepath.Rel(root, path)
-		fmt.Fprintf(out, "pinned %s (%d)\n", filepath.ToSlash(rel), count)
+		if _, err := fmt.Fprintf(out, "pinned %s (%d)\n", filepath.ToSlash(rel), count); err != nil {
+			return err
+		}
 	}
 	if total == 0 {
 		return errors.New("no release image reference found: nothing was pinned")
 	}
-	fmt.Fprintf(out, "every image reference now names %s\n", ref)
-	return nil
+	_, err = fmt.Fprintf(out, "every image reference now names %s\n", ref)
+	return err
 }
 
 // pinSites lists the files an operator deploys from: README.md, every compose
