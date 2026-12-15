@@ -224,7 +224,7 @@ The supported reverse proxy path is intentionally narrow:
   client-supplied entry (mechanism: [`SECURITY_INVARIANTS.md`](SECURITY_INVARIANTS.md)); a header your proxy overwrites gives you
   spoof-proof values everywhere.
 
-The example stacks below each use a dedicated internal subnet, give the proxy a fixed address on it (`ipv4_address`), and set `TRUSTED_PROXIES` to that one address (`/32`), not to the subnet: every container the app trusts can name any client address it likes, so a sidecar or another service added to the network would otherwise get a fresh sign-in budget per request and could point a calendar-feed subscribe URL at a host of its choosing. Automatic addresses come from an `ip_range` above the fixed ones, so no container can take the proxy's address while the proxy is down. If you adapt the stacks, keep the trusted set as small as the network design allows. If the sample subnet collides with your environment, change the subnet, its `ip_range`, the fixed addresses and `TRUSTED_PROXIES` together.
+The example stacks below each use a dedicated internal subnet, give the proxy a fixed address on it (`ipv4_address`), and set `TRUSTED_PROXIES` to that one address (`/32`), not to the subnet: every container the app trusts can name any client address it likes, so a sidecar or another service added to the network would otherwise get a fresh sign-in budget per request and could point a calendar-feed subscribe URL at a host of its choosing. Automatic addresses come from an `ip_range` above the fixed ones, so no container can take the proxy's address while the proxy is down. If you adapt the stacks, keep the trusted set as small as the network design allows. If the sample subnet collides with your environment, change the subnet, its `ip_range`, the fixed addresses and `TRUSTED_PROXIES` together. Docker does not change an existing network in place: after replacing a running stack's compose file with one whose network differs, run `docker compose down` (without `-v`, which deletes the volumes) before `docker compose up -d`.
 
 ### What the public edge reveals
 
@@ -676,7 +676,7 @@ A dump or archive is a plaintext copy of every health record in the instance. Th
 (umask 077 && age-keygen -o ovumcy-backup-identity.txt)   # prints the public key: age1...
 ```
 
-On the server, encrypt each new backup to the public key and remove the plaintext once the encrypted copy exists:
+On the server, encrypt each new backup to the public key and remove the plaintext once the encrypted copy exists. The named-volume archive is written by the helper container as root, so it belongs to root and only root can read it: run these lines with `sudo` for it (a Postgres dump belongs to you already):
 
 ```sh
 set -euo pipefail
