@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -66,5 +68,21 @@ func TestSecretKeyFileInUseFollowsThePrecedence(t *testing.T) {
 	t.Setenv("SECRET_KEY", "0123456789abcdef0123456789abcdef")
 	if got := secretKeyFileInUse(); got != "" {
 		t.Fatalf("SECRET_KEY wins, but the file was reported: %q", got)
+	}
+}
+
+func TestResolveSecretKeyLogsTheQualityWarning(t *testing.T) {
+	t.Setenv("SECRET_KEY_FILE", "")
+	t.Setenv("SECRET_KEY", strings.Repeat("ab", 16))
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	var output bytes.Buffer
+	log.SetOutput(&output)
+
+	if _, err := resolveSecretKey(); err != nil {
+		t.Fatalf("resolveSecretKey: %v", err)
+	}
+	if !strings.Contains(output.String(), "WARNING: SECRET_KEY has only 2 distinct characters") {
+		t.Fatalf("startup log lacks the low-diversity warning: %q", output.String())
 	}
 }
