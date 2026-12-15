@@ -61,6 +61,7 @@ services:
       - REMINDER_SCHEDULER_ENABLED=${REMINDER_SCHEDULER_ENABLED:-}
       - REMINDER_SCHEDULER_HOUR=${REMINDER_SCHEDULER_HOUR:-}
       - REMEMBER_ME_TTL_DAYS=${REMEMBER_ME_TTL_DAYS:-}
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
     init: true
     security_opt:
       - no-new-privileges:true

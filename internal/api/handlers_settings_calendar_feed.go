@@ -99,7 +99,7 @@ func (handler *Handler) issueCalendarFeedToken(c fiber.Ctx, mutation healthMutat
 	// The cookie names the minted selector, so it opens only the link it was
 	// sealed for.
 	_, err := handler.calendarFeedSettings.GenerateFeedToken(c.Context(), user.ID, options, func(token, selector string) error {
-		return handler.setCalendarFeedRevealCookie(c, user.ID, selector, calendarFeedSubscribeURL(c, token), rotated)
+		return handler.setCalendarFeedRevealCookie(c, user.ID, selector, handler.calendarFeedSubscribeURL(c, token), rotated)
 	})
 	if err != nil {
 		// A save that failed after the seal queued a cookie naming a selector
@@ -233,12 +233,16 @@ func (handler *Handler) refuseCalendarFeedRevealRequest(c fiber.Ctx, reason stri
 }
 
 // calendarFeedSubscribeURL builds the absolute subscribe URL for a freshly
-// minted token from the request's own base URL (scheme + host) so a self-hosted
-// instance reveals a URL that works from the owner's network without any
-// server-side base-URL configuration. The token is a clean path segment
-// (SplitCalendarFeedToken already validated its shape upstream at resolve time);
-// here it comes straight from GenerateCalendarFeedToken, so it is URL-path-safe.
-func calendarFeedSubscribeURL(c fiber.Ctx, token string) string {
-	base := strings.TrimRight(c.BaseURL(), "/")
+// minted token. With PUBLIC_BASE_URL set it is built from that origin, so no
+// request header can choose the host the bearer URL is shown under. Unset, it
+// falls back to the request's own base URL (scheme + host — the forwarded host
+// when the peer is a trusted proxy), so an instance without the setting keeps
+// revealing a URL that works from the owner's network. The token comes straight
+// from GenerateCalendarFeedToken, so it is URL-path-safe.
+func (handler *Handler) calendarFeedSubscribeURL(c fiber.Ctx, token string) string {
+	base := handler.publicBaseURL
+	if base == "" {
+		base = strings.TrimRight(c.BaseURL(), "/")
+	}
 	return base + CalendarFeedRateLimitPrefix + "/" + token + calendarFeedRouteSuffix
 }
