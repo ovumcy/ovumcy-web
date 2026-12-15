@@ -116,7 +116,7 @@ func ipv6Network64(clientKey string) string {
 	}
 	prefix, err := addr.WithZone("").Prefix(64)
 	if err != nil {
-		return ""
+		return "" // codecov:ignore -- Prefix(64) fails only on an invalid address, ruled out above
 	}
 	return prefix.String()
 }
