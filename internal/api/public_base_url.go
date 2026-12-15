@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -25,13 +26,17 @@ func ParsePublicBaseURL(raw string) (string, error) {
 	if scheme != "http" && scheme != "https" {
 		return "", fmt.Errorf("PUBLIC_BASE_URL %q must start with http:// or https://", raw)
 	}
-	if parsed.Hostname() == "" {
-		return "", fmt.Errorf("PUBLIC_BASE_URL %q names no host", raw)
+	hostname := parsed.Hostname()
+	if hostname == "" || strings.HasSuffix(hostname, ".") || strings.Contains(hostname, "%") {
+		return "", fmt.Errorf("PUBLIC_BASE_URL %q names no usable host", raw)
 	}
-	if parsed.Port() == "" && strings.HasSuffix(parsed.Host, ":") {
-		return "", fmt.Errorf("PUBLIC_BASE_URL %q has an empty port", raw)
+	if port := parsed.Port(); port != "" || strings.HasSuffix(parsed.Host, ":") {
+		if number, err := strconv.Atoi(port); err != nil || number < 1 || number > 65535 {
+			return "", fmt.Errorf("PUBLIC_BASE_URL %q has an invalid port", raw)
+		}
 	}
-	if parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
+	path := parsed.EscapedPath()
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || strings.Contains(raw, "#") || (path != "" && path != "/") {
 		return "", fmt.Errorf("PUBLIC_BASE_URL %q must be an origin only (scheme://host[:port]), with no path, query, fragment or credentials", raw)
 	}
 	return scheme + "://" + strings.ToLower(parsed.Host), nil
