@@ -49,21 +49,17 @@ type webhookDeliveryError struct {
 func (err *webhookDeliveryError) Error() string { return err.message }
 
 // PublicWebhookFailureReason maps a reason to what an owner on this instance may
-// see. With private addresses blocked (open registration by default) every
-// network-side reason merges into WebhookFailureNotDelivered: "refused" against
-// "unreachable" for a hostname would tell any account whether an internal name
-// exists. Anything outside the vocabulary — a hand-edited row, a value a later
-// release added — also becomes the generic reason. It is applied before the
-// reason is written AND when it is rendered, so a gate switched on later cannot
-// surface a reason stored while it was off.
-func PublicWebhookFailureReason(reason WebhookFailureReason, blockPrivateAddresses bool) WebhookFailureReason {
-	switch reason {
-	case WebhookFailureInvalidURL:
-		return reason
-	case WebhookFailureAddressRefused, WebhookFailureUnreachable, WebhookFailureRedirectRefused, WebhookFailureRejected:
-		if blockPrivateAddresses {
-			return WebhookFailureNotDelivered
-		}
+// see. Every network-side reason merges into WebhookFailureNotDelivered, with
+// private addresses blocked or not: with the gate off (the default on a
+// closed-registration instance) "refused" against "unreachable" against
+// "rejected" would let an owner probe the server's LAN through the test send.
+// Anything outside the vocabulary — a hand-edited row, a value a later release
+// added — also becomes the generic reason. It is applied before the reason is
+// written AND when it is rendered, so a reason stored by an earlier release
+// never surfaces. The gate argument is kept so callers need not change; it no
+// longer selects anything.
+func PublicWebhookFailureReason(reason WebhookFailureReason, _ bool) WebhookFailureReason {
+	if reason == WebhookFailureInvalidURL {
 		return reason
 	}
 	return WebhookFailureNotDelivered

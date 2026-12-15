@@ -21,7 +21,7 @@ func TestEgressLedgerRendersTheLastFailureMergedOnAnOpenInstance(t *testing.T) {
 		stored  string
 		wantKey string
 	}{
-		{"private addresses allowed", false, "unreachable", "settings.egress.webhook.failure_reason.unreachable"},
+		{"private addresses allowed", false, "unreachable", "settings.egress.webhook.failure_reason.not_delivered"},
 		{"private addresses blocked", true, "address_refused", "settings.egress.webhook.failure_reason.not_delivered"},
 		{"a stored value outside the vocabulary", false, "status_503", "settings.egress.webhook.failure_reason.not_delivered"},
 	}
