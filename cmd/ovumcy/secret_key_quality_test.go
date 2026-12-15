@@ -17,7 +17,7 @@ func TestSecretKeyWarningsFlagLowDiversityKeys(t *testing.T) {
 		{"one repeated character", strings.Repeat("a", 32), true},
 		{"repeated word", strings.Repeat("ovumcy-", 5), true},
 		{"ten-symbol unit repeated", strings.Repeat("0123456789", 4), true},
-		{"harness hex key","0123456789abcdef0123456789abcdef", false},
+		{"harness hex key", "0123456789abcdef0123456789abcdef", false},
 		{"openssl rand -hex 32", "9f2c4be07a1d83e65c0b9a47d2e1f8306b5ac9d74e21f0b38c6d5a7e91f04b2c", false},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
