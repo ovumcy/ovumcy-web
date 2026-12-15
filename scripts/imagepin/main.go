@@ -37,9 +37,10 @@ var (
 	versionPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 	digestPattern  = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	// A release-tag reference, pinned or not. `:main`, `:latest` and a
-	// `:$TAG` placeholder are left alone: they are not release pins. The \b
-	// anchors keep `evilghcr.io/...` and `...:v2.5.0x` out.
-	imageRefPattern = regexp.MustCompile(`\bghcr\.io/ovumcy/ovumcy-web:v\d+\.\d+\.\d+(?:@sha256:[0-9a-f]{64})?\b`)
+	// `:$TAG` placeholder are left alone: they are not release pins. The
+	// leading group (kept by the replacement) and the trailing \b keep
+	// `evilghcr.io/...` and `...:v2.5.0x` out.
+	imageRefPattern = regexp.MustCompile(`(^|[^A-Za-z0-9_])ghcr\.io/ovumcy/ovumcy-web:v\d+\.\d+\.\d+(?:@sha256:[0-9a-f]{64})?\b`)
 )
 
 func main() {
@@ -86,7 +87,7 @@ func run(root, version, digest string, resolve func(string) (string, error), out
 			continue
 		}
 		total += count
-		updated := imageRefPattern.ReplaceAllLiteral(content, []byte(ref))
+		updated := imageRefPattern.ReplaceAll(content, []byte("${1}"+ref))
 		if string(updated) == string(content) {
 			continue
 		}
