@@ -169,6 +169,39 @@ func (limiter *AttemptLimiter) Reserve(keys []string, now time.Time, budget Atte
 	}, true
 }
 
+// ReserveGated is Reserve with two kinds of key. A spent gate key refuses, as in
+// Reserve. A spent counted key does not: the request is admitted on the gate
+// keys alone and spent reports it, so the caller can let a correct credential
+// through and refuse anything else. The attempt is booked under every gate key
+// and under every counted key not yet spent; a spent one is already pinned, so
+// booking more under it would only lengthen a lockout nothing reads.
+func (limiter *AttemptLimiter) ReserveGated(gateKeys []string, countedKeys []string, now time.Time, budget AttemptBudget) (reservation *AttemptReservation, admitted bool, spent bool) {
+	limiter.mu.Lock()
+	defer limiter.mu.Unlock()
+
+	gate := normalizeLimiterKeys(gateKeys)
+	if limiter.atLimitLocked(gate, now, budget.Limit, budget.Window) {
+		return nil, false, false
+	}
+	book := gate
+	counted := []string{}
+	if len(countedKeys) > 0 {
+		counted = normalizeLimiterKeys(countedKeys)
+	}
+	for _, key := range counted {
+		if limiter.atLimitLocked([]string{key}, now, budget.Limit, budget.Window) {
+			spent = true
+			continue
+		}
+		book = append(book, key)
+	}
+	return &AttemptReservation{
+		limiter: limiter,
+		holds:   limiter.bookLocked(book, now, budget),
+		at:      now,
+	}, true, spent
+}
+
 // Refund gives the reserved slot back: it removes the one attempt this
 // reservation booked from each key. It is the success path of a compare, and of
 // a request refused before it spent one. It is idempotent, and it is bounded by

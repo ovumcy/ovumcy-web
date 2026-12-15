@@ -86,6 +86,16 @@ func (policy *AuthAttemptPolicy) Reserve(secretKey []byte, clientKey string, ide
 	return policy.limiter.Reserve(policy.keys(secretKey, clientKey, identity), now, policy.budget())
 }
 
+// ReserveClientGated is Reserve for password sign-in (WEB-617). Only the client
+// bucket refuses up front; a spent identity bucket admits the request on the
+// client bucket alone and reports identitySpent, so the caller lets a correct
+// password through and answers anything else as rate-limited. Without it,
+// anyone who knows an address could keep its owner out by spending the bucket.
+func (policy *AuthAttemptPolicy) ReserveClientGated(secretKey []byte, clientKey string, identity string, now time.Time) (reservation *AttemptReservation, admitted bool, identitySpent bool) {
+	keys := policy.keys(secretKey, clientKey, identity)
+	return policy.limiter.ReserveGated(keys[:1], keys[1:], now, policy.budget())
+}
+
 // The policy has two success resets, and each caller names the one its flow
 // needs; there is deliberately no plain Reset to fall back on.
 //

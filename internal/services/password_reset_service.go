@@ -69,7 +69,7 @@ func (service *PasswordResetService) IssueResetTokenForUser(secretKey []byte, us
 // route reveals neither account existence nor which operand was wrong. Every
 // failure, the malformed one included, books its attempt under the same keys
 // the budget check above it reads.
-func (service *PasswordResetService) StartRecovery(ctx context.Context, secretKey []byte, limiterKey string, email string, rawRecoveryCode string, password string, now time.Time, tokenTTL time.Duration) (string, error) {
+func (service *PasswordResetService) StartRecovery(ctx context.Context, secretKey []byte, limiterKey string, email string, rawRecoveryCode string, password string, now time.Time, tokenTTL time.Duration) (token string, err error) {
 	if service.auth == nil {
 		return "", errors.New("auth service is required")
 	}
@@ -81,10 +81,20 @@ func (service *PasswordResetService) StartRecovery(ctx context.Context, secretKe
 	// The attempt is reserved before any compare and stays booked on every
 	// refusal and every error below, a storage error included; only a request
 	// that verified both factors gives the slot back. See AttemptLimiter.Reserve.
-	reservation, admitted := service.recoveryPolicy.Reserve(secretKey, limiterKey, normalizedEmail, now)
+	// As at sign-in (WEB-617), only the client bucket refuses up front: a spent
+	// account bucket lets both correct factors through and refuses the rest as
+	// rate-limited, so knowing the address cannot keep its owner out.
+	reservation, admitted, identitySpent := service.recoveryPolicy.ReserveClientGated(secretKey, limiterKey, normalizedEmail, now)
 	if !admitted {
 		return "", ErrPasswordRecoveryRateLimited
 	}
+	verified := false
+	defer func() {
+		if identitySpent && !verified {
+			err = ErrPasswordRecoveryRateLimited
+			token = ""
+		}
+	}()
 	if normalizedEmail == "" {
 		return "", ErrPasswordRecoveryInputInvalid
 	}
@@ -111,8 +121,9 @@ func (service *PasswordResetService) StartRecovery(ctx context.Context, secretKe
 	}
 	// Both factors verified: the reservation was never a failure.
 	reservation.Refund()
+	verified = true
 
-	token, err := service.auth.BuildPasswordResetToken(secretKey, user.ID, user.PasswordHash, user.AuthSessionVersion, PasswordResetTokenPurposeRecovery, tokenTTL, now)
+	token, err = service.auth.BuildPasswordResetToken(secretKey, user.ID, user.PasswordHash, user.AuthSessionVersion, PasswordResetTokenPurposeRecovery, tokenTTL, now)
 	if err != nil {
 		return "", err
 	}
