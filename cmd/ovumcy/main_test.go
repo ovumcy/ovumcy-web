@@ -2050,6 +2050,24 @@ func TestLogStartupWarnsOnOpenRegistrationWithPrivateWebhookEgress(t *testing.T)
 	}
 }
 
+// TestLogStartupNamesTheFirstOwnerDefault pins WEB-616's upgrade note: an
+// install that left REGISTRATION_MODE unset is told on every start that
+// sign-up now closes after the first account, and how to reopen it.
+func TestLogStartupNamesTheFirstOwnerDefault(t *testing.T) {
+	for _, mode := range []services.RegistrationMode{services.RegistrationModeFirstOwner, services.RegistrationModeOpen, services.RegistrationModeClosed} {
+		originalWriter := log.Writer()
+		var output bytes.Buffer
+		log.SetOutput(&output)
+		logStartup(runtimeConfig{Location: time.UTC, Port: "8080", RegistrationMode: mode, WebhookBlockPrivate: true})
+		log.SetOutput(originalWriter)
+
+		got := strings.Contains(output.String(), "set REGISTRATION_MODE=open to keep accepting sign-ups")
+		if got != (mode == services.RegistrationModeFirstOwner) {
+			t.Fatalf("mode %q: first-owner note present=%t; log=%q", mode, got, output.String())
+		}
+	}
+}
+
 func TestLogStartupDoesNotAdviseTrustProxyWhenEnabled(t *testing.T) {
 	originalWriter := log.Writer()
 	defer log.SetOutput(originalWriter)

@@ -262,6 +262,9 @@ func TestFirstOwnerRegistrationLosingTheRaceIsRefused(t *testing.T) {
 	if _, _, err := service.RegisterOwnerAccount(context.Background(), "late@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, ""); !errors.Is(err, ErrAuthRegistrationDisabled) {
 		t.Fatalf("want ErrAuthRegistrationDisabled, got %v", err)
 	}
+	if _, err := service.AutoProvisionOwnerAccount(context.Background(), "late@example.com", registrationServiceTestNow); !errors.Is(err, ErrAuthRegistrationDisabled) {
+		t.Fatalf("auto-provision: want ErrAuthRegistrationDisabled, got %v", err)
+	}
 }
 
 type racingRegistrationStore struct{ stubRegistrationStore }
