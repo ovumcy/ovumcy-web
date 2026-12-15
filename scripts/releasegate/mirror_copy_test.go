@@ -29,8 +29,6 @@ const (
 	mirrorName     = "docker.io/example/app"
 	mirrorDigest   = "sha256:7c4fe266e670ecb5e2ae77786014ad88feff5f838fba754aaf88cba6a85dd54c"
 	mirrorIdentity = `^https://github\.com/example/app/\.github/workflows/docker-image\.yml@`
-	// The read-back's last argument, which the shim picks a refused call by.
-	oidcIssuer = "https://token.actions.githubusercontent.com"
 
 	// The fixture's own budget; the shipped one waits minutes on purpose and
 	// is TestTheShippedMirrorCopyBudgetActuallyWaits's subject.
@@ -56,9 +54,8 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 
 	crossRegistry := "ORAS copy " + mirrorImage + "@" + mirrorDigest + " " + mirrorName
 	latestAlias := "COSIGN copy --force " + mirrorImage + "@" + mirrorDigest + " " + mirrorName + ":latest"
-	// The bundle path is mktemp's, so the lines are matched up to and past it.
-	signed := "COSIGN sign --yes --bundle "
-	readBack := "--digestAlg sha256 --certificate-identity-regexp " + mirrorIdentity + " --certificate-oidc-issuer " + oidcIssuer
+	signed := "COSIGN sign --yes " + mirrorName + "@" + mirrorDigest
+	readBack := "COSIGN verify --certificate-identity-regexp " + mirrorIdentity + " --certificate-oidc-issuer https://token.actions.githubusercontent.com " + mirrorName + "@" + mirrorDigest
 
 	for _, testCase := range []struct {
 		name string
@@ -173,8 +170,8 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 			// A throttled read-back is a slow registry, not a stranger's
 			// signature: it is asked again past the limit, and publishes.
 			name:        "the read-back is throttled, then accepted",
-			verb:        "verify-blob-attestation",
-			failDest:    oidcIssuer,
+			verb:        "verify",
+			failDest:    mirrorName + "@" + mirrorDigest,
 			failures:    mirrorCopyAttempts - 1,
 			message:     throttledGet,
 			wantCalls:   mirrorCopyAttempts,
@@ -184,8 +181,8 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 		},
 		{
 			name:        "the throttle outlasts the budget on the read-back",
-			verb:        "verify-blob-attestation",
-			failDest:    oidcIssuer,
+			verb:        "verify",
+			failDest:    mirrorName + "@" + mirrorDigest,
 			failures:    mirrorCopyAttempts * 10,
 			message:     throttledGet,
 			wantCalls:   mirrorCopyAttempts,
@@ -216,11 +213,6 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 				`registry_call() { local tool="$1"; shift; printf '%s %s\n' "$tool" "$*" >&2; ` +
 				`if [ "$tool" = ` + shellQuote(tool) + ` ] && [ "$1" = ` + shellQuote(testCase.verb) + ` ] && [ "${@: -1}" = ` + shellQuote(testCase.failDest) + ` ]; then calls=$(( calls + 1 )); ` +
 				`if [ "$calls" -le ` + strconv.Itoa(testCase.failures) + ` ]; then printf '%s\n' ` + shellQuote(testCase.message) + ` >&2; return 1; fi; fi; ` +
-				// A by-digest read answers the descriptor of what it asked for,
-				// which is all the read-back needs to find its subject and the
-				// signature manifest; which digest that is, is publishorder's.
-				`if [ "$tool $1 $2" = "ORAS manifest fetch" ]; then local ref="${@: -1}"; ` +
-				`printf '{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"%s","size":1}\n' "${ref##*@}"; fi; ` +
 				`return 0; }` + "\n" +
 				`cosign() { registry_call COSIGN "$@"; }` + "\n" +
 				`oras() { registry_call ORAS "$@"; }`
@@ -254,12 +246,12 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 
 			// Every copy, the cross-registry one and each alias, reads GHCR.
 			refused := map[string]string{
-				"COSIGN copy":                    "COSIGN copy --force " + mirrorImage + "@" + mirrorDigest + " " + testCase.failDest,
-				"ORAS copy":                      crossRegistry,
-				"COSIGN sign":                    signed,
-				"COSIGN verify-blob-attestation": readBack,
+				"COSIGN copy":   "COSIGN copy --force " + mirrorImage + "@" + mirrorDigest + " " + testCase.failDest,
+				"ORAS copy":     crossRegistry,
+				"COSIGN sign":   signed,
+				"COSIGN verify": readBack,
 			}[tool+" "+testCase.verb]
-			if got := strings.Count(output, refused); got != testCase.wantCalls {
+			if got := strings.Count(output, refused+"\n"); got != testCase.wantCalls {
 				t.Errorf("the step ran %q %d time(s), want %d:\n%s", refused, got, testCase.wantCalls, output)
 			}
 
@@ -286,11 +278,11 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 			}
 			rest := output
 			for _, want := range testCase.wantOrdered {
-				at := strings.Index(rest, want)
+				at := strings.Index(rest, want+"\n")
 				if at < 0 {
 					t.Fatalf("the step's cosign calls are not, in order, %q; missing %q after what came before:\n%s", testCase.wantOrdered, want, output)
 				}
-				rest = rest[at+len(want):]
+				rest = rest[at+len(want)+1:]
 			}
 		})
 	}

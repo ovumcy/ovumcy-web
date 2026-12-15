@@ -114,7 +114,8 @@ func runMirrorStep(t *testing.T, env map[string]string, ghRefs string, ghFails b
 	preamble := `gh() { printf 'GH %s\n' "$*" >&2; if [ -n "${GH_FAIL:-}" ]; then return 1; fi; printf '%s\n' "$GH_REFS"; }` + "\n" +
 		`sleep() { :; }` + "\n" +
 		highestTagExports + "\n" +
-		dockerHubShims(hubOptions{anyReferrer: true})
+		`oras() { printf 'ORAS %s\n' "$*" >&2; }` + "\n" +
+		`cosign() { printf 'COSIGN %s\n' "$*" >&2; }`
 
 	outputs := filepath.ToSlash(filepath.Join(t.TempDir(), "github_output"))
 	command := runBashScript(t, bash, job, mirrorStep, preamble+"\n"+stepScript(t, job, mirrorStep))
