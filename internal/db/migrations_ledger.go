@@ -68,11 +68,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 		if err := tx.Exec(createTableSQL).Error; err != nil {
 			return fmt.Errorf("create schema_migrations table: %w", err)
 		}
-		hasChecksum, err := tableColumnExists(tx, "schema_migrations", "checksum")
-		if err != nil {
-			return fmt.Errorf("inspect schema_migrations table: %w", err)
-		}
-		if !hasChecksum {
+		if !tx.Migrator().HasColumn("schema_migrations", "checksum") {
 			if err := tx.Exec(`ALTER TABLE schema_migrations ADD COLUMN checksum TEXT`).Error; err != nil {
 				return fmt.Errorf("add schema_migrations checksum column: %w", err)
 			}
