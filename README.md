@@ -261,7 +261,7 @@ The privacy-safe hero demo asset pack, including the mobile install prompt captu
 
 Most cycle tracking apps start by asking you to sign up for a cloud account, then lean on analytics and third-party services you never really see.
 
-Ovumcy goes the other way. You host it yourself, so the sensitive parts — your cycle history, your symptoms — stay with you. In return you get simple daily tracking and cycle insights that genuinely help, without handing your health data to anyone.
+Ovumcy goes the other way. You host it yourself, so the sensitive parts — your cycle history, your symptoms — stay with you. In return you get simple daily tracking and cycle insights that genuinely help, without handing your health data to a third-party service.
 
 The table compares broad product models rather than specific brands, since privacy, export, and telemetry policies shift too often between apps to pin to names.
 
