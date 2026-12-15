@@ -16,7 +16,7 @@ test.describe('Privacy page: copy and navigation', () => {
     await page.goto('/privacy');
 
     await expect(page.locator('[data-privacy-section="zero-collection"]')).toContainText(
-      'Zero Data Collection',
+      'No Analytics or Tracking',
     );
     await expect(page.locator('[data-privacy-section="your-data"]')).toContainText(
       'SQLite or PostgreSQL database on this server',

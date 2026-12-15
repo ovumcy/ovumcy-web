@@ -28,6 +28,8 @@ What Ovumcy persists per account and per record. All storage is in the operator'
 
 **`symptom_types`** — owner-managed symptom catalog with archive support: `name`, `icon`, `color`, `is_builtin`, soft-archive flag.
 
+**`cycle_day_reminders`** — owner-defined webhook reminders on a fixed cycle day (migration 046, at most 10 per owner): `user_id`, `cycle_day`, `remind_at_hour`, `last_sent_on`, `created_at`, and `label` — owner-entered free text of up to 64 characters, stored in plaintext, which can name a medication. `send_label` says whether the label may reach the webhook payload; it is off unless the owner opts that rule in. The table is not part of the data export.
+
 **`oidc_identities`** — populated only when OIDC is enabled. `(issuer, subject) → user_id` link plus `created_at`, `last_used_at`. Rows carry `FOREIGN KEY ... ON DELETE CASCADE` on `users.id`.
 
 **`oidc_logout_states`** — short-lived per-session OIDC end-session metadata (`end_session_endpoint`, `id_token_hint`, `post_logout_redirect_url`). Keyed by `session_id` with `expires_at`, set to a hard 7-day TTL (`defaultOIDCLogoutStateTTL`, `internal/services/oidc_logout_state_service.go`) regardless of what the provider requests. Gained a `user_id` column in migration 031 (not foreign-keyed) so every row can be resolved to its owner; migration 033 deleted the unattributed rows written before 031, so no NULL-`user_id` row exists. Every row still ages out on that TTL. The `id_token_hint` is stored AEAD-sealed under `SECRET_KEY` and bound to the row's `user_id`, never as the token itself, so a dump or backup of the database alone carries no usable ID token; a value that does not open is dropped and that sign-out completes locally. Migration 044 deleted every row written before the seal.
@@ -44,6 +46,7 @@ What Ovumcy persists per account and per record. All storage is in the operator'
 
 - Deletes every `daily_logs` row for the user.
 - Deletes every user-defined row in `symptom_types` (built-in symptoms remain).
+- Deletes every `cycle_day_reminders` row for the user.
 - Resets cycle and tracking preferences to documented defaults, and blanks the stored `timezone` — the last observed IANA zone is part of the health-adjacent residue the wipe clears.
 - **Disarms webhook reminders**: clears `webhook_enabled`, blanks the encrypted `webhook_url`, resets `reminder_lead_days` and the per-kind opt-ins to their defaults, and clears both send watermarks so no reminder fires against the freshly emptied account.
 - **Revokes the calendar feed**: NULLs `calendar_feed_selector`, both verifier columns and the last-polled day, so a subscribe URL issued earlier stops resolving and answers `404`. Calendar clients holding it need a fresh URL from Settings.
@@ -55,6 +58,7 @@ What Ovumcy persists per account and per record. All storage is in the operator'
 
 - Deletes every `daily_logs` row for the user.
 - Deletes every `symptom_types` row for the user (including built-ins).
+- Deletes every `cycle_day_reminders` row for the user.
 - Deletes every `oidc_identities`, `register_pickup_tokens`, and `oidc_logout_states` row for the user explicitly, then deletes the `users` row itself. `oidc_identities` also carries `ON DELETE CASCADE`, but the deletion is performed explicitly so erasure stays complete even if foreign-key enforcement is ever disabled, and so `register_pickup_tokens` (which has no foreign key) is removed rather than left to expire. `oidc_logout_states` gained a `user_id` column in migration 031, and migration 033 deleted the unattributed rows written before it — every row is attributable, so this explicit per-user delete covers the whole table.
 
 Rows written before migration 031 carried a NULL `user_id` the per-user delete could never match; migration 033 removed them, so no unattributed row remains. Live rows are additionally bounded by their own 7-day TTL.

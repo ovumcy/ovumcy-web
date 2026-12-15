@@ -28,7 +28,7 @@
   "meta.title.onboarding": "Ovumcy | Configuration initiale",
   "meta.title.not_found": "Ovumcy | Page introuvable",
   "meta.title.privacy": "Ovumcy | Politique de confidentialité",
-  "meta.description.privacy": "Politique de confidentialité Ovumcy - Zéro collecte de données, suivi du cycle auto-hébergé.",
+  "meta.description.privacy": "Politique de confidentialité Ovumcy - Aucune analyse ni pistage, suivi du cycle auto-hébergé.",
 
   "nav.menu": "Menu",
 
@@ -599,7 +599,7 @@
   "meta.title.calendar_feed": "Ovumcy | Flux de calendrier",
   "settings.local_data_hint": "Masquer des sections est une préférence d'interface uniquement. Les valeurs enregistrées restent dans votre historique et apparaissent encore dans les exports CSV et JSON jusqu'à leur suppression.",
   "privacy.title": "Politique de confidentialité",
-  "privacy.zero_collection.title": "Zéro collecte de données",
+  "privacy.zero_collection.title": "Aucune analyse ni pistage",
   "privacy.zero_collection.body": "Ovumcy fonctionne sur votre propre serveur. Il ne comprend ni analytics, ni suivi publicitaire, ni télémétrie cachée.",
   "privacy.your_data.title": "Vos données",
   "privacy.your_data.body": "Vos enregistrements restent dans la base SQLite ou PostgreSQL sur ce serveur. Vous contrôlez l'accès, les sauvegardes, l'export et la suppression.",
