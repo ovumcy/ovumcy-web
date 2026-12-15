@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/netip"
 	"strings"
 	"time"
 )
@@ -73,7 +74,8 @@ func (policy *AuthAttemptPolicy) Configure(attempts int, window time.Duration) {
 	}
 }
 
-// Reserve is the policy's only way to draw an attempt. It refuses (ok false)
+// Reserve draws an attempt for every budget but the two session-less
+// credential checks, which use ReserveClientGated. It refuses (ok false)
 // when the client bucket or the identity bucket is spent, and otherwise books
 // one provisional attempt under both in the same critical section (see
 // AttemptLimiter.Reserve), so the compare the caller runs next is covered by the
@@ -91,9 +93,32 @@ func (policy *AuthAttemptPolicy) Reserve(secretKey []byte, clientKey string, ide
 // client bucket alone and reports identitySpent, so the caller lets a correct
 // password through and answers anything else as rate-limited. Without it,
 // anyone who knows an address could keep its owner out by spending the bucket.
+//
+// An IPv6 client is also gated on its /64: one host holds a whole /64, so a
+// per-address bucket alone would let it rotate addresses and turn "bounded per
+// address" into "bounded by CPU" once the identity bucket is spent. Success
+// resets clear only the exact-address bucket; the /64 one ages out.
 func (policy *AuthAttemptPolicy) ReserveClientGated(secretKey []byte, clientKey string, identity string, now time.Time) (reservation *AttemptReservation, admitted bool, identitySpent bool) {
 	keys := policy.keys(secretKey, clientKey, identity)
-	return policy.limiter.ReserveGated(keys[:1], keys[1:], now, policy.budget())
+	gate := keys[:1:1]
+	if network := ipv6Network64(clientKey); network != "" {
+		gate = append(gate, fmt.Sprintf("%s:client64:%s", policy.scope, network))
+	}
+	return policy.limiter.ReserveGated(gate, keys[1:], now, policy.budget())
+}
+
+// ipv6Network64 is the /64 of an IPv6 client key, "" for anything else
+// (IPv4, an IPv4-mapped address, or a key that is not an address).
+func ipv6Network64(clientKey string) string {
+	addr, err := netip.ParseAddr(strings.TrimSpace(clientKey))
+	if err != nil || !addr.Is6() || addr.Is4In6() {
+		return ""
+	}
+	prefix, err := addr.WithZone("").Prefix(64)
+	if err != nil {
+		return ""
+	}
+	return prefix.String()
 }
 
 // The policy has two success resets, and each caller names the one its flow

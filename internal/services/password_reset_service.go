@@ -67,8 +67,9 @@ func (service *PasswordResetService) IssueResetTokenForUser(secretKey []byte, us
 // address, local auth disabled, wrong recovery code, wrong or absent password,
 // unsupported role — returns the SAME ErrPasswordRecoveryCodeInvalid, so the
 // route reveals neither account existence nor which operand was wrong. Every
-// failure, the malformed one included, books its attempt under the same keys
-// the budget check above it reads.
+// failure, the malformed one included, stays booked. Once the account bucket
+// is spent, every outcome short of both factors verified, a storage error
+// included, answers ErrPasswordRecoveryRateLimited instead.
 func (service *PasswordResetService) StartRecovery(ctx context.Context, secretKey []byte, limiterKey string, email string, rawRecoveryCode string, password string, now time.Time, tokenTTL time.Duration) (token string, err error) {
 	if service.auth == nil {
 		return "", errors.New("auth service is required")
