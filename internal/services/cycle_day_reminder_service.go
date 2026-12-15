@@ -42,8 +42,8 @@ type CycleDayReminderService struct {
 	// ownerSessionStore yields the store bound to the owner-session check
 	// (BindOwnerSession).
 	ownerSessionStore OwnerSessionBinder[CycleDayReminderStore]
-	// journal cuts the SQLite WAL once a rule delete commits, so the deleted
-	// label does not wait for the next automatic checkpoint; nil skips it.
+	// journal cuts the SQLite WAL once a rule delete or a label clear commits,
+	// so the erased label does not stay in the log's frames; nil skips it.
 	journal ErasureJournal
 }
 
@@ -104,9 +104,27 @@ func (service *CycleDayReminderService) Update(ctx context.Context, userID uint,
 	if err != nil {
 		return err
 	}
-	return mapCycleDayReminderWriteError(service.withinOwnerSession(ctx, userID, func(store CycleDayReminderStore) error {
+	labelCleared := false
+	err = mapCycleDayReminderWriteError(service.withinOwnerSession(ctx, userID, func(store CycleDayReminderStore) error {
+		if normalized.Label == "" {
+			rules, err := store.ListByUser(ctx, userID)
+			if err != nil {
+				return err
+			}
+			for _, rule := range rules {
+				labelCleared = labelCleared || (rule.ID == ruleID && rule.Label != "")
+			}
+		}
 		return store.Update(ctx, userID, ruleID, normalized)
 	}))
+	if err != nil {
+		return err
+	}
+	// Blanking a label erases it, as clearing a day note does.
+	if labelCleared {
+		service.truncateJournalAfterErasure(ctx)
+	}
+	return nil
 }
 
 // Delete removes one of the owner's rules.
@@ -120,10 +138,14 @@ func (service *CycleDayReminderService) Delete(ctx context.Context, userID uint,
 	if err := service.store.Delete(ctx, userID, ruleID); err != nil {
 		return err
 	}
+	service.truncateJournalAfterErasure(ctx)
+	return nil
+}
+
+func (service *CycleDayReminderService) truncateJournalAfterErasure(ctx context.Context) {
 	if service.journal != nil {
 		service.journal.TruncateAfterErasure(ctx)
 	}
-	return nil
 }
 
 // NormalizeCycleDayReminderInput bounds the day and hour, trims the label and

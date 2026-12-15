@@ -150,6 +150,8 @@ func TestCycleDayReminderServicePassesOwnerScopedWritesToTheStore(t *testing.T) 
 	want := []fakeCycleDayReminderStoreCall{
 		{op: "list", userID: 7},
 		{op: "create", userID: 7, input: models.CycleDayReminderInput{CycleDay: 5, RemindAtHour: 9, Label: "iron", SendLabel: true}},
+		// an unlabelled update reads the stored label to tell a blanking apart
+		{op: "list", userID: 7},
 		{op: "update", userID: 7, ruleID: 3, input: models.CycleDayReminderInput{CycleDay: 6, RemindAtHour: 10}},
 		{op: "delete", userID: 7, ruleID: 3},
 	}
@@ -248,5 +250,35 @@ func TestCycleDayReminderDeleteCutsTheJournalOnlyAfterACommittedDelete(t *testin
 	}
 	if journal.cuts != 1 {
 		t.Fatalf("a failed delete must not cut the journal, got %d cuts", journal.cuts)
+	}
+}
+
+func TestCycleDayReminderUpdateCutsTheJournalOnlyWhenALabelIsBlanked(t *testing.T) {
+	journal := &countingErasureJournal{}
+	store := &fakeCycleDayReminderStore{rules: []models.CycleDayReminder{{ID: 3, UserID: 7, Label: "pill"}, {ID: 4, UserID: 7}}}
+	service := NewCycleDayReminderService(store)
+	service.BindErasureJournal(journal)
+	ctx := context.Background()
+
+	if err := service.Update(ctx, 7, 3, models.CycleDayReminderInput{CycleDay: 2, RemindAtHour: 8, Label: "other"}); err != nil {
+		t.Fatalf("relabel: %v", err)
+	}
+	if err := service.Update(ctx, 7, 4, models.CycleDayReminderInput{CycleDay: 2, RemindAtHour: 8}); err != nil {
+		t.Fatalf("update unlabelled rule: %v", err)
+	}
+	if journal.cuts != 0 {
+		t.Fatalf("only blanking a label is an erasure, got %d cuts", journal.cuts)
+	}
+	if err := service.Update(ctx, 7, 3, models.CycleDayReminderInput{CycleDay: 2, RemindAtHour: 8}); err != nil {
+		t.Fatalf("blank label: %v", err)
+	}
+	if journal.cuts != 1 {
+		t.Fatalf("expected one cut after the label was blanked, got %d", journal.cuts)
+	}
+
+	store.err = ErrCycleDayReminderNotFound
+	_ = service.Update(ctx, 7, 3, models.CycleDayReminderInput{CycleDay: 2, RemindAtHour: 8})
+	if journal.cuts != 1 {
+		t.Fatalf("a failed update must not cut the journal, got %d cuts", journal.cuts)
 	}
 }
