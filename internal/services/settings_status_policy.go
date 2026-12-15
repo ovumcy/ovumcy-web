@@ -15,12 +15,13 @@ const (
 // display message only requires updating one constant instead of two separate
 // switch statements.
 const (
-	SettingsPasswordChangeKeyInvalidInput     = "invalid settings input"
-	SettingsPasswordChangeKeyPasswordMismatch = "password mismatch"
-	SettingsPasswordChangeKeyInvalidCurrent   = "invalid current password"
-	SettingsPasswordChangeKeyMustDiffer       = "new password must differ"
-	SettingsPasswordChangeKeyWeakPassword     = "weak password"
-	SettingsPasswordChangeKeyPasswordTooLong  = "password too long"
+	SettingsPasswordChangeKeyInvalidInput      = "invalid settings input"
+	SettingsPasswordChangeKeyPasswordMismatch  = "password mismatch"
+	SettingsPasswordChangeKeyInvalidCurrent    = "invalid current password"
+	SettingsPasswordChangeKeyMustDiffer        = "new password must differ"
+	SettingsPasswordChangeKeyWeakPassword      = "weak password"
+	SettingsPasswordChangeKeyPasswordTooLong   = "password too long"
+	SettingsPasswordChangeKeyPasswordTooCommon = "password too common"
 )
 
 // The functions below resolve settings flash messages into status keys and
@@ -56,7 +57,8 @@ func IsChangePasswordErrorMessage(message string) bool {
 		// in the wrong place, as a general settings error instead of one
 		// attached to the change-password form. Regression:
 		// TestIsChangePasswordErrorMessageCoversTheTooLongRefusal.
-		SettingsPasswordChangeKeyPasswordTooLong:
+		SettingsPasswordChangeKeyPasswordTooLong,
+		SettingsPasswordChangeKeyPasswordTooCommon:
 		return true
 	default:
 		return false

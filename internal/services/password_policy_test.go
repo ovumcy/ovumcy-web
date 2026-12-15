@@ -245,3 +245,53 @@ func TestIsChangePasswordErrorMessageCoversTheTooLongRefusal(t *testing.T) {
 		t.Fatalf("ClassifySettingsErrorSource(too long) = %q, want %q", got, SettingsErrorTargetChangePassword)
 	}
 }
+
+// TestValidatePasswordStrengthRefusesCommonPasswords pins OVW-012: a password
+// that meets the composition rule but heads every breach corpus is refused,
+// case-insensitively, with its own sentinel rather than the weak one, whose
+// copy recites rules the password already meets.
+func TestValidatePasswordStrengthRefusesCommonPasswords(t *testing.T) {
+	for _, password := range []string{"Password1", "PassWord123", "Qwerty123", "Welcome1", "pASSw0rd", "Ovumcy2026"} {
+		err := ValidatePasswordStrength(password)
+		if !errors.Is(err, ErrPasswordTooCommon) {
+			t.Fatalf("ValidatePasswordStrength(%q) = %v, want ErrPasswordTooCommon", password, err)
+		}
+		if errors.Is(err, ErrWeakPassword) {
+			t.Fatalf("ValidatePasswordStrength(%q): the common-password refusal must not read as the composition one", password)
+		}
+	}
+	for _, password := range []string{"StrongPass1", "Password1Garden", "Tulip7Harbor"} {
+		if err := ValidatePasswordStrength(password); err != nil {
+			t.Fatalf("ValidatePasswordStrength(%q) = %v, want nil", password, err)
+		}
+	}
+	// A listed password that also breaks a composition rule keeps the weak
+	// refusal: the rule it breaks is the actionable fact.
+	if err := ValidatePasswordStrength("password1"); !errors.Is(err, ErrWeakPassword) {
+		t.Fatalf("ValidatePasswordStrength(password1) = %v, want ErrWeakPassword", err)
+	}
+}
+
+func TestCommonPasswordListIsLowercaseAndReachable(t *testing.T) {
+	for entry := range commonPasswords {
+		if entry != strings.ToLower(entry) {
+			t.Fatalf("entry %q is not lowercase, so no input can match it", entry)
+		}
+	}
+}
+
+func TestIsChangePasswordErrorMessageCoversTheTooCommonRefusal(t *testing.T) {
+	if !IsChangePasswordErrorMessage(SettingsPasswordChangeKeyPasswordTooCommon) {
+		t.Fatal("the too-common key must route to the change-password form, not to the general settings error slot")
+	}
+}
+
+func TestPasswordTooCommonKeyMapsToItsCopyAndField(t *testing.T) {
+	key := authErrorTranslationKeys[SettingsPasswordChangeKeyPasswordTooCommon]
+	if key != "auth.error.password_too_common" {
+		t.Fatalf("translation key = %q", key)
+	}
+	if fields := invalidAuthFields[key]; len(fields) != 1 || fields[0] != "password" {
+		t.Fatalf("invalid fields = %v, want [password]", fields)
+	}
+}

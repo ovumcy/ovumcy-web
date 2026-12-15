@@ -115,6 +115,7 @@
   "auth.error.post_register_signin": "Tu sesión de registro ya no es válida. Inicia sesión para continuar.",
   "auth.error.weak_password": "Usa al menos 8 caracteres con mayúsculas, minúsculas y un número.",
   "auth.error.password_too_long": "Esta contraseña es demasiado larga: las letras de otros alfabetos y los emojis cuentan varias veces, así que acórtala.",
+  "auth.error.password_too_common": "Esta contraseña es de las más usadas y fácil de adivinar. Elige una menos previsible.",
   "auth.error.password_mismatch": "Las contraseñas no coinciden.",
   "auth.error.invalid_recovery_code": "Código de recuperación no válido.",
   "auth.error.recovery_reset_requires_password": "La recuperación de contraseña necesita la contraseña de tu cuenta además del código de recuperación.",

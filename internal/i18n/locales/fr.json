@@ -125,6 +125,7 @@
   "auth.error.post_register_signin": "Votre session d'inscription n'est plus valide. Connectez-vous pour continuer.",
   "auth.error.weak_password": "Utilisez au moins 8 caractères avec majuscule, minuscule et un chiffre.",
   "auth.error.password_too_long": "Ce mot de passe est trop long : les lettres d'autres alphabets et les emojis comptent plusieurs fois, raccourcissez-le.",
+  "auth.error.password_too_common": "Ce mot de passe fait partie des plus courants et se devine facilement. Choisissez-en un moins prévisible.",
   "auth.error.password_mismatch": "Les mots de passe ne correspondent pas.",
   "auth.error.invalid_recovery_code": "Code de récupération invalide.",
   "auth.error.recovery_reset_requires_password": "La récupération du mot de passe exige le mot de passe de votre compte en plus du code de récupération.",

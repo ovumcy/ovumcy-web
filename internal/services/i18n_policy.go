@@ -56,6 +56,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	// (SettingsPasswordChangeKeyPasswordTooLong), so the HTML render and the
 	// JSON payload cannot drift apart.
 	"password too long":     "auth.error.password_too_long",
+	"password too common":   "auth.error.password_too_common",
 	"password mismatch":     "auth.error.password_mismatch",
 	"invalid recovery code": "auth.error.invalid_recovery_code",
 	// The break v2.0.0 declares on POST /api/v1/password-resets: a JSON body

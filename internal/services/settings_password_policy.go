@@ -17,6 +17,7 @@ var (
 	ErrSettingsNewPasswordMustDiffer      = errors.New("settings new password must differ")
 	ErrSettingsWeakPassword               = errors.New("settings weak password")
 	ErrSettingsPasswordTooLong            = errors.New("settings password too long")
+	ErrSettingsPasswordTooCommon          = errors.New("settings password too common")
 	ErrSettingsPasswordHashFailed         = errors.New("settings password hash failed")
 	ErrSettingsRecoveryCodeGenerateFailed = errors.New("settings recovery code generate failed")
 	ErrSettingsPasswordUpdateFailed       = errors.New("settings password update failed")
@@ -72,6 +73,8 @@ func settingsPasswordPolicyError(err error) error {
 		return nil
 	case errors.Is(err, ErrPasswordTooLong):
 		return ErrSettingsPasswordTooLong
+	case errors.Is(err, ErrPasswordTooCommon):
+		return ErrSettingsPasswordTooCommon
 	default:
 		return ErrSettingsWeakPassword
 	}

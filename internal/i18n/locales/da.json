@@ -115,6 +115,7 @@
   "auth.error.post_register_signin": "Din oprettelse er udløbet. Log ind for at fortsætte.",
   "auth.error.weak_password": "Adgangskoden skal have mindst 8 tegn med både store og små bogstaver og mindst ét tal.",
   "auth.error.password_too_long": "Adgangskoden er for lang. Bogstaver fra andre alfabeter og emojis tæller som flere tegn hver, så gør den kortere.",
+  "auth.error.password_too_common": "Denne adgangskode er blandt de mest brugte og let at gætte. Vælg en mindre forudsigelig.",
   "auth.error.password_mismatch": "Adgangskoderne er ikke ens.",
   "auth.error.invalid_recovery_code": "Ugyldig gendannelseskode.",
   "auth.error.recovery_reset_requires_password": "For at gendanne adgangen skal du bruge både din adgangskode og din gendannelseskode.",

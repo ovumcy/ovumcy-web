@@ -20,23 +20,24 @@ import (
 var ErrResetTokenAlreadyConsumed = models.ErrResetTokenAlreadyConsumed
 
 var (
-	ErrRecoveryCodeNotFound = errors.New("recovery code not found")
-	ErrInvalidResetToken    = errors.New("invalid reset token")
-	ErrAuthUserRequired     = errors.New("auth user is required")
-	ErrAuthUserNotFound     = errors.New("auth user not found")
-	ErrAuthUserLookupFailed = errors.New("auth user lookup failed")
-	ErrRecoveryCodeGenerate = errors.New("recovery code generation failed")
-	ErrRecoveryCodeUpdate   = errors.New("recovery code update failed")
-	ErrAuthRegisterInvalid  = errors.New("auth register invalid input")
-	ErrAuthEmailExists      = errors.New("auth email already exists")
-	ErrAuthRegisterFailed   = errors.New("auth register failed")
-	ErrAuthPasswordMismatch = errors.New("auth register password mismatch")
-	ErrAuthWeakPassword     = errors.New("auth register weak password")
-	ErrAuthPasswordTooLong  = errors.New("auth register password too long")
-	ErrAuthInvalidCreds     = errors.New("auth invalid credentials")
-	ErrAuthResetInvalid     = errors.New("auth reset invalid input")
-	ErrAuthPasswordHash     = errors.New("auth password hash failed")
-	ErrAuthPasswordUpdate   = errors.New("auth password update failed")
+	ErrRecoveryCodeNotFound  = errors.New("recovery code not found")
+	ErrInvalidResetToken     = errors.New("invalid reset token")
+	ErrAuthUserRequired      = errors.New("auth user is required")
+	ErrAuthUserNotFound      = errors.New("auth user not found")
+	ErrAuthUserLookupFailed  = errors.New("auth user lookup failed")
+	ErrRecoveryCodeGenerate  = errors.New("recovery code generation failed")
+	ErrRecoveryCodeUpdate    = errors.New("recovery code update failed")
+	ErrAuthRegisterInvalid   = errors.New("auth register invalid input")
+	ErrAuthEmailExists       = errors.New("auth email already exists")
+	ErrAuthRegisterFailed    = errors.New("auth register failed")
+	ErrAuthPasswordMismatch  = errors.New("auth register password mismatch")
+	ErrAuthWeakPassword      = errors.New("auth register weak password")
+	ErrAuthPasswordTooLong   = errors.New("auth register password too long")
+	ErrAuthPasswordTooCommon = errors.New("auth register password too common")
+	ErrAuthInvalidCreds      = errors.New("auth invalid credentials")
+	ErrAuthResetInvalid      = errors.New("auth reset invalid input")
+	ErrAuthPasswordHash      = errors.New("auth password hash failed")
+	ErrAuthPasswordUpdate    = errors.New("auth password update failed")
 	// ErrAuthUserIDRequired mirrors ErrOperatorUserIDRequired: an id-addressed
 	// reset with no id is invalid input, the same way a blank email is, never a
 	// reason to fall through to a lookup that would compare a zero id against
@@ -211,6 +212,8 @@ func authPasswordPolicyError(err error) error {
 		return nil
 	case errors.Is(err, ErrPasswordTooLong):
 		return ErrAuthPasswordTooLong
+	case errors.Is(err, ErrPasswordTooCommon):
+		return ErrAuthPasswordTooCommon
 	default:
 		return ErrAuthWeakPassword
 	}
