@@ -2573,11 +2573,11 @@ func (repo *UserRepository) purgeExpiredOIDCLogoutStatesBestEffort(ctx context.C
 
 // truncateSQLiteJournalBestEffort runs after an erasure commits. The erased
 // rows' pre-erasure pages stay in the -wal file until a checkpoint writes the
-// zeroed pages back and the log is cut; without it a copy of the volume taken
-// before the next automatic checkpoint (1000 pages, or closing the last
-// connection) still holds what the owner erased. TRUNCATE waits busy_timeout on
-// readers and writers; one that outlasts it leaves the log to the next
-// checkpoint, and the committed erasure is not reported as failed for it. The
+// zeroed pages back and the log is cut; an automatic (PASSIVE) checkpoint never
+// shortens or zeroes the log, so without it a copy of the volume still holds
+// what the owner erased until later writes overwrite those frames or the last
+// connection closes. TRUNCATE waits busy_timeout on readers and writers; one
+// that outlasts it leaves the log to the next erasure or a clean stop, and the committed erasure is not reported as failed for it. The
 // request's cancellation is dropped: a client that leaves after the commit must
 // not leave the erased pages behind.
 func (repo *UserRepository) truncateSQLiteJournalBestEffort(ctx context.Context) {

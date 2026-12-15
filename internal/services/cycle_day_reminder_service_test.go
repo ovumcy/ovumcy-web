@@ -276,9 +276,23 @@ func TestCycleDayReminderUpdateCutsTheJournalOnlyWhenALabelIsBlanked(t *testing.
 		t.Fatalf("expected one cut after the label was blanked, got %d", journal.cuts)
 	}
 
-	store.err = ErrCycleDayReminderNotFound
-	_ = service.Update(ctx, 7, 3, models.CycleDayReminderInput{CycleDay: 2, RemindAtHour: 8})
+	failing := &updateFailingReminderStore{fakeCycleDayReminderStore: store}
+	service = NewCycleDayReminderService(failing)
+	service.BindErasureJournal(journal)
+	if err := service.Update(ctx, 7, 3, models.CycleDayReminderInput{CycleDay: 2, RemindAtHour: 8}); err == nil {
+		t.Fatal("expected the update error")
+	}
 	if journal.cuts != 1 {
 		t.Fatalf("a failed update must not cut the journal, got %d cuts", journal.cuts)
 	}
+}
+
+// updateFailingReminderStore reads the stored rules but refuses the write, so
+// the pre-read sees a label to blank and the update itself fails.
+type updateFailingReminderStore struct {
+	*fakeCycleDayReminderStore
+}
+
+func (store *updateFailingReminderStore) Update(context.Context, uint, uint, models.CycleDayReminderInput) error {
+	return ErrCycleDayReminderNotFound
 }
