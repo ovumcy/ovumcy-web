@@ -2140,8 +2140,8 @@ jobs:
 
       - name: Mirror the signed digest to Docker Hub
         # `VERIFY_ATTEMPTS`/`VERIFY_DELAY_SECONDS` bound how long the read-back
-        # asks Docker Hub for the signature manifest by its own digest; the
-        # comment at that loop carries the measurement. They are literal
+        # asks Docker Hub for the signature manifest this step pushed, by its
+        # own digest; the comment at that loop says why the budget is small. They are literal
         # constants rather than expressions for
         # two reasons: `scripts/publishorder` runs this script for real and has
         # to drive the delay to zero, and it reads these two off the block
@@ -2358,10 +2358,11 @@ jobs:
           # The referrer, laid out byte for byte as cosign v3 writes it
           # (`WriteAttestationNewBundleFormat`): the empty `{}` config, the
           # bundle as its one layer, fixed annotations, this digest as subject.
-          # Built from the real referrer's own inputs it is byte-identical to
-          # it (sha256:b5dbee0f…, sha256:807ef1e0…), which
+          # Built from a real referrer's own inputs it is byte-identical to it:
+          # Docker Hub's sha256:b5dbee0f…, which
           # `TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags` holds with
-          # those bytes. `org.opencontainers.image.created` is stamped here, so
+          # those bytes, and GHCR's sha256:807ef1e0… (run 49423566028), checked
+          # by hand. `org.opencontainers.image.created` is stamped here, so
           # the manifest's digest is known before it is pushed and the
           # read-back asks for exactly that digest — never the referrers
           # listing, which lags past 280s.
