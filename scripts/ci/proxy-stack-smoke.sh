@@ -27,7 +27,8 @@
 #      the app's sign-in limit;
 #   c) http:// redirects to https:// on the same host and path;
 #   d) sign-in works through the proxy (CSRF origin check, Secure session cookie);
-#   e) the container healthcheck and /healthz pass.
+#   e) the container healthcheck and /healthz pass, and the app secret arrives
+#      through the stack's secrets file, not through `docker inspect`.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
@@ -77,8 +78,13 @@ trap cleanup EXIT
 
 # --- inputs the operator would supply -----------------------------------------
 password="Smoke-$(openssl rand -hex 12)-aA1"
+# The app secret goes where the stack reads it by default. World-readable here
+# because the runner cannot hand the file to the image's uid 10001; the runbook
+# has the operator chown it instead.
+mkdir -p secrets
+openssl rand -hex 32 > secrets/ovumcy_secret_key
+chmod 644 secrets/ovumcy_secret_key
 {
-  echo "SECRET_KEY=$(openssl rand -hex 32)"
   echo "REGISTRATION_MODE=closed"
   echo "RATE_LIMIT_LOGIN_MAX=5"
   # A long window: on a loaded runner eight attempts can take longer than a minute.
@@ -139,6 +145,15 @@ EOF
 # --- e) the stack comes up healthy --------------------------------------------
 compose up -d --wait --wait-timeout 240
 compose exec -T ovumcy /app/ovumcy healthcheck
+
+# The secret arrived through the file, so the container's own record omits it.
+boot_log="$(compose logs --no-log-prefix ovumcy 2>&1)"
+grep -q 'SECRET_KEY supplied via SECRET_KEY_FILE' <<<"$boot_log" \
+  || fail "the app did not read SECRET_KEY from the mounted secrets file"
+inspected="$(docker inspect "$(compose ps -q ovumcy)")"
+if grep -qF "$(cat secrets/ovumcy_secret_key)" <<<"$inspected"; then
+  fail "docker inspect shows the app secret"
+fi
 
 if [ "$proxy" = "caddy" ]; then
   for _ in $(seq 1 30); do

@@ -12,6 +12,25 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    # The entrypoint starts as root to hand the data directory to the postgres
+    # user, then drops to it; these are the capabilities that step needs.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    mem_limit: 1g
+    pids_limit: 256
+    cpus: 1.0
     volumes:
       - postgres_data:/var/lib/postgresql
     restart: unless-stopped
@@ -28,7 +47,7 @@ services:
       REGISTRATION_MODE: ${REGISTRATION_MODE:-}
       DB_DRIVER: postgres
       SECRET_KEY: ${SECRET_KEY:-}
-      SECRET_KEY_FILE: ${SECRET_KEY_FILE:-}
+      SECRET_KEY_FILE: ${SECRET_KEY_FILE:-/run/secrets/ovumcy_secret_key}
       DATABASE_URL: postgres://${POSTGRES_USER:-ovumcy}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-ovumcy}?sslmode=disable
       CALENDAR_FEED_FENCE_PATH: /app/fence/calendar-feed.fence
       CALENDAR_FEED_FENCE_OPTOUT: ${CALENDAR_FEED_FENCE_OPTOUT:-}
@@ -83,6 +102,12 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    # Resource ceilings, so a flood of requests cannot take the whole host down
+    # with it. Sized for a household instance: raise them if the app is killed
+    # for memory (docker compose ps shows it restarting) or answers slowly.
+    mem_limit: 512m
+    pids_limit: 256
+    cpus: 1.0
     volumes:
       # The calendar-feed restore fence. Deliberately a SEPARATE volume from the
       # database: it is how the app tells a restored backup from the database it
@@ -92,8 +117,7 @@ services:
       # out, clears every webhook endpoint and revokes every local password, once
       # (docs/self-hosted.md, "Losing it reads as a restore").
       - ovumcy_fence:/app/fence
-      # Optional: mount a file-backed app secret and set SECRET_KEY_FILE=/run/secrets/ovumcy_secret_key in .env
-      # - ./secrets/ovumcy_secret_key:/run/secrets/ovumcy_secret_key:ro
+      # Optional: mount a private OIDC CA bundle and set OIDC_CA_FILE=/run/certs/oidc-provider-ca.pem in .env
       # - ./certs/oidc-provider-ca.pem:/run/certs/oidc-provider-ca.pem:ro
       # Optional: mount a file-backed OIDC client secret and set
       # OIDC_CLIENT_SECRET_FILE=/run/secrets/ovumcy_oidc_client_secret in .env
@@ -104,6 +128,12 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+    # The app secret comes from ./secrets/ovumcy_secret_key, mounted read-only at
+    # /run/secrets/ovumcy_secret_key (SECRET_KEY_FILE above). A file, unlike an
+    # environment variable, does not show in `docker inspect`. To pass SECRET_KEY
+    # in .env instead, delete this block and the top-level `secrets:` block.
+    secrets:
+      - ovumcy_secret_key
     ports:
       - "127.0.0.1:8080:8080"
     restart: unless-stopped
@@ -111,3 +141,7 @@ services:
 volumes:
   postgres_data:
   ovumcy_fence:
+
+secrets:
+  ovumcy_secret_key:
+    file: ./secrets/ovumcy_secret_key

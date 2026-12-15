@@ -18,7 +18,7 @@ Ovumcy's supported self-hosted baseline is a single application instance with a 
 
 **Running it**
 - [Health Checks by Deployment Mode](#health-checks-by-deployment-mode) — [operator CLI](#running-the-operator-cli-against-the-container) · [Concurrency on the SQLite Baseline](#concurrency-on-the-sqlite-baseline) · [Secret Handling and Rotation](#secret-handling-and-rotation)
-- [Backup and Restore Contract](#backup-and-restore-contract) — [restoring a backup taken online](#restoring-a-backup-taken-online), [volume backup](#docker-named-volume-backup), [volume restore](#docker-named-volume-restore), [post-restore verification](#post-restore-verification)
+- [Backup and Restore Contract](#backup-and-restore-contract) — [restoring a backup taken online](#restoring-a-backup-taken-online), [volume backup](#docker-named-volume-backup), [volume restore](#docker-named-volume-restore), [encrypting backups](#encrypting-backups), [post-restore verification](#post-restore-verification)
 - [Calendar Feed Restore Fence](#calendar-feed-restore-fence)
 - [Safe Upgrade Procedure](#safe-upgrade-procedure) · [Upgrading to 2.0.0](#upgrading-to-200) · [Downgrade Caveats](#downgrade-caveats) · [Duplicate rows that refuse a migration](#duplicate-rows-that-refuse-a-migration)
 
@@ -223,11 +223,11 @@ The supported reverse proxy path is intentionally narrow:
   client-supplied entry (mechanism: [`SECURITY_INVARIANTS.md`](SECURITY_INVARIANTS.md)); a header your proxy overwrites gives you
   spoof-proof values everywhere.
 
-The example stacks below use dedicated internal subnets and set `TRUSTED_PROXIES` to those exact ranges. If you adapt the stacks, keep the trusted proxy range as small as the network design allows. If the sample subnet collides with your environment, change both the Docker subnet and `TRUSTED_PROXIES` together.
+The example stacks below each use a dedicated internal subnet, give the proxy a fixed address on it (`ipv4_address`), and set `TRUSTED_PROXIES` to that one address (`/32`), not to the subnet: every container the app trusts can name any client address it likes, so a sidecar or another service added to the network would otherwise get a fresh sign-in budget per request and could point a calendar-feed subscribe URL at a host of its choosing. Automatic addresses come from an `ip_range` above the fixed ones, so no container can take the proxy's address while the proxy is down. If you adapt the stacks, keep the trusted set as small as the network design allows. If the sample subnet collides with your environment, change the subnet, its `ip_range`, the fixed addresses and `TRUSTED_PROXIES` together.
 
 ### What the public edge reveals
 
-- **Proxy banners.** Caddy's `reverse_proxy` adds `Via: 1.1 Caddy`, and Caddy sends `Server: Caddy`. The Caddy examples remove both with a site-level `header { -Via -Server }`. Use the site-level form, not `header_down -Via` inside `reverse_proxy`: the latter does not remove the `Via` that Caddy adds itself. Nginx (`server_tokens off;` hides the version) and Traefik add no `Via` by default.
+- **Proxy banners.** Caddy's `reverse_proxy` adds `Via: 1.1 Caddy`, and Caddy sends `Server: Caddy`. The Caddy examples remove both with a site-level `header { -Via -Server }`. Use the site-level form, not `header_down -Via` inside `reverse_proxy`: the latter does not remove the `Via` that Caddy adds itself. Nginx adds no `Via`, but sends its version in `Server` unless told not to: the Nginx examples set `server_tokens off;`, so the header reads `Server: nginx` with no version. Keep that line if you write your own config. Traefik adds no `Via` by default.
 - **Hostnames are public.** Every certificate a public CA issues is logged in Certificate Transparency logs (searchable at crt.sh), so the hostname you give the instance is visible to anyone, even if nothing links to it. Ovumcy already asks search engines not to index it (`X-Robots-Tag` and `/robots.txt`), but that does not hide the name. If the name itself is sensitive, use a neutral hostname, or a wildcard certificate (`*.example.com`, which needs your CA's DNS-01 challenge) so the log shows only the parent domain.
 - **`security.txt`.** If you want researchers to be able to report a problem with your instance, publish `/.well-known/security.txt` ([RFC 9116](https://www.rfc-editor.org/rfc/rfc9116)) from the proxy with your own `Contact:` and an `Expires:` date you will renew. Ovumcy does not ship one, because only you know the contact and the date. In Caddy, a `respond /.well-known/security.txt` directive (or a `file_server` scoped to that path) placed before `reverse_proxy` serves it. Vulnerabilities in Ovumcy itself go to the project, as [SECURITY.md](../SECURITY.md) describes.
 
@@ -260,14 +260,31 @@ Use one of the example stacks as the supported public deployment path:
 The examples assume:
 
 - the public hostname is `ovumcy.example.com`;
-- you create a local `.env` file next to the example `docker-compose.yml` with at least `SECRET_KEY=...` or `SECRET_KEY_FILE=...`;
+- the application secret is in `./secrets/ovumcy_secret_key` next to the example `docker-compose.yml` (below), and a local `.env` there holds the rest of your settings;
 - the `ovumcy` service stays on a private Docker network and is not reachable directly from the host network;
 - public traffic reaches only the reverse proxy.
 
-If you choose `SECRET_KEY_FILE`, mount that file into the `ovumcy` container and use the in-container path in `.env`. The official compose examples include a commented bind-mount line for the common `/run/secrets/ovumcy_secret_key` path.
+Every example stack reads the application secret from a file: a top-level `secrets:` block mounts `./secrets/ovumcy_secret_key` read-only at `/run/secrets/ovumcy_secret_key`, and `SECRET_KEY_FILE` points there. A value passed as an environment variable is shown in clear text by `docker inspect` to anyone who can reach the Docker daemon; a file is not. `docker compose up` refuses to start while the file is missing. Create it once, before the first start:
+
+```sh
+mkdir -p -m 700 secrets
+(umask 077 && openssl rand -hex 32 > secrets/ovumcy_secret_key)
+sudo chown 10001:10001 secrets/ovumcy_secret_key   # the image's user must be able to read it
+```
+
+Back the file up as you would `SECRET_KEY` itself ([Secret Handling and Rotation](#secret-handling-and-rotation)); after the `chown`, reading it needs `sudo`. To pass the secret as `SECRET_KEY` in `.env` instead, delete the service's `secrets:` entry and the top-level `secrets:` block: `SECRET_KEY` takes precedence over the file when both are set. `DATABASE_URL_FILE` and `OIDC_CLIENT_SECRET_FILE` read a file the same way, for a database URL or OIDC client secret you mount yourself.
 
 Prefer the Caddy stack if you want automatic certificate management. Use the Nginx stack if you already manage TLS certificates yourself and can mount them into `./certs/fullchain.pem` and `./certs/privkey.pem`. Use the Traefik stack if Traefik is the proxy you already know: it obtains certificates from Let's Encrypt over the TLS-ALPN challenge, so port 443 must be reachable from the internet, and before the first start you set your own address in `traefik.yml` (`certificatesResolvers.letsencrypt.acme.email`) and the hostname in `dynamic.yml`. That stack routes from a file, mounts no Docker socket, and runs with Traefik's dashboard, API and access log off. All three stacks also serve HTTP/3, which runs over UDP: they publish `443/udp` next to `443/tcp`, so open both in your firewall. If you leave UDP closed nothing breaks, because browsers fall back to HTTP/2; to turn HTTP/3 off, remove the `443:443/udp` line (and, for Caddy, put `servers { protocols h1 h2 }` in a global options block at the top of the Caddyfile; for Nginx, the two `quic` listeners and the `Alt-Svc` header; for Traefik, `http3: {}`). Whatever the protocol, the proxy still discards a client-sent `X-Real-IP` or `X-Forwarded-For`.
 Choose the SQLite baseline variants when you want the simplest public deployment. Choose the Postgres variants when you want the same proxy-only public exposure model with Postgres as the runtime engine.
+
+### Container hardening and resource limits
+
+The example stacks harden every container, not only the app:
+
+- **All containers** run with `no-new-privileges`, drop every Linux capability and add back only the ones named in the file, and have a read-only root filesystem with a `tmpfs` for scratch space. The app runs as uid `10001` with no capability at all. Caddy and Traefik keep only `NET_BIND_SERVICE`, to bind ports 80 and 443. Nginx also keeps `CHOWN`, `SETUID` and `SETGID`, which its master process needs to start its workers as the `nginx` user. Postgres keeps `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID` and `SETGID`, which its entrypoint needs to hand the data directory to the `postgres` user before it drops root.
+- **Resource ceilings** (`mem_limit`, `pids_limit`, `cpus`) keep a flood of requests, or a runaway process, inside its container instead of exhausting a NAS or VPS it shares with other workloads. The app gets 512 MiB, 256 processes and one CPU; Postgres 1 GiB; the proxy 256 MiB. They are sized for a household instance. If `docker compose ps` shows a container restarting, or `docker inspect` reports `"OOMKilled": true` for it, raise its limit rather than removing it.
+
+The root `docker-compose.yml` carries the same limits as commented lines; uncomment and size them for your host.
 
 ## Official Local/Private Postgres Stack
 
@@ -287,7 +304,7 @@ Startup flow:
 
 1. Copy the example `docker-compose.yml` and `.env.example` into a dedicated deployment directory.
 2. Rename `.env.example` to `.env`.
-3. Set a strong application secret via `SECRET_KEY` or `SECRET_KEY_FILE`, and set `POSTGRES_PASSWORD`. The password is placed unescaped into the `DATABASE_URL` the example stacks build (`postgres://user:password@postgres:5432/db`), so use only URL-safe characters — letters, digits, `-`, `_`, `.`, `~`; for example `openssl rand -hex 24`. A `@`, `:`, `/`, `?`, `#` or `%` in it breaks the URL and the app fails to connect. If you must keep such a character, edit the `DATABASE_URL` line in the compose file itself, with the password percent-encoded: the postgres stacks build that value in their own `environment:` block and load no `env_file`, so a `DATABASE_URL` set in `.env` is never read.
+3. Create the application secret file `./secrets/ovumcy_secret_key` exactly as for the [reverse proxy examples](#reverse-proxy-examples) (or pass `SECRET_KEY` in `.env` instead, as described there), and set `POSTGRES_PASSWORD`. The template leaves it empty and the stack refuses to start until you set it, so no copied placeholder can become the database password. The password is placed unescaped into the `DATABASE_URL` the example stacks build (`postgres://user:password@postgres:5432/db`), so use only URL-safe characters — letters, digits, `-`, `_`, `.`, `~`; for example `openssl rand -hex 24`. A `@`, `:`, `/`, `?`, `#` or `%` in it breaks the URL and the app fails to connect. If you must keep such a character, edit the `DATABASE_URL` line in the compose file itself, with the password percent-encoded: the postgres stacks build that value in their own `environment:` block and load no `env_file`, so a `DATABASE_URL` set in `.env` is never read.
 4. Start the stack with `docker compose up -d`.
 5. Confirm `docker compose ps` shows both `postgres` and `ovumcy` healthy.
 6. Confirm `curl -fsS http://127.0.0.1:8080/healthz` succeeds.
@@ -308,6 +325,18 @@ Use them when you need both:
 
 - advanced self-hosted Postgres as the runtime engine;
 - the preferred public self-hosted proxy-only exposure model.
+
+They take the same `POSTGRES_PASSWORD` as the local stack above: empty in the template, refused until set, URL-safe characters only.
+
+### TLS between the app and Postgres
+
+The bundled Postgres stacks connect with `sslmode=disable`. That is deliberate and safe only because of where the traffic runs: between two containers on the stack's own Docker network, on one host, with the database port published nowhere. Nothing on the wire leaves that host, and the containers on that network are the ones the compose file declares.
+
+Turn TLS on as soon as the database is anywhere else — another host, a managed Postgres service, or a network shared with containers you do not control. Then the connection carries the database password and every health record in transit, and it must be encrypted and the server verified:
+
+- Use `sslmode=verify-full` (encrypts and checks that the certificate belongs to the host name in the URL). `sslmode=require` encrypts but accepts any certificate, so an attacker in the path can still read the traffic.
+- Mount the CA certificate that signed the database server's certificate read-only into the app container and name it with `sslrootcert`, for example `postgres://ovumcy:PASSWORD@db.internal.example:5432/ovumcy?sslmode=verify-full&sslrootcert=/run/certs/postgres-ca.crt`. A managed service documents which CA to use.
+- Pass that URL through `DATABASE_URL_FILE` rather than `DATABASE_URL`, so the password does not show in `docker inspect`. The bundled stacks build `DATABASE_URL` for their own `postgres` service; a stack pointed at an outside database is your own compose file, where you set `DATABASE_URL_FILE` and drop the bundled `postgres` service.
 
 ## Using an Existing Traefik
 
@@ -450,7 +479,8 @@ For the bundled local/private Postgres stack, use native PostgreSQL backup tooli
 
 ```bash
 set -euo pipefail
-mkdir -p backups
+umask 077   # every file this script writes is readable by you alone
+mkdir -p backups && chmod 700 backups
 DUMP_FILE="backups/ovumcy-postgres-$(date -u +%Y%m%dT%H%M%SZ).sql"
 
 docker compose exec -T postgres sh -lc 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$DUMP_FILE.tmp"
@@ -466,6 +496,7 @@ Restore with the app stopped, the target database intentionally selected, and th
 
 ```bash
 set -euo pipefail
+umask 077
 DUMP_FILE="backups/ovumcy-postgres-20260101T000000Z.sql"   # the generation to restore
 ROLLBACK_FILE="backups/ovumcy-postgres-rollback-$(date -u +%Y%m%dT%H%M%SZ).sql"
 
@@ -507,7 +538,7 @@ Compare two dumps by their `COPY` blocks and their `setval` lines rather than wi
 
 A clean exit now means the two commands ran, not that the data came back. The checks before the drop refuse an empty or cut-off file, not a dump of the wrong generation or of an already empty database: such a dump replays into a freshly dropped schema without a single error and exits `0` just the same, leaving the stack healthy and blank or holding the wrong data. Finish through [Post-Restore Verification](#post-restore-verification) — `/readyz` and a normal page load stay green on an empty database, so neither closes out a Postgres restore either.
 
-Keep the SQL dump and `.env` / application-secret backup separate, just as you would for the SQLite baseline.
+Keep the SQL dump and `.env` / application-secret backup separate, just as you would for the SQLite baseline. The backup script writes the dump owner-only (`umask 077`, a `backups` directory of mode `700`); encrypt it before it leaves the host, as [Encrypting Backups](#encrypting-backups) shows.
 
 The same rule applies to the public Postgres reverse-proxy stacks. Back up PostgreSQL with `pg_dump` or your platform-native Postgres snapshot tooling — with the app stopped, as above; do not try to apply the SQLite file-copy runbook to those stacks. The two restore requirements above — empty the target first, and run `psql` under `-v ON_ERROR_STOP=1` — are properties of `pg_dump` and `psql` rather than of the bundled stack, so they hold wherever you replay a plain dump.
 
@@ -551,7 +582,8 @@ A portable manual backup flow is:
 # already in the database, and the run reports nothing. The stop/start commands
 # are in the paragraph above this block, under "Docker Named Volume Backup".
 set -euo pipefail
-mkdir -p backups
+umask 077
+mkdir -p backups && chmod 700 backups
 BACKUP_FILE="ovumcy-data-$(date -u +%Y%m%dT%H%M%SZ).tgz"
 
 docker run --rm \
@@ -559,7 +591,7 @@ docker run --rm \
   -v ovumcy_data:/source:ro \
   -v "$PWD/backups:/backup" \
   alpine:3.24.1 \
-  sh -euc 'cd /source
+  sh -euc 'umask 077 && cd /source
     tar czf "/backup/$BACKUP_FILE.tmp" .
     tar tzf "/backup/$BACKUP_FILE.tmp" > /tmp/list
     grep -q "ovumcy\.db$" /tmp/list
@@ -569,7 +601,7 @@ echo "backups/$BACKUP_FILE"
 
 Run it as a script (`bash backup.sh`), not pasted into your login shell: under `set -e` the first failing command ends the shell it runs in. Every archive gets a name of its own, so a new one — the rollback backup a restore takes included — never replaces an older generation. It is written to `*.tmp` and renamed only once it lists cleanly and contains `ovumcy.db`, so a failed run leaves no file under a backup's name.
 
-This archive contains sensitive user data. Store it like a secret, not like an ordinary log file.
+This archive contains sensitive user data. Store it like a secret, not like an ordinary log file. The script writes it owner-only (`umask 077`, a `backups` directory of mode `700`), so other users on the host cannot read it; [Encrypting Backups](#encrypting-backups) covers every copy that leaves the host.
 
 ## Docker Named Volume Restore
 
@@ -577,6 +609,7 @@ Use this restore flow only when you have already stopped the app and confirmed w
 
 ```bash
 set -euo pipefail
+umask 077
 BACKUP_FILE="ovumcy-data-20260101T000000Z.tgz"   # the generation to restore
 ROLLBACK_FILE="ovumcy-data-rollback-$(date -u +%Y%m%dT%H%M%SZ).tgz"
 
@@ -594,7 +627,7 @@ docker run --rm \
   -v ovumcy_data:/source:ro \
   -v "$PWD/backups:/backup" \
   alpine:3.24.1 \
-  sh -euc 'cd /source
+  sh -euc 'umask 077 && cd /source
     tar czf "/backup/$ROLLBACK_FILE.tmp" .
     tar tzf "/backup/$ROLLBACK_FILE.tmp" > /dev/null
     mv "/backup/$ROLLBACK_FILE.tmp" "/backup/$ROLLBACK_FILE"'
@@ -631,6 +664,37 @@ The scratch stack also needs its own host port. The compose file publishes `${PO
 The rollback archive the block writes is the way back if the restore goes wrong: restore `$ROLLBACK_FILE` with the same block.
 When you restore into a manually recreated named volume, Docker Compose may print a warning that the volume was not created by Compose. In this workflow that warning is expected and does not by itself mean the restore failed.
 After startup, verify the restored app using the health check appropriate for your deployment mode, then work through [Post-Restore Verification](#post-restore-verification) below. The health check tells you the app is up; it cannot tell you the data came back.
+
+## Encrypting Backups
+
+A dump or archive is a plaintext copy of every health record in the instance. The recipes above write it readable by you alone, which protects it from other users of the same host and nothing more. Encrypt every copy before it leaves the host: an off-site disk, a NAS share, a cloud bucket, a sync folder.
+
+[age](https://age-encryption.org) is a small tool that does this with one key pair. Create the pair once, on a machine you trust, and keep the identity file (the private half) away from the backups, the server and its `.env`; anyone who holds both can read every backup:
+
+```sh
+(umask 077 && age-keygen -o ovumcy-backup-identity.txt)   # prints the public key: age1...
+```
+
+On the server, encrypt each new backup to the public key and remove the plaintext once the encrypted copy exists:
+
+```sh
+set -euo pipefail
+umask 077
+RECIPIENT="age1..."                                   # the public key printed above
+FILE="backups/ovumcy-data-20260101T000000Z.tgz"       # or a backups/ovumcy-postgres-*.sql dump
+age -r "$RECIPIENT" -o "$FILE.age" "$FILE"
+rm "$FILE"
+```
+
+The server needs only the public key, so a compromised server cannot read the backups it already wrote. To restore, decrypt the chosen generation back to the name the restore script expects, then run that script unchanged:
+
+```sh
+set -euo pipefail
+umask 077
+age -d -i ovumcy-backup-identity.txt -o backups/ovumcy-data-20260101T000000Z.tgz backups/ovumcy-data-20260101T000000Z.tgz.age
+```
+
+Delete the decrypted copy once [Post-Restore Verification](#post-restore-verification) is done. `gpg --encrypt` to a public key works the same way if you already use it.
 
 ## Post-Restore Verification
 
