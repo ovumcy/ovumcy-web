@@ -97,7 +97,9 @@ Security issues should not be reported publicly. Use [SECURITY.md](SECURITY.md).
   exist before), run `go run ./scripts/imagepin -version vX.Y.Z` in a follow-up pull request: it
   rewrites every compose fallback, example `.env` pin and README image reference to
   `vX.Y.Z@sha256:<digest>`, and `scripts/readmeversion` refuses a bare tag or a digest that
-  differs from the root `docker-compose.yml`.
+  differs from the root `docker-compose.yml`. The guard only checks that the pins agree, so verify
+  the digest first (`gh attestation verify oci://ghcr.io/ovumcy/ovumcy-web@<digest>` against the
+  tag's ref and commit, as in README's "Verify the image") and pass it with `-digest`.
 
 ## Translation Style
 
