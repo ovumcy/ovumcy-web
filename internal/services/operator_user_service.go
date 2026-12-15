@@ -234,9 +234,6 @@ func (service *OperatorUserService) CreateOwner(ctx context.Context, email strin
 	if err != nil {
 		return models.OperatorUserSummary{}, "", err
 	}
-	// Trimmed like every other password-setting path, so the denylist and the
-	// hash see the string sign-in will compare.
-	rawPassword = strings.TrimSpace(rawPassword)
 	if err := ValidatePasswordStrength(rawPassword); err != nil {
 		if errors.Is(err, ErrPasswordTooCommon) {
 			return models.OperatorUserSummary{}, "", ErrOperatorUserPasswordTooCommon
