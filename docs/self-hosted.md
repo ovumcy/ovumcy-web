@@ -588,6 +588,7 @@ BACKUP_FILE="ovumcy-data-$(date -u +%Y%m%dT%H%M%SZ).tgz"
 
 docker run --rm \
   -e BACKUP_FILE="$BACKUP_FILE" \
+  -e OWNER="$(id -u):$(id -g)" \
   -v ovumcy_data:/source:ro \
   -v "$PWD/backups:/backup" \
   alpine:3.24.1 \
@@ -595,13 +596,14 @@ docker run --rm \
     tar czf "/backup/$BACKUP_FILE.tmp" .
     tar tzf "/backup/$BACKUP_FILE.tmp" > /tmp/list
     grep -q "ovumcy\.db$" /tmp/list
+    chown "$OWNER" "/backup/$BACKUP_FILE.tmp"
     mv "/backup/$BACKUP_FILE.tmp" "/backup/$BACKUP_FILE"'
 echo "backups/$BACKUP_FILE"
 ```
 
 Run it as a script (`bash backup.sh`), not pasted into your login shell: under `set -e` the first failing command ends the shell it runs in. Every archive gets a name of its own, so a new one — the rollback backup a restore takes included — never replaces an older generation. It is written to `*.tmp` and renamed only once it lists cleanly and contains `ovumcy.db`, so a failed run leaves no file under a backup's name.
 
-This archive contains sensitive user data. Store it like a secret, not like an ordinary log file. The script writes it owner-only (`umask 077`, a `backups` directory of mode `700`), so other users on the host cannot read it; [Encrypting Backups](#encrypting-backups) covers every copy that leaves the host.
+This archive contains sensitive user data. Store it like a secret, not like an ordinary log file. The script writes it owner-only (`umask 077`, a `backups` directory of mode `700`) and hands it to the user who ran it, so other users on the host cannot read it; [Encrypting Backups](#encrypting-backups) covers every copy that leaves the host.
 
 ## Docker Named Volume Restore
 
@@ -624,12 +626,14 @@ docker compose down
 
 docker run --rm \
   -e ROLLBACK_FILE="$ROLLBACK_FILE" \
+  -e OWNER="$(id -u):$(id -g)" \
   -v ovumcy_data:/source:ro \
   -v "$PWD/backups:/backup" \
   alpine:3.24.1 \
   sh -euc 'umask 077 && cd /source
     tar czf "/backup/$ROLLBACK_FILE.tmp" .
     tar tzf "/backup/$ROLLBACK_FILE.tmp" > /dev/null
+    chown "$OWNER" "/backup/$ROLLBACK_FILE.tmp"
     mv "/backup/$ROLLBACK_FILE.tmp" "/backup/$ROLLBACK_FILE"'
 
 docker volume rm ovumcy_data
@@ -675,7 +679,7 @@ A dump or archive is a plaintext copy of every health record in the instance. Th
 (umask 077 && age-keygen -o ovumcy-backup-identity.txt)   # prints the public key: age1...
 ```
 
-On the server, encrypt each new backup to the public key and remove the plaintext once the encrypted copy exists. The named-volume archive is written by the helper container as root, so it belongs to root and only root can read it: run these lines with `sudo` for it (a Postgres dump belongs to you already):
+On the server, encrypt each new backup to the public key and remove the plaintext once the encrypted copy exists. The recipes hand every archive and dump to the user who ran them, so no `sudo` is needed:
 
 ```sh
 set -euo pipefail
