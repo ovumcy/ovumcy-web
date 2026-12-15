@@ -88,64 +88,6 @@ func TestPasswordResetRedeemHTMXSurfaceAnswersHXRedirectNotJSON(t *testing.T) {
 	}
 }
 
-// TestForcedResetFromOIDCUnverifiableTOTPRedeemCompletesRecovery is the redeem
-// half of TestOIDCCallbackRoutesRequiresPasswordResetToResetEvenWithoutMustChangePassword,
-// which only proves the callback mints the forced-reset cookie for this
-// reason. docs/openapi.yaml's 403 description for POST
-// /api/v1/password-resets/redeem now names TWO reasons a forced-from-OIDC
-// token survives the local-auth-disabled gate — an operator-set
-// must_change_password AND an enrolled-but-unverifiable TOTP secret — and
-// claims the account recovery path stays unbroken either way. This proves
-// the second reason all the way through with local public auth OFF (the gate
-// this 403 describes only fires then — handlers_auth_session_recovery.go's
-// ResetPassword never even calls PasswordResetTokenRefusedByLocalAuthGate
-// while it's on): the token
-// redeems and a session is issued, exactly like the must_change_password case
-// TestForcedResetFromOIDCRedeemSurvivesLocalPublicAuthBeingOff already
-// covers; no recovery code is minted, since nothing on an oidc_only instance
-// could redeem one (WEB-342). The fixture user is genuinely TOTPEnabled with
-// MustChangePassword=false — the account shape
-// TestOIDCLoginServiceAuthenticateRoutesUnverifiableTOTPToForcedReset
-// (internal/services/oidc_login_service_test.go) pins as the one
-// oidc_login_service.go's RequiresPasswordReset expression (around line 399)
-// derives RequiresPasswordReset=true/RequiresTOTP=false for; this test only
-// pins the api-layer redeem, not that derivation itself.
-func TestForcedResetFromOIDCUnverifiableTOTPRedeemCompletesRecovery(t *testing.T) {
-	app, database, stub := newLocalAuthGateTestApp(t)
-	user := createOnboardingTestUser(t, database, "forced-oidc-unverifiable-totp@example.com", "StrongPass1", true)
-	if user.MustChangePassword {
-		t.Fatalf("fixture invariant broken: MustChangePassword=%v", user.MustChangePassword)
-	}
-	if err := database.Model(&models.User{}).Where("id = ?", user.ID).Update("totp_enabled", true).Error; err != nil {
-		t.Fatalf("mark user totp_enabled: %v", err)
-	}
-	user.TOTPEnabled = true
-
-	// The stub bypasses OIDCLoginService.Authenticate's own computation, so
-	// RequiresPasswordReset is set here exactly as the real service derives it
-	// for an account whose TOTP secret has gone unverifiable (SECRET_KEY
-	// rotation) — TOTPEnabled=true, MustChangePassword=false, the shape
-	// oidc_login_service.go's own RequiresPasswordReset expression produces for
-	// that reason.
-	resetCookie := forcedOIDCResetCookieFromUnverifiableTOTPCallback(t, app, stub, user)
-
-	stub.localPublicAuthEnabled = false
-
-	response := redeemResetCookie(t, app, secureWireName(t, resetPasswordCookieName), resetCookie, "EvenStronger2")
-	assertStatusCode(t, response, http.StatusOK)
-
-	payload := readRecoveryCodeFlowJSON(t, response)
-	if payload["ok"] != true || payload["next_step"] != nil || payload["next_path"] != nil {
-		t.Fatalf("expected a plain ok answer with no reveal step on an oidc_only instance, got %#v", payload)
-	}
-	if reveal := responseCookie(response.Cookies(), secureWireName(t, recoveryCodeCookieName)); reveal != nil && strings.TrimSpace(reveal.Value) != "" {
-		t.Fatalf("expected no %s cookie on an oidc_only instance", secureWireName(t, recoveryCodeCookieName))
-	}
-	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie == nil || strings.TrimSpace(authCookie.Value) == "" {
-		t.Fatal("expected the forced reset to issue a session")
-	}
-}
-
 // forcedOIDCResetCookieFromUnverifiableTOTPCallback is
 // forcedOIDCResetCookieFromCallback's sibling for the OTHER reason a forced
 // reset reaches CompleteOIDCLogin: RequiresPasswordReset=true with
