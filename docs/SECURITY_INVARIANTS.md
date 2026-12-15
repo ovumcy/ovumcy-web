@@ -174,7 +174,8 @@ Every test-enforceable entry has a corresponding test or set of tests in `SECURI
   only the flood's own scope, coldest first, and never a lockout. The bound is conditional on that
   pin: the 1024-per-scope cap counts only entries that are **not** enforcing a lockout, so the map
   may exceed it by the number of live lockouts, each of which cost the attacker `limit` refused
-  requests inside one window. Neither a pinned population nor several scopes each under their cap
+  requests inside one window, and by the pinned IPv6 network gates of sign-in and the reset start
+  (/64, /56, /48, pinned from their first failure; at most about 2·(4·limit)+1 per /48 per window). Neither a pinned population nor several scopes each under their cap
   makes the sweep fire on every add: its size trigger sits above everything the previous sweep kept,
   by the room left under the cap in the fullest scope, rather than at the absolute cap — otherwise a
   bought-and-paid-for pinned population would make every later failed login of every other account
