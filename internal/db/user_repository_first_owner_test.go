@@ -65,7 +65,7 @@ func assertOnlyOneFirstOwnerLands(t *testing.T, repo *UserRepository) {
 
 	err = repo.CreateFirstUserWithSymptoms(context.Background(), firstOwnerTestUser(racers), nil)
 	var exists AccountsExistError
-	if !errors.As(err, &exists) || !exists.AccountsAlreadyExist() {
+	if !errors.As(err, &exists) || !exists.AccountsAlreadyExist() || err.Error() != "an account already exists" {
 		t.Fatalf("a first-owner insert beside an account: want AccountsExistError, got %v", err)
 	}
 	if err := repo.CreateUserWithSymptoms(context.Background(), firstOwnerTestUser(racers+1), nil); err != nil {
@@ -75,6 +75,18 @@ func assertOnlyOneFirstOwnerLands(t *testing.T, repo *UserRepository) {
 
 func TestCreateFirstUserWithSymptomsAdmitsOnlyOneRacingSignUpSQLite(t *testing.T) {
 	assertOnlyOneFirstOwnerLands(t, openRegistrationRepositoryForTest(t))
+}
+
+// A failed emptiness read must refuse the insert, never read as an empty instance.
+func TestCreateFirstUserWithSymptomsRefusesWhenTheCountFails(t *testing.T) {
+	repo := openRegistrationRepositoryForTest(t)
+	if err := repo.database.Exec("ALTER TABLE users RENAME TO users_moved").Error; err != nil {
+		t.Fatalf("rename users: %v", err)
+	}
+	err := repo.CreateFirstUserWithSymptoms(context.Background(), firstOwnerTestUser(0), nil)
+	if err == nil || errors.As(err, new(AccountsExistError)) {
+		t.Fatalf("want the count fault, got %v", err)
+	}
 }
 
 func TestCreateFirstUserWithSymptomsAdmitsOnlyOneRacingSignUpPostgres(t *testing.T) {

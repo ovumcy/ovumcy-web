@@ -515,13 +515,12 @@ func (repo *UserRepository) CreateFirstUserWithSymptoms(ctx context.Context, use
 }
 
 func requireNoAccountsTx(tx *gorm.DB) error {
-	if tx.Dialector.Name() == string(DriverPostgres) {
-		if err := tx.Exec("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
-			return err
-		}
+	var lockErr error
+	if tx.Name() == string(DriverPostgres) {
+		lockErr = tx.Exec("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE").Error
 	}
 	var count int64
-	if err := tx.Model(&models.User{}).Count(&count).Error; err != nil {
+	if err := errors.Join(lockErr, tx.Model(&models.User{}).Count(&count).Error); err != nil {
 		return err
 	}
 	if count != 0 {
