@@ -328,6 +328,50 @@ func TestLoginServiceSpentAccountBudgetLetsOnlyTheCorrectPasswordThrough(t *test
 	}
 }
 
+// Past the account budget an IPv6 host cannot buy a fresh client bucket per
+// guess by rotating addresses inside its /64: the /64 is gated as one client.
+func TestLoginServiceSpentAccountBudgetGatesAnIPv6SlashSixtyFourAsOneClient(t *testing.T) {
+	auth := &stubLoginAuthService{err: ErrAuthInvalidCreds}
+	service := NewLoginService(auth, &stubLoginResetTokenIssuer{}, NewAttemptLimiter())
+	service.ConfigureAttemptLimits(2, time.Hour)
+	at := func(minute int) time.Time { return loginServiceTestNow.Add(time.Duration(minute) * time.Minute) }
+
+	for index, client := range []string{"2001:db8:1:1::a", "2001:db8:1:1::b"} {
+		if _, err := service.Authenticate(context.Background(), []byte("secret"), client, "owner@example.com", "wrong", loginServiceTestTTL, at(index)); !errors.Is(err, ErrAuthInvalidCreds) {
+			t.Fatalf("attempt %d: expected invalid credentials, got %v", index, err)
+		}
+	}
+	callsBefore := auth.calls
+	if _, err := service.Authenticate(context.Background(), []byte("secret"), "2001:db8:1:1::c", "owner@example.com", "wrong", loginServiceTestTTL, at(2)); !errors.Is(err, ErrAuthLoginRateLimited) {
+		t.Fatalf("a third address in the same /64: expected ErrAuthLoginRateLimited, got %v", err)
+	}
+	if auth.calls != callsBefore {
+		t.Fatalf("expected the /64 to refuse before the credential check, got %d calls", auth.calls-callsBefore)
+	}
+	auth.err = nil
+	auth.user = models.User{ID: 43}
+	if _, err := service.Authenticate(context.Background(), []byte("secret"), "2001:db8:1:2::a", "owner@example.com", "StrongPass1", loginServiceTestTTL, at(3)); err != nil {
+		t.Fatalf("correct password from another /64: unexpected error %v", err)
+	}
+}
+
+func TestIPv6Network64(t *testing.T) {
+	cases := map[string]string{
+		"2001:db8:1:1::a":      "2001:db8:1:1::/64",
+		"2001:DB8:1:1:ffff::1": "2001:db8:1:1::/64",
+		"fe80::1%eth0":         "fe80::/64",
+		"203.0.113.7":          "",
+		"::ffff:203.0.113.7":   "",
+		"unknown":              "",
+		"":                     "",
+	}
+	for input, want := range cases {
+		if got := ipv6Network64(input); got != want {
+			t.Errorf("ipv6Network64(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
 // The client bucket still refuses before any compare, the correct password
 // included: per-address throttling is not relaxed by WEB-617.
 func TestLoginServiceSpentClientBudgetRefusesEvenTheCorrectPassword(t *testing.T) {
