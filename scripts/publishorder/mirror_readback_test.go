@@ -50,49 +50,72 @@ type hubOptions struct {
 	// verifyRefusal, when set, is what `cosign verify-blob-attestation`
 	// prints when it refuses the bundle.
 	verifyRefusal string
+	// servedRefusal, when set, is what `cosign verify-blob-attestation`
+	// prints when it refuses the bundle as Docker Hub serves it: the second
+	// verification, the one over the fetched bytes, and only that one.
+	servedRefusal string
+	// servedCorrupt makes every by-digest read answer bytes that do not hash
+	// to the digest asked for.
+	servedCorrupt bool
 }
 
-// dockerHubShims returns `cosign`, `oras` and `date` as shell functions.
-// `cosign sign --bundle` writes the real bundle to its file and uploads
-// nothing, as cosign v3 does. Docker Hub is a store: the subject read answers
-// the descriptor of whatever `$DIGEST` the step was handed; a blob push stores
-// the bytes under the digest they hash to and refuses any other; a manifest
-// push is refused unless it hashes to its digest and every blob it names is
-// stored; every other by-digest read answers only a manifest pushed before it,
-// and `not found` in oras's words otherwise.
-func dockerHubShims(options hubOptions) string {
+// dockerHubShims returns `cosign`, `oras`, `date` and `python3` as shell
+// functions. `cosign sign --bundle` writes the real bundle to its file and
+// uploads nothing, as cosign v3 does. Docker Hub is a store: the subject read
+// answers the descriptor of whatever `$DIGEST` the step was handed; a blob
+// push stores the bytes under the digest they hash to and refuses any other; a
+// manifest push is refused unless it hashes to its digest and every blob it
+// names is stored; every other by-digest read answers only what was pushed
+// before it — the stored bytes themselves for `--output` — and `not found` in
+// oras's words otherwise. `python3` is the real interpreter, which the step
+// reads the fetched manifest with.
+func dockerHubShims(t *testing.T, options hubOptions) string {
+	t.Helper()
+
+	python := requirePython(t)
 	absolute, err := filepath.Abs(hubBundleFixture)
 	if err != nil {
-		panic(err)
+		t.Fatalf("resolve %s: %v", hubBundleFixture, err)
 	}
 	bundle := filepath.ToSlash(absolute)
-	lost := ""
+	lost, corrupt := "", ""
 	if options.pushesLost {
 		lost = "1"
+	}
+	if options.servedCorrupt {
+		corrupt = "1"
 	}
 
 	return strings.Join([]string{
 		`hub_reads=0`,
+		`hub_verifies=0`,
 		`hub_stored=" "`,
+		`hub_dir="$(mktemp -d)"`,
 		`hub_digest() { printf 'sha256:%s' "$(sha256sum < "$1" | cut -d' ' -f1)"; }`,
-		`hub_store() { [ -n ` + shellQuote(lost) + ` ] || hub_stored="${hub_stored}$1 "; }`,
+		`hub_store() { [ -n ` + shellQuote(lost) + ` ] && return 0; hub_stored="${hub_stored}$1 "; cp "$2" "${hub_dir}/${1#sha256:}"; }`,
+		`hub_serve() { cp "${hub_dir}/${1#sha256:}" "$2"; [ -z ` + shellQuote(corrupt) + ` ] || printf ' ' >> "$2"; }`,
+		// A Windows interpreter ends its lines with CRLF; the runner's does not.
+		`python3() { ` + shellQuote(filepath.ToSlash(python)) + ` "$@" | tr -d '\r'; }`,
 		`date() { if [ "$*" = "-u +%s" ]; then printf '%s\n' ` + strconv.FormatInt(hubSignedAt, 10) + `; else command date "$@"; fi; }`,
 		`cosign() {`,
 		`  printf 'COSIGN %s\n' "$*" >&2`,
 		`  local previous="" argument`,
 		`  case "$1" in`,
 		`    sign) for argument in "$@"; do [ "$previous" = --bundle ] && cp ` + shellQuote(bundle) + ` "$argument"; previous="$argument"; done ;;`,
-		`    verify-blob-attestation) if [ -n ` + shellQuote(options.verifyRefusal) + ` ]; then printf '%s\n' ` + shellQuote(options.verifyRefusal) + ` >&2; return 1; fi ;;`,
+		`    verify-blob-attestation)`,
+		`      hub_verifies=$(( hub_verifies + 1 ))`,
+		`      if [ -n ` + shellQuote(options.verifyRefusal) + ` ]; then printf '%s\n' ` + shellQuote(options.verifyRefusal) + ` >&2; return 1; fi`,
+		`      if [ "$hub_verifies" -ge 2 ] && [ -n ` + shellQuote(options.servedRefusal) + ` ]; then printf '%s\n' ` + shellQuote(options.servedRefusal) + ` >&2; return 1; fi ;;`,
 		`  esac`,
 		`}`,
 		`oras() {`,
 		`  printf 'ORAS %s\n' "$*" >&2`,
-		`  local ref wanted file named`,
+		`  local ref wanted file named out=""`,
 		`  case "$1 $2" in`,
 		`    "blob push")`,
 		`      ref="$3" file="$4"`,
 		`      if [ "$(hub_digest "$file")" != "${ref##*@}" ]; then printf 'Error: %s: digest mismatch\n' "$ref" >&2; return 1; fi`,
-		`      hub_store "${ref##*@}"; return 0 ;;`,
+		`      hub_store "${ref##*@}" "$file"; return 0 ;;`,
 		`    "manifest push")`,
 		`      ref="$5" file="$6"`,
 		`      if [ -n ` + shellQuote(options.pushError) + ` ]; then printf '%s\n' ` + shellQuote(options.pushError) + ` >&2; return 1; fi`,
@@ -102,21 +125,26 @@ func dockerHubShims(options hubOptions) string {
 		`        [ "$named" = "$DIGEST" ] && continue`,
 		`        case "$hub_stored" in *" $named "*) ;; *) printf 'Error response from registry: MANIFEST_BLOB_UNKNOWN: %s\n' "$named" >&2; return 1 ;; esac`,
 		`      done`,
-		`      hub_store "${ref##*@}"; return 0 ;;`,
-		`    "manifest fetch") ;;`,
+		`      hub_store "${ref##*@}" "$file"; return 0 ;;`,
+		`    "manifest fetch"|"blob fetch")`,
+		`      case "$3" in`,
+		`        --descriptor) ref="$4" ;;`,
+		`        --output) out="$4" ref="$5" ;;`,
+		`        *) printf 'Error: the shim reads only --descriptor and --output, not %s\n' "$3" >&2; return 1 ;;`,
+		`      esac ;;`,
 		`    *) return 0 ;;`,
 		`  esac`,
-		`  ref="$4" wanted="${4##*@}"`,
-		`  if [ "$wanted" = "$DIGEST" ]; then`,
+		`  wanted="${ref##*@}"`,
+		`  if [ "$wanted" = "$DIGEST" ] && [ -z "$out" ]; then`,
 		`    printf '{"mediaType":"%s","digest":"%s","size":%s}\n' ` + shellQuote(hubSubjectType) + ` "$wanted" ` + hubSubjectSize,
 		`    return 0`,
 		`  fi`,
 		`  if [ -n ` + shellQuote(options.readError) + ` ]; then printf '%s\n' ` + shellQuote(options.readError) + ` >&2; return 1; fi`,
 		`  case "$hub_stored" in`,
 		`    *" $wanted "*)`,
-		`      hub_reads=$(( hub_reads + 1 ))`,
-		`      if [ "$hub_reads" -gt ` + strconv.Itoa(options.referrerMisses) + ` ]; then`,
-		`        printf '{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"%s","size":877}\n' "$wanted"`,
+		`      [ "$1" = manifest ] && hub_reads=$(( hub_reads + 1 ))`,
+		`      if [ "$1" = blob ] || [ "$hub_reads" -gt ` + strconv.Itoa(options.referrerMisses) + ` ]; then`,
+		`        if [ -n "$out" ]; then hub_serve "$wanted" "$out"; else printf '{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"%s","size":877}\n' "$wanted"; fi`,
 		`        return 0`,
 		`      fi ;;`,
 		`  esac`,
@@ -126,28 +154,48 @@ func dockerHubShims(options hubOptions) string {
 	}, "\n")
 }
 
+// verifyLine is the bundle verification the step makes, before the push and
+// again over what Docker Hub serves, on digest under identity; the bundle's
+// path is mktemp's and sits between the two halves.
+func verifyLine(digest, identity string) []string {
+	return []string{
+		"COSIGN verify-blob-attestation --new-bundle-format --bundle ",
+		" --type https://sigstore.dev/cosign/sign/v1 --digest " + strings.TrimPrefix(digest, "sha256:") +
+			" --digestAlg sha256 --certificate-identity-regexp " + identity +
+			" --certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
+	}
+}
+
 // signedLines is the read-back as the step must run it on digest under
 // identity, in order: the signing call keeping its bundle, the bundle verified
 // against the signer, the subject read, and the referrer pushed — bundle,
 // empty config, manifest — to Docker Hub. Temporary paths are mktemp's, so the
 // lines are matched around them.
 func signedLines(digest, identity, bundleDigest, referrer string) []string {
-	return []string{
+	lines := []string{
 		"COSIGN sign --yes --bundle ",
 		" " + mirrorName + "@" + digest + "\n",
-		"COSIGN verify-blob-attestation --new-bundle-format --bundle ",
-		" --type https://sigstore.dev/cosign/sign/v1 --digest " + strings.TrimPrefix(digest, "sha256:") +
-			" --digestAlg sha256 --certificate-identity-regexp " + identity +
-			" --certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
-		"ORAS manifest fetch --descriptor " + mirrorName + "@" + digest + "\n",
-		"ORAS blob push " + mirrorName + "@" + bundleDigest + " ",
-		"ORAS blob push " + mirrorName + "@" + emptyConfigDigest + " ",
-		"ORAS manifest push --media-type application/vnd.oci.image.manifest.v1+json " + mirrorName + "@" + referrer + " ",
 	}
+	lines = append(lines, verifyLine(digest, identity)...)
+	return append(lines,
+		"ORAS manifest fetch --descriptor "+mirrorName+"@"+digest+"\n",
+		"ORAS blob push "+mirrorName+"@"+bundleDigest+" ",
+		"ORAS blob push "+mirrorName+"@"+emptyConfigDigest+" ",
+		"ORAS manifest push --media-type application/vnd.oci.image.manifest.v1+json "+mirrorName+"@"+referrer+" ",
+	)
 }
 
-// referrerRead is the read that settles whether Docker Hub holds the signature.
-const referrerRead = "ORAS manifest fetch --descriptor " + mirrorName + "@" + hubReferrerDigest + "\n"
+// servedLines is what the step must do once Docker Hub holds the referrer:
+// fetch the bundle that referrer names, by its digest, and verify THOSE bytes
+// under the same signer.
+func servedLines(digest, identity, bundleDigest string) []string {
+	return append([]string{"ORAS blob fetch --output ", " " + mirrorName + "@" + bundleDigest + "\n"},
+		verifyLine(digest, identity)...)
+}
+
+// referrerRead is the read that settles whether Docker Hub holds the
+// signature: the referrer, fetched by its own digest into a file.
+const referrerRead = " " + mirrorName + "@" + hubReferrerDigest + "\n"
 
 // fixtureBundleDigest is the digest of the real bundle's bytes as checked out.
 func fixtureBundleDigest(t *testing.T) string {
@@ -182,7 +230,7 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 		return `gh() { printf 'GH %s\n' "$*" >&2; if [ -n "${GH_FAIL:-}" ]; then return 1; fi; printf '%s\n' "${GH_REFS-refs/tags/v2.0.0}"; }` + "\n" +
 			`sleep() { :; }` + "\n" +
 			highestTagExports + "\n" +
-			dockerHubShims(options)
+			dockerHubShims(t, options)
 	}
 
 	aliases := func(tags ...string) []string {
@@ -201,6 +249,7 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 		for range referrerReads {
 			lines = append(lines, referrerRead)
 		}
+		lines = append(lines, servedLines(digest, identityRegexp, fixtureBundleDigest(t))...)
 		return append(lines, aliases(tags...)...)
 	}
 
@@ -307,6 +356,26 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 			wantRefusal:         "did not verify against this repository's signer identity",
 		},
 		{
+			// The file this runner kept verified; what Docker Hub serves does
+			// not. The fetched bundle is the one an operator reads, so it is
+			// the verdict, and no alias is written on the kept copy's word.
+			name:                "the signature Docker Hub serves does not verify",
+			tagRefs:             imageName + ":v2.0.0",
+			hub:                 hubOptions{servedRefusal: "none of the signatures were verified against the certificate identity"},
+			refusedAfterSigning: true,
+			wantVerifyCalls:     2,
+			wantRefusal:         "the signature Docker Hub serves for",
+		},
+		{
+			// Bytes that do not hash to the digest asked for are not the
+			// referrer this step pushed, whatever they say.
+			name:                "Docker Hub serves bytes other than the digest asked for",
+			tagRefs:             imageName + ":v2.0.0",
+			hub:                 hubOptions{servedCorrupt: true},
+			refusedAfterSigning: true,
+			wantRefusal:         "with bytes that do not hash to that digest",
+		},
+		{
 			// The same list the promotion and the public check refuse, refused
 			// here for the same reason and before the first copy: a foreign
 			// reference found halfway would leave the mirror holding the tags
@@ -371,7 +440,7 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 					t.Errorf("the step verified the bundle %d time(s), want %d — a refusal that is an answer must not be asked again:\n%s",
 						got, testCase.wantVerifyCalls, output)
 				}
-				if strings.Contains(string(output), referrerRead) {
+				if testCase.wantVerifyCalls == 1 && strings.Contains(string(output), referrerRead) {
 					t.Errorf("the step asked Docker Hub for a signature its verifier had already refused:\n%s", output)
 				}
 			}
@@ -435,7 +504,7 @@ func TestTheMirrorReadBackFindsNoSignatureTheStepDidNotPush(t *testing.T) {
 	preamble := `gh() { printf '%s\n' refs/tags/v2.0.0; }` + "\n" +
 		`sleep() { :; }` + "\n" +
 		highestTagExports + "\n" +
-		dockerHubShims(hubOptions{})
+		dockerHubShims(t, hubOptions{})
 	command := runBashScript(t, bash, job, mirrorStep, preamble+"\n"+script)
 	command.Env = append(os.Environ(),
 		"DIGEST="+hubSubjectDigest, "TAG_REFS="+imageName+":v2.0.0", "IMAGE_NAME="+imageName,

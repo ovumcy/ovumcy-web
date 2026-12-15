@@ -1,0 +1,2 @@
+### Security
+- **The Docker Hub copy is verified the way you would verify it.** Before any Docker Hub tag is written, the publish job now checks the signature as Docker Hub serves it rather than the copy it kept. After each publish, a separate job runs the documented `cosign verify` command against Docker Hub, and a daily check re-verifies `latest` and `main` on both registries. The signer, issuer and the command itself are unchanged.

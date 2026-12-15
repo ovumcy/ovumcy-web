@@ -1,0 +1,83 @@
+name: Signature drift
+
+# The publish job and its `verify-mirror` job prove a signature at the moment
+# of publishing. Nothing re-asks afterwards: a referrer Docker Hub stops
+# serving, a mirror alias moved off the signed digest, or a GHCR tag and its
+# mirror drifting apart would go unnoticed until an operator's check failed.
+# This asks each day what an operator asks — anonymously, through the
+# registries' own listings — of the two moving aliases on both registries.
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signature-drift
+  cancel-in-progress: false
+
+jobs:
+  verify-aliases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install Cosign
+        # The version docker-image.yml signs with, for that file's reasons.
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.0.6
+
+      - name: Verify latest and main on GHCR and on the Docker Hub mirror
+        # `latest` is signed by a release tag's run and `main` by a push to
+        # `main`, so each is pinned to that ref form and to nothing looser.
+        # The commit is not pinned: which commit an alias names moves, and
+        # the publish run pinned it when it wrote the alias. Both registries
+        # must resolve each alias to the same digest — the mirror is a copy,
+        # never a second build. A publish in flight can move `main` between
+        # the two reads; a re-run tells that apart from drift.
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          case "$GITHUB_REPOSITORY" in
+            *[!A-Za-z0-9._/-]*)
+              echo "::error::the repository name ${GITHUB_REPOSITORY} carries a character this identity pattern cannot escape, so the signer identity cannot be pinned."
+              exit 1
+              ;;
+          esac
+          path="${GITHUB_REPOSITORY,,}"
+          signer="^https://github\.com/${GITHUB_REPOSITORY//./[.]}/\.github/workflows/docker-image\.yml@"
+
+          failed=0
+          for alias in latest main; do
+            case "$alias" in
+              latest) identity="${signer}refs/tags/v[0-9]+\.[0-9]+\.[0-9]+\$" ;;
+              main) identity="${signer}refs/heads/main\$" ;;
+            esac
+            digests=()
+            for registry in ghcr.io docker.io; do
+              image="${registry}/${path}"
+              if ! digest="$(docker buildx imagetools inspect "${image}:${alias}" --format '{{ .Manifest.Digest }}')" || [ -z "$digest" ]; then
+                echo "::error::${image}:${alias} could not be resolved anonymously."
+                failed=1
+                continue
+              fi
+              if cosign verify "${image}@${digest}" \
+                --certificate-identity-regexp "$identity" \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null; then
+                echo "${image}:${alias} -> ${digest} verifies under ${identity}."
+              else
+                echo "::error::${image}:${alias} resolves to ${digest}, which does not verify under ${identity}."
+                failed=1
+              fi
+              digests+=("$digest")
+            done
+            if [ "${#digests[@]}" -eq 2 ] && [ "${digests[0]}" != "${digests[1]}" ]; then
+              echo "::error::${alias} names ${digests[0]} on GHCR and ${digests[1]} on Docker Hub; the mirror is a copy of the signed digest and must name the same one."
+              failed=1
+            fi
+          done
+          exit "$failed"
