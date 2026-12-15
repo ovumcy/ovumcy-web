@@ -67,7 +67,7 @@ var loadBearingRevocationWriters = []string{
 	// Create arm, so a scan that stopped resolving gorm's Create on a models.User
 	// fails here instead of passing over every creation path.
 	"UserRepository.Create",
-	"UserRepository.CreateUserWithSymptoms",
+	"UserRepository.createUserWithSymptoms",
 }
 
 // usersInsertInSQL matches a raw INSERT into the users table, the creation
