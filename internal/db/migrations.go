@@ -66,12 +66,12 @@ func (report MigrationReport) String() string {
 // applyEmbeddedMigrations fills report, when non-nil, once every pending
 // migration has applied.
 func applyEmbeddedMigrations(database *gorm.DB, driver Driver, report *MigrationReport) error {
-	if err := ensureSchemaMigrationsTable(database); err != nil {
+	migrations, err := loadEmbeddedMigrations(driver)
+	if err != nil {
 		return err
 	}
 
-	migrations, err := loadEmbeddedMigrations(driver)
-	if err != nil {
+	if err := ensureSchemaMigrationsTable(database, migrations); err != nil {
 		return err
 	}
 
@@ -81,6 +81,10 @@ func applyEmbeddedMigrations(database *gorm.DB, driver Driver, report *Migration
 	}
 
 	if err := refuseASchemaWrittenByANewerBinary(migrations, appliedVersions); err != nil {
+		return err
+	}
+
+	if err := refuseAnAppliedMigrationWhoseContentChanged(database, migrations); err != nil {
 		return err
 	}
 
@@ -94,27 +98,17 @@ func applyEmbeddedMigrations(database *gorm.DB, driver Driver, report *Migration
 			return err
 		}
 
-		if err := applyMigration(database, migration); err != nil {
+		ran, err := applyMigrationIfPending(database, migration)
+		if err != nil {
 			return err
 		}
-		applied++
+		if ran {
+			applied++
+		}
 	}
 
 	if report != nil && len(migrations) > 0 {
 		*report = MigrationReport{Applied: applied, SchemaVersion: migrations[len(migrations)-1].Version}
-	}
-	return nil
-}
-
-func ensureSchemaMigrationsTable(database *gorm.DB) error {
-	const createTableSQL = `
-CREATE TABLE IF NOT EXISTS schema_migrations (
-  version TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);`
-	if err := database.Exec(createTableSQL).Error; err != nil {
-		return fmt.Errorf("create schema_migrations table: %w", err)
 	}
 	return nil
 }
@@ -201,7 +195,22 @@ func loadAppliedMigrationVersions(database *gorm.DB) (map[string]struct{}, error
 }
 
 func applyMigration(database *gorm.DB, migration embeddedMigration) error {
-	return database.Transaction(func(tx *gorm.DB) error {
+	_, err := applyMigrationIfPending(database, migration)
+	return err
+}
+
+// applyMigrationIfPending runs one migration under the migration lock and
+// reports whether it ran: a concurrent boot that recorded the same version
+// while this one waited for the lock leaves nothing to run.
+func applyMigrationIfPending(database *gorm.DB, migration embeddedMigration) (bool, error) {
+	ran := false
+	err := inMigrationLock(database, func(tx *gorm.DB) error {
+		ran = false
+		recorded, err := migrationRecordedMeanwhile(tx, migration)
+		if err != nil || recorded {
+			return err
+		}
+		ran = true
 		statements := splitSQLStatements(migration.SQL)
 		if len(statements) == 0 {
 			return errors.New("migration has no SQL statements")
@@ -235,15 +244,20 @@ func applyMigration(database *gorm.DB, migration embeddedMigration) error {
 		}
 
 		if err := tx.Exec(
-			`INSERT INTO schema_migrations(version, name) VALUES (?, ?)`,
+			`INSERT INTO schema_migrations(version, name, checksum) VALUES (?, ?, ?)`,
 			migration.Version,
 			migration.Name,
+			migration.Checksum(),
 		).Error; err != nil {
 			return fmt.Errorf("record migration %s: %w", migration.Name, err)
 		}
 
 		return nil
 	})
+	if err != nil {
+		return false, err
+	}
+	return ran, nil
 }
 
 // tableColumnsBefore is one table as it stood before a migration ran.
