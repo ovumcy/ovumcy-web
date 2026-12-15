@@ -39,6 +39,8 @@ func TestMapOIDCIdentityLinkReauthError(t *testing.T) {
 		{name: "claim by an account sign-in refuses maps to sign-in's reply", err: services.ErrOIDCAccountUnavailable, want: authOIDCAccountUnavailableErrorSpec()},
 		// WEB-480: not sign-in's 500 reset-token key; the refusal is permanent.
 		{name: "claim by a holder whose forced reset cannot be issued maps to account unavailable", err: services.ErrPasswordResetTokenInvalidPasswordState, want: authOIDCAccountUnavailableErrorSpec()},
+		// WEB-621: a holder sign-in refuses for a dead second factor.
+		{name: "claim by a holder whose second factor cannot be checked maps to account unavailable", err: services.ErrAuthSecondFactorUnavailable, want: authOIDCAccountUnavailableErrorSpec()},
 		{name: "sessions revoked since the step-up began maps to session create", err: services.ErrAuthSessionVersionChanged, want: authSessionCreateErrorSpec()},
 		{name: "oidc disabled maps to unavailable", err: services.ErrOIDCDisabled, want: authOIDCUnavailableErrorSpec()},
 		{name: "oidc unavailable maps to unavailable", err: services.ErrOIDCUnavailable, want: authOIDCUnavailableErrorSpec()},
@@ -79,6 +81,7 @@ func TestOIDCIdentityLinkConfirmRefusalLandsOnSettings(t *testing.T) {
 	}{
 		"role refused":                  {confirmErr: services.ErrOIDCAccountUnavailable},
 		"forced reset cannot be issued": {confirmErr: services.ErrPasswordResetTokenInvalidPasswordState},
+		"second factor unavailable":     {confirmErr: services.ErrAuthSecondFactorUnavailable},
 		"identity store unreachable":    {confirmErr: services.ErrOIDCIdentityResolveFailed},
 		"unmapped":                      {confirmErr: errors.New("unmapped confirm error")},
 		"oidc disabled at confirm":      {disabledAtConfirm: true},

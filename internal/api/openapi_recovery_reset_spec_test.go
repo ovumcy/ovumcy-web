@@ -7,11 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-
-	"github.com/gofiber/fiber/v3"
-	"github.com/ovumcy/ovumcy-web/internal/models"
-	"github.com/ovumcy/ovumcy-web/internal/security"
-	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 // TestPasswordResetRedeemBrowserSurfaceRedirectsToRecoveryCode pins the claim
@@ -86,48 +81,4 @@ func TestPasswordResetRedeemHTMXSurfaceAnswersHXRedirectNotJSON(t *testing.T) {
 	if cookie := responseCookieValue(response.Cookies(), recoveryCodeCookieName); cookie == "" {
 		t.Fatal("expected a sealed recovery-code reveal cookie alongside the HX-Redirect")
 	}
-}
-
-// forcedOIDCResetCookieFromUnverifiableTOTPCallback is
-// forcedOIDCResetCookieFromCallback's sibling for the OTHER reason a forced
-// reset reaches CompleteOIDCLogin: RequiresPasswordReset=true with
-// MustChangePassword=false is exactly what an enrolled-but-unverifiable TOTP
-// secret produces (oidc_login_service.go), so the stub is set directly
-// rather than derived from the persisted user's MustChangePassword flag. The
-// caller now passes in a user carrying the matching TOTPEnabled=true so the
-// result mirrors what CompleteOIDCLogin would actually assemble for that
-// account, not just the bool the handler reads off it.
-func forcedOIDCResetCookieFromUnverifiableTOTPCallback(t *testing.T, app *fiber.App, stub *stubOIDCWorkflowService, user models.User) string {
-	t.Helper()
-
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
-	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
-	if stateCookie == nil {
-		t.Fatal("expected OIDC state cookie from start flow")
-	}
-
-	stub.result = services.OIDCLoginResult{
-		User:                  user,
-		RequiresPasswordReset: true,
-		RequiresTOTP:          false,
-	}
-
-	callbackRequest := httptest.NewRequest(http.MethodPost, security.OIDCCallbackPath, strings.NewReader(url.Values{
-		"state": {stub.lastStartState},
-		"code":  {"provider-code"},
-	}.Encode()))
-	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
-
-	callbackResponse := mustAppResponse(t, app, callbackRequest)
-	assertStatusCode(t, callbackResponse, http.StatusSeeOther)
-	if location := callbackResponse.Header.Get("Location"); location != "/reset-password" {
-		t.Fatalf("expected the OIDC callback to route the forced-reset user to /reset-password, got %q", location)
-	}
-
-	cookieValue := responseCookieValue(callbackResponse.Cookies(), secureWireName(t, resetPasswordCookieName))
-	if cookieValue == "" {
-		t.Fatal("expected the OIDC callback to seal a reset-password cookie for a forced-reset user")
-	}
-	return cookieValue
 }

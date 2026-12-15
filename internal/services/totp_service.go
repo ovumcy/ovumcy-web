@@ -69,8 +69,8 @@ type TOTPFactorVerifier interface {
 	Verifiable(user models.User) bool
 	// Unverifiable reports whether user has TOTP enrolled but the stored
 	// secret does NOT decrypt. Callers making an authentication decision
-	// must route this case to the forced-reset escape hatch, never to a
-	// 2FA challenge, and never as a silent bypass of the factor.
+	// must refuse this case (ErrAuthSecondFactorUnavailable, WEB-621): never
+	// a 2FA challenge, and never a session or reset on the other factor.
 	Unverifiable(user models.User) bool
 }
 

@@ -125,8 +125,8 @@ func (handler *Handler) VerifyTOTPLogin(c fiber.Ctx) error {
 		// minted) can never be resolved by any code — treat it the same as
 		// an expired/invalid pending session rather than falling through to
 		// ValidateCode, which would fail every submission with an opaque
-		// internal error instead of sending the owner toward the
-		// operator-reset escape hatch the next login attempt raises.
+		// internal error instead of the refusal the next sign-in answers
+		// with (two-factor unavailable, WEB-621).
 		reservation.Refund()
 		spec := totpSessionExpiredErrorSpec()
 		handler.logSecurityError(c, "auth.2fa", spec)

@@ -188,7 +188,7 @@ func TestOIDCCallbackRoutesRequiresPasswordResetToResetEvenWithoutMustChangePass
 // cookie gets — rather than falling through to ValidateCode, which would
 // answer with totpInternalErrorSpec (500, "totp internal error") regardless
 // of the code submitted: an opaque internal error instead of a signal that
-// points the owner toward the next login's forced-reset escape hatch.
+// the next sign-in answers with its own refusal (WEB-621).
 func TestVerifyTOTPLoginRefusesAPendingCookieForAnAccountThatBecameUnverifiable(t *testing.T) {
 	app, database := newOnboardingTestAppWithCSRF(t)
 	user := createOnboardingTestUser(t, database, "totp-became-unverifiable@example.com", "StrongPass1", true)

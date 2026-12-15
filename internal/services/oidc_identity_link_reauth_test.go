@@ -172,6 +172,7 @@ func TestOIDCLinkRefusalForAClaimedIdentityTellsItsHolderNothingSignInWouldNot(t
 		{"owner holder sent to a forced reset it can take", owner(true, "stored-hash"), ErrOIDCLinkFailed},
 		{"owner holder sent to a forced reset with no local password", owner(true, ""), ErrPasswordResetTokenInvalidPasswordState},
 		{"legacy partner holder", &stubOIDCUserStore{byID: models.User{ID: holderID, Role: "partner"}}, ErrOIDCAccountUnavailable},
+		{"owner holder whose second factor cannot be checked", &stubOIDCUserStore{byID: models.User{ID: holderID, Role: models.RoleOwner, TOTPEnabled: true, PasswordHash: "stored-hash", AuthSessionVersion: 1}}, ErrAuthSecondFactorUnavailable},
 		{"holder lookup fault", &stubOIDCUserStore{byIDErr: errors.New("store down")}, ErrOIDCIdentityResolveFailed},
 	}
 	for _, tc := range cases {
@@ -187,6 +188,7 @@ func TestOIDCLinkRefusalForAClaimedIdentityTellsItsHolderNothingSignInWouldNot(t
 				exchange: makeReauthExchange("https://id.example.com", "claimed-elsewhere", now.Add(-1*time.Minute)),
 			}
 			service := NewOIDCLoginService(client, identities, tc.users, nil)
+			service.SetTOTPVerifier(&stubTOTPFactorVerifier{unverifiable: map[uint]bool{holderID: true}})
 
 			if _, err := service.VerifyIdentityLinkReauth(context.Background(), "code", "verifier", "nonce", 42, 5*time.Minute, now); !errors.Is(err, tc.wantLink) {
 				t.Fatalf("step-up: got %v, want %v", err, tc.wantLink)
