@@ -386,11 +386,11 @@ func TestUserRepositoryCompleteOnboardingUpdateIsScopedByOwnerInSource(t *testin
 // where it is written, down to its error reaching the caller before the
 // insert runs.
 func TestUserRepositoryCreateUserWithSymptomsChecksSeedOwnersInSource(t *testing.T) {
-	function := userRepositoryMethodForTest(t, "CreateUserWithSymptoms")
+	function := userRepositoryMethodForTest(t, "createUserWithSymptoms")
 
 	check := ifReturningErrorOf(function.Body, isSeedOwnerCheck)
 	if check == nil {
-		t.Fatal("expected CreateUserWithSymptoms to run requireSymptomOwners(prepared) and return its error, " +
+		t.Fatal("expected createUserWithSymptoms to run requireSymptomOwners(prepared) and return its error, " +
 			"the same owner check SymptomRepository's own inserts run")
 	}
 
@@ -403,7 +403,7 @@ func TestUserRepositoryCreateUserWithSymptomsChecksSeedOwnersInSource(t *testing
 		return insert == nil
 	})
 	if insert == nil {
-		t.Fatal("seed insert tx.Create(&prepared) not found in CreateUserWithSymptoms; update this guard")
+		t.Fatal("seed insert tx.Create(&prepared) not found in createUserWithSymptoms; update this guard")
 	}
 	if check.Pos() > insert.Pos() {
 		t.Fatal("expected the owner check to run before the seed insert, not after it")
