@@ -11,17 +11,19 @@ import (
 )
 
 var (
-	ErrOperatorUserEmailRequired  = errors.New("operator user email is required")
-	ErrOperatorUserEmailInvalid   = errors.New("operator user email is invalid")
-	ErrOperatorUserNotFound       = errors.New("operator user not found")
-	ErrOperatorUserListFailed     = errors.New("operator user list failed")
-	ErrOperatorUserLookupFailed   = errors.New("operator user lookup failed")
-	ErrOperatorUserDeleteFailed   = errors.New("operator user delete failed")
-	ErrOperatorUserPasswordWeak   = errors.New("operator user password too weak")
-	ErrOperatorUserCreateFailed   = errors.New("operator user create failed")
-	ErrOperatorUserEmailExists    = errors.New("operator user email already exists")
-	ErrOperatorUserIDRequired     = errors.New("operator user id is required")
-	ErrOperatorUserSetEmailFailed = errors.New("operator user set-email failed")
+	ErrOperatorUserEmailRequired = errors.New("operator user email is required")
+	ErrOperatorUserEmailInvalid  = errors.New("operator user email is invalid")
+	ErrOperatorUserNotFound      = errors.New("operator user not found")
+	ErrOperatorUserListFailed    = errors.New("operator user list failed")
+	ErrOperatorUserLookupFailed  = errors.New("operator user lookup failed")
+	ErrOperatorUserDeleteFailed  = errors.New("operator user delete failed")
+	ErrOperatorUserPasswordWeak  = errors.New("operator user password too weak")
+	// ErrOperatorUserPasswordTooCommon is the common-password refusal (OVW-012).
+	ErrOperatorUserPasswordTooCommon = errors.New("operator user password too common")
+	ErrOperatorUserCreateFailed      = errors.New("operator user create failed")
+	ErrOperatorUserEmailExists       = errors.New("operator user email already exists")
+	ErrOperatorUserIDRequired        = errors.New("operator user id is required")
+	ErrOperatorUserSetEmailFailed    = errors.New("operator user set-email failed")
 	// ErrOperatorUserChangedUnderRepair is the compare-and-set refusal: the row
 	// no longer carries the address the operator was shown, so the repair would
 	// be overwriting a change it never saw.
@@ -232,7 +234,13 @@ func (service *OperatorUserService) CreateOwner(ctx context.Context, email strin
 	if err != nil {
 		return models.OperatorUserSummary{}, "", err
 	}
+	// Trimmed like every other password-setting path, so the denylist and the
+	// hash see the string sign-in will compare.
+	rawPassword = strings.TrimSpace(rawPassword)
 	if err := ValidatePasswordStrength(rawPassword); err != nil {
+		if errors.Is(err, ErrPasswordTooCommon) {
+			return models.OperatorUserSummary{}, "", ErrOperatorUserPasswordTooCommon
+		}
 		return models.OperatorUserSummary{}, "", ErrOperatorUserPasswordWeak
 	}
 

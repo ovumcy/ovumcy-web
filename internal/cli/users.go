@@ -527,6 +527,8 @@ func mapUsersCreateError(err error) error {
 		return errors.New("email is required")
 	case errors.Is(err, services.ErrOperatorUserEmailInvalid):
 		return errors.New("invalid email address")
+	case errors.Is(err, services.ErrOperatorUserPasswordTooCommon):
+		return errors.New("password is on the common-password list; choose a less predictable one")
 	case errors.Is(err, services.ErrOperatorUserPasswordWeak):
 		return errors.New("password does not meet strength requirements (min 8 characters, with upper, lower, and a digit)")
 	case errors.Is(err, services.ErrOperatorUserEmailExists):
