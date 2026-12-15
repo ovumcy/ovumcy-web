@@ -7,7 +7,7 @@ import (
 )
 
 func ApplyUserCycleBaseline(user *models.User, logs []models.DailyLog, stats CycleStats, now time.Time, location *time.Location) CycleStats {
-	if user == nil || user.Role != models.RoleOwner {
+	if !IsOwnerUser(user) {
 		return stats
 	}
 	if location == nil {
@@ -45,7 +45,7 @@ func ApplyUserCycleBaseline(user *models.User, logs []models.DailyLog, stats Cyc
 // running cycle's period stays out of AveragePeriodLength until it has ended.
 // Accounts the baseline does not apply to get the zero rule.
 func ownerRunningPeriodRule(user *models.User, today time.Time) runningPeriodRule {
-	if user == nil || user.Role != models.RoleOwner {
+	if !IsOwnerUser(user) {
 		return runningPeriodRule{}
 	}
 	_, periodLength, _ := resolveUserCycleLengths(user)

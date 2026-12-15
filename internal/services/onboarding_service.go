@@ -91,7 +91,7 @@ func (service *OnboardingService) completedOrStepError(ctx context.Context, user
 		return err
 	}
 	current, findErr := service.users.FindByID(ctx, userID)
-	if findErr == nil && current.Role == models.RoleOwner && current.OnboardingCompleted {
+	if findErr == nil && IsOwnerUser(&current) && current.OnboardingCompleted {
 		return ErrOnboardingCompletionNotNeeded
 	}
 	return err
@@ -365,7 +365,7 @@ func RequiresOnboarding(user *models.User) bool {
 	if user == nil {
 		return false
 	}
-	return user.Role == models.RoleOwner && !user.OnboardingCompleted
+	return IsOwnerUser(user) && !user.OnboardingCompleted
 }
 
 // ValidateOnboardingCompletionEligibility refuses a completion with no last

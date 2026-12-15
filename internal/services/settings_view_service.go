@@ -145,7 +145,7 @@ func (service *SettingsViewService) BuildSettingsPageViewData(ctx context.Contex
 	resolvedUser, lastPeriodStart := buildResolvedSettingsUser(user, persisted, today, location)
 	viewData := buildSettingsPageBaseViewData(resolvedUser, lastPeriodStart, today, minCycleStart, statusKeys)
 
-	if resolvedUser.Role != models.RoleOwner {
+	if !IsOwnerUser(&resolvedUser) {
 		return viewData, nil
 	}
 
@@ -386,7 +386,7 @@ var ErrSettingsViewLoadEgress = errors.New("settings view load egress")
 // this method is reachable from a route that already refused a non-owner.
 // Regression: TestEveryEgressMutationRebuildsItsBlockFromAReadAfterTheWrite.
 func (service *SettingsViewService) BuildSettingsEgressViewData(ctx context.Context, user *models.User) (EgressLedger, error) {
-	if user == nil || user.Role != models.RoleOwner || service.egress == nil {
+	if !IsOwnerUser(user) || service.egress == nil {
 		return EgressLedger{}, nil
 	}
 
