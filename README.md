@@ -346,6 +346,7 @@ All eight are full first-party UI localizations. Operators set the instance defa
 - No analytics, ad trackers, or remote telemetry, and no outbound network calls in the default configuration. Outbound traffic only happens when an owner opts into it: the server talks to the configured identity provider when OIDC is enabled, and to the owner's own webhook endpoint when webhook reminders are configured. Nothing is ever sent to the Ovumcy project, and no egress happens that the owner did not configure; see [docs/security/data-handling.md](docs/security/data-handling.md) for the canonical egress statement.
 - First-party cookies only; see [docs/security/cryptography.md](docs/security/cryptography.md#cookies) for the full inventory and attributes.
 - Data stays on infrastructure you control: SQLite by default, Postgres through the official example stacks.
+- Health records are stored in the database unencrypted: only the TOTP secret, the reminder webhook URL and the stored provider-logout token are encrypted at the application layer, and nothing here is end-to-end or zero-knowledge encryption. Whoever can read the database file or a backup can read everything in it, so encrypting the disk and the backups is up to whoever hosts the instance; see [Encryption at Rest](docs/gdpr.md#encryption-at-rest-art-32).
 - Automated security checks cover CodeQL, gosec, Trivy filesystem/container scans, and CycloneDX SBOM generation in GitHub Actions.
 - Every published image is signed and attested; see [Verify the image](#verify-the-image) under Quick Start.
 
