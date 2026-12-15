@@ -6,15 +6,15 @@ package services
 
 import "testing"
 
-func TestRegistrationPolicyParseModeEmptyDefaultsToOpen(t *testing.T) {
-	// Line 20–21: empty (or whitespace-only) input must default to "open".
+// Unset is first-owner, not open (WEB-616): later sign-ups take an explicit opt-in.
+func TestRegistrationPolicyParseModeEmptyDefaultsToFirstOwner(t *testing.T) {
 	for _, raw := range []string{"", "   ", "\t\n"} {
 		mode, err := ParseRegistrationMode(raw)
 		if err != nil {
 			t.Fatalf("ParseRegistrationMode(%q) unexpected error: %v", raw, err)
 		}
-		if mode != RegistrationModeOpen {
-			t.Fatalf("ParseRegistrationMode(%q) = %q, want %q", raw, mode, RegistrationModeOpen)
+		if mode != RegistrationModeFirstOwner || mode.IsOpen() {
+			t.Fatalf("ParseRegistrationMode(%q) = %q, want %q", raw, mode, RegistrationModeFirstOwner)
 		}
 	}
 }
@@ -22,10 +22,11 @@ func TestRegistrationPolicyParseModeEmptyDefaultsToOpen(t *testing.T) {
 func TestRegistrationPolicyParseModeNormalizesValidValues(t *testing.T) {
 	// Line 23–26: a non-empty value passes through Validate and is lower-cased.
 	cases := map[string]RegistrationMode{
-		"open":    RegistrationModeOpen,
-		"OPEN":    RegistrationModeOpen,
-		"closed":  RegistrationModeClosed,
-		" Closed": RegistrationModeClosed,
+		"open":        RegistrationModeOpen,
+		"OPEN":        RegistrationModeOpen,
+		"closed":      RegistrationModeClosed,
+		" Closed":     RegistrationModeClosed,
+		"First-Owner": RegistrationModeFirstOwner,
 	}
 	for raw, want := range cases {
 		mode, err := ParseRegistrationMode(raw)

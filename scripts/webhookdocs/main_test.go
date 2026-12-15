@@ -387,7 +387,7 @@ func TestOperatorDocsStateTheGateAndTheCodeDefault(t *testing.T) {
 	case "true":
 		stated, contradicted, posture = `default:? .?true`, `default:? .?false`, "on-by-default"
 	default:
-		stated = `default:? on under open registration`
+		stated = `default:? on unless .?(registration is closed|REGISTRATION_MODE=closed)`
 		contradicted = `default:? .?(true|false)\b`
 		posture = "on-by-default under open registration"
 	}
@@ -436,7 +436,8 @@ func TestOperatorDocsStateTheGateAndTheCodeDefault(t *testing.T) {
 // an unparseable value, not in the default an unset value falls back to.
 //
 // It returns "true", "false", or "open" — the last for the registration-keyed
-// default (on iff REGISTRATION_MODE=open, WEB-398).
+// default (WEB-398: on unless REGISTRATION_MODE=closed since WEB-616 made the
+// unset mode first-owner).
 func gateDefaultFromCode(t *testing.T, root string) string {
 	t.Helper()
 
@@ -445,7 +446,7 @@ func gateDefaultFromCode(t *testing.T, root string) string {
 		t.Fatalf("glob %s: %v", gateParseGlob, err)
 	}
 
-	call := regexp.MustCompile(`getEnvBool(?:Strict)?\("` + gateEnv + `", (true|false|\w+ == services\.RegistrationModeOpen)\)`)
+	call := regexp.MustCompile(`getEnvBool(?:Strict)?\("` + gateEnv + `", (true|false|\w+ != services\.RegistrationModeClosed)\)`)
 	defaults := map[string]string{}
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {

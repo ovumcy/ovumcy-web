@@ -416,7 +416,8 @@ Most self-hosted setups only need a small set of variables:
 ```env
 TZ=UTC
 DEFAULT_LANGUAGE=en
-REGISTRATION_MODE=open
+# Unset: sign-up creates the first account, then closes. open / closed override it.
+REGISTRATION_MODE=
 # Set one secret source before first start. SECRET_KEY wins if both are set.
 SECRET_KEY=
 # SECRET_KEY_FILE=/run/secrets/ovumcy_secret_key
@@ -437,7 +438,7 @@ The essentials:
 
 - Always set a strong secret through `SECRET_KEY` or `SECRET_KEY_FILE`; the file path must be readable by the running process, which for Docker means a path inside the container.
 - `DEFAULT_LANGUAGE` accepts `en`, `ru`, `es`, `fr`, `de`, `it`, `da`, and `ms` (unset or empty means `en`; a regional tag such as `de-AT` resolves to its base language). Any other value refuses the boot, and `ovumcy notify`, with an error listing the supported codes.
-- `REGISTRATION_MODE` is `open` or `closed`; use `closed` for pre-provisioned or otherwise operator-restricted internet-facing instances where self-service sign-up must stay disabled.
+- `REGISTRATION_MODE` is `first-owner` (the default when unset), `open` or `closed`. Unset, the sign-up page creates the instance's first account and closes once any account exists; add further owners with `ovumcy users create`. `open` keeps self-service sign-up open to anyone who reaches the page (releases up to v2.5.0 treated an unset value this way); `closed` refuses even the first sign-up, for pre-provisioned instances.
 - Set `COOKIE_SECURE=true` when serving over HTTPS, and enable `TRUST_PROXY_ENABLED` only behind a trusted reverse proxy.
 - `HOST_BIND_ADDRESS=127.0.0.1` keeps the base compose path local. It is a compose setting, not an app setting: the binary ignores it. The app setting is `LISTEN_ADDRESS`, the IP address the binary listens on when run outside a container: unset, it listens on `PORT` on every IPv4 interface; `127.0.0.1` or `::1` keeps it on loopback; `::` adds every IPv6 interface.
 - `AUDIT_LOG_ENABLED` is off by default. Flip it to `true` only while investigating a specific incident: the resulting stream contains `user_id` and is as sensitive as the database. See [docs/security/logging.md](docs/security/logging.md#logging-policy).

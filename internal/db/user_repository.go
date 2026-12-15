@@ -495,11 +495,51 @@ func (repo *UserRepository) Create(ctx context.Context, user *models.User) error
 	})
 }
 
+// AccountsExistError refuses CreateFirstUserWithSymptoms on an instance that
+// already holds an account.
+type AccountsExistError struct{}
+
+func (AccountsExistError) Error() string              { return "an account already exists" }
+func (AccountsExistError) AccountsAlreadyExist() bool { return true }
+
 func (repo *UserRepository) CreateUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error {
+	return repo.createUserWithSymptoms(ctx, user, symptoms, false)
+}
+
+// CreateFirstUserWithSymptoms is CreateUserWithSymptoms on an empty instance
+// only. The emptiness check shares the insert's transaction; SQLite write
+// transactions open with BEGIN IMMEDIATE, and on Postgres a self-conflicting
+// table lock serializes two racing first sign-ups, so only one can land.
+func (repo *UserRepository) CreateFirstUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error {
+	return repo.createUserWithSymptoms(ctx, user, symptoms, true)
+}
+
+func requireNoAccountsTx(tx *gorm.DB) error {
+	if tx.Dialector.Name() == string(DriverPostgres) {
+		if err := tx.Exec("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
+			return err
+		}
+	}
+	var count int64
+	if err := tx.Model(&models.User{}).Count(&count).Error; err != nil {
+		return err
+	}
+	if count != 0 {
+		return AccountsExistError{}
+	}
+	return nil
+}
+
+func (repo *UserRepository) createUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType, firstOnly bool) error {
 	if err := requireOwnerRole(user); err != nil {
 		return err
 	}
 	return repo.advanceCalendarFeedFenceOrRefuse(ctx, newAccountOwnerID, func(tx *gorm.DB) error {
+		if firstOnly {
+			if err := requireNoAccountsTx(tx); err != nil {
+				return err
+			}
+		}
 		if err := classifyUserCreateError(tx.Create(user).Error); err != nil {
 			return err
 		}

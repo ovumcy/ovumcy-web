@@ -474,8 +474,8 @@ func TestResolveRegistrationMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected default registration mode, got error: %v", err)
 	}
-	if mode != services.RegistrationModeOpen {
-		t.Fatalf("expected default registration mode open, got %q", mode)
+	if mode != services.RegistrationModeFirstOwner {
+		t.Fatalf("expected default registration mode first-owner (WEB-616), got %q", mode)
 	}
 
 	t.Setenv("REGISTRATION_MODE", "closed")
@@ -601,6 +601,17 @@ func runOIDCConfigValidationCases(t *testing.T) {
 			cookieSecure:     true,
 			registrationMode: services.RegistrationModeClosed,
 			wantContains:     "REGISTRATION_MODE=open",
+			setup: func(t *testing.T) {
+				t.Setenv("OIDC_AUTO_PROVISION", "true")
+			},
+		},
+		{
+			// WEB-616: an install that relied on unset meaning open is refused
+			// with the fix in the message, not silently cut off.
+			name:             "rejects auto provision under the unset first-owner mode",
+			cookieSecure:     true,
+			registrationMode: services.RegistrationModeFirstOwner,
+			wantContains:     "unset REGISTRATION_MODE now means first-owner",
 			setup: func(t *testing.T) {
 				t.Setenv("OIDC_AUTO_PROVISION", "true")
 			},

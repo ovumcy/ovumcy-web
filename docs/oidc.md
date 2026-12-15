@@ -382,7 +382,7 @@ COOKIE_SECURE=true
 
 ### Startup fails with `OIDC_AUTO_PROVISION=true requires REGISTRATION_MODE=open`
 
-This is expected. Automatic account creation is intentionally coupled to open registration mode so operators do not silently bypass their registration policy.
+This is expected. Automatic account creation is intentionally coupled to open registration mode so operators do not silently bypass their registration policy. An unset `REGISTRATION_MODE` is now `first-owner`, not `open` (it was `open` up to v2.5.0): an install that relied on the old default to auto-provision refuses to start with this error until `.env` says `REGISTRATION_MODE=open`.
 
 ### Startup fails with an `OIDC_LOGIN_MODE`, `OIDC_LOGOUT_MODE`, or post-logout validation error
 

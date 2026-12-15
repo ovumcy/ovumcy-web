@@ -40,9 +40,30 @@ func (stub *stubRegistrationAuthService) BuildOIDCOwnerUser(string, time.Time) (
 type stubRegistrationStore struct {
 	err            error
 	called         bool
+	firstOnly      bool
 	lastPersisted  models.User
 	lastSymptomSet []models.SymptomType
+	users          int64
+	countErr       error
 }
+
+func (stub *stubRegistrationStore) CountUsers(context.Context) (int64, error) {
+	return stub.users, stub.countErr
+}
+
+func (stub *stubRegistrationStore) CreateFirstUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error {
+	stub.firstOnly = true
+	if stub.users != 0 {
+		stub.called = true
+		return stubAccountsExistError{}
+	}
+	return stub.CreateUserWithSymptoms(ctx, user, symptoms)
+}
+
+type stubAccountsExistError struct{}
+
+func (stubAccountsExistError) Error() string              { return "an account already exists" }
+func (stubAccountsExistError) AccountsAlreadyExist() bool { return true }
 
 func (stub *stubRegistrationStore) CreateUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error {
 	stub.called = true
@@ -188,6 +209,65 @@ func TestRegistrationServiceRegisterOwnerAccountRejectsClosedMode(t *testing.T) 
 	if store.called {
 		t.Fatalf("did not expect persistence call in closed mode")
 	}
+}
+
+// TestFirstOwnerRegistrationClosesOnceAnAccountExists pins WEB-616: under the
+// unset default a web sign-up creates the first account only.
+func TestFirstOwnerRegistrationClosesOnceAnAccountExists(t *testing.T) {
+	newService := func(users int64, countErr error) (*RegistrationService, *stubRegistrationAuthService, *stubRegistrationStore) {
+		auth := &stubRegistrationAuthService{user: models.User{ID: 1, Email: "owner@example.com"}, recoveryCode: "OVUM-ABCD-1234-EFGH"}
+		store := &stubRegistrationStore{users: users, countErr: countErr}
+		return NewRegistrationService(auth, store, RegistrationModeFirstOwner), auth, store
+	}
+	ctx := context.Background()
+
+	empty, _, emptyStore := newService(0, nil)
+	if !empty.RegistrationOpen(ctx) {
+		t.Fatalf("an empty instance must accept its first sign-up")
+	}
+	if _, _, err := empty.RegisterOwnerAccount(ctx, "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, ""); err != nil {
+		t.Fatalf("first sign-up: %v", err)
+	}
+	if !emptyStore.firstOnly {
+		t.Fatalf("a first-owner sign-up must go through the empty-instance insert")
+	}
+
+	taken, takenAuth, _ := newService(1, nil)
+	if taken.RegistrationOpen(ctx) {
+		t.Fatalf("registration must read closed once an account exists")
+	}
+	if _, _, err := taken.RegisterOwnerAccount(ctx, "stranger@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, ""); !errors.Is(err, ErrAuthRegistrationDisabled) {
+		t.Fatalf("second sign-up: want ErrAuthRegistrationDisabled, got %v", err)
+	}
+	if takenAuth.called {
+		t.Fatalf("a refused sign-up must not hash a password")
+	}
+	if _, err := taken.AutoProvisionOwnerAccount(ctx, "stranger@example.com", registrationServiceTestNow); !errors.Is(err, ErrAuthRegistrationDisabled) {
+		t.Fatalf("second auto-provision: want ErrAuthRegistrationDisabled, got %v", err)
+	}
+
+	faulted, _, _ := newService(0, errors.New("db down"))
+	if faulted.RegistrationOpen(ctx) {
+		t.Fatalf("a count fault must read closed")
+	}
+}
+
+// TestFirstOwnerRegistrationLosingTheRaceIsRefused covers the sign-up whose
+// pre-check saw an empty instance but whose insert found an account: the
+// store's in-transaction refusal answers as closed registration.
+func TestFirstOwnerRegistrationLosingTheRaceIsRefused(t *testing.T) {
+	auth := &stubRegistrationAuthService{user: models.User{ID: 2, Email: "late@example.com"}, recoveryCode: "OVUM-ABCD-1234-EFGH"}
+	store := &racingRegistrationStore{}
+	service := NewRegistrationService(auth, store, RegistrationModeFirstOwner)
+	if _, _, err := service.RegisterOwnerAccount(context.Background(), "late@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, ""); !errors.Is(err, ErrAuthRegistrationDisabled) {
+		t.Fatalf("want ErrAuthRegistrationDisabled, got %v", err)
+	}
+}
+
+type racingRegistrationStore struct{ stubRegistrationStore }
+
+func (*racingRegistrationStore) CreateFirstUserWithSymptoms(context.Context, *models.User, []models.SymptomType) error {
+	return stubAccountsExistError{}
 }
 
 func TestRegistrationServiceAutoProvisionOwnerAccountSuccess(t *testing.T) {

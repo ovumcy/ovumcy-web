@@ -19,7 +19,7 @@ import (
 
 type RegistrationWorkflowService interface {
 	RegisterOwnerAccount(ctx context.Context, email string, rawPassword string, confirmPassword string, createdAt time.Time, language string) (models.User, string, error)
-	RegistrationOpen() bool
+	RegistrationOpen(ctx context.Context) bool
 }
 
 type LoginWorkflowService interface {

@@ -709,6 +709,9 @@ async function main() {
     PORT: String(appPort),
     TZ: process.env.TZ ?? "UTC",
     DEFAULT_LANGUAGE: process.env.DEFAULT_LANGUAGE ?? "en",
+    // Specs register many owners on one instance; the unset mode (first-owner)
+    // would close sign-up after the first.
+    REGISTRATION_MODE: process.env.REGISTRATION_MODE ?? "open",
     COOKIE_SECURE: process.env.COOKIE_SECURE ?? (useHTTPSProxy ? "true" : "false"),
     // Behind the harness TLS terminator the app must trust its forwarded
     // headers (the proxy already sends x-forwarded-proto/-host): Fiber v3's

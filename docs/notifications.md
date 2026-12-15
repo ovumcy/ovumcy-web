@@ -178,7 +178,7 @@ source to match your deployment's actual environment; the same environment
 variables apply regardless of which scheduler invokes the command. Give the
 scheduler the server's `REGISTRATION_MODE` (or an explicit
 `WEBHOOK_BLOCK_PRIVATE_ADDRESSES`) too: the private-address block's default
-follows it, and an unset `REGISTRATION_MODE` is `open`, so a pass started
+follows it, and an unset `REGISTRATION_MODE` (`first-owner`) keeps the block on as `open` does, so a pass started
 without it refuses the LAN targets a closed server would deliver to.
 
 Redirecting the output into a log file, as above, is safe for the scheduled
@@ -470,12 +470,13 @@ Operator-relevant summary (the full, test-backed claim list lives in
   (`64:ff9b:1::/48`), whose translators can route to the metadata address
   under any of six layouts.
 - **Private-address block.** `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` (default: on
-  under open registration, off when `REGISTRATION_MODE=closed`) refuses delivery
+  unless `REGISTRATION_MODE=closed`) refuses delivery
   to loopback/private/link-local targets, and to any other address the IANA
   special-purpose registries record as not globally reachable (benchmarking,
   documentation, reserved and multicast space among them). Unset, it follows the
-  registration mode: under `REGISTRATION_MODE=open` (the default mode) anyone
-  who signs up holds an account, and without the block their webhook would let
+  registration mode: under `REGISTRATION_MODE=open` anyone
+  who signs up holds an account, and the unset `first-owner` mode keeps the
+  same default, and without the block their webhook would let
   the shared notify pass probe the operator's private network. An explicit
   value wins in either mode: set it to `false` on an open instance only if every
   account holder is trusted with LAN egress, or to `true` on a closed

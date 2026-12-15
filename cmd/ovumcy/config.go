@@ -414,7 +414,7 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 }
 
 func resolveRegistrationMode() (services.RegistrationMode, error) {
-	mode, err := services.ParseRegistrationMode(getEnv("REGISTRATION_MODE", string(services.RegistrationModeOpen)))
+	mode, err := services.ParseRegistrationMode(getEnv("REGISTRATION_MODE", ""))
 	if err != nil {
 		return "", err
 	}
@@ -424,12 +424,14 @@ func resolveRegistrationMode() (services.RegistrationMode, error) {
 // resolveWebhookBlockPrivate reads WEBHOOK_BLOCK_PRIVATE_ADDRESSES as a
 // tri-state. Unset follows the registration mode: on under open registration,
 // where strangers hold accounts and an unguarded webhook is a blind probe into
-// the operator's network; off under closed, where household owners
-// legitimately target LAN ntfy / Home Assistant. An explicit value always wins.
+// the operator's network, and under first-owner, the unset mode, so an upgrade
+// that moved an install from open to first-owner kept its guard; off under
+// closed, where household owners legitimately target LAN ntfy / Home
+// Assistant. An explicit value always wins.
 // The server boot and the notify CLI both read it here, so the two delivery
 // paths cannot land on different postures for one env file.
 func resolveWebhookBlockPrivate(mode services.RegistrationMode) (bool, error) {
-	return getEnvBoolStrict("WEBHOOK_BLOCK_PRIVATE_ADDRESSES", mode == services.RegistrationModeOpen)
+	return getEnvBoolStrict("WEBHOOK_BLOCK_PRIVATE_ADDRESSES", mode != services.RegistrationModeClosed)
 }
 
 // resolveCalendarFeedFencePath reads CALENDAR_FEED_FENCE_PATH for the boot-time
