@@ -912,7 +912,7 @@
   "settings.egress.subtitle": "Jeder Weg, auf dem etwas über Ihren Zyklus diese Instanz verlassen kann, und was jeder Weg belegen kann.",
   "settings.egress.state.section.needs_attention": "Hier ist etwas gespeichert, das nicht leisten kann, wonach es aussieht.",
   "settings.egress.state.section.paths_enabled": "Mindestens ein Weg nach außen ist eingeschaltet. Die Abschnitte unten sagen, was diese Instanz selbst sendet.",
-  "settings.egress.state.section.no_path_enabled": "Auf keinem der beiden Wege verlässt etwas diese Instanz.",
+  "settings.egress.state.section.no_path_enabled": "Auf keinem der beiden Wege verlässt etwas über Ihren Zyklus diese Instanz.",
   "settings.egress.host_label": "Ziel:",
   "settings.egress.payload_heading": "Was dieser Weg überträgt",
   "settings.egress.state.webhook.not_configured": "Es ist kein Endpunkt gespeichert.",

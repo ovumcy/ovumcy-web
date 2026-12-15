@@ -912,7 +912,7 @@
   "settings.egress.subtitle": "Cada vía por la que algo sobre tu ciclo puede salir de esta instancia, y qué puede demostrar cada vía.",
   "settings.egress.state.section.needs_attention": "Algo aquí está almacenado pero no puede hacer lo que parece que hace.",
   "settings.egress.state.section.paths_enabled": "Al menos una vía de salida está activada. Las secciones de abajo indican lo que envía esta propia instancia.",
-  "settings.egress.state.section.no_path_enabled": "Nada sale de esta instancia por ninguna de las dos vías.",
+  "settings.egress.state.section.no_path_enabled": "Nada sobre tu ciclo sale de esta instancia por ninguna de las dos vías.",
   "settings.egress.host_label": "Destino:",
   "settings.egress.payload_heading": "Qué transporta esta vía",
   "settings.egress.state.webhook.not_configured": "No hay ningún endpoint almacenado.",

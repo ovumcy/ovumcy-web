@@ -911,7 +911,7 @@
   "settings.egress.subtitle": "Alle de måder, oplysninger om din cyklus kan blive sendt ud fra denne installation på – og hvad der kan dokumenteres for hver af dem.",
   "settings.egress.state.section.needs_attention": "Noget her er gemt, men virker ikke, som det ser ud til.",
   "settings.egress.state.section.paths_enabled": "Mindst én forbindelse ud er slået til. Herunder kan du se, hvad installationen selv sender.",
-  "settings.egress.state.section.no_path_enabled": "Der bliver ikke sendt noget ud fra installationen.",
+  "settings.egress.state.section.no_path_enabled": "Der bliver ikke sendt noget om din cyklus ud fra installationen ad nogen af de to veje.",
   "settings.egress.host_label": "Destination:",
   "settings.egress.payload_heading": "Hvad denne vej sender",
   "settings.egress.state.webhook.not_configured": "Der er ikke gemt noget endpoint.",

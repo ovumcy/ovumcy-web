@@ -115,7 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`Referrer-Policy` is now `same-origin`** (was `strict-origin-when-cross-origin`). Every response the server sends carries the new value, so self-hosted instances without a proxy overriding it see the change: links to other sites no longer receive a `Referer` naming the instance. Not `no-referrer`, which makes browsers send forms with `Origin: null` and breaks CSRF validation (docs/SECURITY_INVARIANTS.md).
 
-- **Dedicated security contact.** Vulnerability reports by email now go to `security@ovumcy.app` (SECURITY.md).
+- **Dedicated security contact.** Vulnerability reports by email now go to `security@ovumcy.app` (SECURITY.md). The current address is `security@ovumcy.com`; SECURITY.md is the source of truth.
 
 - **The Caddy example stacks now publish `443/udp`.** `caddy` and `caddy-postgres` already announced HTTP/3 with an `Alt-Svc` header but only published `443/tcp`, so clients could never use it. Open UDP 443 in your firewall as well; if it stays closed, clients keep using HTTP/2.
 

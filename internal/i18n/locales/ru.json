@@ -944,7 +944,7 @@
   "settings.egress.subtitle": "Каждый путь, которым что-либо о Вашем цикле может покинуть этот экземпляр, и что каждый путь способен доказать.",
   "settings.egress.state.section.needs_attention": "Здесь что-то сохранено, но не может делать то, чем кажется.",
   "settings.egress.state.section.paths_enabled": "Хотя бы один путь наружу включён. Разделы ниже показывают, что отправляет сам этот экземпляр.",
-  "settings.egress.state.section.no_path_enabled": "Ни по одному из путей ничего не покидает этот экземпляр.",
+  "settings.egress.state.section.no_path_enabled": "Ни по одному из путей ничего о Вашем цикле не покидает этот экземпляр.",
   "settings.egress.host_label": "Назначение:",
   "settings.egress.payload_heading": "Что передаёт этот путь",
   "settings.egress.state.webhook.not_configured": "Конечная точка не сохранена.",

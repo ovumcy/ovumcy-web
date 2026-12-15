@@ -139,7 +139,7 @@ Restoring the data volume from a backup returns the database to its state at bac
 
 Ovumcy uses only first-party functional cookies (auth, CSRF, language, timezone, flash, OIDC state, recovery, reset). All are strictly necessary for the requested service and therefore do not require an ePrivacy consent banner. The full inventory is in [`Cookies`](security/cryptography.md#cookies). The language cookie is also mirrored on the account (`users.interface_language`) so a signed-in owner keeps their language on a new device; it is a display preference, stored under the same lawful basis as the rest of the account settings.
 
-There are no analytics, advertising, or third-party tracking cookies — this is enforced by the strict Content Security Policy (`default-src 'self'; script-src 'self'; ...`). If you ever add an integration that introduces non-essential cookies, ePrivacy obligations attach and you must add a consent banner; the existing CSP makes accidental introduction unlikely.
+There are no analytics, advertising, or third-party tracking cookies. The strict Content Security Policy (`default-src 'self'; script-src 'self'; ...`) keeps third-party scripts and loads out of the page, so no third party can set or read a cookie through it; it does not restrict first-party cookies, which are exactly the ones listed above. If you ever add an integration that introduces non-essential cookies, ePrivacy obligations attach and you must add a consent banner.
 
 ## Data Processing Agreement
 

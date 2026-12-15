@@ -105,7 +105,7 @@ func (handler *Handler) ResetPassword(c fiber.Ctx) error {
 	// since the account still reaches a genuine forced-from-OIDC token
 	// through a plain OIDC sign-in. This arm still has to cover the narrow
 	// race where the operator flips the toggle off in the few minutes between
-	// that mint and redemption (the token's ≤30-minute TTL). Refusing it
+	// that mint and redemption (the token's 10-minute resetTokenTTL). Refusing it
 	// there too is the correct answer, not a gap: the token was produced by
 	// the local-password factor regardless of when the toggle later moved.
 	//
@@ -113,7 +113,7 @@ func (handler *Handler) ResetPassword(c fiber.Ctx) error {
 	// never reaches this refusal: PasswordResetTokenRefusedByLocalAuthGate
 	// answers false for it, and CompleteReset below independently re-parses
 	// and gives the accurate "invalid reset token" answer. Otherwise a
-	// forced-from-OIDC reset that simply outlives its 30-minute TTL — the
+	// forced-from-OIDC reset that simply outlives its 10-minute TTL — the
 	// ordinary case on an oidc_only instance — would be told local recovery is
 	// unavailable and would log a local-recovery-disabled event for a routine
 	// expiry.
