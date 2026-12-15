@@ -519,7 +519,7 @@ Recommended baseline:
 
 Bind mounts are still valid, but they are an advanced operator path. For bind mounts, stop the app and back up the mounted directory with normal filesystem tools while preserving file contents and access permissions.
 
-A bind-mounted directory must be writable by the container user: the image runs as `10001:10001` and never as root, so a directory the Docker daemon creates for you (owned by `root`) or one owned by your own login makes the app fail at boot with a permission error on the database path. Create it first and hand it over — for example `mkdir -p ./data && sudo chown -R 10001:10001 ./data` for a mount at `/app/data`, and the same for any bind-mounted fence directory (`/app/fence`). Named volumes are initialised from the image with that ownership, which is why they need no such step.
+A bind-mounted directory must be writable by the container user: the image runs as `10001:10001` and never as root, so a directory the Docker daemon creates for you (owned by `root`) or one owned by your own login makes the app fail at boot with a permission error on the database path. Create it first and hand it over — for example `mkdir -p ./data && sudo chown -R 10001:10001 ./data` for a mount at `/app/data`, and the same for any bind-mounted fence directory (`/app/fence`). Named volumes are initialised from the image with that ownership, which is why they need no such step. The app creates the database files `0600` and tightens them to that on every start, but it never changes the mode of a directory it did not create: make a bind-mounted directory owner-only too — `sudo chmod 700 ./data` — so other users on the host cannot list it.
 
 ## Restoring a Backup Taken Online
 

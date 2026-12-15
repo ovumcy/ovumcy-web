@@ -2,8 +2,8 @@ package db
 
 import (
 	"fmt"
+	"log"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/glebarez/sqlite"
@@ -11,8 +11,8 @@ import (
 )
 
 func openSQLiteConnection(dbPath string) (*gorm.DB, error) {
-	if err := os.MkdirAll(filepath.Dir(dbPath), 0o750); err != nil {
-		return nil, fmt.Errorf("create db directory: %w", err)
+	if err := prepareSQLiteFiles(dbPath, log.Printf); err != nil {
+		return nil, err
 	}
 
 	// glebarez/modernc honors only the `_pragma=NAME(VALUE)` DSN form; the

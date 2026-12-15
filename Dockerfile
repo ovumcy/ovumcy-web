@@ -54,7 +54,7 @@ WORKDIR /app
 COPY --from=runtime-assets /etc/passwd /etc/group /etc/
 COPY --from=runtime-assets /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=runtime-assets /usr/share/zoneinfo /usr/share/zoneinfo
-COPY --from=runtime-assets --chown=10001:10001 /app/data /app/data
+COPY --from=runtime-assets --chown=10001:10001 --chmod=0700 /app/data /app/data
 # /app/fence is the mountpoint for the calendar-feed restore fence. It is a
 # SECOND persistent location on purpose: the fence proves the database in
 # front of the app is the one this instance last wrote, so it only works
@@ -67,7 +67,7 @@ COPY --from=runtime-assets --chown=10001:10001 /app/data /app/data
 # either way, writing nothing, unless CALENDAR_FEED_FENCE_OPTOUT=true: a
 # fence on the writable layer is lost on every recreation of the container,
 # and the next start would read the database as a restored backup.
-COPY --from=runtime-assets --chown=10001:10001 /app/fence /app/fence
+COPY --from=runtime-assets --chown=10001:10001 --chmod=0700 /app/fence /app/fence
 COPY --from=builder --chown=10001:10001 /out/ovumcy /app/ovumcy
 
 USER 10001:10001
