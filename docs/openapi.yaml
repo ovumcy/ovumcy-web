@@ -331,8 +331,10 @@ components:
             one that refused (both carry category `forbidden`)
           * `404` — `not found`
           * `405` — `method_not_allowed`
-          * `413` — `request_too_large` (body past the 16 MiB limit: wire size,
-            and for a compressed body its decompressed size too)
+          * `413` — `request_too_large` (body past its route's limit — 16 MiB
+            for the JSON restore with a session, 256 KiB for every other
+            request: wire size, and for a compressed body its decompressed
+            size too)
           * `415` — `unsupported_media_type`
           * `429` — `too many requests`
           * `431` — `request_headers_too_large` (request head past the read
@@ -407,7 +409,8 @@ components:
 
             `category` names the **reason**, not the status, so it is not a
             function of the status code. `413` is the case where that matters:
-            a body past the 16 MiB limit — measured on the wire and, for a
+            a body past its route's limit (16 MiB for the JSON restore with a
+            session, 256 KiB otherwise) — measured on the wire and, for a
             compressed request, on the decompressed stream — is refused before
             the request reaches any operation and carries `too_large` with the
             key `request_too_large`, while a restore payload that parses
