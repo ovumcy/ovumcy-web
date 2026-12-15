@@ -203,6 +203,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		})
 	}
 	dayService := services.NewDayServiceWithTx(dailyLogs, repositories.Users, dayLogTxRunner)
+	dayService.BindErasureJournal(repositories.Journal)
 	var reservedSymptomNames []string
 	if i18nManager != nil {
 		reservedSymptomNames = services.BuiltinSymptomReservedNames(i18nManager)
