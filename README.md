@@ -117,33 +117,43 @@ Keep the `SECRET_KEY` you generate: a recreated container needs the same one. Wi
 <details>
 <summary><strong>Verify the image before running it (recommended)</strong></summary>
 
-Every published image is Cosign-signed (keyless, via GitHub Actions OIDC — no long-lived signing key), carries a SLSA build-provenance attestation, and ships an SBOM attached at build time. Verifying a tagged release needs [`cosign`](https://docs.sigstore.dev/cosign/installation/) and the [`gh`](https://cli.github.com/) CLI:
+Every published image is Cosign-signed (keyless, via GitHub Actions OIDC — no long-lived signing key), carries a SLSA build-provenance attestation, and ships an SBOM attached at build time. Verifying a tagged release needs [`cosign`](https://docs.sigstore.dev/cosign/installation/), the [`gh`](https://cli.github.com/) CLI signed in to any GitHub account, `git` and `docker`. The checks bind the image to the [`v2.5.0` tag](https://github.com/ovumcy/ovumcy-web/releases/tag/v2.5.0) and to the commit it names, not merely to this repository, so an image this workflow signed for another release or for `main` fails them:
 
 ```bash
-# 1. Cosign signature — pins the signer identity (this workflow) and the OIDC issuer
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/ovumcy/ovumcy-web/\.github/workflows/docker-image\.yml@refs/tags/v' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/ovumcy/ovumcy-web:v2.5.0
+TAG=v2.5.0
+# The commit the tag names, read from the source repository rather than from the registry
+SHA=$(git ls-remote https://github.com/ovumcy/ovumcy-web "refs/tags/$TAG^{}" | cut -f1)
+# The digest the tag resolves to now; every check below reads this digest, not the tag
+DIGEST=$(docker buildx imagetools inspect ghcr.io/ovumcy/ovumcy-web:$TAG --format '{{ .Manifest.Digest }}')
 
-# 2. SLSA build provenance (GitHub attestation)
-gh attestation verify oci://ghcr.io/ovumcy/ovumcy-web:v2.5.0 --repo ovumcy/ovumcy-web
+# 1. Cosign signature: this workflow, run for this tag at this commit
+cosign verify "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" \
+  --certificate-identity "https://github.com/ovumcy/ovumcy-web/.github/workflows/docker-image.yml@refs/tags/$TAG" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-ref "refs/tags/$TAG" \
+  --certificate-github-workflow-sha "${SHA:?}"
+
+# 2. SLSA build provenance: built by this workflow from this tag at this commit
+gh attestation verify "oci://ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --repo ovumcy/ovumcy-web \
+  --signer-workflow ovumcy/ovumcy-web/.github/workflows/docker-image.yml \
+  --source-ref "refs/tags/$TAG" --source-digest "${SHA:?}"
 
 # 3. SBOM attached at build time
-docker buildx imagetools inspect ghcr.io/ovumcy/ovumcy-web:v2.5.0 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --format '{{ json .SBOM }}'
 ```
 
-The Docker Hub mirror answers to the same checks: substitute `docker.io/ovumcy/ovumcy-web` for the GHCR name. The mirror is a copy of the signed manifest, not a second build; it is signed on Docker Hub itself by the same workflow identity over the same digest, and the release workflow refuses to report the mirror published until it has run the signature check above against Docker Hub. Details: [SECURITY.md](SECURITY.md#verifying-release-authenticity).
+`${SHA:?}` and `${DIGEST:?}` stop a command whose lookup came back empty. They are load-bearing: cosign and `gh` read an empty commit as no constraint at all, and the check passes without it.
 
-The `v2.5.0` tag is mutable and `pull_policy: always` re-pulls it on every restart, so a one-time check does not by itself guarantee later restarts run the same bytes. To pin the exact image you verified, set `OVUMCY_IMAGE` to its digest instead of the tag:
+The Docker Hub mirror answers to the same checks: substitute `docker.io/ovumcy/ovumcy-web` for the GHCR name, in the digest lookup too. The mirror is a copy of the signed manifest, not a second build; it is signed on Docker Hub itself by the same workflow identity over the same digest, and the release workflow refuses to report the mirror published until that signature verifies on Docker Hub. Details: [SECURITY.md](SECURITY.md#verifying-release-authenticity).
+
+The `v2.5.0` tag is mutable and `pull_policy: always` re-pulls it on every restart, so a one-time check does not by itself guarantee later restarts run the same bytes. To pin the exact image you verified, set `OVUMCY_IMAGE` to the digest you just checked instead of the tag:
 
 ```bash
-# Resolve the digest of the tag you just verified, then pin it in .env:
-docker buildx imagetools inspect ghcr.io/ovumcy/ovumcy-web:v2.5.0 --format '{{ .Manifest.Digest }}'
-# .env → OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web@sha256:<digest>
+# Prints the line to put in .env
+echo "OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}"
 ```
 
-**An untagged, unsigned digest can exist in the GHCR package, and it is safe to ignore.** The release workflow pushes the image by digest, scans every platform, and only then signs and tags it. When the scan refuses, or a step between the push and the signature fails, that digest stays in the public package: no tag, no signature, still pullable by digest, and printed in the failed run's log. Nothing you are told to run resolves to it — every command above names a tag, every tag the workflow writes points at a signed digest, and the Cosign check in step 1 fails on a digest that was never signed. It is kept rather than deleted on purpose: deleting it would need delete rights over the whole package inside the publish job — a `delete:packages` token, or the Admin role for this repository's `GITHUB_TOKEN` on the package — and either would let a compromised publish step delete signed releases too, a larger risk than an unsigned digest that verification already refuses.
+**An untagged, unsigned digest can exist in the GHCR package, and it is safe to ignore.** The release workflow pushes the image by digest, scans every platform, and only then signs and tags it. When the scan refuses, or a step between the push and the signature fails, that digest stays in the public package: no tag, no signature, still pullable by digest, and printed in the failed run's log. Nothing you are told to run resolves to it — every command above starts from a tag, every tag the workflow writes points at a signed digest, and the Cosign check in step 1 fails on a digest that was never signed. It is kept rather than deleted on purpose: deleting it would need delete rights over the whole package inside the publish job — a `delete:packages` token, or the Admin role for this repository's `GITHUB_TOKEN` on the package — and either would let a compromised publish step delete signed releases too, a larger risk than an unsigned digest that verification already refuses.
 
 </details>
 

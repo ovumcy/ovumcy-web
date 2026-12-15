@@ -560,30 +560,56 @@ func TestTheMirrorNameIsSpelledOnceAcrossTheRepository(t *testing.T) {
 const thisRepositoryIdentityPattern = `^https://github\.com/ovumcy/ovumcy-web/\.github/workflows/docker-image\.yml@`
 
 // TestTheDocumentedVerificationCommandNamesTheSignerTheWorkflowChecks reads the
-// `cosign verify` command SECURITY.md gives an operator. It is literal text
-// beside a pattern the workflow computes: a command naming another signer
-// either rejects every genuine release or accepts an image this workflow never
-// signed, and no step of the publish job reads the document.
+// `cosign verify` and `gh attestation verify` commands SECURITY.md and
+// README.md give an operator. They are literal text beside a pattern the
+// workflow computes: a command naming another signer either rejects every
+// genuine release or accepts an image this workflow never signed, and no step
+// of the publish job reads the documents. The publish job's own pattern stops
+// at the repository; an operator's check may not, because that pattern also
+// accepts every other release and every build of `main`, so each document must
+// pin the tag's identity and the commit the tag names, and must not fall back
+// to the pattern.
 func TestTheDocumentedVerificationCommandNamesTheSignerTheWorkflowChecks(t *testing.T) {
-	policy := workflowfile.Read(t, "SECURITY.md")
-	for _, flag := range []struct {
-		name string
-		want string
-		re   *regexp.Regexp
-	}{
-		{"--certificate-identity-regexp", thisRepositoryIdentityPattern, regexp.MustCompile(`--certificate-identity-regexp '([^']+)'`)},
-		{"--certificate-oidc-issuer", "https://token.actions.githubusercontent.com", regexp.MustCompile(`--certificate-oidc-issuer (\S+)`)},
-	} {
-		matches := flag.re.FindAllStringSubmatch(policy, -1)
-		if len(matches) == 0 {
-			t.Errorf("SECURITY.md no longer carries a `cosign verify` command with %s, so the signer an operator is told to check is compared against nothing", flag.name)
-			continue
-		}
-		for _, match := range matches {
-			if match[1] != flag.want {
-				t.Errorf("SECURITY.md tells an operator to verify with %s %q while the publish job checks its own signature against %q", flag.name, match[1], flag.want)
+	signer := regexp.MustCompile(thisRepositoryIdentityPattern)
+	identityFlag := regexp.MustCompile(`--certificate-identity "([^"]+)"`)
+	issuerFlag := regexp.MustCompile(`--certificate-oidc-issuer (\S+)`)
+	for _, document := range []string{"SECURITY.md", "README.md"} {
+		t.Run(document, func(t *testing.T) {
+			text := workflowfile.Read(t, document)
+			if strings.Contains(text, "--certificate-identity-regexp") {
+				t.Errorf("%s hands an operator --certificate-identity-regexp, which binds the image to the repository alone and accepts any release of it", document)
 			}
-		}
+			identities := identityFlag.FindAllStringSubmatch(text, -1)
+			if len(identities) == 0 {
+				t.Errorf("%s no longer carries a `cosign verify` command with --certificate-identity, so the signer an operator is told to check is compared against nothing", document)
+			}
+			for _, match := range identities {
+				if !signer.MatchString(match[1]) || !strings.HasSuffix(match[1], `@refs/tags/$TAG`) {
+					t.Errorf("%s tells an operator to verify with --certificate-identity %q, which is not the publish job's signer %q pinned to the tag's own run", document, match[1], thisRepositoryIdentityPattern)
+				}
+			}
+			issuers := issuerFlag.FindAllStringSubmatch(text, -1)
+			if len(issuers) == 0 {
+				t.Errorf("%s names no --certificate-oidc-issuer", document)
+			}
+			for _, match := range issuers {
+				if match[1] != "https://token.actions.githubusercontent.com" {
+					t.Errorf("%s tells an operator to verify with issuer %q", document, match[1])
+				}
+			}
+			// cosign and gh both read an empty value as no constraint, so the
+			// commit is pinned only where an empty lookup stops the command.
+			for _, pin := range []string{
+				`--certificate-github-workflow-ref "refs/tags/$TAG"`,
+				`--certificate-github-workflow-sha "${SHA:?}"`,
+				`--source-ref "refs/tags/$TAG" --source-digest "${SHA:?}"`,
+				`--signer-workflow ovumcy/ovumcy-web/.github/workflows/docker-image.yml`,
+			} {
+				if !strings.Contains(text, pin) {
+					t.Errorf("%s no longer pins %s, so its check passes on an image signed for another release or for main", document, pin)
+				}
+			}
+		})
 	}
 }
 
