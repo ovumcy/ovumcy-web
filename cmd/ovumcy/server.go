@@ -170,6 +170,11 @@ var embeddedStaticAssets = sync.OnceValue(func() fs.FS {
 // must not mint a cookie on them: a shared cache would replay one visitor's
 // Set-Cookie to the next. A /static path naming no file stays outside, so the
 // NotFound page it falls through to still carries a token.
+//
+// Unlike api.IsCalendarFeedRequest this is not a no-cookie contract over every
+// spelling the router accepts: it matches the canonical spellings the app
+// links and probes use, and a case or trailing-slash variant keeps the cookie,
+// which is the safe side of a mismatch.
 func isCookielessPublicRead(method, path string) bool {
 	if method != fiber.MethodGet && method != fiber.MethodHead {
 		return false
