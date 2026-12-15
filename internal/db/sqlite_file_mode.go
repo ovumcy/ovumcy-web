@@ -30,7 +30,7 @@ func prepareSQLiteFiles(dbPath string, logf func(string, ...any)) error {
 		return nil
 	}
 
-	if file, err := os.OpenFile(dbPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, sqliteFileMode); err == nil {
+	if file, err := os.OpenFile(filepath.Clean(dbPath), os.O_RDWR|os.O_CREATE|os.O_EXCL, sqliteFileMode); err == nil {
 		if err := file.Close(); err != nil {
 			return fmt.Errorf("create db file: %w", err) // codecov:ignore -- close of a freshly created empty file does not fail
 		}
