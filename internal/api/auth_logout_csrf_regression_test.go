@@ -50,6 +50,9 @@ func TestAuthLogoutPostWithCSRFRedirectsAndClearsCookies(t *testing.T) {
 	if location := response.Header.Get("Location"); location != "/login" {
 		t.Fatalf("expected redirect to /login, got %q", location)
 	}
+	if got := response.Header.Get("Clear-Site-Data"); got != `"cache"` {
+		t.Fatalf(`expected Clear-Site-Data "cache" on logout, got %q`, got)
+	}
 
 	// Every sealed cookie scoped to the ended session comes back retracted, the
 	// pending TOTP enrollment secret and the one-time calendar-feed subscribe URL

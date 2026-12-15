@@ -115,7 +115,7 @@ func TestCrawlersAreToldToStayOutOnTheProductionStack(t *testing.T) {
 func TestContentSecurityPolicyIsServedVerbatimOnTheProductionStack(t *testing.T) {
 	app := newCalendarFeedNoCookieTestApp(t)
 
-	const want = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; require-trusted-types-for 'script'; trusted-types ovumcy-htmx ovumcy"
+	const want = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; require-trusted-types-for 'script'; trusted-types ovumcy-htmx ovumcy"
 	for _, path := range []string{"/login", "/api/v1/users/current"} {
 		response, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil), testConfigNoTimeout)
 		if err != nil {
@@ -185,7 +185,7 @@ func TestContentSecurityPolicyNamesNoOtherOriginOnTheProductionStack(t *testing.
 		"connect-src":     {"'self'"},
 		"manifest-src":    {"'self'"},
 		"object-src":      {"'none'"},
-		"base-uri":        {"'self'"},
+		"base-uri":        {"'none'"},
 		"form-action":     {"'self'"},
 		"frame-ancestors": {"'none'"},
 		"worker-src":      {"'none'"},

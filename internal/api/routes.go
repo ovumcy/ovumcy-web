@@ -298,6 +298,9 @@ const (
 	HeaderXRobotsTag = "X-Robots-Tag"
 	RobotsTagNoIndex = "noindex, nofollow"
 
+	headerClearSiteData = "Clear-Site-Data"
+	clearSiteDataCache  = `"cache"`
+
 	robotsTxtBody = "User-agent: *\nDisallow: /\n"
 )
 
