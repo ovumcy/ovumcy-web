@@ -116,10 +116,20 @@ func TestWebhookTestMessageShowsOnlyOurReason(t *testing.T) {
 	response := settingsFormRequestWithCSRF(t, owner, http.MethodPost, "/api/v1/users/current/webhook/test", url.Values{}, map[string]string{"HX-Request": "true"})
 	assertStatusCode(t, response, http.StatusOK)
 	body := mustReadBodyString(t, response.Body)
-	if !strings.Contains(body, `data-flash-key="settings.error.webhook_test_not_delivered"`) || !strings.Contains(body, "data-egress-webhook-test-reason") {
+	document := mustParseHTMLDocument(t, body)
+	flash := htmlFlashByKey(document, "settings.error.webhook_test_not_delivered")
+	if flash == nil || htmlElementWithAttr(flash, "data-egress-webhook-test-reason") == nil {
 		t.Fatalf("the card does not show the not-delivered outcome with its reason: %s", body)
 	}
+	shown := htmlNodeText(flash)
 	for _, leak := range []string{"503", "upstream-secret-detail", "10.0.0.7", "812ms"} {
+		if strings.Contains(shown, leak) {
+			t.Fatalf("the outcome %q carries %q from the remote side", shown, leak)
+		}
+	}
+	// Whole-body markers must be impossible in random base64/hex tokens and
+	// nonces: a bare "503" or "812ms" can occur there by chance.
+	for _, leak := range []string{"upstream-secret-detail", "10.0.0.7:443", "status 503", "took 812ms"} {
 		if strings.Contains(body, leak) {
 			t.Fatalf("the answer carries %q from the remote side", leak)
 		}
