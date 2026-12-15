@@ -28,7 +28,9 @@ ovumcy123 ovumcy2025 ovumcy2026 period123 cycle1234
 	return set
 }()
 
+// isCommonPassword ignores edge whitespace, so a padded listed password is
+// refused on every path whether or not that path trims what it stores.
 func isCommonPassword(password string) bool {
-	_, found := commonPasswords[strings.ToLower(password)]
+	_, found := commonPasswords[strings.ToLower(strings.TrimSpace(password))]
 	return found
 }
