@@ -171,3 +171,13 @@ func TestAttemptLimiterReserveGatedRefusesWithoutAGate(t *testing.T) {
 		t.Fatal("a request with no gate was admitted")
 	}
 }
+
+func TestAttemptLimiterReserveGatedBooksADuplicateGateOnce(t *testing.T) {
+	limiter := NewAttemptLimiter()
+	budget := AttemptBudget{Scope: "x", Limit: 2, Window: time.Hour}
+	gate := GatedKey{Key: "x:client:a", Budget: budget}
+	reservation, admitted, _ := limiter.ReserveGated([]GatedKey{gate, gate}, nil, loginServiceTestNow, budget)
+	if !admitted || len(reservation.holds) != 1 {
+		t.Fatalf("admitted=%v holds=%v, want one hold for a repeated gate", admitted, reservation.holds)
+	}
+}
