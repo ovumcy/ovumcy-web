@@ -19,7 +19,7 @@ http:
     # (`ovumcy readycheck`); the public edge has no use for it, so this router
     # wins on priority and admits only loopback, which no public client is.
     ovumcy-readiness:
-      rule: "Host(`ovumcy.example.com`) && PathRegexp(`(?i)^/readyz/?$`)"
+      rule: "Host(`ovumcy.example.com`) && PathRegexp(`(?i)/readyz/*$`)"
       priority: 1000
       entryPoints:
         - websecure
