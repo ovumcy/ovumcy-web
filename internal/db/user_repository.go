@@ -2538,12 +2538,14 @@ func (repo *UserRepository) purgeExpiredOIDCLogoutStatesBestEffort(ctx context.C
 // before the next automatic checkpoint (1000 pages, or closing the last
 // connection) still holds what the owner erased. TRUNCATE waits busy_timeout on
 // readers and writers; one that outlasts it leaves the log to the next
-// checkpoint, and the committed erasure is not reported as failed for it.
+// checkpoint, and the committed erasure is not reported as failed for it. The
+// request's cancellation is dropped: a client that leaves after the commit must
+// not leave the erased pages behind.
 func (repo *UserRepository) truncateSQLiteJournalBestEffort(ctx context.Context) {
 	if repo.database.Name() != string(DriverSQLite) {
 		return
 	}
-	_ = repo.database.WithContext(ctx).Exec("PRAGMA wal_checkpoint(TRUNCATE)").Error
+	_ = repo.database.WithContext(context.WithoutCancel(ctx)).Exec("PRAGMA wal_checkpoint(TRUNCATE)").Error
 }
 
 // CompleteOnboarding records the onboarding baseline and, when autoPeriodFill
