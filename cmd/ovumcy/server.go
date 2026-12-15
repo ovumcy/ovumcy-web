@@ -8,6 +8,7 @@ import (
 	"mime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -48,7 +49,10 @@ const (
 	headerCrossOriginResourcePolicy  = "Cross-Origin-Resource-Policy"
 	crossOriginResourcePolicyDefault = "same-origin"
 
-	// maxRequestBodyBytes caps the raw HTTP request body. It is sized for the
+	// maxRequestBodyBytes caps the raw HTTP request body of the JSON restore
+	// (installPerRouteBodyLimits holds every other route to
+	// maxOrdinaryRequestBodyBytes) and the decoded size of any compressed
+	// body. It is sized for the
 	// largest supported JSON restore: services.MaxImportEntries (20000) day
 	// records serialize to ~8-12 MiB, so 16 MiB keeps the documented import
 	// capacity reachable over HTTP with headroom, while still bounding the body
@@ -96,6 +100,7 @@ const (
 // already-tested collaborator), pull it into its own tested function instead.
 func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
 	app := fiber.New(fiberConfig(config.Proxy, handler))
+	installPerRouteBodyLimits(app)
 	configureFiberMiddleware(app, config, handler)
 	registerStaticContentTypes()
 	app.Use("/static", restampSecurityHeadersAfter(newStaticAssetHandler(handler.AssetVersion()), config.HSTSEnabled))
@@ -128,10 +133,7 @@ func registerStaticContentTypes() {
 // build's own token, not any token a client chose, is what keeps a shared cache
 // from storing today's bytes under a future release's URL.
 func newStaticAssetHandler(assetVersion string) fiber.Handler {
-	assets, err := fs.Sub(staticassets.Files, "static")
-	if err != nil {
-		log.Fatalf("static assets init failed: %v", err) // codecov:ignore -- unreachable: the embedded static/ subtree always exists at build time.
-	}
+	assets := embeddedStaticAssets()
 	immutable := isSingleBuildAssetVersion(assetVersion)
 	cacheControl := "public, max-age=" + strconv.Itoa(staticAssetMaxAgeSeconds)
 	return static.New("", static.Config{
@@ -161,6 +163,37 @@ func newStaticAssetHandler(assetVersion string) fiber.Handler {
 // "dev-<start time>" (no VCS stamp), "<rev>-dirty" (uncommitted changes), and a
 // hand-set BUILD_REVISION such as "local" or a version tag reused across
 // rebuilds.
+// embeddedStaticAssets is the /static tree newStaticAssetHandler serves.
+var embeddedStaticAssets = sync.OnceValue(func() fs.FS {
+	assets, err := fs.Sub(staticassets.Files, "static")
+	if err != nil {
+		log.Fatalf("static assets init failed: %v", err) // codecov:ignore -- unreachable: the embedded static/ subtree always exists at build time.
+	}
+	return assets
+})
+
+// isCookielessPublicRead reports whether a request is a GET or HEAD for an
+// embedded /static file or a health probe. Those answers are publicly
+// cacheable or polled by machines and render no form, so the CSRF middleware
+// must not mint a cookie on them: a shared cache would replay one visitor's
+// Set-Cookie to the next. A /static path naming no file stays outside, so the
+// NotFound page it falls through to still carries a token.
+func isCookielessPublicRead(method, path string) bool {
+	if method != fiber.MethodGet && method != fiber.MethodHead {
+		return false
+	}
+	switch path {
+	case "/healthz", "/readyz":
+		return true
+	}
+	name, ok := strings.CutPrefix(path, "/static/")
+	if !ok || !fs.ValidPath(name) {
+		return false
+	}
+	info, err := fs.Stat(embeddedStaticAssets(), name)
+	return err == nil && info.Mode().IsRegular()
+}
+
 func isSingleBuildAssetVersion(token string) bool {
 	if len(token) < assetVersionShortRevisionLength {
 		return false
@@ -526,11 +559,14 @@ func csrfMiddlewareConfig(cookieSecure bool, handler *api.Handler) csrf.Config {
 		// api.IsCalendarFeedRequest's own godoc for why a mutating verb, or a
 		// neighbour that merely shares the prefix's characters, never reaches
 		// this skip.
+		//
+		// isCookielessPublicRead is a third skip of that safe-method kind: no
+		// Set-Cookie on cacheable static files and health probes.
 		Next: func(c fiber.Ctx) bool {
 			if c.Method() == fiber.MethodPost && c.Path() == security.OIDCCallbackPath {
 				return true
 			}
-			return api.IsCalendarFeedRequest(c.Method(), c.Path())
+			return api.IsCalendarFeedRequest(c.Method(), c.Path()) || isCookielessPublicRead(c.Method(), c.Path())
 		},
 		// Fiber v3 removed KeyLookup and ContextKey: the token source is now a
 		// typed extractors.Extractor (see api.CSRFTokenExtractor, form-then-
