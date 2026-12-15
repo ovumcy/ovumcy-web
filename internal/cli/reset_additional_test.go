@@ -511,6 +511,11 @@ func TestMapResetPasswordErrorMapsRemainingSentinels(t *testing.T) {
 			want: "password is required",
 		},
 		{
+			name: "common password",
+			err:  services.ErrAuthPasswordTooCommon,
+			want: "password is on the common-password list; choose a less predictable one",
+		},
+		{
 			name: "unmapped error wraps with context",
 			err:  errors.New("db exploded"),
 			want: "reset password: db exploded",

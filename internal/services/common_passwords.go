@@ -12,7 +12,7 @@ var commonPasswords = func() map[string]struct{} {
 	for _, entry := range strings.Fields(`
 password1 password12 password123 password1234 password12345 password123456 password01 password2 password3 password7 password9 password99 password2024 password2025 password2026
 passw0rd p4ssw0rd p@ssw0rd1 passw0rd1 pa55w0rd pa55word1 password1! password123!
-qwerty12 qwerty123 qwerty1234 qwerty12345 qwerty123456 qwertyui1 qwerty01 qwerty11 qwerty1 1qaz2wsx qazwsx123 1q2w3e4r 1q2w3e4r5t 1q2w3e4r5t6y q1w2e3r4 q1w2e3r4t5 zaq12wsx asdfgh123 asdf1234 zxcvbn123 zxcvbnm1
+qwerty12 qwerty123 qwerty1234 qwerty12345 qwerty123456 qwertyui1 qwerty01 qwerty11 1qaz2wsx qazwsx123 1q2w3e4r 1q2w3e4r5t 1q2w3e4r5t6y q1w2e3r4 q1w2e3r4t5 zaq12wsx asdfgh123 asdf1234 zxcvbn123 zxcvbnm1
 abc12345 abcd1234 abcde12345 abc123456 abcdef123 a1b2c3d4 aa123456 aa12345678 abc123abc
 welcome1 welcome12 welcome123 welcome2024 welcome2025 welcome2026
 iloveyou1 iloveyou2 iloveyou12 iloveyou123 loveyou123

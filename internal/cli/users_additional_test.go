@@ -456,6 +456,7 @@ func TestMapUsersCreateError(t *testing.T) {
 		{"email required", services.ErrOperatorUserEmailRequired, "email is required"},
 		{"invalid email", services.ErrOperatorUserEmailInvalid, "invalid email address"},
 		{"weak password", services.ErrOperatorUserPasswordWeak, "strength"},
+		{"common password", services.ErrOperatorUserPasswordTooCommon, "common-password list"},
 		{"duplicate", services.ErrOperatorUserEmailExists, "already exists"},
 		{"other", errors.New("boom"), "create owner"},
 	}

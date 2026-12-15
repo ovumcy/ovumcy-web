@@ -273,9 +273,15 @@ func TestValidatePasswordStrengthRefusesCommonPasswords(t *testing.T) {
 }
 
 func TestCommonPasswordListIsLowercaseAndReachable(t *testing.T) {
+	if len(commonPasswords) == 0 {
+		t.Fatal("the common-password list is empty")
+	}
 	for entry := range commonPasswords {
 		if entry != strings.ToLower(entry) {
 			t.Fatalf("entry %q is not lowercase, so no input can match it", entry)
+		}
+		if len([]rune(entry)) < 8 {
+			t.Fatalf("entry %q is shorter than the 8-rune floor, so the length rule refuses it first", entry)
 		}
 	}
 }
