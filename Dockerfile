@@ -68,7 +68,7 @@ COPY --from=runtime-assets --chown=10001:10001 --chmod=0700 /app/data /app/data
 # fence on the writable layer is lost on every recreation of the container,
 # and the next start would read the database as a restored backup.
 COPY --from=runtime-assets --chown=10001:10001 --chmod=0700 /app/fence /app/fence
-COPY --from=builder --chown=10001:10001 /out/ovumcy /app/ovumcy
+COPY --from=builder --chown=0:0 --chmod=0755 /out/ovumcy /app/ovumcy
 
 USER 10001:10001
 
