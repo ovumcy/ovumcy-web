@@ -100,7 +100,7 @@ const (
 // already-tested collaborator), pull it into its own tested function instead.
 func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
 	app := fiber.New(fiberConfig(config.Proxy, handler))
-	installPerRouteBodyLimits(app)
+	installPerRouteBodyLimits(app, config.CookieSecure)
 	configureFiberMiddleware(app, config, handler)
 	registerStaticContentTypes()
 	app.Use("/static", restampSecurityHeadersAfter(newStaticAssetHandler(handler.AssetVersion()), config.HSTSEnabled))

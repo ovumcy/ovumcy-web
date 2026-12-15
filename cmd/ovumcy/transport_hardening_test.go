@@ -109,20 +109,22 @@ func TestImportJSONPathNamesARegisteredRoute(t *testing.T) {
 func TestRequestBodyLimitForKeepsTheLargeCapForTheRestoreOnly(t *testing.T) {
 	for _, tc := range []struct {
 		method, uri string
+		session     bool
 		want        int
 	}{
-		{fiber.MethodPost, importJSONPath, maxRequestBodyBytes},
-		{fiber.MethodPost, importJSONPath + "/", maxRequestBodyBytes},
-		{fiber.MethodPost, strings.ToUpper(importJSONPath) + "?x=1", maxRequestBodyBytes},
-		{fiber.MethodPut, importJSONPath, maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPost, importJSONPath + "x", maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPost, "/api/v1/sessions", maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPost, "/api/v1/users", maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPost, "/auth/oidc/callback", maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPut, "/api/v1/days/2026-01-01", maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, importJSONPath, true, maxRequestBodyBytes},
+		{fiber.MethodPost, importJSONPath + "/", true, maxRequestBodyBytes},
+		{fiber.MethodPost, strings.ToUpper(importJSONPath) + "?x=1", true, maxRequestBodyBytes},
+		{fiber.MethodPost, importJSONPath, false, maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPut, importJSONPath, true, maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, importJSONPath + "x", true, maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, "/api/v1/sessions", false, maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, "/api/v1/users", false, maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, "/auth/oidc/callback", false, maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPut, "/api/v1/days/2026-01-01", true, maxOrdinaryRequestBodyBytes},
 	} {
-		if got := requestBodyLimitFor([]byte(tc.method), []byte(tc.uri)); got != tc.want {
-			t.Fatalf("%s %s: limit %d, want %d", tc.method, tc.uri, got, tc.want)
+		if got := requestBodyLimitFor([]byte(tc.method), []byte(tc.uri), tc.session); got != tc.want {
+			t.Fatalf("%s %s (session cookie %v): limit %d, want %d", tc.method, tc.uri, tc.session, got, tc.want)
 		}
 	}
 	if maxOrdinaryRequestBodyBytes >= maxRequestBodyBytes {
@@ -147,20 +149,36 @@ func TestOversizedBodyIsRefusedBeforeRoutingOutsideTheRestore(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	address := listener.Addr().String()
 
-	for _, path := range []string{"/api/v1/sessions", "/api/v1/users", "/api/v1/password-resets", "/auth/oidc/callback", api.LanguageSwitchPath, "/api/v1/days/2026-01-01"} {
-		status, body, _ := sendRawRequest(t, address, fmt.Sprintf(
-			"POST %s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: %d\r\nConnection: close\r\n\r\n",
-			path, address, maxOrdinaryRequestBodyBytes+1))
-		if status != http.StatusRequestEntityTooLarge {
-			t.Fatalf("POST %s declaring %d bytes: status %d, want 413 (body %q)", path, maxOrdinaryRequestBodyBytes+1, status, body)
+	sessionCookie := api.AuthCookieWireName(false) + "=present"
+	declareOnly := func(path, cookie string, length int) (int, string) {
+		raw := fmt.Sprintf("POST %s HTTP/1.1\r\nHost: %s\r\nAccept: application/json\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: %d\r\n", path, address, length)
+		if cookie != "" {
+			raw += "Cookie: " + cookie + "\r\n"
+		}
+		status, body, _ := sendRawRequest(t, address, raw+"Connection: close\r\n\r\n")
+		return status, body
+	}
+	refused := func(what string, status int, body string) {
+		t.Helper()
+		if status != http.StatusRequestEntityTooLarge || !strings.Contains(body, "request_too_large") {
+			t.Fatalf("%s: status %d body %q, want the mapped 413 request_too_large", what, status, body)
 		}
 	}
 
+	for _, path := range []string{"/api/v1/sessions", "/api/v1/users", "/api/v1/password-resets", "/auth/oidc/callback", api.LanguageSwitchPath, "/api/v1/days/2026-01-01"} {
+		status, body := declareOnly(path, sessionCookie, maxOrdinaryRequestBodyBytes+1)
+		refused("POST "+path, status, body)
+	}
+	status, body := declareOnly(importJSONPath, "", maxOrdinaryRequestBodyBytes+1)
+	refused("restore without a session cookie", status, body)
+	status, body = declareOnly(importJSONPath, sessionCookie, maxRequestBodyBytes+1)
+	refused("restore past its own cap", status, body)
+
 	payload := strings.Repeat("a", maxOrdinaryRequestBodyBytes+1)
-	status, body, _ := sendRawRequest(t, address, fmt.Sprintf(
-		"POST %s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
-		importJSONPath, address, len(payload), payload))
+	status, body, _ = sendRawRequest(t, address, fmt.Sprintf(
+		"POST %s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\nCookie: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
+		importJSONPath, address, sessionCookie, len(payload), payload))
 	if status == http.StatusRequestEntityTooLarge {
-		t.Fatalf("POST %s with %d bytes must stay under the restore cap (body %q)", importJSONPath, len(payload), body)
+		t.Fatalf("POST %s with %d bytes and a session cookie must stay under the restore cap (body %q)", importJSONPath, len(payload), body)
 	}
 }

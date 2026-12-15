@@ -81,6 +81,12 @@ func (handler *Handler) requestSealedCookieValues(c fiber.Ctx, spec sealedCookie
 	return values
 }
 
+// AuthCookieWireName is the session cookie's name for a deployment. Its
+// presence says nothing about validity; only AuthRequired decides that.
+func AuthCookieWireName(cookieSecure bool) string {
+	return cookieWireName(authCookieName, authCookieSpec.path, cookieSecure)
+}
+
 // CSRFCookieWireName is the csrf middleware's cookie name for a deployment;
 // the middleware is mounted at Path=/.
 func CSRFCookieWireName(cookieSecure bool) string {
