@@ -127,6 +127,7 @@
   "auth.error.sso_sign_in_unavailable": "Akaun SSO ini belum boleh log masuk. Jika anda sudah mempunyai akaun di sini, log masuk dengan kaedah sedia ada dan pautkan penyedia ini dalam Tetapan. Jika tidak, hubungi pengendali.",
   "auth.error.local_sign_in_unavailable": "Log masuk setempat dimatikan untuk pemasangan ini. Gunakan SSO.",
   "auth.error.web_sign_in_unavailable": "Akaun ini tidak tersedia dalam Ovumcy Web.",
+  "auth.error.two_factor_unavailable": "Pengesahan dua faktor akaun ini tidak dapat disemak pada pelayan ini. Gunakan \"Lupa kata laluan\" dengan kod pemulihan, atau hubungi pengendali pelayan. Selepas itu, matikan dan hidupkan semula pengesahan dua faktor dalam Tetapan.",
   "auth.error.local_recovery_unavailable": "Pemulihan kata laluan setempat dimatikan sehingga kata laluan setempat ditetapkan.",
   "auth.error.too_many_forgot_password_attempts": "Terlalu banyak percubaan pemulihan. Tunggu sebentar sebelum mencuba lagi.",
   "auth.error.too_many_totp_challenge_attempts": "Terlalu banyak percubaan kod dua faktor. Tunggu sebentar sebelum mencuba lagi.",

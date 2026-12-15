@@ -11,6 +11,13 @@ import (
 var ErrLoginResetTokenIssue = errors.New("login reset token issue")
 var ErrAuthLoginRateLimited = errors.New("auth login rate limited")
 
+// ErrAuthSecondFactorUnavailable refuses a sign-in whose account has TOTP
+// enrolled but a stored secret that no longer decrypts (a SECRET_KEY rotation
+// or loss). No session or reset token is issued on the first factor alone
+// (WEB-621); the way back is the recovery-code reset or the operator's
+// `reset-password --full`.
+var ErrAuthSecondFactorUnavailable = errors.New("auth second factor unavailable")
+
 type LoginAuthService interface {
 	AuthenticateCredentials(ctx context.Context, email string, password string) (models.User, error)
 }
@@ -33,25 +40,24 @@ type LoginService struct {
 	totp TOTPFactorVerifier
 }
 
-// Why a sign-in was routed to the forced reset. The reset_required security
-// event carries it so an operator can tell an account they flagged from one a
-// SECRET_KEY rotation degraded to a password-only reset (WEB-401 R-A4).
-const (
-	ResetCauseMustChangePassword = "must_change_password"
-	ResetCauseTOTPUnverifiable   = "totp_unverifiable"
-)
+// Why a sign-in was routed to the forced reset; the reset_required security
+// event carries it. An operator flag is the only cause since WEB-621: an
+// unverifiable second factor is refused, never reset on the password alone.
+const ResetCauseMustChangePassword = "must_change_password"
 
 // forcedResetCause is "" when the account is not routed to the forced reset.
-// MustChangePassword outranks an unverifiable TOTP, as in the routing itself.
-func forcedResetCause(mustChangePassword bool, totpUnverifiable bool) string {
-	switch {
-	case mustChangePassword:
+func forcedResetCause(mustChangePassword bool) string {
+	if mustChangePassword {
 		return ResetCauseMustChangePassword
-	case totpUnverifiable:
-		return ResetCauseTOTPUnverifiable
-	default:
-		return ""
 	}
+	return ""
+}
+
+// secondFactorUnavailable reports an account whose enrolled TOTP secret does
+// not decrypt and that no operator flag routes to the forced reset: sign-in
+// cannot satisfy its second factor, so it is refused (WEB-621).
+func secondFactorUnavailable(user models.User, totp TOTPFactorVerifier) bool {
+	return !user.MustChangePassword && user.TOTPEnabled && totp != nil && totp.Unverifiable(user)
 }
 
 type LoginResult struct {
@@ -147,22 +153,18 @@ func (service *LoginService) Authenticate(
 	result := LoginResult{User: user}
 
 	// MustChangePassword is a routing flag an operator sets out of band
-	// (`ovumcy reset-password <email>`) and outranks TOTP unconditionally —
-	// it answers "where does this request go next," not "is the second
-	// factor checkable."
+	// (`ovumcy reset-password <email>`) and outranks TOTP unconditionally:
+	// the operator's step is the out-of-band factor.
 	//
-	// totpUnverifiable answers the second question directly: the account is
-	// enrolled in TOTP but its stored secret does not decrypt (a SECRET_KEY
-	// rotation is the common cause), so no code the authenticator produces
-	// can ever satisfy a 2FA challenge for it. Routing that account into the
-	// challenge would be a permanent lockout; skipping the factor silently
-	// would be a bypass. The forced-reset flow is the sanctioned escape
-	// hatch for both reasons, so it is chosen here because the factor is
-	// unverifiable — independently of whether an operator has also flagged
-	// the account — not only when the routing flag happens to be set.
-	totpUnverifiable := user.TOTPEnabled && service.totp != nil && service.totp.Unverifiable(user)
+	// Without it, an enrolled TOTP whose secret does not decrypt (a SECRET_KEY
+	// rotation is the common cause) can satisfy no challenge, and a reset on
+	// the password alone would issue a session on one factor. Refuse instead
+	// (WEB-621): the recovery-code reset or the operator path is the way back.
+	if secondFactorUnavailable(user, service.totp) {
+		return LoginResult{}, ErrAuthSecondFactorUnavailable
+	}
 
-	if cause := forcedResetCause(user.MustChangePassword, totpUnverifiable); cause != "" {
+	if cause := forcedResetCause(user.MustChangePassword); cause != "" {
 		// Authenticate only reaches this branch after AuthenticateCredentials
 		// has verified a LOCAL password, and the plain login route is
 		// Authenticate's only caller (WEB-77 removed the other one, OIDC

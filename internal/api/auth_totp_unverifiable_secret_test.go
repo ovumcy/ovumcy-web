@@ -13,36 +13,22 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 	"github.com/pquerna/otp/totp"
+	"gorm.io/gorm"
 )
 
-// TestLoginRoutesUnverifiableTOTPToForcedResetWithoutMustChangePassword is the
-// API-level proof this change exists for: an account enrolled in TOTP whose
-// stored secret cannot be decrypted under the instance's active SECRET_KEY —
-// simulating a SECRET_KEY rotation — but carrying NO operator-set
-// must_change_password must still land on /reset-password, exactly like an
-// operator-flagged account, rather than either:
-//   - a permanent lockout at /auth/2fa (a 2FA-pending cookie for a challenge
-//     no code could ever satisfy), or
-//   - a silent bypass straight to a live session.
-//
-// Before this change, LoginService.Authenticate read the raw TOTPEnabled
-// column: this account would have received RequiresTOTP=true and been sent
-// to a 2FA challenge it could never pass.
-func TestLoginRoutesUnverifiableTOTPToForcedResetWithoutMustChangePassword(t *testing.T) {
+// TestLoginRefusesUnverifiableTOTPWithoutMustChangePassword pins WEB-621 at
+// the API: an account enrolled in TOTP whose stored secret does not decrypt
+// under the active SECRET_KEY (a rotation), with no operator-set
+// must_change_password, is refused after a correct password. It gets no
+// session, no 2FA-pending cookie for a challenge no code could satisfy, and no
+// reset cookie: a forced reset on the password alone would issue a session on
+// one factor. The refusal names the cause so the owner knows the way back.
+func TestLoginRefusesUnverifiableTOTPWithoutMustChangePassword(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "totp-unverifiable-login@example.com", "StrongPass1", true)
 	setupTOTPForUser(t, database, user.ID, []byte(testAppSecretKey))
+	corruptTOTPSecretForTest(t, database, user.ID)
 
-	// Simulate a SECRET_KEY rotation: overwrite the stored ciphertext with a
-	// value sealed under a key this instance does not hold. totp_enabled is
-	// left untouched — the account is still enrolled, just unverifiable.
-	rotated, err := security.EncryptField("does-not-matter", []byte("a-completely-different-secret-k"), []byte("irrelevant-aad"))
-	if err != nil {
-		t.Fatalf("EncryptField: %v", err)
-	}
-	if err := database.Model(&models.User{}).Where("id = ?", user.ID).Update("totp_secret", rotated).Error; err != nil {
-		t.Fatalf("corrupt totp_secret: %v", err)
-	}
 	var beforeLogin models.User
 	if err := database.First(&beforeLogin, user.ID).Error; err != nil {
 		t.Fatalf("reload user: %v", err)
@@ -57,38 +43,88 @@ func TestLoginRoutesUnverifiableTOTPToForcedResetWithoutMustChangePassword(t *te
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/sessions", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
 	resp, err := app.Test(req, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("POST /api/v1/sessions: %v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("status = %d, want 303", resp.StatusCode)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", resp.StatusCode)
 	}
-	if loc := resp.Header.Get("Location"); loc != "/reset-password" {
-		t.Fatalf("Location = %q, want /reset-password (an unverifiable TOTP secret must reach the forced-reset escape hatch)", loc)
+	if got := readAPIError(t, resp.Body); got != authSecondFactorUnavailableErrorSpec().Key {
+		t.Fatalf("error = %q, want %q", got, authSecondFactorUnavailableErrorSpec().Key)
 	}
-	if c := responseCookie(resp.Cookies(), authCookieName); c != nil && strings.TrimSpace(c.Value) != "" {
-		t.Error("did not expect an auth cookie — that would be a second-factor bypass")
+	for _, name := range []string{authCookieName, totpPendingCookieName, resetPasswordCookieName} {
+		if c := responseCookie(resp.Cookies(), name); c != nil && strings.TrimSpace(c.Value) != "" {
+			t.Fatalf("did not expect a %s cookie when the second factor cannot be checked", name)
+		}
 	}
-	if c := responseCookie(resp.Cookies(), totpPendingCookieName); c != nil && strings.TrimSpace(c.Value) != "" {
-		t.Error("did not expect a TOTP pending cookie — that challenge could never be satisfied, which is the lockout this change removes")
+}
+
+// corruptTOTPSecretForTest simulates a SECRET_KEY rotation: the stored
+// ciphertext is replaced by one sealed under a key this instance does not
+// hold, and totp_enabled is left on.
+func corruptTOTPSecretForTest(t *testing.T, database *gorm.DB, userID uint) {
+	t.Helper()
+	rotated, err := security.EncryptField("does-not-matter", []byte("a-completely-different-secret-k"), []byte("irrelevant-aad"))
+	if err != nil {
+		t.Fatalf("EncryptField: %v", err)
 	}
-	resetCookie := responseCookie(resp.Cookies(), resetPasswordCookieName)
-	if resetCookie == nil || strings.TrimSpace(resetCookie.Value) == "" {
-		t.Fatal("expected a reset-password cookie on the forced-reset escape hatch")
+	if err := database.Model(&models.User{}).Where("id = ?", userID).Update("totp_secret", rotated).Error; err != nil {
+		t.Fatalf("corrupt totp_secret: %v", err)
+	}
+}
+
+// TestOIDCCallbackRefusesAnUnverifiableSecondFactor pins the handler half of
+// WEB-621 on the OIDC path: the service's refusal reaches /login with its own
+// flash key and no cookie that would continue the sign-in.
+func TestOIDCCallbackRefusesAnUnverifiableSecondFactor(t *testing.T) {
+	t.Parallel()
+
+	stub := newStubOIDCWorkflowService(true)
+	stub.authURL = "https://id.example.com/authorize"
+	stub.authErr = services.ErrAuthSecondFactorUnavailable
+	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{cookieSecure: true, oidcService: stub})
+
+	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
+	if stateCookie == nil {
+		t.Fatal("expected OIDC state cookie from start flow")
+	}
+	callbackRequest := httptest.NewRequest(http.MethodPost, security.OIDCCallbackPath, strings.NewReader(url.Values{
+		"state": {stub.lastStartState},
+		"code":  {"provider-code"},
+	}.Encode()))
+	callbackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	callbackRequest.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
+
+	callbackResponse := mustAppResponse(t, app, callbackRequest)
+	assertStatusCode(t, callbackResponse, fiber.StatusSeeOther)
+	if location := callbackResponse.Header.Get("Location"); location != "/login" {
+		t.Fatalf("expected redirect to /login, got %q", location)
+	}
+	for _, name := range []string{secureWireName(t, resetPasswordCookieName), secureWireName(t, authCookieName), secureWireName(t, totpPendingCookieName)} {
+		if c := responseCookie(callbackResponse.Cookies(), name); c != nil && strings.TrimSpace(c.Value) != "" {
+			t.Fatalf("did not expect a %s cookie when the second factor cannot be checked", name)
+		}
+	}
+	flash := responseCookie(callbackResponse.Cookies(), secureWireName(t, exemptFlashCookieName))
+	if flash == nil {
+		t.Fatal("expected a flash cookie carrying the refusal")
+	}
+	if got, want := decodeExemptFlashCookieForTest(t, flash.Value).AuthError, authSecondFactorUnavailableErrorSpec().Key; got != want {
+		t.Fatalf("expected the /login flash %q, got %q", want, got)
 	}
 }
 
 // TestOIDCCallbackRoutesRequiresPasswordResetToResetEvenWithoutMustChangePassword
 // isolates the handler's own consumption of OIDCLoginResult from
-// OIDCLoginService.Authenticate's computation of it (already pinned at the
-// service layer by TestOIDCLoginServiceAuthenticateRoutesUnverifiableTOTPToForcedReset).
-// The stub result below carries RequiresPasswordReset=true with
-// User.MustChangePassword=false — exactly the shape an unverifiable-TOTP
-// account produces — so this proves CompleteOIDCLogin branches on the
-// derived field, not on the raw routing flag it used to read directly.
+// OIDCLoginService.Authenticate's computation of it. The stub result below
+// carries RequiresPasswordReset=true with User.MustChangePassword=false, so
+// this proves CompleteOIDCLogin branches on the derived field, not on the raw
+// routing flag it used to read directly.
 func TestOIDCCallbackRoutesRequiresPasswordResetToResetEvenWithoutMustChangePassword(t *testing.T) {
 	t.Parallel()
 

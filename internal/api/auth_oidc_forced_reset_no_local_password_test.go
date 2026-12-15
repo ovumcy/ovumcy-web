@@ -107,13 +107,8 @@ func TestResetRequiredAuditLineNamesItsCause(t *testing.T) {
 	t.Run("login", func(t *testing.T) {
 		app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{auditLogEnabled: true})
 		user := createOnboardingTestUser(t, database, "reset-cause-login@example.com", "StrongPass1", true)
-		setupTOTPForUser(t, database, user.ID, []byte(testAppSecretKey))
-		rotated, err := security.EncryptField("does-not-matter", []byte("a-completely-different-secret-k"), []byte("irrelevant-aad"))
-		if err != nil {
-			t.Fatalf("EncryptField: %v", err)
-		}
-		if err := database.Model(&models.User{}).Where("id = ?", user.ID).Update("totp_secret", rotated).Error; err != nil {
-			t.Fatalf("corrupt totp_secret: %v", err)
+		if err := database.Model(&models.User{}).Where("id = ?", user.ID).Update("must_change_password", true).Error; err != nil {
+			t.Fatalf("flag must_change_password: %v", err)
 		}
 
 		request := httptest.NewRequest(http.MethodPost, "/api/v1/sessions", strings.NewReader(url.Values{
@@ -123,8 +118,8 @@ func TestResetRequiredAuditLineNamesItsCause(t *testing.T) {
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		response, logOutput := captureAuditedRequest(t, app, request)
 		assertStatusCode(t, response, fiber.StatusSeeOther)
-		if line := securityEventLine(t, logOutput, "auth.login", "reset_required"); !strings.Contains(line, "cause") || !strings.Contains(line, services.ResetCauseTOTPUnverifiable) {
-			t.Fatalf("expected cause %q on the reset_required line, got %q", services.ResetCauseTOTPUnverifiable, line)
+		if line := securityEventLine(t, logOutput, "auth.login", "reset_required"); !strings.Contains(line, "cause") || !strings.Contains(line, services.ResetCauseMustChangePassword) {
+			t.Fatalf("expected cause %q on the reset_required line, got %q", services.ResetCauseMustChangePassword, line)
 		}
 	})
 

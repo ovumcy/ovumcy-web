@@ -115,46 +115,27 @@ func (stub *stubTOTPFactorVerifier) Unverifiable(user models.User) bool {
 	return user.TOTPEnabled && stub.unverifiable[user.ID]
 }
 
-// TestLoginServiceRoutesUnverifiableTOTPToForcedResetWithoutMustChangePassword
-// pins the THIRD TOTP state this change introduces: an account enrolled in
-// TOTP (TOTPEnabled=true) whose secret cannot currently be decrypted — the
-// state a SECRET_KEY rotation leaves behind — but which an operator has NOT
-// (yet, or ever) flagged with MustChangePassword. Before this decision, such
-// an account fell into the same branch as a normal TOTP-enabled account:
-// RequiresTOTP=true, sent to a 2FA challenge no code can ever satisfy — a
-// permanent lockout with no in-product signal of why. The escape hatch must
-// now be chosen because the factor is unverifiable, not only because the
-// routing flag happens to be set: Authenticate must reach the SAME
-// forced-reset outcome (RequiresPasswordReset=true, a minted reset token,
-// RequiresTOTP left false) that an operator-flagged account gets, entirely
-// from the derived TOTPFactorVerifier signal.
-func TestLoginServiceRoutesUnverifiableTOTPToForcedResetWithoutMustChangePassword(t *testing.T) {
+// TestLoginServiceRefusesUnverifiableTOTPWithoutMustChangePassword pins
+// WEB-621: an account with TOTP enrolled but a secret that no longer decrypts
+// (a SECRET_KEY rotation) and no operator flag is refused after a correct
+// password. It gets no session, no TOTP challenge it could never pass, and no
+// reset token: a reset on the password alone would issue a session on one
+// factor. The way back is the recovery-code reset or `reset-password --full`.
+func TestLoginServiceRefusesUnverifiableTOTPWithoutMustChangePassword(t *testing.T) {
 	auth := &stubLoginAuthService{user: models.User{ID: 41, MustChangePassword: false, TOTPEnabled: true}}
 	reset := &stubLoginResetTokenIssuer{token: "issued-reset-token"}
 	service := NewLoginService(auth, reset, NewAttemptLimiter())
 	service.SetTOTPVerifier(&stubTOTPFactorVerifier{unverifiable: map[uint]bool{41: true}})
 
 	result, err := service.Authenticate(context.Background(), []byte("secret"), "127.0.0.1", "user@example.com", "StrongPass1", loginServiceTestTTL, loginServiceTestNow)
-	if err != nil {
-		t.Fatalf("Authenticate() unexpected error: %v", err)
+	if !errors.Is(err, ErrAuthSecondFactorUnavailable) {
+		t.Fatalf("Authenticate() error = %v, want ErrAuthSecondFactorUnavailable", err)
 	}
-	if !result.RequiresPasswordReset {
-		t.Fatal("expected an account with an unverifiable TOTP secret to route to the forced-reset escape hatch even without MustChangePassword")
+	if result.RequiresPasswordReset || result.RequiresTOTP || result.ResetToken != "" || result.User.ID != 0 {
+		t.Fatalf("expected an empty result on refusal, got %+v", result)
 	}
-	if result.RequiresTOTP {
-		t.Fatal("expected no TOTP challenge for an account whose secret cannot be decrypted — no code could ever satisfy it")
-	}
-	if result.ResetToken != "issued-reset-token" {
-		t.Fatalf("expected issued reset token, got %q", result.ResetToken)
-	}
-	if !reset.called || reset.lastUserID != 41 {
-		t.Fatalf("expected reset token issuance for user 41")
-	}
-	if reset.lastPurpose != PasswordResetTokenPurposeForcedLocal {
-		t.Fatalf("expected forced-from-local purpose, got %q", reset.lastPurpose)
-	}
-	if result.ResetCause != ResetCauseTOTPUnverifiable {
-		t.Fatalf("expected cause %q, got %q", ResetCauseTOTPUnverifiable, result.ResetCause)
+	if reset.called {
+		t.Fatal("did not expect a reset token for an account whose second factor cannot be checked")
 	}
 }
 
@@ -243,17 +224,32 @@ func TestLoginServiceForcedResetOutranksTOTPForAnAccountWithBothFlags(t *testing
 func TestForcedResetCause(t *testing.T) {
 	t.Parallel()
 
+	if got := forcedResetCause(false); got != "" {
+		t.Fatalf("forcedResetCause(false) = %q, want empty", got)
+	}
+	if got := forcedResetCause(true); got != ResetCauseMustChangePassword {
+		t.Fatalf("forcedResetCause(true) = %q, want %q", got, ResetCauseMustChangePassword)
+	}
+}
+
+func TestSecondFactorUnavailable(t *testing.T) {
+	t.Parallel()
+
+	dead := &stubTOTPFactorVerifier{unverifiable: map[uint]bool{7: true}}
 	for _, testCase := range []struct {
-		mustChange, unverifiable bool
-		want                     string
+		name string
+		user models.User
+		totp TOTPFactorVerifier
+		want bool
 	}{
-		{false, false, ""},
-		{true, false, ResetCauseMustChangePassword},
-		{false, true, ResetCauseTOTPUnverifiable},
-		{true, true, ResetCauseMustChangePassword},
+		{"unverifiable, no flag", models.User{ID: 7, TOTPEnabled: true}, dead, true},
+		{"operator flag outranks", models.User{ID: 7, TOTPEnabled: true, MustChangePassword: true}, dead, false},
+		{"not enrolled", models.User{ID: 7}, dead, false},
+		{"verifiable", models.User{ID: 8, TOTPEnabled: true}, dead, false},
+		{"no verifier wired", models.User{ID: 7, TOTPEnabled: true}, nil, false},
 	} {
-		if got := forcedResetCause(testCase.mustChange, testCase.unverifiable); got != testCase.want {
-			t.Fatalf("forcedResetCause(%v, %v) = %q, want %q", testCase.mustChange, testCase.unverifiable, got, testCase.want)
+		if got := secondFactorUnavailable(testCase.user, testCase.totp); got != testCase.want {
+			t.Fatalf("%s: secondFactorUnavailable = %v, want %v", testCase.name, got, testCase.want)
 		}
 	}
 }

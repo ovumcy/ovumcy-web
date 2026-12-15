@@ -14,9 +14,9 @@ import (
 
 // TestResetPasswordFullRecoversAnOIDCOnlyAccountWithUnverifiableTOTP walks the
 // operator path documented for WEB-401 R-O1. An OIDC-provisioned account (no
-// local hash) whose TOTP no longer decrypts cannot be routed through the
-// forced-OIDC reset — the token is bound to a password fingerprint it does not
-// have — so the provider sign-in is a dead end. `reset-password --full` is the
+// local hash) whose TOTP no longer decrypts is refused at the provider sign-in
+// (WEB-621), and could not be routed through the forced-OIDC reset either —
+// the token is bound to a password fingerprint it does not have. `reset-password --full` is the
 // way back: it clears the dead TOTP and the links, sets a temporary password,
 // and the next local sign-in lands on the forced change with no TOTP challenge.
 func TestResetPasswordFullRecoversAnOIDCOnlyAccountWithUnverifiableTOTP(t *testing.T) {
