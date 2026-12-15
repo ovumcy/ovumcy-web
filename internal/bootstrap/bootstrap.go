@@ -246,6 +246,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		return repositories.Users.UnderOwnerSession(userID, sessionVersion)
 	})
 	cycleDayReminderService := services.NewCycleDayReminderService(repositories.CycleDayReminders)
+	cycleDayReminderService.BindErasureJournal(repositories.Journal)
 	cycleDayReminderService.BindOwnerSession(func(userID uint, sessionVersion int) services.CycleDayReminderStore {
 		return repositories.CycleDayReminders.UnderOwnerSession(userID, sessionVersion)
 	})

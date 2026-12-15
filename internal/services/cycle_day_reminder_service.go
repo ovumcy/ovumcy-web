@@ -42,6 +42,9 @@ type CycleDayReminderService struct {
 	// ownerSessionStore yields the store bound to the owner-session check
 	// (BindOwnerSession).
 	ownerSessionStore OwnerSessionBinder[CycleDayReminderStore]
+	// journal cuts the SQLite WAL once a rule delete commits, so the deleted
+	// label does not wait for the next automatic checkpoint; nil skips it.
+	journal ErasureJournal
 }
 
 func NewCycleDayReminderService(store CycleDayReminderStore) *CycleDayReminderService {
@@ -54,6 +57,12 @@ func NewCycleDayReminderService(store CycleDayReminderStore) *CycleDayReminderSe
 // clear-data among others, is refused instead of outliving the wipe.
 func (service *CycleDayReminderService) BindOwnerSession(bind OwnerSessionBinder[CycleDayReminderStore]) {
 	service.ownerSessionStore = bind
+}
+
+// BindErasureJournal wires the post-delete WAL cut; the composition root
+// always binds it.
+func (service *CycleDayReminderService) BindErasureJournal(journal ErasureJournal) {
+	service.journal = journal
 }
 
 // withinOwnerSession runs fn on the store bound to ctx's owner session.
@@ -108,7 +117,13 @@ func (service *CycleDayReminderService) Delete(ctx context.Context, userID uint,
 	if ruleID == 0 {
 		return ErrCycleDayReminderNotFound
 	}
-	return service.store.Delete(ctx, userID, ruleID)
+	if err := service.store.Delete(ctx, userID, ruleID); err != nil {
+		return err
+	}
+	if service.journal != nil {
+		service.journal.TruncateAfterErasure(ctx)
+	}
+	return nil
 }
 
 // NormalizeCycleDayReminderInput bounds the day and hour, trims the label and

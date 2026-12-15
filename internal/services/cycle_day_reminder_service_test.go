@@ -224,3 +224,29 @@ func TestEgressLedgerCycleDayRulesAreReadableOnlyWhenLoaded(t *testing.T) {
 		t.Fatalf("a loaded rule must be listed as the card shows it, got %+v", ledger.CycleDay)
 	}
 }
+
+type countingErasureJournal struct{ cuts int }
+
+func (journal *countingErasureJournal) TruncateAfterErasure(context.Context) { journal.cuts++ }
+
+func TestCycleDayReminderDeleteCutsTheJournalOnlyAfterACommittedDelete(t *testing.T) {
+	journal := &countingErasureJournal{}
+	store := &fakeCycleDayReminderStore{}
+	service := NewCycleDayReminderService(store)
+	service.BindErasureJournal(journal)
+
+	if err := service.Delete(context.Background(), 7, 3); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if journal.cuts != 1 {
+		t.Fatalf("expected one journal cut after the delete, got %d", journal.cuts)
+	}
+
+	store.err = ErrCycleDayReminderNotFound
+	if err := service.Delete(context.Background(), 7, 3); err == nil {
+		t.Fatal("expected the store error")
+	}
+	if journal.cuts != 1 {
+		t.Fatalf("a failed delete must not cut the journal, got %d cuts", journal.cuts)
+	}
+}
