@@ -28,6 +28,8 @@ func TestParsePublicBaseURL(t *testing.T) {
 		"https://:8443", "https://ovumcy.example:", "https://user:pw@ovumcy.example",
 		"https://ovumcy.example/app", "https://ovumcy.example?x=1", "https://ovumcy.example/?",
 		"https://ovumcy.example#frag", "https://ovumcy.example\x7f",
+		"https://ovumcy.example#", "https://ovumcy.example/%2F", "https://ovumcy.example.",
+		"https://[fe80::1%25eth0]", "https://ovumcy.example:0", "https://ovumcy.example:99999",
 	} {
 		if got, err := ParsePublicBaseURL(raw); err == nil {
 			t.Errorf("ParsePublicBaseURL(%q) = %q, want a refusal", raw, got)
