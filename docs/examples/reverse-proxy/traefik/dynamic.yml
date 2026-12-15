@@ -15,6 +15,26 @@ http:
       tls:
         certResolver: letsencrypt
 
+    # /readyz reports the storage layer's state for the in-container healthcheck
+    # (`ovumcy readycheck`); the public edge has no use for it, so this router
+    # wins on priority and admits only loopback, which no public client is.
+    ovumcy-readiness:
+      rule: "Host(`ovumcy.example.com`) && PathRegexp(`(?i)^/readyz/?$`)"
+      priority: 1000
+      entryPoints:
+        - websecure
+      middlewares:
+        - loopback-only
+      service: ovumcy
+      tls:
+        certResolver: letsencrypt
+
+  middlewares:
+    loopback-only:
+      ipAllowList:
+        sourceRange:
+          - "127.0.0.1/32"
+
   services:
     ovumcy:
       loadBalancer:

@@ -381,7 +381,7 @@ The app exposes two probes, and they answer different questions:
 
 `/healthz` deliberately never queries the database. That is what makes it safe as the container health check: a database that is slow for ten seconds, or a Postgres container restarting under the app, must not turn into a killed and restarted app container. It also means `/healthz` alone cannot tell you the app is *working* — it stays green with storage completely gone, which is exactly the case `/readyz` exists to catch.
 
-`/readyz` runs one trivial query against the configured engine and answers `200` when it succeeds, `503` when it does not. Both responses are a fixed one-word JSON status — `{"status":"ok"}` and `{"status":"unavailable"}` — and neither reveals the engine, the database path, or the error. Reach for it when the container is healthy but the app is misbehaving, and use it as the drain signal in front of a load balancer.
+`/readyz` runs one trivial query against the configured engine and answers `200` when it succeeds, `503` when it does not. Both responses are a fixed one-word JSON status — `{"status":"ok"}` and `{"status":"unavailable"}` — and neither reveals the engine, the database path, or the error. Reach for it when the container is healthy but the app is misbehaving, and use it as the drain signal in front of a load balancer on the private network — the bundled proxy examples keep it off the public edge. Each probe has its own per-client budget at the `/api` catch-all's numbers (`RATE_LIMIT_API_MAX` per `RATE_LIMIT_API_WINDOW`); a load balancer that probes faster than that from one address gets `429`.
 
 The probe is bounded at **one second**, and it reports the same `503` whether storage is gone or merely too busy to answer in time — it deliberately cannot tell you which. Read a `503` on a container that is otherwise healthy as *"the app cannot serve right now"*, and check load before you go looking at the volume. On the SQLite baseline a handful of clients saving days at the same moment is enough to make the probe flap while ordinary requests still succeed, slowly (see [Concurrency on the SQLite baseline](#concurrency-on-the-sqlite-baseline)). The distinguishing signal is elsewhere: if requests are still completing — check the request log for `200`s with multi-second latencies — the storage layer is present and the answer is contention, not an outage.
 
@@ -392,7 +392,7 @@ Use the health check that matches your deployment path:
 - Public reverse-proxy stack:
   - `docker compose ps` should show `ovumcy` as healthy;
   - `curl -fsS https://your-domain.example/healthz` should succeed through the proxy;
-  - `curl -fsS https://your-domain.example/readyz` should succeed too — a `503` here with a healthy container means the app is up but its storage is not.
+  - `docker compose exec ovumcy /app/ovumcy readycheck` should exit `0` — a failure here with a healthy container means the app is up but its storage is not. The bundled proxy examples answer `/readyz` from the public edge with a refusal: it reports the storage layer's state, which only the operator needs.
 - Local/private base compose path:
   - `docker compose ps` should show the container healthy;
   - `curl -fsS http://127.0.0.1:8080/healthz` should succeed on the host;

@@ -46,6 +46,7 @@ Per-IP HTTP rate limits enforced by Fiber's limiter middleware. Defaults are tun
 | `DELETE /api/v1/sessions/current` | 60 requests / 15 minutes | `RATE_LIMIT_LOGOUT_MAX`, `RATE_LIMIT_LOGOUT_WINDOW` |
 | `POST /lang` (language switch) | 300 requests / 1 minute | shares `RATE_LIMIT_API_MAX`, `RATE_LIMIT_API_WINDOW` |
 | `/api/*` (catch-all) | 300 requests / 1 minute | `RATE_LIMIT_API_MAX`, `RATE_LIMIT_API_WINDOW` |
+| `GET/HEAD /healthz`, `GET/HEAD /readyz` (each its own budget) | 300 requests / 1 minute | shares `RATE_LIMIT_API_MAX`, `RATE_LIMIT_API_WINDOW` |
 | `GET/HEAD /calendar/feed/:token.ics` | 20 requests / 1 minute | `RATE_LIMIT_CALENDAR_FEED_MAX`, `RATE_LIMIT_CALENDAR_FEED_WINDOW` |
 | `GET/HEAD /calendar` | 300 requests / 1 minute | `RATE_LIMIT_CALENDAR_MAX`, `RATE_LIMIT_CALENDAR_WINDOW` |
 

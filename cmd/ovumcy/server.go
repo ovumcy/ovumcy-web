@@ -433,6 +433,24 @@ func configureFiberMiddleware(app *fiber.App, config runtimeConfig, handler *api
 		KeyGenerator: keyGen,
 		LimitReached: newAPIRateLimitHandler(handler),
 	}))
+	// The two probes sit outside /api and answer without a session; /readyz
+	// runs a storage query per request. Each gets a per-client budget at the
+	// API rate: a container or orchestrator probe polls every few seconds from
+	// its own address, far inside it.
+	app.Use(limiter.New(limiter.Config{
+		Next:         rateLimitOnlyFor(fiber.MethodGet, "/healthz"),
+		Max:          config.RateLimits.APIMax,
+		Expiration:   config.RateLimits.APIWindow,
+		KeyGenerator: keyGen,
+		LimitReached: newAPIRateLimitHandler(handler),
+	}))
+	app.Use(limiter.New(limiter.Config{
+		Next:         rateLimitOnlyFor(fiber.MethodGet, "/readyz"),
+		Max:          config.RateLimits.APIMax,
+		Expiration:   config.RateLimits.APIWindow,
+		KeyGenerator: keyGen,
+		LimitReached: newAPIRateLimitHandler(handler),
+	}))
 	// Per-IP limiter for the cookieless calendar-feed endpoint. It is not under
 	// /api, so the /api limiter does not cover it; a public, tokened polling
 	// surface must be independently capped so a leaked/guessed URL cannot be

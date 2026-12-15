@@ -9,6 +9,10 @@ ovumcy.example.com {
 		-Via
 		-Server
 	}
+	# /readyz reports the storage layer's state for the in-container healthcheck
+	# (`ovumcy readycheck`); the public edge has no use for it.
+	@readiness path_regexp ^/(?i:readyz)/?$
+	respond @readiness 404
 	reverse_proxy ovumcy:8080 {
 		# Set X-Real-IP to the direct client IP so the app's c.IP() is spoof-proof
 		# (PROXY_HEADER=X-Real-IP). The rate limiters key on the rightmost untrusted

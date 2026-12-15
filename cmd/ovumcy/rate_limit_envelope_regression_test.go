@@ -182,6 +182,24 @@ var rateLimitSurfaces = []rateLimitSurface{
 		html:         htmlArmRedirect,
 		htmlLocation: "/reset-password",
 	},
+	{
+		// OVW-053: the probes sit outside /api with no session in front of
+		// them, and /readyz queries storage on every request.
+		name:         "readiness probe",
+		method:       http.MethodGet,
+		path:         "/readyz",
+		key:          "too many requests",
+		detailTarget: "global",
+		html:         htmlArmEnvelope,
+	},
+	{
+		name:         "liveness probe",
+		method:       http.MethodGet,
+		path:         "/healthz",
+		key:          "too many requests",
+		detailTarget: "global",
+		html:         htmlArmEnvelope,
+	},
 }
 
 // newRateLimitEnvelopeTestApp builds the REAL app — fiberConfig plus
