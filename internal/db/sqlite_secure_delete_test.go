@@ -161,3 +161,58 @@ func TestSQLiteErasureLeavesNoRemnantInTheFile(t *testing.T) {
 		})
 	}
 }
+
+// TestSQLiteReminderDeleteLeavesNoRemnantInTheWAL: a deleted cycle-day
+// reminder's label must leave the -wal file as soon as the delete commits.
+func TestSQLiteReminderDeleteLeavesNoRemnantInTheWAL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reminder-erasure.db")
+	database, err := OpenDatabase(Config{Driver: DriverSQLite, SQLitePath: path})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatalf("sql.DB: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	repos := NewRepositories(database)
+	reminders := services.NewCycleDayReminderService(repos.CycleDayReminders)
+	reminders.BindErasureJournal(repos.Journal)
+	userID := createDailyLogTestUser(t, database, "reminder-erasure-remnant@example.com")
+	ctx := context.Background()
+
+	const marker = "erased-reminder-label-marker"
+	if err := reminders.Create(ctx, userID, models.CycleDayReminderInput{CycleDay: 3, RemindAtHour: 9, Label: marker}); err != nil {
+		t.Fatalf("create reminder: %v", err)
+	}
+	if wal, err := os.ReadFile(path + "-wal"); err != nil || !bytes.Contains(wal, []byte(marker)) {
+		t.Fatalf("precondition: expected the label in the -wal before the delete (err %v)", err)
+	}
+	rules, err := reminders.List(ctx, userID)
+	if err != nil || len(rules) != 1 {
+		t.Fatalf("list reminders: %v (%d rules)", err, len(rules))
+	}
+
+	if err := reminders.Delete(ctx, userID, rules[0].ID); err != nil {
+		t.Fatalf("delete reminder: %v", err)
+	}
+
+	assertNoMarkerInSQLiteFiles(t, path, marker)
+}
+
+func assertNoMarkerInSQLiteFiles(t *testing.T, path string, marker string) {
+	t.Helper()
+	for _, file := range []string{path, path + "-wal", path + "-journal"} {
+		content, err := os.ReadFile(file)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatalf("read %s: %v", filepath.Base(file), err)
+		}
+		if bytes.Contains(content, []byte(marker)) {
+			t.Fatalf("%s still holds the erased text", filepath.Base(file))
+		}
+	}
+}
