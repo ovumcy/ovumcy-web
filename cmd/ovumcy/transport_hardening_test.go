@@ -59,8 +59,8 @@ func TestCacheableStaticAndHealthProbesMintNoCSRFCookie(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s %s: %v", probe.method, probe.path, err)
 		}
-		if csrfCookieSet(response) {
-			t.Fatalf("%s %s must not mint a CSRF cookie, got %v", probe.method, probe.path, response.Header.Values("Set-Cookie"))
+		if cookies := response.Header.Values("Set-Cookie"); len(cookies) != 0 {
+			t.Fatalf("%s %s must set no cookie, got %v", probe.method, probe.path, cookies)
 		}
 	}
 
