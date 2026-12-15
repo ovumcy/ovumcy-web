@@ -49,6 +49,9 @@ func logStartup(config runtimeConfig) {
 	if !config.Proxy.Enabled {
 		log.Printf("WARNING: TRUST_PROXY_ENABLED=false — edge rate limiters key on the direct socket peer; behind a reverse proxy every client shares one bucket. Set TRUST_PROXY_ENABLED=true, TRUSTED_PROXIES, and a proxy-overwritten PROXY_HEADER (for example X-Real-IP) when deployed behind a proxy.")
 	}
+	if config.RegistrationMode == services.RegistrationModeFirstOwner {
+		log.Printf("NOTE: REGISTRATION_MODE is unset (first-owner) — the web sign-up page creates this instance's first account and closes once any account exists; add further owners with `ovumcy users create`. Up to v2.5.0 an unset value meant open: set REGISTRATION_MODE=open to keep accepting sign-ups from anyone who reaches the page, or REGISTRATION_MODE=closed to refuse even the first.")
+	}
 	if config.RegistrationMode == services.RegistrationModeOpen && !config.WebhookBlockPrivate {
 		log.Printf("WARNING: REGISTRATION_MODE=open with WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false — anyone who signs up (registration is open) can point their reminder webhook at a private/loopback/link-local address, letting this host's notify pass make blind requests to services on your internal network (SSRF). Open registration blocks private egress by default; unset WEBHOOK_BLOCK_PRIVATE_ADDRESSES (or set it to true) to restore the guard, or set REGISTRATION_MODE=closed to stop untrusted sign-ups.")
 	}

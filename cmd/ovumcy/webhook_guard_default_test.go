@@ -18,6 +18,7 @@ func TestLoadRuntimeConfigWebhookGuardFollowsRegistrationMode(t *testing.T) {
 	}{
 		{"open", "", true},
 		{"", "", true},
+		{"first-owner", "", true},
 		{"closed", "", false},
 		{"open", "false", false},
 		{"closed", "true", true},

@@ -180,7 +180,7 @@ func (config OIDCConfig) validateRuntimeModes(cookieSecure bool, registrationOpe
 		return errors.New("OIDC_RESPONSE_MODE must be form_post or query")
 	}
 	if config.AutoProvision && !registrationOpen {
-		return errors.New("OIDC_AUTO_PROVISION=true requires REGISTRATION_MODE=open")
+		return errors.New("OIDC_AUTO_PROVISION=true requires REGISTRATION_MODE=open; an unset REGISTRATION_MODE now means first-owner (sign-up closes after the first account), so set REGISTRATION_MODE=open to keep provisioning new owners from your identity provider, or set OIDC_AUTO_PROVISION=false")
 	}
 	return nil
 }

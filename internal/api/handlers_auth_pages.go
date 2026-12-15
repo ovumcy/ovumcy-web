@@ -97,7 +97,7 @@ func (handler *Handler) ShowLoginPage(c fiber.Ctx) error {
 		currentMessages(c),
 		flash,
 		needsSetup,
-		handler.registrationService.RegistrationOpen(),
+		handler.registrationService.RegistrationOpen(c.Context()),
 		handler.oidcEnabled(),
 		handler.localPublicAuthEnabled(),
 	)
@@ -129,7 +129,7 @@ func (handler *Handler) ShowRegisterPage(c fiber.Ctx) error {
 			// above resolves the session through authenticateRequest, which publishes
 			// it for the whole request.
 			handler.logEgressSuccess(c, recoveryCodeRevealEgress)
-			data := buildRegisterPageData(currentMessages(c), flash, false, handler.registrationService.RegistrationOpen())
+			data := buildRegisterPageData(currentMessages(c), flash, false, handler.registrationService.RegistrationOpen(c.Context()))
 			data["Title"] = localizedPageTitle(currentMessages(c), "meta.title.recovery_code", "Ovumcy | Recovery Code")
 			data["CurrentUser"] = user
 			data["HideNavigation"] = true
@@ -150,7 +150,7 @@ func (handler *Handler) ShowRegisterPage(c fiber.Ctx) error {
 	}
 
 	flash := handler.popFlashCookie(c)
-	data := buildRegisterPageData(currentMessages(c), flash, needsSetup, handler.registrationService.RegistrationOpen())
+	data := buildRegisterPageData(currentMessages(c), flash, needsSetup, handler.registrationService.RegistrationOpen(c.Context()))
 	// Same source as the sign-in line: Fiber's trust-aware host, escaped by the template.
 	data["InstanceHost"] = c.Host()
 	return handler.render(c, "register", data)
