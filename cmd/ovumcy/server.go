@@ -481,7 +481,9 @@ const requestLoggerFormat = "${time} | ${status} | ${latency} | ${method} | ${re
 
 func newRequestLogger(output io.Writer) fiber.Handler {
 	config := logger.Config{
-		Format: requestLoggerFormat,
+		Format:     requestLoggerFormat,
+		TimeFormat: time.RFC3339,
+		TimeZone:   "UTC",
 		CustomTags: map[string]logger.LogFunc{
 			"request_path": func(buffer logger.Buffer, c fiber.Ctx, data *logger.Data, extraParam string) (int, error) {
 				return buffer.WriteString(api.SafeRequestLogPath(c))

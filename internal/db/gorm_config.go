@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/logstamp"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
@@ -23,7 +24,7 @@ func newDatabaseLogger(output io.Writer) gormlogger.Interface {
 	}
 
 	return gormlogger.New(
-		log.New(output, "\r\n", log.LstdFlags),
+		log.New(logstamp.Writer{Out: output}, "", 0),
 		gormlogger.Config{
 			SlowThreshold:             time.Second,
 			LogLevel:                  gormlogger.Warn,

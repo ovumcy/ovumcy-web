@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
+	"github.com/ovumcy/ovumcy-web/internal/logstamp"
 	"github.com/ovumcy/ovumcy-web/internal/reminders"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
@@ -37,6 +39,8 @@ import (
 // beyond "call the next already-tested helper") to main(), move that logic
 // into its own tested helper function instead of leaving it here uncovered.
 func main() {
+	log.SetFlags(0)
+	log.SetOutput(logstamp.Writer{Out: os.Stderr})
 	handled, err := tryRunCLICommand()
 	if err != nil {
 		log.Fatal(err)
