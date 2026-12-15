@@ -33,7 +33,9 @@ func TestSQLiteVacuumClearsRowsDeletedWithoutSecureDelete(t *testing.T) {
 	steps := []string{
 		"PRAGMA secure_delete = OFF",
 		"CREATE TABLE legacy_notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)",
-		"INSERT INTO legacy_notes (body) VALUES ('" + marker + "')",
+		// The body spans several overflow pages, so the delete puts them on the
+		// freelist instead of leaving the text as slack on the table's root page.
+		"INSERT INTO legacy_notes (body) VALUES (zeroblob(20000) || '" + marker + "')",
 		"DELETE FROM legacy_notes",
 		"PRAGMA wal_checkpoint(TRUNCATE)",
 	}
