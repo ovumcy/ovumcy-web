@@ -57,6 +57,13 @@ func invalidResetTokenErrorSpec() APIErrorSpec {
 	return authValidationErrorSpec("invalid reset token")
 }
 
+// authSecondFactorUnavailableErrorSpec refuses a sign-in whose enrolled TOTP
+// secret no longer decrypts (WEB-621). Only a caller who passed the first
+// factor reaches it, so naming the cause discloses nothing to anyone else.
+func authSecondFactorUnavailableErrorSpec() APIErrorSpec {
+	return authFormErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "two-factor unavailable")
+}
+
 func passwordChangeRequiredErrorSpec() APIErrorSpec {
 	return globalErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "password change required")
 }
@@ -93,6 +100,8 @@ func mapAuthLoginError(err error) APIErrorSpec {
 		return authWebSignInUnavailableErrorSpec()
 	case errors.Is(err, services.ErrLoginResetTokenIssue):
 		return authResetTokenCreateErrorSpec()
+	case errors.Is(err, services.ErrAuthSecondFactorUnavailable):
+		return authSecondFactorUnavailableErrorSpec()
 	// services.ErrAuthInvalidCreds and an unrecognized error share the default
 	// deliberately: any login failure the arms above did not name answers as
 	// "invalid credentials", so no login response reveals account existence or
@@ -112,6 +121,8 @@ func mapAuthOIDCError(err error) APIErrorSpec {
 		return authOIDCUnavailableErrorSpec()
 	case errors.Is(err, services.ErrOIDCAccountUnavailable):
 		return authOIDCAccountUnavailableErrorSpec()
+	case errors.Is(err, services.ErrAuthSecondFactorUnavailable):
+		return authSecondFactorUnavailableErrorSpec()
 	case errors.Is(err, services.ErrOIDCIdentityResolveFailed), errors.Is(err, services.ErrOIDCLinkFailed), errors.Is(err, services.ErrOIDCProvisionFailed):
 		return authOIDCUnavailableErrorSpec()
 	default:

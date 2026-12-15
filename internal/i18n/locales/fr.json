@@ -138,6 +138,7 @@
   "auth.error.sso_sign_in_unavailable": "Ce compte SSO ne peut pas encore se connecter. Si vous avez déjà un compte ici, connectez-vous avec votre méthode habituelle et associez ce fournisseur dans les Paramètres. Sinon, contactez l'opérateur.",
   "auth.error.local_sign_in_unavailable": "La connexion locale est désactivée pour cette instance. Utilisez le SSO.",
   "auth.error.web_sign_in_unavailable": "Ce compte n'est pas disponible dans Ovumcy Web.",
+  "auth.error.two_factor_unavailable": "L’authentification à deux facteurs de ce compte ne peut pas être vérifiée sur ce serveur. Utilisez « Mot de passe oublié » avec un code de récupération ou contactez l’administrateur du serveur. Ensuite, désactivez puis réactivez l’authentification à deux facteurs dans les Réglages.",
   "auth.error.local_recovery_unavailable": "La récupération locale n'est pas disponible tant qu'un mot de passe local n'est pas défini pour ce compte.",
   "auth.error.too_many_forgot_password_attempts": "Trop de tentatives de récupération. Veuillez patienter avant de réessayer.",
   "auth.error.too_many_totp_challenge_attempts": "Trop de tentatives de code à deux facteurs. Veuillez patienter avant de réessayer.",

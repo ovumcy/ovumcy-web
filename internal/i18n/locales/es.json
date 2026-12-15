@@ -128,6 +128,7 @@
   "auth.error.sso_sign_in_unavailable": "Esta cuenta SSO todavía no puede iniciar sesión. Si ya tienes una cuenta aquí, inicia sesión con tu método habitual y vincula este proveedor en Ajustes. Si no, contacta al operador.",
   "auth.error.local_sign_in_unavailable": "El acceso local está desactivado para esta instalación. Usa SSO.",
   "auth.error.web_sign_in_unavailable": "Esta cuenta no está disponible en Ovumcy Web.",
+  "auth.error.two_factor_unavailable": "No se puede comprobar la autenticación en dos pasos de esta cuenta en este servidor. Usa «¿Olvidaste tu contraseña?» con un código de recuperación o contacta con quien administra el servidor. Después, desactiva y vuelve a activar la autenticación en dos pasos en Ajustes.",
   "auth.error.local_recovery_unavailable": "La recuperación local no está disponible hasta que esta cuenta tenga una contraseña local.",
   "auth.error.too_many_forgot_password_attempts": "Demasiados intentos de recuperación. Espera un momento antes de volver a intentarlo.",
   "auth.error.too_many_totp_challenge_attempts": "Demasiados intentos de código de dos factores. Espera un momento antes de volver a intentarlo.",

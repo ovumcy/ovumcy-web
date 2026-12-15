@@ -84,6 +84,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"sso sign-in unavailable":           "auth.error.sso_sign_in_unavailable",
 	"web sign-in unavailable":           "auth.error.web_sign_in_unavailable",
 	"local sign-in unavailable":         "auth.error.local_sign_in_unavailable",
+	"two-factor unavailable":            "auth.error.two_factor_unavailable",
 	"local recovery unavailable":        "auth.error.local_recovery_unavailable",
 	"too_many_sso_attempts":             "auth.error.too_many_sso_attempts",
 	"too many sso attempts":             "auth.error.too_many_sso_attempts",

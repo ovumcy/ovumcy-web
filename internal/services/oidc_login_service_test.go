@@ -597,15 +597,13 @@ func TestOIDCLoginServiceAuthenticateMustChangePasswordOutranksRequiresTOTP(t *t
 	}
 }
 
-// TestOIDCLoginServiceAuthenticateRoutesUnverifiableTOTPToForcedReset pins the
-// THIRD TOTP state on the OIDC login path, mirroring
-// TestLoginServiceRoutesUnverifiableTOTPToForcedResetWithoutMustChangePassword
-// at the local-login service: an account enrolled in TOTP whose secret is
-// unverifiable (SECRET_KEY rotation) but carrying NO MustChangePassword flag
-// must still come back with RequiresPasswordReset=true and RequiresTOTP=false
-// once a TOTPFactorVerifier is wired — the escape hatch chosen because the
-// factor cannot be checked, not only when the routing flag happens to be set.
-func TestOIDCLoginServiceAuthenticateRoutesUnverifiableTOTPToForcedReset(t *testing.T) {
+// TestOIDCLoginServiceAuthenticateRefusesUnverifiableTOTP pins WEB-621 on the
+// OIDC path, mirroring TestLoginServiceRefusesUnverifiableTOTPWithoutMustChangePassword:
+// an account enrolled in TOTP whose secret does not decrypt and that carries
+// no MustChangePassword flag is refused. OIDC alone is one factor, so neither
+// a session nor a forced reset may follow from it; SignInStop names the same
+// stop so the link refusal cannot drift from sign-in.
+func TestOIDCLoginServiceAuthenticateRefusesUnverifiableTOTP(t *testing.T) {
 	t.Parallel()
 
 	identities := &stubOIDCIdentityStore{
@@ -638,17 +636,14 @@ func TestOIDCLoginServiceAuthenticateRoutesUnverifiableTOTPToForcedReset(t *test
 	service.SetTOTPVerifier(&stubTOTPFactorVerifier{unverifiable: map[uint]bool{8: true}})
 
 	result, err := service.Authenticate(context.Background(), "code", "verifier", "nonce", time.Time{})
-	if err != nil {
-		t.Fatalf("Authenticate() unexpected error: %v", err)
+	if !errors.Is(err, ErrAuthSecondFactorUnavailable) {
+		t.Fatalf("Authenticate() error = %v, want ErrAuthSecondFactorUnavailable", err)
 	}
-	if !result.RequiresPasswordReset {
-		t.Fatal("expected an account with an unverifiable TOTP secret to route to the forced-reset escape hatch even without MustChangePassword")
+	if result.RequiresPasswordReset || result.RequiresTOTP || result.User.ID != 0 {
+		t.Fatalf("expected an empty result on refusal, got %+v", result)
 	}
-	if result.RequiresTOTP {
-		t.Fatal("expected no TOTP challenge for an account whose secret cannot be decrypted — no code could ever satisfy it")
-	}
-	if result.ResetCause != ResetCauseTOTPUnverifiable {
-		t.Fatalf("expected cause %q, got %q", ResetCauseTOTPUnverifiable, result.ResetCause)
+	if stop := service.SignInStop(users.byID); !errors.Is(stop, ErrAuthSecondFactorUnavailable) {
+		t.Fatalf("SignInStop() = %v, want ErrAuthSecondFactorUnavailable", stop)
 	}
 }
 

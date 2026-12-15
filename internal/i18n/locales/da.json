@@ -128,6 +128,7 @@
   "auth.error.sso_sign_in_unavailable": "Du kan ikke logge ind med denne SSO-konto endnu. Har du allerede en konto her, så log ind, som du plejer, og tilknyt SSO-kontoen under Indstillinger. Ellers skal du kontakte administratoren.",
   "auth.error.local_sign_in_unavailable": "Du kan ikke logge ind med adgangskode her. Brug SSO i stedet.",
   "auth.error.web_sign_in_unavailable": "Denne konto er ikke tilgængelig i Ovumcy Web.",
+  "auth.error.two_factor_unavailable": "Totrinsbekræftelsen for denne konto kan ikke kontrolleres på denne server. Brug \"Glemt adgangskode\" med en gendannelseskode, eller kontakt serverens administrator. Slå derefter totrinsbekræftelse fra og til igen under Indstillinger.",
   "auth.error.local_recovery_unavailable": "Du kan først gendanne din adgangskode, når du har valgt en lokal adgangskode.",
   "auth.error.too_many_forgot_password_attempts": "Du har prøvet at gendanne adgangen for mange gange. Vent lidt, og prøv igen.",
   "auth.error.too_many_totp_challenge_attempts": "Du har indtastet koden forkert for mange gange. Vent lidt, og prøv igen.",

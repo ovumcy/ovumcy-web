@@ -143,12 +143,10 @@ type OIDCLoginResult struct {
 	RequiresTOTP bool
 	// RequiresPasswordReset mirrors LoginResult.RequiresPasswordReset
 	// (login_service.go): set when MustChangePassword is flagged on the
-	// account OR when the account is enrolled in TOTP but its secret is
-	// unverifiable (does not decrypt). Both reasons route to the same
-	// forced-reset escape hatch; RequiresTOTP is never set alongside this.
+	// account; RequiresTOTP is never set alongside this.
 	RequiresPasswordReset bool
-	// ResetCause mirrors LoginResult.ResetCause: which of the two reasons
-	// set RequiresPasswordReset, "" when it is unset.
+	// ResetCause mirrors LoginResult.ResetCause, "" when RequiresPasswordReset
+	// is unset.
 	ResetCause string
 	// PendingLinkClaims is non-nil only when Authenticate returned
 	// ErrOIDCLinkRequiresConfirmation. The callback fails closed inline on
@@ -410,9 +408,10 @@ func (service *OIDCLoginService) Authenticate(ctx context.Context, code string, 
 	// local login path requires, computed the same way as
 	// LoginService.Authenticate — MustChangePassword outranks TOTP
 	// unconditionally, and an enrolled-but-unverifiable secret (SECRET_KEY
-	// rotation) routes to the same forced-reset escape hatch because the
-	// factor cannot be checked, not only when the routing flag happens to be
-	// set. RequiresTOTP is required only where TOTP is actually verifiable.
+	// rotation) is refused, because OIDC alone is one factor (WEB-621).
+	if secondFactorUnavailable(result.User, service.totp) {
+		return OIDCLoginResult{}, ErrAuthSecondFactorUnavailable
+	}
 	result.ResetCause = service.resetCause(result.User)
 	result.RequiresPasswordReset = result.ResetCause != ""
 	result.RequiresTOTP = !result.RequiresPasswordReset && result.User.TOTPEnabled
@@ -665,12 +664,12 @@ func (service *OIDCLoginService) VerifyIdentityLinkReauth(ctx context.Context, c
 // resetCause is the forced-reset reason sign-in routes a linked user through,
 // "" when there is none.
 func (service *OIDCLoginService) resetCause(user models.User) string {
-	return forcedResetCause(user.MustChangePassword,
-		user.TOTPEnabled && service.totp != nil && service.totp.Unverifiable(user))
+	return forcedResetCause(user.MustChangePassword)
 }
 
 // SignInStop is the one definition of where OIDC sign-in stops short of a
-// resolved user: a role it refuses (ErrOIDCAccountUnavailable), or a forced
+// resolved user: a role it refuses (ErrOIDCAccountUnavailable), a second
+// factor it cannot check (ErrAuthSecondFactorUnavailable), or a forced
 // reset it cannot issue a token for, because the user has no local password
 // to bind it to (ErrPasswordResetTokenInvalidPasswordState). nil means sign-in
 // reaches the user or its second-factor or forced-reset step. The OIDC
@@ -678,6 +677,9 @@ func (service *OIDCLoginService) resetCause(user models.User) string {
 func (service *OIDCLoginService) SignInStop(user models.User) error {
 	if ValidateSupportedWebUser(&user) != nil {
 		return ErrOIDCAccountUnavailable
+	}
+	if secondFactorUnavailable(user, service.totp) {
+		return ErrAuthSecondFactorUnavailable
 	}
 	if service.resetCause(user) != "" && PasswordStateFingerprint(user.PasswordHash) == "" {
 		return ErrPasswordResetTokenInvalidPasswordState
