@@ -516,9 +516,29 @@ func isRedirectRefusal(err error) bool {
 
 // metadataV4Net is IPv4 link-local (169.254.0.0/16): AWS, GCP, Azure, OpenStack
 // and DigitalOcean serve instance metadata at 169.254.169.254, and nothing a
-// reminder consumer runs on is addressed from this block. Alibaba's
-// 100.100.100.200 sits in CGNAT space and is refused only with the gate on.
+// reminder consumer runs on is addressed from this block.
 var metadataV4Net = mustParseWebhookCIDR("169.254.0.0/16")
+
+// metadataV4IPs are the metadata endpoints outside link-local: Azure WireServer
+// (168.63.129.16, a public address, so the private gate alone never covers it),
+// Oracle Cloud (192.0.0.192) and Alibaba Cloud (100.100.100.200).
+var metadataV4IPs = []net.IP{
+	net.ParseIP("168.63.129.16"),
+	net.ParseIP("192.0.0.192"),
+	net.ParseIP("100.100.100.200"),
+}
+
+func isMetadataIPv4(ip net.IP) bool {
+	if metadataV4Net.Contains(ip) {
+		return true
+	}
+	for _, endpoint := range metadataV4IPs {
+		if endpoint.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
 
 // metadataV6IPs are the IPv6 instance-metadata endpoints: AWS IMDS (Nitro) and
 // the GCE metadata server.
@@ -531,7 +551,7 @@ var metadataV6IPs = []net.IP{net.ParseIP("fd00:ec2::254"), net.ParseIP("fd20:ce:
 // block is denied whole: its six RFC 6052 layouts each place the v4 differently,
 // and a translator there can route to metadata through any of them.
 func isMetadataIP(ip net.IP) bool {
-	if metadataV4Net.Contains(ip) || nat64LocalUseNet.Contains(ip) {
+	if isMetadataIPv4(ip) || nat64LocalUseNet.Contains(ip) {
 		return true
 	}
 	for _, endpoint := range metadataV6IPs {
@@ -540,7 +560,7 @@ func isMetadataIP(ip net.IP) bool {
 		}
 	}
 	for _, embedded := range embeddedIPv4s(ip) {
-		if metadataV4Net.Contains(embedded) {
+		if isMetadataIPv4(embedded) {
 			return true
 		}
 	}
@@ -716,7 +736,8 @@ func isPrivateIP(ip net.IP) bool {
 		ip.IsLinkLocalUnicast() || ip.IsMulticast() ||
 		ip.IsUnspecified() || cgnatNet.Contains(ip) ||
 		thisNetworkNet.Contains(ip) || siteLocalNet.Contains(ip) ||
-		nat64LocalUseNet.Contains(ip) || isSpecialPurposeAddress(ip) {
+		nat64LocalUseNet.Contains(ip) || isSpecialPurposeAddress(ip) ||
+		isMetadataIP(ip) {
 		return true
 	}
 	// A wrapper around a PRIVATE v4 (64:ff9b::a00:1 or 2002:a00:1:: → 10.0.0.1) is

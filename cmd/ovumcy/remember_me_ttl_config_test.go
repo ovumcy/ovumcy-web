@@ -83,6 +83,11 @@ func TestNewHandlerFromConfigHandsTheLifetimeToTheHandler(t *testing.T) {
 		t.Fatal("an out-of-range lifetime was accepted: the value is not reaching SetRememberMeTTLDays")
 	}
 	config.RememberMeTTLDays = api.RememberMeTTLDaysDefault
+	config.PublicBaseURL = "ftp://feeds.example"
+	if _, err := newHandlerFromConfig(config, i18nManager, dependencies); err == nil {
+		t.Fatal("a malformed public base URL was accepted: the value is not reaching SetPublicBaseURL")
+	}
+	config.PublicBaseURL = ""
 	config.SecretKey = ""
 	if _, err := newHandlerFromConfig(config, i18nManager, dependencies); err == nil {
 		t.Fatal("a handler without a secret key was built: api.NewHandler's refusal is not passed on")

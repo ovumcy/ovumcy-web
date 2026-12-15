@@ -34,6 +34,10 @@ type runtimeConfig struct {
 	// RememberMeTTLDays is REMEMBER_ME_TTL_DAYS: how long a remember-me sign-in
 	// lasts. A set value that is not a day count in range refuses the boot.
 	RememberMeTTLDays int
+	// PublicBaseURL is PUBLIC_BASE_URL, validated by api.ParsePublicBaseURL:
+	// the origin the calendar-feed subscribe URL is built from. Empty keeps the
+	// request-derived URL. A malformed value refuses the boot.
+	PublicBaseURL string
 	// CalendarFeedFencePath is CALENDAR_FEED_FENCE_PATH: the file the boot-time
 	// restore fence keeps its non-rollbackable half in. It has to live OUTSIDE
 	// whatever a database backup captures — that is the whole mechanism — so it
@@ -307,6 +311,10 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 	if err != nil {
 		return runtimeConfig{}, err
 	}
+	publicBaseURL, err := api.ParsePublicBaseURL(getEnv("PUBLIC_BASE_URL", ""))
+	if err != nil {
+		return runtimeConfig{}, err
+	}
 	oidcConfig, err := resolveOIDCConfig(cookieSecure, registrationMode)
 	if err != nil {
 		return runtimeConfig{}, err
@@ -389,6 +397,7 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 		Proxy:               proxy,
 		AuditLogEnabled:     auditLogEnabled,
 		RememberMeTTLDays:   rememberMeTTLDays,
+		PublicBaseURL:       publicBaseURL,
 		WebhookBlockPrivate: webhookBlockPrivate,
 		ReminderScheduler: reminderSchedulerSettings{
 			Enabled: getEnvBool("REMINDER_SCHEDULER_ENABLED", false),

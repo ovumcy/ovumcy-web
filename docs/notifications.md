@@ -461,7 +461,9 @@ Operator-relevant summary (the full, test-backed claim list lives in
   `http`/`https` schemes only.
 - **Cloud metadata is always refused.** Whatever the setting below, a delivery
   whose host is or resolves to `169.254.0.0/16` (the instance metadata service
-  on AWS, GCP, Azure and most other clouds), `fd20:ce::254` (GCE over IPv6) or
+  on AWS, GCP, Azure and most other clouds), `168.63.129.16` (Azure
+  WireServer), `192.0.0.192` (Oracle Cloud), `100.100.100.200` (Alibaba
+  Cloud), `fd20:ce::254` (GCE over IPv6) or
   `fd00:ec2::254` (AWS IMDS over
   IPv6) is refused before any connection, and the connection goes to the
   validated IP. So is the whole RFC 8215 local-use NAT64 block

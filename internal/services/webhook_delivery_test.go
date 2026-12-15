@@ -561,6 +561,12 @@ func TestWebhookAddressClassifiers(t *testing.T) {
 		{"fd00:ec2::254", true, true},          // AWS IMDS over IPv6
 		{"fd20:ce::254", true, true},           // GCE metadata server over IPv6
 		{"fd00:ec2::253", true, false},         // a ULA neighbour: LAN, not metadata
+		{"168.63.129.16", true, true},          // Azure WireServer: a public address, denied as metadata
+		{"64:ff9b::a83f:8110", true, true},     // NAT64 wrapping 168.63.129.16
+		{"168.63.129.17", false, false},        // its public neighbour stays deliverable
+		{"192.0.0.192", true, true},            // Oracle Cloud metadata
+		{"100.100.100.200", true, true},        // Alibaba Cloud metadata
+		{"100.100.100.201", true, false},       // a CGNAT neighbour: private, not metadata
 		{"fe80::1", true, false},
 		{"::1", true, false},
 		{"0.0.0.0", true, false},
@@ -1066,6 +1072,37 @@ func TestWebhookDeliveryGateOffGuardsHostnameForMetadataOnly(t *testing.T) {
 	}
 	if strings.Contains(output, "169.254.169.254") {
 		t.Fatalf("log leaked the resolved IP: %q", output)
+	}
+}
+
+// TestWebhookDeliveryRefusesAzureWireServerInEveryMode pins OVW-025: 168.63.129.16
+// is a public address, so only the metadata denylist refuses it — with the
+// private-address gate on as well as off.
+func TestWebhookDeliveryRefusesAzureWireServerInEveryMode(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		writer.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	const wireServerHost = "wireserver.example"
+	for _, gate := range []bool{true, false} {
+		deliverer := newWebhookDelivererWithResolver(gate, resolverFor(wireServerHost, "168.63.129.16"))
+		output := captureLogOutput(t, func() {
+			if err := deliverer.Deliver(context.Background(), hostnameTargetFor(t, server.URL, wireServerHost), samplePayload()); err == nil {
+				t.Fatalf("gate=%v: delivery to a hostname resolving to Azure WireServer must be refused", gate)
+			}
+		})
+		if !strings.Contains(output, "reason=private_address_blocked") {
+			t.Fatalf("gate=%v: expected private_address_blocked reason, got: %q", gate, output)
+		}
+		if !WebhookHostRefusedByAddressPolicy("168.63.129.16", gate) {
+			t.Fatalf("gate=%v: the settings ledger must report the WireServer literal as refused", gate)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("a WireServer-resolving delivery reached the server; hits=%d", hits.Load())
 	}
 }
 

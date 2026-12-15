@@ -62,6 +62,8 @@ type Handler struct {
 	auditLogEnabled      bool
 	assetVersion         string
 	rememberMeTTL        time.Duration
+	// publicBaseURL is PUBLIC_BASE_URL, validated; empty when unset.
+	publicBaseURL string
 	// sessionIssuanceFault is nil in production. A test sets it to fail session
 	// minting the way no request can (a crypto or codec failure), to prove a
 	// recovery-code rotation rolls back when its delivery cannot be sealed.
