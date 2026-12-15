@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/api"
 	"github.com/valyala/fasthttp"
 )
 
@@ -24,18 +25,23 @@ const (
 // fasthttp reads (and allocates for) the body: routing runs only after the
 // whole body is in memory, so a cap a middleware applied would come too late.
 // fiber wraps this callback with its own framing check at serve time.
-func installPerRouteBodyLimits(app *fiber.App) {
+func installPerRouteBodyLimits(app *fiber.App, cookieSecure bool) {
+	authCookie := []byte(api.AuthCookieWireName(cookieSecure))
 	app.Server().HeaderReceived = func(header *fasthttp.RequestHeader) fasthttp.RequestConfig {
-		return fasthttp.RequestConfig{MaxRequestBodySize: requestBodyLimitFor(header.Method(), header.RequestURI())}
+		hasSessionCookie := len(header.CookieBytes(authCookie)) != 0
+		return fasthttp.RequestConfig{MaxRequestBodySize: requestBodyLimitFor(header.Method(), header.RequestURI(), hasSessionCookie)}
 	}
 }
 
 // requestBodyLimitFor returns maxRequestBodyBytes for a POST to importJSONPath
-// and maxOrdinaryRequestBodyBytes for everything else. The match follows the
-// router's case-insensitive, trailing-slash-tolerant matching; a form it does
-// not recognise gets the smaller cap, never the larger.
-func requestBodyLimitFor(method, requestURI []byte) int {
-	if string(method) != fiber.MethodPost {
+// that carries a session cookie, and maxOrdinaryRequestBodyBytes for
+// everything else. The cookie is only present, not verified — AuthRequired
+// still decides — but a client with no session at all never gets the large
+// cap. The path match follows the router's case-insensitive,
+// trailing-slash-tolerant matching; a form it does not recognise gets the
+// smaller cap, never the larger.
+func requestBodyLimitFor(method, requestURI []byte, hasSessionCookie bool) int {
+	if !hasSessionCookie || string(method) != fiber.MethodPost {
 		return maxOrdinaryRequestBodyBytes
 	}
 	path, _, _ := bytes.Cut(requestURI, []byte("?"))
