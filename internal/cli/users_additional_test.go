@@ -365,15 +365,47 @@ func nowUTC() time.Time {
 	return time.Now().UTC()
 }
 
-func TestReadPasswordLineTrimsSurroundingWhitespace(t *testing.T) {
+func TestReadPasswordLineKeepsEdgeWhitespaceAndStripsOnlyTheTerminator(t *testing.T) {
 	t.Parallel()
 
-	got, err := readPasswordLine(strings.NewReader("  StrongPass1  \r\n"))
-	if err != nil {
-		t.Fatalf("readPasswordLine returned error: %v", err)
+	for _, testCase := range []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{name: "padded CRLF", input: "  StrongPass1  \r\n", want: "  StrongPass1  "},
+		{name: "padded LF", input: "\tStrongPass1 \n", want: "\tStrongPass1 "},
+		{name: "no terminator", input: " StrongPass1", want: " StrongPass1"},
+		{name: "only the first line", input: "StrongPass1\nsecond\n", want: "StrongPass1"},
+		{name: "whitespace only reaches the strength policy", input: "   \n", want: "   "},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := readPasswordLine(strings.NewReader(testCase.input))
+			if err != nil {
+				t.Fatalf("readPasswordLine returned error: %v", err)
+			}
+			if string(got) != testCase.want {
+				t.Fatalf("readPasswordLine(%q) = %q, want %q (kept as typed, like the web forms)", testCase.input, string(got), testCase.want)
+			}
+		})
 	}
-	if string(got) != "StrongPass1" {
-		t.Fatalf("expected surrounding whitespace trimmed to match web auth, got %q", string(got))
+}
+
+func TestReadWebhookURLLineStillTrims(t *testing.T) {
+	t.Parallel()
+
+	got, err := readWebhookURLLine(strings.NewReader("  https://hooks.example.com/x  \r\n"))
+	if err != nil {
+		t.Fatalf("readWebhookURLLine returned error: %v", err)
+	}
+	if string(got) != "https://hooks.example.com/x" {
+		t.Fatalf("readWebhookURLLine = %q, want the trimmed URL", string(got))
+	}
+	for _, input := range []string{"", "   \n", "\r\n"} {
+		if _, err := readWebhookURLLine(strings.NewReader(input)); err == nil || err.Error() != "webhook url is required" {
+			t.Fatalf("readWebhookURLLine(%q) error = %v, want webhook url is required", input, err)
+		}
 	}
 }
 
@@ -390,8 +422,8 @@ func TestReadPasswordLineErrors(t *testing.T) {
 	if _, err := readPasswordLine(strings.NewReader("")); err == nil {
 		t.Fatal("expected error for empty input")
 	}
-	if _, err := readPasswordLine(strings.NewReader("   \n")); err == nil {
-		t.Fatal("expected error for a blank password")
+	if _, err := readPasswordLine(strings.NewReader("\r\n")); err == nil {
+		t.Fatal("expected error for an empty password line")
 	}
 	if _, err := readPasswordLine(failingReader{}); err == nil {
 		t.Fatal("expected a non-EOF read error to propagate")

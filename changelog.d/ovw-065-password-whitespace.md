@@ -1,2 +1,3 @@
 ### Security
 - Passwords are stored and compared exactly as typed: leading and trailing spaces are no longer silently removed on registration, password change, reset or local-password setup. Accounts whose password was saved before this change keep working: sign-in, the recovery reset and the Settings password checks accept the typed value and, when it has leading or trailing spaces, also its trimmed form. Such a request does two password comparisons instead of one; an address with no account costs the same.
+- `ovumcy users create` and `ovumcy reset-password` keep a password piped on stdin as typed too; only the line terminator is removed. A webhook URL piped to `ovumcy webhook set` is still trimmed.
