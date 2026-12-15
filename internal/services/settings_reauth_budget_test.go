@@ -194,14 +194,15 @@ func TestReauthBudgetsKeepAccountsOnOneAddressApart(t *testing.T) {
 	}
 }
 
-// TestVerifyReauthTrimsAndLeavesABlankSubmissionUncounted pins the trim and the
-// blank refusal every budget shares: surrounding whitespace is not part of the
-// password, and a blank one is refused without drawing either budget.
+// TestVerifyReauthTrimsAndLeavesABlankSubmissionUncounted pins the trimmed
+// legacy fallback and the blank refusal every budget shares: the fixture
+// account's hash is of the trimmed value, so the padded spelling still passes,
+// and an empty submission is refused without drawing either budget.
 func TestVerifyReauthTrimsAndLeavesABlankSubmissionUncounted(t *testing.T) {
 	fixture := newReauthBudgetFixture(t)
 	budget := fixture.settings.SettingsReauthBudget()
 	for range DefaultSettingsReauthAttemptsLimit + 1 {
-		if err := fixture.settings.VerifyReauth(budget, fixture.attempt, fixture.user, " \t "); !errors.Is(err, ErrSettingsPasswordMissing) {
+		if err := fixture.settings.VerifyReauth(budget, fixture.attempt, fixture.user, ""); !errors.Is(err, ErrSettingsPasswordMissing) {
 			t.Fatalf("blank password = %v, want ErrSettingsPasswordMissing", err)
 		}
 	}

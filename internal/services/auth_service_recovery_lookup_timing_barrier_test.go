@@ -52,16 +52,24 @@ func TestRecoveryLookupSpendsBothCredentialComparesWithoutShortCircuit(t *testin
 	if !ok {
 		t.Fatal("FindUserByEmailRecoveryCodeAndPassword is missing from auth_service.go — the recovery reset must verify both operands")
 	}
+	// The recovery code is compared inline; the password goes through
+	// matchPasswordHash, which tries the raw input and its trimmed legacy form
+	// (and is pinned to run every candidate by
+	// TestMatchPasswordHashComparesEveryCandidateEvenAfterAMatch).
 	compares := 0
+	passwordCompares := 0
 	ast.Inspect(body, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
 		if ok && isBcryptCompareCall(call) {
 			compares++
 		}
+		if ok && isMatchPasswordHashCall(call) {
+			passwordCompares++
+		}
 		return true
 	})
-	if compares != 2 {
-		t.Fatalf("FindUserByEmailRecoveryCodeAndPassword performs %d bcrypt comparisons, want 2 (recovery code AND password)", compares)
+	if compares != 1 || passwordCompares != 1 {
+		t.Fatalf("FindUserByEmailRecoveryCodeAndPassword performs %d inline bcrypt comparisons and %d matchPasswordHash calls, want 1 and 1 (recovery code AND password)", compares, passwordCompares)
 	}
 
 	ast.Inspect(bodies["FindUserByEmailRecoveryCodeAndPassword"], func(node ast.Node) bool {
@@ -72,7 +80,7 @@ func TestRecoveryLookupSpendsBothCredentialComparesWithoutShortCircuit(t *testin
 		found := false
 		ast.Inspect(ifStmt.Cond, func(inner ast.Node) bool {
 			call, ok := inner.(*ast.CallExpr)
-			if ok && isBcryptCompareCall(call) {
+			if ok && (isBcryptCompareCall(call) || isMatchPasswordHashCall(call)) {
 				found = true
 			}
 			return true
@@ -119,6 +127,11 @@ func TestRecoveryLookupSpendsBothCredentialComparesWithoutShortCircuit(t *testin
 				want.helper, got, want.calls, want.why)
 		}
 	}
+}
+
+func isMatchPasswordHashCall(call *ast.CallExpr) bool {
+	ident, ok := call.Fun.(*ast.Ident)
+	return ok && ident.Name == "matchPasswordHash"
 }
 
 func isBcryptCompareCall(call *ast.CallExpr) bool {

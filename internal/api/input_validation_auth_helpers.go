@@ -1,8 +1,6 @@
 package api
 
 import (
-	"strings"
-
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
@@ -19,7 +17,6 @@ func parseCredentials(c fiber.Ctx) (credentialsInput, error) {
 	}
 	credentials.Email = email
 	credentials.Password = password
-	credentials.ConfirmPassword = strings.TrimSpace(credentials.ConfirmPassword)
 
 	return credentials, nil
 }

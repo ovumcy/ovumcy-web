@@ -245,9 +245,9 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 	password := input.Password
 	// This route's own request check, answered before any budget is read: a
 	// blank password is refused as invalid input here, uncounted, where the
-	// settings actions answer it after their budget check. VerifyReauth still
-	// trims the password it compares.
-	if strings.TrimSpace(password) == "" {
+	// settings actions answer it after their budget check. The password is
+	// judged as typed: only an empty one is blank.
+	if password == "" {
 		return handler.respondMappedError(c, settingsInvalidInputErrorSpec())
 	}
 

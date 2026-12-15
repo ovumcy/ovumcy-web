@@ -459,7 +459,7 @@ func TestAuthServiceForceResetPasswordByID(t *testing.T) {
 
 	t.Run("missing password", func(t *testing.T) {
 		service := NewAuthService(&stubAuthUserRepo{})
-		if err := service.ForceResetPasswordByID(context.Background(), 18, " ", false); !errors.Is(err, ErrAuthResetInvalid) {
+		if err := service.ForceResetPasswordByID(context.Background(), 18, "", false); !errors.Is(err, ErrAuthResetInvalid) {
 			t.Fatalf("expected ErrAuthResetInvalid, got %v", err)
 		}
 	})

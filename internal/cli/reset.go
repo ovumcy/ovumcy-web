@@ -307,7 +307,7 @@ func promptNewPassword() ([]byte, error) {
 	}
 	defer clear(confirm)
 
-	if len(bytes.TrimSpace(password)) == 0 || len(bytes.TrimSpace(confirm)) == 0 {
+	if len(password) == 0 || len(confirm) == 0 {
 		return nil, errors.New("password is required")
 	}
 	if !bytes.Equal(password, confirm) {

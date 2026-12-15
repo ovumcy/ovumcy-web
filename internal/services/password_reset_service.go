@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -105,11 +104,10 @@ func (service *PasswordResetService) StartRecovery(ctx context.Context, secretKe
 		return "", ErrPasswordRecoveryCodeInvalid
 	}
 
-	// The same input policy every password write and the sign-in compare apply
-	// (NormalizeCredentialsInput, NormalizeResetPasswordInput): a stored hash is
-	// of the trimmed value, so the untrimmed one would refuse the owner's own
-	// password whenever it was typed with the padding sign-in forgives.
-	user, err := service.auth.FindUserByEmailRecoveryCodeAndPassword(ctx, normalizedEmail, code, strings.TrimSpace(password))
+	// The password goes in as typed: the lookup tries it raw and, for an input
+	// with edge whitespace, its trimmed legacy form, exactly as sign-in does
+	// (matchPasswordHash).
+	user, err := service.auth.FindUserByEmailRecoveryCodeAndPassword(ctx, normalizedEmail, code, password)
 	if err != nil {
 		if errors.Is(err, ErrRecoveryCodeNotFound) {
 			return "", ErrPasswordRecoveryCodeInvalid

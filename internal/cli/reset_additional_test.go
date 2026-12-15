@@ -14,16 +14,13 @@ import (
 )
 
 // TestRunResetPasswordCommandJudgesThePasswordItWillSubmit pins the property
-// the pre-gate check exists for, in the one shape that tells the two apart: a
-// password whose RAW form passes the policy and whose TRIMMED form does not.
-//
-// ForceResetPasswordByID trims before it validates, so "Passwd1 " is submitted
-// as a 7-character value the policy refuses. When the CLI checked the raw
-// bytes it saw eight characters with an upper, a lower and a digit, let the
-// value through, spent the fence gate's one-shot advance — burning a
-// generation for every armed feed on the instance — and only then heard the
-// service refuse. The refusal message is identical either way, so the fence
-// file is what this test has to look at.
+// the pre-gate check exists for: the policy runs on the exact value the service
+// will hash, before the fence gate spends its one-shot advance — burning a
+// generation for every armed feed on the instance. A password is submitted as
+// typed, edge whitespace included and counted, so "passwd1 " is eight
+// characters with no upper-case letter and is refused. The refusal message is
+// the same whichever side refuses, so the fence file is what this test has to
+// look at.
 func TestRunResetPasswordCommandJudgesThePasswordItWillSubmit(t *testing.T) {
 	t.Parallel()
 
@@ -40,11 +37,11 @@ func TestRunResetPasswordCommandJudgesThePasswordItWillSubmit(t *testing.T) {
 		db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath},
 		[]string{"cli-reset-trailing-space@example.com"},
 		fencePath,
-		func() ([]byte, error) { return []byte("Passwd1 "), nil },
+		func() ([]byte, error) { return []byte("passwd1 "), nil },
 		io.Discard,
 	)
 	if err == nil || err.Error() != "password does not meet strength requirements" {
-		t.Fatalf("expected the trimmed value to be judged weak, got %v", err)
+		t.Fatalf("expected the value as typed to be judged weak, got %v", err)
 	}
 
 	after, err := os.ReadFile(fencePath)
@@ -56,37 +53,71 @@ func TestRunResetPasswordCommandJudgesThePasswordItWillSubmit(t *testing.T) {
 	}
 }
 
-// TestRunResetPasswordCommandAcceptsAPasswordThatFitsOnceTrimmed is the same
-// disagreement seen from the other side, and the one that refused work the
-// service would have done: 71 characters followed by two spaces is 73 raw
-// bytes, so a check on the raw value reported "longer than 72 bytes (bcrypt's
-// input limit)" for a password bcrypt never sees at that length — the value
-// submitted is the trimmed one, and it fits.
-func TestRunResetPasswordCommandAcceptsAPasswordThatFitsOnceTrimmed(t *testing.T) {
+// TestRunResetPasswordCommandCountsEdgeWhitespaceTowardTheByteLimit is the same
+// agreement for the length rule: 71 characters followed by two spaces is 73 raw
+// bytes, and the spaces are part of the password, so it is refused as over
+// bcrypt's input limit — before the fence's one-shot advance is spent.
+func TestRunResetPasswordCommandCountsEdgeWhitespaceTowardTheByteLimit(t *testing.T) {
 	t.Parallel()
 
 	databasePath := createCLIResetDatabase(t)
-	createCLIResetUser(t, databasePath, "cli-reset-trimmed-length@example.com", "StrongPass1")
+	createCLIResetUser(t, databasePath, "cli-reset-edge-length@example.com", "StrongPass1")
 	fencePath := armOperatorFence(t, databasePath)
-
-	trimmed := "A1" + strings.Repeat("b", 69)
-	if len(trimmed) != 71 {
-		t.Fatalf("the fixture must sit one byte under bcrypt's limit, got %d", len(trimmed))
+	armed, err := os.ReadFile(fencePath)
+	if err != nil {
+		t.Fatalf("read the armed fence file: %v", err)
 	}
+
+	core := "A1" + strings.Repeat("b", 69)
+	if len(core) != 71 {
+		t.Fatalf("the fixture must sit one byte under bcrypt's limit, got %d", len(core))
+	}
+
+	err = runResetPasswordCommand(
+		db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath},
+		[]string{"cli-reset-edge-length@example.com"},
+		fencePath,
+		func() ([]byte, error) { return []byte(core + "  "), nil },
+		io.Discard,
+	)
+	if err == nil || !strings.Contains(err.Error(), "longer than 72 bytes") {
+		t.Fatalf("expected the padded 73-byte password to be refused as too long, got %v", err)
+	}
+	after, err := os.ReadFile(fencePath)
+	if err != nil {
+		t.Fatalf("read the fence file after the refusal: %v", err)
+	}
+	if string(after) != string(armed) {
+		t.Fatal("a password the service would refuse must not spend the fence's one-shot advance first")
+	}
+}
+
+// TestRunResetPasswordCommandStoresEdgeWhitespaceAsTyped pins that the reset
+// hashes the password exactly as typed: the stored hash verifies the padded
+// value and not its trimmed form.
+func TestRunResetPasswordCommandStoresEdgeWhitespaceAsTyped(t *testing.T) {
+	t.Parallel()
+
+	databasePath := createCLIResetDatabase(t)
+	createCLIResetUser(t, databasePath, "cli-reset-padded@example.com", "StrongPass1")
+	fencePath := armOperatorFence(t, databasePath)
 
 	if err := runResetPasswordCommand(
 		db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath},
-		[]string{"cli-reset-trimmed-length@example.com"},
+		[]string{"cli-reset-padded@example.com"},
 		fencePath,
-		func() ([]byte, error) { return []byte(trimmed + "  "), nil },
+		func() ([]byte, error) { return []byte(" Passwd1x "), nil },
 		io.Discard,
 	); err != nil {
-		t.Fatalf("expected the trimmed 71-byte password to be accepted, got %v", err)
+		t.Fatalf("expected the padded password to be accepted, got %v", err)
 	}
 
-	updated := loadCLIResetUser(t, databasePath, "cli-reset-trimmed-length@example.com")
-	if bcrypt.CompareHashAndPassword([]byte(updated.PasswordHash), []byte(trimmed)) != nil {
-		t.Fatal("the stored hash must verify against the value the service actually submitted, which is the trimmed one")
+	updated := loadCLIResetUser(t, databasePath, "cli-reset-padded@example.com")
+	if bcrypt.CompareHashAndPassword([]byte(updated.PasswordHash), []byte(" Passwd1x ")) != nil {
+		t.Fatal("the stored hash must verify the password as typed, edge whitespace included")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(updated.PasswordHash), []byte("Passwd1x")) == nil {
+		t.Fatal("the stored hash must not verify the trimmed form: the reset trimmed what it hashed")
 	}
 }
 

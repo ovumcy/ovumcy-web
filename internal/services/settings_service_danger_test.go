@@ -126,7 +126,7 @@ func TestVerifyReauthPasswordDoesNotSpendBudgetOnBlankSubmission(t *testing.T) {
 	attempt := ReauthAttempt{ClientKey: "203.0.113.10", UserID: 42, Now: time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)}
 
 	for i := 1; i <= 5; i++ {
-		if _, err := service.VerifyReauthPassword(attempt, localPasswordUser(string(passwordHash)), "   "); !errors.Is(err, ErrSettingsPasswordMissing) {
+		if _, err := service.VerifyReauthPassword(attempt, localPasswordUser(string(passwordHash)), ""); !errors.Is(err, ErrSettingsPasswordMissing) {
 			t.Fatalf("blank submission %d: got %v, want ErrSettingsPasswordMissing", i, err)
 		}
 	}
@@ -138,7 +138,7 @@ func TestVerifyReauthPasswordDoesNotSpendBudgetOnBlankSubmission(t *testing.T) {
 func TestValidateCurrentPasswordRejectsMissingPassword(t *testing.T) {
 	service := NewSettingsService(nil)
 
-	err := service.ValidateCurrentPassword(localPasswordUser("ignored"), "   ")
+	err := service.ValidateCurrentPassword(localPasswordUser("ignored"), "")
 	if !errors.Is(err, ErrSettingsPasswordMissing) {
 		t.Fatalf("expected ErrSettingsPasswordMissing, got %v", err)
 	}

@@ -68,9 +68,10 @@ func TestRecoveryResetRefusesWithoutTheAccountPassword(t *testing.T) {
 // victim who still knows the password and whose TOTP secret stopped decrypting —
 // must still get through with both factors.
 //
-// The padded spelling is the same password under the input policy sign-in
-// applies (WEB-395 L11): stored hashes are of the trimmed value, so comparing
-// the untrimmed one refused an owner whose sign-in would have succeeded.
+// The padded spelling reaches an account whose stored hash is of the trimmed
+// value (every account written before passwords stopped being trimmed) through
+// the same trimmed legacy fallback sign-in applies: comparing only the typed
+// value would refuse an owner whose sign-in succeeds.
 func TestRecoveryResetIssuesAResetTokenForPasswordAndRecoveryCode(t *testing.T) {
 	for _, testCase := range []struct {
 		name     string

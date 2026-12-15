@@ -107,10 +107,10 @@ func TestSettingsReauthSignInDisabledRefusalSpendsNothingOnBlankSubmission(t *te
 	service := NewSettingsService(nil)
 	user := signInDisabledUser(t, "StrongPass1")
 
-	if err := service.ValidateCurrentPassword(user, "   "); !errors.Is(err, ErrSettingsPasswordMissing) {
+	if err := service.ValidateCurrentPassword(user, ""); !errors.Is(err, ErrSettingsPasswordMissing) {
 		t.Fatalf("ValidateCurrentPassword: got %v, want ErrSettingsPasswordMissing", err)
 	}
-	if err := service.ValidatePasswordChange(user, "   ", "EvenStronger2", "EvenStronger2"); !errors.Is(err, ErrSettingsPasswordChangeInvalidInput) {
+	if err := service.ValidatePasswordChange(user, "", "EvenStronger2", "EvenStronger2"); !errors.Is(err, ErrSettingsPasswordChangeInvalidInput) {
 		t.Fatalf("ValidatePasswordChange: got %v, want ErrSettingsPasswordChangeInvalidInput", err)
 	}
 	if *calls != 0 {

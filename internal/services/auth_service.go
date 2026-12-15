@@ -220,9 +220,6 @@ func authPasswordPolicyError(err error) error {
 }
 
 func (service *AuthService) ValidateRegistrationCredentials(password string, confirmPassword string) error {
-	password = strings.TrimSpace(password)
-	confirmPassword = strings.TrimSpace(confirmPassword)
-
 	if password == "" || confirmPassword == "" {
 		return ErrAuthRegisterInvalid
 	}
@@ -263,9 +260,6 @@ func (service *AuthService) RegisterOwner(ctx context.Context, email string, raw
 }
 
 func (service *AuthService) ValidateResetPasswordInput(password string, confirmPassword string) error {
-	password = strings.TrimSpace(password)
-	confirmPassword = strings.TrimSpace(confirmPassword)
-
 	if password == "" || confirmPassword == "" {
 		return ErrAuthResetInvalid
 	}
@@ -279,20 +273,21 @@ func (service *AuthService) ValidateResetPasswordInput(password string, confirmP
 }
 
 // NormalizeForcedResetPassword is the operator-forced reset's whole password
-// rule — the trim AND the policy — in one exported call that returns the exact
-// string ForceResetPasswordByID will hash.
+// rule — the emptiness check AND the policy — in one exported call that returns
+// the exact string ForceResetPasswordByID will hash.
+//
+// The password is judged and hashed exactly as given: edge whitespace is part
+// of it, counts toward the length and byte limits, and is never removed.
 //
 // It is exported because the `ovumcy reset-password` CLI has to apply the rule
 // BEFORE it spends the calendar-feed fence's one-shot confirmation, and a
 // second, hand-written copy of the rule there does not stay equal to this one:
-// a value the CLI trimmed differently is a value it checked and did not submit.
-// A trailing space is enough — " Passwd1 " passes a check on the raw bytes and
-// is refused by the policy once trimmed, and 71 characters plus two spaces are
-// refused as over the byte limit while the trimmed value is inside it. Callers
-// pass the returned string on to ForceResetPasswordByID, which applies this
-// same function again; it is idempotent, so the second pass changes nothing.
+// a value the CLI checked differently is a value it checked and did not submit.
+// Callers pass the returned string on to ForceResetPasswordByID, which applies
+// this same function again; it is idempotent, so the second pass changes
+// nothing.
 func NormalizeForcedResetPassword(raw string) (string, error) {
-	newPassword := strings.TrimSpace(raw)
+	newPassword := raw
 	if newPassword == "" {
 		return "", ErrAuthResetInvalid
 	}
@@ -420,7 +415,8 @@ func (service *AuthService) AuthenticateCredentials(ctx context.Context, email s
 		equalizeAuthCredentialsTiming(password)
 		return models.User{}, ErrAuthInvalidCreds
 	}
-	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
+	matchedPassword, matched := matchPasswordHash(user.PasswordHash, password)
+	if !matched {
 		// The comparison above spends only the work the STORED hash carries.
 		// An account whose hash predates the current cost is therefore rejected
 		// measurably faster than an address with no account, which pays a full
@@ -432,7 +428,7 @@ func (service *AuthService) AuthenticateCredentials(ctx context.Context, email s
 	if err := ValidateSupportedWebUser(&user); err != nil {
 		return models.User{}, err
 	}
-	service.rehashPasswordIfStale(ctx, &user, password)
+	service.rehashPasswordIfStale(ctx, &user, matchedPassword)
 	return user, nil
 }
 
@@ -454,6 +450,11 @@ func (service *AuthService) AuthenticateCredentials(ctx context.Context, email s
 // Best-effort by design: a costing/read error, a failed write and a lost race
 // are all swallowed so none can turn a valid login into a failure. On the
 // next login the upgrade is simply retried.
+//
+// password is the candidate that MATCHED (matchPasswordHash), never the raw
+// input: an account whose hash holds the trimmed legacy form, signed into with
+// the same value padded, must be rehashed from the trimmed form it still signs
+// in with.
 func (service *AuthService) rehashPasswordIfStale(ctx context.Context, user *models.User, password string) {
 	if user == nil || user.ID == 0 {
 		return
@@ -521,7 +522,7 @@ func (service *AuthService) FindUserByEmailRecoveryCodeAndPassword(ctx context.C
 		return nil, ErrRecoveryCodeNotFound
 	}
 	recoveryCodeMatches := bcrypt.CompareHashAndPassword([]byte(hash), []byte(NormalizeRecoveryCode(code))) == nil
-	passwordMatches := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(password)) == nil
+	_, passwordMatches := matchPasswordHash(passwordHash, password)
 	if !recoveryCodeMatches || !passwordMatches {
 		// Both comparisons ran, but each spent only the work ITS stored hash
 		// carries, while equalizeRecoveryCodeLookupTiming above always spends
@@ -741,9 +742,16 @@ func (service *AuthService) RevokeAuthSessions(ctx context.Context, userID uint)
 // code would make "this address has no account" measurably cheaper than a wrong
 // password on a real account by one whole cost-12 comparison, which is the
 // account-enumeration oracle this route must not have.
+//
+// The password operand spends one comparison per passwordCandidates entry, the
+// count the real compare spends (matchPasswordHash): an input with edge
+// whitespace costs an existing account two comparisons, so a missing one has to
+// cost two as well.
 func equalizeRecoveryCodeLookupTiming(code string, password string) {
 	_ = authTimingEqualizerCompare([]byte(recoveryCodeTimingEqualizationHash), []byte(NormalizeRecoveryCode(code)))
-	_ = authTimingEqualizerCompare([]byte(credentialsTimingEqualizationHash), []byte(password))
+	for _, candidate := range passwordCandidates(password) {
+		_ = authTimingEqualizerCompare([]byte(credentialsTimingEqualizationHash), []byte(candidate))
+	}
 }
 
 // equalizeAuthCredentialsTiming runs a bcrypt comparison against a fixed
@@ -756,7 +764,12 @@ func equalizeRecoveryCodeLookupTiming(code string, password string) {
 // asserting "bcrypt was called" without measuring wall-clock time (which is
 // flake-prone on shared CI runners). Production code never reassigns this.
 var equalizeAuthCredentialsTiming = func(password string) {
-	_ = authTimingEqualizerCompare([]byte(credentialsTimingEqualizationHash), []byte(password))
+	// One comparison per candidate, the count the real compare spends
+	// (matchPasswordHash): an input with edge whitespace costs an existing
+	// account two comparisons, so an unknown address must cost two.
+	for _, candidate := range passwordCandidates(password) {
+		_ = authTimingEqualizerCompare([]byte(credentialsTimingEqualizationHash), []byte(candidate))
+	}
 }
 
 // authTimingEqualizerCompare is the single seam through which the local-auth
@@ -889,7 +902,16 @@ func spendBcryptCostTopUp(storedHash string, operand string, fullCostPlaceholder
 // test-substitution reason as equalizeAuthCredentialsTiming — production code
 // never reassigns it.
 var topUpAuthCredentialsTiming = func(storedHash string, password string) {
-	spendBcryptCostTopUp(storedHash, password, credentialsTimingEqualizationHash)
+	topUpPasswordCandidates(storedHash, password)
+}
+
+// topUpPasswordCandidates pays the cost deficit once per passwordCandidates
+// entry, because the real compare (matchPasswordHash) spent its stored-cost work
+// once per entry: an input with edge whitespace leaves two deficits, not one.
+func topUpPasswordCandidates(storedHash string, password string) {
+	for _, candidate := range passwordCandidates(password) {
+		spendBcryptCostTopUp(storedHash, candidate, credentialsTimingEqualizationHash)
+	}
 }
 
 // topUpRecoveryLookupTiming is the recovery-lookup counterpart: it tops up both
@@ -899,7 +921,7 @@ var topUpAuthCredentialsTiming = func(storedHash string, password string) {
 // normalized exactly as the real comparison normalizes it.
 var topUpRecoveryLookupTiming = func(recoveryHash string, code string, passwordHash string, password string) {
 	spendBcryptCostTopUp(recoveryHash, NormalizeRecoveryCode(code), recoveryCodeTimingEqualizationHash)
-	spendBcryptCostTopUp(passwordHash, password, credentialsTimingEqualizationHash)
+	topUpPasswordCandidates(passwordHash, password)
 }
 
 // ResetPasswordAndRotateRecoveryCodeCAS is the single-use variant of
