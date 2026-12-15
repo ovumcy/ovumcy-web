@@ -216,7 +216,7 @@ func TestWebhookTestRefusalsSpendNoBudget(t *testing.T) {
 	}
 }
 
-func TestWebhookTestReasonIsThePublicReasonForThisInstance(t *testing.T) {
+func TestWebhookTestCollapsesEveryNetworkOutcomeWithTheGateOnOrOff(t *testing.T) {
 	failures := []WebhookFailureReason{
 		WebhookFailureAddressRefused,
 		WebhookFailureUnreachable,
@@ -230,9 +230,8 @@ func TestWebhookTestReasonIsThePublicReasonForThisInstance(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s block=%v: %v", raw, block, err)
 			}
-			want := PublicWebhookFailureReason(raw, block)
-			if outcome.Delivered || outcome.Reason != want {
-				t.Fatalf("%s block=%v: outcome=%+v, want reason %q", raw, block, outcome, want)
+			if outcome.Delivered || outcome.Reason != WebhookFailureNotDelivered {
+				t.Fatalf("%s block=%v: outcome=%+v, want one generic reason whatever the gate says", raw, block, outcome)
 			}
 		}
 	}

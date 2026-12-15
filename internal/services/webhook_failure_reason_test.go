@@ -55,14 +55,14 @@ func TestRealDelivererFailuresClassifyToTheirReason(t *testing.T) {
 	}
 }
 
-func TestPublicWebhookFailureReasonMergesNetworkReasonsWhenPrivateAddressesAreBlocked(t *testing.T) {
+func TestPublicWebhookFailureReasonMergesNetworkReasonsWhateverTheGateSays(t *testing.T) {
 	network := []WebhookFailureReason{WebhookFailureAddressRefused, WebhookFailureUnreachable, WebhookFailureRedirectRefused, WebhookFailureRejected}
 	for _, reason := range network {
 		if got := PublicWebhookFailureReason(reason, true); got != WebhookFailureNotDelivered {
 			t.Fatalf("%q with private addresses blocked became %q: an open instance would tell refused from unreachable", reason, got)
 		}
-		if got := PublicWebhookFailureReason(reason, false); got != reason {
-			t.Fatalf("%q with private addresses allowed became %q", reason, got)
+		if got := PublicWebhookFailureReason(reason, false); got != WebhookFailureNotDelivered {
+			t.Fatalf("%q with private addresses allowed became %q: a closed multi-owner instance would let an owner probe its LAN", reason, got)
 		}
 	}
 	for _, block := range []bool{true, false} {
@@ -103,7 +103,7 @@ func TestNotifyPassRecordsTheLastFailureUnderThePinnedEpoch(t *testing.T) {
 	}{
 		{"unwired service stores the merged reason", nil, WebhookFailureNotDelivered},
 		{"private addresses blocked", boolPointer(true), WebhookFailureNotDelivered},
-		{"private addresses allowed", boolPointer(false), WebhookFailureUnreachable},
+		{"private addresses allowed", boolPointer(false), WebhookFailureNotDelivered},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -183,10 +183,10 @@ func TestEgressLedgerShowsTheLastFailureMergedForTheAddressPolicy(t *testing.T) 
 		}).Webhook
 	}
 
-	if got := build(false, WebhookURLReadable, "unreachable"); got.LastFailedAt == nil || got.LastFailureReason != WebhookFailureUnreachable {
-		t.Fatalf("private addresses allowed: want the stored reason, got %v %q", got.LastFailedAt, got.LastFailureReason)
+	if got := build(false, WebhookURLReadable, "unreachable"); got.LastFailedAt == nil || got.LastFailureReason != WebhookFailureNotDelivered {
+		t.Fatalf("private addresses allowed: a stored network reason must merge too, got %v %q", got.LastFailedAt, got.LastFailureReason)
 	}
-	// A reason stored while the gate was off must not surface after it is on.
+	// A network reason stored by an earlier release never surfaces, gate on or off.
 	if got := build(true, WebhookURLReadable, "address_refused"); got.LastFailureReason != WebhookFailureNotDelivered {
 		t.Fatalf("private addresses blocked: a network reason rendered as %q", got.LastFailureReason)
 	}
