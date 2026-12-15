@@ -43,26 +43,43 @@ does not travel with the registry-to-registry copy the release workflow makes: n
 exists on Docker Hub before the mirror's own signature verifies there — neither a release tag nor
 the `sha256-<digest>` tag a `cosign copy` writes beside the copied manifest.
 
-Verify the signature (substitute the tag you are pulling for `vX.Y.Z`):
+Verify against the release you are pulling, not merely against this repository: a check that
+names only the repository and the workflow also accepts every other release this workflow signed,
+and every build of `main`. The commands below bind the image's digest to the tag's own workflow
+run and to the commit the tag names on its [release page](https://github.com/ovumcy/ovumcy-web/releases).
+They need `cosign`, the GitHub CLI signed in to any account, `git` and `docker`; substitute the tag
+you are pulling for `vX.Y.Z`:
 
 ```bash
-cosign verify ghcr.io/ovumcy/ovumcy-web:vX.Y.Z \
+TAG=vX.Y.Z
+# The commit the tag names, read from the source repository rather than from the registry
+SHA=$(git ls-remote https://github.com/ovumcy/ovumcy-web "refs/tags/$TAG^{}" | cut -f1)
+# The digest the tag resolves to now; both checks read this digest, not the tag
+DIGEST=$(docker buildx imagetools inspect ghcr.io/ovumcy/ovumcy-web:$TAG --format '{{ .Manifest.Digest }}')
+
+# Signature: this workflow, run for this tag at this commit
+cosign verify "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" \
+  --certificate-identity "https://github.com/ovumcy/ovumcy-web/.github/workflows/docker-image.yml@refs/tags/$TAG" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/ovumcy/ovumcy-web/\.github/workflows/docker-image\.yml@'
+  --certificate-github-workflow-ref "refs/tags/$TAG" \
+  --certificate-github-workflow-sha "${SHA:?}"
+
+# Build provenance: built by this workflow from this tag at this commit
+gh attestation verify "oci://ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --repo ovumcy/ovumcy-web \
+  --signer-workflow ovumcy/ovumcy-web/.github/workflows/docker-image.yml \
+  --source-ref "refs/tags/$TAG" --source-digest "${SHA:?}"
 ```
 
-Verify the build provenance with the GitHub CLI:
+`${SHA:?}` and `${DIGEST:?}` stop a command whose lookup came back empty: cosign and `gh` read an
+empty commit as no constraint at all. An image signed for another tag, for another commit or for
+`main` fails both checks.
 
-```bash
-gh attestation verify oci://ghcr.io/ovumcy/ovumcy-web:vX.Y.Z --repo ovumcy/ovumcy-web
-```
-
-Both commands take `docker.io/ovumcy/ovumcy-web:vX.Y.Z` in place of the GHCR name. The release is
-mirrored to Docker Hub at the same digest, and no tag is written there until every GHCR tag has been
-resolved back to that digest first, so a mirrored tag that resolves at all resolves to the digest
-this repository signed. The signature is issued on Docker Hub as well, over that digest and under
-the same workflow identity, and the workflow runs the `cosign verify` command above against the
-mirror before it reports one published.
+Every command takes `docker.io/ovumcy/ovumcy-web` in place of the GHCR name, the digest lookup
+included. The release is mirrored to Docker Hub at the same digest, and no tag is written there
+until every GHCR tag has been resolved back to that digest first, so a mirrored tag that resolves at
+all resolves to the digest this repository signed. The signature is issued on Docker Hub as well,
+over that digest and under the same workflow identity, and the workflow verifies it on Docker Hub
+before it reports the mirror published.
 
 A failed check means the image was not produced by this repository's release workflow. Do not run it.
 
@@ -152,7 +169,7 @@ The claims in [*Verifying Release Authenticity*](#verifying-release-authenticity
 | `latest` names the newest stable release, never a build of `main`: only the highest stable release tag moves it — a branch build, a pre-release, a backport and a malformed ref do not — and no workflow but the two that own it writes `latest` | `TestLatestIsNeverEnabledByTheBranchPath`, `TestOnlyTheHighestStableReleaseTagMovesLatest`, `TestNoWorkflowWritesLatestExceptTheTwoThatOwnIt` in [scripts/publishorder/latest_test.go](scripts/publishorder/latest_test.go) |
 | `promote-latest` refuses anything but an existing stable release tag at or above the highest stable one; copies a release the Docker Hub mirror lacks byte for byte with a single `oras copy --recursive` and never signs; writes a Docker Hub tag only once the copied signature, read on Docker Hub by its own digest rather than through the referrers listing, verifies under the release's own signer identity; and each step is wired to the value it judges | `TestThePromotionRefusesAnythingButAnExistingStableReleaseTag`, `TestTheMirrorCopyIsVerifiedBeforeLatestMovesAnywhere`, `TestThePromotionVerifiesEverythingBeforeItWritesAnything`, `TestThePromotionPinsTheReleasesOwnSigner` in [scripts/publishorder/latest_test.go](scripts/publishorder/latest_test.go); `TestTheReleaseIsCopiedOntoDockerHubByteForByteOrNotAtAll`, `TestThePromotionNeverSignsAndCopiesOnlyWithOras`, `TestThePromotionStepsAreWiredToTheValuesTheyJudge`, `TestTheDockerHubWriteNamesTheReleaseOnlyWhereTheVerificationFoundItAbsent` in [scripts/publishorder/promote_latest_test.go](scripts/publishorder/promote_latest_test.go) |
 | The publish job's Docker Hub mirror holds the same order on its own account: it runs only after the whole GHCR release is verified, copies the manifest under no tag, signs it and verifies that signature under the identity pattern the GHCR check exported before any Docker Hub tag is written, and requires every mirrored tag to resolve anonymously to the signed digest | `TestTheDockerHubMirrorRunsAfterTheWholeGhcrReleaseIsVerified`, `TestTheMirrorSignsUnderThePatternTheGhcrCheckExported`, `TestTheMirrorCheckRefusesAMirrorThatIsNotTheSignedDigest` in [scripts/publishorder/main_test.go](scripts/publishorder/main_test.go); `TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags`, `TestTheMirrorReadBackFindsNoSignatureTheStepDidNotPush` in [scripts/publishorder/mirror_readback_test.go](scripts/publishorder/mirror_readback_test.go); `TestNoKeyLetsTheDockerHubMirrorFailOpen` in [scripts/publishorder/scan_test.go](scripts/publishorder/scan_test.go) |
-| The `cosign verify` command above names the signer identity pattern and the issuer the publish job checks its own signature against, that pattern pins every character of the repository name, and the Docker Hub name beside it is the path the job mirrors to | `TestTheDocumentedVerificationCommandNamesTheSignerTheWorkflowChecks`, `TestTheIdentityPatternPinsEveryCharacterOfTheRepository`, `TestTheMirrorNameIsSpelledOnceAcrossTheRepository` in [scripts/publishorder/main_test.go](scripts/publishorder/main_test.go) |
+| The `cosign verify` and `gh attestation verify` commands above, and the README's, name the signer the publish job checks its own signature against and the issuer, pinned to the tag's own run and to the commit the tag names, never to the repository-wide pattern; that pattern pins every character of the repository name, and the Docker Hub name beside it is the path the job mirrors to | `TestTheDocumentedVerificationCommandNamesTheSignerTheWorkflowChecks`, `TestTheIdentityPatternPinsEveryCharacterOfTheRepository`, `TestTheMirrorNameIsSpelledOnceAcrossTheRepository` in [scripts/publishorder/main_test.go](scripts/publishorder/main_test.go) |
 
 ### Consent, Privacy Notice and Subject Rights
 

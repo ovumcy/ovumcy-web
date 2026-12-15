@@ -37,6 +37,11 @@ var releaseTagPatterns = []*regexp.Regexp{
 	// beside it, so that pattern never reaches it. Without this entry the tag
 	// here can drift from the other eight occurrences and nothing notices.
 	regexp.MustCompile("The `v(\\d+\\.\\d+\\.\\d+)` tag is mutable"),
+	// The verification block names the tag once, in a shell variable every
+	// pinned identity and source ref reads, and links the tag's release page;
+	// neither sits beside an image reference.
+	regexp.MustCompile(`(?m)^TAG=v(\d+\.\d+\.\d+)$`),
+	regexp.MustCompile(`github\.com/ovumcy/ovumcy-web/releases/tag/v(\d+\.\d+\.\d+)`),
 }
 
 // envImageAssignment matches any uncommented line in an example env template
