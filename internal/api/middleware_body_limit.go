@@ -55,7 +55,9 @@ func requestBodyLimitGuard(handler *Handler) fiber.Handler {
 		if !requestMethodCanCarryAReadBody(c.Method()) {
 			return c.Next()
 		}
-		if len(c.Request().Header.ContentEncoding()) == 0 {
+		// Every field line, not ContentEncoding()'s first: fiber's Body() joins
+		// them, so an empty first line must not hide a coding behind it.
+		if len(requestContentCodings(c.Request())) == 0 {
 			return c.Next()
 		}
 

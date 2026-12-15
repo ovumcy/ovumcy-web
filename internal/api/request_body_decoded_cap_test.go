@@ -42,6 +42,7 @@ func TestRequestBodyLimitGuardHoldsADecodedBodyToItsRouteCap(t *testing.T) {
 		{"unauthenticated route", "/api/v1/auth/login", "", "gzip", gzipTestBody(t, overOrdinary), fiber.StatusRequestEntityTooLarge},
 		{"restore without a session", ImportJSONPath, "", "gzip", gzipTestBody(t, overOrdinary), fiber.StatusRequestEntityTooLarge},
 		{"inner stage of a stacked coding", "/api/v1/auth/login", "", "gzip, gzip", gzipTestBody(t, gzipTestBody(t, overOrdinary)), fiber.StatusRequestEntityTooLarge},
+		{"coding behind an empty field line", "/api/v1/auth/login", "", "gzip", gzipTestBody(t, overOrdinary), fiber.StatusRequestEntityTooLarge},
 		{"restore with a session", ImportJSONPath, sessionCookie, "gzip", gzipTestBody(t, overOrdinary), fiber.StatusNoContent},
 		{"ordinary route inside its cap", "/api/v1/auth/login", "", "gzip", gzipTestBody(t, overOrdinary[1:]), fiber.StatusNoContent},
 	}
@@ -50,6 +51,9 @@ func TestRequestBodyLimitGuardHoldsADecodedBodyToItsRouteCap(t *testing.T) {
 		request := httptest.NewRequest(http.MethodPost, tc.path, bytes.NewReader(tc.body))
 		request.Header.Set("Content-Encoding", tc.encoding)
 		request.Header.Set("Accept", "application/json")
+		if tc.name == "coding behind an empty field line" {
+			request.Header = http.Header{"Content-Encoding": {"", "gzip"}, "Accept": {"application/json"}}
+		}
 		if tc.cookie != "" {
 			request.Header.Set("Cookie", tc.cookie)
 		}
