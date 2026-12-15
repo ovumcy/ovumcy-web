@@ -22,6 +22,9 @@ func TestSQLiteErasureLeavesNoRemnantInTheFile(t *testing.T) {
 			return repo.ClearAllDataAndResetSettings(context.Background(), user.ID, user.AuthSessionVersion)
 		},
 		"account deletion": func(repo *UserRepository, user models.User) error {
+			return repo.DeleteAccountFromAuthSessionVersion(context.Background(), user.ID, user.AuthSessionVersion)
+		},
+		"operator account deletion": func(repo *UserRepository, user models.User) error {
 			return repo.DeleteAccountAndRelatedData(context.Background(), user.ID)
 		},
 	}
@@ -70,12 +73,9 @@ func TestSQLiteErasureLeavesNoRemnantInTheFile(t *testing.T) {
 			if err := erase(repos.Users, stored); err != nil {
 				t.Fatalf("erase: %v", err)
 			}
-			if err := database.Exec("PRAGMA wal_checkpoint(TRUNCATE)").Error; err != nil {
-				t.Fatalf("checkpoint: %v", err)
-			}
-			if err := sqlDB.Close(); err != nil {
-				t.Fatalf("close: %v", err)
-			}
+			// Read with the pool still open: closing the last connection
+			// checkpoints the log on its own, which a copy of a running volume
+			// never gets.
 
 			for _, file := range []string{path, path + "-wal"} {
 				content, err := os.ReadFile(file)
