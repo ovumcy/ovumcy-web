@@ -168,13 +168,9 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 	}
 
 	if result.RequiresPasswordReset {
-		// Reached either because an operator flagged the account
-		// (MustChangePassword) or because OIDCLoginService.Authenticate
-		// derived that TOTP is enrolled but unverifiable — the state a
-		// SECRET_KEY rotation leaves behind, where no code the authenticator
-		// produces can ever satisfy a 2FA challenge. Both reasons route
-		// through the forced reset rather than either trapping the owner
-		// behind an unsatisfiable challenge or bypassing the factor. This
+		// Reached only because an operator flagged the account
+		// (MustChangePassword); an unverifiable TOTP secret was already
+		// refused by OIDCLoginService.Authenticate (WEB-621). This
 		// branch is reached without ever checking a local password — the OIDC
 		// exchange above is the sole authentication factor — so the minted
 		// token must carry the forced-from-OIDC purpose, the one the redeem

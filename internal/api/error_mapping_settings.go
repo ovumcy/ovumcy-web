@@ -157,7 +157,7 @@ func oidcIdentityLinkReauthErrorSpec(err error) APIErrorSpec {
 	// A holder sign-in stops short of (services.SignInStop): a refused role, a
 	// second factor it cannot check, or a forced reset it cannot issue (no
 	// local password). The link says no more
-	// than signing in does (WEB-433 H5). The second case does not reuse
+	// than signing in does (WEB-433 H5). The no-local-password case does not reuse
 	// sign-in's reset-token key: that is a 500, and this refusal is permanent
 	// until `reset-password --full`, so a 4xx is the honest answer (WEB-480).
 	case errors.Is(err, services.ErrOIDCAccountUnavailable),
