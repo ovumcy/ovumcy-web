@@ -38,6 +38,17 @@ type AttemptBudget struct {
 	Scope  string
 	Limit  int
 	Window time.Duration
+	// PinFrom, when between 1 and Limit-1, pins the entry against the size-cap
+	// trim from that many live attempts rather than only at Limit. A network
+	// gate takes 1: evicting it below its limit hands its whole network a fresh
+	// budget, and every entry under it was admitted through it.
+	PinFrom int
+}
+
+// GatedKey is one gate of ReserveGated with the budget it is judged by.
+type GatedKey struct {
+	Key    string
+	Budget AttemptBudget
 }
 
 type attemptEntry struct {
@@ -71,6 +82,20 @@ func (entry attemptEntry) blocked(now time.Time) bool {
 	if entry.budget.Limit < 1 {
 		return false
 	}
+	return entry.live(now) >= entry.budget.Limit
+}
+
+// pinned reports whether the size-cap trim must keep the entry: it is blocked,
+// or it has reached its budget's PinFrom.
+func (entry attemptEntry) pinned(now time.Time) bool {
+	if entry.blocked(now) {
+		return true
+	}
+	pinFrom := entry.budget.PinFrom
+	return pinFrom >= 1 && pinFrom < entry.budget.Limit && entry.live(now) >= pinFrom
+}
+
+func (entry attemptEntry) live(now time.Time) int {
 	threshold := now.Add(-entry.budget.Window)
 	live := 0
 	for _, value := range entry.times {
@@ -78,7 +103,7 @@ func (entry attemptEntry) blocked(now time.Time) bool {
 			live++
 		}
 	}
-	return live >= entry.budget.Limit
+	return live
 }
 
 type AttemptLimiter struct {
@@ -150,7 +175,8 @@ type attemptHold struct {
 // compare unbooked. The bound is not absolute: the size-cap trim
 // (enforceSizeCapLocked) may evict an entry still short of its limit when one
 // scope sees more than evictAboveSize distinct fresh keys, which resets that
-// key's count. Only an entry already at its limit is pinned. That is the
+// key's count. Only an entry already at its limit, or past its budget's
+// PinFrom, is pinned. That is the
 // documented trade-off for keeping the map bounded under a flood of minted keys.
 //
 // ok is false when the budget is spent; the reservation is nil then.
@@ -170,20 +196,33 @@ func (limiter *AttemptLimiter) Reserve(keys []string, now time.Time, budget Atte
 }
 
 // ReserveGated is Reserve with two kinds of key. A spent gate key refuses, as in
-// Reserve. A spent counted key does not: the request is admitted on the gate
-// keys alone and spent reports it, so the caller can let a correct credential
-// through and refuse anything else. The attempt is booked under every gate key
-// and under every counted key not yet spent; a spent one is already pinned, so
-// booking more under it would only lengthen a lockout nothing reads.
-func (limiter *AttemptLimiter) ReserveGated(gateKeys []string, countedKeys []string, now time.Time, budget AttemptBudget) (reservation *AttemptReservation, admitted bool, spent bool) {
+// Reserve, each gate judged by its own budget. A spent counted key does not: the
+// request is admitted on the gates alone and spent reports it, so the caller can
+// let a correct credential through and refuse anything else. The attempt is
+// booked under every gate and under every counted key (judged by budget) not yet
+// spent; a spent one is already pinned, so booking more under it would only
+// lengthen a lockout nothing reads.
+func (limiter *AttemptLimiter) ReserveGated(gates []GatedKey, countedKeys []string, now time.Time, budget AttemptBudget) (reservation *AttemptReservation, admitted bool, spent bool) {
 	limiter.mu.Lock()
 	defer limiter.mu.Unlock()
 
-	gate := normalizeLimiterKeys(gateKeys)
-	if limiter.atLimitLocked(gate, now, budget.Limit, budget.Window) {
+	seen := make(map[string]struct{}, len(gates))
+	normalizedGates := make([]GatedKey, 0, len(gates))
+	for _, gate := range gates {
+		key := NormalizeLimiterKey(gate.Key)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		if limiter.atLimitLocked([]string{key}, now, gate.Budget.Limit, gate.Budget.Window) {
+			return nil, false, false
+		}
+		normalizedGates = append(normalizedGates, GatedKey{Key: key, Budget: gate.Budget})
+	}
+	if len(normalizedGates) == 0 {
 		return nil, false, false
 	}
-	book := gate
+	book := []string{}
 	counted := []string{}
 	if len(countedKeys) > 0 {
 		counted = normalizeLimiterKeys(countedKeys)
@@ -195,9 +234,18 @@ func (limiter *AttemptLimiter) ReserveGated(gateKeys []string, countedKeys []str
 		}
 		book = append(book, key)
 	}
+	holds := make([]attemptHold, 0, len(normalizedGates)+len(book))
+	for _, gate := range normalizedGates {
+		holds = append(holds, limiter.bookKeyLocked(gate.Key, now, gate.Budget))
+	}
+	for _, key := range book {
+		holds = append(holds, limiter.bookKeyLocked(key, now, budget))
+	}
+	limiter.addCallsN++
+	limiter.maybeEvictStaleLocked(now)
 	return &AttemptReservation{
 		limiter: limiter,
-		holds:   limiter.bookLocked(book, now, budget),
+		holds:   holds,
 		at:      now,
 	}, true, spent
 }
@@ -267,23 +315,29 @@ func (limiter *AttemptLimiter) atLimitLocked(keys []string, now time.Time, limit
 func (limiter *AttemptLimiter) bookLocked(keys []string, now time.Time, budget AttemptBudget) []attemptHold {
 	holds := make([]attemptHold, 0, len(keys))
 	for _, key := range keys {
-		pruned := limiter.pruneLocked(key, now, budget.Window)
-		gen := limiter.attempts[key].gen
-		if len(pruned) == 0 {
-			limiter.nextGen++
-			gen = limiter.nextGen
-		}
-		limiter.attempts[key] = attemptEntry{
-			times:  append(pruned, now),
-			budget: budget,
-			gen:    gen,
-		}
-		holds = append(holds, attemptHold{key: key, gen: gen})
+		holds = append(holds, limiter.bookKeyLocked(key, now, budget))
 	}
 
 	limiter.addCallsN++
 	limiter.maybeEvictStaleLocked(now)
 	return holds
+}
+
+// bookKeyLocked appends one attempt at `now` under one normalized key. Must be
+// called with limiter.mu held; the caller paces the eviction sweep.
+func (limiter *AttemptLimiter) bookKeyLocked(key string, now time.Time, budget AttemptBudget) attemptHold {
+	pruned := limiter.pruneLocked(key, now, budget.Window)
+	gen := limiter.attempts[key].gen
+	if len(pruned) == 0 {
+		limiter.nextGen++
+		gen = limiter.nextGen
+	}
+	limiter.attempts[key] = attemptEntry{
+		times:  append(pruned, now),
+		budget: budget,
+		gen:    gen,
+	}
+	return attemptHold{key: key, gen: gen}
 }
 
 // maybeEvictStaleLocked performs an opportunistic full-map sweep to remove
@@ -314,7 +368,7 @@ func (limiter *AttemptLimiter) maybeEvictStaleLocked(now time.Time) {
 }
 
 // enforceSizeCapLocked bounds every scope at evictAboveSize entries that are
-// not enforcing a lockout, evicting the ones with the oldest most-recent
+// not pinned (a lockout, or a gate past its PinFrom), evicting the ones with the oldest most-recent
 // failure first. Evicting the coldest loses the least: they are the closest to
 // ageing out naturally, while the key an attacker is working on is among the
 // freshest and is evicted last — so lifting one partial budget costs a full
@@ -333,7 +387,7 @@ func (limiter *AttemptLimiter) enforceSizeCapLocked(now time.Time) int {
 	}
 	perScope := make(map[string][]candidate)
 	for key, entry := range limiter.attempts {
-		if entry.blocked(now) {
+		if entry.pinned(now) {
 			continue
 		}
 		perScope[entry.budget.Scope] = append(perScope[entry.budget.Scope], candidate{key: key, newest: entry.newest()})
