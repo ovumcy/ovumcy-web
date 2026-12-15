@@ -316,12 +316,10 @@ func readWebhookURL(input io.Reader) ([]byte, error) {
 // It never echoes the value.
 func readWebhookURLLine(input io.Reader) ([]byte, error) {
 	line, err := readFirstLine(input)
+	if errors.Is(err, errStdinRequired) {
+		return nil, errors.New("webhook url is required")
+	}
 	if err != nil {
-		// readFirstLine says "password input is required" for a nil reader;
-		// remap to a webhook-specific message without echoing the value.
-		if strings.Contains(err.Error(), "required") {
-			return nil, errors.New("webhook url is required")
-		}
 		return nil, fmt.Errorf("read webhook url: %w", err)
 	}
 	line = strings.TrimSpace(line)

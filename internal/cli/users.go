@@ -389,8 +389,11 @@ func readCreatePassword(input io.Reader) ([]byte, error) {
 // password is left to the strength policy to refuse.
 func readPasswordLine(input io.Reader) ([]byte, error) {
 	line, err := readFirstLine(input)
+	if errors.Is(err, errStdinRequired) {
+		return nil, errors.New("password input is required")
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read password: %w", err)
 	}
 	if line == "" {
 		return nil, errors.New("password is required")
@@ -398,15 +401,18 @@ func readPasswordLine(input io.Reader) ([]byte, error) {
 	return []byte(line), nil
 }
 
+var errStdinRequired = errors.New("stdin is required")
+
 // readFirstLine returns stdin's first line without its LF or CRLF terminator.
+// Its errors name no value: each caller says what it was reading.
 func readFirstLine(input io.Reader) (string, error) {
 	if input == nil {
-		return "", errors.New("password input is required")
+		return "", errStdinRequired
 	}
 	reader := bufio.NewReader(input)
 	line, err := reader.ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
-		return "", fmt.Errorf("read password: %w", err)
+		return "", err
 	}
 	line = strings.TrimSuffix(line, "\n")
 	return strings.TrimSuffix(line, "\r"), nil
