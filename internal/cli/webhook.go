@@ -315,16 +315,20 @@ func readWebhookURL(input io.Reader) ([]byte, error) {
 // readWebhookURLLine reads the endpoint URL as the first line of a piped stdin.
 // It never echoes the value.
 func readWebhookURLLine(input io.Reader) ([]byte, error) {
-	line, err := readPasswordLine(input)
+	line, err := readFirstLine(input)
 	if err != nil {
-		// readPasswordLine returns "password is required"/"password input is
-		// required"; remap to a webhook-specific message without echoing the value.
-		if errors.Is(err, io.EOF) || strings.Contains(err.Error(), "required") {
+		// readFirstLine says "password input is required" for a nil reader;
+		// remap to a webhook-specific message without echoing the value.
+		if strings.Contains(err.Error(), "required") {
 			return nil, errors.New("webhook url is required")
 		}
 		return nil, fmt.Errorf("read webhook url: %w", err)
 	}
-	return line, nil
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return nil, errors.New("webhook url is required")
+	}
+	return []byte(line), nil
 }
 
 // parseWebhookShowArgs parses `webhook show <email>`.

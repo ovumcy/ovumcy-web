@@ -189,8 +189,9 @@ func TestResetPasswordReaderReadsPipedStdin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resetPasswordReader on piped stdin: %v", err)
 	}
-	if string(password) != "StrongPass1" {
-		t.Fatalf("password = %q, want %q (surrounding whitespace trimmed to match web auth)", password, "StrongPass1")
+	// Kept as typed, like the web reset form: only the line terminator goes.
+	if string(password) != "  StrongPass1  " {
+		t.Fatalf("password = %q, want %q (edge whitespace kept, terminator stripped)", password, "  StrongPass1  ")
 	}
 }
 

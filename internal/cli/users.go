@@ -384,24 +384,32 @@ func readCreatePassword(input io.Reader) ([]byte, error) {
 	return readPasswordLine(input)
 }
 
+// readPasswordLine keeps the password exactly as piped, as the web forms and
+// the terminal prompt do; only the line terminator is stripped. A whitespace-only
+// password is left to the strength policy to refuse.
 func readPasswordLine(input io.Reader) ([]byte, error) {
-	if input == nil {
-		return nil, errors.New("password input is required")
+	line, err := readFirstLine(input)
+	if err != nil {
+		return nil, err
 	}
-	reader := bufio.NewReader(input)
-	line, err := reader.ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("read password: %w", err)
-	}
-	// Trim surrounding whitespace so a CLI-set password matches web auth, which
-	// normalizes the same way (services.NormalizeCredentialsInput) on both
-	// registration and login. Without this, a stray leading/trailing space would
-	// be hashed here but trimmed at web login, locking the owner out.
-	line = strings.TrimSpace(line)
 	if line == "" {
 		return nil, errors.New("password is required")
 	}
 	return []byte(line), nil
+}
+
+// readFirstLine returns stdin's first line without its LF or CRLF terminator.
+func readFirstLine(input io.Reader) (string, error) {
+	if input == nil {
+		return "", errors.New("password input is required")
+	}
+	reader := bufio.NewReader(input)
+	line, err := reader.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("read password: %w", err)
+	}
+	line = strings.TrimSuffix(line, "\n")
+	return strings.TrimSuffix(line, "\r"), nil
 }
 
 func stdinIsTerminal(file *os.File) bool {
