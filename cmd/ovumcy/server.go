@@ -155,14 +155,6 @@ func newStaticAssetHandler(assetVersion string) fiber.Handler {
 	})
 }
 
-// isSingleBuildAssetVersion reports whether token can only ever name one set
-// of asset bytes: a commit revision, the published image's stamp or a clean
-// VCS build's, at least assetVersionShortRevisionLength lowercase hex
-// characters. Everything else keeps the hour, because it recurs across builds
-// that embed different assets: "dev" (the api layer's fallback),
-// "dev-<start time>" (no VCS stamp), "<rev>-dirty" (uncommitted changes), and a
-// hand-set BUILD_REVISION such as "local" or a version tag reused across
-// rebuilds.
 // embeddedStaticAssets is the /static tree newStaticAssetHandler serves.
 var embeddedStaticAssets = sync.OnceValue(func() fs.FS {
 	assets, err := fs.Sub(staticassets.Files, "static")
@@ -194,6 +186,14 @@ func isCookielessPublicRead(method, path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
+// isSingleBuildAssetVersion reports whether token can only ever name one set
+// of asset bytes: a commit revision, the published image's stamp or a clean
+// VCS build's, at least assetVersionShortRevisionLength lowercase hex
+// characters. Everything else keeps the hour, because it recurs across builds
+// that embed different assets: "dev" (the api layer's fallback),
+// "dev-<start time>" (no VCS stamp), "<rev>-dirty" (uncommitted changes), and a
+// hand-set BUILD_REVISION such as "local" or a version tag reused across
+// rebuilds.
 func isSingleBuildAssetVersion(token string) bool {
 	if len(token) < assetVersionShortRevisionLength {
 		return false
