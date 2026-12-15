@@ -1,0 +1,2 @@
+### Security
+- **`/healthz` and `/readyz` are rate-limited per client.** Each probe now has a per-client budget at the `/api` catch-all's numbers (`RATE_LIMIT_API_MAX` per `RATE_LIMIT_API_WINDOW`) and answer `429` past it; before, either could be called without limit, and `/readyz` runs a storage query each time. The bundled Caddy, nginx and Traefik examples also stop serving `/readyz` from the public edge — check it with `ovumcy readycheck` inside the container instead.
