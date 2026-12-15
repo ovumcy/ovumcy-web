@@ -10,7 +10,73 @@ import (
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
+
+// TestSQLiteDayErasureLeavesNoRemnantInTheWAL: deleting one day and clearing
+// one note are erasures too, so the erased note must leave the -wal file as
+// soon as the write commits, not at the next automatic checkpoint.
+func TestSQLiteDayErasureLeavesNoRemnantInTheWAL(t *testing.T) {
+	day := time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC)
+	now := day.AddDate(0, 0, 2)
+	erasures := map[string]func(context.Context, *services.DayService, uint) error{
+		"day delete": func(ctx context.Context, days *services.DayService, userID uint) error {
+			return days.DeleteDayEntry(ctx, userID, day, time.UTC)
+		},
+		"note clear": func(ctx context.Context, days *services.DayService, userID uint) error {
+			_, err := days.UpsertDayEntryWithAutoFillAt(ctx, userID, day, services.DayEntryInput{Flow: models.FlowNone, Mood: 3}, now, time.UTC)
+			return err
+		},
+	}
+	for name, erase := range erasures {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "day-erasure.db")
+			database, err := OpenDatabase(Config{Driver: DriverSQLite, SQLitePath: path})
+			if err != nil {
+				t.Fatalf("open sqlite: %v", err)
+			}
+			sqlDB, err := database.DB()
+			if err != nil {
+				t.Fatalf("sql.DB: %v", err)
+			}
+			t.Cleanup(func() { _ = sqlDB.Close() })
+
+			repos := NewRepositories(database)
+			days := services.NewDayServiceWithTx(repos.DailyLogs, repos.Users, ownerSessionTxRunner(repos))
+			userID := createDailyLogTestUser(t, database, "day-erasure-remnant@example.com")
+			stored, err := repos.Users.FindByID(context.Background(), userID)
+			if err != nil {
+				t.Fatalf("reload user: %v", err)
+			}
+			ctx := services.WithOwnerSession(context.Background(), userID, stored.AuthSessionVersion)
+
+			const marker = "erased-day-note-remnant-marker"
+			if _, err := days.UpsertDayEntryWithAutoFillAt(ctx, userID, day, services.DayEntryInput{Flow: models.FlowNone, Mood: 3, Notes: marker}, now, time.UTC); err != nil {
+				t.Fatalf("write day: %v", err)
+			}
+			if wal, err := os.ReadFile(path + "-wal"); err != nil || !bytes.Contains(wal, []byte(marker)) {
+				t.Fatalf("precondition: expected the note in the -wal before the erasure (err %v)", err)
+			}
+
+			if err := erase(ctx, days, userID); err != nil {
+				t.Fatalf("erase: %v", err)
+			}
+
+			for _, file := range []string{path, path + "-wal"} {
+				content, err := os.ReadFile(file)
+				if os.IsNotExist(err) {
+					continue
+				}
+				if err != nil {
+					t.Fatalf("read %s: %v", filepath.Base(file), err)
+				}
+				if bytes.Contains(content, []byte(marker)) {
+					t.Fatalf("%s still holds the erased note", filepath.Base(file))
+				}
+			}
+		})
+	}
+}
 
 // TestSQLiteErasureLeavesNoRemnantInTheFile: an erased day must not stay
 // readable in the database file. Without secure_delete SQLite only unlinks the

@@ -2542,10 +2542,14 @@ func (repo *UserRepository) purgeExpiredOIDCLogoutStatesBestEffort(ctx context.C
 // request's cancellation is dropped: a client that leaves after the commit must
 // not leave the erased pages behind.
 func (repo *UserRepository) truncateSQLiteJournalBestEffort(ctx context.Context) {
-	if repo.database.Name() != string(DriverSQLite) {
+	truncateSQLiteJournalBestEffort(ctx, repo.database)
+}
+
+func truncateSQLiteJournalBestEffort(ctx context.Context, database *gorm.DB) {
+	if database.Name() != string(DriverSQLite) {
 		return
 	}
-	_ = repo.database.WithContext(context.WithoutCancel(ctx)).Exec("PRAGMA wal_checkpoint(TRUNCATE)").Error
+	_ = database.WithContext(context.WithoutCancel(ctx)).Exec("PRAGMA wal_checkpoint(TRUNCATE)").Error
 }
 
 // CompleteOnboarding records the onboarding baseline and, when autoPeriodFill
