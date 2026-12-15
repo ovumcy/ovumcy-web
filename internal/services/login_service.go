@@ -110,11 +110,10 @@ func (service *LoginService) Authenticate(
 	// fails: a check that only reads the count would let every request that
 	// arrives during the compare (a full bcrypt) pass the same count.
 	//
-	// Only the client bucket refuses before the compare. A spent account bucket
-	// still runs it: the correct password goes on (to the second factor where
-	// one is enrolled), and every other outcome is refused as rate-limited, as
-	// before. Past the account budget, guessing at one account is therefore
-	// bounded per client address only (WEB-617).
+	// Only the client gates (address, IPv6 networks) and the account ceiling
+	// refuse before the compare. A spent account bucket still runs it: the
+	// correct password goes on (to the second factor where one is enrolled), and
+	// every other outcome is refused as rate-limited, as before (WEB-617).
 	reservation, admitted, identitySpent := service.attemptPolicy.ReserveClientGated(secretKey, clientKey, normalizedEmail, now)
 	if !admitted {
 		return LoginResult{}, ErrAuthLoginRateLimited
