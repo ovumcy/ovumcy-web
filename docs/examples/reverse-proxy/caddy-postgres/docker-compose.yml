@@ -12,10 +12,30 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    # The entrypoint starts as root to hand the data directory to the postgres
+    # user, then drops to it; these are the capabilities that step needs.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    mem_limit: 1g
+    pids_limit: 256
+    cpus: 1.0
     volumes:
       - postgres_data:/var/lib/postgresql
     networks:
-      - internal
+      internal:
+        ipv4_address: 172.30.0.19
     restart: unless-stopped
 
   ovumcy:
@@ -30,7 +50,7 @@ services:
       REGISTRATION_MODE: ${REGISTRATION_MODE:-}
       DB_DRIVER: postgres
       SECRET_KEY: ${SECRET_KEY:-}
-      SECRET_KEY_FILE: ${SECRET_KEY_FILE:-}
+      SECRET_KEY_FILE: ${SECRET_KEY_FILE:-/run/secrets/ovumcy_secret_key}
       DATABASE_URL: postgres://${POSTGRES_USER:-ovumcy}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-ovumcy}?sslmode=disable
       CALENDAR_FEED_FENCE_PATH: /app/fence/calendar-feed.fence
       CALENDAR_FEED_FENCE_OPTOUT: ${CALENDAR_FEED_FENCE_OPTOUT:-}
@@ -82,7 +102,10 @@ services:
       # to TRUSTED_PROXIES), but X-Real-IP also gives a spoof-proof c.IP() for the
       # secondary per-client auth buckets.
       PROXY_HEADER: X-Real-IP
-      TRUSTED_PROXIES: 172.30.0.16/29
+      # Exactly the proxy's fixed address (its ipv4_address below), not the
+      # whole subnet: any other container on this network could otherwise name
+      # any client address it likes.
+      TRUSTED_PROXIES: 172.30.0.18/32
     init: true
     security_opt:
       - no-new-privileges:true
@@ -91,6 +114,12 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    # Resource ceilings, so a flood of requests cannot take the whole host down
+    # with it. Sized for a household instance: raise them if the app is killed
+    # for memory (docker compose ps shows it restarting) or answers slowly.
+    mem_limit: 512m
+    pids_limit: 256
+    cpus: 1.0
     volumes:
       # The calendar-feed restore fence. Deliberately a SEPARATE volume from the
       # database: it is how the app tells a restored backup from the database it
@@ -100,8 +129,7 @@ services:
       # out, clears every webhook endpoint and revokes every local password, once
       # (docs/self-hosted.md, "Losing it reads as a restore").
       - ovumcy_fence:/app/fence
-      # Optional: mount a file-backed app secret and set SECRET_KEY_FILE=/run/secrets/ovumcy_secret_key in .env
-      # - ./secrets/ovumcy_secret_key:/run/secrets/ovumcy_secret_key:ro
+      # Optional: mount a private OIDC CA bundle and set OIDC_CA_FILE=/run/certs/oidc-provider-ca.pem in .env
       # - ./certs/oidc-provider-ca.pem:/run/certs/oidc-provider-ca.pem:ro
       # Optional: mount a file-backed OIDC client secret and set
       # OIDC_CLIENT_SECRET_FILE=/run/secrets/ovumcy_oidc_client_secret in .env
@@ -112,6 +140,12 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+    # The app secret comes from ./secrets/ovumcy_secret_key, mounted read-only at
+    # /run/secrets/ovumcy_secret_key (SECRET_KEY_FILE above). A file, unlike an
+    # environment variable, does not show in `docker inspect`. To pass SECRET_KEY
+    # in .env instead, delete this block and the top-level `secrets:` block.
+    secrets:
+      - ovumcy_secret_key
     networks:
       - internal
     restart: unless-stopped
@@ -131,8 +165,22 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Binding ports 80 and 443 is the one privilege the proxy keeps.
+    cap_add:
+      - NET_BIND_SERVICE
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 128
+    cpus: 1.0
     networks:
-      - internal
+      internal:
+        ipv4_address: 172.30.0.18
     restart: unless-stopped
 
 networks:
@@ -141,9 +189,16 @@ networks:
     ipam:
       config:
         - subnet: 172.30.0.16/29
+          # Automatic addresses come from this range only, so no container can
+          # take the fixed addresses below it while their owner is down.
+          ip_range: 172.30.0.20/30
 
 volumes:
   postgres_data:
   ovumcy_fence:
   caddy_data:
   caddy_config:
+
+secrets:
+  ovumcy_secret_key:
+    file: ./secrets/ovumcy_secret_key

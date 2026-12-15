@@ -70,6 +70,11 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    # Resource ceilings: uncomment and size them for your host, so a flood of
+    # requests cannot take the whole host down with it.
+    # mem_limit: 512m
+    # pids_limit: 256
+    # cpus: 1.0
     volumes:
       - ovumcy_data:/app/data
       # The calendar-feed restore fence. Deliberately a SEPARATE volume from the
