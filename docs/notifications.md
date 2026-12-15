@@ -475,9 +475,9 @@ Operator-relevant summary (the full, test-backed claim list lives in
   special-purpose registries record as not globally reachable (benchmarking,
   documentation, reserved and multicast space among them). Unset, it follows the
   registration mode: under `REGISTRATION_MODE=open` anyone
-  who signs up holds an account, and the unset `first-owner` mode keeps the
-  same default, and without the block their webhook would let
-  the shared notify pass probe the operator's private network. An explicit
+  who signs up holds an account, and without the block their webhook would let
+  the shared notify pass probe the operator's private network. The unset
+  `first-owner` mode keeps the same default. An explicit
   value wins in either mode: set it to `false` on an open instance only if every
   account holder is trusted with LAN egress, or to `true` on a closed
   multi-owner instance so one owner cannot probe another service on the private
