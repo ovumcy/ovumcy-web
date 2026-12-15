@@ -1069,6 +1069,13 @@ jobs:
       group: publish-${{ github.ref_type == 'tag' && github.ref || 'main' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    # Read by `verify-mirror`. `mirrored` is `true` only when the mirror step
+    # itself finished: a skipped mirror (no publishing credential, `:main`
+    # path) leaves it empty, and there is then nothing on Docker Hub to verify.
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      image_path: ${{ steps.image.outputs.path }}
+      mirrored: ${{ steps.mirror.outcome == 'success' }}
     permissions:
       artifact-metadata: write
       attestations: write
@@ -2331,7 +2338,9 @@ jobs:
           bundle="$(mktemp)"
           empty_config="$(mktemp)"
           signature_manifest="$(mktemp)"
-          trap 'rm -f "$call_log" "$bundle" "$empty_config" "$signature_manifest"' EXIT
+          fetched_manifest="$(mktemp)"
+          fetched_bundle="$(mktemp)"
+          trap 'rm -f "$call_log" "$bundle" "$empty_config" "$signature_manifest" "$fetched_manifest" "$fetched_bundle"' EXIT
           if ! rate_limited "signing ${MIRROR_NAME}@${DIGEST}" cosign sign --yes --bundle "$bundle" "${MIRROR_NAME}@${DIGEST}"; then
             echo "::error::signing ${MIRROR_NAME}@${DIGEST} failed, and not on a registry's rate limit — the cosign output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
             exit 1
@@ -2406,8 +2415,7 @@ jobs:
           # refusal is an answer.
           attempt=1
           while true; do
-            if rate_limited "reading ${MIRROR_NAME}@${signature}" oras manifest fetch --descriptor "${MIRROR_NAME}@${signature}"; then
-              echo "the signature of ${MIRROR_NAME}@${DIGEST} verifies against this repository's signer, and Docker Hub holds it as ${signature} (attempt ${attempt} of ${VERIFY_ATTEMPTS})."
+            if rate_limited "reading ${MIRROR_NAME}@${signature}" oras manifest fetch --output "$fetched_manifest" "${MIRROR_NAME}@${signature}"; then
               break
             fi
             if ! grep -q ': not found' "$call_log"; then
@@ -2424,6 +2432,53 @@ jobs:
             sleep "$(( attempt * VERIFY_DELAY_SECONDS ))"
             attempt=$(( attempt + 1 ))
           done
+
+          # What Docker Hub SERVES is verified, not the file this runner kept:
+          # the bytes read back must hash to the digests asked for, name this
+          # digest as their subject and carry one cosign sign/v1 bundle, and
+          # that bundle, as fetched, must verify under the same signer as the
+          # one checked before the push. The promotion's read-back judges the
+          # mirror the same way. Any refusal here is an answer.
+          sha256_of() { printf 'sha256:%s' "$(sha256sum < "$1" | cut -d' ' -f1)"; }
+          if [ "$(sha256_of "$fetched_manifest")" != "${signature}" ]; then
+            echo "::error::Docker Hub answered ${MIRROR_NAME}@${signature} with bytes that do not hash to that digest. No Docker Hub alias is written, so nothing is published there this run."
+            exit 1
+          fi
+          fetched_layer="$(python3 -c '
+          import json, re, sys
+          manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+          bundle = "application/vnd.dev.sigstore.bundle.v0.3+json"
+          layers = manifest.get("layers") or []
+          if ((manifest.get("subject") or {}).get("digest") == sys.argv[2]
+                  and manifest.get("artifactType") == bundle
+                  and (manifest.get("annotations") or {}).get("dev.sigstore.bundle.predicateType") == "https://sigstore.dev/cosign/sign/v1"
+                  and len(layers) == 1 and layers[0].get("mediaType") == bundle
+                  and re.fullmatch(r"sha256:[0-9a-f]{64}", layers[0].get("digest", ""))):
+              print(layers[0]["digest"])' "$fetched_manifest" "$DIGEST")"
+          if [ -z "$fetched_layer" ]; then
+            echo "::error::the manifest Docker Hub serves as ${MIRROR_NAME}@${signature} is not a cosign signature over ${DIGEST}. No Docker Hub alias is written, so nothing is published there this run."
+            exit 1
+          fi
+          if ! rate_limited "reading the signature bundle ${MIRROR_NAME}@${fetched_layer}" oras blob fetch --output "$fetched_bundle" "${MIRROR_NAME}@${fetched_layer}"; then
+            echo "::error::reading the signature bundle ${MIRROR_NAME}@${fetched_layer} failed — the oras output above says why. No Docker Hub alias is written, so nothing is published there this run."
+            exit 1
+          fi
+          if [ "$(sha256_of "$fetched_bundle")" != "${fetched_layer}" ]; then
+            echo "::error::Docker Hub answered ${MIRROR_NAME}@${fetched_layer} with bytes that do not hash to that digest. No Docker Hub alias is written, so nothing is published there this run."
+            exit 1
+          fi
+          if ! rate_limited "verifying the signature Docker Hub serves for ${MIRROR_NAME}@${DIGEST}" cosign verify-blob-attestation \
+            --new-bundle-format \
+            --bundle "$fetched_bundle" \
+            --type https://sigstore.dev/cosign/sign/v1 \
+            --digest "${DIGEST#sha256:}" \
+            --digestAlg sha256 \
+            --certificate-identity-regexp "${IDENTITY_REGEXP}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com; then
+            echo "::error::the signature Docker Hub serves for ${MIRROR_NAME}@${DIGEST} did not verify against this repository's signer identity — the cosign output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
+            exit 1
+          fi
+          echo "the signature of ${MIRROR_NAME}@${DIGEST}, as Docker Hub serves it, verifies against this repository's signer, and Docker Hub holds it as ${signature} (attempt ${attempt} of ${VERIFY_ATTEMPTS})."
 
           # The SOURCE is a digest throughout, never a tag. A tag is a
           # mutable pointer: resolving one here would mirror whatever it names
@@ -2590,3 +2645,101 @@ jobs:
 
             echo "${MIRROR_NAME}:${tag} is anonymously pullable and resolves to ${DIGEST}."
           done <<< "${TAG_REFS}"
+
+  # The operator's check, run by the workflow. The publish job proves the
+  # mirror's signature by digest — the bytes Docker Hub serves, verified before
+  # any alias is written — but never through Docker Hub's referrers listing,
+  # which is what `cosign verify docker.io/…` reads and which has lagged past
+  # 280s behind a signature already pushed. Waiting on that listing inside the
+  # publish job would leave a public GHCR release without a mirror whenever it
+  # lags, so it is asked here instead, after the publish, with a budget the
+  # listing has been seen to meet.
+  #
+  # A separate job rather than a step so that a listing slower than the budget
+  # is answered by re-running THIS job: re-running the publish job rebuilds,
+  # and a rebuilt digest is refused against a release tag already written.
+  # Red here means the release is public and not yet verifiable the documented
+  # way; it never retracts a tag.
+  verify-mirror:
+    needs: publish
+    if: ${{ needs.publish.result == 'success' && needs.publish.outputs.mirrored == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Install Cosign
+        # The version the publish job signs with, for that step's reasons.
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.0.6
+
+      - name: Verify the Docker Hub mirror the way an operator does
+        # No registry login: an operator pulls anonymously, so this does too.
+        # The listing is polled first, by Docker Hub's own referrers API, and
+        # only an EMPTY listing is waited on. Then `cosign verify` runs once,
+        # with SECURITY.md's flags pinned to this run's ref and commit — the
+        # identity, the workflow ref and the commit an operator checking this
+        # build would pin. Any cosign refusal is an answer, never retried.
+        shell: bash
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          IMAGE_PATH: ${{ needs.publish.outputs.image_path }}
+          SIGNED_REF: ${{ github.ref }}
+          SIGNED_SHA: ${{ github.sha }}
+          LISTING_ATTEMPTS: 10
+          LISTING_DELAY_SECONDS: 20
+        run: |
+          set -euo pipefail
+
+          case "${DIGEST}" in
+            sha256:[0-9a-f]*) ;;
+            *)
+              echo "::error::the publish job handed on ${DIGEST:-no digest}, so there is nothing to verify on Docker Hub."
+              exit 1
+              ;;
+          esac
+          if [ -z "${IMAGE_PATH}" ] || [ -z "${SIGNED_REF}" ] || [ -z "${SIGNED_SHA}" ]; then
+            echo "::error::the image path, the signed ref or the signed commit reached this step empty, and cosign reads an empty pin as no constraint."
+            exit 1
+          fi
+          mirror_ref="docker.io/${IMAGE_PATH}@${DIGEST}"
+          listing="$(mktemp)"
+          trap 'rm -f "$listing"' EXIT
+
+          attempt=1
+          while true; do
+            token="$(curl -fsS --retry 3 "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${IMAGE_PATH}:pull" \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')"
+            status="$(curl -sS -o "$listing" -w '%{http_code}' \
+              -H "Authorization: Bearer ${token}" \
+              -H 'Accept: application/vnd.oci.image.index.v1+json' \
+              "https://registry-1.docker.io/v2/${IMAGE_PATH}/referrers/${DIGEST}")"
+            if [ "${status}" != "200" ]; then
+              echo "::error::Docker Hub answered the referrers listing of ${mirror_ref} with HTTP ${status}, so an operator's \`cosign verify\` cannot find a signature there."
+              exit 1
+            fi
+            listed="$(python3 -c '
+          import json, sys
+          index = json.load(open(sys.argv[1], encoding="utf-8"))
+          print(sum(1 for m in index.get("manifests") or [] if m.get("artifactType") == "application/vnd.dev.sigstore.bundle.v0.3+json"))' "$listing")"
+            if [ "${listed}" -gt 0 ]; then
+              echo "Docker Hub lists ${listed} signature bundle(s) for ${mirror_ref} (attempt ${attempt} of ${LISTING_ATTEMPTS})."
+              break
+            fi
+            if [ "${attempt}" -ge "${LISTING_ATTEMPTS}" ]; then
+              echo "::error::Docker Hub's referrers listing named no signature of ${mirror_ref} over ${LISTING_ATTEMPTS} attempts spanning $(( (LISTING_ATTEMPTS - 1) * LISTING_ATTEMPTS / 2 * LISTING_DELAY_SECONDS ))s. The publish job read the signature back by its digest, so Docker Hub holds it; re-run this job once the listing catches up."
+              exit 1
+            fi
+            echo "attempt ${attempt} of ${LISTING_ATTEMPTS}: no signature listed for ${mirror_ref} yet; waiting $(( attempt * LISTING_DELAY_SECONDS ))s."
+            sleep "$(( attempt * LISTING_DELAY_SECONDS ))"
+            attempt=$(( attempt + 1 ))
+          done
+
+          cosign verify "${mirror_ref}" \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/docker-image.yml@${SIGNED_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-ref "${SIGNED_REF}" \
+            --certificate-github-workflow-sha "${SIGNED_SHA}" > /dev/null
+
+          echo "${mirror_ref} verifies on Docker Hub with the documented command, pinned to ${SIGNED_REF} at ${SIGNED_SHA}."

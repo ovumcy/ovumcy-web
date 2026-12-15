@@ -2,6 +2,8 @@ package releasegate
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -172,14 +174,16 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 		{
 			// A throttled read-back is a slow registry, not a stranger's
 			// signature: it is asked again past the limit, and publishes.
-			name:        "the read-back is throttled, then accepted",
-			verb:        "verify-blob-attestation",
-			failDest:    oidcIssuer,
-			failures:    mirrorCopyAttempts - 1,
-			message:     throttledGet,
-			wantCalls:   mirrorCopyAttempts,
+			name:     "the read-back is throttled, then accepted",
+			verb:     "verify-blob-attestation",
+			failDest: oidcIssuer,
+			failures: mirrorCopyAttempts - 1,
+			message:  throttledGet,
+			// The budget's attempts on the kept bundle, then one more on the
+			// bundle Docker Hub serves, which the throttle has let go by then.
+			wantCalls:   mirrorCopyAttempts + 1,
 			wantSleeps:  []string{"SLEEP 1", "SLEEP 2"},
-			wantOrdered: []string{signed, readBack, "SLEEP 1", readBack, "SLEEP 2", readBack, latestAlias},
+			wantOrdered: []string{signed, readBack, "SLEEP 1", readBack, "SLEEP 2", readBack, "ORAS blob fetch --output ", readBack, latestAlias},
 			wantAbsent:  []string{"signer identity"},
 		},
 		{
@@ -204,6 +208,7 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 			// fixture runs the shipped arithmetic at a one-second unit without
 			// waiting on it.
 			preamble := `calls=0` + "\n" +
+				`store="$(mktemp -d)"` + "\n" +
 				`sleep() { printf 'SLEEP %s\n' "$*" >&2; }` + "\n" +
 				// The run's own tag is the only stable one, so `latest` stays in
 				// the alias list when the step asks whether it still belongs.
@@ -216,12 +221,17 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 				`registry_call() { local tool="$1"; shift; printf '%s %s\n' "$tool" "$*" >&2; ` +
 				`if [ "$tool" = ` + shellQuote(tool) + ` ] && [ "$1" = ` + shellQuote(testCase.verb) + ` ] && [ "${@: -1}" = ` + shellQuote(testCase.failDest) + ` ]; then calls=$(( calls + 1 )); ` +
 				`if [ "$calls" -le ` + strconv.Itoa(testCase.failures) + ` ]; then printf '%s\n' ` + shellQuote(testCase.message) + ` >&2; return 1; fi; fi; ` +
-				// A by-digest read answers the descriptor of what it asked for,
-				// which is all the read-back needs to find its subject and the
-				// signature manifest; which digest that is, is publishorder's.
-				`if [ "$tool $1 $2" = "ORAS manifest fetch" ]; then local ref="${@: -1}"; ` +
+				// A push keeps its bytes under the digest it names, and a read
+				// `--output` answers them back; a `--descriptor` read answers the
+				// descriptor of what it asked for, which is all the step needs to
+				// find its subject. Which digests those are is publishorder's.
+				`if [ "$tool $1 $2" = "ORAS blob push" ] || [ "$tool $1 $2" = "ORAS manifest push" ]; then local ref="${@: -2:1}"; cp "${@: -1}" "${store}/${ref##*@}"; fi; ` +
+				`if [ "$tool $2 $3" = "ORAS fetch --output" ]; then local ref="${@: -1}"; cp "${store}/${ref##*@}" "$4"; ` +
+				`elif [ "$tool $1 $2" = "ORAS manifest fetch" ]; then local ref="${@: -1}"; ` +
 				`printf '{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"%s","size":1}\n' "${ref##*@}"; fi; ` +
 				`return 0; }` + "\n" +
+				// The step reads the fetched manifest with the real interpreter.
+				`python3() { ` + shellQuote(pythonPath(t)) + ` "$@" | tr -d '\r'; }` + "\n" +
 				`cosign() { registry_call COSIGN "$@"; }` + "\n" +
 				`oras() { registry_call ORAS "$@"; }`
 
@@ -354,4 +364,21 @@ func mirrorStepEnv(t *testing.T, block string) map[string]string {
 		env[match[1]] = strings.TrimSpace(match[2])
 	}
 	return env
+}
+
+// pythonPath is a working Python 3 for the step's JSON read, or a skip: a
+// Windows `python3` can be the Store's stub, which runs nothing.
+func pythonPath(t *testing.T) string {
+	t.Helper()
+	for _, name := range []string{"python3", "python"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		if output, err := exec.Command(path, "--version").CombinedOutput(); err == nil && strings.HasPrefix(string(output), "Python 3") {
+			return filepath.ToSlash(path)
+		}
+	}
+	t.Skip("no working python3 or python on PATH")
+	return ""
 }
