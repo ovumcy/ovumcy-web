@@ -26,9 +26,11 @@ func prepareSQLiteFiles(dbPath string, logf func(string, ...any)) error {
 	if err := os.MkdirAll(filepath.Dir(dbPath), sqliteDirMode); err != nil {
 		return fmt.Errorf("create db directory: %w", err)
 	}
+	// codecov:ignore:start -- coverage runs on Linux; on Windows chmod sets only the read-only bit
 	if runtime.GOOS == "windows" {
 		return nil
 	}
+	// codecov:ignore:end
 
 	if file, err := os.OpenFile(filepath.Clean(dbPath), os.O_RDWR|os.O_CREATE|os.O_EXCL, sqliteFileMode); err == nil {
 		if err := file.Close(); err != nil {

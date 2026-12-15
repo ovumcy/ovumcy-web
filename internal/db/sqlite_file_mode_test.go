@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -49,6 +50,16 @@ func TestSQLiteFreshVolumeIsOwnerOnly(t *testing.T) {
 	assertMode(t, dir, 0o700)
 	for _, suffix := range sqliteSidecarSuffixes {
 		assertMode(t, dbPath+suffix, 0o600)
+	}
+}
+
+func TestSQLiteRefusesADatabaseFileItCannotCreate(t *testing.T) {
+	t.Parallel()
+
+	dbPath := filepath.Join(t.TempDir(), strings.Repeat("x", 300)+".db")
+	_, err := openSQLiteConnection(dbPath)
+	if err == nil || !strings.Contains(err.Error(), "create db file") {
+		t.Fatalf("expected db file creation failure, got %v", err)
 	}
 }
 
