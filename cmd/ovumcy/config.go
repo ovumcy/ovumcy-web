@@ -627,6 +627,9 @@ func resolveSecretKey() (string, error) {
 	if len(secret) < 32 {
 		return "", fmt.Errorf("SECRET_KEY must be at least 32 characters")
 	}
+	for _, warning := range secretKeyWarnings(secret, secretKeyFileInUse()) {
+		log.Print(warning)
+	}
 	return secret, nil
 }
 
