@@ -1,6 +1,7 @@
 package api
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -36,8 +37,29 @@ func TestRegisterFirstOwnerModeAcceptsOnlyTheFirstAccount(t *testing.T) {
 		return response
 	}
 
+	page := func(path string) string {
+		t.Helper()
+		response, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil), testConfigNoTimeout)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		body, err := io.ReadAll(response.Body)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		return string(body)
+	}
+	const signupCTA = "data-auth-signup-cta"
+	if !strings.Contains(page("/login"), signupCTA) || strings.Contains(page("/register"), "data-registration-disabled") {
+		t.Fatalf("an empty first-owner instance must offer sign-up")
+	}
+
 	if first := register("first-owner@example.com"); first.StatusCode >= http.StatusBadRequest {
 		t.Fatalf("first sign-up on an empty instance: status %d", first.StatusCode)
+	}
+	if strings.Contains(page("/login"), signupCTA) || !strings.Contains(page("/register"), "data-registration-disabled") {
+		t.Fatalf("once an account exists the pages must read closed")
 	}
 
 	second := register("stranger@example.com")
