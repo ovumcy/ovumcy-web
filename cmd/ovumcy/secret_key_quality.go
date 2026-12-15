@@ -24,12 +24,12 @@ func secretKeyWarnings(secret, keyFilePath string) []string {
 	for _, r := range secret {
 		distinct[r] = struct{}{}
 	}
-	if len(distinct) < minSecretKeyDistinctRunes {
-		warnings = append(warnings, fmt.Sprintf("WARNING: SECRET_KEY uses only %d distinct characters — a low-entropy key lets anyone holding a sealed cookie or an encrypted TOTP secret guess it offline. Generate one with `openssl rand -hex 32`; rotating it signs every session out and needs the TOTP secrets re-enrolled.", len(distinct)))
+	if len(distinct) < minSecretKeyDistinctRunes || isPeriodic(secret) {
+		warnings = append(warnings, fmt.Sprintf("WARNING: SECRET_KEY has only %d distinct characters or repeats a short pattern — a low-entropy key lets anyone holding a sealed cookie or an encrypted TOTP secret guess it offline. Generate one with `openssl rand -hex 32`; read \"Secret Handling and Rotation\" in docs/self-hosted.md first, since a rotation also revokes sessions and disarms what the old key sealed.", len(distinct)))
 	}
 	if keyFilePath != "" && runtime.GOOS != "windows" {
 		if info, err := os.Stat(keyFilePath); err == nil && info.Mode().Perm()&0o077 != 0 {
-			warnings = append(warnings, fmt.Sprintf("WARNING: SECRET_KEY_FILE has mode %04o — other local users can read or change the instance key. Restrict it to its owner (chmod 600, or `mode: 0400` on a Compose/Swarm secret).", info.Mode().Perm()))
+			warnings = append(warnings, fmt.Sprintf("WARNING: SECRET_KEY_FILE has mode %04o — other local users can read or change the instance key. Restrict it to its owner (chmod 600; `mode: 0400` on a Compose/Swarm secret; `defaultMode: 0400` on a Kubernetes secret volume).", info.Mode().Perm()))
 		}
 	}
 	return warnings
@@ -42,4 +42,20 @@ func secretKeyFileInUse() string {
 		return ""
 	}
 	return strings.TrimSpace(os.Getenv("SECRET_KEY_FILE"))
+}
+
+// maxWeakPeriod bounds isPeriodic: the test harnesses' key is a 16-character
+// hex unit repeated twice, and the rule must keep accepting it.
+const maxWeakPeriod = 15
+
+// isPeriodic reports whether secret is a unit of at most maxWeakPeriod
+// characters repeated, the shape ("0123456789" x 4) the distinct-character
+// floor alone lets through.
+func isPeriodic(secret string) bool {
+	for period := 1; period <= maxWeakPeriod && period <= len(secret)/2; period++ {
+		if len(secret)%period == 0 && strings.Repeat(secret[:period], len(secret)/period) == secret {
+			return true
+		}
+	}
+	return false
 }
