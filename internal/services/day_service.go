@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -270,7 +271,7 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 	}
 
 	if found {
-		previous := priorDayState{IsPeriod: entry.IsPeriod, Flow: entry.Flow, Found: true}
+		previous := priorDayState{IsPeriod: entry.IsPeriod, Flow: entry.Flow, Found: true, Notes: entry.Notes}
 		payload = mergePreservedDayEntryInput(entry, payload)
 		entry.IsPeriod = payload.IsPeriod
 		if !payload.IsPeriod {
@@ -339,6 +340,7 @@ type priorDayState struct {
 	IsPeriod bool
 	Flow     string
 	Found    bool
+	Notes    string
 }
 
 // errDayEntryCreatedConcurrently is the create failure in which the day had no
@@ -713,6 +715,7 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 // so a write that depends on the stored row reads the row it replaces.
 func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID uint, dayStart time.Time, now time.Time, location *time.Location, resolve func(*DayService) (DayEntryInput, error)) (models.DailyLog, error) {
 	var entry models.DailyLog
+	var previous priorDayState
 	if err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
 		txService, innerErr := service.lockedTxService(ctx, txLogs, userID)
 		if innerErr != nil {
@@ -722,7 +725,7 @@ func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID
 		if innerErr != nil {
 			return innerErr
 		}
-		entry, innerErr = txService.applyDayWriteAndAutoFill(ctx, userID, dayStart, normalized, now, location)
+		entry, previous, innerErr = txService.applyDayWriteAndAutoFill(ctx, userID, dayStart, normalized, now, location)
 		if innerErr != nil {
 			return innerErr
 		}
@@ -734,6 +737,9 @@ func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID
 	}); err != nil {
 		return models.DailyLog{}, err
 	}
+	if strings.TrimSpace(previous.Notes) != "" && strings.TrimSpace(entry.Notes) == "" {
+		service.truncateJournalAfterErasure(ctx)
+	}
 
 	service.refreshDerivedCycleSettings(ctx, userID, now, location)
 	return entry, nil
@@ -742,10 +748,10 @@ func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID
 // applyDayWriteAndAutoFill performs the anchor day write and its period
 // autofill side effects. It carries no transaction of its own so callers can
 // compose it inside a single WithinTransaction boundary.
-func (service *DayService) applyDayWriteAndAutoFill(ctx context.Context, userID uint, dayStart time.Time, normalized DayEntryInput, now time.Time, location *time.Location) (models.DailyLog, error) {
+func (service *DayService) applyDayWriteAndAutoFill(ctx context.Context, userID uint, dayStart time.Time, normalized DayEntryInput, now time.Time, location *time.Location) (models.DailyLog, priorDayState, error) {
 	entry, previous, err := service.UpsertDayEntry(ctx, userID, dayStart, normalized, now, location)
 	if err != nil {
-		return models.DailyLog{}, err
+		return models.DailyLog{}, priorDayState{}, err
 	}
 	// The day forms show the period ticked on a stored onboarding start that
 	// has no row and say so in a hidden field (PeriodFromStoredStart), so a
@@ -754,13 +760,28 @@ func (service *DayService) applyDayWriteAndAutoFill(ctx context.Context, userID 
 	// never showed the tick (a mood-only JSON PUT) keeps the start.
 	if !normalized.IsPeriod && (previous.IsPeriod || (!previous.Found && normalized.PeriodFromStoredStart)) {
 		if err := service.withdrawOnboardingStartOn(ctx, userID, dayStart); err != nil {
-			return models.DailyLog{}, err
+			return models.DailyLog{}, priorDayState{}, err
 		}
 	}
 	if err := service.applyPeriodAutoFillSideEffects(ctx, userID, dayStart, normalized, previous, now, location); err != nil {
-		return models.DailyLog{}, err
+		return models.DailyLog{}, priorDayState{}, err
 	}
-	return entry, nil
+	return entry, previous, nil
+}
+
+// journalTruncator is the pool repository's post-commit WAL cut
+// (db.DailyLogRepository.TruncateJournalAfterErasure); stubs without it skip it.
+type journalTruncator interface {
+	TruncateJournalAfterErasure(ctx context.Context)
+}
+
+// truncateJournalAfterErasure runs once a day delete or a note clear has
+// committed, so the erased text does not wait in the SQLite WAL for the next
+// automatic checkpoint. Best effort: the erasure itself already committed.
+func (service *DayService) truncateJournalAfterErasure(ctx context.Context) {
+	if truncator, ok := service.logs.(journalTruncator); ok {
+		truncator.TruncateJournalAfterErasure(ctx)
+	}
 }
 
 // lastPeriodStartClearer is the day-log repository's write of the one users
@@ -1029,6 +1050,7 @@ func (service *DayService) DeleteDayEntry(ctx context.Context, userID uint, day 
 	}); err != nil {
 		return ownerSessionRefusalOr(err, ErrDeleteDayFailed)
 	}
+	service.truncateJournalAfterErasure(ctx)
 	// DeleteDayEntry carries no instant of its own — the transport never needed
 	// one — and the derived column must still be bounded at the owner's today.
 	// Reading the clock here keeps that bound rather than threading `now` through
@@ -1092,7 +1114,7 @@ func (service *DayService) MarkCycleStartManually(ctx context.Context, userID ui
 		if err != nil {
 			return ErrDayEntryLoadFailed
 		}
-		if _, err := txService.applyDayWriteAndAutoFill(ctx, userID, dayStart, payload, now, location); err != nil {
+		if _, _, err := txService.applyDayWriteAndAutoFill(ctx, userID, dayStart, payload, now, location); err != nil {
 			return err
 		}
 		entry, err := txService.persistManualCycleStartFlags(ctx, userID, day, location, options, policy)

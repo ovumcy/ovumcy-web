@@ -301,6 +301,14 @@ func (repo *DailyLogRepository) DeleteByUserAndDayRange(ctx context.Context, use
 	return repo.database.WithContext(ctx).Where("user_id = ? AND date >= ? AND date < ?", userID, dayStart, dayEnd).Delete(&models.DailyLog{}).Error
 }
 
+// TruncateJournalAfterErasure cuts the SQLite WAL once a day delete or a note
+// clear has committed, as the account-wide erasures do. On a
+// transaction-scoped repository it would checkpoint inside the open
+// transaction, so only the pool repository may call it.
+func (repo *DailyLogRepository) TruncateJournalAfterErasure(ctx context.Context) {
+	truncateSQLiteJournalBestEffort(ctx, repo.database)
+}
+
 // ClearLastPeriodStartOn clears users.last_period_start for userID when it
 // falls on the calendar day starting at dayStart (a canonical UTC midnight),
 // and leaves it alone otherwise. It runs on this repository's handle, so inside
