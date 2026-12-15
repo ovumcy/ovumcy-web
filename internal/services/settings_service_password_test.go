@@ -16,7 +16,7 @@ import (
 func TestValidatePasswordChangeRejectsInvalidInput(t *testing.T) {
 	service := NewSettingsService(nil)
 
-	err := service.ValidatePasswordChange(localPasswordUser("hash"), " ", "NewPass1", "NewPass1")
+	err := service.ValidatePasswordChange(localPasswordUser("hash"), "", "NewPass1", "NewPass1")
 	if !errors.Is(err, ErrSettingsPasswordChangeInvalidInput) {
 		t.Fatalf("expected ErrSettingsPasswordChangeInvalidInput, got %v", err)
 	}

@@ -25,9 +25,6 @@ var (
 
 func (service *SettingsService) ValidatePasswordChange(user *models.User, currentPassword string, newPassword string, confirmPassword string) error {
 	passwordHash := reauthPasswordHash(user)
-	currentPassword = strings.TrimSpace(currentPassword)
-	newPassword = strings.TrimSpace(newPassword)
-	confirmPassword = strings.TrimSpace(confirmPassword)
 
 	// The two refusals above this line are decided by what the caller itself
 	// submitted, so their latency tells it nothing it did not already know —
@@ -46,7 +43,8 @@ func (service *SettingsService) ValidatePasswordChange(user *models.User, curren
 		equalizeSettingsReauthTiming(currentPassword)
 		return ErrSettingsLocalPasswordNotSet
 	}
-	if bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(currentPassword)) != nil {
+	matchedCurrent, matched := matchPasswordHash(passwordHash, currentPassword)
+	if !matched {
 		// The compare above spends only what the STORED hash carries, so an
 		// account still on a pre-rotation cost is refused faster than the
 		// equalized branch above pays — the same reverse oracle
@@ -54,7 +52,9 @@ func (service *SettingsService) ValidatePasswordChange(user *models.User, curren
 		topUpAuthCredentialsTiming(passwordHash, currentPassword)
 		return ErrSettingsInvalidCurrentPassword
 	}
-	if currentPassword == newPassword {
+	// The value that proved the account is compared, not the padded input: a
+	// legacy account typed with edge whitespace still holds the trimmed form.
+	if matchedCurrent == newPassword {
 		return ErrSettingsNewPasswordMustDiffer
 	}
 	if err := settingsPasswordPolicyError(ValidatePasswordStrength(newPassword)); err != nil {
@@ -101,7 +101,6 @@ func (service *SettingsService) ChangePassword(ctx context.Context, attempt Reau
 		return err
 	}
 
-	newPassword = strings.TrimSpace(newPassword)
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(newPassword), passwordHashCost)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrSettingsPasswordHashFailed, err)
@@ -136,8 +135,6 @@ func (service *SettingsService) PrepareLocalPasswordHash(user *models.User, newP
 		return "", ErrSettingsPasswordChangeInvalidInput
 	}
 
-	newPassword = strings.TrimSpace(newPassword)
-	confirmPassword = strings.TrimSpace(confirmPassword)
 	if newPassword == "" || confirmPassword == "" {
 		return "", ErrSettingsPasswordChangeInvalidInput
 	}

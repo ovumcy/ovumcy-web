@@ -120,7 +120,7 @@ func TestValidateCurrentPasswordSpendsNothingOnBlankSubmission(t *testing.T) {
 			count := withCountingSettingsReauthEqualizer(t)
 			service := NewSettingsService(nil)
 
-			err := service.ValidateCurrentPassword(localPasswordUser(testCase.passwordHash), "   ")
+			err := service.ValidateCurrentPassword(localPasswordUser(testCase.passwordHash), "")
 
 			if !errors.Is(err, ErrSettingsPasswordMissing) {
 				t.Fatalf("expected ErrSettingsPasswordMissing, got %v", err)
@@ -178,7 +178,7 @@ func TestValidatePasswordChangeSpendsNothingOnInvalidInput(t *testing.T) {
 	count := withCountingSettingsReauthEqualizer(t)
 	service := NewSettingsService(nil)
 
-	err := service.ValidatePasswordChange(localPasswordUser("hash"), " ", "NewPass1", "NewPass1")
+	err := service.ValidatePasswordChange(localPasswordUser("hash"), "", "NewPass1", "NewPass1")
 
 	if !errors.Is(err, ErrSettingsPasswordChangeInvalidInput) {
 		t.Fatalf("expected ErrSettingsPasswordChangeInvalidInput, got %v", err)

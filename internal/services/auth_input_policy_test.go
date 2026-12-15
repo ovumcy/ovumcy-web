@@ -39,8 +39,8 @@ func TestNormalizeCredentialsInput(t *testing.T) {
 	if email != "user@example.com" {
 		t.Fatalf("expected normalized email, got %q", email)
 	}
-	if password != "StrongPass1" {
-		t.Fatalf("expected trimmed password, got %q", password)
+	if password != "  StrongPass1  " {
+		t.Fatalf("expected the password exactly as typed, got %q", password)
 	}
 
 	_, _, err = NormalizeCredentialsInput("not-email", "StrongPass1")
@@ -48,7 +48,7 @@ func TestNormalizeCredentialsInput(t *testing.T) {
 		t.Fatalf("expected ErrAuthCredentialsInvalid for invalid email, got %v", err)
 	}
 
-	_, _, err = NormalizeCredentialsInput("user@example.com", " ")
+	_, _, err = NormalizeCredentialsInput("user@example.com", "")
 	if !errors.Is(err, ErrAuthCredentialsInvalid) {
 		t.Fatalf("expected ErrAuthCredentialsInvalid for empty password, got %v", err)
 	}
@@ -83,15 +83,15 @@ func TestNormalizeResetPasswordInput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected valid reset input, got %v", err)
 	}
-	if password != "StrongPass1" || confirm != "StrongPass1" {
-		t.Fatalf("expected trimmed password pair, got %q/%q", password, confirm)
+	if password != "  StrongPass1 " || confirm != " StrongPass1  " {
+		t.Fatalf("expected the password pair exactly as typed, got %q/%q", password, confirm)
 	}
 
-	_, _, err = NormalizeResetPasswordInput(" ", "StrongPass1")
+	_, _, err = NormalizeResetPasswordInput("", "StrongPass1")
 	if !errors.Is(err, ErrAuthResetInputInvalid) {
 		t.Fatalf("expected ErrAuthResetInputInvalid for empty password, got %v", err)
 	}
-	_, _, err = NormalizeResetPasswordInput("StrongPass1", " ")
+	_, _, err = NormalizeResetPasswordInput("StrongPass1", "")
 	if !errors.Is(err, ErrAuthResetInputInvalid) {
 		t.Fatalf("expected ErrAuthResetInputInvalid for empty confirm, got %v", err)
 	}

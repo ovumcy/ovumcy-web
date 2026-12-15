@@ -275,8 +275,9 @@ func TestDisableTOTP2FARefusedWriteDoesNotResetTheReauthBudget(t *testing.T) {
 	}
 }
 
-// TestDisableTOTP2FAAcceptsAPasswordWithSurroundingWhitespace pins the trim the
-// route shares with sign-in and every other settings re-auth.
+// TestDisableTOTP2FAAcceptsAPasswordWithSurroundingWhitespace pins the trimmed
+// legacy fallback the route shares with sign-in and every other settings
+// re-auth: the fixture account's hash is of the trimmed value.
 func TestDisableTOTP2FAAcceptsAPasswordWithSurroundingWhitespace(t *testing.T) {
 	ctx := newTOTPSettingsContext(t, "totp-disable-trimmed@example.com")
 	enableTOTPForSettingsTest(t, &ctx)

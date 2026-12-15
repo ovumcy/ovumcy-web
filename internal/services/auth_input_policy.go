@@ -41,11 +41,12 @@ func NormalizeAuthEmail(raw string) string {
 
 func NormalizeCredentialsInput(emailRaw string, passwordRaw string) (string, string, error) {
 	email := NormalizeAuthEmail(emailRaw)
-	password := strings.TrimSpace(passwordRaw)
-	if email == "" || password == "" {
+	// The password is kept exactly as typed: only emptiness is judged, on the raw
+	// value. The compare sites add the trimmed legacy fallback (matchPasswordHash).
+	if email == "" || passwordRaw == "" {
 		return "", "", ErrAuthCredentialsInvalid
 	}
-	return email, password, nil
+	return email, passwordRaw, nil
 }
 
 func ValidateRecoveryCodeFormat(code string) error {
@@ -64,10 +65,8 @@ func NormalizeForgotPasswordCode(raw string) (string, error) {
 }
 
 func NormalizeResetPasswordInput(passwordRaw string, confirmRaw string) (string, string, error) {
-	password := strings.TrimSpace(passwordRaw)
-	confirmPassword := strings.TrimSpace(confirmRaw)
-	if password == "" || confirmPassword == "" {
+	if passwordRaw == "" || confirmRaw == "" {
 		return "", "", ErrAuthResetInputInvalid
 	}
-	return password, confirmPassword, nil
+	return passwordRaw, confirmRaw, nil
 }

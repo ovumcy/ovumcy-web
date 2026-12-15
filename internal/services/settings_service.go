@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
-	"golang.org/x/crypto/bcrypt"
 )
 
 var (
@@ -312,7 +311,10 @@ func (service *SettingsService) SaveReminderLeadDays(ctx context.Context, userID
 // It spends through authTimingEqualizerCompare, the seam the login and
 // registration equalizers share, so one recorder drives all three bodies.
 var equalizeSettingsReauthTiming = func(password string) {
-	_ = authTimingEqualizerCompare([]byte(credentialsTimingEqualizationHash), []byte(password))
+	// One comparison per candidate, as the real compare (matchPasswordHash).
+	for _, candidate := range passwordCandidates(password) {
+		_ = authTimingEqualizerCompare([]byte(credentialsTimingEqualizationHash), []byte(candidate))
+	}
 }
 
 // reauthPasswordHash is the hash a settings re-auth may compare against.
@@ -328,7 +330,7 @@ func reauthPasswordHash(user *models.User) string {
 }
 
 func (service *SettingsService) ValidateCurrentPassword(user *models.User, rawPassword string) error {
-	password := strings.TrimSpace(rawPassword)
+	password := rawPassword
 	passwordHash := reauthPasswordHash(user)
 	// A blank submission is the caller's own input, not account state, so its
 	// latency discloses nothing — and equalizing it would spend a full
@@ -349,7 +351,7 @@ func (service *SettingsService) ValidateCurrentPassword(user *models.User, rawPa
 		equalizeSettingsReauthTiming(password)
 		return ErrSettingsLocalPasswordNotSet
 	}
-	if bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(password)) != nil {
+	if _, matched := matchPasswordHash(passwordHash, password); !matched {
 		// See the same top-up in ValidatePasswordChange: a stored hash below
 		// passwordHashCost would otherwise answer faster than the equalized
 		// no-local-password branch above.
