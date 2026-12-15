@@ -912,7 +912,7 @@
   "settings.egress.subtitle": "Ogni percorso attraverso cui qualcosa sul tuo ciclo può lasciare questa istanza, e cosa ciascun percorso può dimostrare.",
   "settings.egress.state.section.needs_attention": "Qualcosa qui è memorizzato ma non può fare ciò che sembra fare.",
   "settings.egress.state.section.paths_enabled": "Almeno un percorso in uscita è attivato. Le sezioni qui sotto indicano cosa invia questa istanza stessa.",
-  "settings.egress.state.section.no_path_enabled": "Niente lascia questa istanza attraverso nessuno dei due percorsi.",
+  "settings.egress.state.section.no_path_enabled": "Niente sul tuo ciclo lascia questa istanza attraverso nessuno dei due percorsi.",
   "settings.egress.host_label": "Destinazione:",
   "settings.egress.payload_heading": "Cosa trasporta questo percorso",
   "settings.egress.state.webhook.not_configured": "Nessun endpoint è memorizzato.",

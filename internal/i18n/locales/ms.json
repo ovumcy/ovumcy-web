@@ -879,7 +879,7 @@
   "settings.egress.subtitle": "Setiap laluan yang membolehkan sesuatu tentang kitaran anda dihantar keluar dari instans ini, dan apa yang dapat dibuktikan oleh setiap laluan.",
   "settings.egress.state.section.needs_attention": "Ada sesuatu di sini yang disimpan tetapi tidak dapat melakukan seperti yang kelihatan.",
   "settings.egress.state.section.paths_enabled": "Sekurang-kurangnya satu laluan keluar dihidupkan. Baris di bawah menyatakan apa yang dihantar oleh instans ini sendiri.",
-  "settings.egress.state.section.no_path_enabled": "Tiada apa-apa keluar dari instans ini melalui mana-mana laluan.",
+  "settings.egress.state.section.no_path_enabled": "Tiada apa-apa tentang kitaran anda keluar dari instans ini melalui mana-mana laluan.",
   "settings.egress.host_label": "Destinasi:",
   "settings.egress.payload_heading": "Apa yang dibawa oleh laluan ini",
   "settings.egress.state.webhook.not_configured": "Tiada titik akhir disimpan.",
