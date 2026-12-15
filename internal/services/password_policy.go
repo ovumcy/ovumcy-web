@@ -17,6 +17,11 @@ var ErrWeakPassword = errors.New("weak password")
 // an uppercase letter it already had.
 var ErrPasswordTooLong = errors.New("password too long")
 
+// ErrPasswordTooCommon refuses a password that meets the composition rule but
+// is on the common-password list (OVW-012). It has its own message: the weak
+// one recites rules this password already meets.
+var ErrPasswordTooCommon = errors.New("password too common")
+
 // maxPasswordBytes mirrors bcrypt's hard input limit: GenerateFromPassword
 // rejects anything longer than 72 bytes, which without this guard surfaced
 // as an opaque internal error instead of a stable validation error.
@@ -65,8 +70,11 @@ func ValidatePasswordStrength(password string) error {
 		}
 	}
 
-	if hasUpper && hasLower && hasDigit {
-		return nil
+	if !hasUpper || !hasLower || !hasDigit {
+		return ErrWeakPassword
 	}
-	return ErrWeakPassword
+	if isCommonPassword(password) {
+		return ErrPasswordTooCommon
+	}
+	return nil
 }

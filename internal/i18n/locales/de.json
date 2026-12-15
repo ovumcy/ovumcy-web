@@ -115,6 +115,7 @@
   "auth.error.post_register_signin": "Ihre Registrierungssitzung ist nicht mehr gültig. Bitte melden Sie sich an, um fortzufahren.",
   "auth.error.weak_password": "Verwenden Sie mindestens 8 Zeichen mit Großbuchstaben, Kleinbuchstaben und einer Zahl.",
   "auth.error.password_too_long": "Dieses Passwort ist zu lang: Buchstaben anderer Alphabete und Emojis zählen mehrfach, kürzen Sie es daher.",
+  "auth.error.password_too_common": "Dieses Passwort gehört zu den am häufigsten verwendeten und ist leicht zu erraten. Wählen Sie ein weniger vorhersehbares.",
   "auth.error.password_mismatch": "Die Passwörter stimmen nicht überein.",
   "auth.error.invalid_recovery_code": "Ungültiger Wiederherstellungscode.",
   "auth.error.recovery_reset_requires_password": "Die Passwort-Wiederherstellung benötigt Ihr Kontopasswort zusätzlich zum Wiederherstellungscode.",

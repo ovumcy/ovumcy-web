@@ -285,6 +285,8 @@ func mapResetPasswordError(err error, opts resetPasswordOptions, normalizedEmail
 		// text under the default branch. The operator terminal counts bytes
 		// happily, so unlike the owner-facing copy this one says so.
 		return errors.New("password is longer than 72 bytes (bcrypt's input limit); note that non-ASCII characters take more than one byte each")
+	case errors.Is(err, services.ErrAuthPasswordTooCommon):
+		return errors.New("password is on the common-password list; choose a less predictable one")
 	case errors.Is(err, services.ErrAuthWeakPassword):
 		return errors.New("password does not meet strength requirements")
 	default:

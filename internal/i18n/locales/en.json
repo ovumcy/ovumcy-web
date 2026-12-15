@@ -115,6 +115,7 @@
   "auth.error.post_register_signin": "Your registration session is no longer valid. Please sign in to continue.",
   "auth.error.weak_password": "Use at least 8 characters with uppercase, lowercase, and a number.",
   "auth.error.password_too_long": "This password is too long: letters from other alphabets and emoji count as several characters each, so shorten it.",
+  "auth.error.password_too_common": "This password is one of the most commonly used and easy to guess. Choose a less predictable one.",
   "auth.error.password_mismatch": "Passwords do not match.",
   "auth.error.invalid_recovery_code": "Invalid recovery code.",
   "auth.error.recovery_reset_requires_password": "Password recovery needs your account password alongside the recovery code.",

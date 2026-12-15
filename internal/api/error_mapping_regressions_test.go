@@ -441,6 +441,11 @@ func TestMapSettingsPasswordChangeError(t *testing.T) {
 			want: settingsFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too long"),
 		},
 		{
+			name: "password too common",
+			err:  services.ErrSettingsPasswordTooCommon,
+			want: settingsFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too common"),
+		},
+		{
 			name: "hash failed",
 			err:  services.ErrSettingsPasswordHashFailed,
 			want: globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to secure password"),

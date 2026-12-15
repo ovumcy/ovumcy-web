@@ -294,3 +294,41 @@ func TestRegisterRejectsExactDuplicateEmailHTMLFlow(t *testing.T) {
 		t.Fatalf("expected exactly one normalized email record, found %d", usersCount)
 	}
 }
+
+// TestRegisterRejectsCommonPassword pins OVW-012 at the route: a password that
+// meets the composition rule but is on the common-password list is refused
+// with its own key and creates no account.
+func TestRegisterRejectsCommonPassword(t *testing.T) {
+	app, database := newOnboardingTestApp(t)
+	email := "common-register@example.com"
+
+	form := url.Values{
+		"email":            {email},
+		"password":         {"Password1"},
+		"confirm_password": {"Password1"},
+		"consent":          {"true"},
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Accept", "application/json")
+
+	response, err := app.Test(request, testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("register request failed: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected status 400, got %d", response.StatusCode)
+	}
+	if errorValue := readAPIError(t, response.Body); errorValue != "password too common" {
+		t.Fatalf("expected password too common error, got %q", errorValue)
+	}
+	var usersCount int64
+	if err := database.Model(&models.User{}).Where("email = ?", email).Count(&usersCount).Error; err != nil {
+		t.Fatalf("count users: %v", err)
+	}
+	if usersCount != 0 {
+		t.Fatalf("expected user not to be created, found %d records", usersCount)
+	}
+}

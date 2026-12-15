@@ -76,6 +76,8 @@ func mapAuthRegisterError(err error) APIErrorSpec {
 		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password mismatch")
 	case errors.Is(err, services.ErrAuthPasswordTooLong):
 		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too long")
+	case errors.Is(err, services.ErrAuthPasswordTooCommon):
+		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too common")
 	case errors.Is(err, services.ErrAuthWeakPassword):
 		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "weak password")
 	case errors.Is(err, services.ErrAuthEmailExists):
@@ -176,6 +178,8 @@ func mapPasswordResetCompleteError(err error) APIErrorSpec {
 		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password mismatch")
 	case errors.Is(err, services.ErrAuthPasswordTooLong):
 		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too long")
+	case errors.Is(err, services.ErrAuthPasswordTooCommon):
+		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too common")
 	case errors.Is(err, services.ErrAuthWeakPassword):
 		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "weak password")
 	case errors.Is(err, services.ErrAuthResetInvalid):

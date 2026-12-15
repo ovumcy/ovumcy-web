@@ -38,6 +38,11 @@ func TestMapAuthRegisterError(t *testing.T) {
 			want: authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too long"),
 		},
 		{
+			name: "password too common",
+			err:  services.ErrAuthPasswordTooCommon,
+			want: authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too common"),
+		},
+		{
 			name: "email exists",
 			err:  services.ErrAuthEmailExists,
 			want: authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid input"),
@@ -170,6 +175,11 @@ func TestMapPasswordResetCompleteError(t *testing.T) {
 			name: "password too long",
 			err:  services.ErrAuthPasswordTooLong,
 			want: authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too long"),
+		},
+		{
+			name: "password too common",
+			err:  services.ErrAuthPasswordTooCommon,
+			want: authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too common"),
 		},
 		{
 			name: "invalid input",

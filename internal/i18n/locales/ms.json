@@ -114,6 +114,7 @@
   "auth.error.post_register_signin": "Sesi pendaftaran anda tidak lagi sah. Log masuk untuk meneruskan.",
   "auth.error.weak_password": "Gunakan sekurang-kurangnya 8 aksara dengan huruf besar, huruf kecil dan angka.",
   "auth.error.password_too_long": "Kata laluan ini terlalu panjang: huruf daripada abjad lain dan emoji dikira sebagai beberapa aksara setiap satu, jadi pendekkannya.",
+  "auth.error.password_too_common": "Kata laluan ini antara yang paling biasa digunakan dan mudah diteka. Pilih yang kurang mudah dijangka.",
   "auth.error.password_mismatch": "Kata laluan tidak sepadan.",
   "auth.error.invalid_recovery_code": "Kod pemulihan tidak sah.",
   "auth.error.recovery_reset_requires_password": "Pemulihan kata laluan memerlukan kata laluan akaun anda bersama kod pemulihan.",

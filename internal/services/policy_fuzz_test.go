@@ -90,7 +90,7 @@ func passwordOracleValid(password string) bool {
 	}
 	return utf8.RuneCountInString(password) >= 8 &&
 		len(password) <= maxPasswordBytes &&
-		upper && lower && digit
+		upper && lower && digit && !isCommonPassword(password)
 }
 
 func FuzzValidatePasswordStrength(f *testing.F) {
