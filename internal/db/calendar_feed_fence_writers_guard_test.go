@@ -605,6 +605,7 @@ func afterEvery(advanceCalls []*ast.CallExpr, at token.Pos) bool {
 // revokes and grants nothing a restore could undo.
 var postCommitFenceHelpers = map[string]string{
 	"(*github.com/ovumcy/ovumcy-web/internal/db.UserRepository).purgeExpiredOIDCLogoutStatesBestEffort": "erasure housekeeping: it deletes only globally EXPIRED logout states, which no restore can make valid again, and it must stay out of the erasure transaction because a failed statement there poisons it on Postgres",
+	"(*github.com/ovumcy/ovumcy-web/internal/db.UserRepository).truncateSQLiteJournalBestEffort": "erasure housekeeping: a SQLite checkpoint moves already-committed pages into the main file and changes no row, and it cannot run inside a transaction at all",
 }
 
 func newFenceHelperWalk(pkg *packages.Package, isAdvance func(*ast.CallExpr) bool) *fenceHelperWalk {

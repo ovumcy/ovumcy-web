@@ -2281,7 +2281,7 @@ func (repo *UserRepository) ClearAllDataAndResetSettings(ctx context.Context, us
 		return err
 	}
 	// The wipe takes the owner's feed with it: see advanceCalendarFeedFenceBestEffort.
-	return repo.advanceCalendarFeedFenceBestEffort(ctx, userID, func(tx *gorm.DB) error {
+	err := repo.advanceCalendarFeedFenceBestEffort(ctx, userID, func(tx *gorm.DB) error {
 		owner, err := scopedUserUpdateTx(tx, userID)
 		if err != nil {
 			return err
@@ -2420,6 +2420,11 @@ func (repo *UserRepository) ClearAllDataAndResetSettings(ctx context.Context, us
 		}
 		return tx.Where("user_id = ? AND is_builtin = ?", userID, false).Delete(&models.SymptomType{}).Error
 	})
+	if err != nil {
+		return err
+	}
+	repo.truncateSQLiteJournalBestEffort(ctx)
+	return nil
 }
 
 // DeleteAccountAndRelatedData is the operator's erasure (the CLI
@@ -2445,6 +2450,7 @@ func (repo *UserRepository) DeleteAccountAndRelatedData(ctx context.Context, use
 		return err
 	}
 	repo.purgeExpiredOIDCLogoutStatesBestEffort(ctx)
+	repo.truncateSQLiteJournalBestEffort(ctx)
 	return nil
 }
 
@@ -2476,6 +2482,7 @@ func (repo *UserRepository) DeleteAccountFromAuthSessionVersion(ctx context.Cont
 		return err
 	}
 	repo.purgeExpiredOIDCLogoutStatesBestEffort(ctx)
+	repo.truncateSQLiteJournalBestEffort(ctx)
 	return nil
 }
 
@@ -2523,6 +2530,20 @@ func deleteAccountChildRowsTx(tx *gorm.DB, userID uint) error {
 // into a reported failure.
 func (repo *UserRepository) purgeExpiredOIDCLogoutStatesBestEffort(ctx context.Context) {
 	_ = repo.database.WithContext(ctx).Where("expires_at <= ?", time.Now().UTC()).Delete(&models.OIDCLogoutState{}).Error
+}
+
+// truncateSQLiteJournalBestEffort runs after an erasure commits. The erased
+// rows' pre-erasure pages stay in the -wal file until a checkpoint writes the
+// zeroed pages back and the log is cut; without it a copy of the volume taken
+// before the next automatic checkpoint (1000 pages, or closing the last
+// connection) still holds what the owner erased. TRUNCATE waits busy_timeout on
+// readers and writers; one that outlasts it leaves the log to the next
+// checkpoint, and the committed erasure is not reported as failed for it.
+func (repo *UserRepository) truncateSQLiteJournalBestEffort(ctx context.Context) {
+	if repo.database.Name() != string(DriverSQLite) {
+		return
+	}
+	_ = repo.database.WithContext(ctx).Exec("PRAGMA wal_checkpoint(TRUNCATE)").Error
 }
 
 // CompleteOnboarding records the onboarding baseline and, when autoPeriodFill
