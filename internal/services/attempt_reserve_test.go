@@ -91,17 +91,17 @@ func TestAttemptLimiterReserveGatedAdmitsOnTheGateAndSkipsASpentCountedKey(t *te
 	if _, ok := limiter.Reserve([]string{"gated:identity:one"}, now, budget); !ok {
 		t.Fatal("first reservation refused")
 	}
-	reservation, admitted, spent := limiter.ReserveGated([]string{"gated:client:a"}, []string{"gated:identity:one"}, now, budget)
+	reservation, admitted, spent := limiter.ReserveGated([]GatedKey{{Key: "gated:client:a", Budget: budget}}, []string{"gated:identity:one"}, now, budget)
 	if !admitted || !spent {
 		t.Fatalf("admitted=%v spent=%v, want admitted on the gate with the counted key reported spent", admitted, spent)
 	}
 	if len(reservation.holds) != 1 || reservation.holds[0].key != "gated:client:a" {
 		t.Fatalf("booked %v, want the gate key only", reservation.holds)
 	}
-	if _, admitted, _ := limiter.ReserveGated([]string{"gated:client:a"}, []string{"gated:identity:two"}, now, budget); admitted {
+	if _, admitted, _ := limiter.ReserveGated([]GatedKey{{Key: "gated:client:a", Budget: budget}}, []string{"gated:identity:two"}, now, budget); admitted {
 		t.Fatal("a spent gate key admitted a request")
 	}
-	if _, admitted, spent := limiter.ReserveGated([]string{"gated:client:b"}, nil, now, budget); !admitted || spent {
+	if _, admitted, spent := limiter.ReserveGated([]GatedKey{{Key: "gated:client:b", Budget: budget}}, nil, now, budget); !admitted || spent {
 		t.Fatalf("no counted keys: admitted=%v spent=%v, want admitted and not spent", admitted, spent)
 	}
 }
@@ -152,8 +152,10 @@ func TestLoginSpentAccountBudgetStillAnswersWrongPasswordsAsRateLimited(t *testi
 	if got := countErrors(results, ErrAuthLoginRateLimited); got != burstSize-limit {
 		t.Fatalf("%d requests were rate limited, want %d", got, burstSize-limit)
 	}
-	if got := auth.compares.Load(); got != burstSize {
-		t.Fatalf("%d compares ran for %d distinct addresses, want one each", got, burstSize)
+	// One compare per address until the account ceiling refuses before any.
+	const want = min(burstSize, accountCeilingFactor*limit)
+	if got := auth.compares.Load(); got != want {
+		t.Fatalf("%d compares ran for %d distinct addresses, want %d", got, burstSize, want)
 	}
 }
 

@@ -15,6 +15,19 @@ const (
 	DefaultLoginAttemptsWindow = 15 * time.Minute
 )
 
+// ReserveClientGated's wider gates, as multiples of the policy's limit, all in
+// the policy's window (WEB-617). Each IPv6 prefix is a budget its holder cannot
+// multiply by rotating the narrower prefixes inside it: a /48 holder gets
+// gateFactor48 * limit failures per window, not one budget per /64. The account
+// ceiling counts every failure at one identity, spent bucket or not, and
+// refuses before the compare once reached: a high-threshold lockout that bounds
+// guessing however many networks take part.
+const (
+	gateFactor56         = 2
+	gateFactor48         = 4
+	accountCeilingFactor = 8
+)
+
 type AuthAttemptPolicy struct {
 	scope    string
 	limiter  *AttemptLimiter
@@ -88,37 +101,79 @@ func (policy *AuthAttemptPolicy) Reserve(secretKey []byte, clientKey string, ide
 	return policy.limiter.Reserve(policy.keys(secretKey, clientKey, identity), now, policy.budget())
 }
 
-// ReserveClientGated is Reserve for password sign-in (WEB-617). Only the client
-// bucket refuses up front; a spent identity bucket admits the request on the
-// client bucket alone and reports identitySpent, so the caller lets a correct
-// password through and answers anything else as rate-limited. Without it,
-// anyone who knows an address could keep its owner out by spending the bucket.
+// ReserveClientGated is Reserve for password sign-in (WEB-617). The client
+// gates refuse up front; a spent identity bucket admits the request on them alone
+// and reports identitySpent, so the caller lets a correct password through and
+// answers anything else as rate-limited. Without it, anyone who knows an address
+// could keep its owner out by spending the bucket.
 //
-// An IPv6 client is also gated on its /64: one host holds a whole /64, so a
-// per-address bucket alone would let it rotate addresses and turn "bounded per
-// address" into "bounded by CPU" once the identity bucket is spent. Success
-// resets clear only the exact-address bucket; the /64 one ages out.
+// An IPv6 client is also gated on its /64, /56 and /48: one host holds a whole
+// /64 and a customer often a /56 or /48, so a per-address bucket alone would let
+// it rotate addresses and turn "bounded per address" into "bounded by CPU" once
+// the identity bucket is spent. The account ceiling (accountCeilingFactor) bounds
+// the identity across every client. Success resets clear only the exact-address
+// bucket; the network gates and the ceiling age out.
 func (policy *AuthAttemptPolicy) ReserveClientGated(secretKey []byte, clientKey string, identity string, now time.Time) (reservation *AttemptReservation, admitted bool, identitySpent bool) {
 	keys := policy.keys(secretKey, clientKey, identity)
-	gate := keys[:1:1]
-	if network := ipv6Network64(clientKey); network != "" {
-		gate = append(gate, fmt.Sprintf("%s:client64:%s", policy.scope, network))
+	budget := policy.budget()
+	gates := []GatedKey{{Key: keys[0], Budget: budget}}
+	for _, network := range ipv6Networks(clientKey) {
+		gates = append(gates, GatedKey{
+			Key:    fmt.Sprintf("%s:client%d:%s", policy.scope, network.bits, network.prefix),
+			Budget: policy.scaledBudget(network.factor, 1),
+		})
 	}
-	return policy.limiter.ReserveGated(gate, keys[1:], now, policy.budget())
+	if len(keys) > 1 {
+		gates = append(gates, GatedKey{
+			Key:    fmt.Sprintf("%s:ceiling:%s", policy.scope, hashAuthAttemptIdentity(secretKey, strings.TrimSpace(identity))),
+			Budget: policy.scaledBudget(accountCeilingFactor, policy.attempts),
+		})
+	}
+	return policy.limiter.ReserveGated(gates, keys[1:], now, budget)
 }
 
-// ipv6Network64 is the /64 of an IPv6 client key, "" for anything else
-// (IPv4, an IPv4-mapped address, or a key that is not an address).
-func ipv6Network64(clientKey string) string {
+// scaledBudget is the policy's budget with its limit multiplied by factor,
+// pinned against the size-cap trim from pinFrom live attempts.
+func (policy *AuthAttemptPolicy) scaledBudget(factor int, pinFrom int) AttemptBudget {
+	budget := policy.budget()
+	budget.Limit *= factor
+	budget.PinFrom = pinFrom
+	return budget
+}
+
+type ipv6Network struct {
+	bits   int
+	factor int
+	prefix string
+}
+
+// ipv6Networks is the /64, /56 and /48 of an IPv6 client key with each gate's
+// factor, nil for anything else (IPv4, an IPv4-mapped address, or a key that
+// is not an address).
+func ipv6Networks(clientKey string) []ipv6Network {
 	addr, err := netip.ParseAddr(strings.TrimSpace(clientKey))
 	if err != nil || !addr.Is6() || addr.Is4In6() {
+		return nil
+	}
+	addr = addr.WithZone("")
+	networks := make([]ipv6Network, 0, 3)
+	for _, gate := range []struct{ bits, factor int }{{64, 1}, {56, gateFactor56}, {48, gateFactor48}} {
+		prefix, err := addr.Prefix(gate.bits)
+		if err != nil {
+			return nil // codecov:ignore -- Prefix fails only on an invalid address or bit count, ruled out above
+		}
+		networks = append(networks, ipv6Network{bits: gate.bits, factor: gate.factor, prefix: prefix.String()})
+	}
+	return networks
+}
+
+// ipv6Network64 is the /64 of an IPv6 client key, "" for anything else.
+func ipv6Network64(clientKey string) string {
+	networks := ipv6Networks(clientKey)
+	if len(networks) == 0 {
 		return ""
 	}
-	prefix, err := addr.WithZone("").Prefix(64)
-	if err != nil {
-		return "" // codecov:ignore -- Prefix(64) fails only on an invalid address, ruled out above
-	}
-	return prefix.String()
+	return networks[0].prefix
 }
 
 // The policy has two success resets, and each caller names the one its flow
