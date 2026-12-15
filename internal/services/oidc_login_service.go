@@ -186,8 +186,8 @@ func NewOIDCLoginService(client OIDCProviderClient, identities OIDCIdentityStore
 }
 
 // SetTOTPVerifier wires the derived TOTP-verifiability check Authenticate
-// uses to decide between raising a 2FA challenge and routing into the
-// forced-reset escape hatch. Called once from bootstrap with the same
+// uses to decide between raising a 2FA challenge and refusing a second
+// factor it cannot check. Called once from bootstrap with the same
 // *TOTPService the local login path and the 2FA handlers use.
 func (service *OIDCLoginService) SetTOTPVerifier(verifier TOTPFactorVerifier) {
 	service.totp = verifier
