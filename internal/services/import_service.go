@@ -244,19 +244,9 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 		location = time.UTC
 	}
 
-	var envelope importPayloadEnvelope
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		return ImportResult{}, ErrImportMalformed
-	}
-	if len(envelope.Entries) > MaxImportEntries {
-		return ImportResult{}, ErrImportTooLarge
-	}
-
-	entries := make([]ExportJSONEntry, len(envelope.Entries))
-	for i, rawEntry := range envelope.Entries {
-		if err := json.Unmarshal(rawEntry, &entries[i]); err != nil {
-			return ImportResult{}, ErrImportMalformed
-		}
+	envelope, entries, err := decodeImportPayload(raw)
+	if err != nil {
+		return ImportResult{}, err
 	}
 
 	planned, rejected := service.planEntries(entries, location)
@@ -285,6 +275,26 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 	service.refreshDerivedCycleSettings(ctx, userID, now, location)
 
 	return ImportResult{Added: added, Skipped: skipped, Rejected: rejected}, nil
+}
+
+// decodeImportPayload splits the file into entries, refuses an over-cap count
+// before the per-entry typed decode, then decodes each entry.
+func decodeImportPayload(raw []byte) (importPayloadEnvelope, []ExportJSONEntry, error) {
+	var envelope importPayloadEnvelope
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return importPayloadEnvelope{}, nil, ErrImportMalformed
+	}
+	if len(envelope.Entries) > MaxImportEntries {
+		return importPayloadEnvelope{}, nil, ErrImportTooLarge
+	}
+
+	entries := make([]ExportJSONEntry, len(envelope.Entries))
+	for i, rawEntry := range envelope.Entries {
+		if err := json.Unmarshal(rawEntry, &entries[i]); err != nil {
+			return importPayloadEnvelope{}, nil, ErrImportMalformed
+		}
+	}
+	return envelope, entries, nil
 }
 
 // planEntries validates every incoming record: it parses and canonicalizes the
