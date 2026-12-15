@@ -1,0 +1,486 @@
+package publishorder
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/ovumcy/ovumcy-web/scripts/workflowfile"
+)
+
+// Real Docker Hub bytes, captured from docker.io/ovumcy/ovumcy-web after main
+// run 49381932083 gave up on its referrers listing. hubBundleFixture is the
+// Sigstore bundle that run's `cosign sign` pushed as the only layer of the
+// referrer hubReferrerDigest, whose subject is hubSubjectDigest and whose
+// `org.opencontainers.image.created` is hubSignedAt. The mirror step builds
+// that referrer from the bundle, the subject's descriptor and its own
+// timestamp; with the timestamp pinned to hubSignedAt, a step that builds it
+// one byte differently from cosign pushes and reads another digest, which the
+// ordered read of hubReferrerDigest refuses.
+const (
+	hubSubjectDigest  = "sha256:712efff38ae32ac55e9b13e71ac26f1e0d10bfe66ae7d86d4d2ceac7186cb5d5"
+	hubSubjectType    = "application/vnd.oci.image.index.v1+json"
+	hubSubjectSize    = "1611"
+	hubReferrerDigest = "sha256:b5dbee0feb43955b2f5443f31bd1436b09accfcf64f7bccc78564f83b8f04c81"
+	hubSignedAt       = 1797280977 // 2026-12-14T20:42:57Z
+	hubBundleFixture  = "testdata/dockerhub-sign-bundle.json"
+	emptyConfigDigest = "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+)
+
+// hubOptions shapes the stand-in for Docker Hub and cosign that the mirror
+// step's read-back runs against.
+type hubOptions struct {
+	// referrerMisses is how many reads of a pushed signature manifest answer
+	// `not found` before Docker Hub holds it.
+	referrerMisses int
+	// readError, when set, is what every read of the signature manifest
+	// prints instead of an answer: a refusal that is not an absence.
+	readError string
+	// pushError, when set, is what `oras manifest push` prints when Docker
+	// Hub refuses the signature manifest.
+	pushError string
+	// pushesLost makes every push report success and store nothing — the
+	// cosign v3 `--bundle` defect, moved to the push this step makes.
+	pushesLost bool
+	// verifyRefusal, when set, is what `cosign verify-blob-attestation`
+	// prints when it refuses the bundle.
+	verifyRefusal string
+}
+
+// dockerHubShims returns `cosign`, `oras` and `date` as shell functions.
+// `cosign sign --bundle` writes the real bundle to its file and uploads
+// nothing, as cosign v3 does. Docker Hub is a store: the subject read answers
+// the descriptor of whatever `$DIGEST` the step was handed; a blob push stores
+// the bytes under the digest they hash to and refuses any other; a manifest
+// push is refused unless it hashes to its digest and every blob it names is
+// stored; every other by-digest read answers only a manifest pushed before it,
+// and `not found` in oras's words otherwise.
+func dockerHubShims(options hubOptions) string {
+	absolute, err := filepath.Abs(hubBundleFixture)
+	if err != nil {
+		panic(err)
+	}
+	bundle := filepath.ToSlash(absolute)
+	lost := ""
+	if options.pushesLost {
+		lost = "1"
+	}
+
+	return strings.Join([]string{
+		`hub_reads=0`,
+		`hub_stored=" "`,
+		`hub_digest() { printf 'sha256:%s' "$(sha256sum < "$1" | cut -d' ' -f1)"; }`,
+		`hub_store() { [ -n ` + shellQuote(lost) + ` ] || hub_stored="${hub_stored}$1 "; }`,
+		`date() { if [ "$*" = "-u +%s" ]; then printf '%s\n' ` + strconv.FormatInt(hubSignedAt, 10) + `; else command date "$@"; fi; }`,
+		`cosign() {`,
+		`  printf 'COSIGN %s\n' "$*" >&2`,
+		`  local previous="" argument`,
+		`  case "$1" in`,
+		`    sign) for argument in "$@"; do [ "$previous" = --bundle ] && cp ` + shellQuote(bundle) + ` "$argument"; previous="$argument"; done ;;`,
+		`    verify-blob-attestation) if [ -n ` + shellQuote(options.verifyRefusal) + ` ]; then printf '%s\n' ` + shellQuote(options.verifyRefusal) + ` >&2; return 1; fi ;;`,
+		`  esac`,
+		`}`,
+		`oras() {`,
+		`  printf 'ORAS %s\n' "$*" >&2`,
+		`  local ref wanted file named`,
+		`  case "$1 $2" in`,
+		`    "blob push")`,
+		`      ref="$3" file="$4"`,
+		`      if [ "$(hub_digest "$file")" != "${ref##*@}" ]; then printf 'Error: %s: digest mismatch\n' "$ref" >&2; return 1; fi`,
+		`      hub_store "${ref##*@}"; return 0 ;;`,
+		`    "manifest push")`,
+		`      ref="$5" file="$6"`,
+		`      if [ -n ` + shellQuote(options.pushError) + ` ]; then printf '%s\n' ` + shellQuote(options.pushError) + ` >&2; return 1; fi`,
+		`      if [ "$(hub_digest "$file")" != "${ref##*@}" ]; then printf 'Error: %s: digest mismatch\n' "$ref" >&2; return 1; fi`,
+		`      [ -n ` + shellQuote(lost) + ` ] && return 0`,
+		`      for named in $(grep -o '"digest":"sha256:[0-9a-f]*"' "$file" | cut -d'"' -f4); do`,
+		`        [ "$named" = "$DIGEST" ] && continue`,
+		`        case "$hub_stored" in *" $named "*) ;; *) printf 'Error response from registry: MANIFEST_BLOB_UNKNOWN: %s\n' "$named" >&2; return 1 ;; esac`,
+		`      done`,
+		`      hub_store "${ref##*@}"; return 0 ;;`,
+		`    "manifest fetch") ;;`,
+		`    *) return 0 ;;`,
+		`  esac`,
+		`  ref="$4" wanted="${4##*@}"`,
+		`  if [ "$wanted" = "$DIGEST" ]; then`,
+		`    printf '{"mediaType":"%s","digest":"%s","size":%s}\n' ` + shellQuote(hubSubjectType) + ` "$wanted" ` + hubSubjectSize,
+		`    return 0`,
+		`  fi`,
+		`  if [ -n ` + shellQuote(options.readError) + ` ]; then printf '%s\n' ` + shellQuote(options.readError) + ` >&2; return 1; fi`,
+		`  case "$hub_stored" in`,
+		`    *" $wanted "*)`,
+		`      hub_reads=$(( hub_reads + 1 ))`,
+		`      if [ "$hub_reads" -gt ` + strconv.Itoa(options.referrerMisses) + ` ]; then`,
+		`        printf '{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"%s","size":877}\n' "$wanted"`,
+		`        return 0`,
+		`      fi ;;`,
+		`  esac`,
+		`  printf 'Error response from registry: failed to find "%s": %s: not found\n' "$ref" "$ref" >&2`,
+		`  return 1`,
+		`}`,
+	}, "\n")
+}
+
+// signedLines is the read-back as the step must run it on digest under
+// identity, in order: the signing call keeping its bundle, the bundle verified
+// against the signer, the subject read, and the referrer pushed — bundle,
+// empty config, manifest — to Docker Hub. Temporary paths are mktemp's, so the
+// lines are matched around them.
+func signedLines(digest, identity, bundleDigest, referrer string) []string {
+	return []string{
+		"COSIGN sign --yes --bundle ",
+		" " + mirrorName + "@" + digest + "\n",
+		"COSIGN verify-blob-attestation --new-bundle-format --bundle ",
+		" --type https://sigstore.dev/cosign/sign/v1 --digest " + strings.TrimPrefix(digest, "sha256:") +
+			" --digestAlg sha256 --certificate-identity-regexp " + identity +
+			" --certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
+		"ORAS manifest fetch --descriptor " + mirrorName + "@" + digest + "\n",
+		"ORAS blob push " + mirrorName + "@" + bundleDigest + " ",
+		"ORAS blob push " + mirrorName + "@" + emptyConfigDigest + " ",
+		"ORAS manifest push --media-type application/vnd.oci.image.manifest.v1+json " + mirrorName + "@" + referrer + " ",
+	}
+}
+
+// referrerRead is the read that settles whether Docker Hub holds the signature.
+const referrerRead = "ORAS manifest fetch --descriptor " + mirrorName + "@" + hubReferrerDigest + "\n"
+
+// fixtureBundleDigest is the digest of the real bundle's bytes as checked out.
+func fixtureBundleDigest(t *testing.T) string {
+	t.Helper()
+	body, err := os.ReadFile(hubBundleFixture)
+	if err != nil {
+		t.Fatalf("read %s: %v", hubBundleFixture, err)
+	}
+	sum := sha256.Sum256(body)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags runs the copy step
+// with `cosign` and `oras` shadowed. The order rule reads step names, and a
+// name is all it reads: a mirror step that resolved `<image>:latest` and
+// pushed whatever came back would keep its place in the sequence and put
+// unsigned bytes under a public tag on the other registry.
+func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
+	job := workflowfile.Job(t, publishWorkflow, publishJob)
+	bash := requireBash(t)
+	script := stepScript(t, job, mirrorStep)
+
+	// The real subject: the step builds the signature manifest over
+	// it, and only the real subject yields the real referrer's digest.
+	digest := hubSubjectDigest
+
+	// `cosign`, `oras` and `date` are shadowed rather than stubbed per
+	// endpoint: what this step owes is WHICH invocations it makes and IN WHICH
+	// ORDER, and the arguments are the whole of that. dockerHubShims says
+	// what each answers.
+	preamble := func(options hubOptions) string {
+		return `gh() { printf 'GH %s\n' "$*" >&2; if [ -n "${GH_FAIL:-}" ]; then return 1; fi; printf '%s\n' "${GH_REFS-refs/tags/v2.0.0}"; }` + "\n" +
+			`sleep() { :; }` + "\n" +
+			highestTagExports + "\n" +
+			dockerHubShims(options)
+	}
+
+	aliases := func(tags ...string) []string {
+		var lines []string
+		for _, tag := range tags {
+			lines = append(lines, "COSIGN copy --force "+imageName+"@"+digest+" "+mirrorName+":"+tag)
+		}
+		return lines
+	}
+	// The real referrer's digest is what the step pushes and reads: built
+	// from the real bundle, subject and second, it must come out
+	// byte-identical to what cosign wrote to Docker Hub.
+	readBack := func(referrerReads int, tags ...string) []string {
+		lines := append([]string{"ORAS copy " + imageName + "@" + digest + " " + mirrorName},
+			signedLines(digest, identityRegexp, fixtureBundleDigest(t), hubReferrerDigest)...)
+		for range referrerReads {
+			lines = append(lines, referrerRead)
+		}
+		return append(lines, aliases(tags...)...)
+	}
+
+	for _, testCase := range []struct {
+		name    string
+		tagRefs string
+		// identity is what the step is handed as the signer pattern. The
+		// zero value is the fixture's pattern; emptyIdentity asks for the
+		// value a workflow expression resolves to when the step that builds
+		// it did not run.
+		emptyIdentity bool
+		// hub is how Docker Hub and cosign answer; refusedAfterSigning says
+		// the case is refused past the copy and the signing call, rather
+		// than over an input judged before either.
+		hub                 hubOptions
+		refusedAfterSigning bool
+		// wantVerifyCalls, when set, is exactly how many times the bundle
+		// may be verified: a refusal that is an ANSWER is asked once.
+		wantVerifyCalls int
+		// wantCosign is the ORDERED sequence of invocations. Order is the
+		// property, not a detail of it: an alias written before the signature
+		// is read back is a public tag on a registry nobody can verify for as
+		// long as the signing call keeps failing, which is the defect this
+		// package exists to refuse — on the mirror it would be the same defect.
+		wantCosign  []string
+		wantRefusal string
+	}{
+		{
+			// The bytes cross once, by `oras copy` to the bare repository, so
+			// Docker Hub holds the manifest under no tag at all — not even the
+			// `sha256-<hex>` one a `cosign copy` writes for each entity; the
+			// mirror is signed and its signature read back there by digest;
+			// only then is an alias written, and each from GHCR's digest.
+			name:       "the tags this run derived",
+			tagRefs:    imageName + ":v2.0.0\n" + imageName + ":latest",
+			wantCosign: readBack(1, "v2.0.0", "latest"),
+		},
+		{
+			// An empty pattern is not a loose check, it is no check: cosign
+			// matches every certificate identity against it. Refused before
+			// cosign is reached, so a mirror signed by another workflow
+			// cannot be accepted while this reads green.
+			name:          "the signer identity pattern arrived empty",
+			tagRefs:       imageName + ":v2.0.0",
+			emptyIdentity: true,
+			wantRefusal:   "identity pattern reached this step empty",
+		},
+		{
+			// A by-digest read that misses is a registry blip the small
+			// budget absorbs; the aliases appearing after the LAST read is
+			// what says the step waited rather than publishing on a verdict
+			// it never got.
+			name:       "the signature manifest answers late",
+			tagRefs:    imageName + ":v2.0.0",
+			hub:        hubOptions{referrerMisses: verifyAttempts - 1},
+			wantCosign: readBack(verifyAttempts, "v2.0.0"),
+		},
+		{
+			// The push reported success and Docker Hub holds nothing under
+			// its digest. The manifest is on Docker Hub by then — under no
+			// alias, which is what makes this a red run rather than a
+			// published mirror nobody can verify.
+			name:                "the signature manifest never appears",
+			tagRefs:             imageName + ":v2.0.0\n" + imageName + ":latest",
+			hub:                 hubOptions{referrerMisses: verifyAttempts},
+			refusedAfterSigning: true,
+			wantRefusal:         "carries no signature this repository issued",
+		},
+		{
+			// What broke run 49423566028: every call reports success and
+			// nothing reaches Docker Hub. The read-back is a read of the
+			// store, so a signature that was never uploaded is never found.
+			name:                "the pushes report success and upload nothing",
+			tagRefs:             imageName + ":v2.0.0",
+			hub:                 hubOptions{pushesLost: true},
+			refusedAfterSigning: true,
+			wantRefusal:         "carries no signature this repository issued",
+		},
+		{
+			// Docker Hub refusing the referrer is an answer, not an absence.
+			name:                "Docker Hub refuses the signature manifest",
+			tagRefs:             imageName + ":v2.0.0",
+			hub:                 hubOptions{pushError: "Error response from registry: DENIED: requested access to the resource is denied"},
+			refusedAfterSigning: true,
+			wantRefusal:         "pushing the signature of",
+		},
+		{
+			// A read refused for another reason is an answer, not an absence.
+			name:                "the signature manifest read fails on transport",
+			tagRefs:             imageName + ":v2.0.0",
+			hub:                 hubOptions{readError: "Error: Get \"https://registry-1.docker.io/v2/\": dial tcp: i/o timeout"},
+			refusedAfterSigning: true,
+			wantRefusal:         "not because Docker Hub lacks it",
+		},
+		{
+			// A refusal that is an ANSWER. cosign found the bundle and would
+			// not accept it, which no budget can change. Asked once, refused
+			// on its own terms, and Docker Hub is never asked for it.
+			name:                "the mirror is signed by an identity this repository did not issue",
+			tagRefs:             imageName + ":v2.0.0",
+			hub:                 hubOptions{verifyRefusal: "none of the signatures were verified against the certificate identity"},
+			refusedAfterSigning: true,
+			wantVerifyCalls:     1,
+			wantRefusal:         "did not verify against this repository's signer identity",
+		},
+		{
+			// The same list the promotion and the public check refuse, refused
+			// here for the same reason and before the first copy: a foreign
+			// reference found halfway would leave the mirror holding the tags
+			// written ahead of it.
+			name:        "a reference from another repository",
+			tagRefs:     imageName + ":v2.0.0\ndocker.io/someone/else:latest",
+			wantRefusal: "not a tag of",
+		},
+		{
+			// An empty list is not a mirror of nothing, it is a run that would
+			// report a mirror published having copied nothing at all.
+			name:        "no tag at all",
+			tagRefs:     "\n   \n",
+			wantRefusal: "no tag to mirror",
+		},
+		{
+			// Same fixture the promotion step guards against: a reference
+			// with nothing after the colon matches the "is this image"
+			// prefix check above and, absent this guard, would queue a
+			// blank tag — landing a dangling `${MIRROR_NAME}:` copy
+			// destination instead of failing loud.
+			name:        "the metadata step derived no tag at all",
+			tagRefs:     imageName + ":",
+			wantRefusal: "names this image and no tag",
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			identity := identityRegexp
+			if testCase.emptyIdentity {
+				identity = ""
+			}
+			hub := testCase.hub
+
+			command := runBashScript(t, bash, job, mirrorStep, preamble(hub)+"\n"+script)
+			command.Env = append(os.Environ(),
+				"DIGEST="+digest,
+				"TAG_REFS="+testCase.tagRefs,
+				"IMAGE_NAME="+imageName,
+				"MIRROR_NAME="+mirrorName,
+				"IDENTITY_REGEXP="+identity,
+				// The run's own tag is the only one there is, so `latest` stays
+				// in the list; the cases that change that are in latest_test.go.
+				"GITHUB_OUTPUT=/dev/null",
+				"GITHUB_REPOSITORY=ovumcy/ovumcy-web",
+				"REF_TYPE=tag",
+				"REF_NAME=v2.0.0",
+				// The attempt budget is the fixture's, not the workflow's. The
+				// DELAY is what a test cannot afford, and driving it to zero is
+				// why these are plain constants in the step's `env:` rather
+				// than an expression nothing local can override. What the
+				// SHIPPED numbers must be is
+				// `TestTheShippedReadBackBudgetActuallyWaits`'s subject.
+				"VERIFY_ATTEMPTS="+strconv.Itoa(verifyAttempts),
+				"VERIFY_DELAY_SECONDS=0",
+				"RATE_LIMIT_ATTEMPTS=1",
+				"RATE_LIMIT_DELAY_SECONDS=0",
+			)
+			output, err := command.CombinedOutput()
+
+			if testCase.wantVerifyCalls > 0 {
+				if got := strings.Count(string(output), "COSIGN verify-blob-attestation "); got != testCase.wantVerifyCalls {
+					t.Errorf("the step verified the bundle %d time(s), want %d — a refusal that is an answer must not be asked again:\n%s",
+						got, testCase.wantVerifyCalls, output)
+				}
+				if strings.Contains(string(output), referrerRead) {
+					t.Errorf("the step asked Docker Hub for a signature its verifier had already refused:\n%s", output)
+				}
+			}
+
+			if testCase.wantRefusal != "" {
+				if err == nil {
+					t.Fatalf("the step mirrored a tag list it should have refused.\n%s", output)
+				}
+				requireRefusalReason(t, string(output), testCase.wantRefusal)
+
+				// Every refusal but these is over an INPUT — the tag list, the
+				// identity pattern — and the step judges all of them before it
+				// reaches a registry, so nothing at all may have been run. The
+				// weaker "no alias was written" would pass a step that moved
+				// the cross-registry copy above the list it has not judged yet.
+				if !testCase.refusedAfterSigning {
+					if strings.Contains(string(output), "COSIGN") || strings.Contains(string(output), "ORAS") {
+						t.Errorf("the step reached a registry before it had judged its own inputs:\n%s", output)
+					}
+					return
+				}
+
+				// The refusals that happen after the copy and the signing
+				// call: those write nothing an operator can name, and a `:tag`
+				// destination is the thing a red run cannot retract.
+				// Judged on the destination alone: a check that also named
+				// the source would go vacuous the day the source moves.
+				if slices.ContainsFunc(strings.Split(string(output), "\n"), func(line string) bool {
+					fields := strings.Fields(line)
+					return len(fields) > 2 && (fields[0] == "COSIGN" || fields[0] == "ORAS") && fields[1] == "copy" && strings.HasPrefix(fields[len(fields)-1], mirrorName+":")
+				}) {
+					t.Errorf("the step wrote a mirrored alias on a run it refused, and a red run retracts no tag:\n%s", output)
+				}
+				requireNoMirrorTagBeforeTheSignature(t, string(output))
+				return
+			}
+			if err != nil {
+				t.Fatalf("the step failed on %q: %v\n%s", testCase.tagRefs, err, output)
+			}
+			requireOrderedLines(t, string(output), testCase.wantCosign)
+			requireNoMirrorTagBeforeTheSignature(t, string(output))
+		})
+	}
+}
+
+// TestTheMirrorReadBackFindsNoSignatureTheStepDidNotPush runs the mirror step
+// with its pushes turned into no-ops — the step as #1496 shipped it, trusting
+// `cosign sign --bundle` to upload. The read-back must refuse it: a read that
+// succeeds without the push is a read of something other than Docker Hub.
+func TestTheMirrorReadBackFindsNoSignatureTheStepDidNotPush(t *testing.T) {
+	job := workflowfile.Job(t, publishWorkflow, publishJob)
+	bash := requireBash(t)
+	script := stepScript(t, job, mirrorStep)
+	for _, push := range []string{"oras blob push", "oras manifest push"} {
+		if !strings.Contains(script, push) {
+			t.Fatalf("the mirror step no longer runs %q, so nothing uploads the signature cosign v3 only writes to a file", push)
+		}
+		script = strings.ReplaceAll(script, push, ": "+push)
+	}
+
+	preamble := `gh() { printf '%s\n' refs/tags/v2.0.0; }` + "\n" +
+		`sleep() { :; }` + "\n" +
+		highestTagExports + "\n" +
+		dockerHubShims(hubOptions{})
+	command := runBashScript(t, bash, job, mirrorStep, preamble+"\n"+script)
+	command.Env = append(os.Environ(),
+		"DIGEST="+hubSubjectDigest, "TAG_REFS="+imageName+":v2.0.0", "IMAGE_NAME="+imageName,
+		"MIRROR_NAME="+mirrorName, "IDENTITY_REGEXP="+identityRegexp,
+		"GITHUB_OUTPUT=/dev/null", "GITHUB_REPOSITORY=ovumcy/ovumcy-web", "REF_TYPE=tag", "REF_NAME=v2.0.0",
+		"VERIFY_ATTEMPTS="+strconv.Itoa(verifyAttempts), "VERIFY_DELAY_SECONDS=0",
+		"RATE_LIMIT_ATTEMPTS=1", "RATE_LIMIT_DELAY_SECONDS=0",
+	)
+	output, err := command.CombinedOutput()
+	if err == nil {
+		t.Fatalf("the step published a mirror whose signature it never pushed:\n%s", output)
+	}
+	requireRefusalReason(t, string(output), "carries no signature this repository issued")
+	requireNoMirrorTagBeforeTheSignature(t, string(output))
+}
+
+// requireNoMirrorTagBeforeTheSignature holds the mirror to writing NO tag of
+// any name on Docker Hub until its signature has been read back — the line
+// the step prints once Docker Hub holds it. The ordered lines above are a
+// subsequence check, so an extra copy slipped in ahead of them would still
+// match; this reads every invocation before that line and allows exactly one
+// copy there — `oras copy` to the bare repository, which pushes by digest and
+// tags nothing. A `cosign copy`, even to a digest destination, also writes
+// `sha256-<hex>` for each entity it copies: a public alias of the image on a
+// registry where nothing is signed yet, which is the very defect the order
+// exists to refuse.
+func requireNoMirrorTagBeforeTheSignature(t *testing.T, output string) {
+	t.Helper()
+
+	for _, line := range strings.Split(output, "\n") {
+		if strings.Contains(line, "Docker Hub holds it as") {
+			return
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		if fields[1] != "copy" || (fields[0] != "COSIGN" && fields[0] != "ORAS") {
+			continue
+		}
+		if fields[0] == "ORAS" && len(fields) == 4 && fields[len(fields)-1] == mirrorName {
+			continue
+		}
+		t.Errorf("the step ran %q before the mirror's signature was read back; only a tagless `oras copy` to %s may reach Docker Hub before it, because every other copy leaves a tag there that nothing verifies yet:\n%s",
+			line, mirrorName, output)
+		return
+	}
+}

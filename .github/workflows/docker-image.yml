@@ -2140,9 +2140,9 @@ jobs:
 
       - name: Mirror the signed digest to Docker Hub
         # `VERIFY_ATTEMPTS`/`VERIFY_DELAY_SECONDS` bound how long the read-back
-        # waits for Docker Hub's referrers listing to catch up with the
-        # signature just pushed to it; the comment at that line carries the
-        # measurement. They are literal constants rather than expressions for
+        # asks Docker Hub for the signature manifest by its own digest; the
+        # comment at that loop carries the measurement. They are literal
+        # constants rather than expressions for
         # two reasons: `scripts/publishorder` runs this script for real and has
         # to drive the delay to zero, and it reads these two off the block
         # below to hold the SHIPPED budget to more than one attempt — which a
@@ -2173,8 +2173,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
-          VERIFY_ATTEMPTS: 8
-          VERIFY_DELAY_SECONDS: 10
+          VERIFY_ATTEMPTS: 4
+          VERIFY_DELAY_SECONDS: 5
           RATE_LIMIT_ATTEMPTS: 4
           RATE_LIMIT_DELAY_SECONDS: 30
         run: |
@@ -2321,71 +2321,105 @@ jobs:
           # own name and the digest just copied. Nothing about the image is
           # re-derived: the same content, the same digest, the same OIDC
           # identity that signed it on GHCR.
-          if ! rate_limited "signing ${MIRROR_NAME}@${DIGEST}" cosign sign --yes "${MIRROR_NAME}@${DIGEST}"; then
+          #
+          # `--bundle` keeps the signature cosign issues, and on cosign v3's
+          # signing-config path that file is ALL it keeps:
+          # `WriteNewBundleWithSigningConfig` writes it and returns before
+          # `WriteAttestationNewBundleFormat`, so Docker Hub receives nothing
+          # (run 49423566028: "Wrote bundle to file", referrers listing empty).
+          # The referrer is therefore pushed below, by this step, from that file.
+          bundle="$(mktemp)"
+          empty_config="$(mktemp)"
+          signature_manifest="$(mktemp)"
+          trap 'rm -f "$call_log" "$bundle" "$empty_config" "$signature_manifest"' EXIT
+          if ! rate_limited "signing ${MIRROR_NAME}@${DIGEST}" cosign sign --yes --bundle "$bundle" "${MIRROR_NAME}@${DIGEST}"; then
             echo "::error::signing ${MIRROR_NAME}@${DIGEST} failed, and not on a registry's rate limit — the cosign output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
             exit 1
           fi
 
-          # Read back before any alias exists, exactly as `Verify the signature
-          # and provenance before promoting` reads GHCR's back: signing is an
-          # API call that reported success, and this is what an operator
-          # following SECURITY.md actually runs. The pattern is built once, by
-          # that step, and handed here — rebuilding it would be a second place
-          # for a dot to go unescaped in the field it exists to pin.
-          #
-          # ASKED REPEATEDLY, because the registry answers this question later
-          # than it accepts the signature. Run 35606394489 signed the mirror at
-          # 13:53:05Z and failed `no signatures found` at 13:53:06Z; the same
-          # digest's `/v2/<path>/referrers/<digest>` served the bundle, with
-          # `artifactType: application/vnd.dev.sigstore.bundle.v0.3+json`,
-          # when queried afterwards. cosign reads that endpoint (`GetBundles`
-          # → `remote.Referrers`) and consults the `sha256-<hex>` fallback tag
-          # ONLY when it does not answer 200 with an index content type, which
-          # Docker Hub does — so the tag `cosign copy` overwrites below is not
-          # what is being waited for here, and a one-shot check was simply
-          # asking before the listing existed.
-          #
-          # Waiting is the whole of the change: a signature that never appears
-          # still fails this step, and no alias is written when it does.
-          #
-          # The pause grows by VERIFY_DELAY_SECONDS per attempt (10s, 20s, …),
-          # so 8 attempts span 280s on 8 manifest reads of the pull quota.
-          # Through 2026-12-13 the listing showed the bundle within 12s on
-          # every main run; runs 49285025546, 49300543921 and 49325578318
-          # found nothing for 50s although each had pushed its bundle
-          # (`org.opencontainers.image.created` 12:40:09Z, 14:00:00Z,
-          # 16:10:11Z) — and the same listing served all three when asked
-          # hours later. A lag, not a missing write.
+          # The bundle is a signature over this digest by this repository's
+          # signer. Same identity pattern, same issuer, same Sigstore trust
+          # root and transparency-log check as `cosign verify` applies; the
+          # in-toto subject that cosign's sign/v1 bundle carries must be this
+          # digest. Any refusal is an answer, never retried, and nothing is
+          # pushed for a bundle that does not verify.
+          if ! rate_limited "verifying the signature issued for ${MIRROR_NAME}@${DIGEST}" cosign verify-blob-attestation \
+            --new-bundle-format \
+            --bundle "$bundle" \
+            --type https://sigstore.dev/cosign/sign/v1 \
+            --digest "${DIGEST#sha256:}" \
+            --digestAlg sha256 \
+            --certificate-identity-regexp "${IDENTITY_REGEXP}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com; then
+            echo "::error::${MIRROR_NAME}@${DIGEST} did not verify against this repository's signer identity — the cosign output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
+            exit 1
+          fi
+
+          # The referrer, laid out byte for byte as cosign v3 writes it
+          # (`WriteAttestationNewBundleFormat`): the empty `{}` config, the
+          # bundle as its one layer, fixed annotations, this digest as subject.
+          # Built from the real referrer's own inputs it is byte-identical to
+          # it (sha256:b5dbee0f…, sha256:807ef1e0…), which
+          # `TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags` holds with
+          # those bytes. `org.opencontainers.image.created` is stamped here, so
+          # the manifest's digest is known before it is pushed and the
+          # read-back asks for exactly that digest — never the referrers
+          # listing, which lags past 280s.
+          if ! rate_limited "reading ${MIRROR_NAME}@${DIGEST}" oras manifest fetch --descriptor "${MIRROR_NAME}@${DIGEST}"; then
+            echo "::error::reading ${MIRROR_NAME}@${DIGEST} back failed — the oras output above says why. No Docker Hub alias is written, so nothing is published there this run."
+            exit 1
+          fi
+          read -r subject_type subject_digest subject_size < <(
+            sed -n 's/^{"mediaType":"\([^"]*\)","digest":"\([^"]*\)","size":\([0-9][0-9]*\)}$/\1 \2 \3/p' "$call_log"
+          ) || true
+          if [ "${subject_digest:-}" != "${DIGEST}" ] || [ -z "${subject_type:-}" ] || [ -z "${subject_size:-}" ]; then
+            echo "::error::Docker Hub described ${MIRROR_NAME}@${DIGEST} as something other than that digest, so the signature manifest has no subject to be built against. No Docker Hub alias is written, so nothing is published there this run."
+            exit 1
+          fi
+
+          bundle_type=application/vnd.dev.sigstore.bundle.v0.3+json
+          bundle_size="$(wc -c < "$bundle" | tr -d '[:space:]')"
+          bundle_digest="sha256:$(sha256sum < "$bundle" | cut -d' ' -f1)"
+          empty_digest=sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
+          printf '{}' > "$empty_config"
+          signed_at="$(date -u +%s)"
+          printf '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{"mediaType":"application/vnd.oci.empty.v1+json","size":2,"digest":"%s","artifactType":"%s"},"layers":[{"mediaType":"%s","size":%s,"digest":"%s"}],"annotations":{"dev.sigstore.bundle.content":"dsse-envelope","dev.sigstore.bundle.predicateType":"https://sigstore.dev/cosign/sign/v1","org.opencontainers.image.created":"%s"},"subject":{"mediaType":"%s","size":%s,"digest":"%s"},"artifactType":"%s"}' \
+            "$empty_digest" "$bundle_type" "$bundle_type" "$bundle_size" "$bundle_digest" \
+            "$(date -u -d "@${signed_at}" +%Y-%m-%dT%H:%M:%SZ)" \
+            "$subject_type" "$subject_size" "$subject_digest" "$bundle_type" > "$signature_manifest"
+          signature="sha256:$(sha256sum < "$signature_manifest" | cut -d' ' -f1)"
+
+          # Blobs first, the manifest last: a registry refuses a manifest whose
+          # blobs it lacks. Each push names its digest, so oras refuses bytes
+          # that do not hash to it.
+          if ! rate_limited "pushing the signature bundle ${MIRROR_NAME}@${bundle_digest}" oras blob push "${MIRROR_NAME}@${bundle_digest}" "$bundle" \
+            || ! rate_limited "pushing the empty config ${MIRROR_NAME}@${empty_digest}" oras blob push "${MIRROR_NAME}@${empty_digest}" "$empty_config" \
+            || ! rate_limited "pushing the signature manifest ${MIRROR_NAME}@${signature}" oras manifest push --media-type application/vnd.oci.image.manifest.v1+json "${MIRROR_NAME}@${signature}" "$signature_manifest"; then
+            echo "::error::pushing the signature of ${MIRROR_NAME}@${DIGEST} failed, and not on a registry's rate limit — the oras output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
+            exit 1
+          fi
+
+          # Read back by that digest. A by-digest read is expected to answer
+          # on the first attempt; the small budget absorbs a registry blip,
+          # not an indexer. Only oras's `not found` is asked again — any other
+          # refusal is an answer.
           attempt=1
           while true; do
-            if rate_limited "reading back the signature on ${MIRROR_NAME}@${DIGEST}" cosign verify \
-              --certificate-identity-regexp "${IDENTITY_REGEXP}" \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              "${MIRROR_NAME}@${DIGEST}"; then
+            if rate_limited "reading ${MIRROR_NAME}@${signature}" oras manifest fetch --descriptor "${MIRROR_NAME}@${signature}"; then
+              echo "the signature of ${MIRROR_NAME}@${DIGEST} verifies against this repository's signer, and Docker Hub holds it as ${signature} (attempt ${attempt} of ${VERIFY_ATTEMPTS})."
               break
             fi
-
-            # ONE verdict is worth asking again about. `no signatures found`
-            # is cosign saying the referrers listing holds nothing for this
-            # digest YET. Every other refusal is an answer — an identity that
-            # does not match, a certificate issued to someone else, a
-            # transport error — and retrying it would spend the whole budget
-            # and then report an absence, which is not what was found. A
-            # mirror signed by a stranger must not read like a slow registry,
-            # and a slow registry must not read like a stranger: a rate limit
-            # never reaches this point, because rate_limited has either asked
-            # again past it or ended the step naming it.
-            if ! grep -q 'no signatures found' "$call_log"; then
-              echo "::error::${MIRROR_NAME}@${DIGEST} did not verify against this repository's signer identity, and the refusal is not a missing signature — the cosign output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
+            if ! grep -q ': not found' "$call_log"; then
+              echo "::error::reading the signature manifest ${MIRROR_NAME}@${signature} failed, and not because Docker Hub lacks it — the oras output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
               exit 1
             fi
 
             if [ "${attempt}" -ge "${VERIFY_ATTEMPTS}" ]; then
-              echo "::error::${MIRROR_NAME}@${DIGEST} carries no signature this repository issued, over ${VERIFY_ATTEMPTS} attempts spanning $(( (VERIFY_ATTEMPTS - 1) * VERIFY_ATTEMPTS / 2 * VERIFY_DELAY_SECONDS ))s. No Docker Hub alias is written, so nothing is published there this run."
+              echo "::error::${MIRROR_NAME}@${DIGEST} carries no signature this repository issued, over ${VERIFY_ATTEMPTS} attempts spanning $(( (VERIFY_ATTEMPTS - 1) * VERIFY_ATTEMPTS / 2 * VERIFY_DELAY_SECONDS ))s: Docker Hub does not hold the signature manifest ${signature} this step pushed. No Docker Hub alias is written, so nothing is published there this run."
               exit 1
             fi
 
-            echo "attempt ${attempt} of ${VERIFY_ATTEMPTS} found no signature listed for ${MIRROR_NAME}@${DIGEST}; waiting $(( attempt * VERIFY_DELAY_SECONDS ))s."
+            echo "attempt ${attempt} of ${VERIFY_ATTEMPTS} found no signature manifest ${MIRROR_NAME}@${signature}; waiting $(( attempt * VERIFY_DELAY_SECONDS ))s."
             sleep "$(( attempt * VERIFY_DELAY_SECONDS ))"
             attempt=$(( attempt + 1 ))
           done
