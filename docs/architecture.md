@@ -123,7 +123,7 @@ flowchart LR
     end
 
     subgraph edge["Edge controls"]
-        rl["Per-IP rate limits<br/>+ 16 MiB body limit"]
+        rl["Per-IP rate limits<br/>+ 256 KiB body limit<br/>(16 MiB for the JSON restore)"]
         hdr["Security headers<br/>strict CSP · HSTS · frame-ancestors none"]
     end
 
