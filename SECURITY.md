@@ -78,8 +78,10 @@ Every command takes `docker.io/ovumcy/ovumcy-web` in place of the GHCR name, the
 included. The release is mirrored to Docker Hub at the same digest, and no tag is written there
 until every GHCR tag has been resolved back to that digest first, so a mirrored tag that resolves at
 all resolves to the digest this repository signed. The signature is issued on Docker Hub as well,
-over that digest and under the same workflow identity, and the workflow verifies it on Docker Hub
-before it reports the mirror published.
+over that digest and under the same workflow identity. Before it reports the mirror published, the
+workflow verifies that signature's bundle locally against the same identity and reads the pushed
+signature manifest back from Docker Hub by its own digest; it does not run `cosign verify` against
+the mirror, so that command is your check of the mirror, not one the workflow has already made.
 
 A failed check means the image was not produced by this repository's release workflow. Do not run it.
 
