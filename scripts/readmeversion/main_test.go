@@ -55,8 +55,14 @@ var releaseTagPatterns = []*regexp.Regexp{
 // remaining templates keep its pin count non-zero.
 var envImageAssignment = regexp.MustCompile(`(?m)^[ \t]*(?:export[ \t]+)?OVUMCY_IMAGE[ \t]*=(.*)$`)
 
-// ovumcyImageRef matches the published runtime image at an exact release tag.
-var ovumcyImageRef = regexp.MustCompile(`^ghcr\.io/ovumcy/ovumcy-web:v(\d+\.\d+\.\d+)$`)
+// ovumcyImageRef matches the published runtime image at an exact release tag
+// pinned to its index digest (WEB-620): a bare tag is a pointer the registry
+// can move, so a shipped default without the digest is refused.
+var ovumcyImageRef = regexp.MustCompile(`^ghcr\.io/ovumcy/ovumcy-web:v(\d+\.\d+\.\d+)@(sha256:[0-9a-f]{64})$`)
+
+// readmeImageRef matches every README mention of the image at a release tag,
+// with or without a digest, so a bare one is found and refused.
+var readmeImageRef = regexp.MustCompile(`ghcr\.io/ovumcy/ovumcy-web:v\d+\.\d+\.\d+(@sha256:[0-9a-f]{64})?`)
 
 // composeFallbackImage matches the default inside a compose file's
 // `${OVUMCY_IMAGE:-...}` interpolation. It keys on the variable name for the
@@ -158,8 +164,17 @@ func writeFixtureFile(t *testing.T, root, relative, content string) {
 	}
 }
 
+const (
+	fixtureDigest      = "sha256:" + "1111111111111111111111111111111111111111111111111111111111111111"
+	otherFixtureDigest = "sha256:" + "2222222222222222222222222222222222222222222222222222222222222222"
+)
+
 func composeFixture(tag string) string {
-	return "services:\n  app:\n    image: ${OVUMCY_IMAGE:-ghcr.io/ovumcy/ovumcy-web:v" + tag + "}\n"
+	return composeFixtureRef("v" + tag + "@" + fixtureDigest)
+}
+
+func composeFixtureRef(ref string) string {
+	return "services:\n  app:\n    image: ${OVUMCY_IMAGE:-ghcr.io/ovumcy/ovumcy-web:" + ref + "}\n"
 }
 
 // TestComposeFallbackCheckRefusesAStaleFallback is this guard's negative
@@ -175,7 +190,7 @@ func TestComposeFallbackCheckRefusesAStaleFallback(t *testing.T) {
 	writeFixtureFile(t, root, "docs/examples/postgres/docker-compose.yml", composeFixture("1.9.2"))
 
 	var report recordedReport
-	composeFallbacksMatchReleaseTag(&report, root, "2.0.0")
+	composeFallbacksMatchReleaseTag(&report, root, "2.0.0", fixtureDigest)
 
 	if len(report.problems) != 1 {
 		t.Fatalf("reported %d problems, want exactly 1 (the stale fallback):\n%s", len(report.problems), strings.Join(report.problems, "\n"))
@@ -186,6 +201,69 @@ func TestComposeFallbackCheckRefusesAStaleFallback(t *testing.T) {
 	if !strings.Contains(report.problems[0], "1.9.2") {
 		t.Errorf("the refusal does not name the tag it found: %s", report.problems[0])
 	}
+}
+
+// TestComposeFallbackCheckRefusesAnUnpinnedOrForeignDigest is WEB-620's
+// negative fixture: a fallback at the right tag but without a digest, or with
+// a digest other than the root compose file's, is each refused by name.
+func TestComposeFallbackCheckRefusesAnUnpinnedOrForeignDigest(t *testing.T) {
+	for _, testCase := range []struct{ name, ref, want string }{
+		{"bare tag", "v2.0.0", "not ghcr.io/ovumcy/ovumcy-web at an exact release tag"},
+		{"digest mismatch", "v2.0.0@" + otherFixtureDigest, otherFixtureDigest},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeFixtureFile(t, root, "docker-compose.yml", composeFixture("2.0.0"))
+			writeFixtureFile(t, root, "docs/examples/postgres/docker-compose.yml", composeFixtureRef(testCase.ref))
+
+			var report recordedReport
+			composeFallbacksMatchReleaseTag(&report, root, "2.0.0", fixtureDigest)
+
+			if len(report.problems) != 1 {
+				t.Fatalf("reported %d problems, want exactly 1:\n%s", len(report.problems), strings.Join(report.problems, "\n"))
+			}
+			if !strings.Contains(report.problems[0], "docs/examples/postgres/docker-compose.yml") || !strings.Contains(report.problems[0], testCase.want) {
+				t.Errorf("the refusal does not name the file and %q: %s", testCase.want, report.problems[0])
+			}
+		})
+	}
+}
+
+// TestReadmeImageRefsCarryTheRootDigest holds every README image reference to
+// the digest the root compose file pins, so the quick start, the `docker run`
+// example and the compose default name the same bytes.
+func TestReadmeImageRefsCarryTheRootDigest(t *testing.T) {
+	root := repoRoot(t)
+	want := rootComposeDigest(t, root)
+
+	matches := readmeImageRef.FindAllSubmatch(readmeContent(t, root), -1)
+	if len(matches) == 0 {
+		t.Fatal("no ghcr.io/ovumcy/ovumcy-web:vX.Y.Z reference found in README.md: the digest guard has nothing to check")
+	}
+	for _, m := range matches {
+		if got := strings.TrimPrefix(string(m[1]), "@"); got != want {
+			t.Errorf("README.md: %s does not carry the root compose digest %s; run `go run ./scripts/imagepin -version <tag>`", m[0], want)
+		}
+	}
+}
+
+// rootComposeDigest is the digest the root docker-compose.yml fallback pins,
+// the one every other pin is compared with.
+func rootComposeDigest(t *testing.T, root string) string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(root, "docker-compose.yml"))
+	if err != nil {
+		t.Fatalf("read docker-compose.yml: %v", err)
+	}
+	m := composeFallbackImage.FindSubmatch(content)
+	if m == nil {
+		t.Fatal("docker-compose.yml: no ${OVUMCY_IMAGE:-...} fallback")
+	}
+	ref := ovumcyImageRef.FindStringSubmatch(string(m[1]))
+	if ref == nil {
+		t.Fatalf("docker-compose.yml: fallback %q is not the image at a release tag pinned to a digest", m[1])
+	}
+	return ref[2]
 }
 
 // TestEveryReleaseTagPatternMatchesTheRealReadme fails closed PER PATTERN, the
@@ -256,7 +334,7 @@ func TestComposeFallbackCheckIgnoresANestedCheckout(t *testing.T) {
 	writeFixtureFile(t, root, ".tooling/docker-compose.yml", composeFixture("0.2.0"))
 
 	var report recordedReport
-	composeFallbacksMatchReleaseTag(&report, root, "2.0.0")
+	composeFallbacksMatchReleaseTag(&report, root, "2.0.0", fixtureDigest)
 
 	if len(report.problems) != 0 {
 		t.Fatalf("judged compose files belonging to a nested checkout:\n%s", strings.Join(report.problems, "\n"))
@@ -489,6 +567,7 @@ func TestReadmeReleaseTagsAgree(t *testing.T) {
 func TestExampleEnvImagePinsMatchReleaseTag(t *testing.T) {
 	root := repoRoot(t)
 	want := readmeReleaseTags(t, root)[0]
+	wantDigest := rootComposeDigest(t, root)
 	examplesDir := filepath.Join(root, "docs", "examples")
 
 	var templates, pins int
@@ -512,11 +591,14 @@ func TestExampleEnvImagePinsMatchReleaseTag(t *testing.T) {
 			value := envImageValue(string(m[1]))
 			ref := ovumcyImageRef.FindStringSubmatch(value)
 			if ref == nil {
-				t.Errorf("%s: OVUMCY_IMAGE=%q is not ghcr.io/ovumcy/ovumcy-web at an exact release tag, so nothing can tell which image an operator copying this template would run", rel, value)
+				t.Errorf("%s: OVUMCY_IMAGE=%q is not ghcr.io/ovumcy/ovumcy-web at an exact release tag pinned to a digest, so nothing can tell which image an operator copying this template would run", rel, value)
 				continue
 			}
 			if ref[1] != want {
 				t.Errorf("%s: OVUMCY_IMAGE pins v%s while the release tag asserted in README.md is v%s; copying this template overrides the compose default and deploys the older image", rel, ref[1], want)
+			}
+			if ref[2] != wantDigest {
+				t.Errorf("%s: OVUMCY_IMAGE pins digest %s while the root docker-compose.yml pins %s; run `go run ./scripts/imagepin -version <tag>`", rel, ref[2], wantDigest)
 			}
 		}
 		return nil
@@ -551,7 +633,7 @@ func TestExampleEnvImagePinsMatchReleaseTag(t *testing.T) {
 // published image at an exact release tag is reported too.
 func TestComposeFallbackImagesMatchReleaseTag(t *testing.T) {
 	root := repoRoot(t)
-	composeFallbacksMatchReleaseTag(t, root, readmeReleaseTags(t, root)[0])
+	composeFallbacksMatchReleaseTag(t, root, readmeReleaseTags(t, root)[0], rootComposeDigest(t, root))
 }
 
 // composeFallbacksMatchReleaseTag walks root for docker-compose*.y*ml files
@@ -559,7 +641,7 @@ func TestComposeFallbackImagesMatchReleaseTag(t *testing.T) {
 // want. It is a helper, not inlined into the test above, so a fixture built
 // on a synthetic root can drive the exact same check the real repository
 // gets — the same reason readmeReleaseTags takes root as a parameter.
-func composeFallbacksMatchReleaseTag(t composeReporter, root, want string) {
+func composeFallbacksMatchReleaseTag(t composeReporter, root, want, wantDigest string) {
 	t.Helper()
 	var files, fallbacks int
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
@@ -594,11 +676,14 @@ func composeFallbacksMatchReleaseTag(t composeReporter, root, want string) {
 			value := string(m[1])
 			ref := ovumcyImageRef.FindStringSubmatch(value)
 			if ref == nil {
-				t.Errorf("%s: OVUMCY_IMAGE fallback %q is not ghcr.io/ovumcy/ovumcy-web at an exact release tag, so nothing can tell which image an operator who never sets OVUMCY_IMAGE would run", rel, value)
+				t.Errorf("%s: OVUMCY_IMAGE fallback %q is not ghcr.io/ovumcy/ovumcy-web at an exact release tag pinned to a digest, so nothing can tell which image an operator who never sets OVUMCY_IMAGE would run", rel, value)
 				continue
 			}
 			if ref[1] != want {
 				t.Errorf("%s: OVUMCY_IMAGE fallback pins v%s while the release tag asserted in README.md is v%s; an operator who never sets OVUMCY_IMAGE runs the older image", rel, ref[1], want)
+			}
+			if ref[2] != wantDigest {
+				t.Errorf("%s: OVUMCY_IMAGE fallback pins digest %s while the root docker-compose.yml pins %s; run `go run ./scripts/imagepin -version <tag>`", rel, ref[2], wantDigest)
 			}
 		}
 		return nil

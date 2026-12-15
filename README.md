@@ -79,10 +79,10 @@ docker compose up -d
 
 Then open `http://127.0.0.1:8080`.
 
-The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v2.5.0`, from GHCR; no GitHub login is needed, and `pull_policy: always` keeps the tag fresh on every restart. The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names. `:latest` names the newest stable release (a pre-release tag never moves it); `:main` is the moving pre-release channel built from the tip of `main`, signed the same way but not a release, so pin a release tag for anything you rely on. To run a different tag, set `OVUMCY_IMAGE` in `.env` or on the command line:
+The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31`, from GHCR, pinned to that release's index digest; no GitHub login is needed. `pull_policy: always` re-checks the registry on every restart, but the digest fixes the bytes, so a moved tag cannot change what runs; moving to a new release means taking its new pin from the release's compose file or README. The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names. `:latest` names the newest stable release (a pre-release tag never moves it); `:main` is the moving pre-release channel built from the tip of `main`, signed the same way but not a release, so pin a release tag for anything you rely on. To run a different release, set `OVUMCY_IMAGE` in `.env` or on the command line, as `tag@digest` (a bare tag runs whatever the tag points at when pulled):
 
 ```bash
-OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web:v2.5.0 docker compose up -d
+OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31 docker compose up -d
 ```
 
 The base compose file binds to loopback. For a deliberate LAN or private-network bind, set `HOST_BIND_ADDRESS` in `.env` to a specific private IP you control; only compose reads it. Inside the container the server listens on `PORT` on every IPv4 interface, which the port publish needs, so leave `LISTEN_ADDRESS` unset under compose.
@@ -108,7 +108,7 @@ Running the image with plain `docker run` (Portainer, Watchtower and Kubernetes 
 docker run -d --name ovumcy --read-only --tmpfs /tmp \
   -p 127.0.0.1:8080:8080 -e SECRET_KEY="$(openssl rand -hex 32)" \
   -v ovumcy_fence:/app/fence -v ovumcy_data:/app/data \
-  ghcr.io/ovumcy/ovumcy-web:v2.5.0
+  ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31
 ```
 
 Keep the `SECRET_KEY` you generate: a recreated container needs the same one. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup and revoke every local password. From 2.1.0 the image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence).
@@ -146,7 +146,7 @@ docker buildx imagetools inspect "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --forma
 
 The Docker Hub mirror answers to the same checks: substitute `docker.io/ovumcy/ovumcy-web` for the GHCR name, in the digest lookup too. The mirror is a copy of the signed manifest, not a second build; it is signed on Docker Hub itself by the same workflow identity over the same digest, and the release workflow refuses to report the mirror published until that signature verifies on Docker Hub. Details: [SECURITY.md](SECURITY.md#verifying-release-authenticity).
 
-The `v2.5.0` tag is mutable and `pull_policy: always` re-pulls it on every restart, so a one-time check does not by itself guarantee later restarts run the same bytes. To pin the exact image you verified, set `OVUMCY_IMAGE` to the digest you just checked instead of the tag:
+The `v2.5.0` tag is mutable, which is why the shipped compose files and example `.env` templates name it together with its digest: `pull_policy: always` re-pulls on every restart, and only the digest keeps those restarts on the bytes you checked. If you set `OVUMCY_IMAGE` yourself, pin the digest you just checked rather than the bare tag:
 
 ```bash
 # Prints the line to put in .env
