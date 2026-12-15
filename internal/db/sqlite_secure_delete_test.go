@@ -13,11 +13,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
-// The day service reaches the WAL cut by a type assertion on its pool
-// repository; this pins the method it asserts.
-var _ interface {
-	TruncateJournalAfterErasure(context.Context)
-} = (*DailyLogRepository)(nil)
+var _ services.ErasureJournal = (*SQLiteJournal)(nil)
 
 // TestSQLiteDayErasureLeavesNoRemnantInTheWAL: deleting one day and clearing
 // one note are erasures too, so the erased note must leave the -wal file as
@@ -49,6 +45,7 @@ func TestSQLiteDayErasureLeavesNoRemnantInTheWAL(t *testing.T) {
 
 			repos := NewRepositories(database)
 			days := services.NewDayServiceWithTx(repos.DailyLogs, repos.Users, ownerSessionTxRunner(repos))
+			days.BindErasureJournal(repos.Journal)
 			userID := createDailyLogTestUser(t, database, "day-erasure-remnant@example.com")
 			stored, err := repos.Users.FindByID(context.Background(), userID)
 			if err != nil {

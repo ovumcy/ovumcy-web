@@ -109,6 +109,21 @@ type DayService struct {
 	// locked first (lockedTxService); zero outside a transaction.
 	lockedStart heldStoredStart
 	runInTx     DayLogTxRunner
+	// journal cuts the SQLite WAL after a day delete or a note clear commits;
+	// nil (tests with stubs) skips the cut.
+	journal ErasureJournal
+}
+
+// ErasureJournal is the database's post-commit WAL cut (db.SQLiteJournal). It
+// writes no row, so it sits outside the owner-scoped repositories.
+type ErasureJournal interface {
+	TruncateAfterErasure(ctx context.Context)
+}
+
+// BindErasureJournal wires the post-erasure WAL cut; the composition root
+// always binds it.
+func (service *DayService) BindErasureJournal(journal ErasureJournal) {
+	service.journal = journal
 }
 
 // NewDayServiceWithTx wires a transaction runner so multi-step writes commit
@@ -769,18 +784,12 @@ func (service *DayService) applyDayWriteAndAutoFill(ctx context.Context, userID 
 	return entry, previous, nil
 }
 
-// journalTruncator is the pool repository's post-commit WAL cut
-// (db.DailyLogRepository.TruncateJournalAfterErasure); stubs without it skip it.
-type journalTruncator interface {
-	TruncateJournalAfterErasure(ctx context.Context)
-}
-
 // truncateJournalAfterErasure runs once a day delete or a note clear has
 // committed, so the erased text does not wait in the SQLite WAL for the next
 // automatic checkpoint. Best effort: the erasure itself already committed.
 func (service *DayService) truncateJournalAfterErasure(ctx context.Context) {
-	if truncator, ok := service.logs.(journalTruncator); ok {
-		truncator.TruncateJournalAfterErasure(ctx)
+	if service.journal != nil {
+		service.journal.TruncateAfterErasure(ctx)
 	}
 }
 
