@@ -185,7 +185,7 @@ func TestPasswordResetServiceStartRecoveryAnswersAnUnknownAddressLikeAKnownOne(t
 	}
 }
 
-func TestPasswordResetServiceStartRecoveryRateLimitsByIdentityAcrossIPs(t *testing.T) {
+func TestPasswordResetServiceStartRecoveryRefusesWrongOperandsPastTheAccountBudget(t *testing.T) {
 	repo := &stubAuthUserRepo{}
 	authService := NewAuthService(repo)
 	authService.ConfigureSessionEpoch(testSessionEpoch)
