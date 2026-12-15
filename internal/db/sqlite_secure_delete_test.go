@@ -65,18 +65,7 @@ func TestSQLiteDayErasureLeavesNoRemnantInTheWAL(t *testing.T) {
 				t.Fatalf("erase: %v", err)
 			}
 
-			for _, file := range []string{path, path + "-wal"} {
-				content, err := os.ReadFile(file)
-				if os.IsNotExist(err) {
-					continue
-				}
-				if err != nil {
-					t.Fatalf("read %s: %v", filepath.Base(file), err)
-				}
-				if bytes.Contains(content, []byte(marker)) {
-					t.Fatalf("%s still holds the erased note", filepath.Base(file))
-				}
-			}
+			assertNoMarkerInSQLiteFiles(t, path, marker)
 		})
 	}
 }
@@ -163,8 +152,26 @@ func TestSQLiteErasureLeavesNoRemnantInTheFile(t *testing.T) {
 }
 
 // TestSQLiteReminderDeleteLeavesNoRemnantInTheWAL: a deleted cycle-day
-// reminder's label must leave the -wal file as soon as the delete commits.
+// reminder, or one whose label was blanked, must take the label out of the
+// -wal file as soon as the write commits.
 func TestSQLiteReminderDeleteLeavesNoRemnantInTheWAL(t *testing.T) {
+	erasures := map[string]func(context.Context, *services.CycleDayReminderService, uint, uint) error{
+		"rule delete": func(ctx context.Context, reminders *services.CycleDayReminderService, userID uint, ruleID uint) error {
+			return reminders.Delete(ctx, userID, ruleID)
+		},
+		"label clear": func(ctx context.Context, reminders *services.CycleDayReminderService, userID uint, ruleID uint) error {
+			return reminders.Update(ctx, userID, ruleID, models.CycleDayReminderInput{CycleDay: 3, RemindAtHour: 9})
+		},
+	}
+	for name, erase := range erasures {
+		t.Run(name, func(t *testing.T) {
+			assertReminderErasureLeavesNoRemnant(t, erase)
+		})
+	}
+}
+
+func assertReminderErasureLeavesNoRemnant(t *testing.T, erase func(context.Context, *services.CycleDayReminderService, uint, uint) error) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "reminder-erasure.db")
 	database, err := OpenDatabase(Config{Driver: DriverSQLite, SQLitePath: path})
 	if err != nil {
@@ -194,8 +201,8 @@ func TestSQLiteReminderDeleteLeavesNoRemnantInTheWAL(t *testing.T) {
 		t.Fatalf("list reminders: %v (%d rules)", err, len(rules))
 	}
 
-	if err := reminders.Delete(ctx, userID, rules[0].ID); err != nil {
-		t.Fatalf("delete reminder: %v", err)
+	if err := erase(ctx, reminders, userID, rules[0].ID); err != nil {
+		t.Fatalf("erase: %v", err)
 	}
 
 	assertNoMarkerInSQLiteFiles(t, path, marker)

@@ -41,6 +41,10 @@ type recordingReminderStore struct {
 	writes int
 }
 
+func (store *recordingReminderStore) ListByUser(context.Context, uint) ([]models.CycleDayReminder, error) {
+	return nil, nil
+}
+
 func (store *recordingReminderStore) Create(context.Context, uint, models.CycleDayReminderInput) error {
 	store.writes++
 	return nil
