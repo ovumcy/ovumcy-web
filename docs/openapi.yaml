@@ -3939,8 +3939,10 @@ paths:
                 error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
         '409':
           description: |
-            `webhook test unavailable`: this instance sends no reminders, or no
-            endpoint it can open is stored. Nothing was sent and no budget spent.
+            `webhook test unavailable`: this instance sends no reminders, no
+            endpoint it can open is stored, or the medical-safety disclaimer
+            resolves blank for the owner's language (every payload carries it, so
+            nothing is sent without it). Nothing was sent and no budget spent.
             `day form account changed`: the form was rendered for another account.
           content:
             application/json:
@@ -3950,8 +3952,10 @@ paths:
                 error_detail: { key: "webhook test unavailable", category: "conflict", target: "settings_form" }
         '429':
           description: |
-            `webhook test rate limited`: the owner's test budget is spent. Nothing
-            was sent. The instance-wide request limiter answers 429 as well.
+            `webhook test rate limited`: the owner's hourly test budget is spent, or
+            another test send for the same owner is still in flight (one at a time
+            per owner). Nothing was sent and no budget spent by the refused call.
+            The instance-wide request limiter answers 429 as well.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
