@@ -93,6 +93,11 @@ Security issues should not be reported publicly. Use [SECURITY.md](SECURITY.md).
 - When cutting a release, bump every release-tag mention in README.md (intro blurb, Docker quick
   start image tag, cosign/attestation/SBOM verification examples, Releases section) to the new tag.
   `go test ./scripts/readmeversion/...` fails if any occurrence disagrees with the others.
+- After the release's Docker Image workflow has published and signed the image (its digest does not
+  exist before), run `go run ./scripts/imagepin -version vX.Y.Z` in a follow-up pull request: it
+  rewrites every compose fallback, example `.env` pin and README image reference to
+  `vX.Y.Z@sha256:<digest>`, and `scripts/readmeversion` refuses a bare tag or a digest that
+  differs from the root `docker-compose.yml`.
 
 ## Translation Style
 
