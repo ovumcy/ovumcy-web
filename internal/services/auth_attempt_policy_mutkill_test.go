@@ -19,7 +19,7 @@ import (
 // (pruneLocked keeps only entries strictly After(now-window), and now-0 == now),
 // silently DISABLING login brute-force rate limiting for any policy that keeps
 // the default window. The existing login rate-limit regression
-// (TestLoginServiceAuthenticateRateLimitsByIdentityAcrossIPs) cannot catch this
+// (TestLoginServiceSpentAccountBudgetLetsOnlyTheCorrectPasswordThrough) cannot catch this
 // because it overrides the window via ConfigureAttemptLimits(2, time.Hour).
 func TestDefaultLoginAttemptsWindowBounds(t *testing.T) {
 	secretKey := []byte("mutkill-login-window-secret")

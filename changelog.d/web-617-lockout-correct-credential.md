@@ -1,0 +1,2 @@
+### Security
+- **Knowing an email no longer locks its owner out.** Once the per-account sign-in budget is spent, the correct password still signs in (and goes on to the two-factor step where it is enabled), and the password-reset start still accepts the correct recovery code and password; every other attempt keeps answering "too many attempts". The per-address budgets still refuse before any check. Past the per-account budget, guessing at one account is therefore bounded per source address only — docs/security/known-disclosures.md states the trade.

@@ -297,7 +297,11 @@ func TestLoginServiceAuthenticateRefusesEmailThatNormalizesToEmpty(t *testing.T)
 	}
 }
 
-func TestLoginServiceAuthenticateRateLimitsByIdentityAcrossIPs(t *testing.T) {
+// TestLoginServiceSpentAccountBudgetLetsOnlyTheCorrectPasswordThrough is the
+// WEB-617 regression: failures pooled from many addresses spend the account
+// budget, after which a wrong password from yet another address is still
+// refused as rate-limited, while the owner's correct password signs in.
+func TestLoginServiceSpentAccountBudgetLetsOnlyTheCorrectPasswordThrough(t *testing.T) {
 	auth := &stubLoginAuthService{err: ErrAuthInvalidCreds}
 	reset := &stubLoginResetTokenIssuer{}
 	service := NewLoginService(auth, reset, NewAttemptLimiter())
@@ -309,12 +313,41 @@ func TestLoginServiceAuthenticateRateLimitsByIdentityAcrossIPs(t *testing.T) {
 	if _, err := service.Authenticate(context.Background(), []byte("secret"), "10.0.0.2", "owner@example.com", "wrong", loginServiceTestTTL, loginServiceTestNow.Add(time.Minute)); !errors.Is(err, ErrAuthInvalidCreds) {
 		t.Fatalf("expected invalid credentials on second attempt, got %v", err)
 	}
-
 	if _, err := service.Authenticate(context.Background(), []byte("secret"), "10.0.0.3", "owner@example.com", "wrong", loginServiceTestTTL, loginServiceTestNow.Add(2*time.Minute)); !errors.Is(err, ErrAuthLoginRateLimited) {
-		t.Fatalf("expected ErrAuthLoginRateLimited on distributed attempt, got %v", err)
+		t.Fatalf("expected ErrAuthLoginRateLimited for a wrong password past the account budget, got %v", err)
 	}
-	if auth.calls != 2 {
-		t.Fatalf("expected auth service to be skipped after identity limit, got %d calls", auth.calls)
+
+	auth.err = nil
+	auth.user = models.User{ID: 41}
+	result, err := service.Authenticate(context.Background(), []byte("secret"), "10.0.0.4", "owner@example.com", "StrongPass1", loginServiceTestTTL, loginServiceTestNow.Add(3*time.Minute))
+	if err != nil {
+		t.Fatalf("correct password past the account budget: unexpected error %v", err)
+	}
+	if result.User.ID != 41 {
+		t.Fatalf("signed in as user %d, want 41", result.User.ID)
+	}
+}
+
+// The client bucket still refuses before any compare, the correct password
+// included: per-address throttling is not relaxed by WEB-617.
+func TestLoginServiceSpentClientBudgetRefusesEvenTheCorrectPassword(t *testing.T) {
+	auth := &stubLoginAuthService{err: ErrAuthInvalidCreds}
+	service := NewLoginService(auth, &stubLoginResetTokenIssuer{}, NewAttemptLimiter())
+	service.ConfigureAttemptLimits(2, time.Hour)
+
+	for index, email := range []string{"a@example.com", "b@example.com"} {
+		if _, err := service.Authenticate(context.Background(), []byte("secret"), "10.0.0.1", email, "wrong", loginServiceTestTTL, loginServiceTestNow.Add(time.Duration(index)*time.Minute)); !errors.Is(err, ErrAuthInvalidCreds) {
+			t.Fatalf("attempt %d: expected invalid credentials, got %v", index, err)
+		}
+	}
+	auth.err = nil
+	auth.user = models.User{ID: 42}
+	callsBefore := auth.calls
+	if _, err := service.Authenticate(context.Background(), []byte("secret"), "10.0.0.1", "owner@example.com", "StrongPass1", loginServiceTestTTL, loginServiceTestNow.Add(3*time.Minute)); !errors.Is(err, ErrAuthLoginRateLimited) {
+		t.Fatalf("expected ErrAuthLoginRateLimited from a spent client bucket, got %v", err)
+	}
+	if auth.calls != callsBefore {
+		t.Fatalf("expected the refusal before the credential check, got %d calls", auth.calls-callsBefore)
 	}
 }
 
@@ -370,17 +403,13 @@ func TestLoginServiceResetAttemptsClearsOnlyItsOwnClientCounter(t *testing.T) {
 
 	// The identity bucket of the signed-in address was not cleared: it still
 	// holds the failure from before the sign-in, so one more from another
-	// client fills it and the next is refused before the lookup, from any client.
+	// client fills it and the next wrong password is refused, from any client.
 	secret := []byte("secret")
 	if _, err := service.Authenticate(context.Background(), secret, "10.0.0.2", "owner@example.com", "wrong", loginServiceTestTTL, loginServiceTestNow.Add(4*time.Minute)); !errors.Is(err, ErrAuthInvalidCreds) {
 		t.Fatalf("expected invalid credentials from the second client, got %v", err)
 	}
-	callsBefore := auth.calls
 	if _, err := service.Authenticate(context.Background(), secret, "10.0.0.3", "owner@example.com", "wrong", loginServiceTestTTL, loginServiceTestNow.Add(5*time.Minute)); !errors.Is(err, ErrAuthLoginRateLimited) {
 		t.Fatalf("expected the identity bucket to have survived the reset, got %v", err)
-	}
-	if auth.calls != callsBefore {
-		t.Fatalf("expected the refusal before the credential check, got %d calls", auth.calls-callsBefore)
 	}
 }
 

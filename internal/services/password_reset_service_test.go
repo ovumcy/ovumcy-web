@@ -207,6 +207,39 @@ func TestPasswordResetServiceStartRecoveryRateLimitsByIdentityAcrossIPs(t *testi
 	}
 }
 
+// WEB-617: a spent account budget still refuses wrong operands as rate-limited,
+// but both correct factors from a fresh address start the recovery.
+func TestPasswordResetServiceSpentAccountBudgetLetsBothCorrectFactorsThrough(t *testing.T) {
+	recoveryCode, recoveryHash, err := GenerateRecoveryCodeHash()
+	if err != nil {
+		t.Fatalf("GenerateRecoveryCodeHash() unexpected error: %v", err)
+	}
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte("StrongPass1"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("hash password: %v", err)
+	}
+	ownerUser := models.User{ID: 78, Email: "owner@example.com", PasswordHash: string(passwordHash), RecoveryCodeHash: recoveryHash, LocalAuthEnabled: true, Role: models.RoleOwner}
+	authService := NewAuthService(&stubAuthUserRepo{user: ownerUser, emailMatches: []models.User{ownerUser}})
+	authService.ConfigureSessionEpoch(testSessionEpoch)
+	service := NewPasswordResetService(authService, NewAttemptLimiter())
+	service.ConfigureRecoveryAttemptLimits(2, time.Hour)
+	secretKey := []byte("test-secret")
+	now := time.Date(2026, time.March, 1, 10, 0, 0, 0, time.UTC)
+
+	for index, client := range []string{"10.0.0.1", "10.0.0.2"} {
+		if _, err := service.StartRecovery(context.Background(), secretKey, client, "owner@example.com", "OVUM-ABCD-2345-EFGH", "StrongPass1", now.Add(time.Duration(index)*time.Minute), 30*time.Minute); !errors.Is(err, ErrPasswordRecoveryCodeInvalid) {
+			t.Fatalf("attempt %d: expected ErrPasswordRecoveryCodeInvalid, got %v", index, err)
+		}
+	}
+	if token, err := service.StartRecovery(context.Background(), secretKey, "10.0.0.3", "owner@example.com", recoveryCode, "WrongPass1", now.Add(2*time.Minute), 30*time.Minute); !errors.Is(err, ErrPasswordRecoveryRateLimited) || token != "" {
+		t.Fatalf("one wrong factor past the account budget: token=%q err=%v, want no token and ErrPasswordRecoveryRateLimited", token, err)
+	}
+	token, err := service.StartRecovery(context.Background(), secretKey, "10.0.0.4", "owner@example.com", recoveryCode, "StrongPass1", now.Add(3*time.Minute), 30*time.Minute)
+	if err != nil || token == "" {
+		t.Fatalf("both factors past the account budget: token empty=%v err=%v, want a token", token == "", err)
+	}
+}
+
 func TestPasswordResetServiceStartRecoverySuccessResetsLimiter(t *testing.T) {
 	recoveryCode, recoveryHash, err := GenerateRecoveryCodeHash()
 	if err != nil {

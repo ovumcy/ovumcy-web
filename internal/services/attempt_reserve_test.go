@@ -83,6 +83,29 @@ func TestAttemptLimiterReserveAdmitsExactlyTheLimitUnderABurst(t *testing.T) {
 	}
 }
 
+func TestAttemptLimiterReserveGatedAdmitsOnTheGateAndSkipsASpentCountedKey(t *testing.T) {
+	limiter := NewAttemptLimiter()
+	budget := AttemptBudget{Scope: "gated", Limit: 1, Window: time.Hour}
+	now := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
+
+	if _, ok := limiter.Reserve([]string{"gated:identity:one"}, now, budget); !ok {
+		t.Fatal("first reservation refused")
+	}
+	reservation, admitted, spent := limiter.ReserveGated([]string{"gated:client:a"}, []string{"gated:identity:one"}, now, budget)
+	if !admitted || !spent {
+		t.Fatalf("admitted=%v spent=%v, want admitted on the gate with the counted key reported spent", admitted, spent)
+	}
+	if len(reservation.holds) != 1 || reservation.holds[0].key != "gated:client:a" {
+		t.Fatalf("booked %v, want the gate key only", reservation.holds)
+	}
+	if _, admitted, _ := limiter.ReserveGated([]string{"gated:client:a"}, []string{"gated:identity:two"}, now, budget); admitted {
+		t.Fatal("a spent gate key admitted a request")
+	}
+	if _, admitted, spent := limiter.ReserveGated([]string{"gated:client:b"}, nil, now, budget); !admitted || spent {
+		t.Fatalf("no counted keys: admitted=%v spent=%v, want admitted and not spent", admitted, spent)
+	}
+}
+
 func TestLoginAuthenticateRunsNoMoreComparesThanTheLimitUnderABurst(t *testing.T) {
 	const limit = 3
 	auth := &countingLoginAuth{err: ErrAuthInvalidCreds}
@@ -90,21 +113,47 @@ func TestLoginAuthenticateRunsNoMoreComparesThanTheLimitUnderABurst(t *testing.T
 	service.ConfigureAttemptLimits(limit, time.Hour)
 	secretKey := []byte("burst-secret-key-0123456789abcdef")
 
-	// One account, a different address per request: only the account bucket
-	// can bound this.
-	results := runBurst(burstSize, func(index int) error {
-		_, err := service.Authenticate(context.Background(), secretKey, "198.51.100."+string(rune('A'+index)), "owner@example.com", "wrong", loginServiceTestTTL, loginServiceTestNow)
+	// One address: the client bucket is the one that refuses before a compare.
+	results := runBurst(burstSize, func(int) error {
+		_, err := service.Authenticate(context.Background(), secretKey, "198.51.100.1", "owner@example.com", "wrong", loginServiceTestTTL, loginServiceTestNow)
 		return err
 	})
 
 	if got := auth.compares.Load(); got > limit {
-		t.Fatalf("%d credential comparisons ran against one account with limit %d", got, limit)
+		t.Fatalf("%d credential comparisons ran from one address with limit %d", got, limit)
 	}
 	if got := countErrors(results, ErrAuthInvalidCreds); got != limit {
 		t.Fatalf("%d requests were answered with a failed credential, want %d", got, limit)
 	}
 	if got := countErrors(results, ErrAuthLoginRateLimited); got != burstSize-limit {
 		t.Fatalf("%d requests were rate limited, want %d", got, burstSize-limit)
+	}
+}
+
+// WEB-617: past the account budget a wrong password from a fresh address is
+// still compared (that is what lets the owner's correct one through) and is
+// answered as rate-limited, never as a failed credential that would read as an
+// open budget. Each address still gets no more than its own limit.
+func TestLoginSpentAccountBudgetStillAnswersWrongPasswordsAsRateLimited(t *testing.T) {
+	const limit = 3
+	auth := &countingLoginAuth{err: ErrAuthInvalidCreds}
+	service := NewLoginService(auth, &stubLoginResetTokenIssuer{}, NewAttemptLimiter())
+	service.ConfigureAttemptLimits(limit, time.Hour)
+	secretKey := []byte("burst-secret-key-0123456789abcdef")
+
+	results := runBurst(burstSize, func(index int) error {
+		_, err := service.Authenticate(context.Background(), secretKey, "198.51.100."+string(rune('A'+index)), "owner@example.com", "wrong", loginServiceTestTTL, loginServiceTestNow)
+		return err
+	})
+
+	if got := countErrors(results, ErrAuthInvalidCreds); got != limit {
+		t.Fatalf("%d requests were answered with a failed credential, want the account limit %d", got, limit)
+	}
+	if got := countErrors(results, ErrAuthLoginRateLimited); got != burstSize-limit {
+		t.Fatalf("%d requests were rate limited, want %d", got, burstSize-limit)
+	}
+	if got := auth.compares.Load(); got != burstSize {
+		t.Fatalf("%d compares ran for %d distinct addresses, want one each", got, burstSize)
 	}
 }
 
