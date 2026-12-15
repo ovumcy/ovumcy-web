@@ -13,6 +13,12 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
+// The day service reaches the WAL cut by a type assertion on its pool
+// repository; this pins the method it asserts.
+var _ interface {
+	TruncateJournalAfterErasure(context.Context)
+} = (*DailyLogRepository)(nil)
+
 // TestSQLiteDayErasureLeavesNoRemnantInTheWAL: deleting one day and clearing
 // one note are erasures too, so the erased note must leave the -wal file as
 // soon as the write commits, not at the next automatic checkpoint.
