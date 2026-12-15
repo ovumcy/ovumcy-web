@@ -2116,6 +2116,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ProbeStatus' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /readyz:
     get:
@@ -2139,6 +2141,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ProbeUnavailable' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /lang:
     post:
