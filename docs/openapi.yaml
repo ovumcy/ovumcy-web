@@ -2409,6 +2409,13 @@ paths:
             key, `local sign-in unavailable`, target `auth_form`; a plain browser Accept flash-
             redirects to `/login` (see the `303` above) rather than answering here directly.
 
+            A correct password for an account whose enrolled TOTP secret can no longer be
+            verified (it does not decrypt under the active `SECRET_KEY`, e.g. after a rotation)
+            and that no operator flagged for a forced reset is refused with
+            `two-factor unavailable`, target `auth_form`: no session, no 2FA step and no reset
+            token are issued on the password alone. The way back is the recovery-code reset or
+            the operator's `ovumcy reset-password --full`.
+
             A CSRF refusal (no token; a token that does not match the `ovumcy_csrf` cookie, or one
             the server no longer holds; a foreign `Origin`/`Referer`) is a separate cause reached
             before the handler runs, so it carries the `csrf_refused` key instead. A caller
@@ -2421,6 +2428,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
               examples:
+                secondFactorUnavailable:
+                  summary: TOTP secret cannot be verified
+                  value:
+                    error: "two-factor unavailable"
+                    error_detail: { key: "two-factor unavailable", category: "forbidden", target: "auth_form" }
                 localSignInDisabled:
                   summary: Local sign-in disabled
                   value:
@@ -2683,11 +2695,11 @@ paths:
             Local password recovery is disabled on this deployment (SSO-only).
             Only a reset token minted by the OIDC sign-in flow survives this
             gate and can still be redeemed — for an account carrying
-            `must_change_password`, or one whose enrolled TOTP secret has gone
-            unverifiable (undecryptable under the instance's active
-            `SECRET_KEY`, e.g. after a rotation), since neither account can
-            reach a live session through the credential this deployment has
-            disabled and the forced reset is its only way back in. A token
+            `must_change_password`, since it cannot reach a live session
+            through the credential this deployment has disabled and the
+            forced reset is its only way back in. (An account whose enrolled
+            TOTP secret has gone unverifiable is refused at sign-in and is
+            issued no such token.) A token
             minted by a LOCAL password — the plain sign-in form, or the OIDC
             account-link confirmation step's own password challenge — is
             refused here exactly like an ordinary password-recovery token,
