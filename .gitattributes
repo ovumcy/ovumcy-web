@@ -12,6 +12,3 @@ web/static/js/settings-import.js linguist-generated=true
 web/static/js/theme-bootstrap.js linguist-generated=true
 web/static/js/timezone-bootstrap.js linguist-generated=true
 web/static/js/htmx.min.js linguist-vendored=true
-
-# Captured registry bytes: a digest is taken over them, so no EOL rewrite.
-scripts/publishorder/testdata/** -text
