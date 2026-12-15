@@ -43,6 +43,9 @@ func logStartup(config runtimeConfig) {
 	if warning := proxyHeaderRateLimitWarning(config.Proxy); warning != "" {
 		log.Printf("%s", warning)
 	}
+	for _, warning := range proxyConfigWarnings(config.Proxy) {
+		log.Printf("%s", warning)
+	}
 	if !config.CookieSecure {
 		log.Printf("WARNING: COOKIE_SECURE=false — auth cookies are sent without the Secure flag and can be intercepted over plain HTTP. Set COOKIE_SECURE=true when serving over HTTPS (directly or behind a TLS-terminating proxy).")
 	}

@@ -87,7 +87,7 @@ Before exposing Ovumcy outside localhost:
 2. Use a persistent Docker volume or bind mount for the database path.
 3. Put the app behind HTTPS and set `COOKIE_SECURE=true`.
 4. Enable `TRUST_PROXY_ENABLED=true` only if the reverse proxy is under your control.
-5. Set `TRUSTED_PROXIES` to the exact proxy IPs or network ranges you trust.
+5. Set `TRUSTED_PROXIES` to the exact proxy IPs or network ranges you trust. A range that covers every address (`0.0.0.0/0`, `::/0`) and a `PROXY_HEADER` other than `X-Real-IP` or `X-Forwarded-For` boot, but log a startup `WARNING`: either lets a client choose the address the rate limiters key on.
 6. Prefer a reverse proxy stack where the app service has no published host port at all.
 7. Restrict who can access container logs, `.env`, backups, and the SQLite data volume.
 8. Verify the container becomes healthy before relying on the deployment.
