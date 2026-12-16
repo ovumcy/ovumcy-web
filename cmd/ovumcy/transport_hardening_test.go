@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"fmt"
 	"io"
 	"io/fs"
 	"log"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +17,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/api"
+	"github.com/valyala/fasthttp"
 )
 
 func firstEmbeddedStaticFile(t *testing.T) string {
@@ -106,25 +110,37 @@ func TestImportJSONPathNamesARegisteredRoute(t *testing.T) {
 	t.Fatalf("no POST route registered at %s; the large body cap points nowhere", importJSONPath)
 }
 
+// The restore's cap goes to a session the production login issued, never to a
+// cookie that merely carries the session cookie's name.
 func TestRequestBodyLimitForKeepsTheLargeCapForTheRestoreOnly(t *testing.T) {
+	handler, database := newRateLimitTestHandlerAndDB(t)
+	app := newCalendarFeedTestApp(t, handler, 100000)
+	session := loginOnProductionStack(t, app, database, "body-cap-restore@example.com")
+	forged := api.AuthCookieWireName(false) + "=present"
 	for _, tc := range []struct {
-		method, uri string
-		session     bool
-		want        int
+		method, uri, cookie string
+		want                int
 	}{
-		{fiber.MethodPost, importJSONPath, true, maxRequestBodyBytes},
-		{fiber.MethodPost, importJSONPath + "/", true, maxRequestBodyBytes},
-		{fiber.MethodPost, strings.ToUpper(importJSONPath) + "?x=1", true, maxRequestBodyBytes},
-		{fiber.MethodPost, importJSONPath, false, maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPut, importJSONPath, true, maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPost, importJSONPath + "x", true, maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPost, "/api/v1/sessions", false, maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPost, "/api/v1/users", false, maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPost, "/auth/oidc/callback", false, maxOrdinaryRequestBodyBytes},
-		{fiber.MethodPut, "/api/v1/days/2026-01-01", true, maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, importJSONPath, session, maxRequestBodyBytes},
+		{fiber.MethodPost, importJSONPath + "/", session, maxRequestBodyBytes},
+		{fiber.MethodPost, strings.ToUpper(importJSONPath) + "?x=1", session, maxRequestBodyBytes},
+		{fiber.MethodPost, importJSONPath, "", maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, importJSONPath, forged, maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPut, importJSONPath, session, maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, importJSONPath + "x", session, maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, "/api/v1/sessions", "", maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, "/api/v1/users", "", maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPost, "/auth/oidc/callback", "", maxOrdinaryRequestBodyBytes},
+		{fiber.MethodPut, "/api/v1/days/2026-01-01", session, maxOrdinaryRequestBodyBytes},
 	} {
-		if got := requestBodyLimitFor([]byte(tc.method), []byte(tc.uri), tc.session); got != tc.want {
-			t.Fatalf("%s %s (session cookie %v): limit %d, want %d", tc.method, tc.uri, tc.session, got, tc.want)
+		header := &fasthttp.RequestHeader{}
+		header.SetMethod(tc.method)
+		header.SetRequestURI(tc.uri)
+		if tc.cookie != "" {
+			header.Set("Cookie", tc.cookie)
+		}
+		if got := handler.RequestBodyLimitFor(header, maxRequestBodyBytes); got != tc.want {
+			t.Fatalf("%s %s (cookie %q): limit %d, want %d", tc.method, tc.uri, tc.cookie, got, tc.want)
 		}
 	}
 	if maxOrdinaryRequestBodyBytes >= maxRequestBodyBytes {
@@ -139,7 +155,10 @@ func TestOversizedBodyIsRefusedBeforeRoutingOutsideTheRestore(t *testing.T) {
 	defer log.SetOutput(originalWriter)
 	log.SetOutput(io.Discard)
 
-	app := newCalendarFeedNoCookieTestApp(t)
+	handler, database := newRateLimitTestHandlerAndDB(t)
+	app := newCalendarFeedTestApp(t, handler, 100000)
+	sessionCookie := loginOnProductionStack(t, app, database, "body-cap-wire@example.com")
+	forgedCookie := api.AuthCookieWireName(false) + "=present"
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -149,7 +168,6 @@ func TestOversizedBodyIsRefusedBeforeRoutingOutsideTheRestore(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	address := listener.Addr().String()
 
-	sessionCookie := api.AuthCookieWireName(false) + "=present"
 	declareOnly := func(path, cookie string, length int) (int, string) {
 		raw := fmt.Sprintf("POST %s HTTP/1.1\r\nHost: %s\r\nAccept: application/json\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: %d\r\n", path, address, length)
 		if cookie != "" {
@@ -171,6 +189,8 @@ func TestOversizedBodyIsRefusedBeforeRoutingOutsideTheRestore(t *testing.T) {
 	}
 	status, body := declareOnly(importJSONPath, "", maxOrdinaryRequestBodyBytes+1)
 	refused("restore without a session cookie", status, body)
+	status, body = declareOnly(importJSONPath, forgedCookie, maxOrdinaryRequestBodyBytes+1)
+	refused("restore with a forged session cookie", status, body)
 	status, body = declareOnly(importJSONPath, sessionCookie, maxRequestBodyBytes+1)
 	refused("restore past its own cap", status, body)
 
@@ -180,5 +200,73 @@ func TestOversizedBodyIsRefusedBeforeRoutingOutsideTheRestore(t *testing.T) {
 		importJSONPath, address, sessionCookie, len(payload), payload))
 	if status == http.StatusRequestEntityTooLarge {
 		t.Fatalf("POST %s with %d bytes and a session cookie must stay under the restore cap (body %q)", importJSONPath, len(payload), body)
+	}
+}
+
+// TestCompressedFormIsCappedBeforeTheCSRFExtractorBindsIt: the CSRF token
+// extractor binds a urlencoded or multipart body, and fiber decodes a
+// compressed one against the app-wide BodyLimit. A small compressed form that
+// decodes past the ordinary cap must be answered 413 ahead of that bind, not
+// inflated and then refused 403 for its missing token.
+func TestCompressedFormIsCappedBeforeTheCSRFExtractorBindsIt(t *testing.T) {
+	app := newCalendarFeedNoCookieTestApp(t)
+
+	multipartBody := func(size int) (string, []byte) {
+		var buffer bytes.Buffer
+		writer := multipart.NewWriter(&buffer)
+		if err := writer.WriteField("email", strings.Repeat("a", size)); err != nil {
+			t.Fatalf("write multipart field: %v", err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatalf("close multipart writer: %v", err)
+		}
+		return writer.FormDataContentType(), buffer.Bytes()
+	}
+	gzipped := func(raw []byte) []byte {
+		var buffer bytes.Buffer
+		writer := gzip.NewWriter(&buffer)
+		if _, err := writer.Write(raw); err != nil {
+			t.Fatalf("gzip body: %v", err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatalf("close gzip writer: %v", err)
+		}
+		return buffer.Bytes()
+	}
+	send := func(contentType string, body []byte) (int, string) {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/sessions", bytes.NewReader(body))
+		request.Header.Set("Content-Type", contentType)
+		request.Header.Set("Content-Encoding", "gzip")
+		request.Header.Set("Accept", "application/json")
+		response, err := app.Test(request, testConfigNoTimeout)
+		if err != nil {
+			t.Fatalf("request failed: %v", err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		payload, _ := io.ReadAll(response.Body)
+		return response.StatusCode, string(payload)
+	}
+
+	overType, over := multipartBody(maxOrdinaryRequestBodyBytes + 1)
+	urlencodedOver := []byte("email=" + strings.Repeat("a", maxOrdinaryRequestBodyBytes+1))
+	for _, tc := range []struct {
+		name, contentType string
+		body              []byte
+	}{
+		{"multipart", overType, gzipped(over)},
+		{"urlencoded", fiber.MIMEApplicationForm, gzipped(urlencodedOver)},
+	} {
+		if len(tc.body) >= maxOrdinaryRequestBodyBytes {
+			t.Fatalf("%s: the compressed body (%d bytes) must fit the wire cap, or this proves only the wire check", tc.name, len(tc.body))
+		}
+		status, body := send(tc.contentType, tc.body)
+		if status != http.StatusRequestEntityTooLarge || !strings.Contains(body, "request_too_large") {
+			t.Fatalf("%s+gzip decoding past the ordinary cap: status %d body %q, want the mapped 413 request_too_large", tc.name, status, body)
+		}
+	}
+
+	withinType, within := multipartBody(1024)
+	if status, body := send(withinType, gzipped(within)); status != http.StatusForbidden {
+		t.Fatalf("multipart+gzip inside the cap with no token: status %d body %q, want the CSRF 403", status, body)
 	}
 }

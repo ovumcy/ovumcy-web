@@ -1,0 +1,3 @@
+### Security
+- **The 16 MiB restore body cap now needs a valid session, not just a session cookie.** `POST /api/v1/imports/json` used to get the larger cap whenever the request carried a cookie named like the session cookie, whatever its value. The cap is now chosen after the cookie's seal, signature, expiry and instance epoch check out; any other request keeps the 256 KiB cap.
+- **A compressed form body is held to its route's cap before the CSRF check reads it.** A small gzip-compressed urlencoded or multipart form could expand to the 16 MiB app-wide limit while the CSRF token was read from it, and was then refused `403`. It is now refused `413 request_too_large` before it is expanded past its route's cap.

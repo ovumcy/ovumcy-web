@@ -3,6 +3,8 @@ package api
 import (
 	"bytes"
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/valyala/fasthttp"
@@ -24,30 +26,49 @@ const (
 	maxDecodedContentCodings = 5
 )
 
-// RequestBodyLimitFor returns restoreLimit for a POST to ImportJSONPath that
-// carries a session cookie, and MaxOrdinaryRequestBodyBytes for everything
-// else. The cookie is only present, not verified — AuthRequired still decides —
-// but a client with no session at all never gets the large cap. The path match
-// follows the router's case-insensitive, trailing-slash-tolerant matching; a
-// form it does not recognise gets the smaller cap, never the larger.
-func RequestBodyLimitFor(method, requestURI []byte, hasSessionCookie bool, restoreLimit int) int {
-	if !hasSessionCookie || string(method) != fiber.MethodPost {
+// RequestBodyLimitFor returns restoreLimit for a POST to ImportJSONPath whose
+// session cookie verifies, and MaxOrdinaryRequestBodyBytes for everything else.
+// The choice is made from the request head alone, before any body byte is read
+// and before storage is reachable, so the cookie is verified as far as that
+// allows (sealed envelope, signature, expiry, lifetime policy, session epoch):
+// a forged, expired or foreign cookie gets the ordinary cap. A token its
+// account has since revoked still passes here; AuthRequired refuses it on the
+// route. The path match follows the router's case-insensitive,
+// trailing-slash-tolerant matching; a form it does not recognise gets the
+// smaller cap, never the larger.
+func (handler *Handler) RequestBodyLimitFor(header *fasthttp.RequestHeader, restoreLimit int) int {
+	if string(header.Method()) != fiber.MethodPost {
 		return MaxOrdinaryRequestBodyBytes
 	}
-	path, _, _ := bytes.Cut(requestURI, []byte("?"))
+	path, _, _ := bytes.Cut(header.RequestURI(), []byte("?"))
 	path = bytes.TrimSuffix(path, []byte("/"))
-	if bytes.EqualFold(path, []byte(ImportJSONPath)) {
-		return restoreLimit
+	if !bytes.EqualFold(path, []byte(ImportJSONPath)) || !handler.requestHeadSessionVerifies(header) {
+		return MaxOrdinaryRequestBodyBytes
 	}
-	return MaxOrdinaryRequestBodyBytes
+	return restoreLimit
+}
+
+// requestHeadSessionVerifies runs the storage-free half of authenticateRequest
+// on the session cookie the head carries, read under its wire name only.
+func (handler *Handler) requestHeadSessionVerifies(header *fasthttp.RequestHeader) bool {
+	if handler.authService == nil {
+		return false
+	}
+	rawToken := strings.TrimSpace(string(header.Cookie(handler.cookieName(authCookieSpec))))
+	if !strings.HasPrefix(rawToken, secureCookieVersion+".") {
+		return false
+	}
+	tokenValue, err := handler.decodeSealedAuthCookieToken(rawToken)
+	if err != nil {
+		return false
+	}
+	return handler.authService.AuthSessionTokenVerifiesWithoutStorage(handler.secretKey, tokenValue, time.Now())
 }
 
 // decodedBodyLimit is the per-route cap for this request, the same choice the
 // transport made for its wire body.
 func (handler *Handler) decodedBodyLimit(c fiber.Ctx) int {
-	header := &c.Request().Header
-	hasSessionCookie := len(header.CookieBytes([]byte(AuthCookieWireName(handler.cookieSecure)))) != 0
-	return RequestBodyLimitFor(header.Method(), header.RequestURI(), hasSessionCookie, c.App().Config().BodyLimit)
+	return handler.RequestBodyLimitFor(&c.Request().Header, c.App().Config().BodyLimit)
 }
 
 // decodedBodyExceeds undoes the request's content codings in the order fiber's

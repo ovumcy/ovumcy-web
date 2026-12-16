@@ -4,22 +4,38 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
+	"github.com/valyala/fasthttp"
 )
+
+// bodyCapTestHandler can verify a session cookie minted by
+// issueAuthCookieForUser, which the restore's larger cap requires.
+func bodyCapTestHandler() *Handler {
+	return &Handler{secretKey: []byte(testAppSecretKey), authService: authServiceUnderTestEpoch()}
+}
+
+func bodyCapTestSessionCookie(t *testing.T) string {
+	t.Helper()
+	return issueAuthCookieForUser(t, models.User{ID: 1, Role: models.RoleOwner, AuthSessionVersion: 1})
+}
 
 // TestRequestBodyLimitGuardHoldsADecodedBodyToItsRouteCap: a compressed body
 // decodes within the same per-route cap its wire body gets — the ordinary
-// 256 KiB everywhere but the session-carrying JSON restore — instead of the
-// app-wide BodyLimit, so a small unauthenticated upload cannot inflate to the
-// restore's 16 MiB.
+// 256 KiB everywhere but the JSON restore under a verified session — instead
+// of the app-wide BodyLimit, so a small unauthenticated upload cannot inflate
+// to the restore's 16 MiB, whatever cookie it carries.
 func TestRequestBodyLimitGuardHoldsADecodedBodyToItsRouteCap(t *testing.T) {
 	t.Parallel()
 
 	const restoreLimit = 4 * MaxOrdinaryRequestBodyBytes
 	app := fiber.New(fiber.Config{BodyLimit: restoreLimit})
-	app.Use(requestBodyLimitGuard(&Handler{}))
+	app.Use(requestBodyLimitGuard(bodyCapTestHandler()))
 	reached := map[string]bool{}
 	for _, path := range []string{"/api/v1/auth/login", ImportJSONPath} {
 		app.Post(path, func(c fiber.Ctx) error {
@@ -30,7 +46,8 @@ func TestRequestBodyLimitGuardHoldsADecodedBodyToItsRouteCap(t *testing.T) {
 	}
 
 	overOrdinary := bytes.Repeat([]byte("a"), MaxOrdinaryRequestBodyBytes+1)
-	sessionCookie := AuthCookieWireName(false) + "=present"
+	sessionCookie := bodyCapTestSessionCookie(t)
+	forgedCookie := AuthCookieWireName(false) + "=present"
 	cases := []struct {
 		name     string
 		path     string
@@ -43,6 +60,7 @@ func TestRequestBodyLimitGuardHoldsADecodedBodyToItsRouteCap(t *testing.T) {
 		{"restore without a session", ImportJSONPath, "", "gzip", gzipTestBody(t, overOrdinary), fiber.StatusRequestEntityTooLarge},
 		{"inner stage of a stacked coding", "/api/v1/auth/login", "", "gzip, gzip", gzipTestBody(t, gzipTestBody(t, overOrdinary)), fiber.StatusRequestEntityTooLarge},
 		{"coding behind an empty field line", "/api/v1/auth/login", "", "gzip", gzipTestBody(t, overOrdinary), fiber.StatusRequestEntityTooLarge},
+		{"restore with a forged session cookie", ImportJSONPath, forgedCookie, "gzip", gzipTestBody(t, overOrdinary), fiber.StatusRequestEntityTooLarge},
 		{"restore with a session", ImportJSONPath, sessionCookie, "gzip", gzipTestBody(t, overOrdinary), fiber.StatusNoContent},
 		{"ordinary route inside its cap", "/api/v1/auth/login", "", "gzip", gzipTestBody(t, overOrdinary[1:]), fiber.StatusNoContent},
 	}
@@ -67,24 +85,47 @@ func TestRequestBodyLimitGuardHoldsADecodedBodyToItsRouteCap(t *testing.T) {
 	}
 }
 
-func TestRequestBodyLimitForGivesTheRestoreCapOnlyToASessionPOST(t *testing.T) {
+func TestRequestBodyLimitForGivesTheRestoreCapOnlyToAVerifiedSessionPOST(t *testing.T) {
 	t.Parallel()
 
 	const restoreLimit = 16 << 20
+	handler := bodyCapTestHandler()
+	session := bodyCapTestSessionCookie(t)
+	sessionValue := strings.TrimPrefix(session, AuthCookieWireName(false)+"=")
+	expired, _, err := authServiceUnderTestEpoch().BuildAuthSessionTokenWithSessionID([]byte(testAppSecretKey), 1, models.RoleOwner, 1, time.Hour, time.Now().Add(-2*time.Hour))
+	if err != nil {
+		t.Fatalf("build expired token: %v", err)
+	}
+	otherEpoch := &services.AuthService{}
+	otherEpoch.ConfigureSessionEpoch("another-instance-epoch")
+	foreign, _, err := otherEpoch.BuildAuthSessionTokenWithSessionID([]byte(testAppSecretKey), 1, models.RoleOwner, 1, time.Hour, time.Now())
+	if err != nil {
+		t.Fatalf("build foreign-epoch token: %v", err)
+	}
 	cases := []struct {
-		method, uri string
-		session     bool
-		want        int
+		name, method, uri, cookie string
+		want                      int
 	}{
-		{fiber.MethodPost, ImportJSONPath, true, restoreLimit},
-		{fiber.MethodPost, "/API/v1/imports/json/?x=1", true, restoreLimit},
-		{fiber.MethodPost, ImportJSONPath, false, MaxOrdinaryRequestBodyBytes},
-		{fiber.MethodPut, ImportJSONPath, true, MaxOrdinaryRequestBodyBytes},
-		{fiber.MethodPost, "/api/v1/days/2026-01-01", true, MaxOrdinaryRequestBodyBytes},
+		{"verified session", fiber.MethodPost, ImportJSONPath, session, restoreLimit},
+		{"verified session, path spelling", fiber.MethodPost, "/API/v1/imports/json/?x=1", session, restoreLimit},
+		{"no cookie", fiber.MethodPost, ImportJSONPath, "", MaxOrdinaryRequestBodyBytes},
+		{"forged cookie", fiber.MethodPost, ImportJSONPath, AuthCookieWireName(false) + "=present", MaxOrdinaryRequestBodyBytes},
+		{"forged sealed-looking cookie", fiber.MethodPost, ImportJSONPath, AuthCookieWireName(false) + "=" + secureCookieVersion + ".AAAA", MaxOrdinaryRequestBodyBytes},
+		{"expired session", fiber.MethodPost, ImportJSONPath, AuthCookieWireName(false) + "=" + sealAuthCookieTokenForTest(t, expired), MaxOrdinaryRequestBodyBytes},
+		{"session of another epoch", fiber.MethodPost, ImportJSONPath, AuthCookieWireName(false) + "=" + sealAuthCookieTokenForTest(t, foreign), MaxOrdinaryRequestBodyBytes},
+		{"verified value under another cookie name", fiber.MethodPost, ImportJSONPath, "ovumcy_other=" + sessionValue, MaxOrdinaryRequestBodyBytes},
+		{"verified session, other method", fiber.MethodPut, ImportJSONPath, session, MaxOrdinaryRequestBodyBytes},
+		{"verified session, other route", fiber.MethodPost, "/api/v1/days/2026-01-01", session, MaxOrdinaryRequestBodyBytes},
 	}
 	for _, tc := range cases {
-		if got := RequestBodyLimitFor([]byte(tc.method), []byte(tc.uri), tc.session, restoreLimit); got != tc.want {
-			t.Fatalf("%s %s session=%v: expected %d, got %d", tc.method, tc.uri, tc.session, tc.want, got)
+		header := &fasthttp.RequestHeader{}
+		header.SetMethod(tc.method)
+		header.SetRequestURI(tc.uri)
+		if tc.cookie != "" {
+			header.Set("Cookie", tc.cookie)
+		}
+		if got := handler.RequestBodyLimitFor(header, restoreLimit); got != tc.want {
+			t.Fatalf("%s (%s %s): expected %d, got %d", tc.name, tc.method, tc.uri, tc.want, got)
 		}
 	}
 }
