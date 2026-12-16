@@ -2425,11 +2425,10 @@ jobs:
           # passed over. Asking again is safe because every call is idempotent
           # where it lands: a copy moves content-addressed bytes, to a digest
           # or to an alias that already names that digest (skipped) or that
-          # `--force` rewrites to it; a read-back
-          # changes nothing; and a signing call refused partway leaves at most
-          # one extra Rekor entry and bundle per repeated attempt, all for the
-          # same digest and identity, which the read-back accepts like the
-          # first.
+          # `--force` rewrites to it; a read-back changes nothing; and a
+          # signing call refused partway leaves at most one extra Rekor entry
+          # and bundle per repeated attempt, all for the same digest and
+          # identity, which the read-back accepts like the first.
           call_log="$(mktemp)"
           trap 'rm -f "$call_log"' EXIT
 
@@ -2684,10 +2683,10 @@ jobs:
           fi
           echo "latest_dropped=${latest_dropped}" >> "$GITHUB_OUTPUT"
 
-          # An alias already naming the signed digest is left alone: Docker Hub
-          # tag immutability covers the version and `sha-` tags, and what it
-          # does to a same-digest rewrite is undocumented, so a re-run of a
-          # release must not depend on it. Anything but an exact match — an
+          # An alias already naming the signed digest is left alone: where
+          # Docker Hub tag immutability is enabled for the version and `sha-`
+          # tags, what it does to a same-digest rewrite is undocumented, so a
+          # re-run of a release must not depend on it. Anything but an exact match — an
           # absent tag, a failed or rate-limited read, another digest — still
           # copies: a failed read must never skip a write, and a different
           # digest on an immutable tag is refused loudly by the copy itself.
