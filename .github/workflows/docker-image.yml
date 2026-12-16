@@ -2689,7 +2689,8 @@ jobs:
         # waited on; any other answer ends the step. Then `cosign verify` runs once,
         # with SECURITY.md's flags pinned to this run's ref and commit — the
         # identity, the workflow ref and the commit an operator checking this
-        # build would pin. Any cosign refusal is an answer, never retried.
+        # build would pin. Only Docker Hub's rate limit on cosign's reads is
+        # asked again; any other cosign refusal is an answer.
         shell: bash
         env:
           DIGEST: ${{ needs.publish.outputs.digest }}
@@ -2697,6 +2698,8 @@ jobs:
           SIGNED_SHA: ${{ github.sha }}
           LISTING_ATTEMPTS: 10
           LISTING_DELAY_SECONDS: 20
+          RATE_LIMIT_ATTEMPTS: 4
+          RATE_LIMIT_DELAY_SECONDS: 30
         run: |
           set -euo pipefail
 
@@ -2753,10 +2756,31 @@ jobs:
             attempt=$(( attempt + 1 ))
           done
 
-          cosign verify "${mirror_ref}" \
+          # Docker Hub's anonymous pull limit answers cosign's own reads with a
+          # 429, which is no verdict on the signature: that, matched by its
+          # words and never by a bare `429` a digest can contain, is asked
+          # again within RATE_LIMIT_ATTEMPTS. Every other refusal is the answer.
+          verify_log="$(mktemp)"
+          trap 'rm -f "$listing" "$verify_log"' EXIT
+          attempt=1
+          until cosign verify "${mirror_ref}" \
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/docker-image.yml@${SIGNED_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-github-workflow-ref "${SIGNED_REF}" \
-            --certificate-github-workflow-sha "${SIGNED_SHA}" > /dev/null
+            --certificate-github-workflow-sha "${SIGNED_SHA}" > /dev/null 2> "$verify_log"; do
+            cat "$verify_log" >&2
+            if ! grep -qiE 'TOOMANYREQUESTS|429 Too Many Requests|response status code 429' "$verify_log"; then
+              echo "::error::${mirror_ref} does not verify with the documented command pinned to ${SIGNED_REF} at ${SIGNED_SHA} — the cosign output above says why."
+              exit 1
+            fi
+            if [ "${attempt}" -ge "${RATE_LIMIT_ATTEMPTS}" ]; then
+              echo "::error::cosign verify of ${mirror_ref} was refused by Docker Hub's rate limit on all ${RATE_LIMIT_ATTEMPTS} attempts, so the mirror is not verified; re-run this job."
+              exit 1
+            fi
+            echo "attempt ${attempt} of ${RATE_LIMIT_ATTEMPTS}: cosign verify hit Docker Hub's rate limit; waiting $(( attempt * RATE_LIMIT_DELAY_SECONDS ))s."
+            sleep "$(( attempt * RATE_LIMIT_DELAY_SECONDS ))"
+            attempt=$(( attempt + 1 ))
+          done
+          cat "$verify_log" >&2
 
           echo "${mirror_ref} verifies on Docker Hub with the documented command, pinned to ${SIGNED_REF} at ${SIGNED_SHA}."

@@ -57,6 +57,9 @@ type hubOptions struct {
 	// servedCorrupt makes every by-digest read answer bytes that do not hash
 	// to the digest asked for.
 	servedCorrupt bool
+	// servedBundleCorrupt corrupts only blob reads: the signature manifest
+	// hashes true and the bundle it names does not.
+	servedBundleCorrupt bool
 }
 
 // dockerHubShims returns `cosign`, `oras`, `date` and `python3` as shell
@@ -78,7 +81,10 @@ func dockerHubShims(t *testing.T, options hubOptions) string {
 		t.Fatalf("resolve %s: %v", hubBundleFixture, err)
 	}
 	bundle := filepath.ToSlash(absolute)
-	lost, corrupt := "", ""
+	lost, corrupt, corruptBundle := "", "", ""
+	if options.servedBundleCorrupt {
+		corruptBundle = "1"
+	}
 	if options.pushesLost {
 		lost = "1"
 	}
@@ -144,6 +150,7 @@ func dockerHubShims(t *testing.T, options hubOptions) string {
 		`    *" $wanted "*)`,
 		`      [ "$1" = manifest ] && hub_reads=$(( hub_reads + 1 ))`,
 		`      if [ "$1" = blob ] || [ "$hub_reads" -gt ` + strconv.Itoa(options.referrerMisses) + ` ]; then`,
+		`        if [ "$1" = blob ] && [ -n "$out" ] && [ -n ` + shellQuote(corruptBundle) + ` ]; then hub_serve "$wanted" "$out"; printf ' ' >> "$out"; return 0; fi`,
 		`        if [ -n "$out" ]; then hub_serve "$wanted" "$out"; else printf '{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"%s","size":877}\n' "$wanted"; fi`,
 		`        return 0`,
 		`      fi ;;`,
@@ -373,7 +380,16 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 			tagRefs:             imageName + ":v2.0.0",
 			hub:                 hubOptions{servedCorrupt: true},
 			refusedAfterSigning: true,
-			wantRefusal:         "with bytes that do not hash to that digest",
+			wantRefusal:         "answered " + mirrorName + "@" + hubReferrerDigest + " with bytes that do not hash to that digest",
+		},
+		{
+			// The referrer is intact and the bundle it names is not: the
+			// bundle's own hash is checked, not taken on the manifest's word.
+			name:                "Docker Hub serves a bundle other than the digest asked for",
+			tagRefs:             imageName + ":v2.0.0",
+			hub:                 hubOptions{servedBundleCorrupt: true},
+			refusedAfterSigning: true,
+			wantRefusal:         "answered " + mirrorName + "@" + fixtureBundleDigest(t) + " with bytes that do not hash to that digest",
 		},
 		{
 			// The same list the promotion and the public check refuse, refused

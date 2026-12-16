@@ -19,6 +19,7 @@ const (
 	driftJob          = "verify-aliases"
 	driftStep         = "Verify latest and main on GHCR and on the Docker Hub mirror"
 	listingAttempts   = 3
+	rateLimitAttempts = 3
 	signedSHA         = "0123456789abcdef0123456789abcdef01234567"
 )
 
@@ -117,21 +118,25 @@ func TestTheOperatorsCheckIsTheDocumentedCommand(t *testing.T) {
 	}
 }
 
-// operatorShims returns `curl`, `python3`, `cosign` and `sleep` as shell
-// functions. Docker Hub's referrers listing names no signature for the first
-// LISTING_MISSES reads and one after; LISTING_STATUS replaces its 200.
-// cosign refuses with COSIGN_REFUSAL when that is set.
+// operatorShims returns `curl`, `jq`, `python3`, `cosign` and `sleep` as
+// shell functions. Docker Hub's referrers listing names no signature for the
+// first LISTING_MISSES reads and one after; LISTING_STATUS replaces its 200,
+// and LISTING_TRANSPORT makes every read fail before an answer. cosign answers
+// with Docker Hub's rate limit for its first COSIGN_THROTTLES calls, then
+// refuses with COSIGN_REFUSAL when that is set.
 func operatorShims(t *testing.T) string {
 	t.Helper()
 	python := shellQuote(filepath.ToSlash(requirePython(t)))
 	return strings.Join([]string{
 		// The listing is read inside a command substitution, a subshell, so
-		// the count lives in a file rather than a variable.
+		// the counts live in files rather than variables.
 		`listing_count="$(mktemp)"; printf 0 > "$listing_count"`,
+		`cosign_count="$(mktemp)"; printf 0 > "$cosign_count"`,
 		`sleep() { printf 'SLEEP %s\n' "$*" >&2; }`,
 		// The token read drains its pipe: left unread, the curl shim writing into
 		// it can die of SIGPIPE, which `pipefail` reports as a failed fetch.
-		`python3() { case "$*" in *'"token"'*) cat > /dev/null; printf 'bearer-token\n' ;; *) ` + python + ` "$@" | tr -d '\r' ;; esac; }`,
+		`jq() { cat > /dev/null; printf 'bearer-token\n'; }`,
+		`python3() { ` + python + ` "$@" | tr -d '\r'; }`,
 		`curl() {`,
 		`  local out="" previous="" argument`,
 		`  for argument in "$@"; do [ "$previous" = -o ] && out="$argument"; previous="$argument"; done`,
@@ -139,6 +144,7 @@ func operatorShims(t *testing.T) string {
 		`    https://auth.docker.io/token*) printf '{"token":"t"}' ;;`,
 		`    https://registry-1.docker.io/v2/*/referrers/*)`,
 		`      printf 'LISTING %s\n' "${@: -1}" >&2`,
+		`      if [ -n "${LISTING_TRANSPORT:-}" ]; then printf 'curl: (56) Recv failure: Connection reset by peer\n' >&2; return 56; fi`,
 		`      printf '%s' "$(( $(cat "$listing_count") + 1 ))" > "$listing_count"`,
 		`      if [ "$(cat "$listing_count")" -gt "${LISTING_MISSES:-0}" ]; then`,
 		`        printf '{"manifests":[{"artifactType":"application/vnd.dev.sigstore.bundle.v0.3+json","digest":"sha256:aa"}]}' > "$out"`,
@@ -149,7 +155,12 @@ func operatorShims(t *testing.T) string {
 		`    *) printf 'unexpected curl %s\n' "$*" >&2; return 1 ;;`,
 		`  esac`,
 		`}`,
-		`cosign() { printf 'COSIGN %s\n' "$*" >&2; if [ -n "${COSIGN_REFUSAL:-}" ]; then printf '%s\n' "$COSIGN_REFUSAL" >&2; return 1; fi; }`,
+		`cosign() {`,
+		`  printf 'COSIGN %s\n' "$*" >&2`,
+		`  printf '%s' "$(( $(cat "$cosign_count") + 1 ))" > "$cosign_count"`,
+		`  if [ "$(cat "$cosign_count")" -le "${COSIGN_THROTTLES:-0}" ]; then printf 'Error: GET https://index.docker.io/v2/: TOOMANYREQUESTS: You have reached your unauthenticated pull rate limit.\n' >&2; return 1; fi`,
+		`  if [ -n "${COSIGN_REFUSAL:-}" ]; then printf '%s\n' "$COSIGN_REFUSAL" >&2; return 1; fi`,
+		`}`,
 	}, "\n")
 }
 
@@ -178,6 +189,11 @@ func TestTheOperatorsCheckWaitsOnlyForTheListing(t *testing.T) {
 		{name: "never listed", env: []string{"LISTING_MISSES=" + strconv.Itoa(listingAttempts)}, wantListing: listingAttempts, wantRefusal: "named no signature of"},
 		{name: "the listing is refused", env: []string{"LISTING_STATUS=404"}, wantListing: 1, wantRefusal: "answered the referrers listing"},
 		{name: "the listing is throttled throughout", env: []string{"LISTING_STATUS=429"}, wantListing: listingAttempts, wantRefusal: "named no signature of"},
+		{name: "the listing fails on the server throughout", env: []string{"LISTING_STATUS=503"}, wantListing: listingAttempts, wantRefusal: "named no signature of"},
+		{name: "the listing fails on transport throughout", env: []string{"LISTING_TRANSPORT=1"}, wantListing: listingAttempts, wantRefusal: "named no signature of"},
+		{name: "cosign is throttled, then verifies", env: []string{"COSIGN_THROTTLES=" + strconv.Itoa(rateLimitAttempts-1)}, wantListing: 1, wantCosign: rateLimitAttempts},
+		{name: "cosign is throttled throughout", env: []string{"COSIGN_THROTTLES=" + strconv.Itoa(rateLimitAttempts)}, wantListing: 1, wantCosign: rateLimitAttempts, wantRefusal: "refused by Docker Hub's rate limit on all"},
+		{name: "cosign refuses after a throttle", env: []string{"COSIGN_THROTTLES=1", "COSIGN_REFUSAL=no matching signatures"}, wantListing: 1, wantCosign: 2, wantRefusal: "does not verify with the documented command"},
 		{name: "a digest of the wrong shape", env: []string{"DIGEST=sha256:a/../x"}, wantRefusal: "which is not a digest"},
 		{name: "cosign refuses", env: []string{"COSIGN_REFUSAL=no matching signatures"}, wantListing: 1, wantCosign: 1, wantRefusal: "no matching signatures"},
 		{name: "the commit pin arrived empty", env: []string{"SIGNED_SHA="}, wantRefusal: "reached this step empty"},
@@ -190,6 +206,7 @@ func TestTheOperatorsCheckWaitsOnlyForTheListing(t *testing.T) {
 				"SIGNED_REF=refs/tags/v2.0.0", "SIGNED_SHA="+signedSHA,
 				"GITHUB_REPOSITORY=ovumcy/ovumcy-web",
 				"LISTING_ATTEMPTS="+strconv.Itoa(listingAttempts), "LISTING_DELAY_SECONDS=1",
+				"RATE_LIMIT_ATTEMPTS="+strconv.Itoa(rateLimitAttempts), "RATE_LIMIT_DELAY_SECONDS=1",
 			)
 			command.Env = append(command.Env, testCase.env...)
 			output, err := command.CombinedOutput()
@@ -258,7 +275,7 @@ func TestTheDriftCheckAsksWhatAnOperatorAsks(t *testing.T) {
 	for _, want := range []string{
 		"for alias in latest main; do",
 		"for registry in ghcr.io docker.io; do",
-		`latest) identity="${signer}refs/tags/v[0-9]+\.[0-9]+\.[0-9]+\$" ;;`,
+		`latest) identity="${signer}refs/tags/${highest//./\\.}\$" ;;`,
 		`main) identity="${signer}refs/heads/main\$" ;;`,
 		`signer="^https://github\.com/${GITHUB_REPOSITORY//./[.]}/\.github/workflows/docker-image\.yml@"`,
 		"--certificate-oidc-issuer https://token.actions.githubusercontent.com",
