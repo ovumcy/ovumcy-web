@@ -83,10 +83,11 @@ git push origin v1.2.3
 
 Actions → "Docker Image" → the run for the tag. `verify-release-tag` runs at once; then
 `approve-release` waits for review in the `release-approval` environment. Approve it only when the
-run's tag and the commit in the job summary are the ones just pushed and `git tag -v` reported a
-good signature. After approval `publish` builds, scans, signs and promotes the image, the Docker
-Hub mirror is verified, and `release-binaries` builds and attests the binaries into the draft
-release.
+tag and the commit the run page shows for this run are the ones just pushed (`git rev-parse
+v1.2.3^{commit}`) and `git tag -v` reported a good signature; the job's summary records the
+approved tag and commit once it has run. After approval `publish` builds, scans, signs and
+promotes the image, the Docker Hub mirror is verified, and `release-binaries` builds and attests
+the binaries into the draft release.
 
 A failed job is re-run on its own (`gh run rerun <run-id> --failed`), never the whole run: a full
 re-run asks for approval again and rebuilds, and a version or `sha-*` tag already written is never
