@@ -25,7 +25,7 @@
 # off here so the comparison covers the image alone (README, "Rebuild the image
 # and compare").
 #
-# Needs docker with buildx, git, tar, and jq when a published ref is given.
+# Needs docker with buildx, git and tar.
 # Writes nothing to any registry. On a workstation: run it from a clean
 # checkout of the commit to compare.
 set -euo pipefail
@@ -61,11 +61,10 @@ esac
 label_args=()
 expected=""
 if [ -n "$published" ]; then
-  config="$(docker buildx imagetools inspect "$published" --format '{{json .Image}}')"
-  labels="$(jq -r --arg p "$platform" '
-    (if has("config") then . else .[$p] end)
-    | if . == null then error("no image for platform \($p)") else . end
-    | .config.Labels // {} | to_entries[] | "\(.key)=\(.value)"' <<<"$config")"
+  # A published ref names a multi-platform index, so `.Image` is keyed by platform.
+  format='{{with index .Image "PLATFORM"}}{{range $k, $v := .Config.Labels}}{{$k}}={{$v}}{{println}}{{end}}{{end}}'
+  labels="$(docker buildx imagetools inspect "$published" --format "${format//PLATFORM/$platform}")"
+  labels="${labels%$'\n'}"
   if [ -z "$labels" ]; then
     echo "::error::${published} has no labels for ${platform} to replay." >&2
     exit 1
@@ -73,9 +72,10 @@ if [ -n "$published" ]; then
   while IFS= read -r label; do
     label_args+=(--label "$label")
   done <<<"$labels"
-  raw="$(docker buildx imagetools inspect "$published" --raw)"
-  expected="$(jq -r --arg os "${platform%%/*}" --arg arch "${platform#*/}" '
-    .manifests[]? | select(.platform.os == $os and .platform.architecture == $arch) | .digest' <<<"$raw")"
+  os="${platform%%/*}" arch="${platform#*/}"
+  format='{{range .Manifest.Manifests}}{{if and .Platform (eq .Platform.OS "OS") (eq .Platform.Architecture "ARCH")}}{{.Digest}}{{println}}{{end}}{{end}}'
+  format="${format//\"OS\"/\"$os\"}"
+  expected="$(docker buildx imagetools inspect "$published" --format "${format//\"ARCH\"/\"$arch\"}")"
   expected="${expected%%$'\n'*}"
   if [ -z "$expected" ]; then
     echo "::error::${published} lists no ${platform} image manifest." >&2
