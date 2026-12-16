@@ -202,6 +202,19 @@ func isCookielessPublicRead(method, path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
+// retirePrePrefixCookiesExceptPublicReads is the legacy-cookie retirement minus
+// the public static files and probes isCookielessPublicRead names. It matches
+// the raw path bytes on purpose: any spelling variant keeps the expiry, which
+// is the safe side of a mismatch.
+func retirePrePrefixCookiesExceptPublicReads(handler *api.Handler) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if isCookielessPublicRead(c.Method(), c.Path()) {
+			return c.Next()
+		}
+		return handler.RetirePrePrefixCookies(c)
+	}
+}
+
 // isSingleBuildAssetVersion reports whether token can only ever name one set
 // of asset bytes: a commit revision, the published image's stamp or a clean
 // VCS build's, at least assetVersionShortRevisionLength lowercase hex
@@ -505,12 +518,7 @@ func configureFiberMiddleware(app *fiber.App, config runtimeConfig, handler *api
 	// Public static files and health probes set no cookie at all (a shared cache
 	// would replay it), so the legacy-cookie expiries skip them too; the next
 	// ordinary page the browser opens retires the cookies.
-	app.Use(func(c fiber.Ctx) error {
-		if isCookielessPublicRead(c.Method(), c.Path()) {
-			return c.Next()
-		}
-		return handler.RetirePrePrefixCookies(c)
-	})
+	app.Use(retirePrePrefixCookiesExceptPublicReads(handler))
 	app.Use(csrf.New(csrfMiddlewareConfig(config.CookieSecure, handler)))
 }
 

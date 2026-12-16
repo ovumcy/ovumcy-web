@@ -306,8 +306,9 @@ func (handler *Handler) applyDeleteAccount(c fiber.Ctx, user *models.User) (APIE
 	// The account the language cache mirrored no longer exists, so the cache is
 	// retracted with the session rather than left on the browser.
 	handler.clearSessionEndCookies(c)
-	// The account is gone: tell the browser to drop what it cached, stored and
-	// holds as cookies for this origin. Both success paths (password and OIDC
+	// The account is gone: tell the browser to drop what it cached and stored
+	// for this origin (no "cookies": that directive is domain-wide, and the
+	// session-end cookies above are expired by name). Both success paths (password and OIDC
 	// step-up) end here; no failure return above reaches it.
 	c.Set(headerClearSiteData, clearSiteDataErasure)
 	handler.logMutationSuccess(c, deleteAccountMutation)

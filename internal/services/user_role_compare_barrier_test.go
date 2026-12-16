@@ -18,6 +18,12 @@ import (
 // read of the role in the transport and service layers and in the templates
 // goes through IsOwnerUser. The db layer is outside the sweep on purpose: it
 // validates the row about to be written, where an exact match is the point.
+//
+// What the sweep does not see: a role copied into a local variable or struct
+// field and compared there, an alias of the selector, and a call such as
+// strings.EqualFold(user.Role, ...) or a map lookup keyed by the role. It
+// reads source syntax (an ==, != or switch whose operand is a `.Role`
+// selector), not types.
 
 var rawTemplateRoleReference = regexp.MustCompile(`\.Role\b`)
 
@@ -57,7 +63,7 @@ func TestNoLayerReadsTheRoleWithAnExactCompare(t *testing.T) {
 	var violations []string
 	goFiles, templates := 0, 0
 
-	for _, root := range []string{".", filepath.Join("..", "api")} {
+	for _, root := range []string{".", filepath.Join("..", "api"), filepath.Join("..", "cli"), filepath.Join("..", "reminders"), filepath.Join("..", "..", "cmd", "ovumcy")} {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err
