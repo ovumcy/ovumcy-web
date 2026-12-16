@@ -176,7 +176,7 @@ gh release verify-asset "$TAG" "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/
 tar -xzf "ovumcy_${TAG}_linux_amd64.tar.gz"
 ```
 
-`${SHA:?}` stops a command whose lookup came back empty: `gh` reads an empty commit as no constraint at all. The provenance certificate of a release binary records the tag and the tagged commit, so an archive attested for another tag, another commit or `main` fails the second command. Releases published before this binding carry a certificate that records `refs/heads/main` instead: for those, run the same `gh attestation verify` without `--source-ref` and `--source-digest`, which checks the signer workflow only; `gh release verify-asset` still ties each of their archives to its release by digest.
+`${SHA:?}` stops a command whose lookup came back empty: `gh` reads an empty commit as no constraint at all. The provenance certificate of a release binary records the tag and the tagged commit, so an archive attested for another tag, another commit or `main` fails the second command. Releases v2.5.0 and earlier carry a certificate that records `refs/heads/main` instead: for those, run the same `gh attestation verify` without `--source-ref` and `--source-digest`, which checks the signer workflow only; `gh release verify-asset` still ties each of their archives to its release by digest.
 
 Then start it with a secret, a database path and a restore fence path. The fence directory must be on persistent storage and outside whatever your database backups capture, and both paths must be absolute: see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). Without `CALENDAR_FEED_FENCE_PATH` the server refuses to start.
 

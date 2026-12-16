@@ -48,17 +48,28 @@ func TestBinaryProvenanceIsBoundToTheTagRun(t *testing.T) {
 // its job in the reusable workflow, whatever the calling job grants.
 func TestOnlyTheAttestJobOfTheBinariesCanMintAnIdentityToken(t *testing.T) {
 	text := workflowfile.Read(t, binariesWorkflow)
-	var withToken []string
+	var withToken, withWrite []string
 	for _, header := range workflowfile.JobHeaders(t, binariesWorkflow, text) {
 		name := strings.TrimSuffix(strings.TrimSpace(header), ":")
 		block := workflowfile.Job(t, binariesWorkflow, name)
+		// The caller's ceiling only bounds: a job with no block of its own
+		// would inherit it, contents write included.
+		if !strings.Contains(block, "\n    permissions:\n") {
+			t.Errorf("%s, job %s declares no permissions block of its own, so it inherits the caller's ceiling", binariesWorkflow, name)
+		}
 		if strings.Contains(block, "id-token: write") || strings.Contains(block, "attestations: write") {
 			withToken = append(withToken, name)
+		}
+		if strings.Contains(block, "contents: write") {
+			withWrite = append(withWrite, name)
 		}
 	}
 	sort.Strings(withToken)
 	if strings.Join(withToken, ",") != "attest" {
 		t.Errorf("%s: jobs holding id-token or attestations write: %v, want exactly [attest]", binariesWorkflow, withToken)
+	}
+	if strings.Join(withWrite, ",") != "release" {
+		t.Errorf("%s: jobs holding contents write: %v, want exactly [release]", binariesWorkflow, withWrite)
 	}
 	release := workflowfile.Job(t, binariesWorkflow, "release")
 	if !strings.Contains(release, "--draft --verify-tag") {
@@ -74,6 +85,19 @@ func TestTheTagRunCallsTheBinariesOnlyAfterThePublishAndTheMirror(t *testing.T) 
 	job := workflowfile.Job(t, publishWorkflow, "release-binaries")
 	if !strings.Contains(job, "uses: ./.github/workflows/release-binaries.yml\n") {
 		t.Errorf("%s, job release-binaries no longer calls %s", publishWorkflow, binariesWorkflow)
+	}
+	// ci.yml's ceiling for this workflow carries `contents: write` for this
+	// call alone; any other job asking for it, or inheriting the ceiling, would
+	// receive it on the main path.
+	for _, header := range workflowfile.JobHeaders(t, publishWorkflow, workflowfile.Read(t, publishWorkflow)) {
+		name := strings.TrimSuffix(strings.TrimSpace(header), ":")
+		block := workflowfile.Job(t, publishWorkflow, name)
+		if !strings.Contains(block, "\n    permissions:\n") {
+			t.Errorf("%s, job %s declares no permissions block of its own, so it inherits the caller's ceiling", publishWorkflow, name)
+		}
+		if strings.Contains(block, "contents: write") != (name == "release-binaries") {
+			t.Errorf("%s, job %s: `contents: write` must belong to release-binaries alone", publishWorkflow, name)
+		}
 	}
 	needs, err := workflowfile.JobNeeds(job)
 	if err != nil {

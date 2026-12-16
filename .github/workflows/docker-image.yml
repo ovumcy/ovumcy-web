@@ -2661,9 +2661,8 @@ jobs:
   # is answered by re-running THIS job: re-running the publish job rebuilds,
   # and a rebuilt digest is refused against a release tag already written.
   # Red here means the release is public and not yet verifiable the documented
-  # way; it never retracts a tag. It does hold back what waits on this
-  # workflow's conclusion — release-binaries.yml on a tag — until the job is
-  # re-run green.
+  # way; it never retracts a tag. It does hold back the `release-binaries`
+  # job below, which needs it, until the job is re-run green.
   #
   # `!cancelled()` because `publish` always has one skipped ancestor
   # (`verify-release-tag` off a tag, `confirm-main-tip` on one), and the
