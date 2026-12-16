@@ -612,3 +612,23 @@ func TestRecoveryCodeFormAsksForTheSecondFactorOnlyWithTwoFactorOn(t *testing.T)
 		t.Fatalf("2FA on: second-factor fields = %d, want 1", got)
 	}
 }
+
+// Regeneration draws the same code budget: once wrong codes spend it, the
+// correct code is refused too and the recovery code is not rotated.
+func TestRegenerateRecoveryCodeCodeBudgetExhaustedRefusesTheCorrectCode(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "recovery-regen-code-budget@example.com")
+	mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+	enableTOTPForSettingsTest(t, &ctx)
+	before := storedRecoveryCodeHash(t, ctx)
+
+	wrongCode := invalidTOTPCodeForSkewWindow(t, disableTOTPFixtureSecret)
+	for attempt := range services.DefaultTOTPAttemptsLimit {
+		resp := sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {wrongCode}})
+		assertDisableTOTPRefused(t, resp, http.StatusUnauthorized, "totp invalid code", "wrong code, attempt "+strconv.Itoa(attempt+1))
+	}
+	resp := sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, disableTOTPFixtureSecret)}})
+	assertDisableTOTPRefused(t, resp, http.StatusTooManyRequests, disableTOTPRateLimitedKey, "correct code after the budget")
+	if storedRecoveryCodeHash(t, ctx) != before {
+		t.Fatal("the recovery code was rotated after the code budget was spent")
+	}
+}
