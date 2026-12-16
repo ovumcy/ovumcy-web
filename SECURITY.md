@@ -102,6 +102,24 @@ that check is re-run green.
 
 A failed check means the image was not produced by this repository's release workflow. Do not run it.
 
+### Verifying a release binary
+
+The static Linux archives on a GitHub Release carry a build provenance attestation signed by
+`release-binaries.yml`, which the tag's own workflow run calls after the image is published and its
+Docker Hub mirror has verified. The certificate therefore records the tag as the source ref and the
+tagged commit as the source digest. With `TAG` and `SHA` set as above:
+
+```bash
+gh attestation verify "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web \
+  --signer-workflow ovumcy/ovumcy-web/.github/workflows/release-binaries.yml \
+  --source-ref "refs/tags/$TAG" --source-digest "${SHA:?}"
+gh release verify-asset "$TAG" "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web
+```
+
+Releases published before this binding carry a certificate that records `refs/heads/main` and the
+commit `main` was at, because the workflow then started from a `workflow_run` trigger; they cannot be
+re-attested. For those, drop `--source-ref` and `--source-digest` and check the signer workflow only.
+
 ## Reporting a Vulnerability
 
 Please report security vulnerabilities privately — not through public GitHub
