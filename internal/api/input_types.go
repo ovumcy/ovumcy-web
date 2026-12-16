@@ -127,6 +127,12 @@ type disableTOTPInput struct {
 	Code     string `json:"code" form:"code"`
 }
 
+// secondFactorCodeInput is the second factor a recovery-code regeneration
+// carries beside its password when the account has 2FA on.
+type secondFactorCodeInput struct {
+	Code string `json:"code" form:"code"`
+}
+
 type timezoneSettingsInput struct {
 	Timezone string `json:"timezone" form:"timezone"`
 }

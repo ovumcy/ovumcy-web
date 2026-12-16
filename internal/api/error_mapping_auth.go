@@ -42,6 +42,20 @@ func totpRateLimitedErrorSpec() APIErrorSpec {
 	return authFormErrorSpec(fiber.StatusTooManyRequests, APIErrorCategoryRateLimited, "totp too many attempts")
 }
 
+// recoveryCodeSecondFactorErrorSpec answers a refused second factor on a
+// recovery-code regeneration under the settings form, so the recovery block
+// shows it in its own island.
+func recoveryCodeSecondFactorErrorSpec(err error) APIErrorSpec {
+	switch {
+	case errors.Is(err, services.ErrTOTPRateLimited):
+		return totpDisableRateLimitedErrorSpec()
+	case errors.Is(err, services.ErrTOTPDisableCodeMalformed),
+		errors.Is(err, services.ErrTOTPDisableCodeInvalid):
+		return settingsFormErrorSpec(fiber.StatusUnauthorized, APIErrorCategoryUnauthorized, "totp invalid code")
+	}
+	return totpInternalErrorSpec()
+}
+
 func totpDisableRateLimitedErrorSpec() APIErrorSpec {
 	return settingsFormErrorSpec(fiber.StatusTooManyRequests, APIErrorCategoryRateLimited, "totp too many attempts")
 }

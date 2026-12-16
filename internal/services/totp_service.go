@@ -299,7 +299,7 @@ func (service *TOTPService) EnableTOTP(ctx context.Context, userID uint, expecte
 // returns to 0: with the secret gone there is no step left to claim, and the
 // next enrollment sets its own.
 //
-// proof is what VerifyDisableSecondFactor returned for this account; a zero
+// proof is what VerifySecondFactor returned for this account; a zero
 // proof is refused with ErrTOTPDisableUnproven before anything is written. A
 // proof earned with the recovery code spends that code in the same write.
 func (service *TOTPService) DisableTOTP(ctx context.Context, userID uint, expectedSessionVersion int, proof TOTPDisableProof) error {

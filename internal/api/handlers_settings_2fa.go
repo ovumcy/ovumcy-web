@@ -107,17 +107,20 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 	// every one of those branches, so it cannot be replayed onto this session on
 	// a retry. All of them map to the same answer: the response must not tell an
 	// attacker whether the enrollment expired or was minted for someone else.
+	//
+	// An account that already has the factor is refused whatever the cookie
+	// holds: a setup cookie minted while 2FA was off would otherwise replace
+	// the enrolled secret with the password alone, which turning 2FA off no
+	// longer allows. A second Enable from a stale tab lands here too, and
+	// "your login session expired" would be false for it. This says it only
+	// to the authenticated owner about her own account, after her password
+	// verified, and verifies nothing that was not verified before.
+	if user.TOTPEnabled {
+		handler.clearTOTPSetupCookie(c)
+		return handler.respondMappedError(c, totpAlreadyEnabledErrorSpec())
+	}
 	rawSecret, err := handler.parseTOTPSetupCookie(c, user.ID)
 	if err != nil {
-		// A second Enable from a stale tab arrives after the first one consumed
-		// the setup cookie. "Your login session expired" would be false there:
-		// the owner's session is fine and the account already has the factor.
-		// This says it only to the authenticated owner about her own account,
-		// after her password verified, and verifies nothing that was not
-		// verified before.
-		if user.TOTPEnabled {
-			return handler.respondMappedError(c, totpAlreadyEnabledErrorSpec())
-		}
 		return handler.respondMappedError(c, totpSessionExpiredErrorSpec())
 	}
 
@@ -279,7 +282,7 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 	// The second factor draws the sign-in "totp" budget, checked only once the
 	// password verified: a wrong password never spends a code attempt, and a
 	// blank or malformed code is refused uncounted.
-	proof, err := handler.totpService.VerifyDisableSecondFactor(c.Context(), handler.secretKey, attempt, *user, strings.TrimSpace(input.Code))
+	proof, err := handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, attempt, *user, strings.TrimSpace(input.Code))
 	if err != nil {
 		switch {
 		case errors.Is(err, services.ErrTOTPRateLimited):
@@ -307,7 +310,7 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 	// code whose write was refused (a revocation landed mid-request) proved
 	// nothing lasting.
 	disableBudget.Reset(attempt)
-	handler.totpService.ResetAttempts(handler.secretKey, attempt.ClientKey, user.ID)
+	handler.totpService.ResetSecondFactorAttempts(handler.secretKey, attempt)
 
 	// DisableTOTP bumped auth_session_version atomically; mirror the bump in
 	// memory and refresh this device's cookie so every other session that

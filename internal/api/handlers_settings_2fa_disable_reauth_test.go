@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,7 +14,9 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
+	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/net/html"
 	"gorm.io/gorm"
 )
 
@@ -461,5 +464,151 @@ func TestDisableTOTP2FAPanelPointsAtANewRecoveryCodeOnlyWhenOneWasSpent(t *testi
 				t.Fatalf("recovery-code pointer present = %v, want %v", got, testCase.wantPointer)
 			}
 		})
+	}
+}
+
+const regenerateRecoveryCodePath = "/api/v1/users/current/recovery-code"
+
+func sendRegenerateRecoveryCode(t *testing.T, ctx settingsSecurityTestContext, form url.Values) *http.Response {
+	t.Helper()
+	return settingsFormRequestWithCSRF(t, ctx, http.MethodPost, regenerateRecoveryCodePath, form,
+		map[string]string{"Accept-Language": "en", "Accept": "application/json"})
+}
+
+func storedRecoveryCodeHash(t *testing.T, ctx settingsSecurityTestContext) string {
+	t.Helper()
+	var reloaded models.User
+	if err := ctx.database.First(&reloaded, ctx.user.ID).Error; err != nil {
+		t.Fatalf("reload user: %v", err)
+	}
+	return reloaded.RecoveryCodeHash
+}
+
+// With 2FA on, the password alone must not mint a recovery code: the code turns
+// 2FA off, so a password-only regeneration would strip the factor in two steps.
+func TestRegenerateRecoveryCodeWithTwoFactorOnTakesTheSecondFactor(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "recovery-regen-2fa@example.com")
+	recoveryCode := mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+	enableTOTPForSettingsTest(t, &ctx)
+	before := storedRecoveryCodeHash(t, ctx)
+
+	for _, testCase := range []struct {
+		label string
+		code  string
+	}{
+		{label: "no code", code: ""},
+		{label: "wrong authenticator code", code: "000000"},
+		{label: "wrong recovery code", code: "OVUM-AAAA-BBBB-CCCC"},
+	} {
+		resp := sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {testCase.code}})
+		assertDisableTOTPRefused(t, resp, http.StatusUnauthorized, "totp invalid code", testCase.label)
+		if storedRecoveryCodeHash(t, ctx) != before {
+			t.Fatalf("%s: the recovery code was rotated without the second factor", testCase.label)
+		}
+	}
+
+	resp := sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {recoveryCode}})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("current recovery code: status = %d, want 200", resp.StatusCode)
+	}
+	if storedRecoveryCodeHash(t, ctx) == before {
+		t.Fatal("current recovery code: the code was not rotated")
+	}
+
+	ctx.refreshAuthCookie(t)
+	rotated := storedRecoveryCodeHash(t, ctx)
+	resp = sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, disableTOTPFixtureSecret)}})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("authenticator code: status = %d, want 200", resp.StatusCode)
+	}
+	if storedRecoveryCodeHash(t, ctx) == rotated {
+		t.Fatal("authenticator code: the code was not rotated")
+	}
+}
+
+// The positive anchor for the rule above: without 2FA the regeneration keeps
+// taking the password alone.
+func TestRegenerateRecoveryCodeWithTwoFactorOffTakesThePasswordAlone(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "recovery-regen-no-2fa@example.com")
+	mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+	before := storedRecoveryCodeHash(t, ctx)
+
+	resp := sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if storedRecoveryCodeHash(t, ctx) == before {
+		t.Fatal("the code was not rotated")
+	}
+}
+
+// A setup cookie minted while 2FA was off must not replace the enrolled secret
+// once 2FA is on: that would swap the factor with the password alone.
+func TestTOTPEnrollmentRefusesToReplaceAnEnabledFactor(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "totp-reenroll-over-enabled@example.com")
+	key, err := getTOTPServiceForTest(ctx.database).GenerateSetupKey("Ovumcy", ctx.user.Email)
+	if err != nil {
+		t.Fatalf("GenerateSetupKey: %v", err)
+	}
+	setupCookie := sealTOTPSetupCookieForTest(t, []byte("test-secret-key"), ctx.user.ID, key.Secret())
+	enableTOTPForSettingsTest(t, &ctx)
+	before := totpStateForUser(t, ctx, ctx.user.ID).TOTPSecret
+
+	code, err := totp.GenerateCode(key.Secret(), time.Now())
+	if err != nil {
+		t.Fatalf("GenerateCode: %v", err)
+	}
+	resp := totpEnrollmentRequest(t, ctx, code, setupCookie)
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("status = %d, want 409", resp.StatusCode)
+	}
+	if totpStateForUser(t, ctx, ctx.user.ID).TOTPSecret != before {
+		t.Fatal("the enrolled secret was replaced")
+	}
+}
+
+// With no TOTP enrolled there is no second factor to prove: the disable stays
+// the no-op it was, and the recovery code sent with it is not spent.
+func TestDisableTOTP2FAWithoutTwoFactorDoesNotSpendTheRecoveryCode(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "totp-disable-not-enrolled@example.com")
+	recoveryCode := mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+	before := storedRecoveryCodeHash(t, ctx)
+
+	resp := sendDisableTOTPWithCode(t, ctx, "StrongPass1", recoveryCode)
+	assertDisableTOTPSucceeded(t, ctx, resp, "disable with no 2FA enrolled")
+	if storedRecoveryCodeHash(t, ctx) != before {
+		t.Fatal("the recovery code was spent on an account with no 2FA")
+	}
+}
+
+// The regeneration form asks for the second factor exactly when 2FA is on.
+func TestRecoveryCodeFormAsksForTheSecondFactorOnlyWithTwoFactorOn(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "recovery-form-second-factor@example.com")
+	fieldCount := func() int {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/settings", nil)
+		request.Header.Set("Accept-Language", "en")
+		request.Header.Set("Cookie", ctx.authCookie)
+		response, err := ctx.app.Test(request, testConfigNoTimeout)
+		if err != nil {
+			t.Fatalf("GET /settings: %v", err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		root := mustParseHTMLDocument(t, mustReadBodyString(t, response.Body))
+		forms := htmlFindElements(root, formWithAttr("hx-post", regenerateRecoveryCodePath))
+		if len(forms) != 1 {
+			t.Fatalf("recovery-code forms = %d, want 1", len(forms))
+		}
+		return len(htmlFindElements(forms[0], func(node *html.Node) bool {
+			return node.Type == html.ElementNode && htmlHasAttr(node, "data-settings-recovery-code-second-factor") && htmlAttr(node, "name") == "code"
+		}))
+	}
+	if got := fieldCount(); got != 0 {
+		t.Fatalf("2FA off: second-factor fields = %d, want 0", got)
+	}
+	enableTOTPForSettingsTest(t, &ctx)
+	if got := fieldCount(); got != 1 {
+		t.Fatalf("2FA on: second-factor fields = %d, want 1", got)
 	}
 }
