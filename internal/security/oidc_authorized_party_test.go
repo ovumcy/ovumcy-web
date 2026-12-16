@@ -89,6 +89,12 @@ func TestOIDCConfigAllowedExtraAudiences(t *testing.T) {
 	if err := (OIDCConfig{AllowedExtraAudiences: []string{"project 1"}}).validateExtraAudiences(); err == nil || !strings.Contains(err.Error(), "OIDC_ALLOWED_EXTRA_AUDIENCES") {
 		t.Fatalf("expected an audience with inner whitespace to be refused, got %v", err)
 	}
+	if err := (OIDCConfig{AllowedExtraAudiences: []string{"project-1​"}}).validateExtraAudiences(); err == nil {
+		t.Fatal("expected an audience carrying a zero-width space to be refused")
+	}
+	if err := checkIDTokenAuthorizedParty([]string{"project-1"}, "", "ovumcy", []string{"project-1"}); err == nil {
+		t.Fatal("expected an aud without this client to be refused even when its only entry is allowed")
+	}
 	if err := (OIDCConfig{AllowedExtraAudiences: []string{"project-1"}}).validateExtraAudiences(); err != nil {
 		t.Fatalf("expected a plain audience to validate, got %v", err)
 	}
