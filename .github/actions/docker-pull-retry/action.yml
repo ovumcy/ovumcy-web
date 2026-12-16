@@ -20,7 +20,9 @@ inputs:
   attempts:
     description: Total attempts before the step fails.
     required: false
-    default: "3"
+    # Docker Hub's refusals of runner IPs (429, a spurious "authentication required")
+    # last minutes, not seconds: 15+30+60+120 s of backoff outlasts the ones seen.
+    default: "5"
 
 runs:
   using: composite
@@ -35,7 +37,7 @@ runs:
           if docker pull "$IMAGE"; then exit 0; fi
           if [ "$attempt" -lt "$ATTEMPTS" ]; then
             echo "docker pull attempt $attempt/$ATTEMPTS failed, retrying"
-            sleep $((attempt * 10))
+            sleep $((15 << (attempt - 1)))
           fi
         done
         echo "docker pull \"$IMAGE\" failed after $ATTEMPTS attempts" >&2
