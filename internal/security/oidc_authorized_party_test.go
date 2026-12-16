@@ -26,6 +26,8 @@ func TestExchangeCodeChecksTheAuthorizedParty(t *testing.T) {
 		{name: "several audiences, azp is this client", aud: []string{"ovumcy", "other-api"}, azp: "ovumcy"},
 		{name: "azp names another client", aud: []string{"ovumcy", "other-client"}, azp: "other-client", refusal: "azp names another client"},
 		{name: "single audience, azp names another client", aud: "ovumcy", azp: "other-client", refusal: "azp names another client"},
+		{name: "azp is this client padded", aud: "ovumcy", azp: " ovumcy", refusal: "azp names another client"},
+		{name: "azp is this client in another case", aud: "ovumcy", azp: "Ovumcy", refusal: "azp names another client"},
 		{name: "several audiences without azp", aud: []string{"ovumcy", "other-client"}, refusal: "several audiences and no azp"},
 	}
 	for _, tc := range cases {
