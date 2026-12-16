@@ -21,6 +21,10 @@ var (
 	ErrSettingsPasswordHashFailed         = errors.New("settings password hash failed")
 	ErrSettingsRecoveryCodeGenerateFailed = errors.New("settings recovery code generate failed")
 	ErrSettingsPasswordUpdateFailed       = errors.New("settings password update failed")
+	// ErrLocalPasswordSetupSecondFactorRequired refuses a local-password
+	// enrollment on an account with 2FA on whose step-up verified no second
+	// factor: the enrollment mints a recovery code, which turns 2FA off.
+	ErrLocalPasswordSetupSecondFactorRequired = errors.New("local password setup second factor required")
 )
 
 func (service *SettingsService) ValidatePasswordChange(user *models.User, currentPassword string, newPassword string, confirmPassword string) error {
@@ -164,9 +168,17 @@ func (service *SettingsService) PrepareLocalPasswordHash(user *models.User, newP
 // With localSignInEnabled false (OIDC_LOGIN_MODE=oidc_only) nothing can redeem
 // a recovery code, so none is minted: the write stores an empty
 // recovery_code_hash and deliver receives an empty code (WEB-340).
-func (service *SettingsService) FinalizeLocalPasswordSetup(ctx context.Context, user *models.User, preparedPasswordHash string, localSignInEnabled bool, deliver RecoveryCodeDelivery) (string, error) {
+//
+// With 2FA on, secondFactorVerified must report that the step-up's start
+// verified an authenticator code or the unused recovery code (WEB-626); the
+// write replaces the recovery code from the session version that check saw,
+// which spends a recovery code presented there.
+func (service *SettingsService) FinalizeLocalPasswordSetup(ctx context.Context, user *models.User, preparedPasswordHash string, localSignInEnabled bool, secondFactorVerified bool, deliver RecoveryCodeDelivery) (string, error) {
 	if user == nil || user.LocalAuthEnabled {
 		return "", ErrSettingsPasswordChangeInvalidInput
+	}
+	if user.TOTPEnabled && !secondFactorVerified {
+		return "", ErrLocalPasswordSetupSecondFactorRequired
 	}
 	if strings.TrimSpace(preparedPasswordHash) == "" {
 		return "", ErrSettingsPasswordChangeInvalidInput

@@ -236,6 +236,7 @@ var inlineStepupRefusalSpecs = map[string]func() APIErrorSpec{
 	"settingsOIDCAuthenticationFailedErrorSpec":    settingsOIDCAuthenticationFailedErrorSpec,
 	"settingsOIDCUnavailableErrorSpec":             settingsOIDCUnavailableErrorSpec,
 	"settingsOIDCReauthMismatchErrorSpec":          settingsOIDCReauthMismatchErrorSpec,
+	"settingsOIDCReauthStaleErrorSpec":             settingsOIDCReauthStaleErrorSpec,
 	"settingsErasureNeedsAccountPasswordErrorSpec": settingsErasureNeedsAccountPasswordErrorSpec,
 	"settingsSessionFaultErrorSpec":                settingsSessionFaultErrorSpec,
 }

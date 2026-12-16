@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -110,7 +111,31 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 		return handler.respondPasswordChangeError(c, err)
 	}
 
-	state, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, user.ID, preparedHash)
+	// With 2FA on, the enrollment takes the second factor too: it mints a
+	// recovery code, and a recovery code turns 2FA off, so the provider
+	// sign-in alone would strip the factor (WEB-626; the state is reachable
+	// after a backup restore). Checked after the password pair, so a refused
+	// pair spends no code, and before the provider hop, which carries no body.
+	// The enrollment replaces the recovery code from the session version bound
+	// below, which spends one presented here.
+	secondFactor := false
+	if user.TOTPEnabled {
+		codeInput := secondFactorCodeInput{}
+		if err := bindRequestBody(c, &codeInput); err != nil {
+			return handler.respondMappedError(c, recoveryCodeSecondFactorErrorSpec(services.ErrTOTPDisableCodeMalformed))
+		}
+		attempt := services.ReauthAttempt{ClientKey: requestClientKey(c), UserID: user.ID, Now: time.Now()}
+		if _, err := handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, attempt, *user, strings.TrimSpace(codeInput.Code)); err != nil {
+			spec := recoveryCodeSecondFactorErrorSpec(err)
+			if !errors.Is(err, services.ErrTOTPDisableCodeMalformed) {
+				handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+			}
+			return handler.respondMappedError(c, spec)
+		}
+		secondFactor = true
+	}
+
+	state, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, user.ID, preparedHash, services.NormalizeAuthSessionVersion(user.AuthSessionVersion), secondFactor)
 	if err != nil {
 		// codecov:ignore:start -- defensive: state minting fails only on a crypto/rand error
 		spec := settingsOIDCUnavailableErrorSpec()
@@ -187,6 +212,16 @@ func (handler *Handler) completeLocalPasswordSetupReauth(c fiber.Ctx, state oidc
 		// Another flow finished first; nothing left to do.
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 	}
+	// The start verified its second factor against the session version it
+	// bound; any credential or posture write since (2FA turned on, the recovery
+	// code rotated or spent) moved it, so that check no longer stands. Every
+	// recovery_code_hash writer bumps the version.
+	if services.NormalizeAuthSessionVersion(user.AuthSessionVersion) != state.SessionVersion ||
+		(user.TOTPEnabled && !state.SecondFactor) {
+		spec := settingsOIDCReauthStaleErrorSpec()
+		handler.logSecurityError(c, "auth.local_password_setup.callback", spec)
+		return handler.redirectSettingsRefusal(c, spec)
+	}
 
 	// The callback state is matched at the dispatch seam every completion
 	// passes through (dispatchStepupCompletion), not here: a copy per purpose
@@ -221,7 +256,15 @@ func (handler *Handler) completeLocalPasswordSetupReauth(c fiber.Ctx, state oidc
 	} else {
 		deliver, delivery = handler.newSessionOnlyDelivery(sessionWasRemembered(c))
 	}
-	_, err = handler.settingsService.FinalizeLocalPasswordSetup(c.Context(), user, state.PasswordHash, localSignInEnabled, deliver)
+	_, err = handler.settingsService.FinalizeLocalPasswordSetup(c.Context(), user, state.PasswordHash, localSignInEnabled, state.SecondFactor, deliver)
+	if errors.Is(err, services.ErrLocalPasswordSetupSecondFactorRequired) {
+		// codecov:ignore:start -- the version and second-factor check above
+		// refuses first; this is the service's own fail-closed floor.
+		spec := settingsOIDCReauthStaleErrorSpec()
+		handler.logSecurityError(c, "auth.local_password_setup.callback", spec)
+		return handler.redirectSettingsRefusal(c, spec)
+		// codecov:ignore:end
+	}
 	if delivery.failure != nil {
 		spec := mapRecoveryCodeDeliveryError(delivery.failure)
 		handler.logSecurityError(c, "auth.local_password_setup.callback", spec)
@@ -260,6 +303,9 @@ func (handler *Handler) completeLocalPasswordSetupReauth(c fiber.Ctx, state oidc
 		spec := mapSettingsPasswordChangeError(err)
 		handler.logSecurityError(c, "auth.local_password_setup.callback", spec, settingsReauthCauseField(err))
 		return handler.redirectSettingsRefusal(c, spec)
+	}
+	if state.SecondFactor {
+		handler.totpService.ResetSecondFactorAttempts(handler.secretKey, services.ReauthAttempt{ClientKey: requestClientKey(c), UserID: user.ID, Now: time.Now()})
 	}
 	handler.installRefreshedSession(c, user, delivery.session, "auth.local_password_setup.callback")
 	if !localSignInEnabled {

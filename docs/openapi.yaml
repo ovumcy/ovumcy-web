@@ -2020,6 +2020,13 @@ components:
           type: string
           format: password
           minLength: 8
+        code:
+          type: string
+          description: |
+            Required when two-factor sign-in is on, ignored otherwise: a current 6-digit
+            authenticator code, or the account's unused recovery code
+            (`OVUM-XXXX-XXXX-XXXX`; case, spaces and dashes are normalized). The
+            enrollment replaces the recovery code, so one presented here is spent.
       additionalProperties: false
 
     StartLocalPasswordSetupResponse:
@@ -4557,6 +4564,15 @@ paths:
         browser there; the provider re-authenticates the user; the callback at
         `/auth/oidc/callback` finalizes the local password and mints a
         recovery code. See [docs/oidc.md "How Auto-Provision Works"](oidc.md#how-auto-provision-works).
+
+        On an account with two-factor sign-in on (reachable without a local
+        password after a backup restore), the request also carries a second
+        factor in `code`, checked before the provider hop: a current
+        authenticator code or the account's unused recovery code. It draws the
+        sign-in TOTP attempt budget; a missing, malformed or wrong code is
+        `401 totp invalid code`, a spent budget `429 totp too many attempts`.
+        The callback refuses the enrollment if the account's session version
+        moved since this check, or if 2FA is on and no factor was checked.
 
         A request that does not accept JSON (an ordinary form submit) is
         answered, on success, with a same-origin interstitial page instead of
