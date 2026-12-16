@@ -1,6 +1,7 @@
 package publishorder
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -85,6 +86,29 @@ func TestTheReproducibleImageCheckPublishesNothing(t *testing.T) {
 	}
 	if !strings.Contains(body, "scripts/ci/reproducible-image.sh") {
 		t.Errorf("%s does not run scripts/ci/reproducible-image.sh", reproducibleWorkflow)
+	}
+}
+
+// TestTheRebuildAndThePublishUseOneBuildKit holds the pin in its two places:
+// the publish job's builder and the rebuild script's. A different BuildKit can
+// change the image bytes on its own, so the check would compare two builders
+// rather than two builds; an unpinned tag would move under both.
+func TestTheRebuildAndThePublishUseOneBuildKit(t *testing.T) {
+	pin := regexp.MustCompile(`moby/buildkit:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}`)
+
+	job := workflowfile.Job(t, publishWorkflow, publishJob)
+	buildx := withoutComments(stepBlock(t, job, "Set up Docker Buildx"))
+	published := pin.FindString(buildx)
+	if published == "" || !strings.Contains(buildx, "driver-opts: image="+published+"\n") {
+		t.Fatalf("%s, step %q: no digest-pinned `driver-opts: image=moby/buildkit:vX.Y.Z@sha256:…`:\n%s", publishWorkflow, "Set up Docker Buildx", buildx)
+	}
+
+	body := workflowfile.Read(t, "scripts/ci/reproducible-image.sh")
+	if !strings.Contains(body, `buildkit_image="`+published+`"`) {
+		t.Errorf("scripts/ci/reproducible-image.sh does not pin %s, the publish job's BuildKit", published)
+	}
+	if !strings.Contains(body, `--driver-opt "image=${buildkit_image}"`) {
+		t.Errorf("scripts/ci/reproducible-image.sh does not hand its pinned BuildKit to `docker buildx create`")
 	}
 }
 
