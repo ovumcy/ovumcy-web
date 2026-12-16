@@ -843,6 +843,17 @@ func TestIsPrivateIP(t *testing.T) {
 		// textbook example ends 3fff:fdd2 — client 192.0.2.45, documentation space —
 		// which is now refused, so it can no longer stand for "both halves public".
 		"2001:0:4136:e378:8000:63bf:f7f7:f7f7": false, // both halves public
+		// ISATAP (RFC 5214): any /64 prefix, interface id 0000:5efe:a.b.c.d, or
+		// 0200:5efe:a.b.c.d when the wrapped v4 is globally unique (u/l bit set).
+		// Classified by the wrapped v4; a neighbouring interface id is not ISATAP.
+		"2606:4700::5efe:10.0.0.1":     true,  // global prefix, wraps 10.0.0.1
+		"2606:4700::200:5efe:10.0.0.1": true,  // u/l-bit variant, wraps 10.0.0.1
+		"2606:4700::5efe:127.0.0.1":    true,  // wraps loopback
+		"2606:4700::5efe:8.8.8.8":      false, // wraps a public v4, stays allowed
+		"2606:4700::200:5efe:8.8.8.8":  false, // u/l-bit variant, public
+		"2606:4700:1:2:0:5efe:a00:1":   true,  // another /64, wraps 10.0.0.1
+		"2606:4700::5efd:10.0.0.1":     false, // one bit off the marker: not ISATAP
+		"2606:4700::100:5efe:10.0.0.1": false, // other bit set in the first group: not ISATAP
 		// Ranges that are internal without wrapping anything, each with the boundary
 		// just outside it pinned so the fix cannot widen into an over-block.
 		"fec0::1":            true,  // deprecated IPv6 site-local (RFC 3879)
