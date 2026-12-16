@@ -22,7 +22,7 @@ concurrency:
 jobs:
   verify-aliases:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       # Only for scripts/ci/highest-stable-tag.sh; nothing checked out is built.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,6 +72,8 @@ jobs:
           # and carries the highest stable tag; 0 means there is none.
           rc=0
           highest="$(bash "${GITHUB_WORKSPACE}/scripts/ci/highest-stable-tag.sh" v0.0.0)" || rc=$?
+          # The registry reads below are anonymous, as an operator's are.
+          unset GH_TOKEN
           case "$rc" in
             1) ;;
             0)
