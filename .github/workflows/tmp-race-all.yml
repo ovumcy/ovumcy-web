@@ -1,0 +1,62 @@
+name: tmp race all packages
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/tmp-race-all.yml
+
+permissions:
+  contents: read
+
+jobs:
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {pkg: ./internal/api/, shard: 1, of: 6}
+          - {pkg: ./internal/api/, shard: 2, of: 6}
+          - {pkg: ./internal/api/, shard: 3, of: 6}
+          - {pkg: ./internal/api/, shard: 4, of: 6}
+          - {pkg: ./internal/api/, shard: 5, of: 6}
+          - {pkg: ./internal/api/, shard: 6, of: 6}
+          - {pkg: ./internal/services/, shard: 1, of: 2}
+          - {pkg: ./internal/services/, shard: 2, of: 2}
+          - {pkg: rest, shard: 1, of: 1}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: go test -race
+        env:
+          CGO_ENABLED: "1"
+          OVUMCY_REQUIRE_POSTGRES: "1"
+          GORACE: halt_on_error=0
+          PKG: ${{ matrix.pkg }}
+          SHARD: ${{ matrix.shard }}
+          OF: ${{ matrix.of }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          if [ "$PKG" = rest ]; then
+            mapfile -t pkgs < <(go list ./... | grep -v -E '/internal/(api|services)$')
+            go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 60m -count=1 "${pkgs[@]}" 2>&1 | tee race.log
+          else
+            go test -list '.*' "$PKG" > tests.txt
+            pat="$(go run ./scripts/racepartition -shard="$SHARD" -of="$OF" < tests.txt)"
+            go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 60m -count=1 -run "$pat" "$PKG" 2>&1 | tee race.log
+          fi
+          status=${PIPESTATUS[0]}
+          echo "data races reported: $(grep -c 'WARNING: DATA RACE' race.log)"
+          exit $status
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: race-${{ strategy.job-index }}
+          path: race.log
