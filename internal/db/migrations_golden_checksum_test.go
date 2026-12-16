@@ -1,7 +1,6 @@
 package db
 
 import (
-	"bufio"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,27 +17,22 @@ type goldenMigrationChecksum struct {
 
 func readGoldenMigrationChecksums(t *testing.T) []goldenMigrationChecksum {
 	t.Helper()
-	file, err := os.Open(filepath.FromSlash(shippedMigrationChecksumsPath))
+	content, err := os.ReadFile(filepath.FromSlash(shippedMigrationChecksumsPath))
 	if err != nil {
-		t.Fatalf("open %s: %v", shippedMigrationChecksumsPath, err)
+		t.Fatalf("read %s: %v", shippedMigrationChecksumsPath, err)
 	}
-	defer file.Close()
 
 	var golden []goldenMigrationChecksum
-	scanner := bufio.NewScanner(file)
-	for lineNumber := 1; scanner.Scan(); lineNumber++ {
-		line := strings.TrimSpace(scanner.Text())
+	for index, raw := range strings.Split(string(content), "\n") {
+		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		fields := strings.Fields(line)
 		if len(fields) != 3 {
-			t.Fatalf("%s:%d: want `<dialect> <file> <sha256>`, got %q", shippedMigrationChecksumsPath, lineNumber, line)
+			t.Fatalf("%s:%d: want `<dialect> <file> <sha256>`, got %q", shippedMigrationChecksumsPath, index+1, line)
 		}
 		golden = append(golden, goldenMigrationChecksum{dialect: fields[0], name: fields[1], checksum: fields[2]})
-	}
-	if err := scanner.Err(); err != nil {
-		t.Fatalf("read %s: %v", shippedMigrationChecksumsPath, err)
 	}
 	return golden
 }
