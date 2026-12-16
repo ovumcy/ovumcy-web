@@ -292,20 +292,20 @@ public attack surface to scope for it.
 
 ### Outbound connections
 
-The server opens a connection only to a destination the instance's operator configured or an owner saved; no destination is fixed in the code, and the software sends nothing to the Ovumcy project (no telemetry, error reporting, update check or analytics). The complete list:
+The server opens a connection only to a destination the instance's operator configured or an owner saved, and sends nothing to the Ovumcy project: no telemetry, error reporting, update check or analytics. The complete list:
 
 | Destination | Chosen by | When |
 | --- | --- | --- |
 | PostgreSQL at `DATABASE_URL` | operator | PostgreSQL deployments only; SQLite opens a local file |
-| Identity provider at `OIDC_ISSUER_URL` (discovery, JWKS, token, userinfo) | operator | only with `OIDC_ENABLED=true` |
-| An owner's webhook URL, and the DNS lookup of its host | that owner | only after the owner saves and arms a webhook (see below) |
-| The instance's own `/healthz` on its bind address | operator | `ovumcy healthcheck`, the container health probe |
+| Identity provider at `OIDC_ISSUER_URL` (discovery, JWKS, token, userinfo) | operator | only with `OIDC_ENABLED=true`; an `HTTPS_PROXY` the operator sets is honoured for these requests |
+| An owner's webhook URL | that owner | reminders once the owner saves and arms a webhook; a test message when the owner asks for one (see below) |
+| The instance's own `/healthz` and `/readyz` on its bind address | operator | `ovumcy healthcheck` / `ovumcy readycheck`, the container probes |
 
-The browser loads scripts, styles, fonts and images from the instance only: the Content-Security-Policy allows no origin other than the instance's own. The one external link in the UI (the source-code link on `/privacy`) is ordinary navigation that the person clicks. The `.ics` feed is pulled by a calendar client; the server does not dial out for it.
+Each host above is resolved through the system resolver. The browser loads scripts, styles, fonts and images from the instance only: the Content-Security-Policy allows no origin other than the instance's own. Navigation to another origin happens only when the person follows a link (the source-code link on `/privacy`) or, with OIDC enabled, when sign-in and sign-out redirect to the operator's identity provider. The `.ics` feed is pulled by a calendar client; the server does not dial out for it.
 
 | Claim | Enforced by |
 | --- | --- |
-| Every declaration that builds or drives an outbound client is listed with its destination; a new one fails the build until it is named here | `TestOutboundNetworkClientsAreAClosedSet`, `TestOutboundClientScanClassifiesItsOwnFixtures` in [internal/services/outbound_network_client_sweep_test.go](internal/services/outbound_network_client_sweep_test.go) |
+| Every top-level declaration under `cmd/` and `internal/` that builds or drives an outbound client from the detected packages (`net`, `net/http`, TLS, SMTP, OAuth2/OIDC, the PostgreSQL drivers, the HTTP proxy and ACME clients, among others) is listed with the destination it reaches and who chose it; a new construction site fails the test until it is listed. The test checks where clients are built, not which URL a listed function is given: a new caller of an existing client (for example the webhook deliverer) is caught in review, not by this test | `TestOutboundNetworkClientsAreAClosedSet`, `TestOutboundClientScanClassifiesItsOwnFixtures` in [internal/services/outbound_network_client_sweep_test.go](internal/services/outbound_network_client_sweep_test.go) |
 
 ### Webhook Notifications (outbound egress)
 
