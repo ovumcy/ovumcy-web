@@ -29,6 +29,8 @@
 # Writes nothing to any registry. On a workstation: run it from a clean
 # checkout of the commit to compare.
 set -euo pipefail
+# Without it a failed build inside build_once's $(...) runs on to the next line.
+shopt -s inherit_errexit
 
 platform="${1:-linux/amd64}"
 published="${2:-}"
