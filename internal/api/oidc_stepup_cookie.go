@@ -62,12 +62,12 @@ func (operation oidcStepupErasureOperation) valid() bool {
 }
 
 type oidcStepupState struct {
-	Purpose      oidcStepupPurpose          `json:"purpose"`
-	UserID       uint                       `json:"user_id"`
-	State        string                     `json:"state"`
-	Nonce        string                     `json:"nonce"`
-	CodeVerifier string                     `json:"code_verifier"`
-	PasswordHash string                     `json:"password_hash"`
+	Purpose      oidcStepupPurpose `json:"purpose"`
+	UserID       uint              `json:"user_id"`
+	State        string            `json:"state"`
+	Nonce        string            `json:"nonce"`
+	CodeVerifier string            `json:"code_verifier"`
+	PasswordHash string            `json:"password_hash"`
 	// SessionVersion and SecondFactor bind a local-password setup to what its
 	// start verified: the session version the owner held, and whether a second
 	// factor was presented because the account had 2FA on. The enrollment
@@ -75,9 +75,9 @@ type oidcStepupState struct {
 	// if nothing moved the version in between (WEB-626).
 	SessionVersion int                        `json:"session_version,omitempty"`
 	SecondFactor   bool                       `json:"second_factor,omitempty"`
-	Operation   oidcStepupErasureOperation `json:"operation,omitempty"`
-	ExpiresAt    string                     `json:"expires_at"`
-	BinderHash   string                     `json:"binder_hash"`
+	Operation      oidcStepupErasureOperation `json:"operation,omitempty"`
+	ExpiresAt      string                     `json:"expires_at"`
+	BinderHash     string                     `json:"binder_hash"`
 }
 
 // newOIDCStepupState builds the local-password-setup state, which carries the
@@ -127,11 +127,11 @@ func newOIDCStepupStateForPurpose(now time.Time, purpose oidcStepupPurpose, user
 		return oidcStepupState{}, err
 	}
 	built := oidcStepupState{
-		Purpose:      purpose,
-		UserID:       userID,
-		State:        state,
-		Nonce:        nonce,
-		CodeVerifier: oauth2.GenerateVerifier(),
+		Purpose:        purpose,
+		UserID:         userID,
+		State:          state,
+		Nonce:          nonce,
+		CodeVerifier:   oauth2.GenerateVerifier(),
 		PasswordHash:   passwordHash,
 		SessionVersion: sessionVersion,
 		SecondFactor:   secondFactor,
