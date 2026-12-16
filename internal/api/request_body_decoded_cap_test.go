@@ -128,4 +128,13 @@ func TestRequestBodyLimitForGivesTheRestoreCapOnlyToAVerifiedSessionPOST(t *test
 			t.Fatalf("%s (%s %s): expected %d, got %d", tc.name, tc.method, tc.uri, tc.want, got)
 		}
 	}
+
+	unverifiable := &Handler{secretKey: []byte(testAppSecretKey)}
+	header := &fasthttp.RequestHeader{}
+	header.SetMethod(fiber.MethodPost)
+	header.SetRequestURI(ImportJSONPath)
+	header.Set("Cookie", session)
+	if got := unverifiable.RequestBodyLimitFor(header, restoreLimit); got != MaxOrdinaryRequestBodyBytes {
+		t.Fatalf("handler without an auth service: expected %d, got %d", MaxOrdinaryRequestBodyBytes, got)
+	}
 }
