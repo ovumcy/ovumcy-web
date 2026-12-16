@@ -160,6 +160,14 @@ func TestTheSBOMStepRefusesADigestWithoutAnSPDXDocumentPerPlatform(t *testing.T)
 			wantRefusal:   "(linux/arm64) carries no spdxjson attestation signed by this workflow",
 		},
 		{
+			// A digest that only begins with `sha256:` is not one.
+			name:        "a platform manifest whose digest is not 64 hex characters",
+			platforms:   "linux/amd64",
+			answer:      `{"linux/amd64":` + sbomDocument(1) + `}`,
+			index:       strings.Replace(platformIndex("linux/amd64"), amd64Digest, "sha256:zz; rm -rf", 1),
+			wantRefusal: "does not carry exactly one manifest for linux/amd64",
+		},
+		{
 			name:        "a platform the index has no manifest for",
 			platforms:   "linux/amd64,linux/arm64",
 			answer:      both,
@@ -175,6 +183,8 @@ func TestTheSBOMStepRefusesADigestWithoutAnSPDXDocumentPerPlatform(t *testing.T)
 				"IMAGE_NAME="+imageName,
 				"IMAGE_DIGEST="+imageName+"@"+digest,
 				"IDENTITY_REGEXP="+identityRegexp,
+				"RUN_REF=refs/tags/v9.9.9",
+				"RUN_SHA=0123456789abcdef0123456789abcdef01234567",
 				"IMAGE_PLATFORMS="+testCase.platforms,
 				"RUNNER_TEMP="+filepath.ToSlash(t.TempDir()),
 			)
@@ -218,7 +228,7 @@ func TestTheSBOMStepRefusesADigestWithoutAnSPDXDocumentPerPlatform(t *testing.T)
 						line = l
 					}
 				}
-				for _, needle := range []string{"verify-attestation", "--type spdxjson", "--certificate-identity-regexp " + identityRegexp, "https://token.actions.githubusercontent.com"} {
+				for _, needle := range []string{"verify-attestation", "--type spdxjson", "--certificate-identity-regexp " + identityRegexp, "--certificate-github-workflow-ref refs/tags/v9.9.9", "--certificate-github-workflow-sha 0123456789abcdef0123456789abcdef01234567", "https://token.actions.githubusercontent.com"} {
 					if !strings.Contains(line, needle) {
 						t.Errorf("no verify-attestation call on %s for %s carrying %q:\n%s", want, platform, needle, verified)
 					}

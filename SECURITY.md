@@ -74,14 +74,20 @@ gh attestation verify "oci://ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --repo ovumc
 empty commit as no constraint at all. An image signed for another tag, for another commit or for
 `main` fails both checks.
 
-The SBOM is a third, separate claim. Each platform's SPDX document is attested by the same workflow identity
-(`cosign attest --type spdxjson`) on that platform's own manifest digest and read back before any public tag
-exists; the README's verification section gives the operator command (`cosign verify-attestation --type spdxjson`
-on the platform digest, with the signer pinned as above). The attestation is published on GHCR only: the Docker
-Hub mirror carries the signed index and its signature, not the SBOM attestation, so a Docker Hub operator
-verifies the same platform digest on the GHCR name.
+For releases after v2.5.0 the SBOM is a third, separate claim. Each platform's SPDX document is attested by the
+same workflow identity (`cosign attest --type spdxjson`) on that platform's own manifest digest and read back
+before any public tag exists; the README's verification section gives the operator command
+(`cosign verify-attestation --type spdxjson` on the platform digest, with the signer pinned as above). v2.5.0 and
+earlier releases carry no such attestation, only the in-index BuildKit SBOM covered by the index signature, and
+fail that command. The attestation is published on GHCR; it is not guaranteed on Docker Hub (`promote-latest`'s
+recursive copy may carry it), so verify it on the GHCR name with the same platform digest.
 
-Every command takes `docker.io/ovumcy/ovumcy-web` in place of the GHCR name, the digest lookup
+Exception, declared: `promote-latest` re-verifies the release's signature and provenance before it writes
+`latest`, and does not re-read the SBOM attestation. `latest` may legitimately name a release cut before the
+attestation existed, and the workflow cannot tell from the tag alone which releases owe one; the SBOM attestation
+is verified once, at publish time, in the release workflow.
+
+The signature and provenance commands take `docker.io/ovumcy/ovumcy-web` in place of the GHCR name, the digest lookup
 included. The release is mirrored to Docker Hub at the same digest, and no tag is written there
 until every GHCR tag has been resolved back to that digest first, so a mirrored tag that resolves at
 all resolves to the digest this repository signed. The signature is issued on Docker Hub as well,

@@ -1493,7 +1493,7 @@ jobs:
           found = [m.get("digest", "") for m in index.get("manifests", [])
                    if (m.get("platform") or {}).get("os") == os_name
                    and (m.get("platform") or {}).get("architecture") == arch.split("/")[0]]
-          if len(found) != 1 or not found[0].startswith("sha256:"):
+          if len(found) != 1 or len(found[0]) != 71 or not found[0].startswith("sha256:") or any(c not in "0123456789abcdef" for c in found[0][7:]):
               sys.exit(1)
           print(found[0])
           ' "${index_file}" "${platform}")"; then
@@ -1570,8 +1570,15 @@ jobs:
           IMAGE_NAME: ${{ steps.image.outputs.name }}
           IMAGE_DIGEST: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
           IDENTITY_REGEXP: ${{ steps.verify.outputs.identity_regexp }}
+          RUN_REF: ${{ github.ref }}
+          RUN_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+
+          if [ -z "${RUN_REF}" ] || [ -z "${RUN_SHA}" ]; then
+            echo "::error::the run's ref or commit is empty, and cosign reads an empty one as no constraint, so the SBOM attestation would not be pinned to this run."
+            exit 1
+          fi
 
           if [ -z "${IDENTITY_REGEXP}" ]; then
             echo "::error::the signer identity pattern is empty, so the SBOM attestation would be verified against no identity."
@@ -1642,7 +1649,7 @@ jobs:
           found = [m.get("digest", "") for m in index.get("manifests", [])
                    if (m.get("platform") or {}).get("os") == os_name
                    and (m.get("platform") or {}).get("architecture") == arch.split("/")[0]]
-          if len(found) != 1 or not found[0].startswith("sha256:"):
+          if len(found) != 1 or len(found[0]) != 71 or not found[0].startswith("sha256:") or any(c not in "0123456789abcdef" for c in found[0][7:]):
               sys.exit(1)
           print(found[0])
           ' "${index_file}" "${platform}")"; then
@@ -1652,6 +1659,8 @@ jobs:
             if ! cosign verify-attestation --type spdxjson \
               --certificate-identity-regexp "${IDENTITY_REGEXP}" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-github-workflow-ref "${RUN_REF}" \
+              --certificate-github-workflow-sha "${RUN_SHA}" \
               "${IMAGE_NAME}@${platform_digest}" > /dev/null; then
               echo "::error::${IMAGE_NAME}@${platform_digest} (${platform}) carries no spdxjson attestation signed by this workflow. Nothing is promoted."
               exit 1
