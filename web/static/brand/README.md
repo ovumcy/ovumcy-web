@@ -1,23 +1,27 @@
 # Ovumcy Brand Assets
 
 Files:
-- `ovumcy-icon.svg`: square app/icon mark for light backgrounds
-- `ovumcy-icon-dark.svg`: square app/icon mark for dark backgrounds
-- `ovumcy-logo-horizontal.svg`: lockup (symbol + wordmark) for light backgrounds
+- `ovumcy-icon.svg`: the egg symbol for light backgrounds (`/static/favicon.svg` is the same file)
+- `ovumcy-icon-dark.svg`: the symbol for dark backgrounds
+- `ovumcy-logo-horizontal.svg`: lockup (symbol + curved wordmark) for light backgrounds
 - `ovumcy-logo-horizontal-dark.svg`: lockup for dark backgrounds
 
-Core palette (the light-background assets):
-- Lavender: `#A989E7`
-- Coral accent: `#FF7F93`
-- Wordmark (light bg): `#4A3D6A`
+The wordmark is outlined, so no font is needed. The header renders both lockups as separate
+`<img>` elements and shows one per theme; separate images keep each file's gradient ids from
+colliding.
 
-On dark backgrounds the two brand colors are lightened and the wordmark inverts —
-the `-dark.svg` assets use these, and nothing else:
-- Lavender: `#CFBBFF`
-- Coral accent: `#FFA2AF`
-- Wordmark (dark bg): `#F6F3FF`
+Palette (light-background assets):
+- Outer wrap: `#6226A7` → `#9455D9` → `#BE96F3`
+- Cover: `#AD5EDA` → `#F66C93` → `#FF9A7C`
+- Core: `#FF9B7F` → `#FC5679`
+- Wordmark: `#351D45`
+
+The `-dark.svg` assets lighten the wrap (`#9863E5` → `#B78AF8` → `#BE96F3`) and the cover's start
+(`#C689F7`), keep the core, and set the wordmark to `#FFF8EF`.
 
 Usage notes:
-- Keep clear space around the symbol at least `0.5x` of icon width.
-- For 32x32 contexts (favicon/app icon), use `ovumcy-icon.svg`.
-- Do not add shadows, heavy gradients, or extra details.
+- The SVGs carry no `<style>`, script or external reference: the Content Security Policy
+  (`style-src 'self'`) is sent on static responses too, so an inline style block would be refused.
+- Tab, home-screen and app icons show the symbol only, and the PNG and ICO icons keep their padding —
+  do not replace them with a tightly cropped symbol.
+- No icon ever shows a cycle phase, a date or any other data.

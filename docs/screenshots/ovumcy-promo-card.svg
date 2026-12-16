@@ -7,21 +7,25 @@
   <!-- Icon box: x=80, y=120, w=320, h=320, center=(240,280) -->
   <rect x="80" y="120" width="320" height="320" rx="48" fill="#FFFFFF" stroke="#D9D3EA" stroke-width="4"/>
 
-  <!-- Icon centered in box: translate(120,144) scale(4) -->
-  <g transform="translate(120 144) scale(4)">
-    <path d="M30 8C44.359 8 56 19.641 56 34" stroke="#A989E7" stroke-width="5.2" stroke-linecap="round"/>
-    <path d="M52.852 41.279C49.856 51.4 40.477 58.8 29.391 58.8C15.865 58.8 4.8 47.735 4.8 34.209" stroke="#A989E7" stroke-width="5.2" stroke-linecap="round"/>
-    <path d="M8.425 26.312C11.572 16.344 20.9 9.2 31.901 9.2" stroke="#FF7F93" stroke-width="3.8" stroke-linecap="round"/>
-    <circle cx="38.8" cy="24.2" r="6.8" fill="#FF7F93"/>
+  <!-- Symbol (200x200 viewBox) centered in box: translate(120,160) scale(1.2) -->
+  <g transform="translate(120 160) scale(1.2)">
+    <defs>
+      <linearGradient id="promo-wrap" x1="15%" y1="100%" x2="82%" y2="8%"><stop stop-color="#6226A7"/><stop offset=".58" stop-color="#9455D9"/><stop offset="1" stop-color="#BE96F3"/></linearGradient>
+      <linearGradient id="promo-cover" x1="0%" y1="100%" x2="77%" y2="4%"><stop stop-color="#AD5EDA"/><stop offset=".55" stop-color="#F66C93"/><stop offset="1" stop-color="#FF9A7C"/></linearGradient>
+      <linearGradient id="promo-core" x1="14%" y1="8%" x2="62%" y2="99%"><stop stop-color="#FF9B7F"/><stop offset="1" stop-color="#FC5679"/></linearGradient>
+    </defs>
+    <path fill="url(#promo-wrap)" d="M7 122 C6 111 17 108 24 115 C43 134 56 157 91 157 C133 157 164 120 161 81 C159 52 142 27 111 11 C158 10 197 49 194 98 C191 152 148 194 93 194 C49 194 12 162 7 122 Z"/>
+    <path fill="url(#promo-cover)" d="M8 70 C16 36 46 10 77 10 C102 10 124 25 134 46 C106 32 70 41 57 79 C48 106 57 128 78 140 C44 134 48 104 20 97 C8 94 5 85 8 70Z"/>
+    <path fill="url(#promo-core)" d="M142 86a30 30 0 1 1 -60 0a30 30 0 1 1 60 0Z"/>
   </g>
 
-  <text x="460" y="210" fill="#4A3D6A" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="92" font-weight="700" letter-spacing="1">Ovumcy</text>
-  <text x="460" y="282" fill="#4A3D6A" fill-opacity="0.84" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="40" font-weight="500">Privacy-first, self-hosted cycle tracking</text>
-  <text x="460" y="340" fill="#4A3D6A" fill-opacity="0.65" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="26" font-weight="400">Simple daily tracking and useful cycle insights</text>
-  <text x="460" y="374" fill="#4A3D6A" fill-opacity="0.65" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="26" font-weight="400">with sensitive data under your control.</text>
+  <text x="460" y="210" fill="#351D45" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="92" font-weight="700" letter-spacing="1">Ovumcy</text>
+  <text x="460" y="282" fill="#351D45" fill-opacity="0.84" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="40" font-weight="500">Privacy-first, self-hosted cycle tracking</text>
+  <text x="460" y="340" fill="#351D45" fill-opacity="0.65" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="26" font-weight="400">Simple daily tracking and useful cycle insights</text>
+  <text x="460" y="374" fill="#351D45" fill-opacity="0.65" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="26" font-weight="400">with sensitive data under your control.</text>
 
   <rect x="460" y="420" width="180" height="52" rx="26" fill="#F6F3FF" stroke="#D9D3EA" stroke-width="2"/>
-  <text x="550" y="446" fill="#4A3D6A" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="24" font-weight="700" text-anchor="middle" dominant-baseline="middle">Self-hosted</text>
+  <text x="550" y="446" fill="#351D45" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="24" font-weight="700" text-anchor="middle" dominant-baseline="middle">Self-hosted</text>
 
   <rect x="660" y="420" width="196" height="52" rx="26" fill="#FFF1F4" stroke="#FFD2DA" stroke-width="2"/>
   <text x="758" y="446" fill="#8A4053" font-family="Quicksand, Nunito, Avenir Next, Segoe UI, sans-serif" font-size="24" font-weight="700" text-anchor="middle" dominant-baseline="middle">No telemetry</text>
