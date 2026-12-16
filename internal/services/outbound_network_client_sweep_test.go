@@ -18,24 +18,26 @@ const outboundFixtureFile = "zz_outbound_client_fixture.go"
 // another host, keyed "file#Declaration" ("file#Type.Method" for a method),
 // each with the destination it reaches and who chose it. No destination is
 // fixed by the project: each is the operator's configuration, an owner's own
-// setting, or loopback. SECURITY.md names two standing egress paths to a third
-// party; the webhook is the one this side opens (the calendar feed is polled
-// by the client, not dialled out).
+// setting, or loopback; each value opens with "operator:" or "owner:". The
+// same destinations are listed in SECURITY.md, "Outbound connections".
 var outboundClientDeclarations = map[string]string{
-	"internal/cli/healthcheck.go#probeHealthEndpoint":                     "operator: the instance's own /healthz on its bind address, loopback when unspecified",
-	"internal/db/postgres.go#openPostgresConnection":                      "operator: the PostgreSQL server at DATABASE_URL",
-	"internal/security/oidc.go#OIDCClient":                                "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient.AuthCodeURL":                    "operator: builds the redirect to the identity provider; the browser follows it, the server dials nothing",
-	"internal/security/oidc.go#OIDCClient.ExchangeCode":                   "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient.UserInfoClaims":                 "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient.clientContext":                  "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient.loadProvider":                   "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient.loadUserInfoProvider":           "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#newOIDCHTTPClient":                         "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/services/webhook_delivery.go#NewWebhookDeliverer":           "owner: the system resolver, asked only for the host of that owner's webhook URL",
-	"internal/services/webhook_delivery.go#newWebhookHTTPClient":          "owner: the webhook URL that owner saved; the reminder payload",
-	"internal/services/webhook_delivery.go#webhookDeliveryClient":         "owner: the webhook URL that owner saved; the reminder payload",
-	"internal/services/webhook_delivery.go#webhookDeliveryClient.Deliver": "owner: the webhook URL that owner saved; the reminder payload",
+	"internal/cli/healthcheck.go#probeHealthEndpoint":                          "operator: the instance's own /healthz on its bind address, loopback when unspecified",
+	"internal/db/postgres.go#openPostgresConnection":                           "operator: the PostgreSQL server at DATABASE_URL",
+	"internal/testdb/postgres.go#pingPostgresDSN":                              "operator: the test PostgreSQL the test run was given; the package is imported only by tests and never linked into the binary",
+	"internal/security/oidc_http_limits.go#oidcBoundedBodyTransport":           "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc_http_limits.go#oidcBoundedBodyTransport.RoundTrip": "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient":                                     "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient.AuthCodeURL":                         "operator: builds the redirect to the identity provider; the browser follows it, the server dials nothing",
+	"internal/security/oidc.go#OIDCClient.ExchangeCode":                        "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient.UserInfoClaims":                      "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient.clientContext":                       "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient.loadProvider":                        "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient.loadUserInfoProvider":                "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#newOIDCHTTPClient":                              "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/services/webhook_delivery.go#NewWebhookDeliverer":                "owner: the system resolver, asked only for the host of that owner's webhook URL",
+	"internal/services/webhook_delivery.go#newWebhookHTTPClient":               "owner: the webhook URL that owner saved; the reminder payload",
+	"internal/services/webhook_delivery.go#webhookDeliveryClient":              "owner: the webhook URL that owner saved; the reminder payload",
+	"internal/services/webhook_delivery.go#webhookDeliveryClient.Deliver":      "owner: the webhook URL that owner saved; the reminder payload",
 }
 
 // outboundClientObjects are the declarations that open a connection or carry
@@ -47,17 +49,27 @@ var outboundClientObjects = map[string]map[string]bool{
 	"net/http": {
 		"Client": true, "Transport": true, "DefaultClient": true, "DefaultTransport": true,
 		"Get": true, "Post": true, "Head": true, "PostForm": true,
-		"NewRequest": true, "NewRequestWithContext": true,
+		"NewRequest": true, "NewRequestWithContext": true, "RoundTripper": true,
 	},
+	"net/http/httputil": {"ReverseProxy": true, "NewSingleHostReverseProxy": true},
 	"net": {
 		"Dial": true, "DialTimeout": true, "DialTCP": true, "DialUDP": true, "DialIP": true, "DialUnix": true,
 		"Dialer": true, "Resolver": true, "DefaultResolver": true,
 		"LookupHost": true, "LookupIP": true, "LookupAddr": true, "LookupCNAME": true, "LookupMX": true,
 		"LookupNS": true, "LookupTXT": true, "LookupSRV": true, "LookupPort": true, "LookupNetIP": true,
+		"ResolveIPAddr": true, "ResolveTCPAddr": true, "ResolveUDPAddr": true,
 	},
 	"crypto/tls":                         {"Dial": true, "DialWithDialer": true, "Dialer": true},
 	"net/smtp":                           nil,
 	"github.com/gofiber/fiber/v3/client": nil,
+	"github.com/gofiber/fiber/v3/middleware/proxy": nil,
+	"golang.org/x/crypto/acme":                     nil,
+	"golang.org/x/crypto/acme/autocert":            nil,
+	"golang.org/x/net/http2":                       {"Transport": true, "ConfigureTransport": true, "ConfigureTransports": true},
+	"golang.org/x/net/websocket":                   nil,
+	"golang.org/x/net/proxy":                       nil,
+	"log/syslog":                                   nil,
+	"net/rpc":                                      nil,
 	"github.com/valyala/fasthttp": {
 		"Client": true, "HostClient": true, "PipelineClient": true, "LBClient": true, "TCPDialer": true,
 		"Do": true, "DoTimeout": true, "DoDeadline": true, "DoRedirects": true,
@@ -65,8 +77,9 @@ var outboundClientObjects = map[string]map[string]bool{
 		"Dial": true, "DialTimeout": true, "DialDualStack": true, "DialDualStackTimeout": true,
 	},
 	"golang.org/x/oauth2":               {"HTTPClient": true, "NewClient": true, "Config": true, "Transport": true},
-	"github.com/coreos/go-oidc/v3/oidc": {"NewProvider": true, "ClientContext": true, "NewRemoteKeySet": true, "Provider": true, "RemoteKeySet": true},
-	"gorm.io/driver/postgres":           {"Open": true, "New": true},
+	"github.com/coreos/go-oidc/v3/oidc": {"NewProvider": true, "ClientContext": true, "NewRemoteKeySet": true, "Provider": true, "RemoteKeySet": true, "ProviderConfig": true, "IDTokenVerifier": true},
+	"database/sql":                      {"Open": true, "OpenDB": true},
+	"gorm.io/driver/postgres":           {"Open": true, "New": true, "Dialector": true, "Config": true},
 	"github.com/jackc/pgx/v5":           {"Connect": true, "ConnectConfig": true, "ConnConfig": true},
 	"github.com/jackc/pgx/v5/pgxpool":   nil,
 	"github.com/jackc/pgx/v5/pgconn":    {"Connect": true, "ConnectConfig": true, "DialFunc": true},
@@ -97,8 +110,32 @@ func isOutboundClientObject(object types.Object) bool {
 	return names[object.Name()]
 }
 
-// declarationName names a top-level declaration: the function, Type.Method for
-// a method, or the first name a var, const or type declaration binds.
+// declarationUnits splits a top-level declaration into the units the
+// allowlist keys: a function or method whole, and each spec of a var, const or
+// type group on its own, so a client added to a listed group is still new.
+func declarationUnits(declaration ast.Decl) map[string]ast.Node {
+	group, ok := declaration.(*ast.GenDecl)
+	if !ok {
+		return map[string]ast.Node{declarationName(declaration): declaration}
+	}
+	units := map[string]ast.Node{}
+	for _, spec := range group.Specs {
+		switch named := spec.(type) {
+		case *ast.ValueSpec:
+			for _, name := range named.Names {
+				units[name.Name] = named
+			}
+		case *ast.TypeSpec:
+			units[named.Name.Name] = named
+		default:
+			units["a package-level declaration"] = spec
+		}
+	}
+	return units
+}
+
+// declarationName names a function declaration: the function, or Type.Method
+// for a method.
 func declarationName(declaration ast.Decl) string {
 	switch typed := declaration.(type) {
 	case *ast.FuncDecl:
@@ -119,17 +156,6 @@ func declarationName(declaration ast.Decl) string {
 			return ident.Name + "." + typed.Name.Name
 		}
 		return typed.Name.Name
-	case *ast.GenDecl:
-		for _, spec := range typed.Specs {
-			switch named := spec.(type) {
-			case *ast.ValueSpec:
-				if len(named.Names) > 0 {
-					return named.Names[0].Name
-				}
-			case *ast.TypeSpec:
-				return named.Name.Name
-			}
-		}
 	}
 	return "a package-level declaration"
 }
@@ -150,22 +176,23 @@ func findOutboundClientUses(loaded []*packages.Package) []outboundClientUse {
 		for _, file := range pkg.Syntax {
 			path := filepath.Clean(pkg.Fset.Position(file.Package).Filename)
 			for _, declaration := range file.Decls {
-				enclosing := declarationName(declaration)
-				ast.Inspect(declaration, func(node ast.Node) bool {
-					ident, ok := node.(*ast.Ident)
-					if !ok {
+				for enclosing, unit := range declarationUnits(declaration) {
+					ast.Inspect(unit, func(node ast.Node) bool {
+						ident, ok := node.(*ast.Ident)
+						if !ok {
+							return true
+						}
+						if object := pkg.TypesInfo.Uses[ident]; isOutboundClientObject(object) {
+							uses = append(uses, outboundClientUse{
+								file:      path,
+								at:        pkg.Fset.Position(ident.Pos()).String(),
+								object:    object.Pkg().Path() + "." + object.Name(),
+								enclosing: enclosing,
+							})
+						}
 						return true
-					}
-					if object := pkg.TypesInfo.Uses[ident]; isOutboundClientObject(object) {
-						uses = append(uses, outboundClientUse{
-							file:      path,
-							at:        pkg.Fset.Position(ident.Pos()).String(),
-							object:    object.Pkg().Path() + "." + object.Name(),
-							enclosing: enclosing,
-						})
-					}
-					return true
-				})
+					})
+				}
 			}
 		}
 	}
@@ -173,9 +200,9 @@ func findOutboundClientUses(loaded []*packages.Package) []outboundClientUse {
 }
 
 // TestOutboundNetworkClientsAreAClosedSet holds SECURITY.md's egress claim on
-// the side the code controls: every non-test file under cmd/ and internal/
-// that builds or drives an outbound client is named above with its reason, and
-// every named file still does. A new one means a new path out of the
+// the side the code controls: every top-level declaration under cmd/ and
+// internal/ that builds or drives an outbound client is named above with the
+// destination it reaches, and every named declaration still does. A new one means a new path out of the
 // instance, which the policy has to name before this list does.
 func TestOutboundNetworkClientsAreAClosedSet(t *testing.T) {
 	if testpackages.Isolate(t) {
@@ -206,6 +233,10 @@ func TestOutboundNetworkClientsAreAClosedSet(t *testing.T) {
 		}
 	}
 	for _, key := range sortedKeys(outboundClientDeclarations) {
+		destination := outboundClientDeclarations[key]
+		if !strings.HasPrefix(destination, "operator: ") && !strings.HasPrefix(destination, "owner: ") {
+			t.Errorf("named egress declaration %s must say who chose its destination (\"operator: ...\" or \"owner: ...\"), got %q", key, destination)
+		}
 		if _, ok := found[key]; !ok {
 			t.Errorf("named egress declaration %s no longer builds or drives an outbound client: drop the entry", key)
 		}
@@ -249,11 +280,14 @@ func TestOutboundClientScanClassifiesItsOwnFixtures(t *testing.T) {
 		"outboundFixtureTransportLiteral", "outboundFixtureDialer", "outboundFixtureDial",
 		"outboundFixtureResolver", "outboundFixtureSMTP", "outboundFixtureOAuthClient",
 		"outboundFixtureOIDCProvider", "outboundFixtureFasthttp", "outboundFixtureClientMethodOnly",
-		"outboundFixtureTLSDial", "outboundFixturePostgres",
+		"outboundFixtureTLSDial", "outboundFixturePostgres", "outboundFixtureGroupClient",
 	} {
 		if !found[name] {
 			t.Errorf("the scan missed %s (found %v)", name, sortedKeys(found))
 		}
+	}
+	if found["outboundFixtureGroupFirst"] {
+		t.Error("outboundFixtureGroupFirst shares a var group with a client but holds none; the group must be keyed per name")
 	}
 	if found["outboundFixtureBystander"] {
 		t.Error("outboundFixtureBystander only uses status codes, method names, ParseIP and GenerateVerifier; it reaches no host and must not count")
@@ -300,6 +334,11 @@ func outboundFixtureFasthttp() { _, _, _ = fasthttp.Get(nil, "https://example.in
 func outboundFixtureTLSDial() { _, _ = tls.Dial("tcp", "example.invalid:443", nil) }
 
 func outboundFixturePostgres() any { return postgres.Open("postgres://example.invalid/db") }
+
+var (
+	outboundFixtureGroupFirst  = 1
+	outboundFixtureGroupClient = &http.Client{}
+)
 
 func outboundFixtureClientSource() *http.Client { return nil }
 
