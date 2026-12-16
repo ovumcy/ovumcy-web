@@ -290,6 +290,23 @@ public attack surface to scope for it.
 | Custom-symptom creation on import is bounded (`MaxImportCustomSymptoms`), so a crafted file cannot force unbounded catalog growth / DB churn; a file needing more is refused whole and leaves nothing behind | `TestImportServiceRefusesAFileNeedingMoreCustomSymptomsThanTheCap` in [internal/services/import_service_test.go](internal/services/import_service_test.go) |
 | A compressed upload that only crosses the transport body cap once decompressed is refused at the transport layer with the mapped `413 request_too_large`: the import pipeline is never entered, nothing is persisted, and the rejection is never reported as a malformed file — while a body at the cap still restores normally | `TestImportJSONRejectsGzipBodyExceedingDecompressedCap`, `TestImportJSONAcceptsGzipBodyAtTheDecompressedCap` in [internal/api/imports_regressions_test.go](internal/api/imports_regressions_test.go) |
 
+### Outbound connections
+
+The server opens a connection only to a destination the instance's operator configured or an owner saved; no destination is fixed in the code, and the software sends nothing to the Ovumcy project (no telemetry, error reporting, update check or analytics). The complete list:
+
+| Destination | Chosen by | When |
+| --- | --- | --- |
+| PostgreSQL at `DATABASE_URL` | operator | PostgreSQL deployments only; SQLite opens a local file |
+| Identity provider at `OIDC_ISSUER_URL` (discovery, JWKS, token, userinfo) | operator | only with `OIDC_ENABLED=true` |
+| An owner's webhook URL, and the DNS lookup of its host | that owner | only after the owner saves and arms a webhook (see below) |
+| The instance's own `/healthz` on its bind address | operator | `ovumcy healthcheck`, the container health probe |
+
+The browser loads scripts, styles, fonts and images from the instance only: the Content-Security-Policy allows no origin other than the instance's own. The one external link in the UI (the source-code link on `/privacy`) is ordinary navigation that the person clicks. The `.ics` feed is pulled by a calendar client; the server does not dial out for it.
+
+| Claim | Enforced by |
+| --- | --- |
+| Every declaration that builds or drives an outbound client is listed with its destination; a new one fails the build until it is named here | `TestOutboundNetworkClientsAreAClosedSet`, `TestOutboundClientScanClassifiesItsOwnFixtures` in [internal/services/outbound_network_client_sweep_test.go](internal/services/outbound_network_client_sweep_test.go) |
+
 ### Webhook Notifications (outbound egress)
 
 The request-free notify pass POSTs due period/ovulation reminders to an owner-configured URL. The endpoint is fully owner-controlled (self-hosted ntfy/Gotify commonly on the LAN), so the request envelope is hardened rather than the destination blanket-blocked. Owners configure the URL from the settings page (`POST /api/v1/users/current/webhook`), where the URL is treated as a write-only secret.
