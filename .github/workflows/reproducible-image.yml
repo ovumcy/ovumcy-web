@@ -10,7 +10,9 @@ name: Reproducible image
 #
 # Publishes nothing: no registry login, no push, and a token that can neither
 # write packages nor mint an OIDC identity. Runs where the image can change, not
-# on every pull request; not a required check.
+# on every pull request; not a required check. A change to the source trees the
+# Dockerfile copies is checked on its push to main, not on every pull request:
+# two uncached builds would add half an hour to most of them.
 
 on:
   pull_request:
@@ -21,6 +23,7 @@ on:
       - "go.sum"
       - "scripts/ci/reproducible-image.sh"
       - ".github/workflows/reproducible-image.yml"
+      - ".github/workflows/docker-image.yml"
   push:
     branches: [main]
     paths:
@@ -30,6 +33,11 @@ on:
       - "go.sum"
       - "scripts/ci/reproducible-image.sh"
       - ".github/workflows/reproducible-image.yml"
+      - ".github/workflows/docker-image.yml"
+      - "cmd/**"
+      - "internal/**"
+      - "migrations/**"
+      - "web/**"
   workflow_dispatch:
 
 permissions:
