@@ -221,7 +221,7 @@ func TestTOTPSettingsReadCodeAndPasswordFromTheBodyOnly(t *testing.T) {
 
 		resp := send2FARequest(t, ctx, twoFARequest{
 			method: http.MethodDelete, contentType: "application/json",
-			body: jsonBodyFor(map[string]string{"password": "StrongPass1"}), withSession: true, withCSRFHead: true,
+			body: jsonBodyFor(map[string]string{"password": "StrongPass1", "code": currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}), withSession: true, withCSRFHead: true,
 		})
 		assert2FAOkEnvelope(t, ctx.app, resp)
 		if totpEnabledInDatabase(t, ctx) {
@@ -436,7 +436,7 @@ func TestDisableTOTP2FARefusesABodyItCouldNotDecodeWhole(t *testing.T) {
 
 		resp := send2FARequest(t, ctx, twoFARequest{
 			method: http.MethodDelete, contentType: "application/json",
-			body: jsonBodyFor(map[string]string{"password": "StrongPass1"}), withSession: true, withCSRFHead: true,
+			body: jsonBodyFor(map[string]string{"password": "StrongPass1", "code": currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}), withSession: true, withCSRFHead: true,
 		})
 		assert2FAOkEnvelope(t, ctx.app, resp)
 		if totpEnabledInDatabase(t, ctx) {

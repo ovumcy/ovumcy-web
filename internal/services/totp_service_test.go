@@ -60,6 +60,9 @@ type stubTOTPUserRepo struct {
 	updatedSecret    string
 	updatedEnabled   bool
 	updateTOTPCalled bool
+	// recoveryCodeConsumed records a disable written through the
+	// recovery-code-spending write.
+	recoveryCodeConsumed bool
 
 	reencryptErr          error
 	reencryptLost         bool
@@ -81,6 +84,18 @@ func (stub *stubTOTPUserRepo) UpdateTOTPFieldsAndRevokeSessions(ctx context.Cont
 	stub.updatedEnabled = enabled
 	if stub.claimedSteps != nil {
 		stub.claimedSteps[userID] = lastUsedStep
+	}
+	return stub.updateErr
+}
+
+func (stub *stubTOTPUserRepo) DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, _ int) error {
+	stub.updateTOTPCalled = true
+	stub.recoveryCodeConsumed = true
+	stub.updatedUserID = userID
+	stub.updatedSecret = ""
+	stub.updatedEnabled = false
+	if stub.claimedSteps != nil {
+		stub.claimedSteps[userID] = 0
 	}
 	return stub.updateErr
 }
@@ -359,7 +374,7 @@ func TestTOTPService_DisableTOTP_ClearsFields(t *testing.T) {
 	repo := &stubTOTPUserRepo{}
 	svc := NewTOTPService(repo, []byte("test-secret-key-32-bytes-padding!"), nil)
 
-	if err := svc.DisableTOTP(context.Background(), 99, 1); err != nil {
+	if err := svc.DisableTOTP(context.Background(), 99, 1, TOTPDisableProof{verified: true, userID: 99}); err != nil {
 		t.Fatalf("DisableTOTP() error: %v", err)
 	}
 

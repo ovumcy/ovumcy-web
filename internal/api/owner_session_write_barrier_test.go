@@ -156,6 +156,7 @@ var ownerSessionUncheckedWrites = map[string]string{
 	"(*services.AuthService).RegenerateRecoveryCode -> (*db.UserRepository).UpdateRecoveryCodeHashAndRevokeSessions":             "credential write, compare-and-set on auth_session_version; clear-data keeps the recovery code",
 	"(*services.TOTPService).EnableTOTP -> (*db.UserRepository).UpdateTOTPFieldsAndRevokeSessions":                               "second-factor write, compare-and-set on auth_session_version; clear-data keeps TOTP state",
 	"(*services.TOTPService).DisableTOTP -> (*db.UserRepository).UpdateTOTPFieldsAndRevokeSessions":                              "second-factor write, compare-and-set on auth_session_version; clear-data keeps TOTP state",
+	"(*services.TOTPService).DisableTOTP -> (*db.UserRepository).DisableTOTPConsumingRecoveryCodeAndRevokeSessions":              "second-factor write spending the recovery code, compare-and-set on auth_session_version; clear-data keeps both",
 	"(*services.AuthService).RevokeAuthSessions -> (*db.UserRepository).BumpAuthSessionVersion":                                  "a revocation: after the wipe it only revokes further",
 	"(*services.AuthService).ClaimRecoveryCodeReveal -> (*db.UserRepository).ClaimRecoveryCodeReveal":                            "one-time reveal claim of the recovery code, which clear-data keeps",
 	// Sign-in and sign-up: no owner session exists yet, and the columns are

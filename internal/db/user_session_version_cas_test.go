@@ -48,6 +48,9 @@ func sessionVersionWritesUnderTest() []sessionVersionWriteUnderTest {
 		{name: "UpdateTOTPFieldsAndRevokeSessions", column: "totp_secret", write: func(repo *UserRepository, userID uint, expected int) error {
 			return repo.UpdateTOTPFieldsAndRevokeSessions(ctx, userID, expected, "reenrolled-ciphertext", true, 4242)
 		}},
+		{name: "DisableTOTPConsumingRecoveryCodeAndRevokeSessions", column: "recovery_code_hash", write: func(repo *UserRepository, userID uint, expected int) error {
+			return repo.DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx, userID, expected)
+		}},
 		{name: "ClearAllDataAndResetSettings", column: "cycle_length", write: func(repo *UserRepository, userID uint, expected int) error {
 			return repo.ClearAllDataAndResetSettings(ctx, userID, expected)
 		}},

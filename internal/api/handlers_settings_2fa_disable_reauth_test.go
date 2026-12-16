@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,10 +28,22 @@ const (
 	disableTOTPRateLimitedKey = "totp too many attempts"
 )
 
+// disableTOTPFixtureSecret is the authenticator secret enableTOTPForSettingsTest
+// enrolls; sendDisableTOTP confirms with its current code.
+const disableTOTPFixtureSecret = "JBSWY3DPEHPK3PXP"
+
+// sendDisableTOTP sends the password with a current authenticator code for the
+// fixture secret, so the password is the only factor a case varies.
 func sendDisableTOTP(t *testing.T, ctx settingsSecurityTestContext, password string) *http.Response {
+	t.Helper()
+	return sendDisableTOTPWithCode(t, ctx, password, currentTOTPCode(t, disableTOTPFixtureSecret))
+}
+
+func sendDisableTOTPWithCode(t *testing.T, ctx settingsSecurityTestContext, password string, code string) *http.Response {
 	t.Helper()
 	return settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, disableTOTPPath, url.Values{
 		"password": {password},
+		"code":     {code},
 	}, map[string]string{"Accept-Language": "en", "Accept": "application/json"})
 }
 
@@ -284,4 +297,169 @@ func TestDisableTOTP2FAAcceptsAPasswordWithSurroundingWhitespace(t *testing.T) {
 
 	resp := sendDisableTOTP(t, ctx, "  StrongPass1\t")
 	assertDisableTOTPSucceeded(t, ctx, resp, "password with surrounding whitespace")
+}
+
+// The disable also needs a second factor (OVW-047): the password alone, a
+// wrong code or a malformed one leaves 2FA on; a current authenticator code
+// turns it off.
+func TestDisableTOTP2FARequiresASecondFactorBesideThePassword(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "totp-disable-second-factor@example.com")
+	enableTOTPForSettingsTest(t, &ctx)
+
+	cases := []struct {
+		label string
+		code  string
+	}{
+		{label: "no code", code: ""},
+		{label: "wrong authenticator code", code: invalidTOTPCodeForSkewWindow(t, disableTOTPFixtureSecret)},
+		{label: "malformed code", code: "12ab"},
+		{label: "wrong recovery code", code: "OVUM-AAAA-BBBB-CCCC"},
+	}
+	for _, testCase := range cases {
+		resp := sendDisableTOTPWithCode(t, ctx, "StrongPass1", testCase.code)
+		assertDisableTOTPRefused(t, resp, http.StatusUnauthorized, "totp invalid code", testCase.label)
+		if !totpEnabledInDatabase(t, ctx) {
+			t.Fatalf("%s: the password alone turned 2FA off", testCase.label)
+		}
+	}
+
+	resp := sendDisableTOTPWithCode(t, ctx, "StrongPass1", currentTOTPCode(t, disableTOTPFixtureSecret))
+	assertDisableTOTPSucceeded(t, ctx, resp, "password and a current authenticator code")
+}
+
+// An authenticator code already claimed (here by a sign-in challenge in the
+// same step) is refused as a replay and leaves 2FA on.
+func TestDisableTOTP2FARefusesAReplayedAuthenticatorCode(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "totp-disable-replay@example.com")
+	enableTOTPForSettingsTest(t, &ctx)
+
+	var stored models.User
+	if err := ctx.database.First(&stored, ctx.user.ID).Error; err != nil {
+		t.Fatalf("reload user: %v", err)
+	}
+	code := currentTOTPCode(t, disableTOTPFixtureSecret)
+	valid, err := getTOTPServiceForTest(ctx.database).ValidateCode(context.Background(), ctx.user.ID, stored.TOTPSecret, code)
+	if err != nil || !valid {
+		t.Fatalf("anchor: the code must verify once before it can be replayed (valid=%v err=%v)", valid, err)
+	}
+
+	resp := sendDisableTOTPWithCode(t, ctx, "StrongPass1", code)
+	assertDisableTOTPRefused(t, resp, http.StatusUnauthorized, "totp invalid code", "replayed authenticator code")
+	if !totpEnabledInDatabase(t, ctx) {
+		t.Fatal("a replayed authenticator code turned 2FA off")
+	}
+}
+
+// A recovery code confirms the disable and is spent by it: the stored hash is
+// cleared in the disable write, and the same code cannot confirm a later
+// disable.
+func TestDisableTOTP2FAWithTheRecoveryCodeSpendsIt(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "totp-disable-recovery@example.com")
+	recoveryCode := mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+	enableTOTPForSettingsTest(t, &ctx)
+
+	resp := sendDisableTOTPWithCode(t, ctx, "StrongPass1", strings.ToLower(recoveryCode))
+	assertDisableTOTPSucceeded(t, ctx, resp, "password and the recovery code")
+	var reloaded models.User
+	if err := ctx.database.First(&reloaded, ctx.user.ID).Error; err != nil {
+		t.Fatalf("reload user: %v", err)
+	}
+	if reloaded.RecoveryCodeHash != "" {
+		t.Fatal("the recovery code that confirmed the disable is still stored")
+	}
+
+	ctx.refreshAuthCookie(t)
+	enableTOTPForSettingsTest(t, &ctx)
+	resp = sendDisableTOTPWithCode(t, ctx, "StrongPass1", recoveryCode)
+	assertDisableTOTPRefused(t, resp, http.StatusUnauthorized, "totp invalid code", "the spent recovery code")
+	if !totpEnabledInDatabase(t, ctx) {
+		t.Fatal("a spent recovery code turned 2FA off")
+	}
+}
+
+// An authenticator-code disable leaves the recovery code alone.
+func TestDisableTOTP2FAWithAnAuthenticatorCodeKeepsTheRecoveryCode(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "totp-disable-keeps-recovery@example.com")
+	mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+	enableTOTPForSettingsTest(t, &ctx)
+
+	resp := sendDisableTOTP(t, ctx, "StrongPass1")
+	assertDisableTOTPSucceeded(t, ctx, resp, "password and a current authenticator code")
+	var reloaded models.User
+	if err := ctx.database.First(&reloaded, ctx.user.ID).Error; err != nil {
+		t.Fatalf("reload user: %v", err)
+	}
+	if reloaded.RecoveryCodeHash == "" {
+		t.Fatal("an authenticator-code disable spent the recovery code")
+	}
+}
+
+// Wrong codes draw the sign-in "totp" budget; once it is spent even a correct
+// code is refused with 429 and 2FA stays on. Malformed codes are refused
+// before the budget and do not draw it.
+func TestDisableTOTP2FACodeBudgetExhaustedRefusesTheCorrectCode(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "totp-disable-code-budget@example.com")
+	recoveryCode := mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+	enableTOTPForSettingsTest(t, &ctx)
+
+	for attempt := range services.DefaultTOTPAttemptsLimit + 1 {
+		resp := sendDisableTOTPWithCode(t, ctx, "StrongPass1", "not-a-code")
+		assertDisableTOTPRefused(t, resp, http.StatusUnauthorized, "totp invalid code", "malformed code, attempt "+strconv.Itoa(attempt+1))
+	}
+
+	wrongCode := invalidTOTPCodeForSkewWindow(t, disableTOTPFixtureSecret)
+	for attempt := range services.DefaultTOTPAttemptsLimit {
+		resp := sendDisableTOTPWithCode(t, ctx, "StrongPass1", wrongCode)
+		assertDisableTOTPRefused(t, resp, http.StatusUnauthorized, "totp invalid code", "wrong code, attempt "+strconv.Itoa(attempt+1))
+	}
+
+	for _, correct := range []struct{ label, code string }{
+		{label: "correct authenticator code after the budget", code: currentTOTPCode(t, disableTOTPFixtureSecret)},
+		{label: "correct recovery code after the budget", code: recoveryCode},
+	} {
+		resp := sendDisableTOTPWithCode(t, ctx, "StrongPass1", correct.code)
+		assertDisableTOTPRefused(t, resp, http.StatusTooManyRequests, disableTOTPRateLimitedKey, correct.label)
+		if !totpEnabledInDatabase(t, ctx) {
+			t.Fatalf("%s: turned 2FA off", correct.label)
+		}
+	}
+}
+
+// The HTMX answer to a recovery-code disable says the code is spent and points
+// at a new one; an authenticator-code disable carries no such pointer.
+func TestDisableTOTP2FAPanelPointsAtANewRecoveryCodeOnlyWhenOneWasSpent(t *testing.T) {
+	for _, testCase := range []struct {
+		label       string
+		useRecovery bool
+		wantPointer bool
+		emailPrefix string
+	}{
+		{label: "recovery code", useRecovery: true, wantPointer: true, emailPrefix: "totp-panel-recovery"},
+		{label: "authenticator code", useRecovery: false, wantPointer: false, emailPrefix: "totp-panel-authenticator"},
+	} {
+		t.Run(testCase.label, func(t *testing.T) {
+			ctx := newTOTPSettingsContext(t, testCase.emailPrefix+"@example.com")
+			recoveryCode := mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+			enableTOTPForSettingsTest(t, &ctx)
+			code := currentTOTPCode(t, disableTOTPFixtureSecret)
+			if testCase.useRecovery {
+				code = recoveryCode
+			}
+			resp := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, disableTOTPPath, url.Values{
+				"password": {"StrongPass1"},
+				"code":     {code},
+			}, map[string]string{"Accept-Language": "en", "HX-Request": "true"})
+			defer func() { _ = resp.Body.Close() }()
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("status = %d, want 200", resp.StatusCode)
+			}
+			body := mustReadBodyString(t, resp.Body)
+			if !strings.Contains(body, "data-settings-2fa-disabled") {
+				t.Fatal("anchor: the disabled panel did not render")
+			}
+			if got := strings.Contains(body, "data-settings-2fa-recovery-code-spent"); got != testCase.wantPointer {
+				t.Fatalf("recovery-code pointer present = %v, want %v", got, testCase.wantPointer)
+			}
+		})
+	}
 }

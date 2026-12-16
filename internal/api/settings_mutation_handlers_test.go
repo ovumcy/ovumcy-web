@@ -169,7 +169,7 @@ func TestDisableTOTP2FA_ReissuedCookieStaysValidAndReturnsSuccess(t *testing.T) 
 	}
 	ctx.refreshAuthCookie(t)
 
-	form := url.Values{"password": {"StrongPass1"}}
+	form := url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}}
 	resp := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", form, map[string]string{
 		"Accept-Language": "en",
 		"HX-Request":      "true",

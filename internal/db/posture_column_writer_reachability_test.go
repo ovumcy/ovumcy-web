@@ -67,7 +67,7 @@ var mustNamePostureWriters = map[string][]string{
 	"password_hash":      {"UserRepository.UpdatePasswordAndRevokeSessions", "UserRepository.UpgradePasswordHashCAS"},
 	"totp_enabled":       {"UserRepository.UpdateTOTPFieldsAndRevokeSessions"},
 	"totp_secret":        {"UserRepository.UpdateTOTPFieldsAndRevokeSessions", "UserRepository.UpgradeTOTPSecretCiphertextCAS"},
-	"recovery_code_hash": {"UserRepository.UpdateRecoveryCodeHashAndRevokeSessions"},
+	"recovery_code_hash": {"UserRepository.UpdateRecoveryCodeHashAndRevokeSessions", "UserRepository.DisableTOTPConsumingRecoveryCodeAndRevokeSessions"},
 	"local_auth_enabled": {"UserRepository.UpdatePasswordAndRevokeSessions"},
 	"email":              {"UserRepository.SetUserEmailByIDAndRevokeSessions", "UserRepository.RenormalizeUserEmail"},
 }

@@ -263,6 +263,9 @@ func TestASessionWriterRefusesWhatTheFenceCannotRecord(t *testing.T) {
 		{name: "UpdateTOTPFieldsAndRevokeSessions", run: func(userID uint) error {
 			return repo.UpdateTOTPFieldsAndRevokeSessions(ctx, userID, storedSessionVersionForTest(t, repo, userID), "", false, 0)
 		}},
+		{name: "DisableTOTPConsumingRecoveryCodeAndRevokeSessions", run: func(userID uint) error {
+			return repo.DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx, userID, storedSessionVersionForTest(t, repo, userID))
+		}},
 		{name: "SetUserEmailByIDAndRevokeSessions", run: func(userID uint) error {
 			before := reloadUserForWebhookRevocationTest(t, repo, userID)
 			_, err := repo.SetUserEmailByIDAndRevokeSessions(ctx, userID, before.Email, "rehomed-"+before.Email)
