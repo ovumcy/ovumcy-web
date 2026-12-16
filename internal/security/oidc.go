@@ -604,17 +604,29 @@ func (client *OIDCClient) checkUserInfoBinding(info *oidc.UserInfo) error {
 	return nil
 }
 
+// ErrOIDCIDTokenForeignAudience refuses an ID token whose aud names anyone
+// besides this client. Callers may tell it apart for the operator's audit line;
+// the person signing in sees the generic SSO failure.
+var ErrOIDCIDTokenForeignAudience = errors.New("oidc id_token names an audience besides this client")
+
 // checkIDTokenAuthorizedParty adds what go-oidc's audience check leaves out
 // (OpenID Connect Core 3.1.3.7, items 4 and 5): an azp naming another client
-// is refused, and so is a token issued to several audiences without an azp,
-// since nothing then says it was issued for this client rather than merely
-// accepted by it.
+// is refused, and so is a token issued to several audiences without an azp.
+// Beyond Core, a token whose aud names any other party is refused even when
+// azp names this client: that token is also a valid credential at the other
+// audience, so a relying party there could replay it here, and azp — set by
+// the same IdP — does not stop that.
 func checkIDTokenAuthorizedParty(audiences []string, authorizedParty string, clientID string) error {
 	if authorizedParty != "" && authorizedParty != clientID {
 		return errors.New("oidc id_token azp names another client")
 	}
 	if authorizedParty == "" && len(audiences) > 1 {
 		return errors.New("oidc id_token has several audiences and no azp")
+	}
+	for _, audience := range audiences {
+		if audience != clientID {
+			return ErrOIDCIDTokenForeignAudience
+		}
 	}
 	return nil
 }

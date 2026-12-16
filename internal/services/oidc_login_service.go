@@ -326,7 +326,7 @@ func (service *OIDCLoginService) ValidateReauthExchange(ctx context.Context, cod
 
 	exchange, err := service.client.ExchangeCode(ctx, code, codeVerifier, expectedNonce)
 	if err != nil {
-		return ErrOIDCAuthenticationFailed
+		return oidcExchangeFailure(err)
 	}
 
 	identity, found, err := service.identities.FindByIssuerSubject(ctx, exchange.Claims.Issuer, exchange.Claims.Subject)
@@ -389,7 +389,10 @@ func (service *OIDCLoginService) Authenticate(ctx context.Context, code string, 
 	}
 
 	exchange, err := service.client.ExchangeCode(ctx, code, codeVerifier, expectedNonce)
-	if err != nil || !hasIdentityKey(exchange.Claims) {
+	if err != nil {
+		return OIDCLoginResult{}, oidcExchangeFailure(err)
+	}
+	if !hasIdentityKey(exchange.Claims) {
 		return OIDCLoginResult{}, ErrOIDCAuthenticationFailed
 	}
 
@@ -641,7 +644,7 @@ func (service *OIDCLoginService) VerifyIdentityLinkReauth(ctx context.Context, c
 
 	exchange, err := service.client.ExchangeCode(ctx, code, codeVerifier, expectedNonce)
 	if err != nil {
-		return security.OIDCClaims{}, ErrOIDCAuthenticationFailed
+		return security.OIDCClaims{}, oidcExchangeFailure(err)
 	}
 
 	if err := reauthFreshnessVerdict(exchange.Claims, maxAuthAge, now); err != nil {
@@ -883,4 +886,14 @@ func (service *OIDCLoginService) buildLogoutState(session security.OIDCSession, 
 		IDTokenHint:           idTokenHint,
 		PostLogoutRedirectURL: postLogoutRedirectURL,
 	}
+}
+
+// oidcExchangeFailure collapses every exchange error into
+// ErrOIDCAuthenticationFailed, so no provider detail reaches the reply; only a
+// foreign-audience refusal stays recognisable, for the audit line's cause.
+func oidcExchangeFailure(err error) error {
+	if errors.Is(err, security.ErrOIDCIDTokenForeignAudience) {
+		return errors.Join(ErrOIDCAuthenticationFailed, security.ErrOIDCIDTokenForeignAudience)
+	}
+	return ErrOIDCAuthenticationFailed
 }
