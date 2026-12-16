@@ -39,8 +39,8 @@ func parseForgotPasswordInput(c fiber.Ctx) (forgotPasswordInput, string) {
 	}
 	input.RecoveryCode = code
 	// The password is passed through as submitted — never rejected here for
-	// being empty, and trimmed only by the service, under the same input policy
-	// sign-in applies. An empty or wrong password is a failed credential,
+	// being empty, and never trimmed: the service compares it as sign-in does,
+	// raw first, then its trimmed legacy form. An empty or wrong password is a failed credential,
 	// decided in internal/services alongside the recovery code so both operands
 	// share one failure spec and one timing profile.
 	return input, ""
