@@ -307,6 +307,12 @@ func promptNewPassword() ([]byte, error) {
 	}
 	defer clear(confirm)
 
+	return confirmedPassword(password, confirm)
+}
+
+// confirmedPassword judges the two prompted values as typed and returns a copy
+// the caller owns: the prompt buffers are cleared when promptNewPassword returns.
+func confirmedPassword(password []byte, confirm []byte) ([]byte, error) {
 	if len(password) == 0 || len(confirm) == 0 {
 		return nil, errors.New("password is required")
 	}
