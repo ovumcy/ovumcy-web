@@ -90,6 +90,24 @@ func TestSQLiteJournalTruncateReportsACheckpointThatLostToAReader(t *testing.T) 
 	}
 }
 
+func TestSQLiteJournalTruncateReportsACheckpointThatFailed(t *testing.T) {
+	database, err := OpenDatabase(Config{Driver: DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "closed.db")})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatalf("sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	err = truncateSQLiteJournal(context.Background(), database)
+	if err == nil || !strings.Contains(err.Error(), "checkpoint failed") {
+		t.Fatalf("a checkpoint on a closed pool must be reported as failed, got %v", err)
+	}
+}
+
 func TestSQLiteJournalTruncateWarnsOnlyOnAnIncompleteCut(t *testing.T) {
 	calls := 0
 	logf := func(string, ...any) { calls++ }
