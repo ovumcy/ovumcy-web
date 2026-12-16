@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -491,6 +492,41 @@ func TestPasswordChangeJudgesTheNewPasswordAsTypedAndComparesTheMatchedCurrentOn
 	}
 	if err := service.ValidatePasswordChange(localPasswordUser(legacyHash), trimmedPassword, " Newpass1 ", "Newpass1"); !errors.Is(err, ErrSettingsPasswordMismatch) {
 		t.Fatalf("a confirmation that differs only by padding must mismatch, got %v", err)
+	}
+}
+
+func TestPasswordChangeRefusesANewPasswordTheTrimmedFallbackWouldBridge(t *testing.T) {
+	service := NewSettingsService(nil)
+	paddedHash := mintBcryptHashAtCost(t, paddedPassword, bcrypt.MinCost)
+	trimmedHash := mintBcryptHashAtCost(t, trimmedPassword, bcrypt.MinCost)
+
+	// Stored " Pass1word ": its trimmed form is no new password.
+	if err := service.ValidatePasswordChange(localPasswordUser(paddedHash), paddedPassword, trimmedPassword, trimmedPassword); !errors.Is(err, ErrSettingsNewPasswordMustDiffer) {
+		t.Fatalf("padded -> trimmed: expected ErrSettingsNewPasswordMustDiffer, got %v", err)
+	}
+	// Stored "Pass1word": padding it is no new password either.
+	if err := service.ValidatePasswordChange(localPasswordUser(trimmedHash), trimmedPassword, paddedPassword, paddedPassword); !errors.Is(err, ErrSettingsNewPasswordMustDiffer) {
+		t.Fatalf("trimmed -> padded: expected ErrSettingsNewPasswordMustDiffer, got %v", err)
+	}
+	// Moving the padding to the other edge is a different password: neither
+	// form signs in with the other.
+	if err := service.ValidatePasswordChange(localPasswordUser(mintBcryptHashAtCost(t, " Pass1word", bcrypt.MinCost)), " Pass1word", "Pass1word ", "Pass1word "); err != nil {
+		t.Fatalf("leading -> trailing padding must be accepted, got %v", err)
+	}
+}
+
+func TestMatchPasswordHashNeverMatchesACandidateBcryptWouldTruncate(t *testing.T) {
+	stored := strings.Repeat("A", 70) + "a1"
+	hash := mintBcryptHashAtCost(t, stored, bcrypt.MinCost)
+
+	if _, ok := matchPasswordHash(hash, stored+"extra"); ok {
+		t.Fatal("a candidate over 72 bytes matched by its first 72")
+	}
+	if matched, ok := matchPasswordHash(hash, " "+stored+" "); !ok || matched != stored {
+		t.Fatalf("a padded 74-byte input must still reach its 72-byte trimmed form, got %q %v", matched, ok)
+	}
+	if matched, ok := matchPasswordHash(hash, stored); !ok || matched != stored {
+		t.Fatalf("an exact 72-byte input must match, got %q %v", matched, ok)
 	}
 }
 
