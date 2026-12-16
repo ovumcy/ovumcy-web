@@ -496,6 +496,7 @@ func resolveOIDCConfig(cookieSecure bool, registrationMode services.Registration
 		ResponseMode:                security.OIDCResponseMode(getEnv("OIDC_RESPONSE_MODE", string(security.OIDCResponseModeFormPost))),
 		PostLogoutRedirectURL:       getEnv("OIDC_POST_LOGOUT_REDIRECT_URL", ""),
 		AutoProvisionAllowedDomains: parseCSV(getEnv("OIDC_AUTO_PROVISION_ALLOWED_DOMAINS", "")),
+		AllowedExtraAudiences:       parseCSV(getEnv("OIDC_ALLOWED_EXTRA_AUDIENCES", "")),
 	}
 	if err := config.Validate(cookieSecure, registrationMode == services.RegistrationModeOpen); err != nil {
 		return security.OIDCConfig{}, err

@@ -529,6 +529,7 @@ func testResolveOIDCConfigAcceptsValidConfig(t *testing.T) {
 	t.Setenv("OIDC_LOGOUT_MODE", "provider")
 	t.Setenv("OIDC_POST_LOGOUT_REDIRECT_URL", "https://ovumcy.example.com/login")
 	t.Setenv("OIDC_AUTO_PROVISION_ALLOWED_DOMAINS", "example.com, staff.example.com")
+	t.Setenv("OIDC_ALLOWED_EXTRA_AUDIENCES", " 2481632, ,ovumcy-client")
 	t.Setenv("OIDC_CA_FILE", writeOIDCCATestFile(t))
 
 	config, err := resolveOIDCConfig(true, services.RegistrationModeOpen)
@@ -561,6 +562,9 @@ func testResolveOIDCConfigAcceptsValidConfig(t *testing.T) {
 	}
 	if len(config.AutoProvisionAllowedDomains) != 2 || config.AutoProvisionAllowedDomains[0] != "example.com" || config.AutoProvisionAllowedDomains[1] != "staff.example.com" {
 		t.Fatalf("expected normalized domain allowlist, got %#v", config.AutoProvisionAllowedDomains)
+	}
+	if len(config.AllowedExtraAudiences) != 2 || config.AllowedExtraAudiences[0] != "2481632" || config.AllowedExtraAudiences[1] != "ovumcy-client" {
+		t.Fatalf("expected the extra audiences read from the environment, got %#v", config.AllowedExtraAudiences)
 	}
 }
 
