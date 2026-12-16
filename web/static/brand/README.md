@@ -1,7 +1,8 @@
 # Ovumcy Brand Assets
 
 Files:
-- `ovumcy-icon.svg`: the egg symbol for light backgrounds (`/static/favicon.svg` is the same file)
+- `ovumcy-icon.svg`: the egg symbol for light backgrounds (`/static/favicon.svg` is its
+  small-size cut, with wider gaps that stay open at 16–24 px)
 - `ovumcy-icon-dark.svg`: the symbol for dark backgrounds
 - `ovumcy-logo-horizontal.svg`: lockup (symbol + curved wordmark) for light backgrounds
 - `ovumcy-logo-horizontal-dark.svg`: lockup for dark backgrounds
