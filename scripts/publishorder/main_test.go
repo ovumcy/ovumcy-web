@@ -678,7 +678,7 @@ func TestTheSigningStepsActOnThePushedDigest(t *testing.T) {
 		},
 		{
 			step:     sbomStep,
-			contains: []string{"cosign verify-attestation", "--type spdxjson", "--certificate-identity-regexp", "steps.verify.outputs.identity_regexp"},
+			contains: []string{"cosign verify-attestation", "--type spdxjson", "--certificate-identity-regexp", "steps.verify.outputs.identity_regexp", `--certificate-github-workflow-ref "${RUN_REF}"`, `--certificate-github-workflow-sha "${RUN_SHA}"`, "RUN_REF: ${{ github.ref }}", "RUN_SHA: ${{ github.sha }}"},
 			because:  "an attestation nothing reads back is a claim nobody checked, and the check must pin the workflow's identity, not accept any signer",
 		},
 		{
