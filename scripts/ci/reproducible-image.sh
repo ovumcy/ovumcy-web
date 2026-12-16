@@ -29,16 +29,18 @@
 # Writes nothing to any registry. On a workstation: run it from a clean
 # checkout of the commit to compare.
 set -euo pipefail
-# Without it a failed build inside build_once's $(...) runs on to the next line.
-shopt -s inherit_errexit
+# bash 4.4+; the build commands inside build_once's $(...) also exit on their own,
+# so bash 3.2 (macOS) runs the script without it.
+shopt -s inherit_errexit 2>/dev/null || true
 
 platform="${1:-linux/amd64}"
 published="${2:-}"
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  echo "::error::the working tree has uncommitted changes, so the build would not be the commit's." >&2
+# Untracked files count: the Dockerfile copies whole source trees.
+if [ -n "$(git status --porcelain)" ]; then
+  echo "::error::the working tree has uncommitted or untracked files, so the build would not be the commit's." >&2
   exit 1
 fi
 
@@ -96,7 +98,7 @@ build_once() {
   # inside $(...), which the caller's EXIT trap does not reach.
   builder="ovumcy-repro-$$-$n"
   trap 'docker buildx rm --force "$builder" >/dev/null 2>&1 || true' EXIT
-  docker buildx create --name "$builder" --driver docker-container >/dev/null
+  docker buildx create --name "$builder" --driver docker-container >/dev/null || exit 1
   docker buildx build \
     --builder "$builder" \
     --no-cache \
@@ -107,7 +109,7 @@ build_once() {
     --build-arg "BUILD_REVISION=${revision}" \
     "${label_args[@]}" \
     --output "type=oci,dest=${out},rewrite-timestamp=true" \
-    --file Dockerfile . >&2
+    --file Dockerfile . >&2 || exit 1
   # index.json of a single-platform layout lists exactly the image manifest.
   listing="$(tar -xOf "$out" index.json)"
   digest="$(printf '%s' "$listing" | grep -o 'sha256:[0-9a-f]\{64\}' || true)"
