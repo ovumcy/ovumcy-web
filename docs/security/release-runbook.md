@@ -1,0 +1,100 @@
+# Release runbook
+
+The maintainer's procedure for cutting a release: signed tag → `Docker Image` workflow → human
+approval in the `release-approval` environment → image publish, Docker Hub mirror and release
+binaries. What a third party can check afterwards is in the [README](../../README.md#verify-the-image) and
+[SECURITY.md](../../SECURITY.md#verifying-release-authenticity).
+
+The tag-signing private key stays on the maintainer's machine and its offline backup. It is never
+committed, never stored in a CI secret, and its passphrase is typed at the tool's prompt, never
+passed as an argument.
+
+## Repository guards
+
+- **`release-approval` environment.** The tag run's `approve-release` job runs in it and waits for
+  the maintainer's review; it deploys only from tags matching `v*`, holds no secret and its token
+  has no permission. `publish` and `release-binaries` both need that job's success on a tag, so
+  nothing is pushed to a registry, signed or attached to a release before a person approves. The
+  rolling `:main` publish is not a release and does not wait.
+- **`release` environment** holds the Docker Hub publishing credential, read by `publish` on `main`
+  and on release tags alike; it is deliberately not the approval gate, so `:main` keeps publishing
+  unattended.
+- **Tag rulesets on `refs/tags/v*`.** Only repository admins can create a `v*` tag; nobody can move
+  or delete one. A wrong tag is never fixed in place: the next release takes a new version number.
+- **Immutable releases.** A published GitHub release cannot have its assets replaced.
+- **Registries.** GHCR has no tag-immutability setting. A release tag there is protected by the
+  workflow, not the registry: tags are written only from the signed digest, and the promotion
+  refuses a version or `sha-*` tag that already names another digest.
+
+## 1. Tag-signing key (once)
+
+SSH signing is the simpler option; GPG works the same way for `git tag -s`. Either way, the public
+half goes to the GitHub account as a *signing* key and the private half never leaves the machine.
+
+**SSH:**
+
+```sh
+ssh-keygen -t ed25519 -C "ovumcy release tags" -f ~/.ssh/ovumcy_tag_signing   # set a passphrase
+gh auth refresh -h github.com -s admin:ssh_signing_key
+gh ssh-key add ~/.ssh/ovumcy_tag_signing.pub --type signing --title "ovumcy release tags"
+
+git config gpg.format ssh
+git config user.signingkey ~/.ssh/ovumcy_tag_signing.pub
+git config tag.gpgSign true
+
+# local verification of SSH-signed tags needs an allowed-signers file
+echo "$(git config user.email) namespaces=\"git\" $(cat ~/.ssh/ovumcy_tag_signing.pub)" >> ~/.ssh/allowed_signers
+git config gpg.ssh.allowedSignersFile ~/.ssh/allowed_signers
+```
+
+**GPG:**
+
+```sh
+gpg --quick-generate-key "<name> <email>" ed25519 sign 2y   # <email> must be verified on the GitHub account
+gpg --list-secret-keys --keyid-format long                  # note the key fingerprint
+gh auth refresh -h github.com -s write:gpg_key
+gpg --armor --export <fingerprint> | gh gpg-key add -
+git config user.signingkey <fingerprint>
+git config tag.gpgSign true
+```
+
+Keep an encrypted offline backup of the private key. If the key is lost or exposed, delete it from
+the GitHub account and publish a new one; tags signed earlier stay verifiable only against the old
+public key, so record the rotation in the release notes.
+
+## 2. Release commit
+
+The release commit is an ordinary change merged through the queue: the version in the README's
+release references and the example `.env` pin, and the collected `changelog.d/` fragments. Before
+tagging, the commit's push run of `ci.yml` on `main` must have completed successfully: the tag run
+refuses a commit without that proof, and a refused tag cannot be moved or reused.
+
+## 3. Signed tag
+
+```sh
+git fetch origin
+git switch --detach origin/main        # the merged release commit
+git tag -s v1.2.3 -m "v1.2.3"
+git tag -v v1.2.3                      # must report a good signature
+git push origin v1.2.3
+```
+
+## 4. Release run
+
+Actions → "Docker Image" → the run for the tag. `verify-release-tag` runs at once; then
+`approve-release` waits for review in the `release-approval` environment. Approve it only when the
+run's tag and the commit in the job summary are the ones just pushed and `git tag -v` reported a
+good signature. After approval `publish` builds, scans, signs and promotes the image, the Docker
+Hub mirror is verified, and `release-binaries` builds and attests the binaries into the draft
+release.
+
+A failed job is re-run on its own (`gh run rerun <run-id> --failed`), never the whole run: a full
+re-run asks for approval again and rebuilds, and a version or `sha-*` tag already written is never
+re-pointed to a new digest. When `publish` refuses, its error names the way out: the
+`promote-latest.yml` dispatch for a missing Docker Hub mirror, or a new release tag.
+
+## 5. Check the result
+
+Run the verification commands from the README against the new tag and its commit — the image
+signature, the provenance and SBOM attestations, and the binaries' attestations — before
+announcing the release.

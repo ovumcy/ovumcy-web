@@ -1008,6 +1008,26 @@ jobs:
           echo "main's tip ${tip} is '${relation}' relative to ${GITHUB_SHA}, not a newer commit, so this run goes on to the publish job's own freshness check."
           echo "is_tip=true" >> "$GITHUB_OUTPUT"
 
+  approve-release:
+    # Tag path only: a person approves the release before anything public
+    # exists. The `release-approval` environment carries a required reviewer,
+    # so this job waits for that approval; `publish` and `release-binaries`
+    # run only over its `success`. It reads no secret and holds no scope: the
+    # approval is the whole of its work, and the summary names what was
+    # approved, the tag and the commit it resolved to.
+    needs: verify-release-tag
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    environment: release-approval
+    permissions: {}
+    steps:
+      - name: Record the approved tag and commit
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          printf 'Release approved: tag `%s` at commit `%s`.\n' "$RELEASE_TAG" "$RELEASE_SHA" >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     # The Docker Hub publishing credential is read here, so the job runs in
     # the `release` environment: once that credential lives in the
@@ -1019,6 +1039,7 @@ jobs:
     needs:
       - verify-release-tag
       - confirm-main-tip
+      - approve-release
     # A skipped `needs:` dependency blocks the dependent job unless its own `if`
     # says otherwise, and on the `workflow_call` path the gate above is skipped
     # by design — without this, `:main` would simply stop publishing.
@@ -1033,7 +1054,11 @@ jobs:
     # `success` AND its answer `true`, so a job that failed, was cancelled or
     # answered nothing never publishes, and a commit that is no longer the
     # newest on `main` is skipped before it can replace a waiting newer one.
-    if: ${{ !cancelled() && (needs.verify-release-tag.result == 'success' || (needs.verify-release-tag.result == 'skipped' && github.ref_type != 'tag')) && (github.ref_type == 'tag' || (needs.confirm-main-tip.result == 'success' && needs.confirm-main-tip.outputs.is_tip == 'true')) }}
+    #
+    # The third conjunct is the release approval, in the same fail-safe shape:
+    # on a tag only its `success` publishes; `skipped` passes only off the tag
+    # path, where the approval job does not run.
+    if: ${{ !cancelled() && (needs.verify-release-tag.result == 'success' || (needs.verify-release-tag.result == 'skipped' && github.ref_type != 'tag')) && (github.ref_type == 'tag' || (needs.confirm-main-tip.result == 'success' && needs.confirm-main-tip.outputs.is_tip == 'true')) && (needs.approve-release.result == 'success' || (needs.approve-release.result == 'skipped' && github.ref_type != 'tag')) }}
     # ONE PUBLISH AT A TIME PER ALIAS SET. ci.yml gives every push to `main`
     # its own concurrency group so that no push run is ever cancelled, and this
     # job had none, so two commits' publishes ran side by side and each wrote
@@ -3008,8 +3033,8 @@ jobs:
   # green, runs this job. The permissions are the union the called jobs ask
   # for; each of its jobs narrows its own token.
   release-binaries:
-    needs: [publish, verify-mirror]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && needs.publish.result == 'success' && needs.verify-mirror.result == 'success' }}
+    needs: [approve-release, publish, verify-mirror]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && needs.approve-release.result == 'success' && needs.publish.result == 'success' && needs.verify-mirror.result == 'success' }}
     uses: ./.github/workflows/release-binaries.yml
     concurrency:
       group: release-binaries-${{ github.ref_name }}

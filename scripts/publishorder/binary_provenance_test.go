@@ -92,7 +92,7 @@ func TestTheTagRunCallsTheBinariesOnlyAfterThePublishAndTheMirror(t *testing.T) 
 	for _, header := range workflowfile.JobHeaders(t, publishWorkflow, workflowfile.Read(t, publishWorkflow)) {
 		name := strings.TrimSuffix(strings.TrimSpace(header), ":")
 		block := workflowfile.Job(t, publishWorkflow, name)
-		if !strings.Contains(block, "\n    permissions:\n") {
+		if !strings.Contains(block, "\n    permissions:\n") && !strings.Contains(block, "\n    permissions: {}\n") {
 			t.Errorf("%s, job %s declares no permissions block of its own, so it inherits the caller's ceiling", publishWorkflow, name)
 		}
 		if strings.Contains(block, "contents: write") != (name == "release-binaries") {
@@ -104,8 +104,8 @@ func TestTheTagRunCallsTheBinariesOnlyAfterThePublishAndTheMirror(t *testing.T) 
 		t.Fatalf("%s, job release-binaries: %v", publishWorkflow, err)
 	}
 	sort.Strings(needs)
-	if strings.Join(needs, ",") != "publish,verify-mirror" {
-		t.Errorf("%s, job release-binaries needs %v, want publish and verify-mirror", publishWorkflow, needs)
+	if strings.Join(needs, ",") != "approve-release,publish,verify-mirror" {
+		t.Errorf("%s, job release-binaries needs %v, want approve-release, publish and verify-mirror", publishWorkflow, needs)
 	}
 	condition, err := workflowfile.JobCondition(job)
 	if err != nil {
@@ -116,6 +116,7 @@ func TestTheTagRunCallsTheBinariesOnlyAfterThePublishAndTheMirror(t *testing.T) 
 		"!cancelled()",
 		"github.event_name=='push'",
 		"github.ref_type=='tag'",
+		"needs.approve-release.result=='success'",
 		"needs.publish.result=='success'",
 		"needs.verify-mirror.result=='success'",
 	} {

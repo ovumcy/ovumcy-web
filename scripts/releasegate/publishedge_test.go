@@ -2,6 +2,7 @@ package releasegate
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ovumcy/ovumcy-web/scripts/workflowfile"
@@ -23,11 +24,53 @@ const publishJob = "publish"
 // the first half a failed tip read would publish; without the second a commit
 // that is no longer the newest on `main` would enter the alias group and cancel
 // a waiting newer one.
+//
+// The third conjunct is the release approval's, in the gate's shape: a tag
+// publishes only over the approval job's `success`, and `skipped` passes only
+// off the tag path, where that job does not run.
 const (
 	gateCondition    = "github.ref_type == 'tag'"
 	tipJob           = "confirm-main-tip"
-	publishCondition = "!cancelled() && (needs.verify-release-tag.result == 'success' || (needs.verify-release-tag.result == 'skipped' && github.ref_type != 'tag')) && (github.ref_type == 'tag' || (needs.confirm-main-tip.result == 'success' && needs.confirm-main-tip.outputs.is_tip == 'true'))"
+	approvalJob      = "approve-release"
+	approvalEnv      = "release-approval"
+	publishCondition = "!cancelled() && (needs.verify-release-tag.result == 'success' || (needs.verify-release-tag.result == 'skipped' && github.ref_type != 'tag')) && (github.ref_type == 'tag' || (needs.confirm-main-tip.result == 'success' && needs.confirm-main-tip.outputs.is_tip == 'true')) && (needs.approve-release.result == 'success' || (needs.approve-release.result == 'skipped' && github.ref_type != 'tag'))"
 )
+
+// TestPublishWaitsOnTheReleaseApproval pins the edge: `publish` reads the
+// approval job's result, and a job it does not wait on has none yet.
+func TestPublishWaitsOnTheReleaseApproval(t *testing.T) {
+	block := workflowfile.Job(t, gateWorkflow, publishJob)
+	needs, err := workflowfile.JobNeeds(block)
+	if err != nil {
+		t.Fatalf("%s, job %q: `needs:` cannot be read (%v):\n%s", gateWorkflow, publishJob, err, block)
+	}
+	if !slices.Contains(needs, approvalJob) {
+		t.Fatalf("%s, job %q needs %q, not %q: a tag would publish before anyone approved it",
+			gateWorkflow, publishJob, needs, approvalJob)
+	}
+}
+
+// TestTheReleaseApprovalRunsOnEveryTagInItsEnvironmentWithNoScope pins the
+// approval job itself: it runs on every tag after the gate, waits in the
+// `release-approval` environment (whose required reviewer is the approval),
+// holds no token scope and reads no secret.
+func TestTheReleaseApprovalRunsOnEveryTagInItsEnvironmentWithNoScope(t *testing.T) {
+	assertJobCondition(t, approvalJob, gateCondition)
+	block := workflowfile.Job(t, gateWorkflow, approvalJob)
+	needs, err := workflowfile.JobNeeds(block)
+	if err != nil || !slices.Equal(needs, []string{gateJob}) {
+		t.Errorf("%s, job %q needs %v (%v); want exactly %q", gateWorkflow, approvalJob, needs, err, gateJob)
+	}
+	if !strings.Contains(block, "\n    environment: "+approvalEnv+"\n") {
+		t.Errorf("%s, job %q does not run in the %q environment, so nothing waits for a reviewer:\n%s", gateWorkflow, approvalJob, approvalEnv, block)
+	}
+	if !strings.Contains(block, "\n    permissions: {}\n") {
+		t.Errorf("%s, job %q must declare `permissions: {}`:\n%s", gateWorkflow, approvalJob, block)
+	}
+	if strings.Contains(block, "secrets.") {
+		t.Errorf("%s, job %q reads a secret; the approval needs none:\n%s", gateWorkflow, approvalJob, block)
+	}
+}
 
 // TestPublishWaitsOnTheTipJob pins the edge for the alias path: its condition
 // reads the tip job's result and output, and a job it does not wait on has
