@@ -2424,7 +2424,8 @@ jobs:
           # limit still standing after the last ends the step. Nothing is
           # passed over. Asking again is safe because every call is idempotent
           # where it lands: a copy moves content-addressed bytes, to a digest
-          # or to an alias `--force` rewrites to that same digest; a read-back
+          # or to an alias that already names that digest (skipped) or that
+          # `--force` rewrites to it; a read-back
           # changes nothing; and a signing call refused partway leaves at most
           # one extra Rekor entry and bundle per repeated attempt, all for the
           # same digest and identity, which the read-back accepts like the
@@ -2683,7 +2684,22 @@ jobs:
           fi
           echo "latest_dropped=${latest_dropped}" >> "$GITHUB_OUTPUT"
 
+          # An alias already naming the signed digest is left alone: Docker Hub
+          # tag immutability covers the version and `sha-` tags, and what it
+          # does to a same-digest rewrite is undocumented, so a re-run of a
+          # release must not depend on it. Anything but an exact match — an
+          # absent tag, a failed or rate-limited read, another digest — still
+          # copies: a failed read must never skip a write, and a different
+          # digest on an immutable tag is refused loudly by the copy itself.
           for tag in "${tags[@]}"; do
+            current=""
+            if oras manifest fetch --descriptor "${MIRROR_NAME}:${tag}" > "$fetched_manifest" 2>/dev/null; then
+              current="$(sed -n 's/^{"mediaType":"[^"]*","digest":"\([^"]*\)","size":[0-9][0-9]*}$/\1/p' "$fetched_manifest")"
+            fi
+            if [ -n "${current}" ] && [ "${current}" = "${DIGEST}" ]; then
+              echo "${MIRROR_NAME}:${tag} already names ${DIGEST}; not rewritten."
+              continue
+            fi
             mirror_copy "${IMAGE_NAME}@${DIGEST}" "${MIRROR_NAME}:${tag}"
             echo "${MIRROR_NAME}:${tag} <- ${IMAGE_NAME}@${DIGEST}"
           done
