@@ -104,7 +104,7 @@ func TestDisableTOTP2FAAnswersAJSONCallerWithTheDeclaredBody(t *testing.T) {
 	// die at AuthRequired and the request would never reach the handler.
 	ctx.refreshAuthCookie(t)
 
-	form := url.Values{"password": {"StrongPass1"}}
+	form := url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}}
 	resp := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", form,
 		map[string]string{"Accept-Language": "en", "Accept": "application/json"})
 	defer func() { _ = resp.Body.Close() }()

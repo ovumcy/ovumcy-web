@@ -53,6 +53,25 @@
           class="input-field" />
       </div>
 
+      <div class="space-y-2">
+        <label class="field-label" for="settings-2fa-disable-code">
+          {{t .Messages "settings.2fa.disable_code_label"}}
+        </label>
+        <input
+          id="settings-2fa-disable-code"
+          type="text"
+          name="code"
+          autocomplete="one-time-code"
+          autocapitalize="characters"
+          spellcheck="false"
+          maxlength="32"
+          required
+          aria-describedby="settings-2fa-disable-code-hint"
+          data-settings-2fa-disable-code
+          class="input-field" />
+        <p id="settings-2fa-disable-code-hint" class="journal-muted text-xs">{{t .Messages "settings.2fa.disable_code_hint"}}</p>
+      </div>
+
       <div class="settings-form-actions">
         <button type="submit" class="btn-danger">
           {{t .Messages "settings.2fa.disable_button"}}
@@ -69,6 +88,9 @@
       <h2 class="journal-subtitle">{{t .Messages "settings.2fa.status_disabled_label"}}</h2>
     </div>
     <div id="settings-2fa-status" class="save-status text-sm" aria-live="polite">{{if .PanelStatus}}{{.PanelStatus}}{{end}}</div>
+    {{if eq .PanelOutcome "disabled_recovery_code_used"}}
+    <a href="/settings#settings-recovery-code" class="inline-link text-sm" data-settings-2fa-recovery-code-spent>{{t .Messages "settings.recovery_code.title"}}</a>
+    {{end}}
     <a href="/settings/2fa" class="btn-secondary" data-focus-after-swap>{{t .Messages "settings.2fa.setup_title"}}</a>
   </div>
 

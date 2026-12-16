@@ -699,7 +699,7 @@ func TestDisableTOTP2FA_CorrectPassword_DisablesTOTP(t *testing.T) {
 	// exercising the disable endpoint.
 	ctx.refreshAuthCookie(t)
 
-	form := url.Values{"password": {"StrongPass1"}}
+	form := url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}}
 	resp := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", form, map[string]string{"Accept-Language": "en"})
 	defer func() { _ = resp.Body.Close() }()
 
@@ -763,7 +763,7 @@ func TestDisableTOTP2FA_RateLimited_AfterRepeatedWrongPassword(t *testing.T) {
 	// this test pass without the limiter ever firing).
 	ctx.refreshAuthCookie(t)
 
-	wrongForm := url.Values{"password": {"WrongPassword1"}}
+	wrongForm := url.Values{"password": {"WrongPassword1"}, "code": {"000000"}}
 	for attempt := range services.DefaultSettingsReauthAttemptsLimit {
 		resp := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", wrongForm, map[string]string{"Accept-Language": "en", "Accept": "application/json"})
 		if resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusTooManyRequests {
@@ -773,7 +773,7 @@ func TestDisableTOTP2FA_RateLimited_AfterRepeatedWrongPassword(t *testing.T) {
 	}
 
 	// Even the correct password must be rejected once the limiter has tripped.
-	correctForm := url.Values{"password": {"StrongPass1"}}
+	correctForm := url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}}
 	resp := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", correctForm, map[string]string{"Accept-Language": "en", "Accept": "application/json"})
 	defer func() { _ = resp.Body.Close() }()
 

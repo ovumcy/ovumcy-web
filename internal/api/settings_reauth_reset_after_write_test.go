@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -340,7 +339,7 @@ func TestTOTPEnrollmentResetsSettingsReauthOnlyAfterTheEnrollmentCommits(t *test
 					t.Fatal("anchor: the enrollment answered success but 2FA is off")
 				}
 				ctx.refreshAuthCookie(t)
-				if err := getTOTPServiceForTest(ctx.database).DisableTOTP(context.Background(), ctx.user.ID, ctx.user.AuthSessionVersion); err != nil {
+				if err := disableTOTPOutOfBandForTest(ctx.database, ctx.user.ID, ctx.user.AuthSessionVersion); err != nil {
 					t.Fatalf("turn 2FA back off: %v", err)
 				}
 				ctx.refreshAuthCookie(t)

@@ -231,14 +231,16 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }
 
-// DisableTOTP2FA disables TOTP for the current user after verifying their password.
+// DisableTOTP2FA disables TOTP for the current user after verifying their
+// password and a second factor: a current authenticator code or the account's
+// unused recovery code, which the disable spends.
 func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 	user, ok := currentUser(c)
 	if !ok {
 		return handler.respondMappedError(c, unauthorizedErrorSpec())
 	}
 
-	input := passwordProtectedSettingsInput{}
+	input := disableTOTPInput{}
 	if err := bindRequestBody(c, &input); err != nil {
 		return handler.respondMappedError(c, settingsInvalidInputErrorSpec())
 	}
@@ -274,16 +276,38 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 		return handler.respondMappedError(c, spec)
 	}
 
-	if err := handler.totpService.DisableTOTP(c.Context(), user.ID, user.AuthSessionVersion); err != nil {
+	// The second factor draws the sign-in "totp" budget, checked only once the
+	// password verified: a wrong password never spends a code attempt, and a
+	// blank or malformed code is refused uncounted.
+	proof, err := handler.totpService.VerifyDisableSecondFactor(c.Context(), handler.secretKey, attempt, *user, strings.TrimSpace(input.Code))
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrTOTPRateLimited):
+			spec := totpDisableRateLimitedErrorSpec()
+			handler.logSecurityError(c, "settings.2fa.disable", spec)
+			return handler.respondMappedError(c, spec)
+		case errors.Is(err, services.ErrTOTPDisableCodeMalformed):
+			return handler.respondMappedError(c, totpInvalidCodeErrorSpec())
+		case errors.Is(err, services.ErrTOTPDisableCodeInvalid):
+			handler.logSecurityError(c, "settings.2fa.disable", totpInvalidCodeErrorSpec())
+			return handler.respondMappedError(c, totpInvalidCodeErrorSpec())
+		}
+		handler.logSecurityError(c, "settings.2fa.disable", totpInternalErrorSpec())
+		return handler.respondMappedError(c, totpInternalErrorSpec())
+	}
+
+	if err := handler.totpService.DisableTOTP(c.Context(), user.ID, user.AuthSessionVersion, proof); err != nil {
 		if errors.Is(err, services.ErrAuthSessionVersionChanged) {
 			return handler.respondSignedOutRefusal(c, handler.refuseSessionRevokedDuring(c, "settings.2fa.disable", "totp_disable"))
 		}
 		handler.logSecurityError(c, "settings.2fa.disable", totpInternalErrorSpec())
 		return handler.respondMappedError(c, totpInternalErrorSpec())
 	}
-	// Only a disable that committed clears the budget: a correct password whose
-	// write was refused (a revocation landed mid-request) proved nothing lasting.
+	// Only a disable that committed clears the budgets: a correct password or
+	// code whose write was refused (a revocation landed mid-request) proved
+	// nothing lasting.
 	disableBudget.Reset(attempt)
+	handler.totpService.ResetAttempts(handler.secretKey, attempt.ClientKey, user.ID)
 
 	// DisableTOTP bumped auth_session_version atomically; mirror the bump in
 	// memory and refresh this device's cookie so every other session that
@@ -291,6 +315,13 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 	user.AuthSessionVersion = services.NormalizeAuthSessionVersion(user.AuthSessionVersion) + 1
 	user.TOTPEnabled = false
 	user.TOTPSecret = ""
+	panelOutcome, flashSlug := totpPanelDisabled, "two_factor_disabled"
+	if proof.RecoveryCodeUsed() {
+		user.RecoveryCodeHash = ""
+		user.RecoveryCodeRevealedAt = nil
+		panelOutcome, flashSlug = totpPanelDisabledRecoveryCodeUsed, "two_factor_disabled_recovery_code_used"
+		handler.logSecurityEvent(c, "settings.2fa.disable", "recovery_code_consumed")
+	}
 	// Logged before the reissue attempt below: DisableTOTP has already
 	// committed, so the event is true either way (precedent: "unlinked" before
 	// UnlinkOIDCIdentity's reissue).
@@ -308,7 +339,7 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 	}
 
 	if isHTMX(c) {
-		return handler.respondTOTPPanel(c, user, totpPanelDisabled)
+		return handler.respondTOTPPanel(c, user, panelOutcome)
 	}
 	if acceptsJSON(c) {
 		return c.JSON(fiber.Map{"ok": true})
@@ -318,6 +349,6 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 	// /settings rather than back here also stops a disable from re-entering the
 	// enrollment arm of ShowTOTPSetupPage, which would mint a fresh TOTP seed
 	// and a new setup cookie for an owner who just asked for the opposite.
-	handler.setFlashCookie(c, FlashPayload{SettingsSuccess: "two_factor_disabled"})
+	handler.setFlashCookie(c, FlashPayload{SettingsSuccess: flashSlug})
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }

@@ -118,7 +118,15 @@ Plus per-account, identity-keyed budgets enforced by `AuthAttemptPolicy` (`inter
 - TOTP disable: 5 failures / 15 minutes, and not a budget of its own: the password check of
   `DELETE /api/v1/users/current/2fa` draws the settings re-authentication budget below, so a wrong
   password there and a wrong password on any settings action spend one per-account count. Once it
-  is spent the endpoint answers `429` even for the correct password.
+  is spent the endpoint answers `429` even for the correct password. The disable also needs a
+  second factor in `code`, checked only after the password verified: a current authenticator code
+  or the account's recovery code. That code draws the TOTP login-challenge budget above (same
+  per-client and per-account buckets), so wrong codes at sign-in and at disable spend one count; a
+  blank or malformed code is not counted. Once that budget is spent the endpoint answers `429`
+  even for the correct code. A recovery code is spent by the disable, in the same write; an
+  authenticator code is claimed like a sign-in code and cannot be replayed. An owner who has lost
+  the authenticator and has no unused recovery code cannot turn 2FA off themselves: the operator's
+  `reset-password --full` is the way back.
 - TOTP enrollment code: 5 failures / 15 minutes, counting each wrong code submitted to
   `PUT /api/v1/users/current/2fa` (the TOTP-enrollment confirmation); that request's password
   draws the settings re-authentication budget below, which books only a wrong password. Once this

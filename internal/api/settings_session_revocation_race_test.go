@@ -94,6 +94,10 @@ func (repository *revokingWriteUserRepository) UpdateTOTPFieldsAndRevokeSessions
 	return repository.UserRepository.UpdateTOTPFieldsAndRevokeSessions(ctx, userID, repository.hooks.enter(expectedSessionVersion), encryptedSecret, enabled, lastUsedStep)
 }
 
+func (repository *revokingWriteUserRepository) DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int) error {
+	return repository.UserRepository.DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx, userID, repository.hooks.enter(expectedSessionVersion))
+}
+
 func (repository *revokingWriteUserRepository) ClearAllDataAndResetSettings(ctx context.Context, userID uint, expectedSessionVersion int) error {
 	return repository.UserRepository.ClearAllDataAndResetSettings(ctx, userID, repository.hooks.enter(expectedSessionVersion))
 }
@@ -408,11 +412,33 @@ func settingsPostureRevokingWriteSites(transport revokingWriteTransport) []revok
 					t.Fatalf("EnableTOTP setup: %v", err)
 				}
 				ctx.refreshAuthCookie(t)
-				return settingsRevokingWriteRun(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", url.Values{"password": {"StrongPass1"}}, "", transport)
+				return settingsRevokingWriteRun(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}}, "", transport)
 			},
 			effect: func(t *testing.T, database *gorm.DB, userID uint) string {
 				user := storedUserForRace(t, database, userID)
 				return fmt.Sprintf("enabled=%v secret=%q", user.TOTPEnabled, user.TOTPSecret)
+			},
+		},
+		{
+			// The recovery-code confirmation commits through its own write, which
+			// also spends the code: the same compare-and-set must refuse it.
+			name:                 "TOTP disable by recovery code" + suffix,
+			reissuesAfterCommit:  true,
+			reissueFailureSpec:   totpDisabledSignInAgainErrorSpec,
+			securityEventAction:  "settings.2fa.disable",
+			securityEventOutcome: "disabled",
+			prepare: func(t *testing.T, hooks *revokingWriteHooks) revokingWriteRun {
+				ctx := revokingWriteSettingsContext(t, "race-totp-disable-recovery"+tag+"@example.com", hooks)
+				if err := getTOTPServiceForTest(ctx.database).EnableTOTP(context.Background(), ctx.user.ID, ctx.user.AuthSessionVersion, "JBSWY3DPEHPK3PXP", verifiedEnrollmentStepForTest(t, "JBSWY3DPEHPK3PXP")); err != nil {
+					t.Fatalf("EnableTOTP setup: %v", err)
+				}
+				recoveryCode := mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+				ctx.refreshAuthCookie(t)
+				return settingsRevokingWriteRun(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", url.Values{"password": {"StrongPass1"}, "code": {recoveryCode}}, "", transport)
+			},
+			effect: func(t *testing.T, database *gorm.DB, userID uint) string {
+				user := storedUserForRace(t, database, userID)
+				return fmt.Sprintf("enabled=%v secret=%q recovery=%q", user.TOTPEnabled, user.TOTPSecret, user.RecoveryCodeHash)
 			},
 		},
 	}

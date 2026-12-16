@@ -4,6 +4,7 @@ import {
   completeOnboardingIfPresent,
   continueFromRecoveryCode,
   cookieByName,
+  readRecoveryCode,
   createCredentials,
   loginViaUI,
   logoutViaAPI,
@@ -262,8 +263,12 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     await page.goto('/settings/2fa');
     await expect(page.locator(DISABLE_2FA_SUBMIT)).toBeVisible({ timeout: 5_000 });
 
-    // Disable
+    // Disable: the password plus a current authenticator code. The enrollment
+    // claimed its own step, so the code comes from the next one.
     await page.locator('input[name="password"]').fill(creds.password);
+    await page
+      .locator('[data-settings-2fa-disable-code]')
+      .fill(generateSync({ secret, strategy: 'totp', epoch: Math.floor(Date.now() / 1000) + 30 }));
     await page.locator(DISABLE_2FA_SUBMIT).click();
     // The form asks through the app's confirm modal before it submits.
     await expect(page.locator('#confirm-modal')).toBeVisible();
@@ -289,5 +294,63 @@ test.describe('Auth: TOTP two-factor authentication', () => {
 
     const authCookie = await cookieByName(context, 'ovumcy_auth');
     expect(authCookie).toBeTruthy();
+  });
+
+  test('disabling 2FA needs a code; the recovery code works once and is spent', async ({ page }) => {
+    const creds = createCredentials('2fa-disable-recovery');
+    await registerOwnerViaUI(page, creds);
+    const recoveryCode = await readRecoveryCode(page);
+    await continueFromRecoveryCode(page);
+    await completeOnboardingIfPresent(page);
+
+    await page.goto('/settings/2fa');
+    const secret = await readTOTPSecret(page);
+    await page.locator('input[name="code"]').fill(generateSync({ secret, strategy: 'totp' }));
+    await page.locator('#settings-2fa-enroll-password').fill(creds.password);
+    await page.locator('form[action="/api/v1/users/current/2fa"] button[type="submit"]').click();
+    await expect(page.locator('#settings-2fa-panel [data-settings-2fa-enabled]')).toBeVisible({
+      timeout: 5_000,
+    });
+
+    // A wrong code with the right password is refused and 2FA stays on.
+    await page.locator('input[name="password"]').fill(creds.password);
+    await page.locator('[data-settings-2fa-disable-code]').fill('OVUM-AAAA-BBBB-CCCC');
+    await page.locator(DISABLE_2FA_SUBMIT).click();
+    await expect(page.locator('#confirm-modal')).toBeVisible();
+    await page.locator('#confirm-modal-accept').click();
+    // The client adopts only the refusal's text into a bare .status-error.
+    await expect(page.locator('#settings-2fa-status .status-error')).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator('#settings-2fa-panel [data-settings-2fa-enabled]')).toBeVisible();
+
+    // The recovery code turns it off and the panel points at a new one.
+    await page.locator('input[name="password"]').fill(creds.password);
+    await page.locator('[data-settings-2fa-disable-code]').fill(recoveryCode);
+    await page.locator(DISABLE_2FA_SUBMIT).click();
+    await expect(page.locator('#confirm-modal')).toBeVisible();
+    await page.locator('#confirm-modal-accept').click();
+    await expect(page.locator('#settings-2fa-panel [data-settings-2fa-disabled]')).toBeVisible({
+      timeout: 5_000,
+    });
+    await expect(
+      page.locator('#settings-2fa-panel [data-settings-2fa-recovery-code-spent]')
+    ).toBeVisible();
+
+    // Re-enable; the spent recovery code no longer confirms a disable.
+    await page.goto('/settings/2fa');
+    const secondSecret = await readTOTPSecret(page);
+    await page.locator('input[name="code"]').fill(generateSync({ secret: secondSecret, strategy: 'totp' }));
+    await page.locator('#settings-2fa-enroll-password').fill(creds.password);
+    await page.locator('form[action="/api/v1/users/current/2fa"] button[type="submit"]').click();
+    await expect(page.locator('#settings-2fa-panel [data-settings-2fa-enabled]')).toBeVisible({
+      timeout: 5_000,
+    });
+    await page.locator('input[name="password"]').fill(creds.password);
+    await page.locator('[data-settings-2fa-disable-code]').fill(recoveryCode);
+    await page.locator(DISABLE_2FA_SUBMIT).click();
+    await expect(page.locator('#confirm-modal')).toBeVisible();
+    await page.locator('#confirm-modal-accept').click();
+    // The client adopts only the refusal's text into a bare .status-error.
+    await expect(page.locator('#settings-2fa-status .status-error')).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator('#settings-2fa-panel [data-settings-2fa-enabled]')).toBeVisible();
   });
 });

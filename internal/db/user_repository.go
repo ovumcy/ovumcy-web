@@ -1974,6 +1974,30 @@ func (repo *UserRepository) UpdateTOTPFieldsAndRevokeSessions(ctx context.Contex
 	})
 }
 
+// DisableTOTPConsumingRecoveryCodeAndRevokeSessions is the disable written when
+// the second factor presented was the recovery code rather than an
+// authenticator code: the TOTP columns are cleared as in
+// UpdateTOTPFieldsAndRevokeSessions and the recovery code is spent in the same
+// statement (hash and reveal mark cleared), under the same compare-and-set
+// from expectedSessionVersion. Every writer of recovery_code_hash bumps the
+// session version, so a code rotated after the caller verified it refuses
+// this write rather than clearing a code nobody presented.
+func (repo *UserRepository) DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int) error {
+	if err := requireUserOwnerID(userID); err != nil {
+		return err
+	}
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
+		_, err := updateFromAuthSessionVersionTx(tx, userID, expectedSessionVersion, map[string]any{
+			"totp_secret":               "",
+			"totp_enabled":              false,
+			"totp_last_used_step":       int64(0),
+			"recovery_code_hash":        "",
+			"recovery_code_revealed_at": nil,
+		})
+		return err
+	})
+}
+
 // UpgradeTOTPSecretCiphertextCAS is the transparent re-encryption of a legacy
 // (pre-aad-binding) TOTP ciphertext under the current aad-bound format, run
 // after a successful 2FA code check. It rewrites only totp_secret, and only
