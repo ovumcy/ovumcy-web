@@ -17,7 +17,13 @@ import (
 //
 // The answer is coarse by construction: delivered, or not delivered with the
 // reason PublicWebhookFailureReason allows on this instance. The remote status,
-// body, timing and connect-error class never leave Deliver.
+// body and connect-error class never leave Deliver; the response TIME does. The
+// send answers synchronously, so with the private-address gate OFF its latency
+// tells a closed, a filtered and an open port apart on the server's network. That
+// is a declared limit, present only where the operator chose to let owners reach
+// private addresses; with the gate on every refusal happens before any dial. The
+// answer is deliberately neither deferred nor padded: either changes the
+// owner-visible contract of the test button.
 //
 // The outcome is not persisted. webhook_last_delivered_at and the failure
 // columns describe the reminder pass, pinned to the configuration epoch a claim

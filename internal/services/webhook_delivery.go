@@ -688,6 +688,10 @@ func mustParseWebhookCIDR(cidr string) *net.IPNet {
 // tunnel client — and either reaching inside the network is enough to refuse the
 // target, so the result is a slice rather than a single address.
 //
+// Network-specific NAT64 prefixes (RFC 6052 section 2.2, operator-chosen /32 to /96)
+// are NOT decoded: nothing in the address says which prefix length applies, so any
+// guess would be a heuristic. That is a stated limit, not a gap to close here.
+//
 // A 4-byte or IPv4-mapped ip returns nil: Go's net.IP.To4() already unwraps that
 // case, so the caller's terminal classifications have seen it as a v4 already.
 // Contains is true only for a 16-byte v6 ip, so every byte index below is in range.
@@ -696,18 +700,27 @@ func embeddedIPv4s(ip net.IP) []net.IP {
 	if v6 == nil || ip.To4() != nil {
 		return nil
 	}
+	var embedded []net.IP
 	switch {
 	case nat64WellKnownNet.Contains(ip), ipv4CompatibleNet.Contains(ip), ipv4TranslatedNet.Contains(ip):
-		return []net.IP{net.IPv4(v6[12], v6[13], v6[14], v6[15])}
+		embedded = append(embedded, net.IPv4(v6[12], v6[13], v6[14], v6[15]))
 	case sixToFourNet.Contains(ip):
-		return []net.IP{net.IPv4(v6[2], v6[3], v6[4], v6[5])}
+		embedded = append(embedded, net.IPv4(v6[2], v6[3], v6[4], v6[5]))
 	case teredoNet.Contains(ip):
-		return []net.IP{
+		embedded = append(embedded,
 			net.IPv4(v6[4], v6[5], v6[6], v6[7]),
 			net.IPv4(^v6[12], ^v6[13], ^v6[14], ^v6[15]),
-		}
+		)
 	}
-	return nil
+	// ISATAP (RFC 5214) rides ANY /64 prefix, so it is recognised by its interface
+	// identifier alone: 0000:5efe:a.b.c.d, or 0200:5efe:a.b.c.d when the wrapped v4
+	// is globally unique (the universal/local bit). The check is independent of the
+	// prefix cases above, so an ISATAP identifier under 2002:: or 2001:: still
+	// yields its wrapped v4 as well.
+	if v6[8]&^0x02 == 0 && v6[9] == 0 && v6[10] == 0x5e && v6[11] == 0xfe {
+		embedded = append(embedded, net.IPv4(v6[12], v6[13], v6[14], v6[15]))
+	}
+	return embedded
 }
 
 // isPrivateIP is the core address classifier shared by the literal pre-check and
