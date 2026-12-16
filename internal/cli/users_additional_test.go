@@ -435,6 +435,40 @@ func TestConfirmedPasswordJudgesThePromptedValuesAsTyped(t *testing.T) {
 	}
 }
 
+// Not parallel: it swaps the package-level promptPassword.
+func TestPromptNewPasswordReturnsTheConfirmedPasswordAsTyped(t *testing.T) {
+	original := promptPassword
+	t.Cleanup(func() { promptPassword = original })
+
+	answers := []string{" Pass1word ", " Pass1word "}
+	promptPassword = func(string) ([]byte, error) {
+		answer := answers[0]
+		answers = answers[1:]
+		return []byte(answer), nil
+	}
+	got, err := promptNewPassword()
+	if err != nil || string(got) != " Pass1word " {
+		t.Fatalf("promptNewPassword = %q, %v; want the padded password as typed", got, err)
+	}
+
+	promptPassword = func(string) ([]byte, error) { return nil, errors.New("no terminal") }
+	if _, err := promptNewPassword(); err == nil {
+		t.Fatal("promptNewPassword must fail when the terminal read fails")
+	}
+
+	reads := 0
+	promptPassword = func(string) ([]byte, error) {
+		reads++
+		if reads == 2 {
+			return nil, errors.New("no terminal")
+		}
+		return []byte("Pass1word"), nil
+	}
+	if _, err := promptNewPassword(); err == nil {
+		t.Fatal("promptNewPassword must fail when the confirmation read fails")
+	}
+}
+
 type failingReader struct{}
 
 func (failingReader) Read([]byte) (int, error) { return 0, errors.New("read boom") }

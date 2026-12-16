@@ -294,14 +294,17 @@ func mapResetPasswordError(err error, opts resetPasswordOptions, normalizedEmail
 	}
 }
 
+// promptPassword is the terminal read promptNewPassword uses; tests replace it.
+var promptPassword = readPasswordFromTerminal
+
 func promptNewPassword() ([]byte, error) {
-	password, err := readPasswordFromTerminal("Enter new password: ")
+	password, err := promptPassword("Enter new password: ")
 	if err != nil {
 		return nil, err
 	}
 	defer clear(password)
 
-	confirm, err := readPasswordFromTerminal("Confirm new password: ")
+	confirm, err := promptPassword("Confirm new password: ")
 	if err != nil {
 		return nil, err
 	}
