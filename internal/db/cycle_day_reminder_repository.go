@@ -150,8 +150,10 @@ func (repo *CycleDayReminderRepository) UpdateReportingLabelCleared(ctx context.
 			return err
 		}
 		if input.Label == "" {
+			// FOR UPDATE on PostgreSQL holds the row until the write below; SQLite
+			// drops the clause, and its single writer needs none.
 			var stored []models.CycleDayReminder
-			if err := tx.Select("label").Where("id = ? AND user_id = ?", ruleID, userID).Find(&stored).Error; err != nil {
+			if err := tx.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).Select("label").Where("id = ? AND user_id = ?", ruleID, userID).Find(&stored).Error; err != nil {
 				return err
 			}
 			labelCleared = len(stored) == 1 && stored[0].Label != ""
