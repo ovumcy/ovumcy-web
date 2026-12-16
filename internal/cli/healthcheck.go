@@ -76,6 +76,11 @@ func probeHealthEndpoint(url string, timeout time.Duration) error {
 
 	client := &http.Client{
 		Timeout: timeout,
+		// A redirect would carry the probe off the instance's own listener;
+		// the 3xx is answered as a failed probe instead.
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 		Transport: &http.Transport{
 			DisableKeepAlives: true,
 			DialContext: (&net.Dialer{

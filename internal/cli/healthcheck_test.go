@@ -23,6 +23,27 @@ func TestProbeHealthEndpointSucceedsOn200(t *testing.T) {
 	}
 }
 
+func TestProbeHealthEndpointDoesNotFollowARedirect(t *testing.T) {
+	followed := false
+	target := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		followed = true
+		writer.WriteHeader(http.StatusOK)
+	}))
+	defer target.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		http.Redirect(writer, request, target.URL+healthcheckPath, http.StatusFound)
+	}))
+	defer server.Close()
+
+	err := probeHealthEndpoint(server.URL+healthcheckPath, time.Second)
+	if err == nil || !strings.Contains(err.Error(), "302") {
+		t.Fatalf("expected the 302 to fail the probe, got %v", err)
+	}
+	if followed {
+		t.Fatal("the probe followed the redirect off the listener it was pointed at")
+	}
+}
+
 func TestProbeHealthEndpointFailsOn500(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusInternalServerError)

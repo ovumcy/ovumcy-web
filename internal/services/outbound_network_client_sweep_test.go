@@ -21,24 +21,31 @@ const outboundFixtureFile = "zz_outbound_client_fixture.go"
 // setting, or loopback; each value opens with "operator:" or "owner:". The
 // same destinations are listed in SECURITY.md, "Outbound connections".
 var outboundClientDeclarations = map[string]string{
-	"internal/cli/healthcheck.go#probeHealthEndpoint":                          "operator: the instance's own /healthz and /readyz on its bind address, loopback when unspecified",
-	"internal/db/postgres.go#openPostgresConnection":                           "operator: the PostgreSQL server at DATABASE_URL",
-	"internal/testdb/postgres.go#pingPostgresDSN":                              "operator: the test PostgreSQL the test run was given; the package is imported only by tests and never linked into the binary",
-	"internal/security/oidc_http_limits.go#oidcBoundedBodyTransport":           "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc_http_limits.go#oidcBoundedBodyTransport.RoundTrip": "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient":                                     "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient.AuthCodeURL":                         "operator: builds the redirect to the identity provider; the browser follows it, the server dials nothing",
-	"internal/security/oidc.go#OIDCClient.ExchangeCode":                        "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient.UserInfoClaims":                      "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient.clientContext":                       "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient.loadProvider":                        "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#OIDCClient.loadUserInfoProvider":                "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/security/oidc.go#newOIDCHTTPClient":                              "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
-	"internal/services/webhook_delivery.go#NewWebhookDeliverer":                "owner: the system resolver, asked only for the host of that owner's webhook URL",
-	"internal/services/webhook_delivery.go#newWebhookHTTPClient":               "owner: the webhook URL that owner saved; the reminder payload",
-	"internal/services/webhook_delivery.go#webhookDeliveryClient":              "owner: the webhook URL that owner saved; the reminder payload",
-	"internal/services/webhook_delivery.go#webhookDeliveryClient.Deliver":      "owner: the webhook URL that owner saved; the reminder payload",
+	"internal/cli/healthcheck.go#probeHealthEndpoint":                             "operator: the instance's own /healthz and /readyz on its bind address, loopback when unspecified",
+	"internal/db/postgres.go#openPostgresConnection":                              "operator: the PostgreSQL server at DATABASE_URL",
+	"internal/testdb/postgres.go#pingPostgresDSN":                                 "operator: the test PostgreSQL the test run was given; the package is imported only by tests and never linked into the binary",
+	"internal/security/oidc_http_limits.go#oidcBoundedBodyTransport":              "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc_http_limits.go#oidcBoundedBodyTransport.RoundTrip":    "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient":                                        "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient.AuthCodeURL":                            "operator: builds the redirect to the identity provider; the browser follows it, the server dials nothing",
+	"internal/security/oidc.go#OIDCClient.ExchangeCode":                           "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient.UserInfoClaims":                         "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient.clientContext":                          "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient.loadProvider":                           "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#OIDCClient.loadUserInfoProvider":                   "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/security/oidc.go#newOIDCHTTPClient":                                 "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
+	"internal/services/webhook_delivery.go#NewWebhookDeliverer":                   "owner: the system resolver, asked only for the host of that owner's webhook URL",
+	"internal/services/webhook_delivery.go#newWebhookHTTPClient":                  "owner: the webhook URL that owner saved; the reminder payload",
+	"internal/services/webhook_delivery.go#webhookDeliveryClient":                 "owner: the webhook URL that owner saved; the reminder payload",
+	"internal/services/webhook_delivery.go#webhookDeliveryClient.Deliver":         "owner: the webhook URL that owner saved; the reminder payload",
+	"internal/services/webhook_notify_service.go#WebhookNotifyService.deliverOne": "owner: hands the deliverer that owner's saved webhook URL and the due reminder's payload",
+	"internal/services/webhook_test_message.go#WebhookTestService.Send":           "owner: hands the deliverer that owner's saved webhook URL and the fixed test payload",
 }
+
+// outboundClientPackagePrefixes are module paths whose every subpackage counts
+// as an outbound client package, so a token source or transport added in a
+// subpackage the map above does not spell is still found.
+var outboundClientPackagePrefixes = []string{"golang.org/x/oauth2/"}
 
 // outboundClientObjects are the declarations that open a connection or carry
 // a request to another host, by package path. A type listed here covers its
@@ -84,6 +91,10 @@ var outboundClientObjects = map[string]map[string]bool{
 	"github.com/jackc/pgx/v5/pgxpool":   nil,
 	"github.com/jackc/pgx/v5/pgconn":    {"Connect": true, "ConnectConfig": true, "DialFunc": true},
 	"github.com/jackc/pgx/v5/stdlib":    {"OpenDB": true, "GetDefaultDriver": true},
+	// The project's own delivery seam: a caller of Deliver chooses what leaves
+	// and where to, so each caller is a named declaration too. Keyed
+	// "Type.Method", the interface method and the concrete one alike.
+	"github.com/ovumcy/ovumcy-web/internal/services": {"WebhookDeliverer.Deliver": true, "webhookDeliveryClient.Deliver": true},
 }
 
 // isOutboundClientObject reports whether object is one of outboundClientObjects
@@ -92,7 +103,13 @@ func isOutboundClientObject(object types.Object) bool {
 	if object == nil || object.Pkg() == nil {
 		return false
 	}
-	names, listed := outboundClientObjects[object.Pkg().Path()]
+	path := object.Pkg().Path()
+	for _, prefix := range outboundClientPackagePrefixes {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	names, listed := outboundClientObjects[path]
 	if !listed {
 		return false
 	}
@@ -105,7 +122,7 @@ func isOutboundClientObject(object types.Object) bool {
 			receiver = pointer.Elem()
 		}
 		named, ok := receiver.(*types.Named)
-		return ok && names[named.Obj().Name()]
+		return ok && (names[named.Obj().Name()] || names[named.Obj().Name()+"."+function.Name()])
 	}
 	return names[object.Name()]
 }
@@ -282,6 +299,7 @@ func TestOutboundClientScanClassifiesItsOwnFixtures(t *testing.T) {
 		"outboundFixtureResolver", "outboundFixtureSMTP", "outboundFixtureOAuthClient",
 		"outboundFixtureOIDCProvider", "outboundFixtureFasthttp", "outboundFixtureClientMethodOnly",
 		"outboundFixtureTLSDial", "outboundFixturePostgres", "outboundFixtureGroupClient",
+		"outboundFixtureDeliverCaller", "outboundFixtureOAuthSubpackage",
 	} {
 		if !found[name] {
 			t.Errorf("the scan missed %s (found %v)", name, sortedKeys(found))
@@ -307,8 +325,15 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/valyala/fasthttp"
 	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/jwt"
 	"gorm.io/driver/postgres"
 )
+
+func outboundFixtureDeliverCaller(ctx context.Context, deliverer WebhookDeliverer) {
+	_ = deliverer.Deliver(ctx, "https://example.invalid", WebhookPayload{})
+}
+
+func outboundFixtureOAuthSubpackage(ctx context.Context) any { return (&jwt.Config{}).Client(ctx) }
 
 func outboundFixturePackageGet() { _, _ = http.Get("https://example.invalid") }
 
