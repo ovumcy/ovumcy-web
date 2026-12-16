@@ -18,10 +18,12 @@ import (
 // made-up string.
 
 // TestExchangeCodeRefusesAnIDTokenFromAnotherIssuer drives the real code
-// exchange. The foreign-iss tokens are signed with the configured issuer's own
-// key, so the signature check passes and only the issuer comparison can refuse
-// them. Red on the mutant that adds SkipIssuerCheck: true to the oidc.Config
-// loadProvider passes to provider.Verifier.
+// exchange. The rows expecting the issuer refusal are signed with the configured
+// issuer's own key, so the signature check passes and only the issuer
+// comparison can refuse them; those rows are red on the mutant that adds
+// SkipIssuerCheck: true to the oidc.Config loadProvider passes to
+// provider.Verifier. The row the second issuer signed itself pins the
+// signature refusal instead.
 func TestExchangeCodeRefusesAnIDTokenFromAnotherIssuer(t *testing.T) {
 	other, _ := newMockOIDCProvider(t)
 	const issuerRefusal = "issued by a different provider"
