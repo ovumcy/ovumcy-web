@@ -162,17 +162,21 @@ echo "OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}"
 Each new GitHub Release carries static Linux binaries for `amd64` and `arm64` (`ovumcy_<tag>_linux_<arch>.tar.gz`), a `SHA256SUMS` file and a build provenance attestation; releases published before these were added have none. The binary is self-contained: templates, assets, translations, migrations and time zone data are built in, so the host needs neither Go nor Node.js, only a CA certificate bundle for outbound HTTPS (OIDC sign-in, webhooks). Verify the archive before you run it:
 
 ```bash
-TAG=<tag>
+TAG=v2.5.0
+# The commit the tag names, read from the source repository rather than from the release
+SHA=$(git ls-remote https://github.com/ovumcy/ovumcy-web "refs/tags/$TAG^{}" | cut -f1)
+
 sha256sum --check --ignore-missing SHA256SUMS
-# The archive is an asset of this release, by digest, not by file name
-gh release verify-asset "$TAG" "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web
-# Built by the release workflow of this repository
+# Build provenance: built by this workflow from this tag at this commit
 gh attestation verify "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web \
-  --signer-workflow ovumcy/ovumcy-web/.github/workflows/release-binaries.yml
+  --signer-workflow ovumcy/ovumcy-web/.github/workflows/release-binaries.yml \
+  --source-ref "refs/tags/$TAG" --source-digest "${SHA:?}"
+# Release attestation: GitHub's own record that this archive belongs to this published release
+gh release verify-asset "$TAG" "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web
 tar -xzf "ovumcy_${TAG}_linux_amd64.tar.gz"
 ```
 
-The build provenance alone does not tie an archive to its release: the workflow runs from `main` after the image is published, so the attestation records `refs/heads/main`, not the tag. A renamed archive from an older release passes `gh attestation verify`. `gh release verify-asset` closes that gap, because GitHub's signed release attestation lists each asset of the release by digest.
+`${SHA:?}` stops a command whose lookup came back empty: `gh` reads an empty commit as no constraint at all. The provenance certificate of a release binary records the tag and the tagged commit, so an archive attested for another tag, another commit or `main` fails the second command. Releases published before this binding carry a certificate that records `refs/heads/main` instead: for those, run the same `gh attestation verify` without `--source-ref` and `--source-digest`, which checks the signer workflow only; `gh release verify-asset` still ties each of their archives to its release by digest.
 
 Then start it with a secret, a database path and a restore fence path. The fence directory must be on persistent storage and outside whatever your database backups capture, and both paths must be absolute: see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). Without `CALENDAR_FEED_FENCE_PATH` the server refuses to start.
 

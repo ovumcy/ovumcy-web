@@ -2784,3 +2784,31 @@ jobs:
           cat "$verify_log" >&2
 
           echo "${mirror_ref} verifies on Docker Hub with the documented command, pinned to ${SIGNED_REF} at ${SIGNED_SHA}."
+
+  # The static binaries for a release tag, attested and attached to a draft
+  # release. Called here, inside the tag push's own run, rather than started by
+  # a `workflow_run` trigger: that trigger runs on the default branch, so the
+  # attestation's certificate recorded `refs/heads/main` and no tag. A reusable
+  # workflow called from this run sees this run's ref and commit, so the
+  # certificate records the tag and the tagged commit, and its signer stays
+  # release-binaries.yml.
+  #
+  # Tag push only: when ci.yml calls this workflow for `main` the run's ref is a
+  # branch. `!cancelled()` because `verify-mirror` has a skipped ancestor off a
+  # tag, and both dependencies are judged by name so a skipped or failed mirror
+  # verification holds the binaries back; re-running `verify-mirror` alone, once
+  # green, runs this job. The permissions are the union the called jobs ask
+  # for; each of its jobs narrows its own token.
+  release-binaries:
+    needs: [publish, verify-mirror]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && needs.publish.result == 'success' && needs.verify-mirror.result == 'success' }}
+    uses: ./.github/workflows/release-binaries.yml
+    concurrency:
+      group: release-binaries-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
