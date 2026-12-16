@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Does one commit build to one image, twice, from nothing?
 #
-#   reproducible-image.sh [platform]        (default linux/amd64)
+#   reproducible-image.sh [platform] [published-image-ref]   (default linux/amd64)
 #
 # Builds the repo-root Dockerfile twice with no cache, each time on a builder
 # created for that build alone, with the same pinned inputs the publish
@@ -9,20 +9,29 @@
 # commit, `rewrite-timestamp=true`), writes each result as an OCI layout and
 # compares the digest of the per-platform IMAGE MANIFEST.
 #
+# The image config carries labels, and the publish workflow stamps more of them
+# than the commit decides (`org.opencontainers.image.version` is `main` on the
+# push to main and `vX.Y.Z` on the tag). Given a published image ref
+# (`ghcr.io/ovumcy/ovumcy-web@sha256:…`), the script replays that platform's
+# labels from the published config and also compares the rebuild with that
+# platform's manifest digest in the published index. Without one it sets only
+# `created`, which is enough to compare two local builds.
+#
 # The claim is exactly that: the manifest of one platform's image — its config,
 # its layers and their timestamps — is the same bytes on every build of the
-# commit. It is NOT a claim about the multi-platform index digest the registry
-# serves: the index also lists the SBOM and provenance attestation manifests,
-# which record the build's invocation and are switched off here so the
-# comparison covers the image alone. Docker Hub and GHCR tags name the index.
-# To compare against a published release, read that platform's manifest digest
-# out of the published index (README, "Rebuild the image and compare").
+# commit with the same labels. It is NOT a claim about the multi-platform index
+# digest the registry serves: the index also lists the SBOM and provenance
+# attestation manifests, which record the build's invocation and are switched
+# off here so the comparison covers the image alone (README, "Rebuild the image
+# and compare").
 #
-# Needs docker with buildx, git, tar. Writes nothing to any registry. On a
-# workstation: run it from a clean checkout of the commit to compare.
+# Needs docker with buildx, git, tar, and jq when a published ref is given.
+# Writes nothing to any registry. On a workstation: run it from a clean
+# checkout of the commit to compare.
 set -euo pipefail
 
 platform="${1:-linux/amd64}"
+published="${2:-}"
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
@@ -39,20 +48,52 @@ case "$epoch" in
     exit 1
     ;;
 esac
+# git formats the time itself: `date -d` is GNU-only.
+created="$(TZ=UTC0 git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ HEAD)"
+case "$created" in
+  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
+  *)
+    echo "::error::could not format the commit time ${epoch} of ${revision}." >&2
+    exit 1
+    ;;
+esac
+
+label_args=()
+expected=""
+if [ -n "$published" ]; then
+  config="$(docker buildx imagetools inspect "$published" --format '{{json .Image}}')"
+  labels="$(jq -r --arg p "$platform" '
+    (if has("config") then . else .[$p] end)
+    | if . == null then error("no image for platform \($p)") else . end
+    | .config.Labels // {} | to_entries[] | "\(.key)=\(.value)"' <<<"$config")"
+  if [ -z "$labels" ]; then
+    echo "::error::${published} has no labels for ${platform} to replay." >&2
+    exit 1
+  fi
+  while IFS= read -r label; do
+    label_args+=(--label "$label")
+  done <<<"$labels"
+  raw="$(docker buildx imagetools inspect "$published" --raw)"
+  expected="$(jq -r --arg os "${platform%%/*}" --arg arch "${platform#*/}" '
+    .manifests[]? | select(.platform.os == $os and .platform.architecture == $arch) | .digest' <<<"$raw")"
+  expected="${expected%%$'\n'*}"
+  if [ -z "$expected" ]; then
+    echo "::error::${published} lists no ${platform} image manifest." >&2
+    exit 1
+  fi
+else
+  label_args+=(--label "org.opencontainers.image.created=${created}")
+fi
 
 work="$(mktemp -d)"
-builder=""
-cleanup() {
-  if [ -n "$builder" ]; then
-    docker buildx rm --force "$builder" >/dev/null 2>&1 || true
-  fi
-  rm -rf "$work"
-}
-trap cleanup EXIT
+trap 'rm -rf "$work"' EXIT
 
 build_once() {
   local n="$1" out="$work/image-$1.tar" listing digest
+  # Not `local`: the trap fires after the function returns. build_once runs
+  # inside $(...), which the caller's EXIT trap does not reach.
   builder="ovumcy-repro-$$-$n"
+  trap 'docker buildx rm --force "$builder" >/dev/null 2>&1 || true' EXIT
   docker buildx create --name "$builder" --driver docker-container >/dev/null
   docker buildx build \
     --builder "$builder" \
@@ -62,11 +103,9 @@ build_once() {
     --sbom=false \
     --build-arg "SOURCE_DATE_EPOCH=${epoch}" \
     --build-arg "BUILD_REVISION=${revision}" \
-    --label "org.opencontainers.image.created=$(date -u -d "@${epoch}" +%Y-%m-%dT%H:%M:%SZ)" \
+    "${label_args[@]}" \
     --output "type=oci,dest=${out},rewrite-timestamp=true" \
-    --file Dockerfile .
-  docker buildx rm --force "$builder" >/dev/null
-  builder=""
+    --file Dockerfile . >&2
   # index.json of a single-platform layout lists exactly the image manifest.
   listing="$(tar -xOf "$out" index.json)"
   digest="$(printf '%s' "$listing" | grep -o 'sha256:[0-9a-f]\{64\}' || true)"
@@ -90,3 +129,12 @@ if [ "$first" != "$second" ]; then
   exit 1
 fi
 echo "reproducible: both builds produced ${first}"
+
+if [ -n "$expected" ]; then
+  echo "published ${expected}"
+  if [ "$first" != "$expected" ]; then
+    echo "::error::the rebuild differs from the ${platform} manifest of ${published}; a different BuildKit version can cause this on its own." >&2
+    exit 1
+  fi
+  echo "matches the published ${platform} image manifest"
+fi

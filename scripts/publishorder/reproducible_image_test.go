@@ -36,6 +36,19 @@ func TestThePublishedImageIsStampedWithTheCommitTime(t *testing.T) {
 		t.Errorf("%s, step %q: the `created` label is not pinned to the commit time, so it carries the event's time and the config digest differs on every build", publishWorkflow, metadataStep)
 	}
 
+	// An empty SOURCE_DATE_EPOCH is ignored by BuildKit without a word, so the
+	// outputs the two steps above read must be the ones this step writes.
+	epochBlock := withoutComments(stepBlock(t, job, epochStep))
+	for _, want := range []string{
+		"id: epoch\n",
+		`echo "epoch=${epoch}" >> "$GITHUB_OUTPUT"`,
+		`echo "created=${created}" >> "$GITHUB_OUTPUT"`,
+	} {
+		if !strings.Contains(epochBlock, want) {
+			t.Errorf("%s, step %q: missing %q, so the build reads an empty clock and stays unreproducible", publishWorkflow, epochStep, want)
+		}
+	}
+
 	steps := stepNames(t, job)
 	epoch, meta2, push2 := indexOf(steps, epochStep), indexOf(steps, metadataStep), indexOf(steps, pushStep)
 	if epoch < 0 || epoch > meta2 || meta2 > push2 {
@@ -51,7 +64,11 @@ func TestTheReproducibleImageCheckPublishesNothing(t *testing.T) {
 	body := withoutComments(workflowfile.Read(t, reproducibleWorkflow))
 
 	for _, forbidden := range []string{
+		"pull_request_target",
+		"workflow_run",
 		"packages: write",
+		"contents: write",
+		"write-all",
 		"id-token:",
 		"docker/login-action",
 		"build-push-action",
