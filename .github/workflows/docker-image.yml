@@ -1238,11 +1238,38 @@ jobs:
               ;;
           esac
 
+      # The image's one clock. BuildKit stamps every layer file, the image
+      # config's `created` and its history with the time of the build unless it
+      # is given SOURCE_DATE_EPOCH and told to rewrite layer timestamps, so two
+      # builds of one commit hash differently by their wall clocks alone. The
+      # commit time is the same on every build of the commit. Its RFC 3339 form
+      # also replaces metadata-action's `org.opencontainers.image.created`
+      # label, which is the event's time and would put the clock back.
+      # scripts/ci/reproducible-image.sh and the `reproducible-image` workflow
+      # build the image twice from nothing and compare the per-platform image
+      # manifest digests; the claim is that digest, not the index's.
+      - name: Read the commit time the image is stamped with
+        id: epoch
+        shell: bash
+        run: |
+          set -euo pipefail
+          epoch="$(git log -1 --format=%ct HEAD)"
+          case "$epoch" in
+            '' | *[!0-9]*)
+              echo "::error::could not read the commit time of ${GITHUB_SHA}, so the image has no reproducible timestamp."
+              exit 1
+              ;;
+          esac
+          echo "epoch=${epoch}" >> "$GITHUB_OUTPUT"
+          echo "created=$(date -u -d "@${epoch}" +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ steps.image.outputs.name }}
+          labels: |
+            org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
           # Without this the action's default (`latest=auto`) adds `latest` to
           # EVERY tag event on its own, whatever the raw line below says: a
           # pre-release or a backport tag would move the alias the decision
@@ -1296,6 +1323,7 @@ jobs:
           # published image serves a per-release asset cache-bust token.
           build-args: |
             BUILD_REVISION=${{ github.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
@@ -1303,7 +1331,7 @@ jobs:
           # repository it is pushing into without a tag to read it from. `tags:`
           # and `push:` are deliberately absent: either one would put a public
           # alias back in front of the signature.
-          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true
 
       - name: Pull Trivy image
         uses: ./.github/actions/docker-pull-retry
