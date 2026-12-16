@@ -2591,9 +2591,8 @@ func truncateSQLiteJournalBestEffort(ctx context.Context, database *gorm.DB) {
 	warnIncompleteSQLiteJournalTruncate(truncateSQLiteJournal(ctx, database), log.Printf)
 }
 
-// truncateSQLiteJournal reports a checkpoint that failed, lost to a reader or
-// writer (the result row's busy flag; the statement itself succeeds), or
-// left frames uncopied.
+// truncateSQLiteJournal reports a checkpoint that failed, or lost to a reader
+// or writer (the result row's busy flag; the statement itself succeeds).
 func truncateSQLiteJournal(ctx context.Context, database *gorm.DB) error {
 	if database.Name() != string(DriverSQLite) {
 		return nil
@@ -2602,11 +2601,10 @@ func truncateSQLiteJournal(ctx context.Context, database *gorm.DB) error {
 	if err := database.WithContext(context.WithoutCancel(ctx)).Raw("PRAGMA wal_checkpoint(TRUNCATE)").Row().Scan(&busy, &logFrames, &checkpointedFrames); err != nil {
 		return fmt.Errorf("checkpoint failed: %w", err)
 	}
+	// A TRUNCATE checkpoint that cannot copy every frame reports busy; it has
+	// no partial-but-not-busy outcome.
 	if busy != 0 {
 		return fmt.Errorf("checkpoint blocked by another connection (%d of %d frames copied)", checkpointedFrames, logFrames)
-	}
-	if checkpointedFrames < logFrames {
-		return fmt.Errorf("checkpoint partial (%d of %d frames copied)", checkpointedFrames, logFrames)
 	}
 	return nil
 }
