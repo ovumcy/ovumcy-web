@@ -195,8 +195,11 @@ for spelling in "${readyz_spellings[@]}"; do
     -sS --path-as-is -w ' %{http_code}' "http://ovumcy:8080$spelling")"
   proxied="$(client "${curl_tls[@]}" --path-as-is -o /dev/null -w '%{http_code}' "https://$host$spelling")"
   echo "readyz spelling $spelling: app ${direct##* }, proxy $proxied"
-  # A spelling the app does not route to /readyz needs no refusal at the edge.
-  [ "${direct##* }" = "200" ] && grep -q '"status":"ok"' <<<"$direct" || continue
+  # A spelling the app does not route to /readyz (404) needs no refusal at the
+  # edge; any other non-200 leaves the spelling unjudged, so it fails.
+  [ "${direct##* }" = "404" ] && continue
+  [ "${direct##* }" = "200" ] && grep -q '"status":"ok"' <<<"$direct" \
+    || fail "control: the app answered '$direct' to $spelling, neither /readyz nor a 404"
   routed+=("$spelling")
   case "$proxied" in
     403|404) ;;
