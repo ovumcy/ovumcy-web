@@ -20,7 +20,7 @@ Use this page together with [README.md](../README.md) and [docs/self-hosted.md](
 Ovumcy's OIDC support is optional, but the contract is broader than the first hybrid release:
 
 - sign-in uses server-side Authorization Code + PKCE; `OIDC_RESPONSE_MODE=form_post` (the default) has the provider auto-POST the code, while `OIDC_RESPONSE_MODE=query` is an opt-in for providers that can only return the code as a URL query redirect (see [Response mode](#response-mode));
-- the ID token must be issued to Ovumcy alone: an `aud` naming any other client or API is refused, whatever its `azp` says (see [Provider requirement: an ID token issued to Ovumcy alone](#provider-requirement-an-id-token-issued-to-ovumcy-alone));
+- the ID token must be issued to Ovumcy alone: an `aud` naming any other client or API is refused, whatever its `azp` says, unless the operator lists that exact audience in `OIDC_ALLOWED_EXTRA_AUDIENCES` (see [Provider requirement: an ID token issued to Ovumcy alone](#provider-requirement-an-id-token-issued-to-ovumcy-alone));
 - `OIDC_LOGIN_MODE=hybrid` keeps local username/password available alongside SSO;
 - `OIDC_LOGIN_MODE=oidc_only` closes the public local login, register, and forgot-password routes server-side — `Login`, `Register`, and `ForgotPassword` refuse the request (`403` for JSON/HTMX, a flash-carrying redirect to `/login` for a page load) before doing anything else, so this is a closed route, not merely a button removed from the page;
 - the first successful OIDC sign-in uses an existing `(issuer, subject)` link when present; a verified email claim that matches an existing local account does **not** link automatically — the callback refuses and redirects to `/login`; completing the link needs the account's current password to start a Settings step-up and a fresh interactive re-authentication at the provider to finish (no separate TOTP challenge — the provider re-authentication substitutes for it; see [How Sign-In Works](#how-sign-in-works)), because otherwise any provider able to assert someone's email address could take over their account;
@@ -82,6 +82,7 @@ Notes:
 - `OIDC_POST_LOGOUT_REDIRECT_URL`, when set, must be on the same origin as `OIDC_REDIRECT_URL`, and it must not contain query parameters or fragments.
 - `OIDC_AUTO_PROVISION=true` requires `REGISTRATION_MODE=open`.
 - `OIDC_AUTO_PROVISION_ALLOWED_DOMAINS` is optional. When present, it must be a comma-separated list such as `example.com,staff.example.com`.
+- `OIDC_ALLOWED_EXTRA_AUDIENCES` is optional and empty by default. It lists ID-token audiences besides `OIDC_CLIENT_ID` that Ovumcy accepts, comma-separated and matched exactly; an entry may not contain whitespace. Set it only for a provider that always adds one (see [Provider requirement: an ID token issued to Ovumcy alone](#provider-requirement-an-id-token-issued-to-ovumcy-alone)).
 
 ## How Sign-In Works
 
@@ -188,9 +189,11 @@ Consequence: **a provider that omits `auth_time` under `max_age=0` cannot comple
 
 ### Provider requirement: an ID token issued to Ovumcy alone
 
-Ovumcy accepts an ID token only when its `aud` claim names the Ovumcy client ID and nothing else: a single string, or an array whose every entry is that client ID. A token whose `aud` also lists another client or API is refused, even when its `azp` names Ovumcy, because such a token is a valid credential at the other audience too, and any service listed there could replay it at Ovumcy and sign in as the user. An `azp` naming another client is refused as well. There is no setting to relax this.
+Ovumcy accepts an ID token only when its `aud` claim names the Ovumcy client ID and nothing else: a single string, or an array whose every entry is that client ID. A token whose `aud` also lists another client or API is refused, even when its `azp` names Ovumcy, because such a token is a valid credential at the other audience too, and any service listed there could replay it at Ovumcy and sign in as the user. An `azp` naming another client is refused as well.
 
 Most providers issue a single-audience ID token by default. If yours adds further audiences (typically through an audience mapper, a client shared between apps, or an API resource attached to the client), **register a dedicated client for Ovumcy** that adds no other audience, and point `OIDC_CLIENT_ID` at it. Until then every SSO sign-in returns to `/login` with the generic error, and the audit stream records `action="auth.oidc_callback"` with `cause="foreign_audience"`.
+
+A provider that always adds an audience no client setting removes needs `OIDC_ALLOWED_EXTRA_AUDIENCES`: list exactly the values it adds, and nothing else. ZITADEL is the known case, because its ID token always carries the project ID beside the client ID (see [ZITADEL](#zitadel)). A token with an extra audience is accepted only when its `azp` names the Ovumcy client. Each listed audience is a party that could replay the token at Ovumcy, so list only an audience you control and trust as much as the provider itself; with ZITADEL, keep Ovumcy alone in its project, so the project ID names no other application.
 
 ## How Logout Works
 
@@ -350,6 +353,7 @@ Recommended setup:
 3. Choose the authorization code flow with a client secret.
 4. Register the exact Ovumcy callback URL.
 5. Use the public issuer root URL for `OIDC_ISSUER_URL`.
+6. Set `OIDC_ALLOWED_EXTRA_AUDIENCES` to the project's ID (the resource ID shown on the project page): ZITADEL always puts it in the ID token's `aud`, and without it every sign-in is refused with `cause="foreign_audience"`. Keep Ovumcy as the only application in that project, because ZITADEL also lists the client ID of every other application in the project, and those stay refused.
 
 Do not treat the minimal API-only compose path as enough for browser sign-in. In practice, ZITADEL's browser login flow depends on the Login UI application being deployed and reachable.
 
