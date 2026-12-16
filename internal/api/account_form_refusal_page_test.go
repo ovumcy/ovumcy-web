@@ -231,7 +231,7 @@ func TestNoJSTwoFactorDisableRefusalsSplitByTheirTarget(t *testing.T) {
 		t.Parallel()
 		subject := c.build(t, "refusal-2fa-disable-blank@example.com")
 		form := renderNoJSForm(t, subject.app, c.page, subject.cookies, c.match)
-		response := form.submit(t, subject.app, url.Values{"password": {" "}})
+		response := form.submit(t, subject.app, url.Values{"password": {""}})
 		defer func() { _ = response.Body.Close() }()
 		assertStatusCode(t, response, http.StatusSeeOther)
 		if location := response.Header.Get("Location"); location != "/settings" {
