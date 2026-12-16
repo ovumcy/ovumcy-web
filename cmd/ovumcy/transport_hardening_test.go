@@ -254,6 +254,7 @@ func TestCompressedFormIsCappedBeforeTheCSRFExtractorBindsIt(t *testing.T) {
 		body              []byte
 	}{
 		{"multipart", overType, gzipped(over)},
+		// The binder refuses this one undecoded; the case pins the 413 order.
 		{"urlencoded", fiber.MIMEApplicationForm, gzipped(urlencodedOver)},
 	} {
 		if len(tc.body) >= maxOrdinaryRequestBodyBytes {
@@ -268,5 +269,31 @@ func TestCompressedFormIsCappedBeforeTheCSRFExtractorBindsIt(t *testing.T) {
 	withinType, within := multipartBody(1024)
 	if status, body := send(withinType, gzipped(within)); status != http.StatusForbidden {
 		t.Fatalf("multipart+gzip inside the cap with no token: status %d body %q, want the CSRF 403", status, body)
+	}
+}
+
+// Under COOKIE_SECURE the session travels as __Host-ovumcy_auth: the restore's
+// cap must follow that wire name, and the unprefixed name a sibling subdomain
+// could plant must not earn it.
+func TestRequestBodyLimitForReadsTheSessionUnderItsSecureWireName(t *testing.T) {
+	handler, database := newRateLimitTestHandlerAndDBWith(t, time.UTC, true)
+	settings := uniformRateLimits(t, 100000, time.Hour)
+	app := newFiberApp(runtimeConfig{Location: time.UTC, DefaultLanguage: "en", CookieSecure: true, RateLimits: settings}, handler)
+	session := loginOnProductionStackNamed(t, app, database, "body-cap-secure@example.com", "__Host-ovumcy_csrf", "__Host-ovumcy_auth")
+	unprefixed := "ovumcy_auth=" + strings.TrimPrefix(session, "__Host-ovumcy_auth=")
+	for _, tc := range []struct {
+		cookie string
+		want   int
+	}{
+		{session, maxRequestBodyBytes},
+		{unprefixed, maxOrdinaryRequestBodyBytes},
+	} {
+		header := &fasthttp.RequestHeader{}
+		header.SetMethod(fiber.MethodPost)
+		header.SetRequestURI(importJSONPath)
+		header.Set("Cookie", tc.cookie)
+		if got := handler.RequestBodyLimitFor(header, maxRequestBodyBytes); got != tc.want {
+			t.Fatalf("cookie %q: limit %d, want %d", strings.SplitN(tc.cookie, "=", 2)[0], got, tc.want)
+		}
 	}
 }
