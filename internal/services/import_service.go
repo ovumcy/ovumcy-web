@@ -462,11 +462,13 @@ func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
 		return raw != "" && raw != neutral && kept == neutral
 	}
 	_, cycleFactorsValid := NormalizeDayCycleFactorKeys(entry.CycleFactors)
+	// The legacy field is read only when the file names no pair (normalizeDayMucusInput).
+	legacyMucusRead := strings.TrimSpace(entry.MucusSense) == "" && strings.TrimSpace(entry.MucusAppear) == ""
 
 	switch {
 	case enumDropped(entry.Flow, input.Flow, models.FlowNone),
 		enumDropped(entry.SexActivity, input.SexActivity, NormalizeDaySexActivity("")),
-		enumDropped(entry.CervicalMucus, NormalizeDayCervicalMucus(entry.CervicalMucus), NormalizeDayCervicalMucus("")),
+		legacyMucusRead && enumDropped(entry.CervicalMucus, NormalizeDayCervicalMucus(entry.CervicalMucus), NormalizeDayCervicalMucus("")),
 		enumDropped(entry.PregnancyTest, input.PregnancyTest, NormalizeDayPregnancyTest("")),
 		enumDropped(entry.LHTest, input.LHTest, NormalizeDayLHTest("")):
 		return true

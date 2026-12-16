@@ -35,7 +35,8 @@ func TestImportEntryAdjustedCountsEachDroppedValue(t *testing.T) {
 
 func TestImportEntryAdjustedIgnoresAbsentAndValidValues(t *testing.T) {
 	cases := map[string]ExportJSONEntry{
-		"empty": {},
+		"empty":                      {},
+		"legacy mucus beside a pair": {MucusSense: "dry", MucusAppear: "none", CervicalMucus: "??"},
 		"neutral words": {
 			Flow: "none", SexActivity: "none", CervicalMucus: "none",
 			PregnancyTest: "none", LHTest: "none",
