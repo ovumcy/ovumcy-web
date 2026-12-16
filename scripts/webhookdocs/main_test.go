@@ -127,7 +127,7 @@ var claimAnchors = []claimAnchor{
 		mirror: []string{
 			"private-address block",
 			gateEnv,
-			"every IPv6 transition form that embeds an IPv4",
+			"every IPv6 transition form that carries a recognisable marker or well-known prefix",
 			"validated IP",
 		},
 	},
