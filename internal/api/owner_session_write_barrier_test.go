@@ -113,7 +113,7 @@ var ownerSessionCheckBodies = map[string][]string{
 	"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFenceBestEffort":      {"(*" + dbPkg + ".UserRepository).checkedWrite"},
 	"(*" + dbPkg + ".UserRepository).checkedWrite":                            {"(*" + dbPkg + ".ownerSessionBinding).require"},
 	"(*" + dbPkg + ".CycleDayReminderRepository).Create":                      {"(*" + dbPkg + ".CycleDayReminderRepository).requireOwnerSession"},
-	"(*" + dbPkg + ".CycleDayReminderRepository).Update":                      {"(*" + dbPkg + ".CycleDayReminderRepository).requireOwnerSession"},
+	"(*" + dbPkg + ".CycleDayReminderRepository).UpdateReportingLabelCleared": {"(*" + dbPkg + ".CycleDayReminderRepository).requireOwnerSession"},
 	"(*" + dbPkg + ".CycleDayReminderRepository).requireOwnerSession":         {"(*" + dbPkg + ".ownerSessionBinding).require"},
 	"(*" + dbPkg + ".ownerSessionBinding).require":                            {dbPkg + ".requireOwnerSessionVersionForUpdate"},
 	"(*" + dbPkg + ".DailyLogRepository).RequireOwnerSessionVersionForUpdate": {dbPkg + ".requireOwnerSessionVersionForUpdate"},
@@ -135,7 +135,7 @@ var ownerSessionFencedHops = map[string][]string{
 		"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFence",
 		"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFenceOrRefuse",
 		"(*" + dbPkg + ".CycleDayReminderRepository).Create",
-		"(*" + dbPkg + ".CycleDayReminderRepository).Update",
+		"(*" + dbPkg + ".CycleDayReminderRepository).UpdateReportingLabelCleared",
 	},
 }
 

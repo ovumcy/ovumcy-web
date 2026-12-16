@@ -1,0 +1,2 @@
+### Security
+- **Account deletion clears the browser's copy.** A completed deletion (password or OIDC step-up) now answers with `Clear-Site-Data: "cache", "storage"` (not `"cookies"`, which would clear cookies for the whole parent domain; the app's own cookies are expired by name). Static files and health probes no longer carry the expiries for pre-prefix cookies under `COOKIE_SECURE`; the next ordinary page retires them. The settings page and its symptoms section read the owner role through the same normalising check as the session gate.

@@ -563,10 +563,16 @@ func TestWebhookAddressClassifiers(t *testing.T) {
 		{"fd00:ec2::253", true, false},         // a ULA neighbour: LAN, not metadata
 		{"168.63.129.16", true, true},          // Azure WireServer: a public address, denied as metadata
 		{"64:ff9b::a83f:8110", true, true},     // NAT64 wrapping 168.63.129.16
-		{"168.63.129.17", false, false},        // its public neighbour stays deliverable
-		{"192.0.0.192", true, true},            // Oracle Cloud metadata
-		{"100.100.100.200", true, true},        // Alibaba Cloud metadata
-		{"100.100.100.201", true, false},       // a CGNAT neighbour: private, not metadata
+		// ISATAP wrapping a metadata endpoint is refused with the gate off too, in
+		// both interface-id spellings; a public wrap stays deliverable.
+		{"2606:4700::5efe:169.254.169.254", true, true},
+		{"2606:4700::200:5efe:169.254.169.254", true, true},
+		{"2606:4700::5efe:168.63.129.16", true, true},
+		{"2606:4700::5efe:8.8.8.8", false, false},
+		{"168.63.129.17", false, false},  // its public neighbour stays deliverable
+		{"192.0.0.192", true, true},      // Oracle Cloud metadata
+		{"100.100.100.200", true, true},  // Alibaba Cloud metadata
+		{"100.100.100.201", true, false}, // a CGNAT neighbour: private, not metadata
 		{"fe80::1", true, false},
 		{"::1", true, false},
 		{"0.0.0.0", true, false},
@@ -843,6 +849,31 @@ func TestIsPrivateIP(t *testing.T) {
 		// textbook example ends 3fff:fdd2 — client 192.0.2.45, documentation space —
 		// which is now refused, so it can no longer stand for "both halves public".
 		"2001:0:4136:e378:8000:63bf:f7f7:f7f7": false, // both halves public
+		// ISATAP (RFC 5214): any /64 prefix, interface id 0000:5efe:a.b.c.d, or
+		// 0200:5efe:a.b.c.d when the wrapped v4 is globally unique (u/l bit set).
+		// Classified by the wrapped v4; a neighbouring interface id is not ISATAP.
+		"2606:4700::5efe:10.0.0.1":     true,  // global prefix, wraps 10.0.0.1
+		"2606:4700::200:5efe:10.0.0.1": true,  // u/l-bit variant, wraps 10.0.0.1
+		"2606:4700::5efe:127.0.0.1":    true,  // wraps loopback
+		"2606:4700::5efe:8.8.8.8":      false, // wraps a public v4, stays allowed
+		"2606:4700::200:5efe:8.8.8.8":  false, // u/l-bit variant, public
+		"2606:4700:1:2:0:5efe:a00:1":   true,  // another /64, wraps 10.0.0.1
+		"2606:4700::5efd:10.0.0.1":     false, // one bit off the marker: not ISATAP
+		"2606:4700::100:5efe:10.0.0.1": false, // other bit set in the first group: not ISATAP
+		// The ISATAP identifier is recognised under ANY prefix, including one that is
+		// itself a transition form wrapping a PUBLIC v4: the ISATAP-wrapped 10.0.0.1
+		// must still refuse, so a decode keyed on the prefix would let these through.
+		// The Teredo row wraps 192.168.0.1: its inverted client half is the public
+		// 63.87.255.254, where 10.0.0.1 would invert into the blocked 240.0.0.0/4.
+		"2002:808:808:0:0:5efe:a00:1":  true, // 6to4 prefix (8.8.8.8) + ISATAP id (10.0.0.1)
+		"2001:0:808:808:0:5efe:c0a8:1": true, // Teredo prefix (both halves public) + ISATAP id (192.168.0.1)
+		// Each byte of the identifier is load-bearing: a row per byte, wrapping a
+		// private v4 so a check that dropped that byte would read the address as
+		// ISATAP and refuse it.
+		"2606:4700:0:0:1:5efe:a00:1":   false, // byte 9 != 0
+		"2606:4700:0:0:0:5afe:a00:1":   false, // byte 10 != 0x5e
+		"2606:4700:0:0:0:5eff:a00:1":   false, // byte 11 != 0xfe
+		"2606:4700:0:0:400:5efe:a00:1": false, // byte 8 carries a bit other than u/l
 		// Ranges that are internal without wrapping anything, each with the boundary
 		// just outside it pinned so the fix cannot widen into an over-block.
 		"fec0::1":            true,  // deprecated IPv6 site-local (RFC 3879)

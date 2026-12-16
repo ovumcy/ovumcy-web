@@ -1,0 +1,3 @@
+### Fixed
+
+- **The Nginx stacks say who must own the TLS key.** Their nginx runs without `DAC_OVERRIDE`, so a key readable only by your own login stopped the proxy at start. `docs/self-hosted.md` and both `nginx.conf` files now give the key to root (`chown 0:0`, mode `0600`), and the proxy-stack smoke test boots every stack with the key and the app secret owned and moded as the runbook says, instead of world-readable. A new guard holds every shipped compose file to its container hardening: no-new-privileges, all capabilities dropped with a per-service allowlist, a read-only root, resource ceilings, the proxy's own `/32` as `TRUSTED_PROXIES`, an `ip_range` that keeps fixed addresses free, and `server_tokens off`.

@@ -14,6 +14,7 @@ func newTemplateFuncMap() template.FuncMap {
 		"formatFloat":         formatTemplateFloat,
 		"formatNumber":        formatTemplateNumber,
 		"formatQuantity":      formatTemplateQuantity,
+		"isOwnerUser":         services.IsOwnerUser,
 		"joinUnit":            services.JoinUnit,
 		"unitSuffix":          services.UnitSuffix,
 		"t": func(messages map[string]string, key string) string {

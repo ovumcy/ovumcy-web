@@ -300,6 +300,13 @@ const (
 
 	headerClearSiteData = "Clear-Site-Data"
 	clearSiteDataCache  = `"cache"`
+	// clearSiteDataErasure is what a completed account deletion sends: the
+	// browser drops this origin's cache and storage. It leaves out "cookies" on
+	// purpose: that directive clears cookies for the whole registrable domain,
+	// so it would sign the browser out of every sibling application on the
+	// parent domain, the identity provider included. The app's own cookies are
+	// expired by name when the session ends.
+	clearSiteDataErasure = `"cache", "storage"`
 
 	robotsTxtBody = "User-agent: *\nDisallow: /\n"
 )

@@ -113,6 +113,9 @@ func TestErasureStepupClearsDataOnlyAfterAFreshReauth(t *testing.T) {
 	if got := countStepupDayEntries(t, fixture); got != 0 {
 		t.Fatalf("expected the diary to be wiped after the callback, day entries = %d", got)
 	}
+	if got := callbackResponse.Header.Get(headerClearSiteData); got != "" {
+		t.Fatalf("clear-data keeps the account, so it must not send Clear-Site-Data, got %q", got)
+	}
 	if got := countStepupAccounts(t, fixture); got != 1 {
 		t.Fatal("clear-data must keep the account itself")
 	}
@@ -154,6 +157,10 @@ func TestErasureStepupDeletesAccountOnlyAfterAFreshReauth(t *testing.T) {
 	}
 	fixture.oidcStub.assertReauthExchangeMatchesStart(t, "callback-code")
 
+	if got := callbackResponse.Header.Get(headerClearSiteData); got != `"cache", "storage"` {
+		t.Fatalf("expected Clear-Site-Data on the step-up deletion, got %q", got)
+	}
+
 	// The erasure completes through the same applyDeleteAccount as the
 	// password-gated route, so this arm must retract the session's cookies too —
 	// the language cache included, since the account it mirrored no longer
@@ -185,32 +192,38 @@ func TestErasureStepupKeepsDataWhenTheReauthIsRefused(t *testing.T) {
 		{name: "identity mismatch", reauthErr: services.ErrOIDCReauthIdentityMismatch},
 		{name: "provider unavailable", reauthErr: services.ErrOIDCUnavailable},
 	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
+		for _, path := range []string{"/api/v1/users/current/data-wipe/step-up", "/api/v1/users/current/deletion/step-up"} {
+			operation := path[strings.LastIndex(path, "/users/current/")+len("/users/current/"):]
+			t.Run(testCase.name+" "+operation, func(t *testing.T) {
+				t.Parallel()
 
-			fixture := newOIDCStepupFixture(t, "settings-erasure-refused-"+strings.ReplaceAll(testCase.name, " ", "-")+"@example.com")
-			fixture.oidcStub.reauthErr = nil
-			seedStepupDayEntry(t, fixture)
+				fixture := newOIDCStepupFixture(t, "settings-erasure-refused-"+strings.ReplaceAll(testCase.name+" "+operation, " ", "-")+"@example.com")
+				fixture.oidcStub.reauthErr = nil
+				seedStepupDayEntry(t, fixture)
 
-			startResponse := postErasureStepupStart(t, fixture, "/api/v1/users/current/data-wipe/step-up")
-			defer func() { _ = startResponse.Body.Close() }()
-			stepupCookie := readStepupCookie(t, startResponse)
-			state := extractStepupCallbackState(t, fixture)
+				startResponse := postErasureStepupStart(t, fixture, path)
+				defer func() { _ = startResponse.Body.Close() }()
+				stepupCookie := readStepupCookie(t, startResponse)
+				state := extractStepupCallbackState(t, fixture)
 
-			// Refuse only at the exchange, so the request reaches the same place
-			// the successful case does and diverges exactly at the verdict.
-			fixture.oidcStub.reauthErr = testCase.reauthErr
+				// Refuse only at the exchange, so the request reaches the same place
+				// the successful case does and diverges exactly at the verdict.
+				fixture.oidcStub.reauthErr = testCase.reauthErr
 
-			callbackResponse := postOIDCStepupCallback(t, fixture, stepupCookie, state, "callback-code")
-			defer func() { _ = callbackResponse.Body.Close() }()
+				callbackResponse := postOIDCStepupCallback(t, fixture, stepupCookie, state, "callback-code")
+				defer func() { _ = callbackResponse.Body.Close() }()
 
-			if got := countStepupDayEntries(t, fixture); got != 1 {
-				t.Fatalf("a refused reauth must erase nothing, day entries = %d", got)
-			}
-			if got := countStepupAccounts(t, fixture); got != 1 {
-				t.Fatal("a refused reauth must leave the account in place")
-			}
-		})
+				if got := callbackResponse.Header.Get(headerClearSiteData); got != "" {
+					t.Fatalf("a refused reauth must not send Clear-Site-Data, got %q", got)
+				}
+				if got := countStepupDayEntries(t, fixture); got != 1 {
+					t.Fatalf("a refused reauth must erase nothing, day entries = %d", got)
+				}
+				if got := countStepupAccounts(t, fixture); got != 1 {
+					t.Fatal("a refused reauth must leave the account in place")
+				}
+			})
+		}
 	}
 }
 
@@ -429,6 +442,9 @@ func TestErasureStepupCallbackSurvivesAStorageFailure(t *testing.T) {
 			callbackResponse := postOIDCStepupCallback(t, fixture, stepupCookie, state, "callback-code")
 			defer func() { _ = callbackResponse.Body.Close() }()
 
+			if got := callbackResponse.Header.Get(headerClearSiteData); got != "" {
+				t.Fatalf("a failed erasure must not send Clear-Site-Data, got %q", got)
+			}
 			if got := countStepupAccounts(t, fixture); got != 1 {
 				t.Fatalf("a failed erasure must leave the account in place, accounts = %d", got)
 			}

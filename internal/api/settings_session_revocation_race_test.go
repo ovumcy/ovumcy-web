@@ -137,6 +137,9 @@ func TestDeleteAccountStepupRefusesASessionARevocationCommittedMidwayWouldNotRea
 	if location := response.Header.Get("Location"); location != "/login" {
 		t.Fatalf("expected the signed-out refusal to land on /login, got %d %q", response.StatusCode, location)
 	}
+	if got := response.Header.Get(headerClearSiteData); got != "" {
+		t.Fatalf("a refused deletion must not send Clear-Site-Data, got %q", got)
+	}
 	if cleared := responseCookie(response.Cookies(), wireNameFor(t, authCookieName, fixture.cookieSecure)); cleared == nil || strings.TrimSpace(cleared.Value) != "" {
 		t.Fatalf("expected the refusal to clear the auth cookie, got %#v", cleared)
 	}

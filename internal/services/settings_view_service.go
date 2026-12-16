@@ -401,7 +401,7 @@ func (service *SettingsViewService) BuildSettingsEgressViewData(ctx context.Cont
 }
 
 func (service *SettingsViewService) BuildSettingsSymptomsViewData(ctx context.Context, user *models.User) (SettingsSymptomsViewData, error) {
-	if user == nil || user.Role != models.RoleOwner || service.symptoms == nil {
+	if !IsOwnerUser(user) || service.symptoms == nil {
 		return SettingsSymptomsViewData{}, nil
 	}
 

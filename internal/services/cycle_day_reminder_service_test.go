@@ -87,9 +87,17 @@ func (store *fakeCycleDayReminderStore) Create(_ context.Context, userID uint, i
 	return store.err
 }
 
-func (store *fakeCycleDayReminderStore) Update(_ context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) error {
+func (store *fakeCycleDayReminderStore) UpdateReportingLabelCleared(_ context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) (bool, error) {
 	store.calls = append(store.calls, fakeCycleDayReminderStoreCall{op: "update", userID: userID, ruleID: ruleID, input: input})
-	return store.err
+	if store.err != nil {
+		return false, store.err
+	}
+	for _, rule := range store.rules {
+		if rule.ID == ruleID && rule.UserID == userID {
+			return input.Label == "" && rule.Label != "", nil
+		}
+	}
+	return false, nil
 }
 
 func (store *fakeCycleDayReminderStore) Delete(_ context.Context, userID uint, ruleID uint) error {
@@ -150,8 +158,7 @@ func TestCycleDayReminderServicePassesOwnerScopedWritesToTheStore(t *testing.T) 
 	want := []fakeCycleDayReminderStoreCall{
 		{op: "list", userID: 7},
 		{op: "create", userID: 7, input: models.CycleDayReminderInput{CycleDay: 5, RemindAtHour: 9, Label: "iron", SendLabel: true}},
-		// an unlabelled update reads the stored label to tell a blanking apart
-		{op: "list", userID: 7},
+		// the stored label is read inside the update itself, never by a separate list
 		{op: "update", userID: 7, ruleID: 3, input: models.CycleDayReminderInput{CycleDay: 6, RemindAtHour: 10}},
 		{op: "delete", userID: 7, ruleID: 3},
 	}
@@ -293,6 +300,6 @@ type updateFailingReminderStore struct {
 	*fakeCycleDayReminderStore
 }
 
-func (store *updateFailingReminderStore) Update(context.Context, uint, uint, models.CycleDayReminderInput) error {
-	return ErrCycleDayReminderNotFound
+func (store *updateFailingReminderStore) UpdateReportingLabelCleared(context.Context, uint, uint, models.CycleDayReminderInput) (bool, error) {
+	return false, ErrCycleDayReminderNotFound
 }

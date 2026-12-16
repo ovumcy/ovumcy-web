@@ -87,15 +87,16 @@ const (
 	publishWorkflow = ".github/workflows/docker-image.yml"
 	publishJob      = "publish"
 
-	resolveStep   = "Resolve the registry image name"
-	pushStep      = "Push the image by digest, under no public tag"
-	signStep      = "Sign the pushed digest"
-	attestStep    = "Attest build provenance"
-	verifyStep    = "Verify the signature and provenance before promoting"
-	sbomStep      = "Verify the SBOM attestation on every platform before promoting"
-	freshnessStep = "Refuse to move the public aliases backwards"
-	promoteStep   = "Promote the signed digest to its public tags"
-	publicStep    = "Verify every public tag anonymously and against the signed digest"
+	resolveStep    = "Resolve the registry image name"
+	pushStep       = "Push the image by digest, under no public tag"
+	signStep       = "Sign the pushed digest"
+	attestStep     = "Attest build provenance"
+	sbomAttestStep = "Attest the SBOM of every platform"
+	verifyStep     = "Verify the signature and provenance before promoting"
+	sbomStep       = "Verify the SBOM attestation on every platform before promoting"
+	freshnessStep  = "Refuse to move the public aliases backwards"
+	promoteStep    = "Promote the signed digest to its public tags"
+	publicStep     = "Verify every public tag anonymously and against the signed digest"
 
 	installCosignStep = "Install Cosign"
 	pullTrivyStep     = "Pull Trivy image"
@@ -193,6 +194,7 @@ func TestNoPublicTagIsCreatedBeforeTheSignature(t *testing.T) {
 	sign := index(signStep)
 	attest := index(attestStep)
 	verify := index(verifyStep)
+	sbomAttest := index(sbomAttestStep)
 	sbom := index(sbomStep)
 	freshness := index(freshnessStep)
 	promote := index(promoteStep)
@@ -210,7 +212,12 @@ func TestNoPublicTagIsCreatedBeforeTheSignature(t *testing.T) {
 		{sign, promote, signStep, promoteStep, "a tag written before the signature is an unsigned public release for as long as the signing step takes, and forever if it fails"},
 		{attest, promote, attestStep, promoteStep, "provenance is promised for every published image, so the alias must not exist before the attestation does"},
 		{verify, promote, verifyStep, promoteStep, "the signature and the attestation are two API calls that reported success; the promotion is gated on reading them back, not on their exit codes"},
-		{verify, sbom, verifyStep, sbomStep, "the SBOM is bound to the release only through the index digest, so it is read back after that digest's signature verified, not before"},
+		{push, sbomAttest, pushStep, sbomAttestStep, "the SBOM is attested from the pushed index, so there is nothing to attest before the push"},
+		{sign, sbomAttest, signStep, sbomAttestStep, "an attestation is made under the same keyless identity as the signature, after the digest has been judged and signed"},
+		{sbomAttest, verify, sbomAttestStep, verifyStep, "the verification step is the first that reads what an operator reads, so every attestation it covers is made before it"},
+		{sbomAttest, sbom, sbomAttestStep, sbomStep, "the SBOM attestation is read back by the step after it, and cannot be read before it exists"},
+		{sbomAttest, promote, sbomAttestStep, promoteStep, "the SBOM attestation must exist before any public alias does"},
+		{verify, sbom, verifyStep, sbomStep, "the SBOM attestation is verified against the signer identity the signature step derives, so it is read back after that step, not before"},
 		{sbom, promote, sbomStep, promoteStep, "an SBOM is promised for every published image, so the alias must not exist before the SBOM has been read back"},
 		{freshness, promote, freshnessStep, promoteStep, "the aliases are written by the promotion and mirrored after it, so a run that is older than the live image has to be refused before the first of those writes, not after"},
 		{promote, public, promoteStep, publicStep, "the public check reads the tags the promotion writes"},
@@ -294,6 +301,7 @@ func TestOnlyReviewedStepsRunBeforeThePromotion(t *testing.T) {
 		installCosignStep,
 		signStep,
 		attestStep,
+		sbomAttestStep,
 		verifyStep,
 		sbomStep,
 		freshnessStep,
@@ -662,6 +670,16 @@ func TestTheSigningStepsActOnThePushedDigest(t *testing.T) {
 			step:     verifyStep,
 			contains: []string{"cosign verify", "gh attestation verify", "steps.build.outputs.digest"},
 			because:  "signing and attesting are two API calls that reported success; this step is the only one that reads either back, and the promotion below is gated on it",
+		},
+		{
+			step:     sbomAttestStep,
+			contains: []string{"cosign attest", "--type spdxjson", "steps.build.outputs.digest"},
+			because:  "the SBOM claim must be a keyless attestation over the digest this run pushed",
+		},
+		{
+			step:     sbomStep,
+			contains: []string{"cosign verify-attestation", "--type spdxjson", "--certificate-identity-regexp", "steps.verify.outputs.identity_regexp", `--certificate-github-workflow-ref "${RUN_REF}"`, `--certificate-github-workflow-sha "${RUN_SHA}"`, "RUN_REF: ${{ github.ref }}", "RUN_SHA: ${{ github.sha }}"},
+			because:  "an attestation nothing reads back is a claim nobody checked, and the check must pin the workflow's identity, not accept any signer",
 		},
 		{
 			step:     sbomStep,

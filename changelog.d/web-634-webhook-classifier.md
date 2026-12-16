@@ -1,0 +1,2 @@
+### Security
+- The webhook address classifier now decodes ISATAP addresses (any /64 prefix, interface identifier `0000:5efe:` or `0200:5efe:` plus an IPv4) and classifies them by the IPv4 they wrap. Operator-chosen network-specific NAT64 prefixes remain undecoded, and the docs now state that the webhook test message answers synchronously, so its response time is observable when `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` is off.

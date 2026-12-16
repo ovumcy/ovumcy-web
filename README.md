@@ -79,7 +79,7 @@ docker compose up -d
 
 Then open `http://127.0.0.1:8080`.
 
-The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31`, from GHCR, pinned to that release's index digest; no GitHub login is needed. `pull_policy: always` re-checks the registry on every restart, but the digest fixes the bytes, so a moved tag cannot change what runs; moving to a new release means taking its new pin from the release's compose file or README. The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names. `:latest` names the newest stable release (a pre-release tag never moves it); `:main` is the moving pre-release channel built from the tip of `main`, signed the same way but not a release, so pin a release at its digest for anything you rely on. To run a different release, set `OVUMCY_IMAGE` in `.env` or on the command line, as `tag@digest` (a bare tag runs whatever the tag points at when pulled; [Verify the image](#verify-the-image) shows how to look up and check a release's digest):
+The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31`, from GHCR, pinned to that release's index digest; no GitHub login is needed. `pull_policy: always` re-checks the registry on every restart, but the digest fixes the bytes, so a moved tag cannot change what runs; moving to a new release means taking its new pin from the compose file or README on `main`, or looking its digest up yourself. A release's own tagged files cannot carry its digest, because the image is built from them, so they name the release before it, or a bare tag. The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names. `:latest` names the newest stable release (a pre-release tag never moves it); `:main` is the moving pre-release channel built from the tip of `main`, signed the same way but not a release, so pin a release at its digest for anything you rely on. To run a different release, set `OVUMCY_IMAGE` in `.env` or on the command line, as `tag@digest` (a bare tag runs whatever the tag points at when pulled; [Verify the image](#verify-the-image) shows how to look up and check a release's digest):
 
 ```bash
 OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31 docker compose up -d
@@ -117,7 +117,7 @@ Keep the `SECRET_KEY` you generate: a recreated container needs the same one. Wi
 <details>
 <summary><strong>Verify the image before running it (recommended)</strong></summary>
 
-Every published image is Cosign-signed (keyless, via GitHub Actions OIDC — no long-lived signing key), carries a SLSA build-provenance attestation, and ships an SBOM attached at build time. Verifying a tagged release needs [`cosign`](https://docs.sigstore.dev/cosign/installation/), the [`gh`](https://cli.github.com/) CLI signed in to any GitHub account, `git` and `docker`. The checks bind the image to the [`v2.5.0` tag](https://github.com/ovumcy/ovumcy-web/releases/tag/v2.5.0) and to the commit it names, not merely to this repository, so an image this workflow signed for another release or for `main` fails them:
+Every published image is Cosign-signed (keyless, via GitHub Actions OIDC — no long-lived signing key), carries a SLSA build-provenance attestation, and ships an SBOM attached at build time. Releases after v2.5.0 also sign that SBOM as a separate per-platform attestation; v2.5.0 and earlier carry only the in-index BuildKit SBOM, covered by the index signature. Verifying a tagged release needs [`cosign`](https://docs.sigstore.dev/cosign/installation/), the [`gh`](https://cli.github.com/) CLI signed in to any GitHub account, `git` and `docker`. The checks bind the image to the [`v2.5.0` tag](https://github.com/ovumcy/ovumcy-web/releases/tag/v2.5.0) and to the commit it names, not merely to this repository, so an image this workflow signed for another release or for `main` fails them:
 
 ```bash
 TAG=v2.5.0
@@ -138,13 +138,24 @@ gh attestation verify "oci://ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --repo ovumc
   --signer-workflow ovumcy/ovumcy-web/.github/workflows/docker-image.yml \
   --source-ref "refs/tags/$TAG" --source-digest "${SHA:?}"
 
-# 3. SBOM attached at build time
+# 3. SBOM (releases after v2.5.0 only; v2.5.0 and earlier carry no SBOM attestation):
+#    the build's SPDX document, signed by this workflow for the platform you run
+#    (the manifest of that platform, not the index; swap linux/amd64 for linux/arm64 if needed)
+PLATFORM_REF=$(docker buildx imagetools inspect "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" \
+  | awk '/^ *Name:/{n=$2} /Platform: +linux\/amd64$/{print n}')
+cosign verify-attestation --type spdxjson "${PLATFORM_REF:?}" \
+  --certificate-identity "https://github.com/ovumcy/ovumcy-web/.github/workflows/docker-image.yml@refs/tags/$TAG" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-ref "refs/tags/$TAG" \
+  --certificate-github-workflow-sha "${SHA:?}"
+
+# The same document, unsigned, as stored inside the image index
 docker buildx imagetools inspect "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --format '{{ json .SBOM }}'
 ```
 
-`${SHA:?}` and `${DIGEST:?}` stop a command whose lookup came back empty. They are load-bearing: cosign and `gh` read an empty commit as no constraint at all, and the check passes without it.
+`${SHA:?}`, `${DIGEST:?}` and `${PLATFORM_REF:?}` stop a command whose lookup came back empty. They are load-bearing: cosign and `gh` read an empty commit as no constraint at all, and the check passes without it. The SBOM attestation is bound to each platform's own manifest digest and printed as a signed in-toto statement; its base64 payload is the in-toto statement whose predicate is the SPDX document. The attestation is published on GHCR; it is not guaranteed on Docker Hub (`promote-latest`'s recursive copy may carry it), so verify check 3 on the GHCR name with the same platform digest (the mirror copies the index byte for byte, so the digests are equal).
 
-The Docker Hub mirror answers to the same checks: substitute `docker.io/ovumcy/ovumcy-web` for the GHCR name, in the digest lookup too. The mirror is a copy of the signed manifest, not a second build; it is signed on Docker Hub itself by the same workflow identity over the same digest, and the release workflow refuses to report the mirror published until that signature verifies on Docker Hub. Details: [SECURITY.md](SECURITY.md#verifying-release-authenticity).
+The Docker Hub mirror answers to checks 1 and 2: substitute `docker.io/ovumcy/ovumcy-web` for the GHCR name, in the digest lookup too. The mirror is a copy of the signed manifest, not a second build; it is signed on Docker Hub itself by the same workflow identity over the same digest, and the release workflow refuses to report the mirror published until that signature verifies on Docker Hub. Details: [SECURITY.md](SECURITY.md#verifying-release-authenticity).
 
 The `v2.5.0` tag is mutable, which is why the shipped compose files and example `.env` templates name it together with its digest: `pull_policy: always` re-pulls on every restart, and only the digest keeps those restarts on the bytes you checked. If you set `OVUMCY_IMAGE` yourself, pin the digest you just checked rather than the bare tag:
 
@@ -162,11 +173,17 @@ echo "OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}"
 Each new GitHub Release carries static Linux binaries for `amd64` and `arm64` (`ovumcy_<tag>_linux_<arch>.tar.gz`), a `SHA256SUMS` file and a build provenance attestation; releases published before these were added have none. The binary is self-contained: templates, assets, translations, migrations and time zone data are built in, so the host needs neither Go nor Node.js, only a CA certificate bundle for outbound HTTPS (OIDC sign-in, webhooks). Verify the archive before you run it:
 
 ```bash
+TAG=<tag>
 sha256sum --check --ignore-missing SHA256SUMS
-gh attestation verify ovumcy_<tag>_linux_amd64.tar.gz --repo ovumcy/ovumcy-web \
+# The archive is an asset of this release, by digest, not by file name
+gh release verify-asset "$TAG" "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web
+# Built by the release workflow of this repository
+gh attestation verify "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web \
   --signer-workflow ovumcy/ovumcy-web/.github/workflows/release-binaries.yml
-tar -xzf ovumcy_<tag>_linux_amd64.tar.gz
+tar -xzf "ovumcy_${TAG}_linux_amd64.tar.gz"
 ```
+
+The build provenance alone does not tie an archive to its release: the workflow runs from `main` after the image is published, so the attestation records `refs/heads/main`, not the tag. A renamed archive from an older release passes `gh attestation verify`. `gh release verify-asset` closes that gap, because GitHub's signed release attestation lists each asset of the release by digest.
 
 Then start it with a secret, a database path and a restore fence path. The fence directory must be on persistent storage and outside whatever your database backups capture, and both paths must be absolute: see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). Without `CALENDAR_FEED_FENCE_PATH` the server refuses to start.
 
