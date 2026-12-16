@@ -632,3 +632,69 @@ func TestRegenerateRecoveryCodeCodeBudgetExhaustedRefusesTheCorrectCode(t *testi
 		t.Fatal("the recovery code was rotated after the code budget was spent")
 	}
 }
+
+// A storage fault while claiming the authenticator code's step is a server
+// error on both routes that check the code, and nothing is written.
+func TestSecondFactorClaimFaultAnswersAServerErrorAndWritesNothing(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "second-factor-claim-fault@example.com")
+	mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+	enableTOTPForSettingsTest(t, &ctx)
+	before := storedRecoveryCodeHash(t, ctx)
+
+	const refuseClaim = "test:second-factor-refuse-step-claim"
+	var refused atomic.Int32
+	if err := ctx.database.Callback().Update().Before("gorm:update").Register(refuseClaim, func(tx *gorm.DB) {
+		updates, ok := tx.Statement.Dest.(map[string]any)
+		if !ok {
+			return
+		}
+		if _, claimsStep := updates["totp_last_used_step"]; !claimsStep || len(updates) != 1 {
+			return
+		}
+		refused.Add(1)
+		_ = tx.AddError(gorm.ErrInvalidDB)
+	}); err != nil {
+		t.Fatalf("register the claim-refusing callback: %v", err)
+	}
+	t.Cleanup(func() { _ = ctx.database.Callback().Update().Remove(refuseClaim) })
+
+	resp := sendDisableTOTP(t, ctx, "StrongPass1")
+	assertDisableTOTPRefused(t, resp, http.StatusInternalServerError, "totp internal error", "disable with a failing step claim")
+	if !totpEnabledInDatabase(t, ctx) {
+		t.Fatal("a disable whose code could not be claimed turned 2FA off")
+	}
+
+	resp = sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, disableTOTPFixtureSecret)}})
+	assertDisableTOTPRefused(t, resp, http.StatusInternalServerError, "totp internal error", "regeneration with a failing step claim")
+	if storedRecoveryCodeHash(t, ctx) != before {
+		t.Fatal("a regeneration whose code could not be claimed rotated the recovery code")
+	}
+	if refused.Load() != 2 {
+		t.Fatalf("anchor: the step claim was refused %d times, want 2", refused.Load())
+	}
+}
+
+// A JSON body whose code is not a string is refused as an invalid code, after
+// the password, and rotates nothing.
+func TestRegenerateRecoveryCodeRefusesACodeOfTheWrongJSONType(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "recovery-regen-code-type@example.com")
+	mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+	enableTOTPForSettingsTest(t, &ctx)
+	before := storedRecoveryCodeHash(t, ctx)
+
+	request := httptest.NewRequest(http.MethodPost, regenerateRecoveryCodePath, strings.NewReader(`{"password":"StrongPass1","code":123456}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("X-CSRF-Token", ctx.csrfToken)
+	request.Header.Set("Cookie", settingsCookieHeader(ctx.authCookie, ctx.csrfCookie))
+	bindDayWriteForTest(t, request, ctx.user.ID)
+	resp, err := ctx.app.Test(request, testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("regeneration request: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	assertDisableTOTPRefused(t, resp, http.StatusUnauthorized, "totp invalid code", "a numeric code")
+	if storedRecoveryCodeHash(t, ctx) != before {
+		t.Fatal("the recovery code was rotated on a code of the wrong type")
+	}
+}
