@@ -440,6 +440,12 @@ blocked. The result is not stored and does not change the last-delivered or
 last-failed lines, which describe reminders only. Each owner may send five test
 messages per hour, one at a time.
 
+The test message answers while the request is still open, so with
+`WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false` how long the card takes to answer tells a
+closed port, a filtered one and an open one apart on the server's network. The
+answer is neither deferred nor padded; with the block on, every refusal happens
+before any connection is attempted and there is no such signal.
+
 With `WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false` the answer names the reason, so
 every account can learn whether an address it saves is reachable and answers
 2xx. That is the trust the setting already declares; do not combine it with
@@ -498,9 +504,12 @@ Operator-relevant summary (the full, test-backed claim list lives in
   embedded address decides the verdict, not the IPv6 wrapper: `[2002:7f00:1::]`
   is `127.0.0.1` written differently, and it is refused. The decoded forms are
   RFC 6052 NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`), Teredo (`2001::/32`),
-  IPv4-compatible (`::/96`) and IPv4-translated (`::ffff:0:0:0/96`). A form
-  wrapping a **public** IPv4 stays allowed, since that is where it really
-  routes. This same flag, resolved the same way, applies to both the CLI pass
+  IPv4-compatible (`::/96`), IPv4-translated (`::ffff:0:0:0/96`) and ISATAP
+  (RFC 5214; any /64 prefix with the interface identifier `0000:5efe:` or
+  `0200:5efe:` followed by the IPv4). A form wrapping a **public** IPv4 stays
+  allowed, since that is where it really routes. A network-specific NAT64 prefix
+  your operator chose (RFC 6052 section 2.2, /32 to /96) cannot be recognised
+  from the address alone and is not decoded. This same flag, resolved the same way, applies to both the CLI pass
   and the built-in scheduler. The server also logs a startup warning when
   `REGISTRATION_MODE=open` is combined with an explicit
   `WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false`, surfacing exactly this
