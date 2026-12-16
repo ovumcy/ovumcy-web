@@ -8,6 +8,11 @@ name: Release binaries
 # It runs only after "Docker Image" succeeded on the tag push, so the binaries
 # inherit every gate the image release passes (verify-release-tag, main
 # containment, the required lanes) and never ship for a tag whose image did not.
+# That includes `verify-mirror`: binaries wait for the Docker Hub mirror to
+# verify the way an operator checks it, and a re-run of that job alone, once
+# green, completes the run again and starts this workflow. The step `Refuse a
+# run whose Docker Hub mirror did not verify` asks for that job by name, so the
+# hold does not rest on the run's overall conclusion alone.
 #
 # The build mirrors the Dockerfile's (CGO off, -trimpath, buildVersion = the
 # tagged commit) and adds the timetzdata tag, since a bare host may ship no
@@ -41,15 +46,33 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      actions: read
     env:
       RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
       RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
     steps:
       - name: Refuse a malformed tag name
         shell: bash
         run: |
           if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::'$RELEASE_TAG' is not a vX.Y.Z tag"
+            exit 1
+          fi
+
+      - name: Refuse a run whose Docker Hub mirror did not verify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! conclusions="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?filter=latest" \
+            --jq '.jobs[] | select(.name == "verify-mirror") | .conclusion')"; then
+            echo "::error::the jobs of Docker Image run ${RUN_ID} could not be read, so whether its Docker Hub mirror verified is unknown; nothing is built."
+            exit 1
+          fi
+          if [ "$conclusions" != "success" ]; then
+            echo "::error::Docker Image run ${RUN_ID} has verify-mirror concluded as '${conclusions:-absent}', not one success: the Docker Hub mirror of ${RELEASE_TAG} is not verified, so no binary is built for it. Re-run that job; a green re-run starts this workflow again."
             exit 1
           fi
 

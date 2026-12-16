@@ -155,6 +155,7 @@ func TestEveryAskOfTheHighestStableTagRunsTheCheckedInScript(t *testing.T) {
 		{publishWorkflow, publishJob, mirrorStep},
 		{promoteWorkflow, promoteJob, promoteRefuseStep},
 		{promoteWorkflow, promoteJob, promoteRecheckStep},
+		{driftWorkflow, driftJob, driftStep},
 	} {
 		job := workflowfile.Job(t, site.workflow, site.job)
 		block := withoutComments(workflowfile.Step(t, site.workflow, site.job, job, site.step))

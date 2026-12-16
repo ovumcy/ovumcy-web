@@ -22,8 +22,13 @@ concurrency:
 jobs:
   verify-aliases:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
+      # Only for scripts/ci/highest-stable-tag.sh; nothing checked out is built.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Install Cosign
         # The version docker-image.yml signs with, for that file's reasons.
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -31,14 +36,26 @@ jobs:
           cosign-release: v3.0.6
 
       - name: Verify latest and main on GHCR and on the Docker Hub mirror
-        # `latest` is signed by a release tag's run and `main` by a push to
-        # `main`, so each is pinned to that ref form and to nothing looser.
-        # The commit is not pinned: which commit an alias names moves, and
-        # the publish run pinned it when it wrote the alias. Both registries
-        # must resolve each alias to the same digest — the mirror is a copy,
-        # never a second build. A publish in flight can move `main` between
-        # the two reads; a re-run tells that apart from drift.
+        # `latest` is pinned to the release tag that must have signed it — the
+        # highest stable tag, the only one docker-image.yml and
+        # promote-latest.yml let `latest` name — so a `latest` moved back to an
+        # older, still validly signed release is refused. `main` is pinned to
+        # its branch ref. The commit is not pinned: which commit an alias names
+        # moves, and the publish run pinned it when it wrote the alias. Both
+        # registries must resolve each alias to the same digest — the mirror
+        # is a copy, never a second build. A publish in flight can move `main`
+        # between the two reads, or leave `latest` behind a tag pushed minutes
+        # ago; a re-run tells that apart from drift.
+        #
+        # An anonymous read is throttled by Docker Hub's pull limit (429). That
+        # verdict alone, matched by its words and never by a bare `429` a
+        # digest can contain, is asked again within RATE_LIMIT_ATTEMPTS; any
+        # other refusal is the answer.
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RATE_LIMIT_ATTEMPTS: 4
+          RATE_LIMIT_DELAY_SECONDS: 30
         run: |
           set -euo pipefail
 
@@ -51,28 +68,91 @@ jobs:
           path="${GITHUB_REPOSITORY,,}"
           signer="^https://github\.com/${GITHUB_REPOSITORY//./[.]}/\.github/workflows/docker-image\.yml@"
 
+          # v0.0.0 is below every release, so status 1 is the expected answer
+          # and carries the highest stable tag; 0 means there is none.
+          rc=0
+          highest="$(bash "${GITHUB_WORKSPACE}/scripts/ci/highest-stable-tag.sh" v0.0.0)" || rc=$?
+          case "$rc" in
+            1) ;;
+            0)
+              echo "::error::this repository has no stable release tag, so nothing can have signed latest."
+              exit 1
+              ;;
+            *)
+              echo "::error::the highest-stable-tag check ended with status ${rc}, so which release latest must name is unknown."
+              exit 1
+              ;;
+          esac
+          if ! [[ "$highest" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::the highest-stable-tag check named '${highest}', which is not a stable release tag."
+            exit 1
+          fi
+
+          call_out="$(mktemp)"
+          call_log="$(mktemp)"
+          trap 'rm -f "$call_out" "$call_log"' EXIT
+          # Status 0: answered. 1: refused. 2: still throttled after the last attempt.
+          rate_limited() {
+            local attempt=1
+            while true; do
+              if "$@" > "$call_out" 2> "$call_log"; then
+                cat "$call_log" >&2
+                cat "$call_out"
+                return 0
+              fi
+              cat "$call_log" >&2
+              if ! grep -qiE 'TOOMANYREQUESTS|429 Too Many Requests|response status code 429' "$call_log"; then
+                return 1
+              fi
+              if [ "${attempt}" -ge "${RATE_LIMIT_ATTEMPTS}" ]; then
+                return 2
+              fi
+              echo "attempt ${attempt} of ${RATE_LIMIT_ATTEMPTS} hit a registry's rate limit; waiting $(( attempt * RATE_LIMIT_DELAY_SECONDS ))s." >&2
+              sleep "$(( attempt * RATE_LIMIT_DELAY_SECONDS ))"
+              attempt=$(( attempt + 1 ))
+            done
+          }
+
           failed=0
           for alias in latest main; do
             case "$alias" in
-              latest) identity="${signer}refs/tags/v[0-9]+\.[0-9]+\.[0-9]+\$" ;;
+              latest) identity="${signer}refs/tags/${highest//./\\.}\$" ;;
               main) identity="${signer}refs/heads/main\$" ;;
             esac
             digests=()
             for registry in ghcr.io docker.io; do
               image="${registry}/${path}"
-              if ! digest="$(docker buildx imagetools inspect "${image}:${alias}" --format '{{ .Manifest.Digest }}')" || [ -z "$digest" ]; then
-                echo "::error::${image}:${alias} could not be resolved anonymously."
+              rc=0
+              digest="$(rate_limited docker buildx imagetools inspect "${image}:${alias}" --format '{{ .Manifest.Digest }}')" || rc=$?
+              if [ "$rc" -eq 2 ]; then
+                echo "::error::${image}:${alias} could not be resolved: the registry's rate limit held through ${RATE_LIMIT_ATTEMPTS} attempts. Re-run this workflow."
                 failed=1
                 continue
               fi
-              if cosign verify "${image}@${digest}" \
-                --certificate-identity-regexp "$identity" \
-                --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null; then
-                echo "${image}:${alias} -> ${digest} verifies under ${identity}."
-              else
-                echo "::error::${image}:${alias} resolves to ${digest}, which does not verify under ${identity}."
+              if [ "$rc" -ne 0 ] || ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+                echo "::error::${image}:${alias} could not be resolved anonymously to a digest."
                 failed=1
+                continue
               fi
+              rc=0
+              rate_limited cosign verify "${image}@${digest}" \
+                --certificate-identity-regexp "$identity" \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null || rc=$?
+              case "$rc" in
+                0) echo "${image}:${alias} -> ${digest} verifies under ${identity}." ;;
+                2)
+                  echo "::error::${image}@${digest} could not be verified: the registry's rate limit held through ${RATE_LIMIT_ATTEMPTS} attempts. Re-run this workflow."
+                  failed=1
+                  ;;
+                *)
+                  if [ "$alias" = latest ]; then
+                    echo "::error::${image}:${alias} resolves to ${digest}, which does not verify as signed by ${highest}, the highest stable release; latest names an older release or an unsigned image."
+                  else
+                    echo "::error::${image}:${alias} resolves to ${digest}, which does not verify under ${identity}."
+                  fi
+                  failed=1
+                  ;;
+              esac
               digests+=("$digest")
             done
             if [ "${#digests[@]}" -eq 2 ] && [ "${digests[0]}" != "${digests[1]}" ]; then
