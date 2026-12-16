@@ -1,6 +1,7 @@
 package services
 
 import (
+	"slices"
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
@@ -42,9 +43,18 @@ func matchPasswordHash(storedHash string, input string) (string, bool) {
 	matched, found := "", false
 	for _, candidate := range passwordCandidates(input) {
 		err := bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(candidate))
-		if err == nil && !found {
+		// bcrypt compares only the first 72 bytes, so a longer candidate would
+		// match any password it starts with. No stored password is that long.
+		if err == nil && !found && len(candidate) <= maxPasswordBytes {
 			matched, found = candidate, true
 		}
 	}
 	return matched, found
+}
+
+// passwordsShareCandidate reports whether one password is a stored form the
+// other would sign in with: the same value, or one is the other's trimmed form.
+func passwordsShareCandidate(current string, next string) bool {
+	return slices.Contains(passwordCandidates(current), next) ||
+		slices.Contains(passwordCandidates(next), current)
 }

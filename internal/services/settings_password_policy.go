@@ -54,7 +54,9 @@ func (service *SettingsService) ValidatePasswordChange(user *models.User, curren
 	}
 	// The value that proved the account is compared, not the padded input: a
 	// legacy account typed with edge whitespace still holds the trimmed form.
-	if matchedCurrent == newPassword {
+	// A new password that differs only by edge whitespace in a direction the
+	// trimmed fallback would bridge signs in like the current one, so it is not new.
+	if passwordsShareCandidate(matchedCurrent, newPassword) {
 		return ErrSettingsNewPasswordMustDiffer
 	}
 	if err := settingsPasswordPolicyError(ValidatePasswordStrength(newPassword)); err != nil {
