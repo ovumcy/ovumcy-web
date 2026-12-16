@@ -53,3 +53,32 @@ func TestCycleDayReminderUpdateReportsABlankedLabelFromInsideItsTransaction(t *t
 		t.Fatalf("a missing rule is not found and erases nothing, got cleared=%t err=%v", cleared, err)
 	}
 }
+
+// TestCycleDayReminderUpdateRefusesWhenTheStoredLabelCannotBeRead: a failed
+// label read aborts the update instead of writing and reporting nothing erased.
+func TestCycleDayReminderUpdateRefusesWhenTheStoredLabelCannotBeRead(t *testing.T) {
+	users, rules := openCycleDayReminderReposForTest(t)
+	user := createUserForTimezoneTest(t, users, "cdr-label-fault@example.com")
+	ctx := context.Background()
+	rule := createCycleDayRuleForTest(t, rules, user.ID, 5, 9)
+
+	injected := errors.New("injected label read failure")
+	armed := true
+	if err := users.database.Callback().Query().Before("gorm:query").Register("test:refuse_label_read", func(tx *gorm.DB) {
+		if armed && tx.Statement.Table == "cycle_day_reminders" {
+			armed = false
+			_ = tx.AddError(injected)
+		}
+	}); err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+
+	cleared, err := rules.UpdateReportingLabelCleared(ctx, user.ID, rule.ID, models.CycleDayReminderInput{CycleDay: 6, RemindAtHour: 9})
+	if !errors.Is(err, injected) || cleared {
+		t.Fatalf("a failed label read must abort the update, got cleared=%t err=%v", cleared, err)
+	}
+	stored, err := rules.ListByUser(ctx, user.ID)
+	if err != nil || len(stored) != 1 || stored[0].CycleDay != 5 || stored[0].Label == "" {
+		t.Fatalf("the rule must be left as it was, got %+v err=%v", stored, err)
+	}
+}
