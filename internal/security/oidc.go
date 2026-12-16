@@ -256,7 +256,7 @@ func (config OIDCConfig) validateProvisioningDomains() error {
 
 func (config OIDCConfig) validateExtraAudiences() error {
 	for _, audience := range config.AllowedExtraAudiences {
-		if strings.ContainsFunc(audience, unicode.IsSpace) {
+		if strings.ContainsFunc(audience, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }) {
 			return fmt.Errorf("OIDC_ALLOWED_EXTRA_AUDIENCES contains invalid audience %q", audience)
 		}
 	}
@@ -638,6 +638,9 @@ var ErrOIDCIDTokenForeignAudience = errors.New("oidc id_token names an audience 
 func checkIDTokenAuthorizedParty(audiences []string, authorizedParty string, clientID string, allowedExtra []string) error {
 	if authorizedParty != "" && authorizedParty != clientID {
 		return errors.New("oidc id_token azp names another client")
+	}
+	if !slices.Contains(audiences, clientID) {
+		return errors.New("oidc id_token aud does not include this client")
 	}
 	for _, audience := range audiences {
 		if audience != clientID && !slices.Contains(allowedExtra, audience) {
