@@ -187,6 +187,28 @@
   :root[data-theme='dark'] & > img:last-child {
     display: block;
   }
+
+  /* Forced colors paint the header with the contrast theme's background, not data-theme's;
+     :root:root outranks the data-theme rules above. */
+  @media (forced-colors: active) and (prefers-color-scheme: dark) {
+    :root:root & > img:first-child {
+      display: none;
+    }
+
+    :root:root & > img:last-child {
+      display: block;
+    }
+  }
+
+  @media (forced-colors: active) and (prefers-color-scheme: light) {
+    :root:root & > img:first-child {
+      display: block;
+    }
+
+    :root:root & > img:last-child {
+      display: none;
+    }
+  }
 }
 
 @utility lang-switch {
