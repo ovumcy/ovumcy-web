@@ -294,6 +294,8 @@ func TestOnlyReviewedStepsRunBeforeThePromotion(t *testing.T) {
 		resolveStep,
 		// Lists the repository's tags and writes one output; it writes no tag.
 		latestStep,
+		// Reads the commit time and writes two outputs; it writes no tag.
+		epochStep,
 		metadataStep,
 		pushStep,
 		pullTrivyStep,
