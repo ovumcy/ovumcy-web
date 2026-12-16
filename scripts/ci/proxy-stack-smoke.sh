@@ -28,7 +28,8 @@
 #   c) http:// redirects to https:// on the same host and path;
 #   d) sign-in works through the proxy (CSRF origin check, Secure session cookie);
 #   e) the container healthcheck and /healthz pass, and the app secret arrives
-#      through the stack's secrets file, not through `docker inspect`.
+#      through the stack's secrets file, not through `docker inspect`;
+#   f) /readyz is refused at the edge in every spelling the app routes to it.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
@@ -179,6 +180,30 @@ done
 [ "$ready" -eq 1 ] || fail "https://$host/healthz did not answer through the proxy: $last_error"
 healthz="$(client "${curl_tls[@]}" "https://$host/healthz")"
 grep -q '"status":"ok"' <<<"$healthz" || fail "/healthz through the proxy: $healthz"
+
+# --- f) /readyz is refused at the edge in every spelling the app routes -------
+# The app normalises the path (case, slashes, dot segments, percent-encoding)
+# before routing, so each spelling is first proved to reach /readyz directly;
+# one that does not would make its refusal below prove nothing.
+readyz_spellings=(
+  /readyz /READYZ /readyz/ //readyz /readyz// /x/../readyz /readyz/. /readyz/./
+  /readyz/x/.. /./readyz /%72eadyz /read%79z /%52EADYZ /readyz%2f /readyz/%2e /%2e/readyz
+)
+routed=()
+for spelling in "${readyz_spellings[@]}"; do
+  direct="$(docker run --rm --network "${project}_internal" --entrypoint curl "$client_image" \
+    -sS --path-as-is -w ' %{http_code}' "http://ovumcy:8080$spelling")"
+  proxied="$(client "${curl_tls[@]}" --path-as-is -o /dev/null -w '%{http_code}' "https://$host$spelling")"
+  echo "readyz spelling $spelling: app ${direct##* }, proxy $proxied"
+  # A spelling the app does not route to /readyz needs no refusal at the edge.
+  [ "${direct##* }" = "200" ] && grep -q '"status":"ok"' <<<"$direct" || continue
+  routed+=("$spelling")
+  case "$proxied" in
+    403|404) ;;
+    *) fail "the proxy answered $proxied to $spelling, want its refusal: /readyz reached the public edge" ;;
+  esac
+done
+[ "${routed[0]:-}" = "/readyz" ] || fail "control: the app does not answer /readyz directly, so no refusal above proved anything"
 
 # --- a) headers through the proxy are the app's own ---------------------------
 normalize() {
