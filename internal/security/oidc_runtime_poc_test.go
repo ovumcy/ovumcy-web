@@ -182,6 +182,12 @@ type mockOIDCProvider struct {
 	// wrong type, or the same key twice.
 	discoveryRawBody string
 
+	// discoveryIssuer, when set, replaces the "issuer" member of the composed
+	// document while every endpoint stays on this mock's origin, so a test can
+	// present a discovery document naming an issuer other than the URL it was
+	// fetched from.
+	discoveryIssuer string
+
 	// idToken, when set, makes the /token endpoint answer a successful OAuth2
 	// token response carrying this signed id_token so the real ExchangeCode
 	// path can be driven end-to-end. Left empty it keeps the historical 501
@@ -268,8 +274,12 @@ func (m *mockOIDCProvider) serveDiscoveryDocument(w http.ResponseWriter, r *http
 	if len(m.signingAlgsSupported) > 0 {
 		signingAlgs = m.signingAlgsSupported
 	}
+	issuer := m.issuer
+	if m.discoveryIssuer != "" {
+		issuer = m.discoveryIssuer
+	}
 	payload := map[string]any{
-		"issuer":                                m.issuer,
+		"issuer":                                issuer,
 		"authorization_endpoint":                m.issuer + "/authorize",
 		"token_endpoint":                        tokenEndpoint,
 		"jwks_uri":                              jwksURI,
