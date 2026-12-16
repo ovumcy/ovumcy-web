@@ -306,15 +306,13 @@ func (service *TOTPService) DisableTOTP(ctx context.Context, userID uint, expect
 	if !proof.verified || proof.userID != userID {
 		return ErrTOTPDisableUnproven
 	}
-	write := func() error {
-		return service.users.UpdateTOTPFieldsAndRevokeSessions(ctx, userID, NormalizeAuthSessionVersion(expectedSessionVersion), "", false, 0)
-	}
+	var err error
 	if proof.recoveryCodeUsed {
-		write = func() error {
-			return service.users.DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx, userID, NormalizeAuthSessionVersion(expectedSessionVersion))
-		}
+		err = service.users.DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx, userID, NormalizeAuthSessionVersion(expectedSessionVersion))
+	} else {
+		err = service.users.UpdateTOTPFieldsAndRevokeSessions(ctx, userID, NormalizeAuthSessionVersion(expectedSessionVersion), "", false, 0)
 	}
-	if err := write(); err != nil {
+	if err != nil {
 		if errors.Is(err, ErrAuthSessionVersionChanged) {
 			return ErrAuthSessionVersionChanged
 		}
