@@ -117,7 +117,7 @@ Keep the `SECRET_KEY` you generate: a recreated container needs the same one. Wi
 <details>
 <summary><strong>Verify the image before running it (recommended)</strong></summary>
 
-Every published image is Cosign-signed (keyless, via GitHub Actions OIDC — no long-lived signing key), carries a SLSA build-provenance attestation, and ships an SBOM attached at build time. Verifying a tagged release needs [`cosign`](https://docs.sigstore.dev/cosign/installation/), the [`gh`](https://cli.github.com/) CLI signed in to any GitHub account, `git` and `docker`. The checks bind the image to the [`v2.5.0` tag](https://github.com/ovumcy/ovumcy-web/releases/tag/v2.5.0) and to the commit it names, not merely to this repository, so an image this workflow signed for another release or for `main` fails them:
+Every published image is Cosign-signed (keyless, via GitHub Actions OIDC — no long-lived signing key), carries a SLSA build-provenance attestation, and ships an SBOM attached at build time, signed as a separate per-platform attestation. Verifying a tagged release needs [`cosign`](https://docs.sigstore.dev/cosign/installation/), the [`gh`](https://cli.github.com/) CLI signed in to any GitHub account, `git` and `docker`. The checks bind the image to the [`v2.5.0` tag](https://github.com/ovumcy/ovumcy-web/releases/tag/v2.5.0) and to the commit it names, not merely to this repository, so an image this workflow signed for another release or for `main` fails them:
 
 ```bash
 TAG=v2.5.0
@@ -138,11 +138,21 @@ gh attestation verify "oci://ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --repo ovumc
   --signer-workflow ovumcy/ovumcy-web/.github/workflows/docker-image.yml \
   --source-ref "refs/tags/$TAG" --source-digest "${SHA:?}"
 
-# 3. SBOM attached at build time
+# 3. SBOM: the build's SPDX document, signed by this workflow for the platform you run
+#    (the manifest of that platform, not the index; swap linux/amd64 for linux/arm64 if needed)
+PLATFORM_REF=$(docker buildx imagetools inspect "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" \
+  | awk '/^ *Name:/{n=$2} /Platform: +linux\/amd64$/{print n}')
+cosign verify-attestation --type spdxjson "${PLATFORM_REF:?}" \
+  --certificate-identity "https://github.com/ovumcy/ovumcy-web/.github/workflows/docker-image.yml@refs/tags/$TAG" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-ref "refs/tags/$TAG" \
+  --certificate-github-workflow-sha "${SHA:?}"
+
+# The same document, unsigned, as stored inside the image index
 docker buildx imagetools inspect "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --format '{{ json .SBOM }}'
 ```
 
-`${SHA:?}` and `${DIGEST:?}` stop a command whose lookup came back empty. They are load-bearing: cosign and `gh` read an empty commit as no constraint at all, and the check passes without it.
+`${SHA:?}`, `${DIGEST:?}` and `${PLATFORM_REF:?}` stop a command whose lookup came back empty. They are load-bearing: cosign and `gh` read an empty commit as no constraint at all, and the check passes without it. The SBOM attestation is bound to each platform's own manifest digest and printed as a signed in-toto statement whose payload (base64) is the SPDX document; the signed attestation lives on GHCR only, so an operator who pulled from Docker Hub runs check 3 against the GHCR name with the same platform digest (the mirror copies the index byte for byte, so the digests are equal).
 
 The Docker Hub mirror answers to the same checks: substitute `docker.io/ovumcy/ovumcy-web` for the GHCR name, in the digest lookup too. The mirror is a copy of the signed manifest, not a second build; it is signed on Docker Hub itself by the same workflow identity over the same digest, and the release workflow refuses to report the mirror published until that signature verifies on Docker Hub. Details: [SECURITY.md](SECURITY.md#verifying-release-authenticity).
 

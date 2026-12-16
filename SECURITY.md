@@ -74,6 +74,13 @@ gh attestation verify "oci://ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --repo ovumc
 empty commit as no constraint at all. An image signed for another tag, for another commit or for
 `main` fails both checks.
 
+The SBOM is a third, separate claim. Each platform's SPDX document is attested by the same workflow identity
+(`cosign attest --type spdxjson`) on that platform's own manifest digest and read back before any public tag
+exists; the README's verification section gives the operator command (`cosign verify-attestation --type spdxjson`
+on the platform digest, with the signer pinned as above). The attestation is published on GHCR only: the Docker
+Hub mirror carries the signed index and its signature, not the SBOM attestation, so a Docker Hub operator
+verifies the same platform digest on the GHCR name.
+
 Every command takes `docker.io/ovumcy/ovumcy-web` in place of the GHCR name, the digest lookup
 included. The release is mirrored to Docker Hub at the same digest, and no tag is written there
 until every GHCR tag has been resolved back to that digest first, so a mirrored tag that resolves at
