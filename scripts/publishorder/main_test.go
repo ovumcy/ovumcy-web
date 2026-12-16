@@ -288,8 +288,9 @@ func TestOnlyReviewedStepsRunBeforeThePromotion(t *testing.T) {
 		// Reads one environment variable and exits; it writes no tag.
 		mirrorCredentialStep,
 		"Set up QEMU",
-		"Set up Docker Buildx",
+		// Before the builder, so its BuildKit image is pulled authenticated.
 		"Log in to Docker Hub",
+		"Set up Docker Buildx",
 		"Log in to GHCR",
 		resolveStep,
 		// Lists the repository's tags and writes one output; it writes no tag.

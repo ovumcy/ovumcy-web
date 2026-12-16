@@ -92,13 +92,29 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+# One BuildKit for the rebuild and the publish: docker-image.yml's
+# `Set up Docker Buildx` pins this same image, so a mismatch cannot come from a
+# different builder. Pulled first with a bounded retry: an anonymous Docker Hub
+# pull is refused now and then, and the pull alone is safe to repeat.
+buildkit_image="moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
+for attempt in 1 2 3; do
+  if docker pull --quiet "$buildkit_image" >/dev/null; then
+    break
+  fi
+  if [ "$attempt" -eq 3 ]; then
+    echo "::error::could not pull ${buildkit_image} after 3 attempts." >&2
+    exit 1
+  fi
+  sleep $((attempt * 10))
+done
+
 build_once() {
   local n="$1" out="$work/image-$1.tar" listing digest
   # Not `local`: the trap fires after the function returns. build_once runs
   # inside $(...), which the caller's EXIT trap does not reach.
   builder="ovumcy-repro-$$-$n"
   trap 'docker buildx rm --force "$builder" >/dev/null 2>&1 || true' EXIT
-  docker buildx create --name "$builder" --driver docker-container >/dev/null || exit 1
+  docker buildx create --name "$builder" --driver docker-container --driver-opt "image=${buildkit_image}" >/dev/null || exit 1
   docker buildx build \
     --builder "$builder" \
     --no-cache \
