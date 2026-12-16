@@ -616,7 +616,7 @@ func TestTheMirrorLeavesAnAliasThatAlreadyNamesTheSignedDigestAlone(t *testing.T
 	}{
 		{name: "both aliases already name the signed digest", version: "same", latest: "same", wantSkipped: []string{"v2.0.0", "latest"}},
 		{name: "a descriptor read in another JSON layout", version: "pretty", latest: "same", wantSkipped: []string{"v2.0.0", "latest"}},
-		{name: "an alias is absent",version: "absent", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"latest"}},
+		{name: "an alias is absent", version: "absent", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"latest"}},
 		{name: "an alias names another digest", version: "same", latest: "other", wantCopied: []string{"latest"}, wantSkipped: []string{"v2.0.0"}},
 		{name: "the read of an alias fails", version: "error", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"latest"}},
 	} {
