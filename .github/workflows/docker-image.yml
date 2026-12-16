@@ -1403,6 +1403,108 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
+      - name: Attest the SBOM of every platform
+        # BuildKit's own SBOM (`sbom: true` on the push) lives inside the pushed
+        # index as an unsigned in-toto attestation manifest: the index signature
+        # covers it only as bytes of the index, and no Sigstore bundle names it,
+        # so an operator could not ask "did this workflow assert this SBOM for
+        # this image". This step re-signs the same SPDX document as a keyless
+        # cosign attestation (predicate type https://spdx.dev/Document), one per
+        # platform, each bound to that platform's own manifest digest — the
+        # digest an image pull resolves to and the one `cosign verify-attestation`
+        # checks the in-toto subject against. A single attestation on the index
+        # digest would have to pick one platform's document or merge two.
+        # `cosign attest` is used rather than `actions/attest-sbom` because the
+        # platform list is data (`IMAGE_PLATFORMS`) and an action step cannot be
+        # looped; cosign is already pinned above and is the tool the signature
+        # check and the README use. The attestation is pushed next to the image
+        # in the registry (cosign v3 referrer bundle) and is read back in the
+        # verification step below, before any public tag exists.
+        shell: bash
+        env:
+          IMAGE_NAME: ${{ steps.image.outputs.name }}
+          IMAGE_DIGEST: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${IMAGE_PLATFORMS}" ]; then
+            echo "::error::IMAGE_PLATFORMS names no platform, so no SBOM would be attested."
+            exit 1
+          fi
+          IFS=',' read -r -a platforms <<< "${IMAGE_PLATFORMS}"
+
+          read_registry() {
+            # $1 is the file the answer lands in; the rest is the buildx question.
+            local out="$1"
+            shift
+            local attempts=3
+            for attempt in $(seq 1 "${attempts}"); do
+              if docker buildx imagetools inspect "${IMAGE_DIGEST}" "$@" > "${out}"; then
+                return 0
+              fi
+              if [ "${attempt}" -eq "${attempts}" ]; then
+                echo "::error::reading ${IMAGE_DIGEST} ($*) failed ${attempts} times — the buildx output above says why. No SBOM is attested and nothing is promoted."
+                return 1
+              fi
+              echo "::warning::reading ${IMAGE_DIGEST} ($*) failed (attempt ${attempt} of ${attempts}); asking again."
+              sleep 10
+            done
+          }
+
+          sbom_file="${RUNNER_TEMP}/sbom.json"
+          index_file="${RUNNER_TEMP}/index.json"
+          read_registry "${sbom_file}" --format '{{ json .SBOM }}'
+          read_registry "${index_file}" --raw
+
+          for platform in "${platforms[@]}"; do
+            slug="${platform//\//-}"
+            predicate="${RUNNER_TEMP}/sbom-${slug}.spdx.json"
+
+            # Extract this platform's SPDX document, refusing one that is not
+            # SPDX or lists no package: attesting an empty document would sign
+            # a claim of "nothing is inside".
+            if ! python3 -c '
+          import json, pathlib, sys
+          doc = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          platform, expected, out = sys.argv[2], int(sys.argv[3]), sys.argv[4]
+          if not isinstance(doc, dict):
+              sys.exit(1)
+          entry = doc if (expected == 1 and "SPDX" in doc) else doc.get(platform)
+          spdx = (entry or {}).get("SPDX") if isinstance(entry, dict) else None
+          ok = (isinstance(spdx, dict)
+                and str(spdx.get("spdxVersion", "")).startswith("SPDX-")
+                and isinstance(spdx.get("packages"), list)
+                and len(spdx["packages"]) > 0)
+          if not ok:
+              sys.exit(1)
+          pathlib.Path(out).write_text(json.dumps(spdx), encoding="utf-8")
+          ' "${sbom_file}" "${platform}" "${#platforms[@]}" "${predicate}"; then
+              echo "::error::${IMAGE_DIGEST} carries no SPDX SBOM with packages for ${platform}, so there is nothing to attest."
+              exit 1
+            fi
+
+            # The platform's own manifest digest, read from the index this run
+            # pushed (the attestation manifests inside it name no platform and
+            # never match).
+            if ! platform_digest="$(python3 -c '
+          import json, pathlib, sys
+          index = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          os_name, _, arch = sys.argv[2].partition("/")
+          found = [m.get("digest", "") for m in index.get("manifests", [])
+                   if (m.get("platform") or {}).get("os") == os_name
+                   and (m.get("platform") or {}).get("architecture") == arch.split("/")[0]]
+          if len(found) != 1 or not found[0].startswith("sha256:"):
+              sys.exit(1)
+          print(found[0])
+          ' "${index_file}" "${platform}")"; then
+              echo "::error::${IMAGE_DIGEST} does not carry exactly one manifest for ${platform}, so its SBOM cannot be bound to a platform digest."
+              exit 1
+            fi
+
+            cosign attest --yes --type spdxjson --predicate "${predicate}" "${IMAGE_NAME}@${platform_digest}"
+            echo "SPDX SBOM attested for ${platform} on ${IMAGE_NAME}@${platform_digest}."
+          done
+
       - name: Verify the signature and provenance before promoting
         id: verify
         # Signing and attesting are two API calls that reported success; this is
@@ -1454,20 +1556,27 @@ jobs:
           echo "signature and provenance verified on ${IMAGE_DIGEST}, which may now be promoted."
 
       - name: Verify the SBOM attestation on every platform before promoting
-        # README.md promises an SBOM on every published image and tells an
-        # operator to read it with `imagetools inspect`; until this step nothing
-        # in CI read it back. The SBOM is BuildKit's in-toto attestation
-        # (`sbom: true` on the push), stored as an attestation manifest inside
-        # the pushed index rather than as a Sigstore bundle, so
-        # `cosign verify-attestation` has nothing to find — the signer binding
-        # is the index digest itself, which the step above verified against
-        # this workflow's identity. What is checked here is that the same
-        # digest carries an SPDX document for every platform it ships.
+        # README.md promises an SBOM on every published image. The SBOM is
+        # BuildKit's in-toto attestation (`sbom: true` on the push), stored as
+        # an attestation manifest inside the pushed index; the step that
+        # attests it has run by now. Two things are read back here: the same
+        # digest carries an SPDX document for every platform it ships, and a
+        # cosign attestation of that document (predicate type spdxjson)
+        # verifies against this workflow's identity on every platform's own
+        # manifest digest — the claim an operator can check without trusting
+        # the registry's bytes alone.
         shell: bash
         env:
+          IMAGE_NAME: ${{ steps.image.outputs.name }}
           IMAGE_DIGEST: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+          IDENTITY_REGEXP: ${{ steps.verify.outputs.identity_regexp }}
         run: |
           set -euo pipefail
+
+          if [ -z "${IDENTITY_REGEXP}" ]; then
+            echo "::error::the signer identity pattern is empty, so the SBOM attestation would be verified against no identity."
+            exit 1
+          fi
 
           if [ -z "${IMAGE_PLATFORMS}" ]; then
             echo "::error::IMAGE_PLATFORMS names no platform, so this check would judge nothing."
@@ -1490,6 +1599,12 @@ jobs:
             echo "::warning::reading the SBOM of ${IMAGE_DIGEST} failed (attempt ${attempt} of ${attempts}); asking again."
             sleep 10
           done
+
+          index_file="${RUNNER_TEMP}/index.json"
+          if ! docker buildx imagetools inspect "${IMAGE_DIGEST}" --raw > "${index_file}"; then
+            echo "::error::reading the index of ${IMAGE_DIGEST} failed, so the per-platform digests of its SBOM attestations are unknown. Nothing is promoted."
+            exit 1
+          fi
 
           for platform in "${platforms[@]}"; do
             # Only an in-toto layer whose predicate type is
@@ -1516,6 +1631,32 @@ jobs:
               exit 1
             fi
             echo "SPDX SBOM present for ${platform}."
+
+            # The attestation is judged on the platform's own manifest digest,
+            # resolved afresh from the registry rather than handed over by the
+            # attesting step.
+            if ! platform_digest="$(python3 -c '
+          import json, pathlib, sys
+          index = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          os_name, _, arch = sys.argv[2].partition("/")
+          found = [m.get("digest", "") for m in index.get("manifests", [])
+                   if (m.get("platform") or {}).get("os") == os_name
+                   and (m.get("platform") or {}).get("architecture") == arch.split("/")[0]]
+          if len(found) != 1 or not found[0].startswith("sha256:"):
+              sys.exit(1)
+          print(found[0])
+          ' "${index_file}" "${platform}")"; then
+              echo "::error::${IMAGE_DIGEST} does not carry exactly one manifest for ${platform}, so its SBOM attestation cannot be checked."
+              exit 1
+            fi
+            if ! cosign verify-attestation --type spdxjson \
+              --certificate-identity-regexp "${IDENTITY_REGEXP}" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${IMAGE_NAME}@${platform_digest}" > /dev/null; then
+              echo "::error::${IMAGE_NAME}@${platform_digest} (${platform}) carries no spdxjson attestation signed by this workflow. Nothing is promoted."
+              exit 1
+            fi
+            echo "SBOM attestation verified for ${platform} on ${platform_digest}."
           done
 
           echo "SBOM attestation verified on every platform of ${IMAGE_DIGEST}."

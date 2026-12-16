@@ -1,0 +1,3 @@
+### Security
+
+- **Each platform's SBOM is now a signed attestation, not only bytes inside the image index.** The release workflow attests the SPDX document of every platform as a keyless Sigstore attestation bound to that platform's own manifest digest, verifies it against the workflow's identity before any public tag exists, and refuses to publish a digest whose SBOM attestation does not verify. Operators check it with `cosign verify-attestation --type spdxjson` (see the README's verification section). The Docker Hub mirror does not carry these attestations; verify the same platform digest on GHCR.
