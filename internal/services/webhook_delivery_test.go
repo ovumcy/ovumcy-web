@@ -863,8 +863,10 @@ func TestIsPrivateIP(t *testing.T) {
 		// The ISATAP identifier is recognised under ANY prefix, including one that is
 		// itself a transition form wrapping a PUBLIC v4: the ISATAP-wrapped 10.0.0.1
 		// must still refuse, so a decode keyed on the prefix would let these through.
-		"2002:808:808:0:0:5efe:a00:1": true, // 6to4 prefix (8.8.8.8) + ISATAP id (10.0.0.1)
-		"2001:0:808:808:0:5efe:a00:1": true, // Teredo prefix (both halves public) + ISATAP id
+		// The Teredo row wraps 192.168.0.1: its inverted client half is the public
+		// 63.87.255.254, where 10.0.0.1 would invert into the blocked 240.0.0.0/4.
+		"2002:808:808:0:0:5efe:a00:1":  true, // 6to4 prefix (8.8.8.8) + ISATAP id (10.0.0.1)
+		"2001:0:808:808:0:5efe:c0a8:1": true, // Teredo prefix (both halves public) + ISATAP id (192.168.0.1)
 		// Each byte of the identifier is load-bearing: a row per byte, wrapping a
 		// private v4 so a check that dropped that byte would read the address as
 		// ISATAP and refuse it.
