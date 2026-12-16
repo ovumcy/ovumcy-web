@@ -425,9 +425,13 @@ func (client *OIDCClient) ExchangeCode(ctx context.Context, code string, codeVer
 		EmailVerified json.RawMessage `json:"email_verified"`
 		IssuedAt      int64           `json:"iat"`
 		AuthTime      int64           `json:"auth_time"`
+		AuthorizedBy  string          `json:"azp"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return OIDCExchangeResult{}, fmt.Errorf("decode oidc id_token claims: %w", err)
+	}
+	if err := checkIDTokenAuthorizedParty(idToken.Audience, claims.AuthorizedBy, client.config.ClientID); err != nil {
+		return OIDCExchangeResult{}, err
 	}
 	emailVerified, err := parseIDTokenEmailVerified(claims.EmailVerified)
 	if err != nil {
@@ -596,6 +600,21 @@ func (client *OIDCClient) checkUserInfoBinding(info *oidc.UserInfo) error {
 	}
 	if !slices.Contains(audiences, client.config.ClientID) {
 		return errors.New("oidc userinfo aud does not include this client")
+	}
+	return nil
+}
+
+// checkIDTokenAuthorizedParty adds what go-oidc's audience check leaves out
+// (OpenID Connect Core 3.1.3.7, items 4 and 5): an azp naming another client
+// is refused, and so is a token issued to several audiences without an azp,
+// since nothing then says it was issued for this client rather than merely
+// accepted by it.
+func checkIDTokenAuthorizedParty(audiences []string, authorizedParty string, clientID string) error {
+	if authorizedParty != "" && authorizedParty != clientID {
+		return errors.New("oidc id_token azp names another client")
+	}
+	if authorizedParty == "" && len(audiences) > 1 {
+		return errors.New("oidc id_token has several audiences and no azp")
 	}
 	return nil
 }
