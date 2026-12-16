@@ -113,7 +113,7 @@ Ovumcy operates only these domains and their subdomains:
 
 - `ovumcy.com` — main site and the self-hosted web tracker
 - `ovumcy.app` — mobile app site
-- `ovumcy.cloud` — Ovumcy Cloud, the managed sync service
+- `ovumcy.cloud` — Ovumcy Cloud, a separate service for the mobile app; it does not host this web tracker
 - `ovumcy.org` — permanent (301) redirect to `ovumcy.com`
 
 Source code is published only under https://github.com/ovumcy. Any other

@@ -1,14 +1,33 @@
 # GDPR Operator Guide
 
-Ovumcy is privacy-critical software that handles sensitive health data (menstrual and reproductive cycle records). When you self-host Ovumcy you act as the **data controller** under EU/UK GDPR for the personal data your instance processes — including your own. This guide maps each obligation onto the technical controls Ovumcy already provides and onto operator actions that the codebase cannot perform for you.
+Ovumcy is privacy-critical software that handles sensitive health data (menstrual and reproductive cycle records). This guide is for whoever runs an instance: it maps each EU/UK GDPR obligation onto the technical controls the software provides and onto the operator actions the code cannot perform for you.
 
 This document is operator guidance, not legal advice. If you self-host Ovumcy for users other than yourself, consult a qualified privacy professional in your jurisdiction.
+
+## Who Is Responsible for the Data
+
+- **The Ovumcy project receives no data from any instance.** The server connects only to destinations its operator configured or an owner saved (database, identity provider, webhook); it sends nothing to the project — no telemetry, error reports, update checks or analytics. The full list, and the test that guards where outbound clients are built, is in [`SECURITY.md → Outbound connections`](../SECURITY.md#outbound-connections).
+- **Whoever runs an instance for other people is the data controller** for the personal data it processes: they decide why and how it is hosted. That includes any organisation, and a person hosting for others outside the household exemption below.
+- **Purely personal use** — one person running an instance for their own records — falls under the household exemption of GDPR Art. 2(2)(c). Whether hosting for a partner or family stays within that exemption depends on the circumstances. The controls below are worth having either way, because the data is the same.
+- **`ovumcy.cloud`** is a separate service for the Ovumcy mobile app. It does not host this web tracker, a self-hosted instance sends it nothing, and this guide does not cover it.
+- **Hosting providers.** Running Ovumcy on a server someone else administers puts that provider in reach of the data; see [Data Processing Agreement](#data-processing-agreement) below and [Third-Party and Managed Hosting](self-hosted.md#third-party-and-managed-hosting).
+
+## What the Software Helps an Operator Meet
+
+Ovumcy helps an operator meet these obligations; it does not meet them on the operator's behalf, and running it does not by itself make a deployment lawful.
+
+| Obligation | What the software does | Backed by |
+| --- | --- | --- |
+| Portability (Art. 20) | CSV and JSON export of the day-level health record; the JSON export restores into another instance | [`docs/export.md`](export.md); tests listed in [`SECURITY.md`](../SECURITY.md#test-enforcement-matrix) (Art. 20 row) |
+| Erasure (Art. 17) | `Clear data` removes the health record and keeps the account; `Delete account` removes the account and every user-scoped row. Both work with the limits described under [Backup Restore and Erasure](#backup-restore-and-erasure): a backup taken before the request still holds the data, and a restore brings it back | [`Retention and Deletion`](security/data-handling.md#retention-and-deletion); tests listed in [`SECURITY.md`](../SECURITY.md#test-enforcement-matrix) (Art. 17 row) |
+| Data minimisation (Art. 5(1)(c)) | Stores only what the Data Inventory lists: the cycle record, the account and its settings, and short-lived sign-in state | [Data Inventory](#data-inventory) |
+| No third-party tracking | No analytics, ad trackers, telemetry or third-party identifiers; the browser loads nothing from another origin | [`SECURITY.md → Outbound connections`](../SECURITY.md#outbound-connections); [Cookie Consent](#cookie-consent-eprivacy) |
 
 ## Scope
 
 | You are | This guide |
 | --- | --- |
-| Self-hosting for yourself only | Most obligations are trivially satisfied — you are both controller and data subject. The relevant work is encryption at rest, backup hygiene, and `SECRET_KEY` management. |
+| Self-hosting for yourself only | Purely personal use falls under the household exemption (see above). The relevant work is still encryption at rest, backup hygiene, and `SECRET_KEY` management. |
 | Self-hosting for a household / partner | Add a written agreement covering consent and breach notification expectations. Encryption-at-rest and access control sections are mandatory. |
 | Self-hosting for a small group or organisation | All sections apply. You may also need a Data Processing Agreement template, a public privacy notice tailored to your deployment, and a DPIA. |
 
@@ -22,7 +41,6 @@ Ovumcy processes menstrual and reproductive health information. Under Art. 9(1) 
 
 | Operator deployment | Likely Art. 6 basis | Likely Art. 9 basis |
 | --- | --- | --- |
-| Yourself only | Art. 6(1)(a) consent (to yourself) | Art. 9(2)(a) explicit consent |
 | Household / partner | Art. 6(1)(a) consent | Art. 9(2)(a) explicit consent — captured in writing |
 | Small group | Art. 6(1)(a) or (b) | Art. 9(2)(a) — explicit, granular, revocable, capturable |
 
@@ -143,7 +161,7 @@ There are no analytics, advertising, or third-party tracking cookies. The strict
 
 ## Data Processing Agreement
 
-Ovumcy itself does not act as a processor for anyone — there is no Ovumcy-operated service. If you self-host for other people and your hosting provider has access to the underlying volumes (most managed VPS providers do), you need a DPA with that provider. Ovumcy provides nothing to sign.
+The Ovumcy project is not a processor for a self-hosted instance: it receives none of its data (see [Who Is Responsible for the Data](#who-is-responsible-for-the-data)). If you self-host for other people and your hosting provider has access to the underlying volumes (most managed VPS providers do), you need a DPA with that provider. Ovumcy provides nothing to sign.
 
 ## Compliance Sanity Checklist
 
