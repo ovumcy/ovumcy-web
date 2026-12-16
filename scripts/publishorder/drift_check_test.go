@@ -84,6 +84,9 @@ func TestTheDriftCheckRefusesEveryDriftItNames(t *testing.T) {
 		{name: "every alias verifies and agrees", wantCosign: 4},
 		{name: "latest moved back to an older release on both registries", env: []string{"RESOLVES=" + driftResolves(driftOlder, driftOlder, driftMain, driftMain)}, wantCosign: 4, wantRefusal: "does not verify as signed by v2.1.0"},
 		{name: "latest moved back on the mirror alone", env: []string{"RESOLVES=" + driftResolves(driftRelease, driftOlder, driftMain, driftMain)}, wantCosign: 4, wantRefusal: "latest names " + driftRelease + " on GHCR and " + driftOlder + " on Docker Hub"},
+		{name: "latest signed by a ref the dots must not match", env: []string{"SIGNED=" + driftRelease + "=refs/tags/v2x1x0 " + driftMain + "=refs/heads/main"}, wantCosign: 4, wantRefusal: "does not verify as signed by v2.1.0"},
+		{name: "latest signed by a pre-release of the highest tag", env: []string{"SIGNED=" + driftRelease + "=refs/tags/v2.1.0-rc.1 " + driftMain + "=refs/heads/main"}, wantCosign: 4, wantRefusal: "does not verify as signed by v2.1.0"},
+		{name: "latest signed by a tag that ends like the highest", env: []string{"SIGNED=" + driftRelease + "=refs/tags/v12.1.0 " + driftMain + "=refs/heads/main"}, wantCosign: 4, wantRefusal: "does not verify as signed by v2.1.0"},
 		{name: "a higher release was tagged and latest stayed behind", env: []string{"GH_REFS=refs/tags/v2.0.0 refs/tags/v2.1.0 refs/tags/v2.10.0"}, wantCosign: 4, wantRefusal: "does not verify as signed by v2.10.0"},
 		{name: "the mirror's main is another build", env: []string{"RESOLVES=" + driftResolves(driftRelease, driftRelease, driftMain, driftOther), "SIGNED=" + driftRelease + "=refs/tags/v2.1.0 " + driftMain + "=refs/heads/main " + driftOther + "=refs/heads/main"}, wantCosign: 4, wantRefusal: "main names " + driftMain + " on GHCR and " + driftOther + " on Docker Hub"},
 		{name: "main is not signed by this workflow", env: []string{"SIGNED=" + driftRelease + "=refs/tags/v2.1.0"}, wantCosign: 4, wantRefusal: "main resolves to " + driftMain + ", which does not verify under"},
@@ -160,7 +163,8 @@ func TestReleaseBinariesWaitForTheVerifiedMirror(t *testing.T) {
 		}
 	}
 	script := stepScript(t, job, step)
-	if !strings.Contains(script, `select(.name == "verify-mirror")`) || !strings.Contains(script, "jobs?filter=latest") {
+	// The shim below answers in place of the filter, so the filter is held whole.
+	if !strings.Contains(script, `--jq '.jobs[] | select(.name == "verify-mirror") | .conclusion')"; then`) || !strings.Contains(script, "jobs?filter=latest") {
 		t.Errorf("%s, step %q no longer asks the run's latest attempt for the job named verify-mirror", workflow, step)
 	}
 	// The job the step names by its id; Job fails the test when it is gone.
