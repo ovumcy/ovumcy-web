@@ -597,6 +597,7 @@ func TestTheMirrorLeavesAnAliasThatAlreadyNamesTheSignedDigestAlone(t *testing.T
 		`        case "$mode" in`,
 		`          same) printf '{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"%s","size":1611}\n' "$DIGEST"; return 0 ;;`,
 		`          other) printf '{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"` + otherDigest + `","size":1611}\n'; return 0 ;;`,
+		`          pretty) printf '{\n  "mediaType": "application/vnd.oci.image.index.v1+json",\n  "digest": "%s",\n  "size": 1611,\n  "annotations": {"a": "b"}\n}\n' "$DIGEST"; return 0 ;;`,
 		`          error) printf 'Error: 429 toomanyrequests\n' >&2; return 1 ;;`,
 		`          *) printf 'Error response from registry: %s: not found\n' "$4" >&2; return 1 ;;`,
 		`        esac ;;`,
@@ -614,7 +615,8 @@ func TestTheMirrorLeavesAnAliasThatAlreadyNamesTheSignedDigestAlone(t *testing.T
 		wantSkipped []string
 	}{
 		{name: "both aliases already name the signed digest", version: "same", latest: "same", wantSkipped: []string{"v2.0.0", "latest"}},
-		{name: "an alias is absent", version: "absent", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"latest"}},
+		{name: "a descriptor read in another JSON layout", version: "pretty", latest: "same", wantSkipped: []string{"v2.0.0", "latest"}},
+		{name: "an alias is absent",version: "absent", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"latest"}},
 		{name: "an alias names another digest", version: "same", latest: "other", wantCopied: []string{"latest"}, wantSkipped: []string{"v2.0.0"}},
 		{name: "the read of an alias fails", version: "error", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"latest"}},
 	} {

@@ -100,6 +100,12 @@ Docker Hub's referrers listing, which can trail the signature by minutes, so it 
 exist: a failure there turns the run red and retracts no tag, and a release's binaries wait until
 that check is re-run green.
 
+Tags are not a trust anchor on either registry. GHCR has no tag-immutability setting, so a version
+tag there can be moved by anyone holding the package's write access; Docker Hub tag immutability, where
+it is enabled for the version and `sha-` tags, binds only that mirror. The mirror step leaves a
+Docker Hub tag alone when it already names the signed digest, so a re-run never depends on how an
+immutable tag answers a same-digest rewrite. Pin an image by digest and verify that digest as above.
+
 A failed check means the image was not produced by this repository's release workflow. Do not run it.
 
 ## Reporting a Vulnerability
