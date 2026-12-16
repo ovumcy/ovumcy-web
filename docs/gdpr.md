@@ -8,9 +8,34 @@ This document is operator guidance, not legal advice. If you self-host Ovumcy fo
 
 - **The Ovumcy project receives no data from any instance.** The server connects only to destinations its operator configured or an owner saved (database, identity provider, webhook); it sends nothing to the project — no telemetry, error reports, update checks or analytics. The full list, and the test that guards where outbound clients are built, is in [`SECURITY.md → Outbound connections`](../SECURITY.md#outbound-connections).
 - **Whoever runs an instance for other people is the data controller** for the personal data it processes: they decide why and how it is hosted. That includes any organisation, and a person hosting for others outside the household exemption below.
-- **Purely personal use** — one person running an instance for their own records — falls under the household exemption of GDPR Art. 2(2)(c). Whether hosting for a partner or family stays within that exemption depends on the circumstances. The controls below are worth having either way, because the data is the same.
+- **Purely personal use** — one person running an instance for their own records — falls under the household exemption of GDPR Art. 2(2)(c). Hosting for a partner or family: see [the next section](#hosting-for-a-partner-or-family). The controls below are worth having either way, because the data is the same.
 - **`ovumcy.cloud`** is a separate service for the Ovumcy mobile app. It does not host this web tracker, a self-hosted instance sends it nothing, and this guide does not cover it.
 - **Hosting providers.** Running Ovumcy on a server someone else administers puts that provider in reach of the data; see [Data Processing Agreement](#data-processing-agreement) below and [Third-Party and Managed Hosting](self-hosted.md#third-party-and-managed-hosting).
+
+### Hosting for a partner or family
+
+This section is the project's reading of the public texts, not legal advice. No court has ruled on an instance shared within a family, so it is an interpretation.
+
+The sources:
+
+- [GDPR Art. 2(2)(c) and Recital 18](https://eur-lex.europa.eu/eli/reg/2016/679/oj): the Regulation does not apply to processing by a natural person in the course of a purely personal or household activity, with no connection to a professional or commercial activity. It still applies to whoever provides the means for that processing.
+- [CJEU C-101/01 *Lindqvist*](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:62001CJ0101), para. 47: the exemption covers only activities in the course of private or family life, not data made accessible to an indefinite number of people.
+- [CJEU C-212/13 *Ryneš*](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:62013CJ0212), paras. 29–33: the exemption is construed narrowly. It covers only activity that is *purely* personal or household, not activity directed outwards from the private setting.
+- [CJEU C-25/17 *Jehovan todistajat*](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:62017CJ0025), para. 42: the same two limits, an unrestricted audience and reaching beyond the private setting.
+
+These rulings were given under Directive 95/46, whose household exemption has the same wording as GDPR Art. 2(2)(c).
+
+Drawn from those sources, a family instance is most likely within the exemption when all of these hold:
+
+1. No fee is charged, and the instance has no work or business purpose.
+2. Accounts belong only to a narrow circle of people the host knows personally.
+3. Sign-up is closed (`REGISTRATION_MODE=closed`), so nobody outside that circle can create an account.
+
+The project also recommends a fourth condition. The sources do not state it as a requirement.
+
+4. The host does not use their server or database access to read other members' records.
+
+The exemption does not apply when an instance has open sign-up, accounts for friends of friends or colleagues, or paid access. In those cases the person running it is the controller of special-category health data, with the Art. 9 duties that follow: an explicit lawful basis (see [Lawful Basis](#lawful-basis-art-6--art-9) below), the data-subject rights, and the security and breach obligations this guide describes.
 
 ## What the Software Helps an Operator Meet
 
@@ -28,7 +53,7 @@ Ovumcy helps an operator meet these obligations; it does not meet them on the op
 | You are | This guide |
 | --- | --- |
 | Self-hosting for yourself only | Purely personal use falls under the household exemption (see above). The relevant work is still encryption at rest, backup hygiene, and `SECRET_KEY` management. |
-| Self-hosting for a household / partner | Where the household exemption does not apply, add a written agreement covering consent and breach notification expectations. Encryption-at-rest and access control sections are mandatory. |
+| Self-hosting for a household / partner | Where the household exemption does not apply ([conditions](#hosting-for-a-partner-or-family)), add a written agreement covering consent and breach notification expectations. Encryption-at-rest and access control sections are mandatory. |
 | Self-hosting for a small group or organisation | All sections apply. You may also need a Data Processing Agreement template, a public privacy notice tailored to your deployment, and a DPIA. |
 
 Ovumcy is single-tenant, single-instance software. Multi-tenant SaaS, organisational identity management, and shared-controller arrangements are explicitly out of scope.
