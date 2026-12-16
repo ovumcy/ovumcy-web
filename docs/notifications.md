@@ -419,12 +419,11 @@ Other delivery failures (timeout, non-2xx, refused redirect) are logged as
 `webhook delivery failed: reason=<reason> host=<host>`, never with the URL.
 
 The settings page also shows the last failed attempt: its time and a short
-reason. Where `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` is on (the open-registration
-default), every network-side reason reads the same — "the server log records
-the reason" — so the page cannot be used to probe which internal names or
-addresses exist; the log line above is where the operator finds the detail. With
-the block off, the page names the reason: refused by the address policy, not
-reachable, answered with a redirect, or not accepted. A later accepted delivery,
+reason. Whatever `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` says, every network-side
+reason reads the same — "the server log records the reason" — so the page cannot
+be used to probe which internal names or addresses exist; the log line above is
+where the operator finds the detail. Only a stored address that is not a usable
+web address at all is named separately. A later accepted delivery,
 changing or removing the endpoint, switching delivery off, and clear-data all
 clear it.
 
@@ -435,21 +434,22 @@ the click — through the same address policy, redirect refusal and timeout as a
 reminder. The message carries a title, the medical-safety disclaimer and
 `"type": "test"`; `event_date` is empty, `lead_days` is 0, and ntfy receives a
 neutral check-mark tag. The card answers "delivered" or "not delivered" with the
-same short reason as above, merged the same way when private addresses are
-blocked. The result is not stored and does not change the last-delivered or
+same short reason as above, merged the same way whatever the block says. The result is not stored and does not change the last-delivered or
 last-failed lines, which describe reminders only. Each owner may send five test
 messages per hour, one at a time.
 
-The test message answers while the request is still open, so with
-`WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false` how long the card takes to answer tells a
-closed port, a filtered one and an open one apart on the server's network. The
-answer is neither deferred nor padded; with the block on, every refusal happens
-before any connection is attempted and there is no such signal.
+The test message answers while the request is still open, so how long the card
+takes to answer tells a closed port, a filtered one and an open one apart. The
+answer is neither deferred nor padded. Every address-policy refusal happens
+before any connection is attempted, so the signal covers only destinations the
+policy allows; with `WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false` that includes
+private addresses on the server's network. A refused redirect is also decided
+only after a connection was made.
 
-With `WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false` the answer names the reason, so
-every account can learn whether an address it saves is reachable and answers
-2xx. That is the trust the setting already declares; do not combine it with
-open registration.
+With `WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false` every account can therefore learn,
+from that timing and from whether the card says "delivered", whether an address
+it saves is reachable and answers 2xx. That is the trust the setting already
+declares; do not combine it with open registration.
 
 ### Security notes
 
