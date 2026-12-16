@@ -502,7 +502,15 @@ func configureFiberMiddleware(app *fiber.App, config runtimeConfig, handler *api
 		LimitReached: newCalendarPageRateLimitHandler(handler),
 	}))
 	app.Use(handler.LanguageMiddleware)
-	app.Use(handler.RetirePrePrefixCookies)
+	// Public static files and health probes set no cookie at all (a shared cache
+	// would replay it), so the legacy-cookie expiries skip them too; the next
+	// ordinary page the browser opens retires the cookies.
+	app.Use(func(c fiber.Ctx) error {
+		if isCookielessPublicRead(c.Method(), c.Path()) {
+			return c.Next()
+		}
+		return handler.RetirePrePrefixCookies(c)
+	})
 	app.Use(csrf.New(csrfMiddlewareConfig(config.CookieSecure, handler)))
 }
 
