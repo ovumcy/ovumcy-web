@@ -11,9 +11,9 @@ import (
 
 // TestExchangeCodeChecksTheAuthorizedParty drives a signed, nonce-matching
 // token through the real exchange: go-oidc accepts any aud that contains this
-// client, so the azp rules are this client's own. Each refused shape is paired
-// with an accepted one through the same client, so the refusals cannot pass by
-// refusing everything.
+// client, so the azp and single-audience rules are this client's own. Each
+// refused shape is paired with an accepted one through the same client, so the
+// refusals cannot pass by refusing everything.
 func TestExchangeCodeChecksTheAuthorizedParty(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -23,7 +23,10 @@ func TestExchangeCodeChecksTheAuthorizedParty(t *testing.T) {
 	}{
 		{name: "single audience without azp", aud: "ovumcy"},
 		{name: "single audience, azp is this client", aud: "ovumcy", azp: "ovumcy"},
-		{name: "several audiences, azp is this client", aud: []string{"ovumcy", "other-api"}, azp: "ovumcy"},
+		{name: "single audience as a one-element array", aud: []string{"ovumcy"}, azp: "ovumcy"},
+		{name: "several audiences, azp is this client", aud: []string{"ovumcy", "other-api"}, azp: "ovumcy", refusal: "names an audience besides this client"},
+		{name: "another audience listed before this client", aud: []string{"other-api", "ovumcy"}, azp: "ovumcy", refusal: "names an audience besides this client"},
+		{name: "this client listed twice", aud: []string{"ovumcy", "ovumcy"}, azp: "ovumcy"},
 		{name: "azp names another client", aud: []string{"ovumcy", "other-client"}, azp: "other-client", refusal: "azp names another client"},
 		{name: "single audience, azp names another client", aud: "ovumcy", azp: "other-client", refusal: "azp names another client"},
 		{name: "azp is this client padded", aud: "ovumcy", azp: " ovumcy", refusal: "azp names another client"},
