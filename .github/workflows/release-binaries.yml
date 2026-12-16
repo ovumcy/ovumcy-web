@@ -71,7 +71,7 @@ jobs:
             exit 1
           fi
           if [ "$conclusions" != "success" ]; then
-            echo "::error::run ${RUN_ID} has verify-mirror concluded as '${conclusions:-absent}', not one success: the Docker Hub mirror of ${RELEASE_TAG} is not verified, so no binary is built for it. Re-run that job with `gh run rerun <run id> --job <id>`; once it is green, `--failed` runs the binaries again."
+            echo "::error::run ${RUN_ID} has verify-mirror concluded as '${conclusions:-absent}', not one success: the Docker Hub mirror of ${RELEASE_TAG} is not verified, so no binary is built for it. Re-run that job with 'gh run rerun <run id> --job <id>'; once it is green, 'gh run rerun <run id> --failed' runs the binaries again."
             exit 1
           fi
 
