@@ -20,7 +20,7 @@ Ovumcy helps an operator meet these obligations; it does not meet them on the op
 | --- | --- | --- |
 | Portability (Art. 20) | CSV and JSON export of the day-level health record; the JSON export restores into another instance | [`docs/export.md`](export.md); tests listed in [`SECURITY.md`](../SECURITY.md#test-enforcement-matrix) (Art. 20 row) |
 | Erasure (Art. 17) | `Clear data` removes the health record and keeps the account; `Delete account` removes the account and every user-scoped row. Both work with the limits described under [Backup Restore and Erasure](#backup-restore-and-erasure): a backup taken before the request still holds the data, and a restore brings it back | [`Retention and Deletion`](security/data-handling.md#retention-and-deletion); tests listed in [`SECURITY.md`](../SECURITY.md#test-enforcement-matrix) (Art. 17 row) |
-| Data minimisation (Art. 5(1)(c)) | Stores only what the Data Inventory lists: the cycle record, the account and its settings, and short-lived sign-in state | [Data Inventory](#data-inventory) |
+| Data minimisation (Art. 5(1)(c)) | Stores only what the Data Inventory lists, and no analytics or third-party identifiers | [Data Inventory](#data-inventory) |
 | No third-party tracking | No analytics, ad trackers, telemetry or third-party identifiers; the browser loads nothing from another origin | [`SECURITY.md → Outbound connections`](../SECURITY.md#outbound-connections); [Cookie Consent](#cookie-consent-eprivacy) |
 
 ## Scope
@@ -28,7 +28,7 @@ Ovumcy helps an operator meet these obligations; it does not meet them on the op
 | You are | This guide |
 | --- | --- |
 | Self-hosting for yourself only | Purely personal use falls under the household exemption (see above). The relevant work is still encryption at rest, backup hygiene, and `SECRET_KEY` management. |
-| Self-hosting for a household / partner | Add a written agreement covering consent and breach notification expectations. Encryption-at-rest and access control sections are mandatory. |
+| Self-hosting for a household / partner | Where the household exemption does not apply, add a written agreement covering consent and breach notification expectations. Encryption-at-rest and access control sections are mandatory. |
 | Self-hosting for a small group or organisation | All sections apply. You may also need a Data Processing Agreement template, a public privacy notice tailored to your deployment, and a DPIA. |
 
 Ovumcy is single-tenant, single-instance software. Multi-tenant SaaS, organisational identity management, and shared-controller arrangements are explicitly out of scope.
@@ -41,7 +41,7 @@ Ovumcy processes menstrual and reproductive health information. Under Art. 9(1) 
 
 | Operator deployment | Likely Art. 6 basis | Likely Art. 9 basis |
 | --- | --- | --- |
-| Household / partner | Art. 6(1)(a) consent | Art. 9(2)(a) explicit consent — captured in writing |
+| Household / partner, where the household exemption does not apply | Art. 6(1)(a) consent | Art. 9(2)(a) explicit consent — captured in writing |
 | Small group | Art. 6(1)(a) or (b) | Art. 9(2)(a) — explicit, granular, revocable, capturable |
 
 The `/privacy` page renders a public-facing privacy notice that states what is stored and that data leaves the server only through integrations the owner enables; the canonical egress statement — the authoritative enumeration of the paths data can leave by, the owner-armed `.ics` calendar feed among the surfaces it governs — is the Data Inventory preamble of [`docs/security/data-handling.md`](security/data-handling.md#data-inventory). Operators running Ovumcy for anyone other than themselves should layer a deployment-specific privacy notice on top — naming the controller, lawful basis, and Data Subject contact route.
