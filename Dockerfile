@@ -40,13 +40,20 @@ WORKDIR /app
 # fails with "no such package" until the pin is bumped: read the new revisions
 # from the v3.25 main APKINDEX (the `V:` line under `P:tzdata` and
 # `P:ca-certificates`) or from `apk policy` inside the pinned alpine image, and
-# bump both together with the base image digest above. The runtime stage is
-# `scratch` and carries no package database, so the image scan cannot report
-# these two packages' versions; the pin is the only record of them.
+# bump both together with the base image digest above.
+#
+# The runtime stage is `scratch`, so it gets a package database of its own:
+# the stanzas of exactly these two packages, cut from the installed database,
+# plus the base image's os-release, so an SBOM generator or an image scanner
+# reports both with their versions and matches advisories against them. The
+# packages the runtime does not carry stay out of it, so nothing is reported
+# that is not in the image.
 RUN apk add --no-cache tzdata=2026f-r0 ca-certificates=20261020-r0 \
     && addgroup -S -g 10001 ovumcy \
     && adduser -S -D -H -u 10001 -G ovumcy -h /app ovumcy \
-    && mkdir -p /app/data /app/fence
+    && mkdir -p /app/data /app/fence /out/apk \
+    && awk 'BEGIN { RS = ""; ORS = "\n\n" } /(^|\n)P:(tzdata|ca-certificates)\n/' /lib/apk/db/installed > /out/apk/installed \
+    && [ "$(grep -c '^P:' /out/apk/installed)" -eq 2 ]
 
 FROM scratch AS runtime
 WORKDIR /app
@@ -54,6 +61,8 @@ WORKDIR /app
 COPY --from=runtime-assets /etc/passwd /etc/group /etc/
 COPY --from=runtime-assets /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=runtime-assets /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=runtime-assets /out/apk/installed /lib/apk/db/installed
+COPY --from=runtime-assets /etc/os-release /etc/os-release
 COPY --from=runtime-assets --chown=10001:10001 --chmod=0700 /app/data /app/data
 # /app/fence is the mountpoint for the calendar-feed restore fence. It is a
 # SECOND persistent location on purpose: the fence proves the database in
