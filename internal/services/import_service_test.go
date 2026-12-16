@@ -106,7 +106,7 @@ func TestImportServiceRoundTripPreservesEntries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	if result.Added != 2 || result.Skipped != 0 || result.Rejected != 0 {
+	if result.Added != 2 || result.Skipped != 0 || result.Rejected != 0 || result.Adjusted != 0 {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 
@@ -625,8 +625,8 @@ func TestImportServiceSanitizesGarbageValues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	if result.Added != 1 {
-		t.Fatalf("expected the garbage day to import sanitized, got %+v", result)
+	if result.Added != 1 || result.Adjusted != 1 {
+		t.Fatalf("expected the garbage day to import sanitized and counted adjusted, got %+v", result)
 	}
 
 	stored, err := dayService.FetchLogByDate(context.Background(), user.ID, time.Date(2026, time.October, 1, 0, 0, 0, 0, time.UTC), time.UTC)

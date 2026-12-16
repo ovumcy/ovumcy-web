@@ -317,6 +317,7 @@
   "settings.import_description": "Importér en JSON-fil, du tidligere har eksporteret fra Ovumcy. Kun dage, du ikke allerede har, bliver tilføjet. Intet bliver overskrevet eller slettet.",
   "settings.import_choose_file": "Vælg eksportfil",
   "settings.import_submit": "Gendan",
+  "settings.import_adjusted": "%d af dem med udeladte eller forkortede værdier.",
   "settings.import_success": "%d dage er gendannet (%d fandtes i forvejen, %d blev sprunget over).",
   "settings.import_empty": "Vælg en fil, der skal gendannes.",
   "settings.import_failed": "Gendannelsen mislykkedes. Prøv igen.",

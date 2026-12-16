@@ -317,6 +317,7 @@
   "settings.import_description": "Importa una exportación JSON anterior de Ovumcy. Solo se añaden los días que aún no tienes — no se sobrescribe ni se elimina nada.",
   "settings.import_choose_file": "Elegir archivo de exportación",
   "settings.import_submit": "Restaurar",
+  "settings.import_adjusted": "%d de ellos con valores omitidos o recortados.",
   "settings.import_success": "Se restauraron %d días (%d ya existentes, %d ignorados).",
   "settings.import_empty": "Elige un archivo para restaurar.",
   "settings.import_failed": "No se pudo restaurar. Inténtalo de nuevo.",

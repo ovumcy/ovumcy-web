@@ -72,10 +72,13 @@ var importSymptomFlagGetters = map[string]func(ExportSymptomFlags) bool{
 // ImportResult reports the outcome of a restore. Added and Skipped sum to the
 // number of well-formed days in the payload; Rejected counts malformed or
 // duplicate day records that were dropped without touching the database.
+// Adjusted counts the added days that were written with a value dropped or cut
+// (importEntryAdjusted); it is a subset of Added, never a fourth outcome.
 type ImportResult struct {
 	Added    int
 	Skipped  int
 	Rejected int
+	Adjusted int
 }
 
 // ImportSymptomReconciler is the subset of SymptomService the import path
@@ -223,6 +226,7 @@ type plannedImportDay struct {
 	input       DayEntryInput
 	cycleStart  bool
 	isUncertain bool
+	adjusted    bool
 	flags       ExportSymptomFlags
 	otherNames  []string
 }
@@ -268,13 +272,14 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 		return ImportResult{}, err
 	}
 
-	added, skipped, err := service.writeDays(ctx, userID, planned, onboardingStart, now, location)
+	written, err := service.writeDays(ctx, userID, planned, onboardingStart, now, location)
 	if err != nil {
 		return ImportResult{}, err
 	}
 	service.refreshDerivedCycleSettings(ctx, userID, now, location)
 
-	return ImportResult{Added: added, Skipped: skipped, Rejected: rejected}, nil
+	written.Rejected = rejected
+	return written, nil
 }
 
 // decodeImportPayload splits the file into entries, refuses an over-cap count
@@ -337,6 +342,7 @@ func (service *ImportService) planEntries(entries []ExportJSONEntry, location *t
 			input:       input,
 			cycleStart:  entry.CycleStart && input.IsPeriod,
 			isUncertain: entry.IsUncertain && input.IsPeriod,
+			adjusted:    importEntryAdjusted(entry, input),
 			flags:       entry.Symptoms,
 			otherNames:  entry.OtherSymptoms,
 		})
@@ -442,6 +448,46 @@ func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 	return input
 }
 
+// importEntryAdjusted reports whether normalizeImportEntryInput (or the
+// period-only marks planEntries drops) left out or cut something the record
+// carried: an out-of-vocabulary or out-of-range value, a reading's detail with
+// no reading kept, a period-only mark on a non-period day, or notes over the
+// cap. An absent or neutral value is not an adjustment, so a minimal file or
+// an older export without the newer keys counts none. A custom symptom name
+// the symptom rules refuse is dropped later, in the write pass, and is not
+// counted here.
+func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
+	enumDropped := func(raw string, kept string, neutral string) bool {
+		raw = strings.ToLower(strings.TrimSpace(raw))
+		return raw != "" && raw != neutral && kept == neutral
+	}
+	_, cycleFactorsValid := NormalizeDayCycleFactorKeys(entry.CycleFactors)
+
+	switch {
+	case enumDropped(entry.Flow, input.Flow, models.FlowNone),
+		enumDropped(entry.SexActivity, input.SexActivity, NormalizeDaySexActivity("")),
+		enumDropped(entry.CervicalMucus, NormalizeDayCervicalMucus(entry.CervicalMucus), NormalizeDayCervicalMucus("")),
+		enumDropped(entry.PregnancyTest, input.PregnancyTest, NormalizeDayPregnancyTest("")),
+		enumDropped(entry.LHTest, input.LHTest, NormalizeDayLHTest("")):
+		return true
+	case entry.MucusSense != "" && !IsValidDayMucusSensation(entry.MucusSense),
+		entry.MucusAppear != "" && !IsValidDayMucusAppearance(entry.MucusAppear):
+		return true
+	case entry.MoodRating != 0 && input.Mood == 0,
+		entry.BBT != nil && input.BBT == nil,
+		entry.BBTExcluded && !input.BBTExcluded,
+		strings.TrimSpace(entry.BBTTime) != "" && input.BBTTimeMinutes == nil,
+		strings.TrimSpace(entry.BBTSite) != "" && input.BBTSite == models.BBTSiteNone,
+		entry.NewThermo && !input.NewThermometer:
+		return true
+	case (entry.CycleStart || entry.IsUncertain) && !input.IsPeriod,
+		!cycleFactorsValid,
+		input.Notes != entry.Notes:
+		return true
+	}
+	return false
+}
+
 // reconcileSymptoms guarantees the built-in catalog exists, indexes it by
 // normalized name, and creates any custom symptom named in the payload that is
 // not already present. A name the symptom rules refuse (too long, reserved,
@@ -514,12 +560,12 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 // existing-day set alone decides skip-vs-insert. Counting is derived from slice
 // lengths (not incremented in place) so a SQLITE_BUSY retry of the enclosing
 // transaction recomputes clean totals instead of doubling them.
-func (service *ImportService) writeDays(ctx context.Context, userID uint, planned []plannedImportDay, onboardingStart *time.Time, now time.Time, location *time.Location) (int, int, error) {
+func (service *ImportService) writeDays(ctx context.Context, userID uint, planned []plannedImportDay, onboardingStart *time.Time, now time.Time, location *time.Location) (ImportResult, error) {
 	if len(planned) == 0 && onboardingStart == nil {
-		return 0, 0, nil
+		return ImportResult{}, nil
 	}
 
-	added, skipped := 0, 0
+	var written ImportResult
 	// The days and the onboarding start commit in one transaction under the
 	// owner-session check: neither outlives a clear-data wipe, and a failure
 	// in either rolls back both.
@@ -551,11 +597,14 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 		}
 
 		newEntries := make([]models.DailyLog, 0, len(planned))
-		localSkipped := 0
+		localSkipped, localAdjusted := 0, 0
 		for _, day := range planned {
 			if _, found := existing[CalendarDayKey(day.dayStart)]; found {
 				localSkipped++
 				continue
+			}
+			if day.adjusted {
+				localAdjusted++
 			}
 
 			symptomIDs := resolveImportSymptomIDs(day.flags, day.otherNames, builtins, catalogByKey)
@@ -595,15 +644,14 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 			return ErrImportWriteFailed
 		}
 
-		added = len(newEntries)
-		skipped = localSkipped
+		written = ImportResult{Added: len(newEntries), Skipped: localSkipped, Adjusted: localAdjusted}
 		return nil
 	})
 	if err != nil {
-		return 0, 0, err
+		return ImportResult{}, err
 	}
 
-	return added, skipped, nil
+	return written, nil
 }
 
 // dropCompetingImportedCycleStarts holds the file's cycle-start marks to the
