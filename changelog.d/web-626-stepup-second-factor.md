@@ -1,0 +1,3 @@
+### Security
+
+- **Breaking (API shape): with two-factor sign-in on, setting up a local password through SSO now needs a code too.** An account without a local password can have 2FA on after a backup restore; `POST /api/v1/users/current/password/step-up` then requires `code`, a current authenticator code or the account's unused recovery code, before it sends the browser to the provider. Codes count against the sign-in 2FA attempt budget. The enrollment replaces the recovery code, so one used here is spent. A request without a valid code gets `401 totp invalid code`; an owner with neither the authenticator nor an unused recovery code needs the operator's `ovumcy reset-password --full`.

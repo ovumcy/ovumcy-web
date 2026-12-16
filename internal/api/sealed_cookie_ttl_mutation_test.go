@@ -88,7 +88,7 @@ func TestNewOIDCStepupStateExpiryHonorsTenMinuteTTL(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 6, 2, 9, 0, 0, 0, time.UTC)
-	state, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 7, "hashed-pw")
+	state, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 7, "hashed-pw", 1, false)
 	if err != nil {
 		t.Fatalf("newOIDCStepupState: %v", err)
 	}

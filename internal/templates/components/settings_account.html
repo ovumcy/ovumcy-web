@@ -156,6 +156,24 @@
             </div>
           </div>
           {{template "password_requirements_checklist" (dict "Messages" .Messages)}}
+          {{if .CurrentUser.TOTPEnabled}}
+          <div class="space-y-2">
+            <label class="field-label" for="settings-local-password-second-factor">{{t .Messages "settings.2fa.disable_code_label"}}</label>
+            <input
+              id="settings-local-password-second-factor"
+              type="text"
+              name="code"
+              autocomplete="one-time-code"
+              autocapitalize="characters"
+              spellcheck="false"
+              maxlength="32"
+              required
+              aria-describedby="settings-local-password-second-factor-hint"
+              data-settings-local-password-second-factor
+              class="input-field" />
+            <p id="settings-local-password-second-factor-hint" class="journal-muted text-xs">{{t .Messages "settings.2fa.disable_code_hint"}}</p>
+          </div>
+          {{end}}
 
           <div class="settings-form-actions">
             <button type="submit" class="btn-primary" data-save-button data-saving-label="{{t .Messages "common.saving"}}">{{t .Messages "settings.local_password.submit"}}</button>

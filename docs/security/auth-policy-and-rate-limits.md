@@ -132,7 +132,10 @@ Plus per-account, identity-keyed budgets enforced by `AuthAttemptPolicy` (`inter
   same second factor on the same budget, and a new enrollment never replaces an enrolled secret:
   otherwise the password alone could mint a recovery code, or swap the authenticator, and so
   strip the factor. An owner who has lost the authenticator and has no unused recovery code
-  cannot turn 2FA off themselves: the operator's `reset-password --full` is the way back.
+  cannot turn 2FA off themselves: the operator's `reset-password --full` is the way back. With
+  2FA on, enrolling a local password through the OIDC step-up
+  (`POST /api/v1/users/current/password/step-up`) takes the same second factor on the same
+  budget, before the provider hop, since the enrollment mints a recovery code.
 - TOTP enrollment code: 5 failures / 15 minutes, counting each wrong code submitted to
   `PUT /api/v1/users/current/2fa` (the TOTP-enrollment confirmation); that request's password
   draws the settings re-authentication budget below, which books only a wrong password. Once this

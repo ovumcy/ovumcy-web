@@ -14,7 +14,7 @@ func TestNewOIDCStepupStateValid(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
-	state, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 7, "hashedpw")
+	state, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 7, "hashedpw", 3, true)
 	if err != nil {
 		t.Fatalf("newOIDCStepupState() unexpected error: %v", err)
 	}
@@ -27,6 +27,9 @@ func TestNewOIDCStepupStateValid(t *testing.T) {
 	if state.PasswordHash != "hashedpw" {
 		t.Fatalf("expected password hash preserved, got %q", state.PasswordHash)
 	}
+	if state.SessionVersion != 3 || !state.SecondFactor {
+		t.Fatalf("expected session version 3 and a verified second factor, got %d/%v", state.SessionVersion, state.SecondFactor)
+	}
 	if state.State == "" || state.Nonce == "" || state.CodeVerifier == "" {
 		t.Fatalf("expected random state/nonce/verifier to be populated, got %+v", state)
 	}
@@ -38,7 +41,7 @@ func TestNewOIDCStepupStateValid(t *testing.T) {
 func TestNewOIDCStepupStateZeroUserID(t *testing.T) {
 	t.Parallel()
 
-	if _, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, 0, "hashedpw"); err == nil {
+	if _, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, 0, "hashedpw", 1, false); err == nil {
 		t.Fatal("expected error for userID=0")
 	}
 }
@@ -46,11 +49,47 @@ func TestNewOIDCStepupStateZeroUserID(t *testing.T) {
 func TestNewOIDCStepupStateEmptyPasswordHash(t *testing.T) {
 	t.Parallel()
 
-	if _, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, 5, ""); err == nil {
+	if _, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, 5, "", 1, false); err == nil {
 		t.Fatal("expected error for empty password hash")
 	}
-	if _, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, 5, "   "); err == nil {
+	if _, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, 5, "   ", 1, false); err == nil {
 		t.Fatal("expected error for whitespace-only password hash")
+	}
+}
+
+// TestNewOIDCStepupStateRefusesAMissingSessionVersion: the callback compares
+// the account's version with the one the start verified its second factor
+// against, so a password-setup state without one is refused at minting, and a
+// sealed payload without one (minted before the binding) fails closed.
+func TestNewOIDCStepupStateRefusesAMissingSessionVersion(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
+	if _, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 5, "h", 0, false); err == nil {
+		t.Fatal("expected a password-setup state with no session version to be refused")
+	}
+	state, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 5, "h", 1, false)
+	if err != nil {
+		t.Fatalf("create state: %v", err)
+	}
+	state.SessionVersion = 0
+	if state.validAt(now) {
+		t.Fatal("expected a password-setup payload with no session version to be invalid")
+	}
+
+	erasure, err := newOIDCErasureStepupState(now, 5, oidcStepupErasureClearData)
+	if err != nil {
+		t.Fatalf("create erasure state: %v", err)
+	}
+	for name, mutate := range map[string]func(*oidcStepupState){
+		"session version": func(s *oidcStepupState) { s.SessionVersion = 1 },
+		"second factor":   func(s *oidcStepupState) { s.SecondFactor = true },
+	} {
+		foreign := erasure
+		mutate(&foreign)
+		if foreign.validAt(now) {
+			t.Fatalf("expected an erasure payload carrying a %s to be invalid", name)
+		}
 	}
 }
 
@@ -59,7 +98,7 @@ func TestOIDCStepupStateValidAt(t *testing.T) {
 
 	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
 
-	fresh, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 1, "h")
+	fresh, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 1, "h", 1, false)
 	if err != nil {
 		t.Fatalf("create fresh state: %v", err)
 	}
@@ -204,7 +243,7 @@ func TestOIDCStepupStateMatchesState(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
-	state, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 1, "h")
+	state, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 1, "h", 1, false)
 	if err != nil {
 		t.Fatalf("create state: %v", err)
 	}
@@ -233,7 +272,7 @@ func TestSetAndPopOIDCStepupCookieRoundTrip(t *testing.T) {
 
 	handler := newStepupTestHandler(t)
 	now := time.Now().UTC()
-	original, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 42, "bcrypt-hash")
+	original, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 42, "bcrypt-hash", 9, true)
 	if err != nil {
 		t.Fatalf("create state: %v", err)
 	}
@@ -292,6 +331,9 @@ func TestSetAndPopOIDCStepupCookieRoundTrip(t *testing.T) {
 	if popped.State != original.State {
 		t.Fatalf("expected state %q, got %q", original.State, popped.State)
 	}
+	if popped.SessionVersion != original.SessionVersion || popped.SecondFactor != original.SecondFactor {
+		t.Fatalf("expected the second-factor binding preserved, got %d/%v", popped.SessionVersion, popped.SecondFactor)
+	}
 }
 
 func TestPopOIDCStepupCookieWrongKey(t *testing.T) {
@@ -307,7 +349,7 @@ func TestPopOIDCStepupCookieWrongKey(t *testing.T) {
 	}
 
 	now := time.Now().UTC()
-	state, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 1, "h")
+	state, err := newOIDCStepupState(now, oidcStepupPurposeLocalPasswordSetup, 1, "h", 1, false)
 	if err != nil {
 		t.Fatalf("create state: %v", err)
 	}
