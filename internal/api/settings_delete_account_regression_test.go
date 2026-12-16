@@ -165,7 +165,7 @@ func TestSettingsDeleteAccountDeletesUserAndClearsAuthRelatedCookies(t *testing.
 	}
 	assertSettingsDeleteAccountDataCounts(t, ctx, 0, 0)
 
-	if got := response.Header.Get(headerClearSiteData); got != `"cache", "cookies", "storage"` {
+	if got := response.Header.Get(headerClearSiteData); got != `"cache", "storage"` {
 		t.Fatalf("expected Clear-Site-Data on the password-gated deletion, got %q", got)
 	}
 

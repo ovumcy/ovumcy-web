@@ -97,9 +97,12 @@ func CSRFCookieWireName(cookieSecure bool) string {
 // CSRF cookies a browser still holds from before WEB-573, and the unprefixed
 // language and timezone cookies from before WEB-582. None of these names is
 // read any more, so the stale session cookie would otherwise ride along on every
-// request until it expired. The calendar feed is skipped: it never sets a
-// cookie (docs/SECURITY_INVARIANTS.md → Calendar feed subscription), and the
-// predicate is the one the CSRF middleware's Next keys on.
+// request until it expired. Two kinds of request are skipped. The calendar
+// feed never sets a cookie (docs/SECURITY_INVARIANTS.md → Calendar feed
+// subscription), and the predicate is the one the CSRF middleware's Next keys
+// on. The public static files and health probes set none either, because a
+// shared cache would replay it: the composition root wraps this handler with
+// its own cookieless-read check, and the next ordinary page retires them.
 func (handler *Handler) RetirePrePrefixCookies(c fiber.Ctx) error {
 	if handler.cookieSecure && !IsCalendarFeedRequest(c.Method(), c.Path()) {
 		handler.expireRetiredCookies(c)

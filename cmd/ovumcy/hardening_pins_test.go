@@ -32,8 +32,9 @@ func TestPermissionsPolicyListsExactlyTheDeclaredFeatures(t *testing.T) {
 }
 
 // main() cannot run under go test, so the wiring is read from its source: the
-// timestamped log writer and zero flags must be installed before the first CLI
-// dispatch, or every later log line loses its UTC stamp.
+// timestamped log writer, writing to stderr, and zero flags must be installed
+// exactly once, before the first CLI dispatch. A second log.SetOutput or
+// log.SetFlags anywhere in main() could undo it, so it fails the pin too.
 func TestMainInstallsTheTimestampedLogWriterFirst(t *testing.T) {
 	file, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
 	if err != nil {
@@ -49,7 +50,8 @@ func TestMainInstallsTheTimestampedLogWriterFirst(t *testing.T) {
 		t.Fatal("main.go has no main function")
 	}
 
-	setFlags, setOutput, dispatch := -1, -1, -1
+	var flagsStmts, outputStmts []int
+	dispatch := -1
 	for index, stmt := range body.List {
 		ast.Inspect(stmt, func(node ast.Node) bool {
 			call, ok := node.(*ast.CallExpr)
@@ -62,19 +64,21 @@ func TestMainInstallsTheTimestampedLogWriterFirst(t *testing.T) {
 				if pkg == nil || pkg.Name != "log" {
 					return true
 				}
-				if fn.Sel.Name == "SetFlags" && len(call.Args) == 1 {
-					if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Value == "0" && setFlags < 0 {
-						setFlags = index
-					}
-				}
-				if fn.Sel.Name == "SetOutput" && len(call.Args) == 1 {
-					if comp, ok := call.Args[0].(*ast.CompositeLit); ok && setOutput < 0 {
-						if sel, ok := comp.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "Writer" {
-							if x, ok := sel.X.(*ast.Ident); ok && x.Name == "logstamp" {
-								setOutput = index
-							}
+				switch fn.Sel.Name {
+				case "SetFlags":
+					if len(call.Args) == 1 {
+						if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Value == "0" {
+							flagsStmts = append(flagsStmts, index)
+							return true
 						}
 					}
+					t.Errorf("main() calls log.SetFlags with something other than the literal 0 (statement %d)", index)
+				case "SetOutput":
+					if len(call.Args) == 1 && isStderrLogstampWriter(call.Args[0]) {
+						outputStmts = append(outputStmts, index)
+						return true
+					}
+					t.Errorf("main() calls log.SetOutput with something other than logstamp.Writer{Out: os.Stderr} (statement %d)", index)
 				}
 			case *ast.Ident:
 				if fn.Name == "tryRunCLICommand" && dispatch < 0 {
@@ -84,13 +88,39 @@ func TestMainInstallsTheTimestampedLogWriterFirst(t *testing.T) {
 			return true
 		})
 	}
-	if setFlags < 0 || setOutput < 0 {
-		t.Fatalf("main() must call log.SetFlags(0) and log.SetOutput(logstamp.Writer{...}); found flags=%d output=%d", setFlags, setOutput)
+	if len(flagsStmts) != 1 || len(outputStmts) != 1 {
+		t.Fatalf("main() must set the log flags and output exactly once; found SetFlags(0) at %v and SetOutput(logstamp.Writer) at %v", flagsStmts, outputStmts)
 	}
 	if dispatch < 0 {
 		t.Fatal("main() no longer calls tryRunCLICommand: the ordering this test pins has no anchor")
 	}
-	if setFlags > dispatch || setOutput > dispatch {
-		t.Fatalf("log wiring (flags stmt %d, output stmt %d) must precede the CLI dispatch (stmt %d)", setFlags, setOutput, dispatch)
+	if flagsStmts[0] > dispatch || outputStmts[0] > dispatch {
+		t.Fatalf("log wiring (flags stmt %d, output stmt %d) must precede the CLI dispatch (stmt %d)", flagsStmts[0], outputStmts[0], dispatch)
 	}
+}
+
+func isStderrLogstampWriter(expr ast.Expr) bool {
+	comp, ok := expr.(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	typ, ok := comp.Type.(*ast.SelectorExpr)
+	if !ok || typ.Sel.Name != "Writer" {
+		return false
+	}
+	if pkg, ok := typ.X.(*ast.Ident); !ok || pkg.Name != "logstamp" {
+		return false
+	}
+	for _, element := range comp.Elts {
+		pair, ok := element.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		key, _ := pair.Key.(*ast.Ident)
+		value, _ := pair.Value.(*ast.SelectorExpr)
+		if key != nil && key.Name == "Out" && value != nil && value.Sel.Name == "Stderr" {
+			return true
+		}
+	}
+	return false
 }
