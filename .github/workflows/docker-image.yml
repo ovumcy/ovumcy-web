@@ -2717,7 +2717,7 @@ jobs:
           attempt=1
           while true; do
             if ! token="$(curl -fsS --retry 3 "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${IMAGE_PATH}:pull" \
-              | python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')"; then
+              | jq -er .token)"; then
               echo "::error::Docker Hub issued no anonymous pull token for ${IMAGE_PATH}, so the listing an operator's \`cosign verify\` reads could not be asked."
               exit 1
             fi
