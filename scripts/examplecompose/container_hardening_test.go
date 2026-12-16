@@ -23,7 +23,9 @@ var (
 	capDropAll       = regexp.MustCompile(`(?m)^    cap_drop:\s*\n\s+-\s*ALL\s*$`)
 	readOnlyRoot     = regexp.MustCompile(`(?m)^    read_only:\s*true\s*$`)
 	capAddHead       = regexp.MustCompile(`^    cap_add:\s*$`)
-	listItem         = regexp.MustCompile(`^\s{6}-\s*(\S+)\s*$`)
+	listItem         = regexp.MustCompile(`^\s{6}-\s*([A-Z_]+)\s*(#.*)?$`)
+	anyServiceHeader = regexp.MustCompile(`(?m)^  [^\s#][^\n]*$`)
+	composeLikeName  = regexp.MustCompile(`^(docker-)?compose(\.[^.]+)?\.ya?ml$`)
 	ipv4Address      = regexp.MustCompile(`(?m)^\s+ipv4_address:\s*(\S+)\s*$`)
 	subnetLine       = regexp.MustCompile(`(?m)^\s+-\s*subnet:\s*(\S+)\s*$`)
 	ipRangeLine      = regexp.MustCompile(`(?m)^\s+ip_range:\s*(\S+)\s*$`)
@@ -73,23 +75,31 @@ func serviceBodies(services string) map[string]string {
 	return bodies
 }
 
-func capAddSet(body string) []string {
-	var caps []string
+// capAddSet fails closed: a cap_add spelling it cannot read (flow form, a
+// comment on the key, an item at another indentation) is a problem, never an
+// empty set.
+func capAddSet(body string) (caps []string, unreadable []string) {
 	inBlock := false
 	for _, line := range strings.Split(body, "\n") {
 		line = strings.TrimRight(line, "\r")
+		trimmed := strings.TrimSpace(line)
+		indent := len(line) - len(strings.TrimLeft(line, " "))
 		switch {
 		case capAddHead.MatchString(line):
 			inBlock = true
+		case strings.HasPrefix(trimmed, "cap_add"):
+			unreadable = append(unreadable, trimmed)
 		case !inBlock:
-		case strings.HasPrefix(strings.TrimSpace(line), "#"):
+		case trimmed == "" || strings.HasPrefix(trimmed, "#"):
 		case listItem.MatchString(line):
 			caps = append(caps, listItem.FindStringSubmatch(line)[1])
-		default:
+		case indent <= 4:
 			inBlock = false
+		default:
+			unreadable = append(unreadable, trimmed)
 		}
 	}
-	return caps
+	return caps, unreadable
 }
 
 // hardeningInput is one compose file as the operator receives it. proxy names
@@ -109,6 +119,9 @@ func judgeHardening(in hardeningInput) (problems []string) {
 	}
 	blocks := topLevelBlocks(in.content)
 	services := serviceBodies(blocks["services"])
+	if all, read := len(anyServiceHeader.FindAllString(blocks["services"], -1)), len(services); all != read {
+		fail("%d lines open a service at two-space indentation but only %d read as a plain `name:` header; a comment or anchor on a header merges that service into the one before it", all, read)
+	}
 	if len(services) == 0 {
 		fail("no services were read")
 		return problems
@@ -141,7 +154,11 @@ func judgeHardening(in hardeningInput) (problems []string) {
 			fail("service %s has no capability allowlist in this guard; add one", name)
 			continue
 		}
-		for _, capability := range capAddSet(body) {
+		capabilities, unreadable := capAddSet(body)
+		for _, line := range unreadable {
+			fail("service %s: cannot read cap_add line %q; write it as a block list at six spaces", name, line)
+		}
+		for _, capability := range capabilities {
 			if !allowed[capability] {
 				fail("service %s adds capability %s, beyond its allowlist", name, capability)
 			}
@@ -216,8 +233,14 @@ func loadHardeningInputs(t *testing.T, root string) []hardeningInput {
 	// size; every example stack ships them set.
 	inputs := []hardeningInput{{path: "docker-compose.yml", content: read("docker-compose.yml")}}
 	err := filepath.WalkDir(filepath.Join(root, "docs", "examples"), func(file string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || entry.Name() != "docker-compose.yml" {
+		if err != nil || entry.IsDir() {
 			return err
+		}
+		if entry.Name() != "docker-compose.yml" {
+			if composeLikeName.MatchString(entry.Name()) {
+				t.Errorf("%s is a compose file this guard does not judge; name it docker-compose.yml or extend the guard", file)
+			}
+			return nil
 		}
 		rel, _ := filepath.Rel(root, file)
 		rel = filepath.ToSlash(rel)
@@ -295,6 +318,9 @@ func TestContainerHardeningJudgeRefusesEachRegression(t *testing.T) {
 		{"no-new-privileges dropped", "      - no-new-privileges:true\n", "", false, "no-new-privileges"},
 		{"memory ceiling dropped", "    mem_limit: 512m\n", "", false, "mem_limit"},
 		{"DAC_OVERRIDE added to nginx", "      - CHOWN\n      - NET_BIND_SERVICE", "      - CHOWN\n      - DAC_OVERRIDE\n      - NET_BIND_SERVICE", false, "DAC_OVERRIDE"},
+		{"capability added in flow form", "    cap_add:\n      - CHOWN\n", "    cap_add: [SYS_ADMIN]\n    cap_add_x:\n      - CHOWN\n", false, "cannot read cap_add"},
+		{"capability added after a commented item", "      - SETUID\n", "      - SETUID # workers\n      - SYS_ADMIN\n", false, "SYS_ADMIN"},
+		{"service header with a comment", "  nginx:\n", "  nginx: # proxy\n", false, "two-space indentation"},
 		{"server_tokens turned on", "server_tokens off;", "server_tokens on;", true, "server_tokens"},
 	}
 	for _, c := range cases {
