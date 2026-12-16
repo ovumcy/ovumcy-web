@@ -300,6 +300,9 @@ const (
 
 	headerClearSiteData = "Clear-Site-Data"
 	clearSiteDataCache  = `"cache"`
+	// clearSiteDataErasure is what a completed account deletion sends: the
+	// browser drops this origin's cache, cookies and storage.
+	clearSiteDataErasure = `"cache", "cookies", "storage"`
 
 	robotsTxtBody = "User-agent: *\nDisallow: /\n"
 )

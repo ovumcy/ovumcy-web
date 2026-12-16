@@ -154,6 +154,10 @@ func TestErasureStepupDeletesAccountOnlyAfterAFreshReauth(t *testing.T) {
 	}
 	fixture.oidcStub.assertReauthExchangeMatchesStart(t, "callback-code")
 
+	if got := callbackResponse.Header.Get(headerClearSiteData); got != `"cache", "cookies", "storage"` {
+		t.Fatalf("expected Clear-Site-Data on the step-up deletion, got %q", got)
+	}
+
 	// The erasure completes through the same applyDeleteAccount as the
 	// password-gated route, so this arm must retract the session's cookies too —
 	// the language cache included, since the account it mirrored no longer
@@ -204,6 +208,9 @@ func TestErasureStepupKeepsDataWhenTheReauthIsRefused(t *testing.T) {
 			callbackResponse := postOIDCStepupCallback(t, fixture, stepupCookie, state, "callback-code")
 			defer func() { _ = callbackResponse.Body.Close() }()
 
+			if got := callbackResponse.Header.Get(headerClearSiteData); got != "" {
+				t.Fatalf("a refused reauth must not send Clear-Site-Data, got %q", got)
+			}
 			if got := countStepupDayEntries(t, fixture); got != 1 {
 				t.Fatalf("a refused reauth must erase nothing, day entries = %d", got)
 			}

@@ -22,6 +22,9 @@ func TestSettingsDeleteAccountRejectsMissingPassword(t *testing.T) {
 	if response.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected status 400, got %d", response.StatusCode)
 	}
+	if got := response.Header.Get(headerClearSiteData); got != "" {
+		t.Fatalf("a refused deletion must not tell the browser to drop its data, got Clear-Site-Data %q", got)
+	}
 	if got := readAPIError(t, response.Body); got != "invalid password" {
 		t.Fatalf("expected invalid password error, got %q", got)
 	}
@@ -47,6 +50,9 @@ func TestSettingsDeleteAccountRejectsInvalidPassword(t *testing.T) {
 
 	if response.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("expected status 401, got %d", response.StatusCode)
+	}
+	if got := response.Header.Get(headerClearSiteData); got != "" {
+		t.Fatalf("a refused deletion must not tell the browser to drop its data, got Clear-Site-Data %q", got)
 	}
 	if got := readAPIError(t, response.Body); got != "invalid password" {
 		t.Fatalf("expected invalid password error, got %q", got)
@@ -158,6 +164,10 @@ func TestSettingsDeleteAccountDeletesUserAndClearsAuthRelatedCookies(t *testing.
 		t.Fatalf("expected user to be deleted, got count=%d", usersCount)
 	}
 	assertSettingsDeleteAccountDataCounts(t, ctx, 0, 0)
+
+	if got := response.Header.Get(headerClearSiteData); got != `"cache", "cookies", "storage"` {
+		t.Fatalf("expected Clear-Site-Data on the password-gated deletion, got %q", got)
+	}
 
 	authCookieAfterDelete := responseCookie(response.Cookies(), authCookieName)
 	if authCookieAfterDelete == nil {

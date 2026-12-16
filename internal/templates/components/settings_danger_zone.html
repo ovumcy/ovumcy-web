@@ -5,7 +5,7 @@
     </summary>
     <p class="journal-muted mt-1 text-sm">{{t .Messages "settings.danger_zone.subtitle"}}</p>
 
-    {{if eq .CurrentUser.Role "owner"}}
+    {{if isOwnerUser .CurrentUser}}
     {{if .CurrentUser.LocalAuthEnabled}}
     <div class="card-quiet card-danger-soft mt-3 space-y-3">
       <div>
@@ -82,7 +82,7 @@
         data-confirm-accept="{{t .Messages "settings.delete_account.submit"}}"
         {{/* The owner-only clear-data pre-check checks the same password, so a
              wrong one is reported before the irreversible confirm opens. */}}
-        {{if eq .CurrentUser.Role "owner"}}
+        {{if isOwnerUser .CurrentUser}}
         data-password-precheck-action="/api/v1/users/current/data-wipe/validate"
         data-password-precheck-status-target="#delete-account-feedback"
         data-password-precheck-invalid-password="{{t .Messages "settings.error.invalid_password"}}"
