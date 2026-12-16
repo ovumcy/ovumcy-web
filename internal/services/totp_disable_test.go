@@ -8,6 +8,7 @@ import (
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/security"
+	"github.com/pquerna/otp/totp"
 )
 
 const totpDisableTestKey = "test-secret-key-32-bytes-padding!"
@@ -208,5 +209,37 @@ func TestVerifySecondFactorWithNoStoredRecoveryCodeSpendsTheCompare(t *testing.T
 	want := comparison{recoveryCodeTimingEqualizationHash, "OVUM-AAAA-BBBB-CCCC"}
 	if len(recorded) != 1 || recorded[0] != want {
 		t.Fatalf("comparisons = %+v, want exactly %+v", recorded, want)
+	}
+}
+
+func TestVerifySecondFactorRefusesASixCharacterCodeWithALetterAsMalformed(t *testing.T) {
+	key := []byte(totpDisableTestKey)
+	svc := NewTOTPService(&stubTOTPUserRepo{}, key, nil)
+	user := models.User{ID: 42, TOTPEnabled: true}
+	if _, err := svc.VerifySecondFactor(context.Background(), key, ReauthAttempt{ClientKey: "client", UserID: 42, Now: time.Now()}, user, "12345a"); !errors.Is(err, ErrTOTPDisableCodeMalformed) {
+		t.Fatalf("err = %v, want ErrTOTPDisableCodeMalformed", err)
+	}
+}
+
+// A fault claiming the step is returned as is, and the attempt is given back:
+// the caller's code was never judged.
+func TestVerifySecondFactorReturnsAClaimFaultAndRefundsTheAttempt(t *testing.T) {
+	key := []byte(totpDisableTestKey)
+	sealed, err := security.EncryptField("JBSWY3DPEHPK3PXP", key, aadForTOTPSecret(42))
+	if err != nil {
+		t.Fatalf("EncryptField: %v", err)
+	}
+	fault := errors.New("storage unavailable")
+	svc := NewTOTPService(&stubTOTPUserRepo{claimErr: fault}, key, nil)
+	user := models.User{ID: 42, TOTPEnabled: true, TOTPSecret: sealed}
+	attempt := ReauthAttempt{ClientKey: "client", UserID: 42, Now: time.Now()}
+	code, err := totp.GenerateCode("JBSWY3DPEHPK3PXP", attempt.Now)
+	if err != nil {
+		t.Fatalf("GenerateCode: %v", err)
+	}
+	for range DefaultTOTPAttemptsLimit + 1 {
+		if _, err := svc.VerifySecondFactor(context.Background(), key, attempt, user, code); !errors.Is(err, ErrTOTPUpdateFailed) {
+			t.Fatalf("err = %v, want the claim fault as ErrTOTPUpdateFailed", err)
+		}
 	}
 }
