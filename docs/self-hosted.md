@@ -278,7 +278,24 @@ mkdir -p -m 700 secrets
 sudo chown 10001:10001 secrets/ovumcy_secret_key   # the image's user must be able to read it
 ```
 
-Back the file up as you would `SECRET_KEY` itself ([Secret Handling and Rotation](#secret-handling-and-rotation)); after the `chown`, reading it needs `sudo`. To pass the secret as `SECRET_KEY` in `.env` instead, delete the service's `secrets:` entry and the top-level `secrets:` block: `SECRET_KEY` takes precedence over the file when both are set. `DATABASE_URL_FILE` and `OIDC_CLIENT_SECRET_FILE` read a file the same way, for a database URL or OIDC client secret you mount yourself.
+**Rootless Docker or Podman: replace the `sudo chown` line.** There, uid `10001` inside the container is not uid `10001` on the host: your user namespace maps it to the host uid `<start> + 10000`, where `<start>` is the second field of your line in `/etc/subuid` (and `/etc/subgid` for the group). A file chowned to host uid `10001` belongs to nobody the container knows, and the app refuses to start because it cannot read its key. Give the file to the mapped id instead:
+
+```sh
+# Podman: run chown inside your user namespace, which does the mapping for you
+podman unshare chown 10001:10001 secrets/ovumcy_secret_key
+# Rootless Docker: chown to the mapped host ids yourself (needs a subordinate range of at least 10002 ids)
+sub_uid=$(awk -F: -v u="$(id -un)" '$1 == u { print $2; exit }' /etc/subuid)
+sub_gid=$(awk -F: -v u="$(id -un)" '$1 == u { print $2; exit }' /etc/subgid)
+sudo chown "$((sub_uid + 10000)):$((sub_gid + 10000))" secrets/ovumcy_secret_key
+```
+
+Check it from inside a container running as the app's uid before the first start. The command prints `readable` only if uid `10001` can read the key; a `Permission denied` means the ownership is still wrong (use `podman` in place of `docker` under Podman):
+
+```sh
+docker run --rm --user 10001:10001 -v "$PWD/secrets:/s:ro" busybox:stable sh -c 'test -r /s/ovumcy_secret_key && echo readable'
+```
+
+Back the file up as you would `SECRET_KEY` itself ([Secret Handling and Rotation](#secret-handling-and-rotation)); after the `chown`, reading it needs `sudo` (under Podman, `podman unshare cat secrets/ovumcy_secret_key`). To pass the secret as `SECRET_KEY` in `.env` instead, delete the service's `secrets:` entry and the top-level `secrets:` block: `SECRET_KEY` takes precedence over the file when both are set. `DATABASE_URL_FILE` and `OIDC_CLIENT_SECRET_FILE` read a file the same way, for a database URL or OIDC client secret you mount yourself.
 
 Prefer the Caddy stack if you want automatic certificate management. Use the Nginx stack if you already manage TLS certificates yourself and can mount them into `./certs/fullchain.pem` and `./certs/privkey.pem`. Its nginx reads the key as root with every capability dropped except the four it needs, so without `DAC_OVERRIDE` it cannot read a key that root does not own: a key owned by your own login and readable only by you stops the proxy at start (`Permission denied` in `docker compose logs nginx`). Give the key to root rather than opening it to everyone: `sudo chown 0:0 certs/privkey.pem && sudo chmod 600 certs/privkey.pem`. Under rootless Docker your login is root inside the container, so a key you own already works. Use the Traefik stack if Traefik is the proxy you already know: it obtains certificates from Let's Encrypt over the TLS-ALPN challenge, so port 443 must be reachable from the internet, and before the first start you set your own address in `traefik.yml` (`certificatesResolvers.letsencrypt.acme.email`) and the hostname in `dynamic.yml`. That stack routes from a file, mounts no Docker socket, and runs with Traefik's dashboard, API and access log off. All three stacks also serve HTTP/3, which runs over UDP: they publish `443/udp` next to `443/tcp`, so open both in your firewall. If you leave UDP closed nothing breaks, because browsers fall back to HTTP/2; to turn HTTP/3 off, remove the `443:443/udp` line (and, for Caddy, put `servers { protocols h1 h2 }` in a global options block at the top of the Caddyfile; for Nginx, the two `quic` listeners and the `Alt-Svc` header; for Traefik, `http3: {}`). Whatever the protocol, the proxy still discards a client-sent `X-Real-IP` or `X-Forwarded-For`.
 Choose the SQLite baseline variants when you want the simplest public deployment. Choose the Postgres variants when you want the same proxy-only public exposure model with Postgres as the runtime engine.
