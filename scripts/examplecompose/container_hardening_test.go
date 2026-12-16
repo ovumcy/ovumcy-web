@@ -30,6 +30,8 @@ var (
 	subnetLine       = regexp.MustCompile(`(?m)^\s+-\s*subnet:\s*(\S+)\s*$`)
 	ipRangeLine      = regexp.MustCompile(`(?m)^\s+ip_range:\s*(\S+)\s*$`)
 	serverTokensOff  = regexp.MustCompile(`(?m)^\s*server_tokens\s+off;`)
+	privilegedKey    = regexp.MustCompile(`(?m)^\s+["']?privileged["']?\s*:\s*(.*?)\s*$`)
+	networkModeKey   = regexp.MustCompile(`(?m)^\s+["']?network_mode["']?\s*:\s*(.*?)\s*$`)
 	resourceCeilings = map[string]*regexp.Regexp{
 		"mem_limit":  regexp.MustCompile(`(?m)^    mem_limit:\s*\S+`),
 		"pids_limit": regexp.MustCompile(`(?m)^    pids_limit:\s*\S+`),
@@ -141,6 +143,18 @@ func judgeHardening(in hardeningInput) (problems []string) {
 		}
 		if !readOnlyRoot.MatchString(body) {
 			fail("service %s lost `read_only: true`", name)
+		}
+		// Any value but a literal false is refused: `privileged` undoes cap_drop
+		// and device isolation, and a spelling this reads wrong must not pass.
+		for _, match := range privilegedKey.FindAllStringSubmatch(body, -1) {
+			if match[1] != "false" {
+				fail("service %s sets `privileged: %s`; only `privileged: false` is accepted", name, match[1])
+			}
+		}
+		// Every stack's isolation rests on its declared network; host, service:
+		// and container: modes all leave it, so the key itself is refused.
+		for _, match := range networkModeKey.FindAllStringSubmatch(body, -1) {
+			fail("service %s sets `network_mode: %s`; a service joins only the networks the file declares", name, match[1])
 		}
 		if in.limits {
 			for _, key := range []string{"cpus", "mem_limit", "pids_limit"} {
@@ -320,6 +334,10 @@ func TestContainerHardeningJudgeRefusesEachRegression(t *testing.T) {
 		{"DAC_OVERRIDE added to nginx", "      - CHOWN\n      - NET_BIND_SERVICE", "      - CHOWN\n      - DAC_OVERRIDE\n      - NET_BIND_SERVICE", false, "DAC_OVERRIDE"},
 		{"capability added in flow form", "    cap_add:\n      - CHOWN\n", "    cap_add: [SYS_ADMIN]\n    cap_add_x:\n      - CHOWN\n", false, "cannot read cap_add"},
 		{"capability added after a commented item", "      - SETUID\n", "      - SETUID # workers\n      - SYS_ADMIN\n", false, "SYS_ADMIN"},
+		{"app made privileged", "    read_only: true\n", "    read_only: true\n    privileged: true\n", false, "privileged: true"},
+		{"app made privileged with a quoted value", "    read_only: true\n", "    read_only: true\n    privileged: \"true\" # debug\n", false, "privileged:"},
+		{"app on the host network", "    read_only: true\n", "    read_only: true\n    network_mode: host\n", false, "network_mode: host"},
+		{"app on the host network, quoted key", "    read_only: true\n", "    read_only: true\n    \"network_mode\": \"host\"\n", false, "network_mode:"},
 		{"service header with a comment", "  nginx:\n", "  nginx: # proxy\n", false, "two-space indentation"},
 		{"server_tokens turned on", "server_tokens off;", "server_tokens on;", true, "server_tokens"},
 	}
