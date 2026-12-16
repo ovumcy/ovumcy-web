@@ -50,9 +50,9 @@ func (store *recordingReminderStore) Create(context.Context, uint, models.CycleD
 	return nil
 }
 
-func (store *recordingReminderStore) Update(context.Context, uint, uint, models.CycleDayReminderInput) error {
+func (store *recordingReminderStore) UpdateReportingLabelCleared(context.Context, uint, uint, models.CycleDayReminderInput) (bool, error) {
 	store.writes++
-	return nil
+	return false, nil
 }
 
 // TestCycleDayReminderWritesRunOnTheBoundStore: bound, a create and an edit run

@@ -31,7 +31,9 @@ const (
 type CycleDayReminderStore interface {
 	ListByUser(ctx context.Context, userID uint) ([]models.CycleDayReminder, error)
 	Create(ctx context.Context, userID uint, input models.CycleDayReminderInput) error
-	Update(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) error
+	// UpdateReportingLabelCleared rewrites the rule and reports whether it blanked
+	// a stored label, read inside the write's own transaction.
+	UpdateReportingLabelCleared(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) (bool, error)
 	Delete(ctx context.Context, userID uint, ruleID uint) error
 }
 
@@ -106,16 +108,9 @@ func (service *CycleDayReminderService) Update(ctx context.Context, userID uint,
 	}
 	labelCleared := false
 	err = mapCycleDayReminderWriteError(service.withinOwnerSession(ctx, userID, func(store CycleDayReminderStore) error {
-		if normalized.Label == "" {
-			rules, err := store.ListByUser(ctx, userID)
-			if err != nil {
-				return err
-			}
-			for _, rule := range rules {
-				labelCleared = labelCleared || (rule.ID == ruleID && rule.Label != "")
-			}
-		}
-		return store.Update(ctx, userID, ruleID, normalized)
+		var err error
+		labelCleared, err = store.UpdateReportingLabelCleared(ctx, userID, ruleID, normalized)
+		return err
 	}))
 	if err != nil {
 		return err
