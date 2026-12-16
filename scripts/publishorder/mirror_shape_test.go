@@ -80,7 +80,11 @@ func TestTheMirrorJudgesTheServedManifestsShape(t *testing.T) {
 			if err := os.WriteFile(file, body, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			output, err := exec.Command(python, "-I", "-c", check, file, hubSubjectDigest).CombinedOutput()
+			program := filepath.Join(t.TempDir(), "shape.py")
+			if err := os.WriteFile(program, []byte(check), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			output, err := exec.Command(python, "-I", program, file, hubSubjectDigest).CombinedOutput()
 			if err != nil {
 				t.Fatalf("the shape check failed to run: %v\n%s", err, output)
 			}
