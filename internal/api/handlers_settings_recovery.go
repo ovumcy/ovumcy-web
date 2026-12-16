@@ -2,6 +2,8 @@ package api
 
 import (
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -39,6 +41,26 @@ func (handler *Handler) RegenerateRecoveryCode(c fiber.Ctx) error {
 		return handler.respondRecoveryRefusal(c, user, spec)
 	}
 
+	// With 2FA on, a new recovery code also takes the second factor: the
+	// recovery code turns 2FA off, so minting one from the password alone would
+	// strip the factor with the password alone. The code draws the sign-in
+	// "totp" budget like the disable's; the current recovery code is accepted
+	// and is replaced by the rotation below.
+	secondFactorAttempt := services.ReauthAttempt{ClientKey: requestClientKey(c), UserID: user.ID, Now: time.Now()}
+	if user.TOTPEnabled {
+		input := secondFactorCodeInput{}
+		if err := bindRequestBody(c, &input); err != nil {
+			return handler.respondRecoveryRefusal(c, user, recoveryCodeSecondFactorErrorSpec(services.ErrTOTPDisableCodeMalformed))
+		}
+		if _, err := handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, secondFactorAttempt, *user, strings.TrimSpace(input.Code)); err != nil {
+			spec := recoveryCodeSecondFactorErrorSpec(err)
+			if !errors.Is(err, services.ErrTOTPDisableCodeMalformed) {
+				handler.logSecurityError(c, "auth.recovery_code_regenerate", spec)
+			}
+			return handler.respondRecoveryRefusal(c, user, spec)
+		}
+	}
+
 	// The rotation revokes every session, this one included, so the device is
 	// re-issued one at the version the write stored. That session and the
 	// code's reveal are sealed before the write commits: if either cannot be,
@@ -69,6 +91,9 @@ func (handler *Handler) RegenerateRecoveryCode(c fiber.Ctx) error {
 	// correct password clear settings.reauth. A rotation that rolled back, for
 	// whatever reason, leaves the count where it was.
 	reauth.resetBudget()
+	if user.TOTPEnabled {
+		handler.totpService.ResetSecondFactorAttempts(handler.secretKey, secondFactorAttempt)
+	}
 
 	handler.writeAuthCookie(c, user, delivery.session)
 	handler.writeSealed(c, delivery.reveal)

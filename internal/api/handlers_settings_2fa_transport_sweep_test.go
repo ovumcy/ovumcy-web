@@ -83,6 +83,7 @@ func TestTOTPSettingsBodyLimitHoldsPerMethodAtAndPastTheCap(t *testing.T) {
 			} else {
 				enableTOTPForSettingsTest(t, &ctx)
 				enabledBefore = true
+				secret = disableTOTPFixtureSecret
 			}
 
 			// The enrollment code is minted as each request is built, so the
@@ -144,7 +145,7 @@ func TestTOTPDisableOverCapCompressedBodyDrawsNothingFromTheBudget(t *testing.T)
 
 	sendGzipDelete := func(t *testing.T, ctx settingsSecurityTestContext, password string, decodedSize int) *http.Response {
 		t.Helper()
-		body, contentEncoding := twoFASweepBody(t, "gzip", map[string]string{"password": password}, decodedSize)
+		body, contentEncoding := twoFASweepBody(t, "gzip", map[string]string{"password": password, "code": currentTOTPCode(t, disableTOTPFixtureSecret)}, decodedSize)
 		return send2FARequest(t, ctx, twoFARequest{
 			method: http.MethodDelete, contentType: "application/json", contentEncoding: contentEncoding,
 			body: body, withSession: true, withCSRFHead: true,

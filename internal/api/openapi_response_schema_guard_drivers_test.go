@@ -358,7 +358,7 @@ func openAPIResponseSchemaGuardTable() []openAPIResponseSchemaGuardEntry {
 			if err := owner.database.First(&enrolled, owner.user.ID).Error; err != nil {
 				t.Fatalf("reload enrolled owner: %v", err)
 			}
-			return sendSchemaGuardForm(t, owner.app, http.MethodDelete, "/api/v1/users/current/2fa", issueAuthCookieForUser(t, enrolled), url.Values{"password": {schemaGuardPassword}})
+			return sendSchemaGuardForm(t, owner.app, http.MethodDelete, "/api/v1/users/current/2fa", issueAuthCookieForUser(t, enrolled), url.Values{"password": {schemaGuardPassword}, "code": {currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}})
 		}},
 		{operation: "POST /api/v1/users/current/data-wipe/validate", drive: func(t *testing.T) (int, []byte) {
 			owner := newSchemaGuardOwner(t)

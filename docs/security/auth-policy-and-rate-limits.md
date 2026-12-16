@@ -120,13 +120,19 @@ Plus per-account, identity-keyed budgets enforced by `AuthAttemptPolicy` (`inter
   password there and a wrong password on any settings action spend one per-account count. Once it
   is spent the endpoint answers `429` even for the correct password. The disable also needs a
   second factor in `code`, checked only after the password verified: a current authenticator code
-  or the account's recovery code. That code draws the TOTP login-challenge budget above (same
-  per-client and per-account buckets), so wrong codes at sign-in and at disable spend one count; a
-  blank or malformed code is not counted. Once that budget is spent the endpoint answers `429`
-  even for the correct code. A recovery code is spent by the disable, in the same write; an
-  authenticator code is claimed like a sign-in code and cannot be replayed. An owner who has lost
-  the authenticator and has no unused recovery code cannot turn 2FA off themselves: the operator's
-  `reset-password --full` is the way back.
+  or the account's recovery code. That code draws the TOTP login-challenge budget above: its
+  per-account bucket is shared with sign-in, so wrong codes at sign-in and at disable spend one
+  count, while its per-client bucket is keyed on `(client, account)` like the settings
+  re-authentication budget, so one owner's wrong codes do not lock another account on the same
+  address. A blank or malformed code is not counted. Once that budget is spent the endpoint
+  answers `429` even for the correct code. A recovery code is spent by the disable, in the same
+  write; an authenticator code is claimed like a sign-in code and cannot be replayed. On an
+  account without 2FA there is no second factor to check, and the disable changes nothing. With
+  2FA on, regenerating the recovery code (`POST /api/v1/users/current/recovery-code`) takes the
+  same second factor on the same budget, and a new enrollment never replaces an enrolled secret:
+  otherwise the password alone could mint a recovery code, or swap the authenticator, and so
+  strip the factor. An owner who has lost the authenticator and has no unused recovery code
+  cannot turn 2FA off themselves: the operator's `reset-password --full` is the way back.
 - TOTP enrollment code: 5 failures / 15 minutes, counting each wrong code submitted to
   `PUT /api/v1/users/current/2fa` (the TOTP-enrollment confirmation); that request's password
   draws the settings re-authentication budget below, which books only a wrong password. Once this

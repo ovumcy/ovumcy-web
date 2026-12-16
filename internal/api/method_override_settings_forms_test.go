@@ -277,8 +277,8 @@ func TestNoJSSettingsFormsPerformTheActionTheyName(t *testing.T) {
 				match:    formWithAttr("hx-delete", "/api/v1/users/current/2fa"),
 				verb:     http.MethodDelete,
 				redirect: "/settings",
-				typed: func(*testing.T, noJSForm) url.Values {
-					return url.Values{"password": {"StrongPass1"}}
+				typed: func(t *testing.T, _ noJSForm) url.Values {
+					return url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}}
 				},
 				happened: func(t *testing.T) bool {
 					return !totpStateForUser(t, ctx, ctx.user.ID).TOTPEnabled
