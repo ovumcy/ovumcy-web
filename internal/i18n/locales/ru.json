@@ -318,6 +318,7 @@
   "settings.import_description": "Импортируйте предыдущий JSON-экспорт Ovumcy. Добавляются только дни, которых у Вас ещё нет, — ничего не перезаписывается и не удаляется.",
   "settings.import_choose_file": "Выбрать файл экспорта",
   "settings.import_submit": "Восстановить",
+  "settings.import_adjusted": "С исправленными значениями: %d.",
   "settings.import_success": "Восстановлено дней: %d (уже было: %d, отклонено: %d).",
   "settings.import_empty": "Выберите файл для восстановления.",
   "settings.import_failed": "Не удалось восстановить данные. Попробуйте снова.",

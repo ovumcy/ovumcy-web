@@ -43,6 +43,7 @@ func (handler *Handler) ImportJSON(c fiber.Ctx) error {
 		securityEventField("added", strconv.Itoa(result.Added)),
 		securityEventField("skipped", strconv.Itoa(result.Skipped)),
 		securityEventField("rejected", strconv.Itoa(result.Rejected)),
+		securityEventField("adjusted", strconv.Itoa(result.Adjusted)),
 	)
 	return handler.respondImportSuccess(c, result)
 }
@@ -57,6 +58,7 @@ func (handler *Handler) respondImportSuccess(c fiber.Ctx, result services.Import
 			"added":    result.Added,
 			"skipped":  result.Skipped,
 			"rejected": result.Rejected,
+			"adjusted": result.Adjusted,
 		})
 	}
 	return redirectOrJSON(c, "/settings")

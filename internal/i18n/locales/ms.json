@@ -316,6 +316,7 @@
   "settings.import_description": "Import eksport JSON Ovumcy yang terdahulu. Hanya hari yang belum ada akan ditambah - tiada apa-apa ditulis ganti atau dipadam.",
   "settings.import_choose_file": "Pilih fail eksport",
   "settings.import_submit": "Pulihkan",
+  "settings.import_adjusted": "%d daripadanya dengan nilai yang ditinggalkan atau dipendekkan.",
   "settings.import_success": "%d hari dipulihkan (%d sudah ada, %d diabaikan).",
   "settings.import_empty": "Pilih fail untuk dipulihkan.",
   "settings.import_failed": "Pemulihan gagal. Cuba lagi.",

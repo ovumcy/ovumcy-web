@@ -211,9 +211,14 @@
         var added = payload && Number.isFinite(payload.added) ? payload.added : 0;
         var skipped = payload && Number.isFinite(payload.skipped) ? payload.skipped : 0;
         var rejected = payload && Number.isFinite(payload.rejected) ? payload.rejected : 0;
+        var adjusted = payload && Number.isFinite(payload.adjusted) ? payload.adjusted : 0;
 
         if (typeof window.showToast === "function") {
-          window.showToast(formatTemplate(context.successTemplate, [added, skipped, rejected]), "ok");
+          var successMessage = formatTemplate(context.successTemplate, [added, skipped, rejected]);
+          if (adjusted > 0) {
+            successMessage += " " + formatTemplate(context.adjustedTemplate, [adjusted]);
+          }
+          window.showToast(successMessage, "ok");
         }
 
         if (context.form && typeof context.form.reset === "function") {
@@ -252,6 +257,7 @@
     token: csrfToken(section),
     accountBinding: String(section.getAttribute("data-import-account") || "").trim(),
     successTemplate: readTextAttribute(section, "data-import-success-template", "Restored %d days (%d already present, %d ignored)."),
+    adjustedTemplate: readTextAttribute(section, "data-import-adjusted-template", "%d of them with values left out or shortened."),
     emptyMessage: readTextAttribute(section, "data-import-empty", "Choose a file to restore."),
     failedMessage: readTextAttribute(section, "data-import-failed", "Restore failed. Please try again."),
     invalidFileMessage: readTextAttribute(section, "data-import-invalid-file", "This file isn't a valid Ovumcy export."),
