@@ -28,7 +28,8 @@
 #   c) http:// redirects to https:// on the same host and path;
 #   d) sign-in works through the proxy (CSRF origin check, Secure session cookie);
 #   e) the container healthcheck and /healthz pass, and the app secret arrives
-#      through the stack's secrets file, not through `docker inspect`;
+#      through the stack's secrets file, not through `docker inspect`, with the
+#      secret file and the TLS key 0600 and owned as the runbook says;
 #   f) /readyz is refused at the edge in every spelling the app routes to it.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -79,12 +80,26 @@ trap cleanup EXIT
 
 # --- inputs the operator would supply -----------------------------------------
 password="Smoke-$(openssl rand -hex 12)-aA1"
-# The app secret goes where the stack reads it by default. World-readable here
-# because the runner cannot hand the file to the image's uid 10001; the runbook
-# has the operator chown it instead.
-mkdir -p secrets
-openssl rand -hex 32 > secrets/ovumcy_secret_key
-chmod 644 secrets/ovumcy_secret_key
+# Secret and TLS key follow the runbook: owner-only (0600) and handed to the user
+# that reads them, uid 10001 for the app secret and root for the proxy's key
+# (no proxy keeps DAC_OVERRIDE). A world-readable file would pass on a stack that
+# an operator following the runbook cannot start. ubuntu-latest has passwordless
+# sudo; a local run without it says what it did not exercise.
+hand_to() {
+  local uid="$1" file="$2"
+  if sudo -n true 2>/dev/null; then
+    sudo -n chown "$uid:$uid" "$file"
+  elif [ -n "${CI:-}" ]; then
+    fail "sudo is needed to hand $file to uid $uid as the runbook does"
+  else
+    echo "note [$stack]: no sudo, so $file is made world-readable instead of owned by uid $uid; the runbook's ownership is NOT exercised" >&2
+    chmod 644 "$file"
+  fi
+}
+secret="$(openssl rand -hex 32)"
+mkdir -p -m 700 secrets
+(umask 077 && printf '%s\n' "$secret" > secrets/ovumcy_secret_key)
+hand_to 10001 secrets/ovumcy_secret_key
 {
   echo "REGISTRATION_MODE=closed"
   echo "RATE_LIMIT_LOGIN_MAX=5"
@@ -98,7 +113,8 @@ mkdir -p certs
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
   -subj "/CN=$host" -addext "subjectAltName=DNS:$host" \
   -keyout certs/privkey.pem -out certs/fullchain.pem >/dev/null 2>&1
-chmod 644 certs/privkey.pem
+chmod 600 certs/privkey.pem
+hand_to 0 certs/privkey.pem
 
 proxy_extra=""
 case "$proxy" in
@@ -152,7 +168,7 @@ boot_log="$(compose logs --no-log-prefix ovumcy 2>&1)"
 grep -q 'SECRET_KEY supplied via SECRET_KEY_FILE' <<<"$boot_log" \
   || fail "the app did not read SECRET_KEY from the mounted secrets file"
 inspected="$(docker inspect "$(compose ps -q ovumcy)")"
-if grep -qF "$(cat secrets/ovumcy_secret_key)" <<<"$inspected"; then
+if grep -qF "$secret" <<<"$inspected"; then
   fail "docker inspect shows the app secret"
 fi
 
