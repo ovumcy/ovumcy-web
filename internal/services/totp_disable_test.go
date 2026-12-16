@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/security"
 )
 
 const totpDisableTestKey = "test-secret-key-32-bytes-padding!"
@@ -100,5 +101,40 @@ func TestVerifyDisableSecondFactorBudget(t *testing.T) {
 	}
 	if _, err := svc.VerifyDisableSecondFactor(context.Background(), key, attempt, user, "123456"); !errors.Is(err, ErrTOTPRateLimited) {
 		t.Fatalf("after the budget: err = %v, want ErrTOTPRateLimited", err)
+	}
+}
+
+// A secret sealed under a key this instance no longer holds matches no
+// authenticator code, so the recovery code is the owner's only way off it;
+// with that spent too, only the operator's full reset remains.
+func TestVerifyDisableSecondFactorOnAnUnverifiableSecretTakesOnlyTheRecoveryCode(t *testing.T) {
+	code, hash, err := GenerateRecoveryCodeHash()
+	if err != nil {
+		t.Fatalf("GenerateRecoveryCodeHash: %v", err)
+	}
+	sealed, err := security.EncryptField("JBSWY3DPEHPK3PXP", []byte("another-instance-key-32-bytes-ok"), aadForTOTPSecret(42))
+	if err != nil {
+		t.Fatalf("EncryptField: %v", err)
+	}
+	user := models.User{ID: 42, TOTPEnabled: true, TOTPSecret: sealed, RecoveryCodeHash: hash}
+	attempt := ReauthAttempt{ClientKey: "client", UserID: 42, Now: time.Now()}
+	key := []byte(totpDisableTestKey)
+	svc := NewTOTPService(&stubTOTPUserRepo{}, key, nil)
+	if !svc.Unverifiable(user) {
+		t.Fatal("fixture: the sealed secret must be unverifiable under this instance's key")
+	}
+
+	if _, err := svc.VerifyDisableSecondFactor(context.Background(), key, attempt, user, "123456"); !errors.Is(err, ErrTOTPDisableCodeInvalid) {
+		t.Fatalf("authenticator code on an unverifiable secret: err = %v, want ErrTOTPDisableCodeInvalid", err)
+	}
+	proof, err := svc.VerifyDisableSecondFactor(context.Background(), key, attempt, user, code)
+	if err != nil || !proof.RecoveryCodeUsed() {
+		t.Fatalf("recovery code on an unverifiable secret: proof = %+v, err = %v, want a recovery-code proof", proof, err)
+	}
+
+	spent := user
+	spent.RecoveryCodeHash = ""
+	if _, err := svc.VerifyDisableSecondFactor(context.Background(), key, attempt, spent, code); !errors.Is(err, ErrTOTPDisableCodeInvalid) {
+		t.Fatalf("spent recovery code on an unverifiable secret: err = %v, want ErrTOTPDisableCodeInvalid", err)
 	}
 }
