@@ -21,7 +21,7 @@ const outboundFixtureFile = "zz_outbound_client_fixture.go"
 // setting, or loopback; each value opens with "operator:" or "owner:". The
 // same destinations are listed in SECURITY.md, "Outbound connections".
 var outboundClientDeclarations = map[string]string{
-	"internal/cli/healthcheck.go#probeHealthEndpoint":                          "operator: the instance's own /healthz on its bind address, loopback when unspecified",
+	"internal/cli/healthcheck.go#probeHealthEndpoint":                          "operator: the instance's own /healthz and /readyz on its bind address, loopback when unspecified",
 	"internal/db/postgres.go#openPostgresConnection":                           "operator: the PostgreSQL server at DATABASE_URL",
 	"internal/testdb/postgres.go#pingPostgresDSN":                              "operator: the test PostgreSQL the test run was given; the package is imported only by tests and never linked into the binary",
 	"internal/security/oidc_http_limits.go#oidcBoundedBodyTransport":           "operator: the identity provider at OIDC_ISSUER_URL (discovery, JWKS, token, userinfo); identity claims, no health data",
@@ -202,8 +202,9 @@ func findOutboundClientUses(loaded []*packages.Package) []outboundClientUse {
 // TestOutboundNetworkClientsAreAClosedSet holds SECURITY.md's egress claim on
 // the side the code controls: every top-level declaration under cmd/ and
 // internal/ that builds or drives an outbound client is named above with the
-// destination it reaches, and every named declaration still does. A new one means a new path out of the
-// instance, which the policy has to name before this list does.
+// destination it reaches, and every named declaration still does. A new one
+// means a new path out of the instance, which the policy has to name before
+// this list does.
 func TestOutboundNetworkClientsAreAClosedSet(t *testing.T) {
 	if testpackages.Isolate(t) {
 		return
@@ -229,7 +230,7 @@ func TestOutboundNetworkClientsAreAClosedSet(t *testing.T) {
 	}
 	for _, key := range sortedKeys(found) {
 		if _, ok := outboundClientDeclarations[key]; !ok {
-			t.Errorf("%s builds or drives an outbound client (%s) and is not a named egress declaration: name its destination in SECURITY.md and here, or reach the network through an existing one", key, found[key])
+			t.Errorf("%s builds or drives an outbound client (%s) and is not a named egress declaration: name its destination in SECURITY.md and here", key, found[key])
 		}
 	}
 	for _, key := range sortedKeys(outboundClientDeclarations) {
