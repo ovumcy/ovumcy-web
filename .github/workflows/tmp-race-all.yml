@@ -46,17 +46,16 @@ jobs:
           set -uo pipefail
           if [ "$PKG" = rest ]; then
             mapfile -t pkgs < <(go list ./... | grep -v -E '/internal/(api|services)$')
-            go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 60m -count=1 "${pkgs[@]}" 2>&1 | tee race.log
+            go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 60m -count=1 "${pkgs[@]}" 2>&1 | tee race.log; status=${PIPESTATUS[0]}
           else
             go test -list '.*' "$PKG" > tests.txt
             pat="$(go run ./scripts/racepartition -shard="$SHARD" -of="$OF" < tests.txt)"
-            go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 60m -count=1 -run "$pat" "$PKG" 2>&1 | tee race.log
+            go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 60m -count=1 -run "$pat" "$PKG" 2>&1 | tee race.log; status=${PIPESTATUS[0]}
           fi
-          status=${PIPESTATUS[0]}
           echo "data races reported: $(grep -c 'WARNING: DATA RACE' race.log)"
           exit $status
       - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: race-${{ strategy.job-index }}
           path: race.log
