@@ -79,7 +79,7 @@ docker compose up -d
 
 Then open `http://127.0.0.1:8080`.
 
-The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31`, from GHCR, pinned to that release's index digest; no GitHub login is needed. `pull_policy: always` re-checks the registry on every restart, but the digest fixes the bytes, so a moved tag cannot change what runs; moving to a new release means taking its new pin from the release's compose file or README. The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names. `:latest` names the newest stable release (a pre-release tag never moves it); `:main` is the moving pre-release channel built from the tip of `main`, signed the same way but not a release, so pin a release at its digest for anything you rely on. To run a different release, set `OVUMCY_IMAGE` in `.env` or on the command line, as `tag@digest` (a bare tag runs whatever the tag points at when pulled; [Verify the image](#verify-the-image) shows how to look up and check a release's digest):
+The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31`, from GHCR, pinned to that release's index digest; no GitHub login is needed. `pull_policy: always` re-checks the registry on every restart, but the digest fixes the bytes, so a moved tag cannot change what runs; moving to a new release means taking its new pin from the compose file or README on `main`, or looking its digest up yourself. A release's own tagged files cannot carry its digest, because the image is built from them, so they name the release before it, or a bare tag. The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names. `:latest` names the newest stable release (a pre-release tag never moves it); `:main` is the moving pre-release channel built from the tip of `main`, signed the same way but not a release, so pin a release at its digest for anything you rely on. To run a different release, set `OVUMCY_IMAGE` in `.env` or on the command line, as `tag@digest` (a bare tag runs whatever the tag points at when pulled; [Verify the image](#verify-the-image) shows how to look up and check a release's digest):
 
 ```bash
 OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31 docker compose up -d
@@ -162,11 +162,17 @@ echo "OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}"
 Each new GitHub Release carries static Linux binaries for `amd64` and `arm64` (`ovumcy_<tag>_linux_<arch>.tar.gz`), a `SHA256SUMS` file and a build provenance attestation; releases published before these were added have none. The binary is self-contained: templates, assets, translations, migrations and time zone data are built in, so the host needs neither Go nor Node.js, only a CA certificate bundle for outbound HTTPS (OIDC sign-in, webhooks). Verify the archive before you run it:
 
 ```bash
+TAG=<tag>
 sha256sum --check --ignore-missing SHA256SUMS
-gh attestation verify ovumcy_<tag>_linux_amd64.tar.gz --repo ovumcy/ovumcy-web \
+# The archive is an asset of this release, by digest, not by file name
+gh release verify-asset "$TAG" "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web
+# Built by the release workflow of this repository
+gh attestation verify "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web \
   --signer-workflow ovumcy/ovumcy-web/.github/workflows/release-binaries.yml
-tar -xzf ovumcy_<tag>_linux_amd64.tar.gz
+tar -xzf "ovumcy_${TAG}_linux_amd64.tar.gz"
 ```
+
+The build provenance alone does not tie an archive to its release: the workflow runs from `main` after the image is published, so the attestation records `refs/heads/main`, not the tag. A renamed archive from an older release passes `gh attestation verify`. `gh release verify-asset` closes that gap, because GitHub's signed release attestation lists each asset of the release by digest.
 
 Then start it with a secret, a database path and a restore fence path. The fence directory must be on persistent storage and outside whatever your database backups capture, and both paths must be absolute: see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). Without `CALENDAR_FEED_FENCE_PATH` the server refuses to start.
 

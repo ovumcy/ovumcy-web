@@ -265,11 +265,16 @@ The examples assume:
 - the `ovumcy` service stays on a private Docker network and is not reachable directly from the host network;
 - public traffic reaches only the reverse proxy.
 
-Every example stack reads the application secret from a file: a top-level `secrets:` block mounts `./secrets/ovumcy_secret_key` read-only at `/run/secrets/ovumcy_secret_key`, and `SECRET_KEY_FILE` points there. A value passed as an environment variable is shown in clear text by `docker inspect` to anyone who can reach the Docker daemon; a file is not. `docker compose up` refuses to start while the file is missing. Create it once, before the first start:
+Every example stack reads the application secret from a file: a top-level `secrets:` block mounts `./secrets/ovumcy_secret_key` read-only at `/run/secrets/ovumcy_secret_key`, and `SECRET_KEY_FILE` points there. A value passed as an environment variable is shown in clear text by `docker inspect` to anyone who can reach the Docker daemon; a file is not. `docker compose up` refuses to start while the file is missing. Create it once, before the first start.
+
+**Upgrading a stack that already runs with `SECRET_KEY` in `.env`: put that same key in the file, never a new one.** The file is only another way to pass the instance key. A freshly generated key goes unnoticed while `SECRET_KEY` stays in `.env`, which takes precedence, and replaces the instance key the moment you remove it, with the consequences listed under [Secret Handling and Rotation](#secret-handling-and-rotation).
 
 ```sh
 mkdir -p -m 700 secrets
+# A new instance: a new key
 (umask 077 && openssl rand -hex 32 > secrets/ovumcy_secret_key)
+# An existing instance: its current key instead, copied from .env without quotes
+# (umask 077 && printf '%s\n' '<your current SECRET_KEY>' > secrets/ovumcy_secret_key)
 sudo chown 10001:10001 secrets/ovumcy_secret_key   # the image's user must be able to read it
 ```
 
