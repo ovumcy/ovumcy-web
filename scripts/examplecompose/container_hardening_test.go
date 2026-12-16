@@ -31,7 +31,10 @@ var (
 	ipRangeLine      = regexp.MustCompile(`(?m)^\s+ip_range:\s*(\S+)\s*$`)
 	serverTokensOff  = regexp.MustCompile(`(?m)^\s*server_tokens\s+off;`)
 	privilegedKey    = regexp.MustCompile(`(?m)^\s+["']?privileged["']?\s*:\s*(.*?)\s*$`)
-	networkModeKey   = regexp.MustCompile(`(?m)^\s+["']?network_mode["']?\s*:\s*(.*?)\s*$`)
+	namespaceKey     = regexp.MustCompile(`(?m)^\s+["']?(network_mode|pid|ipc|uts|userns_mode|cgroup)["']?\s*:\s*(.*?)\s*$`)
+	mergeKey         = regexp.MustCompile(`(?m)^\s+["']?<<["']?\s*:`)
+	securityOptHead  = regexp.MustCompile(`^    security_opt:\s*$`)
+	securityOptItem  = regexp.MustCompile(`^\s{6}-\s*(\S+?)\s*$`)
 	resourceCeilings = map[string]*regexp.Regexp{
 		"mem_limit":  regexp.MustCompile(`(?m)^    mem_limit:\s*\S+`),
 		"pids_limit": regexp.MustCompile(`(?m)^    pids_limit:\s*\S+`),
@@ -104,6 +107,35 @@ func capAddSet(body string) (caps []string, unreadable []string) {
 	return caps, unreadable
 }
 
+// securityOptProblems fails closed like capAddSet: the only item accepted is
+// no-new-privileges:true; seccomp or apparmor unconfined, or any spelling it
+// cannot read, is a problem.
+func securityOptProblems(body string) (problems []string) {
+	inBlock := false
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimRight(line, "\r")
+		trimmed := strings.TrimSpace(line)
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		switch {
+		case securityOptHead.MatchString(line):
+			inBlock = true
+		case strings.HasPrefix(strings.Trim(trimmed, `"'`), "security_opt"):
+			problems = append(problems, fmt.Sprintf("cannot read security_opt line %q; write it as a block list at six spaces", trimmed))
+		case !inBlock:
+		case trimmed == "" || strings.HasPrefix(trimmed, "#"):
+		case securityOptItem.MatchString(line):
+			if item := securityOptItem.FindStringSubmatch(line)[1]; item != "no-new-privileges:true" {
+				problems = append(problems, fmt.Sprintf("security_opt item %q; only no-new-privileges:true is accepted", item))
+			}
+		case indent <= 4:
+			inBlock = false
+		default:
+			problems = append(problems, fmt.Sprintf("cannot read security_opt line %q", trimmed))
+		}
+	}
+	return problems
+}
+
 // hardeningInput is one compose file as the operator receives it. proxy names
 // the reverse-proxy service of a proxy stack ("" for the others); nginxConf is
 // the stack's nginx.conf when it has one.
@@ -151,10 +183,17 @@ func judgeHardening(in hardeningInput) (problems []string) {
 				fail("service %s sets `privileged: %s`; only `privileged: false` is accepted", name, match[1])
 			}
 		}
-		// Every stack's isolation rests on its declared network; host, service:
-		// and container: modes all leave it, so the key itself is refused.
-		for _, match := range networkModeKey.FindAllStringSubmatch(body, -1) {
-			fail("service %s sets `network_mode: %s`; a service joins only the networks the file declares", name, match[1])
+		// host, service: and container: modes all join a namespace outside the
+		// container, so the key itself is refused whatever its value.
+		for _, match := range namespaceKey.FindAllStringSubmatch(body, -1) {
+			fail("service %s sets `%s: %s`; a service keeps its own namespaces and joins only the networks the file declares", name, match[1], match[2])
+		}
+		// A merge key imports keys from a block this guard does not read.
+		if mergeKey.MatchString(body) {
+			fail("service %s uses a `<<:` merge key; write its keys out in the service itself", name)
+		}
+		for _, opt := range securityOptProblems(body) {
+			fail("service %s: %s", name, opt)
 		}
 		if in.limits {
 			for _, key := range []string{"cpus", "mem_limit", "pids_limit"} {
@@ -338,6 +377,12 @@ func TestContainerHardeningJudgeRefusesEachRegression(t *testing.T) {
 		{"app made privileged with a quoted value", "    read_only: true\n", "    read_only: true\n    privileged: \"true\" # debug\n", false, "privileged:"},
 		{"app on the host network", "    read_only: true\n", "    read_only: true\n    network_mode: host\n", false, "network_mode: host"},
 		{"app on the host network, quoted key", "    read_only: true\n", "    read_only: true\n    \"network_mode\": \"host\"\n", false, "network_mode:"},
+		{"app in the host pid namespace", "    read_only: true\n", "    read_only: true\n    pid: host\n", false, "pid: host"},
+		{"app in the host ipc namespace", "    read_only: true\n", "    read_only: true\n    ipc: host\n", false, "ipc: host"},
+		{"app in the host user namespace", "    read_only: true\n", "    read_only: true\n    userns_mode: host\n", false, "userns_mode: host"},
+		{"privileged through a merge key", "    read_only: true\n", "    read_only: true\n    <<: *common\n", false, "merge key"},
+		{"seccomp unconfined", "      - no-new-privileges:true\n", "      - no-new-privileges:true\n      - seccomp:unconfined\n", false, "seccomp:unconfined"},
+		{"security_opt in flow form", "      - no-new-privileges:true\n", "      - no-new-privileges:true\n    security_opt: [apparmor:unconfined]\n", false, "cannot read security_opt"},
 		{"service header with a comment", "  nginx:\n", "  nginx: # proxy\n", false, "two-space indentation"},
 		{"server_tokens turned on", "server_tokens off;", "server_tokens on;", true, "server_tokens"},
 	}

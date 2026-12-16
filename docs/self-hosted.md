@@ -283,17 +283,24 @@ sudo chown 10001:10001 secrets/ovumcy_secret_key   # the image's user must be ab
 ```sh
 # Podman: run chown inside your user namespace, which does the mapping for you
 podman unshare chown 10001:10001 secrets/ovumcy_secret_key
-# Rootless Docker: chown to the mapped host ids yourself (needs a subordinate range of at least 10002 ids)
-sub_uid=$(awk -F: -v u="$(id -un)" '$1 == u { print $2; exit }' /etc/subuid)
-sub_gid=$(awk -F: -v u="$(id -un)" '$1 == u { print $2; exit }' /etc/subgid)
+# Rootless Docker: chown to the mapped host ids yourself (needs a subordinate range of more than 10000 ids)
+sub_uid=$(awk -F: -v u="$(id -un)" -v n="$(id -u)" '$1 == u || $1 == n { print $2; exit }' /etc/subuid)
+sub_gid=$(awk -F: -v u="$(id -un)" -v n="$(id -u)" '$1 == u || $1 == n { print $2; exit }' /etc/subgid)
+: "${sub_uid:?no /etc/subuid entry for $(id -un)}" "${sub_gid:?no /etc/subgid entry for $(id -un)}"
 sudo chown "$((sub_uid + 10000)):$((sub_gid + 10000))" secrets/ovumcy_secret_key
 ```
 
-Check it from inside a container running as the app's uid before the first start. The command prints `readable` only if uid `10001` can read the key; a `Permission denied` means the ownership is still wrong (use `podman` in place of `docker` under Podman):
+Rootful Docker with `userns-remap` in `daemon.json` maps ids the same way, but from the remap user's line (`dockremap` by default), not yours: put that name in place of `$(id -un)` and drop the `$(id -u)` match.
+
+Check it from inside a container running as the app's uid before the first start. The command prints `readable` only if uid `10001` can read the key:
 
 ```sh
 docker run --rm --user 10001:10001 -v "$PWD/secrets:/s:ro" busybox:stable sh -c 'test -r /s/ovumcy_secret_key && echo readable'
+# Podman; the z option relabels the directory for SELinux, which otherwise denies the read whatever the owner
+podman run --rm --user 10001:10001 -v "$PWD/secrets:/s:ro,z" docker.io/library/busybox:stable sh -c 'test -r /s/ovumcy_secret_key && echo readable'
 ```
+
+A `Permission denied` means the ownership is still wrong, or, under Podman on an SELinux host without the `z` option, that the label is.
 
 Back the file up as you would `SECRET_KEY` itself ([Secret Handling and Rotation](#secret-handling-and-rotation)); after the `chown`, reading it needs `sudo` (under Podman, `podman unshare cat secrets/ovumcy_secret_key`). To pass the secret as `SECRET_KEY` in `.env` instead, delete the service's `secrets:` entry and the top-level `secrets:` block: `SECRET_KEY` takes precedence over the file when both are set. `DATABASE_URL_FILE` and `OIDC_CLIENT_SECRET_FILE` read a file the same way, for a database URL or OIDC client secret you mount yourself.
 
