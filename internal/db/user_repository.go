@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"strings"
 	"time"
@@ -2577,18 +2578,44 @@ func (repo *UserRepository) purgeExpiredOIDCLogoutStatesBestEffort(ctx context.C
 // shortens or zeroes the log, so without it a copy of the volume still holds
 // what the owner erased until later writes overwrite those frames or the last
 // connection closes. TRUNCATE waits busy_timeout on readers and writers; one
-// that outlasts it leaves the log to the next erasure or a clean stop, and the committed erasure is not reported as failed for it. The
-// request's cancellation is dropped: a client that leaves after the commit must
-// not leave the erased pages behind.
+// that outlasts it leaves the log to the next erasure or a clean stop. The
+// committed erasure is not reported as failed for it, but the operator gets a
+// warning line: until then a copy of the volume still holds the erased pages.
+// The request's cancellation is dropped: a client that leaves after the commit
+// must not leave the erased pages behind.
 func (repo *UserRepository) truncateSQLiteJournalBestEffort(ctx context.Context) {
 	truncateSQLiteJournalBestEffort(ctx, repo.database)
 }
 
 func truncateSQLiteJournalBestEffort(ctx context.Context, database *gorm.DB) {
+	warnIncompleteSQLiteJournalTruncate(truncateSQLiteJournal(ctx, database), log.Printf)
+}
+
+// truncateSQLiteJournal reports a checkpoint that failed, lost to a reader or
+// writer (the result row's busy flag; the statement itself succeeds), or
+// left frames uncopied.
+func truncateSQLiteJournal(ctx context.Context, database *gorm.DB) error {
 	if database.Name() != string(DriverSQLite) {
+		return nil
+	}
+	var busy, logFrames, checkpointedFrames int
+	if err := database.WithContext(context.WithoutCancel(ctx)).Raw("PRAGMA wal_checkpoint(TRUNCATE)").Row().Scan(&busy, &logFrames, &checkpointedFrames); err != nil {
+		return fmt.Errorf("checkpoint failed: %w", err)
+	}
+	if busy != 0 {
+		return fmt.Errorf("checkpoint blocked by another connection (%d of %d frames copied)", checkpointedFrames, logFrames)
+	}
+	if checkpointedFrames < logFrames {
+		return fmt.Errorf("checkpoint partial (%d of %d frames copied)", checkpointedFrames, logFrames)
+	}
+	return nil
+}
+
+func warnIncompleteSQLiteJournalTruncate(err error, logf func(format string, args ...any)) {
+	if err == nil {
 		return
 	}
-	_ = database.WithContext(context.WithoutCancel(ctx)).Exec("PRAGMA wal_checkpoint(TRUNCATE)").Error
+	logf("warning: sqlite wal truncate after erasure incomplete: %v; erased pages stay in the -wal file until the next erasure or a clean stop", err)
 }
 
 // CompleteOnboarding records the onboarding baseline and, when autoPeriodFill
