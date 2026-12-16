@@ -409,6 +409,32 @@ func TestReadWebhookURLLineStillTrims(t *testing.T) {
 	}
 }
 
+func TestReadWebhookURLLineRequiresStdin(t *testing.T) {
+	t.Parallel()
+
+	if _, err := readWebhookURLLine(nil); err == nil || err.Error() != "webhook url is required" {
+		t.Fatalf("readWebhookURLLine(nil) error = %v, want webhook url is required", err)
+	}
+}
+
+func TestConfirmedPasswordJudgesThePromptedValuesAsTyped(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct{ password, confirm, wantErr string }{
+		{"", "Pass1word", "password is required"},
+		{"Pass1word", "", "password is required"},
+		{" Pass1word", "Pass1word", "password confirmation does not match"},
+	} {
+		if _, err := confirmedPassword([]byte(testCase.password), []byte(testCase.confirm)); err == nil || err.Error() != testCase.wantErr {
+			t.Fatalf("confirmedPassword(%q, %q) error = %v, want %s", testCase.password, testCase.confirm, err, testCase.wantErr)
+		}
+	}
+	got, err := confirmedPassword([]byte(" Pass1word "), []byte(" Pass1word "))
+	if err != nil || string(got) != " Pass1word " {
+		t.Fatalf("confirmedPassword kept %q, %v; want the padded password as typed", got, err)
+	}
+}
+
 type failingReader struct{}
 
 func (failingReader) Read([]byte) (int, error) { return 0, errors.New("read boom") }
