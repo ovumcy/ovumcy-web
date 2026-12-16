@@ -2,7 +2,7 @@ package services
 
 import "strings"
 
-const defaultPrivacyMetaDescription = "Ovumcy Privacy Policy - Zero data collection, self-hosted period tracker."
+const defaultPrivacyMetaDescription = "Ovumcy Privacy Policy - No analytics or tracking, self-hosted period tracker."
 
 type PrivacyBackNavigation struct {
 	BackPath               string

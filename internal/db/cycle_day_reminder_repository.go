@@ -127,15 +127,34 @@ func lockCycleDayReminderOwnerTx(tx *gorm.DB, userID uint) error {
 // re-arm the rule within the same cycle; a rule moved to another day is reset,
 // or the send on its old day would silence it for the rest of the cycle.
 func (repo *CycleDayReminderRepository) Update(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) error {
+	_, err := repo.UpdateReportingLabelCleared(ctx, userID, ruleID, input)
+	return err
+}
+
+// UpdateReportingLabelCleared is Update that also reports whether the write
+// replaced a stored label with a blank one. The stored label is read inside the
+// update's own transaction, so a concurrent edit of the same rule cannot slip
+// between the read and the write and hide the erasure from the caller, which
+// owes the WAL cut after it.
+func (repo *CycleDayReminderRepository) UpdateReportingLabelCleared(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) (bool, error) {
 	if err := requireUserOwnerID(userID); err != nil {
-		return err
+		return false, err
 	}
 	if ruleID == 0 {
-		return ErrCycleDayReminderNotFound
+		return false, ErrCycleDayReminderNotFound
 	}
-	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	labelCleared := false
+	err := repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		labelCleared = false
 		if err := repo.requireOwnerSession(ctx, tx, userID); err != nil {
 			return err
+		}
+		if input.Label == "" {
+			var stored []models.CycleDayReminder
+			if err := tx.Select("label").Where("id = ? AND user_id = ?", ruleID, userID).Find(&stored).Error; err != nil {
+				return err
+			}
+			labelCleared = len(stored) == 1 && stored[0].Label != ""
 		}
 		// The CASE reads the stored cycle_day: SET expressions see the row as it
 		// was before the update.
@@ -156,6 +175,10 @@ func (repo *CycleDayReminderRepository) Update(ctx context.Context, userID uint,
 		}
 		return nil
 	})
+	if err != nil {
+		return false, err
+	}
+	return labelCleared, nil
 }
 
 // Delete removes one of the owner's rules.
