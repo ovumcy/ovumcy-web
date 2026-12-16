@@ -129,7 +129,9 @@ func operatorShims(t *testing.T) string {
 		// the count lives in a file rather than a variable.
 		`listing_count="$(mktemp)"; printf 0 > "$listing_count"`,
 		`sleep() { printf 'SLEEP %s\n' "$*" >&2; }`,
-		`python3() { case "$*" in *'"token"'*) printf 'bearer-token\n' ;; *) ` + python + ` "$@" | tr -d '\r' ;; esac; }`,
+		// The token read drains its pipe: left unread, the curl shim writing into
+		// it can die of SIGPIPE, which `pipefail` reports as a failed fetch.
+		`python3() { case "$*" in *'"token"'*) cat > /dev/null; printf 'bearer-token\n' ;; *) ` + python + ` "$@" | tr -d '\r' ;; esac; }`,
 		`curl() {`,
 		`  local out="" previous="" argument`,
 		`  for argument in "$@"; do [ "$previous" = -o ] && out="$argument"; previous="$argument"; done`,
