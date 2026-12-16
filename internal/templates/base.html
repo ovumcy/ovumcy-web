@@ -7,9 +7,10 @@
   {{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
   <meta name="csrf-token" content="{{.CSRFToken}}">
   <title>{{.Title}}</title>
-  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="icon" href="/static/favicon.ico?v={{.AssetVersion}}" sizes="16x16 24x24 32x32 48x48 64x64 96x96 128x128 256x256">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/favicon.svg?v={{.AssetVersion}}">
   <link rel="manifest" href="/static/manifest.webmanifest">
-  <link rel="apple-touch-icon" sizes="180x180" href="/static/pwa/apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/pwa/apple-touch-icon.png?v={{.AssetVersion}}">
   <meta id="theme-color-meta" name="theme-color" content="#fff9f0">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -44,9 +45,9 @@
     <header class="paper-header">
       <div class="container-main flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-4">
         <a href="{{if .CurrentUser}}{{if .HideNavigation}}/onboarding{{else}}/dashboard{{end}}{{else}}/login{{end}}" class="brand-mark" aria-label="{{t .Messages "app.name"}}">
-          <span class="brand-lockup">
-            <img src="/static/brand/ovumcy-icon.svg" width="28" height="28" alt="" class="brand-symbol" aria-hidden="true">
-            <span class="brand-wordmark">{{t .Messages "app.name"}}</span>
+          <span class="brand-core" aria-hidden="true">
+            <img src="/static/brand/ovumcy-logo-horizontal.svg?v={{.AssetVersion}}" width="125" height="28" alt="">
+            <img src="/static/brand/ovumcy-logo-horizontal-dark.svg?v={{.AssetVersion}}" width="125" height="28" alt="">
           </span>
         </a>
 
