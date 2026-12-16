@@ -139,7 +139,7 @@ func reauthRefusalSpentACompare(err error) bool {
 }
 
 // VerifyReauth is the verify step of every password re-auth: the budget check,
-// the trimmed and equalized compare against the session user's own hash
+// the equalized compare against the session user's own hash
 // (ValidateCurrentPassword), and the failure booking. It does not reset the
 // budget on success; the caller does that with budget.Reset once the action the
 // password authorised has happened.
