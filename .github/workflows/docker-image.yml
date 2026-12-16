@@ -2730,7 +2730,9 @@ jobs:
           for tag in "${tags[@]}"; do
             current=""
             if oras manifest fetch --descriptor "${MIRROR_NAME}:${tag}" > "$fetched_manifest" 2>/dev/null; then
-              current="$(sed -n 's/^{"mediaType":"[^"]*","digest":"\([^"]*\)","size":[0-9][0-9]*}$/\1/p' "$fetched_manifest")"
+              current="$(python3 -c '
+          import json, sys
+          print(json.load(open(sys.argv[1], encoding="utf-8")).get("digest", ""))' "$fetched_manifest" 2>/dev/null || true)"
             fi
             if [ -n "${current}" ] && [ "${current}" = "${DIGEST}" ]; then
               echo "${MIRROR_NAME}:${tag} already names ${DIGEST}; not rewritten."
