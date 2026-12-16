@@ -7,10 +7,10 @@ import (
 	"github.com/ovumcy/ovumcy-web/scripts/workflowfile"
 )
 
-// release-binaries.yml runs on workflow_run, from main, so its build provenance
-// records refs/heads/main and cannot name the tag: `--source-ref refs/tags/...`
-// would refuse every genuine archive. What ties an archive to its release is
-// GitHub's release attestation, which lists each asset by digest.
+// The build provenance of a release binary records the tag and its commit (the
+// workflow is called from the tag's own run), and the documented command pins
+// both. What also ties an archive to its published release is GitHub's release
+// attestation, which lists each asset by digest.
 func TestTheDocumentedBinaryVerificationBindsTheArchiveToItsRelease(t *testing.T) {
 	text := workflowfile.Read(t, "README.md")
 	for _, pin := range []string{

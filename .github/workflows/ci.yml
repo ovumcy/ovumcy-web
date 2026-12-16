@@ -2394,11 +2394,16 @@ jobs:
     # permission ADDED over there is a line owed here. The publish job itself is
     # unaffected: its own permissions block does not list `actions`, so it
     # still does not receive it.
+    # `contents: write` is owed to the tag path's `release-binaries` call, which
+    # creates the draft release. The ceiling only bounds: every job of the
+    # called workflows declares its own permissions block (a guard holds that),
+    # `publish` keeps `contents: read`, and the one job asking `contents: write`
+    # is that call, which is skipped on this path.
     permissions:
       actions: read
       artifact-metadata: write
       attestations: write
-      contents: read
+      contents: write
       id-token: write
       packages: write
     uses: ./.github/workflows/docker-image.yml

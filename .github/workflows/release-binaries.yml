@@ -22,7 +22,9 @@ name: Release binaries
 # tagged commit) and adds the timetzdata tag, since a bare host may ship no
 # /usr/share/zoneinfo while the image copies one in. Templates, assets, locales
 # and migrations are embedded and the compiled frontend is tracked, so no Node
-# step is needed. Recovery after a failed run: `gh run rerun <run id>`.
+# step is needed. Recovery after a failed run: `gh run rerun <run id> --failed` (or
+# `--job <id>`), never a full rerun: that re-runs the image publish, which a
+# release tag already written refuses.
 #
 # Three jobs keep each token to what it needs: build (read-only), attest (OIDC
 # provenance) and release (the only job that can write a release).
@@ -69,7 +71,7 @@ jobs:
             exit 1
           fi
           if [ "$conclusions" != "success" ]; then
-            echo "::error::run ${RUN_ID} has verify-mirror concluded as '${conclusions:-absent}', not one success: the Docker Hub mirror of ${RELEASE_TAG} is not verified, so no binary is built for it. Re-run that job; a green re-run starts this workflow again."
+            echo "::error::run ${RUN_ID} has verify-mirror concluded as '${conclusions:-absent}', not one success: the Docker Hub mirror of ${RELEASE_TAG} is not verified, so no binary is built for it. Re-run that job with `gh run rerun <run id> --job <id>`; once it is green, `--failed` runs the binaries again."
             exit 1
           fi
 

@@ -116,7 +116,7 @@ gh attestation verify "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-we
 gh release verify-asset "$TAG" "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web
 ```
 
-Releases published before this binding carry a certificate that records `refs/heads/main` and the
+Releases v2.5.0 and earlier carry a certificate that records `refs/heads/main` and the
 commit `main` was at, because the workflow then started from a `workflow_run` trigger; they cannot be
 re-attested. For those, drop `--source-ref` and `--source-digest` and check the signer workflow only.
 
