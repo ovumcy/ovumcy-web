@@ -567,6 +567,8 @@ func TestOIDCLoginServiceAuthenticateMustChangePasswordStillRequiresTOTP(t *test
 			Role:               models.RoleOwner,
 			TOTPEnabled:        true,
 			MustChangePassword: true,
+			LocalAuthEnabled:   true,
+			PasswordHash:       forcedResetTestHash,
 		},
 	}
 	service := NewOIDCLoginService(&stubOIDCProviderClient{
@@ -806,6 +808,7 @@ func TestOIDCSignInStopRefusesAForcedResetNoCodeCouldPass(t *testing.T) {
 		ID:                 21,
 		Role:               models.RoleOwner,
 		PasswordHash:       hash,
+		LocalAuthEnabled:   true,
 		TOTPEnabled:        true,
 		MustChangePassword: true,
 	}

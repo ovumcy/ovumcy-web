@@ -178,19 +178,27 @@ func TestGetCurrentUserReturnsMinimalIdentityShape(t *testing.T) {
 	}
 	assertCurrentUserIdentityShape(t, app, authCookie, "oidc identity linked", user.Email, linkedIssuer, linkedSubject)
 
-	// The DTO's other two flags have no reachable opposite polarity, so the
-	// shape above is deliberately narrower than the flag combinations the
-	// payload can spell: setting must_change_password revokes the live
-	// session (services.ResolveAuthSession), and an account that has not
-	// finished onboarding is answered by the middleware before the handler
-	// runs. Both are pinned as refusals so a change that makes either state
-	// reachable fails here, instead of leaving the key set unexercised for a
-	// state the handler newly serves.
+	// A must_change_password flag on an account whose local sign-in is off
+	// routes nothing (WEB-626): the session holds, and the payload reports the
+	// pending reset, which is none.
+	if err := database.Model(&user).Updates(map[string]any{"must_change_password": true}).Error; err != nil {
+		t.Fatalf("flag an account without local sign-in: %v", err)
+	}
+	assertCurrentUserIdentityShape(t, app, authCookie, "reset flag without local sign-in", user.Email)
+	assertCurrentUserReportsNoPendingReset(t, app, authCookie)
+
+	// The pending reset and an unfinished onboarding have no reachable
+	// opposite polarity: a pending reset (the flag on an account with a local
+	// password) revokes the live session (services.ResolveAuthSession), and an
+	// account that has not finished onboarding is answered by the middleware
+	// before the handler runs. Both are pinned as refusals so a change that
+	// makes either state reachable fails here, instead of leaving the key set
+	// unexercised for a state the handler newly serves.
 	for _, unreachable := range []struct {
 		state  string
 		update map[string]any
 	}{
-		{state: "must change password", update: map[string]any{"must_change_password": true}},
+		{state: "must change password", update: map[string]any{"must_change_password": true, "local_auth_enabled": true}},
 		{state: "onboarding incomplete", update: map[string]any{"must_change_password": false, "onboarding_completed": false}},
 	} {
 		if err := database.Model(&user).Updates(unreachable.update).Error; err != nil {
@@ -324,5 +332,25 @@ func TestGetSymptomsDoesNotLeakOtherOwnerCustomSymptom(t *testing.T) {
 	}
 	if strings.Contains(string(body), ownerASymptomName) {
 		t.Fatalf("owner B's symptoms catalog leaked owner A's custom symptom %q: %s", ownerASymptomName, body)
+	}
+}
+
+// assertCurrentUserReportsNoPendingReset reads must_change_password off the
+// current-user payload: a flag with no local password behind it is not a
+// pending reset, so a client must not be told to change a password the
+// account does not have.
+func assertCurrentUserReportsNoPendingReset(t *testing.T, app *fiber.App, authCookie string) {
+	t.Helper()
+
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/users/current", nil)
+	request.Header.Set("Cookie", authCookie)
+	response := mustAppResponse(t, app, request)
+	assertStatusCode(t, response, http.StatusOK)
+	payload := map[string]any{}
+	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode current-user JSON: %v", err)
+	}
+	if got, ok := payload["must_change_password"].(bool); !ok || got {
+		t.Fatalf("expected must_change_password false for a flag with no local password, got %#v", payload["must_change_password"])
 	}
 }
