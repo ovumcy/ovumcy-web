@@ -526,6 +526,73 @@ func TestRegenerateRecoveryCodeWithTwoFactorOnTakesTheSecondFactor(t *testing.T)
 	}
 }
 
+// A regeneration whose compare-and-set write is refused (a revocation landed
+// mid-request) proved nothing lasting: neither the settings.reauth count nor
+// the totp count it booked is forgiven. Both budgets reset only after commit.
+func TestRegenerateRecoveryCodeRefusedWriteKeepsBothBudgets(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "recovery-regen-refused-write@example.com")
+	mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
+	enableTOTPForSettingsTest(t, &ctx)
+	before := storedRecoveryCodeHash(t, ctx)
+	wrongCode := invalidTOTPCodeForSkewWindow(t, disableTOTPFixtureSecret)
+
+	for attempt := range services.DefaultSettingsReauthAttemptsLimit - 1 {
+		resp := sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"WrongPassword1"}, "code": {wrongCode}})
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("wrong password, attempt %d: status = %d, want 401", attempt+1, resp.StatusCode)
+		}
+	}
+	for attempt := range services.DefaultTOTPAttemptsLimit - 1 {
+		resp := sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {wrongCode}})
+		assertDisableTOTPRefused(t, resp, http.StatusUnauthorized, "totp invalid code", "wrong code, attempt "+strconv.Itoa(attempt+1))
+	}
+
+	const revokeBeforeRotation = "test:recovery-regen-revoke-before-cas"
+	var revoked atomic.Bool
+	if err := ctx.database.Callback().Update().Before("gorm:update").Register(revokeBeforeRotation, func(tx *gorm.DB) {
+		updates, ok := tx.Statement.Dest.(map[string]any)
+		if !ok {
+			return
+		}
+		if _, rotates := updates["recovery_code_hash"]; !rotates || !revoked.CompareAndSwap(false, true) {
+			return
+		}
+		if err := tx.Session(&gorm.Session{NewDB: true}).Exec("UPDATE users SET auth_session_version = auth_session_version + 1 WHERE id = ?", ctx.user.ID).Error; err != nil {
+			t.Errorf("simulate the mid-request revocation: %v", err)
+		}
+	}); err != nil {
+		t.Fatalf("register the revocation callback: %v", err)
+	}
+	t.Cleanup(func() { _ = ctx.database.Callback().Update().Remove(revokeBeforeRotation) })
+
+	resp := sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, disableTOTPFixtureSecret)}})
+	if !revoked.Load() {
+		t.Fatal("anchor: the correct request never reached the rotation write")
+	}
+	if resp.StatusCode == http.StatusOK || storedRecoveryCodeHash(t, ctx) != before {
+		t.Fatalf("a rotation whose compare-and-set failed answered %d or changed the code", resp.StatusCode)
+	}
+	ctx.refreshAuthCookie(t)
+
+	// One short of each limit was booked before the refused write. Had it reset
+	// either count, the correct request after the limiting failure would pass.
+	resp = sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {wrongCode}})
+	assertDisableTOTPRefused(t, resp, http.StatusUnauthorized, "totp invalid code", "the code failure that reaches the totp limit")
+	resp = sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, disableTOTPFixtureSecret)}})
+	assertDisableTOTPRefused(t, resp, http.StatusTooManyRequests, disableTOTPRateLimitedKey, "correct code after the refused write kept the totp count")
+	resp = sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"WrongPassword1"}, "code": {wrongCode}})
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("the password failure that reaches the reauth limit: status = %d, want 401", resp.StatusCode)
+	}
+	resp = sendRegenerateRecoveryCode(t, ctx, url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, disableTOTPFixtureSecret)}})
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("correct password after the refused write: status = %d, want 429 (reauth count kept)", resp.StatusCode)
+	}
+	if storedRecoveryCodeHash(t, ctx) != before {
+		t.Fatal("a rate-limited regeneration rotated the recovery code")
+	}
+}
+
 // The positive anchor for the rule above: without 2FA the regeneration keeps
 // taking the password alone.
 func TestRegenerateRecoveryCodeWithTwoFactorOffTakesThePasswordAlone(t *testing.T) {
