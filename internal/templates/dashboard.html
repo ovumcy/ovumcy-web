@@ -1,7 +1,47 @@
 {{define "content"}}
-<section class="space-y-6">
-  <h1 class="sr-only" data-title-key="nav.dashboard">{{t .Messages "nav.dashboard"}}</h1>
-  <section class="space-y-3" data-dashboard-shell data-phase="{{.Stats.CurrentPhase}}" data-usage-goal="{{.CurrentUser.UsageGoal}}">
+<section class="dashboard-page">
+  {{/* The page title names the tab that opened it, and the day the journal
+       edits sits beside it. The goal chip belongs to the account, not to the
+       cycle card, so it rides this row; the pregnancy-result refresh swaps
+       only blocks inside the card, never this row. */}}
+  <div class="dashboard-page-head">
+    <div class="dashboard-page-title-row">
+      <h1 class="dashboard-page-title" data-title-key="nav.today">{{t .Messages "nav.today"}}</h1>
+      <p class="dashboard-page-date" data-dashboard-date-subtitle data-dashboard-entry-date="{{.Today}}">{{.FormattedDate}}</p>
+    </div>
+    {{if .IsOwner}}
+    <details class="dashboard-goal-chip" data-usage-goal-summary data-usage-goal-label-key="{{.UsageGoalLabelKey}}" data-usage-goal-summary-key="{{.UsageGoalSummaryKey}}">
+      <summary class="dashboard-goal-chip-summary" data-usage-goal-chip>
+        <span class="dashboard-goal-chip-icon" aria-hidden="true">{{template "icon" "heart"}}</span>
+        <span class="sr-only">{{t .Messages "usage_goal.current_mode"}}{{t .Messages "common.colon"}} </span>{{t .Messages .UsageGoalLabelKey}}
+      </summary>
+      <div
+        class="dashboard-goal-chip-panel"
+        role="group"
+        aria-label="{{t .Messages "usage_goal.switch_mode"}}"
+        data-usage-goal-quick-switch>
+        {{range .UsageGoalAlternatives}}
+        <form
+          action="/api/v1/users/current/cycle?source=dashboard"
+          method="post"
+          hx-patch="/api/v1/users/current/cycle?source=dashboard"
+          hx-target="#dashboard-usage-goal-status"
+          hx-swap="innerHTML"
+          data-usage-goal-quick-switch-form
+          data-focus-after-reload="[data-usage-goal-chip]">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="_method" value="PATCH">
+          <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
+          <input type="hidden" name="usage_goal" value="{{.}}">
+          <button type="submit" class="btn-soft text-sm" data-usage-goal-choice="{{.}}">{{usageGoalLabel $.Messages .}}</button>
+        </form>
+        {{end}}
+        <div id="dashboard-usage-goal-status" class="save-status text-sm" aria-live="polite"></div>
+      </div>
+    </details>
+    {{end}}
+  </div>
+  <section class="dashboard-cycle-column" data-dashboard-shell data-phase="{{.Stats.CurrentPhase}}" data-usage-goal="{{.CurrentUser.UsageGoal}}">
     {{$phase := .Stats.CurrentPhase}}{{if .CycleDataStale}}{{$phase = "unknown"}}{{else if .CycleHero.Visible}}{{$phase = .CycleHero.CurrentPhase}}{{end}}
     {{/* The page's ONE fertility verdict, resolved once and read by every site
          that publishes it below. The classification arrives already cleared for
@@ -19,6 +59,7 @@
       data-dashboard-phase="{{$phase}}"
       data-fertility-status="{{$fertilityStatus}}"
       {{if .CycleHero.Approximate}}data-cycle-hero-approximate="true"{{end}}>
+      <p class="dashboard-cycle-kicker"><span aria-hidden="true">{{template "icon" "cycle"}}</span>{{t .Messages "dashboard.my_cycle"}}</p>
       <div class="dashboard-status-top">
         <p class="dashboard-cycle-lead">
           {{/* The ring: the ribbon's own cells bent into a circle, phase arcs
@@ -60,7 +101,7 @@
                it a measurement — the verdict resolved above already knows. */}}
           {{if eq $fertilityStatus "fertile"}}
           <span class="dashboard-status-separator" aria-hidden="true">·</span>
-          <span class="dashboard-status-item" data-fertile-window>{{t .Messages "dashboard.fertile_window"}}</span>
+          <span class="dashboard-status-item dashboard-status-pill" data-fertile-window><span aria-hidden="true">{{template "icon" "leaf"}}</span>{{t .Messages "dashboard.fertile_window"}}</span>
           {{end}}
           {{if .PredictionDisabled}}
           <span class="dashboard-status-separator" aria-hidden="true">·</span>
@@ -171,37 +212,6 @@
             {{end}}
           {{end}}
         </p>
-
-        {{if .IsOwner}}
-        <details class="dashboard-goal-chip" data-usage-goal-summary data-usage-goal-label-key="{{.UsageGoalLabelKey}}" data-usage-goal-summary-key="{{.UsageGoalSummaryKey}}">
-          <summary class="dashboard-goal-chip-summary" data-usage-goal-chip>
-            <span class="sr-only">{{t .Messages "usage_goal.current_mode"}}{{t .Messages "common.colon"}} </span>{{t .Messages .UsageGoalLabelKey}}
-          </summary>
-          <div
-            class="dashboard-goal-chip-panel"
-            role="group"
-            aria-label="{{t .Messages "usage_goal.switch_mode"}}"
-            data-usage-goal-quick-switch>
-            {{range .UsageGoalAlternatives}}
-            <form
-              action="/api/v1/users/current/cycle?source=dashboard"
-              method="post"
-              hx-patch="/api/v1/users/current/cycle?source=dashboard"
-              hx-target="#dashboard-usage-goal-status"
-              hx-swap="innerHTML"
-              data-usage-goal-quick-switch-form
-              data-focus-after-reload="[data-usage-goal-chip]">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <input type="hidden" name="_method" value="PATCH">
-              <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
-              <input type="hidden" name="usage_goal" value="{{.}}">
-              <button type="submit" class="btn-soft text-sm" data-usage-goal-choice="{{.}}">{{usageGoalLabel $.Messages .}}</button>
-            </form>
-            {{end}}
-            <div id="dashboard-usage-goal-status" class="save-status text-sm" aria-live="polite"></div>
-          </div>
-        </details>
-        {{end}}
       </div>
 
       {{/* The cycle ribbon. One cell per day of the axis, in cycle order: the
@@ -344,7 +354,7 @@
       {{end}}
 
       {{if .IsOwner}}
-      <p class="dashboard-prediction-disclaimer text-sm" data-dashboard-prediction-disclaimer>{{t .Messages "medical.disclaimer"}}</p>
+      <p class="dashboard-prediction-disclaimer text-sm" data-dashboard-prediction-disclaimer><span class="dashboard-prediction-disclaimer-icon" aria-hidden="true">{{template "icon" "info"}}</span><span>{{t .Messages "medical.disclaimer"}}</span></p>
       {{end}}
 
       {{if .HasPredictionFactorHint}}
@@ -365,32 +375,29 @@
   </section>
 
   <div class="grid gap-6" data-dashboard-editor data-phase="{{.Stats.CurrentPhase}}" data-fertility="{{$fertilityStatus}}" data-usage-goal="{{.CurrentUser.UsageGoal}}">
-    <section class="card p-4 sm:p-5">
-      {{/* The title and the day it edits are one line: the date is what the
-           title is about, not a second heading. */}}
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 class="journal-subtitle">{{t .Messages "dashboard.today_editor"}}</h2>
-          <p class="journal-muted text-sm" data-dashboard-date-subtitle data-dashboard-entry-date="{{.Today}}">{{.FormattedDate}}</p>
-        </div>
+    <section class="card dashboard-journal-card">
+      {{/* The day it edits is named beside the page title; the switch reads in
+           time order, so yesterday comes first. */}}
+      <div class="dashboard-journal-head">
+        <h2 class="journal-subtitle">{{t .Messages "dashboard.today_editor"}}</h2>
         {{if .IsOwner}}
         <div
-          class="flex flex-wrap items-center gap-2"
+          class="dashboard-entry-switch"
           role="group"
           aria-label="{{t .Messages "dashboard.entry_date_switch"}}"
           data-dashboard-entry-date-switch>
           <a
-            href="/dashboard"
-            class="btn-soft text-sm"
-            aria-current="page"
-            data-entry-date-choice="today"
-            data-entry-date="{{.Today}}">{{t .Messages "nav.today"}}</a>
-          <a
             href="/calendar?month={{.YesterdayMonth}}&day={{.Yesterday}}&edit=1"
-            class="btn-soft text-sm"
+            class="dashboard-entry-switch-option"
             data-entry-date-choice="yesterday"
             data-entry-date="{{.Yesterday}}"
             data-entry-date-empty="{{if .ShowYesterdayJump}}true{{else}}false{{end}}">{{t .Messages "dashboard.fill_yesterday"}}</a>
+          <a
+            href="/dashboard"
+            class="dashboard-entry-switch-option"
+            aria-current="page"
+            data-entry-date-choice="today"
+            data-entry-date="{{.Today}}">{{t .Messages "nav.today"}}</a>
         </div>
         {{end}}
       </div>

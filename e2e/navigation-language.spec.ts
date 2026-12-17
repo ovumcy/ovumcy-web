@@ -249,7 +249,7 @@ test.describe('Navigation and language switch', () => {
     await loginViaUI(page, creds);
     await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
-    await expectPageTitle(page, 'ru', 'nav.dashboard');
+    await expectPageTitle(page, 'ru', 'nav.today');
     await expectNavLink(page, 'ru', 'today', 'nav.today');
   });
 
