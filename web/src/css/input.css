@@ -4878,10 +4878,6 @@
     height: 7px;
     border-radius: 999px;
     background: var(--chart-dot, #783eb0);
-
-    @media (forced-colors: active) {
-      background: CanvasText;
-    }
   }
 }
 
@@ -6238,6 +6234,12 @@
   .dashboard-cycle-ring,
   .stats-cycle-stack-band {
     forced-color-adjust: none;
+  }
+
+  /* The point mark on the stats legend's actual-series stroke is a painted
+     background, which a contrast theme would erase. */
+  .stats-legend-dot-actual.stats-legend-line::after {
+    background: CanvasText;
   }
 
   /* The key's swatches are ribbon cells and keep the ribbon's palette, or the
