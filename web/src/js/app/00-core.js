@@ -21,8 +21,8 @@
   var THEME_LIGHT = "light";
   var THEME_DARK = "dark";
   var THEME_SYSTEM = "system";
-  var THEME_COLOR_LIGHT = "#fff9f0";
-  var THEME_COLOR_DARK = "#18141f";
+  var THEME_COLOR_LIGHT = "#faf7f4";
+  var THEME_COLOR_DARK = "#18151d";
   var TIMEZONE_COOKIE_NAME = "ovumcy_tz";
   var TIMEZONE_HOST_COOKIE_NAME = "__Host-ovumcy_tz";
   var TIMEZONE_HEADER_NAME = "X-Ovumcy-Timezone";

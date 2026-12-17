@@ -591,7 +591,7 @@ test.describe('Theme mode', () => {
       const canvas = await cold.evaluate(
         () => window.getComputedStyle(document.body).backgroundColor
       );
-      expect(canvas, 'the painted page background in the dark theme').toBe('rgb(24, 20, 31)');
+      expect(canvas, 'the painted page background in the dark theme').toBe('rgb(24, 21, 29)');
     } finally {
       await cold.close();
     }

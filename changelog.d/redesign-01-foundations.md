@@ -1,0 +1,3 @@
+### Changed
+
+- **Calmer look, first step of the redesign.** A flat warm page with plum text and a violet accent in the light theme, a deep plum page in the dark theme; the diagonal background texture is gone, while the hatching that marks a forecast day stays. Fields, switches, sliders, buttons, the focus ring, messages and the confirmation dialog share the new colours, with contrast checked on the real backgrounds. The header now fits in one row on wide screens, and the phone's bottom bar is docked to the edge with an icon and a label on each of its four tabs. The interface uses the device's own system font; nothing is downloaded.
