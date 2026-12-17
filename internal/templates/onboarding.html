@@ -1,6 +1,6 @@
 {{define "content"}}
 <section
-  class="mx-auto max-w-4xl"
+  class="mx-auto w-full"
   data-onboarding-flow
   data-min-date="{{.MinDate}}"
   data-max-date="{{.MaxDate}}"
@@ -13,21 +13,18 @@
   data-period-exceeds-cycle-message="{{t .Messages "onboarding.step2.error_incompatible"}}"
   data-week-start="{{.WeekStart}}"
   data-lang="{{.Lang}}">
-  <div class="card card-hero overflow-hidden p-6 sm:p-8">
+  <div class="card onboarding-card">
     <div class="space-y-3" data-onboarding-progress>
-      <p class="journal-kicker" data-onboarding-progress-kicker="1" {{if ne .OnboardingStep 1}}hidden{{end}}>{{t .Messages "onboarding.progress.step1"}}</p>
-      <p class="journal-kicker" data-onboarding-progress-kicker="2" {{if ne .OnboardingStep 2}}hidden{{end}}>{{t .Messages "onboarding.progress.step2"}}</p>
-
-      <div class="card-quiet space-y-2">
-        <div class="h-2 overflow-hidden rounded-full bg-[rgba(232,196,168,0.35)]">
-          <div class="onboarding-progress-fill" data-onboarding-progress-bar data-step="{{.OnboardingStep}}"></div>
-        </div>
+      <p class="auth-eyebrow" data-onboarding-progress-kicker="1" {{if ne .OnboardingStep 1}}hidden{{end}}>{{t .Messages "onboarding.progress.step1"}}</p>
+      <p class="auth-eyebrow" data-onboarding-progress-kicker="2" {{if ne .OnboardingStep 2}}hidden{{end}}>{{t .Messages "onboarding.progress.step2"}}</p>
+      <div class="onboarding-progress-track">
+        <div class="onboarding-progress-fill" data-onboarding-progress-bar data-step="{{.OnboardingStep}}"></div>
       </div>
     </div>
 
-    <div data-onboarding-panel="1" class="mt-6 space-y-4" {{if ne .OnboardingStep 1}}hidden{{end}}>
-      <h1 class="journal-title" tabindex="-1" data-onboarding-step-heading data-title-key="onboarding.step1.title">{{t .Messages "onboarding.step1.title"}}</h1>
-      <p class="journal-muted">{{t .Messages "onboarding.step1.subtitle"}}</p>
+    <div data-onboarding-panel="1" class="onboarding-step-one mt-7" {{if ne .OnboardingStep 1}}hidden{{end}}>
+      <h1 class="auth-title" tabindex="-1" data-onboarding-step-heading data-title-key="onboarding.step1.title">{{t .Messages "onboarding.step1.title"}}</h1>
+      <p class="auth-lead">{{t .Messages "onboarding.step1.subtitle"}}</p>
       <p class="journal-muted text-sm">{{t .Messages "onboarding.step1.day1_tip"}}</p>
       <p class="journal-muted text-sm">{{t .Messages "onboarding.step1.privacy"}}</p>
 
@@ -46,7 +43,7 @@
 
         <p class="field-label" id="last-period-start-label">{{t .Messages "onboarding.step1.field"}}</p>
         <div
-          class="card-quiet onboarding-picker space-y-3"
+          class="onboarding-picker"
           role="group"
           aria-labelledby="last-period-start-label"
           data-onboarding-picker
@@ -76,36 +73,34 @@
             aria-labelledby="last-period-start-label"
             data-nojs-only>
 
-          <div class="flex flex-wrap gap-2">
-            <button type="button" class="btn-soft text-sm onboarding-shortcut" data-onboarding-shortcut="today">{{t .Messages "onboarding.step1.today"}}</button>
-            <button type="button" class="btn-soft text-sm onboarding-shortcut" data-onboarding-shortcut="yesterday">{{t .Messages "onboarding.step1.yesterday"}}</button>
+          <div class="onboarding-shortcuts">
+            <button type="button" class="btn-soft onboarding-shortcut" data-onboarding-shortcut="today">{{t .Messages "onboarding.step1.today"}}</button>
+            <button type="button" class="btn-soft onboarding-shortcut" data-onboarding-shortcut="yesterday">{{t .Messages "onboarding.step1.yesterday"}}</button>
           </div>
 
           <div class="flex items-center justify-between gap-2">
-            <button type="button" class="btn-secondary onboarding-month-nav" data-onboarding-month-prev aria-label="{{t .Messages "onboarding.step1.previous_month"}}"><span aria-hidden="true">←</span></button>
-            <span class="field-label text-center" data-onboarding-month-title></span>
-            <button type="button" class="btn-secondary onboarding-month-nav" data-onboarding-month-next aria-label="{{t .Messages "onboarding.step1.next_month"}}"><span aria-hidden="true">→</span></button>
+            <button type="button" class="btn-secondary onboarding-month-nav" data-onboarding-month-prev aria-label="{{t .Messages "onboarding.step1.previous_month"}}"><span aria-hidden="true">{{template "icon" "chevron-left"}}</span></button>
+            <span class="onboarding-month-title" data-onboarding-month-title></span>
+            <button type="button" class="btn-secondary onboarding-month-nav" data-onboarding-month-next aria-label="{{t .Messages "onboarding.step1.next_month"}}"><span aria-hidden="true">{{template "icon" "chevron-right"}}</span></button>
           </div>
 
           <div class="grid grid-cols-7 gap-1 text-center text-xs journal-muted" data-onboarding-weekdays aria-hidden="true"></div>
           <div class="grid grid-cols-7 gap-1 onboarding-day-grid" data-onboarding-day-options></div>
-          <p class="journal-muted text-sm" data-onboarding-selected-date aria-live="polite"></p>
+          <p class="onboarding-selected-row" data-onboarding-selected-date aria-live="polite"></p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
-          <button type="submit" class="btn-primary" data-onboarding-step1-submit>{{t .Messages "onboarding.button.next"}}</button>
-          {{/* The skip stays a submit button that bypasses the date's required
-               check: a browser without the script completes it on the same
-               request, and an empty submit without it is still refused. */}}
-          <button type="submit" class="btn-soft text-sm" name="skip_last_period" value="1" formnovalidate data-onboarding-skip-start>{{t .Messages "onboarding.step1.skip"}}</button>
-        </div>
+        <button type="submit" class="btn-primary w-full" data-onboarding-step1-submit>{{t .Messages "onboarding.button.next"}}<span class="auth-button-icon" aria-hidden="true">{{template "icon" "arrow-right"}}</span></button>
+        {{/* The skip stays a submit button that bypasses the date's required
+             check: a browser without the script completes it on the same
+             request, and an empty submit without it is still refused. */}}
+        <button type="submit" class="btn-link w-full" name="skip_last_period" value="1" formnovalidate data-onboarding-skip-start>{{t .Messages "onboarding.step1.skip"}}</button>
         <p class="journal-muted text-sm">{{t .Messages "onboarding.step1.skip_hint"}}</p>
         <div id="onboarding-step1-status" class="save-status text-sm" aria-live="polite"></div>
       </form>
     </div>
 
-    <div data-onboarding-panel="2" class="mt-6 space-y-4" {{if ne .OnboardingStep 2}}hidden{{end}}>
-      <h1 class="journal-title" tabindex="-1" data-onboarding-step-heading data-title-key="onboarding.step2.title">{{t .Messages "onboarding.step2.title"}}</h1>
+    <div data-onboarding-panel="2" class="mt-7 space-y-6" {{if ne .OnboardingStep 2}}hidden{{end}}>
+      <h1 class="auth-title" tabindex="-1" data-onboarding-step-heading data-title-key="onboarding.step2.title">{{t .Messages "onboarding.step2.title"}}</h1>
 
       <form
         action="/api/v1/onboarding/steps/2"
@@ -130,113 +125,130 @@
              completion. Disabled (and so unsent) unless step 1 was skipped. */}}
         <input type="hidden" name="skip_last_period" value="1" data-onboarding-skip-field {{if not .SkippedLastPeriod}}disabled{{end}}>
 
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <label class="field-label" for="cycle-length">{{t .Messages "onboarding.step2.cycle_length"}}</label>
-            <span class="journal-muted text-sm"><span data-onboarding-cycle-length-value>{{.CycleLength}}</span> {{t .Messages "common.days_short"}}</span>
+        <div class="onboarding-step-two">
+          <div class="onboarding-values-column">
+            <div class="range-field-row">
+              <div class="range-field-head">
+                <label class="range-field-label" for="cycle-length">{{t .Messages "onboarding.step2.cycle_length"}}</label>
+                <div class="range-stepper">
+                  <button type="button" class="range-stepper-btn" data-scripted-only data-range-step="-1" data-range-step-target="cycle-length" aria-label="{{printf (t .Messages "range.decrease") (t .Messages "onboarding.step2.cycle_length")}}"><span aria-hidden="true">{{template "icon" "minus"}}</span></button>
+                  <span class="range-stepper-value"><span data-onboarding-cycle-length-value>{{.CycleLength}}</span> {{t .Messages "common.days_short"}}</span>
+                  <button type="button" class="range-stepper-btn" data-scripted-only data-range-step="1" data-range-step-target="cycle-length" aria-label="{{printf (t .Messages "range.increase") (t .Messages "onboarding.step2.cycle_length")}}"><span aria-hidden="true">{{template "icon" "plus"}}</span></button>
+                </div>
+              </div>
+              <input
+                id="cycle-length"
+                type="range"
+                min="15"
+                max="90"
+                name="cycle_length"
+                value="{{.CycleLength}}"
+                aria-describedby="cycle-length-hint"
+                aria-valuetext="{{printf (tn .Messages .Lang "common.day_count" .CycleLength) .CycleLength}}"
+                data-onboarding-cycle-length
+                class="w-full range-field">
+              <p id="cycle-length-hint" class="journal-muted text-sm">{{t .Messages "onboarding.step2.cycle_length_hint"}}</p>
+            </div>
+
+            <div class="range-field-row">
+              <div class="range-field-head">
+                <label class="range-field-label" for="period-length">{{t .Messages "onboarding.step2.period_length"}}</label>
+                <div class="range-stepper">
+                  <button type="button" class="range-stepper-btn" data-scripted-only data-range-step="-1" data-range-step-target="period-length" aria-label="{{printf (t .Messages "range.decrease") (t .Messages "onboarding.step2.period_length")}}"><span aria-hidden="true">{{template "icon" "minus"}}</span></button>
+                  <span class="range-stepper-value"><span data-onboarding-period-length-value>{{.PeriodLength}}</span> {{t .Messages "common.days_short"}}</span>
+                  <button type="button" class="range-stepper-btn" data-scripted-only data-range-step="1" data-range-step-target="period-length" aria-label="{{printf (t .Messages "range.increase") (t .Messages "onboarding.step2.period_length")}}"><span aria-hidden="true">{{template "icon" "plus"}}</span></button>
+                </div>
+              </div>
+              <input
+                id="period-length"
+                type="range"
+                min="1"
+                max="14"
+                name="period_length"
+                value="{{.PeriodLength}}"
+                aria-describedby="period-length-hint"
+                aria-valuetext="{{printf (tn .Messages .Lang "common.day_count" .PeriodLength) .PeriodLength}}"
+                data-onboarding-period-length
+                class="w-full range-field">
+              <p id="period-length-hint" class="journal-muted text-sm">{{t .Messages "onboarding.step2.period_length_hint"}}</p>
+            </div>
+
+            <div class="space-y-1">
+              <p class="status-error text-sm" data-onboarding-step2-message="error" hidden>{{t .Messages "onboarding.step2.error_incompatible"}}</p>
+              <p class="warning-amber text-sm" data-onboarding-step2-message="warning" hidden>{{t .Messages "onboarding.step2.warning_approximate"}}</p>
+              <p class="journal-muted text-sm" data-onboarding-step2-message="adjusted" hidden>{{t .Messages "onboarding.step2.info_adjusted"}}</p>
+              <p class="journal-muted text-sm" data-onboarding-step2-message="period-long" hidden>{{t .Messages "onboarding.step2.info_period_long"}}</p>
+              <p class="journal-muted text-sm" data-onboarding-step2-message="cycle-short" hidden>{{t .Messages "onboarding.step2.info_cycle_short"}}</p>
+            </div>
+
+            <div class="onboarding-switch-row">
+              <label class="period-toggle onboarding-switch" data-binary-toggle data-active="{{if .AutoPeriodFill}}true{{else}}false{{end}}">
+                <input type="checkbox" name="auto_period_fill" value="true" data-onboarding-auto-period-fill data-binary-toggle-input {{if .AutoPeriodFill}}checked{{end}}>
+                <span class="period-toggle-copy">
+                  <span class="period-toggle-main">{{t .Messages "onboarding.step2.auto_period_fill"}}</span>
+                </span>
+              </label>
+              <p class="journal-muted text-sm">{{t .Messages "onboarding.step2.auto_period_fill_hint"}}</p>
+            </div>
+
+            <div class="onboarding-switch-row">
+              <label class="period-toggle onboarding-switch" data-binary-toggle data-active="{{if .IrregularCycle}}true{{else}}false{{end}}">
+                <input type="checkbox" name="irregular_cycle" value="true" autocomplete="off" data-binary-toggle-input {{if .IrregularCycle}}checked{{end}}>
+                <span class="period-toggle-copy">
+                  <span class="period-toggle-main">{{t .Messages "onboarding.step2.irregular_cycle"}}</span>
+                </span>
+              </label>
+              <p class="journal-muted text-sm">{{t .Messages "onboarding.step2.irregular_cycle_hint"}}</p>
+            </div>
           </div>
-          <input
-            id="cycle-length"
-            type="range"
-            min="15"
-            max="90"
-            name="cycle_length"
-            value="{{.CycleLength}}"
-            aria-describedby="cycle-length-hint"
-            aria-valuetext="{{printf (tn .Messages .Lang "common.day_count" .CycleLength) .CycleLength}}"
-            data-onboarding-cycle-length
-            class="w-full range-field">
-          <p id="cycle-length-hint" class="journal-muted text-sm">{{t .Messages "onboarding.step2.cycle_length_hint"}}</p>
-        </div>
 
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <label class="field-label" for="period-length">{{t .Messages "onboarding.step2.period_length"}}</label>
-            <span class="journal-muted text-sm"><span data-onboarding-period-length-value>{{.PeriodLength}}</span> {{t .Messages "common.days_short"}}</span>
+          <div class="onboarding-goal-column" data-onboarding-usage-goal data-usage-goal-warning-scope>
+            <p class="onboarding-section-title">{{t .Messages "onboarding.step2.usage_goal"}}</p>
+            <div class="grid gap-3">
+              <label class="choice-option">
+                <input type="radio" name="usage_goal" value="health" class="choice-input" {{if or (eq .UsageGoal "health") (eq .UsageGoal "")}}checked{{end}}>
+                <span class="chip chip-radio"><span>{{t .Messages "settings.goal.health"}}</span></span>
+              </label>
+              <label class="choice-option">
+                <input type="radio" name="usage_goal" value="avoid_pregnancy" class="choice-input" aria-describedby="onboarding-usage-goal-avoid-warning" {{if eq .UsageGoal "avoid_pregnancy"}}checked{{end}}>
+                <span class="chip chip-radio"><span>{{t .Messages "settings.goal.avoid"}}</span></span>
+              </label>
+              <label class="choice-option">
+                <input type="radio" name="usage_goal" value="trying_to_conceive" class="choice-input" {{if eq .UsageGoal "trying_to_conceive"}}checked{{end}}>
+                <span class="chip chip-radio"><span>{{t .Messages "settings.goal.trying"}}</span></span>
+              </label>
+            </div>
+            <p id="onboarding-usage-goal-avoid-warning" class="warning-amber text-sm" role="note" data-usage-goal-avoid-warning{{if ne .UsageGoal "avoid_pregnancy"}} hidden{{end}}>{{t .Messages "usage_goal.avoid_warning"}}</p>
+            <div>
+              <button type="submit" class="btn-link" data-onboarding-usage-goal-skip>{{t .Messages "onboarding.step2.usage_goal_skip"}}</button>
+            </div>
           </div>
-          <input
-            id="period-length"
-            type="range"
-            min="1"
-            max="14"
-            name="period_length"
-            value="{{.PeriodLength}}"
-            aria-describedby="period-length-hint"
-            aria-valuetext="{{printf (tn .Messages .Lang "common.day_count" .PeriodLength) .PeriodLength}}"
-            data-onboarding-period-length
-            class="w-full range-field">
-          <p id="period-length-hint" class="journal-muted text-sm">{{t .Messages "onboarding.step2.period_length_hint"}}</p>
         </div>
 
-        <div class="space-y-1">
-          <p class="status-error text-sm" data-onboarding-step2-message="error" hidden>{{t .Messages "onboarding.step2.error_incompatible"}}</p>
-          <p class="warning-amber text-sm" data-onboarding-step2-message="warning" hidden>{{t .Messages "onboarding.step2.warning_approximate"}}</p>
-          <p class="journal-muted text-sm" data-onboarding-step2-message="adjusted" hidden>{{t .Messages "onboarding.step2.info_adjusted"}}</p>
-          <p class="journal-muted text-sm" data-onboarding-step2-message="period-long" hidden>{{t .Messages "onboarding.step2.info_period_long"}}</p>
-          <p class="journal-muted text-sm" data-onboarding-step2-message="cycle-short" hidden>{{t .Messages "onboarding.step2.info_cycle_short"}}</p>
-        </div>
-
-        <div class="space-y-2">
-          <label class="period-toggle" data-binary-toggle data-active="{{if .AutoPeriodFill}}true{{else}}false{{end}}">
-            <input type="checkbox" name="auto_period_fill" value="true" data-onboarding-auto-period-fill data-binary-toggle-input {{if .AutoPeriodFill}}checked{{end}}>
-            <span class="period-toggle-copy">
-              <span class="period-toggle-main"><span aria-hidden="true">{{template "icon" "drop"}}</span> {{t .Messages "onboarding.step2.auto_period_fill"}}</span>
+        <div class="onboarding-footer">
+          <p class="journal-muted text-sm">{{t .Messages "onboarding.step2.change_later"}}</p>
+          <div class="onboarding-footer-actions">
+            <button type="button" class="btn-secondary" data-onboarding-go-step="1">{{t .Messages "onboarding.button.back"}}</button>
+            <span class="inline-flex overflow-hidden" data-onboarding-step2-submit-shell>
+              <button
+                type="submit"
+                class="btn-primary"
+                data-onboarding-step2-submit>{{t .Messages "onboarding.button.finish"}}</button>
             </span>
-          </label>
-          <p class="journal-muted text-sm">{{t .Messages "onboarding.step2.auto_period_fill_hint"}}</p>
-        </div>
-
-        <div class="space-y-2">
-          <label class="period-toggle" data-binary-toggle data-active="{{if .IrregularCycle}}true{{else}}false{{end}}">
-            <input type="checkbox" name="irregular_cycle" value="true" autocomplete="off" data-binary-toggle-input {{if .IrregularCycle}}checked{{end}}>
-            <span class="period-toggle-copy">
-              <span class="period-toggle-main"><span aria-hidden="true">{{template "icon" "wave"}}</span> {{t .Messages "onboarding.step2.irregular_cycle"}}</span>
-            </span>
-          </label>
-          <p class="journal-muted text-sm">{{t .Messages "onboarding.step2.irregular_cycle_hint"}}</p>
-        </div>
-
-        <div class="space-y-3" data-onboarding-usage-goal data-usage-goal-warning-scope>
-          <p class="field-label">{{t .Messages "onboarding.step2.usage_goal"}}</p>
-          <div class="grid gap-2">
-            <label class="choice-option">
-              <input type="radio" name="usage_goal" value="health" class="choice-input" {{if or (eq .UsageGoal "health") (eq .UsageGoal "")}}checked{{end}}>
-              <span class="chip chip-stack"><span>{{t .Messages "settings.goal.health"}}</span></span>
-            </label>
-            <label class="choice-option">
-              <input type="radio" name="usage_goal" value="avoid_pregnancy" class="choice-input" aria-describedby="onboarding-usage-goal-avoid-warning" {{if eq .UsageGoal "avoid_pregnancy"}}checked{{end}}>
-              <span class="chip chip-stack"><span>{{t .Messages "settings.goal.avoid"}}</span></span>
-            </label>
-            <label class="choice-option">
-              <input type="radio" name="usage_goal" value="trying_to_conceive" class="choice-input" {{if eq .UsageGoal "trying_to_conceive"}}checked{{end}}>
-              <span class="chip chip-stack"><span>{{t .Messages "settings.goal.trying"}}</span></span>
-            </label>
           </div>
-          <p id="onboarding-usage-goal-avoid-warning" class="warning-amber text-sm" role="note" data-usage-goal-avoid-warning{{if ne .UsageGoal "avoid_pregnancy"}} hidden{{end}}>{{t .Messages "usage_goal.avoid_warning"}}</p>
-          <button type="submit" class="btn-secondary" data-onboarding-usage-goal-skip>{{t .Messages "onboarding.step2.usage_goal_skip"}}</button>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-3">
-          <button type="button" class="btn-secondary" data-onboarding-go-step="1">{{t .Messages "onboarding.button.back"}}</button>
-          <span class="inline-flex overflow-hidden rounded-full" data-onboarding-step2-submit-shell>
-            <button
-              type="submit"
-              class="btn-primary"
-              data-onboarding-step2-submit>{{t .Messages "onboarding.button.finish"}}</button>
-          </span>
         </div>
         <div id="onboarding-step2-status" class="save-status text-sm" aria-live="polite"></div>
       </form>
     </div>
-
-    {{/* The navigation, and the sign-out control it carries, is hidden until
-         onboarding completes, so the page carries its own: a session on a
-         shared device must be endable before the first cycle is entered. */}}
-    <form action="/logout" method="post" class="mt-8 text-sm" data-onboarding-logout data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <button type="submit" class="inline-link">{{t .Messages "nav.logout"}}</button>
-    </form>
   </div>
+
+  {{/* The navigation, and the sign-out control it carries, is hidden until
+       onboarding completes, so the page carries its own: a session on a
+       shared device must be endable before the first cycle is entered. */}}
+  <form action="/logout" method="post" class="mt-6 text-center text-sm" data-onboarding-logout data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="inline-link">{{t .Messages "nav.logout"}}</button>
+  </form>
 </section>
 
 {{end}}

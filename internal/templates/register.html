@@ -1,5 +1,5 @@
 {{define "content"}}
-<section class="mx-auto flex min-h-[72vh] max-w-3xl items-center justify-center">
+<section class="auth-shell">
   {{if .ShowInlineRecoveryCode}}
   {{template "recovery_code_panel" (dict
     "Messages" .Messages
@@ -7,85 +7,100 @@
     "ContinuePath" .ContinuePath
     "ContinueTarget" .ContinueTarget
     "Inline" true)}}
-  {{else}}
-  <div class="card card-hero w-full p-7 sm:p-10" data-auth-panel>
-    <p class="journal-kicker">{{t .Messages "app.name"}}</p>
+  {{else if .RegistrationOpen}}
+  <div class="auth-split" data-auth-panel>
+    {{template "auth_art" (dict "Messages" .Messages "AssetVersion" .AssetVersion)}}
 
-    <div>
-      {{if .RegistrationOpen}}
-      <h1 class="journal-title" data-title-key="auth.create_account">{{t .Messages "auth.create_account"}}</h1>
-      {{else}}
-      <h1 class="journal-title" data-title-key="auth.registration_closed">{{t .Messages "auth.registration_closed"}}</h1>
+    <div class="card auth-card">
+      <div class="auth-head">
+        <h1 class="auth-title" data-title-key="auth.create_account">{{t .Messages "auth.create_account"}}</h1>
+        {{if .IsFirstLaunch}}
+        <p class="auth-lead" data-subtitle-key="auth.register_subtitle">{{t .Messages "auth.register_subtitle"}}</p>
+        {{end}}
+      </div>
+
+      {{if .ErrorKey}}
+      <div id="auth-server-error" class="status-error" role="alert" data-auth-server-error data-error-key="{{.ErrorKey}}">{{t .Messages .ErrorKey}}</div>
       {{end}}
-      {{if and .IsFirstLaunch .RegistrationOpen}}
-      <p class="journal-muted mt-2" data-subtitle-key="auth.register_subtitle">{{t .Messages "auth.register_subtitle"}}</p>
-      {{end}}
+
+      <div class="auth-notice">
+        <span class="auth-notice-icon" aria-hidden="true">{{template "icon" "archive"}}</span>
+        <div class="auth-notice-body">
+          {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "panel" "Host" .InstanceHost)}}
+        </div>
+      </div>
+
+      <form
+        id="register-form"
+        action="/api/v1/users"
+        method="post"
+        novalidate
+        class="space-y-4"
+        data-required-message="{{t .Messages "validation.required"}}"
+        data-email-message="{{t .Messages "validation.email"}}"
+        data-password-mismatch-message="{{t .Messages "auth.error.password_mismatch"}}"
+        data-weak-password-message="{{t .Messages "auth.password_requirements"}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <label class="field-label" for="register-email">{{t .Messages "auth.email"}}</label>
+        <input id="register-email" type="email" name="email" value="{{.Email}}" required autocomplete="email" class="input-field"{{if index .InvalidFields "email"}} aria-invalid="true" aria-describedby="auth-server-error"{{end}} />
+
+        {{template "password_toggle_field" (dict
+          "Messages" .Messages
+          "LabelKey" "auth.password"
+          "FieldID" "register-password"
+          "FieldName" "password"
+          "Autocomplete" "new-password"
+          "Required" true
+          "Invalid" (index .InvalidFields "password"))}}
+
+        {{template "password_toggle_field" (dict
+          "Messages" .Messages
+          "LabelKey" "auth.confirm_password"
+          "FieldID" "register-confirm-password"
+          "FieldName" "confirm_password"
+          "Autocomplete" "new-password"
+          "Required" true
+          "Invalid" (index .InvalidFields "confirm_password"))}}
+        {{template "password_requirements_checklist" (dict "Messages" .Messages)}}
+
+        <label class="remember-option" for="register-consent" data-register-consent>
+          <input id="register-consent" type="checkbox" name="consent" value="true" required class="remember-checkbox"{{if index .InvalidFields "consent"}} aria-invalid="true" aria-describedby="auth-server-error"{{end}} />
+          <span class="remember-copy">
+            <span class="remember-title">{{t .Messages "auth.consent.label"}}</span>
+            <span class="remember-hint">{{t .Messages "auth.consent.hint"}} <a href="/privacy" class="inline-link" target="_blank" rel="noopener noreferrer">{{t .Messages "auth.consent.link_text"}}</a>.</span>
+          </span>
+        </label>
+
+        <div id="register-client-status" class="save-status text-sm" aria-live="polite"></div>
+
+        <button type="submit" class="btn-primary w-full">{{t .Messages "auth.register"}}</button>
+      </form>
+
+      <div class="auth-links">
+        <p>
+          {{t .Messages "auth.have_account"}}
+          <a href="/login" class="inline-link" data-auth-switch>{{t .Messages "auth.login"}}</a>
+        </p>
+      </div>
+    </div>
+  </div>
+  {{else}}
+  <div class="card auth-card" data-auth-panel>
+    <span class="auth-card-icon" aria-hidden="true">{{template "icon" "lock"}}</span>
+    <div class="auth-head">
+      <h1 class="auth-title" data-title-key="auth.registration_closed">{{t .Messages "auth.registration_closed"}}</h1>
     </div>
 
-    {{if not .RegistrationOpen}}
     {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "line" "Host" .InstanceHost)}}
-    {{end}}
 
     {{if .ErrorKey}}
-    <div id="auth-server-error" class="status-error mt-5" role="alert" data-auth-server-error data-error-key="{{.ErrorKey}}"{{if not .RegistrationOpen}} data-registration-disabled{{end}}>{{t .Messages .ErrorKey}}</div>
+    <div id="auth-server-error" class="status-error" role="alert" data-auth-server-error data-error-key="{{.ErrorKey}}" data-registration-disabled>{{t .Messages .ErrorKey}}</div>
     {{end}}
 
-    {{if .RegistrationOpen}}
-    <div class="mt-5">
-      {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "panel" "Host" .InstanceHost)}}
+    <div class="auth-links">
+      <p><a href="/login" class="inline-link" data-auth-switch>{{t .Messages "auth.login"}}</a></p>
     </div>
-    <form
-      id="register-form"
-      action="/api/v1/users"
-      method="post"
-      novalidate
-      class="mt-5 space-y-4"
-      data-required-message="{{t .Messages "validation.required"}}"
-      data-email-message="{{t .Messages "validation.email"}}"
-      data-password-mismatch-message="{{t .Messages "auth.error.password_mismatch"}}"
-      data-weak-password-message="{{t .Messages "auth.password_requirements"}}">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-
-      <label class="field-label" for="register-email">{{t .Messages "auth.email"}}</label>
-      <input id="register-email" type="email" name="email" value="{{.Email}}" required autocomplete="email" class="input-field"{{if index .InvalidFields "email"}} aria-invalid="true" aria-describedby="auth-server-error"{{end}} />
-
-      {{template "password_toggle_field" (dict
-        "Messages" .Messages
-        "LabelKey" "auth.password"
-        "FieldID" "register-password"
-        "FieldName" "password"
-        "Autocomplete" "new-password"
-        "Required" true
-        "Invalid" (index .InvalidFields "password"))}}
-
-      {{template "password_toggle_field" (dict
-        "Messages" .Messages
-        "LabelKey" "auth.confirm_password"
-        "FieldID" "register-confirm-password"
-        "FieldName" "confirm_password"
-        "Autocomplete" "new-password"
-        "Required" true
-        "Invalid" (index .InvalidFields "confirm_password"))}}
-      {{template "password_requirements_checklist" (dict "Messages" .Messages)}}
-
-      <label class="remember-option" for="register-consent" data-register-consent>
-        <input id="register-consent" type="checkbox" name="consent" value="true" required class="remember-checkbox"{{if index .InvalidFields "consent"}} aria-invalid="true" aria-describedby="auth-server-error"{{end}} />
-        <span class="remember-copy">
-          <span class="remember-title">{{t .Messages "auth.consent.label"}}</span>
-          <span class="remember-hint">{{t .Messages "auth.consent.hint"}} <a href="/privacy" class="inline-link" target="_blank" rel="noopener noreferrer">{{t .Messages "auth.consent.link_text"}}</a>.</span>
-        </span>
-      </label>
-
-      <div id="register-client-status" class="save-status text-sm" aria-live="polite"></div>
-
-      <button type="submit" class="btn-primary w-full">{{t .Messages "auth.register"}}</button>
-    </form>
-    {{end}}
-
-    <p class="journal-muted mt-5 text-sm">
-      {{if .RegistrationOpen}}{{t .Messages "auth.have_account"}}{{end}}
-      <a href="/login" class="inline-link" data-auth-switch>{{t .Messages "auth.login"}}</a>
-    </p>
   </div>
   {{end}}
 </section>

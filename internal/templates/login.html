@@ -1,75 +1,77 @@
 {{define "content"}}
-<section class="mx-auto flex min-h-[72vh] max-w-3xl items-center justify-center">
-  <div class="card card-hero w-full p-7 sm:p-10" data-auth-panel>
-    <p class="journal-kicker">{{t .Messages "app.name"}}</p>
+<section class="auth-shell">
+  <div class="auth-split" data-auth-panel>
+    {{template "auth_art" (dict "Messages" .Messages "AssetVersion" .AssetVersion)}}
 
-    <div>
-      <h1 class="journal-title" data-title-key="auth.login_title">{{t .Messages "auth.login_title"}}</h1>
-      <p class="journal-muted mt-2">{{t .Messages "auth.login_subtitle"}}</p>
-    </div>
+    <div class="card auth-card">
+      <div class="auth-head">
+        <h1 class="auth-title" data-title-key="auth.login_title">{{t .Messages "auth.login_title"}}</h1>
+        <p class="auth-lead">{{t .Messages "auth.login_subtitle"}}</p>
+      </div>
 
-    {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "line" "Host" .InstanceHost)}}
+      {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "line" "Host" .InstanceHost)}}
 
-    {{if .ErrorKey}}
-    <div id="auth-server-error" class="status-error mt-5" role="alert" data-auth-server-error data-error-key="{{.ErrorKey}}">{{t .Messages .ErrorKey}}</div>
-    {{end}}
-
-    {{if .LocalPublicAuthEnabled}}
-    <form
-      id="login-form"
-      action="/api/v1/sessions"
-      method="post"
-      novalidate
-      class="mt-5 space-y-4"
-      data-login-has-error="{{if .ErrorKey}}true{{else}}false{{end}}"
-      data-required-message="{{t .Messages "validation.required"}}"
-      data-email-message="{{t .Messages "validation.email"}}">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-
-      <label class="field-label" for="login-email">{{t .Messages "auth.email"}}</label>
-      <input id="login-email" type="email" name="email" value="{{.Email}}" required autocomplete="email" class="input-field"{{if index .InvalidFields "email"}} aria-invalid="true" aria-describedby="auth-server-error"{{end}} />
-
-      {{template "password_toggle_field" (dict
-        "Messages" .Messages
-        "LabelKey" "auth.password"
-        "FieldID" "login-password"
-        "FieldName" "password"
-        "Autocomplete" "current-password"
-        "Required" true
-        "Invalid" (index .InvalidFields "password"))}}
-
-      <label class="remember-option" for="login-remember-me">
-        <input id="login-remember-me" type="checkbox" name="remember_me" value="1" class="remember-checkbox" />
-        <span class="remember-copy">
-          <span class="remember-title">{{printf (tn .Messages .Lang "auth.remember_me" .RememberMeDays) .RememberMeDays}}</span>
-          <span class="remember-hint">{{t .Messages "auth.remember_me_hint"}}</span>
-        </span>
-      </label>
-
-      <div id="login-client-status" class="save-status text-sm" aria-live="polite"></div>
-      <button type="submit" class="btn-primary w-full">{{t .Messages "auth.login"}}</button>
-    </form>
-    {{end}}
-
-    {{if .OIDCEnabled}}
-    <div class="{{if .LocalPublicAuthEnabled}}mt-4{{else}}mt-5{{end}}">
-      <a href="/auth/oidc/start" class="btn-secondary w-full justify-center" data-auth-sso-cta>{{t .Messages "auth.login_with_sso"}}</a>
-    </div>
-    {{end}}
-
-    {{if .LocalPublicAuthEnabled}}
-    <div class="mt-5 space-y-2 text-sm">
-      {{if .RegistrationOpen}}
-      <p class="journal-muted">
-        {{t .Messages "auth.no_account"}}
-        <a href="/register" class="inline-link" data-auth-switch data-auth-signup-cta>{{t .Messages "auth.signup"}}</a>
-      </p>
+      {{if .ErrorKey}}
+      <div id="auth-server-error" class="status-error" role="alert" data-auth-server-error data-error-key="{{.ErrorKey}}">{{t .Messages .ErrorKey}}</div>
       {{end}}
-      <p class="journal-muted">
-        <a href="/forgot-password" class="inline-link">{{t .Messages "auth.forgot_password"}}</a>
-      </p>
+
+      {{if .LocalPublicAuthEnabled}}
+      <form
+        id="login-form"
+        action="/api/v1/sessions"
+        method="post"
+        novalidate
+        class="space-y-4"
+        data-login-has-error="{{if .ErrorKey}}true{{else}}false{{end}}"
+        data-required-message="{{t .Messages "validation.required"}}"
+        data-email-message="{{t .Messages "validation.email"}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <label class="field-label" for="login-email">{{t .Messages "auth.email"}}</label>
+        <input id="login-email" type="email" name="email" value="{{.Email}}" required autocomplete="email" class="input-field"{{if index .InvalidFields "email"}} aria-invalid="true" aria-describedby="auth-server-error"{{end}} />
+
+        {{template "password_toggle_field" (dict
+          "Messages" .Messages
+          "LabelKey" "auth.password"
+          "FieldID" "login-password"
+          "FieldName" "password"
+          "Autocomplete" "current-password"
+          "Required" true
+          "Invalid" (index .InvalidFields "password"))}}
+
+        <label class="remember-option" for="login-remember-me">
+          <input id="login-remember-me" type="checkbox" name="remember_me" value="1" class="remember-checkbox" />
+          <span class="remember-copy">
+            <span class="remember-title">{{printf (tn .Messages .Lang "auth.remember_me" .RememberMeDays) .RememberMeDays}}</span>
+            <span class="remember-hint">{{t .Messages "auth.remember_me_hint"}}</span>
+          </span>
+        </label>
+
+        <div id="login-client-status" class="save-status text-sm" aria-live="polite"></div>
+        <button type="submit" class="btn-primary w-full">{{t .Messages "auth.login"}}<span class="auth-button-icon" aria-hidden="true">{{template "icon" "arrow-right"}}</span></button>
+      </form>
+      {{end}}
+
+      {{if .OIDCEnabled}}
+      <div>
+        <a href="/auth/oidc/start" class="{{if .LocalPublicAuthEnabled}}btn-secondary{{else}}btn-primary{{end}} w-full justify-center" data-auth-sso-cta><span class="auth-button-icon" aria-hidden="true">{{template "icon" "key"}}</span>{{t .Messages "auth.login_with_sso"}}</a>
+      </div>
+      {{end}}
+
+      {{if .LocalPublicAuthEnabled}}
+      <div class="auth-links">
+        {{if .RegistrationOpen}}
+        <p>
+          {{t .Messages "auth.no_account"}}
+          <a href="/register" class="inline-link" data-auth-switch data-auth-signup-cta>{{t .Messages "auth.signup"}}</a>
+        </p>
+        {{end}}
+        <p>
+          <a href="/forgot-password" class="inline-link">{{t .Messages "auth.forgot_password"}}</a>
+        </p>
+      </div>
+      {{end}}
     </div>
-    {{end}}
   </div>
 </section>
 {{end}}
