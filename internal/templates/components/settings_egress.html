@@ -20,11 +20,11 @@
        closed card hides the two together. */}}
   <details class="card settings-section p-4 sm:p-5 space-y-4" id="settings-egress" data-settings-section data-status-island-host data-egress-section-state="{{.Egress.Section}}" open>
     <summary class="settings-section-summary">
-      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "broadcast"}}</span> {{t .Messages "settings.egress.title"}}</h2>
+      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "wave"}}</span> {{t .Messages "settings.egress.title"}}</h2>
     </summary>
 
     <div>
-      <p class="journal-muted mt-1 text-sm">{{t .Messages "settings.egress.subtitle"}}</p>
+      <p class="settings-section-lead">{{t .Messages "settings.egress.subtitle"}}</p>
       <p class="field-label mt-2" data-egress-section-status data-egress-state-key="{{.Egress.SectionKey}}">{{t .Messages .Egress.SectionKey}}</p>
       <p class="journal-muted mt-1 text-sm" data-egress-disclaimer>{{t .Messages "medical.disclaimer"}}</p>
     </div>

@@ -194,7 +194,9 @@
   "onboarding.error.age_group_removed": "La configuration initiale ne demande plus la tranche d'âge. Définissez-la dans les Paramètres.",
 
   "settings.title": "Paramètres",
-  "settings.subtitle": "Gérez les paramètres du cycle, la sécurité du compte et vos données.",
+  "settings.cycle.subtitle": "Durée du cycle et des règles, dernières règles, objectif et rappels.",
+  "settings.interface.subtitle": "Choisissez la langue, le thème et l'affichage de la carte du cycle.",
+  "settings.account.subtitle": "Profil, mot de passe, sécurité de connexion et déconnexion.",
   "settings.cycle.title": "Paramètres du cycle",
   "settings.cycle.cycle_length": "Durée habituelle du cycle",
   "settings.cycle.period_length": "Durée des règles",

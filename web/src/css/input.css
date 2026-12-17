@@ -400,11 +400,7 @@
 
 @utility settings-interface-grid {
   display: grid;
-  gap: 1rem;
-
-  @media (min-width: 768px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  gap: 1.5rem;
 }
 
 @utility settings-interface-panel {
@@ -586,27 +582,35 @@
      navigation, vertical space is tight, and the mobile header height varies —
      and it stays ONE row that scrolls sideways, because ten wrapped pills would
      push the first section off the screen the index is meant to serve. */
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  /* Redesign (stage 04): on a phone the cards' own summaries are the one list
+     (REVIEW: «Один видимый список»), so the index is not drawn below 641px.
+     641-1023px it is the wrapping sticky chip row; from 1024px it is the sticky
+     left column of row links beside the cards (settings-page). */
+  display: none;
   min-width: 0;
   max-width: 100%;
   gap: 0.4rem;
   padding: 0.5rem;
   border-radius: var(--radius-card);
-  border: 1px solid var(--line-soft);
-  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border-hairline);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-soft);
 
-  @media (min-width: 640px) {
+  @media (min-width: 641px) {
+    display: flex;
     flex-wrap: wrap;
-    overflow-x: visible;
     position: sticky;
     top: var(--sticky-header-clearance);
     z-index: 20;
   }
 
-  :root[data-theme='dark'] & {
-    background: rgba(47, 38, 63, 0.92);
+  @media (min-width: 1024px) {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    padding: 1rem 0.75rem;
+    max-height: calc(100vh - var(--sticky-header-clearance) - 1.5rem);
+    overflow-y: auto;
   }
 }
 
@@ -626,6 +630,11 @@
   @media (min-width: 640px) {
     scroll-margin-top: calc(var(--sticky-header-clearance) + var(--settings-section-nav-height) + 0.75rem);
   }
+
+  /* From 1024px the index is a column beside the cards, not a bar above. */
+  @media (min-width: 1024px) {
+    scroll-margin-top: calc(var(--sticky-header-clearance) + 0.75rem);
+  }
 }
 
 /* The Interface save reloads to this island (the flash cookie renders its
@@ -636,6 +645,10 @@
 
   @media (min-width: 640px) {
     scroll-margin-top: calc(var(--sticky-header-clearance) + var(--settings-section-nav-height) + 0.75rem);
+  }
+
+  @media (min-width: 1024px) {
+    scroll-margin-top: calc(var(--sticky-header-clearance) + 0.75rem);
   }
 }
 
@@ -676,9 +689,10 @@
     height: 0.5rem;
     /* A CSS-drawn chevron, not a glyph: it carries no text to read out and it
        stays out of the icon sprite, which is for content chrome. */
-    border-right: 2px solid var(--text-muted);
-    border-bottom: 2px solid var(--text-muted);
-    transform: rotate(45deg);
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    /* Closed points right, open points down (mockup mobile-settings-*). */
+    transform: rotate(-45deg);
     transition: transform var(--duration-fast) var(--ease-soft);
   }
 
@@ -693,7 +707,7 @@
     }
 
     [open] > &::after {
-      transform: rotate(-135deg);
+      transform: rotate(45deg);
     }
   }
 }
@@ -721,6 +735,341 @@
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text-primary);
+  transition: background-color var(--duration-fast) var(--ease-soft);
+
+  &:hover {
+    background: var(--selection-surface);
+  }
+
+  & > span:first-child {
+    display: inline-flex;
+    flex: none;
+  }
+
+  /* The sticky left column (mockup desktop-settings-*): a row per section —
+     icon, name (wraps), CSS chevron — in the control radius. */
+  @media (min-width: 1024px) {
+    display: flex;
+    gap: 0.85rem;
+    min-height: 3rem;
+    padding: 0.6rem 0.75rem;
+    border: none;
+    border-radius: var(--radius-control);
+    font-size: var(--text-base);
+    line-height: 1.3;
+
+    & > span:first-child svg {
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+
+    &::after {
+      content: "";
+      flex: none;
+      margin-inline-start: auto;
+      width: 0.45rem;
+      height: 0.45rem;
+      border-right: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(-45deg);
+      opacity: 0.7;
+    }
+  }
+}
+
+@utility settings-section-nav-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The danger zone's row reads in the danger ink, as its card title does. */
+@utility settings-section-nav-link-danger {
+  &.settings-section-nav-link,
+  &.settings-section-nav-link > span:first-child {
+    color: var(--danger-title);
+  }
+}
+
+/* ── Settings screen (redesign stage 04) ───────────────────────────────────
+   Phone: h1, then the nine cards drawn as ONE card of accordion rows.
+   1024px+: h1 across, the index as a sticky left column, every card open in
+   the right column (the shell contract: no setting behind a fold on a wide
+   screen). A row of the index is current when its card is the :target. */
+@utility settings-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 1rem;
+
+  @media (max-width: 640px) {
+    row-gap: 0;
+
+    & > :not(details[data-settings-section]) {
+      margin-bottom: 1rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
+    column-gap: 1.75rem;
+    row-gap: 1.25rem;
+    align-items: start;
+
+    & > * {
+      grid-column: 2;
+    }
+
+    & > .settings-page-head {
+      grid-column: 1 / -1;
+    }
+
+    & > [data-settings-section-nav] {
+      grid-column: 1;
+      grid-row: 2 / span 20;
+    }
+  }
+}
+
+@utility settings-page-head {
+  min-width: 0;
+  padding-top: 0.5rem;
+
+  @media (min-width: 1024px) {
+    padding-top: 1.25rem;
+    padding-bottom: 0.25rem;
+  }
+}
+
+@utility settings-page-title {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+
+  @media (min-width: 1024px) {
+    font-size: 2.25rem;
+  }
+}
+
+@utility settings-section-lead {
+  margin-top: 0.25rem;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* Settings-only overrides of shared card/chip/button utilities, unlayered so
+   they win over the utility layer, and scoped to the settings stack so no
+   other screen sees them. */
+[data-settings-sections] {
+  /* The current row of the index: its card is the :target (a click on the
+     index, a /settings#<id> deep link). */
+  &:has(#settings-cycle:target) .settings-section-nav-link[href="#settings-cycle"],
+  &:has(#settings-symptoms:target) .settings-section-nav-link[href="#settings-symptoms"],
+  &:has(#settings-tracking:target) .settings-section-nav-link[href="#settings-tracking"],
+  &:has(#settings-egress:target) .settings-section-nav-link[href="#settings-egress"],
+  &:has(#settings-interface:target) .settings-section-nav-link[href="#settings-interface"],
+  &:has(#settings-account:target) .settings-section-nav-link[href="#settings-account"],
+  &:has(#settings-data:target) .settings-section-nav-link[href="#settings-data"],
+  &:has(#settings-import:target) .settings-section-nav-link[href="#settings-import"] {
+    background: var(--selection-surface);
+    color: var(--accent-strong);
+
+    & > span:first-child {
+      color: var(--accent-strong);
+    }
+  }
+
+  &:has(#settings-danger-zone:target) .settings-section-nav-link[href="#settings-danger-zone"] {
+    background: var(--selection-surface);
+  }
+
+  /* Inline, not flex: a flex row makes the title an anonymous item that cannot
+     shrink below its longest word, and a 200%-text title then widens a phone. */
+  & > details[data-settings-section] > .settings-section-summary .journal-subtitle {
+    font-size: var(--text-lg);
+    overflow-wrap: anywhere;
+
+    & > span[aria-hidden] {
+      margin-inline-end: 0.6rem;
+      vertical-align: -0.2em;
+    }
+  }
+
+  /* A wide card is titled by its name alone; the icon belongs to the index row
+     beside it (and to the phone row, below). */
+  @media (min-width: 641px) {
+    & > details[data-settings-section] > .settings-section-summary .journal-subtitle > span[aria-hidden] {
+      display: none;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    & > details[data-settings-section] {
+      padding: 1.75rem 2rem;
+    }
+
+    & > details[data-settings-section] > .settings-section-summary .journal-subtitle {
+      font-size: 1.5rem;
+    }
+  }
+
+  /* Phone: one card of rows. Each <details> is a row of the same card: no
+     gap, no shadow, a hairline between rows; the first and last round the
+     card. An open row takes the selection fill, its content follows inline. */
+  @media (max-width: 640px) {
+    & > details[data-settings-section] {
+      border-radius: 0;
+      border-top-width: 0;
+      border-color: var(--border-hairline);
+      background: var(--surface-card);
+      box-shadow: none;
+      padding: 0 0.75rem;
+    }
+
+    & > details[data-settings-section]:not(:last-child) {
+      border-bottom-width: 0;
+    }
+
+    & > details[data-settings-section] + details[data-settings-section] > .settings-section-summary {
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    & > details[data-settings-section][open] + details[data-settings-section] > .settings-section-summary {
+      margin-top: 0.75rem;
+    }
+
+    & > :not(details[data-settings-section]) + details[data-settings-section] {
+      border-top-width: 1px;
+      border-top-left-radius: var(--radius-card);
+      border-top-right-radius: var(--radius-card);
+      padding-top: 0.75rem;
+    }
+
+    & > details[data-settings-section]:last-child {
+      border-bottom-left-radius: var(--radius-card);
+      border-bottom-right-radius: var(--radius-card);
+      padding-bottom: 0.75rem;
+    }
+
+    & > details[data-settings-section] {
+      margin: 0;
+    }
+
+    & > details[data-settings-section] > .settings-section-summary {
+      min-height: 3.5rem;
+      margin: 0;
+      padding: 0.5rem 0.75rem;
+    }
+
+    & > details[data-settings-section] > .settings-section-summary .journal-subtitle {
+      font-weight: 600;
+    }
+
+    & > details[data-settings-section] > .settings-section-summary .journal-subtitle svg {
+      width: 1.35rem;
+      height: 1.35rem;
+    }
+
+    & > details[data-settings-section][open] > .settings-section-summary {
+      margin-bottom: 0.75rem;
+      border-top-color: transparent;
+      border-radius: var(--radius-control);
+      background: var(--selection-surface);
+      color: var(--accent-strong);
+    }
+
+    & > details[data-settings-section] > .settings-section-summary .journal-subtitle {
+      font-size: var(--text-base);
+    }
+
+    & > details[data-settings-section] > .settings-section-summary .journal-subtitle > span[aria-hidden] {
+      display: inline-flex;
+      flex: none;
+      color: var(--text-primary);
+    }
+
+    & > details[data-settings-section][open] > .settings-section-summary .journal-subtitle > span[aria-hidden],
+    & > details[data-settings-section] > .settings-section-summary .danger-title > span[aria-hidden] {
+      color: currentColor;
+    }
+
+    & > details[data-settings-section] > .settings-section-lead {
+      display: none;
+    }
+  }
+
+  /* A wide face (DejaVu, Verdana) at 200% text on a 320px phone: a long
+     German/French word must not set a track's or a row's minimum width.
+     `anywhere` (unlike break-word) lowers the min-content size too, so an
+     anonymous flex item of bare text can shrink as well. */
+  & .grid > *,
+  & .chip > span {
+    min-width: 0;
+  }
+
+  & :is(.field-label, .journal-muted, label, .chip, .btn-primary, .btn-secondary, .btn-danger) {
+    overflow-wrap: anywhere;
+  }
+
+  & :is(.btn-primary, .btn-secondary, .btn-danger) {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  /* Interface card (mockup: desktop-settings-*, mobile-settings-*): flat
+     groups, equal chips in one row, a check on the chosen one, a footer rule
+     above the primary save and a quiet discard. */
+  & .settings-interface-panel {
+    padding: 0;
+    border: none;
+    background: none;
+  }
+
+  & .settings-interface-panel .field-label {
+    font-size: var(--text-base);
+  }
+
+  & .settings-interface-option .chip {
+    justify-content: center;
+    min-height: 2.75rem;
+  }
+
+  & .settings-interface-option .choice-input:checked + .chip::before {
+    content: "✓" / "";
+  }
+
+  & .settings-interface-language-options {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+
+    @media (min-width: 1024px) {
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+    }
+  }
+
+  & .settings-interface-cycle-view-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  & .settings-interface-footer {
+    border-top: 1px solid var(--border-hairline);
+    padding-top: 1.25rem;
+  }
+
+  & [data-settings-interface-discard] {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+    color: var(--text-muted);
+    font-weight: 500;
+
+    &:hover {
+      color: var(--text-primary);
+      background: none;
+    }
+  }
 }
 
 @utility nav-link {

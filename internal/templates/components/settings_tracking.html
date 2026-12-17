@@ -5,9 +5,9 @@
        card is its title row, or the height is spent twice. */}}
   <details class="card settings-section p-4 sm:p-5 space-y-4" id="settings-tracking" data-settings-section open>
     <summary class="settings-section-summary">
-      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "flask"}}</span> {{t .Messages "settings.tracking.title"}}</h2>
+      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "chart"}}</span> {{t .Messages "settings.tracking.title"}}</h2>
     </summary>
-    <p class="journal-muted mt-1 text-sm">{{t .Messages "settings.tracking.subtitle"}}</p>
+    <p class="settings-section-lead">{{t .Messages "settings.tracking.subtitle"}}</p>
 
     <form
       action="/api/v1/users/current/tracking"
