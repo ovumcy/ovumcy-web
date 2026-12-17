@@ -1,69 +1,71 @@
 {{define "content"}}
-<section class="mx-auto max-w-3xl space-y-6">
-  <div>
-    <p class="journal-muted text-sm" data-privacy-breadcrumb>
-      <a href="{{.BackPath}}" class="inline-link" data-privacy-breadcrumb-back data-breadcrumb-key="{{.BreadcrumbBackLabelKey}}">{{t .Messages .BreadcrumbBackLabelKey}}</a>
-      <span aria-hidden="true"> &gt; </span>
-      <span>{{t .Messages "privacy.title"}}</span>
-    </p>
-    <h1 class="journal-title" data-title-key="privacy.title">{{t .Messages "privacy.title"}}</h1>
+<section class="mx-auto max-w-3xl">
+  <div class="card privacy-sheet">
+    <div class="auth-head pb-5">
+      <p class="auth-eyebrow" data-privacy-breadcrumb>
+        <a href="{{.BackPath}}" class="inline-link" data-privacy-breadcrumb-back data-breadcrumb-key="{{.BreadcrumbBackLabelKey}}">{{t .Messages .BreadcrumbBackLabelKey}}</a>
+        <span aria-hidden="true"> / </span>
+        <span>{{t .Messages "privacy.title"}}</span>
+      </p>
+      <h1 class="auth-title" data-title-key="privacy.title">{{t .Messages "privacy.title"}}</h1>
+    </div>
+
+    <section class="privacy-section" data-privacy-section="zero-collection">
+      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "shield"}}</span> {{t .Messages "privacy.zero_collection.title"}}</h2>
+      <p class="journal-muted">{{t .Messages "privacy.zero_collection.body"}}</p>
+    </section>
+
+    <section class="privacy-section" data-privacy-section="your-data">
+      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "archive"}}</span> {{t .Messages "privacy.your_data.title"}}</h2>
+      <p class="journal-muted">{{t .Messages "privacy.your_data.body"}}</p>
+    </section>
+
+    <section class="privacy-section" data-privacy-section="instance-data">
+      {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "panel" "Host" .InstanceHost)}}
+    </section>
+
+    <section class="privacy-section" data-privacy-section="your-rights">
+      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "key"}}</span> {{t .Messages "privacy.your_rights.title"}}</h2>
+      <p class="journal-muted">{{t .Messages "privacy.your_rights.body"}}</p>
+    </section>
+
+    <section class="privacy-section" data-privacy-section="retention">
+      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "hourglass"}}</span> {{t .Messages "privacy.retention.title"}}</h2>
+      <p class="journal-muted">{{t .Messages "privacy.retention.body"}}</p>
+    </section>
+
+    <section class="privacy-section" data-privacy-section="hidden-sections">
+      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "eye-off"}}</span> {{t .Messages "privacy.hidden_sections.title"}}</h2>
+      <p class="journal-muted">{{t .Messages "privacy.hidden_sections.body"}}</p>
+    </section>
+
+    <section class="privacy-section" data-privacy-section="predictions">
+      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "forecast"}}</span> {{t .Messages "privacy.predictions.title"}}</h2>
+      <p class="journal-muted">{{t .Messages "privacy.predictions.body"}}</p>
+    </section>
+
+    <section class="privacy-section" data-privacy-section="third-parties">
+      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "plug"}}</span> {{t .Messages "privacy.third_parties.title"}}</h2>
+      <p class="journal-muted">{{t .Messages "privacy.third_parties.body"}}</p>
+      {{/* One link, and only for a signed-in reader: /privacy is unauthenticated,
+           so anything about THIS instance's configuration rendered here would be a
+           disclosure. The link carries no state — the ledger itself is behind the
+           owner gate. */}}
+      {{if .CurrentUser}}
+      <p class="journal-muted"><a class="inline-link" href="/settings#settings-egress" data-privacy-ledger-link>{{t .Messages "privacy.third_parties.ledger_link"}}</a></p>
+      {{end}}
+    </section>
+
+    <section class="privacy-section" data-privacy-section="open-source">
+      <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "document"}}</span> {{t .Messages "privacy.open_source.title"}}</h2>
+      <p class="journal-muted">{{t .Messages "privacy.open_source.body"}}</p>
+      <p>
+        <a href="https://github.com/ovumcy/ovumcy-web" target="_blank" rel="noopener noreferrer" class="inline-link">{{t .Messages "privacy.open_source.link"}}</a>
+      </p>
+    </section>
   </div>
 
-  <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="zero-collection">
-    <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "shield"}}</span> {{t .Messages "privacy.zero_collection.title"}}</h2>
-    <p class="journal-muted">{{t .Messages "privacy.zero_collection.body"}}</p>
-  </section>
-
-  <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="your-data">
-    <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "archive"}}</span> {{t .Messages "privacy.your_data.title"}}</h2>
-    <p class="journal-muted">{{t .Messages "privacy.your_data.body"}}</p>
-  </section>
-
-  <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="instance-data">
-    {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "panel" "Host" .InstanceHost)}}
-  </section>
-
-  <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="your-rights">
-    <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "key"}}</span> {{t .Messages "privacy.your_rights.title"}}</h2>
-    <p class="journal-muted">{{t .Messages "privacy.your_rights.body"}}</p>
-  </section>
-
-  <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="retention">
-    <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "hourglass"}}</span> {{t .Messages "privacy.retention.title"}}</h2>
-    <p class="journal-muted">{{t .Messages "privacy.retention.body"}}</p>
-  </section>
-
-  <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="hidden-sections">
-    <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "eye-off"}}</span> {{t .Messages "privacy.hidden_sections.title"}}</h2>
-    <p class="journal-muted">{{t .Messages "privacy.hidden_sections.body"}}</p>
-  </section>
-
-  <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="predictions">
-    <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "forecast"}}</span> {{t .Messages "privacy.predictions.title"}}</h2>
-    <p class="journal-muted">{{t .Messages "privacy.predictions.body"}}</p>
-  </section>
-
-  <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="third-parties">
-    <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "plug"}}</span> {{t .Messages "privacy.third_parties.title"}}</h2>
-    <p class="journal-muted">{{t .Messages "privacy.third_parties.body"}}</p>
-    {{/* One link, and only for a signed-in reader: /privacy is unauthenticated,
-         so anything about THIS instance's configuration rendered here would be a
-         disclosure. The link carries no state — the ledger itself is behind the
-         owner gate. */}}
-    {{if .CurrentUser}}
-    <p class="journal-muted"><a class="inline-link" href="/settings#settings-egress" data-privacy-ledger-link>{{t .Messages "privacy.third_parties.ledger_link"}}</a></p>
-    {{end}}
-  </section>
-
-  <section class="card p-5 sm:p-6 space-y-3" data-privacy-section="open-source">
-    <h2 class="journal-subtitle"><span aria-hidden="true">{{template "icon" "document"}}</span> {{t .Messages "privacy.open_source.title"}}</h2>
-    <p class="journal-muted">{{t .Messages "privacy.open_source.body"}}</p>
-    <p>
-      <a href="https://github.com/ovumcy/ovumcy-web" target="_blank" rel="noopener noreferrer" class="inline-link">{{t .Messages "privacy.open_source.link"}}</a>
-    </p>
-  </section>
-
-  <p class="pt-1 mobile-safe-target">
+  <p class="pt-5 mobile-safe-target">
     <a href="{{.BackPath}}" class="inline-link">{{t .Messages "common.back"}}</a>
   </p>
 </section>

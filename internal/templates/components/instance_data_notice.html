@@ -18,14 +18,17 @@
   <a href="/privacy#instance-data-notice" class="inline-link" data-instance-notice-link>{{t .Messages "instance_notice.link"}}</a>
 </p>
 {{else if eq .Variant "line"}}
-<p class="journal-muted mt-3 text-sm wrap-anywhere" data-instance-notice="line">
-  {{- if .Host -}}
-  <span data-instance-notice-text>{{printf (t .Messages "instance_notice.line") .Host}}</span>
-  {{- else -}}
-  <span data-instance-notice-text>{{t .Messages "instance_notice.intro"}}</span>
-  {{- end}}
-  <a href="/privacy#instance-data-notice" class="inline-link" data-instance-notice-link>{{t .Messages "instance_notice.link"}}</a>
-</p>
+<div class="auth-notice">
+  <span class="auth-notice-icon" aria-hidden="true">{{template "icon" "archive"}}</span>
+  <p class="auth-notice-body wrap-anywhere" data-instance-notice="line">
+    {{- if .Host -}}
+    <span data-instance-notice-text>{{printf (t .Messages "instance_notice.line") .Host}}</span>
+    {{- else -}}
+    <span data-instance-notice-text>{{t .Messages "instance_notice.intro"}}</span>
+    {{- end}}
+    <a href="/privacy#instance-data-notice" class="inline-link" data-instance-notice-link>{{t .Messages "instance_notice.link"}}</a>
+  </p>
+</div>
 {{else}}
 <div class="space-y-2" id="instance-data-notice" data-instance-notice="panel">
   <h2 class="journal-subtitle">{{t .Messages "instance_notice.title"}}</h2>

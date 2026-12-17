@@ -6,6 +6,8 @@ Files:
 - `ovumcy-icon-dark.svg`: the symbol for dark backgrounds
 - `ovumcy-logo-horizontal.svg`: lockup (symbol + curved wordmark) for light backgrounds
 - `ovumcy-logo-horizontal-dark.svg`: lockup for dark backgrounds
+- `ovumcy-botanical.svg`: the flower spray on the sign-in, registration and not-found screens;
+  decorative (`alt=""`), one file for both themes
 
 The wordmark is outlined, so no font is needed. The header renders both lockups as separate
 `<img>` elements and shows one per theme; separate images keep each file's gradient ids from

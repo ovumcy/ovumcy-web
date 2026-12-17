@@ -1,6 +1,6 @@
 {{define "recovery_code_panel"}}
 <div
-  class="card card-hero w-full p-7 sm:p-10"
+  class="card auth-card"
   {{if .Inline}}data-auth-inline-recovery{{end}}
   data-recovery-code-tools
   data-copy-success-message="{{t .Messages "auth.code_copied"}}"
@@ -9,26 +9,26 @@
   data-download-failed-message="{{t .Messages "auth.code_download_failed"}}"
   data-file-title="{{t .Messages "auth.code_file_title"}}"
   data-file-footer="{{t .Messages "auth.code_file_footer"}}">
-  <p class="journal-kicker">{{t .Messages "auth.recovery_title_short"}}</p>
-
-  <div>
-    <h1 class="journal-title" data-title-key="auth.recovery_code_title">{{t .Messages "auth.recovery_code_title"}}</h1>
-    <p class="journal-muted mt-2">{{t .Messages "auth.recovery_code_subtitle"}}</p>
+  <span class="auth-card-icon" aria-hidden="true">{{template "icon" "key"}}</span>
+  <div class="auth-head">
+    <p class="auth-eyebrow">{{t .Messages "auth.recovery_title_short"}}</p>
+    <h1 class="auth-title" data-title-key="auth.recovery_code_title">{{t .Messages "auth.recovery_code_title"}}</h1>
+    <p class="auth-lead">{{t .Messages "auth.recovery_code_subtitle"}}</p>
   </div>
 
-  <div class="recovery-code-box mt-5" id="recovery-code" data-recovery-code-value>{{.RecoveryCode}}</div>
+  <div class="recovery-code-box" id="recovery-code" data-recovery-code-value>{{.RecoveryCode}}</div>
 
-  <div class="mt-4 flex flex-wrap gap-2">
-    <button type="button" class="btn-secondary" data-recovery-action="copy">{{t .Messages "auth.copy_code"}}</button>
-    <button type="button" class="btn-secondary" data-recovery-action="download">{{t .Messages "auth.download_code"}}</button>
+  <div class="auth-actions">
+    <button type="button" class="btn-secondary" data-recovery-action="copy"><span class="auth-button-icon" aria-hidden="true">{{template "icon" "copy"}}</span>{{t .Messages "auth.copy_code"}}</button>
+    <button type="button" class="btn-secondary" data-recovery-action="download"><span class="auth-button-icon" aria-hidden="true">{{template "icon" "download"}}</span>{{t .Messages "auth.download_code"}}</button>
   </div>
 
-  <p class="status-ok mt-4" data-recovery-status="copied" hidden>{{t .Messages "auth.code_copied"}}</p>
-  <p class="status-error mt-4" data-recovery-status="copy-failed" hidden>{{t .Messages "auth.code_copy_failed"}}</p>
-  <p class="status-ok mt-4" data-recovery-status="downloaded" hidden>{{t .Messages "auth.code_downloaded"}}</p>
-  <p class="status-error mt-4" data-recovery-status="download-failed" hidden>{{t .Messages "auth.code_download_failed"}}</p>
+  <p class="status-ok" data-recovery-status="copied" hidden>{{t .Messages "auth.code_copied"}}</p>
+  <p class="status-error" data-recovery-status="copy-failed" hidden>{{t .Messages "auth.code_copy_failed"}}</p>
+  <p class="status-ok" data-recovery-status="downloaded" hidden>{{t .Messages "auth.code_downloaded"}}</p>
+  <p class="status-error" data-recovery-status="download-failed" hidden>{{t .Messages "auth.code_download_failed"}}</p>
 
-  <form action="{{if .ContinuePath}}{{.ContinuePath}}{{else}}/dashboard{{end}}" method="get" novalidate class="mt-5 space-y-4" data-recovery-code-confirm data-recovery-continue-target="{{if .ContinueTarget}}{{.ContinueTarget}}{{else}}dashboard{{end}}" data-recovery-required-message="{{t .Messages "auth.saved_recovery_code_required"}}">
+  <form action="{{if .ContinuePath}}{{.ContinuePath}}{{else}}/dashboard{{end}}" method="get" novalidate class="space-y-4" data-recovery-code-confirm data-recovery-continue-target="{{if .ContinueTarget}}{{.ContinueTarget}}{{else}}dashboard{{end}}" data-recovery-required-message="{{t .Messages "auth.saved_recovery_code_required"}}">
     <label class="remember-option" for="recovery-code-saved">
       <input id="recovery-code-saved" type="checkbox" required class="remember-checkbox" data-recovery-code-checkbox>
       <span class="remember-copy">
