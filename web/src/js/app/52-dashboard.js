@@ -311,6 +311,9 @@
     if (!target) {
       return null;
     }
+    if (typeof selectSettingsSectionFor === "function") {
+      selectSettingsSectionFor(target);
+    }
     openDisclosuresAbove(target);
     return target;
   }

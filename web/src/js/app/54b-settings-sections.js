@@ -36,6 +36,71 @@
     return found;
   }
 
+  // Wide screens show ONE section beside the sticky index (owner decision
+  // 2026-12-17, mockup desktop-settings-*). The script marks the current card
+  // and the index link (aria-current); the stylesheet hides the other cards
+  // only on a wide SCREEN and only once [data-settings-single] is set here —
+  // so without JS, in print and on a phone every card is still rendered.
+  // The current card is the one holding the URL's hash target (deep link,
+  // index click, back/forward), else the one already current, else the first.
+  function settingsSectionHolding(node) {
+    var sections = settingsSectionDisclosures();
+    for (var index = 0; index < sections.length; index++) {
+      if (node && (sections[index] === node || sections[index].contains(node))) {
+        return sections[index];
+      }
+    }
+    return null;
+  }
+
+  function markSettingsSection(root, id) {
+    root.setAttribute("data-settings-current-id", id);
+    var sections = settingsSectionDisclosures();
+    for (var index = 0; index < sections.length; index++) {
+      if (sections[index].id === id) {
+        sections[index].setAttribute("data-settings-current", "");
+      } else {
+        sections[index].removeAttribute("data-settings-current");
+      }
+    }
+    var links = root.querySelectorAll("[data-settings-section-nav] a[href^='#']");
+    for (var linkIndex = 0; linkIndex < links.length; linkIndex++) {
+      if (links[linkIndex].getAttribute("href") === "#" + id) {
+        links[linkIndex].setAttribute("aria-current", "true");
+      } else {
+        links[linkIndex].removeAttribute("aria-current");
+      }
+    }
+  }
+
+  // Called by the hash reveal (52-dashboard.js) synchronously on an index
+  // click, before the browser's own jump, so the jump finds the card shown.
+  function selectSettingsSectionFor(target) {
+    var root = document.querySelector("[data-settings-sections]");
+    var section = root && target ? settingsSectionHolding(target) : null;
+    if (section && section.id) {
+      markSettingsSection(root, section.id);
+    }
+  }
+
+  // Re-entered after every htmx swap: a card that replaces itself arrives
+  // without the marker and is re-marked from the id kept on the stack.
+  function bindSettingsSingleSection() {
+    var root = document.querySelector("[data-settings-sections]");
+    var sections = settingsSectionDisclosures();
+    if (!root || !sections.length) {
+      return;
+    }
+    root.setAttribute("data-settings-single", "");
+    var id = root.getAttribute("data-settings-current-id");
+    if (!id || !document.getElementById(id)) {
+      var hashId = String(window.location.hash || "").replace(/^#/, "");
+      var fromHash = hashId ? settingsSectionHolding(document.getElementById(hashId)) : null;
+      id = fromHash && fromHash.id ? fromHash.id : sections[0].id;
+    }
+    markSettingsSection(root, id);
+  }
+
   function settingsSectionHoldsDirtyForm(section) {
     var dirty = typeof dirtySettingsDraftForms === "function" ? dirtySettingsDraftForms() : [];
     for (var index = 0; index < dirty.length; index++) {

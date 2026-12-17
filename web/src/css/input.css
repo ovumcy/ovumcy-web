@@ -864,26 +864,23 @@
    they win over the utility layer, and scoped to the settings stack so no
    other screen sees them. */
 [data-settings-sections] {
-  /* The current row of the index: its card is the :target (a click on the
-     index, a /settings#<id> deep link). */
-  &:has(#settings-cycle:target) .settings-section-nav-link[href="#settings-cycle"],
-  &:has(#settings-symptoms:target) .settings-section-nav-link[href="#settings-symptoms"],
-  &:has(#settings-tracking:target) .settings-section-nav-link[href="#settings-tracking"],
-  &:has(#settings-egress:target) .settings-section-nav-link[href="#settings-egress"],
-  &:has(#settings-interface:target) .settings-section-nav-link[href="#settings-interface"],
-  &:has(#settings-account:target) .settings-section-nav-link[href="#settings-account"],
-  &:has(#settings-data:target) .settings-section-nav-link[href="#settings-data"],
-  &:has(#settings-import:target) .settings-section-nav-link[href="#settings-import"] {
+  /* The current row of the index (aria-current, set by the settings script). */
+  & .settings-section-nav-link[aria-current] {
     background: var(--selection-surface);
     color: var(--accent-strong);
-
-    & > span:first-child {
-      color: var(--accent-strong);
-    }
   }
 
-  &:has(#settings-danger-zone:target) .settings-section-nav-link[href="#settings-danger-zone"] {
-    background: var(--selection-surface);
+  & .settings-section-nav-link-danger[aria-current] {
+    color: var(--danger-title);
+  }
+
+  /* Wide screens show the current section only (owner decision 2026-12-17).
+     `screen` keeps print whole; [data-settings-single] is set by the script,
+     so a page without JS keeps every card. */
+  @media screen and (min-width: 1024px) {
+    &[data-settings-single] > details[data-settings-section]:not([data-settings-current]) {
+      display: none;
+    }
   }
 
   /* Inline, not flex: a flex row makes the title an anonymous item that cannot
