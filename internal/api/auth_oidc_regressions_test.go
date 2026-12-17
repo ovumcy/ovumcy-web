@@ -1655,3 +1655,43 @@ func TestOIDCForcedResetOfATOTPAccountStopsBeforeAChallengeNoCodeCouldPass(t *te
 		t.Fatalf("flash = %q, want %q", got, "two-factor unavailable")
 	}
 }
+
+// TestOIDCForcedResetChallengeRefusesAGrantThePostureHasMovedPast replays a
+// forced-reset grant after the state that raised it changed. TOTP turned off
+// matters most: VerifySecondFactor proves a factorless account without a
+// code, so the grant check is all that stands before a token there.
+func TestOIDCForcedResetChallengeRefusesAGrantThePostureHasMovedPast(t *testing.T) {
+	t.Parallel()
+	cases := map[string]func(t *testing.T, f *forcedOIDCResetChallenge){
+		"reset completed": func(t *testing.T, f *forcedOIDCResetChallenge) {
+			resetCookie := assertForcedResetChallengePassed(t, f.submit(t, f.pendingFromCallback(t), f.currentCode(t)))
+			assertStatusCode(t, redeemResetCookie(t, f.app, secureWireName(t, resetPasswordCookieName), resetCookie, "EvenStronger2"), http.StatusOK)
+		},
+		"totp turned off": func(t *testing.T, f *forcedOIDCResetChallenge) {
+			if err := f.database.Model(&models.User{}).Where("id = ?", f.user.ID).Update("totp_enabled", false).Error; err != nil {
+				t.Fatalf("turn totp off: %v", err)
+			}
+		},
+		"flag cleared": func(t *testing.T, f *forcedOIDCResetChallenge) {
+			if err := f.database.Model(&models.User{}).Where("id = ?", f.user.ID).Update("must_change_password", false).Error; err != nil {
+				t.Fatalf("clear must_change_password: %v", err)
+			}
+		},
+		"sessions revoked": func(t *testing.T, f *forcedOIDCResetChallenge) {
+			if err := f.database.Model(&models.User{}).Where("id = ?", f.user.ID).Update("auth_session_version", f.user.AuthSessionVersion+1).Error; err != nil {
+				t.Fatalf("bump auth_session_version: %v", err)
+			}
+		},
+	}
+	for name, move := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newForcedOIDCResetChallenge(t)
+			stale := f.pendingFromCallback(t)
+			move(t, f)
+			response := f.submit(t, stale, f.recoveryCode)
+			assertSealedCookieCleared(t, response.Cookies(), secureWireName(t, totpPendingCookieName), "/")
+			assertForcedResetChallengeRefused(t, response, http.StatusUnauthorized, "totp session expired")
+		})
+	}
+}

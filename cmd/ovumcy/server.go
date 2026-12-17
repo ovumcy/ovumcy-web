@@ -406,7 +406,9 @@ func configureFiberMiddleware(app *fiber.App, config runtimeConfig, handler *api
 	// wide enough for a TOTP challenge hammered across many accounts behind one
 	// address, or a redeem probing reset tokens with no service-level attempt
 	// budget behind it at all (bcrypt on the new password runs only after
-	// ResolveUserByResetToken accepts the token; the challenge pays no bcrypt).
+	// ResolveUserByResetToken accepts the token; the challenge pays bcrypt only
+	// for a recovery code before an SSO-reached forced reset, after its
+	// per-account budget booked the attempt).
 	// The ceiling bounds that guessing directly. Same credential ceiling and
 	// per-minute rate as login/register/forgot-password above, and registered
 	// before the /api catch-all below for the same reason those three are:
