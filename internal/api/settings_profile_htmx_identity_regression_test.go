@@ -59,7 +59,7 @@ func TestProfileUpdateHTMXAnswersTheStatusFragmentOnly(t *testing.T) {
 		if strings.Contains(rendered, "profile-htmx-owner") {
 			t.Fatalf("did not expect the email in the profile answer, got %q", rendered)
 		}
-		if !strings.Contains(rendered, "status-") {
+		if !strings.Contains(rendered, "status-ok") {
 			t.Fatalf("expected the settings status fragment, got %q", rendered)
 		}
 
