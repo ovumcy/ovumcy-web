@@ -89,3 +89,18 @@ func TestSplitSymptomsForCollapsedPickerKeepsSelectedMoodSwingsPinned(t *testing
 		t.Fatalf("expected 1 extra symptom, got %d", len(extra))
 	}
 }
+
+func TestLoggedSymptomsDropsIDsWithNoSymptomBehindThem(t *testing.T) {
+	symptoms := []models.SymptomType{
+		{ID: 1, Name: "Cramps", UserID: 9, IsBuiltin: true},
+		{ID: 2, Name: "Fatigue", UserID: 9, IsBuiltin: true},
+	}
+
+	if logged := LoggedSymptoms(symptoms, SymptomIDSet([]uint{77})); len(logged) != 0 {
+		t.Fatalf("expected an unresolvable id to leave no logged symptom, got %#v", logged)
+	}
+	logged := LoggedSymptoms(symptoms, SymptomIDSet([]uint{77, 2}))
+	if len(logged) != 1 || logged[0].ID != 2 {
+		t.Fatalf("expected only the resolvable symptom, got %#v", logged)
+	}
+}

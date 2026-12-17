@@ -12,17 +12,18 @@
     <div class="day-summary-row">
       <dt>{{t .Messages "dashboard.symptoms"}}</dt>
       <dd class="min-w-0">
-        <ul class="day-summary-list" {{if eq (len .Log.SymptomIDs) 0}}hidden{{end}}>
-          {{range .Symptoms}}
-          {{if hasSymptom $.SelectedSymptomID .ID}}
+        {{with .LoggedSymptoms}}
+        <ul class="day-summary-list">
+          {{range .}}
           <li title="{{symptomLabel $.Messages .Name}}">
             <span class="symptom-icon" aria-hidden="true">{{.Icon}}</span>
             <span class="symptom-label wrap-anywhere">{{symptomLabel $.Messages .Name}}</span>
           </li>
           {{end}}
-          {{end}}
         </ul>
-        <span {{if gt (len .Log.SymptomIDs) 0}}hidden{{end}}>{{.NoDataLabel}}</span>
+        {{else}}
+        <span>{{.NoDataLabel}}</span>
+        {{end}}
       </dd>
     </div>
     <div class="day-summary-row" {{if eq (len .Log.CycleFactorKeys) 0}}hidden{{end}}>

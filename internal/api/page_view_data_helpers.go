@@ -155,6 +155,7 @@ func (handler *Handler) buildDayEditorPartialData(ctx context.Context, user *mod
 		"ExtraSymptoms":                         viewData.ExtraSymptoms,
 		"HasExtraSymptoms":                      viewData.HasExtraSymptoms,
 		"SelectedSymptomID":                     viewData.SelectedSymptomID,
+		"LoggedSymptoms":                        viewData.LoggedSymptoms,
 		"CycleFactorKeys":                       services.SupportedDayCycleFactorKeys(),
 		"SelectedCycleFactorKey":                services.DayCycleFactorKeySet(viewData.Log.CycleFactorKeys),
 		"HasDayData":                            viewData.HasDayData,

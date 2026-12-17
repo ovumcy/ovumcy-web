@@ -28,6 +28,20 @@ func RankSymptomsForEntryPicker(symptoms []models.SymptomType, logs []models.Dai
 	return ranked
 }
 
+// LoggedSymptoms is the day's own symptoms as the summary shows them: the
+// picker list narrowed to the ids the day carries. An id with no symptom row
+// behind it drops out, so a day whose only ids are unresolvable reads as a day
+// without symptoms rather than as an empty list.
+func LoggedSymptoms(symptoms []models.SymptomType, selectedIDs map[uint]bool) []models.SymptomType {
+	logged := make([]models.SymptomType, 0, len(selectedIDs))
+	for _, symptom := range symptoms {
+		if selectedIDs[symptom.ID] {
+			logged = append(logged, symptom)
+		}
+	}
+	return logged
+}
+
 func SplitSymptomsForCollapsedPicker(symptoms []models.SymptomType, selectedIDs map[uint]bool, primaryLimit int) ([]models.SymptomType, []models.SymptomType) {
 	if primaryLimit <= 0 || len(symptoms) == 0 {
 		result := make([]models.SymptomType, len(symptoms))
