@@ -140,8 +140,8 @@ type OIDCLoginResult struct {
 	// /auth/2fa before ever minting a session or a reset token.
 	RequiresTOTP bool
 	// RequiresPasswordReset mirrors LoginResult.RequiresPasswordReset
-	// (login_service.go): set when MustChangePassword is flagged on the
-	// account; RequiresTOTP may be set alongside it.
+	// (login_service.go): set while a forced reset is pending
+	// (forcedResetPending); RequiresTOTP may be set alongside it.
 	RequiresPasswordReset bool
 	// ResetCause mirrors LoginResult.ResetCause, "" when RequiresPasswordReset
 	// is unset.
