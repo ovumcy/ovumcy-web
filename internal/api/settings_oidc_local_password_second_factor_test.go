@@ -12,7 +12,42 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/net/html"
 )
+
+// The SSO local-password form asks for the code only when 2FA is on.
+func TestLocalPasswordSetupFormAsksForTheSecondFactorOnlyWithTwoFactorOn(t *testing.T) {
+	t.Parallel()
+	fixture := newOIDCStepupFixture(t, "stepup-2fa-form@example.com")
+	fieldCount := func() int {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/settings", nil)
+		request.Header.Set("Accept-Language", "en")
+		request.Header.Set("Cookie", fixture.authCookie)
+		response := mustAppResponse(t, fixture.app, request)
+		defer func() { _ = response.Body.Close() }()
+		root := mustParseHTMLDocument(t, mustReadBodyString(t, response.Body))
+		forms := htmlFindElements(root, func(node *html.Node) bool {
+			return node.Type == html.ElementNode && htmlHasAttr(node, "data-settings-local-password-form")
+		})
+		if len(forms) != 1 {
+			t.Fatalf("local-password forms = %d, want 1", len(forms))
+		}
+		return len(htmlFindElements(forms[0], func(node *html.Node) bool {
+			return node.Type == html.ElementNode && htmlHasAttr(node, "data-settings-local-password-second-factor") && htmlAttr(node, "name") == "code"
+		}))
+	}
+	if got := fieldCount(); got != 0 {
+		t.Fatalf("2FA off: second-factor fields = %d, want 0", got)
+	}
+	if err := getTOTPServiceForTest(fixture.database).EnableTOTP(context.Background(), fixture.user.ID, fixture.user.AuthSessionVersion, stepupSecondFactorSecret, verifiedEnrollmentStepForTest(t, stepupSecondFactorSecret)); err != nil {
+		t.Fatalf("EnableTOTP: %v", err)
+	}
+	fixture.reissueSession(t)
+	if got := fieldCount(); got != 1 {
+		t.Fatalf("2FA on: second-factor fields = %d, want 1", got)
+	}
+}
 
 // WEB-626: an account with 2FA on and no local password (the state a backup
 // restore can leave) enrolling a local password through the SSO step-up must
