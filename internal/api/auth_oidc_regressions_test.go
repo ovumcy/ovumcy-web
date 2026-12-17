@@ -1715,3 +1715,54 @@ func TestOIDCForcedResetChallengeRefusesAGrantThePostureHasMovedPast(t *testing.
 		})
 	}
 }
+
+// TestOIDCForcedResetChallengeAnswersAStorageFaultWithoutAToken: an account
+// lookup that fails is a server error, never a reset token.
+func TestOIDCForcedResetChallengeAnswersAStorageFaultWithoutAToken(t *testing.T) {
+	t.Parallel()
+
+	fixture := newForcedOIDCResetChallenge(t)
+	pending := fixture.pendingFromCallback(t)
+	code := fixture.currentCode(t)
+	sqlDB, err := fixture.database.DB()
+	if err != nil {
+		t.Fatalf("open sql db: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sql db: %v", err)
+	}
+
+	assertForcedResetChallengeRefused(t, fixture.submit(t, pending, code), http.StatusInternalServerError, "totp internal error")
+}
+
+// TestOIDCForcedResetChallengeSendsABrowserToTheResetForm: without JSON the
+// passed challenge redirects to the reset form, carrying the reset cookie.
+func TestOIDCForcedResetChallengeSendsABrowserToTheResetForm(t *testing.T) {
+	t.Parallel()
+
+	fixture := newForcedOIDCResetChallenge(t)
+	pending := fixture.pendingFromCallback(t)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/sessions/2fa-challenge", strings.NewReader(url.Values{"code": {fixture.currentCode(t)}}.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Cookie", secureWireName(t, totpPendingCookieName)+"="+pending)
+	response := mustAppResponse(t, fixture.app, request)
+
+	assertStatusCode(t, response, http.StatusSeeOther)
+	if location := response.Header.Get("Location"); location != "/reset-password" {
+		t.Fatalf("Location = %q, want /reset-password", location)
+	}
+	if responseCookieValue(response.Cookies(), secureWireName(t, resetPasswordCookieName)) == "" {
+		t.Fatal("expected the reset cookie on the redirect")
+	}
+	if responseCookieValue(response.Cookies(), secureWireName(t, authCookieName)) != "" {
+		t.Fatal("the forced-reset challenge must never mint a session")
+	}
+}
+
+func TestForcedOIDCResetSecondFactorErrorSpecAnswersAnUnknownFaultAsInternal(t *testing.T) {
+	t.Parallel()
+
+	if got := forcedOIDCResetSecondFactorErrorSpec(errors.New("storage down")); got.Key != totpInternalErrorSpec().Key {
+		t.Fatalf("key = %q, want %q", got.Key, totpInternalErrorSpec().Key)
+	}
+}
