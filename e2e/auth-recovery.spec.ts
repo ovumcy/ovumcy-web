@@ -46,7 +46,7 @@ test.describe('Auth: recovery and reset password', () => {
 
     const canAssertClipboardRoundTrip = await enableClipboardRoundTripIfSupported(page, context);
 
-    const toolButtons = page.locator('div.mt-4.flex.flex-wrap.gap-2 button.btn-secondary');
+    const toolButtons = page.locator('[data-recovery-action]');
     if (canAssertClipboardRoundTrip) {
       await toolButtons.nth(0).click();
       await expect

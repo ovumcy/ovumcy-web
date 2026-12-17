@@ -178,7 +178,7 @@ func privacyHasBreadcrumbLink(root *html.Node, target string) bool {
 		if node.Type != html.ElementNode || node.Data != "p" {
 			return false
 		}
-		if !htmlHasClass(node, "journal-muted") || !htmlHasClass(node, "text-sm") {
+		if !htmlHasAttr(node, "data-privacy-breadcrumb") {
 			return false
 		}
 		return htmlFindElement(node, func(child *html.Node) bool {
