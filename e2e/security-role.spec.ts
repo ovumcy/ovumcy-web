@@ -81,12 +81,12 @@ test.describe('Security and role-based access', () => {
     await page.locator('#settings-display-name').fill(payload);
     await page.locator('form[action="/api/v1/users/current/profile"] button[data-save-button]').click();
 
-    const primaryNavUserChip = page.locator('[data-nav-account-actions] #nav-user-chip-desktop');
+    const pageHeader = page.locator('header').first();
 
     await expect(page.locator('#settings-profile-status .status-error')).toBeVisible();
     await expect(page.locator('#settings-profile-status .status-ok')).toHaveCount(0);
-    await expect(primaryNavUserChip).not.toContainText('xss-profile');
-    await expect(primaryNavUserChip.locator('img')).toHaveCount(0);
+    await expect(pageHeader).not.toContainText('xss-profile');
+    await expect(pageHeader.locator('img:not(.brand-core img)')).toHaveCount(0);
     await expect(page.locator('#settings-display-name')).toHaveValue(payload);
     await expect(page.locator('#settings-account img')).toHaveCount(0);
 

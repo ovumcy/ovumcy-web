@@ -49,30 +49,6 @@
     setDisabledByPeriod(root, isPeriod);
   }
 
-  function syncMobileMenu(button, menu) {
-    var expanded = button.getAttribute("aria-expanded") === "true";
-    setNodeHidden(menu, !expanded);
-  }
-
-  function bindMobileMenu() {
-    var button = document.querySelector("[data-mobile-menu-toggle]");
-    var menu = document.querySelector("[data-mobile-menu]");
-    if (!button || !menu) {
-      return;
-    }
-
-    if (button.dataset.mobileMenuBound !== "1") {
-      button.dataset.mobileMenuBound = "1";
-      button.addEventListener("click", function () {
-        var expanded = button.getAttribute("aria-expanded") === "true";
-        button.setAttribute("aria-expanded", expanded ? "false" : "true");
-        syncMobileMenu(button, menu);
-      });
-    }
-
-    syncMobileMenu(button, menu);
-  }
-
   // The language list is a native <details>, so it opens and submits with no
   // script; this only adds the dismissals a <details> lacks (Escape, outside click).
   function bindLanguageMenu() {

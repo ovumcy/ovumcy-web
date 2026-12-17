@@ -544,22 +544,17 @@ test.describe('Bug regressions', () => {
     });
   });
 
-  test.describe('BUG-03: profile name immediate nav update', () => {
-    test('settings profile save updates the header identity without email fallback', async ({ page }) => {
+  test.describe('BUG-03: profile name save', () => {
+    test('settings profile save keeps the name in the profile and out of the header', async ({ page }) => {
       await registerOwnerAndReachDashboard(page, 'bug03-profile-live');
 
       await page.goto('/settings');
       await expect(page).toHaveURL(/\/settings$/);
 
-      const identityChip = page.locator('#nav-user-chip-desktop');
-      await expect(identityChip).toBeVisible();
-      // Before a display name is saved the chip falls back to the profile-name
-      // hint; take the expected string from the catalogue instead of pinning
-      // the English wording here.
-      await expect(identityChip).toHaveAttribute(
-        'title',
-        localeText('en', 'nav.profile_name_hint')
-      );
+      // The header names no account: its right edge is the theme switch and the
+      // settings gear, whatever the profile holds.
+      const header = page.locator('header').first();
+      await expect(page.locator('[data-header-settings-link]')).toBeVisible();
 
       const newName = `TestUser_${Date.now()}`;
       const nameInput = page.locator('#settings-display-name');
@@ -568,21 +563,11 @@ test.describe('Bug regressions', () => {
       await page.locator('form[action="/api/v1/users/current/profile"] button[data-save-button]').click();
       await expect(page.locator('#settings-profile-status .status-ok')).toBeVisible();
 
-      await expect(identityChip).toContainText(newName);
-      const navOrderIsCorrect = await page.locator('[data-nav-account-actions]').evaluate((node) => {
-        const identity = node.querySelector('#nav-user-chip-desktop');
-        const logout = node.querySelector('.nav-logout-form');
-        if (!identity || !logout) {
-          return false;
-        }
-        return (identity.compareDocumentPosition(logout) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-      });
-      expect(navOrderIsCorrect).toBeTruthy();
+      await expect(header).not.toContainText(newName);
       await page.reload();
       await expect(page.locator('#settings-display-name')).toHaveValue(newName);
-      const reloadedIdentityChip = page.locator('#nav-user-chip-desktop');
-      await expect(reloadedIdentityChip).toContainText(newName);
-      await expect(reloadedIdentityChip).not.toContainText('@');
+      await expect(header).not.toContainText(newName);
+      await expect(header).not.toContainText('@');
     });
   });
 

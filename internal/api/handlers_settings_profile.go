@@ -1,10 +1,7 @@
 package api
 
 import (
-	"strings"
-
 	"github.com/gofiber/fiber/v3"
-	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
 // The display name is account identity, not health data: it is not an
@@ -48,26 +45,8 @@ func (handler *Handler) UpdateProfile(c fiber.Ctx) error {
 		})
 	}
 	if isHTMX(c) {
-		updatedUser := userAfterProfileUpdate(user, displayName)
-		responseBody := htmxSettingsSuccessMarkup(c, status, "Profile updated successfully.")
-		oobMarkup, err := handler.renderPartialString(c, "current_user_identity_oob", fiber.Map{
-			"CurrentUser": updatedUser,
-		})
-		if err == nil {
-			responseBody += oobMarkup
-		}
-		return sendHTMLFragment(c, responseBody)
+		return sendHTMLFragment(c, htmxSettingsSuccessMarkup(c, status, "Profile updated successfully."))
 	}
 	handler.setFlashCookie(c, FlashPayload{SettingsSuccess: status})
 	return redirectOrJSON(c, "/settings")
-}
-
-func userAfterProfileUpdate(user *models.User, displayName string) *models.User {
-	if user == nil {
-		return nil
-	}
-
-	updatedUser := *user
-	updatedUser.DisplayName = strings.TrimSpace(displayName)
-	return &updatedUser
 }

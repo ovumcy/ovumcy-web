@@ -8,6 +8,7 @@ import {
   expectNoSensitiveAuthParams,
   loginViaUI,
   registerOwnerViaUI,
+  clickSignOut,
 } from './support/auth-helpers';
 import { localeText } from './support/locale-helpers';
 
@@ -181,7 +182,7 @@ test.describe('Auth: OIDC login entry', () => {
       await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/);
     }
 
-    await page.locator('.nav-logout-form button[type="submit"]').click();
+    await clickSignOut(page);
     await expect(page.locator('#confirm-modal')).toBeVisible();
     await page.locator('#confirm-modal-accept').click();
     await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
@@ -270,7 +271,7 @@ test.describe('Auth: OIDC login entry', () => {
 
     // The identity is now linked: a second SSO sign-in authenticates straight
     // through without any confirmation prompt.
-    await page.locator('.nav-logout-form button[type="submit"]').click();
+    await clickSignOut(page);
     await expect(page.locator('#confirm-modal')).toBeVisible();
     await page.locator('#confirm-modal-accept').click();
     await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
@@ -278,7 +279,7 @@ test.describe('Auth: OIDC login entry', () => {
     await page.locator('[data-auth-sso-cta]').click();
     await completeOnboardingIfPresent(page);
     await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/);
-    await expect(page.locator('[data-nav-account-actions]')).toBeVisible();
+    await expect(page.locator('[data-header-settings-link]')).toBeVisible();
 
     // Unlink it again from Settings: the current password plus a confirmation,
     // and the account keeps its password as a way in. The removal revokes every
@@ -299,7 +300,7 @@ test.describe('Auth: OIDC login entry', () => {
 
     // With the link gone, SSO for that provider account is refused again
     // rather than signing in.
-    await page.locator('.nav-logout-form button[type="submit"]').click();
+    await clickSignOut(page);
     await expect(page.locator('#confirm-modal')).toBeVisible();
     await page.locator('#confirm-modal-accept').click();
     await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
@@ -390,7 +391,7 @@ test.describe('Auth: OIDC login entry', () => {
     // own subject is the logout bridge, not the enrollment.
     await signInViaOIDCOnlyAndEnableLocalPassword(page, { requireLocalPasswordSetup: false });
 
-    await page.locator('.nav-logout-form button[type="submit"]').click();
+    await clickSignOut(page);
     await expect(page.locator('#confirm-modal')).toBeVisible();
     await page.locator('#confirm-modal-accept').click();
     await expect(page).toHaveURL(/\/login(?:\?.*)?$/);

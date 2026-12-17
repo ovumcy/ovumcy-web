@@ -14,6 +14,7 @@ import {
   readRecoveryCode,
   registerOwnerViaUI,
   requestSubmitForm,
+  clickSignOut,
 } from './support/auth-helpers';
 
 test.describe('Auth: register, login, logout', () => {
@@ -471,7 +472,7 @@ test.describe('Auth: register, login, logout', () => {
     await continueFromRecoveryCode(page);
     await completeOnboardingIfPresent(page);
 
-    await page.locator('.nav-logout-form button[type="submit"]').click();
+    await clickSignOut(page);
     await expect(page.locator('#confirm-modal')).toBeVisible();
     await page.locator('#confirm-modal-accept').click();
 

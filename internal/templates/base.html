@@ -65,17 +65,6 @@
             <a href="/calendar" class="nav-link {{if $calendarActive}}nav-link-active{{end}}" data-nav-link="calendar" data-nav-link-key="nav.calendar" {{if $calendarActive}}aria-current="page"{{end}}><span class="nav-link-icon" aria-hidden="true">{{template "icon" "calendar"}}</span>{{t .Messages "nav.calendar"}}</a>
             <a href="/stats" class="nav-link {{if $insightsActive}}nav-link-active{{end}}" data-nav-link="insights" data-nav-link-key="nav.insights" {{if $insightsActive}}aria-current="page"{{end}}><span class="nav-link-icon" aria-hidden="true">{{template "icon" "chart"}}</span>{{t .Messages "nav.insights"}}</a>
           </span>
-
-          <!-- Settings is reached through the account chip alone: a gear beside it led to the same page.
-               Being the only desktop route to settings, the chip also carries the section's active
-               state, computed with the same isActiveRoute call the three section links use. -->
-          <div class="nav-account-actions" data-nav-account-actions>
-            {{template "nav_user_identity_chip" (dict "CurrentUser" .CurrentUser "Messages" .Messages "ElementID" "nav-user-chip-desktop" "Block" false "SwapOOB" false "Active" $settingsActive)}}
-            <form action="/logout" method="post" class="nav-logout-form" data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
-              <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-              <button type="submit" class="nav-link nav-link-logout">{{t .Messages "nav.logout"}}</button>
-            </form>
-          </div>
         </nav>
         {{end}}
 
@@ -128,30 +117,20 @@
           </form>
           {{end}}
 
+          {{/* The header's only route to settings above a phone; on a phone the tab bar's
+               settings tab is, so this hides there and the header keeps logo and theme.
+               Sign-out lives in the settings account card. */}}
           {{if and .CurrentUser (not .HideNavigation)}}
-          <button
-            type="button"
-            class="menu-toggle sm:hidden"
-            data-mobile-menu-toggle
-            aria-expanded="false"
-            aria-controls="mobile-menu">{{t .Messages "nav.menu"}}</button>
+          <a
+            href="/settings"
+            class="header-settings-link{{if $settingsActive}} header-settings-link-active{{end}}"
+            data-header-settings-link
+            aria-label="{{t .Messages "nav.settings"}}"
+            title="{{t .Messages "nav.settings"}}"
+            {{if $settingsActive}}aria-current="page"{{end}}><span aria-hidden="true">{{template "icon" "settings"}}</span></a>
           {{end}}
         </div>
       </div>
-
-      {{if and .CurrentUser (not .HideNavigation)}}
-      <div class="container-main">
-        <!-- Account menu only: the four section destinations are the bottom tab bar's job on mobile,
-             and so is their active state — this chip stays unmarked so a phone shows one. -->
-        <nav id="mobile-menu" data-mobile-menu="account" hidden class="space-y-2 pb-4 sm:hidden" aria-label="{{t .Messages "a11y.nav.mobile_menu"}}">
-          {{template "nav_user_identity_chip" (dict "CurrentUser" .CurrentUser "Messages" .Messages "ElementID" "nav-user-chip-mobile" "Block" true "SwapOOB" false "Active" false)}}
-          <form action="/logout" method="post" data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
-            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-            <button type="submit" class="nav-link nav-link-logout w-full text-left">{{t .Messages "nav.logout"}}</button>
-          </form>
-        </nav>
-      </div>
-      {{end}}
     </header>
 
     <!-- One compact row, shown only while a native install prompt is pending: the

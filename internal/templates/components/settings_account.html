@@ -292,6 +292,13 @@
            heading and hint were a wrapper around the recovery-code heading
            below them. The recovery code names itself. */}}
       {{template "settings_recovery_code_block" .}}
+
+      {{/* The one sign-out control: a plain form POST, so data-confirm (not hx-confirm)
+           is what stops a slip. */}}
+      <form action="/logout" method="post" data-settings-sign-out data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="btn-secondary">{{t .Messages "nav.logout"}}</button>
+      </form>
     </div>
   </details>
 {{end}}

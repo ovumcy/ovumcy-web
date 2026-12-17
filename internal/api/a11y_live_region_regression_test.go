@@ -189,22 +189,26 @@ func TestTemplatesKeepDecorativeGlyphsOutOfTheAccessibilityTree(t *testing.T) {
 }
 
 // TestAuthenticatedPagesNameEveryNavigationLandmark pins the fix for the axe
-// landmark-unique finding: an authenticated page renders four to five <nav>
-// elements (desktop header, mobile menu, settings section list, bottom tab bar,
-// footer) and unnamed ones are indistinguishable in a landmark list. Every one
+// landmark-unique finding: an authenticated page renders three to four <nav>
+// elements (desktop header, bottom tab bar, footer, and on settings the section
+// list) and unnamed ones are indistinguishable in a landmark list. Every one
 // carries a localized aria-label, and no two share it.
 func TestAuthenticatedPagesNameEveryNavigationLandmark(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "a11y-landmarks@example.com", "StrongPass1", true)
 	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
 
-	for _, path := range []string{"/dashboard", "/settings"} {
+	for _, page := range []struct {
+		path string
+		min  int
+	}{{"/dashboard", 3}, {"/settings", 4}} {
+		path := page.path
 		document := mustParseHTMLDocument(t, fetchPageBody(t, app, path, authCookie))
 		landmarks := htmlFindElements(document, func(node *html.Node) bool {
 			return node.Type == html.ElementNode && node.Data == "nav"
 		})
-		if len(landmarks) < 4 {
-			t.Fatalf("%s: expected the layout to render at least four nav landmarks, got %d", path, len(landmarks))
+		if len(landmarks) < page.min {
+			t.Fatalf("%s: expected the layout to render at least %d nav landmarks, got %d", path, page.min, len(landmarks))
 		}
 		seen := make(map[string]bool, len(landmarks))
 		for index, landmark := range landmarks {
