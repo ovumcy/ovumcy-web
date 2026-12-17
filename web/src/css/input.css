@@ -1257,12 +1257,10 @@
     padding: 1.1rem 1rem;
   }
 
-  /* The one card on the page with a tint: it fades into the card surface
-     well above the first line of text, so every word sits on the plain fill
-     the contrast tokens were measured against. */
-  &.card {
-    background-image: linear-gradient(170deg, var(--selection-surface) 0%, var(--surface-card) 9rem);
-  }
+  /* No tint on this card, though the mockup fades one in: the ribbon cells
+     are 3:1 graphics measured against every stop of the card's background,
+     and the selection tint drops menstrual to 2.94:1 (light) and follicular
+     to 2.39:1 (dark). */
 }
 
 @utility dashboard-status-top {
