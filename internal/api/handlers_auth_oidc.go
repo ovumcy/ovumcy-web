@@ -215,9 +215,8 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 	// (handlers_auth_session_login.go): a linked identity re-authenticating
 	// here must clear the same second factor an ordinary sign-in would, gated
 	// on the same OIDCLoginService.Authenticate-computed signal the local
-	// path uses (RequiresTOTP, not the raw TOTPEnabled flag), and checked
-	// after MustChangePassword for the same reason the local path orders it
-	// there — a forced reset outranks TOTP.
+	// path uses (RequiresTOTP, not the raw TOTPEnabled flag). A forced reset
+	// on a TOTP account took its own challenge above.
 	if result.RequiresTOTP {
 		// No session id exists yet to key result.Logout by — setAuthCookie
 		// below is exactly what this branch is deferring — so a non-nil

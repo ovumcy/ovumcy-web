@@ -133,17 +133,15 @@ type OIDCLoginResult struct {
 	NewlyLinked     bool
 	AutoProvisioned bool
 	Logout          *OIDCLogoutState
-	// RequiresTOTP mirrors LoginResult.RequiresTOTP (login_service.go): set
-	// when the resolved account has TOTP enabled and is not also routed
-	// through the MustChangePassword branch — that branch outranks TOTP for
-	// the same reason it does on the local login path. The handler must gate
-	// on this exactly as it gates the local login result: set the
-	// pending-TOTP cookie and redirect to /auth/2fa before ever calling
-	// setAuthCookie.
+	// RequiresTOTP is set whenever the resolved account has TOTP enabled,
+	// RequiresPasswordReset or not: unlike the local login path, a forced
+	// reset does not outrank TOTP here. The handler sets the pending-TOTP
+	// cookie (a forced-reset grant when both are set) and redirects to
+	// /auth/2fa before ever minting a session or a reset token.
 	RequiresTOTP bool
 	// RequiresPasswordReset mirrors LoginResult.RequiresPasswordReset
 	// (login_service.go): set when MustChangePassword is flagged on the
-	// account; RequiresTOTP is never set alongside this.
+	// account; RequiresTOTP may be set alongside it.
 	RequiresPasswordReset bool
 	// ResetCause mirrors LoginResult.ResetCause, "" when RequiresPasswordReset
 	// is unset.

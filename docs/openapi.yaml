@@ -829,8 +829,11 @@ components:
       properties:
         code:
           type: string
-          pattern: "^[0-9]{6}$"
-          description: 6-digit code from the user's TOTP authenticator.
+          maxLength: 32
+          description: >-
+            6-digit code from the user's TOTP authenticator. A challenge raised
+            by an SSO sign-in into an operator-forced password reset also takes
+            the account's recovery code, except under `OIDC_LOGIN_MODE=oidc_only`.
       additionalProperties: false
 
     ForgotPasswordRequest:
@@ -2496,7 +2499,11 @@ paths:
       summary: Submit the TOTP code in the 2FA challenge.
       description: |
         Requires the `ovumcy_totp_pending` cookie issued by a successful
-        password login. Per-IP rate limit: default 8 / 15 min, on top of the
+        password login or SSO sign-in. When that SSO sign-in led into an
+        operator-forced password reset, passing the challenge issues the
+        reset-password cookie instead of a session: `403` with the key
+        `password change required` for a JSON caller, a `303` to
+        `/reset-password` for a browser. Per-IP rate limit: default 8 / 15 min, on top of the
         per-account TOTP rate limit: 5 attempts / 15 min. Replayed codes
         within the 30-second step are rejected with the same response shape as
         an invalid code.
@@ -2516,7 +2523,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/OkResponse' }
         '303':
-          description: Browser redirect to `/`.
+          description: Browser redirect to `/`, or to `/reset-password` after a forced-reset challenge.
         '401':
           description: Invalid code or pending session expired.
           content:
@@ -2524,7 +2531,10 @@ paths:
               schema: { $ref: '#/components/schemas/ApiError' }
         '403':
           description: |
-            A CSRF refusal (no token; a token that does not match the `ovumcy_csrf` cookie, or one
+            After a forced-reset challenge passes, `password change required`: the reset-password
+            cookie is set and no session is issued.
+
+            Otherwise, a CSRF refusal (no token; a token that does not match the `ovumcy_csrf` cookie, or one
             the server no longer holds; a foreign `Origin`/`Referer`) reached before the handler
             runs, carrying the `csrf_refused` key. A caller that asks for JSON gets the JSON
             envelope below; a plain form submission that asks for neither gets the shared
