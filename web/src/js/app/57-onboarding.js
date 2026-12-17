@@ -355,6 +355,7 @@
     }
     syncDayCountValueText(state.cycleInput);
     syncDayCountValueText(state.periodInput);
+    syncRangeStepperButtons(document);
 
     setNodeHidden(state.stepTwoMessages.error, !guidance.invalid);
     setNodeHidden(state.stepTwoMessages.warning, !guidance.warning);

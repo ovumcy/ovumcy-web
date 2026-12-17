@@ -77,3 +77,29 @@ test("a stepper at its bound reads aria-disabled and moves nothing", async () =>
     dom.window.close();
   }
 });
+
+test("a step a listener clamps back leaves its button at a bound", async () => {
+  const dom = await loadDOMWithScript(APP_BUNDLE, {
+    html: `<!doctype html><html lang="en"><head></head><body>
+      <button type="button" data-range-step="1" data-range-step-target="capped">+</button>
+      <input id="capped" type="range" min="0" max="10" value="4">
+    </body></html>`,
+  });
+  try {
+    const { document } = dom.window;
+    const range = document.getElementById("capped");
+    const up = document.querySelector('[data-range-step="1"]');
+    range.addEventListener("input", () => {
+      if (Number(range.value) > 4) {
+        range.value = "4";
+      }
+    });
+
+    assert.equal(up.getAttribute("aria-disabled"), null);
+    up.click();
+    assert.equal(range.value, "4");
+    assert.equal(up.getAttribute("aria-disabled"), "true");
+  } finally {
+    dom.window.close();
+  }
+});
