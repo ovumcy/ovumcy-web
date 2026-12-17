@@ -17,9 +17,9 @@
   function rangeStepperAtBound(input, direction) {
     var value = Number(input.value);
     if (direction < 0) {
-      return input.min !== "" && value <= Number(input.min);
+      return value <= (input.min !== "" ? Number(input.min) : 0);
     }
-    return input.max !== "" && value >= Number(input.max);
+    return value >= (input.max !== "" ? Number(input.max) : 100);
   }
 
   function syncRangeStepperButtons(scope) {
@@ -49,6 +49,7 @@
     if (rangeStepperAtBound(input, direction)) {
       return;
     }
+    var start = input.value;
     if (direction < 0) {
       input.stepDown();
     } else {
@@ -56,6 +57,11 @@
     }
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
+    // A listener may clamp the value back (onboarding's cycle guidance caps
+    // the period): a step that moved nothing leaves its button at a bound.
+    if (input.value === start) {
+      button.setAttribute("aria-disabled", "true");
+    }
   }
 
   function initRangeSteppers() {
