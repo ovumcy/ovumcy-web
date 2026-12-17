@@ -42,7 +42,11 @@
   // only on a wide SCREEN and only once [data-settings-single] is set here —
   // so without JS, in print and on a phone every card is still rendered.
   // The current card is the one holding the URL's hash target (deep link,
-  // index click, back/forward), else the one already current, else the first.
+  // index click, back/forward), else the one already current, else the card a
+  // form was just submitted from (its redirect lands on a bare /settings),
+  // else the first. A card holding unsaved edits is never hidden.
+  var SETTINGS_RETURN_SECTION_KEY = "ovumcy.settings.return-section";
+
   function settingsSectionHolding(node) {
     var sections = settingsSectionDisclosures();
     for (var index = 0; index < sections.length; index++) {
@@ -62,6 +66,9 @@
       // this re-runs — focus after the swap must not land on a hidden card.
       if (sections[index].id === id) {
         sections[index].setAttribute("data-settings-current", "");
+        sections[index].removeAttribute("data-settings-other");
+      } else if (settingsSectionHoldsDirtyForm(sections[index])) {
+        sections[index].removeAttribute("data-settings-current");
         sections[index].removeAttribute("data-settings-other");
       } else {
         sections[index].removeAttribute("data-settings-current");
@@ -88,6 +95,20 @@
     }
   }
 
+  function settingsReturnSection(remember) {
+    try {
+      if (remember) {
+        window.sessionStorage.setItem(SETTINGS_RETURN_SECTION_KEY, remember);
+        return "";
+      }
+      var stored = window.sessionStorage.getItem(SETTINGS_RETURN_SECTION_KEY) || "";
+      window.sessionStorage.removeItem(SETTINGS_RETURN_SECTION_KEY);
+      return stored;
+    } catch {
+      return "";
+    }
+  }
+
   // Re-entered after every htmx swap: a card that replaces itself arrives
   // without the marker and is re-marked from the id kept on the stack.
   function bindSettingsSingleSection() {
@@ -98,12 +119,35 @@
     }
     root.setAttribute("data-settings-single", "");
     var id = root.getAttribute("data-settings-current-id");
+    // Consumed on every entry: an htmx save's swap clears the id its submit
+    // left, so only a full-page redirect carries it to the next load.
+    var returnId = settingsReturnSection("");
     if (!id || !document.getElementById(id)) {
       var hashId = String(window.location.hash || "").replace(/^#/, "");
       var fromHash = hashId ? settingsSectionHolding(document.getElementById(hashId)) : null;
-      id = fromHash && fromHash.id ? fromHash.id : sections[0].id;
+      var returned = returnId ? settingsSectionHolding(document.getElementById(returnId)) : null;
+      id = fromHash && fromHash.id ? fromHash.id : returned && returned.id ? returned.id : sections[0].id;
     }
     markSettingsSection(root, id);
+
+    if (root.__ovumcySettingsSingleBound) {
+      return;
+    }
+    root.__ovumcySettingsSingleBound = true;
+    root.addEventListener("submit", function (event) {
+      var section = settingsSectionHolding(event.target);
+      if (section && section.id) {
+        settingsReturnSection(section.id);
+      }
+    }, true);
+    // Back to the hashless /settings entry leaves the reveal no target, so
+    // the first card is current again, as on a fresh load.
+    window.addEventListener("hashchange", function () {
+      var current = settingsSectionDisclosures();
+      if (!window.location.hash && current.length) {
+        markSettingsSection(root, current[0].id);
+      }
+    });
   }
 
   function settingsSectionHoldsDirtyForm(section) {

@@ -792,9 +792,9 @@
 
 /* ── Settings screen (redesign stage 04) ───────────────────────────────────
    Phone: h1, then the nine cards drawn as ONE card of accordion rows.
-   1024px+: h1 across, the index as a sticky left column, every card open in
-   the right column (the shell contract: no setting behind a fold on a wide
-   screen). A row of the index is current when its card is the :target. */
+   1024px+: h1 across, the index as a sticky left column, the one card the
+   script marks current in the right column (its row carries aria-current);
+   without the script, and in print, every card stays open. */
 @utility settings-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -993,7 +993,9 @@
       color: currentColor;
     }
 
-    & > details[data-settings-section] > .settings-section-lead {
+    /* Only the decorative intros: the other leads carry warnings and
+       descriptions a control points at (aria-describedby). */
+    & > details[data-settings-section] > .settings-section-intro {
       display: none;
     }
   }
@@ -1035,6 +1037,7 @@
   }
 
   & .settings-interface-option .choice-input:checked + .chip::before {
+    content: "✓";
     content: "✓" / "";
   }
 
