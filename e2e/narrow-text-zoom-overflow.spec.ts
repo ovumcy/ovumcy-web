@@ -177,6 +177,56 @@ async function horizontalOverflow(page: Page): Promise<{ scrollWidth: number; cl
   });
 }
 
+/**
+ * Words split across lines or running out of their control. The document-width
+ * check cannot see either: a tab label broken a letter per line, or a mood name
+ * overhanging its tile, still fits the viewport.
+ */
+async function brokenWords(page: Page, selectors: readonly string[]): Promise<{ controls: number; hits: string[] }> {
+  return page.evaluate((sels) => {
+    const range = document.createRange();
+    const hits: string[] = [];
+    let controls = 0;
+    for (const sel of sels) {
+      const els = Array.from(document.querySelectorAll<HTMLElement>(sel)).filter((el) => el.getClientRects().length > 0);
+      controls += els.length;
+      for (const el of els) {
+        const box = el.getBoundingClientRect();
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const parent = node.parentElement;
+          if (!parent || parent.closest('.sr-only, [hidden]') || parent.getClientRects().length === 0) continue;
+          for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+            range.setStart(node, match.index);
+            range.setEnd(node, match.index + match[0].length);
+            const lines = new Set(
+              Array.from(range.getClientRects())
+                .filter((rect) => rect.width > 0)
+                .map((rect) => Math.round(rect.top)),
+            );
+            const word = range.getBoundingClientRect();
+            if (lines.size > 1) hits.push(`${sel}: "${match[0]}" split across lines`);
+            else if (word.width > 0 && (word.left < box.left - 1 || word.right > box.right + 1)) {
+              hits.push(`${sel}: "${match[0]}" overhangs its control`);
+            }
+          }
+        }
+      }
+    }
+    return { controls, hits: Array.from(new Set(hits)).slice(0, 10) };
+  }, selectors);
+}
+
+const WORD_CONTROLS: Record<string, readonly string[]> = {
+  '/dashboard': [
+    'nav.mobile-tabbar a',
+    "fieldset[data-dashboard-section='mood'] [data-mood-option]",
+    "fieldset[data-dashboard-section='symptoms'] label.choice-option",
+  ],
+  '/stats': ['nav.mobile-tabbar a'],
+  '/settings': ['nav.mobile-tabbar a'],
+};
+
 // Every language on every page: one long word in a single locale (Italian
 // "Approfondimenti") was enough to widen the page.
 const languages: readonly Lang[] = SUPPORTED_LOCALES;
@@ -218,6 +268,15 @@ for (const width of [320, 375]) {
         );
         const tabbar = await page.locator('nav.mobile-tabbar').boundingBox();
         expect(tabbar && tabbar.x + tabbar.width, 'the tab bar stays inside the viewport').toBeLessThanOrEqual(width);
+
+        // Held at 375 in ru and en for now: a 320px quarter-phone tab, and the
+        // 13-letter labels of de, da and it, cannot hold one word at 200% yet.
+        if (width !== 375 || (lang !== 'ru' && lang !== 'en')) return;
+        const selectors = WORD_CONTROLS[path] ?? [];
+        const { controls, hits } = await brokenWords(page, selectors);
+        // A selector that matched nothing would pass about nothing.
+        expect(controls, `word controls rendered: ${selectors.join(', ')}`).toBeGreaterThan(selectors.length);
+        expect(hits, 'no word is split or runs out of its control').toEqual([]);
       });
     }
   });
