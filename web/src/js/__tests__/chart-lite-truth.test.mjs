@@ -639,3 +639,53 @@ test("the overlay toggle is revealed, restores the remembered choice and repaint
   assert.equal(overlayPath(context.calls.slice(start)), undefined, "the repaint drops the overlay");
   dom.window.close();
 });
+
+// Point values are the centred numbers drawn inside the plot; the centred
+// category labels under the x axis sit below the grid's bottom line.
+function valueLabels(calls) {
+  const box = gridBox(calls);
+  return calls
+    .filter((call) => call.op === "fillText" && call.textAlign === "center" && call.args[2] <= box.bottom)
+    .map((call) => ({ text: String(call.args[0]), x: call.args[1], y: call.args[2] }));
+}
+
+test("each cycle-length point carries its value above the marker", async () => {
+  const calls = await drawChart(
+    { kind: "bar", labels: ["Jan", "Feb", "Mar", "Apr"], values: [28, 29, 28, 30], baseline: 29 },
+    { "data-days-suffix": "d" },
+  );
+
+  const drawn = markers(calls);
+  const labels = valueLabels(calls);
+  assert.deepEqual(labels.map((label) => label.text), ["28", "29", "28", "30"]);
+  labels.forEach((label, index) => {
+    assert.ok(Math.abs(label.x - drawn[index].x) < 1, "the value is centred on its marker");
+    assert.ok(label.y < drawn[index].y, "the value sits above its marker");
+  });
+});
+
+test("dense cycle-length values thin out without overlapping and keep the newest", async () => {
+  const values = Array.from({ length: 80 }, (_, index) => 26 + (index % 7));
+  const calls = await drawChart(
+    { kind: "bar", labels: values.map((_, index) => String(index)), values, baseline: 29 },
+    { "data-days-suffix": "d" },
+  );
+
+  const labels = valueLabels(calls);
+  assert.ok(labels.length > 1 && labels.length < values.length, `labels are thinned (drew ${labels.length})`);
+  const drawn = markers(calls);
+  assert.ok(Math.abs(labels[labels.length - 1].x - drawn[drawn.length - 1].x) < 1, "the newest cycle keeps its value");
+  for (let index = 1; index < labels.length; index++) {
+    const room = labels[index].x - labels[index - 1].x;
+    const need = ((labels[index].text.length + labels[index - 1].text.length) * GLYPH_WIDTH) / 2;
+    assert.ok(room >= need, `labels ${index - 1} and ${index} do not overlap`);
+  }
+});
+
+test("the BBT series prints no per-point values", async () => {
+  const calls = await drawChart(
+    { kind: "line", labels: ["1", "2", "3"], values: [36.5, 36.6, 36.9] },
+    { "data-value-suffix": "°C", "data-value-decimals": "1" },
+  );
+  assert.equal(valueLabels(calls).length, 0);
+});

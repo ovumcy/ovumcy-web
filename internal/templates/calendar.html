@@ -1,24 +1,28 @@
 {{define "content"}}
-<section class="space-y-6">
-  <div class="card flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-    <div>
-      <h1 class="journal-subtitle" data-title-key="calendar.title">{{t .Messages "calendar.title"}}</h1>
-      <p class="journal-muted mt-1" data-calendar-month-label>{{.MonthLabel}}</p>
+<section class="space-y-5">
+  {{/* The month is the page's visible title; the h1 stays the screen's name
+       for assistive tech, as on the dashboard. Today leads the two arrows. The
+       arrows' words stay in the markup as the controls' names and are only
+       drawn as chevrons. */}}
+  <div class="calendar-page-head" data-calendar-page-head>
+    <div class="min-w-0">
+      <h1 class="sr-only" data-title-key="calendar.title">{{t .Messages "calendar.title"}}</h1>
+      <p class="calendar-month-title" data-calendar-month-label>{{.MonthLabel}}</p>
     </div>
 
-    <div class="flex flex-col gap-1 sm:items-end">
-      <div class="flex flex-wrap items-center gap-2" data-calendar-month-nav>
+    <div class="calendar-month-controls">
+      <div class="calendar-month-nav" data-calendar-month-nav>
+        <a href="/calendar" class="btn-secondary btn-compact calendar-today-link" data-calendar-today data-action-weight="secondary">{{t .Messages "calendar.today"}}</a>
         {{if .PrevMonth}}
-        <a href="/calendar?month={{.PrevMonth}}{{if .SelectedDate}}&day={{.SelectedDate}}{{end}}" class="btn-secondary">{{t .Messages "calendar.prev"}}</a>
+        <a href="/calendar?month={{.PrevMonth}}{{if .SelectedDate}}&day={{.SelectedDate}}{{end}}" class="btn-secondary calendar-nav-arrow">{{template "icon" "chevron-left"}}{{t .Messages "calendar.prev"}}</a>
         {{else}}
-        <span class="btn-secondary btn-disabled" role="link" aria-disabled="true" aria-describedby="calendar-history-limit">{{t .Messages "calendar.prev"}}</span>
+        <span class="btn-secondary btn-disabled calendar-nav-arrow" role="link" aria-disabled="true" aria-describedby="calendar-history-limit">{{template "icon" "chevron-left"}}{{t .Messages "calendar.prev"}}</span>
         {{end}}
         {{if .NextMonth}}
-        <a href="/calendar?month={{.NextMonth}}{{if .SelectedDate}}&day={{.SelectedDate}}{{end}}" class="btn-secondary">{{t .Messages "calendar.next"}}</a>
+        <a href="/calendar?month={{.NextMonth}}{{if .SelectedDate}}&day={{.SelectedDate}}{{end}}" class="btn-secondary calendar-nav-arrow">{{template "icon" "chevron-right"}}{{t .Messages "calendar.next"}}</a>
         {{else}}
-        <span class="btn-secondary btn-disabled" role="link" aria-disabled="true" aria-describedby="calendar-future-limit">{{t .Messages "calendar.next"}}</span>
+        <span class="btn-secondary btn-disabled calendar-nav-arrow" role="link" aria-disabled="true" aria-describedby="calendar-future-limit">{{template "icon" "chevron-right"}}{{t .Messages "calendar.next"}}</span>
         {{end}}
-        <a href="/calendar" class="btn-secondary btn-compact" data-calendar-today data-action-weight="secondary">{{t .Messages "calendar.today"}}</a>
       </div>
       {{if not .PrevMonth}}
       <p id="calendar-history-limit" class="journal-muted text-xs" data-calendar-history-limit>{{t .Messages "calendar.history_limit"}}</p>
@@ -49,7 +53,7 @@
   <div class="sr-only" role="status" aria-live="polite" data-calendar-refusal-announcer></div>
 
   <div
-    class="grid gap-6 lg:grid-cols-[2fr_1fr]"
+    class="calendar-layout"
     data-calendar-view
     hx-headers='{"X-Ovumcy-Day-Form-Account": "{{.DayFormAccount}}"}'
     data-usage-goal="{{.CurrentUser.UsageGoal}}"
@@ -66,55 +70,15 @@
     {{/* min-w-0 on both columns: a grid item's automatic minimum is its
          content's min-content width, so one unbroken note or symptom name in
          the panel would otherwise widen the page, month grid included. */}}
+    <div class="calendar-main-column min-w-0">
     <section
       id="calendar-grid-panel"
-      class="card min-w-0 p-2 sm:p-5">
-      {{/* The legend leads the grid: it explains an encoding the reader is
-           about to use, so it has to be on screen while the month is. The
-           entries are concepts, not CSS states — each swatch paints exactly
-           what the matching day cell paints. Each one is listed only when the
-           service says the grid draws it for this view (CalendarLegend), so a
-           legend never promises a mark the grid withholds; the dash marks a
-           projection no temperature shift has confirmed yet. */}}
-      {{if .CalendarLegend.Any}}
-      <div class="calendar-legend mobile-safe-target mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5" data-calendar-legend>
-        {{if .CalendarLegend.PeriodRecorded}}
-        <span class="legend-item"><span class="legend-swatch legend-swatch-period" aria-hidden="true"></span>{{t .Messages "calendar.legend.period_recorded"}}</span>
-        {{end}}
-        {{if .CalendarLegend.PredictedPeriod}}
-        <span class="legend-item"><span class="legend-swatch legend-swatch-predicted" aria-hidden="true"></span>{{t .Messages "calendar.legend.predicted_period"}}</span>
-        {{end}}
-        {{if .CalendarLegend.StartWindow}}
-        <span class="legend-item"><span class="legend-swatch legend-swatch-start-window" aria-hidden="true"></span>{{t .Messages "calendar.legend.start_window"}}</span>
-        {{end}}
-        {{if .CalendarLegend.Fertility}}
-        <span class="legend-item" data-legend-key="calendar.legend.fertility"><span class="legend-swatch legend-swatch-fertile" aria-hidden="true"></span>{{t .Messages "calendar.legend.fertility"}}</span>
-        {{end}}
-        {{if .CalendarLegend.PredictedPeriodInFertility}}
-        <span class="legend-item"><span class="legend-swatch legend-swatch-overlap-period-fertile" aria-hidden="true"></span>{{t .Messages "calendar.legend.predicted_period_in_fertility"}}</span>
-        {{end}}
-        {{if .CalendarLegend.PreFertile}}
-        <span class="legend-item" data-legend-key="calendar.legend.pre_fertile"><span class="legend-swatch legend-swatch-pre-fertile" aria-hidden="true"></span>{{t .Messages "calendar.legend.pre_fertile"}}</span>
-        {{end}}
-        {{if .CalendarLegend.OvulationTentative}}
-        <span class="legend-item"><span class="calendar-ovulation-dot" aria-hidden="true"></span><span class="calendar-ovulation-dash" aria-hidden="true"></span>{{t .Messages "calendar.legend.ovulation_group"}}</span>
-        {{else if .CalendarLegend.OvulationEstimate}}
-        <span class="legend-item"><span class="calendar-ovulation-dot" aria-hidden="true"></span>{{t .Messages "calendar.legend.ovulation_estimate"}}</span>
-        {{end}}
-        {{if .CalendarLegend.Today}}
-        <span class="legend-item"><span class="legend-swatch legend-swatch-today" aria-hidden="true"></span>{{t .Messages "calendar.tag.today"}}</span>
-        {{end}}
-        {{if .CalendarLegend.LoggedEntry}}
-        <span class="legend-item"><span class="calendar-data-marker" aria-hidden="true"></span><span class="calendar-sex-marker" aria-hidden="true">{{template "icon" "heart"}}</span>{{t .Messages "calendar.legend.logged_entry"}}</span>
-        {{end}}
-      </div>
-      {{end}}
-
-      <div class="mb-2 grid grid-cols-7 gap-1 text-center text-xs font-semibold uppercase tracking-wide journal-muted sm:mb-3 sm:gap-2">
+      class="card calendar-grid-card min-w-0">
+      <div class="calendar-weekdays">
         {{range .WeekdayKeys}}<span>{{t $.Messages .}}</span>{{end}}
       </div>
 
-      <div class="grid grid-cols-7 gap-1 sm:gap-2">
+      <div class="calendar-month-grid">
         {{range .CalendarDays}}
         <div class="relative">
           <button
@@ -164,6 +128,48 @@
         {{end}}
       </div>
 
+      {{/* The legend closes the grid, inside the same card: at the compact
+           cell size the whole month and its key fit one screen together, on a
+           390px phone as on a desktop (calendar.spec.ts measures it). The
+           entries are concepts, not CSS states — each swatch paints exactly
+           what the matching day cell paints. Each one is listed only when the
+           service says the grid draws it for this view (CalendarLegend), so a
+           legend never promises a mark the grid withholds; the dash marks a
+           projection no temperature shift has confirmed yet. */}}
+      {{if .CalendarLegend.Any}}
+      <div class="calendar-legend mobile-safe-target" data-calendar-legend>
+        {{if .CalendarLegend.PeriodRecorded}}
+        <span class="legend-item"><span class="legend-swatch legend-swatch-period" aria-hidden="true"></span>{{t .Messages "calendar.legend.period_recorded"}}</span>
+        {{end}}
+        {{if .CalendarLegend.PredictedPeriod}}
+        <span class="legend-item"><span class="legend-swatch legend-swatch-predicted" aria-hidden="true"></span>{{t .Messages "calendar.legend.predicted_period"}}</span>
+        {{end}}
+        {{if .CalendarLegend.StartWindow}}
+        <span class="legend-item"><span class="legend-swatch legend-swatch-start-window" aria-hidden="true"></span>{{t .Messages "calendar.legend.start_window"}}</span>
+        {{end}}
+        {{if .CalendarLegend.Fertility}}
+        <span class="legend-item" data-legend-key="calendar.legend.fertility"><span class="legend-swatch legend-swatch-fertile" aria-hidden="true"></span>{{t .Messages "calendar.legend.fertility"}}</span>
+        {{end}}
+        {{if .CalendarLegend.PredictedPeriodInFertility}}
+        <span class="legend-item"><span class="legend-swatch legend-swatch-overlap-period-fertile" aria-hidden="true"></span>{{t .Messages "calendar.legend.predicted_period_in_fertility"}}</span>
+        {{end}}
+        {{if .CalendarLegend.PreFertile}}
+        <span class="legend-item" data-legend-key="calendar.legend.pre_fertile"><span class="legend-swatch legend-swatch-pre-fertile" aria-hidden="true"></span>{{t .Messages "calendar.legend.pre_fertile"}}</span>
+        {{end}}
+        {{if .CalendarLegend.OvulationTentative}}
+        <span class="legend-item"><span class="calendar-ovulation-dot" aria-hidden="true"></span><span class="calendar-ovulation-dash" aria-hidden="true"></span>{{t .Messages "calendar.legend.ovulation_group"}}</span>
+        {{else if .CalendarLegend.OvulationEstimate}}
+        <span class="legend-item"><span class="calendar-ovulation-dot" aria-hidden="true"></span>{{t .Messages "calendar.legend.ovulation_estimate"}}</span>
+        {{end}}
+        {{if .CalendarLegend.Today}}
+        <span class="legend-item"><span class="legend-swatch legend-swatch-today" aria-hidden="true"></span>{{t .Messages "calendar.tag.today"}}</span>
+        {{end}}
+        {{if .CalendarLegend.LoggedEntry}}
+        <span class="legend-item"><span class="calendar-data-marker" aria-hidden="true"></span><span class="calendar-sex-marker" aria-hidden="true">{{template "icon" "heart"}}</span>{{t .Messages "calendar.legend.logged_entry"}}</span>
+        {{end}}
+      </div>
+      {{end}}
+
       {{if .LateCycle.Visible}}
       <div class="mt-4">
         {{template "late_cycle_notice" .}}
@@ -183,7 +189,13 @@
 
     </section>
 
-    <aside id="day-editor" class="card min-w-0 p-4 sm:p-5">
+    {{/* Under the grid it qualifies, and before the day card on a phone. */}}
+    {{if .IsOwner}}
+    <p class="calendar-prediction-disclaimer" data-calendar-prediction-disclaimer><span class="calendar-prediction-disclaimer-icon" aria-hidden="true">{{template "icon" "info"}}</span><span>{{t .Messages "medical.disclaimer"}}</span></p>
+    {{end}}
+    </div>
+
+    <aside id="day-editor" class="card calendar-day-card min-w-0">
       {{if .SelectedDate}}
       <div
         data-day-editor-autoload="{{if .SelectedDateEditMode}}edit{{end}}"
@@ -207,10 +219,6 @@
       {{end}}
     </aside>
   </div>
-
-  {{if .IsOwner}}
-  <p class="journal-muted text-sm" data-calendar-prediction-disclaimer>{{t .Messages "medical.disclaimer"}}</p>
-  {{end}}
 </section>
 
 {{end}}

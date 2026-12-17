@@ -118,6 +118,7 @@
     dot: "#8a4a1f",
     baseline: "#555555",
     label: "#333333",
+    value: "#111111",
     overlay: "#555555",
     surface: "#ffffff"
   };
@@ -694,6 +695,62 @@
     }
   }
 
+  // Each cycle length is printed over its point while the labels fit side by
+  // side; a denser series keeps every point and labels every step-th one (the
+  // last always), so the summary line and the table stay the full record.
+  function drawPointValueLabels(context, values, xForIndex, yForValue, color, minY) {
+    var indexes = [];
+    for (var index = 0; index < values.length; index++) {
+      if (isFiniteNumber(values[index])) {
+        indexes.push(index);
+      }
+    }
+    if (!indexes.length) {
+      return;
+    }
+    context.font = chartFont(12);
+    var texts = values.map(function (value) {
+      return isFiniteNumber(value) ? formatChartValue(value, "", 1, false) : "";
+    });
+    var fits = function (chosen) {
+      for (var pair = 1; pair < chosen.length; pair++) {
+        var left = chosen[pair - 1];
+        var right = chosen[pair];
+        var room = xForIndex(right) - xForIndex(left);
+        var need = (context.measureText(texts[left]).width + context.measureText(texts[right]).width) / 2 + LABEL_GAP;
+        if (room < need) {
+          return false;
+        }
+      }
+      return true;
+    };
+    var chosen = indexes;
+    for (var step = 1; step <= indexes.length; step++) {
+      chosen = [];
+      for (var position = 0; position < indexes.length; position += step) {
+        chosen.push(indexes[position]);
+      }
+      var last = indexes[indexes.length - 1];
+      if (chosen[chosen.length - 1] !== last) {
+        if (chosen.length > 1 && !fits([chosen[chosen.length - 1], last])) {
+          chosen.pop();
+        }
+        chosen.push(last);
+      }
+      if (fits(chosen)) {
+        break;
+      }
+    }
+    context.fillStyle = color;
+    context.textAlign = "center";
+    context.textBaseline = "bottom";
+    for (var drawn = 0; drawn < chosen.length; drawn++) {
+      var pointIndex = chosen[drawn];
+      var y = Math.max(minY, yForValue(values[pointIndex]) - MARKER_RADIUS - 6);
+      context.fillText(texts[pointIndex], xForIndex(pointIndex), y);
+    }
+  }
+
   function drawYLabels(context, ticks, padding, yForValue, valueSuffix, valueDecimals, color) {
     context.fillStyle = color;
     context.font = chartFont(12);
@@ -1001,10 +1058,11 @@
 
     var colors = {
       grid: cssVar("--chart-grid", "rgba(172, 136, 96, 0.26)"),
-      line: cssVar("--chart-line", "#a8622c"),
-      dot: cssVar("--chart-dot", "#b9753e"),
-      baseline: cssVar("--chart-baseline", "#9f8a75"),
+      line: cssVar("--chart-line", "#783eb0"),
+      dot: cssVar("--chart-dot", "#783eb0"),
+      baseline: cssVar("--chart-baseline", "#8b7e8d"),
       label: cssVar("--text-muted", "#9b8b7a"),
+      value: cssVar("--text-primary", "#332339"),
       overlay: cssVar("--chart-overlay", cssVar("--text-muted", "#9b8b7a")),
       surface: cssVar("--bg-card", "#ffffff")
     };
@@ -1019,10 +1077,13 @@
       var obstacles = [];
       for (var plotIndex = 0; plotIndex < chartData.values.length; plotIndex++) {
         if (isFiniteNumber(chartData.values[plotIndex])) {
-          obstacles.push({
-            x: xForIndex(plotIndex),
-            y: Math.min(padding.top + innerHeight, Math.max(padding.top, yForValue(chartData.values[plotIndex])))
-          });
+          var obstacleY = Math.min(padding.top + innerHeight, Math.max(padding.top, yForValue(chartData.values[plotIndex])));
+          obstacles.push({ x: xForIndex(plotIndex), y: obstacleY });
+          // The cycle-length points carry their value above the marker, and
+          // the reference label must not land on that number either.
+          if (chartData.kind === "bar") {
+            obstacles.push({ x: xForIndex(plotIndex), y: obstacleY - MARKER_RADIUS - 12 });
+          }
         }
       }
       var markerX = isFiniteNumber(chartData.markerIndex) ? xForIndex(chartData.markerIndex) : null;
@@ -1043,11 +1104,14 @@
       xForIndex,
       yForValue,
       colors.line,
-      chartData.kind === "bar" ? HAIRLINE_WIDTH : SERIES_LINE_WIDTH
+      SERIES_LINE_WIDTH
     );
     drawValuePoints(context, chartData.values, xForIndex, yForValue, colors.dot, colors.surface, chartData.excluded, function (y) {
       return Math.min(padding.top + innerHeight, Math.max(padding.top, y));
     });
+    if (chartData.kind === "bar") {
+      drawPointValueLabels(context, chartData.values, xForIndex, yForValue, colors.value, Math.round(14 * textScale));
+    }
 
     if (isFiniteNumber(chartData.markerIndex)) {
       drawVerticalMarker(context, padding, innerHeight, xForIndex, chartData.markerIndex, chartData.markerLabel, colors.baseline, size.width);

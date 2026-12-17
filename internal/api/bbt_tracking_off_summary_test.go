@@ -46,7 +46,7 @@ func TestCalendarDaySummaryHidesTheBBTLineWhileTrackingIsOff(t *testing.T) {
 			assertStatusCode(t, response, http.StatusOK)
 			rendered := mustReadBodyString(t, response.Body)
 
-			line := regexp.MustCompile(`BBT:</span>\s*36\.4\s`).MatchString(rendered)
+			line := regexp.MustCompile(`<dt>BBT</dt><dd>36\.4\s`).MatchString(rendered)
 			if line != tc.wantBBT {
 				t.Fatalf("expected the summary's BBT line=%v, got %v in %q", tc.wantBBT, line, rendered)
 			}

@@ -1,8 +1,8 @@
 {{define "day_editor_partial"}}
 <div class="space-y-4" role="region" aria-labelledby="day-editor-heading">
-  <div>
-    <h2 id="day-editor-heading" class="journal-subtitle" tabindex="-1" data-day-editor-heading>{{.DateLabel}}</h2>
-    <p class="journal-muted text-xs">{{t .Messages "daylog.title"}}</p>
+  <div class="day-panel-head">
+    <p class="day-panel-kicker">{{t .Messages "daylog.title"}}</p>
+    <h2 id="day-editor-heading" class="day-panel-title" tabindex="-1" data-day-editor-heading>{{.DateLabel}}</h2>
   </div>
 
   {{if .IsFutureDate}}
@@ -207,8 +207,8 @@
   {{else if .IsOwner}}
     {{if .HasDayData}}
     {{template "owner_log_summary" (dict "Messages" .Messages "Log" .Log "Symptoms" .Symptoms "SelectedSymptomID" .SelectedSymptomID "NoDataLabel" .NoDataLabel "TemperatureUnit" .TemperatureUnit "Lang" .Lang "ShowBBT" .ShowBBTField)}}
-    <div class="flex flex-wrap items-center gap-3">
-      <button type="button" class="btn-primary" hx-get="/calendar/day/{{.DateString}}?mode=edit" hx-target="#day-editor" hx-swap="innerHTML" data-day-editor-open="{{.DateString}}" data-action-weight="primary">{{t .Messages "calendar.edit_entry"}}</button>
+    <div class="day-panel-actions">
+      <button type="button" class="btn-primary" hx-get="/calendar/day/{{.DateString}}?mode=edit" hx-target="#day-editor" hx-swap="innerHTML" data-day-editor-open="{{.DateString}}" data-action-weight="primary"><span aria-hidden="true">{{template "icon" "pencil"}}</span>{{t .Messages "calendar.edit_entry"}}</button>
       {{if .AllowManualCycleStart}}
       {{template "cycle_start_form" (dict
         "Messages" .Messages
@@ -242,8 +242,8 @@
     {{else}}
     <div class="card-quiet space-y-3 text-sm">
       <p>{{t .Messages "calendar.no_entry"}}</p>
-      <div class="flex flex-wrap items-center gap-3">
-        <button type="button" class="btn-primary" hx-get="/calendar/day/{{.DateString}}?mode=edit" hx-target="#day-editor" hx-swap="innerHTML" data-day-editor-open="{{.DateString}}" data-action-weight="primary">{{t .Messages "calendar.add_entry"}}</button>
+      <div class="day-panel-actions">
+        <button type="button" class="btn-primary" hx-get="/calendar/day/{{.DateString}}?mode=edit" hx-target="#day-editor" hx-swap="innerHTML" data-day-editor-open="{{.DateString}}" data-action-weight="primary"><span aria-hidden="true">{{template "icon" "pencil"}}</span>{{t .Messages "calendar.add_entry"}}</button>
         {{if .AllowManualCycleStart}}
         {{/* No entry exists on this day yet, so the control stays secondary
              whatever the day's own flag says. */}}

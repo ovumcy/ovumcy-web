@@ -263,10 +263,11 @@ func TestCalendarTodayControlCarriesTheCompactSecondaryWeight(t *testing.T) {
 	}
 }
 
-// The legend explains an encoding the reader is about to use, so it has to be
-// inside the grid panel and ahead of the first day cell: under the grid, at the
-// end of the panel, it was off screen exactly while the month was being read.
-func TestCalendarLegendLeadsTheGridInsideTheSamePanel(t *testing.T) {
+// The legend explains the encoding of the cells, so it lives inside the grid
+// panel directly under the last day cell — never in a separate card further
+// down. Whether it is on screen together with the month at phone and desktop
+// sizes is a geometry question the browser suite answers.
+func TestCalendarLegendFollowsTheCellsInsideTheSamePanel(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "calendar-legend-placement@example.com", "StrongPass1", true)
 	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
@@ -286,17 +287,17 @@ func TestCalendarLegendLeadsTheGridInsideTheSamePanel(t *testing.T) {
 		t.Fatalf("expected the calendar grid panel")
 	}
 
-	// Document order decides this, not a class: the first of the two hooks the
+	// Document order decides this, not a class: the last of the two hooks the
 	// walk meets inside the panel must be the legend.
-	first := htmlFindElement(panel, func(node *html.Node) bool {
+	hooks := htmlFindElements(panel, func(node *html.Node) bool {
 		return node.Type == html.ElementNode &&
 			(htmlHasAttr(node, "data-calendar-legend") || htmlHasAttr(node, "data-day"))
 	})
-	if first == nil {
-		t.Fatalf("expected the grid panel to render both the legend and the day cells")
+	if len(hooks) < 2 || !htmlHasAttr(hooks[0], "data-day") {
+		t.Fatalf("expected the grid panel to render the day cells and then the legend, got %d hooks", len(hooks))
 	}
-	if !htmlHasAttr(first, "data-calendar-legend") {
-		t.Fatalf("expected the legend to precede the day cells inside the grid panel")
+	if last := hooks[len(hooks)-1]; !htmlHasAttr(last, "data-calendar-legend") {
+		t.Fatalf("expected the legend to follow the last day cell inside the grid panel")
 	}
 }
 
@@ -888,8 +889,9 @@ func calendarMonthNavLinks(t *testing.T, document *html.Node) (prev *url.URL, ne
 	links := htmlFindElements(nav, func(node *html.Node) bool {
 		return node.Type == html.ElementNode && node.Data == "a"
 	})
-	if len(links) != 3 || !htmlHasAttr(links[2], "data-calendar-today") {
-		t.Fatalf("expected Prev, Next and then Today links, got %d links", len(links))
+	// Today leads the row; the two month steps follow it in reading order.
+	if len(links) != 3 || !htmlHasAttr(links[0], "data-calendar-today") {
+		t.Fatalf("expected Today, then Prev and Next links, got %d links", len(links))
 	}
 	parse := func(node *html.Node) *url.URL {
 		parsed, err := url.Parse(htmlAttr(node, "href"))
@@ -898,7 +900,7 @@ func calendarMonthNavLinks(t *testing.T, document *html.Node) (prev *url.URL, ne
 		}
 		return parsed
 	}
-	return parse(links[0]), parse(links[1]), parse(links[2])
+	return parse(links[1]), parse(links[2]), parse(links[0])
 }
 
 // Stepping a month keeps the open day; Today still means today.

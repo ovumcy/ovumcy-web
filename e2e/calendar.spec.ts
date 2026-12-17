@@ -136,10 +136,8 @@ test.describe('Calendar page', () => {
     // Addressed by the navigation hook, not by the button utility: the Today
     // control is compact secondary navigation, so the calendar screen's only
     // primary fill is the day panel's edit action.
-    const navigationCard = page.locator('div.card').filter({
-      has: page.locator('[data-calendar-month-nav]'),
-    }).first();
-    const monthLabel = navigationCard.locator('p.journal-muted').first();
+    const navigationCard = page.locator('[data-calendar-page-head]');
+    const monthLabel = navigationCard.locator('[data-calendar-month-label]');
     const prevLink = navigationCard.locator('a.btn-secondary[href^="/calendar?month="]').first();
     const nextLink = navigationCard.locator('a.btn-secondary[href^="/calendar?month="]').nth(1);
     const todayLink = navigationCard.locator('a[data-calendar-today]');
@@ -218,10 +216,8 @@ test.describe('Calendar page', () => {
     // disabled there exactly as "prev" is at the lower bound.
     await registerOwnerOnCalendar(page, 'calendar-far-future-month');
 
-    const navigationCard = page.locator('div.card').filter({
-      has: page.locator('[data-calendar-month-nav]'),
-    }).first();
-    const monthLabel = navigationCard.locator('p.journal-muted').first();
+    const navigationCard = page.locator('[data-calendar-page-head]');
+    const monthLabel = navigationCard.locator('[data-calendar-month-label]');
     const initialLabel = ((await monthLabel.textContent()) ?? '').trim();
 
     await page.goto('/calendar?month=9999-12');
@@ -242,7 +238,7 @@ test.describe('Calendar page', () => {
     await expect(prevLink).toHaveCount(1);
   });
 
-  test('legend groups the grid encoding by concept and leads the grid', async ({ page }) => {
+  test('legend groups the grid encoding by concept under the grid', async ({ page }) => {
     await registerOwnerOnCalendar(page, 'calendar-legend');
 
     const legend = page.locator('[data-calendar-legend]');
@@ -257,13 +253,16 @@ test.describe('Calendar page', () => {
     await expect(legend.locator('.legend-swatch-overlap-period-fertile')).toHaveCount(0);
     await expect(legend.locator('.calendar-ovulation-dot')).toHaveCount(0);
 
-    // The legend is above the first day cell, so it is on screen while the
-    // month is being read.
+    // The legend closes the grid card: it sits under the last day cell inside
+    // the same panel, so the key is read together with the month it explains.
     const legendBox = await legend.boundingBox();
-    const firstCellBox = await page.locator('button[data-day]').first().boundingBox();
+    const lastCellBox = await page.locator('#calendar-grid-panel button[data-day]').last().boundingBox();
+    const panelBox = await page.locator('#calendar-grid-panel').boundingBox();
     expect(legendBox).not.toBeNull();
-    expect(firstCellBox).not.toBeNull();
-    expect(legendBox!.y).toBeLessThan(firstCellBox!.y);
+    expect(lastCellBox).not.toBeNull();
+    expect(panelBox).not.toBeNull();
+    expect(legendBox!.y).toBeGreaterThanOrEqual(lastCellBox!.y + lastCellBox!.height);
+    expect(legendBox!.y + legendBox!.height).toBeLessThanOrEqual(panelBox!.y + panelBox!.height + 1);
 
     // A fresh owner does not track temperature, and the dash only ever marks a
     // projection awaiting a temperature shift, so the legend must not draw it.

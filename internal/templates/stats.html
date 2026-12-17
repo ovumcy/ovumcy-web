@@ -1,8 +1,12 @@
 {{define "content"}}
-<section class="space-y-4">
-  <div>
-    <h1 class="journal-title" data-title-key="stats.title">{{t .Messages "stats.title"}}</h1>
-    <p class="journal-muted mt-1 text-sm">{{t .Messages "stats.subtitle"}}</p>
+<section class="stats-page space-y-4">
+  <div class="stats-page-head">
+    <h1 class="stats-page-title" data-title-key="stats.title">{{t .Messages "stats.title"}}</h1>
+    {{if and .HasInsights (not .CycleStartMissing)}}
+    <p class="stats-page-count" data-stats-completed-cycle-count="{{.CompletedCycleCount}}">{{printf (tn .Messages .Lang "stats.completed_cycles_count" .CompletedCycleCount) .CompletedCycleCount}}</p>
+    {{else}}
+    <p class="stats-page-count">{{t .Messages "stats.subtitle"}}</p>
+    {{end}}
   </div>
 
   {{if .ShowPerimenopauseHint}}
@@ -101,19 +105,21 @@
     <div class="card-quiet text-sm journal-muted">{{t .Messages "stats.irregular_recommendation"}}</div>
     {{end}}
 
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
-      <article class="card card-dense reveal">
+    {{/* Three facts, one tile each; on a phone the third takes its own row so
+         a long phase name never breaks inside half a row. */}}
+    <div class="stats-summary-grid">
+      <article class="card card-dense stats-summary-tile">
         <p class="stat-label">{{t .Messages "stats.last_cycle_length"}}</p>
         <p class="stat-value mt-2">{{if gt .Stats.LastCycleLength 0}}{{formatQuantity .Lang .Stats.LastCycleLength (t .Messages "common.days_short")}}{{else}}{{.NoDataLabel}}{{end}}</p>
       </article>
 
-      <article class="card card-dense reveal">
+      <article class="card card-dense stats-summary-tile">
         <p class="stat-label">{{t .Messages "stats.last_period_length"}}</p>
         <p class="stat-value mt-2">{{if gt .Stats.LastPeriodLength 0}}{{formatQuantity .Lang .Stats.LastPeriodLength (t .Messages "common.days_short")}}{{else}}{{.NoDataLabel}}{{end}}</p>
       </article>
 
       {{if .ShowPredictionModeCard}}
-      <article class="card card-dense reveal" data-stats-mode-card>
+      <article class="card card-dense stats-summary-tile stats-summary-tile-wide" data-stats-mode-card>
         {{if .PredictionDisabled}}
         <p class="stat-label">{{t .Messages "stats.facts_only_title"}}</p>
         <p class="stat-value mt-2">{{t .Messages "stats.facts_only_value"}}</p>
@@ -134,31 +140,146 @@
       {{end}}
     </div>
 
-    <section class="card p-4 sm:p-5 space-y-4 reveal">
-      <div class="grid gap-4 lg:grid-cols-2">
-        <article class="card-quiet">
-          <p class="stat-label">{{t .Messages "stats.cycle_length_card"}}</p>
-          <div class="mt-3 space-y-2 text-sm">
-            <div class="flex items-center justify-between gap-3">
-              <span class="journal-muted">{{t .Messages "stats.legend.average"}}</span>
-              <span class="font-semibold text-(--text-primary)">{{if gt .Stats.AverageCycleLength 0.0}}{{formatQuantity .Lang .Stats.AverageCycleLength (t .Messages "common.days_short")}}{{else}}{{.NoDataLabel}}{{end}}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3">
-              <span class="journal-muted">{{t .Messages "dashboard.median_cycle"}}</span>
-              <span class="font-semibold text-(--text-primary)">{{if gt .Stats.MedianCycleLength 0}}{{formatQuantity .Lang .Stats.MedianCycleLengthDisplay (t .Messages "common.days_short")}}{{else}}{{.NoDataLabel}}{{end}}</span>
-            </div>
+    {{/* The estimates above and the charts below read beside this note. */}}
+    {{if .IsOwner}}
+    <p class="stats-prediction-disclaimer" data-stats-prediction-disclaimer>{{t .Messages "medical.disclaimer"}}</p>
+    {{end}}
+
+    {{/* Two charts side by side when both draw; one alone fills the row. */}}
+    <div class="stats-charts-grid{{if and .IsOwner (or .HasCurrentCycleBBTChart .BBTReadingsRequired)}} stats-charts-grid-pair{{end}}">
+      <section class="card stats-chart-card stats-trend-panel">
+        {{/* The caption names the window the chart covers. With no chart there
+             is no window, and the same sentence used to be printed twice on
+             one card — once here and once as the body. */}}
+        <div class="stats-chart-head">
+          <div class="stats-chart-head-row">
+            <h2 id="stats-cycle-trend-title" class="stats-chart-title">{{t .Messages "stats.cycle_trend"}}</h2>
+            {{if .HasTrendData}}<span class="journal-muted text-xs" data-stats-recent-cycles-caption>{{t .Messages "stats.recent_cycles"}}</span>{{end}}
           </div>
-        </article>
-        <article
-          class="card-quiet"
-          data-stat-card="cycle-range"
-          data-cycle-range-min="{{.Stats.MinCycleLength}}"
-          data-cycle-range-max="{{.Stats.MaxCycleLength}}">
-          <p class="stat-label">{{t .Messages "stats.cycle_range"}}</p>
-          <p class="stat-value mt-2">{{if gt .Stats.MinCycleLength 0}}{{if eq .Stats.MinCycleLength .Stats.MaxCycleLength}}{{formatQuantity .Lang .Stats.MaxCycleLength (t .Messages "common.days_short")}}{{else}}{{printf (tn .Messages .Lang "stats.cycle_range_summary" .Stats.MaxCycleLength) .Stats.MinCycleLength .Stats.MaxCycleLength}}{{end}}{{else}}{{.NoDataLabel}}{{end}}</p>
-        </article>
-      </div>
-    </section>
+          {{/* Range and median of the completed cycles: the chart's own scale in
+               words, printed once here instead of on cards of their own. */}}
+          <p
+            class="stats-chart-subtitle"
+            data-stat-card="cycle-range"
+            data-cycle-range-min="{{.Stats.MinCycleLength}}"
+            data-cycle-range-max="{{.Stats.MaxCycleLength}}"><span class="stat-value">{{if gt .Stats.MinCycleLength 0}}{{if eq .Stats.MinCycleLength .Stats.MaxCycleLength}}{{formatQuantity .Lang .Stats.MaxCycleLength (t .Messages "common.days_short")}}{{else}}{{printf (tn .Messages .Lang "stats.cycle_range_summary" .Stats.MaxCycleLength) .Stats.MinCycleLength .Stats.MaxCycleLength}}{{end}}{{else}}{{.NoDataLabel}}{{end}}</span>{{if gt .Stats.MedianCycleLength 0}}<span aria-hidden="true"> · </span>{{t .Messages "dashboard.median_cycle"}} {{formatQuantity .Lang .Stats.MedianCycleLengthDisplay (t .Messages "common.days_short")}}{{end}}</p>
+        </div>
+        {{if .HasTrendData}}
+        <div
+          id="cycle-chart"
+          data-chart='{{toJSON .ChartData}}'
+          data-empty-text='{{t .Messages "stats.no_cycle_data"}}'
+          data-error-text='{{t .Messages "stats.chart_unavailable"}}'
+          data-days-suffix='{{unitSuffix (t .Messages "common.days_short")}}'
+          data-baseline-label='{{t .Messages "stats.legend.average"}}'
+          role="img"
+          aria-labelledby="stats-cycle-trend-title"
+          aria-describedby="stats-cycle-trend-summary"
+          class="chart-shell">
+        </div>
+        <ul class="stats-chart-legend">
+          <li><span class="stats-legend-line stats-legend-dot-actual" aria-hidden="true"></span>{{t .Messages "stats.legend.actual"}}</li>
+          {{if .ChartBaseline}}
+          <li><span class="stats-legend-line stats-legend-baseline-line" aria-hidden="true"></span>{{t .Messages "stats.legend.average"}}{{if gt .Stats.AverageCycleLength 0.0}}<span aria-hidden="true"> · </span>{{formatQuantity .Lang .Stats.AverageCycleLength (t .Messages "common.days_short")}}{{end}}</li>
+          {{end}}
+        </ul>
+        <p id="stats-cycle-trend-summary" class="journal-muted mt-3 text-xs">{{.CycleChartSummary}}</p>
+        {{else}}
+        {{/* The same one-line hint the other sections use when the page as a
+             whole is not empty — not a panel of its own. */}}
+        <div class="stats-empty-state">
+          <span class="stats-empty-icon" aria-hidden="true">{{template "icon" "document"}}</span>
+          <p class="journal-muted text-sm">{{t .Messages "stats.no_cycle_data"}}</p>
+        </div>
+        {{end}}
+      </section>
+      {{if .IsOwner}}
+      {{if .HasCurrentCycleBBTChart}}
+      <section class="card stats-chart-card stats-trend-panel" data-stats-bbt-panel>
+        <div class="stats-chart-head">
+          <div class="stats-chart-head-row">
+            <h2 id="stats-bbt-title" class="stats-chart-title">{{t .Messages "stats.bbt_title"}}</h2>
+            <span class="stats-chart-unit" data-bbt-unit>{{.BBTUnitLabel}}</span>
+          </div>
+          <p id="stats-bbt-summary" class="stats-chart-subtitle">{{.BBTChartSummary}}</p>
+        </div>
+        {{/* data-chart-hover opts this chart into the crosshair: the pointer
+             reads back the day, the date and the reading it is over. The
+             canvas stays aria-hidden and the table below is the text
+             equivalent, so the crosshair adds no accessible content of its
+             own and never becomes the only way to a value. */}}
+        <div
+          id="bbt-chart"
+          data-chart='{{toJSON .BBTChartData}}'
+          data-empty-text='{{t .Messages "stats.no_cycle_data"}}'
+          data-error-text='{{t .Messages "stats.chart_unavailable"}}'
+          data-value-suffix='{{unitSuffix .BBTUnitLabel}}'
+          data-value-unit='{{if eq .BBTUnitLabel (t .Messages "stats.bbt_unit_fahrenheit")}}fahrenheit{{else}}celsius{{end}}'
+          data-value-decimals="{{.BBTValueDecimals}}"
+          data-tick-decimals="1"
+          data-baseline-label='{{t .Messages "stats.bbt_baseline"}}'
+          data-chart-hover
+          data-hover-day-label='{{t .Messages "stats.bbt_table_day"}}'
+          data-hover-empty-text='{{t .Messages "stats.bbt_table_no_reading"}}'
+          role="img"
+          aria-labelledby="stats-bbt-title"
+          aria-describedby="stats-bbt-summary{{if .BBTHasPreviousCycle}} stats-bbt-overlay-note{{end}} stats-bbt-caption stats-bbt-table-toggle"
+          class="chart-shell">
+        </div>
+        {{if .BBTHasPreviousCycle}}
+        {{/* Hidden until chart-lite binds it: without the script there is no
+             canvas to lay the overlay on, and the table column below carries
+             the same readings. */}}
+        <div class="stats-chart-legend" data-chart-overlay-control hidden>
+          <label class="stats-overlay-toggle">
+            <input type="checkbox" data-chart-overlay-toggle="bbt-chart">
+            <span class="stats-legend-line stats-legend-overlay-line" aria-hidden="true"></span>
+            {{t .Messages "stats.bbt_overlay_toggle"}}
+          </label>
+        </div>
+        {{end}}
+        {{if .BBTHasPreviousCycle}}<p id="stats-bbt-overlay-note" class="journal-muted mt-2 text-xs" data-bbt-overlay-note>{{t .Messages "stats.bbt_overlay_note"}}</p>{{end}}
+        {{if .BBTHasBaseline}}<p class="journal-muted mt-2 text-xs" data-bbt-coverline-hint>{{t .Messages "stats.bbt_coverline_hint"}}</p>{{end}}
+        {{if .BBTShiftRuleKey}}<p class="journal-muted mt-2 text-xs" data-bbt-shift-rule="{{.BBTShiftRule}}">{{t .Messages .BBTShiftRuleKey}}</p>{{end}}
+        {{if .BBTExcludedNote}}<p class="journal-muted mt-2 text-xs" data-bbt-excluded-note>{{.BBTExcludedNote}}</p>{{end}}
+        <p id="stats-bbt-caption" class="journal-muted mt-2 text-sm">{{t .Messages "stats.bbt_caption"}}</p>
+        {{$bbtUnit := .BBTUnitLabel}}
+        {{$bbtNoReading := t .Messages "stats.bbt_table_no_reading"}}
+        <details class="chart-table-disclosure stats-table-disclosure" data-bbt-table-disclosure>
+          <summary id="stats-bbt-table-toggle" class="chart-table-summary">{{t .Messages "stats.bbt_table_toggle"}}</summary>
+          <div class="chart-table-scroll">
+            <table class="chart-table" data-bbt-table>
+              <caption class="chart-table-caption">{{t .Messages "stats.bbt_table_caption"}}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{t .Messages "stats.bbt_table_day"}}</th>
+                  <th scope="col">{{t .Messages "stats.bbt_table_date"}}</th>
+                  <th scope="col">{{t .Messages "stats.bbt_table_value"}}</th>
+                  {{if .BBTHasPreviousCycle}}<th scope="col" data-bbt-table-previous-header>{{t .Messages "stats.bbt_table_previous"}}</th>{{end}}
+                </tr>
+              </thead>
+              <tbody>
+                {{range .BBTChartPoints}}
+                <tr data-bbt-table-row data-cycle-day="{{.Day}}"{{if .IsMarker}} data-bbt-marker-row{{end}}{{if .IsExcluded}} data-bbt-excluded-row{{end}}>
+                  <th scope="row">{{.DayLabel}}{{if .IsMarker}} <span class="chart-table-marker">({{t $.Messages "stats.bbt_probable_ovulation"}})</span>{{end}}</th>
+                  <td>{{.Date}}</td>
+                  <td data-bbt-table-value>{{if .HasValue}}{{if .IsExcluded}}[{{joinUnit .ValueText $bbtUnit}}] <span class="chart-table-marker" data-bbt-excluded-reason>({{t $.Messages .ExclusionLabelKey}})</span>{{else}}{{joinUnit .ValueText $bbtUnit}}{{end}}{{if .FarFromUsual}} <span class="chart-table-marker" data-bbt-far-from-usual>({{printf (t $.Messages "stats.bbt_far_from_usual") .TimeText .UsualTimeText}})</span>{{end}}{{if .NewThermometer}} <span class="chart-table-marker" data-bbt-new-thermometer>({{t $.Messages "stats.bbt_new_thermometer"}})</span>{{end}}{{else}}{{$bbtNoReading}}{{end}}</td>
+                  {{if $.BBTHasPreviousCycle}}<td data-bbt-table-previous>{{if .PreviousValueText}}{{joinUnit .PreviousValueText $bbtUnit}}{{else}}{{$bbtNoReading}}{{end}}</td>{{end}}
+                </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+      {{else if .BBTReadingsRequired}}
+      <section class="card stats-chart-card stats-trend-panel" data-stats-bbt-hint>
+        <h2 class="stats-chart-title">{{t .Messages "stats.bbt_title"}}</h2>
+        <p class="journal-muted mt-2 text-sm">{{printf (t .Messages "stats.bbt_need_readings") .BBTReadingsRequired .BBTReadingCount}}</p>
+      </section>
+      {{end}}
+      {{end}}
+    </div>
 
     {{if and .IsOwner .HasStatements}}
     {{/* Statements about the account's own recorded history: how its cycle
@@ -259,8 +380,10 @@
     </section>
     {{end}}
 
-    {{if .IsOwner}}
-    <div class="grid gap-6 lg:grid-cols-2 lg:items-start">
+    {{/* The last cycle's top symptoms beside the all-time counts: two short
+         lists share a row instead of each leaving half of one empty. */}}
+    <div class="stats-pair-grid">
+      {{if .IsOwner}}
       <section class="card p-4 sm:p-5 stats-symptoms-panel" data-stats-last-cycle-symptoms>
         <div>
           <h2 class="journal-subtitle">{{t .Messages "stats.last_cycle_symptoms_title"}}</h2>
@@ -286,90 +409,32 @@
         </div>
         {{end}}
       </section>
+      {{end}}
 
-      {{if .HasCurrentCycleBBTChart}}
-      <section class="card p-4 sm:p-5 stats-trend-panel" data-stats-bbt-panel>
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <h2 id="stats-bbt-title" class="journal-subtitle">{{t .Messages "stats.bbt_title"}}</h2>
-          <span class="journal-muted text-xs" data-bbt-unit>{{.BBTUnitLabel}}</span>
-        </div>
-        {{/* data-chart-hover opts this chart into the crosshair: the pointer
-             reads back the day, the date and the reading it is over. The
-             canvas stays aria-hidden and the table below is the text
-             equivalent, so the crosshair adds no accessible content of its
-             own and never becomes the only way to a value. */}}
-        <div
-          id="bbt-chart"
-          data-chart='{{toJSON .BBTChartData}}'
-          data-empty-text='{{t .Messages "stats.no_cycle_data"}}'
-          data-error-text='{{t .Messages "stats.chart_unavailable"}}'
-          data-value-suffix='{{unitSuffix .BBTUnitLabel}}'
-          data-value-unit='{{if eq .BBTUnitLabel (t .Messages "stats.bbt_unit_fahrenheit")}}fahrenheit{{else}}celsius{{end}}'
-          data-value-decimals="{{.BBTValueDecimals}}"
-          data-tick-decimals="1"
-          data-baseline-label='{{t .Messages "stats.bbt_baseline"}}'
-          data-chart-hover
-          data-hover-day-label='{{t .Messages "stats.bbt_table_day"}}'
-          data-hover-empty-text='{{t .Messages "stats.bbt_table_no_reading"}}'
-          role="img"
-          aria-labelledby="stats-bbt-title"
-          aria-describedby="stats-bbt-summary{{if .BBTHasPreviousCycle}} stats-bbt-overlay-note{{end}} stats-bbt-caption stats-bbt-table-toggle"
-          class="chart-shell">
-        </div>
-        {{if .BBTHasPreviousCycle}}
-        {{/* Hidden until chart-lite binds it: without the script there is no
-             canvas to lay the overlay on, and the table column below carries
-             the same readings. */}}
-        <div data-chart-overlay-control hidden>
-          <label class="journal-muted mt-3 flex items-center gap-2 text-xs">
-            <input type="checkbox" data-chart-overlay-toggle="bbt-chart">
-            {{t .Messages "stats.bbt_overlay_toggle"}}
-          </label>
+      <section class="card p-4 sm:p-5 stats-symptoms-panel">
+        <h2 class="journal-subtitle">{{t .Messages "stats.symptom_frequency"}}</h2>
+        {{if .SymptomCounts}}
+        <ul class="mt-4 space-y-2 text-sm">
+          {{range .SymptomCounts}}
+          {{$label := symptomLabel $.Messages .Name}}
+          <li class="card-quiet stats-symptom-row">
+            <span class="stats-symptom-meta">
+              <span class="stats-symptom-icon">{{.Icon}}</span>
+              <span class="stats-symptom-name">{{$label}}</span>
+            </span>
+            <span class="stats-symptom-frequency">{{.FrequencySummary}}</span>
+          </li>
+          {{end}}
+        </ul>
+        {{else}}
+        <div class="stats-empty-state">
+          <span class="stats-empty-icon" aria-hidden="true">{{template "icon" "document"}}</span>
+          <p class="journal-muted text-sm">{{t .Messages "stats.no_symptom_data"}}</p>
         </div>
         {{end}}
-        <p id="stats-bbt-summary" class="journal-muted mt-3 text-xs">{{.BBTChartSummary}}</p>
-        {{if .BBTHasPreviousCycle}}<p id="stats-bbt-overlay-note" class="journal-muted mt-2 text-xs" data-bbt-overlay-note>{{t .Messages "stats.bbt_overlay_note"}}</p>{{end}}
-        {{if .BBTHasBaseline}}<p class="journal-muted mt-2 text-xs" data-bbt-coverline-hint>{{t .Messages "stats.bbt_coverline_hint"}}</p>{{end}}
-        {{if .BBTShiftRuleKey}}<p class="journal-muted mt-2 text-xs" data-bbt-shift-rule="{{.BBTShiftRule}}">{{t .Messages .BBTShiftRuleKey}}</p>{{end}}
-        {{if .BBTExcludedNote}}<p class="journal-muted mt-2 text-xs" data-bbt-excluded-note>{{.BBTExcludedNote}}</p>{{end}}
-        <p id="stats-bbt-caption" class="journal-muted mt-2 text-sm">{{t .Messages "stats.bbt_caption"}}</p>
-        {{$bbtUnit := .BBTUnitLabel}}
-        {{$bbtNoReading := t .Messages "stats.bbt_table_no_reading"}}
-        <details class="chart-table-disclosure mt-3" data-bbt-table-disclosure>
-          <summary id="stats-bbt-table-toggle" class="chart-table-summary">{{t .Messages "stats.bbt_table_toggle"}}</summary>
-          <div class="chart-table-scroll">
-            <table class="chart-table" data-bbt-table>
-              <caption class="chart-table-caption">{{t .Messages "stats.bbt_table_caption"}}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{{t .Messages "stats.bbt_table_day"}}</th>
-                  <th scope="col">{{t .Messages "stats.bbt_table_date"}}</th>
-                  <th scope="col">{{t .Messages "stats.bbt_table_value"}}</th>
-                  {{if .BBTHasPreviousCycle}}<th scope="col" data-bbt-table-previous-header>{{t .Messages "stats.bbt_table_previous"}}</th>{{end}}
-                </tr>
-              </thead>
-              <tbody>
-                {{range .BBTChartPoints}}
-                <tr data-bbt-table-row data-cycle-day="{{.Day}}"{{if .IsMarker}} data-bbt-marker-row{{end}}{{if .IsExcluded}} data-bbt-excluded-row{{end}}>
-                  <th scope="row">{{.DayLabel}}{{if .IsMarker}} <span class="chart-table-marker">({{t $.Messages "stats.bbt_probable_ovulation"}})</span>{{end}}</th>
-                  <td>{{.Date}}</td>
-                  <td data-bbt-table-value>{{if .HasValue}}{{if .IsExcluded}}[{{joinUnit .ValueText $bbtUnit}}] <span class="chart-table-marker" data-bbt-excluded-reason>({{t $.Messages .ExclusionLabelKey}})</span>{{else}}{{joinUnit .ValueText $bbtUnit}}{{end}}{{if .FarFromUsual}} <span class="chart-table-marker" data-bbt-far-from-usual>({{printf (t $.Messages "stats.bbt_far_from_usual") .TimeText .UsualTimeText}})</span>{{end}}{{if .NewThermometer}} <span class="chart-table-marker" data-bbt-new-thermometer>({{t $.Messages "stats.bbt_new_thermometer"}})</span>{{end}}{{else}}{{$bbtNoReading}}{{end}}</td>
-                  {{if $.BBTHasPreviousCycle}}<td data-bbt-table-previous>{{if .PreviousValueText}}{{joinUnit .PreviousValueText $bbtUnit}}{{else}}{{$bbtNoReading}}{{end}}</td>{{end}}
-                </tr>
-                {{end}}
-              </tbody>
-            </table>
-          </div>
-        </details>
       </section>
-      {{else if .BBTReadingsRequired}}
-      <section class="card p-4 sm:p-5 stats-trend-panel" data-stats-bbt-hint>
-        <h2 class="journal-subtitle">{{t .Messages "stats.bbt_title"}}</h2>
-        <p class="journal-muted mt-2 text-sm">{{printf (t .Messages "stats.bbt_need_readings") .BBTReadingsRequired .BBTReadingCount}}</p>
-      </section>
-      {{end}}
     </div>
-    {{end}}
+
 
     {{if and .IsOwner .CycleRibbon.Visible}}
     {{/* The cycle stack: completed cycles on one shared axis, so their lengths
@@ -481,74 +546,6 @@
     </section>
     {{end}}
 
-    <div class="grid gap-6 lg:grid-cols-[2fr_1fr] lg:items-start">
-      <section class="card p-4 sm:p-5 stats-trend-panel">
-        {{/* The caption names the window the chart covers. With no chart there
-             is no window, and the same sentence used to be printed twice on
-             one card — once here and once as the body. */}}
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <h2 id="stats-cycle-trend-title" class="journal-subtitle">{{t .Messages "stats.cycle_trend"}}</h2>
-          {{if .HasTrendData}}<span class="journal-muted text-xs" data-stats-recent-cycles-caption>{{t .Messages "stats.recent_cycles"}}</span>{{end}}
-        </div>
-        <div class="mb-3 flex flex-wrap items-center gap-3 text-xs journal-muted">
-          <span class="inline-flex items-center gap-2">
-            <span class="inline-block h-2.5 w-2.5 rounded-xs stats-legend-dot-actual"></span>
-            {{t .Messages "stats.legend.actual"}}
-          </span>
-          {{if .ChartBaseline}}
-          <span class="inline-flex items-center gap-2">
-            <span class="inline-block w-6 border-t-2 border-dashed stats-legend-baseline-line"></span>
-            {{t .Messages "stats.legend.average"}}
-          </span>
-          {{end}}
-        </div>
-        {{if .HasTrendData}}
-        <div
-          id="cycle-chart"
-          data-chart='{{toJSON .ChartData}}'
-          data-empty-text='{{t .Messages "stats.no_cycle_data"}}'
-          data-error-text='{{t .Messages "stats.chart_unavailable"}}'
-          data-days-suffix='{{unitSuffix (t .Messages "common.days_short")}}'
-          data-baseline-label='{{t .Messages "stats.legend.average"}}'
-          role="img"
-          aria-labelledby="stats-cycle-trend-title"
-          aria-describedby="stats-cycle-trend-summary"
-          class="chart-shell">
-        </div>
-        <p id="stats-cycle-trend-summary" class="journal-muted mt-3 text-xs">{{.CycleChartSummary}}</p>
-        {{else}}
-        {{/* The same one-line hint the other sections use when the page as a
-             whole is not empty — not a panel of its own. */}}
-        <div class="stats-empty-state">
-          <span class="stats-empty-icon" aria-hidden="true">{{template "icon" "document"}}</span>
-          <p class="journal-muted text-sm">{{t .Messages "stats.no_cycle_data"}}</p>
-        </div>
-        {{end}}
-      </section>
-
-      <section class="card p-4 sm:p-5 stats-symptoms-panel">
-        <h2 class="journal-subtitle">{{t .Messages "stats.symptom_frequency"}}</h2>
-        {{if .SymptomCounts}}
-        <ul class="mt-4 space-y-2 text-sm">
-          {{range .SymptomCounts}}
-          {{$label := symptomLabel $.Messages .Name}}
-          <li class="card-quiet stats-symptom-row">
-            <span class="stats-symptom-meta">
-              <span class="stats-symptom-icon">{{.Icon}}</span>
-              <span class="stats-symptom-name">{{$label}}</span>
-            </span>
-            <span class="stats-symptom-frequency">{{.FrequencySummary}}</span>
-          </li>
-          {{end}}
-        </ul>
-        {{else}}
-        <div class="stats-empty-state">
-          <span class="stats-empty-icon" aria-hidden="true">{{template "icon" "document"}}</span>
-          <p class="journal-muted text-sm">{{t .Messages "stats.no_symptom_data"}}</p>
-        </div>
-        {{end}}
-      </section>
-    </div>
 
     {{if and .IsOwner .HasSymptomPatterns}}
     <section class="card p-4 sm:p-5 space-y-4" data-stats-symptom-patterns>
@@ -680,8 +677,9 @@
     {{end}}
   {{end}}
 
-  {{if .IsOwner}}
-  <p class="journal-muted text-sm" data-stats-prediction-disclaimer>{{t .Messages "medical.disclaimer"}}</p>
+  {{/* With insights the note sits under the summary tiles instead. */}}
+  {{if and .IsOwner (or .CycleStartMissing (not .HasInsights))}}
+  <p class="stats-prediction-disclaimer" data-stats-prediction-disclaimer>{{t .Messages "medical.disclaimer"}}</p>
   {{end}}
 </section>
 {{/* Only this page draws charts. A deferred script still runs before

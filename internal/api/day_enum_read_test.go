@@ -43,10 +43,10 @@ func TestOwnerLogSummaryReadsSexActivityAndTestsNormalised(t *testing.T) {
 		t.Fatalf("new i18n manager: %v", err)
 	}
 	messages := manager.Messages("en")
-	block := `class="grid gap-3 sm:grid-cols-2"`
+	block := `data-day-summary-observations`
 
 	quiet := models.DailyLog{SexActivity: " NONE ", PregnancyTest: "None ", LHTest: " none"}
-	if rendered := renderOwnerLogSummary(t, messages, quiet); strings.Count(rendered, block) != 1 {
+	if rendered := renderOwnerLogSummary(t, messages, quiet); strings.Count(rendered, block) != 0 {
 		t.Fatalf("padded or mixed-case none values must not open the observations block, got:\n%s", rendered)
 	}
 
@@ -68,7 +68,7 @@ func TestOwnerLogSummaryReadsSexActivityAndTestsNormalised(t *testing.T) {
 			t.Fatalf("%s: no label resolved", tc.name)
 		}
 		rendered := renderOwnerLogSummary(t, messages, tc.log)
-		if strings.Count(rendered, block) != 2 || !strings.Contains(rendered, tc.want) {
+		if strings.Count(rendered, block) != 1 || !strings.Contains(rendered, tc.want) {
 			t.Fatalf("%s: expected the block with %q, got:\n%s", tc.name, tc.want, rendered)
 		}
 	}
