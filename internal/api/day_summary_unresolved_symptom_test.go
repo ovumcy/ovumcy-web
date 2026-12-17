@@ -54,20 +54,22 @@ func TestCalendarDaySummaryReadsUnresolvableSymptomIDsAsNoSymptoms(t *testing.T)
 			assertStatusCode(t, response, http.StatusOK)
 			rendered := mustReadBodyString(t, response.Body)
 
-			_, after, found := strings.Cut(rendered, `<p class="journal-muted">Symptoms</p>`)
+			_, after, found := strings.Cut(rendered, ">Symptoms<")
 			if !found {
 				t.Fatalf("expected the summary's Symptoms row, got %q", rendered)
 			}
 			row, _, _ := strings.Cut(after, "</div>")
-			hasChip := strings.Contains(row, "Archived ache")
-			hasNoData := strings.Contains(row, `<p class="mt-2">-</p>`)
+			if strings.Contains(row, " hidden") {
+				t.Fatalf("expected the row to render only what it shows, got %q", row)
+			}
+			hasNoData := strings.Contains(row, ">-<")
 			if tc.withArchived {
-				if !hasChip || hasNoData {
-					t.Fatalf("expected the archived symptom's chip and no no-data label, got %q", row)
+				if !strings.Contains(row, "Archived ache") || hasNoData {
+					t.Fatalf("expected the archived symptom and no no-data label, got %q", row)
 				}
 				return
 			}
-			if hasChip || strings.Contains(row, "<ul") || !hasNoData {
+			if strings.Contains(row, "<li") || !hasNoData {
 				t.Fatalf("expected only the no-data label, got %q", row)
 			}
 		})
