@@ -914,6 +914,8 @@ func TestAuthServiceResolveUserByAuthSessionTokenRejectsRevokedSession(t *testin
 			Email:              "owner@example.com",
 			Role:               models.RoleOwner,
 			MustChangePassword: true,
+			LocalAuthEnabled:   true,
+			PasswordHash:       forcedResetTestHash,
 		},
 	}
 	service := NewAuthService(repo)

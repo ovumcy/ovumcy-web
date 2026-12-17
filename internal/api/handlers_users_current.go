@@ -1,6 +1,9 @@
 package api
 
-import "github.com/gofiber/fiber/v3"
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/services"
+)
 
 // GetCurrentUser returns a small, stable representation of the session
 // subject. The shape is the minimum needed for an external wrapper to learn
@@ -22,6 +25,6 @@ func (handler *Handler) GetCurrentUser(c fiber.Ctx) error {
 		"role":                 user.Role,
 		"onboarding_completed": user.OnboardingCompleted,
 		"local_auth_enabled":   user.LocalAuthEnabled,
-		"must_change_password": user.MustChangePassword,
+		"must_change_password": services.ForcedResetPending(*user),
 	})
 }

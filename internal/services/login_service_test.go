@@ -67,7 +67,7 @@ func TestLoginServiceAuthenticateWithoutForcedReset(t *testing.T) {
 }
 
 func TestLoginServiceAuthenticateForcedResetIssuesToken(t *testing.T) {
-	service, reset := newLoginServiceForTest(models.User{ID: 9, MustChangePassword: true}, nil, "issued-reset-token")
+	service, reset := newLoginServiceForTest(models.User{ID: 9, MustChangePassword: true, LocalAuthEnabled: true, PasswordHash: forcedResetTestHash}, nil, "issued-reset-token")
 
 	result, err := service.Authenticate(context.Background(), []byte("secret"), "127.0.0.1", "user@example.com", "StrongPass1", loginServiceTestTTL, loginServiceTestNow)
 	if err != nil {
@@ -195,7 +195,7 @@ func TestLoginServiceRequiresTOTPWhenVerifiableEvenWithATOTPVerifierWired(t *tes
 // test.
 func TestLoginServiceForcedResetOutranksTOTPForAnAccountWithBothFlags(t *testing.T) {
 	service, reset := newLoginServiceForTest(
-		models.User{ID: 21, MustChangePassword: true, TOTPEnabled: true},
+		models.User{ID: 21, MustChangePassword: true, LocalAuthEnabled: true, PasswordHash: forcedResetTestHash, TOTPEnabled: true},
 		nil,
 		"issued-reset-token",
 	)
@@ -224,11 +224,14 @@ func TestLoginServiceForcedResetOutranksTOTPForAnAccountWithBothFlags(t *testing
 func TestForcedResetCause(t *testing.T) {
 	t.Parallel()
 
-	if got := forcedResetCause(false); got != "" {
-		t.Fatalf("forcedResetCause(false) = %q, want empty", got)
+	if got := forcedResetCause(models.User{LocalAuthEnabled: true, PasswordHash: forcedResetTestHash}); got != "" {
+		t.Fatalf("forcedResetCause(no flag) = %q, want empty", got)
 	}
-	if got := forcedResetCause(true); got != ResetCauseMustChangePassword {
-		t.Fatalf("forcedResetCause(true) = %q, want %q", got, ResetCauseMustChangePassword)
+	if got := forcedResetCause(forcedResetAccount(true)); got != ResetCauseMustChangePassword {
+		t.Fatalf("forcedResetCause(pending) = %q, want %q", got, ResetCauseMustChangePassword)
+	}
+	if got := forcedResetCause(forcedResetAccount(false)); got != "" {
+		t.Fatalf("forcedResetCause(flag, no password) = %q, want empty", got)
 	}
 }
 
@@ -243,7 +246,8 @@ func TestSecondFactorUnavailable(t *testing.T) {
 		want bool
 	}{
 		{"unverifiable, no flag", models.User{ID: 7, TOTPEnabled: true}, dead, true},
-		{"operator flag outranks", models.User{ID: 7, TOTPEnabled: true, MustChangePassword: true}, dead, false},
+		{"operator flag outranks", models.User{ID: 7, TOTPEnabled: true, MustChangePassword: true, LocalAuthEnabled: true, PasswordHash: forcedResetTestHash}, dead, false},
+		{"flag with no password does not outrank", models.User{ID: 7, TOTPEnabled: true, MustChangePassword: true}, dead, true},
 		{"not enrolled", models.User{ID: 7}, dead, false},
 		{"verifiable", models.User{ID: 8, TOTPEnabled: true}, dead, false},
 		{"no verifier wired", models.User{ID: 7, TOTPEnabled: true}, nil, false},
@@ -472,7 +476,7 @@ func TestLoginServiceAuthenticateLeavesTheResetToTheCaller(t *testing.T) {
 }
 
 func TestLoginServiceAuthenticateMapsResetTokenIssueError(t *testing.T) {
-	auth := &stubLoginAuthService{user: models.User{ID: 12, MustChangePassword: true}}
+	auth := &stubLoginAuthService{user: models.User{ID: 12, MustChangePassword: true, LocalAuthEnabled: true, PasswordHash: forcedResetTestHash}}
 	reset := &stubLoginResetTokenIssuer{err: errors.New("sign failed")}
 	service := NewLoginService(auth, reset, NewAttemptLimiter())
 

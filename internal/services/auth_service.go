@@ -588,7 +588,7 @@ func (service *AuthService) ResolveAuthSession(ctx context.Context, secretKey []
 	if !found {
 		return nil, nil, ErrAuthInvalidCreds
 	}
-	if user.MustChangePassword {
+	if forcedResetPending(user) {
 		return nil, nil, ErrAuthSessionTokenRevoked
 	}
 	if !AuthSessionVersionsMatch(claims.SessionVersion, user.AuthSessionVersion) {

@@ -169,7 +169,7 @@ func TestSecondFactorGrantRefusedAfterAVersionBumpOrForcedReset(t *testing.T) {
 	if SecondFactorGrantCurrent(0, &models.User{ID: 3, AuthSessionVersion: 0}) {
 		t.Fatal("a grant carrying no version must be refused, not read as version 1")
 	}
-	if SecondFactorGrantCurrent(4, &models.User{ID: 3, AuthSessionVersion: 4, MustChangePassword: true}) {
+	if SecondFactorGrantCurrent(4, &models.User{ID: 3, AuthSessionVersion: 4, MustChangePassword: true, LocalAuthEnabled: true, PasswordHash: forcedResetTestHash}) {
 		t.Fatal("a grant for an account under a forced reset must be refused")
 	}
 }
@@ -340,7 +340,7 @@ func TestPasswordResetTokenRefusesCorrectKeyWrongDomainClaim(t *testing.T) {
 func TestForcedResetGrantCurrentHoldsOnlyWhileTheResetAndTheFactorStand(t *testing.T) {
 	t.Parallel()
 
-	current := models.User{AuthSessionVersion: 3, MustChangePassword: true, TOTPEnabled: true}
+	current := models.User{AuthSessionVersion: 3, MustChangePassword: true, LocalAuthEnabled: true, PasswordHash: forcedResetTestHash, TOTPEnabled: true}
 	if !ForcedResetGrantCurrent(3, &current) {
 		t.Fatal("expected the grant current for a flagged TOTP account at its version")
 	}

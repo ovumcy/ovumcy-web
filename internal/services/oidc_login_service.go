@@ -669,15 +669,15 @@ func (service *OIDCLoginService) VerifyIdentityLinkReauth(ctx context.Context, c
 // resetCause is the forced-reset reason sign-in routes a linked user through,
 // "" when there is none.
 func (service *OIDCLoginService) resetCause(user models.User) string {
-	return forcedResetCause(user.MustChangePassword)
+	return forcedResetCause(user)
 }
 
 // SignInStop is the one definition of where OIDC sign-in stops short of a
-// resolved user: a role it refuses (ErrOIDCAccountUnavailable), a second
-// factor it cannot check (ErrAuthSecondFactorUnavailable), or a forced
-// reset it cannot issue a token for, because the user has no local password
-// to bind it to (ErrPasswordResetTokenInvalidPasswordState). nil means sign-in
-// reaches the user or its second-factor or forced-reset step. The OIDC
+// resolved user: a role it refuses (ErrOIDCAccountUnavailable) or a second
+// factor it cannot check (ErrAuthSecondFactorUnavailable). nil means sign-in
+// reaches the user or its second-factor or forced-reset step. An operator flag
+// on an account with no local password is not a stop: forcedResetPending does
+// not hold for it, so it signs in as an unflagged account (WEB-626). The OIDC
 // callback and the link refusal both read it, so the two cannot drift.
 func (service *OIDCLoginService) SignInStop(user models.User) error {
 	if ValidateSupportedWebUser(&user) != nil {
@@ -685,9 +685,6 @@ func (service *OIDCLoginService) SignInStop(user models.User) error {
 	}
 	if secondFactorUnavailable(user, service.totp) {
 		return ErrAuthSecondFactorUnavailable
-	}
-	if service.resetCause(user) != "" && PasswordStateFingerprint(user.PasswordHash) == "" {
-		return ErrPasswordResetTokenInvalidPasswordState
 	}
 	if service.forcedResetSecondFactorUnsatisfiable(user) {
 		return ErrAuthSecondFactorUnavailable

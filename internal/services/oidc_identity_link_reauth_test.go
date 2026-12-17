@@ -154,14 +154,15 @@ func TestOIDCLoginServiceVerifyIdentityLinkReauthRefusesCrossUserClaim(t *testin
 // (WEB-433 H5): for every holder, the link step-up and the confirm answer a
 // claimed identity exactly as sign-in with the same exchange does — the named
 // refusal where sign-in reaches the holder or its forced-reset step, and the
-// error sign-in stops on where it does not: a legacy non-owner row, a forced
-// reset no token can be issued for (no local password), a lookup fault.
+// error sign-in stops on where it does not: a legacy non-owner row, a second
+// factor it cannot check, a lookup fault. A reset flag with no local password
+// behind it is no stop (WEB-626): sign-in reaches the holder.
 func TestOIDCLinkRefusalForAClaimedIdentityTellsItsHolderNothingSignInWouldNot(t *testing.T) {
 	t.Parallel()
 
 	const holderID uint = 7
 	owner := func(mustChange bool, passwordHash string) *stubOIDCUserStore {
-		return &stubOIDCUserStore{byID: models.User{ID: holderID, Role: models.RoleOwner, MustChangePassword: mustChange, PasswordHash: passwordHash, AuthSessionVersion: 1}}
+		return &stubOIDCUserStore{byID: models.User{ID: holderID, Role: models.RoleOwner, MustChangePassword: mustChange, LocalAuthEnabled: passwordHash != "", PasswordHash: passwordHash, AuthSessionVersion: 1}}
 	}
 	cases := []struct {
 		name     string
@@ -170,7 +171,7 @@ func TestOIDCLinkRefusalForAClaimedIdentityTellsItsHolderNothingSignInWouldNot(t
 	}{
 		{"owner holder", owner(false, ""), ErrOIDCLinkFailed},
 		{"owner holder sent to a forced reset it can take", owner(true, "stored-hash"), ErrOIDCLinkFailed},
-		{"owner holder sent to a forced reset with no local password", owner(true, ""), ErrPasswordResetTokenInvalidPasswordState},
+		{"owner holder with a reset flag but no local password", owner(true, ""), ErrOIDCLinkFailed},
 		{"legacy partner holder", &stubOIDCUserStore{byID: models.User{ID: holderID, Role: "partner"}}, ErrOIDCAccountUnavailable},
 		{"owner holder whose second factor cannot be checked", &stubOIDCUserStore{byID: models.User{ID: holderID, Role: models.RoleOwner, TOTPEnabled: true, PasswordHash: "stored-hash", AuthSessionVersion: 1}}, ErrAuthSecondFactorUnavailable},
 		{"holder lookup fault", &stubOIDCUserStore{byIDErr: errors.New("store down")}, ErrOIDCIdentityResolveFailed},

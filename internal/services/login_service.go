@@ -46,18 +46,39 @@ type LoginService struct {
 const ResetCauseMustChangePassword = "must_change_password"
 
 // forcedResetCause is "" when the account is not routed to the forced reset.
-func forcedResetCause(mustChangePassword bool) string {
-	if mustChangePassword {
+func forcedResetCause(user models.User) string {
+	if forcedResetPending(user) {
 		return ResetCauseMustChangePassword
 	}
 	return ""
+}
+
+// forcedResetPending is the one reading of the operator's must_change_password
+// flag for sign-in, second-factor grants and session validation. The flag asks
+// for a new LOCAL password, so it holds only while the account has one a reset
+// token can bind to and a redeem accepts (local auth on, a stored hash).
+// Without one there is nothing to change: the operator reset always writes the
+// hash and local_auth_enabled with the flag, so the flag outlives its password
+// only when something later revoked it (the restore revocation), and honouring
+// it then stranded the owner — SSO sign-in stopped and every session was
+// refused (WEB-626). Such an account signs in as an unflagged one, second
+// factor included.
+func forcedResetPending(user models.User) bool {
+	return user.MustChangePassword && user.LocalAuthEnabled && PasswordStateFingerprint(user.PasswordHash) != ""
+}
+
+// ForcedResetPending is forcedResetPending for a transport that reports the
+// flag: a session only exists while it is false, so the raw column would tell
+// the owner of a password-less account to reset a password it does not have.
+func ForcedResetPending(user models.User) bool {
+	return forcedResetPending(user)
 }
 
 // secondFactorUnavailable reports an account whose enrolled TOTP secret does
 // not decrypt and that no operator flag routes to the forced reset: sign-in
 // cannot satisfy its second factor, so it is refused (WEB-621).
 func secondFactorUnavailable(user models.User, totp TOTPFactorVerifier) bool {
-	return !user.MustChangePassword && user.TOTPEnabled && totp != nil && totp.Unverifiable(user)
+	return !forcedResetPending(user) && user.TOTPEnabled && totp != nil && totp.Unverifiable(user)
 }
 
 type LoginResult struct {
@@ -172,7 +193,7 @@ func (service *LoginService) Authenticate(
 		return LoginResult{}, ErrAuthSecondFactorUnavailable
 	}
 
-	if cause := forcedResetCause(user.MustChangePassword); cause != "" {
+	if cause := forcedResetCause(user); cause != "" {
 		// Authenticate only reaches this branch after AuthenticateCredentials
 		// has verified a LOCAL password, and the plain login route is
 		// Authenticate's only caller (WEB-77 removed the other one, OIDC

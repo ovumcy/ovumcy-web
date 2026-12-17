@@ -14,12 +14,12 @@ import (
 )
 
 // TestOIDCCallbackRefusesTheForcedResetForAnAccountWithoutALocalPassword pins
-// the R-O1 shape (WEB-401): an OIDC-provisioned account with unverifiable TOTP
-// cannot be issued the forced-OIDC token, which is bound to a password
-// fingerprint it does not have. The callback lands on /login with no cookie
-// that carries a sign-in onward, and the audit line names the cause so the
-// operator knows `reset-password --full` is the way back (walked end to end by
-// TestResetPasswordFullRecoversAnOIDCOnlyAccountWithUnverifiableTOTP).
+// the callback's own refusal (R-O1, WEB-401) for a reset routed onto an account
+// with no local password: the forced-OIDC token is bound to a password
+// fingerprint it does not have. The services no longer route such an account
+// (forcedResetPending, WEB-626), so the stub drives the handler there. The
+// callback lands on /login with no cookie that carries a sign-in onward, and
+// the audit line names the cause.
 //
 // Both stops give that reply: services.SignInStop, which the callback asks
 // before it tries a token (the link refusal reads the same predicate,

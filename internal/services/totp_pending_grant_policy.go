@@ -23,7 +23,7 @@ func SecondFactorGrantCurrent(grantedSessionVersion int, user *models.User) bool
 	if user == nil || grantedSessionVersion < 1 {
 		return false
 	}
-	if user.MustChangePassword {
+	if forcedResetPending(*user) {
 		return false
 	}
 	return AuthSessionVersionsMatch(grantedSessionVersion, user.AuthSessionVersion)
@@ -37,7 +37,7 @@ func ForcedResetGrantCurrent(grantedSessionVersion int, user *models.User) bool 
 	if user == nil || grantedSessionVersion < 1 {
 		return false
 	}
-	if !user.MustChangePassword || !user.TOTPEnabled {
+	if !forcedResetPending(*user) || !user.TOTPEnabled {
 		return false
 	}
 	return AuthSessionVersionsMatch(grantedSessionVersion, user.AuthSessionVersion)
