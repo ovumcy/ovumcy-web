@@ -12,7 +12,7 @@ import {
 } from './support/auth-helpers';
 import { saveSettingsLanguage, switchPublicLanguage } from './support/language-helpers';
 import { assertNoHorizontalOverflow } from './support/mobile-layout-helpers';
-import { openSettingsSection } from './support/settings-section-helpers';
+import { openSettingsSection, revealSettingsSection } from './support/settings-section-helpers';
 import { localeText, SUPPORTED_LOCALES, type Locale } from './support/locale-helpers';
 
 // This spec's subject IS the localization, so rendered copy is asserted here on
@@ -169,8 +169,11 @@ test.describe('Navigation and language switch', () => {
 
       // The segmented date fields must survive every locale — the browser-native
       // date control is deliberately not used, so a locale that broke the
-      // segmented field would silently lose the whole control.
+      // segmented field would silently lose the whole control. A wide screen
+      // shows one card at a time, so each field's card is selected first.
+      await revealSettingsSection(page, 'settings-cycle');
       await expectDateFieldVisible(page, 'settings-last-period-start');
+      await revealSettingsSection(page, 'settings-data');
       await expectDateFieldVisible(page, 'export-from');
       await expectDateFieldVisible(page, 'export-to');
       await expect(page.locator('[data-date-field-id="export-from"] [data-date-field-open]')).toBeVisible();
