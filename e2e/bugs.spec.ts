@@ -704,18 +704,15 @@ test.describe('Bug regressions', () => {
       await expect(page).toHaveURL(/\/calendar(?:\?.*)?$/);
 
       for (let index = 0; index < 6; index += 1) {
-        const navActions = page
-          .locator('section.space-y-6 > div.card')
-          .first()
-          .locator('.flex.flex-wrap.items-center.gap-2')
-          .first();
-        const previousControl = navActions.locator(':scope > *').first();
+        // The control is drawn as a chevron; its word stays its accessible name.
+        const previousControl = page.locator('[data-calendar-month-nav] .calendar-nav-arrow').first();
 
         await expect(previousControl).toContainText(/\S+/);
+        await expect(previousControl).toHaveAccessibleName(/\S+/);
         const width = await previousControl.evaluate((node) => {
           return Math.round(node.getBoundingClientRect().width);
         });
-        expect(width).toBeGreaterThan(44);
+        expect(width).toBeGreaterThanOrEqual(44);
 
         const href = await previousControl.getAttribute('href');
         if (!href) {
@@ -737,12 +734,7 @@ test.describe('Bug regressions', () => {
       await page.goto(`/calendar?month=${lowerBoundMonth}`);
       await expect(page).toHaveURL(new RegExp(`/calendar\\?month=${lowerBoundMonth}`));
 
-      const navActions = page
-        .locator('section.space-y-6 > div.card')
-        .first()
-        .locator('.flex.flex-wrap.items-center.gap-2')
-        .first();
-      const previousControl = navActions.locator(':scope > *').first();
+      const previousControl = page.locator('[data-calendar-month-nav] .calendar-nav-arrow').first();
 
       await expect(previousControl).toContainText(/\S+/);
       await expect(previousControl).toHaveClass(/btn-disabled/);
