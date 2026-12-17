@@ -69,8 +69,9 @@
      sticky offset and by the cards' scroll-margin-top, so the offset the index
      sticks at and the clearance a jump leaves cannot drift apart.
      --sticky-header-clearance is the paper-header's height plus a sliver: one
-     row on a phone (0.75rem around the 2.75rem menu toggle, ~70px), two rows
-     from 640px (~124px) and one again from 1280px (~70px): between 1024px and
+     row on a phone (0.75rem around the 2.75rem menu toggle, ~70px), three
+     below 768px where the account wraps under the links (~152px), two from
+     768px (~124px) and one again from 1280px (~70px): between 1024px and
      1280px a long locale's links can still wrap, and too much clearance only
      leaves a gap where too little would hide a heading.
      --settings-section-nav-height is the index's two-row height (0.5rem
@@ -83,6 +84,10 @@
     --settings-section-nav-height: calc(5.9rem + 2px);
 
     @media (min-width: 640px) {
+      --sticky-header-clearance: 10rem;
+    }
+
+    @media (min-width: 768px) {
       --sticky-header-clearance: 8rem;
     }
 
