@@ -6137,17 +6137,10 @@
   }
 }
 
-/* The name of the chosen mood (or the two ends of the scale) sits at the end
-   of the "Mood" line instead of under the tiles. */
-[data-dashboard-section='mood'] .mood-picker {
-  padding-bottom: 0;
-}
-
+/* It keeps the shared caption band under the tiles (each step's name lives
+   inside its own option, so only an absolute box can gather them into one
+   line); laid over the legend instead, a wrapped name ran across the tiles. */
 [data-dashboard-section='mood'] .mood-caption {
-  top: -2rem;
-  bottom: auto;
-  inset-inline: auto 0;
-  max-width: 60%;
   text-align: end;
   font-size: var(--text-sm);
   font-weight: 600;
@@ -6157,6 +6150,14 @@
 [data-dashboard-section='mood'] .mood-scale-ends {
   color: var(--text-muted);
   font-weight: 400;
+}
+
+/* While the phone save bar floats above the tab bar, the journal reserves
+   room under its last control so the bar never covers it. */
+@media (width < 40rem) {
+  .dashboard-journal-card:has([data-dashboard-autosave-indicator]:not([data-autosave-state='idle'])) {
+    padding-bottom: 7rem;
+  }
 }
 
 /* The period switch is a full row: name on the left, switch on the right.
