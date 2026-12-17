@@ -14,11 +14,12 @@ import "github.com/ovumcy/ovumcy-web/internal/models"
 // sessions the owner has since revoked. A grant carrying no version is refused
 // rather than read as version 1.
 //
-// An account an operator has flagged MustChangePassword is refused as well: the
-// forced-reset route outranks the second factor at sign-in
-// (LoginService.Authenticate), and a grant minted before the flag was set must
-// not mint a session the flag exists to withhold. The operator reset bumps the
-// version too, so the flag check is the second of two gates, not the only one.
+// An account with a pending forced reset (forcedResetPending) is refused as
+// well: the forced-reset route outranks the second factor at sign-in
+// (LoginService.Authenticate), and a grant minted before the flag was set
+// must not mint a session the flag exists to withhold. The operator reset
+// bumps the version too, so the flag check is the second of two gates, not the
+// only one.
 func SecondFactorGrantCurrent(grantedSessionVersion int, user *models.User) bool {
 	if user == nil || grantedSessionVersion < 1 {
 		return false

@@ -108,17 +108,23 @@ func fieldReaders(pkg *packages.Package, file *ast.File, field *types.Var) []str
 	})
 	short := strings.TrimPrefix(pkg.PkgPath, "github.com/ovumcy/ovumcy-web/")
 	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Body == nil {
-			continue
+		// A read in a package-level initializer has no enclosing function; it
+		// is reported under the file so the guard does not go blind there.
+		name := short + ".<package-level " + pkg.Fset.Position(decl.Pos()).Filename + ">"
+		var root ast.Node = decl
+		if fn, ok := decl.(*ast.FuncDecl); ok {
+			if fn.Body == nil {
+				continue
+			}
+			name, root = short+"."+fn.Name.Name, fn.Body
 		}
-		ast.Inspect(fn.Body, func(node ast.Node) bool {
+		ast.Inspect(root, func(node ast.Node) bool {
 			sel, ok := node.(*ast.SelectorExpr)
 			if !ok || written[sel] {
 				return true
 			}
 			if pkg.TypesInfo.Uses[sel.Sel] == field {
-				found = append(found, short+"."+fn.Name.Name)
+				found = append(found, name)
 			}
 			return true
 		})
