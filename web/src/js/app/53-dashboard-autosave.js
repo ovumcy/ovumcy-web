@@ -1787,6 +1787,21 @@
     });
   }
 
+  // The phone save bar floats over the journal's last controls, and its height
+  // follows what it says (the positive-test outcome runs to several lines), so
+  // the room the card reserves under them is the bar's measured height.
+  function bindAutosaveBarRoom(root) {
+    var card = root.querySelector(".dashboard-journal-card") || root.closest(".dashboard-journal-card");
+    var bar = root.querySelector(".dashboard-autosave-bar");
+    if (!card || !bar || bar.__ovumcyRoomObserved || typeof window.ResizeObserver !== "function") {
+      return;
+    }
+    bar.__ovumcyRoomObserved = true;
+    new window.ResizeObserver(function () {
+      card.style.setProperty("--autosave-bar-room", Math.ceil(bar.getBoundingClientRect().height) + "px");
+    }).observe(bar);
+  }
+
   function bindDashboardEditors() {
     var roots = document.querySelectorAll("[data-dashboard-editor]");
     for (var index = 0; index < roots.length; index++) {
@@ -1908,6 +1923,7 @@
         });
       }
 
+      bindAutosaveBarRoom(root);
       bindNoteDisclosures(form);
       bindAutosizeNoteFields(form);
       revealOnceTips(form);
