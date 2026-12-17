@@ -277,6 +277,8 @@ test.describe('Settings: calendar feed one-time reveal', () => {
 
     await page.reload();
     await expect(page).toHaveURL(/\/settings(#settings-egress)?$/);
+    // A reload of the bare URL opens a wide screen on the first card.
+    await revealSettingsSection(page, 'settings-egress');
     await expectFeedState(page, 'none');
     await expect(feedSection(page).locator('[data-settings-calendar-feed-generate]')).toBeVisible();
     await expect(feedSection(page).locator('[data-settings-calendar-feed-rotate]')).toHaveCount(0);
