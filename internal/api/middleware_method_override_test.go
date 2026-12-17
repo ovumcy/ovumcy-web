@@ -232,6 +232,20 @@ func TestMethodOverrideLeavesEverythingButAFormPostAlone(t *testing.T) {
 		}
 	})
 
+	// Decoding past the app's 4 KiB BodyLimit stamps 413 on the response, so a
+	// decode the middleware must not perform is visible in the status.
+	t.Run("content coding behind an empty first field line is not decoded", func(t *testing.T) {
+		var compressed bytes.Buffer
+		gz := gzip.NewWriter(&compressed)
+		_, _ = gz.Write([]byte("_method=DELETE&pad=" + strings.Repeat("a", 8*1024)))
+		_ = gz.Close()
+		request := httptest.NewRequest(http.MethodPost, methodOverrideProbePath, &compressed)
+		request.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Content-Encoding": {"", "gzip"}}
+		if status, body := probeAnswer(t, app, request); status != http.StatusOK || body != "ran POST" {
+			t.Fatalf("got %d %q, want 200 \"ran POST\"", status, body)
+		}
+	})
+
 	t.Run("a look-alike media type", func(t *testing.T) {
 		request := methodOverrideFormRequest(methodOverrideProbePath, url.Values{"_method": {"DELETE"}}, "application/x-www-form-urlencodedx")
 		if status, body := probeAnswer(t, app, request); status != http.StatusOK || body != "ran POST" {

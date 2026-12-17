@@ -60,7 +60,9 @@ func MethodOverride(handler *Handler) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		if c.Method() != fiber.MethodPost ||
 			requestMediaType(c) != fiber.MIMEApplicationForm ||
-			len(c.Request().Header.ContentEncoding()) != 0 {
+			// Every field line, not ContentEncoding()'s first: c.Body() decodes
+			// the joined list, so an empty first line must not hide a coding.
+			len(requestContentCodings(c.Request())) != 0 {
 			return c.Next()
 		}
 

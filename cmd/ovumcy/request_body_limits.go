@@ -20,15 +20,9 @@ const (
 // whole body is in memory, so a cap a middleware applied would come too late.
 // fiber wraps this callback with its own framing check at serve time. The
 // decoded size of a compressed body is held to the same per-route cap by
-// api's body-limit guard, which makes the same choice (api.RequestBodyLimitFor).
-func installPerRouteBodyLimits(app *fiber.App, cookieSecure bool) {
-	authCookie := []byte(api.AuthCookieWireName(cookieSecure))
+// api's body-limit guard, which makes the same choice (Handler.RequestBodyLimitFor).
+func installPerRouteBodyLimits(app *fiber.App, handler *api.Handler) {
 	app.Server().HeaderReceived = func(header *fasthttp.RequestHeader) fasthttp.RequestConfig {
-		hasSessionCookie := len(header.CookieBytes(authCookie)) != 0
-		return fasthttp.RequestConfig{MaxRequestBodySize: requestBodyLimitFor(header.Method(), header.RequestURI(), hasSessionCookie)}
+		return fasthttp.RequestConfig{MaxRequestBodySize: handler.RequestBodyLimitFor(header, maxRequestBodyBytes)}
 	}
-}
-
-func requestBodyLimitFor(method, requestURI []byte, hasSessionCookie bool) int {
-	return api.RequestBodyLimitFor(method, requestURI, hasSessionCookie, maxRequestBodyBytes)
 }

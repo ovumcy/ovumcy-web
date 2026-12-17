@@ -121,3 +121,21 @@ func requestMethodCanCarryAReadBody(method string) bool {
 		return true
 	}
 }
+
+// CompressedBodyCapGuard holds a compressed body to its route's decoded cap
+// ahead of the CSRF middleware. That middleware's token extractor binds a form
+// body, and the binder gunzips a multipart one against the app-wide BodyLimit
+// (the restore's 16 MiB), so without this a small compressed multipart form
+// inflates past its route's cap, and is answered 403 rather than 413, before
+// requestBodyLimitGuard runs. A compressed urlencoded form is refused by the
+// binder undecoded; it meets the same 413 here, ahead of CSRF. It performs only the bounded decode;
+// requestBodyLimitGuard still owns the overflow-stamp probe.
+func (handler *Handler) CompressedBodyCapGuard(c fiber.Ctx) error {
+	if !requestMethodCanCarryAReadBody(c.Method()) || len(requestContentCodings(c.Request())) == 0 {
+		return c.Next()
+	}
+	if decodedBodyExceeds(c.Request(), handler.decodedBodyLimit(c)) {
+		return handler.RespondRequestEntityTooLarge(c)
+	}
+	return c.Next()
+}

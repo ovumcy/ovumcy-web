@@ -576,19 +576,9 @@ func (service *AuthService) ResolveUserByAuthSessionToken(ctx context.Context, s
 }
 
 func (service *AuthService) ResolveAuthSession(ctx context.Context, secretKey []byte, rawToken string, now time.Time) (*models.User, *AuthSessionClaims, error) {
-	claims, err := ParseAuthSessionToken(secretKey, rawToken, now)
+	claims, err := service.verifyAuthSessionTokenWithoutStorage(secretKey, rawToken, now)
 	if err != nil {
 		return nil, nil, err
-	}
-	if !authSessionLifetimeWithinPolicy(claims, service.sessionLifetimeCeiling()) {
-		return nil, nil, ErrAuthSessionLifetimeOverPolicy
-	}
-	// The epoch outranks the user row: a restore rolls back the version and the
-	// id counter, so a token from before it can name a row that exists, at the
-	// version it carries, for a different owner. Absent, empty and mismatched
-	// all refuse; an unconfigured service refuses everything.
-	if !service.SessionEpochCurrent(claims.Epoch) {
-		return nil, nil, ErrAuthSessionTokenRevoked
 	}
 
 	user, found, err := service.users.FindByIDOptional(ctx, claims.UserID)
@@ -608,6 +598,35 @@ func (service *AuthService) ResolveAuthSession(ctx context.Context, secretKey []
 		return nil, nil, err
 	}
 	return &user, claims, nil
+}
+
+// AuthSessionTokenVerifiesWithoutStorage reports whether a session token passes
+// every check ResolveAuthSession makes before it reads the account row:
+// signature, expiry, lifetime policy and session epoch. A token this accepts may
+// still be revoked by its account's version, so it never stands in for
+// ResolveAuthSession where access is decided; it serves a choice that has to
+// be made before any storage is reachable, such as a request's body cap.
+func (service *AuthService) AuthSessionTokenVerifiesWithoutStorage(secretKey []byte, rawToken string, now time.Time) bool {
+	_, err := service.verifyAuthSessionTokenWithoutStorage(secretKey, rawToken, now)
+	return err == nil
+}
+
+func (service *AuthService) verifyAuthSessionTokenWithoutStorage(secretKey []byte, rawToken string, now time.Time) (*AuthSessionClaims, error) {
+	claims, err := ParseAuthSessionToken(secretKey, rawToken, now)
+	if err != nil {
+		return nil, err
+	}
+	if !authSessionLifetimeWithinPolicy(claims, service.sessionLifetimeCeiling()) {
+		return nil, ErrAuthSessionLifetimeOverPolicy
+	}
+	// The epoch outranks the user row: a restore rolls back the version and the
+	// id counter, so a token from before it can name a row that exists, at the
+	// version it carries, for a different owner. Absent, empty and mismatched
+	// all refuse; an unconfigured service refuses everything.
+	if !service.SessionEpochCurrent(claims.Epoch) {
+		return nil, ErrAuthSessionTokenRevoked
+	}
+	return claims, nil
 }
 
 // ParsePasswordResetGrant is ParsePasswordResetToken plus the session-epoch
