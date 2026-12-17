@@ -134,6 +134,7 @@ type DayEditorViewData struct {
 	ExtraSymptoms              []models.SymptomType
 	HasExtraSymptoms           bool
 	SelectedSymptomID          map[uint]bool
+	LoggedSymptoms             []models.SymptomType
 	HasDayData                 bool
 	ShowSexChip                bool
 	ShowBBTField               bool
@@ -517,6 +518,7 @@ func (service *DashboardViewService) BuildDayEditorViewData(ctx context.Context,
 		ExtraSymptoms:          extraSymptoms,
 		HasExtraSymptoms:       len(extraSymptoms) > 0,
 		SelectedSymptomID:      selectedSymptomID,
+		LoggedSymptoms:         LoggedSymptoms(symptoms, selectedSymptomID),
 		HasDayData:             hasDayData,
 		ShowSexChip:            visibility.ShowSexChip,
 		ShowBBTField:           visibility.ShowBBTField,
