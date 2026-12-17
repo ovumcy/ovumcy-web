@@ -268,8 +268,10 @@ func (handler *Handler) completeForcedOIDCReset(c fiber.Ctx, grant totpPendingCo
 	}
 
 	if spec, fields, err := handler.issueForcedOIDCReset(c, &user); err != nil {
+		// codecov:ignore:start -- defensive: SignInStop above already passed, and the token and its cookie fail only without a session epoch or an AEAD seal, both proven by the pending cookie just opened
 		handler.logSecurityError(c, "auth.2fa", spec, fields...)
 		return handler.respondMappedError(c, spec)
+		// codecov:ignore:end
 	}
 	handler.clearTOTPPendingCookie(c)
 	handler.totpService.ResetSecondFactorAttempts(handler.secretKey, attempt)
