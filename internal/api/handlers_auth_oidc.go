@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
@@ -161,6 +162,8 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 			fields = append(fields, securityEventField("cause", "registration_closed"))
 		case errors.Is(err, services.ErrOIDCAccountUnavailable):
 			fields = append(fields, securityEventField("cause", "account_unavailable"))
+		case errors.Is(err, security.ErrOIDCIDTokenForeignAudience):
+			fields = append(fields, securityEventField("cause", "foreign_audience"))
 		}
 		handler.logSecurityError(c, "auth.oidc_callback", spec, fields...)
 		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})

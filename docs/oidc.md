@@ -20,6 +20,7 @@ Use this page together with [README.md](../README.md) and [docs/self-hosted.md](
 Ovumcy's OIDC support is optional, but the contract is broader than the first hybrid release:
 
 - sign-in uses server-side Authorization Code + PKCE; `OIDC_RESPONSE_MODE=form_post` (the default) has the provider auto-POST the code, while `OIDC_RESPONSE_MODE=query` is an opt-in for providers that can only return the code as a URL query redirect (see [Response mode](#response-mode));
+- the ID token must be issued to Ovumcy alone: an `aud` naming any other client or API is refused, whatever its `azp` says, unless the operator lists that exact audience in `OIDC_ALLOWED_EXTRA_AUDIENCES` (see [Provider requirement: an ID token issued to Ovumcy alone](#provider-requirement-an-id-token-issued-to-ovumcy-alone));
 - `OIDC_LOGIN_MODE=hybrid` keeps local username/password available alongside SSO;
 - `OIDC_LOGIN_MODE=oidc_only` closes the public local login, register, and forgot-password routes server-side — `Login`, `Register`, and `ForgotPassword` refuse the request (`403` for JSON/HTMX, a flash-carrying redirect to `/login` for a page load) before doing anything else, so this is a closed route, not merely a button removed from the page;
 - the first successful OIDC sign-in uses an existing `(issuer, subject)` link when present; a verified email claim that matches an existing local account does **not** link automatically — the callback refuses and redirects to `/login`; completing the link needs the account's current password to start a Settings step-up and a fresh interactive re-authentication at the provider to finish (no separate TOTP challenge — the provider re-authentication substitutes for it; see [How Sign-In Works](#how-sign-in-works)), because otherwise any provider able to assert someone's email address could take over their account;
@@ -81,6 +82,7 @@ Notes:
 - `OIDC_POST_LOGOUT_REDIRECT_URL`, when set, must be on the same origin as `OIDC_REDIRECT_URL`, and it must not contain query parameters or fragments.
 - `OIDC_AUTO_PROVISION=true` requires `REGISTRATION_MODE=open`.
 - `OIDC_AUTO_PROVISION_ALLOWED_DOMAINS` is optional. When present, it must be a comma-separated list such as `example.com,staff.example.com`.
+- `OIDC_ALLOWED_EXTRA_AUDIENCES` is optional and empty by default. It lists ID-token audiences besides `OIDC_CLIENT_ID` that Ovumcy accepts, comma-separated and matched exactly; an entry may not contain whitespace. Set it only for a provider that always adds one (see [Provider requirement: an ID token issued to Ovumcy alone](#provider-requirement-an-id-token-issued-to-ovumcy-alone)).
 
 ## How Sign-In Works
 
@@ -163,9 +165,9 @@ That last point is important. An auto-provisioned OIDC-only account can use the 
 
 To enable a local password, OIDC-only users go through a **step-up re-authentication flow**:
 
-1. The user fills the "set local password" form in `Settings`. The browser submits to `POST /api/v1/users/current/password/step-up`, which validates the password, prepares its bcrypt hash without touching the database, and redirects the browser to the provider's authorize endpoint with `prompt=login` and `max_age=0` so the provider is forced to re-authenticate the user interactively.
+1. The user fills the "set local password" form in `Settings`. The browser submits to `POST /api/v1/users/current/password/step-up`, which validates the password, prepares its bcrypt hash without touching the database, and redirects the browser to the provider's authorize endpoint with `prompt=login` and `max_age=0` so the provider is forced to re-authenticate the user interactively. If the account has two-factor sign-in on (possible without a local password after a backup restore), the form also asks for a current authenticator code or the unused recovery code, checked here against the sign-in TOTP attempt budget: the enrollment mints a recovery code, and a recovery code turns 2FA off, so the provider sign-in alone must not reach it.
 2. The provider posts the result back to the existing `/auth/oidc/callback` endpoint. Ovumcy detects the step-up flow (via a sealed cookie issued in step 1), runs the OIDC code exchange, and requires the resulting ID token's `auth_time` claim to lie within the last five minutes (see [Provider requirement for step-up](#provider-requirement-for-step-up-auth_time)) and the returned `(issuer, subject)` pair to already be linked to the current session's user.
-3. Only after both checks succeed does Ovumcy persist the prepared password hash, mint a fresh recovery code, and present it on the dedicated `/recovery-code` page. Under `oidc_only` no code is minted — nothing there could redeem one — so the password is saved and the user returns to `Settings` with no reveal. A stale or mismatched re-auth leaves the account untouched.
+3. Only after both checks succeed does Ovumcy persist the prepared password hash, mint a fresh recovery code, and present it on the dedicated `/recovery-code` page. Under `oidc_only` no code is minted — nothing there could redeem one — so the password is saved and the user returns to `Settings` with no reveal. A stale or mismatched re-auth leaves the account untouched, and so does a callback after any credential or 2FA change since step 1. A recovery code given in step 1 is replaced by the enrollment, so it is spent.
 
 The `PUT /api/v1/users/current/password` endpoint still works for accounts that already have local auth enabled (ordinary password rotation). For accounts with `LocalAuthEnabled=false` it returns `403 oidc reauth required` so the step-up flow above is the only path to enrol a local password.
 
@@ -184,6 +186,14 @@ An account that **has** a local password is refused both endpoints with `400 inv
 All three step-ups — erasure, enrolling a local password, and linking an identity from `Settings` — accept the provider's answer only if its ID token carries an `auth_time` claim from the last five minutes. `iat` is never used in its place: it dates the token, not the sign-in, so a provider that answers `prompt=login` from a cached session would mint a fresh `iat` over a stale authentication. OpenID Connect Core makes `auth_time` required whenever `max_age` is requested, and Ovumcy always sends `max_age=0` on a step-up, so a conformant provider is unaffected. There is no setting to relax this.
 
 Consequence: **a provider that omits `auth_time` under `max_age=0` cannot complete any of the three step-ups.** On such a provider an OIDC-only account cannot clear its data, delete itself or enrol a local password, and no account — with a local password or without — can link another identity from `Settings`; every attempt returns to `Settings` and changes nothing. That refusal is its own message — it says the provider did not report when the sign-in happened and that retrying cannot help — and it is distinct from the "too old, sign in again" refusal a provider that *does* send `auth_time` produces. The audit stream separates them the same way: the same `denied` outcome on the step-up's action, with `reason="oidc reauth auth_time missing"` for this case and `reason="oidc reauth stale"` for a sign-in that simply took too long, so a non-conforming provider is visible in the log without asking the owner what she saw. Ordinary SSO sign-in is unaffected — it never checks `auth_time`. None of the rows in the [compatibility matrix](#provider-compatibility-matrix) has been verified against this requirement; check your provider by decoding an ID token it issues for a `max_age=0` request. The operator commands need no step-up: `ovumcy link-oidc-identity` links an identity, and `ovumcy users delete` erases an account on its owner's behalf (see [GDPR](gdpr.md)).
+
+### Provider requirement: an ID token issued to Ovumcy alone
+
+Ovumcy accepts an ID token only when its `aud` claim names the Ovumcy client ID and nothing else: a single string, or an array whose every entry is that client ID. A token whose `aud` also lists another client or API is refused, even when its `azp` names Ovumcy, because such a token is a valid credential at the other audience too, and any service listed there could replay it at Ovumcy and sign in as the user. An `azp` naming another client is refused as well.
+
+Most providers issue a single-audience ID token by default. If yours adds further audiences (typically through an audience mapper, a client shared between apps, or an API resource attached to the client), **register a dedicated client for Ovumcy** that adds no other audience, and point `OIDC_CLIENT_ID` at it. Until then every SSO sign-in returns to `/login` with the generic error, and the audit stream records `action="auth.oidc_callback"` with `cause="foreign_audience"`.
+
+A provider that always adds an audience no client setting removes needs `OIDC_ALLOWED_EXTRA_AUDIENCES`: list exactly the values it adds, and nothing else. ZITADEL is the known case, because its ID token always carries the project ID beside the client ID (see [ZITADEL](#zitadel)). A token with an extra audience is accepted only when its `azp` names the Ovumcy client. Each listed audience is a party that could replay the token at Ovumcy, so list only an audience you control and trust as much as the provider itself; with ZITADEL, keep Ovumcy alone in its project, so the project ID names no other application.
 
 ## How Logout Works
 
@@ -343,6 +353,7 @@ Recommended setup:
 3. Choose the authorization code flow with a client secret.
 4. Register the exact Ovumcy callback URL.
 5. Use the public issuer root URL for `OIDC_ISSUER_URL`.
+6. Set `OIDC_ALLOWED_EXTRA_AUDIENCES` to the project's ID (the resource ID shown on the project page): ZITADEL always puts it in the ID token's `aud`, and without it every sign-in is refused with `cause="foreign_audience"`. Keep Ovumcy as the only application in that project, because ZITADEL also lists the client ID of every other application in the project, and those stay refused.
 
 Do not treat the minimal API-only compose path as enough for browser sign-in. In practice, ZITADEL's browser login flow depends on the Login UI application being deployed and reachable.
 
@@ -412,6 +423,7 @@ Check:
 - the provider is reachable from the Ovumcy host or container;
 - the provider certificate chain is trusted by the Ovumcy runtime, or `OIDC_CA_FILE` points to a readable PEM bundle for your private CA;
 - reverse-proxy DNS and firewall rules allow Ovumcy to reach the provider;
+- the ID token's `aud` names only the Ovumcy client ID; a `cause="foreign_audience"` audit line means the provider added another audience and Ovumcy needs a dedicated client (see [Provider requirement: an ID token issued to Ovumcy alone](#provider-requirement-an-id-token-issued-to-ovumcy-alone));
 - when the provider advertises a `userinfo_endpoint`, its UserInfo response answers `200` and names the same `sub` as the ID token, and any `iss` or `aud` it names are the issuer and the Ovumcy client ID;
 - the provider's discovery document, key set (JWKS), token response and UserInfo response each stay under 512 KiB, with under 64 KiB of response headers. Ovumcy refuses a larger response outright rather than truncating it. Real providers answer in a few KiB, so hitting either limit points at a proxy or captive portal answering in the provider's place, or at a misbehaving provider.
 

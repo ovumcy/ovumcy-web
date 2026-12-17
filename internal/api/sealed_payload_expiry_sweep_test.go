@@ -260,7 +260,7 @@ var sealedCookieExpiryProbes = map[string]sealedCookieExpiryProbe{
 	oidcStepupCookieName: {
 		mint: func(handler *Handler, c fiber.Ctx) error {
 			state, err := newOIDCStepupState(
-				time.Now(), oidcStepupPurposeLocalPasswordSetup, sealedExpirySweepUserID, sealedExpirySweepStoredHash)
+				time.Now(), oidcStepupPurposeLocalPasswordSetup, sealedExpirySweepUserID, sealedExpirySweepStoredHash, 1, false)
 			if err != nil {
 				return err
 			}
@@ -273,7 +273,7 @@ var sealedCookieExpiryProbes = map[string]sealedCookieExpiryProbe{
 	oidcStepupContinuationCookieName: {
 		mint: func(handler *Handler, c fiber.Ctx) error {
 			state, err := newOIDCStepupState(
-				time.Now(), oidcStepupPurposeLocalPasswordSetup, sealedExpirySweepUserID, sealedExpirySweepStoredHash)
+				time.Now(), oidcStepupPurposeLocalPasswordSetup, sealedExpirySweepUserID, sealedExpirySweepStoredHash, 1, false)
 			if err != nil {
 				return err
 			}

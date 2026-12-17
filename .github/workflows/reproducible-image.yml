@@ -1,0 +1,64 @@
+name: Reproducible image
+
+# Builds the runtime image twice from nothing (no cache, a fresh builder each
+# time), with the inputs the publish workflow pins, and fails when the two
+# per-platform image manifest digests differ. scripts/ci/reproducible-image.sh is
+# the whole check and runs the same way on a workstation. The claim is the
+# image manifest of one platform, not the multi-platform index a registry tag
+# names (the index also lists the SBOM and provenance attestations, which record
+# the build's invocation): README, "Rebuild the image and compare".
+#
+# Publishes nothing: no registry login, no push, and a token that can neither
+# write packages nor mint an OIDC identity. Runs where the image can change, not
+# on every pull request; not a required check. A change to the source trees the
+# Dockerfile copies is checked on its push to main, not on every pull request:
+# two uncached builds would add half an hour to most of them.
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "go.mod"
+      - "go.sum"
+      - "scripts/ci/reproducible-image.sh"
+      - ".github/workflows/reproducible-image.yml"
+      - ".github/workflows/docker-image.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "go.mod"
+      - "go.sum"
+      - "scripts/ci/reproducible-image.sh"
+      - ".github/workflows/reproducible-image.yml"
+      - ".github/workflows/docker-image.yml"
+      - "cmd/**"
+      - "internal/**"
+      - "migrations/**"
+      - "web/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reproducible-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  reproducible-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build twice from nothing and compare the image manifest digests
+        shell: bash
+        run: bash scripts/ci/reproducible-image.sh linux/amd64

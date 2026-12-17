@@ -80,7 +80,7 @@ func TestDisableTOTP2FA_BumpsSessionVersion(t *testing.T) {
 	preDisableVersion := ctx.user.AuthSessionVersion
 	assertAuthCookieOpensDashboard(t, ctx, preDisableCookie, "pre-disable cookie before the toggle")
 
-	form := url.Values{"password": {"StrongPass1"}}
+	form := url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}}
 	resp := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa", form, nil)
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusSeeOther {

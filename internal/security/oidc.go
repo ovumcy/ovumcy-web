@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -67,6 +68,10 @@ type OIDCConfig struct {
 	ResponseMode                OIDCResponseMode
 	PostLogoutRedirectURL       string
 	AutoProvisionAllowedDomains []string
+	// AllowedExtraAudiences lists the ID-token aud values, besides ClientID,
+	// the operator accepts (an IdP that always adds one, such as ZITADEL's
+	// project ID). Each is still a party that could replay the token here.
+	AllowedExtraAudiences []string
 }
 
 type OIDCClaims struct {
@@ -163,7 +168,10 @@ func (config OIDCConfig) Validate(cookieSecure bool, registrationOpen bool) erro
 	if err := config.validateCABundle(); err != nil {
 		return err
 	}
-	return config.validateProvisioningDomains()
+	if err := config.validateProvisioningDomains(); err != nil {
+		return err
+	}
+	return config.validateExtraAudiences()
 }
 
 func (config OIDCConfig) validateRuntimeModes(cookieSecure bool, registrationOpen bool) error {
@@ -241,6 +249,15 @@ func (config OIDCConfig) validateProvisioningDomains() error {
 	for _, domain := range config.AutoProvisionAllowedDomains {
 		if !isValidProvisioningDomain(domain) {
 			return fmt.Errorf("OIDC_AUTO_PROVISION_ALLOWED_DOMAINS contains invalid domain %q", domain)
+		}
+	}
+	return nil
+}
+
+func (config OIDCConfig) validateExtraAudiences() error {
+	for _, audience := range config.AllowedExtraAudiences {
+		if strings.ContainsFunc(audience, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }) {
+			return fmt.Errorf("OIDC_ALLOWED_EXTRA_AUDIENCES contains invalid audience %q", audience)
 		}
 	}
 	return nil
@@ -430,7 +447,7 @@ func (client *OIDCClient) ExchangeCode(ctx context.Context, code string, codeVer
 	if err := idToken.Claims(&claims); err != nil {
 		return OIDCExchangeResult{}, fmt.Errorf("decode oidc id_token claims: %w", err)
 	}
-	if err := checkIDTokenAuthorizedParty(idToken.Audience, claims.AuthorizedBy, client.config.ClientID); err != nil {
+	if err := checkIDTokenAuthorizedParty(idToken.Audience, claims.AuthorizedBy, client.config.ClientID, client.config.AllowedExtraAudiences); err != nil {
 		return OIDCExchangeResult{}, err
 	}
 	emailVerified, err := parseIDTokenEmailVerified(claims.EmailVerified)
@@ -604,14 +621,31 @@ func (client *OIDCClient) checkUserInfoBinding(info *oidc.UserInfo) error {
 	return nil
 }
 
+// ErrOIDCIDTokenForeignAudience refuses an ID token whose aud names anyone
+// besides this client. Callers may tell it apart for the operator's audit line;
+// the person signing in sees the generic SSO failure.
+var ErrOIDCIDTokenForeignAudience = errors.New("oidc id_token names an audience besides this client")
+
 // checkIDTokenAuthorizedParty adds what go-oidc's audience check leaves out
 // (OpenID Connect Core 3.1.3.7, items 4 and 5): an azp naming another client
-// is refused, and so is a token issued to several audiences without an azp,
-// since nothing then says it was issued for this client rather than merely
-// accepted by it.
-func checkIDTokenAuthorizedParty(audiences []string, authorizedParty string, clientID string) error {
+// is refused, and so is a token issued to several audiences without an azp.
+// Beyond Core, a token whose aud names any party besides this client and the
+// operator's allowedExtra list is refused even when azp names this client: that
+// token is also a valid credential at the other audience, so a relying party
+// there could replay it here, and azp — set by the same IdP — does not stop
+// that. The foreign-audience check runs before the no-azp one so every
+// unlisted audience is audited under the same cause.
+func checkIDTokenAuthorizedParty(audiences []string, authorizedParty string, clientID string, allowedExtra []string) error {
 	if authorizedParty != "" && authorizedParty != clientID {
 		return errors.New("oidc id_token azp names another client")
+	}
+	if !slices.Contains(audiences, clientID) {
+		return errors.New("oidc id_token aud does not include this client")
+	}
+	for _, audience := range audiences {
+		if audience != clientID && !slices.Contains(allowedExtra, audience) {
+			return ErrOIDCIDTokenForeignAudience
+		}
 	}
 	if authorizedParty == "" && len(audiences) > 1 {
 		return errors.New("oidc id_token has several audiences and no azp")
@@ -760,7 +794,22 @@ func sanitizeOIDCConfig(config OIDCConfig) OIDCConfig {
 	}
 	config.PostLogoutRedirectURL = strings.TrimSpace(config.PostLogoutRedirectURL)
 	config.AutoProvisionAllowedDomains = sanitizeProvisioningDomains(config.AutoProvisionAllowedDomains)
+	config.AllowedExtraAudiences = sanitizeExtraAudiences(config.AllowedExtraAudiences, config.ClientID)
 	return config
+}
+
+// sanitizeExtraAudiences trims and deduplicates the list, dropping blanks and
+// the client ID itself. Case is kept: aud is compared exactly.
+func sanitizeExtraAudiences(rawAudiences []string, clientID string) []string {
+	var audiences []string
+	for _, audience := range rawAudiences {
+		audience = strings.TrimSpace(audience)
+		if audience == "" || audience == clientID || slices.Contains(audiences, audience) {
+			continue
+		}
+		audiences = append(audiences, audience)
+	}
+	return audiences
 }
 
 func sanitizeProvisioningDomains(rawDomains []string) []string {

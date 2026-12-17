@@ -234,7 +234,7 @@ func TestTOTPDisableForHTMXAnswersWithTheDisabledPanelAndNoSeed(t *testing.T) {
 	enableTOTPForTest(t, &ctx)
 
 	response := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/2fa",
-		url.Values{"password": {"StrongPass1"}}, htmxHeaders())
+		url.Values{"password": {"StrongPass1"}, "code": {currentTOTPCode(t, "JBSWY3DPEHPK3PXP")}}, htmxHeaders())
 
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", response.StatusCode)

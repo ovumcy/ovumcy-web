@@ -569,3 +569,101 @@ func requireNoMirrorTagBeforeTheSignature(t *testing.T, output string) {
 		return
 	}
 }
+
+// TestTheMirrorLeavesAnAliasThatAlreadyNamesTheSignedDigestAlone runs the
+// alias loop against a Docker Hub whose tags answer a descriptor read as the
+// case says. A tag already on the signed digest is not copied again (Docker
+// Hub's tag immutability makes a same-digest rewrite undocumented ground);
+// every other answer — an absent tag, a refused read, another digest — still
+// copies, because a failed read must never skip a write.
+func TestTheMirrorLeavesAnAliasThatAlreadyNamesTheSignedDigestAlone(t *testing.T) {
+	job := workflowfile.Job(t, publishWorkflow, publishJob)
+	bash := requireBash(t)
+	script := stepScript(t, job, mirrorStep)
+
+	const otherDigest = "sha256:" + "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+
+	// aliasShim answers the descriptor read of `<mirror>:<tag>` from the
+	// per-tag mode variable and hands every other call to the Docker Hub shim.
+	aliasShim := strings.Join([]string{
+		`eval "hub_$(declare -f oras)"`,
+		`oras() {`,
+		`  if [ "$1 $2 $3" = "manifest fetch --descriptor" ]; then`,
+		`    case "$4" in`,
+		`      *:v2.0.0|*:latest)`,
+		`        printf 'ORAS %s\n' "$*" >&2`,
+		`        local mode`,
+		`        if [ "${4##*:}" = latest ]; then mode="$LATEST_MODE"; else mode="$VERSION_MODE"; fi`,
+		`        case "$mode" in`,
+		`          same) printf '{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"%s","size":1611}\n' "$DIGEST"; return 0 ;;`,
+		`          other) printf '{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"` + otherDigest + `","size":1611}\n'; return 0 ;;`,
+		`          pretty) printf '{\n  "mediaType": "application/vnd.oci.image.index.v1+json",\n  "digest": "%s",\n  "size": 1611,\n  "annotations": {"a": "b"}\n}\n' "$DIGEST"; return 0 ;;`,
+		`          error) printf 'Error: 429 toomanyrequests\n' >&2; return 1 ;;`,
+		`          *) printf 'Error response from registry: %s: not found\n' "$4" >&2; return 1 ;;`,
+		`        esac ;;`,
+		`    esac`,
+		`  fi`,
+		`  hub_oras "$@"`,
+		`}`,
+	}, "\n")
+
+	for _, testCase := range []struct {
+		name        string
+		version     string
+		latest      string
+		wantCopied  []string
+		wantSkipped []string
+	}{
+		{name: "both aliases already name the signed digest", version: "same", latest: "same", wantSkipped: []string{"v2.0.0", "latest"}},
+		{name: "a descriptor read in another JSON layout", version: "pretty", latest: "same", wantSkipped: []string{"v2.0.0", "latest"}},
+		{name: "an alias is absent", version: "absent", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"latest"}},
+		{name: "an alias names another digest", version: "same", latest: "other", wantCopied: []string{"latest"}, wantSkipped: []string{"v2.0.0"}},
+		{name: "the read of an alias fails", version: "error", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"latest"}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			preamble := `gh() { printf '%s\n' refs/tags/v2.0.0; }` + "\n" +
+				`sleep() { :; }` + "\n" +
+				highestTagExports + "\n" +
+				dockerHubShims(t, hubOptions{}) + "\n" + aliasShim
+			command := runBashScript(t, bash, job, mirrorStep, preamble+"\n"+script)
+			command.Env = append(os.Environ(),
+				"DIGEST="+hubSubjectDigest,
+				"TAG_REFS="+imageName+":v2.0.0\n"+imageName+":latest",
+				"IMAGE_NAME="+imageName,
+				"MIRROR_NAME="+mirrorName,
+				"IDENTITY_REGEXP="+identityRegexp,
+				"VERSION_MODE="+testCase.version,
+				"LATEST_MODE="+testCase.latest,
+				"GITHUB_OUTPUT=/dev/null",
+				"GITHUB_REPOSITORY=ovumcy/ovumcy-web",
+				"REF_TYPE=tag",
+				"REF_NAME=v2.0.0",
+				"VERIFY_ATTEMPTS="+strconv.Itoa(verifyAttempts),
+				"VERIFY_DELAY_SECONDS=0",
+				"RATE_LIMIT_ATTEMPTS=1",
+				"RATE_LIMIT_DELAY_SECONDS=0",
+			)
+			output, err := command.CombinedOutput()
+			if err != nil {
+				t.Fatalf("the step failed: %v\n%s", err, output)
+			}
+			text := string(output)
+			copyLine := func(tag string) string {
+				return "COSIGN copy --force " + imageName + "@" + hubSubjectDigest + " " + mirrorName + ":" + tag + "\n"
+			}
+			for _, tag := range testCase.wantCopied {
+				if !strings.Contains(text, copyLine(tag)) {
+					t.Errorf("the alias %s was not copied, and its read gave no match for the signed digest:\n%s", tag, text)
+				}
+			}
+			for _, tag := range testCase.wantSkipped {
+				if strings.Contains(text, copyLine(tag)) {
+					t.Errorf("the alias %s was copied though it already names the signed digest:\n%s", tag, text)
+				}
+				if !strings.Contains(text, mirrorName+":"+tag+" already names "+hubSubjectDigest) {
+					t.Errorf("the alias %s was not skipped for naming the signed digest:\n%s", tag, text)
+				}
+			}
+		})
+	}
+}

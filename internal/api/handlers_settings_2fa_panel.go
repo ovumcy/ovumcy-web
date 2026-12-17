@@ -9,6 +9,9 @@ import (
 const (
 	totpPanelEnabled  = "enabled"
 	totpPanelDisabled = "disabled"
+	// totpPanelDisabledRecoveryCodeUsed is a disable confirmed with the recovery
+	// code, which the disable spent: the panel says so and points at a new one.
+	totpPanelDisabledRecoveryCodeUsed = "disabled_recovery_code_used"
 )
 
 // respondTOTPPanel answers a committed enable or disable from an htmx form with
@@ -32,8 +35,11 @@ func (handler *Handler) respondTOTPPanel(c fiber.Ctx, user *models.User, outcome
 	}
 	messages := currentMessages(c)
 	statusKey := "settings.2fa.disabled_status"
-	if outcome == totpPanelEnabled {
+	switch outcome {
+	case totpPanelEnabled:
 		statusKey = "settings.2fa.enabled_status"
+	case totpPanelDisabledRecoveryCodeUsed:
+		statusKey = "settings.2fa.disabled_recovery_code_used_status"
 	}
 	data := fiber.Map{
 		"CurrentUser":           &fresh,

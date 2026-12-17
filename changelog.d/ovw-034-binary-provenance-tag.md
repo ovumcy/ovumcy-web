@@ -1,0 +1,2 @@
+### Security
+- **The provenance of a release binary now records the tag and the tagged commit.** The binaries workflow used to start from a `workflow_run` trigger, which runs on the default branch, so the attestation's certificate named `refs/heads/main`. It is now called from the tag's own run once the image is published and its mirror verified. Verify an archive with `gh attestation verify` pinned to `--source-ref "refs/tags/$TAG" --source-digest "${SHA:?}"` (README, SECURITY.md); releases published earlier keep the old certificate and cannot be re-attested.

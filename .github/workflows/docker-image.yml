@@ -1008,6 +1008,26 @@ jobs:
           echo "main's tip ${tip} is '${relation}' relative to ${GITHUB_SHA}, not a newer commit, so this run goes on to the publish job's own freshness check."
           echo "is_tip=true" >> "$GITHUB_OUTPUT"
 
+  approve-release:
+    # Tag path only: a person approves the release before anything public
+    # exists. The `release-approval` environment carries a required reviewer,
+    # so this job waits for that approval; `publish` and `release-binaries`
+    # run only over its `success`. It reads no secret and holds no scope: the
+    # approval is the whole of its work, and the summary names what was
+    # approved, the tag and the commit it resolved to.
+    needs: verify-release-tag
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    environment: release-approval
+    permissions: {}
+    steps:
+      - name: Record the approved tag and commit
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          printf 'Release approved: tag `%s` at commit `%s`.\n' "$RELEASE_TAG" "$RELEASE_SHA" >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     # The Docker Hub publishing credential is read here, so the job runs in
     # the `release` environment: once that credential lives in the
@@ -1019,6 +1039,7 @@ jobs:
     needs:
       - verify-release-tag
       - confirm-main-tip
+      - approve-release
     # A skipped `needs:` dependency blocks the dependent job unless its own `if`
     # says otherwise, and on the `workflow_call` path the gate above is skipped
     # by design — without this, `:main` would simply stop publishing.
@@ -1033,7 +1054,11 @@ jobs:
     # `success` AND its answer `true`, so a job that failed, was cancelled or
     # answered nothing never publishes, and a commit that is no longer the
     # newest on `main` is skipped before it can replace a waiting newer one.
-    if: ${{ !cancelled() && (needs.verify-release-tag.result == 'success' || (needs.verify-release-tag.result == 'skipped' && github.ref_type != 'tag')) && (github.ref_type == 'tag' || (needs.confirm-main-tip.result == 'success' && needs.confirm-main-tip.outputs.is_tip == 'true')) }}
+    #
+    # The third conjunct is the release approval, in the same fail-safe shape:
+    # on a tag only its `success` publishes; `skipped` passes only off the tag
+    # path, where the approval job does not run.
+    if: ${{ !cancelled() && (needs.verify-release-tag.result == 'success' || (needs.verify-release-tag.result == 'skipped' && github.ref_type != 'tag')) && (github.ref_type == 'tag' || (needs.confirm-main-tip.result == 'success' && needs.confirm-main-tip.outputs.is_tip == 'true')) && (needs.approve-release.result == 'success' || (needs.approve-release.result == 'skipped' && github.ref_type != 'tag')) }}
     # ONE PUBLISH AT A TIME PER ALIAS SET. ci.yml gives every push to `main`
     # its own concurrency group so that no push run is ever cancelled, and this
     # job had none, so two commits' publishes ran side by side and each wrote
@@ -1128,18 +1153,24 @@ jobs:
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
       - name: Log in to Docker Hub
         # Authenticated base-image pulls avoid the anonymous rate limit that causes
         # intermittent "i/o timeout" failures when resolving docker.io images.
-        # Skipped if the secret is absent, so the build still works without it.
+        # Before the builder is set up, so its own BuildKit image is pulled
+        # authenticated too. Skipped if the secret is absent, so the build
+        # still works without it.
         if: ${{ env.DOCKERHUB_USERNAME != '' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # The same pin as scripts/ci/reproducible-image.sh: the rebuild
+          # check compares against what this BuildKit produced.
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -1238,11 +1269,46 @@ jobs:
               ;;
           esac
 
+      # The image's one clock. BuildKit stamps every layer file, the image
+      # config's `created` and its history with the time of the build unless it
+      # is given SOURCE_DATE_EPOCH and told to rewrite layer timestamps, so two
+      # builds of one commit hash differently by their wall clocks alone. The
+      # commit time is the same on every build of the commit. Its RFC 3339 form
+      # also replaces metadata-action's `org.opencontainers.image.created`
+      # label, which is the event's time and would put the clock back.
+      # scripts/ci/reproducible-image.sh and the `reproducible-image` workflow
+      # build the image twice from nothing and compare the per-platform image
+      # manifest digests; the claim is that digest, not the index's.
+      - name: Read the commit time the image is stamped with
+        id: epoch
+        shell: bash
+        run: |
+          set -euo pipefail
+          epoch="$(git log -1 --format=%ct HEAD)"
+          case "$epoch" in
+            '' | *[!0-9]*)
+              echo "::error::could not read the commit time of ${GITHUB_SHA}, so the image has no reproducible timestamp."
+              exit 1
+              ;;
+          esac
+          created="$(date -u -d "@${epoch}" +%Y-%m-%dT%H:%M:%SZ)"
+          case "$created" in
+            [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
+            *)
+              echo "::error::could not format the commit time ${epoch} of ${GITHUB_SHA}."
+              exit 1
+              ;;
+          esac
+          echo "epoch=${epoch}" >> "$GITHUB_OUTPUT"
+          echo "created=${created}" >> "$GITHUB_OUTPUT"
+
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ steps.image.outputs.name }}
+          labels: |
+            org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
           # Without this the action's default (`latest=auto`) adds `latest` to
           # EVERY tag event on its own, whatever the raw line below says: a
           # pre-release or a backport tag would move the alias the decision
@@ -1296,6 +1362,7 @@ jobs:
           # published image serves a per-release asset cache-bust token.
           build-args: |
             BUILD_REVISION=${{ github.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
@@ -1303,7 +1370,7 @@ jobs:
           # repository it is pushing into without a tag to read it from. `tags:`
           # and `push:` are deliberately absent: either one would put a public
           # alias back in front of the signature.
-          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true
 
       - name: Pull Trivy image
         uses: ./.github/actions/docker-pull-retry
@@ -2424,11 +2491,11 @@ jobs:
           # limit still standing after the last ends the step. Nothing is
           # passed over. Asking again is safe because every call is idempotent
           # where it lands: a copy moves content-addressed bytes, to a digest
-          # or to an alias `--force` rewrites to that same digest; a read-back
-          # changes nothing; and a signing call refused partway leaves at most
-          # one extra Rekor entry and bundle per repeated attempt, all for the
-          # same digest and identity, which the read-back accepts like the
-          # first.
+          # or to an alias that already names that digest (skipped) or that
+          # `--force` rewrites to it; a read-back changes nothing; and a
+          # signing call refused partway leaves at most one extra Rekor entry
+          # and bundle per repeated attempt, all for the same digest and
+          # identity, which the read-back accepts like the first.
           call_log="$(mktemp)"
           trap 'rm -f "$call_log"' EXIT
 
@@ -2683,7 +2750,24 @@ jobs:
           fi
           echo "latest_dropped=${latest_dropped}" >> "$GITHUB_OUTPUT"
 
+          # An alias already naming the signed digest is left alone: where
+          # Docker Hub tag immutability is enabled for the version and `sha-`
+          # tags, what it does to a same-digest rewrite is undocumented, so a
+          # re-run of a release must not depend on it. Anything but an exact match — an
+          # absent tag, a failed or rate-limited read, another digest — still
+          # copies: a failed read must never skip a write, and a different
+          # digest on an immutable tag is refused loudly by the copy itself.
           for tag in "${tags[@]}"; do
+            current=""
+            if oras manifest fetch --descriptor "${MIRROR_NAME}:${tag}" > "$fetched_manifest" 2>/dev/null; then
+              current="$(python3 -c '
+          import json, sys
+          print(json.load(open(sys.argv[1], encoding="utf-8")).get("digest", ""))' "$fetched_manifest" 2>/dev/null || true)"
+            fi
+            if [ -n "${current}" ] && [ "${current}" = "${DIGEST}" ]; then
+              echo "${MIRROR_NAME}:${tag} already names ${DIGEST}; not rewritten."
+              continue
+            fi
             mirror_copy "${IMAGE_NAME}@${DIGEST}" "${MIRROR_NAME}:${tag}"
             echo "${MIRROR_NAME}:${tag} <- ${IMAGE_NAME}@${DIGEST}"
           done
@@ -2811,9 +2895,8 @@ jobs:
   # is answered by re-running THIS job: re-running the publish job rebuilds,
   # and a rebuilt digest is refused against a release tag already written.
   # Red here means the release is public and not yet verifiable the documented
-  # way; it never retracts a tag. It does hold back what waits on this
-  # workflow's conclusion — release-binaries.yml on a tag — until the job is
-  # re-run green.
+  # way; it never retracts a tag. It does hold back the `release-binaries`
+  # job below, which needs it, until the job is re-run green.
   #
   # `!cancelled()` because `publish` always has one skipped ancestor
   # (`verify-release-tag` off a tag, `confirm-main-tip` on one), and the
@@ -2934,3 +3017,31 @@ jobs:
           cat "$verify_log" >&2
 
           echo "${mirror_ref} verifies on Docker Hub with the documented command, pinned to ${SIGNED_REF} at ${SIGNED_SHA}."
+
+  # The static binaries for a release tag, attested and attached to a draft
+  # release. Called here, inside the tag push's own run, rather than started by
+  # a `workflow_run` trigger: that trigger runs on the default branch, so the
+  # attestation's certificate recorded `refs/heads/main` and no tag. A reusable
+  # workflow called from this run sees this run's ref and commit, so the
+  # certificate records the tag and the tagged commit, and its signer stays
+  # release-binaries.yml.
+  #
+  # Tag push only: when ci.yml calls this workflow for `main` the run's ref is a
+  # branch. `!cancelled()` because `verify-mirror` has a skipped ancestor off a
+  # tag, and both dependencies are judged by name so a skipped or failed mirror
+  # verification holds the binaries back; re-running `verify-mirror` alone, once
+  # green, runs this job. The permissions are the union the called jobs ask
+  # for; each of its jobs narrows its own token.
+  release-binaries:
+    needs: [approve-release, publish, verify-mirror]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && needs.approve-release.result == 'success' && needs.publish.result == 'success' && needs.verify-mirror.result == 'success' }}
+    uses: ./.github/workflows/release-binaries.yml
+    concurrency:
+      group: release-binaries-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write

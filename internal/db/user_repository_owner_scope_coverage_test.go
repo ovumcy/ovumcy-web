@@ -97,6 +97,9 @@ func TestUserRepositoryOwnerScopedWritersRefuseZeroOwner(t *testing.T) {
 		"UpdatePasswordRecoveryCodeAndRevokeSessions": func() error {
 			return repo.UpdatePasswordRecoveryCodeAndRevokeSessions(ctx, 0, 1, "hash", "recovery", true, nil)
 		},
+		"DisableTOTPConsumingRecoveryCodeAndRevokeSessions": func() error {
+			return repo.DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx, 0, 1)
+		},
 	}
 
 	for name, call := range cases {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 	"github.com/pquerna/otp/totp"
@@ -35,6 +36,13 @@ func setupTOTPForUser(t *testing.T, database *gorm.DB, userID uint, secretKey []
 	return key.Secret()
 }
 
+// disableTOTPOutOfBandForTest turns 2FA off through the production repository
+// write, without the route's password and second-factor checks: fixtures that
+// re-arm enrollment use it, the disable route is not their subject.
+func disableTOTPOutOfBandForTest(database *gorm.DB, userID uint, sessionVersion int) error {
+	return db.NewRepositories(database).Users.UpdateTOTPFieldsAndRevokeSessions(context.Background(), userID, services.NormalizeAuthSessionVersion(sessionVersion), "", false, 0)
+}
+
 // dbUserRepoForTest adapts *gorm.DB to services.TOTPUserRepository for test setup.
 // Its TOTP write bumps the session version unconditionally: it seeds fixtures,
 // and the compare-and-set the production repository runs is not its subject.
@@ -46,6 +54,17 @@ func (r *dbUserRepoForTest) UpdateTOTPFieldsAndRevokeSessions(ctx context.Contex
 		"totp_enabled":         enabled,
 		"totp_last_used_step":  lastUsedStep,
 		"auth_session_version": gorm.Expr("auth_session_version + 1"),
+	}).Error
+}
+
+func (r *dbUserRepoForTest) DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, _ int) error {
+	return r.db.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]any{
+		"totp_secret":               "",
+		"totp_enabled":              false,
+		"totp_last_used_step":       int64(0),
+		"recovery_code_hash":        "",
+		"recovery_code_revealed_at": nil,
+		"auth_session_version":      gorm.Expr("auth_session_version + 1"),
 	}).Error
 }
 

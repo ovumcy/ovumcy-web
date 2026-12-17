@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"sync/atomic"
@@ -157,7 +156,7 @@ func TestVerifyTOTP2FAEnrollmentCommittedEnrollmentResetsTheTOTPEnrollBudget(t *
 	// Turn 2FA off out of band (its own route draws settings.reauth, not this
 	// budget) and carry the session past the revocation that came with it.
 	ctx.refreshAuthCookie(t)
-	if err := getTOTPServiceForTest(ctx.database).DisableTOTP(context.Background(), ctx.user.ID, ctx.user.AuthSessionVersion); err != nil {
+	if err := disableTOTPOutOfBandForTest(ctx.database, ctx.user.ID, ctx.user.AuthSessionVersion); err != nil {
 		t.Fatalf("DisableTOTP: %v", err)
 	}
 	ctx.refreshAuthCookie(t)

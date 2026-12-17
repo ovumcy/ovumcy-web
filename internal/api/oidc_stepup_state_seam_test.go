@@ -137,7 +137,7 @@ func dispatchStepupForTest(t *testing.T, state oidcStepupState, exchange oidcCal
 func stepupSeamPurposes(t *testing.T, userID uint) map[string]oidcStepupState {
 	t.Helper()
 
-	localPassword, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, userID, "$2a$10$notarealhashnotarealhashnotarealhashnotarealhashnota")
+	localPassword, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, userID, "$2a$10$notarealhashnotarealhashnotarealhashnotarealhashnota", 1, false)
 	if err != nil {
 		t.Fatalf("build local-password step-up state: %v", err)
 	}

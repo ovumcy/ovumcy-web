@@ -80,7 +80,7 @@ func newFullPageFallbackApp(t *testing.T, options onboardingTestAppOptions) (*fi
 	})
 	app.Get("/__seed/oidc-stepup", func(c fiber.Ctx) error {
 		userID := uint(fiber.Query(c, "user_id", 0))
-		state, stateErr := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, userID, "prepared-hash")
+		state, stateErr := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, userID, "prepared-hash", 1, false)
 		if stateErr != nil {
 			return c.Status(fiber.StatusInternalServerError).SendString(stateErr.Error())
 		}

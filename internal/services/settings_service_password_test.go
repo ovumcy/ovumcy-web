@@ -393,7 +393,7 @@ func TestPrepareAndFinalizeLocalPasswordSetup(t *testing.T) {
 		t.Fatal("Prepare must not flip LocalAuthEnabled")
 	}
 
-	recoveryCode, err := service.FinalizeLocalPasswordSetup(context.Background(), user, preparedHash, true, noopRecoveryCodeDelivery)
+	recoveryCode, err := service.FinalizeLocalPasswordSetup(context.Background(), user, preparedHash, true, false, noopRecoveryCodeDelivery)
 	if err != nil {
 		t.Fatalf("FinalizeLocalPasswordSetup() unexpected error: %v", err)
 	}
@@ -428,12 +428,40 @@ func TestFinalizeLocalPasswordSetupRejectsWhenAlreadyEnabled(t *testing.T) {
 	service := NewSettingsService(repo)
 	user := &models.User{ID: 88, LocalAuthEnabled: true}
 
-	_, err := service.FinalizeLocalPasswordSetup(context.Background(), user, "some-bcrypt-hash", true, noopRecoveryCodeDelivery)
+	_, err := service.FinalizeLocalPasswordSetup(context.Background(), user, "some-bcrypt-hash", true, false, noopRecoveryCodeDelivery)
 	if !errors.Is(err, ErrSettingsPasswordChangeInvalidInput) {
 		t.Fatalf("expected ErrSettingsPasswordChangeInvalidInput, got %v", err)
 	}
 	if repo.updatePasswordCalled {
 		t.Fatal("must not touch DB when local auth already enabled")
+	}
+}
+
+// TestFinalizeLocalPasswordSetupWithTwoFactorOnRequiresTheSecondFactor: the
+// enrollment mints a recovery code, which turns 2FA off, so on an account with
+// 2FA on (reachable with no local password after a backup restore) a step-up
+// that verified no second factor writes nothing, in either sign-in mode
+// (WEB-626).
+func TestFinalizeLocalPasswordSetupWithTwoFactorOnRequiresTheSecondFactor(t *testing.T) {
+	for _, localSignIn := range []bool{true, false} {
+		repo := &stubSettingsUserRepo{priorSessionVersion: 5}
+		service := NewSettingsService(repo)
+		user := &models.User{ID: 77, AuthSessionVersion: 5, TOTPEnabled: true, RecoveryCodeHash: "held-hash"}
+
+		_, err := service.FinalizeLocalPasswordSetup(context.Background(), user, "prepared-bcrypt-hash", localSignIn, false, noopRecoveryCodeDelivery)
+		if !errors.Is(err, ErrLocalPasswordSetupSecondFactorRequired) {
+			t.Fatalf("local sign-in %v: expected ErrLocalPasswordSetupSecondFactorRequired, got %v", localSignIn, err)
+		}
+		if repo.updatePasswordCalled || user.LocalAuthEnabled || user.RecoveryCodeHash != "held-hash" {
+			t.Fatalf("local sign-in %v: a refused enrollment changed state: write=%v local=%v", localSignIn, repo.updatePasswordCalled, user.LocalAuthEnabled)
+		}
+
+		if _, err := service.FinalizeLocalPasswordSetup(context.Background(), user, "prepared-bcrypt-hash", localSignIn, true, noopRecoveryCodeDelivery); err != nil {
+			t.Fatalf("local sign-in %v: a verified second factor must let the enrollment commit, got %v", localSignIn, err)
+		}
+		if !repo.updatePasswordCalled || user.RecoveryCodeHash == "held-hash" {
+			t.Fatalf("local sign-in %v: expected the write to replace the held recovery code", localSignIn)
+		}
 	}
 }
 
@@ -445,7 +473,7 @@ func TestFinalizeLocalPasswordSetupWithoutLocalSignInMintsNoRecoveryCode(t *test
 	user := &models.User{ID: 77, AuthSessionVersion: 5, RecoveryCodeHash: "stale-hash"}
 
 	delivered := "unset"
-	recoveryCode, err := service.FinalizeLocalPasswordSetup(context.Background(), user, "prepared-bcrypt-hash", false, func(_ *models.User, code string) error {
+	recoveryCode, err := service.FinalizeLocalPasswordSetup(context.Background(), user, "prepared-bcrypt-hash", false, false, func(_ *models.User, code string) error {
 		delivered = code
 		return nil
 	})
@@ -488,7 +516,7 @@ func TestLocalPasswordEnrollmentRefusesANilDeliveryBeforeItsWrite(t *testing.T) 
 		t.Fatalf("PrepareLocalPasswordHash() unexpected error: %v", err)
 	}
 	recoveryCode, err := callRotationRecoveringPanic(func() (string, error) {
-		return service.FinalizeLocalPasswordSetup(context.Background(), &acting, preparedHash, true, nil)
+		return service.FinalizeLocalPasswordSetup(context.Background(), &acting, preparedHash, true, false, nil)
 	})
 	if !errors.Is(err, ErrRecoveryCodeDeliveryRequired) {
 		t.Errorf("expected ErrRecoveryCodeDeliveryRequired, got %v", err)
@@ -535,7 +563,7 @@ func TestFinalizeLocalPasswordSetupScopesTheWriteToTheActingOwner(t *testing.T) 
 	if err != nil {
 		t.Fatalf("PrepareLocalPasswordHash() unexpected error: %v", err)
 	}
-	recoveryCode, err := service.FinalizeLocalPasswordSetup(context.Background(), &acting, preparedHash, true, noopRecoveryCodeDelivery)
+	recoveryCode, err := service.FinalizeLocalPasswordSetup(context.Background(), &acting, preparedHash, true, false, noopRecoveryCodeDelivery)
 	if err != nil {
 		t.Fatalf("FinalizeLocalPasswordSetup() unexpected error: %v", err)
 	}

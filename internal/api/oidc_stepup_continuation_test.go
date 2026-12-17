@@ -229,7 +229,7 @@ func TestStepupContinuationRefusesASessionThatDidNotStartIt(t *testing.T) {
 func TestOIDCStepupContinuationRefusesAPayloadItCannotComplete(t *testing.T) {
 	t.Parallel()
 
-	valid, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, 7, "argon2id$hash")
+	valid, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, 7, "argon2id$hash", 1, false)
 	if err != nil {
 		t.Fatalf("build step-up state: %v", err)
 	}

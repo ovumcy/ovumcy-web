@@ -1,9 +1,1 @@
-<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ovumcyIconTitle ovumcyIconDesc">
-  <title id="ovumcyIconTitle">Ovumcy icon</title>
-  <desc id="ovumcyIconDesc">Abstract cycle ring with coral core.</desc>
-
-  <path d="M30 8C44.359 8 56 19.641 56 34" stroke="#A989E7" stroke-width="5.2" stroke-linecap="round"/>
-  <path d="M52.852 41.279C49.856 51.4 40.477 58.8 29.391 58.8C15.865 58.8 4.8 47.735 4.8 34.209" stroke="#A989E7" stroke-width="5.2" stroke-linecap="round"/>
-  <path d="M8.425 26.312C11.572 16.344 20.9 9.2 31.901 9.2" stroke="#FF7F93" stroke-width="3.8" stroke-linecap="round"/>
-  <circle cx="38.8" cy="24.2" r="6.8" fill="#FF7F93"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 200 200" role="img" aria-label="Ovumcy"><defs><linearGradient id="wrap" x1="15%" y1="100%" x2="82%" y2="8%"><stop stop-color="#6226A7"/><stop offset=".58" stop-color="#9455D9"/><stop offset="1" stop-color="#BE96F3"/></linearGradient><linearGradient id="cover" x1="0%" y1="100%" x2="77%" y2="4%"><stop stop-color="#AD5EDA"/><stop offset=".55" stop-color="#F66C93"/><stop offset="1" stop-color="#FF9A7C"/></linearGradient><linearGradient id="core" x1="14%" y1="8%" x2="62%" y2="99%"><stop stop-color="#FF9B7F"/><stop offset="1" stop-color="#FC5679"/></linearGradient></defs><path fill="url(#wrap)" d="M7 126 C5 112 17 111 27 122 C45 145 64 160 93 160 C136 160 165 120 163 84 C162 51 148 28 119 10 C165 12 197 49 195 99 C193 152 149 195 93 195 C51 195 12 164 7 126Z"/><path fill="url(#cover)" d="M7 65 C17 31 46 7 74 7 C99 7 117 19 129 39 C94 30 65 49 55 79 C48 104 54 124 73 136 C47 130 43 101 18 94 C6 91 3 78 7 65Z"/><path fill="url(#core)" d="M138 87a26 26 0 1 1 -52 0a26 26 0 1 1 52 0Z"/></svg>

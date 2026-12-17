@@ -95,6 +95,10 @@ type TOTPUserRepository interface {
 	// updated (the step is now consumed by this caller) and false when the step
 	// was already at or beyond `step` (replay or concurrent loser).
 	ClaimTOTPStep(ctx context.Context, userID uint, step int64) (bool, error)
+	// DisableTOTPConsumingRecoveryCodeAndRevokeSessions is the disable write for
+	// a disable confirmed with the recovery code: the TOTP columns are cleared
+	// and the recovery code is spent in one compare-and-set write.
+	DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int) error
 }
 
 // aadForTOTPSecret returns the additional-authenticated-data used to bind
@@ -294,8 +298,21 @@ func (service *TOTPService) EnableTOTP(ctx context.Context, userID uint, expecte
 // happens only from expectedSessionVersion, as in EnableTOTP. The replay floor
 // returns to 0: with the secret gone there is no step left to claim, and the
 // next enrollment sets its own.
-func (service *TOTPService) DisableTOTP(ctx context.Context, userID uint, expectedSessionVersion int) error {
-	if err := service.users.UpdateTOTPFieldsAndRevokeSessions(ctx, userID, NormalizeAuthSessionVersion(expectedSessionVersion), "", false, 0); err != nil {
+//
+// proof is what VerifySecondFactor returned for this account; a zero
+// proof is refused with ErrTOTPDisableUnproven before anything is written. A
+// proof earned with the recovery code spends that code in the same write.
+func (service *TOTPService) DisableTOTP(ctx context.Context, userID uint, expectedSessionVersion int, proof TOTPDisableProof) error {
+	if !proof.verified || proof.userID != userID {
+		return ErrTOTPDisableUnproven
+	}
+	var err error
+	if proof.recoveryCodeUsed {
+		err = service.users.DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx, userID, NormalizeAuthSessionVersion(expectedSessionVersion))
+	} else {
+		err = service.users.UpdateTOTPFieldsAndRevokeSessions(ctx, userID, NormalizeAuthSessionVersion(expectedSessionVersion), "", false, 0)
+	}
+	if err != nil {
 		if errors.Is(err, ErrAuthSessionVersionChanged) {
 			return ErrAuthSessionVersionChanged
 		}

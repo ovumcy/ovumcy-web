@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/screenshots/ovumcy-logo-horizontal.svg" alt="Ovumcy" width="640">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ovumcy-logo-horizontal-dark.svg">
+    <img src="docs/screenshots/ovumcy-logo-horizontal.svg" alt="Ovumcy" width="640">
+  </picture>
 </p>
 
 <p align="center">
@@ -157,6 +160,18 @@ docker buildx imagetools inspect "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}" --forma
 
 The Docker Hub mirror answers to checks 1 and 2: substitute `docker.io/ovumcy/ovumcy-web` for the GHCR name, in the digest lookup too. The mirror is a copy of the signed manifest, not a second build; it is signed on Docker Hub itself by the same workflow identity over the same digest, and the release workflow refuses to report the mirror published until that signature verifies on Docker Hub. Details: [SECURITY.md](SECURITY.md#verifying-release-authenticity).
 
+<a id="rebuild-the-image" name="rebuild-the-image"></a>
+**Rebuild the image and compare.** The Go binary in the image is bit-for-bit reproducible, and from the first release after this was added the image around it is too: the publish workflow builds with `SOURCE_DATE_EPOCH` set to the commit's time and `rewrite-timestamp=true`, so no layer file, history entry or `created` label carries the wall clock of the build. The claim is exact and narrow: the **image manifest of one platform** (config, layers, timestamps) has the same digest on every build of one commit **with the same labels**, on one BuildKit version. The labels are part of the image config and the publisher sets some that the commit does not decide (`org.opencontainers.image.version` is `main` on the push to `main` and the version on the tag), so the script reads them from the published image and replays them. It is **not** a claim about the multi-platform index digest that a tag and the compose pin name, because the index also lists the SBOM and provenance attestation manifests, which record the build's invocation. Rebuild one platform and compare it with the published one:
+
+```bash
+git clone https://github.com/ovumcy/ovumcy-web && cd ovumcy-web && git checkout "${SHA:?}"
+# Builds twice from nothing with the published image's labels, then compares with that
+# platform's manifest digest in the published index; nothing is pushed anywhere
+bash scripts/ci/reproducible-image.sh linux/amd64 "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}"
+```
+
+The script exits 0 and prints `matches the published linux/amd64 image manifest` when your BuildKit compresses layers the way the publisher's did; a different digest on a different BuildKit version is not by itself a sign of tampering, and the pull-request check in `.github/workflows/reproducible-image.yml` only proves two builds on one toolchain agree. The signature and provenance checks above remain the verification; this is an additional way to audit them.
+
 The `v2.5.0` tag is mutable, which is why the shipped compose files and example `.env` templates name it together with its digest: `pull_policy: always` re-pulls on every restart, and only the digest keeps those restarts on the bytes you checked. If you set `OVUMCY_IMAGE` yourself, pin the digest you just checked rather than the bare tag:
 
 ```bash
@@ -173,17 +188,21 @@ echo "OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}"
 Each new GitHub Release carries static Linux binaries for `amd64` and `arm64` (`ovumcy_<tag>_linux_<arch>.tar.gz`), a `SHA256SUMS` file and a build provenance attestation; releases published before these were added have none. The binary is self-contained: templates, assets, translations, migrations and time zone data are built in, so the host needs neither Go nor Node.js, only a CA certificate bundle for outbound HTTPS (OIDC sign-in, webhooks). Verify the archive before you run it:
 
 ```bash
-TAG=<tag>
+TAG=v2.5.0
+# The commit the tag names, read from the source repository rather than from the release
+SHA=$(git ls-remote https://github.com/ovumcy/ovumcy-web "refs/tags/$TAG^{}" | cut -f1)
+
 sha256sum --check --ignore-missing SHA256SUMS
-# The archive is an asset of this release, by digest, not by file name
-gh release verify-asset "$TAG" "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web
-# Built by the release workflow of this repository
+# Build provenance: built by this workflow from this tag at this commit
 gh attestation verify "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web \
-  --signer-workflow ovumcy/ovumcy-web/.github/workflows/release-binaries.yml
+  --signer-workflow ovumcy/ovumcy-web/.github/workflows/release-binaries.yml \
+  --source-ref "refs/tags/$TAG" --source-digest "${SHA:?}"
+# Release attestation: GitHub's own record that this archive belongs to this published release
+gh release verify-asset "$TAG" "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web
 tar -xzf "ovumcy_${TAG}_linux_amd64.tar.gz"
 ```
 
-The build provenance alone does not tie an archive to its release: the workflow runs from `main` after the image is published, so the attestation records `refs/heads/main`, not the tag. A renamed archive from an older release passes `gh attestation verify`. `gh release verify-asset` closes that gap, because GitHub's signed release attestation lists each asset of the release by digest.
+`${SHA:?}` stops a command whose lookup came back empty: `gh` reads an empty commit as no constraint at all. The provenance certificate of a release binary records the tag and the tagged commit, so an archive attested for another tag, another commit or `main` fails the second command. Releases v2.5.0 and earlier carry a certificate that records `refs/heads/main` instead: for those, run the same `gh attestation verify` without `--source-ref` and `--source-digest`, which checks the signer workflow only; `gh release verify-asset` still ties each of their archives to its release by digest.
 
 Then start it with a secret, a database path and a restore fence path. The fence directory must be on persistent storage and outside whatever your database backups capture, and both paths must be absolute: see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). Without `CALENDAR_FEED_FENCE_PATH` the server refuses to start.
 

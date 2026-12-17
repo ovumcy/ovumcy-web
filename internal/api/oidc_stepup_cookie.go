@@ -62,24 +62,35 @@ func (operation oidcStepupErasureOperation) valid() bool {
 }
 
 type oidcStepupState struct {
-	Purpose      oidcStepupPurpose          `json:"purpose"`
-	UserID       uint                       `json:"user_id"`
-	State        string                     `json:"state"`
-	Nonce        string                     `json:"nonce"`
-	CodeVerifier string                     `json:"code_verifier"`
-	PasswordHash string                     `json:"password_hash"`
-	Operation    oidcStepupErasureOperation `json:"operation,omitempty"`
-	ExpiresAt    string                     `json:"expires_at"`
-	BinderHash   string                     `json:"binder_hash"`
+	Purpose      oidcStepupPurpose `json:"purpose"`
+	UserID       uint              `json:"user_id"`
+	State        string            `json:"state"`
+	Nonce        string            `json:"nonce"`
+	CodeVerifier string            `json:"code_verifier"`
+	PasswordHash string            `json:"password_hash"`
+	// SessionVersion and SecondFactor bind a local-password setup to what its
+	// start verified: the session version the owner held, and whether a second
+	// factor was presented because the account had 2FA on. The enrollment
+	// replaces the recovery code, so a code checked at the start is spent only
+	// if nothing moved the version in between (WEB-626).
+	SessionVersion int                        `json:"session_version,omitempty"`
+	SecondFactor   bool                       `json:"second_factor,omitempty"`
+	Operation      oidcStepupErasureOperation `json:"operation,omitempty"`
+	ExpiresAt      string                     `json:"expires_at"`
+	BinderHash     string                     `json:"binder_hash"`
 }
 
 // newOIDCStepupState builds the local-password-setup state, which carries the
-// prepared password hash the callback commits.
-func newOIDCStepupState(now time.Time, purpose oidcStepupPurpose, userID uint, passwordHash string) (oidcStepupState, error) {
+// prepared password hash the callback commits, the session version the start
+// saw, and whether the start verified a second factor.
+func newOIDCStepupState(now time.Time, purpose oidcStepupPurpose, userID uint, passwordHash string, sessionVersion int, secondFactor bool) (oidcStepupState, error) {
 	if strings.TrimSpace(passwordHash) == "" {
 		return oidcStepupState{}, errors.New("oidc stepup state requires password hash")
 	}
-	return newOIDCStepupStateForPurpose(now, purpose, userID, passwordHash, "")
+	if sessionVersion <= 0 {
+		return oidcStepupState{}, errors.New("oidc stepup state requires session version")
+	}
+	return newOIDCStepupStateForPurpose(now, purpose, userID, passwordHash, "", sessionVersion, secondFactor)
 }
 
 // newOIDCErasureStepupState builds the erasure state. It carries no password
@@ -89,7 +100,7 @@ func newOIDCErasureStepupState(now time.Time, userID uint, operation oidcStepupE
 	if !operation.valid() {
 		return oidcStepupState{}, errors.New("oidc stepup state requires a known erasure operation")
 	}
-	return newOIDCStepupStateForPurpose(now, oidcStepupPurposeErasure, userID, "", operation)
+	return newOIDCStepupStateForPurpose(now, oidcStepupPurposeErasure, userID, "", operation, 0, false)
 }
 
 // newOIDCIdentityLinkStepupState builds the identity-link state. Like erasure
@@ -97,10 +108,10 @@ func newOIDCErasureStepupState(now time.Time, userID uint, operation oidcStepupE
 // prove a fresh interactive authentication before ConfirmAndLinkIdentity runs
 // against whatever (issuer, subject) the exchange returns.
 func newOIDCIdentityLinkStepupState(now time.Time, userID uint) (oidcStepupState, error) {
-	return newOIDCStepupStateForPurpose(now, oidcStepupPurposeIdentityLink, userID, "", "")
+	return newOIDCStepupStateForPurpose(now, oidcStepupPurposeIdentityLink, userID, "", "", 0, false)
 }
 
-func newOIDCStepupStateForPurpose(now time.Time, purpose oidcStepupPurpose, userID uint, passwordHash string, operation oidcStepupErasureOperation) (oidcStepupState, error) {
+func newOIDCStepupStateForPurpose(now time.Time, purpose oidcStepupPurpose, userID uint, passwordHash string, operation oidcStepupErasureOperation, sessionVersion int, secondFactor bool) (oidcStepupState, error) {
 	if userID == 0 {
 		return oidcStepupState{}, errors.New("oidc stepup state requires user id")
 	}
@@ -116,14 +127,16 @@ func newOIDCStepupStateForPurpose(now time.Time, purpose oidcStepupPurpose, user
 		return oidcStepupState{}, err
 	}
 	built := oidcStepupState{
-		Purpose:      purpose,
-		UserID:       userID,
-		State:        state,
-		Nonce:        nonce,
-		CodeVerifier: oauth2.GenerateVerifier(),
-		PasswordHash: passwordHash,
-		Operation:    operation,
-		ExpiresAt:    now.UTC().Add(oidcStepupCookieTTL).Format(time.RFC3339Nano),
+		Purpose:        purpose,
+		UserID:         userID,
+		State:          state,
+		Nonce:          nonce,
+		CodeVerifier:   oauth2.GenerateVerifier(),
+		PasswordHash:   passwordHash,
+		SessionVersion: sessionVersion,
+		SecondFactor:   secondFactor,
+		Operation:      operation,
+		ExpiresAt:      now.UTC().Add(oidcStepupCookieTTL).Format(time.RFC3339Nano),
 	}
 	if !built.payloadCompleteForPurpose() {
 		// codecov:ignore:start -- both constructors validate their own purpose's
@@ -152,11 +165,15 @@ func (state oidcStepupState) payloadCompleteForPurpose() bool {
 	}
 	switch state.Purpose {
 	case oidcStepupPurposeLocalPasswordSetup:
-		return strings.TrimSpace(state.PasswordHash) != "" && state.Operation == ""
+		// A payload minted before the version binding carries none and fails
+		// closed: the owner starts the setup again.
+		return strings.TrimSpace(state.PasswordHash) != "" && state.Operation == "" && state.SessionVersion > 0
 	case oidcStepupPurposeErasure:
-		return state.Operation.valid() && strings.TrimSpace(state.PasswordHash) == ""
+		return state.Operation.valid() && strings.TrimSpace(state.PasswordHash) == "" &&
+			state.SessionVersion == 0 && !state.SecondFactor
 	case oidcStepupPurposeIdentityLink:
-		return state.Operation == "" && strings.TrimSpace(state.PasswordHash) == ""
+		return state.Operation == "" && strings.TrimSpace(state.PasswordHash) == "" &&
+			state.SessionVersion == 0 && !state.SecondFactor
 	default:
 		return false
 	}

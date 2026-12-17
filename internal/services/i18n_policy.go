@@ -289,6 +289,9 @@ var settingsStatusTranslationKeys = map[string]string{
 	// api.TestTOTPEnrollmentConfirmationRendersOnTheRedirectTarget.
 	"two_factor_enabled":  "settings.2fa.enabled_status",
 	"two_factor_disabled": "settings.2fa.disabled_status",
+	// A disable confirmed with the recovery code spent that code; the copy
+	// says so on both transports, as the pair above does.
+	"two_factor_disabled_recovery_code_used": "settings.2fa.disabled_recovery_code_used_status",
 }
 
 func AuthErrorTranslationKey(message string) string {

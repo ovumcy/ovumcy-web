@@ -144,8 +144,8 @@ func TestReleaseBinariesWaitForTheVerifiedMirror(t *testing.T) {
 	bash := requireBash(t)
 	job := workflowfile.Job(t, workflow, jobName)
 	// The condition is a block scalar, which workflowfile.JobIf refuses.
-	if !strings.Contains(job, "    if: >-\n      github.event.workflow_run.conclusion == 'success' &&\n") {
-		t.Errorf("%s, job %q no longer opens its condition on the Docker Image run's success", workflow, jobName)
+	if !strings.Contains(job, "    if: >-\n      github.event_name == 'push' &&\n      github.ref_type == 'tag' &&\n") {
+		t.Errorf("%s, job %q no longer opens its condition on a tag push", workflow, jobName)
 	}
 	if !strings.Contains(job, "\n      actions: read\n") {
 		t.Errorf("%s, job %q cannot read the Docker Image run's jobs without `actions: read`", workflow, jobName)

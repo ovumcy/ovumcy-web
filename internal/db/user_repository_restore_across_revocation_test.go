@@ -120,6 +120,18 @@ func TestARestoreAcrossASessionOrCredentialRevocationRevokesOnTheNextBoot(t *tes
 			},
 		},
 		{
+			name: "totp-disable-by-recovery-code",
+			setup: func(t *testing.T, f fixture) {
+				if err := f.repositories.Users.database.Model(&models.User{}).Where("id = ?", f.user.ID).
+					Updates(map[string]any{"totp_secret": "sealed-totp-secret", "totp_enabled": true, "recovery_code_hash": "recovery-hash"}).Error; err != nil {
+					t.Fatalf("enable TOTP: %v", err)
+				}
+			},
+			revoke: func(ctx context.Context, f fixture) error {
+				return f.repositories.Users.DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx, f.user.ID, f.user.AuthSessionVersion)
+			},
+		},
+		{
 			name: "password-change",
 			revoke: func(ctx context.Context, f fixture) error {
 				return f.repositories.Users.UpdatePasswordAndRevokeSessions(ctx, f.user.ID, f.user.AuthSessionVersion, "replacement-hash", false)

@@ -166,25 +166,49 @@
   }
 }
 
-@utility brand-lockup {
+@utility brand-core {
   display: inline-flex;
   align-items: center;
-  gap: 0.52rem;
-}
+  width: 7.8rem;
 
-@utility brand-symbol {
-  width: 1.72rem;
-  height: 1.72rem;
-  flex: 0 0 auto;
-}
+  & > img {
+    width: 100%;
+    height: auto;
+  }
 
-@utility brand-wordmark {
-  font-family: 'Quicksand', 'Avenir Next Rounded', 'Trebuchet MS', sans-serif;
-  font-size: var(--text-xl);
-  font-weight: 700;
-  letter-spacing: 0.048em;
-  color: var(--brand-color);
-  line-height: 1;
+  & > img:last-child {
+    display: none;
+  }
+
+  :root[data-theme='dark'] & > img:first-child {
+    display: none;
+  }
+
+  :root[data-theme='dark'] & > img:last-child {
+    display: block;
+  }
+
+  /* Forced colors paint the header with the contrast theme's background, not data-theme's;
+     :root:root outranks the data-theme rules above. */
+  @media (forced-colors: active) and (prefers-color-scheme: dark) {
+    :root:root & > img:first-child {
+      display: none;
+    }
+
+    :root:root & > img:last-child {
+      display: block;
+    }
+  }
+
+  @media (forced-colors: active) and (prefers-color-scheme: light) {
+    :root:root & > img:first-child {
+      display: block;
+    }
+
+    :root:root & > img:last-child {
+      display: none;
+    }
+  }
 }
 
 @utility lang-switch {
