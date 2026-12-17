@@ -1082,7 +1082,7 @@
           // The cycle-length points carry their value above the marker, and
           // the reference label must not land on that number either.
           if (chartData.kind === "bar") {
-            obstacles.push({ x: xForIndex(plotIndex), y: obstacleY - MARKER_RADIUS - 12 });
+            obstacles.push({ x: xForIndex(plotIndex), y: obstacleY - MARKER_RADIUS - Math.round(12 * textScale) });
           }
         }
       }

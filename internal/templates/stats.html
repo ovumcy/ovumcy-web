@@ -142,7 +142,7 @@
 
     {{/* The estimates above and the charts below read beside this note. */}}
     {{if .IsOwner}}
-    <p class="stats-prediction-disclaimer" data-stats-prediction-disclaimer>{{t .Messages "medical.disclaimer"}}</p>
+    <p class="stats-prediction-disclaimer" data-stats-prediction-disclaimer><span aria-hidden="true">{{template "icon" "info"}}</span><span>{{t .Messages "medical.disclaimer"}}</span></p>
     {{end}}
 
     {{/* Two charts side by side when both draw; one alone fills the row. */}}
