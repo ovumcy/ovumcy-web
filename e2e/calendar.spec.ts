@@ -1008,3 +1008,32 @@ test.describe('Calendar page', () => {
     expect(cycleStartResponse!.status()).toBeLessThan(400);
   });
 });
+
+// The key closes the month card, so at the two reference sizes it has to be on
+// screen with the month before any scroll: on a phone above the tab bar, on a
+// desktop inside the viewport.
+for (const size of [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'desktop', width: 1360, height: 900 },
+] as const) {
+  test(`the calendar legend is on screen with the month on ${size.name} (${size.width}x${size.height})`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await registerOwnerOnCalendar(page, `calendar-legend-fold-${size.name}`);
+    await page.evaluate(() => window.scrollTo(0, 0));
+
+    const legend = page.locator('[data-calendar-legend]');
+    await expect(legend).toBeVisible();
+    const legendBox = await legend.boundingBox();
+    expect(legendBox).not.toBeNull();
+
+    let floor: number = size.height;
+    const tabbar = page.locator('nav.mobile-tabbar');
+    if (await tabbar.isVisible()) {
+      const tabbarBox = await tabbar.boundingBox();
+      if (tabbarBox) {
+        floor = Math.min(floor, tabbarBox.y);
+      }
+    }
+    expect(legendBox!.y + legendBox!.height, 'the legend ends above the fold').toBeLessThanOrEqual(floor);
+  });
+}

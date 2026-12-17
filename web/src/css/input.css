@@ -4878,6 +4878,10 @@
     height: 7px;
     border-radius: 999px;
     background: var(--chart-dot, #783eb0);
+
+    @media (forced-colors: active) {
+      background: CanvasText;
+    }
   }
 }
 
