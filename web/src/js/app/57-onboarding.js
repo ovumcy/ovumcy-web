@@ -396,11 +396,43 @@
     }
   }
 
+  // The sticky header wraps to as many rows as the width, locale and text zoom
+  // need, so its height is measured on every reveal, never assumed.
+  var ONBOARDING_PANEL_GAP_PX = 12;
+
+  function onboardingStickyHeaderBottom() {
+    var header = document.querySelector(".paper-header");
+    return header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+  }
+
+  // A step change swaps the panel in place and keeps the scroll the previous
+  // step's button left, so the new heading can sit above the viewport, under
+  // the header. Its panel is brought up below the header whenever the heading
+  // is out of view, and focus moves to the heading so the change is announced.
+  // The jump is instant: the content was replaced, there is no motion to show.
+  function revealOnboardingStep(state) {
+    var panel = state.panels[String(state.step)];
+    var heading = panel ? panel.querySelector("[data-onboarding-step-heading]") : null;
+    if (!heading) {
+      return;
+    }
+    var headerBottom = onboardingStickyHeaderBottom();
+    var headingRect = heading.getBoundingClientRect();
+    var viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    if (headingRect.top < headerBottom || headingRect.bottom > viewportHeight) {
+      window.scrollTo(0, window.scrollY + panel.getBoundingClientRect().top - headerBottom - ONBOARDING_PANEL_GAP_PX);
+    }
+    if (typeof heading.focus === "function") {
+      heading.focus({ preventScroll: true });
+    }
+  }
+
   function goToOnboardingStep(state, nextStep) {
     state.step = normalizeOnboardingStep(nextStep);
     clearAllOnboardingStatuses(state);
     syncOnboardingStepUI(state);
     syncOnboardingURL(state);
+    revealOnboardingStep(state);
   }
 
   function bindOnboardingFlows() {

@@ -648,4 +648,82 @@ test.describe('Onboarding flow', () => {
     await expect(stepOnePanel).toBeVisible();
     await expect(stepOnePanel).toContainText(localeText('en', 'onboarding.step1.day1_tip'));
   });
+
+  // A step change swaps the panel in place. Without the reveal the page kept
+  // the scroll the previous step's button left (scrollY 443 at 1280x860), and
+  // step 2 opened with its heading and first slider under the sticky header.
+  for (const viewport of [
+    { width: 1280, height: 860 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`a step change lands on the new step below the sticky header at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      test.slow();
+      await page.setViewportSize(viewport);
+      await registerAndOpenOnboarding(page, `onboarding-step-scroll-${viewport.width}`);
+
+      const today = String(await page.locator('#last-period-start').getAttribute('max'));
+      await selectOnboardingStartDate(page, shiftISODate(today, -2));
+      await clickFromPageBottom(page, onboardingStepOneSubmit(page), { mustScroll: true });
+      await expectStepRevealed(page, 2, page.locator('#cycle-length'));
+      if (viewport.width >= 1280) {
+        await expectInViewBelowHeader(page.locator('#period-length'));
+      }
+
+      await clickFromPageBottom(page, onboardingStepTwoBackButton(page), { mustScroll: false });
+      await expectStepRevealed(page, 1, onboardingPicker(page));
+
+      await clickFromPageBottom(page, page.locator('[data-onboarding-skip-start]'), { mustScroll: true });
+      await expectStepRevealed(page, 2, page.locator('#cycle-length'));
+    });
+  }
 });
+
+// The click is made from the bottom of the page, where a reader who scrolled
+// down to the step's buttons stands. mustScroll pins that the page is taller
+// than the viewport there, so the case cannot pass by never having scrolled.
+async function clickFromPageBottom(
+  page: Page,
+  control: Locator,
+  { mustScroll }: { mustScroll: boolean }
+): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  if (mustScroll) {
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  }
+  await control.click();
+}
+
+// A missing header throws rather than measuring against 0, which every box passes.
+async function boxBelowHeader(target: Locator) {
+  return target.evaluate((node) => {
+    const header = document.querySelector('.paper-header');
+    if (!header) {
+      throw new Error('no .paper-header on the page');
+    }
+    const rect = node.getBoundingClientRect();
+    return {
+      headerBottom: header.getBoundingClientRect().bottom,
+      top: rect.top,
+      bottom: rect.bottom,
+      viewportHeight: window.innerHeight,
+    };
+  });
+}
+
+async function expectInViewBelowHeader(target: Locator): Promise<void> {
+  const box = await boxBelowHeader(target);
+  expect(box.top, 'starts below the sticky header').toBeGreaterThanOrEqual(box.headerBottom);
+  expect(box.bottom, 'ends inside the viewport').toBeLessThanOrEqual(box.viewportHeight);
+}
+
+// Checked right after the switch, before any field is touched: the heading
+// holds focus and sits below the header, and so does the step's first field.
+async function expectStepRevealed(page: Page, step: 1 | 2, firstField: Locator): Promise<void> {
+  const heading = page.locator(`[data-onboarding-panel="${step}"] [data-onboarding-step-heading]`);
+  await expect(heading).toBeFocused();
+  await expectInViewBelowHeader(heading);
+  const field = await boxBelowHeader(firstField);
+  expect(field.top, 'first field starts below the sticky header').toBeGreaterThanOrEqual(field.headerBottom);
+}
