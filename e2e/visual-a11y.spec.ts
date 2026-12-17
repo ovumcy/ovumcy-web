@@ -331,10 +331,10 @@ test.describe('Visual and accessibility regressions', () => {
 
     // Desktop, same seeded owner: no symptoms are logged in the last completed
     // cycle, so the "Top symptoms in your last cycle" panel renders its empty
-    // state beside the BBT chart panel. The two share one `lg:grid-cols-2` row,
-    // and a stretched grid item made the empty card as tall as the chart — a
-    // card of white with one line in it. The card is sized to its own content,
-    // so it must stay well below the chart panel's height.
+    // state in a two-column row beside the all-time symptom counts. A stretched
+    // grid item once made such an empty card as tall as its neighbour — a card
+    // of white with one line in it. The card is sized to its own content: it
+    // shares the row's top edge and ends just under its empty-state line.
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/stats');
     await expect(page).toHaveURL(/\/stats$/);
@@ -349,15 +349,19 @@ test.describe('Visual and accessibility regressions', () => {
     await expect(page.locator('[data-stats-factor-recent-cycles] h3')).toBeVisible();
     await assertHeadingStructure(page, '/stats (populated)');
     const symptomsBox = await symptomsPanel.boundingBox();
-    const bbtBox = await bbtPanel.boundingBox();
+    const neighbourBox = await page
+      .locator('.stats-pair-grid > :not([data-stats-last-cycle-symptoms])')
+      .first()
+      .boundingBox();
+    const emptyBox = await symptomsPanel.locator('.stats-empty-state').boundingBox();
     expect(symptomsBox, 'last-cycle symptoms panel must have a visible box').not.toBeNull();
-    expect(bbtBox, 'BBT chart panel must have a visible box').not.toBeNull();
-    // Same row: a stretched item shares the chart panel's top edge and height.
-    expect(Math.round(symptomsBox!.y)).toBe(Math.round(bbtBox!.y));
+    expect(neighbourBox, 'the symptom-count panel beside it must have a visible box').not.toBeNull();
+    expect(emptyBox).not.toBeNull();
+    expect(Math.round(symptomsBox!.y), 'the two symptom panels share one row').toBe(Math.round(neighbourBox!.y));
     expect(
-      symptomsBox!.height,
-      `empty-state card ${symptomsBox!.height}px must not be stretched to the chart panel's ${bbtBox!.height}px`,
-    ).toBeLessThan(bbtBox!.height - 100);
+      symptomsBox!.y + symptomsBox!.height,
+      `empty-state card ${symptomsBox!.height}px must end under its own content, not stretch to the row`,
+    ).toBeLessThanOrEqual(emptyBox!.y + emptyBox!.height + 48);
   });
 
   test('mobile tap targets meet the minimum size (tabbar 44px, language pills 40px)', async ({
