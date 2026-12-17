@@ -542,15 +542,14 @@ func TestOIDCLoginServiceAuthenticateSetsRequiresTOTPForLinkedTOTPAccount(t *tes
 	}
 }
 
-// TestOIDCLoginServiceAuthenticateMustChangePasswordOutranksRequiresTOTP pins
-// the same ordering decision the local login path pins
-// (TestLoginServiceForcedResetOutranksTOTPForAnAccountWithBothFlags): an
-// account carrying BOTH MustChangePassword and TOTPEnabled must not raise
-// RequiresTOTP. The handler routes MustChangePassword to the forced-reset
-// flow first, and that flow is the sanctioned skip of the second factor
-// (docs/security/known-disclosures.md); a RequiresTOTP that won here would
-// contradict the routing the handler actually performs.
-func TestOIDCLoginServiceAuthenticateMustChangePasswordOutranksRequiresTOTP(t *testing.T) {
+// TestOIDCLoginServiceAuthenticateMustChangePasswordStillRequiresTOTP pins the
+// order the OIDC arm takes for an account carrying BOTH MustChangePassword and
+// TOTPEnabled: the second factor first, then the forced reset. The local arm
+// lets the reset outrank TOTP because the owner has just typed the password
+// (TestLoginServiceForcedResetOutranksTOTPForAnAccountWithBothFlags); here the
+// provider exchange is the only factor, so a reset token minted off it alone
+// would be a one-factor path to a new password and a fresh recovery code.
+func TestOIDCLoginServiceAuthenticateMustChangePasswordStillRequiresTOTP(t *testing.T) {
 	t.Parallel()
 
 	identities := &stubOIDCIdentityStore{
@@ -586,8 +585,8 @@ func TestOIDCLoginServiceAuthenticateMustChangePasswordOutranksRequiresTOTP(t *t
 	if err != nil {
 		t.Fatalf("Authenticate() unexpected error: %v", err)
 	}
-	if result.RequiresTOTP {
-		t.Fatal("expected MustChangePassword to outrank RequiresTOTP, mirroring the local login path's ordering")
+	if !result.RequiresTOTP {
+		t.Fatal("expected RequiresTOTP: an OIDC exchange alone must not reach the forced reset of a TOTP account")
 	}
 	if !result.User.MustChangePassword {
 		t.Fatal("expected the returned user to still carry MustChangePassword for the handler's own reset routing")
@@ -791,5 +790,55 @@ func TestOIDCLoginServiceRejectsAutoProvisionOutsideAllowedDomains(t *testing.T)
 
 	if _, err := service.Authenticate(context.Background(), "code", "verifier", "nonce", time.Time{}); !errors.Is(err, ErrOIDCAccountUnavailable) {
 		t.Fatalf("expected ErrOIDCAccountUnavailable, got %v", err)
+	}
+}
+
+// TestOIDCSignInStopRefusesAForcedResetNoCodeCouldPass pins the stop raised
+// before the forced-reset challenge: with the authenticator secret
+// unverifiable, only the recovery code can pass it, so with no stored code, or
+// on an oidc_only instance where nothing redeems one, the challenge would be a
+// dead end and the callback refuses instead.
+func TestOIDCSignInStopRefusesAForcedResetNoCodeCouldPass(t *testing.T) {
+	t.Parallel()
+
+	const hash = "$2a$10$0123456789abcdef01234uVwxyzABCD0123456789abcdef01234"
+	base := models.User{
+		ID:                 21,
+		Role:               models.RoleOwner,
+		PasswordHash:       hash,
+		TOTPEnabled:        true,
+		MustChangePassword: true,
+	}
+	enabledConfig := func(mode security.OIDCLoginMode) security.OIDCConfig {
+		return security.OIDCConfig{Enabled: true, LoginMode: mode}
+	}
+	cases := []struct {
+		name         string
+		mode         security.OIDCLoginMode
+		unverifiable bool
+		recoveryHash string
+		want         error
+	}{
+		{name: "verifiable secret", mode: security.OIDCLoginModeHybrid, recoveryHash: "", want: nil},
+		{name: "unverifiable with a recovery code", mode: security.OIDCLoginModeHybrid, unverifiable: true, recoveryHash: hash, want: nil},
+		{name: "unverifiable without a recovery code", mode: security.OIDCLoginModeHybrid, unverifiable: true, want: ErrAuthSecondFactorUnavailable},
+		{name: "unverifiable on oidc_only", mode: security.OIDCLoginModeOIDCOnly, unverifiable: true, recoveryHash: hash, want: ErrAuthSecondFactorUnavailable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			service := NewOIDCLoginService(&stubOIDCProviderClient{enabled: true, config: enabledConfig(tc.mode)}, &stubOIDCIdentityStore{}, &stubOIDCUserStore{}, nil)
+			service.SetTOTPVerifier(&stubTOTPFactorVerifier{unverifiable: map[uint]bool{21: tc.unverifiable}})
+			user := base
+			user.RecoveryCodeHash = tc.recoveryHash
+			if got := service.SignInStop(user); !errors.Is(got, tc.want) || (tc.want == nil && got != nil) {
+				t.Fatalf("SignInStop() = %v, want %v", got, tc.want)
+			}
+			user.MustChangePassword = false
+			user.TOTPEnabled = tc.unverifiable
+			if got := service.SignInStop(user); tc.unverifiable && !errors.Is(got, ErrAuthSecondFactorUnavailable) {
+				t.Fatalf("without the reset flag SignInStop() = %v, want the WEB-621 refusal", got)
+			}
+		})
 	}
 }

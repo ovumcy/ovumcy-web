@@ -1126,6 +1126,7 @@
 
   "auth.2fa.title": "Authentification à deux facteurs",
   "auth.2fa.description": "Saisissez le code à 6 chiffres fourni par votre application d'authentification.",
+  "auth.2fa.forced_reset_description": "Votre administrateur vous demande de définir un nouveau mot de passe. Saisissez le code à 6 chiffres de votre application d'authentification ou votre code de récupération pour continuer.",
   "auth.2fa.code_label": "Code d'authentification",
   "auth.2fa.code_placeholder": "000000",
   "auth.2fa.submit_button": "Vérifier",

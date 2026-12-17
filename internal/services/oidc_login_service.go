@@ -408,16 +408,20 @@ func (service *OIDCLoginService) Authenticate(ctx context.Context, code string, 
 	}
 	// Session issuance parity (docs/security/oidc-and-sessions.md): a linked
 	// identity re-authenticating here must clear the same second factor the
-	// local login path requires, computed the same way as
-	// LoginService.Authenticate — MustChangePassword outranks TOTP
-	// unconditionally, and an enrolled-but-unverifiable secret (SECRET_KEY
-	// rotation) is refused, because OIDC alone is one factor (WEB-621).
+	// local login path requires; an enrolled-but-unverifiable secret
+	// (SECRET_KEY rotation) is refused, because OIDC alone is one factor
+	// (WEB-621).
 	if secondFactorUnavailable(result.User, service.totp) {
 		return OIDCLoginResult{}, ErrAuthSecondFactorUnavailable
 	}
 	result.ResetCause = service.resetCause(result.User)
 	result.RequiresPasswordReset = result.ResetCause != ""
-	result.RequiresTOTP = !result.RequiresPasswordReset && result.User.TOTPEnabled
+	// Unlike the local arm, a forced reset does not outrank TOTP here. The
+	// local arm's skip rests on the password the owner just typed plus the
+	// operator's flag; this arm has no password, so the provider exchange
+	// would be the only factor behind the reset token it mints. Both flags
+	// set means the second factor first, then the reset (WEB-626).
+	result.RequiresTOTP = result.User.TOTPEnabled
 	result.Logout = service.buildLogoutState(exchange.Session, result.User.ID)
 	return result, nil
 }
@@ -687,7 +691,22 @@ func (service *OIDCLoginService) SignInStop(user models.User) error {
 	if service.resetCause(user) != "" && PasswordStateFingerprint(user.PasswordHash) == "" {
 		return ErrPasswordResetTokenInvalidPasswordState
 	}
+	if service.forcedResetSecondFactorUnsatisfiable(user) {
+		return ErrAuthSecondFactorUnavailable
+	}
 	return nil
+}
+
+// forcedResetSecondFactorUnsatisfiable reports a forced reset reached through
+// OIDC whose second-factor challenge no code could pass: the authenticator
+// secret does not decrypt, and there is no recovery code the instance would
+// accept in its place — none stored, or OIDC_LOGIN_MODE=oidc_only, where
+// nothing redeems one. The way back is the operator's `reset-password --full`.
+func (service *OIDCLoginService) forcedResetSecondFactorUnsatisfiable(user models.User) bool {
+	if service.resetCause(user) == "" || !user.TOTPEnabled || service.totp == nil || !service.totp.Unverifiable(user) {
+		return false
+	}
+	return strings.TrimSpace(user.RecoveryCodeHash) == "" || !service.LocalPublicAuthEnabled()
 }
 
 // claimedElsewhereError is the refusal for an identity another account holds.

@@ -1078,6 +1078,7 @@
 
   "auth.2fa.title": "Autenticazione a due fattori",
   "auth.2fa.description": "Inserisci il codice a 6 cifre dalla tua app di autenticazione.",
+  "auth.2fa.forced_reset_description": "Il tuo amministratore ti ha chiesto di impostare una nuova password. Inserisci il codice a 6 cifre dalla tua app di autenticazione o il tuo codice di recupero per continuare.",
   "auth.2fa.code_label": "Codice di autenticazione",
   "auth.2fa.code_placeholder": "000000",
   "auth.2fa.submit_button": "Verifica",

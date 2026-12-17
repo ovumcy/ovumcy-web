@@ -28,3 +28,17 @@ func SecondFactorGrantCurrent(grantedSessionVersion int, user *models.User) bool
 	}
 	return AuthSessionVersionsMatch(grantedSessionVersion, user.AuthSessionVersion)
 }
+
+// ForcedResetGrantCurrent is SecondFactorGrantCurrent's counterpart for the
+// challenge an OIDC sign-in into an operator-forced reset raises: that grant
+// exists only while the flag is set and TOTP is on, and dies with any change
+// that moves the session version (a completed reset among them).
+func ForcedResetGrantCurrent(grantedSessionVersion int, user *models.User) bool {
+	if user == nil || grantedSessionVersion < 1 {
+		return false
+	}
+	if !user.MustChangePassword || !user.TOTPEnabled {
+		return false
+	}
+	return AuthSessionVersionsMatch(grantedSessionVersion, user.AuthSessionVersion)
+}

@@ -136,7 +136,6 @@ func TestOIDCCallbackRoutesRequiresPasswordResetToResetEvenWithoutMustChangePass
 			Role:               models.RoleOwner,
 			AuthSessionVersion: 1,
 			PasswordHash:       "$2a$10$0123456789abcdef01234uVwxyzABCD0123456789abcdef01234",
-			TOTPEnabled:        true,
 			MustChangePassword: false,
 		},
 		RequiresPasswordReset: true,

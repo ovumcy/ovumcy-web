@@ -333,3 +333,34 @@ func TestPasswordResetTokenRefusesCorrectKeyWrongDomainClaim(t *testing.T) {
 		})
 	}
 }
+
+// TestForcedResetGrantCurrentHoldsOnlyWhileTheResetAndTheFactorStand pins the
+// grant behind the challenge before an OIDC-reached forced reset: current
+// only with the flag still set, TOTP still on and the version unmoved.
+func TestForcedResetGrantCurrentHoldsOnlyWhileTheResetAndTheFactorStand(t *testing.T) {
+	t.Parallel()
+
+	current := models.User{AuthSessionVersion: 3, MustChangePassword: true, TOTPEnabled: true}
+	if !ForcedResetGrantCurrent(3, &current) {
+		t.Fatal("expected the grant current for a flagged TOTP account at its version")
+	}
+	if SecondFactorGrantCurrent(3, &current) {
+		t.Fatal("the ordinary sign-in grant must stay refused for a flagged account")
+	}
+	cases := map[string]func(user *models.User) int{
+		"flag cleared":  func(user *models.User) int { user.MustChangePassword = false; return 3 },
+		"totp off":      func(user *models.User) int { user.TOTPEnabled = false; return 3 },
+		"version moved": func(user *models.User) int { user.AuthSessionVersion = 4; return 3 },
+		"no version":    func(*models.User) int { return 0 },
+	}
+	for name, mutate := range cases {
+		user := current
+		granted := mutate(&user)
+		if ForcedResetGrantCurrent(granted, &user) {
+			t.Fatalf("%s: expected the forced-reset grant refused", name)
+		}
+	}
+	if ForcedResetGrantCurrent(3, nil) {
+		t.Fatal("expected a nil account refused")
+	}
+}
