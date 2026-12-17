@@ -176,7 +176,7 @@
     {{if not (isActiveRoute .CurrentPath "/privacy")}}
     <footer class="container-main pb-8 pt-2{{if and .CurrentUser (not .HideNavigation)}} footer-with-mobile-nav{{end}}">
       <nav class="flex items-center justify-center" aria-label="{{t .Messages "a11y.nav.footer"}}">
-        <a href="/privacy?back={{urlquery .CurrentPath}}" class="nav-link text-sm">{{t .Messages "nav.privacy"}}</a>
+        <a href="/privacy?back={{urlquery .CurrentPath}}" class="nav-link footer-link text-sm">{{t .Messages "nav.privacy"}}</a>
       </nav>
     </footer>
     {{end}}
