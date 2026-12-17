@@ -475,6 +475,9 @@
     bindUsageGoalWarnings(root);
     syncSettingsCycleForm(root);
     syncSettingsCycleDraftState(root);
+    if (typeof syncRangeStepperButtons === "function") {
+      syncRangeStepperButtons(form);
+    }
   }
 
   function syncSettingsTrackingDraftForm(form) {
