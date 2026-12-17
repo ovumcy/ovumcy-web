@@ -671,7 +671,10 @@ test.describe('Onboarding flow', () => {
         await expectInViewBelowHeader(page.locator('#period-length'));
       }
 
-      await clickFromPageBottom(page, onboardingStepTwoBackButton(page), { mustScroll: false });
+      // Step 2 fits a desktop viewport, so only the phone starts Back scrolled.
+      await clickFromPageBottom(page, onboardingStepTwoBackButton(page), {
+        mustScroll: viewport.width < 640,
+      });
       await expectStepRevealed(page, 1, onboardingPicker(page));
 
       await clickFromPageBottom(page, page.locator('[data-onboarding-skip-start]'), { mustScroll: true });
