@@ -2,15 +2,15 @@
 {{/* The refusal of a form posted without JavaScript: the localized message, its
      stable key, and the one way back to the page hosting the form. Rendered with
      no CurrentUser whatever the session, so the layout around it shows the
-     signed-out header and nothing of the account. */}}
+     signed-out header and nothing of the account. The section carries no
+     sprite icon: a <use href> would count as a second way out of it. */}}
 <section class="auth-shell" data-page-form-refusal>
   <div class="card auth-card">
-    <span class="auth-card-icon" aria-hidden="true">{{template "icon" "alert"}}</span>
     <div class="auth-head">
       <h1 class="auth-title">{{t .Messages "form_refusal.title"}}</h1>
     </div>
-    <div class="status-error auth-alert" data-flash-key="{{.RefusalKey}}" data-flash-status="error">{{.RefusalMessage}}</div>
-    <a href="{{.BackPath}}" class="btn-secondary w-full justify-center"><span class="auth-button-icon" aria-hidden="true">{{template "icon" "chevron-left"}}</span>{{t .Messages "common.back"}}</a>
+    <div class="status-error" data-flash-key="{{.RefusalKey}}" data-flash-status="error">{{.RefusalMessage}}</div>
+    <a href="{{.BackPath}}" class="btn-secondary w-full justify-center">{{t .Messages "common.back"}}</a>
   </div>
 </section>
 {{end}}

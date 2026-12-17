@@ -906,7 +906,11 @@ func TestInstanceDataNoticePanelFallsBackWithoutAHost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read instance notice component: %v", err)
 	}
-	component := template.Must(template.New("notice").Funcs(newTemplateFuncMap()).Parse(string(source)))
+	icons, err := templates.Files.ReadFile("components/icons.html")
+	if err != nil {
+		t.Fatalf("read icon component: %v", err)
+	}
+	component := template.Must(template.Must(template.New("notice").Funcs(newTemplateFuncMap()).Parse(string(source))).Parse(string(icons)))
 	for _, variant := range []string{"panel", "settings"} {
 		var rendered bytes.Buffer
 		data := map[string]any{"Messages": manager.Messages("en"), "Variant": variant, "Host": ""}
