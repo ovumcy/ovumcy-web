@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" sizes="any" href="/static/favicon.svg?v={{.AssetVersion}}">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/pwa/apple-touch-icon.png?v={{.AssetVersion}}">
-  <meta id="theme-color-meta" name="theme-color" content="#fff9f0">
+  <meta id="theme-color-meta" name="theme-color" content="#faf7f4">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -43,7 +43,14 @@
   <a href="#main-content" class="skip-link">{{t .Messages "a11y.skip_to_content"}}</a>
   <div class="app-shell">
     <header class="paper-header">
-      <div class="container-main flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-4">
+      <!-- One condition per section, bound to a variable, so the active fill and the
+           aria-current="page" that makes it readable to assistive technology can never
+           drift apart: a class alone marks the current section for sighted eyes only. -->
+      {{- $todayActive := or (isActiveRoute .CurrentPath "/dashboard") (isActiveRoute .CurrentPath "/")}}
+      {{- $calendarActive := isActiveRoute .CurrentPath "/calendar"}}
+      {{- $insightsActive := isActiveRoute .CurrentPath "/stats"}}
+      {{- $settingsActive := isActiveRoute .CurrentPath "/settings"}}
+      <div class="container-main header-row">
         <a href="{{if .CurrentUser}}{{if .HideNavigation}}/onboarding{{else}}/dashboard{{end}}{{else}}/login{{end}}" class="brand-mark" aria-label="{{t .Messages "app.name"}}">
           <span class="brand-core" aria-hidden="true">
             <img src="/static/brand/ovumcy-logo-horizontal.svg?v={{.AssetVersion}}" width="125" height="28" alt="">
@@ -51,7 +58,28 @@
           </span>
         </a>
 
-        <div class="ml-auto flex min-w-0 items-center gap-3">
+        {{if and .CurrentUser (not .HideNavigation)}}
+        <nav class="header-nav hidden sm:flex" aria-label="{{t .Messages "a11y.nav.primary"}}">
+          <span class="header-nav-links">
+            <a href="/dashboard" class="nav-link {{if $todayActive}}nav-link-active{{end}}" data-nav-link="today" data-nav-link-key="nav.today" {{if $todayActive}}aria-current="page"{{end}}><span class="nav-link-icon" aria-hidden="true">{{template "icon" "cycle"}}</span>{{t .Messages "nav.today"}}</a>
+            <a href="/calendar" class="nav-link {{if $calendarActive}}nav-link-active{{end}}" data-nav-link="calendar" data-nav-link-key="nav.calendar" {{if $calendarActive}}aria-current="page"{{end}}><span class="nav-link-icon" aria-hidden="true">{{template "icon" "calendar"}}</span>{{t .Messages "nav.calendar"}}</a>
+            <a href="/stats" class="nav-link {{if $insightsActive}}nav-link-active{{end}}" data-nav-link="insights" data-nav-link-key="nav.insights" {{if $insightsActive}}aria-current="page"{{end}}><span class="nav-link-icon" aria-hidden="true">{{template "icon" "chart"}}</span>{{t .Messages "nav.insights"}}</a>
+          </span>
+
+          <!-- Settings is reached through the account chip alone: a gear beside it led to the same page.
+               Being the only desktop route to settings, the chip also carries the section's active
+               state, computed with the same isActiveRoute call the three section links use. -->
+          <div class="nav-account-actions" data-nav-account-actions>
+            {{template "nav_user_identity_chip" (dict "CurrentUser" .CurrentUser "Messages" .Messages "ElementID" "nav-user-chip-desktop" "Block" false "SwapOOB" false "Active" $settingsActive)}}
+            <form action="/logout" method="post" class="nav-logout-form" data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
+              <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+              <button type="submit" class="nav-link nav-link-logout">{{t .Messages "nav.logout"}}</button>
+            </form>
+          </div>
+        </nav>
+        {{end}}
+
+        <div class="header-tools">
           {{/* Every page, signed in or not: the Interface card in settings is
                the only other place the theme is chosen, and a signed-out page
                has no settings. Script-only — without JS there is nothing to flip. */}}
@@ -112,34 +140,10 @@
       </div>
 
       {{if and .CurrentUser (not .HideNavigation)}}
-      <!-- One condition per section, bound to a variable, so the active fill and the
-           aria-current="page" that makes it readable to assistive technology can never
-           drift apart: a class alone marks the current section for sighted eyes only. -->
-      {{- $todayActive := or (isActiveRoute .CurrentPath "/dashboard") (isActiveRoute .CurrentPath "/")}}
-      {{- $calendarActive := isActiveRoute .CurrentPath "/calendar"}}
-      {{- $insightsActive := isActiveRoute .CurrentPath "/stats"}}
-      {{- $settingsActive := isActiveRoute .CurrentPath "/settings"}}
-      <div class="container-main pb-4">
-        <nav class="hidden items-center gap-2 sm:flex" aria-label="{{t .Messages "a11y.nav.primary"}}">
-          <a href="/dashboard" class="nav-link {{if $todayActive}}nav-link-active{{end}}" data-nav-link="today" data-nav-link-key="nav.today" {{if $todayActive}}aria-current="page"{{end}}>{{t .Messages "nav.today"}}</a>
-          <a href="/calendar" class="nav-link {{if $calendarActive}}nav-link-active{{end}}" data-nav-link="calendar" data-nav-link-key="nav.calendar" {{if $calendarActive}}aria-current="page"{{end}}>{{t .Messages "nav.calendar"}}</a>
-          <a href="/stats" class="nav-link {{if $insightsActive}}nav-link-active{{end}}" data-nav-link="insights" data-nav-link-key="nav.insights" {{if $insightsActive}}aria-current="page"{{end}}>{{t .Messages "nav.insights"}}</a>
-
-          <!-- Settings is reached through the account chip alone: a gear beside it led to the same page.
-               Being the only desktop route to settings, the chip also carries the section's active
-               state, computed with the same isActiveRoute call the three section links use. -->
-          <div class="nav-account-actions" data-nav-account-actions>
-            {{template "nav_user_identity_chip" (dict "CurrentUser" .CurrentUser "Messages" .Messages "ElementID" "nav-user-chip-desktop" "Block" false "SwapOOB" false "Active" $settingsActive)}}
-            <form action="/logout" method="post" class="nav-logout-form" data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
-              <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-              <button type="submit" class="nav-link nav-link-logout">{{t .Messages "nav.logout"}}</button>
-            </form>
-          </div>
-        </nav>
-
+      <div class="container-main">
         <!-- Account menu only: the four section destinations are the bottom tab bar's job on mobile,
              and so is their active state — this chip stays unmarked so a phone shows one. -->
-        <nav id="mobile-menu" data-mobile-menu="account" hidden class="mt-2 space-y-2 sm:hidden" aria-label="{{t .Messages "a11y.nav.mobile_menu"}}">
+        <nav id="mobile-menu" data-mobile-menu="account" hidden class="space-y-2 pb-4 sm:hidden" aria-label="{{t .Messages "a11y.nav.mobile_menu"}}">
           {{template "nav_user_identity_chip" (dict "CurrentUser" .CurrentUser "Messages" .Messages "ElementID" "nav-user-chip-mobile" "Block" true "SwapOOB" false "Active" false)}}
           <form action="/logout" method="post" data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -183,10 +187,10 @@
     {{- $insightsActive := isActiveRoute .CurrentPath "/stats"}}
     {{- $settingsActive := isActiveRoute .CurrentPath "/settings"}}
     <nav class="mobile-tabbar sm:hidden" aria-label="{{t .Messages "a11y.nav.tabbar"}}">
-      <a href="/dashboard" class="mobile-tabbar-link {{if $todayActive}}mobile-tabbar-link-active{{end}}" data-nav-link="today" data-nav-link-key="nav.today" {{if $todayActive}}aria-current="page"{{end}}>{{t .Messages "nav.today"}}</a>
-      <a href="/calendar" class="mobile-tabbar-link {{if $calendarActive}}mobile-tabbar-link-active{{end}}" data-nav-link="calendar" data-nav-link-key="nav.calendar" {{if $calendarActive}}aria-current="page"{{end}}>{{t .Messages "nav.calendar"}}</a>
-      <a href="/stats" class="mobile-tabbar-link {{if $insightsActive}}mobile-tabbar-link-active{{end}}" data-nav-link="insights" data-nav-link-key="nav.insights" {{if $insightsActive}}aria-current="page"{{end}}>{{t .Messages "nav.insights"}}</a>
-      <a href="/settings" class="mobile-tabbar-link mobile-tabbar-icon {{if $settingsActive}}mobile-tabbar-link-active{{end}}" data-nav-link="settings" data-nav-link-key="nav.settings" aria-label="{{t .Messages "nav.settings"}}" title="{{t .Messages "nav.settings"}}" {{if $settingsActive}}aria-current="page"{{end}}><span class="mobile-tabbar-icon-glyph" aria-hidden="true">{{template "icon" "settings"}}</span></a>
+      <a href="/dashboard" class="mobile-tabbar-link {{if $todayActive}}mobile-tabbar-link-active{{end}}" data-nav-link="today" data-nav-link-key="nav.today" {{if $todayActive}}aria-current="page"{{end}}><span class="mobile-tabbar-icon-glyph" aria-hidden="true">{{template "icon" "cycle"}}</span><span>{{t .Messages "nav.today"}}</span></a>
+      <a href="/calendar" class="mobile-tabbar-link {{if $calendarActive}}mobile-tabbar-link-active{{end}}" data-nav-link="calendar" data-nav-link-key="nav.calendar" {{if $calendarActive}}aria-current="page"{{end}}><span class="mobile-tabbar-icon-glyph" aria-hidden="true">{{template "icon" "calendar"}}</span><span>{{t .Messages "nav.calendar"}}</span></a>
+      <a href="/stats" class="mobile-tabbar-link {{if $insightsActive}}mobile-tabbar-link-active{{end}}" data-nav-link="insights" data-nav-link-key="nav.insights" {{if $insightsActive}}aria-current="page"{{end}}><span class="mobile-tabbar-icon-glyph" aria-hidden="true">{{template "icon" "chart"}}</span><span>{{t .Messages "nav.insights"}}</span></a>
+      <a href="/settings" class="mobile-tabbar-link {{if $settingsActive}}mobile-tabbar-link-active{{end}}" data-nav-link="settings" data-nav-link-key="nav.settings" {{if $settingsActive}}aria-current="page"{{end}}><span class="mobile-tabbar-icon-glyph" aria-hidden="true">{{template "icon" "settings"}}</span><span>{{t .Messages "nav.settings"}}</span></a>
     </nav>
     {{end}}
 
