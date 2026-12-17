@@ -1,0 +1,3 @@
+### Changed
+
+- **Redesigned Settings.** On a wide screen the sections are listed in a sticky column on the left and the chosen section is shown beside it; a link to `/settings#<section>`, the browser's back and forward buttons and the keyboard all select the right section, and printing or a browser without JavaScript still shows every section. On a phone the sections form one list that opens in place. The Interface section shows the languages, themes and cycle-map views as single rows of choices with a check on the selected one. Long German and French labels no longer push the page sideways at 200% text size.
