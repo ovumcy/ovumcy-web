@@ -10,6 +10,7 @@ import {
   registerOwnerViaUI,
 } from './support/auth-helpers';
 import { isoToday, shiftISODate } from './support/iso-date-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 import { setRequestTimezoneFromBrowser } from './support/timezone-helpers';
 
 /**
@@ -92,8 +93,8 @@ async function registerOwnerAndSeedExportFixture(page: Page, prefix: string): Pr
   await seedDay(page, dates.within365, MARK_WITHIN_365);
   await seedDay(page, dates.withinAllOnly, MARK_WITHIN_ALL);
 
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  await openSettingsSection(page, 'settings-data');
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
   await expect(page.locator('[data-export-section]')).toBeVisible();
 
   return dates;

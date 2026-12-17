@@ -173,7 +173,7 @@ test.describe('Dashboard late-cycle notice', () => {
     await expect(notice).toHaveText(byLocale.en);
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await saveSettingsLanguage(page, 'ru');
 
     await page.goto('/dashboard');

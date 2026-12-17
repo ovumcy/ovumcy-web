@@ -342,7 +342,7 @@ test.describe('Onboarding flow', () => {
     await submitStepTwo(page);
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(page.locator('#settings-last-period-start')).toHaveValue(String(selectedValue));
   });
 

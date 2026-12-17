@@ -1,4 +1,5 @@
 import { expect, test } from './support/fixtures';
+import { openSettingsSection } from './support/settings-section-helpers';
 import {
   apiOriginHeader,
   completeOnboardingIfPresent,
@@ -447,8 +448,8 @@ test.describe('Auth: register, login, logout', () => {
     await continueFromRecoveryCode(page);
     await completeOnboardingIfPresent(page);
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-account');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await assertToggle(
       '#settings-current-password',
       '#settings-current-password + [data-password-toggle]'

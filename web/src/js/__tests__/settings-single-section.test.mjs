@@ -73,6 +73,21 @@ test("an index click selects its card before the jump, and hashchange follows hi
   dom.window.close();
 });
 
+test("a card that replaces itself arrives shown and is re-marked current", async () => {
+  const dom = await loadDOMWithScript(APP_BUNDLE, { html: settingsPage(), url: "https://ovumcy.test/settings#settings-interface" });
+  const { document } = dom.window;
+  const old = document.getElementById("settings-interface");
+  const fresh = old.cloneNode(true);
+  fresh.removeAttribute("data-settings-current");
+  fresh.removeAttribute("data-settings-other");
+  old.replaceWith(fresh);
+  assert.equal(fresh.hasAttribute("data-settings-other"), false, "an unmarked swapped card is not hidden");
+  assert.equal(document.getElementById("settings-cycle").hasAttribute("data-settings-other"), true);
+  dom.window.document.dispatchEvent(new dom.window.Event("DOMContentLoaded"));
+  assert.deepEqual(current(document), { cards: ["settings-interface"], links: ["#settings-interface"] });
+  dom.window.close();
+});
+
 test("every card stays rendered open in the markup the script leaves", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, { html: settingsPage(), url: "https://ovumcy.test/settings#settings-account" });
   const cards = [...dom.window.document.querySelectorAll("details[data-settings-section]")];

@@ -2,6 +2,7 @@ import { expect, test, type Frame, type Locator, type Page } from './support/fix
 import { expectDashboardStatusHeader } from './support/dashboard-helpers';
 import { cancelConfirmDialog } from './support/confirm-dialog-helpers';
 import { saveInterfaceSettingsForm } from './support/settings-interface-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 import {
   WCAG_AA_GRAPHIC_CONTRAST,
   applyTheme,
@@ -154,8 +155,8 @@ test.describe('Theme mode', () => {
   test('theme toggle switches mode and persists between pages', async ({ page, context }) => {
     await registerAndReachDashboard(page, 'theme-mode');
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-interface');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     const interfaceForm = page.locator('[data-settings-interface-form]');
     const html = page.locator('html');
@@ -458,8 +459,8 @@ test.describe('Theme mode', () => {
     await registerAndReachDashboard(page, 'theme-system');
     await page.emulateMedia({ colorScheme: 'light' });
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-interface');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     const interfaceForm = page.locator('[data-settings-interface-form]');
     const html = page.locator('html');
@@ -501,8 +502,8 @@ test.describe('Theme mode', () => {
 
     // An explicit preference outranks the system and stops following it. Saved
     // while the system reports light, so the flip below is a real state change.
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-interface');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(html).toHaveAttribute('data-theme', 'light');
     await lightOption.locator('.chip-stack').click();

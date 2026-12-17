@@ -9,6 +9,7 @@ import {
   readRecoveryCode,
   registerOwnerViaUI,
 } from './support/auth-helpers';
+import { openSettingsSection, revealSettingsSection } from './support/settings-section-helpers';
 
 // Browser coverage for the read-only .ics feed lifecycle — the calendar half of
 // the egress ledger, the merged owner-only card that also carries the webhook
@@ -46,8 +47,8 @@ async function registerOwnerAndOpenSettings(page: Page, prefix: string): Promise
   await continueFromRecoveryCode(page);
   await completeOnboardingIfPresent(page);
 
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  await openSettingsSection(page, 'settings-egress');
+  await expect(page).toHaveURL(/\/settings#settings-egress$/);
 }
 
 /** The calendar-feed half of the merged card: `[data-egress-path="calendar-feed"]`. */
@@ -172,6 +173,8 @@ async function requestsIssuedDuring(
 async function leaveRevealPage(page: Page): Promise<void> {
   await page.locator('[data-calendar-feed-reveal-continue]').click();
   await page.waitForURL(/\/settings(?:\?.*)?$/);
+  // The redirect carries no hash, so a wide screen is back on the first card.
+  await revealSettingsSection(page, 'settings-egress');
 }
 
 /**
@@ -219,7 +222,7 @@ test.describe('Settings: calendar feed one-time reveal', () => {
 
     // A reload does not resurrect it.
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#settings-egress)?$/);
     await expectNoSubscribeURLRendered(page, [revealed.token]);
 
     // Neither does going back to the reveal page: the one-time cookie is spent,
@@ -273,7 +276,7 @@ test.describe('Settings: calendar feed one-time reveal', () => {
     await expectFeedState(page, 'none');
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#settings-egress)?$/);
     await expectFeedState(page, 'none');
     await expect(feedSection(page).locator('[data-settings-calendar-feed-generate]')).toBeVisible();
     await expect(feedSection(page).locator('[data-settings-calendar-feed-rotate]')).toHaveCount(0);
@@ -315,7 +318,7 @@ test.describe('Settings: calendar feed one-time reveal', () => {
         // A reload is the concrete signal that any request the click was going
         // to issue has had its chance — no arbitrary timeout involved.
         await page.reload();
-        await expect(page).toHaveURL(/\/settings$/);
+        await expect(page).toHaveURL(/\/settings(#settings-egress)?$/);
       }
     );
     expect(rotateRequests, 'cancelling rotate must issue no request').toEqual([]);
@@ -328,7 +331,7 @@ test.describe('Settings: calendar feed one-time reveal', () => {
         await revokeForm.locator('button[type="submit"]').click();
         await cancelConfirmDialog(page);
         await page.reload();
-        await expect(page).toHaveURL(/\/settings$/);
+        await expect(page).toHaveURL(/\/settings(#settings-egress)?$/);
       }
     );
     expect(revokeRequests, 'cancelling revoke must issue no request').toEqual([]);

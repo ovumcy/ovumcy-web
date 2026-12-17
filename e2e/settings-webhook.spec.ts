@@ -13,6 +13,7 @@ import {
   mutatingRequestsDuring,
   submitAndAwait,
 } from './support/confirm-dialog-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 
 // Browser coverage for the webhook half of the egress ledger — the merged
 // owner-only card that also carries the calendar feed (settings-calendar-feed.spec.ts
@@ -45,8 +46,8 @@ async function registerOwnerAndOpenSettings(page: Page, prefix: string): Promise
   await continueFromRecoveryCode(page);
   await completeOnboardingIfPresent(page);
 
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  await openSettingsSection(page, 'settings-egress');
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 }
 
 /** The webhook half of the merged card: `[data-egress-path="webhook"]`. */
@@ -115,8 +116,8 @@ async function removeWebhookEndpoint(page: Page): Promise<void> {
 }
 
 async function reopenSettings(page: Page): Promise<void> {
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  await openSettingsSection(page, 'settings-egress');
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 }
 
 test.describe('Settings: webhook reminders (egress ledger)', () => {
@@ -213,7 +214,7 @@ test.describe('Settings: webhook reminders (egress ledger)', () => {
         // A reload is the concrete signal that any request the click was
         // going to issue has had its chance — no arbitrary timeout involved.
         await page.reload();
-        await expect(page).toHaveURL(/\/settings$/);
+        await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
       }
     );
     expect(requestsDuringCancel, 'cancelling remove must issue no DELETE').toEqual([]);

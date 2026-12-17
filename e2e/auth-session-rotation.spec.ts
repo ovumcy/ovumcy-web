@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from './support/fixtures';
+import { revealSettingsSection } from './support/settings-section-helpers';
 import {
   completeOnboardingIfPresent,
   confirmRecoveryCode,
@@ -31,7 +32,7 @@ async function registerOwnerAndOpenSettings(page: Page, prefix: string) {
   await completeOnboardingIfPresent(page);
 
   await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
   return { ...creds, recoveryCode };
 }
@@ -67,6 +68,7 @@ test.describe('Auth session rotation', () => {
       // Regenerate the recovery code from the originating context. The
       // handler atomically bumps AuthSessionVersion and issues a fresh auth
       // cookie to the current request only.
+      await revealSettingsSection(page, 'settings-account');
       await page
         .locator(
           'form[action="/api/v1/users/current/recovery-code"] #settings-recovery-code-password'

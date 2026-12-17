@@ -8,6 +8,7 @@ import {
   readRecoveryCode,
   registerOwnerViaUI,
 } from './support/auth-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 
 const IMPORT_SECTION = '[data-import-section]';
 
@@ -23,8 +24,8 @@ async function registerOwnerAndOpenSettings(page: Page, prefix: string) {
   await continueFromRecoveryCode(page);
   await completeOnboardingIfPresent(page);
 
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  await openSettingsSection(page, 'settings-import');
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
   return creds;
 }
 
@@ -113,7 +114,7 @@ test.describe('Settings: restore from JSON backup', () => {
     // named for — and so the toast asserted below can only be the one the
     // no-file submit produced.
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(page.locator(`${IMPORT_SECTION} [data-import-file]`)).toHaveJSProperty('value', '');
     await expect(page.locator('.toast-stack .toast-message')).toHaveCount(0);
 

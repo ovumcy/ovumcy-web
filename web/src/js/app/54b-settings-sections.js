@@ -57,10 +57,15 @@
     root.setAttribute("data-settings-current-id", id);
     var sections = settingsSectionDisclosures();
     for (var index = 0; index < sections.length; index++) {
+      // The hidden ones carry the marker, not the shown one: a card that
+      // replaces itself through htmx arrives unmarked and so stays SHOWN until
+      // this re-runs — focus after the swap must not land on a hidden card.
       if (sections[index].id === id) {
         sections[index].setAttribute("data-settings-current", "");
+        sections[index].removeAttribute("data-settings-other");
       } else {
         sections[index].removeAttribute("data-settings-current");
+        sections[index].setAttribute("data-settings-other", "");
       }
     }
     var links = root.querySelectorAll("[data-settings-section-nav] a[href^='#']");

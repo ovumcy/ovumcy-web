@@ -10,6 +10,7 @@ import {
   registerOwnerViaUI,
   clickSignOut,
 } from './support/auth-helpers';
+import { openSettingsSection, revealSettingsSection } from './support/settings-section-helpers';
 import { localeText } from './support/locale-helpers';
 
 const oidcEnabled = process.env.OIDC_ENABLED === 'true';
@@ -53,8 +54,8 @@ async function signInViaOIDCOnlyAndEnableLocalPassword(
   await completeOnboardingIfPresent(page);
   await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/);
 
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings(?:\?.*)?$/);
+  await openSettingsSection(page, 'settings-account');
+  await expect(page).toHaveURL(/\/settings(?:\?.*)?(#[\w-]+)?$/);
 
   const localPasswordForm = page.locator('[data-settings-local-password-form]');
   if (requireLocalPasswordSetup) {
@@ -79,10 +80,14 @@ async function signInViaOIDCOnlyAndEnableLocalPassword(
     await page.locator('#settings-confirm-password').fill(localPassword);
     // The page is already on /settings, so a URL wait would resolve at once;
     // only the enrolled variant asks for the current password.
+    // The round trip lands on /settings without a hash, so the enrolled
+    // variant is awaited in the DOM first and its card brought up after.
     await Promise.all([
-      expect(page.locator('#settings-current-password')).toBeVisible({ timeout: 20_000 }),
+      expect(page.locator('#settings-current-password')).toBeAttached({ timeout: 20_000 }),
       page.locator('[data-settings-local-password-form] button[type="submit"]').click(),
     ]);
+    await revealSettingsSection(page, 'settings-account');
+    await expect(page.locator('#settings-current-password')).toBeVisible();
     await expect(page).toHaveURL(/\/settings(?:\?.*)?$/);
     expect((await cookieByName(page.context(), 'ovumcy_recovery_code'))?.value ?? '').toBe('');
   } else {
@@ -220,8 +225,8 @@ test.describe('Auth: OIDC login entry', () => {
     await completeOnboardingIfPresent(page);
     await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/);
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings(?:\?.*)?$/);
+    await openSettingsSection(page, 'settings-account');
+    await expect(page).toHaveURL(/\/settings(?:\?.*)?(#[\w-]+)?$/);
 
     const linkIdentityForm = page.locator('form[data-oidc-link-form]');
     await expect(linkIdentityForm).toBeVisible();
@@ -284,7 +289,7 @@ test.describe('Auth: OIDC login entry', () => {
     // Unlink it again from Settings: the current password plus a confirmation,
     // and the account keeps its password as a way in. The removal revokes every
     // earlier session and re-issues this one, so the browser stays signed in.
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-account');
     const unlinkForm = page.locator('form[data-oidc-unlink-form]').first();
     await expect(unlinkForm).toBeVisible();
     await unlinkForm.locator('input[name="password"][type="password"]').fill(credentials.password);

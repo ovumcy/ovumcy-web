@@ -9,6 +9,7 @@ import {
 } from './support/auth-helpers';
 import { saveDashboardEntry } from './support/dashboard-helpers';
 import { saveSettingsLanguage } from './support/language-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 import { localeText, type Locale } from './support/locale-helpers';
 import { ensureNotesFieldVisible } from './support/note-helpers';
 import { setRequestTimezoneFromBrowser } from './support/timezone-helpers';
@@ -84,8 +85,8 @@ test.describe('Cross-browser smoke', () => {
   test('theme and language switches persist across core routes', async ({ page }) => {
     await registerOwnerAndReachDashboard(page, 'cross-browser-settings');
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-interface');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     const html = page.locator('html');
     const interfaceForm = page.locator('[data-settings-interface-form]');

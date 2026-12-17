@@ -22,6 +22,7 @@ import { expectElementAboveMobileTabbar } from './support/mobile-layout-helpers'
 import { ensureNotesFieldVisible } from './support/note-helpers';
 import { setRequestTimezoneFromBrowser } from './support/timezone-helpers';
 import { checkStyledControl } from './support/form-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 import { everyLocaleText, localeText } from './support/locale-helpers';
 
 async function registerOwnerOnDashboard(page: Page, prefix: string): Promise<void> {
@@ -52,10 +53,9 @@ async function saveToday(page: Page, edit: () => Promise<void>): Promise<void> {
 }
 
 async function enableBBTTracking(page: Page): Promise<void> {
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  const trackingSection = await openSettingsSection(page, 'settings-tracking');
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
-  const trackingSection = page.locator('#settings-tracking');
   await expect(trackingSection).toBeVisible();
 
   const trackBBT = trackingSection.locator('input[name="track_bbt"]');

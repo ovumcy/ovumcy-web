@@ -878,7 +878,7 @@
      `screen` keeps print whole; [data-settings-single] is set by the script,
      so a page without JS keeps every card. */
   @media screen and (min-width: 1024px) {
-    &[data-settings-single] > details[data-settings-section]:not([data-settings-current]) {
+    &[data-settings-single] > details[data-settings-section][data-settings-other] {
       display: none;
     }
   }
