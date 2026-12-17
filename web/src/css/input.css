@@ -4639,6 +4639,13 @@
   border-top: 1px solid var(--line-soft);
   padding-top: 0.9rem;
   color: var(--text-muted);
+
+  /* A flex item keeps its min-content width: at 200% text one long word
+     ("Vorhersagen") widened the phone page until the text may shrink. */
+  & > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
 @utility dashboard-prediction-disclaimer-icon {
