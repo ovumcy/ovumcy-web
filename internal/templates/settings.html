@@ -3,23 +3,26 @@
      its direct children only: #settings-change-password is a nested block
      inside the account card, and a bare [id^="settings-"] search would fold a
      section inside a section. */}}
-<section class="space-y-4" data-settings-sections>
-  <div>
-    <h1 class="journal-title" data-title-key="settings.title">{{t .Messages "settings.title"}}</h1>
-    <p class="journal-muted mt-1 text-sm">{{t .Messages "settings.subtitle"}}</p>
+<section class="settings-page" data-settings-sections>
+  <div class="settings-page-head">
+    <h1 class="settings-page-title" data-title-key="settings.title">{{t .Messages "settings.title"}}</h1>
   </div>
 
+  {{/* From 1024px the index is a sticky column beside the cards; every card
+       stays open beside it (the shell contract), and a link's :target marks
+       its row current in CSS. On a phone the cards' own summaries are the list,
+       so the index is not drawn there. */}}
   {{if isOwnerUser .CurrentUser}}
   <nav class="settings-section-nav" data-settings-section-nav aria-label="{{t .Messages "settings.title"}}">
-    <a href="#settings-cycle" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "calendar"}}</span> {{t .Messages "settings.cycle.title"}}</a>
-    <a href="#settings-symptoms" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "list"}}</span> {{t .Messages "settings.symptoms.title"}}</a>
-    <a href="#settings-tracking" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "flask"}}</span> {{t .Messages "settings.tracking.title"}}</a>
-    <a href="#settings-egress" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "broadcast"}}</span> {{t .Messages "settings.egress.title"}}</a>
-    <a href="#settings-interface" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "sliders"}}</span> {{t .Messages "settings.interface.title"}}</a>
-    <a href="#settings-account" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "user"}}</span> {{t .Messages "settings.account.title"}}</a>
-    <a href="#settings-data" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "folder"}}</span> {{t .Messages "settings.data.title"}}</a>
-    <a href="#settings-import" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "box"}}</span> {{t .Messages "settings.import_title"}}</a>
-    <a href="#settings-danger-zone" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "alert"}}</span> {{t .Messages "settings.danger_zone.title"}}</a>
+    <a href="#settings-cycle" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "cycle"}}</span> <span class="settings-section-nav-label">{{t .Messages "settings.cycle.title"}}</span></a>
+    <a href="#settings-symptoms" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "mood"}}</span> <span class="settings-section-nav-label">{{t .Messages "settings.symptoms.title"}}</span></a>
+    <a href="#settings-tracking" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "chart"}}</span> <span class="settings-section-nav-label">{{t .Messages "settings.tracking.title"}}</span></a>
+    <a href="#settings-egress" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "wave"}}</span> <span class="settings-section-nav-label">{{t .Messages "settings.egress.title"}}</span></a>
+    <a href="#settings-interface" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "sun"}}</span> <span class="settings-section-nav-label">{{t .Messages "settings.interface.title"}}</span></a>
+    <a href="#settings-account" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "settings"}}</span> <span class="settings-section-nav-label">{{t .Messages "settings.account.title"}}</span></a>
+    <a href="#settings-data" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "calendar"}}</span> <span class="settings-section-nav-label">{{t .Messages "settings.data.title"}}</span></a>
+    <a href="#settings-import" class="settings-section-nav-link"><span aria-hidden="true">{{template "icon" "chevron-left"}}</span> <span class="settings-section-nav-label">{{t .Messages "settings.import_title"}}</span></a>
+    <a href="#settings-danger-zone" class="settings-section-nav-link settings-section-nav-link-danger"><span aria-hidden="true">{{template "icon" "info"}}</span> <span class="settings-section-nav-label">{{t .Messages "settings.danger_zone.title"}}</span></a>
   </nav>
   {{end}}
 
