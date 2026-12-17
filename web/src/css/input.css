@@ -103,6 +103,12 @@
 
 @utility container-main {
   @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+
+  /* Phone gutters stay at 16px when the reader enlarges text: a rem gutter
+     doubled at 200% and took a word's width from every line. */
+  @media (width < 40rem) {
+    padding-inline: min(1rem, 16px);
+  }
 }
 
 /* The first-party icon set. The sprite is inlined once per document by the base
@@ -2128,7 +2134,7 @@
 
 @utility dashboard-journal-card {
   &.card {
-    padding: 1.1rem 1rem;
+    padding: 1.1rem min(1rem, 16px);
 
     @media (width >= 40rem) {
       padding: 1.5rem;
@@ -3542,7 +3548,7 @@
     align-items: center;
     line-height: 1.2;
     min-height: 2.75rem;
-    padding: 0.62rem 0.7rem;
+    padding: 0.62rem min(0.7rem, 12px);
     min-width: 0;
   }
 
@@ -5564,12 +5570,14 @@
   z-index: 40;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.25rem;
+  /* px caps: a rem gap and gutter doubled at 200% text and took the width a
+     label word needs. */
+  gap: min(0.25rem, 4px);
   border-top: 1px solid var(--header-border);
   /* Opaque in both themes: the bar sits over scrolling content, and a
      translucent background let page text read through it mid-scroll. */
   background: var(--header-bg);
-  padding: 0.3rem 0.5rem calc(0.3rem + env(safe-area-inset-bottom));
+  padding: 0.3rem min(0.5rem, 8px) calc(0.3rem + env(safe-area-inset-bottom));
 }
 
 @utility mobile-tabbar-link {
@@ -5580,7 +5588,7 @@
   gap: 0.15rem;
   min-height: 3.25rem;
   border-radius: var(--radius-control);
-  padding: 0.42rem 0.28rem;
+  padding: 0.42rem min(0.28rem, 4.5px);
   color: var(--text-muted);
   /* A quarter of a phone holds one label word up to about 3.6vw. The label
      grows with the reader's text size until then and stops there, rather than
@@ -5599,7 +5607,7 @@
      last resort for text zoom. */
   @media (width < 22.5rem) {
     letter-spacing: 0;
-    padding-inline: 0.12rem;
+    padding-inline: min(0.12rem, 2px);
     font-size: min(0.65rem, max(3.6vw, 10.4px));
   }
 }
