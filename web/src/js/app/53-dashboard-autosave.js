@@ -1874,6 +1874,7 @@
         });
       }
 
+      bindAutosaveBarRoom(root);
       bindNoteDisclosures(root);
       bindAutosizeNoteFields(root);
       revealOnceTips(root);
@@ -1923,7 +1924,6 @@
         });
       }
 
-      bindAutosaveBarRoom(root);
       bindNoteDisclosures(form);
       bindAutosizeNoteFields(form);
       revealOnceTips(form);
