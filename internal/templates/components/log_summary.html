@@ -1,39 +1,44 @@
 {{define "owner_log_summary"}}
-<div class="card-quiet space-y-4 text-sm">
-  <div class="grid gap-3 sm:grid-cols-2">
-    <p><span class="journal-muted">{{t .Messages "dashboard.period_day"}}{{t .Messages "common.colon"}}</span> {{if .Log.IsPeriod}}{{t .Messages "common.yes"}}{{else}}{{t .Messages "common.no"}}{{end}}</p>
-    <p><span class="journal-muted">{{t .Messages "dashboard.mood"}}{{t .Messages "common.colon"}}</span> {{if gt .Log.Mood 0}}<span aria-hidden="true">{{moodEmoji .Log.Mood}}</span> <span data-mood-name-key="{{moodLabelKey .Log.Mood}}">{{moodLabel .Messages .Log.Mood}}</span>{{else}}{{.NoDataLabel}}{{end}}</p>
+{{/* One row per fact: the label on the left, the recorded value on the right,
+     rules between rows. Every row says what was logged; nothing here is a
+     projection. */}}
+<div class="day-summary text-sm">
+  <dl class="day-summary-rows">
+    <div class="day-summary-row"><dt>{{t .Messages "dashboard.period_day"}}</dt><dd>{{if .Log.IsPeriod}}{{t .Messages "common.yes"}}{{else}}{{t .Messages "common.no"}}{{end}}</dd></div>
     {{if .Log.IsPeriod}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.flow"}}{{t .Messages "common.colon"}}</span> {{$flow := dayFlow .Log}}{{if eq $flow "none"}}{{t .Messages "dashboard.flow.unspecified"}}{{else}}{{flowLabel .Messages $flow}}{{end}}</p>
+    <div class="day-summary-row"><dt>{{t .Messages "dashboard.flow"}}</dt><dd>{{$flow := dayFlow .Log}}{{if eq $flow "none"}}{{t .Messages "dashboard.flow.unspecified"}}{{else}}{{flowLabel .Messages $flow}}{{end}}</dd></div>
     {{end}}
-  </div>
-
-  <div>
-    <p class="journal-muted">{{t .Messages "dashboard.symptoms"}}</p>
-    <ul class="mt-2 flex flex-wrap gap-2" {{if eq (len .Log.SymptomIDs) 0}}hidden{{end}}>
-      {{range .Symptoms}}
-      {{if hasSymptom $.SelectedSymptomID .ID}}
-      <li class="chip chip-lead chip-static" title="{{symptomLabel $.Messages .Name}}">
-        <span class="symptom-icon">{{.Icon}}</span>
-        <span class="symptom-label wrap-anywhere">{{symptomLabel $.Messages .Name}}</span>
-      </li>
-      {{end}}
-      {{end}}
-    </ul>
-    <p class="mt-2" {{if gt (len .Log.SymptomIDs) 0}}hidden{{end}}>{{.NoDataLabel}}</p>
-  </div>
-
-  <div {{if eq (len .Log.CycleFactorKeys) 0}}hidden{{end}}>
-    <p class="journal-muted">{{t .Messages "dashboard.cycle_factors"}}</p>
-    <ul class="mt-2 flex flex-wrap gap-2">
-      {{range .Log.CycleFactorKeys}}
-      <li class="chip chip-lead chip-static">
-        <span class="symptom-icon">{{cycleFactorIcon .}}</span>
-        <span class="symptom-label wrap-anywhere">{{cycleFactorLabel $.Messages .}}</span>
-      </li>
-      {{end}}
-    </ul>
-  </div>
+    <div class="day-summary-row"><dt>{{t .Messages "dashboard.mood"}}</dt><dd>{{if gt .Log.Mood 0}}<span class="day-summary-emoji" aria-hidden="true">{{moodEmoji .Log.Mood}}</span> <span data-mood-name-key="{{moodLabelKey .Log.Mood}}">{{moodLabel .Messages .Log.Mood}}</span>{{else}}{{.NoDataLabel}}{{end}}</dd></div>
+    <div class="day-summary-row">
+      <dt>{{t .Messages "dashboard.symptoms"}}</dt>
+      <dd class="min-w-0">
+        <ul class="day-summary-list" {{if eq (len .Log.SymptomIDs) 0}}hidden{{end}}>
+          {{range .Symptoms}}
+          {{if hasSymptom $.SelectedSymptomID .ID}}
+          <li title="{{symptomLabel $.Messages .Name}}">
+            <span class="symptom-icon" aria-hidden="true">{{.Icon}}</span>
+            <span class="symptom-label wrap-anywhere">{{symptomLabel $.Messages .Name}}</span>
+          </li>
+          {{end}}
+          {{end}}
+        </ul>
+        <span {{if gt (len .Log.SymptomIDs) 0}}hidden{{end}}>{{.NoDataLabel}}</span>
+      </dd>
+    </div>
+    <div class="day-summary-row" {{if eq (len .Log.CycleFactorKeys) 0}}hidden{{end}}>
+      <dt>{{t .Messages "dashboard.cycle_factors"}}</dt>
+      <dd class="min-w-0">
+        <ul class="day-summary-list">
+          {{range .Log.CycleFactorKeys}}
+          <li>
+            <span class="symptom-icon" aria-hidden="true">{{cycleFactorIcon .}}</span>
+            <span class="symptom-label wrap-anywhere">{{cycleFactorLabel $.Messages .}}</span>
+          </li>
+          {{end}}
+        </ul>
+      </dd>
+    </div>
+  </dl>
 
   {{/* A stored reading stays out of the summary while BBT tracking is off,
        the same switch that hides the editor's field (ShowBBT). */}}
@@ -43,33 +48,33 @@
   {{$pregnancy := dayPregnancyTest .Log}}
   {{$lh := dayLHTest .Log}}
   {{if or (ne $sex "none") $showBBT (ne $mucus "none") (ne $pregnancy "none") (ne $lh "none")}}
-  <div class="grid gap-3 sm:grid-cols-2">
+  <dl class="day-summary-rows" data-day-summary-observations>
     {{if ne $sex "none"}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.sex"}}{{t .Messages "common.colon"}}</span> {{sexActivityLabel .Messages $sex}}</p>
+    <div class="day-summary-row"><dt>{{t .Messages "dashboard.sex"}}</dt><dd>{{sexActivityLabel .Messages $sex}}</dd></div>
     {{end}}
     {{if $showBBT}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.bbt"}}{{t .Messages "common.colon"}}</span> {{displayBBTLocalized .Lang .Log.BBT .TemperatureUnit}} {{temperatureUnitSymbol .TemperatureUnit}}</p>
+    <div class="day-summary-row"><dt>{{t .Messages "dashboard.bbt"}}</dt><dd>{{displayBBTLocalized .Lang .Log.BBT .TemperatureUnit}} {{temperatureUnitSymbol .TemperatureUnit}}</dd></div>
     {{end}}
     {{if ne $mucus "none"}}
     {{$sensation := dayMucusSensation .Log}}
     {{$appearance := dayMucusAppearance .Log}}
     {{if ne $sensation "none"}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.mucus_sensation"}}{{t .Messages "common.colon"}}</span> {{mucusSensationLabel .Messages $sensation}}</p>
+    <div class="day-summary-row"><dt>{{t .Messages "dashboard.mucus_sensation"}}</dt><dd>{{mucusSensationLabel .Messages $sensation}}</dd></div>
     {{end}}
     {{if ne $appearance "none"}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.mucus_appearance"}}{{t .Messages "common.colon"}}</span> {{mucusAppearanceLabel .Messages $appearance}}</p>
+    <div class="day-summary-row"><dt>{{t .Messages "dashboard.mucus_appearance"}}</dt><dd>{{mucusAppearanceLabel .Messages $appearance}}</dd></div>
     {{end}}
     {{end}}
     {{if ne $lh "none"}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.lh_test"}}{{t .Messages "common.colon"}}</span> {{lhTestLabel .Messages $lh}}</p>
+    <div class="day-summary-row"><dt>{{t .Messages "dashboard.lh_test"}}</dt><dd>{{lhTestLabel .Messages $lh}}</dd></div>
     {{end}}
     {{if ne $pregnancy "none"}}
-    <p><span class="journal-muted">{{t .Messages "dashboard.pregnancy_test"}}{{t .Messages "common.colon"}}</span> {{pregnancyTestLabel .Messages $pregnancy}}</p>
+    <div class="day-summary-row"><dt>{{t .Messages "dashboard.pregnancy_test"}}</dt><dd>{{pregnancyTestLabel .Messages $pregnancy}}</dd></div>
     {{end}}
-  </div>
+  </dl>
   {{end}}
 
-  <div {{if eq .Log.Notes ""}}hidden{{end}}>
+  <div class="day-summary-notes" {{if eq .Log.Notes ""}}hidden{{end}}>
     <p class="journal-muted">{{t .Messages "dashboard.notes"}}</p>
     <p class="mt-2 whitespace-pre-wrap wrap-anywhere">{{.Log.Notes}}</p>
   </div>

@@ -62,7 +62,7 @@ func TestOwnerLogSummaryReadsMucusThroughTheStoredPair(t *testing.T) {
 
 	empty := quiet
 	empty.CervicalMucus = " NONE "
-	if rendered := renderOwnerLogSummary(t, messages, empty); strings.Count(rendered, `class="grid gap-3 sm:grid-cols-2"`) != 1 {
+	if rendered := renderOwnerLogSummary(t, messages, empty); strings.Contains(rendered, `data-day-summary-observations`) {
 		t.Fatalf("a raw ' NONE ' must not open the observations block, got:\n%s", rendered)
 	}
 

@@ -45,6 +45,15 @@ func TestStatsInsightsGateCountsCompletedCyclesLikeTheDashboard(t *testing.T) {
 				if got := htmlAttr(emptyState, "data-stats-completed-cycles"); got != testCase.wantCount {
 					t.Fatalf("stats progress counts %q completed cycles, want %q: the dashboard counts one more than the trend series does", got, testCase.wantCount)
 				}
+			} else {
+				// The unlocked page names the same count beside its title.
+				header := findHTMLNodeWithAttr(statsDocument, "data-stats-completed-cycle-count")
+				if header == nil || htmlAttr(header, "data-stats-completed-cycle-count") != testCase.wantCount {
+					t.Fatalf("stats title count = %v, want %q completed cycles beside the title", header, testCase.wantCount)
+				}
+				if text := strings.TrimSpace(htmlNodeText(header)); !strings.Contains(text, testCase.wantCount) {
+					t.Fatalf("stats title count reads %q, want it to name %s", text, testCase.wantCount)
+				}
 			}
 
 			dashboardDocument := fetchLateCycleNoticePage(t, app, authCookie, "/dashboard")
