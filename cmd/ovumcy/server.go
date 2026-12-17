@@ -100,7 +100,7 @@ const (
 // already-tested collaborator), pull it into its own tested function instead.
 func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
 	app := fiber.New(fiberConfig(config.Proxy, handler))
-	installPerRouteBodyLimits(app, config.CookieSecure)
+	installPerRouteBodyLimits(app, handler)
 	configureFiberMiddleware(app, config, handler)
 	registerStaticContentTypes()
 	app.Use("/static", restampSecurityHeadersAfter(newStaticAssetHandler(handler.AssetVersion()), config.HSTSEnabled))
@@ -521,6 +521,9 @@ func configureFiberMiddleware(app *fiber.App, config runtimeConfig, handler *api
 	// would replay it), so the legacy-cookie expiries skip them too; the next
 	// ordinary page the browser opens retires the cookies.
 	app.Use(retirePrePrefixCookiesExceptPublicReads(handler))
+	// The CSRF token extractor binds a form body, decoding a compressed one;
+	// this holds that decode to the route's cap first.
+	app.Use(handler.CompressedBodyCapGuard)
 	app.Use(csrf.New(csrfMiddlewareConfig(config.CookieSecure, handler)))
 }
 
