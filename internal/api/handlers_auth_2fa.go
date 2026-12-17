@@ -248,6 +248,14 @@ func (handler *Handler) completeForcedOIDCReset(c fiber.Ctx, grant totpPendingCo
 		handler.logSecurityError(c, "auth.2fa", spec)
 		return handler.respondMappedError(c, spec)
 	}
+	// A reset the account state already rules out is answered before any code
+	// is compared, so a correct authenticator code is not spent on it.
+	if stop := handler.oidcService.SignInStop(user); stop != nil {
+		handler.clearTOTPPendingCookie(c)
+		spec := mapForcedOIDCResetIssueError(stop)
+		handler.logSecurityError(c, "auth.2fa", spec, forcedOIDCResetStopFields(stop)...)
+		return handler.respondMappedError(c, spec)
+	}
 
 	attempt := services.ReauthAttempt{ClientKey: requestClientKey(c), UserID: user.ID, Now: time.Now()}
 	if _, err := handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, attempt, user, code); err != nil {

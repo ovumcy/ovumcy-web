@@ -1656,6 +1656,26 @@ func TestOIDCForcedResetOfATOTPAccountStopsBeforeAChallengeNoCodeCouldPass(t *te
 	}
 }
 
+// TestOIDCForcedResetChallengeAnswersAStopBeforeSpendingTheCode: when the
+// account state rules the reset out after the challenge was raised (here the
+// local password is gone), the challenge refuses before comparing the code, so
+// the owner's current authenticator code is not burned on a token that cannot
+// be issued.
+func TestOIDCForcedResetChallengeAnswersAStopBeforeSpendingTheCode(t *testing.T) {
+	t.Parallel()
+	f := newForcedOIDCResetChallenge(t)
+	pending := f.pendingFromCallback(t)
+	code := f.currentCode(t)
+
+	f.stub.signInStopErr = services.ErrPasswordResetTokenInvalidPasswordState
+	response := f.submit(t, pending, code)
+	assertSealedCookieCleared(t, response.Cookies(), secureWireName(t, totpPendingCookieName), "/")
+	assertForcedResetChallengeRefused(t, response, http.StatusInternalServerError, "failed to create reset token")
+
+	f.stub.signInStopErr = nil
+	assertForcedResetChallengePassed(t, f.submit(t, f.pendingFromCallback(t), code))
+}
+
 // TestOIDCForcedResetChallengeRefusesAGrantThePostureHasMovedPast replays a
 // forced-reset grant after the state that raised it changed. TOTP turned off
 // matters most: VerifySecondFactor proves a factorless account without a
