@@ -70,7 +70,9 @@
      sticks at and the clearance a jump leaves cannot drift apart.
      --sticky-header-clearance is the paper-header's height plus a sliver: one
      row on a phone (0.75rem around the 2.75rem menu toggle, ~70px), two rows
-     from 640px (~124px) and one again from 1024px (~70px).
+     from 640px (~124px) and one again from 1280px (~70px): between 1024px and
+     1280px a long locale's links can still wrap, and too much clearance only
+     leaves a gap where too little would hide a heading.
      --settings-section-nav-height is the index's two-row height (0.5rem
      padding each side, two 2.25rem pills, the 0.4rem gap, the 1px borders).
      Both are only defaults: the settings script replaces each with the
@@ -84,7 +86,7 @@
       --sticky-header-clearance: 8rem;
     }
 
-    @media (min-width: 1024px) {
+    @media (min-width: 1280px) {
       --sticky-header-clearance: 4.75rem;
     }
   }
@@ -157,11 +159,11 @@
   background: var(--header-bg);
 }
 
-/* The header's one row: brand, the section links with the account actions,
-   then the tools (theme, language, the phone's account menu). From 1024px the
-   links sit in the row between brand and tools; below that they wrap to a
-   second row of their own rather than squeezing the brand, and on a phone the
-   bottom tab bar carries them instead. */
+/* The header: brand, the section links with the account actions, then the
+   tools (theme, language, the phone's account menu), drawn in that DOM order at
+   every width so the keyboard meets them in the order they are drawn. From
+   1024px all three share one row; on a tablet the brand takes a row of its own
+   above the links and tools; on a phone the bottom tab bar carries the links. */
 @utility header-row {
   display: flex;
   flex-wrap: wrap;
@@ -169,11 +171,33 @@
   column-gap: 0.75rem;
   row-gap: 0.25rem;
   padding-block: 0.75rem;
+
+  @media (min-width: 640px) and (max-width: 1023.98px) {
+    &:has(> .header-nav) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      & > .brand-mark {
+        grid-column: 1 / -1;
+        justify-self: start;
+      }
+
+      /* Where links and account do not share a line, the account drops below
+         the links and the tools align with it, so reading stays row by row. */
+      & > .header-nav {
+        flex-wrap: wrap;
+        row-gap: 0.25rem;
+      }
+
+      & > .header-tools {
+        align-self: end;
+      }
+    }
+  }
 }
 
 @utility header-nav {
-  order: 2;
-  flex: 1 0 100%;
+  flex: 1 1 auto;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
@@ -184,8 +208,6 @@
   }
 
   @media (min-width: 1024px) {
-    order: 1;
-    flex: 1 1 auto;
     padding-bottom: 0;
     padding-inline-start: 1.5rem;
   }
@@ -203,19 +225,14 @@
   }
 }
 
+/* The auto start margin holds at every width: a guest page has no section
+   links to fill the row, and the tools still belong at its end. */
 @utility header-tools {
-  order: 1;
   margin-inline-start: auto;
   display: flex;
   min-width: 0;
   align-items: center;
   gap: 0.5rem;
-
-  /* margin-inline-start stays auto at every width: a guest page has no
-     section links to fill the row, and the tools still belong at its end. */
-  @media (min-width: 1024px) {
-    order: 2;
-  }
 }
 
 @utility nav-link-icon {
@@ -797,11 +814,13 @@
 /* Signing out is a quiet action beside the account chip; the confirmation
    dialog is what stops a slip, so it needs no alarm colour of its own. */
 @utility nav-link-logout {
-  border: 1px solid transparent;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
+  &.nav-link {
+    border: 1px solid transparent;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
 
-  &:hover {
+  &.nav-link:hover {
     color: var(--text-primary);
     background: var(--selection-surface);
   }
