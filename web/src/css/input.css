@@ -162,6 +162,11 @@
   z-index: 30;
   border-bottom: 1px solid var(--header-border);
   background: var(--header-bg);
+
+  /* A phone header is the logo and a bare theme glyph, with no rule under it. */
+  @media (max-width: 640px) {
+    border-bottom-color: transparent;
+  }
 }
 
 /* The header: brand, the section links with the account actions, then the
@@ -515,6 +520,11 @@
 
   &:hover {
     background: var(--selection-surface);
+  }
+
+  @media (max-width: 640px) {
+    border-color: transparent;
+    background: transparent;
   }
 
   & .theme-toggle-sun {
@@ -1115,6 +1125,14 @@
 
   &:hover {
     background: var(--selection-surface);
+  }
+}
+
+/* The footer's privacy link: quiet ink at regular weight. */
+@utility footer-link {
+  &.nav-link {
+    font-weight: 400;
+    color: var(--text-muted);
   }
 }
 
@@ -5564,12 +5582,13 @@
   border-radius: var(--radius-control);
   padding: 0.42rem 0.28rem;
   color: var(--text-muted);
-  font-size: var(--text-2xs);
-  font-weight: 700;
+  /* A quarter of a phone holds one label word up to about 3.6vw. The label
+     grows with the reader's text size until then and stops there, rather than
+     splitting "Календарь" a letter per line at 200% text. */
+  font-size: min(var(--text-2xs), max(3.6vw, 11px));
+  font-weight: 600;
   letter-spacing: 0.02em;
   text-align: center;
-  /* At 200% text zoom a column is ~40px: let a long label wrap inside its
-     own column instead of running into the neighbour. */
   min-width: 0;
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -5581,13 +5600,14 @@
   @media (width < 22.5rem) {
     letter-spacing: 0;
     padding-inline: 0.12rem;
-    font-size: 0.65rem;
+    font-size: min(0.65rem, max(3.6vw, 10.4px));
   }
 }
 
+/* The current tab is drawn in the accent ink with a heavier label, no fill. */
 @utility mobile-tabbar-link-active {
   color: var(--accent-strong);
-  background: var(--selection-surface);
+  font-weight: 700;
 }
 
 @utility mobile-tabbar-icon-glyph {
@@ -7102,7 +7122,9 @@
     font-family:
       -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
       Arial, "Noto Sans", sans-serif;
-    font-size: 16px;
+    /* 1rem, never px: a px size here pins every inherited line at 16px and
+       ignores the browser's text-size setting (1.4.4). */
+    font-size: 1rem;
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -7202,6 +7224,19 @@
 
 [data-dashboard-section='mood'] .chip-emoji {
   font-size: 1.6rem;
+}
+
+/* On a phone at large text five tiles and two symptom columns no longer fit:
+   each row wraps at a floor that grows with the text, rather than squeezing a
+   tile under its emoji or a symptom name to a letter per line. */
+@media (width < 40rem) {
+  [data-dashboard-section='mood'] .mood-row {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.75rem), 1fr));
+  }
+
+  [data-dashboard-section='symptoms'] .symptom-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr));
+  }
 }
 
 @media (width >= 40rem) {
