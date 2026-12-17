@@ -11,11 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 	"github.com/pquerna/otp/totp"
+	"gorm.io/gorm"
 )
 
 type stubOIDCWorkflowService struct {
@@ -1333,5 +1335,323 @@ func TestMapAuthOIDCError(t *testing.T) {
 				t.Fatalf("unexpected mapped error: got %#v want %#v", got, tt.want)
 			}
 		})
+	}
+}
+
+// forcedOIDCResetChallenge is an account under an operator-forced reset with
+// TOTP on and a stored recovery code, reached through SSO sign-in.
+type forcedOIDCResetChallenge struct {
+	app          *fiber.App
+	database     *gorm.DB
+	stub         *stubOIDCWorkflowService
+	user         models.User
+	rawSecret    string
+	recoveryCode string
+}
+
+func newForcedOIDCResetChallenge(t *testing.T) *forcedOIDCResetChallenge {
+	t.Helper()
+	app, database, stub := newLocalAuthGateTestApp(t)
+	user := createOnboardingTestUser(t, database, "sso-forced-reset-2fa@example.com", "StrongPass1", true)
+	rawSecret := setupTOTPForUser(t, database, user.ID, []byte(testHandlerSecretKey))
+	recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
+	fixture := &forcedOIDCResetChallenge{app: app, database: database, stub: stub, user: user, rawSecret: rawSecret, recoveryCode: recoveryCode}
+	fixture.flagForReset(t)
+	return fixture
+}
+
+// flagForReset sets the operator's flag and reloads the account the stubbed
+// exchange resolves to.
+func (f *forcedOIDCResetChallenge) flagForReset(t *testing.T) {
+	t.Helper()
+	if err := f.database.Model(&models.User{}).Where("id = ?", f.user.ID).Update("must_change_password", true).Error; err != nil {
+		t.Fatalf("flag must_change_password: %v", err)
+	}
+	var reloaded models.User
+	if err := f.database.First(&reloaded, f.user.ID).Error; err != nil {
+		t.Fatalf("reload user: %v", err)
+	}
+	f.user = reloaded
+}
+
+// callback runs an SSO sign-in that resolves to the account. The stub stands
+// in for OIDCLoginService.Authenticate, so its result carries the fields the
+// service derives for an account with both flags.
+func (f *forcedOIDCResetChallenge) callback(t *testing.T) *http.Response {
+	t.Helper()
+	startResponse := mustAppResponse(t, f.app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
+	if stateCookie == nil {
+		t.Fatal("expected OIDC state cookie from start flow")
+	}
+	f.stub.result = services.OIDCLoginResult{
+		User:                  f.user,
+		RequiresPasswordReset: true,
+		ResetCause:            services.ResetCauseMustChangePassword,
+		RequiresTOTP:          true,
+	}
+	request := httptest.NewRequest(http.MethodPost, security.OIDCCallbackPath, strings.NewReader(url.Values{
+		"state": {f.stub.lastStartState},
+		"code":  {"provider-code"},
+	}.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
+	return mustAppResponse(t, f.app, request)
+}
+
+// pendingFromCallback asserts the callback raised the challenge and minted
+// nothing else, and returns the pending cookie's value.
+func (f *forcedOIDCResetChallenge) pendingFromCallback(t *testing.T) string {
+	t.Helper()
+	response := f.callback(t)
+	assertStatusCode(t, response, http.StatusSeeOther)
+	if location := response.Header.Get("Location"); location != "/auth/2fa" {
+		t.Fatalf("expected the forced reset of a TOTP account to land on /auth/2fa, got %q", location)
+	}
+	for _, name := range []string{resetPasswordCookieName, authCookieName} {
+		if value := responseCookieValue(response.Cookies(), secureWireName(t, name)); value != "" {
+			t.Fatalf("did not expect a %s cookie before the second factor", name)
+		}
+	}
+	pending := responseCookieValue(response.Cookies(), secureWireName(t, totpPendingCookieName))
+	if pending == "" {
+		t.Fatal("expected a TOTP pending cookie from the callback")
+	}
+	return pending
+}
+
+func (f *forcedOIDCResetChallenge) submit(t *testing.T, pending string, code string) *http.Response {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/sessions/2fa-challenge", strings.NewReader(url.Values{"code": {code}}.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("Cookie", secureWireName(t, totpPendingCookieName)+"="+pending)
+	return mustAppResponse(t, f.app, request)
+}
+
+func (f *forcedOIDCResetChallenge) currentCode(t *testing.T) string {
+	t.Helper()
+	code, err := totp.GenerateCode(f.rawSecret, time.Now())
+	if err != nil {
+		t.Fatalf("GenerateCode: %v", err)
+	}
+	return code
+}
+
+func assertForcedResetChallengeRefused(t *testing.T, response *http.Response, wantStatus int, wantKey string) {
+	t.Helper()
+	assertStatusCode(t, response, wantStatus)
+	var body struct {
+		Error string `json:"error"`
+	}
+	decodeJSONBody(t, response.Body, &body)
+	if body.Error != wantKey {
+		t.Fatalf("error = %q, want %q", body.Error, wantKey)
+	}
+	for _, name := range []string{resetPasswordCookieName, authCookieName} {
+		if value := responseCookieValue(response.Cookies(), secureWireName(t, name)); value != "" {
+			t.Fatalf("did not expect a %s cookie on a refused challenge", name)
+		}
+	}
+}
+
+func assertForcedResetChallengePassed(t *testing.T, response *http.Response) string {
+	t.Helper()
+	assertStatusCode(t, response, http.StatusForbidden)
+	var body struct {
+		Error string `json:"error"`
+	}
+	decodeJSONBody(t, response.Body, &body)
+	if body.Error != "password change required" {
+		t.Fatalf("error = %q, want the forced-reset answer", body.Error)
+	}
+	if value := responseCookieValue(response.Cookies(), secureWireName(t, authCookieName)); value != "" {
+		t.Fatal("the forced-reset challenge must never mint a session")
+	}
+	resetCookie := responseCookieValue(response.Cookies(), secureWireName(t, resetPasswordCookieName))
+	if resetCookie == "" {
+		t.Fatal("expected the reset cookie once the second factor passed")
+	}
+	return resetCookie
+}
+
+// TestOIDCForcedResetOfATOTPAccountMintsTheTokenOnlyAfterTheSecondFactor pins
+// session issuance parity on the SSO arm of the forced reset (WEB-626): the
+// provider exchange is one factor, so for an account with TOTP on the callback
+// raises the challenge instead of minting the reset token, and only a passed
+// challenge mints it — never a session. The redeem then completes as before.
+func TestOIDCForcedResetOfATOTPAccountMintsTheTokenOnlyAfterTheSecondFactor(t *testing.T) {
+	t.Parallel()
+	f := newForcedOIDCResetChallenge(t)
+	pending := f.pendingFromCallback(t)
+
+	codec, err := newSecureCookieCodec([]byte(testHandlerSecretKey))
+	if err != nil {
+		t.Fatalf("newSecureCookieCodec: %v", err)
+	}
+	decoded, err := codec.open(totpPendingCookieName, pending)
+	if err != nil {
+		t.Fatalf("open pending cookie: %v", err)
+	}
+	var payload totpPendingCookiePayload
+	if err := json.Unmarshal(decoded, &payload); err != nil {
+		t.Fatalf("unmarshal pending payload: %v", err)
+	}
+	if !payload.ForcedOIDCReset || payload.UserID != f.user.ID {
+		t.Fatalf("expected a forced-reset grant for user %d, got %+v", f.user.ID, payload)
+	}
+
+	page := httptest.NewRequest(http.MethodGet, "/auth/2fa", nil)
+	page.Header.Set("Cookie", secureWireName(t, totpPendingCookieName)+"="+pending)
+	pageBody := mustReadBodyString(t, mustAppResponse(t, f.app, page).Body)
+	if !strings.Contains(pageBody, "data-totp-accepts-recovery-code") {
+		t.Fatal("expected the forced-reset challenge page to say it takes the recovery code")
+	}
+	ordinary := httptest.NewRequest(http.MethodGet, "/auth/2fa", nil)
+	ordinary.Header.Set("Cookie", strings.Replace(sealTOTPPendingCookieForTest(t, []byte(testHandlerSecretKey), f.user.ID, false), totpPendingCookieName+"=", secureWireName(t, totpPendingCookieName)+"=", 1))
+	if strings.Contains(mustReadBodyString(t, mustAppResponse(t, f.app, ordinary).Body), "data-totp-accepts-recovery-code") {
+		t.Fatal("an ordinary sign-in challenge must not offer the recovery code")
+	}
+
+	resetCookie := assertForcedResetChallengePassed(t, f.submit(t, pending, f.currentCode(t)))
+	redeemed := redeemResetCookie(t, f.app, secureWireName(t, resetPasswordCookieName), resetCookie, "EvenStronger2")
+	assertStatusCode(t, redeemed, http.StatusOK)
+	if value := responseCookieValue(redeemed.Cookies(), secureWireName(t, authCookieName)); value == "" {
+		t.Fatal("expected the redeem to mint the session")
+	}
+}
+
+// TestOIDCForcedResetChallengeRefusesWithoutAValidSecondFactor drives the
+// refusals: no code, a wrong authenticator code, a recovery code that is not
+// the account's. None mints the token.
+func TestOIDCForcedResetChallengeRefusesWithoutAValidSecondFactor(t *testing.T) {
+	t.Parallel()
+	otherRecoveryCode, _, err := services.GenerateRecoveryCodeHash()
+	if err != nil {
+		t.Fatalf("GenerateRecoveryCodeHash: %v", err)
+	}
+	cases := map[string]func(f *forcedOIDCResetChallenge) string{
+		"no code": func(*forcedOIDCResetChallenge) string { return "" },
+		"wrong code": func(f *forcedOIDCResetChallenge) string {
+			code := []byte(f.currentCode(t))
+			code[5] = '0' + (code[5]-'0'+1)%10
+			return string(code)
+		},
+		"wrong recovery code": func(*forcedOIDCResetChallenge) string { return otherRecoveryCode },
+	}
+	for name, codeFor := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newForcedOIDCResetChallenge(t)
+			pending := f.pendingFromCallback(t)
+			assertForcedResetChallengeRefused(t, f.submit(t, pending, codeFor(f)), http.StatusUnauthorized, "totp invalid code")
+			// Positive anchor: the same grant still passes with the factor.
+			assertForcedResetChallengePassed(t, f.submit(t, pending, f.recoveryCode))
+		})
+	}
+}
+
+// TestOIDCForcedResetChallengeRefusesOnceTheBudgetIsSpent pins the sign-in
+// totp budget on this challenge: wrong codes spend it, and once spent even the
+// right code is refused and the pending grant is retracted.
+func TestOIDCForcedResetChallengeRefusesOnceTheBudgetIsSpent(t *testing.T) {
+	t.Parallel()
+	f := newForcedOIDCResetChallenge(t)
+	pending := f.pendingFromCallback(t)
+	wrong, _, err := services.GenerateRecoveryCodeHash()
+	if err != nil {
+		t.Fatalf("GenerateRecoveryCodeHash: %v", err)
+	}
+
+	spent := false
+	for attempt := 0; attempt < 30 && !spent; attempt++ {
+		response := f.submit(t, pending, wrong)
+		spent = response.StatusCode == http.StatusTooManyRequests
+		_ = response.Body.Close()
+	}
+	if !spent {
+		t.Fatal("expected wrong codes to spend the totp budget")
+	}
+	response := f.submit(t, pending, f.recoveryCode)
+	assertSealedCookieCleared(t, response.Cookies(), secureWireName(t, totpPendingCookieName), "/")
+	assertForcedResetChallengeRefused(t, response, http.StatusTooManyRequests, "totp too many attempts")
+}
+
+// TestOIDCForcedResetChallengeRecoveryCodeIsSpentByTheReset pins the one-time
+// use of the recovery code on this path: it passes the challenge, the reset it
+// leads to rotates it, and a later forced reset refuses the old code.
+func TestOIDCForcedResetChallengeRecoveryCodeIsSpentByTheReset(t *testing.T) {
+	t.Parallel()
+	f := newForcedOIDCResetChallenge(t)
+	resetCookie := assertForcedResetChallengePassed(t, f.submit(t, f.pendingFromCallback(t), f.recoveryCode))
+	assertStatusCode(t, redeemResetCookie(t, f.app, secureWireName(t, resetPasswordCookieName), resetCookie, "EvenStronger2"), http.StatusOK)
+
+	f.flagForReset(t)
+	pending := f.pendingFromCallback(t)
+	assertForcedResetChallengeRefused(t, f.submit(t, pending, f.recoveryCode), http.StatusUnauthorized, "totp invalid code")
+	assertForcedResetChallengePassed(t, f.submit(t, pending, f.currentCode(t)))
+}
+
+// TestOIDCForcedResetChallengeWithAnUnverifiableSecretTakesOnlyTheRecoveryCode
+// covers a SECRET_KEY rotation: the authenticator secret no longer decrypts,
+// so no authenticator code passes, and the recovery code is the way through.
+func TestOIDCForcedResetChallengeWithAnUnverifiableSecretTakesOnlyTheRecoveryCode(t *testing.T) {
+	t.Parallel()
+	f := newForcedOIDCResetChallenge(t)
+	code := f.currentCode(t)
+	rotated, err := security.EncryptField("does-not-matter", []byte("a-completely-different-secret-k"), []byte("irrelevant-aad"))
+	if err != nil {
+		t.Fatalf("EncryptField: %v", err)
+	}
+	if err := f.database.Model(&models.User{}).Where("id = ?", f.user.ID).Update("totp_secret", rotated).Error; err != nil {
+		t.Fatalf("corrupt totp_secret: %v", err)
+	}
+	f.flagForReset(t)
+	pending := f.pendingFromCallback(t)
+	assertForcedResetChallengeRefused(t, f.submit(t, pending, code), http.StatusUnauthorized, "totp invalid code")
+	assertForcedResetChallengePassed(t, f.submit(t, pending, f.recoveryCode))
+}
+
+// TestOIDCForcedResetChallengeOnAnOIDCOnlyInstanceTakesNoRecoveryCode: under
+// oidc_only nothing redeems a recovery code (WEB-342), so this challenge
+// takes only the authenticator and its page offers nothing else.
+func TestOIDCForcedResetChallengeOnAnOIDCOnlyInstanceTakesNoRecoveryCode(t *testing.T) {
+	t.Parallel()
+	f := newForcedOIDCResetChallenge(t)
+	f.stub.localPublicAuthEnabled = false
+	pending := f.pendingFromCallback(t)
+
+	page := httptest.NewRequest(http.MethodGet, "/auth/2fa", nil)
+	page.Header.Set("Cookie", secureWireName(t, totpPendingCookieName)+"="+pending)
+	if strings.Contains(mustReadBodyString(t, mustAppResponse(t, f.app, page).Body), "data-totp-accepts-recovery-code") {
+		t.Fatal("an oidc_only challenge must not offer the recovery code")
+	}
+	assertForcedResetChallengeRefused(t, f.submit(t, pending, f.recoveryCode), http.StatusUnauthorized, "totp invalid code")
+	assertForcedResetChallengePassed(t, f.submit(t, pending, f.currentCode(t)))
+}
+
+// TestOIDCForcedResetOfATOTPAccountStopsBeforeAChallengeNoCodeCouldPass: when
+// SignInStop refuses (here, a second factor nothing could satisfy), the
+// callback answers at once and raises no challenge.
+func TestOIDCForcedResetOfATOTPAccountStopsBeforeAChallengeNoCodeCouldPass(t *testing.T) {
+	t.Parallel()
+	f := newForcedOIDCResetChallenge(t)
+	f.stub.signInStopErr = services.ErrAuthSecondFactorUnavailable
+	response := f.callback(t)
+	assertStatusCode(t, response, http.StatusSeeOther)
+	if location := response.Header.Get("Location"); location != "/login" {
+		t.Fatalf("expected /login, got %q", location)
+	}
+	for _, name := range []string{totpPendingCookieName, resetPasswordCookieName, authCookieName} {
+		if value := responseCookieValue(response.Cookies(), secureWireName(t, name)); value != "" {
+			t.Fatalf("did not expect a %s cookie", name)
+		}
+	}
+	flash := responseCookie(response.Cookies(), secureWireName(t, exemptFlashCookieName))
+	if flash == nil {
+		t.Fatal("expected a flash cookie carrying the refusal")
+	}
+	if got := decodeExemptFlashCookieForTest(t, flash.Value).AuthError; got != "two-factor unavailable" {
+		t.Fatalf("flash = %q, want %q", got, "two-factor unavailable")
 	}
 }

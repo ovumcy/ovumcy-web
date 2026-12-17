@@ -1078,6 +1078,7 @@
 
   "auth.2fa.title": "Two-Factor Authentication",
   "auth.2fa.description": "Enter the 6-digit code from your authenticator app.",
+  "auth.2fa.forced_reset_description": "Your administrator asked you to set a new password. Enter the 6-digit code from your authenticator app, or your recovery code, to continue.",
   "auth.2fa.code_label": "Authentication code",
   "auth.2fa.code_placeholder": "000000",
   "auth.2fa.submit_button": "Verify",

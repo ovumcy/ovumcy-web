@@ -1078,6 +1078,7 @@
 
   "auth.2fa.title": "Zwei-Faktor-Authentifizierung",
   "auth.2fa.description": "Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein.",
+  "auth.2fa.forced_reset_description": "Ihr Administrator hat Sie gebeten, ein neues Passwort festzulegen. Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App oder Ihren Wiederherstellungscode ein, um fortzufahren.",
   "auth.2fa.code_label": "Authentifizierungscode",
   "auth.2fa.code_placeholder": "000000",
   "auth.2fa.submit_button": "Bestätigen",

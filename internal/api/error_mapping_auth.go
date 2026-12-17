@@ -56,6 +56,32 @@ func recoveryCodeSecondFactorErrorSpec(err error) APIErrorSpec {
 	return totpInternalErrorSpec()
 }
 
+// forcedOIDCResetSecondFactorErrorSpec answers a refused code on the challenge
+// that stands before an OIDC-reached forced reset, under the sign-in
+// challenge's own keys.
+func forcedOIDCResetSecondFactorErrorSpec(err error) APIErrorSpec {
+	switch {
+	case errors.Is(err, services.ErrTOTPRateLimited):
+		return totpRateLimitedErrorSpec()
+	case errors.Is(err, services.ErrTOTPDisableCodeMalformed),
+		errors.Is(err, services.ErrTOTPDisableCodeInvalid):
+		return totpInvalidCodeErrorSpec()
+	}
+	return totpInternalErrorSpec()
+}
+
+// mapForcedOIDCResetIssueError answers a forced-from-OIDC reset that stops
+// before its token: SignInStop's refusals keep their own keys, and anything
+// else is the token write failing.
+func mapForcedOIDCResetIssueError(err error) APIErrorSpec {
+	switch {
+	case errors.Is(err, services.ErrOIDCAccountUnavailable),
+		errors.Is(err, services.ErrAuthSecondFactorUnavailable):
+		return mapAuthOIDCError(err)
+	}
+	return authResetTokenCreateErrorSpec()
+}
+
 func totpDisableRateLimitedErrorSpec() APIErrorSpec {
 	return settingsFormErrorSpec(fiber.StatusTooManyRequests, APIErrorCategoryRateLimited, "totp too many attempts")
 }

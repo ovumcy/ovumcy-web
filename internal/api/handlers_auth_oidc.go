@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
@@ -172,47 +173,39 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 
 	if result.RequiresPasswordReset {
 		// Reached only because an operator flagged the account
-		// (MustChangePassword); an unverifiable TOTP secret was already
-		// refused by OIDCLoginService.Authenticate (WEB-621). This
-		// branch is reached without ever checking a local password — the OIDC
-		// exchange above is the sole authentication factor — so the minted
-		// token must carry the forced-from-OIDC purpose, the one the redeem
+		// (MustChangePassword). This branch is reached without ever checking a
+		// local password — the OIDC exchange above is the only factor so far —
+		// so the token carries the forced-from-OIDC purpose, the one the redeem
 		// gate lets bypass the instance-wide local-sign-in toggle.
 		//
-		// The token is bound to the stored password fingerprint, so an
-		// account with no local password (OIDC-provisioned) cannot be issued
-		// one and is refused here. Its way back is the operator path,
-		// `ovumcy reset-password --full` (docs/self-hosted.md): it clears the
-		// dead TOTP and the links and sets a temporary password, which the
-		// owner signs in with, changes, and then relinks the provider.
-		// SignInStop names that refusal before any token is attempted; the
-		// link refusal reads the same predicate (claimedElsewhereError).
-		issueErr := handler.oidcService.SignInStop(result.User)
-		var token string
-		if issueErr == nil {
-			token, issueErr = handler.passwordResetSvc.IssueResetTokenForUser(handler.secretKey, &result.User, services.PasswordResetTokenPurposeForcedOIDC, resetTokenTTL, time.Now())
-		}
-		if issueErr != nil {
-			spec := authResetTokenCreateErrorSpec()
-			var fields []SecurityEventField
-			switch {
-			case errors.Is(issueErr, services.ErrPasswordResetTokenInvalidPasswordState):
-				fields = append(fields, securityEventField("cause", "no_local_password"))
-			case errors.Is(issueErr, services.ErrOIDCAccountUnavailable):
-				spec = mapAuthOIDCError(issueErr)
-				fields = append(fields, securityEventField("cause", "account_unavailable"))
+		// With TOTP on, that one factor is not enough to mint it: the owner
+		// clears the second factor first, on the challenge page, and only that
+		// challenge mints the token (VerifyTOTPLogin → completeForcedOIDCReset).
+		// SignInStop runs before the challenge is raised, so a reset that could
+		// never be issued (no local password, no code that could pass) is
+		// refused here rather than after the owner has typed a code.
+		if result.RequiresTOTP {
+			if stop := handler.oidcService.SignInStop(result.User); stop != nil {
+				spec := mapForcedOIDCResetIssueError(stop)
+				handler.logSecurityError(c, "auth.oidc_callback", spec, forcedOIDCResetStopFields(stop)...)
+				handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
+				return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 			}
+			if err := handler.setForcedOIDCResetPendingCookie(c, result.User.ID, result.User.AuthSessionVersion); err != nil {
+				// codecov:ignore:start -- defensive: the sealed cookie writer fails only on an AEAD seal error
+				spec := authSessionCreateErrorSpec()
+				handler.logSecurityError(c, "auth.oidc_callback", spec)
+				handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
+				return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+				// codecov:ignore:end
+			}
+			handler.logSecurityEvent(c, "auth.oidc_callback", "totp_required", securityEventField("cause", result.ResetCause))
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/auth/2fa")
+		}
+		if spec, fields, err := handler.issueForcedOIDCReset(c, &result.User); err != nil {
 			handler.logSecurityError(c, "auth.oidc_callback", spec, fields...)
 			handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
-		}
-		if err := handler.setResetPasswordCookie(c, token); err != nil {
-			// codecov:ignore:start -- defensive: the reset cookie setter fails only on an AEAD seal error
-			spec := authResetTokenCreateErrorSpec()
-			handler.logSecurityError(c, "auth.oidc_callback", spec)
-			handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
-			// codecov:ignore:end
 		}
 		handler.logSecurityEvent(c, "auth.oidc_callback", "reset_required", securityEventField("cause", result.ResetCause))
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/reset-password")
@@ -423,4 +416,36 @@ func (handler *Handler) RedirectOIDCLogout(c fiber.Ctx) error {
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 	}
 	return c.Redirect().Status(fiber.StatusSeeOther).To(providerLogoutURL)
+}
+
+// issueForcedOIDCReset mints the forced-from-OIDC reset token for user and
+// seals it into the reset cookie. The token is bound to the stored password
+// fingerprint, so an account with no local password (OIDC-provisioned) cannot
+// be issued one; its way back is the operator path, `ovumcy reset-password
+// --full` (docs/self-hosted.md). SignInStop names that refusal before any
+// token is attempted; the link refusal reads the same predicate
+// (claimedElsewhereError).
+func (handler *Handler) issueForcedOIDCReset(c fiber.Ctx, user *models.User) (APIErrorSpec, []SecurityEventField, error) {
+	issueErr := handler.oidcService.SignInStop(*user)
+	var token string
+	if issueErr == nil {
+		token, issueErr = handler.passwordResetSvc.IssueResetTokenForUser(handler.secretKey, user, services.PasswordResetTokenPurposeForcedOIDC, resetTokenTTL, time.Now())
+	}
+	if issueErr != nil {
+		return mapForcedOIDCResetIssueError(issueErr), forcedOIDCResetStopFields(issueErr), issueErr
+	}
+	if err := handler.setResetPasswordCookie(c, token); err != nil {
+		return authResetTokenCreateErrorSpec(), nil, err // codecov:ignore -- defensive: the reset cookie setter fails only on an AEAD seal error
+	}
+	return APIErrorSpec{}, nil, nil
+}
+
+func forcedOIDCResetStopFields(err error) []SecurityEventField {
+	switch {
+	case errors.Is(err, services.ErrPasswordResetTokenInvalidPasswordState):
+		return []SecurityEventField{securityEventField("cause", "no_local_password")}
+	case errors.Is(err, services.ErrOIDCAccountUnavailable):
+		return []SecurityEventField{securityEventField("cause", "account_unavailable")}
+	}
+	return nil
 }

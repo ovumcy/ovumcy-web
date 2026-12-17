@@ -1077,6 +1077,7 @@
   "symptom.swelling": "Hævelse",
   "auth.2fa.title": "Totrinsbekræftelse",
   "auth.2fa.description": "Skriv den 6-cifrede kode fra din godkendelsesapp.",
+  "auth.2fa.forced_reset_description": "Din administrator har bedt dig vælge en ny adgangskode. Skriv den 6-cifrede kode fra din godkendelsesapp eller din gendannelseskode for at fortsætte.",
   "auth.2fa.code_label": "Godkendelseskode",
   "auth.2fa.code_placeholder": "000000",
   "auth.2fa.submit_button": "Bekræft",

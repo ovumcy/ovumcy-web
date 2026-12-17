@@ -12,7 +12,7 @@ import (
 // ShowTOTPChallengePage renders the 2FA code entry page after a successful
 // password login when the user has TOTP enabled.
 func (handler *Handler) ShowTOTPChallengePage(c fiber.Ctx) error {
-	_, err := handler.parseTOTPPendingCookie(c)
+	grant, err := handler.parseTOTPPendingCookie(c)
 	if err != nil {
 		// No valid pending cookie — send back to login.
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
@@ -33,6 +33,9 @@ func (handler *Handler) ShowTOTPChallengePage(c fiber.Ctx) error {
 		// flow, closed under OIDC_LOGIN_MODE=oidc_only (ShowForgotPasswordPage
 		// redirects to /login), so the link is not offered there.
 		"LocalPublicAuthEnabled": handler.localPublicAuthEnabled(),
+		// A challenge before an OIDC-reached forced reset also takes the
+		// recovery code, except where nothing redeems one (oidc_only).
+		"AcceptsRecoveryCode": grant.ForcedOIDCReset && handler.localPublicAuthEnabled(),
 	}
 	return handler.render(c, "auth_2fa", data)
 }
@@ -75,6 +78,9 @@ func (handler *Handler) VerifyTOTPLogin(c fiber.Ctx) error {
 		spec := totpSessionExpiredErrorSpec()
 		handler.logSecurityError(c, "auth.2fa", spec)
 		return handler.respondMappedError(c, spec)
+	}
+	if grant.ForcedOIDCReset {
+		return handler.completeForcedOIDCReset(c, grant)
 	}
 
 	// A code that cannot be a TOTP code is refused before the budget is
@@ -210,4 +216,58 @@ func (handler *Handler) VerifyTOTPLogin(c fiber.Ctx) error {
 	handler.totpService.ResetAttempts(handler.secretKey, requestClientKey(c), userID)
 	handler.logSecurityEvent(c, "auth.2fa", "success")
 	return redirectOrJSON(c, "/")
+}
+
+// completeForcedOIDCReset is the challenge an OIDC sign-in into an
+// operator-forced reset must pass before its reset token is minted: an
+// authenticator code or the account's unused recovery code, checked by
+// VerifySecondFactor on the sign-in totp budget, keyed (client, account). The
+// recovery code is only compared here; the reset it leads to rotates it.
+// Under OIDC_LOGIN_MODE=oidc_only nothing redeems a recovery code, so only an
+// authenticator code is taken.
+func (handler *Handler) completeForcedOIDCReset(c fiber.Ctx, grant totpPendingCookiePayload) error {
+	code := parseTOTPChallengeCode(c)
+	if !handler.localPublicAuthEnabled() && !wellFormedTOTPLoginCode(code) {
+		spec := totpInvalidCodeErrorSpec()
+		handler.logSecurityError(c, "auth.2fa", spec)
+		return handler.respondMappedError(c, spec)
+	}
+
+	user, found, err := handler.authService.FindByIDOptional(c.Context(), grant.UserID)
+	if err != nil {
+		spec := totpInternalErrorSpec()
+		handler.logSecurityError(c, "auth.2fa", spec)
+		return handler.respondMappedError(c, spec)
+	}
+	// The grant dies with the posture that raised it: a revocation, a reset
+	// already completed, the flag cleared or 2FA turned off since. It also
+	// keeps VerifySecondFactor from answering a factorless account as proven.
+	if !found || !services.ForcedResetGrantCurrent(grant.SessionVersion, &user) {
+		handler.clearTOTPPendingCookie(c)
+		spec := totpSessionExpiredErrorSpec()
+		handler.logSecurityError(c, "auth.2fa", spec)
+		return handler.respondMappedError(c, spec)
+	}
+
+	attempt := services.ReauthAttempt{ClientKey: requestClientKey(c), UserID: user.ID, Now: time.Now()}
+	if _, err := handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, attempt, user, code); err != nil {
+		spec := forcedOIDCResetSecondFactorErrorSpec(err)
+		if errors.Is(err, services.ErrTOTPRateLimited) {
+			handler.clearTOTPPendingCookie(c)
+		}
+		handler.logSecurityError(c, "auth.2fa", spec)
+		return handler.respondMappedError(c, spec)
+	}
+
+	if spec, fields, err := handler.issueForcedOIDCReset(c, &user); err != nil {
+		handler.logSecurityError(c, "auth.2fa", spec, fields...)
+		return handler.respondMappedError(c, spec)
+	}
+	handler.clearTOTPPendingCookie(c)
+	handler.totpService.ResetSecondFactorAttempts(handler.secretKey, attempt)
+	handler.logSecurityEvent(c, "auth.2fa", "reset_required", securityEventField("cause", services.ResetCauseMustChangePassword))
+	if acceptsJSON(c) {
+		return handler.respondMappedError(c, passwordChangeRequiredErrorSpec())
+	}
+	return redirectToPath(c, "/reset-password")
 }

@@ -1078,6 +1078,7 @@
 
   "auth.2fa.title": "Autenticación en dos pasos",
   "auth.2fa.description": "Introduce el código de 6 dígitos de tu aplicación de autenticación.",
+  "auth.2fa.forced_reset_description": "Tu administrador te ha pedido que establezcas una nueva contraseña. Introduce el código de 6 dígitos de tu aplicación de autenticación o tu código de recuperación para continuar.",
   "auth.2fa.code_label": "Código de autenticación",
   "auth.2fa.code_placeholder": "000000",
   "auth.2fa.submit_button": "Verificar",

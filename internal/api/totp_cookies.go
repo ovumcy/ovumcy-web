@@ -38,6 +38,12 @@ type totpPendingCookiePayload struct {
 	// (models.AppStateKeyAuthSessionEpoch). A payload without the epoch in
 	// force is refused, never read as current.
 	Epoch string `json:"ep"`
+	// ForcedOIDCReset marks a challenge raised by an OIDC sign-in into an
+	// operator-forced reset: passing it mints the forced-from-OIDC reset
+	// token, never a session, and it takes the recovery code as well as an
+	// authenticator code. A payload without it is an ordinary sign-in
+	// challenge, which refuses an account carrying the reset flag.
+	ForcedOIDCReset bool `json:"fr,omitempty"`
 }
 
 type totpSetupCookiePayload struct {
@@ -54,18 +60,31 @@ var (
 )
 
 func (handler *Handler) setTOTPPendingCookie(c fiber.Ctx, userID uint, sessionVersion int, rememberMe bool, oidcLogoutStateID string) error {
+	return handler.writeTOTPPendingCookie(c, totpPendingCookiePayload{
+		UserID:            userID,
+		RememberMe:        rememberMe,
+		OIDCLogoutStateID: strings.TrimSpace(oidcLogoutStateID),
+		SessionVersion:    services.NormalizeAuthSessionVersion(sessionVersion),
+	})
+}
+
+// setForcedOIDCResetPendingCookie raises the second-factor challenge that
+// stands between an OIDC sign-in and the forced-reset token it leads to.
+func (handler *Handler) setForcedOIDCResetPendingCookie(c fiber.Ctx, userID uint, sessionVersion int) error {
+	return handler.writeTOTPPendingCookie(c, totpPendingCookiePayload{
+		UserID:          userID,
+		SessionVersion:  services.NormalizeAuthSessionVersion(sessionVersion),
+		ForcedOIDCReset: true,
+	})
+}
+
+func (handler *Handler) writeTOTPPendingCookie(c fiber.Ctx, payload totpPendingCookiePayload) error {
 	epoch, err := handler.sessionEpoch()
 	if err != nil {
 		return err
 	}
-	payload := totpPendingCookiePayload{
-		Epoch:             epoch,
-		UserID:            userID,
-		RememberMe:        rememberMe,
-		ExpiresAt:         time.Now().Add(totpPendingCookieTTL),
-		OIDCLogoutStateID: strings.TrimSpace(oidcLogoutStateID),
-		SessionVersion:    services.NormalizeAuthSessionVersion(sessionVersion),
-	}
+	payload.Epoch = epoch
+	payload.ExpiresAt = time.Now().Add(totpPendingCookieTTL)
 	serialized, err := json.Marshal(payload)
 	if err != nil {
 		return err

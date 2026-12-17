@@ -5,7 +5,11 @@
 
     <div>
       <h1 class="journal-title" data-title-key="auth.2fa.title">{{t .Messages "auth.2fa.title"}}</h1>
+      {{if .AcceptsRecoveryCode}}
+      <p class="journal-muted mt-2" data-totp-accepts-recovery-code>{{t .Messages "auth.2fa.forced_reset_description"}}</p>
+      {{else}}
       <p class="journal-muted mt-2">{{t .Messages "auth.2fa.description"}}</p>
+      {{end}}
     </div>
 
     {{if .ErrorKey}}
@@ -27,9 +31,15 @@
           id="totp-code"
           type="text"
           name="code"
+          {{if .AcceptsRecoveryCode}}
+          maxlength="32"
+          autocapitalize="characters"
+          spellcheck="false"
+          {{else}}
           inputmode="numeric"
           pattern="[0-9]{6}"
           maxlength="6"
+          {{end}}
           autocomplete="one-time-code"
           required
           autofocus
