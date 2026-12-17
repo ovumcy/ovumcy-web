@@ -8,6 +8,7 @@
     initThemePreference();
     initAuthPanelTransitions();
     initPasswordToggles();
+    initRangeSteppers();
     initLoginValidation();
     initForgotPasswordValidation();
     initRegisterValidation();

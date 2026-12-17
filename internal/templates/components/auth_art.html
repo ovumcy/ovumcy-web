@@ -1,0 +1,14 @@
+{{define "auth_art"}}
+{{/* The botanical panel beside the sign-in and registration forms: a banner
+     above the card on phones, the left column of a two-column card on wide
+     screens. Decorative — the image is alt="" and the tagline carries no
+     information the page needs; one local SVG for both themes. Called with
+     Messages and AssetVersion. */}}
+<div class="auth-art">
+  <p class="auth-art-tagline">
+    <span class="auth-art-line-wide">{{t .Messages "auth.art.line_cycle"}}</span>
+    <span class="auth-art-line">{{t .Messages "auth.art.line_rhythm"}}</span>
+  </p>
+  <img class="auth-art-image" src="/static/brand/ovumcy-botanical.svg?v={{.AssetVersion}}" width="550" height="485" alt="" decoding="async">
+</div>
+{{end}}

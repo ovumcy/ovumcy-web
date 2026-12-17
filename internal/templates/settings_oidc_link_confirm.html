@@ -4,43 +4,42 @@
      have been posted into this browser by someone else. Only the confirm form
      below, CSRF-protected and bound to this account's sealed pending cookie,
      writes the link. */}}
-<section class="mx-auto flex min-h-[72vh] max-w-3xl items-center justify-center px-4 py-8">
-  <div class="card card-hero w-full p-7 sm:p-10">
-    <p class="journal-kicker">{{t .Messages "app.name"}}</p>
-
-    <div>
-      <h1 class="journal-title" data-title-key="settings.oidc_link.confirm.title">{{t .Messages "settings.oidc_link.confirm.title"}}</h1>
-      <p class="journal-muted mt-2">{{t .Messages "settings.oidc_link.confirm.description"}}</p>
+<section class="auth-shell">
+  <div class="card auth-card">
+    <span class="auth-card-icon" aria-hidden="true">{{template "icon" "link"}}</span>
+    <div class="auth-head">
+      <h1 class="auth-title" data-title-key="settings.oidc_link.confirm.title">{{t .Messages "settings.oidc_link.confirm.title"}}</h1>
+      <p class="auth-lead">{{t .Messages "settings.oidc_link.confirm.description"}}</p>
     </div>
 
-    <dl class="mt-5 space-y-3 text-sm">
+    <dl class="auth-detail-list">
       <div>
-        <dt class="field-label">{{t .Messages "settings.oidc_link.confirm.provider"}}</dt>
-        <dd class="break-all" data-oidc-link-confirm-issuer>{{.LinkIssuer}}</dd>
+        <dt>{{t .Messages "settings.oidc_link.confirm.provider"}}</dt>
+        <dd data-oidc-link-confirm-issuer>{{.LinkIssuer}}</dd>
       </div>
       <div>
         {{if .LinkEmail}}
-        <dt class="field-label">{{t .Messages "settings.oidc_link.confirm.email"}}</dt>
-        <dd class="break-all" data-oidc-link-confirm-email>{{.LinkEmail}}</dd>
+        <dt>{{t .Messages "settings.oidc_link.confirm.email"}}</dt>
+        <dd data-oidc-link-confirm-email>{{.LinkEmail}}</dd>
         {{else}}
-        <dt class="field-label">{{t .Messages "settings.oidc_link.confirm.subject"}}</dt>
-        <dd class="break-all" data-oidc-link-confirm-subject>{{.LinkSubject}}</dd>
+        <dt>{{t .Messages "settings.oidc_link.confirm.subject"}}</dt>
+        <dd data-oidc-link-confirm-subject>{{.LinkSubject}}</dd>
         {{end}}
       </div>
     </dl>
 
-    <p class="status-error mt-5">{{t .Messages "settings.oidc_link.confirm.warning"}}</p>
+    <p class="status-error auth-alert"><span class="auth-notice-icon" aria-hidden="true">{{template "icon" "alert"}}</span><span>{{t .Messages "settings.oidc_link.confirm.warning"}}</span></p>
 
     {{/* Cancel is a POST, not a link to /settings: it retracts the pending
          link, so the identity declined here cannot be confirmed later. */}}
-    <div class="mt-6 flex flex-wrap gap-2">
-      <form action="/api/v1/users/current/oidc/link/confirm" method="post" data-oidc-link-confirm-form>
-        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <button type="submit" class="btn-primary">{{t .Messages "settings.oidc_link.confirm.submit"}}</button>
-      </form>
+    <div class="auth-actions">
       <form action="/api/v1/users/current/oidc/link/cancel" method="post">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <button type="submit" class="btn-secondary">{{t .Messages "settings.oidc_link.confirm.cancel"}}</button>
+      </form>
+      <form action="/api/v1/users/current/oidc/link/confirm" method="post" data-oidc-link-confirm-form>
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="btn-primary">{{t .Messages "settings.oidc_link.confirm.submit"}}</button>
       </form>
     </div>
   </div>

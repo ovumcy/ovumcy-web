@@ -3973,7 +3973,10 @@
   with no inner scroll area that could clip a row under the Next button.
 */
 @utility onboarding-picker {
-  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
 @utility onboarding-day-grid {
@@ -3988,22 +3991,26 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   border-radius: var(--radius-control);
-  border: 1px solid var(--line-soft);
-  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px solid transparent;
+  background: transparent;
   color: var(--text-primary);
-  font-size: var(--text-sm);
-  font-weight: 600;
+  font-size: var(--text-base);
+  font-weight: 500;
   line-height: 1;
 
-  :root[data-theme='dark'] & {
-    background: var(--bg-soft-strong);
+  &:hover:not(:disabled) {
+    background: var(--selection-surface);
   }
 }
 
+/* Today is an outline in the accent (3:1 against the card in both themes);
+   the selected day replaces it with the solid fill below. */
 @utility onboarding-day-cell-today {
-  border-color: rgba(212, 165, 116, 0.75);
+  &.onboarding-day-cell {
+    border-color: var(--accent-strong);
+  }
 }
 
 /*
@@ -4016,27 +4023,76 @@
   as a violation, which is why no background-image belongs here.
 */
 @utility onboarding-day-cell-selected {
-  border-color: var(--action-primary);
-  background: var(--action-primary);
-  box-shadow:
-    0 0 0 2px rgba(212, 165, 116, 0.24),
-    var(--elevation-1);
-  color: #fff;
+  &.onboarding-day-cell {
+    border-color: var(--action-primary);
+    background: var(--action-primary);
+    box-shadow: var(--elevation-1);
+    color: var(--btn-primary-ink);
+    font-weight: 700;
+  }
 }
 
+/* Out of range: inert, so exempt from the text minimum (1.4.3), and greyed
+   by colour rather than opacity. */
 @utility onboarding-day-cell-disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  &.onboarding-day-cell {
+    color: var(--text-muted);
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 }
 
 @utility onboarding-shortcut {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
+}
+
+@utility onboarding-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.75rem;
+
+  & > .onboarding-shortcut.btn-soft {
+    width: 100%;
+    justify-content: center;
+    border-color: transparent;
+    background: var(--selection-surface);
+    color: var(--accent-strong);
+    font-size: var(--text-base);
+  }
 }
 
 @utility onboarding-month-nav {
-  min-height: 2.5rem;
+  flex: none;
+  min-height: 2.75rem;
   min-width: 2.75rem;
-  padding-inline: 0.75rem;
+  padding-inline: 0.5rem;
+
+  &.btn-secondary {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  & .icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+@utility onboarding-month-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  text-align: center;
+  color: var(--text-primary);
+}
+
+@utility onboarding-selected-row {
+  margin: 0;
+  font-size: var(--text-base);
+  color: var(--text-primary);
 }
 
 /* A flat tile: the day number centred, its record marks on one row under it.
@@ -5203,17 +5259,21 @@
   gap: 0.5rem;
 }
 
+/* A one-time secret on the selection fill, in the accent: the accent on
+   --selection-surface clears 4.5:1 in both themes (the stage-01 token pair).
+   The border stays, transparent, so forced colours still draw the box. */
 @utility recovery-code-box {
-  border-radius: var(--radius-card);
-  border: 1px dashed var(--border-field);
-  background: var(--card-quiet-surface);
-  padding: 0.9rem;
+  border-radius: 1.125rem;
+  border: 1px solid transparent;
+  background: var(--selection-surface);
+  padding: 1.15rem 1rem;
   font-family: 'Consolas', 'Courier New', monospace;
-  font-size: var(--text-base);
+  font-size: var(--text-lg);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-align: center;
-  color: var(--text-primary);
+  color: var(--accent-strong);
+  overflow-wrap: anywhere;
 }
 
 @utility danger-title {
@@ -5232,6 +5292,730 @@
 
   &[data-step='2'] {
     width: 100%;
+  }
+}
+
+/* ── Guest & auth screens ────────────────────────────────────────────────────
+   Sign-in, registration, two-factor, recovery and reset, the one-time reveals,
+   the identity-link interstitial, 404 and the no-JS form refusal: one centred
+   card on a reading width, an icon tile, an accent eyebrow over the title, and
+   notices as tinted boxes. Sign-in and registration add the botanical art
+   beside the form on wide screens and as a short banner above it on phones,
+   where the art gives way before any field does. */
+@utility auth-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 62vh;
+  margin-inline: auto;
+}
+
+@utility auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: min(100%, 31rem);
+  min-width: 0;
+  padding: 1.5rem 1.25rem;
+
+  @media (min-width: 400px) {
+    padding: 1.75rem 1.5rem;
+  }
+
+  @media (min-width: 640px) {
+    padding: 2.25rem 2.25rem;
+  }
+
+  &.card {
+    border-radius: 1.75rem;
+  }
+}
+
+@utility auth-card-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-control);
+  background: var(--selection-surface);
+  color: var(--accent-strong);
+
+  & .icon {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}
+
+@utility auth-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+@utility auth-eyebrow {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--accent-strong);
+  overflow-wrap: anywhere;
+}
+
+@utility auth-title {
+  margin: 0;
+  font-size: clamp(1.75rem, 1.45rem + 1vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+}
+
+@utility auth-lead {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+/* A statement, not an alarm: where the data lives, an identity being linked,
+   an operator's request. The error tint stays status-error's. */
+@utility auth-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  border-radius: 1rem;
+  background: var(--selection-surface);
+  padding: 0.95rem 1.1rem;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--text-primary);
+
+  & .journal-muted {
+    color: var(--text-primary);
+  }
+
+  & .journal-subtitle {
+    font-size: var(--text-sm);
+  }
+}
+
+@utility auth-notice-icon {
+  display: inline-flex;
+  flex: none;
+  padding-top: 0.1rem;
+  color: var(--accent-strong);
+
+  & .icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+@utility auth-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  & > * {
+    margin: 0;
+  }
+}
+
+/* The page's own error or warning box: status-error's palette, laid out as
+   a notice. Written against the base so the pair cannot tie. */
+@utility auth-alert {
+  &:is(.status-error, .status-ok) {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    border-radius: 1rem;
+    padding: 0.95rem 1.1rem;
+    font-weight: 500;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+}
+
+@utility auth-links {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  text-align: center;
+  color: var(--text-primary);
+
+  & > * {
+    margin: 0;
+  }
+}
+
+@utility auth-divider {
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 1.25rem;
+  color: var(--text-muted);
+}
+
+/* Two equal actions side by side (copy and download, cancel and confirm),
+   stacked once 200% text leaves no room for two. */
+@utility auth-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.75rem;
+
+  & > :is(.btn-primary, .btn-secondary),
+  & > form > :is(.btn-primary, .btn-secondary) {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@utility auth-button-icon {
+  display: inline-flex;
+  flex: none;
+
+  & .icon {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+}
+
+@utility auth-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin: 0;
+
+  & dt {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
+
+  & dd {
+    margin: 0.15rem 0 0;
+    font-weight: 700;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The second-factor code field reads as a code: centred, spaced digits. */
+@utility auth-code-input {
+  &.input-field {
+    text-align: center;
+    letter-spacing: 0.2em;
+    font-size: var(--text-xl);
+  }
+}
+
+@utility auth-split {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: min(100%, 31rem);
+  min-width: 0;
+  margin-inline: auto;
+
+  @media (min-width: 960px) {
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    gap: 0;
+    width: min(100%, 60rem);
+    overflow: hidden;
+    border-radius: 1.75rem;
+    border: 1px solid var(--border-hairline);
+    background: var(--surface-card);
+    box-shadow: var(--shadow-soft);
+
+    & > .auth-card.card {
+      align-self: center;
+      width: auto;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 3rem 3.25rem;
+    }
+  }
+}
+
+/* Decorative: the image is alt="" and the tagline restates nothing the page
+   needs. The gradient is art, so it is a value per theme, not a token. */
+@utility auth-art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 5.5rem;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  padding: 1rem 1.25rem;
+  background: linear-gradient(120deg, #fde4d8 0%, #f9e4ee 48%, #e8d6f5 100%);
+
+  :root[data-theme='dark'] & {
+    background: linear-gradient(120deg, #4b2a3b 0%, #3a2546 55%, #2b2238 100%);
+  }
+
+  @media (min-width: 960px) {
+    align-items: flex-start;
+    min-height: 36rem;
+    border-radius: 0;
+    padding: 3.5rem 3rem;
+    background: linear-gradient(170deg, #fde2d6 0%, #fbe8ee 38%, #ead8f5 100%);
+
+    :root[data-theme='dark'] & {
+      background: linear-gradient(170deg, #4b2a3b 0%, #382444 50%, #2a2137 100%);
+    }
+  }
+}
+
+@utility auth-art-tagline {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  max-width: 60%;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.75rem;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+
+  @media (min-width: 960px) {
+    max-width: none;
+    font-size: 3.25rem;
+  }
+}
+
+@utility auth-art-line-wide {
+  display: none;
+
+  @media (min-width: 960px) {
+    display: block;
+  }
+}
+
+@utility auth-art-line {
+  display: block;
+}
+
+@utility auth-art-image {
+  position: absolute;
+  top: 50%;
+  right: -1.75rem;
+  width: 12rem;
+  max-width: none;
+  height: auto;
+  transform: translateY(-46%);
+  pointer-events: none;
+
+  @media (min-width: 960px) {
+    top: auto;
+    right: -2.5rem;
+    bottom: -3.5rem;
+    left: -1.5rem;
+    width: calc(100% + 4rem);
+    transform: none;
+  }
+}
+
+/* 404: a crop of the same spray over a large serif numeral. */
+@utility not-found-art {
+  display: block;
+  width: min(100%, 15rem);
+  aspect-ratio: 16 / 10;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 7.5rem 7.5rem 1.25rem 1.25rem;
+  background: linear-gradient(170deg, #fde2d6 0%, #ead8f5 100%);
+
+  :root[data-theme='dark'] & {
+    background: linear-gradient(170deg, #4b2a3b 0%, #2a2137 100%);
+  }
+
+  & img {
+    display: block;
+    width: 125%;
+    max-width: none;
+    height: auto;
+    margin: -4% 0 0 -12%;
+  }
+}
+
+@utility not-found-code {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(4rem, 3rem + 4vw, 5.5rem);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--accent-strong);
+}
+
+/* ── Privacy: one sheet, sections divided by hairlines ─────────────────────── */
+@utility privacy-sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.5rem 1.25rem;
+
+  @media (min-width: 640px) {
+    padding: 2.25rem 2.5rem;
+  }
+
+  &.card {
+    border-radius: 1.75rem;
+  }
+}
+
+@utility privacy-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+  border-top: 1px solid var(--border-hairline);
+  padding-block: 1.25rem;
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  & .journal-subtitle {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: var(--text-lg);
+  }
+
+  & .journal-subtitle .icon {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    color: var(--accent-strong);
+  }
+
+  & > p {
+    margin: 0;
+  }
+}
+
+/* ── Onboarding ──────────────────────────────────────────────────────────────
+   One panel up to ~1000px: step 1 a single column, step 2 the cycle values
+   beside the goal on wide screens. The progress is two segments; the gap
+   between them is the card painted over the bar, so the existing fill
+   (data-step 1 = half, 2 = whole) keeps driving it. */
+@utility onboarding-card {
+  width: min(100%, 60rem);
+  margin-inline: auto;
+  padding: 1.5rem 1.25rem;
+
+  @media (min-width: 400px) {
+    padding: 1.75rem 1.5rem;
+  }
+
+  @media (min-width: 640px) {
+    padding: 2.5rem 3rem;
+  }
+
+  &.card {
+    border-radius: 1.75rem;
+  }
+}
+
+@utility onboarding-progress-track {
+  position: relative;
+  height: 0.3rem;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--border-hairline);
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(50% - 0.25rem);
+    width: 0.5rem;
+    background: var(--surface-card);
+  }
+}
+
+@utility onboarding-step-one {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 34rem;
+}
+
+@utility onboarding-step-two {
+  display: grid;
+  padding-top: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+
+  @media (min-width: 900px) {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 0 3.5rem;
+  }
+}
+
+@utility onboarding-values-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+@utility onboarding-goal-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+
+  @media (min-width: 900px) {
+    border-left: 1px solid var(--border-hairline);
+    padding-left: 3.5rem;
+    margin-left: -1.75rem;
+  }
+}
+
+@utility onboarding-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 1.25rem;
+}
+
+@utility onboarding-footer-actions {
+  display: grid;
+  flex: 1 1 18rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+  max-width: 30rem;
+  margin-left: auto;
+
+  & > :is(.btn-primary, .btn-secondary, span) {
+    width: 100%;
+    justify-content: center;
+  }
+
+  & .btn-primary {
+    width: 100%;
+  }
+
+  & > span {
+    border-radius: var(--radius-control);
+  }
+}
+
+@utility onboarding-section-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* The switch rows: copy at the start, the switch at the end, rows divided by
+   hairlines. A variant of period-toggle, written against it and against its
+   active state so neither ties. */
+@utility onboarding-switch-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 1rem;
+
+  & > p {
+    margin: 0;
+  }
+}
+
+@utility onboarding-switch {
+  &.period-toggle,
+  &.period-toggle[data-active] {
+    display: flex;
+    width: 100%;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 2.75rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+    font-size: var(--text-base);
+  }
+
+  & input {
+    flex: none;
+  }
+}
+
+/* A range with its value between −/+ buttons above the rail. The buttons are
+   script-only (data-scripted-only); without script the value still reads. */
+@utility range-field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+
+  & > p {
+    margin: 0;
+  }
+}
+
+@utility range-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  min-width: 0;
+}
+
+@utility range-field-label {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+@utility range-stepper {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-left: auto;
+}
+
+@utility range-stepper-value {
+  min-width: min(4.5rem, 100%);
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+@utility range-stepper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--selection-surface);
+  color: var(--accent-strong);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-soft);
+
+  & .icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  &:hover {
+    background: var(--btn-surface-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  &[aria-disabled='true'] {
+    cursor: not-allowed;
+    color: var(--text-muted);
+  }
+}
+
+/* The goal as radio rows: a drawn radio mark on the chip, the selection
+   fill and an accent border when chosen. */
+@utility chip-radio {
+  &.chip {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 0.75rem;
+    min-height: 3.25rem;
+    padding: 0.75rem 1rem;
+    border-color: var(--border-control);
+    background: var(--surface-card);
+    box-shadow: none;
+    font-size: var(--text-base);
+    font-weight: 500;
+  }
+
+  &.chip::before {
+    content: '';
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    border: 1.5px solid var(--border-field);
+    background: var(--surface-card);
+  }
+
+  .choice-input:checked + &.chip {
+    border-color: var(--accent-strong);
+    background: var(--selection-surface);
+    color: var(--text-primary);
+    box-shadow: none;
+  }
+
+  .choice-input:checked + &.chip::before {
+    border-color: var(--accent-strong);
+    background: radial-gradient(circle, var(--accent-strong) 0 42%, var(--surface-card) 47%);
+  }
+
+  .choice-input:focus-visible + &.chip {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* A button that reads as a link: the step-1 skip, the goal skip. */
+@utility btn-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  border: 0;
+  background: transparent;
+  padding: 0.25rem 0.5rem;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--accent-strong);
+  text-align: center;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-control);
   }
 }
 
