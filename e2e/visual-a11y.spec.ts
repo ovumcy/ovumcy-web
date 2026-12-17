@@ -1,4 +1,5 @@
 import { at } from './support/defined';
+import { openSettingsSection } from './support/settings-section-helpers';
 import { expect, test, type Page } from './support/fixtures';
 import { acceptCycleStartConfirms, mutatingRequestsDuring } from './support/confirm-dialog-helpers';
 import {
@@ -108,7 +109,7 @@ test.describe('Visual and accessibility regressions', () => {
     await expectElementAboveMobileTabbar(page, dashboardLowestAction);
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await assertNoHorizontalOverflow(page);
     // Settings cards are disclosures at this width and arrive closed, so the
     // clearance is measured where it can actually fail: with the section open.
@@ -212,8 +213,9 @@ test.describe('Visual and accessibility regressions', () => {
     await registerOwnerAndReachDashboard(page, 'visual-focus');
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    // Sign-out lives in the account card, which a wide screen shows only on request.
+    await openSettingsSection(page, 'settings-account');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     const brandMark = page.locator('a.brand-mark');
     const todayLink = page.locator('nav.sm\\:flex a[href="/dashboard"]').first();
@@ -271,7 +273,7 @@ test.describe('Visual and accessibility regressions', () => {
     await registerOwnerAndReachDashboard(page, 'visual-focus-trap');
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-account');
     const logoutButton = page.locator('[data-settings-sign-out] button[type="submit"]');
     await logoutButton.click();
 
@@ -302,7 +304,7 @@ test.describe('Visual and accessibility regressions', () => {
         await expect(logoutButton).toBeFocused();
 
         await page.reload();
-        await expect(page).toHaveURL(/\/settings$/);
+        await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
       }
     );
     expect(escapedLogouts, 'dismissing the logout dialog must issue no logout').toEqual([]);
@@ -528,7 +530,7 @@ test.describe('Visual and accessibility regressions', () => {
     await assertHeadingStructure(page, '/stats');
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await assertHeadingStructure(page, '/settings');
 
     // Calendar: open a day so the day panel heading (h2 under the page h1) renders.

@@ -12,6 +12,7 @@ import {
 } from './support/auth-helpers';
 import { saveSettingsLanguage, switchPublicLanguage } from './support/language-helpers';
 import { assertNoHorizontalOverflow } from './support/mobile-layout-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 import { localeText, SUPPORTED_LOCALES, type Locale } from './support/locale-helpers';
 
 // This spec's subject IS the localization, so rendered copy is asserted here on
@@ -153,15 +154,15 @@ test.describe('Navigation and language switch', () => {
   }) => {
     await registerAndReachDashboard(page, 'nav-lang-auth');
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-interface');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     await expect(page.locator('[data-settings-interface-form]')).toBeVisible();
 
     for (const locale of SUPPORTED_LOCALES) {
       await saveSettingsLanguage(page, locale);
       // A language change reloads to the Interface card.
-      await expect(page).toHaveURL(/\/settings(#settings-interface-status)?$/);
+      await expect(page).toHaveURL(/\/settings(#settings-interface(-status)?)?$/);
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
       await expectPageTitle(page, locale, 'settings.title');
       await expectNavLink(page, locale, 'today', 'nav.today');
@@ -230,7 +231,7 @@ test.describe('Navigation and language switch', () => {
     const creds = await registerAndReachDashboard(page, 'nav-lang-account');
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await saveSettingsLanguage(page, 'ru');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
 

@@ -1,5 +1,6 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { isoToday, shiftISODate } from './iso-date-helpers';
+import { openSettingsSection, revealSettingsSection } from './settings-section-helpers';
 import { onboardingStepOneSubmit, selectOnboardingStartDate } from './onboarding-helpers';
 
 export type Credentials = {
@@ -204,13 +205,10 @@ export function apiOriginHeader(page: Page): Record<string, string> {
  * clicks the button — the confirm dialog is left to the caller.
  */
 export async function clickSignOut(page: Page): Promise<Locator> {
-  if (new URL(page.url()).pathname !== '/settings') {
-    await page.goto('/settings');
-  }
-  const card = page.locator('#settings-account');
-  if (!(await card.evaluate((node) => (node as HTMLDetailsElement).open))) {
-    await card.locator(':scope > summary').click();
-  }
+  const card =
+    new URL(page.url()).pathname === '/settings'
+      ? await revealSettingsSection(page, 'settings-account')
+      : await openSettingsSection(page, 'settings-account');
   const button = card.locator('[data-settings-sign-out] button[type="submit"]');
   await button.click();
   return button;

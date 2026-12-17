@@ -6,6 +6,7 @@ import { ensureNotesFieldVisible } from './support/note-helpers';
 import { setRequestTimezoneFromBrowser } from './support/timezone-helpers';
 import { openCalendarDayEditor, saveDayEditorForm } from './support/stats-helpers';
 import { checkStyledControl } from './support/form-helpers';
+import { openSettingsSection, revealSettingsSection } from './support/settings-section-helpers';
 import {
   apiOriginHeader,
   completeOnboardingIfPresent,
@@ -50,7 +51,7 @@ async function setRangeValue(locator: Locator, value: number): Promise<void> {
   }, value);
 }
 
-async function registerOwnerAndOpenSettings(page: Page, prefix: string) {
+async function registerOwnerAndOpenSettings(page: Page, prefix: string, section = 'settings-cycle') {
   const creds = createCredentials(prefix);
 
   await registerOwnerViaUI(page, creds);
@@ -60,8 +61,8 @@ async function registerOwnerAndOpenSettings(page: Page, prefix: string) {
   await continueFromRecoveryCode(page);
   await completeOnboardingIfPresent(page);
 
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  await openSettingsSection(page, section);
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
   return { ...creds, recoveryCode };
 }
@@ -125,7 +126,7 @@ test.describe('Settings: password, export, clear data, delete account', () => {
   test('change password success rotates credentials: old password rejected, new password works', async ({
     page,
   }) => {
-    const creds = await registerOwnerAndOpenSettings(page, 'settings-password-rotate');
+    const creds = await registerOwnerAndOpenSettings(page, 'settings-password-rotate', 'settings-account');
     const newPassword = 'NewStrongPass2';
 
     await page.locator('#settings-current-password').fill(creds.password);
@@ -133,7 +134,7 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await page.locator('#settings-confirm-password').fill(newPassword);
     await requestSubmitForm(page.locator('form[action="/api/v1/users/current/password"]'));
 
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(page.locator('#settings-change-password-status .status-ok').first()).toBeVisible();
     // The success is answered in the card alone (no toast) and the typed
     // passwords do not outlive the change in the page.
@@ -151,7 +152,7 @@ test.describe('Settings: password, export, clear data, delete account', () => {
   });
 
   test('change password validation: wrong current, mismatch, weak password', async ({ page }) => {
-    const creds = await registerOwnerAndOpenSettings(page, 'settings-password-validation');
+    const creds = await registerOwnerAndOpenSettings(page, 'settings-password-validation', 'settings-account');
     let passwordRequests = 0;
 
     page.on('request', (request) => {
@@ -233,6 +234,8 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await cycleForm.locator('button[data-save-button]').click();
     await expect(page.locator('#settings-cycle-status .status-ok')).toBeVisible();
 
+    await revealSettingsSection(page, 'settings-account');
+    await revealSettingsSection(page, 'settings-account');
     await page
       .locator('form[action="/api/v1/users/current/recovery-code"] #settings-recovery-code-password')
       .fill(state.password);
@@ -266,7 +269,7 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await saveTodayEntry(page, exportNote);
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     // GET-only route: CSRF gates state-changing methods, so no token is sent.
     // The explicit Origin keeps the call valid under the HTTPS posture, where
@@ -313,8 +316,8 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await dayEditorForm.locator('#calendar-notes').fill(`future-export-${Date.now()}`);
     await saveDayEditorForm(page, futureISO, dayEditorForm);
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-data');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(page.locator('#export-to')).toHaveValue(todayISO);
     await expect(page.locator('#export-to')).toHaveAttribute('max', futureISO);
   });
@@ -324,8 +327,8 @@ test.describe('Settings: password, export, clear data, delete account', () => {
   }) => {
     await registerOwnerAndOpenSettings(page, 'settings-export-stable-range');
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-data');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     const exportTo = page.locator('#export-to');
     const exportButtons = page.locator('button[data-export-action]');
@@ -343,8 +346,8 @@ test.describe('Settings: password, export, clear data, delete account', () => {
   test('export invalid date range is blocked before download', async ({ page }) => {
     await registerOwnerAndOpenSettings(page, 'settings-export-invalid-range');
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-data');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     const exportFrom = page.locator('#export-from');
     const exportTo = page.locator('#export-to');
@@ -376,8 +379,8 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await dayEditorForm.locator('#calendar-notes').fill(`future-preset-${Date.now()}`);
     await saveDayEditorForm(page, futureISO, dayEditorForm);
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-data');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     await page.locator('button[data-export-preset="365"]').click();
 
@@ -418,7 +421,7 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     // Enable show_historical_phases so clear-data's reset of it below is a
     // real before/after check, not a no-op on an already-false default (the
     // #229 regression: it was missing from the clear-data reset map).
-    const trackingSection = page.locator('#settings-tracking');
+    const trackingSection = await revealSettingsSection(page, 'settings-tracking');
     await expect(trackingSection).toBeVisible();
     const showHistoricalPhasesToggle = trackingSection.locator('[data-tracking-setting="show-historical-phases"]');
     await trackingSection.locator('input[name="show_historical_phases"]').check();
@@ -429,8 +432,8 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     const clearNote = `clear-note-${Date.now()}`;
     await saveTodayEntry(page, clearNote);
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-symptoms');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await createCustomSymptom(page, 'Reset me');
     // State before the wipe, asserted structurally: one active custom symptom
     // and no empty-state panel. The four `not.toContainText(...)` phrase checks
@@ -441,6 +444,8 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await expect(symptomSection.locator('[data-symptom-group="active"]')).toBeVisible();
     await expect(symptomSection.locator('[data-symptom-empty-state]')).toHaveCount(0);
 
+    await revealSettingsSection(page, 'settings-danger-zone');
+    await revealSettingsSection(page, 'settings-danger-zone');
     await dangerZone.locator('#settings-clear-data-password').fill('WrongPass1');
     await dangerZone.locator('form[action="/api/v1/users/current/data-wipe"] button[type="submit"]').click();
     await expect(page.locator('#confirm-modal')).toBeHidden();
@@ -451,16 +456,18 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await expect(page.locator('#confirm-modal')).toBeVisible();
     await page.locator('#confirm-modal-accept').click();
 
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     await expect(page.locator('#settings-cycle-length')).toHaveValue('28');
     await expect(page.locator('#settings-period-length')).toHaveValue('5');
     await expect(page.locator('#settings-cycle input[name="auto_period_fill"]')).not.toBeChecked();
     await expect(page.locator('#settings-last-period-start')).toHaveValue('');
 
+    await revealSettingsSection(page, 'settings-tracking');
+    await revealSettingsSection(page, 'settings-tracking');
     // #229 regression: show_historical_phases was loaded by LoadSettingsByID
     // but missing from the clear-data reset map, so it stayed stuck on
     // instead of visibly returning to its default (false/off) like every
@@ -473,10 +480,12 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await expect(page.locator('#today-notes')).toHaveValue('');
     await expect(page.locator('input[name="symptom_ids"]:checked')).toHaveCount(0);
 
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-data');
     await expect(page.locator('[data-export-summary-total]')).toContainText('0');
     // After the wipe the section is back to its empty state: no rows, no
     // groups, and the "empty" panel rather than the "no active ones left" one.
+    await revealSettingsSection(page, 'settings-symptoms');
+    await revealSettingsSection(page, 'settings-symptoms');
     await expect(page.locator('#settings-symptoms [data-custom-symptom-row]')).toHaveCount(0);
     await expect(page.locator('#settings-symptoms [data-symptom-group]')).toHaveCount(0);
     await expect(
@@ -485,7 +494,7 @@ test.describe('Settings: password, export, clear data, delete account', () => {
   });
 
   test('delete account requires valid password and removes account on success', async ({ page }) => {
-    const creds = await registerOwnerAndOpenSettings(page, 'settings-delete-account');
+    const creds = await registerOwnerAndOpenSettings(page, 'settings-delete-account', 'settings-danger-zone');
 
     const deleteForm = page.locator('form[hx-delete="/api/v1/users/current"]');
 
@@ -494,7 +503,7 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await deleteForm.locator('button[type="submit"]').click();
     await expect(page.locator('#delete-account-feedback .status-error')).toBeVisible();
     await expect(page.locator('#confirm-modal')).toBeHidden();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     await deleteForm.locator('#settings-delete-password').fill(creds.password);
     await deleteForm.locator('button[type="submit"]').click();

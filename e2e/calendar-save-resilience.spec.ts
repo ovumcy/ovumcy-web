@@ -21,6 +21,7 @@ import {
 import { expectTextContrastAA } from './support/contrast-helpers';
 import { dashboardTodayISO, pinDashboardClock } from './support/dashboard-helpers';
 import { saveSettingsLanguage } from './support/language-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 import { localeText, type Locale } from './support/locale-helpers';
 import { ensureNotesFieldVisible } from './support/note-helpers';
 import {
@@ -490,7 +491,7 @@ async function revokeSessionFromAnotherDevice(
     const otherPage = await otherContext.newPage();
     await loginViaUI(otherPage, credentials);
     await expect(otherPage).toHaveURL(/\/dashboard(?:\?.*)?$/);
-    await otherPage.goto('/settings');
+    await openSettingsSection(otherPage, 'settings-account');
     // Regenerating the recovery code bumps the account's session version and
     // re-issues a cookie to this device only.
     const form = otherPage.locator('form[action="/api/v1/users/current/recovery-code"]');

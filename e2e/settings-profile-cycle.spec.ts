@@ -1,4 +1,5 @@
 import { at } from './support/defined';
+import { openSettingsSection, revealSettingsSection } from './support/settings-section-helpers';
 import { parseISODateParts } from './support/iso-date-helpers';
 import { expect, test, type Locator, type Page } from './support/fixtures';
 import { fillDateField } from './support/date-field-helpers';
@@ -125,7 +126,7 @@ function pageHeader(page: Page): Locator {
   return page.locator('header').first();
 }
 
-async function registerOwnerAndOpenSettings(page: Page, prefix: string) {
+async function registerOwnerAndOpenSettings(page: Page, prefix: string, section = 'settings-cycle') {
   const creds = createCredentials(prefix);
 
   await registerOwnerViaUI(page, creds);
@@ -136,8 +137,8 @@ async function registerOwnerAndOpenSettings(page: Page, prefix: string) {
   await completeOnboardingIfPresent(page);
   await setRequestTimezoneFromBrowser(page);
 
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  await openSettingsSection(page, section);
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
   return creds;
 }
@@ -192,7 +193,7 @@ test.describe('Settings: profile and cycle', () => {
   test('profile name persists, rejects invalid markup and long values, and empty clears without header fallback', async ({
     page,
   }) => {
-    const creds = await registerOwnerAndOpenSettings(page, 'settings-profile');
+    const creds = await registerOwnerAndOpenSettings(page, 'settings-profile', 'settings-account');
 
     // The email is displayed, never editable. Assert that structurally: the
     // panel renders the address as static text and carries no editable control
@@ -216,7 +217,7 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page.locator('#settings-profile-status .status-ok')).toBeVisible();
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(displayNameInput).toHaveValue(newName);
     await expect(pageHeader(page)).not.toContainText(newName);
     await expect(pageHeader(page)).not.toContainText(creds.email);
@@ -227,7 +228,7 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page.locator('#settings-profile-status .status-error')).toBeVisible();
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(displayNameInput).toHaveValue(newName);
 
     await displayNameInput.evaluate((el) => {
@@ -256,7 +257,7 @@ test.describe('Settings: profile and cycle', () => {
     const nextPeriodBefore = await dashboardNextPeriodText(page);
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     const cycleForm = page.locator('#settings-cycle form[action="/api/v1/users/current/cycle"]');
     await expect(cycleForm).toBeVisible();
@@ -279,7 +280,7 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page.locator('#settings-cycle-status .status-ok')).toBeVisible();
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     await expect(page.locator('#settings-cycle-length')).toHaveValue(String(targetCycleLength));
     await expect(page.locator('#settings-period-length')).toHaveValue(String(targetPeriodLength));
@@ -296,7 +297,7 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page.locator('#calendar-grid-panel')).toBeVisible();
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     await fillDateField(page.locator('#settings-last-period-start'), isoDaysFromNow(1));
     await page
@@ -336,7 +337,7 @@ test.describe('Settings: profile and cycle', () => {
   });
 
   test('tracking toggles and BBT unit persist and change the owner day form', async ({ page }) => {
-    await registerOwnerAndOpenSettings(page, 'settings-tracking');
+    await registerOwnerAndOpenSettings(page, 'settings-tracking', 'settings-tracking');
 
     const trackingSection = page.locator('#settings-tracking');
     await expect(trackingSection).toBeVisible();
@@ -402,7 +403,7 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page.locator('#settings-tracking-status .status-ok')).toBeVisible();
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(trackBBT).toBeChecked();
     await expect(trackCervicalMucus).toBeChecked();
     await expect(trackLHTest).toBeChecked();
@@ -462,8 +463,8 @@ test.describe('Settings: profile and cycle', () => {
     // The editor is rendered by the server, so this reads the stored result back.
     await expect(dayEditorForm.locator('input[name="lh_test"][value="positive"]')).toBeChecked();
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-tracking');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await trackBBT.uncheck();
     await trackCervicalMucus.uncheck();
     await trackLHTest.uncheck();
@@ -487,7 +488,7 @@ test.describe('Settings: profile and cycle', () => {
   test('show-cycle-factors, show-notes-field, and show-historical-phases toggles persist and change the owner day form', async ({
     page,
   }) => {
-    await registerOwnerAndOpenSettings(page, 'settings-tracking-extra');
+    await registerOwnerAndOpenSettings(page, 'settings-tracking-extra', 'settings-tracking');
 
     const trackingSection = page.locator('#settings-tracking');
     await expect(trackingSection).toBeVisible();
@@ -519,7 +520,7 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page.locator('#settings-tracking-status .status-ok')).toBeVisible();
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(showCycleFactors).not.toBeChecked();
     await expect(showNotesField).not.toBeChecked();
     await expect(showHistoricalPhases).toBeChecked();
@@ -542,8 +543,8 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page.locator('[data-dashboard-save-form] input[name="cycle_factor_keys"]')).toHaveCount(0);
     await expect(page.locator('[data-dashboard-save-form] [data-note-disclosure]')).toHaveCount(0);
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-tracking');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await showCycleFactors.check();
     await showNotesField.check();
     await showHistoricalPhases.uncheck();
@@ -585,6 +586,9 @@ test.describe('Settings: profile and cycle', () => {
     await expect(cycleSave).toBeEnabled();
     await expect(cycleDiscard).toBeEnabled();
 
+    // One card is shown at a time on a wide screen: the cycle draft stays
+    // dirty in the page while the tracking card is brought up for its edit.
+    await revealSettingsSection(page, 'settings-tracking');
     await trackBBT.check();
     await expect(trackingSave).toBeEnabled();
     await expect(trackingDiscard).toBeEnabled();
@@ -614,10 +618,11 @@ test.describe('Settings: profile and cycle', () => {
       await expect(page.locator(button)).toHaveText(declared);
     }
     await page.locator('#confirm-modal-cancel').click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(cycleLength).toHaveValue(String(initialCycleLength + 4));
     await expect(trackBBT).toBeChecked();
 
+    await revealSettingsSection(page, 'settings-cycle');
     await cycleDiscard.click();
     await expect(cycleLength).toHaveValue(String(initialCycleLength));
     await expect(cycleSave).toBeDisabled();
@@ -631,7 +636,7 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page).toHaveURL(/\/calendar(?:\?.*)?$/);
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(page.locator('#settings-cycle-length')).toHaveValue(String(initialCycleLength));
     await expect(page.locator('#settings-tracking input[name="track_bbt"]')).not.toBeChecked();
     await expect(page.locator('[data-settings-tracking-save]')).toBeDisabled();
@@ -673,7 +678,7 @@ test.describe('Settings: profile and cycle', () => {
     await expectNoHtmxRequestInFlight(page);
 
     await page.reload();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(
       page.locator('#settings-cycle input[name="usage_goal"][value="avoid_pregnancy"]')
     ).toBeChecked();
@@ -698,14 +703,14 @@ test.describe('Settings: profile and cycle', () => {
     expect(timezoneCookie?.value || '').toBe(expectedTimezone);
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await expect(page.locator('#settings-last-period-start')).toHaveValue(selectedStart);
   });
 
   test('new custom symptoms stay visible in dashboard and calendar pickers without forcing extra expansion', async ({
     page,
   }) => {
-    await registerOwnerAndOpenSettings(page, 'settings-custom-symptom-primary');
+    await registerOwnerAndOpenSettings(page, 'settings-custom-symptom-primary', 'settings-symptoms');
 
     const symptomSection = page.locator('#settings-symptoms');
     await createCustomSymptom(symptomSection, 'Joint stiffness', '✨');
@@ -732,7 +737,7 @@ test.describe('Settings: profile and cycle', () => {
   test('archiving a custom symptom keeps old entries while hiding it from new days', async ({
     page,
   }) => {
-    await registerOwnerAndOpenSettings(page, 'settings-custom-symptoms');
+    await registerOwnerAndOpenSettings(page, 'settings-custom-symptoms', 'settings-symptoms');
 
     const symptomSection = page.locator('#settings-symptoms');
     await expect(symptomSection).toBeVisible();
@@ -745,8 +750,8 @@ test.describe('Settings: profile and cycle', () => {
     const todayISO = await saveTodayWithSymptom(page, 'Joint stiffness');
     const otherISO = shiftISODate(todayISO, 3);
 
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-symptoms');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     const activeRow = customSymptomRow(symptomSection, 'Joint stiffness', 'active');
     const saveButtonBox = await activeRow.locator('[data-symptom-edit-form] button[type="submit"]').boundingBox();
@@ -787,7 +792,7 @@ test.describe('Settings: profile and cycle', () => {
   // cancel-is-inert tests cover the other gated surfaces in calendar.spec.ts,
   // settings-calendar-feed.spec.ts, and settings-webhook.spec.ts.
   test('cancelling the hide confirmation keeps the custom symptom active', async ({ page }) => {
-    await registerOwnerAndOpenSettings(page, 'settings-custom-symptom-hide-cancel');
+    await registerOwnerAndOpenSettings(page, 'settings-custom-symptom-hide-cancel', 'settings-symptoms');
 
     const symptomSection = page.locator('#settings-symptoms');
     await createCustomSymptom(symptomSection, 'Joint stiffness', '✨');
@@ -821,7 +826,7 @@ test.describe('Settings: profile and cycle', () => {
       // A reload is the concrete signal that any request the click was going to
       // issue has had its chance — no arbitrary timeout involved.
       await page.reload();
-      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     });
     expect(cancelledRequests, 'cancelling the hide must issue no request').toEqual([]);
 
@@ -839,8 +844,8 @@ test.describe('Settings: profile and cycle', () => {
 
     // Positive anchor: the same control, accepted, really does hide it — so the
     // assertions above prove Cancel is inert, not that the control is dead.
-    await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await openSettingsSection(page, 'settings-symptoms');
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     await archiveCustomSymptom(page, customSymptomRow(symptomSection, 'Joint stiffness', 'active'));
     await expect(customSymptomRow(symptomSection, 'Joint stiffness', 'archived')).toBeVisible();
     await expect(customSymptomRow(symptomSection, 'Joint stiffness', 'active')).toHaveCount(0);
@@ -849,7 +854,7 @@ test.describe('Settings: profile and cycle', () => {
   test('archived custom symptoms can be renamed, reject duplicates, and restore cleanly', async ({
     page,
   }) => {
-    await registerOwnerAndOpenSettings(page, 'settings-custom-symptoms-restore');
+    await registerOwnerAndOpenSettings(page, 'settings-custom-symptoms-restore', 'settings-symptoms');
 
     const symptomSection = page.locator('#settings-symptoms');
     await expect(symptomSection).toBeVisible();
@@ -860,7 +865,7 @@ test.describe('Settings: profile and cycle', () => {
     const todayISO = await saveTodayWithSymptom(page, 'Joint stiffness');
     const otherISO = shiftISODate(todayISO, 3);
 
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-symptoms');
     await archiveCustomSymptom(page, customSymptomRow(symptomSection, 'Joint stiffness', 'active'));
 
     const archivedRow = customSymptomRow(symptomSection, 'Joint stiffness', 'archived');
@@ -894,7 +899,7 @@ test.describe('Settings: profile and cycle', () => {
   test('custom symptom validation blocks duplicate, built-in, and invalid markup; maxlength guards long names', async ({
       page,
     }) => {
-    await registerOwnerAndOpenSettings(page, 'settings-custom-symptom-validation');
+    await registerOwnerAndOpenSettings(page, 'settings-custom-symptom-validation', 'settings-symptoms');
 
     const symptomSection = page.locator('#settings-symptoms');
     const createForm = symptomSection.locator('[data-symptom-create-form]');
@@ -947,7 +952,7 @@ test.describe('Settings: profile and cycle', () => {
   test('long custom symptom names stay usable without layout overflow', async ({
       page,
     }) => {
-    await registerOwnerAndOpenSettings(page, 'settings-custom-symptom-overflow');
+    await registerOwnerAndOpenSettings(page, 'settings-custom-symptom-overflow', 'settings-symptoms');
 
     const symptomSection = page.locator('#settings-symptoms');
     const createForm = symptomSection.locator('[data-symptom-create-form]');
@@ -982,7 +987,7 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page.locator('#calendar-grid-panel')).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-symptoms');
     const activeRow = page.locator(
       `[data-custom-symptom-row][data-symptom-name="${longButAllowedName}"][data-symptom-state="active"]`
     );
@@ -994,7 +999,7 @@ test.describe('Settings: profile and cycle', () => {
   });
 
   test('custom symptom empty states explain what happens next until rows exist', async ({ page }) => {
-    await registerOwnerAndOpenSettings(page, 'settings-custom-symptom-empty-groups');
+    await registerOwnerAndOpenSettings(page, 'settings-custom-symptom-empty-groups', 'settings-symptoms');
 
     // Group presence is addressed through [data-symptom-group], not through the
     // localized heading: a getByText('Active custom symptoms').toHaveCount(0)

@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { saveInterfaceSettingsForm } from './settings-interface-helpers';
+import { revealSettingsSection } from './settings-section-helpers';
 
 export async function openLanguageMenu(page: Page): Promise<void> {
   const menu = page.locator('[data-language-switch-form] [data-language-menu]');
@@ -27,6 +28,9 @@ export async function switchPublicLanguage(page: Page, code: string): Promise<vo
 }
 
 export async function saveSettingsLanguage(page: Page, code: string): Promise<void> {
+  // The interface card is not the first one: a wide screen shows only the
+  // current card, so the page the caller opened on /settings is pointed at it.
+  await revealSettingsSection(page, 'settings-interface');
   const form = page.locator('[data-settings-interface-form]');
   const option = form.locator(`[data-settings-interface-language-option="${code}"]`);
 

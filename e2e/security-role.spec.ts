@@ -11,6 +11,7 @@ import {
 } from './support/auth-helpers';
 import { saveDashboardEntry } from './support/dashboard-helpers';
 import { ensureNotesFieldVisible } from './support/note-helpers';
+import { openSettingsSection, revealSettingsSection } from './support/settings-section-helpers';
 
 async function registerOwnerAndReachDashboard(page: Page, prefix: string) {
   const creds = createCredentials(prefix);
@@ -30,8 +31,9 @@ async function registerOwnerAndReachDashboard(page: Page, prefix: string) {
 
 async function registerOwnerAndOpenSettings(page: Page, prefix: string): Promise<void> {
   await registerOwnerAndReachDashboard(page, prefix);
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  // The account card: the display-name tests below live in it.
+  await openSettingsSection(page, 'settings-account');
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 }
 
 async function openTodayNotes(page: Page): Promise<void> {
@@ -182,9 +184,30 @@ test.describe('Security and role-based access', () => {
   test('owner can access owner-only sections and export', async ({ page }) => {
     await registerOwnerAndOpenSettings(page, 'security-owner-access');
 
-    await expect(page.locator('#settings-cycle')).toBeVisible();
-    await expect(page.locator('#settings-symptoms')).toBeVisible();
+    // A wide screen shows ONE section card beside the index (the one the URL
+    // hash names); every other card is reachable from the index, not rendered.
+    // Each owner-only section is therefore brought up in turn and must show.
+    const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+    if (wide) {
+      await expect(page.locator('[data-settings-section][data-settings-current]')).toHaveCount(1);
+      await expect(page.locator('[data-settings-section-nav] a[aria-current]')).toHaveCount(1);
+      await expect(page.locator('#settings-account')).toBeVisible();
+      await expect(page.locator('#settings-cycle')).toBeHidden();
+    }
+    for (const sectionId of ['settings-cycle', 'settings-symptoms', 'settings-data', 'settings-danger-zone']) {
+      const card = await revealSettingsSection(page, sectionId);
+      await expect(card).toBeVisible();
+      if (wide) {
+        await expect(page.locator('[data-settings-section][data-settings-current]')).toHaveCount(1);
+        await expect(page.locator('[data-settings-section-nav] a[aria-current]')).toHaveAttribute(
+          'href',
+          '#' + sectionId
+        );
+      }
+    }
+    await revealSettingsSection(page, 'settings-data');
     await expect(page.locator('[data-export-section]')).toBeVisible();
+    await revealSettingsSection(page, 'settings-danger-zone');
     await expect(page.locator('form[action="/api/v1/users/current/data-wipe"]')).toBeVisible();
 
     // GET-only route: CSRF gates state-changing methods (see the comment in the

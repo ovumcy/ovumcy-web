@@ -14,6 +14,7 @@ import {
   todayISOFromDashboard,
 } from './support/stats-helpers';
 import { setRequestTimezoneFromBrowser } from './support/timezone-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 
 // WEB-229. An in-page action that replaces, hides or disables the control the
 // owner activated used to drop focus to BODY, so a keyboard or screen-reader
@@ -127,11 +128,11 @@ test.describe('Focus after in-page actions', () => {
 
   test('calendar feed: Revoke lands on the control the rebuilt card offers', async ({ page }) => {
     await registerOnboardedOwner(page, 'focus-feed-revoke');
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-egress');
     const feed = page.locator('#settings-egress [data-egress-path="calendar-feed"]');
     await feed.locator('[data-settings-calendar-feed-generate] button[type="submit"]').click();
     await page.waitForURL(/\/settings\/calendar-feed$/);
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-egress');
 
     const revoke = feed.locator('[data-settings-calendar-feed-revoke] button[type="submit"]');
     await pressOn(revoke);

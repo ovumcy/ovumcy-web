@@ -9,6 +9,7 @@ import {
 } from './support/auth-helpers';
 import { applyTheme, expectTextContrastAA, measureTextContrast } from './support/contrast-helpers';
 import { openLanguageMenu } from './support/language-helpers';
+import { revealSettingsSection } from './support/settings-section-helpers';
 import { isoToday, markCycleStart, shiftISODate } from './support/stats-helpers';
 import { setRequestTimezoneFromBrowser } from './support/timezone-helpers';
 
@@ -175,16 +176,21 @@ test.describe('WCAG AA audit regressions', () => {
     }
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
     for (const theme of THEMES) {
       await applyTheme(page, theme);
       // Goal, pregnancy test, BBT unit, first day of week, language and theme
-      // all render this tile, so one selector covers every selected state.
-      await expectTextContrastAA(
-        page,
-        '.choice-input:checked + .chip-stack',
-        `selected choice tile (${theme})`
-      );
+      // all render this tile, so one selector covers every selected state. A
+      // wide screen shows one settings card at a time (a hidden tile is not
+      // measured), so each card holding such tiles is brought up in turn.
+      for (const sectionId of ['settings-cycle', 'settings-tracking', 'settings-interface']) {
+        await revealSettingsSection(page, sectionId);
+        await expectTextContrastAA(
+          page,
+          `#${sectionId} .choice-input:checked + .chip-stack`,
+          `selected choice tile in ${sectionId} (${theme})`
+        );
+      }
     }
   });
 
@@ -193,7 +199,7 @@ test.describe('WCAG AA audit regressions', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
 
     await page.goto('/settings');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
     const sliders = page.locator('#settings-cycle input[type="range"]');
     const count = await sliders.count();

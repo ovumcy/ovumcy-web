@@ -10,6 +10,7 @@ import {
 } from './auth-helpers';
 import { isoToday, shiftISODate } from './iso-date-helpers';
 import { onboardingStepOneSubmit, selectOnboardingStartDate } from './onboarding-helpers';
+import { openSettingsSection } from './settings-section-helpers';
 import { setRequestTimezoneFromBrowser } from './timezone-helpers';
 
 // The date arithmetic itself lives in the dependency-free `iso-date-helpers`, so
@@ -439,10 +440,9 @@ export async function saveCycleFactorOnDay(
 // BBT readings surface on /stats and in the day summary only while tracking is
 // on (WEB-451), so a spec seeding readings through the API turns it on first.
 export async function enableBBTTracking(page: Page): Promise<void> {
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  const trackingSection = await openSettingsSection(page, 'settings-tracking');
+  await expect(page).toHaveURL(/\/settings(#.*)?$/);
 
-  const trackingSection = page.locator('#settings-tracking');
   await expect(trackingSection).toBeVisible();
   const trackingForm = trackingSection.locator('form[data-settings-draft-form="tracking"]');
   await expect(trackingForm).toBeVisible();

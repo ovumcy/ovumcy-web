@@ -7,6 +7,7 @@ import {
   loginViaUI,
   registerOwnerViaUI,
 } from './support/auth-helpers';
+import { openSettingsSection, revealSettingsSection } from './support/settings-section-helpers';
 import { localeText } from './support/locale-helpers';
 
 // The cross-site lane. Everything here is identical to the same-site OIDC lane
@@ -90,7 +91,7 @@ test.describe('Auth: OIDC cross-site callback', () => {
     }
     await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/);
 
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-account');
     const linkIdentityForm = page.locator('form[action="/api/v1/users/current/oidc/link/step-up"]');
     await expect(linkIdentityForm).toBeVisible();
 
@@ -123,7 +124,7 @@ test.describe('Auth: OIDC cross-site callback', () => {
     expectIssuerIsCrossSite();
 
     await signInViaSSO(page);
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-danger-zone');
 
     // Clear data first: it is the erasure that leaves the account signed in, so
     // the deletion step-up below still has a session to spend. Both forms only
@@ -133,15 +134,21 @@ test.describe('Auth: OIDC cross-site callback', () => {
     await expect(clearDataStepup).toBeVisible();
     await clearDataStepup.locator('button[type="submit"]').click();
     await acceptConfirmModal(page);
+    // The return trip carries no hash: the flash is awaited in the DOM, then
+    // the danger-zone card is brought up for the deletion step below.
     await expect(
       page.locator('[data-flash-status="success"]'),
-    ).toBeVisible({ timeout: 20_000 });
+    ).toBeAttached({ timeout: 20_000 });
+    await revealSettingsSection(page, 'settings-danger-zone');
+    await expect(
+      page.locator('[data-flash-status="success"]'),
+    ).toBeVisible();
 
     // Deletion next, BEFORE any local password exists: both erasure forms only
     // render for an account that has none, so enrolling a password first would
     // hide the deletion step-up behind its password-gated variant and the
     // fourth purpose would go uncovered.
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-danger-zone');
     const deletionStepup = page.locator('form[action="/api/v1/users/current/deletion/step-up"]');
     await expect(deletionStepup).toBeVisible();
     await deletionStepup.locator('button[type="submit"]').click();
@@ -157,7 +164,7 @@ test.describe('Auth: OIDC cross-site callback', () => {
     // Auto-provision mints the account again on this sign-in, so it starts with
     // no local password — exactly the state the setup form needs.
     await signInViaSSO(page);
-    await page.goto('/settings');
+    await openSettingsSection(page, 'settings-account');
     const localPasswordForm = page.locator('[data-settings-local-password-form]');
     await expect(localPasswordForm).toBeVisible();
     await expect(localPasswordForm).toHaveAttribute(
@@ -171,9 +178,11 @@ test.describe('Auth: OIDC cross-site callback', () => {
     // where only the enrolled variant asks for the current password (a URL
     // wait would resolve at once on the page it starts from).
     await Promise.all([
-      expect(page.locator('#settings-current-password')).toBeVisible({ timeout: 20_000 }),
+      expect(page.locator('#settings-current-password')).toBeAttached({ timeout: 20_000 }),
       localPasswordForm.locator('button[type="submit"]').click(),
     ]);
-    await expect(page).toHaveURL(/\/settings(?:\?.*)?$/);
+    await revealSettingsSection(page, 'settings-account');
+    await expect(page.locator('#settings-current-password')).toBeVisible();
+    await expect(page).toHaveURL(/\/settings(?:\?.*)?(#[\w-]+)?$/);
   });
 });

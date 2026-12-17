@@ -12,6 +12,7 @@ import {
 import { localeText } from './support/locale-helpers';
 import { setRequestTimezoneFromBrowser } from './support/timezone-helpers';
 import { dashboardStatusLine } from './support/dashboard-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 import {
   markCycleStartViaAPI,
   openCalendarDayEditor,
@@ -55,9 +56,8 @@ async function registerAndSetEggwhiteToday(
   await setRequestTimezoneFromBrowser(page);
   await seedCompletedCycles(page, completedCycles);
 
-  await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
-  const trackingSection = page.locator('#settings-tracking');
+  const trackingSection = await openSettingsSection(page, 'settings-tracking');
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
   await trackingSection.locator('input[name="track_cervical_mucus"]').check();
   const trackingForm = trackingSection.locator('form[data-settings-draft-form="tracking"]');
   await trackingForm.evaluate((node) => {
@@ -101,7 +101,7 @@ async function setUsageGoal(
   goal: 'avoid_pregnancy' | 'trying_to_conceive' | 'health'
 ): Promise<void> {
   await page.goto('/settings');
-  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
   const cycleForm = page.locator('#settings-cycle form[action="/api/v1/users/current/cycle"]');
   await expect(cycleForm).toBeVisible();
   await cycleForm.locator(`label.choice-option:has(input[name="usage_goal"][value="${goal}"])`).click();

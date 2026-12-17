@@ -4,6 +4,7 @@ import { fillDateField, formatDisplayDate } from './support/date-field-helpers';
 import { onboardingStepOneSubmit, selectOnboardingStartDate } from './support/onboarding-helpers';
 import { openCalendarDayEditor } from './support/stats-helpers';
 import { checkStyledControl } from './support/form-helpers';
+import { openSettingsSection } from './support/settings-section-helpers';
 import { saveSettingsLanguage } from './support/language-helpers';
 import {
   dashboardCurrentCycleDay,
@@ -191,7 +192,7 @@ test.describe('Bug regressions', () => {
         const expectedToday = await timezoneToday(page, timezone);
 
         await page.goto('/settings');
-        await expect(page).toHaveURL(/\/settings$/);
+        await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
         // Remove onboarding-generated logs so cycle-day math is anchored only by the date
         // we set in cycle settings below.
@@ -207,7 +208,7 @@ test.describe('Bug regressions', () => {
         expect([200, 303]).toContain(clearResponse.status());
 
         await page.goto('/settings');
-        await expect(page).toHaveURL(/\/settings$/);
+        await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
         const cycleForm = page.locator('#settings-cycle form[action="/api/v1/users/current/cycle"]');
         await expect(cycleForm).toBeVisible();
@@ -273,7 +274,7 @@ test.describe('Bug regressions', () => {
       const creds = await registerOwnerAndReachDashboard(page, 'bug01-baseline-period');
 
       await page.goto('/settings');
-      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
       const csrfToken = (await page.locator('meta[name="csrf-token"]').getAttribute('content')) ?? '';
       const clearResponse = await page.request.post('/api/v1/users/current/data-wipe', {
@@ -287,7 +288,7 @@ test.describe('Bug regressions', () => {
       expect([200, 303]).toContain(clearResponse.status());
 
       await page.goto('/settings');
-      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
       const cycleForm = page.locator('#settings-cycle form[action="/api/v1/users/current/cycle"]');
       const todayISO = await browserLocalISODate(page);
@@ -359,7 +360,7 @@ test.describe('Bug regressions', () => {
       const creds = await registerOwnerAndReachDashboard(page, 'bug01-dashboard-calendar');
 
       await page.goto('/settings');
-      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
       const csrfToken = (await page.locator('meta[name="csrf-token"]').getAttribute('content')) ?? '';
       const clearResponse = await page.request.post('/api/v1/users/current/data-wipe', {
@@ -373,7 +374,7 @@ test.describe('Bug regressions', () => {
       expect([200, 303]).toContain(clearResponse.status());
 
       await page.goto('/settings');
-      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
       const cycleForm = page.locator('#settings-cycle form[action="/api/v1/users/current/cycle"]');
       const todayISO = await browserLocalISODate(page);
@@ -548,8 +549,8 @@ test.describe('Bug regressions', () => {
     test('settings profile save keeps the name in the profile and out of the header', async ({ page }) => {
       await registerOwnerAndReachDashboard(page, 'bug03-profile-live');
 
-      await page.goto('/settings');
-      await expect(page).toHaveURL(/\/settings$/);
+      await openSettingsSection(page, 'settings-account');
+      await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
       // The header names no account: its right edge is the theme switch and the
       // settings gear, whatever the profile holds.
@@ -578,7 +579,7 @@ test.describe('Bug regressions', () => {
       await registerOwnerAndReachDashboard(page, 'bug04-unpredictable');
 
       await page.goto('/settings');
-      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
       const cycleForm = page.locator('#settings-cycle form[action="/api/v1/users/current/cycle"]');
       await expect(cycleForm).toBeVisible();
@@ -642,7 +643,7 @@ test.describe('Bug regressions', () => {
       const creds = await registerOwnerAndReachDashboard(page, 'bug05-calendar-toast');
 
       await page.goto('/settings');
-      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
       // Bind the language save to its own PATCH before the data-wipe API call
       // below — a bare save click races the in-flight request and can drop the
       // just-chosen language (saveSettingsLanguage documents the mechanism).
