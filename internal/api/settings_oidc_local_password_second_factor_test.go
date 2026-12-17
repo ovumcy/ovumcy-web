@@ -161,6 +161,17 @@ func TestLocalPasswordSetupWithTwoFactorOnRequiresTheSecondFactor(t *testing.T) 
 	assertStepupStartRefused(t, fixture, fixture.postStartWithCode(t, wrong), http.StatusUnauthorized, "totp invalid code", "wrong authenticator code")
 	assertStepupStartRefused(t, fixture, fixture.postStartWithCode(t, "AAAA-BBBB-CCCC"), http.StatusUnauthorized, "totp invalid code", "wrong recovery code")
 	assertNoLocalPasswordEnrolled(t, fixture, "refused starts")
+
+	// A JSON code that is not a string passes the password pair's binding and
+	// fails the code's own: refused as a malformed code, uncounted.
+	csrfCookie, csrfToken := fixture.settingsCSRF(t)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/users/current/password/step-up",
+		strings.NewReader(`{"new_password":"EvenStronger2","confirm_password":"EvenStronger2","code":123456}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("X-CSRF-Token", csrfToken)
+	request.Header.Set("Cookie", settingsCookieHeader(fixture.authCookie, csrfCookie))
+	assertStepupStartRefused(t, fixture, mustAppResponse(t, fixture.app, request), http.StatusUnauthorized, "totp invalid code", "non-string JSON code")
 }
 
 // A current authenticator code admits the enrollment; 2FA stays on and the
