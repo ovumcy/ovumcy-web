@@ -895,6 +895,22 @@
     }
   }
 
+  /* A phone row's wrapped name keeps its own column instead of running back
+     under the icon. The minmax(0, …) track keeps the 200%-text floor above. */
+  @media (max-width: 640px) {
+    & > details[data-settings-section] > .settings-section-summary .journal-subtitle {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      column-gap: 0.75rem;
+
+      & > span[aria-hidden] {
+        margin-inline-end: 0;
+        vertical-align: baseline;
+      }
+    }
+  }
+
   /* A wide card is titled by its name alone; the icon belongs to the index row
      beside it (and to the phone row, below). */
   @media (min-width: 641px) {
@@ -7214,10 +7230,11 @@
 }
 
 /* While the phone save bar floats above the tab bar, the journal reserves
-   room under its last control so the bar never covers it. */
+   room under its last control so the bar never covers it: the bar's measured
+   height (53-dashboard-autosave.js), 7rem before the first measurement. */
 @media (width < 40rem) {
   .dashboard-journal-card:has([data-dashboard-autosave-indicator]:not([data-autosave-state='idle'])) {
-    padding-bottom: 7rem;
+    padding-bottom: max(7rem, calc(var(--autosave-bar-room, 0px) + 1.5rem));
   }
 }
 
