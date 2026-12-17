@@ -1013,6 +1013,15 @@
     overflow-wrap: anywhere;
   }
 
+  /* The −/+ stepper drops below its range when the row cannot hold both. */
+  & .range-row {
+    flex-wrap: wrap;
+
+    & > input[type='range'] {
+      flex-basis: 10rem;
+    }
+  }
+
   & :is(.btn-primary, .btn-secondary, .btn-danger) {
     max-width: 100%;
     white-space: normal;
