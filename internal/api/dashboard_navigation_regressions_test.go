@@ -14,52 +14,69 @@ import (
 	"golang.org/x/net/html"
 )
 
-func TestDashboardLogoutFormsRequireConfirmation(t *testing.T) {
+// TestSignOutLivesInTheSettingsAccountCardOnly pins where sign-out went when the
+// header was reduced to the theme and settings icons: the section pages carry no
+// sign-out form, and the settings account card carries exactly one — still a
+// confirmed, CSRF-carrying plain POST to /logout, never the raw API route.
+func TestSignOutLivesInTheSettingsAccountCardOnly(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "logout-confirm@example.com", "StrongPass1", true)
 	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
 
-	request := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
-	request.Header.Set("Accept-Language", "en")
-	request.Header.Set("Cookie", authCookie)
-
-	response, err := app.Test(request, testConfigNoTimeout)
-	if err != nil {
-		t.Fatalf("dashboard request failed: %v", err)
-	}
-	defer func() { _ = response.Body.Close() }()
-
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", response.StatusCode)
+	isLogoutForm := func(node *html.Node) bool {
+		return node.Type == html.ElementNode && node.Data == "form" && htmlAttr(node, "action") == "/logout"
 	}
 
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		t.Fatalf("read dashboard body: %v", err)
-	}
-	rendered := string(body)
-
-	logoutForms := regexp.MustCompile(`(?is)<form\b[^>]*action="/logout"[^>]*>`).FindAllString(rendered, -1)
-	if len(logoutForms) < 2 {
-		t.Fatalf("expected dashboard navigation to render both desktop and mobile logout forms")
-	}
-	for _, form := range logoutForms {
-		if !strings.Contains(form, `method="post"`) {
-			t.Fatalf("expected logout form to use POST, got %q", form)
-		}
-		if !strings.Contains(form, `data-confirm="`) {
-			t.Fatalf("expected logout form to carry confirmation wiring, got %q", form)
+	for _, path := range []string{"/dashboard", "/calendar", "/stats"} {
+		document := mustParseHTMLDocument(t, fetchPageBody(t, app, path, authCookie))
+		if forms := htmlFindElements(document, isLogoutForm); len(forms) != 0 {
+			t.Errorf("%s: expected no sign-out form outside settings, got %d", path, len(forms))
 		}
 	}
+
+	rendered := fetchPageBody(t, app, "/settings", authCookie)
 	if strings.Contains(rendered, `action="/api/v1/sessions/current"`) {
-		t.Fatalf("did not expect dashboard navigation to post to the raw API logout route")
+		t.Fatalf("did not expect settings to post to the raw API logout route")
 	}
-	if got := len(regexp.MustCompile(`(?is)<input\b[^>]*name="csrf_token"[^>]*>`).FindAllString(rendered, -1)); got < len(logoutForms) {
-		t.Fatalf("expected csrf token hidden fields for each logout form, got %d for %d forms", got, len(logoutForms))
+	document := mustParseHTMLDocument(t, rendered)
+	forms := htmlFindElements(document, isLogoutForm)
+	if len(forms) != 1 {
+		t.Fatalf("expected exactly one sign-out form on settings, got %d", len(forms))
+	}
+	form := forms[0]
+	account := htmlElementByID(document, "settings-account")
+	if account == nil || htmlFindElement(account, isLogoutForm) != form {
+		t.Fatalf("expected the sign-out form inside the #settings-account card")
+	}
+	if got := htmlAttr(form, "method"); got != "post" {
+		t.Errorf("expected the sign-out form to POST, got method=%q", got)
+	}
+	if !htmlHasAttr(form, "data-settings-sign-out") {
+		t.Errorf("expected the sign-out form to carry its data-settings-sign-out hook")
+	}
+	if strings.TrimSpace(htmlAttr(form, "data-confirm")) == "" || strings.TrimSpace(htmlAttr(form, "data-confirm-accept")) == "" {
+		t.Errorf("expected the sign-out form to keep its confirmation and accept label")
+	}
+	if htmlHasAttr(form, "hx-post") || htmlHasAttr(form, "hx-confirm") {
+		t.Errorf("expected sign-out to stay a plain form POST")
+	}
+	token := htmlFindElement(form, func(node *html.Node) bool {
+		return node.Type == html.ElementNode && node.Data == "input" && htmlAttr(node, "name") == "csrf_token"
+	})
+	// The value is the per-request token, which this harness leaves empty; the
+	// field's presence is what the CSRF middleware reads.
+	if token == nil || htmlAttr(token, "type") != "hidden" {
+		t.Errorf("expected the sign-out form to carry a hidden csrf_token field")
+	}
+	button := htmlFindElement(form, func(node *html.Node) bool {
+		return node.Type == html.ElementNode && node.Data == "button" && htmlAttr(node, "type") == "submit"
+	})
+	if button == nil || strings.TrimSpace(htmlNodeText(button)) == "" {
+		t.Errorf("expected the sign-out form to submit through a named button")
 	}
 }
 
-func TestDashboardNavigationShowsDisplayNameWithoutEmailFallback(t *testing.T) {
+func TestDashboardHeaderShowsNoAccountIdentity(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "identity-owner@example.com", "StrongPass1", true)
 	if err := database.Model(&models.User{}).Where("id = ?", user.ID).Update("display_name", "Maya").Error; err != nil {
@@ -86,43 +103,9 @@ func TestDashboardNavigationShowsDisplayNameWithoutEmailFallback(t *testing.T) {
 		t.Fatalf("read dashboard body: %v", err)
 	}
 	rendered := string(body)
-	if strings.Contains(rendered, "identity-owner") {
-		t.Fatalf("did not expect local-part identity in navigation")
-	}
-	if strings.Contains(rendered, "identity-owner@example.com") {
-		t.Fatalf("did not expect email identity in navigation")
-	}
-	if strings.Count(rendered, `data-current-user-identity`) != 2 {
-		t.Fatalf("expected both dashboard nav identity chips to render the saved display name, got %q", rendered)
-	}
-	if strings.Contains(rendered, `nav-user-chip-empty`) {
-		t.Fatalf("did not expect empty identity chip styling when display name exists, got %q", rendered)
-	}
-	for _, id := range []string{`id="nav-user-chip-desktop"`, `id="nav-user-chip-mobile"`} {
-		if !strings.Contains(rendered, id) {
-			t.Fatalf("expected dashboard navigation chip %s in response", id)
-		}
-	}
-}
-
-func TestDashboardNavigationShowsProfileHintWhenDisplayNameEmpty(t *testing.T) {
-	app, database := newOnboardingTestApp(t)
-	user := createOnboardingTestUser(t, database, "identity-empty@example.com", "StrongPass1", true)
-	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
-
-	rendered := mustRenderDashboard(t, app, authCookie, "en")
-	if strings.Contains(rendered, "identity-empty@example.com") || strings.Contains(rendered, "identity-empty") {
-		t.Fatalf("did not expect email fallback in navigation when display name is empty")
-	}
-	if strings.Count(rendered, `nav-user-chip-empty`) < 2 {
-		t.Fatalf("expected both dashboard nav identity chips to use the empty-state styling, got %q", rendered)
-	}
-	if strings.Contains(rendered, `data-current-user-identity`) {
-		t.Fatalf("did not expect display-name identity spans when display name is empty, got %q", rendered)
-	}
-	for _, id := range []string{`id="nav-user-chip-desktop"`, `id="nav-user-chip-mobile"`} {
-		if !strings.Contains(rendered, id) {
-			t.Fatalf("expected dashboard navigation chip %s in response", id)
+	for _, identity := range []string{"identity-owner", "Maya"} {
+		if strings.Contains(rendered, identity) {
+			t.Fatalf("did not expect the account identity %q on the dashboard: the header names no account", identity)
 		}
 	}
 }
@@ -204,16 +187,16 @@ func navSectionHooks(root *html.Node) []string {
 	return hooks
 }
 
-// desktopPrimaryNavigation returns the header's desktop navigation landmark —
-// the only <nav> that holds the account actions block.
+// desktopPrimaryNavigation returns the header's desktop navigation landmark.
 func desktopPrimaryNavigation(root *html.Node) *html.Node {
+	return htmlElementByTagAndClass(root, "nav", "header-nav")
+}
+
+// pageHeader returns the page's banner: the brand, the section links and the
+// header tools (theme switch and the settings gear).
+func pageHeader(root *html.Node) *html.Node {
 	return htmlFindElement(root, func(node *html.Node) bool {
-		if node.Type != html.ElementNode || node.Data != "nav" {
-			return false
-		}
-		return htmlFindElement(node, func(candidate *html.Node) bool {
-			return candidate.Type == html.ElementNode && htmlHasAttr(candidate, "data-nav-account-actions")
-		}) != nil
+		return node.Type == html.ElementNode && node.Data == "header"
 	})
 }
 
@@ -237,12 +220,9 @@ func settingsHrefTargets(root *html.Node) []string {
 }
 
 // TestDesktopHeaderOffersASingleSettingsEntry pins the one-entry contract for
-// the desktop header. It used to carry a gear icon link and the account
-// identity chip side by side — two controls in the same navigation landmark
-// leading to the same page, with the gear adding nothing the chip does not
-// already offer. The chip is the survivor: it reaches settings and names the
-// account, so it must keep an accessible name of its own (its avatar glyph is
-// decorative and stays out of the accessibility tree).
+// the header: its right edge is two round icon buttons, the theme switch and a
+// settings gear, and the gear is the header's only route to settings. A glyph-only
+// link needs an accessible name of its own; the glyph stays out of the tree.
 func TestDesktopHeaderOffersASingleSettingsEntry(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "single-settings-entry@example.com", "StrongPass1", true)
@@ -251,25 +231,28 @@ func TestDesktopHeaderOffersASingleSettingsEntry(t *testing.T) {
 	for _, path := range []string{"/dashboard", "/calendar", "/stats", "/settings"} {
 		document := mustParseHTMLDocument(t, fetchPageBody(t, app, path, authCookie))
 
-		desktop := desktopPrimaryNavigation(document)
-		if desktop == nil {
-			t.Fatalf("%s: expected the desktop primary navigation to render", path)
+		header := pageHeader(document)
+		if header == nil {
+			t.Fatalf("%s: expected the page header to render", path)
 		}
 
-		targets := settingsHrefTargets(desktop)
+		targets := settingsHrefTargets(header)
 		if len(targets) != 1 {
 			t.Errorf(
-				"%s: the desktop header offers %d controls leading to settings (%v); exactly one must",
+				"%s: the header offers %d controls leading to settings (%v); exactly one must",
 				path, len(targets), targets,
 			)
 		}
 
-		entry := htmlElementByID(desktop, "nav-user-chip-desktop")
+		entry := headerSettingsLink(header)
 		if entry == nil {
-			t.Fatalf("%s: the surviving desktop settings entry must be the account identity chip", path)
+			t.Fatalf("%s: the header's settings entry must be the gear carrying data-header-settings-link", path)
 		}
 		if got := strings.TrimSpace(htmlAttr(entry, "aria-label")); got == "" {
-			t.Errorf("%s: the account identity chip must carry an accessible name", path)
+			t.Errorf("%s: the settings gear must carry an accessible name", path)
+		}
+		if strings.TrimSpace(htmlNodeText(entry)) != "" {
+			t.Errorf("%s: the settings gear draws a glyph only, got text %q", path, htmlNodeText(entry))
 		}
 	}
 }
@@ -301,14 +284,17 @@ func navCurrentEntries(root *html.Node) []*html.Node {
 	})
 }
 
-// TestDesktopSettingsEntryMarksSettingsAsTheCurrentSection covers a loss that
-// came with the single-settings-entry change: the removed gear link had been the
-// desktop element carrying /settings's active state, and the surviving identity
-// chip did not take it over, so on /settings the desktop navigation marked no
-// current section at all while Today / Calendar / Insights each marked theirs.
-// The chip now computes its state through the same isActiveRoute call the
-// section links use, and the mobile menu chip stays unmarked because the bottom
-// tab bar is what marks the current section on a phone.
+// headerSettingsLink returns the header's settings gear.
+func headerSettingsLink(root *html.Node) *html.Node {
+	return htmlFindElement(root, func(node *html.Node) bool {
+		return node.Type == html.ElementNode && htmlHasAttr(node, "data-header-settings-link")
+	})
+}
+
+// TestDesktopSettingsEntryMarksSettingsAsTheCurrentSection pins the gear's
+// active state: on /settings it carries the selection fill and aria-current,
+// computed with the same isActiveRoute call the section links use, and on every
+// other section it carries neither.
 func TestDesktopSettingsEntryMarksSettingsAsTheCurrentSection(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "settings-active-state@example.com", "StrongPass1", true)
@@ -321,16 +307,16 @@ func TestDesktopSettingsEntryMarksSettingsAsTheCurrentSection(t *testing.T) {
 		if desktop == nil {
 			t.Fatalf("%s: expected the desktop primary navigation to render", path)
 		}
-		chip := htmlElementByID(desktop, "nav-user-chip-desktop")
-		if chip == nil {
-			t.Fatalf("%s: expected the desktop settings entry to render", path)
+		gear := headerSettingsLink(document)
+		if gear == nil {
+			t.Fatalf("%s: expected the header settings gear to render", path)
 		}
 
 		onSettings := path == "/settings"
-		if got := navLinkIsActive(chip, "nav-user-chip-active"); got != onSettings {
+		if got := navLinkIsActive(gear, "header-settings-link-active"); got != onSettings {
 			t.Errorf(
-				"%s: the desktop settings entry reports active=%t, expected %t (class=%q aria-current=%q)",
-				path, got, onSettings, htmlAttr(chip, "class"), htmlAttr(chip, "aria-current"),
+				"%s: the header settings gear reports active=%t, expected %t (class=%q aria-current=%q)",
+				path, got, onSettings, htmlAttr(gear, "class"), htmlAttr(gear, "aria-current"),
 			)
 		}
 
@@ -343,29 +329,17 @@ func TestDesktopSettingsEntryMarksSettingsAsTheCurrentSection(t *testing.T) {
 		if got, want := slices.Contains(strings.Fields(htmlAttr(insights, "class")), "nav-link-active"), path == "/stats"; got != want {
 			t.Errorf("%s: the insights section link reports active=%t, expected %t", path, got, want)
 		}
-
-		mobileMenuChip := htmlElementByID(document, "nav-user-chip-mobile")
-		if mobileMenuChip == nil {
-			t.Fatalf("%s: expected the mobile menu account chip to render", path)
-		}
-		if slices.Contains(strings.Fields(htmlAttr(mobileMenuChip, "class")), "nav-user-chip-active") ||
-			htmlAttr(mobileMenuChip, "aria-current") != "" {
-			t.Errorf(
-				"%s: the mobile menu account chip must stay unmarked — the bottom tab bar marks the current section on a phone, and two markings read as two current pages",
-				path,
-			)
-		}
 	}
 }
 
 // navEntrySection names the section a navigation entry leads to. Section links
-// carry the stable data-nav-link hook; the desktop account chip is the header's
-// only route to settings and is identified by its element id instead.
+// carry the stable data-nav-link hook; the header's settings gear is identified
+// by its own hook instead.
 func navEntrySection(node *html.Node) string {
 	if hook := htmlAttr(node, "data-nav-link"); hook != "" {
 		return hook
 	}
-	if htmlAttr(node, "id") == "nav-user-chip-desktop" {
+	if htmlHasAttr(node, "data-header-settings-link") {
 		return "settings"
 	}
 	return ""
@@ -411,16 +385,22 @@ func TestNavigationMarksTheCurrentSectionForAssistiveTechnology(t *testing.T) {
 		if desktop == nil {
 			t.Fatalf("%s: expected the desktop primary navigation to render", current.path)
 		}
+		header := pageHeader(document)
+		if header == nil {
+			t.Fatalf("%s: expected the page header to render", current.path)
+		}
 		tabbar := htmlElementByTagAndClass(document, "nav", "mobile-tabbar")
 		if tabbar == nil {
 			t.Fatalf("%s: expected the bottom tab bar to render", current.path)
 		}
 
+		// The header counts as one surface: its section links and the settings
+		// gear beside them together mark exactly one current page.
 		for _, landmark := range []struct {
 			name string
 			root *html.Node
 		}{
-			{"desktop navigation", desktop},
+			{"header", header},
 			{"bottom tab bar", tabbar},
 		} {
 			marked := navCurrentEntries(landmark.root)
@@ -439,7 +419,7 @@ func TestNavigationMarksTheCurrentSectionForAssistiveTechnology(t *testing.T) {
 			}
 		}
 
-		// Desktop reaches settings through the account chip, which
+		// The header reaches settings through the gear, which
 		// TestDesktopSettingsEntryMarksSettingsAsTheCurrentSection pins; its
 		// section links are the three page destinations.
 		for _, section := range []string{"today", "calendar", "insights"} {
@@ -460,48 +440,32 @@ func TestNavigationMarksTheCurrentSectionForAssistiveTechnology(t *testing.T) {
 	}
 }
 
-// TestMobileHeaderMenuCarriesOnlyAccountEntries pins the single-navigation
-// contract for mobile: the header menu used to repeat Today / Calendar /
-// Insights / Settings, so a phone carried two navigations to the same four
-// destinations — the menu pushed the page down when opened and left the bottom
-// tab bar visible underneath it. The four section destinations now live in the
-// tab bar alone; the header menu is the account menu (profile chip + logout)
-// and declares that reduced scope through data-mobile-menu="account". Desktop
-// keeps its own primary navigation, unaffected by that reduction.
-func TestMobileHeaderMenuCarriesOnlyAccountEntries(t *testing.T) {
+// TestMobileHeaderCarriesNoMenu pins the phone header to logo and theme: the
+// «Menu» button and its account panel are gone, the bottom tab bar is the one
+// route to every section (settings included, where sign-out lives), and the
+// desktop navigation keeps its three section links.
+func TestMobileHeaderCarriesNoMenu(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "mobile-single-nav@example.com", "StrongPass1", true)
 	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
 
 	sections := []string{"today", "calendar", "insights", "settings"}
-	// Desktop reaches settings through the account chip (an account control, not
-	// a section link), so its section hooks stop at the three page destinations —
-	// TestDesktopHeaderOffersASingleSettingsEntry pins the settings route itself.
+	// The gear is a header tool, not a section link, so the desktop section
+	// hooks stop at the three page destinations.
 	desktopSections := []string{"today", "calendar", "insights"}
 
 	for _, path := range []string{"/dashboard", "/calendar", "/stats", "/settings"} {
 		document := mustParseHTMLDocument(t, fetchPageBody(t, app, path, authCookie))
 
-		menu := htmlFindElement(document, func(node *html.Node) bool {
-			return node.Type == html.ElementNode && node.Data == "nav" && htmlHasAttr(node, "data-mobile-menu")
-		})
-		if menu == nil {
-			t.Fatalf("%s: expected the header to render the mobile menu landmark", path)
+		for _, gone := range []string{"data-mobile-menu", "data-mobile-menu-toggle", "data-nav-account-actions"} {
+			if htmlFindElement(document, func(node *html.Node) bool {
+				return node.Type == html.ElementNode && htmlHasAttr(node, gone)
+			}) != nil {
+				t.Errorf("%s: the header must no longer render [%s]", path, gone)
+			}
 		}
-		if got := htmlAttr(menu, "data-mobile-menu"); got != "account" {
-			t.Errorf("%s: mobile menu declares data-mobile-menu=%q, expected \"account\"", path, got)
-		}
-		if hooks := navSectionHooks(menu); len(hooks) != 0 {
-			t.Errorf(
-				"%s: the mobile header menu still lists section destinations %v; the bottom tab bar already covers them, so a phone gets two navigations to the same places",
-				path, hooks,
-			)
-		}
-		if htmlElementByID(menu, "nav-user-chip-mobile") == nil {
-			t.Errorf("%s: the mobile menu must keep the profile entry", path)
-		}
-		if htmlElementByAttr(menu, "action", "/logout") == nil {
-			t.Errorf("%s: the mobile menu must keep the logout form", path)
+		if htmlElementByID(document, "mobile-menu") != nil {
+			t.Errorf("%s: the header must no longer render #mobile-menu", path)
 		}
 
 		tabbar := htmlElementByTagAndClass(document, "nav", "mobile-tabbar")
@@ -518,9 +482,6 @@ func TestMobileHeaderMenuCarriesOnlyAccountEntries(t *testing.T) {
 		}
 		if got := navSectionHooks(desktop); !slices.Equal(got, desktopSections) {
 			t.Errorf("%s: desktop navigation must keep every section link, got %v", path, got)
-		}
-		if htmlElementByID(desktop, "nav-user-chip-desktop") == nil {
-			t.Errorf("%s: the desktop navigation must keep the account chip, its only route to settings", path)
 		}
 	}
 }

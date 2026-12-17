@@ -217,7 +217,8 @@ test.describe('Visual and accessibility regressions', () => {
 
     const brandMark = page.locator('a.brand-mark');
     const todayLink = page.locator('nav.sm\\:flex a[href="/dashboard"]').first();
-    const logoutButton = page.locator('.nav-logout-form button[type="submit"]').first();
+    const settingsGear = page.locator('[data-header-settings-link]');
+    const logoutButton = page.locator('[data-settings-sign-out] button[type="submit"]');
 
     await brandMark.focus();
     await expect(brandMark).toBeFocused();
@@ -226,6 +227,10 @@ test.describe('Visual and accessibility regressions', () => {
     await todayLink.focus();
     await expect(todayLink).toBeFocused();
     await expectVisibleFocusIndicator(todayLink);
+
+    await settingsGear.focus();
+    await expect(settingsGear).toBeFocused();
+    await expectVisibleFocusIndicator(settingsGear);
 
     await logoutButton.focus();
     await expect(logoutButton).toBeFocused();
@@ -266,8 +271,8 @@ test.describe('Visual and accessibility regressions', () => {
     await registerOwnerAndReachDashboard(page, 'visual-focus-trap');
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    await page.goto('/dashboard');
-    const logoutButton = page.locator('.nav-logout-form button[type="submit"]').first();
+    await page.goto('/settings');
+    const logoutButton = page.locator('[data-settings-sign-out] button[type="submit"]');
     await logoutButton.click();
 
     const modal = page.locator('#confirm-modal');
@@ -297,7 +302,7 @@ test.describe('Visual and accessibility regressions', () => {
         await expect(logoutButton).toBeFocused();
 
         await page.reload();
-        await expect(page).toHaveURL(/\/dashboard$/);
+        await expect(page).toHaveURL(/\/settings$/);
       }
     );
     expect(escapedLogouts, 'dismissing the logout dialog must issue no logout').toEqual([]);

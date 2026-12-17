@@ -198,6 +198,24 @@ export function apiOriginHeader(page: Page): Record<string, string> {
   return { Origin: new URL(page.url()).origin };
 }
 
+/**
+ * Sign-out lives in the settings account card; the header carries none. Opens
+ * settings when needed, unfolds the account card where a phone folds it, and
+ * clicks the button — the confirm dialog is left to the caller.
+ */
+export async function clickSignOut(page: Page): Promise<Locator> {
+  if (new URL(page.url()).pathname !== '/settings') {
+    await page.goto('/settings');
+  }
+  const card = page.locator('#settings-account');
+  if (!(await card.evaluate((node) => (node as HTMLDetailsElement).open))) {
+    await card.locator(':scope > summary').click();
+  }
+  const button = card.locator('[data-settings-sign-out] button[type="submit"]');
+  await button.click();
+  return button;
+}
+
 export async function logoutViaAPI(page: Page): Promise<void> {
   const csrfToken = await page.locator('meta[name="csrf-token"]').getAttribute('content');
   expect(csrfToken).toBeTruthy();

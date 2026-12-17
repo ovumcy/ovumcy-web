@@ -10,7 +10,6 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
-	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 	"github.com/ovumcy/ovumcy-web/internal/templates"
 	"golang.org/x/net/html"
@@ -160,30 +159,6 @@ func TestIsActiveTemplateRoute(t *testing.T) {
 				t.Fatalf("isActiveTemplateRoute(%q, %q) = %v, want %v", tc.currentPath, tc.route, got, tc.want)
 			}
 		})
-	}
-}
-
-// TestTemplateUserIdentityHelpers pins the nil-user guards and trimming in the
-// display-name helpers (survivors: the `user == nil` conditionals): a nil user
-// yields the empty identity / false, a blank-name user has no display name, and
-// a real name is trimmed and reported present.
-func TestTemplateUserIdentityHelpers(t *testing.T) {
-	t.Parallel()
-
-	if got := templateUserIdentity(nil); got != "" {
-		t.Fatalf("templateUserIdentity(nil) = %q, want empty", got)
-	}
-	if templateHasDisplayName(nil) {
-		t.Fatal("templateHasDisplayName(nil) = true, want false")
-	}
-	if got := templateUserIdentity(&models.User{DisplayName: "  Sam  "}); got != "Sam" {
-		t.Fatalf("templateUserIdentity(trimmed) = %q, want \"Sam\"", got)
-	}
-	if templateHasDisplayName(&models.User{DisplayName: "   "}) {
-		t.Fatal("templateHasDisplayName(blank) = true, want false")
-	}
-	if !templateHasDisplayName(&models.User{DisplayName: "Sam"}) {
-		t.Fatal("templateHasDisplayName(name) = false, want true")
 	}
 }
 
@@ -487,8 +462,8 @@ func TestNormalizeAssetVersionCharacterClasses(t *testing.T) {
 
 // TestParsePartialTemplatesIncludesBaseHelpers pins the whole parse list
 // parsePartialTemplates hands each partial: the partial itself, the shared
-// components (nav_user_identity_chip, which the current_user_identity_oob
-// partial delegates to, is declared in components/nav.html), and base.html.
+// components (icon, which the settings_symptoms_section partial draws its glyphs
+// through, is declared in components/icons.html), and base.html.
 //
 // "base" is the only define base.html declares, so it is also the only lookup
 // that can tell whether base.html is still in the list — asserting the chip
@@ -497,21 +472,21 @@ func TestNormalizeAssetVersionCharacterClasses(t *testing.T) {
 func TestParsePartialTemplatesIncludesBaseHelpers(t *testing.T) {
 	t.Parallel()
 
-	partials, err := parsePartialTemplates(newTemplateFuncMap(), []string{"current_user_identity_oob.html"})
+	partials, err := parsePartialTemplates(newTemplateFuncMap(), []string{"settings_symptoms_section.html"})
 	if err != nil {
 		t.Fatalf("parse partial templates: %v", err)
 	}
 
-	parsed, ok := partials["current_user_identity_oob"]
+	parsed, ok := partials["settings_symptoms_section"]
 	if !ok {
-		t.Fatal("expected current_user_identity_oob partial to be parsed")
+		t.Fatal("expected settings_symptoms_section partial to be parsed")
 	}
 	for _, source := range []struct {
 		define string
 		from   string
 	}{
-		{define: "current_user_identity_oob", from: "the partial itself"},
-		{define: "nav_user_identity_chip", from: "components/nav.html"},
+		{define: "settings_symptoms_section", from: "the partial itself"},
+		{define: "icon", from: "components/icons.html"},
 		{define: "base", from: "base.html"},
 	} {
 		if parsed.Lookup(source.define) == nil {

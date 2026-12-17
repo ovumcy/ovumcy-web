@@ -3,23 +3,7 @@ package api
 import (
 	"fmt"
 	"strings"
-
-	"github.com/ovumcy/ovumcy-web/internal/models"
 )
-
-func templateUserIdentity(user *models.User) string {
-	if user == nil {
-		return ""
-	}
-	return strings.TrimSpace(user.DisplayName)
-}
-
-func templateHasDisplayName(user *models.User) bool {
-	if user == nil {
-		return false
-	}
-	return strings.TrimSpace(user.DisplayName) != ""
-}
 
 func isActiveTemplateRoute(currentPath string, route string) bool {
 	path := strings.TrimSpace(currentPath)

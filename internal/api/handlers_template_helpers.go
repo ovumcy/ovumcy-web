@@ -96,8 +96,6 @@ func newTemplateFuncMap() template.FuncMap {
 		"temperatureInputSeparator": services.TemperatureInputSeparator,
 		"displayBBTLocalized":       services.FormatDayBBTForDisplay,
 		"temperatureUnitSymbol":     services.TemperatureUnitSymbol,
-		"userIdentity":              templateUserIdentity,
-		"hasDisplayName":            templateHasDisplayName,
 		"isActiveRoute":             isActiveTemplateRoute,
 		"hasSymptom":                hasTemplateSymptom,
 		"hasCycleFactor":            hasTemplateCycleFactor,

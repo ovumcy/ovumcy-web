@@ -120,8 +120,9 @@ function dashboardSaveForm(page: Page): Locator {
   return page.locator('[data-dashboard-save-form]').first();
 }
 
-function navIdentityChip(page: Page): Locator {
-  return page.locator('#nav-user-chip-desktop');
+// The header names no account; a saved display name lives in the profile form.
+function pageHeader(page: Page): Locator {
+  return page.locator('header').first();
 }
 
 async function registerOwnerAndOpenSettings(page: Page, prefix: string) {
@@ -217,22 +218,9 @@ test.describe('Settings: profile and cycle', () => {
     await page.reload();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(displayNameInput).toHaveValue(newName);
-    await expect(navIdentityChip(page)).toContainText(newName);
-    await expect(navIdentityChip(page)).not.toContainText(creds.email);
-    await expect(navIdentityChip(page)).not.toContainText(at(creds.email.split('@'), 0));
-    const identityTextStyles = await navIdentityChip(page)
-      .locator('[data-current-user-identity]')
-      .evaluate((node) => {
-        const styles = window.getComputedStyle(node);
-        return {
-          overflow: styles.overflow,
-          textOverflow: styles.textOverflow,
-          whiteSpace: styles.whiteSpace,
-        };
-      });
-    expect(identityTextStyles.overflow).toBe('hidden');
-    expect(identityTextStyles.textOverflow).toBe('ellipsis');
-    expect(identityTextStyles.whiteSpace).toBe('nowrap');
+    await expect(pageHeader(page)).not.toContainText(newName);
+    await expect(pageHeader(page)).not.toContainText(creds.email);
+    await expect(pageHeader(page)).not.toContainText(at(creds.email.split('@'), 0));
 
     await displayNameInput.fill("<script>alert('xss')</script>");
     await saveProfileButton.click();
@@ -241,7 +229,6 @@ test.describe('Settings: profile and cycle', () => {
     await page.reload();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(displayNameInput).toHaveValue(newName);
-    await expect(navIdentityChip(page)).toContainText(newName);
 
     await displayNameInput.evaluate((el) => {
       (el as HTMLInputElement).value = 'X'.repeat(80);
@@ -255,15 +242,8 @@ test.describe('Settings: profile and cycle', () => {
 
     await page.reload();
     await expect(displayNameInput).toHaveValue('');
-    // With no display name the chip falls back to the profile-name hint. Pin
-    // the key's rendered value from the catalogue rather than an English
-    // literal — the chip is localized like everything else.
-    await expect(navIdentityChip(page)).toHaveAttribute(
-      'title',
-      localeText('en', 'nav.profile_name_hint')
-    );
-    await expect(navIdentityChip(page)).not.toContainText(creds.email);
-    await expect(navIdentityChip(page)).not.toContainText(at(creds.email.split('@'), 0));
+    await expect(pageHeader(page)).not.toContainText(creds.email);
+    await expect(pageHeader(page)).not.toContainText(at(creds.email.split('@'), 0));
   });
 
   test('cycle settings persist, affect dashboard predictions, and reject future last-period date', async ({

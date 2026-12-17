@@ -8,7 +8,6 @@
 
   function initCSPFriendlyComponents() {
     dropNoJSOnlyControls(document);
-    bindMobileMenu();
     bindLanguageMenu();
     bindThemeToggles();
     bindPWAInstallOffer();
