@@ -148,11 +148,11 @@ func TestPrivacyRouteBackLinkForAuthenticatedUser(t *testing.T) {
 	// drops CurrentUser for an authenticated viewer, collapsing the page to guest
 	// chrome. The back link alone can't catch that — it is driven by BackPath,
 	// which stays /dashboard regardless of whether CurrentUser is threaded through.
-	navAccountActions := htmlFindElement(document, func(node *html.Node) bool {
-		return node.Type == html.ElementNode && htmlHasAttr(node, "data-nav-account-actions")
+	settingsGear := htmlFindElement(document, func(node *html.Node) bool {
+		return node.Type == html.ElementNode && htmlHasAttr(node, "data-header-settings-link")
 	})
-	if navAccountActions == nil {
-		t.Fatal("expected authenticated nav account actions on the privacy page for a signed-in user")
+	if settingsGear == nil {
+		t.Fatal("expected the authenticated header settings gear on the privacy page for a signed-in user")
 	}
 }
 
