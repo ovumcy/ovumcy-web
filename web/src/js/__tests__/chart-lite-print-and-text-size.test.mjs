@@ -86,8 +86,8 @@ test("canvas text grows with the root font size", async () => {
   const base = await open();
   const large = await open({ rootFontSize: "32px" });
   const fontOf = (calls) => lastRender(calls).find(isTick).font;
-  assert.match(fontOf(base.context.calls), /^12px /);
-  assert.match(fontOf(large.context.calls), /^24px /);
+  assert.match(fontOf(base.context.calls), /^13px /);
+  assert.match(fontOf(large.context.calls), /^26px /);
   base.dom.window.close();
   large.dom.window.close();
 });

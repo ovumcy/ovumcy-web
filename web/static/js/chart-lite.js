@@ -34,6 +34,7 @@
   var SERIES_LINE_WIDTH = 2.6;
   var HAIRLINE_WIDTH = 1;
   var MARKER_RADIUS = 5;
+  var Y_LABEL_FONT_SIZE = 13;
   var MARKER_RING_WIDTH = 2;
   var BASELINE_LABEL_INSET = 12;
 
@@ -753,7 +754,7 @@
 
   function drawYLabels(context, ticks, padding, yForValue, valueSuffix, valueDecimals, color) {
     context.fillStyle = color;
-    context.font = chartFont(12);
+    context.font = chartFont(Y_LABEL_FONT_SIZE);
     context.textAlign = "right";
     context.textBaseline = "middle";
 
@@ -960,6 +961,8 @@
     if (valueSuffix === null) {
       valueSuffix = container.getAttribute("data-days-suffix") || "d";
     }
+    // A chart whose legend already names the unit draws bare axis numbers.
+    var axisSuffix = container.hasAttribute("data-axis-suffix") ? container.getAttribute("data-axis-suffix") : valueSuffix;
     var decimalsAttribute = container.getAttribute("data-value-decimals");
     var valueDecimals = decimalsAttribute === null ? 1 : Number(decimalsAttribute);
     if (!isFiniteNumber(valueDecimals)) {
@@ -1033,9 +1036,9 @@
     }
 
     // The gutter follows the widest tick, so a three-digit °F label is not cut.
-    context.font = chartFont(12);
+    context.font = chartFont(Y_LABEL_FONT_SIZE);
     for (var tickIndex = 0; tickIndex < ticks.length; tickIndex++) {
-      var tickWidth = context.measureText(formatChartValue(ticks[tickIndex], valueSuffix, tickDecimals, true)).width;
+      var tickWidth = context.measureText(formatChartValue(ticks[tickIndex], axisSuffix, tickDecimals, true)).width;
       padding.left = Math.max(padding.left, Math.ceil(tickWidth) + 8 + Y_LABEL_MARGIN);
     }
     var innerWidth = size.width - padding.left - padding.right;
@@ -1117,7 +1120,7 @@
       drawVerticalMarker(context, padding, innerHeight, xForIndex, chartData.markerIndex, chartData.markerLabel, colors.baseline, size.width);
     }
     drawXLabels(context, chartData.labels, xForIndex, size.height, padding, colors.label);
-    drawYLabels(context, ticks, padding, yForValue, valueSuffix, tickDecimals, colors.label);
+    drawYLabels(context, ticks, padding, yForValue, axisSuffix, tickDecimals, colors.label);
 
     if (container.hasAttribute(HOVER_ATTRIBUTE)) {
       setupChartHover(container, {

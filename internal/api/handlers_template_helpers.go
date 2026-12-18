@@ -80,7 +80,6 @@ func newTemplateFuncMap() template.FuncMap {
 			}
 			return translateMessage(messages, key)
 		},
-		"moodEmoji": services.MoodEmoji,
 		"moodScale": services.DayMoodScale,
 		// An off-scale value has no name key, and translateMessage answers an
 		// empty key with an empty string — the no-data label is the caller's.

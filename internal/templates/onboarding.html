@@ -15,7 +15,7 @@
   data-month-names="{{toJSON .MonthNames}}"
   data-lang="{{.Lang}}">
   <div class="card onboarding-card">
-    <div class="space-y-3" data-onboarding-progress>
+    <div class="onboarding-progress space-y-3" data-onboarding-progress>
       <p class="auth-eyebrow onboarding-kicker" data-onboarding-progress-kicker="1" {{if ne .OnboardingStep 1}}hidden{{end}}>{{t .Messages "onboarding.progress.step1"}}</p>
       <p class="auth-eyebrow onboarding-kicker" data-onboarding-progress-kicker="2" {{if ne .OnboardingStep 2}}hidden{{end}}>{{t .Messages "onboarding.progress.step2"}}</p>
       <div class="onboarding-progress-track">
