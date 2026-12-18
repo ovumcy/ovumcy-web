@@ -59,6 +59,8 @@
       data-dashboard-phase="{{$phase}}"
       data-fertility-status="{{$fertilityStatus}}"
       {{if .CycleHero.Approximate}}data-cycle-hero-approximate="true"{{end}}>
+      {{/* Decoration only: the mockup's botanical sprig, behind the card's text. */}}
+      <span class="dashboard-cycle-sprig" aria-hidden="true"><svg viewBox="0 0 180 225" fill="none" stroke="currentColor" stroke-width="1.1" focusable="false"><path d="M196-5C152 24 104 78 67 183M126 64C81 64 58 105 24 107 57 116 97 96 126 64ZM152 35Q109-1 76 5C105 24 125 36 152 35ZM90 128Q152 124 174 76 120 83 90 128ZM110 84Q93 31 43 27 82 59 110 84ZM80 148Q122 139 130 217 109 174 80 148ZM102 101Q66 123 53 152 101 134 102 101Z"/><path d="M126 64Q85 97 24 107M90 128Q150 100 174 76M152 35 76 5M110 84Q82 43 43 27M80 148 130 217"/></svg></span>
       <p class="dashboard-cycle-kicker"><span aria-hidden="true">{{template "icon" "cycle"}}</span>{{t .Messages "dashboard.my_cycle"}}</p>
       <div class="dashboard-status-top">
         <p class="dashboard-cycle-lead">
@@ -73,11 +75,13 @@
             data-cycle-ring-visible="{{if .CycleHero.Ring.Visible}}true{{else}}false{{end}}">
             {{- if .CycleHero.Ring.Visible -}}
             <svg class="dashboard-cycle-ring" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+              <path class="dashboard-cycle-ring-ticks" d="{{.CycleHero.Ring.TickPath}}"></path>
               <g transform="rotate(-90 60 60)">
                 <circle class="dashboard-cycle-ring-track" cx="60" cy="60" r="48"></circle>
-                {{range .CycleHero.Ring.Arcs}}<circle class="dashboard-cycle-ring-arc" cx="60" cy="60" r="48" data-phase="{{.Phase}}" stroke-dasharray="{{.DashArray}}" stroke-dashoffset="{{.DashOffset}}"></circle>{{end}}
+                {{range .CycleHero.Ring.Arcs}}<circle class="dashboard-cycle-ring-arc" cx="60" cy="60" r="48" data-phase="{{.Phase}}"{{if .Short}} data-arc-short="true"{{end}} stroke-dasharray="{{.DashArray}}" stroke-dashoffset="{{.DashOffset}}"></circle>{{end}}
                 {{if .CycleHero.Ring.Fertile.Present}}<circle class="dashboard-cycle-ring-fertile" cx="60" cy="60" r="55" data-cycle-ring-fertile stroke-dasharray="{{.CycleHero.Ring.Fertile.DashArray}}" stroke-dashoffset="{{.CycleHero.Ring.Fertile.DashOffset}}"></circle>{{end}}
               </g>
+              {{range .CycleHero.Ring.WindowDots}}<circle class="dashboard-cycle-ring-window" cx="{{.X}}" cy="{{.Y}}" r="1.9"></circle>{{end}}
               {{if .CycleHero.Ring.TodayOnRing}}<circle class="dashboard-cycle-ring-today" cx="{{.CycleHero.Ring.Marker.X}}" cy="{{.CycleHero.Ring.Marker.Y}}" r="4.5" data-cycle-ring-today></circle><circle class="dashboard-cycle-ring-today-core" cx="{{.CycleHero.Ring.Marker.X}}" cy="{{.CycleHero.Ring.Marker.Y}}" r="1.5"></circle>{{end}}
             </svg>
             {{- end -}}
@@ -92,6 +96,8 @@
              It is present from first paint, so nothing is announced on load. */}}
         <p class="dashboard-status-line" data-dashboard-status-line aria-live="polite">
           <span class="dashboard-status-item">
+            {{/* The phase comes off the projected cycle: the ring layout says so above it. */}}
+            {{if and (ne $phase "unknown") (ne $phase "withheld")}}<span class="dashboard-status-forecast" data-dashboard-phase-forecast>{{t .Messages "dashboard.cycle_phase_forecast"}}</span>{{end}}
             <span aria-hidden="true">{{template "icon" (phaseIcon $phase)}}</span>
             <span>{{phaseLabel .Messages $phase}}</span>
           </span>
@@ -131,7 +137,10 @@
                        quantity the calendar legend calls the predicted start
                        window, and a different quantity from the period days
                        below, so each carries its own string. */}}
-                  <span data-next-period-key="dashboard.next_period_start_window">{{printf (t .Messages "dashboard.next_period_start_window") (formatLocalizedDate .Lang .DisplayNextPeriodRangeStart "display") (formatLocalizedDate .Lang .DisplayNextPeriodRangeEnd "display")}}</span>
+                  {{/* Seen: "≈ 30 Dec — 1 Jan", the estimate sign being the qualifier; heard (and
+                       read by the specs): the key's own wording with the full dates. */}}
+                  <span aria-hidden="true">≈{{formatLocalizedDate .Lang .DisplayNextPeriodRangeStart "daymonth"}} — {{formatLocalizedDate .Lang .DisplayNextPeriodRangeEnd "daymonth"}}</span>
+                  <span class="sr-only" data-next-period-key="dashboard.next_period_start_window">{{printf (t .Messages "dashboard.next_period_start_window") (formatLocalizedDate .Lang .DisplayNextPeriodRangeStart "display") (formatLocalizedDate .Lang .DisplayNextPeriodRangeEnd "display")}}</span>
                 {{else if .DisplayNextPeriodNeedsData}}
                   {{/* No date: the irregular thin-history tier is withheld on
                        every surface, and a caption beside a date is not a
@@ -144,7 +153,8 @@
                 {{else}}
                   {{/* First to last predicted period day — the calendar legend's
                        predicted period days. */}}
-                  <span data-next-period-key="dashboard.next_period_days">{{printf (t .Messages "dashboard.next_period_days") (formatLocalizedDate .Lang .DisplayNextPeriodStart "display") (formatLocalizedDate .Lang .DisplayNextPeriodEnd "display")}}</span>
+                  <span aria-hidden="true">≈{{formatLocalizedDate .Lang .DisplayNextPeriodStart "daymonth"}} — {{formatLocalizedDate .Lang .DisplayNextPeriodEnd "daymonth"}}</span>
+                  <span class="sr-only" data-next-period-key="dashboard.next_period_days">{{printf (t .Messages "dashboard.next_period_days") (formatLocalizedDate .Lang .DisplayNextPeriodStart "display") (formatLocalizedDate .Lang .DisplayNextPeriodEnd "display")}}</span>
                 {{end}}
               </span>
             </span>
@@ -277,16 +287,16 @@
              below the hero. */}}
         <ul class="dashboard-cycle-ribbon-legend" aria-label="{{t .Messages "dashboard.cycle_ribbon_legend"}}" data-cycle-ribbon-legend>
           {{range $legend.Phases}}
-          <li data-cycle-ribbon-legend-item="phase-{{.}}"><span class="dashboard-cycle-ribbon-day" data-swatch="true" data-phase="{{.}}" aria-hidden="true"></span>{{phaseLabel $.Messages .}}</li>
+          <li data-cycle-ribbon-legend-item="phase-{{.}}"><span class="dashboard-cycle-ribbon-day" data-swatch="true" data-phase="{{.}}" aria-hidden="true"></span>{{if eq . "ovulation"}}{{t $.Messages "dashboard.cycle_legend_ovulation"}}<span aria-hidden="true">≈</span><span class="sr-only"> ({{t $.Messages "dashboard.cycle_legend_estimate"}})</span>{{else}}{{phaseLabel $.Messages .}}{{end}}</li>
           {{end}}
           {{if $legend.Fertile.Present}}
-          <li data-cycle-ribbon-legend-item="fertile"><span class="dashboard-cycle-ribbon-day" data-swatch="true" data-phase="beyond" data-fertile="true" aria-hidden="true"></span>{{t .Messages "calendar.legend.fertility"}}</li>
+          <li data-cycle-ribbon-legend-item="fertile"><span class="dashboard-cycle-ribbon-day" data-swatch="true" data-phase="beyond" data-fertile="true" aria-hidden="true"></span>{{t .Messages "dashboard.cycle_legend_fertile"}}<span aria-hidden="true">≈</span><span class="sr-only"> ({{t .Messages "dashboard.cycle_legend_estimate"}})</span></li>
           {{end}}
           {{if $legend.PredictedFlow.Present}}
           <li data-cycle-ribbon-legend-item="predicted-flow" data-legend-scope="ribbon"><span class="dashboard-cycle-ribbon-day" data-swatch="true" data-phase="menstrual" data-predicted-flow="true" aria-hidden="true"></span>{{t .Messages "calendar.legend.predicted_period"}}</li>
           {{end}}
           {{if $legend.StartWindow.Present}}
-          <li data-cycle-ribbon-legend-item="start-window" data-legend-scope="ribbon">{{range $legend.StartWindowPhases}}<span class="dashboard-cycle-ribbon-day" data-swatch="true" data-phase="{{.}}" data-start-window="true" aria-hidden="true"></span>{{end}}{{t .Messages "calendar.legend.start_window"}}</li>
+          <li data-cycle-ribbon-legend-item="start-window" data-legend-scope="ribbon">{{range $legend.StartWindowPhases}}<span class="dashboard-cycle-ribbon-day" data-swatch="true" data-phase="{{.}}" data-start-window="true" aria-hidden="true"></span>{{end}}{{t .Messages "dashboard.cycle_legend_start_window"}}<span aria-hidden="true">≈</span><span class="sr-only"> ({{t .Messages "dashboard.cycle_legend_estimate"}})</span></li>
           {{end}}
           {{if $legend.Logged}}
           <li data-cycle-ribbon-legend-item="logged" data-legend-scope="ribbon"><span class="dashboard-cycle-ribbon-day" data-swatch="true" data-phase="beyond" data-logged="true" aria-hidden="true"></span>{{t .Messages "calendar.data_logged"}}</li>
@@ -295,6 +305,16 @@
         {{if .CycleHero.AxisTruncated}}<p class="journal-muted text-xs" data-dashboard-cycle-ribbon-truncated>{{printf (t .Messages "dashboard.cycle_ribbon_truncated") .CycleHero.AxisDays}}</p>{{end}}
         {{end}}
       </div>
+      {{/* With the ribbon hidden by the viewer's view choice, this row is the way
+           to it for the moment: it opens the map and its key under the ring, and
+           is drawn only in that case (css) and only when a map exists. It
+           changes no stored preference. */}}
+      {{if .CycleHero.Visible}}
+      <button type="button" class="dashboard-cycle-map-toggle" data-dashboard-cycle-map-toggle aria-expanded="false">
+        <span>{{t .Messages "dashboard.cycle_map_toggle"}}</span>
+        <span class="dashboard-cycle-map-toggle-chevron" aria-hidden="true"></span>
+      </button>
+      {{end}}
 
       {{if .HasPredictionExplanationPrimary}}
       {{/* The explainer is re-fetched and swapped after a pregnancy-result save. */}}

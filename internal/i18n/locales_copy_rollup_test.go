@@ -88,9 +88,6 @@ func TestItalianCopyRollup(t *testing.T) {
 	if !strings.Contains(messages["settings.export_summary_range"], "da %s a %s") {
 		t.Errorf("it settings.export_summary_range lacks \"da %%s a %%s\"")
 	}
-	if strings.Contains(messages["auth.register_subtitle"], "Prima avvio") {
-		t.Errorf("it auth.register_subtitle still reads \"Prima avvio\"")
-	}
 }
 
 // The downloaded recovery file is built in JS from these keys, so it follows

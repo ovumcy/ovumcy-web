@@ -107,8 +107,16 @@ test.describe('Dashboard on small screens', () => {
       await expect(ribbon.locator('[data-cycle-ribbon-scale] > [data-today="true"]')).toHaveText(todayDay ?? '');
 
       const legend = ribbon.locator('[data-cycle-ribbon-legend]');
-      await expect(legend.locator('[data-cycle-ribbon-legend-item="fertile"]')).toHaveText(localeText(locale, 'calendar.legend.fertility'));
-      await expect(legend.locator('[data-cycle-ribbon-legend-item="start-window"]')).toHaveText(localeText(locale, 'calendar.legend.start_window'));
+      // The key's own wording: the name, the ≈ sign and (read aloud) the estimate word.
+      for (const [item, nameKey] of [
+        ['fertile', 'dashboard.cycle_legend_fertile'],
+        ['start-window', 'dashboard.cycle_legend_start_window']
+      ] as const) {
+        const entry = legend.locator(`[data-cycle-ribbon-legend-item="${item}"]`);
+        await expect(entry).toContainText(localeText(locale, nameKey));
+        await expect(entry).toContainText('≈');
+        await expect(entry).toContainText(localeText(locale, 'dashboard.cycle_legend_estimate'));
+      }
       await expect(legend.locator('[data-cycle-ribbon-legend-item="phase-menstrual"]')).toHaveText(localeText(locale, 'phases.menstrual'));
 
       const summary = ribbon.locator('[data-cycle-ribbon-summary]');

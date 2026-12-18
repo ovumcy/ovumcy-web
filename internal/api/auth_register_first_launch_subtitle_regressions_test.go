@@ -3,12 +3,13 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"golang.org/x/net/html"
 )
 
-func TestRegisterPageShowsFirstLaunchSubtitleWhenNoUsers(t *testing.T) {
+func TestRegisterPageOmitsFirstLaunchSubtitleWhenNoUsers(t *testing.T) {
 	app, _ := newOnboardingTestApp(t)
 
 	request := httptest.NewRequest(http.MethodGet, "/register", nil)
@@ -24,15 +25,19 @@ func TestRegisterPageShowsFirstLaunchSubtitleWhenNoUsers(t *testing.T) {
 		t.Fatalf("expected status 200, got %d", response.StatusCode)
 	}
 
-	document := mustParseHTMLDocument(t, mustReadBodyString(t, response.Body))
+	body := mustReadBodyString(t, response.Body)
+	document := mustParseHTMLDocument(t, body)
 	if htmlFindElement(document, func(node *html.Node) bool {
 		return node.Type == html.ElementNode && htmlAttr(node, "data-subtitle-key") == "auth.register_subtitle"
-	}) == nil {
-		t.Fatalf("expected first launch subtitle with data-subtitle-key hook")
+	}) != nil {
+		t.Fatalf("expected no first launch subtitle on the register page")
+	}
+	if strings.Contains(body, "First launch of Ovumcy") {
+		t.Fatalf("expected the first launch subtitle copy to be gone from the register page")
 	}
 }
 
-func TestRegisterPageHidesFirstLaunchSubtitleWhenUserExists(t *testing.T) {
+func TestRegisterPageOmitsFirstLaunchSubtitleWhenUserExists(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	createOnboardingTestUser(t, database, "owner@example.com", "StrongPass1", true)
 
@@ -53,6 +58,6 @@ func TestRegisterPageHidesFirstLaunchSubtitleWhenUserExists(t *testing.T) {
 	if htmlFindElement(document, func(node *html.Node) bool {
 		return node.Type == html.ElementNode && htmlAttr(node, "data-subtitle-key") == "auth.register_subtitle"
 	}) != nil {
-		t.Fatalf("expected first launch subtitle to be hidden when users already exist")
+		t.Fatalf("expected no first launch subtitle when users already exist")
 	}
 }

@@ -1410,6 +1410,21 @@
     display: none;
   }
 
+  /* "By the forecast" above the phase: the phase is read off the projected
+     cycle, and the mockup says so in a small muted line over it. */
+  & > .dashboard-status-item:first-child:has(> [data-dashboard-phase-forecast]) {
+    display: block;
+  }
+
+  & > .dashboard-status-item:first-child > [data-dashboard-phase-forecast] {
+    display: block;
+    margin-bottom: 0.2rem;
+    font-size: var(--text-sm);
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--text-muted);
+  }
+
   & > .dashboard-status-item:has(> [data-dashboard-next-period], > [data-dashboard-ovulation]) {
     justify-content: space-between;
     column-gap: 0.75rem;
@@ -1772,10 +1787,123 @@
     }
   }
 
-  /* No tint on this card, though the mockup fades one in: the ribbon cells
-     are 3:1 graphics measured against every stop of the card's background,
-     and the selection tint drops menstrual to 2.94:1 (light) and follicular
-     to 2.39:1 (dark). */
+  /* The mockup's card: 28px (23 on a phone), a peach glow in the top-left and
+     a lavender one on the right, the botanical sprig behind the text. The glows
+     are confined to the ring part of the card (sized in rem, which grows with
+     the text and the ring both): the ribbon cells are 3:1 graphics measured
+     against every stop of the card's background, and the selection tint drops
+     menstrual to 2.94:1 (light) and follicular to 2.39:1 (dark), so the
+     ribbon, its key and the rows under it stay on the plain card surface. */
+  &.card {
+    --card-tint-warm: #ffeadf;
+    --card-tint-cool: #f1e8f9;
+    --card-leaf: #b583a4;
+
+    position: relative;
+    isolation: isolate;
+    border-radius: 28px;
+    background:
+      radial-gradient(ellipse 70% 10rem at -5% 0, var(--card-tint-warm), transparent),
+      radial-gradient(ellipse 60% 8rem at 105% 5rem, var(--card-tint-cool), transparent),
+      var(--surface-card);
+
+    @media (max-width: 640px) {
+      border-radius: 23px;
+      background:
+        radial-gradient(ellipse 70% 5.5rem at -5% 0, var(--card-tint-warm), transparent),
+        radial-gradient(ellipse 60% 4.5rem at 105% 3rem, var(--card-tint-cool), transparent),
+        var(--surface-card);
+    }
+
+    :root[data-theme='dark'] & {
+      --card-tint-warm: #472d37;
+      --card-tint-cool: #392e50;
+      --card-leaf: #d4a1cb;
+    }
+  }
+
+  /* Saturated phase fills, as the mockup draws them. Scoped to this card: the
+     calendar and the stats cycle stack keep the contrast-tuned family. Over
+     each, the start-window and predicted-period overlays below still measure
+     at least 3:1, and every fill is 3:1 or more against each stop of the
+     card's tint glows in light (the contrast spec measures every stop): the
+     mockup's own reds and teals, nudged darker to clear the 3:1 graphic floor. */
+  --phase-menstrual: 214 88 112;
+  --phase-follicular: 80 136 200;
+  --phase-ovulation: 40 150 122;
+  --phase-luteal: 150 106 196;
+
+  :root[data-theme='dark'] & {
+    --phase-menstrual: 245 141 160;
+    --phase-follicular: 138 188 239;
+    --phase-ovulation: 91 201 173;
+    --phase-luteal: 191 154 230;
+  }
+}
+
+@utility dashboard-cycle-sprig {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  width: 27%;
+  max-width: 14rem;
+  overflow: hidden;
+  border-start-end-radius: inherit;
+  color: var(--card-leaf);
+  opacity: 0.32;
+  pointer-events: none;
+
+  & svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  @media (max-width: 640px) {
+    width: 26%;
+    opacity: 0.27;
+  }
+}
+
+/* The row that opens the cycle map when the viewer's view choice hides it
+   (the mockup's ring-only card). Drawn only then, and only when a map exists;
+   a native button, so keyboard and screen readers get it for free. */
+@utility dashboard-cycle-map-toggle {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--accent-strong);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+@utility dashboard-cycle-map-toggle-chevron {
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-0.1rem) rotate(45deg);
+
+  [aria-expanded='true'] > & {
+    transform: translateY(0.1rem) rotate(-135deg);
+  }
 }
 
 @utility dashboard-status-top {
@@ -1893,6 +2021,27 @@
   &:is([data-phase='withheld'], [data-phase='unknown']) {
     --ring-phase: var(--phase-withheld);
   }
+
+  /* An arc narrower than a round-capped dash plus its gap (a long cycle) is
+     cut square, so its caps cannot reach into its neighbours. */
+  &[data-arc-short='true'] {
+    stroke-linecap: butt;
+  }
+}
+
+/* The scale: a tick per day just inside the arcs, as the mockup draws it. */
+@utility dashboard-cycle-ring-ticks {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 0.7;
+  stroke-linecap: round;
+  opacity: 0.36;
+}
+
+/* A day the next period may start on, inside the cycle's span: a dot where the
+   phase arcs leave a gap. */
+@utility dashboard-cycle-ring-window {
+  fill: rgb(var(--phase-menstrual));
 }
 
 @utility dashboard-cycle-ring-fertile {
@@ -2040,8 +2189,8 @@
     45deg,
     rgb(0 0 0 / 0.65) 0,
     rgb(0 0 0 / 0.65) 4px,
-    rgb(0 0 0 / 0.55) 4px,
-    rgb(0 0 0 / 0.55) 9px
+    rgb(0 0 0 / 0.6) 4px,
+    rgb(0 0 0 / 0.6) 9px
   );
   &[data-predicted-flow='true'] {
     background-image: var(--ribbon-fill-predicted);
@@ -2065,16 +2214,25 @@
      withheld 3.34:1. Light keeps 0.65/0.55 (worst stop ovulation 3.08:1). The
      dark-mode e2e measures every DISTINCT phase a flag is painted over and
      pins luteal + start-window by name. */
-  --ribbon-fill-start-window: linear-gradient(180deg, rgb(0 0 0 / 0.65) 0%, rgb(0 0 0 / 0.55) 100%);
-  :root[data-theme='dark'] & {
-    --ribbon-fill-start-window: linear-gradient(180deg, rgb(0 0 0 / 0.8) 0%, rgb(0 0 0 / 0.75) 100%);
-  }
+  /* The mockup's tail "Cycle start ≈": no phase fill (the phase of a day the
+     period may start on is not claimed), a hatch straight on the card, in the
+     text colour — 4.5:1 or more against the card in both themes, so the
+     per-phase overlay measurements above no longer apply to it. */
+  --ribbon-fill-start-window: repeating-linear-gradient(
+    -48deg,
+    transparent 0,
+    transparent 2.5px,
+    var(--text-muted) 2.5px,
+    var(--text-muted) 4px
+  );
   &[data-start-window='true'] {
+    --ribbon-alpha: 0;
+    background-color: transparent;
     background-image: var(--ribbon-fill-start-window);
   }
 
-  :root[data-theme='dark'] &[data-phase='beyond'][data-start-window='true'] {
-    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.65) 0%, rgb(255 255 255 / 0.55) 100%);
+  &[data-start-window='true'][data-phase='beyond'] {
+    background-color: transparent;
   }
 
   /* Under the cells — what is estimated: the fertile window and its peak, one
@@ -2090,10 +2248,8 @@
     background: rgb(var(--cal-fertile-ink) / 0.9);
   }
 
-  &[data-fertile-peak='true']::after {
-    background: rgb(var(--cal-fertile-peak));
-  }
-
+  /* One tone for the whole run, the day of the peak included: a lighter stretch
+     under the ovulation cell read as a break in the line. */
   &[data-fertile='true']:not([data-fertile='true'] + *)::after {
     left: 0;
     border-start-start-radius: 2px;
@@ -2698,8 +2854,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
 }
 
 @utility password-requirements-item {
@@ -2904,7 +3061,7 @@
   min-height: 2.75rem;
   border-radius: var(--radius-pill);
   padding: 0.58rem 1.12rem;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: 700;
   transition:
     transform var(--duration-base) var(--ease-soft),
@@ -2952,7 +3109,7 @@
   min-height: 2.75rem;
   border-radius: var(--radius-pill);
   padding: 0.58rem 1.12rem;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: 700;
   transition:
     transform var(--duration-base) var(--ease-soft),
@@ -2996,7 +3153,7 @@
   min-height: 2.75rem;
   border-radius: var(--radius-pill);
   padding: 0.58rem 1.12rem;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: 700;
   transition:
     transform var(--duration-base) var(--ease-soft),
@@ -3027,7 +3184,7 @@
   min-height: 2.75rem;
   border-radius: var(--radius-pill);
   padding: 0.58rem 1.12rem;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: 700;
   transition:
     transform var(--duration-base) var(--ease-soft),
@@ -4779,10 +4936,29 @@
   color: var(--text-primary);
 }
 
+/* Mockup: the label left, the chosen date right on one line. */
 @utility onboarding-selected-row {
   margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
   font-size: var(--text-base);
   color: var(--text-primary);
+
+  &[hidden] {
+    display: none;
+  }
+
+  & .onboarding-selected-label {
+    color: var(--text-muted);
+  }
+
+  & .onboarding-selected-value {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* A flat tile: the day number centred, its record marks on one row under it.
@@ -5319,6 +5495,11 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-muted);
+
+  /* The mockup's phone card opens straight on the ring. */
+  @media (max-width: 640px) {
+    display: none;
+  }
 
   & svg {
     color: var(--accent-strong);
@@ -6650,8 +6831,15 @@
 /* Mockup: the goal's skip link centred under the stacked goal rows. */
 @utility onboarding-goal-skip {
   @media (max-width: 899px) {
+    display: flex;
+    justify-content: center;
     text-align: center;
   }
+}
+
+/* "Step N of 2" at the mockup's body size (16px). */
+@utility onboarding-kicker {
+  font-size: var(--text-base);
 }
 
 @utility onboarding-section-title {
@@ -6851,7 +7039,7 @@
   background: transparent;
   padding: 0.25rem 0.5rem;
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: 700;
   color: var(--accent-strong);
   text-align: center;
@@ -7044,7 +7232,7 @@
        day, graded for the window a period may start in — so a surface picks up
        colour and texture together and cannot re-invent either. */
     --cal-period: 199 117 109;
-    --cal-predicted: 212 165 116;
+    --cal-predicted: 243 188 194;
     --cal-fertile: 184 212 193;
     --cal-fertile-ink: 112 155 120;
     --cal-fertile-edge: 217 235 198;
@@ -7057,34 +7245,31 @@
        an opaque chip, not a wash over the surface. */
     --cal-ovulation-solid: 210 167 79;
     --cal-fertile-solid: 123 159 135;
-    --cal-fill-period: rgb(var(--cal-period) / 0.2);
+    /* Mockup palette: a recorded period day is a flat blush, a projected one is
+       the same blush family drawn as thin pink hatching under a red dashed
+       border, and the fertile window is a flat mint. */
+    --cal-fill-period: #fce6e7;
+    --cal-forecast-stripe: 1;
     --cal-fill-predicted: repeating-linear-gradient(
-      45deg,
-      rgb(var(--cal-predicted) / 0.34) 0,
-      rgb(var(--cal-predicted) / 0.34) 4px,
-      rgb(var(--cal-predicted) / 0.08) 4px,
-      rgb(var(--cal-predicted) / 0.08) 9px
+      -45deg,
+      rgb(var(--cal-predicted) / 0) 0,
+      rgb(var(--cal-predicted) / 0) 5px,
+      rgb(var(--cal-predicted) / var(--cal-forecast-stripe)) 5px,
+      rgb(var(--cal-predicted) / var(--cal-forecast-stripe)) 6px
     );
     --cal-fill-start-window: linear-gradient(
       180deg,
-      rgb(var(--cal-predicted) / 0.42) 0%,
-      rgb(var(--cal-predicted) / 0.06) 100%
+      rgb(var(--cal-predicted) / 0.7) 0%,
+      rgb(var(--cal-predicted) / 0.08) 100%
     );
-    --cal-fill-fertile: repeating-linear-gradient(
-        45deg,
-        rgb(var(--cal-fertile-ink) / 0.16) 0,
-        rgb(var(--cal-fertile-ink) / 0.16) 6px,
-        rgb(255 255 255 / 0) 6px,
-        rgb(255 255 255 / 0) 14px
-      ),
-      rgb(var(--cal-fertile) / 0.37);
+    --cal-fill-fertile: #e4f4eb;
     /* The two tier washes carry their own alpha rather than a color-mix with
        white: the wash is laid over the card the same way every other calendar
        fill is, and the resulting stop stays rgb()/rgba() — color-mix() computes
        to color(srgb …), which the contrast gate cannot flatten, and these two
        fills reach it now that the tiers render for every usage goal. */
-    --cal-fill-fertile-edge: rgb(var(--cal-fertile-edge) / 0.76);
-    --cal-fill-fertile-peak: rgb(var(--cal-fertile-peak) / 0.82);
+    --cal-fill-fertile-edge: #d9f0e3;
+    --cal-fill-fertile-peak: #c4e8d4;
     /* The third fill: a day that is BOTH a projected bleeding day and inside
        the fertile window — what a short cycle with a long average period
        produces, and what the grid used to answer with the period band alone.
@@ -7110,8 +7295,8 @@
        them would be new coverage for the whole family, not for this fill. */
     --cal-fill-overlap-period-fertile: repeating-linear-gradient(
         45deg,
-        rgb(var(--cal-predicted) / 0.36) 0,
-        rgb(var(--cal-predicted) / 0.36) 3px,
+        rgb(var(--cal-predicted) / 0.9) 0,
+        rgb(var(--cal-predicted) / 0.9) 3px,
         rgb(255 255 255 / 0) 3px,
         rgb(255 255 255 / 0) 10px
       ),
@@ -7125,8 +7310,8 @@
       rgb(var(--cal-fertile) / 0.26);
     --cal-fill-overlap-period-fertile-warning: repeating-linear-gradient(
         45deg,
-        rgb(var(--cal-predicted) / 0.36) 0,
-        rgb(var(--cal-predicted) / 0.36) 3px,
+        rgb(var(--cal-predicted) / 0.9) 0,
+        rgb(var(--cal-predicted) / 0.9) 3px,
         rgb(255 255 255 / 0) 3px,
         rgb(255 255 255 / 0) 10px
       ),
@@ -7140,8 +7325,8 @@
       color-mix(in srgb, var(--fertile-warning-edge) 78%, white 22%);
     --cal-fill-overlap-period-fertile-positive: repeating-linear-gradient(
         45deg,
-        rgb(var(--cal-predicted) / 0.36) 0,
-        rgb(var(--cal-predicted) / 0.36) 3px,
+        rgb(var(--cal-predicted) / 0.9) 0,
+        rgb(var(--cal-predicted) / 0.9) 3px,
         rgb(255 255 255 / 0) 3px,
         rgb(255 255 255 / 0) 10px
       ),
@@ -7156,7 +7341,7 @@
     /* Solid, each >=3:1 on white (WCAG 1.4.11): the old translucent borders
        measured 1.95-2.58 and the legend swatch is only its border. */
     --cal-line-period: #c25f55;
-    --cal-line-predicted: #a8743a;
+    --cal-line-predicted: #dc5b73;
     --cal-line-fertile: #5f8f69;
     /* The tier borders were inline on rules that only the two goal selectors
        ever reached; named here so the newly reachable default goal does not
@@ -7430,29 +7615,23 @@
        across both themes. A projected fill is kept a shade thinner here — the
        day number is light text, so a lighter wash costs contrast. */
     --cal-period: 222 143 136;
-    --cal-predicted: 210 147 92;
+    --cal-predicted: 245 141 160;
     --cal-fertile: 137 179 154;
     --cal-fertile-ink: 164 203 174;
     --cal-fertile-edge: 110 148 109;
     --cal-fertile-peak: 152 212 148;
     --cal-ovulation: 214 176 98;
     --cal-today: 216 176 98;
-    --cal-fill-period: rgb(var(--cal-period) / 0.24);
+    --cal-fill-period: #492c3b;
+    --cal-forecast-stripe: 0.55;
     /* Every green FILL is deeper here than the light-theme green it shares a
        name with: the day number is light text on a dark card, so a wash mixed
        toward the light greens drops it from ~7:1 to ~4:1. The literals sit in
        the token block, where the cell and the legend swatch both read them —
        that is what keeps the two from drifting the way they had. */
-    --cal-fill-fertile: repeating-linear-gradient(
-        45deg,
-        rgb(var(--cal-fertile-ink) / 0.12) 0,
-        rgb(var(--cal-fertile-ink) / 0.12) 6px,
-        rgb(255 255 255 / 0) 6px,
-        rgb(255 255 255 / 0) 14px
-      ),
-      rgb(69 109 88 / 0.34);
-    --cal-fill-fertile-edge: rgb(92 125 86 / 0.5);
-    --cal-fill-fertile-peak: rgb(78 136 79 / 0.58);
+    --cal-fill-fertile: #203f3b;
+    --cal-fill-fertile-edge: #254a42;
+    --cal-fill-fertile-peak: #2d5f53;
     /* The weave keeps both hatch expressions and restates only the wash under
        them, for the reason the fertile fill above restates its own: mixed
        toward the light-theme green it lifts the cell under light day numbers. */
@@ -7787,6 +7966,28 @@
   margin-top: 0;
   border-top: 0;
   padding-top: 0;
+}
+
+/* The map toggle: only with the ribbon hidden by the view choice, and only
+   when the card has a map. Opening it (data-cycle-map-open on the root,
+   set by the toggle's click and never stored) brings the view and the key
+   back for this visit. */
+:root[data-cycle-ribbon='off'] .dashboard-status-header:has([data-cycle-ribbon-visible='true']) .dashboard-cycle-map-toggle {
+  display: flex;
+}
+
+:root[data-cycle-ribbon='off'][data-cycle-map-open] .dashboard-cycle-ribbon-view {
+  display: block;
+}
+
+:root[data-cycle-ribbon='off'][data-cycle-map-open] .dashboard-cycle-ribbon-legend {
+  display: flex;
+}
+
+:root[data-cycle-ribbon='off'][data-cycle-map-open] .dashboard-cycle-ribbon-wrap {
+  margin-top: min(1.25rem, 20px);
+  border-top: 1px solid var(--line-soft);
+  padding-top: 1rem;
 }
 
 :root[data-cycle-ring='off'] .dashboard-cycle-lead {

@@ -217,7 +217,9 @@ func assertRenderedWindowIsTheContextRange(t *testing.T, database *gorm.DB, user
 	}
 	parse := func(raw string) time.Time {
 		raw = strings.TrimSpace(raw)
-		for _, layout := range []string{"Jan 2, 2006", "January 2, 2006"} {
+		// The card's range carries no year ("Dec 30 — Jan 1"): the month and
+		// day are compared, the year is the context's.
+		for _, layout := range []string{"Jan 2", "January 2", "Jan 2, 2006", "January 2, 2006"} {
 			if parsed, err := time.Parse(layout, raw); err == nil {
 				return parsed
 			}
@@ -226,10 +228,11 @@ func assertRenderedWindowIsTheContextRange(t *testing.T, database *gorm.DB, user
 		return time.Time{}
 	}
 	gotStart, gotEnd := parse(parts[0]), parse(parts[1])
-	if got, want := services.CalendarDayKey(gotStart), services.CalendarDayKey(wantStart); got != want {
+	monthDay := func(day time.Time) string { return day.Format("01-02") }
+	if got, want := monthDay(gotStart), monthDay(wantStart); got != want {
 		t.Fatalf("rendered window starts %s, the dashboard context starts it on %s (%q)", got, want, text)
 	}
-	if got, want := services.CalendarDayKey(gotEnd), services.CalendarDayKey(wantEnd); got != want {
+	if got, want := monthDay(gotEnd), monthDay(wantEnd); got != want {
 		t.Fatalf("rendered window ends %s, the dashboard context ends it on %s (%q)", got, want, text)
 	}
 }

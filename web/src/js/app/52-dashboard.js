@@ -389,6 +389,32 @@
     });
   }
 
+  // The cycle-map row of a ring-only card: opens the ribbon and its key for
+  // this visit by a root attribute the stylesheet reads. Nothing is stored;
+  // the viewer's view choice stays what it was. Delegated, so the row needs no
+  // rebinding when the card's blocks are swapped.
+  function bindCycleMapToggle() {
+    if (!document.body || document.body.dataset.cycleMapToggleBound === "1") {
+      return;
+    }
+    document.body.dataset.cycleMapToggleBound = "1";
+
+    document.addEventListener("click", function (event) {
+      var toggle = closestFromEvent(event, "[data-dashboard-cycle-map-toggle]");
+      if (!toggle) {
+        return;
+      }
+      var root = document.documentElement;
+      var open = !root.hasAttribute("data-cycle-map-open");
+      if (open) {
+        root.setAttribute("data-cycle-map-open", "");
+      } else {
+        root.removeAttribute("data-cycle-map-open");
+      }
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
+
   function focusSectionControl(section, selector) {
     if (!section || !section.querySelector) {
       return;
