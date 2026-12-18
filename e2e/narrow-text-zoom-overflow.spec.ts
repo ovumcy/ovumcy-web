@@ -181,12 +181,39 @@ async function horizontalOverflow(page: Page): Promise<{ scrollWidth: number; cl
  * Words split across lines or running out of their control. The document-width
  * check cannot see either: a tab label broken a letter per line, or a mood name
  * overhanging its tile, still fits the viewport.
+ *
+ * A break at a hyphenation point is allowed where the element asks for
+ * `hyphens: auto` (long symptom names at 320, owner decision 2026-12-18): the
+ * word is re-laid with overflow-wrap and word-break off, so only the language's
+ * hyphenation can break it, and it passes only if it breaks at the same places.
  */
 async function brokenWords(page: Page, selectors: readonly string[]): Promise<{ controls: number; hits: string[] }> {
   return page.evaluate((sels) => {
     const range = document.createRange();
     const hits: string[] = [];
     let controls = 0;
+    const breaks = (node: Text, start: number, end: number): string => {
+      const tops: number[] = [];
+      for (let i = start; i < end; i += 1) {
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const rect = Array.from(range.getClientRects()).find((r) => r.width > 0);
+        tops.push(rect ? Math.round(rect.top) : NaN);
+      }
+      return tops.flatMap((top, i) => (i > 0 && top !== tops[i - 1] ? [i] : [])).join(',');
+    };
+    const hyphenated = (node: Text, start: number, end: number): boolean => {
+      const parent = node.parentElement!;
+      if (getComputedStyle(parent).hyphens !== 'auto') return false;
+      const forced = breaks(node, start, end);
+      const { overflowWrap, wordBreak } = parent.style;
+      parent.style.overflowWrap = 'normal';
+      parent.style.wordBreak = 'normal';
+      const natural = breaks(node, start, end);
+      parent.style.overflowWrap = overflowWrap;
+      parent.style.wordBreak = wordBreak;
+      return natural !== '' && natural === forced;
+    };
     for (const sel of sels) {
       const els = Array.from(document.querySelectorAll<HTMLElement>(sel)).filter((el) => el.getClientRects().length > 0);
       controls += els.length;
@@ -205,7 +232,10 @@ async function brokenWords(page: Page, selectors: readonly string[]): Promise<{ 
                 .map((rect) => Math.round(rect.top)),
             );
             const word = range.getBoundingClientRect();
-            if (lines.size > 1) hits.push(`${sel}: "${match[0]}" split across lines`);
+            if (lines.size > 1) {
+              const end = match.index + match[0].length;
+              if (!hyphenated(node as Text, match.index, end)) hits.push(`${sel}: "${match[0]}" split across lines`);
+            }
             else if (word.width > 0 && (word.left < box.left - 1 || word.right > box.right + 1)) {
               hits.push(`${sel}: "${match[0]}" overhangs its control`);
             }
@@ -234,11 +264,6 @@ const WORD_CONTROLS: Record<string, readonly string[]> = {
   '/stats': ['nav.mobile-tabbar a', '.stats-summary-tile', '.stats-overlay-toggle'],
   '/settings': ['nav.mobile-tabbar a', '.settings-interface-language-row'],
 };
-
-const NOT_YET_AT_320: readonly string[] = [
-  '.period-toggle',
-  "fieldset[data-dashboard-section='symptoms'] label.choice-option",
-];
 
 // Every language on every page: one long word in a single locale (Italian
 // "Approfondimenti") was enough to widen the page.
@@ -282,11 +307,9 @@ for (const width of [320, 375]) {
         const tabbar = await page.locator('nav.mobile-tabbar').boundingBox();
         expect(tabbar && tabbar.x + tabbar.width, 'the tab bar stays inside the viewport').toBeLessThanOrEqual(width);
 
-        // Every language at both widths. At 320 a long symptom name or period
-        // label (de «Rückenschmerzen», da «Menstruationsdag») is wider than the
-        // whole control at 200% text, so those two wait on a copy decision.
-        const held = width === 320 ? NOT_YET_AT_320 : [];
-        const selectors = (WORD_CONTROLS[path] ?? []).filter((sel) => !held.includes(sel));
+        // Every language at both widths; a long symptom name or period label
+        // at 320 may break only where its language hyphenates it.
+        const selectors = WORD_CONTROLS[path] ?? [];
         const { controls, hits } = await brokenWords(page, selectors);
         // A selector that matched nothing would pass about nothing.
         expect(controls, `word controls rendered: ${selectors.join(', ')}`).toBeGreaterThan(selectors.length);
