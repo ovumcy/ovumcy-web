@@ -40,7 +40,11 @@ func renderOwnerLogSummary(t *testing.T, messages map[string]string, log models.
 	if err != nil {
 		t.Fatalf("read log summary component: %v", err)
 	}
-	component := template.Must(template.New("summary").Funcs(newTemplateFuncMap()).Parse(string(source)))
+	faces, err := templates.Files.ReadFile("components/mood_faces.html")
+	if err != nil {
+		t.Fatalf("read mood faces component: %v", err)
+	}
+	component := template.Must(template.Must(template.New("summary").Funcs(newTemplateFuncMap()).Parse(string(source))).Parse(string(faces)))
 	var rendered bytes.Buffer
 	data := map[string]any{"Messages": messages, "Log": log, "NoDataLabel": "-", "Lang": "en", "TemperatureUnit": "c"}
 	if err := component.ExecuteTemplate(&rendered, "owner_log_summary", data); err != nil {
