@@ -139,7 +139,7 @@
                        below, so each carries its own string. */}}
                   {{/* Seen: "≈ 30 Dec — 1 Jan", the estimate sign being the qualifier; heard (and
                        read by the specs): the key's own wording with the full dates. */}}
-                  <span aria-hidden="true">≈{{formatLocalizedDate .Lang .DisplayNextPeriodRangeStart "daymonth"}} — {{formatLocalizedDate .Lang .DisplayNextPeriodRangeEnd "daymonth"}}</span>
+                  <span aria-hidden="true">≈&nbsp;{{formatLocalizedDate .Lang .DisplayNextPeriodRangeStart "daymonth"}} — {{formatLocalizedDate .Lang .DisplayNextPeriodRangeEnd "daymonth"}}</span>
                   <span class="sr-only" data-next-period-key="dashboard.next_period_start_window">{{printf (t .Messages "dashboard.next_period_start_window") (formatLocalizedDate .Lang .DisplayNextPeriodRangeStart "display") (formatLocalizedDate .Lang .DisplayNextPeriodRangeEnd "display")}}</span>
                 {{else if .DisplayNextPeriodNeedsData}}
                   {{/* No date: the irregular thin-history tier is withheld on
@@ -153,7 +153,7 @@
                 {{else}}
                   {{/* First to last predicted period day — the calendar legend's
                        predicted period days. */}}
-                  <span aria-hidden="true">≈{{formatLocalizedDate .Lang .DisplayNextPeriodStart "daymonth"}} — {{formatLocalizedDate .Lang .DisplayNextPeriodEnd "daymonth"}}</span>
+                  <span aria-hidden="true">≈&nbsp;{{formatLocalizedDate .Lang .DisplayNextPeriodStart "daymonth"}} — {{formatLocalizedDate .Lang .DisplayNextPeriodEnd "daymonth"}}</span>
                   <span class="sr-only" data-next-period-key="dashboard.next_period_days">{{printf (t .Messages "dashboard.next_period_days") (formatLocalizedDate .Lang .DisplayNextPeriodStart "display") (formatLocalizedDate .Lang .DisplayNextPeriodEnd "display")}}</span>
                 {{end}}
               </span>
