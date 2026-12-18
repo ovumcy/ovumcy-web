@@ -453,6 +453,25 @@ test("the cycle-length series is a dot plot whose axis separates 28 d from 29 d"
   );
 });
 
+test("an empty axis suffix draws bare axis numbers; the default keeps the unit", async () => {
+  const calls = await drawChart(
+    { kind: "bar", labels: ["Jan", "Feb", "Mar", "Apr"], values: [28, 29, 28, 30], baseline: 29 },
+    { "data-days-suffix": "d", "data-axis-suffix": "", "data-baseline-label": "Average" },
+  );
+
+  const box = gridBox(calls);
+  assert.deepEqual(
+    axisTicks(calls, box).map((tick) => tick.text),
+    ["31", "30", "29", "28", "27"],
+  );
+
+  const suffixed = await drawChart(
+    { kind: "bar", labels: ["Jan", "Feb", "Mar", "Apr"], values: [28, 29, 28, 30], baseline: 29 },
+    { "data-days-suffix": "d", "data-baseline-label": "Average" },
+  );
+  assert.equal(axisTicks(suffixed, gridBox(suffixed))[0].text, "31d");
+});
+
 test("the average reference label stays inside the plot area", async () => {
   const calls = await drawChart(
     {

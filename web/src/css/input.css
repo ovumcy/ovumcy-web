@@ -1430,9 +1430,14 @@
     column-gap: 0.75rem;
     color: var(--text-primary);
 
-    /* On a wide card the value keeps the row's far edge and wraps there,
-       rather than dropping under the label. */
-    @media (min-width: 641px) {
+    @media (max-width: 640px) {
+      font-size: 0.9375rem;
+    }
+
+    /* On a card wide enough for both (a phone's included, at ordinary text
+       size) the value keeps the row's far edge and wraps there, rather than
+       dropping under the label. */
+    @container cycle-card (min-width: 20em) {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       align-items: start;
@@ -1815,6 +1820,22 @@
         var(--surface-card);
     }
 
+    /* With the ribbon hidden nothing on the card is a ribbon cell, so the
+       glows spread over the whole card, as the mockup's ring card has them. */
+    :root[data-cycle-ribbon='off'] & {
+      background:
+        radial-gradient(ellipse 85% 22rem at -5% 0, var(--card-tint-warm), transparent),
+        radial-gradient(ellipse 75% 26rem at 105% 12rem, var(--card-tint-cool), transparent),
+        var(--surface-card);
+
+      @media (max-width: 640px) {
+        background:
+          radial-gradient(ellipse 80% 11rem at -5% 0, var(--card-tint-warm), transparent),
+          radial-gradient(ellipse 75% 13rem at 105% 5rem, var(--card-tint-cool), transparent),
+          var(--surface-card);
+      }
+    }
+
     :root[data-theme='dark'] & {
       --card-tint-warm: #472d37;
       --card-tint-cool: #392e50;
@@ -1846,12 +1867,12 @@
   top: 0;
   right: 0;
   z-index: -1;
-  width: 27%;
-  max-width: 14rem;
+  width: 36%;
+  max-width: 17rem;
   overflow: hidden;
   border-start-end-radius: inherit;
   color: var(--card-leaf);
-  opacity: 0.32;
+  opacity: 0.6;
   pointer-events: none;
 
   & svg {
@@ -1861,8 +1882,8 @@
   }
 
   @media (max-width: 640px) {
-    width: 26%;
-    opacity: 0.27;
+    width: 32%;
+    opacity: 0.5;
   }
 }
 
@@ -1953,10 +1974,18 @@
   font-weight: 600;
   color: var(--text-muted);
 
+  /* Inside the ring the mockup sets it as a quiet lowercase line under the
+     number; German keeps its noun capital. */
   :root:not([data-cycle-ring='off']) .dashboard-cycle-lead:has([data-cycle-ring-visible='true']) & {
     font-size: 0.6875rem;
+    font-weight: 400;
     max-width: 60%;
     text-align: center;
+    text-transform: lowercase;
+
+    &:lang(de) {
+      text-transform: none;
+    }
 
     @media (max-width: 640px) {
       font-size: 0.5625rem;
@@ -1964,10 +1993,10 @@
   }
 
   :root[data-cycle-ribbon='off']:not([data-cycle-ring='off']) .dashboard-cycle-lead:has([data-cycle-ring-visible='true']) & {
-    font-size: 0.9375rem;
+    font-size: 1rem;
 
     @media (max-width: 640px) {
-      font-size: 0.625rem;
+      font-size: 0.6875rem;
     }
   }
 }
@@ -2081,10 +2110,10 @@
   }
 
   :root[data-cycle-ribbon='off']:not([data-cycle-ring='off']) .dashboard-cycle-lead:has([data-cycle-ring-visible='true']) & {
-    font-size: 4rem;
+    font-size: 5.5rem;
 
     @media (max-width: 640px) {
-      font-size: 2.125rem;
+      font-size: 3rem;
     }
   }
 }
@@ -2863,7 +2892,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: var(--text-xs);
+  font-size: 0.8125rem;
   color: var(--text-muted);
 
   :root[data-theme='dark'] & {
@@ -3568,6 +3597,12 @@
 @utility chip-emoji {
   font-size: var(--text-xl);
   line-height: 1;
+
+  & .mood-face {
+    display: block;
+    width: 1em;
+    height: 1em;
+  }
 }
 
 @utility flow-radio-row {
@@ -5050,12 +5085,14 @@
    though the token values are already theme-aware: the dark .calendar-cell
    surface rule is more specific than a bare utility class, so a state without
    that selector would lose its fill in the dark theme. */
+/* A recorded period day is a flat fill with no line, as the mockup draws it;
+   the legend swatch keeps the line, and forced colours restore it below. */
 @utility calendar-cell-period {
-  border-color: var(--cal-line-period);
+  border-color: transparent;
   background: var(--cal-fill-period);
 
   :root[data-theme='dark'] & {
-    border-color: var(--cal-line-period);
+    border-color: transparent;
     background: var(--cal-fill-period);
   }
 }
@@ -5148,23 +5185,18 @@
   }
 }
 
-/* A solid line with a second, inner ring: no other day state draws a solid
-   hairline, and the dashed outline it used to share with a projected period
-   day is gone, so the two cannot be told apart by accident. */
+/* A flat warm wash with no line, as the mockup draws its day cells: no other
+   state uses this hue, so it cannot pass for a period day, recorded (pink) or
+   projected (hatched). Its legend swatch draws the wash inside a solid line
+   with an inner ring, the shape forced colours give the cell below. */
 @utility calendar-cell-pre-fertile {
   border-style: solid;
-  border-color: rgba(172, 136, 96, 0.56);
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow:
-    inset 0 0 0 2px rgba(255, 255, 255, 0.94),
-    inset 0 0 0 3px rgba(172, 136, 96, 0.56);
+  border-color: transparent;
+  background: var(--cal-fill-pre-fertile);
 
   :root[data-theme='dark'] & {
-    border-color: rgba(148, 126, 181, 0.62);
-    background: rgba(39, 32, 52, 0.92);
-    box-shadow:
-      inset 0 0 0 2px rgba(39, 32, 52, 0.92),
-      inset 0 0 0 3px rgba(148, 126, 181, 0.62);
+    border-color: transparent;
+    background: var(--cal-fill-pre-fertile);
   }
 }
 
@@ -5440,20 +5472,19 @@
   background: var(--cal-fill-fertile);
 }
 
-/* Same line, ring and fill as calendar-cell-pre-fertile, in both themes. */
+/* The cell's fill inside the line and ring the forced-colours cell draws. */
 @utility legend-swatch-pre-fertile {
   border-style: solid;
   border-color: rgba(172, 136, 96, 0.56);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--cal-fill-pre-fertile);
   box-shadow:
-    inset 0 0 0 2px rgba(255, 255, 255, 0.94),
+    inset 0 0 0 2px var(--cal-fill-pre-fertile),
     inset 0 0 0 3px rgba(172, 136, 96, 0.56);
 
   :root[data-theme='dark'] & {
     border-color: rgba(148, 126, 181, 0.62);
-    background: rgba(39, 32, 52, 0.92);
     box-shadow:
-      inset 0 0 0 2px rgba(39, 32, 52, 0.92),
+      inset 0 0 0 2px var(--cal-fill-pre-fertile),
       inset 0 0 0 3px rgba(148, 126, 181, 0.62);
   }
 }
@@ -6371,7 +6402,7 @@
   border-radius: 1rem;
   background: var(--selection-surface);
   padding: 0.95rem 1.1rem;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   line-height: 1.55;
   color: var(--text-primary);
 
@@ -6379,8 +6410,9 @@
     color: var(--text-primary);
   }
 
-  & .journal-subtitle {
-    font-size: var(--text-sm);
+  /* The mockup sets the whole box, heading included, at body size. */
+  & :is(.journal-subtitle, .text-sm) {
+    font-size: var(--text-base);
   }
 }
 
@@ -6461,6 +6493,14 @@
 @utility auth-button-icon {
   display: inline-flex;
   flex: none;
+
+  &:first-child {
+    margin-inline-end: 0.5rem;
+  }
+
+  &:last-child {
+    margin-inline-start: 0.5rem;
+  }
 
   & .icon {
     width: 1.15rem;
@@ -6735,6 +6775,15 @@
     left: calc(50% - 0.25rem);
     width: 0.5rem;
     background: var(--surface-card);
+  }
+}
+
+/* While the single centred column of step 1 shows, the progress block takes
+   that column's width; step 2 spans the card, and so does its progress. */
+@utility onboarding-progress {
+  .onboarding-card:has(> .onboarding-step-one:not([hidden])) > & {
+    max-width: 34rem;
+    margin-inline: auto;
   }
 }
 
@@ -7249,6 +7298,7 @@
        the same blush family drawn as thin pink hatching under a red dashed
        border, and the fertile window is a flat mint. */
     --cal-fill-period: #fce6e7;
+    --cal-fill-pre-fertile: #f6eee4;
     --cal-forecast-stripe: 1;
     --cal-fill-predicted: repeating-linear-gradient(
       -45deg,
@@ -7623,6 +7673,7 @@
     --cal-ovulation: 214 176 98;
     --cal-today: 216 176 98;
     --cal-fill-period: #492c3b;
+    --cal-fill-pre-fertile: #35304a;
     --cal-forecast-stripe: 0.55;
     /* Every green FILL is deeper here than the light-theme green it shares a
        name with: the day number is light text on a dark card, so a wash mixed
@@ -7863,7 +7914,12 @@
 }
 
 [data-dashboard-section='mood'] .chip-emoji {
-  font-size: 1.6rem;
+  font-size: 2.25rem;
+}
+
+:is([data-dashboard-section='mood'], [data-dashboard-section='symptoms']) > legend.field-label {
+  font-size: 1.0625rem;
+  line-height: 1.35;
 }
 
 /* On a phone at large text five tiles and two symptom columns no longer fit:
@@ -8131,6 +8187,12 @@
     border-width: 3px;
   }
 
+  /* The normal render draws these two cells without a line. */
+  .calendar-cell-period,
+  .calendar-cell-pre-fertile {
+    border-color: CanvasText;
+  }
+
   .calendar-cell-predicted,
   .legend-swatch-predicted {
     border-style: dashed;
@@ -8319,6 +8381,14 @@
     background: var(--selection-surface);
     color: var(--accent-strong);
   }
+
+  &.btn-compact {
+    font-size: var(--text-sm);
+
+    @media (max-width: 640px) {
+      font-size: 0.8125rem;
+    }
+  }
 }
 
 /* Round icon buttons; the month name stays in the link as its accessible name
@@ -8407,7 +8477,7 @@
   align-items: flex-start;
   gap: 0.5rem;
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: 1.5;
   color: var(--text-muted);
 
@@ -8415,7 +8485,7 @@
     flex: none;
     width: 1rem;
     height: 1rem;
-    margin-top: 0.1rem;
+    margin-top: 0.15rem;
   }
 }
 
@@ -8583,6 +8653,13 @@
 
 @utility day-summary-emoji {
   margin-inline-end: 0.35rem;
+
+  & .mood-face {
+    display: inline-block;
+    width: 1.25em;
+    height: 1.25em;
+    vertical-align: -0.3em;
+  }
 }
 
 @utility day-summary-notes {
@@ -8736,7 +8813,7 @@
   align-items: flex-start;
   gap: 0.5rem;
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: 1.5;
   color: var(--text-muted);
 
@@ -8744,7 +8821,7 @@
     flex: none;
     width: 1rem;
     height: 1rem;
-    margin-top: 0.1rem;
+    margin-top: 0.15rem;
   }
 }
 

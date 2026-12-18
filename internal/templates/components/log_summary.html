@@ -8,7 +8,7 @@
     {{if .Log.IsPeriod}}
     <div class="day-summary-row"><dt>{{t .Messages "dashboard.flow"}}</dt><dd>{{$flow := dayFlow .Log}}{{if eq $flow "none"}}{{t .Messages "dashboard.flow.unspecified"}}{{else}}{{flowLabel .Messages $flow}}{{end}}</dd></div>
     {{end}}
-    <div class="day-summary-row"><dt>{{t .Messages "dashboard.mood"}}</dt><dd>{{if gt .Log.Mood 0}}<span class="day-summary-emoji" aria-hidden="true">{{moodEmoji .Log.Mood}}</span> <span data-mood-name-key="{{moodLabelKey .Log.Mood}}">{{moodLabel .Messages .Log.Mood}}</span>{{else}}{{.NoDataLabel}}{{end}}</dd></div>
+    <div class="day-summary-row"><dt>{{t .Messages "dashboard.mood"}}</dt><dd>{{if gt .Log.Mood 0}}<span class="day-summary-emoji" aria-hidden="true">{{template "mood_face" .Log.Mood}}</span> <span data-mood-name-key="{{moodLabelKey .Log.Mood}}">{{moodLabel .Messages .Log.Mood}}</span>{{else}}{{.NoDataLabel}}{{end}}</dd></div>
     <div class="day-summary-row">
       <dt>{{t .Messages "dashboard.symptoms"}}</dt>
       <dd class="min-w-0">

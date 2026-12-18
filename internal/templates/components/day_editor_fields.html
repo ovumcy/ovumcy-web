@@ -139,14 +139,14 @@
     name="mood"
     value="{{.Value}}"
     class="choice-input"
-    {{/* The chip's only content is a decorative emoji, so the control names
+    {{/* The chip's only content is a decorative face, so the control names
          itself — with the step's name, not with its position on the scale,
          which said nothing about what was being recorded. The enclosing
          fieldset legend supplies the "Mood" context. */}}
     aria-label="{{moodLabel .Messages .Value}}"
     {{if eq .SelectedMood .Value}}checked{{end}}>
   <span class="chip chip-round{{if .Compact}} chip-sm{{end}}" title="{{moodLabel .Messages .Value}}">
-    <span class="chip-emoji" aria-hidden="true">{{moodEmoji .Value}}</span>
+    <span class="chip-emoji" aria-hidden="true">{{template "mood_face" .Value}}</span>
   </span>
   {{/* The visible half of the same name. It is laid over the caption band under
        the whole row rather than under its own face: five names under five faces

@@ -34,7 +34,6 @@ func TestDayMoodScaleCoversTheValidatedRange(t *testing.T) {
 // two names that collide would put two different moods under one label.
 func TestEveryMoodStepIsNamedAndDistinct(t *testing.T) {
 	seenKeys := map[string]int{}
-	seenFaces := map[string]int{}
 	for _, step := range DayMoodScale().Steps {
 		key := MoodTranslationKey(step)
 		if key == "" {
@@ -44,15 +43,6 @@ func TestEveryMoodStepIsNamedAndDistinct(t *testing.T) {
 			t.Fatalf("mood steps %d and %d share the name key %q", previous, step, key)
 		}
 		seenKeys[key] = step
-
-		face := MoodEmoji(step)
-		if face == "" {
-			t.Fatalf("mood step %d has no face", step)
-		}
-		if previous, duplicate := seenFaces[face]; duplicate {
-			t.Fatalf("mood steps %d and %d share the face %q", previous, step, face)
-		}
-		seenFaces[face] = step
 	}
 
 	// Off-scale values are not steps: they carry no name, and a caller renders
