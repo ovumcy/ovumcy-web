@@ -119,7 +119,7 @@ func TestDashboardPregnancyRefreshOrderedBlocksShareTheStatusHeaderParent(t *tes
 			t.Errorf("%s is not a direct child of the status header; the swap's insertion assumes it", name)
 		}
 	}
-	for _, name := range []string{"data-dashboard-cycle-ribbon", "data-dashboard-prediction-disclaimer"} {
+	for _, name := range []string{"data-dashboard-cycle-ribbon"} {
 		if !found[name] {
 			t.Errorf("%s was not found in the rendered header; the check would be vacuous", name)
 		}

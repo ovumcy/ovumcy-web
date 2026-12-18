@@ -14,9 +14,11 @@ import (
 const (
 	dashboardCycleRingCenter        = 60.0
 	dashboardCycleRingRadius        = 48.0
-	dashboardCycleRingFertileRadius = 57.5
-	// dashboardCycleRingGap separates two phase arcs, in viewBox units.
-	dashboardCycleRingGap = 1.5
+	dashboardCycleRingFertileRadius = 55.0
+	// dashboardCycleRingGap separates two phase arcs, in viewBox units. The
+	// arcs end in round caps half the stroke width long (the stroke is 7 in
+	// the stylesheet), so the visible gap is this minus the stroke.
+	dashboardCycleRingGap = 10.0
 )
 
 type DashboardCycleHeroRing struct {

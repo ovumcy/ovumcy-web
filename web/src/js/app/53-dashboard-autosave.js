@@ -403,7 +403,6 @@
   // them holds a form or an hx-* control (only plain links), so the clones need
   // no htmx.process() or re-initialisation. Order is the template's order: a
   // block that appears or disappears is placed after the nearest block before it.
-  // The disclaimer is static and listed only as that anchor.
   var DASHBOARD_PREGNANCY_ALWAYS_PRESENT = [
     { selector: "[data-dashboard-cycle-ring]", inPlace: false },
     { selector: "[data-dashboard-cycle-day]", inPlace: false },
@@ -415,7 +414,6 @@
     { selector: "[data-dashboard-reminder-banner]", anchorOnly: false },
     { selector: "[data-dashboard-temperature-shift]", anchorOnly: false },
     { selector: "[data-dashboard-cycle-warnings]", anchorOnly: false },
-    { selector: "[data-dashboard-prediction-disclaimer]", anchorOnly: true },
     { selector: "[data-dashboard-factor-hint]", anchorOnly: false }
   ];
 

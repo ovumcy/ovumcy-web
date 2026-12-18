@@ -19,7 +19,10 @@ const WIDTHS = [375, 320];
 async function lineCount(page: Page, selector: string): Promise<number> {
   return page.evaluate((sel) => {
     const item = document.querySelector<HTMLElement>(sel)?.parentElement;
-    const label = Array.from(item?.childNodes ?? []).find(
+    // The label's text: a bare text node of the item, or of its label span
+    // (whose icon would add a line box of its own).
+    const holder = item?.querySelector(':scope > .dashboard-status-label') ?? item;
+    const label = Array.from(holder?.childNodes ?? []).find(
       (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '',
     );
     if (!label) {
@@ -142,8 +145,8 @@ test.describe('Dashboard on small screens', () => {
     await page.goto('/dashboard');
     await expect(ring).toBeVisible();
     await expect(ribbonView).toBeHidden();
-    await expect(legend).toBeVisible();
-    await expect(legend.locator('[data-legend-scope="ribbon"]').first()).toBeHidden();
+    // The ring alone carries no key: its phase is named in words beside it.
+    await expect(legend).toBeHidden();
     await expect(page.locator('[data-cycle-ribbon-summary]')).toHaveCount(1);
 
     await page.evaluate(() => {

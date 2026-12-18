@@ -28,7 +28,6 @@ const ORDERED_HOOKS = [
   "[data-dashboard-prediction-explainer]",
   "[data-dashboard-reminder-banner]",
   "[data-dashboard-cycle-warnings]",
-  "[data-dashboard-prediction-disclaimer]",
   "[data-dashboard-factor-hint]",
 ];
 
@@ -61,8 +60,8 @@ function shell(text, { line, phase, explainer = "", warnings = "", headerAttrs =
       ${explainer}
       <p data-dashboard-reminder-banner>${text}</p>
       ${warnings}
-      <p data-dashboard-prediction-disclaimer>Not medical advice</p>
     </section>
+    <p data-dashboard-prediction-disclaimer>Not medical advice</p>
   </section>`;
 }
 
@@ -336,9 +335,9 @@ test("a block the result adds or removes is placed in the template's order, with
     const warnings = header.querySelector("[data-dashboard-cycle-warnings]");
     assert.ok(warnings, "a block the server added appears");
     assert.equal(
-      warnings.nextElementSibling.hasAttribute("data-dashboard-prediction-disclaimer"),
-      true,
-      "it sits before the static disclaimer, where the template renders it"
+      warnings.nextElementSibling,
+      null,
+      "it closes the card, where the template renders it"
     );
     assert.equal(
       warnings.previousElementSibling.hasAttribute("data-dashboard-reminder-banner"),
@@ -359,7 +358,7 @@ test("a block the result adds or removes is placed in the template's order, with
       present += 1;
       assert.equal(block.parentElement, header, `${hook} is a direct child of the header, which the insertion assumes`);
     }
-    assert.equal(present, 4, "ribbon, banner, warnings and disclaimer are the blocks this fixture renders");
+    assert.equal(present, 3, "ribbon, banner and warnings are the blocks this fixture renders");
   } finally {
     dom.window.close();
   }
