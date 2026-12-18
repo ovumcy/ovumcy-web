@@ -110,7 +110,6 @@
     } else {
       node.removeAttribute("data-recovery-code-masked");
     }
-    toggle.setAttribute("aria-pressed", masked ? "false" : "true");
     toggle.setAttribute("aria-label", String(toggle.getAttribute(masked ? "data-show-label" : "data-hide-label") || ""));
   }
 
@@ -134,8 +133,8 @@
         root.addEventListener("click", function (event) {
           var maskToggle = closestFromEvent(event, "[data-recovery-code-mask-toggle]");
           if (maskToggle && this.contains(maskToggle)) {
-            var shown = maskToggle.getAttribute("aria-pressed") === "true";
-            setRecoveryCodeMasked(this, shown);
+            var masked = !!this.querySelector("[data-recovery-code-masked]");
+            setRecoveryCodeMasked(this, !masked);
             return;
           }
           var actionButton = closestFromEvent(event, "[data-recovery-action]");
