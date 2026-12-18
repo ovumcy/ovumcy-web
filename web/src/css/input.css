@@ -5678,6 +5678,44 @@
   overflow-wrap: anywhere;
 }
 
+/* The recovery reveal: the code in groups, masked by script only, so without
+   script it still reads. The mask is drawn over the real characters, which
+   stay the element's text, the copy and download source. */
+@utility recovery-code-reveal {
+  position: relative;
+
+  & .recovery-code-box {
+    padding-inline: 3.25rem;
+  }
+}
+
+@utility recovery-code-group {
+  display: inline-block;
+
+  [data-recovery-code-masked] > & {
+    font-size: 0;
+    letter-spacing: 0;
+  }
+
+  [data-recovery-code-masked] > &::before {
+    content: attr(data-recovery-code-mask);
+    content: attr(data-recovery-code-mask) / "";
+    font-size: var(--text-lg);
+    letter-spacing: 0.08em;
+  }
+}
+
+@utility recovery-code-sep {
+  display: inline-block;
+  margin-inline: 0.5rem;
+}
+
+@utility recovery-code-actions {
+  & > .btn-secondary {
+    color: var(--accent-strong);
+  }
+}
+
 @utility danger-title {
   color: var(--danger-title);
 }

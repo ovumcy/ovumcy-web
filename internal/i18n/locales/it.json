@@ -65,6 +65,8 @@
   "auth.confirm_password": "Conferma password",
   "auth.show_password": "Mostra password",
   "auth.hide_password": "Nascondi password",
+  "auth.show_code": "Mostra codice",
+  "auth.hide_code": "Nascondi codice",
   "auth.password_requirements": "Da 8 a 72 caratteri con maiuscole, minuscole e un numero. Le lettere di altri alfabeti e le emoji contano più volte.",
   "auth.password_rule_length": "Almeno 8 caratteri",
   "auth.password_rule_upper": "Contiene una lettera maiuscola",

@@ -351,7 +351,50 @@ func assertRecoveryCodeSurface(t *testing.T, markup string, expectations recover
 	document := mustParseHTMLDocument(t, markup)
 	panel := requireRecoveryCodeSurfacePanel(t, document, expectations.inline)
 	assertRenderedRecoveryCodeValue(t, panel, expectations.expectedCode)
+	assertRecoveryCodeDisplayLayout(t, panel)
 	assertRecoveryCodeConfirmFormSurface(t, panel, expectations.expectedAction, expectations.expectedTarget)
+}
+
+// The reveal's layout is display only: no eyebrow, the note after the copy
+// and download buttons, and a mask toggle that exists only with script, so
+// without script the code always reads.
+func assertRecoveryCodeDisplayLayout(t *testing.T, panel *html.Node) {
+	t.Helper()
+
+	order := htmlFindElements(panel, func(node *html.Node) bool {
+		return node.Type == html.ElementNode && (htmlHasClass(node, "auth-eyebrow") ||
+			htmlAttr(node, "data-recovery-action") != "" || htmlHasAttr(node, "data-recovery-code-note"))
+	})
+	var sequence []string
+	for _, node := range order {
+		switch {
+		case htmlHasClass(node, "auth-eyebrow"):
+			sequence = append(sequence, "eyebrow")
+		case htmlHasAttr(node, "data-recovery-code-note"):
+			sequence = append(sequence, "note")
+		default:
+			sequence = append(sequence, htmlAttr(node, "data-recovery-action"))
+		}
+	}
+	if got := strings.Join(sequence, ","); got != "copy,download,note" {
+		t.Fatalf("expected copy, download, then the note and no eyebrow; got %q", got)
+	}
+
+	toggle := htmlFindElement(panel, func(node *html.Node) bool {
+		return node.Type == html.ElementNode && htmlHasAttr(node, "data-recovery-code-mask-toggle")
+	})
+	if toggle == nil {
+		t.Fatal("expected the recovery code mask toggle")
+	}
+	if !htmlHasAttr(toggle, "data-scripted-only") {
+		t.Fatal("the mask toggle must be script-only so the code reads without script")
+	}
+	if got := htmlAttr(toggle, "aria-controls"); got != "recovery-code" {
+		t.Fatalf("expected the mask toggle to control #recovery-code, got %q", got)
+	}
+	if htmlHasAttr(htmlElementByID(panel, "recovery-code"), "data-recovery-code-masked") {
+		t.Fatal("the server must render the code unmasked")
+	}
 }
 
 // expectedRecoveryCodeFromSealedCookie opens the sealed recovery-code page
