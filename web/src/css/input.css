@@ -1387,40 +1387,79 @@
   text-underline-offset: 2px;
 }
 
-/* One fact per line: the phase leads in the card's display face, the
-   fertile window is a pill under it, and each "Label: value" row sets its
-   value at the far edge so the dates line up. */
+/* One fact per row. The line takes no box of its own (the card's grid,
+   dashboard-status-header, places its items): the phase and the fertile pill
+   sit beside the ring, each "Label: value" row runs the card's width under the
+   ribbon with its value at the far edge. The node stays in the tree as the
+   live region the pregnancy-result refresh writes into. */
 @utility dashboard-status-line {
   margin: 0;
-  flex: 1 1 14rem;
-  min-width: 0;
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
+  display: contents;
   font-size: var(--text-base);
   color: var(--text-muted);
 
+  /* A phase name too long for the column beside the ring breaks at a
+     hyphenation point (the page's lang) first; the item's overflow-wrap is
+     the fallback where the language has none. */
   & > .dashboard-status-item:first-child {
-    font-weight: 700;
+    font-weight: 600;
     font-size: 1.5rem;
     line-height: 1.2;
     color: var(--text-primary);
+    hyphens: auto;
+
+    @media (max-width: 640px) {
+      font-size: 1.25rem;
+    }
+  }
+
+  /* The mockup names the phase in words alone. */
+  & > .dashboard-status-item:first-child > [aria-hidden='true'] {
+    display: none;
   }
 
   & > .dashboard-status-item:has(> [data-dashboard-next-period], > [data-dashboard-ovulation]) {
-    width: 100%;
     justify-content: space-between;
     column-gap: 0.75rem;
     color: var(--text-primary);
+
+    /* On a wide card the value keeps the row's far edge and wraps there,
+       rather than dropping under the label. */
+    @media (min-width: 641px) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+      text-align: end;
+    }
   }
+
+  & [data-dashboard-next-period] {
+    font-weight: 600;
+  }
+
+  & :is([data-dashboard-next-period], [data-dashboard-ovulation]) {
+    hyphens: auto;
+  }
+}
+
+@utility dashboard-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+@utility dashboard-status-label-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: rgb(var(--phase-menstrual));
 }
 
 @utility dashboard-status-pill {
   &.dashboard-status-item {
     border-radius: var(--radius-pill);
-    padding: 0.3rem 0.8rem;
+    padding: 0.35rem 0.9rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     background: rgb(var(--cal-fertile-ink) / 0.14);
     color: var(--text-primary);
@@ -1615,16 +1654,126 @@
   }
 }
 
+/* The cycle card's grid. The top row and the status line take no box of their
+   own (display: contents), so their items are placed here: the ring (or, with
+   the ring hidden, the large cycle day) on the left across the two spacer rows
+   that centre it, the phase and the fertile pill beside it, then full-width
+   rows — the ribbon first, the "Label: value" rows after it, the notices last.
+   With only the ring shown on a wide screen the card is one centred column.
+   Selectors lead with `&.card` so no item's own margin utility ties with them.
+   rem gaps and paddings are capped in px: they double at 200% text. */
 @utility dashboard-status-header {
   display: grid;
   /* An implicit auto track grows to its widest word at 200% text size (German
      dates and mode labels); the card's break-word then wraps inside it. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  padding: 1.4rem 1.5rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto auto auto 1fr;
+  column-gap: min(1.25rem, 20px);
+  row-gap: 0;
+  padding: min(1.5rem, 24px);
 
   @media (max-width: 640px) {
-    padding: 1.1rem 1rem;
+    column-gap: min(1rem, 16px);
+    padding: min(1.1rem, 18px) min(1rem, 16px);
+  }
+
+  &.card > *,
+  &.card .dashboard-status-top > *,
+  &.card .dashboard-status-line > * {
+    grid-column: 1 / -1;
+    order: 3;
+    margin-top: min(0.75rem, 12px);
+  }
+
+  &.card > .dashboard-cycle-kicker {
+    grid-row: 1;
+    order: 0;
+    margin-top: 0;
+  }
+
+  &.card .dashboard-status-top > .dashboard-cycle-lead {
+    grid-column: 1;
+    grid-row: 2 / 7;
+    order: 1;
+    align-self: center;
+    margin-top: min(1rem, 16px);
+  }
+
+  &.card .dashboard-status-line > :is(.dashboard-status-item:first-child, [data-fertile-window], [data-fertility-badge]) {
+    grid-column: 2;
+    order: 1;
+    justify-self: start;
+  }
+
+  &.card .dashboard-status-line > .dashboard-status-item:first-child {
+    grid-row: 3;
+    margin-top: min(1rem, 16px);
+  }
+
+  &.card .dashboard-status-line > [data-fertile-window] {
+    grid-row: 4;
+  }
+
+  &.card .dashboard-status-line > [data-fertility-badge] {
+    grid-row: 5;
+  }
+
+  &.card > .dashboard-cycle-ribbon-wrap {
+    order: 2;
+    margin-top: min(1.25rem, 20px);
+  }
+
+  /* The first "Label: value" row opens the forecast part of the card. */
+  &.card .dashboard-status-line > :is(.dashboard-status-item:has(> [data-dashboard-next-period]), [data-dashboard-next-period-paused]) {
+    margin-top: min(1.25rem, 20px);
+    border-top: 1px solid var(--line-soft);
+    padding-top: min(1rem, 16px);
+  }
+
+  /* Only the ring, on a wide screen: one centred column. */
+  @media (min-width: 641px) {
+    :root[data-cycle-ribbon='off']:not([data-cycle-ring='off']) &.card:has([data-cycle-ring-visible='true']) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+
+      & .dashboard-status-top > .dashboard-cycle-lead,
+      & .dashboard-status-line > :is(.dashboard-status-item:first-child, [data-fertile-window], [data-fertility-badge]) {
+        grid-column: 1;
+        grid-row: auto;
+        justify-self: center;
+        text-align: center;
+      }
+
+      & .dashboard-status-top > .dashboard-cycle-lead {
+        margin-top: min(1.5rem, 24px);
+      }
+
+      & .dashboard-status-line > .dashboard-status-item:first-child {
+        margin-top: min(1.5rem, 24px);
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 1.625rem;
+        font-weight: 500;
+      }
+    }
+  }
+
+  /* Large text on a narrow card (the query's em is the card's own font size,
+     so it fires at 200% text on a phone and never at 100%): the ring takes a
+     row of its own, larger, and the phase runs the card's width under it
+     instead of hyphenating into a column a few letters wide. */
+  container: cycle-card / inline-size;
+
+  @container cycle-card (max-width: 16em) {
+    &.card .dashboard-status-top > .dashboard-cycle-lead,
+    &.card .dashboard-status-line > :is(.dashboard-status-item:first-child, [data-fertile-window], [data-fertility-badge]) {
+      grid-column: 1 / -1;
+      grid-row: auto;
+    }
+
+    &.card[data-dashboard-status-header] .dashboard-status-top > .dashboard-cycle-lead:has([data-cycle-ring-visible='true']) {
+      width: 60cqi;
+      height: 60cqi;
+    }
   }
 
   /* No tint on this card, though the mockup fades one in: the ribbon cells
@@ -1634,28 +1783,39 @@
 }
 
 @utility dashboard-status-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem 1.5rem;
+  display: contents;
 }
 
+/* The ring's box. Its size follows the views shown: large and centred when
+   the ring is alone, smaller beside the ribbon, smaller still on a phone. It
+   grows with the text (rem) so the day number keeps inside it at 200%, up to a
+   share of the viewport so the phase beside it keeps a column. A ring the
+   viewer hid leaves the plain large day number. */
 @utility dashboard-cycle-lead {
   margin: 0;
-  flex: 0 0 auto;
   position: relative;
   display: grid;
   place-items: center;
   align-content: center;
   min-width: 2rem;
 
-  &:has([data-cycle-ring-visible='true']) {
-    width: 10rem;
-    height: 10rem;
+  :root:not([data-cycle-ring='off']) &:has([data-cycle-ring-visible='true']) {
+    width: min(11rem, 30vw);
+    height: min(11rem, 30vw);
 
     @media (max-width: 640px) {
-      width: 8.5rem;
-      height: 8.5rem;
+      width: min(6.5rem, 40vw);
+      height: min(6.5rem, 40vw);
+    }
+  }
+
+  :root[data-cycle-ribbon='off']:not([data-cycle-ring='off']) &:has([data-cycle-ring-visible='true']) {
+    width: min(17.75rem, 60vw);
+    height: min(17.75rem, 60vw);
+
+    @media (max-width: 640px) {
+      width: min(8.75rem, 45vw);
+      height: min(8.75rem, 45vw);
     }
   }
 }
@@ -1664,19 +1824,35 @@
    screen reader still hears "Cycle day 16". */
 @utility dashboard-cycle-lead-caption {
   order: 2;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: 1.15;
   font-weight: 600;
   color: var(--text-muted);
-  text-align: center;
-  /* Inside the ring the caption wraps to two short lines rather than run
-     under the fertile arc. */
-  max-width: 5.5rem;
+
+  :root:not([data-cycle-ring='off']) .dashboard-cycle-lead:has([data-cycle-ring-visible='true']) & {
+    font-size: 0.6875rem;
+    max-width: 60%;
+    text-align: center;
+
+    @media (max-width: 640px) {
+      font-size: 0.5625rem;
+    }
+  }
+
+  :root[data-cycle-ribbon='off']:not([data-cycle-ring='off']) .dashboard-cycle-lead:has([data-cycle-ring-visible='true']) & {
+    font-size: 0.9375rem;
+
+    @media (max-width: 640px) {
+      font-size: 0.625rem;
+    }
+  }
 }
 
 /* The ring: the ribbon's own cells bent into a circle. Arcs read the same
-   --phase-* fills the cells do (one definition per colour), the inner arc the
-   fertile window's ink, and the dot marks today. */
+   --phase-* fills the cells do (one definition per colour), the outer arc the
+   fertile window's ink, and the dot marks today. The arcs end in round caps;
+   the service's gap between two arcs (dashboardCycleRingGap) is this stroke
+   width plus the gap that shows, so the two move together. */
 @utility dashboard-cycle-ring-slot {
   position: absolute;
   inset: 0;
@@ -1695,15 +1871,15 @@
 
 @utility dashboard-cycle-ring-track {
   fill: none;
-  stroke-width: 12;
-  stroke: var(--surface-quiet);
+  stroke: none;
 }
 
 @utility dashboard-cycle-ring-arc {
   --ring-phase: var(--phase-follicular);
 
   fill: none;
-  stroke-width: 12;
+  stroke-width: 6.5;
+  stroke-linecap: round;
   stroke: rgb(var(--ring-phase));
 
   &[data-phase='menstrual'] {
@@ -1725,26 +1901,46 @@
 
 @utility dashboard-cycle-ring-fertile {
   fill: none;
-  stroke-width: 3.5;
-  stroke-linecap: butt;
+  stroke-width: 1.8;
+  stroke-linecap: round;
   stroke: rgb(var(--cal-fertile-ink) / 0.9);
 }
 
 @utility dashboard-cycle-ring-today {
+  fill: var(--ink-strong);
+  stroke-width: 1.2;
+  stroke: var(--surface-card);
+}
+
+@utility dashboard-cycle-ring-today-core {
   fill: var(--surface-card);
-  stroke-width: 3.5;
-  stroke: var(--ink-strong);
 }
 
 @utility dashboard-cycle-lead-day {
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 3rem;
+  font-size: 4.5rem;
   font-weight: 400;
   line-height: 1;
   color: var(--text-primary);
 
   @media (max-width: 640px) {
+    font-size: 3.25rem;
+  }
+
+  :root:not([data-cycle-ring='off']) .dashboard-cycle-lead:has([data-cycle-ring-visible='true']) & {
     font-size: 2.5rem;
+
+    @media (max-width: 640px) {
+      font-size: 1.625rem;
+    }
+  }
+
+  :root[data-cycle-ribbon='off']:not([data-cycle-ring='off']) .dashboard-cycle-lead:has([data-cycle-ring-visible='true']) & {
+    font-size: 4rem;
+
+    @media (max-width: 640px) {
+      font-size: 2.125rem;
+    }
   }
 }
 
@@ -1779,14 +1975,16 @@
 @utility dashboard-cycle-ribbon {
   display: flex;
   align-items: stretch;
-  gap: 3px;
+  gap: 2px;
   height: 2.25rem;
 
   @media (max-width: 640px) {
-    height: 2rem;
+    height: 1.625rem;
   }
 }
 
+/* The fertile line runs below the cells and today's outline around one, so a
+   cell does not clip what it draws. */
 @utility dashboard-cycle-ribbon-day {
   --ribbon-phase: var(--phase-follicular);
   --ribbon-alpha: 1;
@@ -1796,7 +1994,6 @@
   min-width: 0;
   background: rgb(var(--ribbon-phase) / var(--ribbon-alpha));
   border-radius: 4px;
-  overflow: hidden;
 
   &[data-phase='menstrual'] {
     --ribbon-phase: var(--phase-menstrual);
@@ -1884,38 +2081,56 @@
     background-image: linear-gradient(180deg, rgb(255 255 255 / 0.65) 0%, rgb(255 255 255 / 0.55) 100%);
   }
 
-  /* Bottom edge — what is estimated: the fertile window and its peak. Fertility
-     is the second axis (#416), so it runs as its own strip under the phase band
-     rather than competing with it for the same colour. */
+  /* Under the cells — what is estimated: the fertile window and its peak, one
+     continuous line. Fertility is the second axis (#416), so it runs as its own
+     line under the phase band rather than competing with it for the same
+     colour. Each cell draws its stretch, reaching half the gap on either side
+     so the stretches join; the ends of a run are rounded. */
   &[data-fertile='true']::after {
     content: '';
     position: absolute;
-    inset: auto 0 0 0;
-    height: 0.375rem;
+    inset: auto -1px -6px -1px;
+    height: 4px;
     background: rgb(var(--cal-fertile-ink) / 0.9);
   }
 
   &[data-fertile-peak='true']::after {
-    height: 0.5rem;
     background: rgb(var(--cal-fertile-peak));
   }
 
-  /* Top edge — what was recorded. It reads in --ink-strong rather than the
-     --ink-accent the calendar's logged dot uses: that dot sits on a white cell,
-     while this one crosses four saturated phase colours, and only the ink token
-     is legible on all of them AND flips with the theme, where a fixed brown
-     would disappear into the dark band. The two edges never compete for the
-     same strip, so a fertile day the owner logged shows both. */
+  &[data-fertile='true']:not([data-fertile='true'] + *)::after {
+    left: 0;
+    border-start-start-radius: 2px;
+    border-end-start-radius: 2px;
+  }
+
+  &[data-fertile='true']:not(:has(+ [data-fertile='true']))::after {
+    right: 0;
+    border-start-end-radius: 2px;
+    border-end-end-radius: 2px;
+  }
+
+  /* On the cell — what was recorded: a dot near its top. It reads in
+     --ink-strong rather than the --ink-accent the calendar's logged dot uses:
+     that dot sits on a white cell, while this one crosses four saturated phase
+     colours, and only the ink token is legible on all of them AND flips with
+     the theme. The card-coloured ring keeps it apart from a dark fill. */
   &[data-logged='true']::before {
     content: '';
     position: absolute;
-    inset: 0 0 auto 0;
-    height: 0.25rem;
+    top: 4px;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    margin-left: -3px;
+    border-radius: 50%;
     background: var(--ink-strong);
+    box-shadow: 0 0 0 1px var(--surface-card);
   }
 
   &[data-today='true'] {
-    box-shadow: inset 0 0 0 2px var(--ink-strong);
+    outline: 2px solid var(--ink-strong);
+    outline-offset: 1px;
     z-index: 1;
   }
 
@@ -1924,7 +2139,7 @@
      shows through; a swatch has no track, so it paints the track itself. */
   &[data-swatch='true'] {
     flex: 0 0 auto;
-    width: 1.25rem;
+    width: 0.875rem;
     height: 0.875rem;
     border-radius: 3px;
     overflow: hidden;
@@ -1935,19 +2150,30 @@
     background-color: var(--surface-quiet);
   }
 
-  /* The fertile and logged marks are edge strips on the ribbon; as a swatch
-     on an empty cell they read as a blank box with a hairline. The swatch is
-     the strip itself instead. */
+  /* The fertile line and the logged dot are marks beside a cell's fill; as a
+     swatch on an empty cell they read as a blank box with a hairline. The
+     swatch is the mark itself instead: a short line, a dot. */
   &[data-swatch='true'][data-phase='beyond']:is([data-fertile='true'], [data-logged='true']) {
-    height: 0.4rem;
+    height: 4px;
     background-color: transparent;
     box-shadow: none;
     border-radius: 2px;
   }
 
+  &[data-swatch='true'][data-phase='beyond'][data-logged='true'] {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+
   &[data-swatch='true'][data-fertile='true']::after,
   &[data-swatch='true'][data-logged='true']::before {
-    height: 100%;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    border-radius: inherit;
+    box-shadow: none;
   }
 }
 
@@ -1963,12 +2189,14 @@
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 
+  /* Room for the pointer under "Today" above the cell's outline. */
   &[data-cycle-ribbon-marker-row] {
-    margin-bottom: 0.3rem;
+    margin-bottom: 9px;
   }
 
+  /* Clears the fertile line, which hangs 6px below the cells. */
   &[data-cycle-ribbon-scale] {
-    margin-top: 0.25rem;
+    margin-top: 11px;
   }
 }
 
@@ -2011,7 +2239,7 @@
     content: '';
     position: absolute;
     left: 50%;
-    bottom: -0.3rem;
+    bottom: -7px;
     transform: translateX(-50%);
     border-inline: 0.3rem solid transparent;
     border-top: 0.3rem solid var(--ink-strong);
@@ -2210,7 +2438,7 @@
   flex-wrap: wrap;
   gap: 0.25rem;
   max-width: 100%;
-  padding: 0.25rem;
+  padding: min(0.25rem, 4px);
   border-radius: var(--radius-pill);
   border: 1px solid var(--line-soft);
   background: var(--surface-quiet);
@@ -2244,8 +2472,13 @@
     outline-offset: 2px;
   }
 
+  /* At 200% text a rem padding doubles and left «Aujourd'hui» (fr, Verdana)
+     no room on a 320px phone: the gutters are capped in px, and a word still
+     too long breaks only where its language hyphenates it. */
   @media (max-width: 640px) {
     min-height: 2.75rem;
+    padding-inline: min(1rem, 12px);
+    hyphens: auto;
   }
 }
 
@@ -5021,14 +5254,13 @@
 }
 
 @utility dashboard-prediction-disclaimer {
-  /* Persistent medical-safety note: a rule above it and an info mark beside it
-     keep it from reading as the faintest, most ignorable text on the card. */
+  /* Persistent medical-safety note under the cycle card: the info mark beside
+     it keeps it from reading as the faintest, most ignorable text there. */
   margin: 0;
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  border-top: 1px solid var(--line-soft);
-  padding-top: 0.9rem;
+  padding-inline: min(0.25rem, 4px);
   color: var(--text-muted);
 
   /* A flex item keeps its min-content width: at 200% text one long word
@@ -7429,13 +7661,20 @@
    (theme-bootstrap.js sets data-cycle-ring / data-cycle-ribbon to "on" or
    "off" before first paint) hides a view; with none stored, every screen shows
    both — a phone without the ribbon had no picture of the next-period window.
-   The summary and the key are outside the ribbon view, so a hidden ribbon
-   takes only its own entries with it; the 60-day cap notice stays, since the
-   ring stops at the same cap. Unlayered so no display utility on these
-   elements can tie with it. */
+   The summary sits outside the ribbon view and stays for the ring; the 60-day
+   cap notice stays too, since the ring stops at the same cap. The ring alone
+   carries no key (the phase is named in words beside it), so a hidden ribbon
+   takes the whole key and the wrap's divider with it. Unlayered so no display
+   utility on these elements can tie with it. */
 :root[data-cycle-ring='off'] [data-dashboard-cycle-ring],
-:root[data-cycle-ribbon='off'] :is([data-cycle-ribbon-view], [data-legend-scope='ribbon']) {
+:root[data-cycle-ribbon='off'] :is([data-cycle-ribbon-view], [data-cycle-ribbon-legend]) {
   display: none;
+}
+
+:root[data-cycle-ribbon='off'] .dashboard-cycle-ribbon-wrap {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
 }
 
 :root[data-cycle-ring='off'] .dashboard-cycle-lead {

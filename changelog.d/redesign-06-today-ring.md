@@ -1,0 +1,3 @@
+### Changed
+
+- **Today's cycle card follows the new design.** The ring is drawn with rounded phase arcs and visible gaps, a thin fertile-window arc outside it and a dark today marker; it is large and centred when shown alone, and sits beside the phase name and fertile-window pill when the ribbon is shown too. The ribbon marks logged days with a dot, outlines today, and draws the fertile window as one continuous line under the days. The next-period row sits under the ribbon with a drop icon, the medical disclaimer moves below the card, and the ring-only view no longer repeats the ribbon's key. With text at 200% on a phone, the ring takes its own row and the phase name the full width under it; the Yesterday/Today switch keeps «Aujourd'hui» whole.

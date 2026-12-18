@@ -78,7 +78,7 @@
                 {{range .CycleHero.Ring.Arcs}}<circle class="dashboard-cycle-ring-arc" cx="60" cy="60" r="48" data-phase="{{.Phase}}" stroke-dasharray="{{.DashArray}}" stroke-dashoffset="{{.DashOffset}}"></circle>{{end}}
                 {{if .CycleHero.Ring.Fertile.Present}}<circle class="dashboard-cycle-ring-fertile" cx="60" cy="60" r="57.5" data-cycle-ring-fertile stroke-dasharray="{{.CycleHero.Ring.Fertile.DashArray}}" stroke-dashoffset="{{.CycleHero.Ring.Fertile.DashOffset}}"></circle>{{end}}
               </g>
-              {{if .CycleHero.Ring.TodayOnRing}}<circle class="dashboard-cycle-ring-today" cx="{{.CycleHero.Ring.Marker.X}}" cy="{{.CycleHero.Ring.Marker.Y}}" r="8" data-cycle-ring-today></circle>{{end}}
+              {{if .CycleHero.Ring.TodayOnRing}}<circle class="dashboard-cycle-ring-today" cx="{{.CycleHero.Ring.Marker.X}}" cy="{{.CycleHero.Ring.Marker.Y}}" r="4.5" data-cycle-ring-today></circle><circle class="dashboard-cycle-ring-today-core" cx="{{.CycleHero.Ring.Marker.X}}" cy="{{.CycleHero.Ring.Marker.Y}}" r="1.5"></circle>{{end}}
             </svg>
             {{- end -}}
           </span>
@@ -124,7 +124,7 @@
             {{if .NextPeriodEstimatePaused}}
             <span class="dashboard-status-item journal-muted" data-dashboard-next-period-paused data-next-period-paused-key="dashboard.next_period_estimate_paused">{{t .Messages "dashboard.next_period_estimate_paused"}}</span>
             {{else}}
-            <span class="dashboard-status-item">{{t .Messages "dashboard.next_period"}}{{t .Messages "common.colon"}}
+            <span class="dashboard-status-item"><span class="dashboard-status-label"><span class="dashboard-status-label-icon" aria-hidden="true">{{template "icon" "drop"}}</span>{{t .Messages "dashboard.next_period"}}{{t .Messages "common.colon"}}</span>
               <span data-dashboard-next-period>
                 {{if .DisplayNextPeriodUseRange}}
                   {{/* The uncertainty band around the START date — the same
@@ -353,10 +353,6 @@
       </div>
       {{end}}
 
-      {{if .IsOwner}}
-      <p class="dashboard-prediction-disclaimer text-sm" data-dashboard-prediction-disclaimer><span class="dashboard-prediction-disclaimer-icon" aria-hidden="true">{{template "icon" "info"}}</span><span>{{t .Messages "medical.disclaimer"}}</span></p>
-      {{end}}
-
       {{if .HasPredictionFactorHint}}
       {{/* The factor hint is re-fetched and swapped after a pregnancy-result save. */}}
       <p class="dashboard-status-factor-hint text-sm" data-dashboard-factor-hint>
@@ -371,6 +367,9 @@
       </p>
       {{end}}
     </section>
+    {{if .IsOwner}}
+    <p class="dashboard-prediction-disclaimer text-sm" data-dashboard-prediction-disclaimer><span class="dashboard-prediction-disclaimer-icon" aria-hidden="true">{{template "icon" "info"}}</span><span>{{t .Messages "medical.disclaimer"}}</span></p>
+    {{end}}
     {{template "cycle_start_missing_notice" (dict "Messages" .Messages "Visible" .CycleStartMissing "OnCalendar" false)}}
   </section>
 
