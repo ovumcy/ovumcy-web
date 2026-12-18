@@ -984,8 +984,8 @@ func TestCalendarLongContentCannotWidenThePage(t *testing.T) {
 }
 
 // The template classes above draw nothing unless the build emitted them, and
-// the ≤640px today marker is the pill's short label, which a today-cell-scoped
-// display:none used to hide on every phone.
+// a today-cell-scoped display:none on the pill once left phones with no today
+// marker; today is now the cell's 2px accent ring at every width.
 func TestCalendarOverflowAndTodayMarkerRulesReachTheServedStylesheet(t *testing.T) {
 	t.Parallel()
 
@@ -1004,5 +1004,8 @@ func TestCalendarOverflowAndTodayMarkerRulesReachTheServedStylesheet(t *testing.
 	}
 	if strings.Contains(rules, ".calendar-cell-today .calendar-today-pill{display:none") {
 		t.Fatal("the served stylesheet hides the today pill inside the today cell, so a phone shows no today marker")
+	}
+	if !strings.Contains(rules, ".calendar-cell-today.calendar-cell{box-shadow:inset 0 0 0 2px var(--ink-accent)") {
+		t.Fatal("the served stylesheet carries no 2px accent ring for the today cell")
 	}
 }

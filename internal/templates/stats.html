@@ -110,27 +110,27 @@
     <div class="stats-summary-grid">
       <article class="card card-dense stats-summary-tile">
         <p class="stat-label">{{t .Messages "stats.last_cycle_length"}}</p>
-        <p class="stat-value mt-2">{{if gt .Stats.LastCycleLength 0}}{{formatQuantity .Lang .Stats.LastCycleLength (t .Messages "common.days_short")}}{{else}}{{.NoDataLabel}}{{end}}</p>
+        <p class="stat-value">{{if gt .Stats.LastCycleLength 0}}{{formatQuantity .Lang .Stats.LastCycleLength (t .Messages "common.days_short")}}{{else}}{{.NoDataLabel}}{{end}}</p>
       </article>
 
       <article class="card card-dense stats-summary-tile">
         <p class="stat-label">{{t .Messages "stats.last_period_length"}}</p>
-        <p class="stat-value mt-2">{{if gt .Stats.LastPeriodLength 0}}{{formatQuantity .Lang .Stats.LastPeriodLength (t .Messages "common.days_short")}}{{else}}{{.NoDataLabel}}{{end}}</p>
+        <p class="stat-value">{{if gt .Stats.LastPeriodLength 0}}{{formatQuantity .Lang .Stats.LastPeriodLength (t .Messages "common.days_short")}}{{else}}{{.NoDataLabel}}{{end}}</p>
       </article>
 
       {{if .ShowPredictionModeCard}}
       <article class="card card-dense stats-summary-tile stats-summary-tile-wide" data-stats-mode-card>
         {{if .PredictionDisabled}}
         <p class="stat-label">{{t .Messages "stats.facts_only_title"}}</p>
-        <p class="stat-value mt-2">{{t .Messages "stats.facts_only_value"}}</p>
+        <p class="stat-value">{{t .Messages "stats.facts_only_value"}}</p>
         <p class="journal-muted mt-2 text-xs">{{t .Messages "stats.facts_only_hint"}}</p>
         {{else}}
         <p class="stat-label">{{t .Messages "dashboard.current_phase"}}</p>
           {{if .CycleDataStale}}
-          <p class="stat-value mt-2" data-stats-current-phase="unknown" data-fertility-status="unknown"><span class="mr-2" aria-hidden="true">{{template "icon" (phaseIcon "unknown")}}</span>{{phaseLabel .Messages "unknown"}}</p>
+          <p class="stat-value" data-stats-current-phase="unknown" data-fertility-status="unknown"><span class="mr-2" aria-hidden="true">{{template "icon" (phaseIcon "unknown")}}</span>{{phaseLabel .Messages "unknown"}}</p>
           <p class="warning-amber mt-2 text-xs" data-stats-phase-estimated data-notice-key="dashboard.phase_estimated">{{t .Messages "dashboard.phase_estimated"}}</p>
           {{else}}
-          <p class="stat-value mt-2" data-stats-current-phase="{{.Stats.CurrentPhase}}" data-fertility-status="{{.Stats.CurrentFertility}}"><span class="mr-2" aria-hidden="true">{{template "icon" (phaseIcon .Stats.CurrentPhase)}}</span>{{phaseLabel .Messages .Stats.CurrentPhase}}</p>
+          <p class="stat-value" data-stats-current-phase="{{.Stats.CurrentPhase}}" data-fertility-status="{{.Stats.CurrentFertility}}"><span class="mr-2" aria-hidden="true">{{template "icon" (phaseIcon .Stats.CurrentPhase)}}</span>{{phaseLabel .Messages .Stats.CurrentPhase}}</p>
           {{if eq .Stats.CurrentFertility "fertile"}}
           <p class="journal-muted mt-2 text-xs" data-fertile-window>{{t .Messages "dashboard.fertile_window"}}</p>
           {{end}}

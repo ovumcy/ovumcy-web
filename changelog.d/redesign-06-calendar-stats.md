@@ -1,0 +1,4 @@
+### Changed
+
+- **Calendar and Insights follow the new layout more closely.** Calendar days are rounder with a larger centred number. Today has a 2px accent ring and a bold number instead of a corner dot. The estimated ovulation day circles its number with a dashed ring. The entry marks sit at the foot of each cell, and the weekday names and legend are larger. The day card shows its rows at body size, and an unlogged day reads as plain text on the card rather than in an inset box. Its main action is a full-width pill button. On Insights the summary tiles use lighter labels, and on a phone the phase tile is a single label-and-value row. The chart cards get larger titles and more room.
+- **The bottom tab bar fits wide fonts at large text.** On phones up to 400px wide, the tab bar gives its gaps and edge padding to the labels, so a Russian «Календарь» stays whole at 200% text even in a wide face such as Verdana.
