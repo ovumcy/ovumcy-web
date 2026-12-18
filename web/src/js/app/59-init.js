@@ -30,6 +30,7 @@
     bindSettingsCycleForms();
     bindSettingsTrackingForms();
     bindSettingsInterfaceForms();
+    bindSettingsLanguageRows();
     bindSettingsSectionDisclosures();
     bindFocusAfterSwap();
     bindIconControls();

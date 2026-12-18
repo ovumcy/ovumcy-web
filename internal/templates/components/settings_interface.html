@@ -27,9 +27,15 @@
       <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
 
       <div class="settings-interface-grid">
-        <section class="settings-interface-panel space-y-3">
-          <p class="field-label">{{t .Messages "settings.interface.language"}}</p>
-          <div class="settings-interface-options settings-interface-language-options" role="radiogroup" aria-label="{{t .Messages "settings.interface.language"}}">
+        <section class="settings-interface-panel settings-interface-language-panel space-y-3" data-settings-language-panel>
+          <p class="field-label settings-interface-language-label">{{t .Messages "settings.interface.language"}}</p>
+          {{/* Phone only, and only with script: the chips fold behind this row. With
+               no script the row is hidden and the chips stay open. */}}
+          <div class="settings-interface-language-row" data-scripted-only>
+            <p class="settings-interface-language-current" id="settings-interface-language-current">{{t .Messages "settings.interface.language"}} · {{range .LanguageOptions}}{{if .Active}}<span data-settings-language-current>{{.Label}}</span>{{end}}{{end}}</p>
+            <button type="button" class="settings-interface-language-expand" data-settings-language-expand aria-expanded="false" aria-controls="settings-interface-language-options" aria-describedby="settings-interface-language-current">{{t .Messages "settings.interface.language_change"}}</button>
+          </div>
+          <div id="settings-interface-language-options" class="settings-interface-options settings-interface-language-options" role="radiogroup" aria-label="{{t .Messages "settings.interface.language"}}">
             {{range .LanguageOptions}}
             <label class="choice-option settings-interface-option" data-settings-interface-language-option="{{.Code}}" data-selected="{{if .Active}}true{{else}}false{{end}}">
               <input type="radio" name="language" value="{{.Code}}" aria-label="{{.AccessibleName}}" class="choice-input" {{if .Active}}checked{{end}}>
@@ -37,7 +43,6 @@
             </label>
             {{end}}
           </div>
-          <p class="journal-muted text-sm">{{t .Messages "settings.interface.language_hint"}}</p>
           {{with .CurrentUser}}{{if not .InterfaceLanguage}}<p class="journal-muted text-sm" data-settings-interface-language-unsaved-hint>{{t $.Messages "settings.interface.language_unsaved_hint"}}</p>{{end}}{{end}}
         </section>
 
@@ -76,7 +81,6 @@
               <span class="chip chip-stack chip-inline"><span>{{t .Messages "settings.interface.cycle_view_ribbon"}}</span></span>
             </label>
           </div>
-          <p class="journal-muted text-sm">{{t .Messages "settings.interface.cycle_view_hint"}}</p>
         </section>
       </div>
 

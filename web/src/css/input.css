@@ -421,6 +421,58 @@
   min-height: 100%;
 }
 
+/* Phone: the language group is one row («Language · Name — Change») until the
+   owner opens it; the script sets data-collapsed at load (≤640px only). Wider,
+   and with no script, the row is not drawn and the chips stay open. */
+@utility settings-interface-language-row {
+  display: none;
+
+  /* Scripted-gated here too: this utility outranks the base-layer
+     data-scripted-only rule, so it must not draw the row on its own. */
+  @media (max-width: 640px) {
+    :root[data-scripted] & {
+      display: flex;
+    }
+
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    width: 100%;
+  }
+}
+
+@utility settings-interface-language-current {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+
+@utility settings-interface-language-expand {
+  appearance: none;
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-strong);
+  cursor: pointer;
+}
+
+@utility settings-interface-language-panel {
+  @media (max-width: 640px) {
+    :root[data-scripted] & > .settings-interface-language-label {
+      display: none;
+    }
+
+    &[data-collapsed] > .settings-interface-language-options {
+      display: none;
+    }
+  }
+}
+
 @utility settings-interface-options {
   display: grid;
   gap: 0.5rem;
@@ -2805,6 +2857,11 @@
   background: var(--bg-card);
   padding: 0.5rem 0.78rem;
   font-weight: 600;
+
+  @media (max-width: 640px) {
+    flex-wrap: wrap;
+  }
+
   transition:
     background-color var(--duration-base) var(--ease-soft),
     border-color var(--duration-base) var(--ease-soft),
@@ -2888,8 +2945,11 @@
   gap: 0.45rem;
   min-width: 0;
 
+  /* Beside the switch while its longest word fits there; below it once that
+     word would have to break (a long label at 200% text). */
   @media (max-width: 640px) {
-    width: 100%;
+    flex: 1 1 0%;
+    min-width: min-content;
   }
 }
 
@@ -7749,10 +7809,11 @@
 }
 
 /* On a 390px phone the seven columns keep every day cell a 44px tap target
-   only with the card's padding and the gaps this tight. */
+   only with the card's padding and the gaps this tight; capped in px so 200%
+   text does not double them. */
 @utility calendar-grid-card {
   &.card {
-    padding: 0.5rem;
+    padding: min(0.5rem, 8px);
 
     @media (min-width: 640px) {
       padding: 1.25rem;
@@ -7763,10 +7824,12 @@
 @utility calendar-weekdays {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.25rem;
+  gap: min(0.25rem, 4px);
   margin-bottom: 0.5rem;
   text-align: center;
-  font-size: var(--text-xs);
+  /* Capped: a column is a seventh of a phone, and a three-letter day name at
+     200% text no longer fits it whole. */
+  font-size: min(var(--text-xs), 14px);
   font-weight: 600;
   color: var(--text-muted);
 
@@ -7778,7 +7841,7 @@
 @utility calendar-month-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.25rem;
+  gap: min(0.25rem, 4px);
 
   @media (min-width: 640px) {
     gap: 0.6rem;
@@ -7802,9 +7865,25 @@
   }
 }
 
+/* Phone px caps: at 200% text the card's and its inner block's rem padding
+   doubled and left the action buttons too narrow for one word. */
 @utility calendar-day-card {
   &.card {
-    padding: 1.25rem;
+    padding: min(1.25rem, 20px);
+  }
+
+  & .card-quiet {
+    padding: min(0.9rem, 14.4px) min(1rem, 16px);
+  }
+
+  @media (max-width: 360px) {
+    &.card {
+      padding: min(1.25rem, 12px);
+    }
+
+    & .card-quiet {
+      padding: min(0.9rem, 10px);
+    }
   }
 }
 
@@ -7842,6 +7921,9 @@
   & > .btn-primary {
     width: 100%;
     gap: 0.5rem;
+    padding-inline: min(1.12rem, 18px);
+    /* The icon takes a line of its own before a word of the label breaks. */
+    flex-wrap: wrap;
   }
 
   & > .btn-primary svg {
@@ -7851,6 +7933,8 @@
 
   & [data-day-cycle-start-button] {
     width: 100%;
+    padding-inline: min(1.12rem, 18px);
+    flex-wrap: wrap;
   }
 
   /* The quiet cycle-start choice reads as a text action in the accent; the

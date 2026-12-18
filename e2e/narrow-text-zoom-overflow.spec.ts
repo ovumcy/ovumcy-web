@@ -5,7 +5,7 @@ import {
   registerAndOnboardWithStartDaysAgo,
   shiftISODate,
 } from './support/stats-helpers';
-import { saveInterfaceSettingsForm } from './support/settings-interface-helpers';
+import { pickInterfaceLanguage, saveInterfaceSettingsForm } from './support/settings-interface-helpers';
 import { apiOriginHeader } from './support/auth-helpers';
 import { SUPPORTED_LOCALES, type Locale } from './support/locale-helpers';
 
@@ -109,7 +109,7 @@ async function seedAccountWithCycles(
   if ((await section.getAttribute('open')) === null) {
     await section.locator('summary').click();
   }
-  await section.locator(`[data-settings-interface-language-option="${lang}"] .chip-stack`).click();
+  await pickInterfaceLanguage(page, lang);
   await saveInterfaceSettingsForm(page, { expectSuccessFlash: true });
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
 }
@@ -220,18 +220,31 @@ async function brokenWords(page: Page, selectors: readonly string[]): Promise<{ 
 const WORD_CONTROLS: Record<string, readonly string[]> = {
   '/dashboard': [
     'nav.mobile-tabbar a',
+    '.dashboard-entry-switch-option',
+    '.period-toggle',
     "fieldset[data-dashboard-section='mood'] [data-mood-option]",
     "fieldset[data-dashboard-section='symptoms'] label.choice-option",
   ],
-  '/stats': ['nav.mobile-tabbar a'],
-  '/settings': ['nav.mobile-tabbar a'],
+  '/calendar': [
+    'nav.mobile-tabbar a',
+    '.calendar-weekdays > span',
+    '.calendar-cell:not(.calendar-cell-out)',
+    '.day-panel-actions > *',
+  ],
+  '/stats': ['nav.mobile-tabbar a', '.stats-summary-tile', '.stats-overlay-toggle'],
+  '/settings': ['nav.mobile-tabbar a', '.settings-interface-language-row'],
 };
+
+const NOT_YET_AT_320: readonly string[] = [
+  '.period-toggle',
+  "fieldset[data-dashboard-section='symptoms'] label.choice-option",
+];
 
 // Every language on every page: one long word in a single locale (Italian
 // "Approfondimenti") was enough to widen the page.
 const languages: readonly Lang[] = SUPPORTED_LOCALES;
 const pages: { path: string; lang: Lang }[] = [
-  ...['/stats', '/dashboard', '/settings'].flatMap((path) => languages.map((lang) => ({ path, lang }))),
+  ...['/stats', '/dashboard', '/calendar', '/settings'].flatMap((path) => languages.map((lang) => ({ path, lang }))),
 ];
 
 for (const width of [320, 375]) {
@@ -269,10 +282,11 @@ for (const width of [320, 375]) {
         const tabbar = await page.locator('nav.mobile-tabbar').boundingBox();
         expect(tabbar && tabbar.x + tabbar.width, 'the tab bar stays inside the viewport').toBeLessThanOrEqual(width);
 
-        // Held at 375 in ru and en for now: a 320px quarter-phone tab, and the
-        // 13-letter labels of de, da and it, cannot hold one word at 200% yet.
-        if (width !== 375 || (lang !== 'ru' && lang !== 'en')) return;
-        const selectors = WORD_CONTROLS[path] ?? [];
+        // Every language at both widths. At 320 a long symptom name or period
+        // label (de «Rückenschmerzen», da «Menstruationsdag») is wider than the
+        // whole control at 200% text, so those two wait on a copy decision.
+        const held = width === 320 ? NOT_YET_AT_320 : [];
+        const selectors = (WORD_CONTROLS[path] ?? []).filter((sel) => !held.includes(sel));
         const { controls, hits } = await brokenWords(page, selectors);
         // A selector that matched nothing would pass about nothing.
         expect(controls, `word controls rendered: ${selectors.join(', ')}`).toBeGreaterThan(selectors.length);

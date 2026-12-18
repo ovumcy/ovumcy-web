@@ -1,7 +1,7 @@
 import { test, type Page } from './support/fixtures';
 import { assertNoHorizontalOverflow } from './support/mobile-layout-helpers';
 import { registerAndOnboardWithStartDaysAgo } from './support/stats-helpers';
-import { saveInterfaceSettingsForm } from './support/settings-interface-helpers';
+import { pickInterfaceLanguage, saveInterfaceSettingsForm } from './support/settings-interface-helpers';
 
 /**
  * WEB-370 (WCAG 1.4.10): at 200% text size on a 375px phone the dashboard and
@@ -13,7 +13,7 @@ async function russianOwnerAtTwoHundredPercent(page: Page, prefix: string): Prom
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/settings');
   await page.locator('#settings-interface summary').click();
-  await page.locator('[data-settings-interface-language-option="ru"] .chip-stack').click();
+  await pickInterfaceLanguage(page, 'ru');
   await saveInterfaceSettingsForm(page, { expectSuccessFlash: true });
 }
 
