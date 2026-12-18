@@ -5685,19 +5685,24 @@
   position: relative;
 
   & .recovery-code-box {
-    padding-inline: 3.25rem;
+    padding-inline: 1rem 3rem;
   }
+}
+
+@utility recovery-code-unit {
+  display: inline-block;
+  white-space: nowrap;
 }
 
 @utility recovery-code-group {
   display: inline-block;
 
-  [data-recovery-code-masked] > & {
+  [data-recovery-code-masked] & {
     font-size: 0;
     letter-spacing: 0;
   }
 
-  [data-recovery-code-masked] > &::before {
+  [data-recovery-code-masked] &::before {
     content: attr(data-recovery-code-mask);
     content: attr(data-recovery-code-mask) / "";
     font-size: var(--text-lg);
@@ -5707,7 +5712,8 @@
 
 @utility recovery-code-sep {
   display: inline-block;
-  margin-inline: 0.5rem;
+  margin-inline: 0.2rem;
+  letter-spacing: 0;
 }
 
 @utility recovery-code-actions {
