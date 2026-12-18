@@ -635,11 +635,11 @@ test.describe('Onboarding flow', () => {
     await expect(warning).toBeVisible();
   });
 
-  test('step 1 surfaces the day-1 spotting clarification tip above the date field', async ({
+  test('step 1 surfaces the day-1 definition above the date field', async ({
     page,
   }) => {
-    // onboarding.step1.day1_tip is rendered unconditionally between the
-    // subtitle and the privacy line inside [data-onboarding-panel="1"]. Scope
+    // onboarding.step1.day1_tip is rendered unconditionally after the
+    // subtitle, before the privacy line, inside [data-onboarding-panel="1"]. Scope
     // the assertion to that panel so a future cross-step rewrite cannot let
     // the tip silently migrate to step 2.
     await registerAndOpenOnboarding(page, 'onboarding-day1-tip');
