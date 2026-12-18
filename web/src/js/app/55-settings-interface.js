@@ -415,9 +415,9 @@
         }
         var current = this.querySelector("[data-settings-language-current]");
         var option = input.closest("[data-settings-interface-language-option]");
-        var label = option && option.querySelector(".chip");
-        if (current && label) {
-          current.textContent = label.textContent.trim();
+        var name = option && option.getAttribute("data-settings-language-name");
+        if (current && name) {
+          current.textContent = name;
         }
       });
     }
