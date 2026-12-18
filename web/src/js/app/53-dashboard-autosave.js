@@ -534,7 +534,8 @@
   // Focus follows the owner's place: the same link, or the same hook, in the
   // new block. With no equivalent, the block itself takes it (tabindex -1 only
   // here, so it is focusable by script and never a tab stop); a block the
-  // server dropped hands it to the status line, which is always there.
+  // server dropped hands it to the card itself: the status line draws no box
+  // of its own (display: contents), and such a node cannot take focus.
   function restoreDashboardBlockFocus(header, saved) {
     var block;
     var target;
@@ -542,7 +543,7 @@
     if (!saved) {
       return;
     }
-    block = header.querySelector(saved.selector) || header.querySelector("[data-dashboard-status-line]");
+    block = header.querySelector(saved.selector) || header;
     if (!block) {
       return;
     }
