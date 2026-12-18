@@ -7611,6 +7611,16 @@
    tokens go flat — a shadow on paper is a grey smear. Unlayered for the same
    reason as the forced-colours block above. */
 @media print {
+  /* A printed recovery code is the copy kept on paper: never the mask. */
+  [data-recovery-code-masked] .recovery-code-group {
+    font-size: inherit;
+    letter-spacing: inherit;
+  }
+
+  [data-recovery-code-masked] .recovery-code-group::before {
+    content: none;
+  }
+
   :root,
   :root[data-theme='dark'] {
     color-scheme: light;

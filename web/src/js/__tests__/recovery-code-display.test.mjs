@@ -9,7 +9,7 @@ import { readAppBundle, loadDOMWithScript } from "./_helpers.mjs";
 const APP_BUNDLE = readAppBundle();
 const ISSUED_CODE = "OVUM-46ME-4WXV-LCX5";
 
-const REVEAL_PAGE = `<!doctype html><html><head></head><body>
+const revealPage = (scripted) => `<!doctype html><html${scripted ? " data-scripted" : ""}><head></head><body>
   <div data-recovery-code-tools data-file-title="Title" data-file-footer="Footer">
     <div class="recovery-code-reveal">
       <div id="recovery-code" data-recovery-code-value data-recovery-code-groups>${ISSUED_CODE}</div>
@@ -41,10 +41,10 @@ async function settle() {
   await new Promise((resolve) => setImmediate(resolve));
 }
 
-async function loadReveal() {
+async function loadReveal(scripted = true) {
   const record = { copied: [], blobs: [], downloads: [] };
   const dom = await loadDOMWithScript(APP_BUNDLE, {
-    html: REVEAL_PAGE,
+    html: revealPage(scripted),
     beforeRun(window) {
       installRecorders(window, record);
     },
@@ -67,6 +67,18 @@ test("the code renders in groups, masked, with its text unchanged", async () => 
     for (const group of groups) {
       assert.equal(group.getAttribute("data-recovery-code-mask"), "•".repeat(group.textContent.length));
     }
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("without the scripted root mark, which draws the toggle, the code is never masked", async () => {
+  const { dom } = await loadReveal(false);
+  try {
+    const box = dom.window.document.getElementById("recovery-code");
+    assert.equal(box.querySelectorAll(".recovery-code-group").length, 4, "the code is still grouped");
+    assert.equal(box.hasAttribute("data-recovery-code-masked"), false);
+    assert.equal(box.textContent, ISSUED_CODE);
   } finally {
     dom.window.close();
   }

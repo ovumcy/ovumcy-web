@@ -122,9 +122,13 @@
         root.dataset.recoveryCodeBound = "1";
 
         var groupsNode = root.querySelector("[data-recovery-code-groups]");
+        // The toggle is drawn only under :root[data-scripted]; without it a
+        // mask would hide a one-time code with no way to show it.
         if (groupsNode) {
           groupRecoveryCode(groupsNode);
-          setRecoveryCodeMasked(root, true);
+          if (document.documentElement.hasAttribute("data-scripted")) {
+            setRecoveryCodeMasked(root, true);
+          }
         }
 
         root.addEventListener("click", function (event) {
