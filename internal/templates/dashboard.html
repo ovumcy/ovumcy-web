@@ -137,7 +137,7 @@
                        quantity the calendar legend calls the predicted start
                        window, and a different quantity from the period days
                        below, so each carries its own string. */}}
-                  {{/* Seen: "≈ 30 Dec — 1 Jan", the estimate sign being the qualifier; heard (and
+                  {{/* Seen: "~ 30 Dec — 1 Jan" with the approximately-equal sign, the estimate sign being the qualifier; heard (and
                        read by the specs): the key's own wording with the full dates. */}}
                   <span aria-hidden="true">≈&nbsp;{{formatLocalizedDate .Lang .DisplayNextPeriodRangeStart "daymonth"}} — {{formatLocalizedDate .Lang .DisplayNextPeriodRangeEnd "daymonth"}}</span>
                   <span class="sr-only" data-next-period-key="dashboard.next_period_start_window">{{printf (t .Messages "dashboard.next_period_start_window") (formatLocalizedDate .Lang .DisplayNextPeriodRangeStart "display") (formatLocalizedDate .Lang .DisplayNextPeriodRangeEnd "display")}}</span>
