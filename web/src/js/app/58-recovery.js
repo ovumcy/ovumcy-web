@@ -74,18 +74,23 @@
     }
     var parts = code.split("-");
     node.textContent = "";
+    // Each group carries the separator after it, so a narrow line breaks
+    // after a dash, never before one.
     for (var index = 0; index < parts.length; index++) {
-      if (index > 0) {
-        var separator = document.createElement("span");
-        separator.className = "recovery-code-sep";
-        separator.textContent = "-";
-        node.appendChild(separator);
-      }
+      var unit = document.createElement("span");
+      unit.className = "recovery-code-unit";
       var group = document.createElement("span");
       group.className = "recovery-code-group";
       group.textContent = parts[index];
       group.setAttribute("data-recovery-code-mask", "•".repeat(parts[index].length));
-      node.appendChild(group);
+      unit.appendChild(group);
+      if (index < parts.length - 1) {
+        var separator = document.createElement("span");
+        separator.className = "recovery-code-sep";
+        separator.textContent = "-";
+        unit.appendChild(separator);
+      }
+      node.appendChild(unit);
     }
     if (node.textContent !== code) {
       node.textContent = code;
