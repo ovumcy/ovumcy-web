@@ -5680,12 +5680,21 @@
 
 /* The recovery reveal: the code in groups, masked by script only, so without
    script it still reads. The mask is drawn over the real characters, which
-   stay the element's text, the copy and download source. */
+   stay the element's text, the copy and download source, and what a screen
+   reader reads: the mask is visual only. */
 @utility recovery-code-reveal {
   position: relative;
 
   & .recovery-code-box {
     padding-inline: 1rem 3rem;
+  }
+
+  & .password-toggle-btn {
+    right: 0.25rem;
+  }
+
+  & .password-toggle-btn:hover {
+    background: var(--surface-elevated);
   }
 }
 

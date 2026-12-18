@@ -13,7 +13,7 @@ const revealPage = (scripted) => `<!doctype html><html${scripted ? " data-script
   <div data-recovery-code-tools data-file-title="Title" data-file-footer="Footer">
     <div class="recovery-code-reveal">
       <div id="recovery-code" data-recovery-code-value data-recovery-code-groups>${ISSUED_CODE}</div>
-      <button type="button" data-recovery-code-mask-toggle data-show-label="Show code" data-hide-label="Hide code" aria-pressed="false" aria-label="Show code"></button>
+      <button type="button" data-recovery-code-mask-toggle data-show-label="Show code" data-hide-label="Hide code" aria-label="Show code"></button>
     </div>
     <button type="button" data-recovery-action="copy">Copy</button>
     <button type="button" data-recovery-action="download">Download</button>
@@ -94,12 +94,10 @@ test("the toggle shows and hides the code and names the next action", async () =
 
     toggle.click();
     assert.equal(box.hasAttribute("data-recovery-code-masked"), false);
-    assert.equal(toggle.getAttribute("aria-pressed"), "true");
     assert.equal(toggle.getAttribute("aria-label"), "Hide code");
 
     toggle.click();
     assert.equal(box.hasAttribute("data-recovery-code-masked"), true);
-    assert.equal(toggle.getAttribute("aria-pressed"), "false");
     assert.equal(box.textContent, ISSUED_CODE);
   } finally {
     dom.window.close();
