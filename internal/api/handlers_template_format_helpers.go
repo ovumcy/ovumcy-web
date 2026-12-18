@@ -12,6 +12,8 @@ func formatTemplateLocalizedDate(language string, value time.Time, style string)
 	switch style {
 	case "short":
 		return services.LocalizedDateShort(language, value)
+	case "daymonth":
+		return services.LocalizedDateDayMonthWords(language, value)
 	default:
 		return services.LocalizedDateDisplay(language, value)
 	}

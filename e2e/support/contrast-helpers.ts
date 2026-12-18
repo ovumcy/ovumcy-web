@@ -431,10 +431,15 @@ export async function measureOverlayContrast(
   const surface = ownFill !== null && ownFill.a > 0 ? flattenOver(ownFill, backdrop) : backdrop;
   const surfaceLabel = formatRgb(surface);
 
-  const stops: ContrastStop[] = overlayMatches.map((source) => {
+  const stops: ContrastStop[] = overlayMatches.flatMap((source) => {
     const parsed = parseCssColor(source);
     if (parsed === null) {
       throw new Error(`${label}: unresolvable overlay stop ${source}`);
+    }
+    // A fully transparent stop (the gaps of a hatch) paints nothing; only the
+    // painted stops are measured against the surface.
+    if (parsed.a === 0) {
+      return [];
     }
     const flattened = flattenOver(parsed, surface);
     return {

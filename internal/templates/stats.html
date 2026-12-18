@@ -162,7 +162,7 @@
             class="stats-chart-subtitle"
             data-stat-card="cycle-range"
             data-cycle-range-min="{{.Stats.MinCycleLength}}"
-            data-cycle-range-max="{{.Stats.MaxCycleLength}}"><span class="stat-value">{{if gt .Stats.MinCycleLength 0}}{{if eq .Stats.MinCycleLength .Stats.MaxCycleLength}}{{formatQuantity .Lang .Stats.MaxCycleLength (t .Messages "common.days_short")}}{{else}}{{printf (tn .Messages .Lang "stats.cycle_range_summary" .Stats.MaxCycleLength) .Stats.MinCycleLength .Stats.MaxCycleLength}}{{end}}{{else}}{{.NoDataLabel}}{{end}}</span>{{if gt .Stats.MedianCycleLength 0}}<span aria-hidden="true"> · </span>{{t .Messages "dashboard.median_cycle"}} {{formatQuantity .Lang .Stats.MedianCycleLengthDisplay (t .Messages "common.days_short")}}{{end}}</p>
+            data-cycle-range-max="{{.Stats.MaxCycleLength}}"><span class="stat-value">{{if gt .Stats.MinCycleLength 0}}{{if eq .Stats.MinCycleLength .Stats.MaxCycleLength}}{{formatQuantity .Lang .Stats.MaxCycleLength (t .Messages "common.days_short")}}{{else}}{{printf (tn .Messages .Lang "stats.cycle_range_summary" .Stats.MaxCycleLength) .Stats.MinCycleLength .Stats.MaxCycleLength}}{{end}}{{else}}{{.NoDataLabel}}{{end}}</span>{{if gt .Stats.MedianCycleLength 0}}<span aria-hidden="true"> · </span>{{t .Messages "stats.cycle_median"}} {{formatQuantity .Lang .Stats.MedianCycleLengthDisplay (t .Messages "common.days_short")}}{{end}}</p>
         </div>
         {{if .HasTrendData}}
         <div

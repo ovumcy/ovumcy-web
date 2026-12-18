@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // localizedDateNames carries every calendar form one language needs. One entry
@@ -111,16 +112,30 @@ func LocalizedDateLabel(language string, value time.Time) string {
 	return localizedWeekdayDate(language, value, false)
 }
 
-// LocalizedDayHeading is the day panel's heading: the weekday label, with the
-// year added only when day is not in today's year. Both are midnights in the
-// request zone, so their years compare directly.
+// LocalizedDayHeading is the day panel's heading: the full weekday name, with
+// the year added only when day is not in today's year. Both are midnights in
+// the request zone, so their years compare directly.
 func LocalizedDayHeading(language string, day time.Time, today time.Time) string {
-	return localizedWeekdayDate(language, day, day.Year() != today.Year())
+	_, names := dateNamesFor(language)
+	weekday := capitalizeFirst(names.weekdaysLong[int(day.Weekday())])
+	return localizedWeekdayDate(language, day, day.Year() != today.Year(), weekday)
 }
 
-func localizedWeekdayDate(language string, value time.Time, withYear bool) string {
+func capitalizeFirst(value string) string {
+	runes := []rune(value)
+	if len(runes) == 0 {
+		return value
+	}
+	runes[0] = unicode.ToUpper(runes[0])
+	return string(runes)
+}
+
+func localizedWeekdayDate(language string, value time.Time, withYear bool, weekdayOverride ...string) string {
 	lang, names := dateNamesFor(language)
 	weekday := names.weekdaysShort[int(value.Weekday())]
+	if len(weekdayOverride) > 0 {
+		weekday = weekdayOverride[0]
+	}
 	month := names.monthsShort[monthIndex(value)]
 
 	switch lang {
@@ -197,6 +212,20 @@ func LocalizedDateDisplay(language string, value time.Time) string {
 }
 
 func LocalizedDateShort(language string, value time.Time) string {
+	return localizedDayMonth(language, value, false)
+}
+
+// LocalizedDateDayMonthWords is the day and an abbreviated month name, no year
+// ("30 дек", "Dec 30"): the compact range form of the cycle card. Unlike
+// LocalizedDateShort, Russian names the month instead of writing 30.12.
+func LocalizedDateDayMonthWords(language string, value time.Time) string {
+	if value.IsZero() {
+		return ""
+	}
+	lang, names := dateNamesFor(language)
+	if lang == "ru" {
+		return fmt.Sprintf("%d %s", value.Day(), strings.ToLower(names.monthsShort[monthIndex(value)]))
+	}
 	return localizedDayMonth(language, value, false)
 }
 

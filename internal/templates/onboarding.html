@@ -16,8 +16,8 @@
   data-lang="{{.Lang}}">
   <div class="card onboarding-card">
     <div class="space-y-3" data-onboarding-progress>
-      <p class="auth-eyebrow" data-onboarding-progress-kicker="1" {{if ne .OnboardingStep 1}}hidden{{end}}>{{t .Messages "onboarding.progress.step1"}}</p>
-      <p class="auth-eyebrow" data-onboarding-progress-kicker="2" {{if ne .OnboardingStep 2}}hidden{{end}}>{{t .Messages "onboarding.progress.step2"}}</p>
+      <p class="auth-eyebrow onboarding-kicker" data-onboarding-progress-kicker="1" {{if ne .OnboardingStep 1}}hidden{{end}}>{{t .Messages "onboarding.progress.step1"}}</p>
+      <p class="auth-eyebrow onboarding-kicker" data-onboarding-progress-kicker="2" {{if ne .OnboardingStep 2}}hidden{{end}}>{{t .Messages "onboarding.progress.step2"}}</p>
       <div class="onboarding-progress-track">
         <div class="onboarding-progress-fill" data-onboarding-progress-bar data-step="{{.OnboardingStep}}"></div>
       </div>
@@ -50,7 +50,6 @@
           aria-labelledby="last-period-start-label"
           data-onboarding-picker
           data-onboarding-visible-month=""
-          data-selected-label="{{t .Messages "onboarding.step1.selected"}}"
           data-required-message="{{t .Messages "onboarding.error.date_required"}}"
           data-out-of-range-message="{{t .Messages "onboarding.error.last_period_range"}}">
           <input
@@ -90,7 +89,10 @@
             {{- range .WeekdayKeys}}<span>{{t $.Messages .}}</span>{{end -}}
           </div>
           <div class="grid grid-cols-7 gap-1 onboarding-day-grid" data-onboarding-day-options></div>
-          <p class="onboarding-selected-row" data-onboarding-selected-date aria-live="polite"></p>
+          <p class="onboarding-selected-row" aria-live="polite" hidden data-onboarding-selected-row>
+            <span class="onboarding-selected-label">{{t .Messages "onboarding.step1.selected"}}</span>
+            <strong class="onboarding-selected-value" data-onboarding-selected-date></strong>
+          </p>
         </div>
 
         <button type="submit" class="btn-primary w-full" data-onboarding-step1-submit>{{t .Messages "onboarding.button.next"}}<span class="auth-button-icon" aria-hidden="true">{{template "icon" "arrow-right"}}</span></button>

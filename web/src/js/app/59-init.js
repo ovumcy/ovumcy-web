@@ -26,6 +26,7 @@
     bindSettingsSingleSection();
     bindHashDisclosureReveals();
     bindGoalChipEscape();
+    bindCycleMapToggle();
     bindDashboardNotesCounters(document);
     bindSettingsCycleForms();
     bindSettingsTrackingForms();

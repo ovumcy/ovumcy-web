@@ -257,14 +257,45 @@
       return;
     }
 
+    var row = state.selectedReadout.closest("[data-onboarding-selected-row]");
     var selected = parseDateValue(state.selectedDate);
     if (!selected) {
       state.selectedReadout.textContent = "";
+      if (row) {
+        row.hidden = true;
+      }
       return;
     }
-    state.selectedReadout.textContent = state.selectedLabel
-      ? state.selectedLabel.replace("%s", state.dayNameFormatter.format(selected))
-      : state.dayNameFormatter.format(selected);
+    state.selectedReadout.textContent = formatSelectedReadoutDate(state.dayNameFormatter, selected);
+    if (row) {
+      row.hidden = false;
+    }
+  }
+
+  // The readout is a short value beside its label, so the year's trailing
+  // literal ("г." in Russian) is dropped; the day buttons keep the full form.
+  function formatSelectedReadoutDate(formatter, date) {
+    if (typeof formatter.formatToParts !== "function") {
+      return formatter.format(date);
+    }
+    var parts = formatter.formatToParts(date);
+    var yearIndex = -1;
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].type === "year") {
+        yearIndex = i;
+      }
+    }
+    if (yearIndex < 0) {
+      return formatter.format(date);
+    }
+    var text = "";
+    for (var j = 0; j < parts.length; j++) {
+      if (j > yearIndex && parts[j].type === "literal") {
+        continue;
+      }
+      text += parts[j].value;
+    }
+    return text.trim();
   }
 
   function syncOnboardingStepUI(state) {
@@ -488,7 +519,6 @@
           progress: root.querySelector("[data-onboarding-progress]"),
           progressBar: root.querySelector("[data-onboarding-progress-bar]"),
           picker: picker,
-          selectedLabel: picker ? String(picker.getAttribute("data-selected-label") || "") : "",
           requiredMessage: picker ? String(picker.getAttribute("data-required-message") || "") : "",
           outOfRangeMessage: picker ? String(picker.getAttribute("data-out-of-range-message") || "") : "",
           startDateInput: root.querySelector("[data-onboarding-start-date]"),

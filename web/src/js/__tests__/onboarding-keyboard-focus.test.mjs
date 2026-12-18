@@ -16,13 +16,13 @@ function onboardingPage(selectedDate) {
   <section data-onboarding-flow data-initial-step="1" data-lang="en"
     data-min-date="2026-09-10" data-max-date="2026-10-20" data-last-period-start="${selectedDate}">
     <div data-onboarding-panel="1">
-      <div data-onboarding-picker data-selected-label="Selected: %s">
+      <div data-onboarding-picker>
         <button type="button" data-onboarding-month-prev>prev</button>
         <span data-onboarding-month-title></span>
         <button type="button" data-onboarding-month-next>next</button>
         <div data-onboarding-weekdays aria-hidden="true"></div>
         <div data-onboarding-day-options></div>
-        <p data-onboarding-selected-date aria-live="polite"></p>
+        <p data-onboarding-selected-row aria-live="polite" hidden><span>Selected</span> <strong data-onboarding-selected-date></strong></p>
       </div>
       <input type="hidden" data-onboarding-start-date>
     </div>

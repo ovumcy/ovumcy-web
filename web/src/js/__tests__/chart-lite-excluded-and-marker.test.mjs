@@ -9,7 +9,7 @@ import { readChartLite, loadDOMWithScript } from "./_helpers.mjs";
 const CHART_LITE = readChartLite();
 const GLYPH_WIDTH = 6;
 const CANVAS_WIDTH = 320;
-const SERIES_LINE_WIDTH = 2;
+const SERIES_LINE_WIDTH = 2.6;
 
 function createRecordingContext() {
   const calls = [];
@@ -90,7 +90,7 @@ test("an excluded reading does not set the y axis", async () => {
 
 test("an excluded reading is still drawn, kept on the plot", async () => {
   const calls = await render(BASE, C);
-  const excludedDiscs = calls.filter((call) => call.op === "arc" && call.args[2] === 4.5);
+  const excludedDiscs = calls.filter((call) => call.op === "arc" && call.args[2] === 5);
   assert.equal(excludedDiscs.length, READINGS.length, "every reading keeps its point, the excluded one bracketed");
   for (const call of excludedDiscs) {
     assert.ok(call.args[1] >= 0 && call.args[1] <= 280, `point y=${call.args[1]} stays inside the canvas`);
@@ -145,9 +145,9 @@ test("the coverline label keeps clear of the plotted points and the marker", asy
   const width = String(label.args[0]).length * GLYPH_WIDTH;
   const right = label.args[1];
   const y = label.args[2];
-  for (const call of calls.filter((entry) => entry.op === "arc" && entry.args[2] === 4.5)) {
+  for (const call of calls.filter((entry) => entry.op === "arc" && entry.args[2] === 5)) {
     const [px, py] = call.args;
-    const inside = px >= right - width - 4.5 && px <= right + 4.5 && py >= y - 16.5 && py <= y + 4.5;
+    const inside = px >= right - width - 5 && px <= right + 5 && py >= y - 16.5 && py <= y + 5;
     assert.ok(!inside, `point (${px}, ${py}) sits under the coverline label`);
   }
 });

@@ -433,13 +433,17 @@ test.describe('Theme mode', () => {
     await expect(page).toHaveURL(/\/dashboard$/);
 
     const header = await expectDashboardStatusHeader(page);
+    // The window is a hatch straight on the card now (no phase fill under it,
+    // so no phase is claimed for a day the period may start on); the fixture
+    // still has to put it on a luteal day, and the hatch is measured on the
+    // card in both themes.
+    await expect(
+      header.locator('[data-cycle-ribbon-day][data-start-window="true"][data-phase="luteal"]').first(),
+      'this fixture must put the start window on a luteal day, or nothing below is measured'
+    ).toHaveCount(1);
     const lutealWindowCell = header
       .locator('[data-cycle-ribbon-day][data-start-window="true"][data-phase="luteal"]')
       .first();
-    await expect(
-      lutealWindowCell,
-      'this fixture must put the start window on a luteal cell, or nothing below is measured'
-    ).toHaveCount(1);
 
     for (const theme of ['dark', 'light'] as const) {
       await applyTheme(page, theme);
