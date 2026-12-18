@@ -353,7 +353,10 @@ test.describe('Calendar page', () => {
     // its month is the view where the legend owes the dot, at a size the reader
     // can find and with the ring that sets it off from the fills.
     await page.goto(`/calendar?month=${shiftISODate(today, 21).slice(0, 7)}`);
-    await expect(page.locator('button[data-day] .calendar-ovulation-dot').first()).toBeVisible();
+    // In the cell the estimate rings the day number with the legend's dashed line.
+    const ovulationNumber = page.locator('button.calendar-cell-has-ovulation .calendar-day-number').first();
+    await expect(ovulationNumber).toBeVisible();
+    await expect(ovulationNumber).toHaveCSS('border-top-style', 'dashed');
     const ovulationDot = legend.locator('.calendar-ovulation-dot');
     await expect(ovulationDot).toHaveCount(1);
     const dotStyles = await ovulationDot.evaluate((node) => {
@@ -399,10 +402,11 @@ test.describe('Calendar page', () => {
     }));
     expect(widths.scroll).toBeLessThanOrEqual(widths.viewport);
 
-    const todayPill = page.locator(`button[data-day="${todayISO}"] .calendar-today-pill`);
-    await expect(todayPill).toBeVisible();
-    await expect(todayPill.locator('.calendar-tag-label-short')).toBeVisible();
-    await expect(todayPill.locator('.calendar-tag-label-full')).toBeHidden();
+    // Today is drawn as a 2px accent ring around the cell and an accent number.
+    const todayCell = page.locator(`button[data-day="${todayISO}"]`);
+    await expect(todayCell).toHaveAttribute('aria-current', 'date');
+    await expect(todayCell).toHaveCSS('box-shadow', /0px 0px 0px 2px inset/);
+    await expect(todayCell.locator('.calendar-day-number')).toHaveCSS('font-weight', '700');
   });
 
   test('past day entry can be edited from calendar and persists after reload', async ({ page }) => {

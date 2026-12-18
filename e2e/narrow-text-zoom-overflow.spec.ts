@@ -136,12 +136,14 @@ async function frequenciesBelowTheirName(page: Page): Promise<{ rows: number; dr
 
 /** Every collapsible section open too: the settings toggle rows only overflow expanded. */
 async function zoomTextTo200(page: Page): Promise<void> {
-  await page.evaluate(() => {
+  // E2E_ZOOM_FONT=Verdana (or Arial) forces the body face, per css-text-zoom.md.
+  await page.evaluate((face) => {
+    if (face) document.body.style.fontFamily = face;
     document.documentElement.style.fontSize = '32px';
     document.querySelectorAll('details').forEach((section) => {
       section.open = true;
     });
-  });
+  }, process.env.E2E_ZOOM_FONT ?? '');
 }
 
 async function horizontalOverflow(page: Page): Promise<{ scrollWidth: number; clientWidth: number; wide: string[] }> {

@@ -97,7 +97,7 @@
             data-calendar-has-data="{{if .HasData}}true{{else}}false{{end}}"
             data-calendar-has-sex="{{if .HasSex}}true{{else}}false{{end}}"
             aria-label="{{formatLocalizedDate $.Lang .Date "display"}}{{range .NameKeys}}, {{t $.Messages .}}{{end}}"
-            class="{{.CellClass}}{{if eq .DateString $.SelectedDate}} selected{{end}}">
+            class="{{.CellClass}}{{if .OvulationDot}} calendar-cell-has-ovulation{{end}}{{if eq .DateString $.SelectedDate}} selected{{end}}">
             <div class="calendar-cell-header">
               <span class="{{.TextClass}}">{{.Day}}</span>
               {{if .IsToday}}
