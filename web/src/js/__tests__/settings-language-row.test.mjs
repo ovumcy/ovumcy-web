@@ -30,8 +30,8 @@ function page() {
           <button type="button" data-settings-language-expand aria-expanded="false" aria-controls="opts">Изменить</button>
         </div>
         <div id="opts" role="radiogroup">
-          <label data-settings-interface-language-option="ru"><input type="radio" name="language" value="ru" checked><span class="chip">Русский</span></label>
-          <label data-settings-interface-language-option="en"><input type="radio" name="language" value="en"><span class="chip">English</span></label>
+          <label data-settings-interface-language-option="ru" data-settings-language-name="Русский"><input type="radio" name="language" value="ru" checked><span class="chip">RU</span></label>
+          <label data-settings-interface-language-option="en" data-settings-language-name="English"><input type="radio" name="language" value="en"><span class="chip">EN</span></label>
         </div>
       </section>
     </form>
