@@ -413,6 +413,15 @@
       }
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
     });
+
+    // A swapped-in card renders the row collapsed; the open state lives on the root.
+    document.addEventListener(HTMX_EVENT.afterSwap, function () {
+      var expanded = document.documentElement.hasAttribute("data-cycle-map-open") ? "true" : "false";
+      var toggles = document.querySelectorAll("[data-dashboard-cycle-map-toggle]");
+      for (var i = 0; i < toggles.length; i++) {
+        toggles[i].setAttribute("aria-expanded", expanded);
+      }
+    });
   }
 
   function focusSectionControl(section, selector) {
