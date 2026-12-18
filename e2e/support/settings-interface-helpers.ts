@@ -52,3 +52,17 @@ export async function saveInterfaceSettingsForm(
     await expect(page.locator('#settings-interface-status .status-ok')).toBeVisible();
   }
 }
+
+/**
+ * Picks a language chip in the Interface card. On a phone the chips are folded
+ * behind the «Language · Name — Change» row, so the row is opened first.
+ */
+export async function pickInterfaceLanguage(page: Page, code: string): Promise<void> {
+  const form = page.locator('[data-settings-interface-form]');
+  const expand = form.locator('[data-settings-language-expand]');
+  if ((await expand.isVisible()) && (await expand.getAttribute('aria-expanded')) !== 'true') {
+    await expand.click();
+    await expect(expand).toHaveAttribute('aria-expanded', 'true');
+  }
+  await form.locator(`[data-settings-interface-language-option="${code}"] .chip-stack`).click();
+}

@@ -373,6 +373,56 @@
     syncIconOptionButtons(root, normalized);
   }
 
+  // On a phone the eight language chips fold behind one «Language · Name —
+  // Change» row. Folding is decided once per panel at load, like the section
+  // cards, so a re-bind after an htmx swap never shuts what the owner opened.
+  function bindSettingsLanguageRows() {
+    var panels = document.querySelectorAll("[data-settings-language-panel]");
+    var phone = window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
+    for (var index = 0; index < panels.length; index++) {
+      var panel = panels[index];
+      var button = panel.querySelector("[data-settings-language-expand]");
+      if (!button || panel.dataset.settingsLanguageBound === "1") {
+        continue;
+      }
+      panel.dataset.settingsLanguageBound = "1";
+      if (phone) {
+        panel.setAttribute("data-collapsed", "");
+      }
+      button.setAttribute("aria-expanded", phone ? "false" : "true");
+
+      button.addEventListener("click", function () {
+        var owner = this.closest("[data-settings-language-panel]");
+        var open = owner.hasAttribute("data-collapsed");
+        if (open) {
+          owner.removeAttribute("data-collapsed");
+        } else {
+          owner.setAttribute("data-collapsed", "");
+        }
+        this.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) {
+          var checked = owner.querySelector('input[name="language"]:checked');
+          if (checked && checked.focus) {
+            checked.focus();
+          }
+        }
+      });
+
+      panel.addEventListener("change", function (event) {
+        var input = event.target;
+        if (!input || !input.matches || !input.matches('input[name="language"]')) {
+          return;
+        }
+        var current = this.querySelector("[data-settings-language-current]");
+        var option = input.closest("[data-settings-interface-language-option]");
+        var label = option && option.querySelector(".chip");
+        if (current && label) {
+          current.textContent = label.textContent.trim();
+        }
+      });
+    }
+  }
+
   function bindIconControls() {
     var roots = document.querySelectorAll("[data-icon-control]");
     for (var index = 0; index < roots.length; index++) {

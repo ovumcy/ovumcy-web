@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import { saveInterfaceSettingsForm } from './settings-interface-helpers';
+import { pickInterfaceLanguage, saveInterfaceSettingsForm } from './settings-interface-helpers';
 import { revealSettingsSection } from './settings-section-helpers';
 
 export async function openLanguageMenu(page: Page): Promise<void> {
@@ -35,10 +35,10 @@ export async function saveSettingsLanguage(page: Page, code: string): Promise<vo
   const option = form.locator(`[data-settings-interface-language-option="${code}"]`);
 
   await expect(form).toBeVisible();
-  await expect(option).toBeVisible();
+  await expect(option).toBeAttached();
 
   if ((await option.getAttribute('data-selected')) !== 'true') {
-    await option.locator('.chip-stack').click();
+    await pickInterfaceLanguage(page, code);
     // The radio change flips data-selected optimistically on the client, so the
     // assertion below can pass before the htmx PATCH persists the preference.
     // The shared helper waits on the save click's own request and its response,

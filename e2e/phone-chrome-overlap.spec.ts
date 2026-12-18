@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './support/fixtures';
 import { registerAndOnboardWithStartDaysAgo } from './support/stats-helpers';
-import { saveInterfaceSettingsForm } from './support/settings-interface-helpers';
+import { pickInterfaceLanguage, saveInterfaceSettingsForm } from './support/settings-interface-helpers';
 
 /**
  * Phone chrome (WEB-372, WEB-373): the sticky header and the floating tab bar
@@ -20,8 +20,7 @@ test.describe('Phone chrome geometry', () => {
     await page.goto('/settings');
     await openInterfaceSection(page);
 
-    const form = page.locator('[data-settings-interface-form]');
-    await form.locator('[data-settings-interface-language-option="ru"] .chip-stack').click();
+    await pickInterfaceLanguage(page, 'ru');
     await saveInterfaceSettingsForm(page, { expectSuccessFlash: true });
     await expect(page).toHaveURL(/\/settings#settings-interface-status$/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
@@ -63,7 +62,7 @@ test.describe('Phone chrome geometry', () => {
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto('/settings');
     await openInterfaceSection(page);
-    await page.locator('[data-settings-interface-language-option="ru"] .chip-stack').click();
+    await pickInterfaceLanguage(page, 'ru');
     await saveInterfaceSettingsForm(page, { expectSuccessFlash: true });
     await page.goto('/stats');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
