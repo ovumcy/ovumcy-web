@@ -4800,7 +4800,8 @@
   border-radius: 1rem;
   border: 1px solid var(--line-soft);
   background: var(--bg-card);
-  padding: 0.5rem 0.35rem;
+  /* The bottom keeps the absolutely placed marker row off the number. */
+  padding: 0.5rem 0.35rem calc(min(0.45rem, 7px) + 0.8rem);
   text-align: center;
   overflow: hidden;
   transition: border-color var(--duration-base) var(--ease-soft);
@@ -4848,7 +4849,7 @@
   @media (max-width: 640px) {
     min-height: 2.75rem;
     gap: 0.2rem;
-    padding: min(0.3rem, 5px) 0;
+    padding: min(0.2rem, 3px) 0 calc(min(0.15rem, 2px) + 0.7rem);
     border-radius: 0.75rem;
   }
 }
@@ -5166,7 +5167,8 @@
   /* Capped by the cell: at 200% text a phone column is narrower than the ring. */
   min-width: min(1.75em, 100%);
   min-height: 1.75em;
-  border: 1.5px solid transparent;
+  /* Padding, not a transparent border: forced colours repaint borders. */
+  padding: 1.5px;
   border-radius: var(--radius-pill);
   font-size: 1.25rem;
   font-weight: 500;
@@ -5177,6 +5179,8 @@
   /* A phone column is about 36px at 320: the number grows with the reader's
      text until two wide digits (Verdana) still fit it, then stops. */
   @media (max-width: 640px) {
+    min-width: min(1.5em, 100%);
+    min-height: 1.5em;
     font-size: min(1.125rem, max(18px, 8vw));
   }
 }
@@ -5185,8 +5189,8 @@
    legend repeats, instead of a marker beside it. */
 @utility calendar-cell-has-ovulation {
   & .calendar-day-number {
-    border-style: dashed;
-    border-color: var(--cal-line-fertile);
+    padding: 0;
+    border: 1.5px dashed var(--cal-line-fertile);
   }
 
   & .calendar-cell-markers .calendar-ovulation-dot {
