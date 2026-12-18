@@ -187,9 +187,9 @@
 
             <div class="onboarding-switch-row">
               <label class="period-toggle onboarding-switch" data-binary-toggle data-active="{{if .AutoPeriodFill}}true{{else}}false{{end}}">
-                <input type="checkbox" name="auto_period_fill" value="true" data-onboarding-auto-period-fill aria-describedby="onboarding-auto-period-fill-hint" data-binary-toggle-input {{if .AutoPeriodFill}}checked{{end}}>
+                <input type="checkbox" name="auto_period_fill" value="true" data-onboarding-auto-period-fill aria-labelledby="onboarding-auto-period-fill-title" aria-describedby="onboarding-auto-period-fill-hint" data-binary-toggle-input {{if .AutoPeriodFill}}checked{{end}}>
                 <span class="period-toggle-copy">
-                  <span class="period-toggle-main">{{t .Messages "onboarding.step2.auto_period_fill"}}</span>
+                  <span id="onboarding-auto-period-fill-title" class="period-toggle-main">{{t .Messages "onboarding.step2.auto_period_fill"}}</span>
                   <span id="onboarding-auto-period-fill-hint" class="onboarding-switch-hint">{{t .Messages "onboarding.step2.auto_period_fill_hint"}}</span>
                 </span>
               </label>
@@ -197,9 +197,9 @@
 
             <div class="onboarding-switch-row">
               <label class="period-toggle onboarding-switch" data-binary-toggle data-active="{{if .IrregularCycle}}true{{else}}false{{end}}">
-                <input type="checkbox" name="irregular_cycle" value="true" aria-describedby="onboarding-irregular-cycle-hint" autocomplete="off" data-binary-toggle-input {{if .IrregularCycle}}checked{{end}}>
+                <input type="checkbox" name="irregular_cycle" value="true" aria-labelledby="onboarding-irregular-cycle-title" aria-describedby="onboarding-irregular-cycle-hint" autocomplete="off" data-binary-toggle-input {{if .IrregularCycle}}checked{{end}}>
                 <span class="period-toggle-copy">
-                  <span class="period-toggle-main">{{t .Messages "onboarding.step2.irregular_cycle"}}</span>
+                  <span id="onboarding-irregular-cycle-title" class="period-toggle-main">{{t .Messages "onboarding.step2.irregular_cycle"}}</span>
                   <span id="onboarding-irregular-cycle-hint" class="onboarding-switch-hint">{{t .Messages "onboarding.step2.irregular_cycle_hint"}}</span>
                 </span>
               </label>
