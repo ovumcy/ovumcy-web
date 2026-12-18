@@ -229,10 +229,8 @@ func (service *OnboardingService) completeOnboardingWith(ctx context.Context, us
 		return time.Time{}, ErrOnboardingStepsRequired
 	}
 
-	accountLanguage := strings.TrimSpace(current.InterfaceLanguage)
 	languageToStore := ""
-	if accountLanguage == "" {
-		accountLanguage = language
+	if strings.TrimSpace(current.InterfaceLanguage) == "" {
 		languageToStore = language
 	}
 	weekStart := OnboardingWeekStart(current.InterfaceLanguage, language)

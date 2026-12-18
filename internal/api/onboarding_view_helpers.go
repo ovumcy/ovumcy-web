@@ -20,7 +20,7 @@ func (handler *Handler) buildOnboardingViewData(c fiber.Ctx, user *models.User, 
 	weekStart := services.OnboardingWeekStart(user.InterfaceLanguage, handler.onboardingAccountLanguage(c))
 
 	return fiber.Map{
-		"Title":          localizedPageTitle(messages, "meta.title.onboarding", "Ovumcy | Onboarding"),
+		"Title":           localizedPageTitle(messages, "meta.title.onboarding", "Ovumcy | Onboarding"),
 		"CurrentUser":     user,
 		"HideNavigation":  true,
 		"OnboardingStep":  state.Step,
