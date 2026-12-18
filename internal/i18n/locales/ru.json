@@ -65,6 +65,8 @@
   "auth.confirm_password": "Подтвердите пароль",
   "auth.show_password": "Показать пароль",
   "auth.hide_password": "Скрыть пароль",
+  "auth.show_code": "Показать код",
+  "auth.hide_code": "Скрыть код",
   "auth.password_requirements": "От 8 до 72 символов: заглавная, строчная буква и цифра. Нелатинские буквы и эмодзи считаются за несколько.",
   "auth.password_rule_length": "Не меньше 8 символов",
   "auth.password_rule_upper": "Есть заглавная буква",

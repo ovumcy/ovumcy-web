@@ -74,6 +74,8 @@
   "auth.confirm_password": "Confirmer le mot de passe",
   "auth.show_password": "Afficher le mot de passe",
   "auth.hide_password": "Masquer le mot de passe",
+  "auth.show_code": "Afficher le code",
+  "auth.hide_code": "Masquer le code",
   "auth.password_requirements": "De 8 à 72 caractères avec majuscule, minuscule et un chiffre. Les lettres d'autres alphabets et les emojis comptent plusieurs fois.",
   "auth.password_rule_length": "Au moins 8 caractères",
   "auth.password_rule_upper": "Contient une majuscule",

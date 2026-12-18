@@ -65,6 +65,8 @@
   "auth.confirm_password": "Sahkan kata laluan",
   "auth.show_password": "Tunjukkankata laluan",
   "auth.hide_password": "Sembunyikankata laluan",
+  "auth.show_code": "Tunjukkan kod",
+  "auth.hide_code": "Sembunyikan kod",
   "auth.password_requirements": "8 hingga 72 aksara dengan huruf besar, huruf kecil dan angka. Huruf daripada abjad lain dan emoji dikira sebagai beberapa aksara.",
   "auth.password_rule_length": "Sekurang-kurangnya 8 aksara",
   "auth.password_rule_upper": "Mengandungi huruf besar",

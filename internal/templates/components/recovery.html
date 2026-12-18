@@ -11,17 +11,39 @@
   data-file-footer="{{t .Messages "auth.code_file_footer"}}">
   <span class="auth-card-icon" aria-hidden="true">{{template "icon" "key"}}</span>
   <div class="auth-head">
-    <p class="auth-eyebrow">{{t .Messages "auth.recovery_title_short"}}</p>
     <h1 class="auth-title" data-title-key="auth.recovery_code_title">{{t .Messages "auth.recovery_code_title"}}</h1>
-    <p class="auth-lead">{{t .Messages "auth.recovery_code_subtitle"}}</p>
   </div>
 
-  <div class="recovery-code-box" id="recovery-code" data-recovery-code-value>{{.RecoveryCode}}</div>
+  <div class="recovery-code-reveal">
+    <div class="recovery-code-box" id="recovery-code" data-recovery-code-value data-recovery-code-groups>{{.RecoveryCode}}</div>
+    <button
+      type="button"
+      class="password-toggle-btn recovery-code-mask-toggle"
+      data-scripted-only
+      data-recovery-code-mask-toggle
+      data-show-label="{{t .Messages "auth.show_code"}}"
+      data-hide-label="{{t .Messages "auth.hide_code"}}"
+      aria-controls="recovery-code"
+      aria-pressed="false"
+      aria-label="{{t .Messages "auth.show_code"}}">
+      <span class="password-toggle-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" class="password-toggle-svg" focusable="false" aria-hidden="true">
+          <path d="M2.6 12c2.1-3.6 5.6-5.8 9.4-5.8s7.3 2.2 9.4 5.8c-2.1 3.6-5.6 5.8-9.4 5.8S4.7 15.6 2.6 12Z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+          <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"></circle>
+        </svg>
+      </span>
+    </button>
+  </div>
 
-  <div class="auth-actions">
+  <div class="auth-actions recovery-code-actions">
     <button type="button" class="btn-secondary" data-recovery-action="copy"><span class="auth-button-icon" aria-hidden="true">{{template "icon" "copy"}}</span>{{t .Messages "auth.copy_code"}}</button>
     <button type="button" class="btn-secondary" data-recovery-action="download"><span class="auth-button-icon" aria-hidden="true">{{template "icon" "download"}}</span>{{t .Messages "auth.download_code"}}</button>
   </div>
+
+  <p class="auth-notice" data-recovery-code-note>
+    <span class="auth-notice-icon" aria-hidden="true">{{template "icon" "info"}}</span>
+    <span class="auth-notice-body">{{t .Messages "auth.recovery_code_subtitle"}}</span>
+  </p>
 
   <p class="status-ok" data-recovery-status="copied" hidden>{{t .Messages "auth.code_copied"}}</p>
   <p class="status-error" data-recovery-status="copy-failed" hidden>{{t .Messages "auth.code_copy_failed"}}</p>

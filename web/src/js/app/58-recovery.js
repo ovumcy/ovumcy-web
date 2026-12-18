@@ -65,6 +65,50 @@
     }
   }
 
+  // Display only: the groups are spans whose text joins back to the exact
+  // code, so the element's text (the copy and download source) never changes.
+  function groupRecoveryCode(node) {
+    var code = getRecoveryCodeText({ code: node });
+    if (!code || node.dataset.recoveryCodeGrouped === "1") {
+      return;
+    }
+    var parts = code.split("-");
+    node.textContent = "";
+    for (var index = 0; index < parts.length; index++) {
+      if (index > 0) {
+        var separator = document.createElement("span");
+        separator.className = "recovery-code-sep";
+        separator.textContent = "-";
+        node.appendChild(separator);
+      }
+      var group = document.createElement("span");
+      group.className = "recovery-code-group";
+      group.textContent = parts[index];
+      group.setAttribute("data-recovery-code-mask", "•".repeat(parts[index].length));
+      node.appendChild(group);
+    }
+    if (node.textContent !== code) {
+      node.textContent = code;
+      return;
+    }
+    node.dataset.recoveryCodeGrouped = "1";
+  }
+
+  function setRecoveryCodeMasked(root, masked) {
+    var node = root.querySelector("[data-recovery-code-groups]");
+    var toggle = root.querySelector("[data-recovery-code-mask-toggle]");
+    if (!node || !toggle || node.dataset.recoveryCodeGrouped !== "1") {
+      return;
+    }
+    if (masked) {
+      node.setAttribute("data-recovery-code-masked", "");
+    } else {
+      node.removeAttribute("data-recovery-code-masked");
+    }
+    toggle.setAttribute("aria-pressed", masked ? "false" : "true");
+    toggle.setAttribute("aria-label", String(toggle.getAttribute(masked ? "data-show-label" : "data-hide-label") || ""));
+  }
+
   function bindRecoveryCodeTools() {
     var roots = document.querySelectorAll("[data-recovery-code-tools]");
     for (var index = 0; index < roots.length; index++) {
@@ -72,7 +116,19 @@
       if (root.dataset.recoveryCodeBound !== "1") {
         root.dataset.recoveryCodeBound = "1";
 
+        var groupsNode = root.querySelector("[data-recovery-code-groups]");
+        if (groupsNode) {
+          groupRecoveryCode(groupsNode);
+          setRecoveryCodeMasked(root, true);
+        }
+
         root.addEventListener("click", function (event) {
+          var maskToggle = closestFromEvent(event, "[data-recovery-code-mask-toggle]");
+          if (maskToggle && this.contains(maskToggle)) {
+            var shown = maskToggle.getAttribute("aria-pressed") === "true";
+            setRecoveryCodeMasked(this, shown);
+            return;
+          }
           var actionButton = closestFromEvent(event, "[data-recovery-action]");
           var action;
           var code;

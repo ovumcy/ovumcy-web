@@ -65,6 +65,8 @@
   "auth.confirm_password": "Passwort bestätigen",
   "auth.show_password": "Passwort anzeigen",
   "auth.hide_password": "Passwort ausblenden",
+  "auth.show_code": "Code anzeigen",
+  "auth.hide_code": "Code verbergen",
   "auth.password_requirements": "8 bis 72 Zeichen mit Großbuchstaben, Kleinbuchstaben und einer Zahl. Buchstaben anderer Alphabete und Emojis zählen mehrfach.",
   "auth.password_rule_length": "Mindestens 8 Zeichen",
   "auth.password_rule_upper": "Enthält einen Großbuchstaben",
