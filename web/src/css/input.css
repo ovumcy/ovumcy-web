@@ -2857,11 +2857,6 @@
   background: var(--bg-card);
   padding: 0.5rem 0.78rem;
   font-weight: 600;
-
-  @media (max-width: 640px) {
-    flex-wrap: wrap;
-  }
-
   transition:
     background-color var(--duration-base) var(--ease-soft),
     border-color var(--duration-base) var(--ease-soft),
@@ -2945,11 +2940,8 @@
   gap: 0.45rem;
   min-width: 0;
 
-  /* Beside the switch while its longest word fits there; below it once that
-     word would have to break (a long label at 200% text). */
   @media (max-width: 640px) {
-    flex: 1 1 0%;
-    min-width: min-content;
+    width: 100%;
   }
 }
 
@@ -2957,6 +2949,8 @@
   display: block;
   min-width: 0;
   color: var(--text-primary);
+  hyphens: auto;
+  overflow-wrap: break-word;
 
   .settings-tracking-toggle-copy & {
     max-width: 68ch;
@@ -3297,7 +3291,9 @@
   white-space: normal;
   overflow-wrap: break-word;
   word-break: normal;
-  hyphens: none;
+  /* Language-aware breaks (html lang) before overflow-wrap splits a long
+     name anywhere: a whole word cannot fit a phone chip at 200% text. */
+  hyphens: auto;
 
   @media (max-width: 640px) {
     .symptom-grid & {
@@ -8061,6 +8057,13 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
 
+  /* Two tiles a row on a phone at normal text; the rem minimum doubles with
+     200% text and leaves one tile a row, where a label keeps its words. */
+  @media (max-width: 640px) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: min(0.75rem, 12px);
+  }
+
   @media (min-width: 1024px) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr);
     gap: 1rem;
@@ -8074,16 +8077,24 @@
   gap: 0.5rem;
   min-width: 0;
 
+  &.card-dense {
+    @media (max-width: 640px) {
+      padding: min(0.9rem, 14px);
+    }
+  }
+
   & .stat-label {
     text-transform: none;
     letter-spacing: 0;
     font-size: var(--text-sm);
     font-weight: 600;
+    hyphens: auto;
   }
 
   & .stat-value {
     font-size: var(--text-2xl);
     line-height: 1.15;
+    hyphens: auto;
     overflow-wrap: anywhere;
 
     @media (min-width: 1024px) {
