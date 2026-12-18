@@ -89,11 +89,14 @@ func dashboardCycleHeroRingFor(days []DashboardCycleHeroDay, cycleLength int, cu
 // rotates it by -90°.
 func dashboardCycleRingArc(phase string, start, end, ringDays int, circumference float64, gap float64) DashboardCycleHeroArc {
 	perDay := circumference / float64(ringDays)
+	// A long cycle's day is narrower than the gap: the gap never takes more
+	// than one day, and the arc stays centred on its own days.
+	gap = min(gap, perDay)
 	dash := max(perDay*float64(end-start+1)-gap, 0.5)
 	return DashboardCycleHeroArc{
 		Phase:      phase,
 		DashArray:  dashboardCycleRingFloat(dash) + " " + dashboardCycleRingFloat(circumference-dash),
-		DashOffset: dashboardCycleRingFloat(-perDay * float64(start)),
+		DashOffset: dashboardCycleRingFloat(-(perDay*float64(start) + gap/2)),
 	}
 }
 

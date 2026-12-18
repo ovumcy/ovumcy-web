@@ -1757,15 +1757,19 @@
     }
   }
 
-  /* Large text on a narrow card (the query's em is the card's own font size,
-     so it fires at 200% text on a phone and never at 100%): the ring takes a
-     row of its own, larger, and the phase runs the card's width under it
+  /* Large text on a narrow card (the container is the cycle column, the
+     card's width; the query's em is its font size, so it fires at 200% text
+     on a phone and never at 100%): one column with plain rows, the ring on a
+     row of its own, larger, and the phase across the card's width under it
      instead of hyphenating into a column a few letters wide. */
-  container: cycle-card / inline-size;
-
   @container cycle-card (max-width: 16em) {
-    &.card .dashboard-status-top > .dashboard-cycle-lead,
-    &.card .dashboard-status-line > :is(.dashboard-status-item:first-child, [data-fertile-window], [data-fertility-badge]) {
+    &.card[data-dashboard-status-header] {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+    }
+
+    &.card[data-dashboard-status-header] .dashboard-status-top > .dashboard-cycle-lead,
+    &.card[data-dashboard-status-header] .dashboard-status-line > :is(.dashboard-status-item:first-child, [data-fertile-window], [data-fertility-badge]) {
       grid-column: 1 / -1;
       grid-row: auto;
     }
@@ -2191,7 +2195,7 @@
 
   /* Room for the pointer under "Today" above the cell's outline. */
   &[data-cycle-ribbon-marker-row] {
-    margin-bottom: 9px;
+    margin-bottom: 11px;
   }
 
   /* Clears the fertile line, which hangs 6px below the cells. */
@@ -2410,6 +2414,8 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   min-width: 0;
+  /* The cycle card's width, queried by dashboard-status-header. */
+  container: cycle-card / inline-size;
 }
 
 @utility dashboard-journal-card {

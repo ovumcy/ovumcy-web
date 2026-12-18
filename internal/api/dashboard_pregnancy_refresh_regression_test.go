@@ -81,8 +81,8 @@ func TestDashboardRenderedAfterAPregnancyTestSaveCarriesTheUpdatedBlocks(t *test
 // it is only correct while every ordered block is a direct child of the status
 // header. The blocks are read from the script's own list, so one added later is
 // checked too; a hook the dashboard does not render in this state is skipped,
-// and the ribbon and the disclaimer are always rendered, which keeps the walk
-// from passing over nothing.
+// and the ribbon slot is always rendered, which keeps the walk from passing
+// over nothing.
 func TestDashboardPregnancyRefreshOrderedBlocksShareTheStatusHeaderParent(t *testing.T) {
 	source, err := os.ReadFile("../../web/src/js/app/53-dashboard-autosave.js")
 	if err != nil {

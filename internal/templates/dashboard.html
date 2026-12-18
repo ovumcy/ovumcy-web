@@ -76,7 +76,7 @@
               <g transform="rotate(-90 60 60)">
                 <circle class="dashboard-cycle-ring-track" cx="60" cy="60" r="48"></circle>
                 {{range .CycleHero.Ring.Arcs}}<circle class="dashboard-cycle-ring-arc" cx="60" cy="60" r="48" data-phase="{{.Phase}}" stroke-dasharray="{{.DashArray}}" stroke-dashoffset="{{.DashOffset}}"></circle>{{end}}
-                {{if .CycleHero.Ring.Fertile.Present}}<circle class="dashboard-cycle-ring-fertile" cx="60" cy="60" r="57.5" data-cycle-ring-fertile stroke-dasharray="{{.CycleHero.Ring.Fertile.DashArray}}" stroke-dashoffset="{{.CycleHero.Ring.Fertile.DashOffset}}"></circle>{{end}}
+                {{if .CycleHero.Ring.Fertile.Present}}<circle class="dashboard-cycle-ring-fertile" cx="60" cy="60" r="55" data-cycle-ring-fertile stroke-dasharray="{{.CycleHero.Ring.Fertile.DashArray}}" stroke-dashoffset="{{.CycleHero.Ring.Fertile.DashOffset}}"></circle>{{end}}
               </g>
               {{if .CycleHero.Ring.TodayOnRing}}<circle class="dashboard-cycle-ring-today" cx="{{.CycleHero.Ring.Marker.X}}" cy="{{.CycleHero.Ring.Marker.Y}}" r="4.5" data-cycle-ring-today></circle><circle class="dashboard-cycle-ring-today-core" cx="{{.CycleHero.Ring.Marker.X}}" cy="{{.CycleHero.Ring.Marker.Y}}" r="1.5"></circle>{{end}}
             </svg>

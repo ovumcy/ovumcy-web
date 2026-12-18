@@ -561,8 +561,8 @@ test("focus with no equivalent in the new block lands on the block, then on the 
     assert.equal(document.querySelector("[data-dashboard-cycle-warnings]"), null, "the block is gone");
     assert.equal(
       document.activeElement,
-      document.querySelector("[data-dashboard-status-line]"),
-      "focus does not fall back to the page body"
+      document.querySelector("[data-dashboard-status-header]"),
+      "focus falls back to the card, not to the page body"
     );
   } finally {
     dropped.dom.window.close();
