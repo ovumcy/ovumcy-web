@@ -75,7 +75,9 @@
   }
 
   function renderOnboardingWeekdays(state) {
-    if (!state.weekdaysContainer) {
+    // The server renders the header from the catalogue in the week order the
+    // account will get; this is the fallback for a page without it.
+    if (!state.weekdaysContainer || state.weekdaysContainer.children.length === 7) {
       return;
     }
 
@@ -185,9 +187,30 @@
     }
   }
 
+  function parseMonthNames(raw) {
+    try {
+      var names = JSON.parse(String(raw || ""));
+      if (Array.isArray(names) && names.length === 12) {
+        return names.map(String);
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  // The catalogue's standalone month name and the year ("Декабрь 2026"), not
+  // Intl's running-text form ("декабрь 2026 г.").
+  function onboardingMonthTitle(state, month) {
+    if (state.monthNames) {
+      return state.monthNames[month.getMonth()] + " " + month.getFullYear();
+    }
+    return state.monthFormatter.format(month);
+  }
+
   function syncOnboardingMonthNav(state) {
     if (state.monthTitle && state.visibleMonth) {
-      state.monthTitle.textContent = state.monthFormatter.format(state.visibleMonth);
+      state.monthTitle.textContent = onboardingMonthTitle(state, state.visibleMonth);
     }
     if (state.picker && state.visibleMonth) {
       state.picker.setAttribute("data-onboarding-visible-month", onboardingMonthKey(state.visibleMonth));
@@ -458,6 +481,7 @@
           lang: lang,
           weekStartShift: root.getAttribute("data-week-start") === "monday" ? 1 : 0,
           monthFormatter: new Intl.DateTimeFormat(lang, { month: "long", year: "numeric" }),
+          monthNames: parseMonthNames(root.getAttribute("data-month-names")),
           weekdayFormatter: new Intl.DateTimeFormat(lang, { weekday: "short" }),
           dayNameFormatter: new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric" }),
           visibleMonth: null,

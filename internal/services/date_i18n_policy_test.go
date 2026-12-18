@@ -224,3 +224,17 @@ func TestLocalizedDateShort(t *testing.T) {
 		t.Fatalf("expected malay short date, got %q", got)
 	}
 }
+
+func TestLocalizedMonthNamesIsTheHeadingForm(t *testing.T) {
+	names := LocalizedMonthNames("ru")
+	if len(names) != 12 || names[0] != "Январь" || names[11] != "Декабрь" {
+		t.Fatalf("expected the Russian standalone month names, got %v", names)
+	}
+	december := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+	for _, language := range []string{"da", "de", "en", "es", "fr", "it", "ms", "ru", "xx"} {
+		got := LocalizedMonthNames(language)[11] + " 2026"
+		if want := LocalizedMonthYear(language, december); got != want {
+			t.Fatalf("%s: month names give %q, the calendar heading %q", language, got, want)
+		}
+	}
+}

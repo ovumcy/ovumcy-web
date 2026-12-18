@@ -8,9 +8,7 @@
     "ContinueTarget" .ContinueTarget
     "Inline" true)}}
   {{else if .RegistrationOpen}}
-  <div class="auth-split" data-auth-panel>
-    {{template "auth_art" (dict "Messages" .Messages "AssetVersion" .AssetVersion)}}
-
+  <div class="auth-single" data-auth-panel>
     <div class="card auth-card">
       <div class="auth-head">
         <h1 class="auth-title" data-title-key="auth.create_account">{{t .Messages "auth.create_account"}}</h1>
@@ -26,7 +24,7 @@
       <div class="auth-notice">
         <span class="auth-notice-icon" aria-hidden="true">{{template "icon" "archive"}}</span>
         <div class="auth-notice-body">
-          {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "panel" "Host" .InstanceHost)}}
+          {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "panel" "Host" .InstanceHost "Paragraph" true)}}
         </div>
       </div>
 

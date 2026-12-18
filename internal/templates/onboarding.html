@@ -12,6 +12,7 @@
   data-usage-goal="{{.UsageGoal}}"
   data-period-exceeds-cycle-message="{{t .Messages "onboarding.step2.error_incompatible"}}"
   data-week-start="{{.WeekStart}}"
+  data-month-names="{{toJSON .MonthNames}}"
   data-lang="{{.Lang}}">
   <div class="card onboarding-card">
     <div class="space-y-3" data-onboarding-progress>
@@ -24,9 +25,10 @@
 
     <div data-onboarding-panel="1" class="onboarding-step-one mt-7" {{if ne .OnboardingStep 1}}hidden{{end}}>
       <h1 class="auth-title" tabindex="-1" data-onboarding-step-heading data-title-key="onboarding.step1.title">{{t .Messages "onboarding.step1.title"}}</h1>
-      <p class="auth-lead">{{t .Messages "onboarding.step1.subtitle"}}</p>
-      <p class="journal-muted text-sm">{{t .Messages "onboarding.step1.day1_tip"}}</p>
-      <p class="journal-muted text-sm">{{t .Messages "onboarding.step1.privacy"}}</p>
+      <div class="onboarding-intro">
+        <p class="auth-lead">{{t .Messages "onboarding.step1.subtitle"}} {{t .Messages "onboarding.step1.day1_tip"}}</p>
+        <p class="auth-lead">{{t .Messages "onboarding.step1.privacy"}}</p>
+      </div>
 
       <form
         action="/api/v1/onboarding/steps/1"
@@ -41,7 +43,7 @@
       <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
       <input type="hidden" name="client_timezone" value="" data-onboarding-timezone-field>
 
-        <p class="field-label" id="last-period-start-label">{{t .Messages "onboarding.step1.field"}}</p>
+        <p class="sr-only" id="last-period-start-label">{{t .Messages "onboarding.step1.field"}}</p>
         <div
           class="onboarding-picker"
           role="group"
@@ -84,7 +86,9 @@
             <button type="button" class="btn-secondary onboarding-month-nav" data-onboarding-month-next aria-label="{{t .Messages "onboarding.step1.next_month"}}"><span aria-hidden="true">{{template "icon" "chevron-right"}}</span></button>
           </div>
 
-          <div class="grid grid-cols-7 gap-1 text-center text-xs journal-muted" data-onboarding-weekdays aria-hidden="true"></div>
+          <div class="grid grid-cols-7 gap-1 onboarding-weekdays" data-onboarding-weekdays aria-hidden="true">
+            {{- range .WeekdayKeys}}<span>{{t $.Messages .}}</span>{{end -}}
+          </div>
           <div class="grid grid-cols-7 gap-1 onboarding-day-grid" data-onboarding-day-options></div>
           <p class="onboarding-selected-row" data-onboarding-selected-date aria-live="polite"></p>
         </div>
@@ -93,8 +97,8 @@
         {{/* The skip stays a submit button that bypasses the date's required
              check: a browser without the script completes it on the same
              request, and an empty submit without it is still refused. */}}
-        <button type="submit" class="btn-link w-full" name="skip_last_period" value="1" formnovalidate data-onboarding-skip-start>{{t .Messages "onboarding.step1.skip"}}</button>
-        <p class="journal-muted text-sm">{{t .Messages "onboarding.step1.skip_hint"}}</p>
+        <button type="submit" class="btn-link w-full justify-center" name="skip_last_period" value="1" formnovalidate data-onboarding-skip-start>{{t .Messages "onboarding.step1.skip"}}</button>
+        <p class="journal-muted text-sm text-center">{{t .Messages "onboarding.step1.skip_hint"}}</p>
         <div id="onboarding-step1-status" class="save-status text-sm" aria-live="polite"></div>
       </form>
     </div>
@@ -183,22 +187,22 @@
 
             <div class="onboarding-switch-row">
               <label class="period-toggle onboarding-switch" data-binary-toggle data-active="{{if .AutoPeriodFill}}true{{else}}false{{end}}">
-                <input type="checkbox" name="auto_period_fill" value="true" data-onboarding-auto-period-fill data-binary-toggle-input {{if .AutoPeriodFill}}checked{{end}}>
+                <input type="checkbox" name="auto_period_fill" value="true" data-onboarding-auto-period-fill aria-describedby="onboarding-auto-period-fill-hint" data-binary-toggle-input {{if .AutoPeriodFill}}checked{{end}}>
                 <span class="period-toggle-copy">
                   <span class="period-toggle-main">{{t .Messages "onboarding.step2.auto_period_fill"}}</span>
+                  <span id="onboarding-auto-period-fill-hint" class="onboarding-switch-hint">{{t .Messages "onboarding.step2.auto_period_fill_hint"}}</span>
                 </span>
               </label>
-              <p class="journal-muted text-sm">{{t .Messages "onboarding.step2.auto_period_fill_hint"}}</p>
             </div>
 
             <div class="onboarding-switch-row">
               <label class="period-toggle onboarding-switch" data-binary-toggle data-active="{{if .IrregularCycle}}true{{else}}false{{end}}">
-                <input type="checkbox" name="irregular_cycle" value="true" autocomplete="off" data-binary-toggle-input {{if .IrregularCycle}}checked{{end}}>
+                <input type="checkbox" name="irregular_cycle" value="true" aria-describedby="onboarding-irregular-cycle-hint" autocomplete="off" data-binary-toggle-input {{if .IrregularCycle}}checked{{end}}>
                 <span class="period-toggle-copy">
                   <span class="period-toggle-main">{{t .Messages "onboarding.step2.irregular_cycle"}}</span>
+                  <span id="onboarding-irregular-cycle-hint" class="onboarding-switch-hint">{{t .Messages "onboarding.step2.irregular_cycle_hint"}}</span>
                 </span>
               </label>
-              <p class="journal-muted text-sm">{{t .Messages "onboarding.step2.irregular_cycle_hint"}}</p>
             </div>
           </div>
 
@@ -219,7 +223,7 @@
               </label>
             </div>
             <p id="onboarding-usage-goal-avoid-warning" class="warning-amber text-sm" role="note" data-usage-goal-avoid-warning{{if ne .UsageGoal "avoid_pregnancy"}} hidden{{end}}>{{t .Messages "usage_goal.avoid_warning"}}</p>
-            <div>
+            <div class="onboarding-goal-skip">
               <button type="submit" class="btn-link" data-onboarding-usage-goal-skip>{{t .Messages "onboarding.step2.usage_goal_skip"}}</button>
             </div>
           </div>

@@ -47,6 +47,16 @@ func DefaultWeekStartForLanguage(language string) string {
 	}
 }
 
+// OnboardingWeekStart is the first day of the week onboarding completion will
+// store, so the step-1 picker draws the grid the account ends up with: the
+// stored language wins, else the language the request named.
+func OnboardingWeekStart(storedLanguage, namedLanguage string) string {
+	if strings.TrimSpace(storedLanguage) != "" {
+		return DefaultWeekStartForLanguage(storedLanguage)
+	}
+	return DefaultWeekStartForLanguage(namedLanguage)
+}
+
 // weekStartOffset returns how many days weekday sits after the week-start
 // column, i.e. its zero-based column index in the calendar grid. Sunday-first
 // uses the raw time.Weekday index; Monday-first rotates so Monday is column 0

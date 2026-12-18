@@ -344,10 +344,10 @@
   cursor: pointer;
   list-style: none;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--line-soft);
-  background: var(--surface-tint);
+  border: 1px solid transparent;
+  background: transparent;
   padding: 0.28rem 0.75rem;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 700;
   color: var(--text-primary);
 
@@ -376,14 +376,6 @@
 
 @utility lang-menu-code {
   letter-spacing: 0.04em;
-}
-
-@utility lang-menu-name {
-  font-weight: 600;
-
-  @media (max-width: 480px) {
-    display: none;
-  }
 }
 
 @utility lang-menu-list {
@@ -6081,6 +6073,14 @@
   &.card {
     border-radius: 1.75rem;
   }
+
+  & .field-label {
+    font-size: var(--text-base);
+  }
+
+  & .input-field {
+    padding-block: 0.55rem;
+  }
 }
 
 @utility auth-card-icon {
@@ -6297,6 +6297,14 @@
   }
 }
 
+/* Registration: one centred card, no art (sign-in keeps the split). */
+@utility auth-single {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+}
+
 /* Decorative: the image is alt="" and the tagline restates nothing the page
    needs. The gradient is art, so it is a value per theme, not a token. */
 @utility auth-art {
@@ -6477,11 +6485,15 @@
   &.card {
     border-radius: 1.75rem;
   }
+
+  & .auth-eyebrow {
+    font-size: var(--text-base);
+  }
 }
 
 @utility onboarding-progress-track {
   position: relative;
-  height: 0.3rem;
+  height: 0.375rem;
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--border-hairline);
@@ -6502,6 +6514,25 @@
   flex-direction: column;
   gap: 1rem;
   max-width: 34rem;
+  margin-inline: auto;
+}
+
+@utility onboarding-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+
+  & > p {
+    margin: 0;
+  }
+}
+
+/* Mockup: Пн … Вс at body-small size, not caption size. */
+@utility onboarding-weekdays {
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 @utility onboarding-step-two {
@@ -6568,6 +6599,13 @@
   }
 }
 
+/* Mockup: the goal's skip link centred under the stacked goal rows. */
+@utility onboarding-goal-skip {
+  @media (max-width: 899px) {
+    text-align: center;
+  }
+}
+
 @utility onboarding-section-title {
   margin: 0;
   font-size: var(--text-lg);
@@ -6611,6 +6649,21 @@
   & input {
     flex: none;
   }
+
+  & .period-toggle-copy {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+  }
+}
+
+/* The switch's one-line explanation under its title, inside the label. */
+@utility onboarding-switch-hint {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text-muted);
 }
 
 /* A range with its value between −/+ buttons above the rail. The buttons are
