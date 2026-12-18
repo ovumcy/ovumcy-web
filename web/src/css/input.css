@@ -1820,9 +1820,10 @@
         var(--surface-card);
     }
 
-    /* With the ribbon hidden nothing on the card is a ribbon cell, so the
-       glows spread over the whole card, as the mockup's ring card has them. */
-    :root[data-cycle-ribbon='off'] & {
+    /* With the ribbon hidden, and the cycle map not opened in its place,
+       nothing on the card is a ribbon cell, so the glows spread over the
+       whole card, as the mockup's ring card has them. */
+    :root[data-cycle-ribbon='off']:not([data-cycle-map-open]) & {
       background:
         radial-gradient(ellipse 85% 22rem at -5% 0, var(--card-tint-warm), transparent),
         radial-gradient(ellipse 75% 26rem at 105% 12rem, var(--card-tint-cool), transparent),
@@ -6494,12 +6495,11 @@
   display: inline-flex;
   flex: none;
 
-  &:first-child {
-    margin-inline-end: 0.5rem;
-  }
-
-  &:last-child {
-    margin-inline-start: 0.5rem;
+  /* The label is a bare text node, so the gap goes on the button: a margin
+     keyed to :first-child/:last-child would match both sides of the only
+     element child. */
+  :is(.btn-primary, .btn-secondary):has(> &) {
+    gap: 0.5rem;
   }
 
   & .icon {
@@ -8480,12 +8480,19 @@
   font-size: var(--text-sm);
   line-height: 1.5;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 
   & svg {
     flex: none;
     width: 1rem;
     height: 1rem;
     margin-top: 0.15rem;
+  }
+
+  /* One long word ("Vorhersagen") at 200% text is wider than a 320px phone. */
+  & > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -8816,12 +8823,19 @@
   font-size: var(--text-sm);
   line-height: 1.5;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 
   & svg {
     flex: none;
     width: 1rem;
     height: 1rem;
     margin-top: 0.15rem;
+  }
+
+  /* One long word ("Vorhersagen") at 200% text is wider than a 320px phone. */
+  & > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 
