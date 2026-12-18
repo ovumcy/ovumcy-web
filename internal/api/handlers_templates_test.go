@@ -523,7 +523,7 @@ func instanceNoticeVariants(document *html.Node, variant string) []*html.Node {
 // shared "where your data lives" component is on all three pages: the one-line
 // form on sign-in (naming the host the request arrived on, linking to the
 // panel) and the full panel on registration and on the privacy page the panel's
-// link points at. Structural hooks only; the panel's bullet count is the
+// link points at. Structural hooks only; the panel's statement count is the
 // component's own fixed list.
 func TestInstanceDataNoticeRendersOnSignInRegistrationAndPrivacy(t *testing.T) {
 	t.Parallel()
@@ -558,8 +558,10 @@ func TestInstanceDataNoticeRendersOnSignInRegistrationAndPrivacy(t *testing.T) {
 		if htmlAttr(panels[0], "id") != "instance-data-notice" {
 			t.Fatalf("%s: expected the panel to carry the anchor the sign-in link targets", path)
 		}
+		// Registration draws the statements as one paragraph, the privacy page
+		// as a list: count the statements, not the list items.
 		items := htmlFindElements(panels[0], func(node *html.Node) bool {
-			return node.Type == html.ElementNode && node.Data == "li"
+			return node.Type == html.ElementNode && htmlHasAttr(node, "data-instance-notice-statement")
 		})
 		if len(items) != 5 {
 			t.Fatalf("%s: expected five statements in the panel, got %d", path, len(items))

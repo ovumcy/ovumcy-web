@@ -46,13 +46,41 @@ func TestOnboardingCompleteStoresTheRenderedLanguageAndItsWeekStart(t *testing.T
 				t.Fatalf("seed onboarding state: %v", err)
 			}
 
-			req := httptest.NewRequest(http.MethodPost, "/api/v1/onboarding/complete", strings.NewReader(""))
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			req.Header.Set("HX-Request", "true")
 			cookies := authCookie
 			if tc.cookie != "" {
 				cookies += "; " + languageCookieName + "=" + tc.cookie
 			}
+
+			// The step-1 picker draws the week the completion below stores.
+			page := httptest.NewRequest(http.MethodGet, "/onboarding?step=1", nil)
+			page.Header.Set("Cookie", cookies)
+			page.Header.Set("Accept-Language", tc.acceptLanguage)
+			pageResp := mustAppResponse(t, app, page)
+			assertStatusCode(t, pageResp, http.StatusOK)
+			document := mustParseHTMLDocument(t, mustReadBodyString(t, pageResp.Body))
+			_ = pageResp.Body.Close()
+			flow := htmlFindElement(document, func(node *html.Node) bool {
+				return node.Type == html.ElementNode && htmlHasAttr(node, "data-onboarding-flow")
+			})
+			if flow == nil || htmlAttr(flow, "data-week-start") != tc.wantWeekStart {
+				t.Fatalf("expected the onboarding picker to start the week on %q, got %v", tc.wantWeekStart, flow)
+			}
+			weekdays := htmlFindElement(document, func(node *html.Node) bool {
+				return node.Type == html.ElementNode && htmlHasAttr(node, "data-onboarding-weekdays")
+			})
+			if weekdays == nil {
+				t.Fatal("expected the server-rendered weekday header")
+			}
+			cells := htmlFindElements(weekdays, func(node *html.Node) bool {
+				return node.Type == html.ElementNode && node.Data == "span"
+			})
+			if len(cells) != 7 {
+				t.Fatalf("expected seven weekday cells, got %d", len(cells))
+			}
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/onboarding/complete", strings.NewReader(""))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("HX-Request", "true")
 			req.Header.Set("Cookie", cookies)
 			req.Header.Set("Accept-Language", tc.acceptLanguage)
 			bindDayWriteForTest(t, req, user.ID)

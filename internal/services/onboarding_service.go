@@ -235,7 +235,7 @@ func (service *OnboardingService) completeOnboardingWith(ctx context.Context, us
 		accountLanguage = language
 		languageToStore = language
 	}
-	weekStart := DefaultWeekStartForLanguage(accountLanguage)
+	weekStart := OnboardingWeekStart(current.InterfaceLanguage, language)
 
 	if current.LastPeriodStart == nil {
 		// Typed nil: the repository settles the flag and the preferences and

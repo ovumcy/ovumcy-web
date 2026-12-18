@@ -32,18 +32,35 @@
 {{else}}
 <div class="space-y-2" id="instance-data-notice" data-instance-notice="panel">
   <h2 class="journal-subtitle">{{t .Messages "instance_notice.title"}}</h2>
+  {{if .Paragraph -}}
+  {{/* The registration card draws the intro and the same five statements as
+       one paragraph. */}}
+  <p class="journal-muted text-sm wrap-anywhere">
+    {{if .Host -}}
+    <span data-instance-notice-text>{{printf (t .Messages "instance_notice.intro_host") .Host}}</span>
+    {{- else -}}
+    <span data-instance-notice-text>{{t .Messages "instance_notice.intro"}}</span>
+    {{- end}}
+    <span data-instance-notice-statement>{{t .Messages "instance_notice.operator"}}</span>
+    <span data-instance-notice-statement>{{t .Messages "instance_notice.admin"}}</span>
+    <span data-instance-notice-statement>{{t .Messages "instance_notice.project"}}</span>
+    <span data-instance-notice-statement>{{t .Messages "instance_notice.password"}}</span>
+    <span data-instance-notice-statement>{{t .Messages "instance_notice.export"}}</span>
+  </p>
+  {{- else -}}
   {{if .Host -}}
   <p class="journal-muted text-sm wrap-anywhere" data-instance-notice-text>{{printf (t .Messages "instance_notice.intro_host") .Host}}</p>
   {{- else -}}
   <p class="journal-muted text-sm" data-instance-notice-text>{{t .Messages "instance_notice.intro"}}</p>
   {{- end}}
   <ul class="journal-muted list-disc space-y-1 pl-5 text-sm">
-    <li>{{t .Messages "instance_notice.operator"}}</li>
-    <li>{{t .Messages "instance_notice.admin"}}</li>
-    <li>{{t .Messages "instance_notice.project"}}</li>
-    <li>{{t .Messages "instance_notice.password"}}</li>
-    <li>{{t .Messages "instance_notice.export"}}</li>
+    <li data-instance-notice-statement>{{t .Messages "instance_notice.operator"}}</li>
+    <li data-instance-notice-statement>{{t .Messages "instance_notice.admin"}}</li>
+    <li data-instance-notice-statement>{{t .Messages "instance_notice.project"}}</li>
+    <li data-instance-notice-statement>{{t .Messages "instance_notice.password"}}</li>
+    <li data-instance-notice-statement>{{t .Messages "instance_notice.export"}}</li>
   </ul>
+  {{- end}}
 </div>
 {{end}}
 {{end}}

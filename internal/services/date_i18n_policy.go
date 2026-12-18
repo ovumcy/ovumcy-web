@@ -100,6 +100,13 @@ func LocalizedMonthYear(language string, value time.Time) string {
 	return fmt.Sprintf("%s %d", names.months[monthIndex(value)], value.Year())
 }
 
+// LocalizedMonthNames is the standalone heading form of the twelve months,
+// January first, for a client that titles months itself.
+func LocalizedMonthNames(language string) []string {
+	_, names := dateNamesFor(language)
+	return names.months[:]
+}
+
 func LocalizedDateLabel(language string, value time.Time) string {
 	return localizedWeekdayDate(language, value, false)
 }

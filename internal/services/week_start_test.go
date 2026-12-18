@@ -84,3 +84,21 @@ func TestDefaultWeekStartForLanguageStartsMalayWeeksOnMonday(t *testing.T) {
 		t.Fatalf("expected Malay accounts to start the week on Monday, got %q", got)
 	}
 }
+
+func TestOnboardingWeekStartPrefersTheStoredLanguage(t *testing.T) {
+	cases := []struct {
+		stored, named, want string
+	}{
+		{"", "ru", models.WeekStartMonday},
+		{"", "en", models.WeekStartSunday},
+		{"", "", models.DefaultWeekStart},
+		{"en", "ru", models.WeekStartSunday},
+		{"ru", "en", models.WeekStartMonday},
+		{"  ", "de", models.WeekStartMonday},
+	}
+	for _, tc := range cases {
+		if got := OnboardingWeekStart(tc.stored, tc.named); got != tc.want {
+			t.Fatalf("OnboardingWeekStart(%q, %q) = %q, want %q", tc.stored, tc.named, got, tc.want)
+		}
+	}
+}

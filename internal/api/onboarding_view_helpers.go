@@ -17,14 +17,18 @@ func (handler *Handler) buildOnboardingViewData(c fiber.Ctx, user *models.User, 
 		lastPeriodStart = state.LastPeriodStart.Format("2006-01-02")
 	}
 
+	weekStart := services.OnboardingWeekStart(user.InterfaceLanguage, handler.onboardingAccountLanguage(c))
+
 	return fiber.Map{
-		"Title":           localizedPageTitle(messages, "meta.title.onboarding", "Ovumcy | Onboarding"),
+		"Title":          localizedPageTitle(messages, "meta.title.onboarding", "Ovumcy | Onboarding"),
 		"CurrentUser":     user,
 		"HideNavigation":  true,
 		"OnboardingStep":  state.Step,
 		"MinDate":         state.MinDate.Format("2006-01-02"),
 		"MaxDate":         state.MaxDate.Format("2006-01-02"),
-		"WeekStart":       services.NormalizeWeekStart(user.WeekStartsOn),
+		"WeekStart":       weekStart,
+		"WeekdayKeys":     services.WeekdayHeaderKeys(weekStart),
+		"MonthNames":      services.LocalizedMonthNames(currentLanguage(c)),
 		"LastPeriodStart": lastPeriodStart,
 		"CycleLength":     state.CycleLength,
 		"PeriodLength":    state.PeriodLength,
