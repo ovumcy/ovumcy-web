@@ -87,6 +87,12 @@ func TestRegisterPageRendersConsentControl(t *testing.T) {
 	if !htmlHasAttr(checkbox, "required") {
 		t.Fatal("expected consent checkbox to carry the HTML required attribute")
 	}
+	policyLink := htmlFindElement(consent, func(node *html.Node) bool {
+		return node.Type == html.ElementNode && node.Data == "a" && htmlAttr(node, "href") == "/privacy"
+	})
+	if policyLink == nil {
+		t.Fatal("expected the consent control to link the privacy notice it asks consent under")
+	}
 }
 
 func TestRegisterFlashCarriesConsentRequiredKeyOnBrowserRedirect(t *testing.T) {
