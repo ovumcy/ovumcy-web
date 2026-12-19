@@ -385,6 +385,34 @@ func TestFieldCiphertextRebinderStopsOnACancelledContext(t *testing.T) {
 	}
 }
 
+// contextBlindStore lists one row whatever the context says, so a cancellation
+// reaches the rebinder's own per-row check rather than the store's query.
+type contextBlindStore struct{ listed bool }
+
+func (store *contextBlindStore) ListFieldCiphertexts(context.Context, string, string, int) ([]models.FieldCiphertextRow, error) {
+	if store.listed {
+		return nil, nil
+	}
+	store.listed = true
+	return []models.FieldCiphertextRow{{RowKey: "1", OwnerID: 1, Value: "sealed"}}, nil
+}
+
+func (store *contextBlindStore) ReplaceFieldCiphertextCAS(context.Context, string, models.FieldCiphertextRow, string) (bool, error) {
+	return false, errors.New("a cancelled pass must not write")
+}
+
+func TestFieldCiphertextRebinderChecksTheContextBeforeEachRow(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	outcomes, err := NewFieldCiphertextRebinder(&contextBlindStore{}, []byte("0123456789abcdef0123456789abcdef")).Run(ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run on a cancelled context = %v, want context.Canceled", err)
+	}
+	if len(outcomes) != 1 || outcomes[0].Rewritten+outcomes[0].AlreadyBound+outcomes[0].Pending() != 0 {
+		t.Fatalf("a cancelled pass touched rows: %+v", outcomes)
+	}
+}
+
 func scenarioLeavesAWrongKeyRowByteForByteUntouched(t *testing.T) {
 	fixture := loadUpgradeFixture(t)
 	legacy := fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret)
