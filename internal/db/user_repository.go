@@ -2058,25 +2058,6 @@ func (repo *UserRepository) UpgradeTOTPSecretCiphertextCAS(ctx context.Context, 
 	return result.RowsAffected == 1, nil
 }
 
-// RebindWebhookURLCiphertextCAS is the boot-time conversion of an unbound
-// (pre-aad) webhook endpoint ciphertext to its aad-bound form. It rewrites only
-// webhook_url, and only while the column still holds oldCiphertext: an owner
-// who saved a new endpoint in between wins, and the stale value is never put
-// back. The endpoint stays the same, so it is not a webhook write that arms,
-// rotates or removes anything and does not touch the restore fence, the
-// enabled flag or the delivery state. (false, nil) is a lost race.
-func (repo *UserRepository) RebindWebhookURLCiphertextCAS(ctx context.Context, userID uint, oldCiphertext string, newCiphertext string) (bool, error) {
-	query, err := repo.scopedUserUpdate(ctx, userID)
-	if err != nil {
-		return false, err
-	}
-	result := query.Where("webhook_url = ?", oldCiphertext).Update("webhook_url", newCiphertext)
-	if result.Error != nil {
-		return false, result.Error
-	}
-	return result.RowsAffected == 1, nil
-}
-
 // ClaimTOTPStep atomically claims a TOTP step for the given user. Returns true
 // iff the row was updated, i.e. the persisted totp_last_used_step was strictly
 // less than `step` at the moment of the UPDATE. Replays and concurrent losers
