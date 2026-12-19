@@ -645,6 +645,10 @@ var (
 func classifyIDTokenVerifyError(err error) error {
 	message := err.Error()
 	switch {
+	case strings.Contains(message, "fetching keys"):
+		// go-oidc reports an unreachable key endpoint under the same
+		// "failed to verify signature" prefix; an outage is not a bad signature.
+		return err
 	case strings.Contains(message, "id token issued by a different provider"):
 		return errors.Join(err, ErrOIDCIDTokenIssuerMismatch)
 	case strings.Contains(message, "failed to verify signature"),

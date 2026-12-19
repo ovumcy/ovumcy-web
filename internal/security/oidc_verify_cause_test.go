@@ -96,3 +96,13 @@ func TestClassifyIDTokenVerifyErrorLeavesOtherRefusalsUnclassified(t *testing.T)
 		t.Fatalf("expected an unrecognised refusal back unchanged, got %v", got)
 	}
 }
+
+// TestClassifyIDTokenVerifyErrorLeavesAKeyFetchOutageUnclassified: go-oidc
+// wraps a failed JWKS fetch as "failed to verify signature: fetching keys …"
+// (oidc/verify.go, oidc/jwks.go); that is an outage, not a bad signature.
+func TestClassifyIDTokenVerifyErrorLeavesAKeyFetchOutageUnclassified(t *testing.T) {
+	outage := errors.New("failed to verify signature: fetching keys oidc: get keys failed: 503 Service Unavailable")
+	if got := classifyIDTokenVerifyError(outage); got != outage {
+		t.Fatalf("expected a key-fetch outage back unclassified, got %v", got)
+	}
+}
