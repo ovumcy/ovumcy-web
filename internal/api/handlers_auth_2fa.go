@@ -221,8 +221,8 @@ func (handler *Handler) VerifyTOTPLogin(c fiber.Ctx) error {
 // completeForcedOIDCReset is the challenge an OIDC sign-in into an
 // operator-forced reset must pass before its reset token is minted: an
 // authenticator code or the account's unused recovery code, checked by
-// VerifySecondFactor on the sign-in totp budget, keyed (client, account). The
-// recovery code is only compared here; the reset it leads to rotates it.
+// VerifySecondFactor on the sign-in totp budget, keyed (client, account). A
+// recovery code that passes is spent here, before the reset token is minted.
 // Under OIDC_LOGIN_MODE=oidc_only nothing redeems a recovery code, so only an
 // authenticator code is taken.
 func (handler *Handler) completeForcedOIDCReset(c fiber.Ctx, grant totpPendingCookiePayload) error {
