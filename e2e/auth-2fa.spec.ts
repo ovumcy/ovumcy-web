@@ -270,9 +270,8 @@ test.describe('Auth: TOTP two-factor authentication', () => {
       .locator('[data-settings-2fa-disable-code]')
       .fill(generateSync({ secret, strategy: 'totp', epoch: Math.floor(Date.now() / 1000) + 30 }));
     await page.locator(DISABLE_2FA_SUBMIT).click();
-    // The form asks through the app's confirm modal before it submits.
-    await expect(page.locator('#confirm-modal')).toBeVisible();
-    await page.locator('#confirm-modal-accept').click();
+    // The password and the code are the confirmation: the form submits with no modal.
+    await expect(page.locator('#confirm-modal')).toBeHidden();
     // HTMX-intercepted; the panel re-renders in place as the disabled state with
     // its success status. Reload to render the setup view (DB now has
     // TOTPEnabled=false).
@@ -316,8 +315,6 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     await page.locator('input[name="password"]').fill(creds.password);
     await page.locator('[data-settings-2fa-disable-code]').fill('OVUM-AAAA-BBBB-CCCC');
     await page.locator(DISABLE_2FA_SUBMIT).click();
-    await expect(page.locator('#confirm-modal')).toBeVisible();
-    await page.locator('#confirm-modal-accept').click();
     // The client adopts only the refusal's text into a bare .status-error.
     await expect(page.locator('#settings-2fa-status .status-error')).toBeVisible({ timeout: 5_000 });
     await expect(page.locator('#settings-2fa-panel [data-settings-2fa-enabled]')).toBeVisible();
@@ -326,8 +323,6 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     await page.locator('input[name="password"]').fill(creds.password);
     await page.locator('[data-settings-2fa-disable-code]').fill(recoveryCode);
     await page.locator(DISABLE_2FA_SUBMIT).click();
-    await expect(page.locator('#confirm-modal')).toBeVisible();
-    await page.locator('#confirm-modal-accept').click();
     await expect(page.locator('#settings-2fa-panel [data-settings-2fa-disabled]')).toBeVisible({
       timeout: 5_000,
     });
@@ -347,8 +342,6 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     await page.locator('input[name="password"]').fill(creds.password);
     await page.locator('[data-settings-2fa-disable-code]').fill(recoveryCode);
     await page.locator(DISABLE_2FA_SUBMIT).click();
-    await expect(page.locator('#confirm-modal')).toBeVisible();
-    await page.locator('#confirm-modal-accept').click();
     // The client adopts only the refusal's text into a bare .status-error.
     await expect(page.locator('#settings-2fa-status .status-error')).toBeVisible({ timeout: 5_000 });
     await expect(page.locator('#settings-2fa-panel [data-settings-2fa-enabled]')).toBeVisible();

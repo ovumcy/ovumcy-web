@@ -98,9 +98,7 @@
       method="post"
       hx-delete="/api/v1/symptoms/{{.Symptom.ID}}"
       hx-target="#settings-symptoms"
-      hx-swap="outerHTML"
-      hx-confirm="{{t $.Messages "settings.symptoms.confirm_hide"}}"
-      data-confirm-accept="{{t $.Messages "settings.symptoms.hide"}}">
+      hx-swap="outerHTML">
       <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
       <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
       <input type="hidden" name="_method" value="DELETE">

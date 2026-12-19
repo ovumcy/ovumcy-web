@@ -34,8 +34,6 @@
       hx-delete="/api/v1/users/current/2fa"
       hx-target="#settings-2fa-status"
       hx-swap="innerHTML"
-      hx-confirm="{{t .Messages "settings.2fa.confirm_disable"}}"
-      data-confirm-accept="{{t .Messages "settings.2fa.disable_button"}}"
       class="space-y-4">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="_method" value="DELETE">

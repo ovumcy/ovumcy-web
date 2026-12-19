@@ -93,8 +93,6 @@
   "auth.register": "Créer un compte",
   "auth.signup": "S'inscrire",
   "auth.consent.label": "Je consens au traitement de mes données de santé reproductive",
-  "auth.consent.hint": "Confirmez avoir lu la",
-  "auth.consent.link_text": "politique de confidentialité",
   "auth.no_account": "Pas encore de compte ?",
   "auth.have_account": "Vous avez déjà un compte ?",
   "auth.forgot_password": "Se connecter avec votre code de récupération",
@@ -316,7 +314,6 @@
   "settings.symptoms.archived_badge": "Masqué",
   "settings.symptoms.empty": "Aucun symptôme personnalisé pour l'instant. Ajoutez-en un ci-dessus pour le rendre disponible dans les nouvelles entrées.",
   "settings.symptoms.empty_active": "Aucun symptôme personnalisé visible pour l'instant. Restaurez-en un ci-dessous ou ajoutez-en un nouveau ci-dessus.",
-  "settings.symptoms.confirm_hide": "Retirer ce symptôme personnalisé des nouvelles entrées ? Les journaux existants le conserveront.",
 
   "settings.export_csv": "Exporter en CSV",
   "settings.export_json": "Exporter en JSON",
@@ -1181,7 +1178,6 @@
   "settings.2fa.disable_code_hint": "Plus d'accès à l'application ? Saisissez votre code de récupération. Un code de récupération ne fonctionne plus une fois utilisé.",
   "settings.2fa.disabled_recovery_code_used_status": "Authentification à deux facteurs désactivée. Le code de récupération utilisé ne fonctionne plus : créez-en un nouveau dans les paramètres du compte.",
   "settings.2fa.local_password_required": "L'authentification à deux facteurs se confirme avec le mot de passe du compte, et ce compte n'en a pas encore. Définissez d'abord un mot de passe local, puis revenez ici.",
-  "settings.2fa.confirm_disable": "Désactiver l'authentification à deux facteurs ? La connexion ne demandera plus que votre mot de passe.",
   "settings.2fa.recovery_pointer": "Vérifiez ensuite votre code de récupération dans les paramètres du compte :",
   "error.totp_already_enabled": "L'authentification à deux facteurs est déjà activée pour ce compte.",
 
