@@ -63,6 +63,7 @@
   "auth.email": "E-mail",
   "auth.password": "Adgangskode",
   "validation.required": "Udfyld dette felt.",
+  "validation.required_checkbox": "Sæt flueben for at fortsætte.",
   "validation.email": "Indtast en gyldig e-mailadresse.",
   "auth.new_password": "Ny adgangskode",
   "auth.confirm_password": "Bekræft adgangskode",

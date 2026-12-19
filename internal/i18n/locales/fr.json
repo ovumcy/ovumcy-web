@@ -71,6 +71,7 @@
   "auth.password": "Mot de passe",
 
   "validation.required": "Veuillez remplir ce champ.",
+  "validation.required_checkbox": "Cochez cette case pour continuer.",
   "validation.email": "Veuillez saisir une adresse e-mail valide.",
 
   "auth.new_password": "Nouveau mot de passe",

@@ -71,7 +71,10 @@
     }
 
     if (input.validity.valueMissing) {
-      input.setCustomValidity(requiredMessage);
+      var checkboxMessage = input.type === "checkbox" && input.form && input.form.dataset
+        ? input.form.dataset.requiredCheckboxMessage
+        : "";
+      input.setCustomValidity(checkboxMessage || requiredMessage);
       return;
     }
     if (input.type === "email" && (input.validity.typeMismatch || !isAuthEmailValueValid(input.value))) {
@@ -146,9 +149,11 @@
     }
 
     if (typeof field.closest === "function") {
-      var passwordField = field.closest(".password-field");
-      if (passwordField) {
-        return passwordField;
+      // A checkbox sits inside its label row; an error placed beside the box
+      // itself would split the box from its text.
+      var wrapper = field.closest(".password-field, .remember-option");
+      if (wrapper) {
+        return wrapper;
       }
     }
 
