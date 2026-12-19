@@ -249,6 +249,29 @@ func TestSQLiteDisplayNameChangeLeavesNoRemnantInTheWAL(t *testing.T) {
 	}
 }
 
+// TestUpdateDisplayNameSurfacesAFailedWrite: a write that fails is reported,
+// not followed by the journal cut as if it had committed.
+func TestUpdateDisplayNameSurfacesAFailedWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "display-name-closed.db")
+	database, err := OpenDatabase(Config{Driver: DriverSQLite, SQLitePath: path})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	repos := NewRepositories(database)
+	userID := createDailyLogTestUser(t, database, "display-name-closed@example.com")
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatalf("sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sql db: %v", err)
+	}
+
+	if err := repos.Users.UpdateDisplayName(context.Background(), userID, "Unwritten Name"); err == nil {
+		t.Fatal("expected UpdateDisplayName on a closed database to return an error")
+	}
+}
+
 func assertNoMarkerInSQLiteFiles(t *testing.T, path string, marker string) {
 	t.Helper()
 	for _, file := range []string{path, path + "-wal", path + "-journal"} {
