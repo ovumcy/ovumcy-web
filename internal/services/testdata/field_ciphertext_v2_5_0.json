@@ -1,0 +1,62 @@
+{
+  "entries": [
+    {
+      "name": "owner1 totp",
+      "column": "users.totp_secret",
+      "owner_id": 1,
+      "format": "legacy",
+      "plaintext": "JBSWY3DPEHPK3PXP",
+      "ciphertext": "bDhfE67-YfXdDvTJXE-7Pqwd4cKyc7Wc0QNAnOn5dxmzw5xHBvjI5vSiXQE"
+    },
+    {
+      "name": "owner1 webhook",
+      "column": "users.webhook_url",
+      "owner_id": 1,
+      "format": "legacy",
+      "plaintext": "https://ntfy.example.test/owner-one",
+      "ciphertext": "K1ZbSmkhNoNFP3Wm6BIklzcoQxp3HTiWSh2QqeYqIXFMJLvaw9X76h9m6HIOIjGqOjlAWS0vsbzmTOmcnaSq"
+    },
+    {
+      "name": "owner2 totp",
+      "column": "users.totp_secret",
+      "owner_id": 2,
+      "format": "legacy",
+      "plaintext": "KRSXG5CTMVRXEZLU",
+      "ciphertext": "f8E2yu9JBFVBg52xrMUjAkhM6nJJ9ffWz8gvyAKwT9jMs7f3G6pgSHNODvU"
+    },
+    {
+      "name": "owner2 webhook",
+      "column": "users.webhook_url",
+      "owner_id": 2,
+      "format": "bound",
+      "plaintext": "https://ntfy.example.test/owner-two",
+      "ciphertext": "8mTnsMzrel7rs1nuYgHjXAl8sUgsCdKIvWHFwtse7Os6crF1xbiWOcPUzdkXHDYZ_lzCIRkCO3YD-9g9BfA4"
+    },
+    {
+      "name": "owner3 totp",
+      "column": "users.totp_secret",
+      "owner_id": 3,
+      "format": "bound",
+      "plaintext": "MFRGGZDFMZTWQ2LK",
+      "ciphertext": "kQ-Vcjchnh1ZPGbLRPZVSIucwJ0dbH4EsayF_4vFVEsJl6MmCKKyprNsGUo"
+    },
+    {
+      "name": "owner1 logout hint",
+      "column": "oidc_logout_states.id_token_hint",
+      "owner_id": 1,
+      "format": "legacy",
+      "plaintext": "fixture.id.token.hint-one",
+      "ciphertext": "UVV9YolWCVS3iDVv6Oh9cR-E-y95x1cFKROyJXyE7t6I2z2juEpj7VuEo2FWEkHWjgxG2xo"
+    },
+    {
+      "name": "owner2 logout hint",
+      "column": "oidc_logout_states.id_token_hint",
+      "owner_id": 2,
+      "format": "bound",
+      "plaintext": "fixture.id.token.hint-two",
+      "ciphertext": "6HN1s_jHIJtC8zXXtO6hUQNyI1B2qTn68Su4NMtHvwHaThVrDgFmrIccZwCK9pVepL9GrNQ"
+    }
+  ],
+  "generated_by": "internal/security field_crypto.go at tag v2.5.0: sealFieldCiphertext(plaintext, key, nil) for the legacy format, EncryptField(plaintext, key, aad) for the bound format; throwaway extract of the tag, no repository code involved",
+  "secret_key": "v250-upgrade-fixture-synthetic-key-0001"
+}

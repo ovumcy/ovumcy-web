@@ -557,9 +557,9 @@ func TestOIDCLogoutStateServiceSaveFieldsTrimmedAndUTC(t *testing.T) {
 		t.Fatalf("EndSessionEndpoint not trimmed: %q", store.saved.EndSessionEndpoint)
 	}
 	// The hint is sealed, so its trim shows only once it is opened again.
-	hint, isLegacy, err := security.DecryptField(store.saved.IDTokenHint, testOIDCLogoutStateKey, oidcLogoutIDTokenHintAAD(ownerID))
-	if err != nil || isLegacy || hint != "tok123" {
-		t.Fatalf("IDTokenHint not sealed trimmed for its owner: hint=%q isLegacy=%t err=%v", hint, isLegacy, err)
+	hint, err := security.DecryptField(store.saved.IDTokenHint, testOIDCLogoutStateKey, oidcLogoutIDTokenHintAAD(ownerID))
+	if err != nil || hint != "tok123" {
+		t.Fatalf("IDTokenHint not sealed trimmed for its owner: hint=%q err=%v", hint, err)
 	}
 	if store.saved.PostLogoutRedirectURL != "https://app.example.com/done" {
 		t.Fatalf("PostLogoutRedirectURL not trimmed: %q", store.saved.PostLogoutRedirectURL)

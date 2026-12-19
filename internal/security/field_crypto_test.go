@@ -18,12 +18,9 @@ func TestEncryptDecryptField_RoundTrip(t *testing.T) {
 		t.Fatal("EncryptField() returned plaintext unchanged")
 	}
 
-	decrypted, isLegacy, err := DecryptField(encrypted, key, aad)
+	decrypted, err := DecryptField(encrypted, key, aad)
 	if err != nil {
 		t.Fatalf("DecryptField() error: %v", err)
-	}
-	if isLegacy {
-		t.Fatal("freshly encrypted payload must not report isLegacy=true")
 	}
 	if decrypted != plaintext {
 		t.Fatalf("round-trip mismatch: got %q, want %q", decrypted, plaintext)
@@ -58,7 +55,7 @@ func TestDecryptField_WrongKey(t *testing.T) {
 		t.Fatalf("EncryptField() error: %v", err)
 	}
 
-	_, _, err = DecryptField(encrypted, key2, aad)
+	_, err = DecryptField(encrypted, key2, aad)
 	if err == nil {
 		t.Fatal("DecryptField() with wrong key should return an error")
 	}
@@ -77,7 +74,7 @@ func TestDecryptField_TamperedCiphertext(t *testing.T) {
 	if tampered == encrypted {
 		t.Skip("tampering had no effect on this input (coincidence)")
 	}
-	_, _, err = DecryptField(tampered, key, aad)
+	_, err = DecryptField(tampered, key, aad)
 	if err == nil {
 		t.Fatal("DecryptField() with tampered ciphertext should return an error")
 	}
@@ -106,7 +103,7 @@ func TestEncryptField_EmptyAAD(t *testing.T) {
 
 func TestDecryptField_EmptyKey(t *testing.T) {
 	aad := []byte("ovumcy.field.test:42")
-	_, _, err := DecryptField("somevalue", []byte{}, aad)
+	_, err := DecryptField("somevalue", []byte{}, aad)
 	if err == nil {
 		t.Fatal("DecryptField() with empty key should return an error")
 	}
@@ -115,7 +112,7 @@ func TestDecryptField_EmptyKey(t *testing.T) {
 func TestDecryptField_InvalidBase64(t *testing.T) {
 	key := []byte("a-sufficiently-long-test-secret!")
 	aad := []byte("ovumcy.field.test:42")
-	_, _, err := DecryptField("not!valid!base64!!", key, aad)
+	_, err := DecryptField("not!valid!base64!!", key, aad)
 	if err == nil {
 		t.Fatal("DecryptField() with invalid base64 should return an error")
 	}
@@ -135,30 +132,37 @@ func TestDecryptField_RejectsWrongAAD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EncryptField() error: %v", err)
 	}
-	if _, _, err := DecryptField(encrypted, key, aadB); err == nil {
+	if _, err := DecryptField(encrypted, key, aadB); err == nil {
 		t.Fatal("DecryptField() must reject a ciphertext sealed under a different aad")
 	}
 }
 
-// TestDecryptField_LegacyFallback captures the migration contract: a
-// ciphertext that was sealed BEFORE aad binding was added (i.e. with
-// aead.Seal(..., nil)) must still open under the new function, and the
-// isLegacy flag must be set so the caller knows to re-encrypt the value.
-// Without this fallback, every account whose TOTP was enabled before the
-// upgrade would lose their 2FA on the first post-upgrade login.
-func TestDecryptField_LegacyFallback(t *testing.T) {
+// TestDecryptField_RefusesALegacyUnboundCiphertext pins the retired fallback:
+// a ciphertext sealed BEFORE aad binding (aead.Seal(..., nil)) opens under any
+// aad of the same key, so the normal read path must refuse it. Only the
+// migration's OpenLegacyUnboundField opens that format, and it refuses a bound
+// value in turn, so a converted row is never taken for a legacy one.
+func TestDecryptField_RefusesALegacyUnboundCiphertext(t *testing.T) {
 	key := []byte("a-sufficiently-long-test-secret!")
+	aad := []byte("ovumcy.field.totp_secret:42")
 	legacyCiphertext := encryptFieldLegacyForTest(t, key, "JBSWY3DPEHPK3PXP")
 
-	plaintext, isLegacy, err := DecryptField(legacyCiphertext, key, []byte("ovumcy.field.totp_secret:42"))
+	if plaintext, err := DecryptField(legacyCiphertext, key, aad); err == nil {
+		t.Fatalf("DecryptField() opened a legacy unbound ciphertext (%d bytes of plaintext)", len(plaintext))
+	}
+	if plaintext, err := OpenLegacyUnboundField(legacyCiphertext, key); err != nil || plaintext != "JBSWY3DPEHPK3PXP" {
+		t.Fatalf("the migration door must open the legacy format: %q, %v", plaintext, err)
+	}
+
+	bound, err := EncryptField("JBSWY3DPEHPK3PXP", key, aad)
 	if err != nil {
-		t.Fatalf("DecryptField() error on legacy ciphertext: %v", err)
+		t.Fatalf("EncryptField() error: %v", err)
 	}
-	if plaintext != "JBSWY3DPEHPK3PXP" {
-		t.Fatalf("legacy plaintext mismatch: got %q", plaintext)
+	if _, err := OpenLegacyUnboundField(bound, key); err == nil {
+		t.Fatal("OpenLegacyUnboundField() opened an aad-bound ciphertext")
 	}
-	if !isLegacy {
-		t.Fatal("isLegacy must be true when opening a pre-aad ciphertext via the fallback path")
+	if _, err := OpenLegacyUnboundField(legacyCiphertext, nil); err == nil {
+		t.Fatal("OpenLegacyUnboundField() with an empty key must fail")
 	}
 }
 
@@ -171,7 +175,7 @@ func TestDecryptField_RejectsTooShortCiphertext(t *testing.T) {
 	key := []byte("a-sufficiently-long-test-secret!")
 	aad := []byte("ovumcy.field.test:42")
 	for _, short := range []string{"", "AA", "AAAA"} {
-		if _, _, err := DecryptField(short, key, aad); err == nil {
+		if _, err := DecryptField(short, key, aad); err == nil {
 			t.Fatalf("DecryptField(%q) must reject a too-short ciphertext", short)
 		}
 	}

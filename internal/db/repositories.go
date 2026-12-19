@@ -6,6 +6,7 @@ type Repositories struct {
 	Users                *UserRepository
 	OIDCIdentities       *OIDCIdentityRepository
 	OIDCLogout           *OIDCLogoutStateRepository
+	FieldCiphertexts     *FieldCiphertextRepository
 	DailyLogs            *DailyLogRepository
 	Symptoms             *SymptomRepository
 	RegisterPickupTokens *RegisterPickupTokenRepository
@@ -20,6 +21,7 @@ func NewRepositories(database *gorm.DB) *Repositories {
 		Users:                NewUserRepository(database),
 		OIDCIdentities:       NewOIDCIdentityRepository(database),
 		OIDCLogout:           NewOIDCLogoutStateRepository(database),
+		FieldCiphertexts:     NewFieldCiphertextRepository(database),
 		DailyLogs:            NewDailyLogRepository(database),
 		Symptoms:             NewSymptomRepository(database),
 		RegisterPickupTokens: NewRegisterPickupTokenRepository(database),

@@ -842,6 +842,16 @@ Read this before the first start of v2.0.0 on a database a v1.9.x release wrote.
 
 With `COOKIE_SECURE=true`, the session, CSRF, language and timezone cookies now carry the `__Host-` prefix (`__Secure-` for the OIDC callback, step-up and logout-bridge cookies). **Every browser is signed out once** on the first request after the upgrade: the old `ovumcy_auth` is no longer read, and the server expires it. Tell the owners on the instance to sign in again; nothing is lost. A reverse proxy or API client that reads or sends a cookie by name must use the prefixed name. An instance with `COOKIE_SECURE=false` keeps the unprefixed names and is not signed out.
 
+### Upgrading from v2.5.x: field encryption is rebound on start
+
+Three columns hold field-encrypted values: `users.totp_secret`, `users.webhook_url` and `oidc_logout_states.id_token_hint`. Early releases sealed them without binding them to their field and account, and later releases kept reading that format through a fallback. This release removes the fallback and converts what is left.
+
+1. **Back up first**: the database **and** the `SECRET_KEY` it was written under. The conversion rewrites those columns in place.
+2. **First start.** Before the listener opens, every non-empty ciphertext in those columns is checked. A value that already opens with its binding is skipped; an old-format value is decrypted once and sealed again bound to its row, with a compare-and-set on the value that was read (a write that lands in between wins). Each row is its own write, so an interrupted start leaves a mix and the next start finishes it. The log shows one line per changed column, for example `field encryption: users.totp_secret: 2 row(s) rebound to their account`, with counts only. Nothing is logged about keys, plaintext, ciphertext or accounts.
+3. **No flag to forget.** The pass runs on every start and decides from the data. A backup restored later with old-format rows is converted on the next start; until then those rows are refused like any value the key cannot open.
+4. **If the key is wrong** (a changed or rotated `SECRET_KEY`), rows that open under neither format are left byte for byte as they are, never deleted or overwritten, and the start continues with `field encryption: <column>: … N row(s) NOT converted and left untouched`. The affected accounts cannot pass the second factor (TOTP) or receive webhooks, as before. Set the `SECRET_KEY` the data was written under and restart: the rows convert then. Without that key the values cannot be recovered; the account owner re-enrols the second factor or re-saves the webhook endpoint.
+5. **Rollback.** Either restore the backup, or downgrade to v2.5.0: it already writes and reads bound ciphertext for all three columns (the binding and the fallback shipped together), so converted rows open there. Releases before v1.9.0 did not bind `users.webhook_url`; do not downgrade past v2.5.0 without the backup.
+
 ### Downgrade Caveats
 
 Migrations are forward-only. There is no `down.sql` and no automated rollback path.

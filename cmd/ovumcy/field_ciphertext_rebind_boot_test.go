@@ -1,0 +1,121 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/ovumcy/ovumcy-web/internal/db"
+	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/security"
+	"github.com/ovumcy/ovumcy-web/internal/services"
+)
+
+// TestMustRebindFieldCiphertextsConvertsAV250DatabaseOnStart drives the real
+// boot wrapper over a migrated database holding a TOTP secret written by the
+// v2.5.0 encryption code (the services testdata fixture): the secret is bound
+// to its owner afterwards, the startup line carries counts only, and a second
+// start prints nothing. Not parallel: it captures the process-wide log output.
+func TestMustRebindFieldCiphertextsConvertsAV250DatabaseOnStart(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "internal", "services", "testdata", "field_ciphertext_v2_5_0.json"))
+	if err != nil {
+		t.Fatalf("read the v2.5.0 fixture: %v", err)
+	}
+	var fixture struct {
+		SecretKey string `json:"secret_key"`
+		Entries   []struct {
+			Column     string `json:"column"`
+			Format     string `json:"format"`
+			Plaintext  string `json:"plaintext"`
+			Ciphertext string `json:"ciphertext"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatalf("parse the fixture: %v", err)
+	}
+	var legacy, plaintext string
+	for _, entry := range fixture.Entries {
+		if entry.Column == models.FieldColumnTOTPSecret && entry.Format == "legacy" {
+			legacy, plaintext = entry.Ciphertext, entry.Plaintext
+			break
+		}
+	}
+	if legacy == "" {
+		t.Fatal("the fixture holds no legacy TOTP secret")
+	}
+
+	database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "field-rebind-boot.db")})
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	t.Cleanup(func() { closeDatabase(database) })
+	repositories := db.NewRepositories(database)
+	owner := models.User{Email: "rebind-boot@example.com", PasswordHash: "hash", RecoveryCodeHash: "recovery", Role: models.RoleOwner, LocalAuthEnabled: true, OnboardingCompleted: true, CycleLength: 28, PeriodLength: 5}
+	if err := repositories.Users.Create(context.Background(), &owner); err != nil {
+		t.Fatalf("seed owner: %v", err)
+	}
+	if err := database.Model(&models.User{}).Where("id = ?", owner.ID).Update("totp_secret", legacy).Error; err != nil {
+		t.Fatalf("seed legacy secret: %v", err)
+	}
+
+	var output bytes.Buffer
+	log.SetOutput(&output)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	key := []byte(fixture.SecretKey)
+	mustRebindFieldCiphertexts(repositories, key)
+
+	stored, err := repositories.Users.FindByID(context.Background(), owner.ID)
+	if err != nil {
+		t.Fatalf("reload owner: %v", err)
+	}
+	opened, err := security.DecryptField(stored.TOTPSecret, key, []byte("ovumcy.field.totp_secret:"+strconv.FormatUint(uint64(owner.ID), 10)))
+	if err != nil || opened != plaintext {
+		t.Fatalf("the stored secret is not bound to its owner after the start (err=%v)", err)
+	}
+	line := output.String()
+	if !strings.Contains(line, "users.totp_secret: 1 row(s) rebound") {
+		t.Fatalf("the start must say what it converted, got %q", line)
+	}
+	for _, secret := range []string{fixture.SecretKey, legacy, stored.TOTPSecret, plaintext} {
+		if strings.Contains(line, secret) {
+			t.Fatal("the startup line carries key material, ciphertext or plaintext")
+		}
+	}
+
+	output.Reset()
+	mustRebindFieldCiphertexts(repositories, key)
+	if output.Len() != 0 {
+		t.Fatalf("a second start with nothing to convert must stay silent, got %q", output.String())
+	}
+}
+
+// TestFieldCiphertextRebindStartupMessages pins the operator-facing lines:
+// silent for columns that were already bound, counts only otherwise, and the
+// unreadable case names the recovery pointer, never a key or a row.
+func TestFieldCiphertextRebindStartupMessages(t *testing.T) {
+	if got := fieldCiphertextRebindStartupMessages([]services.FieldRebindOutcome{{Column: models.FieldColumnWebhookURL, AlreadyBound: 4}}); len(got) != 0 {
+		t.Fatalf("an all-bound column must stay silent, got %v", got)
+	}
+	got := fieldCiphertextRebindStartupMessages([]services.FieldRebindOutcome{
+		{Column: models.FieldColumnTOTPSecret, Rewritten: 2},
+		{Column: models.FieldColumnWebhookURL, Rewritten: 1, Unreadable: 3, Raced: 1},
+	})
+	if len(got) != 2 {
+		t.Fatalf("want one line per changed or pending column, got %v", got)
+	}
+	if strings.Contains(got[0], "NOT converted") {
+		t.Fatalf("a clean conversion must not warn: %q", got[0])
+	}
+	for _, want := range []string{"users.webhook_url", "1 row(s) rebound", "4 row(s) NOT converted", "3 unreadable", "1 changed during the pass", "Upgrade notes"} {
+		if !strings.Contains(got[1], want) {
+			t.Fatalf("the pending line is missing %q: %q", want, got[1])
+		}
+	}
+}

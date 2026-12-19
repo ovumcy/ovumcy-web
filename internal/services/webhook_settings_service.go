@@ -422,7 +422,7 @@ func (service *WebhookSettingsService) DecryptWebhookURL(userID uint, encryptedU
 	if strings.TrimSpace(encryptedURL) == "" {
 		return "", nil
 	}
-	plaintext, _, err := security.DecryptField(encryptedURL, service.secretKey, aadForWebhookURL(userID))
+	plaintext, err := security.DecryptField(encryptedURL, service.secretKey, aadForWebhookURL(userID))
 	if err != nil {
 		return "", err
 	}

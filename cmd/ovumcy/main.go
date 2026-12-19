@@ -73,6 +73,7 @@ func main() {
 	mustEnforceCalendarFeedRestoreFence(calendarFeedFence, config.CalendarFeedFenceOptOut)
 	mustEnforceCalendarFeedKeyRotation(repositories, []byte(config.SecretKey))
 	mustRenormalizeAuthEmails(repositories)
+	mustRebindFieldCiphertexts(repositories, []byte(config.SecretKey))
 	recomputeDerivedLutealPhases(repositories, location)
 	// The session epoch is loaded AFTER the restore fence: a boot that saw a
 	// restore has already replaced it inside the revocation's transaction, so
@@ -389,6 +390,44 @@ func mustRenormalizeAuthEmails(repositories *db.Repositories) {
 	if message := authEmailRenormalizeStartupMessage(outcome); message != "" {
 		log.Print(message)
 	}
+}
+
+// mustRebindFieldCiphertexts converts field ciphertext sealed before context
+// binding (users.totp_secret, users.webhook_url, oidc_logout_states.id_token_hint)
+// into ciphertext bound to its field and account. The pass is keyed on the data,
+// not on a recorded flag, so a restored backup with legacy rows is converted on
+// the next start. A storage error ends the boot (the next start continues); a
+// row no key opens is left untouched, logged by count only, and does not stop
+// the boot: that account's second factor or webhook is then refused, exactly as
+// an undecryptable field is refused elsewhere.
+func mustRebindFieldCiphertexts(repositories *db.Repositories, secretKey []byte) {
+	ctx, cancel := bootPassContext()
+	defer cancel()
+	outcomes, err := services.NewFieldCiphertextRebinder(repositories.FieldCiphertexts, secretKey).Run(ctx)
+	if err != nil {
+		log.Fatalf("field ciphertext conversion failed: %v", err) // codecov:ignore -- reachable only when the DB fails between migration and this pass
+	}
+	for _, message := range fieldCiphertextRebindStartupMessages(outcomes) {
+		log.Print(message)
+	}
+}
+
+// fieldCiphertextRebindStartupMessages renders one operator-facing line per
+// column the pass changed or could not read, and nothing for a column whose
+// rows were all bound already. Counts only: no key, plaintext, ciphertext or id.
+func fieldCiphertextRebindStartupMessages(outcomes []services.FieldRebindOutcome) []string {
+	messages := make([]string, 0, len(outcomes))
+	for _, outcome := range outcomes {
+		if outcome.Rewritten == 0 && outcome.Pending() == 0 {
+			continue
+		}
+		message := fmt.Sprintf("field encryption: %s: %d row(s) rebound to their account", outcome.Column, outcome.Rewritten)
+		if outcome.Pending() > 0 {
+			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d unreadable with the current SECRET_KEY, %d changed during the pass) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Unreadable, outcome.Raced)
+		}
+		messages = append(messages, message)
+	}
+	return messages
 }
 
 // recomputeDerivedLutealPhases runs the one-shot boot pass that rewrites the

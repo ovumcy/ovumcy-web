@@ -82,14 +82,6 @@ type TOTPUserRepository interface {
 	// written as totp_last_used_step in that same write: the step the
 	// enrollment code matched on enable, 0 on disable.
 	UpdateTOTPFieldsAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int, encryptedSecret string, enabled bool, lastUsedStep int64) error
-	// UpgradeTOTPSecretCiphertextCAS rewrites just the encrypted secret column
-	// WITHOUT bumping auth_session_version or touching totp_enabled — and only
-	// while totp_secret still equals oldCiphertext. It exists for transparent
-	// re-encryption of legacy ciphertexts under the new aad-bound format on a
-	// successful 2FA login: nothing about the account's security posture
-	// changed, so no active session should be revoked. applied is false when a
-	// concurrent re-enrollment or disable won.
-	UpgradeTOTPSecretCiphertextCAS(ctx context.Context, userID uint, oldCiphertext string, newCiphertext string) (applied bool, err error)
 	// ClaimTOTPStep atomically advances totp_last_used_step to step iff it is
 	// strictly greater than the persisted value. Returns true when the row was
 	// updated (the step is now consumed by this caller) and false when the step
@@ -198,20 +190,12 @@ type TOTPEnrollmentStep struct {
 // ErrTOTPReplayed so the caller can surface it separately in security logs.
 // Used during the 2FA login challenge.
 //
-// If the persisted ciphertext was sealed by a pre-aad version of EncryptField
-// (no aad binding), DecryptField returns isLegacy=true and we transparently
-// re-encrypt the secret under the current aad-bound format after a
-// successful step claim. The re-encryption uses a session-version-preserving
-// repo call so the user's current login does not get invalidated by what is
-// otherwise an internal storage upgrade. It is conditional on the ciphertext
-// this call opened: a re-enrollment or disable landing in between wins, and
-// the upgrade is dropped rather than restoring the old secret over the new
-// one. A session minted from the row read before this call dies anyway,
-// because both of those writers bump auth_session_version; a caller that
-// re-reads the row before minting does not inherit that guarantee.
+// A ciphertext sealed without the owner's aad (the format of early releases)
+// does not open here: the boot-time rebinder converts those rows before the
+// listener starts, and one it could not convert is refused as undecryptable.
 func (service *TOTPService) ValidateCode(ctx context.Context, userID uint, encryptedSecret, code string) (bool, error) {
 	aad := aadForTOTPSecret(userID)
-	rawSecret, isLegacy, err := security.DecryptField(encryptedSecret, service.secretKey, aad)
+	rawSecret, err := security.DecryptField(encryptedSecret, service.secretKey, aad)
 	if err != nil {
 		return false, fmt.Errorf("%w: %v", ErrTOTPSecretDecrypt, err)
 	}
@@ -225,15 +209,6 @@ func (service *TOTPService) ValidateCode(ctx context.Context, userID uint, encry
 	}
 	if !claimed {
 		return false, ErrTOTPReplayed
-	}
-
-	// Best-effort lazy re-encryption: failure here MUST NOT block login.
-	// A failed write leaves the legacy ciphertext for the next login to
-	// retry; a lost race leaves a newer secret that needs no upgrade.
-	if isLegacy {
-		if reEncrypted, encryptErr := security.EncryptField(rawSecret, service.secretKey, aad); encryptErr == nil {
-			_, _ = service.users.UpgradeTOTPSecretCiphertextCAS(ctx, userID, encryptedSecret, reEncrypted)
-		}
 	}
 	return true, nil
 }
@@ -364,7 +339,7 @@ func (service *TOTPService) totpFactorState(user models.User) (enrolled bool, ve
 	if user.TOTPSecret == "" {
 		return true, false
 	}
-	_, _, err := security.DecryptField(user.TOTPSecret, service.secretKey, aadForTOTPSecret(user.ID))
+	_, err := security.DecryptField(user.TOTPSecret, service.secretKey, aadForTOTPSecret(user.ID))
 	return true, err == nil
 }
 

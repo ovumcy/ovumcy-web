@@ -30,25 +30,24 @@ func TestDecryptFieldOpensPreConsolidationGoldenCiphertexts(t *testing.T) {
 	key := []byte(goldenFieldSecretKey)
 	aad := []byte(goldenFieldAAD)
 
-	plaintext, isLegacy, err := DecryptField(goldenFieldCiphertextAAD, key, aad)
+	plaintext, err := DecryptField(goldenFieldCiphertextAAD, key, aad)
 	if err != nil {
 		t.Fatalf("golden aad-bound ciphertext no longer decrypts: %v", err)
 	}
 	if plaintext != goldenFieldPlaintext {
 		t.Fatalf("golden aad-bound ciphertext decrypted to %q, want %q", plaintext, goldenFieldPlaintext)
 	}
-	if isLegacy {
-		t.Fatal("golden aad-bound ciphertext reported isLegacy=true, want false")
-	}
 
-	plaintext, isLegacy, err = DecryptField(goldenFieldCiphertextLegacy, key, aad)
+	// The legacy value is refused by the normal path and opens only through
+	// the migration's door.
+	if _, err = DecryptField(goldenFieldCiphertextLegacy, key, aad); err == nil {
+		t.Fatal("golden legacy ciphertext opened through the normal read path")
+	}
+	plaintext, err = OpenLegacyUnboundField(goldenFieldCiphertextLegacy, key)
 	if err != nil {
-		t.Fatalf("golden legacy ciphertext no longer decrypts via the fallback path: %v", err)
+		t.Fatalf("golden legacy ciphertext no longer opens through the migration door: %v", err)
 	}
 	if plaintext != goldenFieldPlaintext {
 		t.Fatalf("golden legacy ciphertext decrypted to %q, want %q", plaintext, goldenFieldPlaintext)
-	}
-	if !isLegacy {
-		t.Fatal("golden legacy ciphertext reported isLegacy=false, want true")
 	}
 }
