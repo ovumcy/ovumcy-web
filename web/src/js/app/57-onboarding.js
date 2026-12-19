@@ -651,24 +651,24 @@
           }
         });
 
-        // htmx sends from its own listener on the form, before the submit
-        // reaches this root, so the missing date is refused here, before the
-        // request leaves.
-        root.addEventListener("htmx:beforeRequest", function (event) {
+        // htmx sends from its own listener on the form and ignores a cancelled
+        // submit, so a missing date is refused while the event is still
+        // travelling down to the form: it never reaches htmx.
+        root.addEventListener("submit", function (event) {
           var form = event.target;
-          var config = event.detail && event.detail.requestConfig;
-          var trigger = config && config.triggeringEvent;
+          var currentState = this.__ovumcyOnboardingState;
           var startDateError;
           if (!form || !form.matches || !form.matches("form[data-onboarding-form-step='1']")) {
             return;
           }
-          startDateError = onboardingStepOneRefusal(this.__ovumcyOnboardingState, trigger && trigger.submitter);
+          startDateError = onboardingStepOneRefusal(currentState, event.submitter);
           if (startDateError) {
             event.preventDefault();
-            clearOnboardingStatus(this.__ovumcyOnboardingState, "1");
-            renderOnboardingStartDateError(this.__ovumcyOnboardingState, startDateError);
+            event.stopPropagation();
+            clearOnboardingStatus(currentState, "1");
+            renderOnboardingStartDateError(currentState, startDateError);
           }
-        });
+        }, true);
 
         root.addEventListener("submit", function (event) {
           var form = event.target;
@@ -679,12 +679,6 @@
             // The skip answers step 1 without a date, so it bypasses the date
             // check; the step-2 form is told afterwards, once the server took it.
             currentState.skipStart = !!(event.submitter && event.submitter.matches && event.submitter.matches("[data-onboarding-skip-start]"));
-            var startDateError = onboardingStepOneRefusal(currentState, event.submitter);
-            if (startDateError) {
-              event.preventDefault();
-              clearOnboardingStatus(currentState, "1");
-              renderOnboardingStartDateError(currentState, startDateError);
-            }
             return;
           }
 
