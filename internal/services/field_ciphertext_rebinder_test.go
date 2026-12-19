@@ -239,7 +239,10 @@ func scenarioUpgradesTheV250Format(t *testing.T) {
 		}
 		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 2, 1, 0)
 		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 1, 1, 0)
-		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 1, 1, 0)
+		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 0, 1, 0)
+		if got := outcomeFor(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint); got.Refused != 1 {
+			t.Fatalf("an unbound logout hint must be refused, not converted: %+v", got)
+		}
 
 		snapshot := map[string]string{}
 		for _, entry := range fixture.Entries {
@@ -252,6 +255,13 @@ func scenarioUpgradesTheV250Format(t *testing.T) {
 				stored, aad = readUserCiphertext(t, database, entry.OwnerID, "webhook_url"), aadForWebhookURL(entry.OwnerID)
 			default:
 				stored, aad = readLogoutHint(t, database, logoutSessions[entry.OwnerID]), oidcLogoutIDTokenHintAAD(entry.OwnerID)
+				if entry.Format == "legacy" {
+					// No release wrote this column unbound: the row stays for the reader to refuse.
+					if stored != entry.Ciphertext {
+						t.Fatalf("%s: an unbound logout hint was rewritten", entry.Name)
+					}
+					continue
+				}
 			}
 			requireBound(t, fixture.key(), stored, aad, entry.Plaintext)
 			if _, err := security.OpenLegacyUnboundField(stored, fixture.key()); err == nil {
@@ -285,7 +295,7 @@ func scenarioUpgradesTheV250Format(t *testing.T) {
 		}
 		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 0, 3, 0)
 		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 2, 0)
-		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 0, 2, 0)
+		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 0, 1, 0)
 		if again := readUserCiphertext(t, database, 1, "totp_secret"); again != snapshot["owner1 totp"] {
 			t.Fatal("a second run rewrote a bound row")
 		}
@@ -397,7 +407,10 @@ func scenarioLeavesAWrongKeyRowByteForByteUntouched(t *testing.T) {
 		}
 		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 0, 0, 2)
 		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 0, 1)
-		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 0, 0, 1)
+		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 0, 0, 0)
+		if got := outcomeFor(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint); got.Refused != 1 {
+			t.Fatalf("an unbound logout hint is never opened: %+v", got)
+		}
 
 		if got := readUserCiphertext(t, database, legacyOwner.ID, "totp_secret"); got != legacy {
 			t.Fatal("a wrong-key legacy row was modified")
@@ -523,7 +536,7 @@ func scenarioNeverClobbersAConcurrentWrite(t *testing.T) {
 	})
 }
 
-func TestFieldCiphertextRebinderRefusesAnUnattributedLogoutRow(t *testing.T) {
+func TestFieldCiphertextRebinderLeavesUnboundLogoutHintsForTheReader(t *testing.T) {
 	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-unattributed")
 	fixture := loadUpgradeFixture(t)
 	legacy := fixture.legacyCiphertext(t, models.FieldColumnOIDCLogoutIDTokenHint)
@@ -540,11 +553,68 @@ func TestFieldCiphertextRebinderRefusesAnUnattributedLogoutRow(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	got := outcomeFor(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint)
-	if got.Rewritten != 1 || got.Unreadable != 1 {
-		t.Fatalf("logout outcome %+v, want the owned row converted and the unattributed one left", got)
+	if got.Rewritten != 0 || got.Refused == 0 || got.Refused != got.Pending() {
+		t.Fatalf("logout outcome %+v, want every unbound hint refused and none converted", got)
 	}
-	if readLogoutHint(t, database, "orphan-session") != legacy {
-		t.Fatal("an unattributed row was rewritten")
+	if readLogoutHint(t, database, "owned-session") != legacy {
+		t.Fatal("an unbound logout hint was rewritten")
+	}
+}
+
+// An unbound ciphertext names no field, so one moved into another column must
+// not come out sealed as that column's own value: a TOTP seed in a logout hint
+// would otherwise be sent to the provider on sign-out, and a webhook endpoint
+// in a TOTP column would become a second factor.
+func TestFieldCiphertextRebinderRefusesAnUnboundValueMovedFromAnotherColumn(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-moved")
+	fixture := loadUpgradeFixture(t)
+	legacyTOTP := fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret)
+	legacyWebhook := fixture.legacyCiphertext(t, models.FieldColumnWebhookURL)
+	owner := createTwoOwnerUser(t, database, "moved-owner@example.com", nil)
+	setUserCiphertext(t, database, owner.ID, "totp_secret", legacyWebhook)
+	setUserCiphertext(t, database, owner.ID, "webhook_url", legacyTOTP)
+	seedLogoutHint(t, database, "moved-session", owner.ID, legacyTOTP)
+
+	outcomes, err := newRebinder(database, fixture.key()).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, column := range []string{models.FieldColumnTOTPSecret, models.FieldColumnWebhookURL, models.FieldColumnOIDCLogoutIDTokenHint} {
+		if got := outcomeFor(t, outcomes, column); got.Rewritten != 0 || got.Refused != 1 {
+			t.Fatalf("%s: outcome %+v, want the moved value refused", column, got)
+		}
+	}
+	if readUserCiphertext(t, database, owner.ID, "totp_secret") != legacyWebhook ||
+		readUserCiphertext(t, database, owner.ID, "webhook_url") != legacyTOTP ||
+		readLogoutHint(t, database, "moved-session") != legacyTOTP {
+		t.Fatal("a moved unbound value was rewritten")
+	}
+}
+
+func TestLegacyPlaintextShapes(t *testing.T) {
+	for value, want := range map[string]bool{
+		"JBSWY3DPEHPK3PXP":                true,
+		"JBSWY3DPEHPK3PXP====":            true,
+		"JBSWY3DP":                        false,
+		"https://ntfy.example.test/owner": false,
+		"not base32!":                     false,
+	} {
+		if got := legacyTOTPSecretShape(value); got != want {
+			t.Fatalf("legacyTOTPSecretShape(%q) = %v, want %v", value, got, want)
+		}
+	}
+	for value, want := range map[string]bool{
+		"https://ntfy.example.test/owner": true,
+		"HTTP://hooks.example.test":       true,
+		"JBSWY3DPEHPK3PXP":                false,
+		"ftp://files.example.test":        false,
+		"https://":                        false,
+		"https://a.example.test/\r\nx":    false,
+		"%zz":                             false,
+	} {
+		if got := legacyWebhookURLShape(value); got != want {
+			t.Fatalf("legacyWebhookURLShape(%q) = %v, want %v", value, got, want)
+		}
 	}
 }
 

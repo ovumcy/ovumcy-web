@@ -150,6 +150,9 @@ func TestDecryptField_RefusesALegacyUnboundCiphertext(t *testing.T) {
 	if plaintext, err := DecryptField(legacyCiphertext, key, aad); err == nil {
 		t.Fatalf("DecryptField() opened a legacy unbound ciphertext (%d bytes of plaintext)", len(plaintext))
 	}
+	if plaintext, err := DecryptField(legacyCiphertext, key, nil); err == nil {
+		t.Fatalf("DecryptField() with an empty aad opened a legacy unbound ciphertext (%d bytes of plaintext)", len(plaintext))
+	}
 	if plaintext, err := OpenLegacyUnboundField(legacyCiphertext, key); err != nil || plaintext != "JBSWY3DPEHPK3PXP" {
 		t.Fatalf("the migration door must open the legacy format: %q, %v", plaintext, err)
 	}

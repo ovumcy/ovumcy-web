@@ -105,7 +105,7 @@ func TestFieldCiphertextRebindStartupMessages(t *testing.T) {
 	}
 	got := fieldCiphertextRebindStartupMessages([]services.FieldRebindOutcome{
 		{Column: models.FieldColumnTOTPSecret, Rewritten: 2},
-		{Column: models.FieldColumnWebhookURL, Rewritten: 1, Unreadable: 3, Raced: 1},
+		{Column: models.FieldColumnWebhookURL, Rewritten: 1, Unreadable: 2, Raced: 1, Refused: 1},
 	})
 	if len(got) != 2 {
 		t.Fatalf("want one line per changed or pending column, got %v", got)
@@ -113,7 +113,7 @@ func TestFieldCiphertextRebindStartupMessages(t *testing.T) {
 	if strings.Contains(got[0], "NOT converted") {
 		t.Fatalf("a clean conversion must not warn: %q", got[0])
 	}
-	for _, want := range []string{"users.webhook_url", "1 row(s) rebound", "4 row(s) NOT converted", "3 unreadable", "1 changed during the pass", "Upgrade notes"} {
+	for _, want := range []string{"users.webhook_url", "1 row(s) rebound", "4 row(s) NOT converted", "2 unreadable", "1 changed during the pass", "1 not a value this column holds", "Upgrade notes"} {
 		if !strings.Contains(got[1], want) {
 			t.Fatalf("the pending line is missing %q: %q", want, got[1])
 		}
