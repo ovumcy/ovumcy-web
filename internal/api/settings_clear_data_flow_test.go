@@ -23,6 +23,9 @@ func TestClearDataRemovesTrackedCalendarEntriesAndResetsCycleSettings(t *testing
 	}
 
 	assertClearDataPostconditions(t, scenario.database, scenario.user)
+	if got := response.Header.Get(headerClearSiteData); got != `"storage"` {
+		t.Fatalf("a committed clear-data must send Clear-Site-Data \"storage\" and nothing broader, got %q", got)
+	}
 }
 
 func TestClearDataRejectsMissingPassword(t *testing.T) {
@@ -59,6 +62,9 @@ func TestClearDataRejectsInvalidPassword(t *testing.T) {
 		t.Fatalf("expected invalid password error, got %q", got)
 	}
 	assertClearDataPreconditionsRemain(t, scenario.database, scenario.user)
+	if got := response.Header.Get(headerClearSiteData); got != "" {
+		t.Fatalf("a refused clear-data must not tell the browser to drop its storage, got %q", got)
+	}
 }
 
 func TestValidateClearDataPasswordAcceptsCorrectPassword(t *testing.T) {
