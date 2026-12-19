@@ -393,7 +393,8 @@ func mustRenormalizeAuthEmails(repositories *db.Repositories) {
 }
 
 // mustRebindFieldCiphertexts converts field ciphertext sealed before context
-// binding (users.totp_secret, users.webhook_url, oidc_logout_states.id_token_hint)
+// binding (only users.totp_secret was ever written that way; the webhook and
+// logout-hint columns were bound from their first sealed release)
 // into ciphertext bound to its field and account. The pass is keyed on the data,
 // not on a recorded flag, so a restored backup with legacy rows is converted on
 // the next start. A storage error ends the boot (the next start continues); a
