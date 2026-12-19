@@ -1428,6 +1428,8 @@ func (service *DayService) refreshDerivedCycleSettings(ctx context.Context, user
 	}
 
 	if err := refreshLutealPhaseUnderOwnerSession(ctx, service.users, service.withinTransaction, userID, now, location); err != nil {
-		log.Printf("refreshDerivedCycleSettings: luteal_phase for user %d not refreshed: %v", userID, err)
+		// Neither the owner id nor the driver's error text goes to the default log
+		// stream: the line says only that the cache was left for the next write.
+		log.Print("refreshDerivedCycleSettings: luteal_phase not refreshed")
 	}
 }
