@@ -8,6 +8,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # A new release waits before it is offered: minor 5 days, patch 3, and 5 for
+    # an ecosystem that does not report semver. Security updates ignore cooldown.
+    cooldown:
+      default-days: 5
+      semver-minor-days: 5
+      semver-patch-days: 3
     open-pull-requests-limit: 5
     groups:
       go-minor-patch:
@@ -17,6 +23,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # A new release waits before it is offered: minor 5 days, patch 3, and 5 for
+    # an ecosystem that does not report semver. Security updates ignore cooldown.
+    cooldown:
+      default-days: 5
+      semver-minor-days: 5
+      semver-patch-days: 3
     open-pull-requests-limit: 5
     groups:
       npm-minor-patch:
@@ -26,6 +38,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # A new release waits before it is offered: minor 5 days, patch 3, and 5 for
+    # an ecosystem that does not report semver. Security updates ignore cooldown.
+    cooldown:
+      default-days: 5
+      semver-minor-days: 5
+      semver-patch-days: 3
     open-pull-requests-limit: 5
     groups:
       actions:
@@ -35,6 +53,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # A new release waits before it is offered: minor 5 days, patch 3, and 5 for
+    # an ecosystem that does not report semver. Security updates ignore cooldown.
+    cooldown:
+      default-days: 5
+      semver-minor-days: 5
+      semver-patch-days: 3
     open-pull-requests-limit: 5
     # A pre-release golang builder is refused by CI, not here. Dependabot treats
     # `1.27rc2` as simply newer than `1.26.6` and opened exactly that bump, which
@@ -68,6 +92,12 @@ updates:
       - "/docs/examples/reverse-proxy/traefik-postgres"
     schedule:
       interval: "weekly"
+    # A new release waits before it is offered: minor 5 days, patch 3, and 5 for
+    # an ecosystem that does not report semver. Security updates ignore cooldown.
+    cooldown:
+      default-days: 5
+      semver-minor-days: 5
+      semver-patch-days: 3
     open-pull-requests-limit: 5
     groups:
       compose-images:
