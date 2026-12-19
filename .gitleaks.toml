@@ -127,4 +127,12 @@ id = "generic-api-key"
       # next to it; a full-history scan needs the value covered regardless.
       # Never issued to an account.
       '''OVUM-ABCD-2345-EFGH''',
+
+      # conflictEnvKey / conflictFileKey in one historical shape of
+      # cmd/ovumcy/secret_key_conflict_test.go: two made-up hex strings that
+      # only prove SECRET_KEY and SECRET_KEY_FILE disagree. HEAD builds
+      # low-entropy values at run time instead; the commit that carried
+      # these cannot be rewritten (force-push is disabled).
+      '''e7c1a94f02b5d83a6c1e9f40b7d2a58c3e6f1049''',
+      '''5b0d93e1c8a742f6d1b3a09e84c7f25a6d0e3b91''',
     ]
