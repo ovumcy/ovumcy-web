@@ -321,6 +321,24 @@ for (const width of [320, 375]) {
   });
 }
 
+for (const width of [320, 375]) {
+  test(`each logged-day dot on the recent-cycles stack fits its own day cell at ${width}px (WEB-644)`, async ({ page }) => {
+    await seedAccountWithCycles(page, `stack-dot-${width}`, { symptoms: true });
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto('/stats');
+    const cells = page.locator('.stats-cycle-stack-band .stats-cycle-stack-day[data-logged="true"]');
+    await expect(cells.first()).toBeVisible();
+    const overflowing = await cells.evaluateAll((els) =>
+      els.flatMap((el) => {
+        const cell = el.getBoundingClientRect().width;
+        const dot = parseFloat(getComputedStyle(el, '::before').width);
+        return dot > cell ? [`dot ${dot}px in a ${cell}px cell`] : [];
+      }),
+    );
+    expect(overflowing.slice(0, 5), 'a dot wider than its cell runs into its neighbours').toEqual([]);
+  });
+}
+
 test('the danger-zone password rows stack the field over the button on a phone (WEB-439)', async ({ page }) => {
   await seedAccountWithCycles(page, 'zoom-danger-rows');
   await page.setViewportSize({ width: 320, height: 700 });
