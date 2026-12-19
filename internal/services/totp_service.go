@@ -99,6 +99,10 @@ type TOTPUserRepository interface {
 	// a disable confirmed with the recovery code: the TOTP columns are cleared
 	// and the recovery code is spent in one compare-and-set write.
 	DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int) error
+	// ConsumeRecoveryCodeAndRevokeSessions spends the recovery code in one
+	// compare-and-set write that advances auth_session_version and returns the
+	// version it left (a forced reset's second-factor challenge).
+	ConsumeRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int) (int, error)
 }
 
 // aadForTOTPSecret returns the additional-authenticated-data used to bind
@@ -319,6 +323,30 @@ func (service *TOTPService) DisableTOTP(ctx context.Context, userID uint, expect
 		return fmt.Errorf("%w: %v", ErrTOTPUpdateFailed, err)
 	}
 	return nil
+}
+
+// SpendRecoveryCodeForForcedReset spends the recovery code the second-factor
+// challenge of an operator-forced reset was answered with, in one write that
+// also advances auth_session_version from expectedSessionVersion, and returns
+// the version it left. The reset token is minted only after it, bound to that
+// version, so the code cannot be presented a second time while the reset is
+// pending. A proof earned with an authenticator code spends nothing and returns
+// expectedSessionVersion unchanged: that code is already claimed by its step.
+func (service *TOTPService) SpendRecoveryCodeForForcedReset(ctx context.Context, userID uint, expectedSessionVersion int, proof TOTPDisableProof) (int, error) {
+	if !proof.verified || proof.userID != userID {
+		return 0, ErrTOTPDisableUnproven
+	}
+	if !proof.recoveryCodeUsed {
+		return expectedSessionVersion, nil
+	}
+	next, err := service.users.ConsumeRecoveryCodeAndRevokeSessions(ctx, userID, NormalizeAuthSessionVersion(expectedSessionVersion))
+	if err != nil {
+		if errors.Is(err, ErrAuthSessionVersionChanged) {
+			return 0, ErrAuthSessionVersionChanged
+		}
+		return 0, fmt.Errorf("%w: %v", ErrTOTPUpdateFailed, err)
+	}
+	return next, nil
 }
 
 // totpFactorState derives the ternary TOTP state for user by attempting the

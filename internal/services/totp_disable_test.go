@@ -52,6 +52,50 @@ func TestDisableTOTPWithARecoveryCodeProofSpendsTheCode(t *testing.T) {
 	}
 }
 
+func TestSpendRecoveryCodeForForcedResetSpendsOnlyARecoveryCodeProof(t *testing.T) {
+	ctx := context.Background()
+	for _, testCase := range []struct {
+		label string
+		proof TOTPDisableProof
+		err   error
+	}{
+		{label: "zero proof", proof: TOTPDisableProof{}, err: ErrTOTPDisableUnproven},
+		{label: "proof for another account", proof: TOTPDisableProof{verified: true, userID: 7}, err: ErrTOTPDisableUnproven},
+	} {
+		repo := &stubTOTPUserRepo{}
+		svc := NewTOTPService(repo, []byte(totpDisableTestKey), nil)
+		if _, err := svc.SpendRecoveryCodeForForcedReset(ctx, 99, 3, testCase.proof); !errors.Is(err, testCase.err) {
+			t.Fatalf("%s: err = %v, want %v", testCase.label, err, testCase.err)
+		}
+		if repo.recoveryCodeConsumed {
+			t.Fatalf("%s: spent a code without a proof", testCase.label)
+		}
+	}
+
+	repo := &stubTOTPUserRepo{}
+	svc := NewTOTPService(repo, []byte(totpDisableTestKey), nil)
+	version, err := svc.SpendRecoveryCodeForForcedReset(ctx, 99, 3, TOTPDisableProof{verified: true, userID: 99})
+	if err != nil || version != 3 || repo.recoveryCodeConsumed {
+		t.Fatalf("authenticator proof: version=%d err=%v consumed=%t, want 3, nil, false", version, err, repo.recoveryCodeConsumed)
+	}
+
+	version, err = svc.SpendRecoveryCodeForForcedReset(ctx, 99, 3, TOTPDisableProof{verified: true, userID: 99, recoveryCodeUsed: true})
+	if err != nil || version != 4 || !repo.recoveryCodeConsumed {
+		t.Fatalf("recovery proof: version=%d err=%v consumed=%t, want 4, nil, true", version, err, repo.recoveryCodeConsumed)
+	}
+
+	repo = &stubTOTPUserRepo{updateErr: ErrAuthSessionVersionChanged}
+	svc = NewTOTPService(repo, []byte(totpDisableTestKey), nil)
+	if _, err := svc.SpendRecoveryCodeForForcedReset(ctx, 99, 3, TOTPDisableProof{verified: true, userID: 99, recoveryCodeUsed: true}); !errors.Is(err, ErrAuthSessionVersionChanged) {
+		t.Fatalf("moved version: err = %v, want ErrAuthSessionVersionChanged", err)
+	}
+	repo = &stubTOTPUserRepo{updateErr: errors.New("disk")}
+	svc = NewTOTPService(repo, []byte(totpDisableTestKey), nil)
+	if _, err := svc.SpendRecoveryCodeForForcedReset(ctx, 99, 3, TOTPDisableProof{verified: true, userID: 99, recoveryCodeUsed: true}); !errors.Is(err, ErrTOTPUpdateFailed) {
+		t.Fatalf("storage fault: err = %v, want ErrTOTPUpdateFailed", err)
+	}
+}
+
 func TestVerifySecondFactorWithTheRecoveryCode(t *testing.T) {
 	code, hash, err := GenerateRecoveryCodeHash()
 	if err != nil {

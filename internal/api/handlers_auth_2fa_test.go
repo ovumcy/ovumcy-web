@@ -57,6 +57,15 @@ func (r *dbUserRepoForTest) UpdateTOTPFieldsAndRevokeSessions(ctx context.Contex
 	}).Error
 }
 
+func (r *dbUserRepoForTest) ConsumeRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int) (int, error) {
+	err := r.db.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]any{
+		"recovery_code_hash":        "",
+		"recovery_code_revealed_at": nil,
+		"auth_session_version":      gorm.Expr("auth_session_version + 1"),
+	}).Error
+	return expectedSessionVersion + 1, err
+}
+
 func (r *dbUserRepoForTest) DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, _ int) error {
 	return r.db.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]any{
 		"totp_secret":               "",

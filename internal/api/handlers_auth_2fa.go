@@ -258,7 +258,8 @@ func (handler *Handler) completeForcedOIDCReset(c fiber.Ctx, grant totpPendingCo
 	}
 
 	attempt := services.ReauthAttempt{ClientKey: requestClientKey(c), UserID: user.ID, Now: time.Now()}
-	if _, err := handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, attempt, user, code); err != nil {
+	proof, err := handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, attempt, user, code)
+	if err != nil {
 		spec := forcedOIDCResetSecondFactorErrorSpec(err)
 		if errors.Is(err, services.ErrTOTPRateLimited) {
 			handler.clearTOTPPendingCookie(c)
@@ -266,6 +267,26 @@ func (handler *Handler) completeForcedOIDCReset(c fiber.Ctx, grant totpPendingCo
 		handler.logSecurityError(c, "auth.2fa", spec)
 		return handler.respondMappedError(c, spec)
 	}
+	// A recovery code that stood in for the authenticator is spent now, in the
+	// write that advances the session version the reset token is bound to: left
+	// standing, it would verify again at this challenge until the reset was
+	// completed. The token below is minted from the version that write left; the
+	// rest of the in-memory row is kept as it was verified, since the stop check
+	// inside the issue ran against it a moment ago and must not now read the
+	// code it just spent as missing.
+	spentVersion, err := handler.totpService.SpendRecoveryCodeForForcedReset(c.Context(), user.ID, user.AuthSessionVersion, proof)
+	if err != nil {
+		var spec APIErrorSpec
+		if errors.Is(err, services.ErrAuthSessionVersionChanged) {
+			handler.clearTOTPPendingCookie(c)
+			spec = totpSessionExpiredErrorSpec()
+		} else {
+			spec = totpInternalErrorSpec()
+		}
+		handler.logSecurityError(c, "auth.2fa", spec)
+		return handler.respondMappedError(c, spec)
+	}
+	user.AuthSessionVersion = spentVersion
 
 	if spec, fields, err := handler.issueForcedOIDCReset(c, &user); err != nil {
 		// codecov:ignore:start -- defensive: SignInStop above already passed, and the token and its cookie fail only without a session epoch or an AEAD seal, both proven by the pending cookie just opened

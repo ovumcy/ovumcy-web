@@ -88,6 +88,12 @@ func (stub *stubTOTPUserRepo) UpdateTOTPFieldsAndRevokeSessions(ctx context.Cont
 	return stub.updateErr
 }
 
+func (stub *stubTOTPUserRepo) ConsumeRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int) (int, error) {
+	stub.recoveryCodeConsumed = true
+	stub.updatedUserID = userID
+	return expectedSessionVersion + 1, stub.updateErr
+}
+
 func (stub *stubTOTPUserRepo) DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, _ int) error {
 	stub.updateTOTPCalled = true
 	stub.recoveryCodeConsumed = true
