@@ -63,6 +63,7 @@ services:
       - REMINDER_SCHEDULER_HOUR=${REMINDER_SCHEDULER_HOUR:-}
       - REMEMBER_ME_TTL_DAYS=${REMEMBER_ME_TTL_DAYS:-}
       - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
+      - SECRET_KEY_FILE=${SECRET_KEY_FILE:-/run/secrets/ovumcy_secret_key}
     init: true
     security_opt:
       - no-new-privileges:true
@@ -86,13 +87,17 @@ services:
       # out, clears every webhook endpoint and revokes every local password, once
       # (docs/self-hosted.md, "Losing it reads as a restore").
       - ovumcy_fence:/app/fence
-      # Optional: mount a file-backed app secret and set SECRET_KEY_FILE=/run/secrets/ovumcy_secret_key in .env
-      # - ./secrets/ovumcy_secret_key:/run/secrets/ovumcy_secret_key:ro
       # Optional: mount a private OIDC CA bundle and set OIDC_CA_FILE=/run/certs/oidc-provider-ca.pem in .env
       # - ./certs/oidc-provider-ca.pem:/run/certs/oidc-provider-ca.pem:ro
       # DATABASE_URL_FILE and OIDC_CLIENT_SECRET_FILE support the same Docker
-      # Swarm/Compose secrets pattern as SECRET_KEY_FILE above — mount a secret
+      # Swarm/Compose secrets pattern as SECRET_KEY_FILE — mount a secret
       # file and point the *_FILE variable at its in-container path.
+    # The app secret comes from ./secrets/ovumcy_secret_key, mounted read-only at
+    # /run/secrets/ovumcy_secret_key (SECRET_KEY_FILE above). A file, unlike an
+    # environment variable, does not show in `docker inspect`. To pass SECRET_KEY
+    # in .env instead, delete this block and the top-level `secrets:` block.
+    secrets:
+      - ovumcy_secret_key
     healthcheck:
       test: ["CMD", "/app/ovumcy", "healthcheck"]
       interval: 30s
@@ -108,3 +113,7 @@ volumes:
     name: ovumcy_data
   ovumcy_fence:
     name: ovumcy_fence
+
+secrets:
+  ovumcy_secret_key:
+    file: ./secrets/ovumcy_secret_key
