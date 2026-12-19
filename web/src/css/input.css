@@ -4655,15 +4655,17 @@
     border-end-end-radius: 2px;
   }
 
-  /* The recorded day is the ribbon's dot near the top of the cell. */
+  /* The recorded day is the ribbon's dot near the top of the cell. On a phone
+     a cell is narrower than the dot, so the dot shrinks with it: a fixed 6px
+     dot overlapped its neighbours into one solid bar. */
   &[data-logged='true']::before {
     content: '';
     position: absolute;
     top: 4px;
     left: 50%;
-    width: 6px;
-    height: 6px;
-    margin-left: -3px;
+    width: min(6px, calc(100% - 1px));
+    aspect-ratio: 1;
+    translate: -50% 0;
     border-radius: 50%;
     background: var(--ink-strong);
     box-shadow: 0 0 0 1px var(--surface-card);
