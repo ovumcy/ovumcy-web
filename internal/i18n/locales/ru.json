@@ -1015,7 +1015,7 @@
   "settings.cycle_day_reminders.day_label": "День цикла",
   "settings.cycle_day_reminders.hour_label": "Время",
   "settings.cycle_day_reminders.label_label": "Подпись (необязательно)",
-  "settings.cycle_day_reminders.label_hint": "Помогает вспомнить, для чего это напоминание. Хранится на сервере без шифрования и показывается в ваших настройках; на вебхук уходит, только если отметить флажок ниже.",
+  "settings.cycle_day_reminders.label_hint": "Помогает вспомнить, для чего это напоминание. Хранится на сервере без шифрования и показывается в Ваших настройках; на вебхук уходит, только если отметить флажок ниже.",
   "settings.cycle_day_reminders.send_label": "Включать подпись в уведомление",
   "settings.cycle_day_reminders.send_label_warning": "Если отмечено, подпись покидает этот сервер вместе с уведомлением и попадает на адрес вебхука.",
   "settings.cycle_day_reminders.add": "Добавить напоминание",
