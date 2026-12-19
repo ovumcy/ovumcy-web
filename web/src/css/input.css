@@ -4570,11 +4570,15 @@
   position: relative;
   display: flex;
   align-items: stretch;
-  gap: 1px;
-  height: 1.35rem;
-  border-radius: var(--radius-mark);
-  overflow: hidden;
-  background: var(--surface-quiet);
+  gap: 2px;
+  height: 2.25rem;
+  /* The fertile line hangs below the cells, as on the ribbon, and needs the
+     room. */
+  margin-bottom: 0.4rem;
+
+  @media (max-width: 640px) {
+    height: 1.625rem;
+  }
 
   /* A cycle longer than the axis stops at the cap, not at its own end, so two
      such rows are drawn the same width whatever their lengths. The hatched
@@ -4587,7 +4591,7 @@
     position: absolute;
     inset: 0 0 0 auto;
     width: 0.45rem;
-    border-radius: 0 var(--radius-mark) var(--radius-mark) 0;
+    border-radius: 0 4px 4px 0;
     background: repeating-linear-gradient(
       135deg,
       var(--surface-quiet) 0 2px,
@@ -4602,6 +4606,7 @@
   position: relative;
   flex: 1 1 0;
   min-width: 0;
+  border-radius: 4px;
 
   /* Past this row's own length there is no cycle: the cell holds the columns
      in line and paints nothing, which is what makes a shorter cycle read as
@@ -4628,25 +4633,55 @@
     background: rgb(var(--phase-follicular) / 0.35);
   }
 
+  /* The fertile window is the ribbon's line: one continuous stretch under the
+     cells, the peak day in the same tone, the ends of a run rounded. */
   &[data-fertile='true']::after {
     content: '';
     position: absolute;
-    inset: auto 0 0 0;
-    height: 0.25rem;
+    inset: auto -1px -6px -1px;
+    height: 4px;
     background: rgb(var(--cal-fertile-ink) / 0.9);
   }
 
-  &[data-fertile-peak='true']::after {
-    height: 0.3125rem;
-    background: rgb(var(--cal-fertile-peak));
+  &[data-fertile='true']:not([data-fertile='true'] + *)::after {
+    left: 0;
+    border-start-start-radius: 2px;
+    border-end-start-radius: 2px;
   }
 
+  &[data-fertile='true']:not(:has(+ [data-fertile='true']))::after {
+    right: 0;
+    border-start-end-radius: 2px;
+    border-end-end-radius: 2px;
+  }
+
+  /* The recorded day is the ribbon's dot near the top of the cell. */
   &[data-logged='true']::before {
     content: '';
     position: absolute;
-    inset: 0 0 auto 0;
-    height: 0.1875rem;
+    top: 4px;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    margin-left: -3px;
+    border-radius: 50%;
     background: var(--ink-strong);
+    box-shadow: 0 0 0 1px var(--surface-card);
+  }
+}
+
+/* The key's swatches are these cells at key size; the fertile line sits inside
+   the swatch, where one hanging below would run into the next row. */
+[data-cycle-stack-legend] .stats-cycle-stack-day {
+  border-radius: 3px;
+
+  &[data-fertile='true']::after {
+    inset: auto 0 0 0;
+    border-radius: 0;
+  }
+
+  &[data-logged='true']::before {
+    top: 3px;
   }
 }
 

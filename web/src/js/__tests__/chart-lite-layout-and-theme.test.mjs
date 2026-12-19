@@ -32,7 +32,7 @@ function createRecordingContext() {
     });
   }
   for (const op of ["scale", "clearRect", "beginPath", "closePath", "moveTo", "lineTo", "stroke", "fill", "arc", "fillRect", "strokeRect", "save", "restore", "setLineDash"]) {
-    context[op] = (...args) => calls.push({ op, args });
+    context[op] = (...args) => calls.push({ op, args, lineWidth: state.lineWidth });
   }
   context.fillText = (...args) => calls.push({ op: "fillText", args, textAlign: state.textAlign });
   context.measureText = (text) => ({ width: String(text).length * GLYPH_WIDTH });
@@ -180,4 +180,52 @@ test("the cannot-draw fallback is the template's text", async () => {
   const text = dom.window.document.getElementById("chart").textContent;
   dom.window.close();
   assert.equal(text, "Diagramm nicht darstellbar.");
+});
+
+test("the reference label never lands on the data line at phone width", async () => {
+  // A series that dives through the average at both ends and runs well clear
+  // of it between, drawn on a 320 px canvas: both ends of the reference line
+  // sit on the data line, so the label has to find its place along the line.
+  const values = [24, 34, 33, 33, 33, 34, 24];
+  const { dom, context } = await render(
+    { kind: "bar", labels: labels(values.length), values, baseline: 29.3 },
+    { attributes: { "data-days-suffix": " d", "data-baseline-label": "Average" } },
+  );
+  dom.window.close();
+  const drawn = lastRender(context.calls);
+  const label = drawn.find((call) => call.op === "fillText" && call.textAlign === "right" && String(call.args[0]).startsWith("Average"));
+  assert.ok(label, "the reference line carries a label");
+  const right = label.args[1];
+  const baseline = label.args[2];
+  const left = right - String(label.args[0]).length * GLYPH_WIDTH;
+  const top = baseline - 12;
+
+  const stretches = [];
+  let previous = null;
+  for (const call of drawn.filter((entry) => entry.op === "moveTo" || entry.op === "lineTo")) {
+    if (call.lineWidth < 2) {
+      continue;
+    }
+    const point = { x: call.args[0], y: call.args[1] };
+    // The label sits 6 px above the reference line, which is itself a stroke
+    // of this width; it is not part of the data line.
+    const isReferenceLine = point.y === baseline + 6 && previous && previous.y === point.y;
+    if (call.op === "lineTo" && previous && !isReferenceLine) {
+      stretches.push([previous, point]);
+    }
+    previous = point;
+  }
+  assert.equal(stretches.length, values.length - 1, "the data line was found among the recorded strokes, the flat reference line aside");
+
+  for (const [from, to] of stretches) {
+    const overlapLeft = Math.max(Math.min(from.x, to.x), left);
+    const overlapRight = Math.min(Math.max(from.x, to.x), right);
+    if (overlapLeft > overlapRight) {
+      continue;
+    }
+    const yAt = (x) => from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x);
+    const low = Math.min(yAt(overlapLeft), yAt(overlapRight));
+    const high = Math.max(yAt(overlapLeft), yAt(overlapRight));
+    assert.ok(high < top || low > baseline, `the label box (${left}..${right}, ${top}..${baseline}) is clear of the line stretch ${JSON.stringify([from, to])}`);
+  }
 });

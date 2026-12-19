@@ -397,7 +397,32 @@
     context.restore();
   }
 
-  function drawBaseline(context, padding, width, height, yForValue, baseline, baselineLabel, valueSuffix, valueDecimals, color, obstacles, markerX) {
+  // Whether a straight stretch of the data line passes through a box, the
+  // line's own width counted in.
+  function segmentCrossesBox(segment, left, top, right, bottom) {
+    var pad = SERIES_LINE_WIDTH / 2;
+    var x1 = segment.x1;
+    var y1 = segment.y1;
+    var x2 = segment.x2;
+    var y2 = segment.y2;
+    var spanLeft = Math.max(Math.min(x1, x2), left - pad);
+    var spanRight = Math.min(Math.max(x1, x2), right + pad);
+    if (spanLeft > spanRight) {
+      return false;
+    }
+    var yAt = function (x) {
+      return x2 === x1 ? y1 : y1 + ((y2 - y1) * (x - x1)) / (x2 - x1);
+    };
+    var yLeft = yAt(spanLeft);
+    var yRight = yAt(spanRight);
+    if (x2 === x1) {
+      yLeft = Math.min(y1, y2);
+      yRight = Math.max(y1, y2);
+    }
+    return Math.max(yLeft, yRight) >= top - pad && Math.min(yLeft, yRight) <= bottom + pad;
+  }
+
+  function drawBaseline(context, padding, width, height, yForValue, baseline, baselineLabel, valueSuffix, valueDecimals, color, obstacles, markerX, segments) {
     var baselineY = yForValue(baseline);
 
     context.save();
@@ -432,6 +457,14 @@
         { right: rightEdge, y: clampY(baselineY + 14) },
         { right: leftEdge, y: clampY(baselineY + 14) }
       ];
+      // On a narrow plot the two ends can both sit on the data line, so the
+      // label also slides along the reference line, above then below it, in
+      // steps until a spot clear of the line shows up.
+      var slideStep = 8;
+      for (var slideRight = rightEdge - slideStep; slideRight - textWidth >= padding.left; slideRight -= slideStep) {
+        candidates.push({ right: slideRight, y: clampY(baselineY - 6) });
+        candidates.push({ right: slideRight, y: clampY(baselineY + 14) });
+      }
       var best = null;
       var bestScore = Infinity;
       for (var candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
@@ -440,6 +473,12 @@
           candidate.right = padding.left + textWidth;
         }
         var score = 0;
+        var segmentList = segments || [];
+        for (var segmentIndex = 0; segmentIndex < segmentList.length; segmentIndex++) {
+          if (segmentCrossesBox(segmentList[segmentIndex], candidate.right - textWidth, candidate.y - 12, candidate.right, candidate.y)) {
+            score++;
+          }
+        }
         var obstacleList = obstacles || [];
         for (var obstacleIndex = 0; obstacleIndex < obstacleList.length; obstacleIndex++) {
           var obstacle = obstacleList[obstacleIndex];
@@ -1090,7 +1129,19 @@
         }
       }
       var markerX = isFiniteNumber(chartData.markerIndex) ? xForIndex(chartData.markerIndex) : null;
-      drawBaseline(context, padding, innerWidth, innerHeight, yForValue, chartData.baseline, baselineLabel, valueSuffix, valueDecimals, colors.baseline, obstacles, markerX);
+      // The stretches of the data line itself, a gap in the series ending one.
+      var lineSegments = [];
+      for (var lineIndex = 1; lineIndex < plotValues.length; lineIndex++) {
+        if (isFiniteNumber(plotValues[lineIndex - 1]) && isFiniteNumber(plotValues[lineIndex])) {
+          lineSegments.push({
+            x1: xForIndex(lineIndex - 1),
+            y1: yForValue(plotValues[lineIndex - 1]),
+            x2: xForIndex(lineIndex),
+            y2: yForValue(plotValues[lineIndex])
+          });
+        }
+      }
+      drawBaseline(context, padding, innerWidth, innerHeight, yForValue, chartData.baseline, baselineLabel, valueSuffix, valueDecimals, colors.baseline, obstacles, markerX, lineSegments);
     }
 
     if (overlay) {
