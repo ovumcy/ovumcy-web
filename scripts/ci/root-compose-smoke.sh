@@ -109,13 +109,17 @@ fi
 
 compose config -q || fail "the compose file does not validate"
 
+# docker inspect prints an empty line for an unknown container before it fails,
+# so the fallback must replace the output, not append to it.
+app_state() { local s; s="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$project" 2>/dev/null)" || s=absent; printf "%s\n" "$s"; }
+
 if [ "$mode" = missing ] || [ "$mode" = empty ] || [ "$mode" = dir ]; then
   # Docker Engine may refuse to create the container for a missing file, so a
   # failing `up` is an accepted way for the stack to stop.
   compose up -d >/dev/null 2>&1 || echo "note [$mode]: compose up exited non-zero" >&2
   stopped=""
   for _ in $(seq 1 40); do
-    state="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$project" 2>/dev/null || echo absent)"
+    state="$(app_state)"
     case "$state" in
       *healthy*) [ "${state#*unhealthy}" = "$state" ] && fail "the app became healthy with a $mode key file" ;;
     esac
@@ -129,7 +133,7 @@ if [ "$mode" = missing ] || [ "$mode" = empty ] || [ "$mode" = dir ]; then
   # makes a looping container briefly `running` on every attempt, so only a
   # healthy reading (the key was found somewhere else) fails the run.
   for _ in $(seq 1 20); do
-    state="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$project" 2>/dev/null || echo absent)"
+    state="$(app_state)"
     if [ "$state" = "running healthy" ]; then
       fail "the app is up again with a $mode key file (state: $state)"
     fi
