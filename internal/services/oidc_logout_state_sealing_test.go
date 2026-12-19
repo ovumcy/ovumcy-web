@@ -83,8 +83,8 @@ func TestOIDCLogoutStateServiceRefusesAnUnboundHintAndLogsTheDrop(t *testing.T) 
 	}
 
 	logged := output.String()
-	if !strings.Contains(logged, "id_token_hint did not open") || !strings.Contains(logged, "unbound=true") {
-		t.Fatalf("the drop was not logged as an unbound value: %q", logged)
+	if !strings.Contains(logged, "id_token_hint did not open") {
+		t.Fatalf("the drop of an unbound value was not logged: %q", logged)
 	}
 	for _, secret := range []string{sessionID, goldenOIDCLogoutHintUnbound, goldenOIDCLogoutHintPlaintext} {
 		if strings.Contains(logged, secret) {

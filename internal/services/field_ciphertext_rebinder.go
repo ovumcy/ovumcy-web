@@ -2,8 +2,11 @@ package services
 
 import (
 	"context"
+	"encoding/base32"
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/security"
@@ -45,6 +48,12 @@ type FieldCiphertextStore interface {
 type FieldCiphertextColumn struct {
 	Name string
 	AAD  func(ownerID uint) []byte
+	// LegacyPlaintext accepts a value opened in the unbound format only when it
+	// has the shape this column stores. An unbound value carries no field or
+	// account, so without it a ciphertext moved in from another column would be
+	// sealed as this column's own. nil: no release wrote this column unbound,
+	// so such a value is never opened and the reader keeps refusing it.
+	LegacyPlaintext func(plaintext string) bool
 }
 
 // FieldCiphertextColumns is every column that stores security.EncryptField
@@ -53,10 +62,33 @@ type FieldCiphertextColumn struct {
 // when one is missing here.
 func FieldCiphertextColumns() []FieldCiphertextColumn {
 	return []FieldCiphertextColumn{
-		{Name: models.FieldColumnTOTPSecret, AAD: aadForTOTPSecret},
-		{Name: models.FieldColumnWebhookURL, AAD: aadForWebhookURL},
+		{Name: models.FieldColumnTOTPSecret, AAD: aadForTOTPSecret, LegacyPlaintext: legacyTOTPSecretShape},
+		{Name: models.FieldColumnWebhookURL, AAD: aadForWebhookURL, LegacyPlaintext: legacyWebhookURLShape},
+		// Sealed with its owner binding from its first sealed release.
 		{Name: models.FieldColumnOIDCLogoutIDTokenHint, AAD: oidcLogoutIDTokenHintAAD},
 	}
+}
+
+// legacyTOTPSecretShape: an unpadded base32 seed of at least 80 bits, what
+// every release's enrolment generated.
+func legacyTOTPSecretShape(plaintext string) bool {
+	decoded, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.TrimRight(plaintext, "="))
+	return err == nil && len(decoded) >= 10
+}
+
+// legacyWebhookURLShape: an absolute http(s) URL with a host on one line. It
+// tells an endpoint from a TOTP seed or a token; the delivery path applies the
+// full endpoint policy as before.
+func legacyWebhookURLShape(plaintext string) bool {
+	if strings.ContainsAny(plaintext, "\r\n") {
+		return false
+	}
+	parsed, err := url.Parse(plaintext)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	return scheme == "http" || scheme == "https"
 }
 
 // FieldRebindOutcome counts what one pass did to one column. It carries no
@@ -69,10 +101,15 @@ type FieldRebindOutcome struct {
 	Unreadable int
 	// Raced rows changed between the read and the write; the newer value won.
 	Raced int
+	// Refused rows are unbound but hold nothing this column could have held
+	// unbound; they were left untouched and the reader keeps refusing them.
+	Refused int
 }
 
 // Pending is the number of rows this pass could not leave bound.
-func (outcome FieldRebindOutcome) Pending() int { return outcome.Unreadable + outcome.Raced }
+func (outcome FieldRebindOutcome) Pending() int {
+	return outcome.Unreadable + outcome.Raced + outcome.Refused
+}
 
 const fieldRebindBatchSize = 100
 
@@ -130,9 +167,17 @@ func (rebinder *FieldCiphertextRebinder) rebindRow(ctx context.Context, column F
 		outcome.AlreadyBound++
 		return nil
 	}
+	if column.LegacyPlaintext == nil {
+		outcome.Refused++
+		return nil
+	}
 	plaintext, err := security.OpenLegacyUnboundField(row.Value, rebinder.secretKey)
 	if err != nil || row.OwnerID == 0 {
 		outcome.Unreadable++
+		return nil
+	}
+	if !column.LegacyPlaintext(plaintext) {
+		outcome.Refused++
 		return nil
 	}
 	bound, err := security.EncryptField(plaintext, rebinder.secretKey, aad)

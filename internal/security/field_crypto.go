@@ -44,6 +44,10 @@ func DecryptField(encoded string, secretKey []byte, aad []byte) (string, error) 
 	if len(secretKey) == 0 {
 		return "", errors.New("field crypto: secret key is required")
 	}
+	if len(aad) == 0 {
+		// An empty aad would open the unbound format through the normal path.
+		return "", errors.New("field crypto: aad is required")
+	}
 	return openFieldCiphertext(encoded, secretKey, aad)
 }
 

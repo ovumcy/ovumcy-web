@@ -423,7 +423,7 @@ func fieldCiphertextRebindStartupMessages(outcomes []services.FieldRebindOutcome
 		}
 		message := fmt.Sprintf("field encryption: %s: %d row(s) rebound to their account", outcome.Column, outcome.Rewritten)
 		if outcome.Pending() > 0 {
-			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d unreadable with the current SECRET_KEY, %d changed during the pass) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Unreadable, outcome.Raced)
+			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d unreadable with the current SECRET_KEY, %d changed during the pass, %d not a value this column holds) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Unreadable, outcome.Raced, outcome.Refused)
 		}
 		messages = append(messages, message)
 	}
