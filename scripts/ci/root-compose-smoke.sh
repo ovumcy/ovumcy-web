@@ -11,14 +11,24 @@
 #   both  an instance mid-upgrade: the file is mounted and SECRET_KEY is still in
 #         .env, which takes precedence.
 #
+# Three more modes break the key file and expect the stack to stay down:
+#
+#   missing  no file at ./secrets/ovumcy_secret_key (Docker Engine refuses to
+#            create the container; Docker Desktop makes a directory there);
+#   empty    a zero-byte file;
+#   dir      a directory in place of the file.
+#
+# In each, the app container must never report healthy, and must be absent,
+# exited or restarting, so the stack fails closed instead of starting keyless.
+#
 # OVUMCY_IMAGE picks the app image (default: the release the compose file pins).
 # KEEP_STACK=1 leaves the stack up. Needs bash, openssl and docker compose with
 # `!reset` support. The key is generated per run and never printed.
 set -euo pipefail
 
 mode="${1:-}"
-case "$mode" in file | env | both) ;; *)
-  echo "usage: $0 <file|env|both>" >&2
+case "$mode" in file | env | both | missing | empty | dir) ;; *)
+  echo "usage: $0 <file|env|both|missing|empty|dir>" >&2
   exit 2
   ;;
 esac
@@ -70,10 +80,22 @@ secret="$(openssl rand -hex 32)"
   echo "PORT=${SMOKE_PORT:-18080}"
   echo "REGISTRATION_MODE=closed"
   echo "SECRET_KEY_FILE="
-  if [ "$mode" = file ]; then echo "SECRET_KEY="; else echo "SECRET_KEY=$secret"; fi
+  case "$mode" in
+    env | both) echo "SECRET_KEY=$secret" ;;
+    *) echo "SECRET_KEY=" ;;
+  esac
   if [ -n "${OVUMCY_IMAGE:-}" ]; then echo "OVUMCY_IMAGE=$OVUMCY_IMAGE"; fi
 } > .env
-if [ "$mode" != env ]; then
+case "$mode" in
+  missing) mkdir -p -m 700 secrets ;;
+  empty)
+    mkdir -p -m 700 secrets
+    : > secrets/ovumcy_secret_key
+    chmod 644 secrets/ovumcy_secret_key
+    ;;
+  dir) mkdir -p -m 755 secrets/ovumcy_secret_key ;;
+esac
+if [ "$mode" = file ] || [ "$mode" = both ]; then
   mkdir -p -m 700 secrets
   (umask 077 && printf '%s\n' "$secret" > secrets/ovumcy_secret_key)
   # The image runs as uid 10001; without sudo the file is made world-readable.
@@ -86,6 +108,35 @@ if [ "$mode" != env ]; then
 fi
 
 compose config -q || fail "the compose file does not validate"
+
+if [ "$mode" = missing ] || [ "$mode" = empty ] || [ "$mode" = dir ]; then
+  # Docker Engine may refuse to create the container for a missing file, so a
+  # failing `up` is an accepted way for the stack to stop.
+  compose up -d >/dev/null 2>&1 || echo "note [$mode]: compose up exited non-zero" >&2
+  stopped=""
+  for _ in $(seq 1 40); do
+    state="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$project" 2>/dev/null || echo absent)"
+    case "$state" in
+      *healthy*) [ "${state#*unhealthy}" = "$state" ] && fail "the app became healthy with a $mode key file" ;;
+    esac
+    case "$state" in
+      absent | exited* | restarting*) stopped="$state"; break ;;
+    esac
+    sleep 2
+  done
+  [ -n "$stopped" ] || fail "the app neither stopped nor restart-looped with a $mode key file (last state: ${state:-none})"
+  # The app must keep failing rather than recover; a healthy reading after the
+  # first stop would mean the key was found somewhere else.
+  sleep 10
+  state="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$project" 2>/dev/null || echo absent)"
+  case "$state" in
+    absent | exited* | restarting*) ;;
+    *) fail "the app is up again with a $mode key file (state: $state)" ;;
+  esac
+  echo "root compose smoke OK [$mode]: stopped ($stopped)"
+  exit 0
+fi
+
 compose up -d --wait --wait-timeout 120 || {
   compose logs --no-color ovumcy 2>&1 | tail -20 >&2
   fail "the stack did not become healthy"
