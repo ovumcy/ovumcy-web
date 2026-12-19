@@ -142,12 +142,16 @@ func (handler *Handler) ensureRequestMessages(c fiber.Ctx) {
 	c.Locals(contextMessagesKey, handler.i18n.Messages(language))
 }
 
+// The language cookie is HttpOnly because no page script reads or writes it
+// (TestNoPageScriptTouchesTheLanguageCookie); the timezone cookie below is not,
+// since the page scripts write it. Whoever gives a script the language cookie
+// drops this flag with the same change.
 func (handler *Handler) setLanguageCookie(c fiber.Ctx, language string) {
 	c.Cookie(&fiber.Cookie{
 		Name:     handler.preferenceCookieName(languageCookieName),
 		Value:    handler.i18n.NormalizeLanguage(language),
 		Path:     "/",
-		HTTPOnly: false,
+		HTTPOnly: true,
 		Secure:   handler.cookieSecure,
 		SameSite: "Lax",
 		Expires:  time.Now().AddDate(1, 0, 0),
@@ -165,7 +169,7 @@ func (handler *Handler) clearLanguageCookie(c fiber.Ctx) {
 		Name:     handler.preferenceCookieName(languageCookieName),
 		Value:    "",
 		Path:     "/",
-		HTTPOnly: false,
+		HTTPOnly: true,
 		Secure:   handler.cookieSecure,
 		SameSite: "Lax",
 		Expires:  time.Now().Add(-1 * time.Hour),
