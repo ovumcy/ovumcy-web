@@ -270,6 +270,8 @@ The repository root `docker-compose.yml` and every example stack read the applic
 
 **Upgrading a stack, or the root compose file, that already runs with `SECRET_KEY` in `.env`: put that same key in the file, never a new one.** (Or delete the `secrets:` blocks to keep passing it in `.env`.) The file is only another way to pass the instance key. A freshly generated key goes unnoticed while `SECRET_KEY` stays in `.env`, which takes precedence, and replaces the instance key the moment you remove it, with the consequences listed under [Secret Handling and Rotation](#secret-handling-and-rotation).
 
+When both are set and hold different keys, the app starts with `SECRET_KEY` and logs a warning at boot: it says that `SECRET_KEY` is in use, that `SECRET_KEY_FILE` is ignored, and that removing `SECRET_KEY` switches the instance to the file's key, which ends every session and leaves the TOTP secrets and webhook URLs sealed under the current key unreadable. The warning never prints either key, any part of one, or a digest of one. Equal keys, or only one source set, log nothing extra.
+
 ```sh
 mkdir -p -m 700 secrets
 # A new instance: a new key

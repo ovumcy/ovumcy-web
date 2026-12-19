@@ -478,7 +478,7 @@ TRUSTED_PROXIES=127.0.0.1,::1
 
 The essentials:
 
-- Always set a strong secret through `SECRET_KEY` or `SECRET_KEY_FILE`; the file path must be readable by the running process, which for Docker means a path inside the container.
+- Always set a strong secret through `SECRET_KEY` or `SECRET_KEY_FILE`; the file path must be readable by the running process, which for Docker means a path inside the container. If both are set, `SECRET_KEY` wins; when they hold different keys, boot logs a warning, since removing `SECRET_KEY` later switches keys and ends sessions and makes TOTP secrets and webhook URLs unreadable.
 - `DEFAULT_LANGUAGE` accepts `en`, `ru`, `es`, `fr`, `de`, `it`, `da`, and `ms` (unset or empty means `en`; a regional tag such as `de-AT` resolves to its base language). Any other value refuses the boot, and `ovumcy notify`, with an error listing the supported codes.
 - `REGISTRATION_MODE` is `first-owner` (the default when unset), `open` or `closed`. Unset, the sign-up page creates the instance's first account and closes once any account exists; add further owners with `ovumcy users create`. `open` keeps self-service sign-up open to anyone who reaches the page (releases up to v2.5.0 treated an unset value this way); `closed` refuses even the first sign-up, for pre-provisioned instances.
 - Set `COOKIE_SECURE=true` when serving over HTTPS, and enable `TRUST_PROXY_ENABLED` only behind a trusted reverse proxy.
