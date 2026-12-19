@@ -1374,6 +1374,18 @@ func (f *forcedOIDCResetChallenge) flagForReset(t *testing.T) {
 	f.user = reloaded
 }
 
+// storedUser reloads the account row and makes it the account the stubbed
+// exchange resolves to, as a real exchange would read it fresh.
+func (f *forcedOIDCResetChallenge) storedUser(t *testing.T) models.User {
+	t.Helper()
+	var reloaded models.User
+	if err := f.database.First(&reloaded, f.user.ID).Error; err != nil {
+		t.Fatalf("reload user: %v", err)
+	}
+	f.user = reloaded
+	return reloaded
+}
+
 // callback runs an SSO sign-in that resolves to the account. The stub stands
 // in for OIDCLoginService.Authenticate, so its result carries the fields the
 // service derives for an account with both flags.
@@ -1590,6 +1602,35 @@ func TestOIDCForcedResetChallengeRecoveryCodeIsSpentByTheReset(t *testing.T) {
 	pending := f.pendingFromCallback(t)
 	assertForcedResetChallengeRefused(t, f.submit(t, pending, f.recoveryCode), http.StatusUnauthorized, "totp invalid code")
 	assertForcedResetChallengePassed(t, f.submit(t, pending, f.currentCode(t)))
+}
+
+// TestOIDCForcedResetChallengeSpendsTheRecoveryCodeWhenItGrantsTheReset pins
+// that the code which passed the challenge is gone before the reset is
+// completed: the row loses its hash in the write that moves the session
+// version, the token minted from it still redeems, and neither the same grant
+// nor a fresh challenge for the still-pending reset verifies it a second time.
+func TestOIDCForcedResetChallengeSpendsTheRecoveryCodeWhenItGrantsTheReset(t *testing.T) {
+	t.Parallel()
+	f := newForcedOIDCResetChallenge(t)
+	pending := f.pendingFromCallback(t)
+	versionBefore := f.storedUser(t).AuthSessionVersion
+
+	resetCookie := assertForcedResetChallengePassed(t, f.submit(t, pending, f.recoveryCode))
+	after := f.storedUser(t)
+	if after.RecoveryCodeHash != "" {
+		t.Fatal("expected the recovery code to be spent by the write that granted the reset")
+	}
+	if after.AuthSessionVersion != versionBefore+1 {
+		t.Fatalf("session version = %d, want %d: the spend must advance it exactly once", after.AuthSessionVersion, versionBefore+1)
+	}
+
+	// The same grant is void now that the version moved.
+	assertForcedResetChallengeRefused(t, f.submit(t, pending, f.recoveryCode), http.StatusUnauthorized, "totp session expired")
+	// A fresh challenge for the still-pending reset does not take the code.
+	assertForcedResetChallengeRefused(t, f.submit(t, f.pendingFromCallback(t), f.recoveryCode), http.StatusUnauthorized, "totp invalid code")
+
+	// The token minted from the spend's version still completes the reset.
+	assertStatusCode(t, redeemResetCookie(t, f.app, secureWireName(t, resetPasswordCookieName), resetCookie, "EvenStronger2"), http.StatusOK)
 }
 
 // TestOIDCForcedResetChallengeWithAnUnverifiableSecretTakesOnlyTheRecoveryCode

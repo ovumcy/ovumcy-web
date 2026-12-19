@@ -2004,6 +2004,34 @@ func (repo *UserRepository) DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ct
 	})
 }
 
+// ConsumeRecoveryCodeAndRevokeSessions spends the recovery code an operator-
+// forced reset's second-factor challenge was answered with: hash and reveal mark
+// are cleared and auth_session_version advances in one compare-and-set write
+// from expectedSessionVersion, and the version it left is returned so the reset
+// token minted next is bound to it. A code rotated or revoked after the caller
+// verified it refuses this write (models.ErrAuthSessionVersionChanged) rather
+// than clearing a code nobody presented. Unlike a regeneration it leaves the
+// calendar-feed token alone: nothing was minted, and a spent code is no new
+// posture to re-arm.
+func (repo *UserRepository) ConsumeRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int) (int, error) {
+	if err := requireUserOwnerID(userID); err != nil {
+		return 0, err
+	}
+	nextVersion := 0
+	err := repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
+		next, err := updateFromAuthSessionVersionTx(tx, userID, expectedSessionVersion, map[string]any{
+			"recovery_code_hash":        "",
+			"recovery_code_revealed_at": nil,
+		})
+		nextVersion = next
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return nextVersion, nil
+}
+
 // UpgradeTOTPSecretCiphertextCAS is the transparent re-encryption of a legacy
 // (pre-aad-binding) TOTP ciphertext under the current aad-bound format, run
 // after a successful 2FA code check. It rewrites only totp_secret, and only
