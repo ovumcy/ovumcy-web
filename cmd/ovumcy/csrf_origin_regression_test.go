@@ -289,7 +289,9 @@ func TestCSRFTreatsNullOriginAsAbsent(t *testing.T) {
 	}{
 		"behind https terminator, no referer":       {posture: csrfProbePosture{behindHTTPSTerminator: true}, refused: true},
 		"behind https terminator, matching referer": {posture: csrfProbePosture{behindHTTPSTerminator: true}, referer: csrfProbeAppOrigin + "/settings"},
-		"plain http, no referer":                    {posture: csrfProbePosture{}},
+		"plain http, no referer":                    {posture: csrfProbePosture{}, refused: true},
+		"plain http, matching referer":              {posture: csrfProbePosture{}, referer: "http://example.com/settings"},
+		"plain http, foreign referer":               {posture: csrfProbePosture{}, referer: "http://attacker.example/x", refused: true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -312,12 +314,44 @@ func TestCSRFTreatsNullOriginAsAbsent(t *testing.T) {
 	}
 }
 
-// TestCSRFToleratesOriginlessMutationOnPlainHTTP characterizes the asymmetry that
-// hid the gap: the identical origin-less request that is refused behind the
-// terminator is accepted when the app observes plain http. It is fiber's
-// behavior, not a guarantee this repo wants to keep — its value is that a change
-// to the scheme condition (or to the trust-proxy wiring that feeds it) can no
-// longer pass unnoticed as "the local suite is green".
+// TestCSRFRefusesForeignRefererOnPlainHTTP pins the second layer over plain
+// http: a request with no Origin and a Referer from another origin is refused
+// exactly as it is behind the terminator, with a valid token in hand.
+func TestCSRFRefusesForeignRefererOnPlainHTTP(t *testing.T) {
+	posture := csrfProbePosture{}
+	app := newCSRFOriginProbeApp(t, posture)
+	credentials := issueCSRFProbeCredentials(t, app, posture)
+
+	status, logged := submitCSRFProbeMutation(t, app, posture, credentials, csrfProbeHeaders{
+		referer: "http://attacker.example/page",
+	})
+
+	assertRefusedByOriginCheck(t, status, logged)
+}
+
+// TestCSRFPlainHTTPSecondLayerKeepsTheTokenRequired proves the layer is a
+// second one: a same-origin Referer without a token is still refused by the
+// token check, not waved through.
+func TestCSRFPlainHTTPSecondLayerKeepsTheTokenRequired(t *testing.T) {
+	posture := csrfProbePosture{}
+	app := newCSRFOriginProbeApp(t, posture)
+
+	request := httptest.NewRequest(http.MethodPost, csrfProbeMutatingPath, strings.NewReader(""))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Referer", "http://example.com/settings")
+	response, err := app.Test(request, testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected the token check to refuse a tokenless request, got %d", response.StatusCode)
+	}
+}
+
+// TestCSRFToleratesOriginlessMutationOnPlainHTTP pins the one request the
+// second layer leaves to the token check alone: neither Origin nor Referer
+// (a non-browser client, or a browser stripped by Referrer-Policy over http).
 func TestCSRFToleratesOriginlessMutationOnPlainHTTP(t *testing.T) {
 	posture := csrfProbePosture{}
 	app := newCSRFOriginProbeApp(t, posture)

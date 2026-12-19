@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"net/url"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -50,6 +51,65 @@ func CSRFTokenExtractor() extractors.Extractor {
 		}
 		return "", csrf.ErrTokenNotFound
 	})
+}
+
+// WithPlainHTTPOriginLayer wraps the token extractor so the Origin/Referer
+// check the CSRF middleware runs only behind TLS also runs over plain HTTP.
+// The middleware calls its extractor exactly when it validates a request (an
+// unsafe method on a route its Next predicate did not exempt) and after its own
+// Origin check, so the layer inherits both the exemption and the method scope
+// instead of restating them. Over HTTPS the middleware already refuses all of
+// this itself, so the layer stands down there.
+func WithPlainHTTPOriginLayer(inner extractors.Extractor) extractors.Extractor {
+	return extractors.FromCustom("csrf_token", func(c fiber.Ctx) (string, error) {
+		if err := plainHTTPOriginRefusal(c); err != nil {
+			return "", err
+		}
+		return inner.Extract(c)
+	})
+}
+
+// plainHTTPOriginRefusal mirrors, over plain HTTP, what fiber's middleware
+// does behind TLS once the Origin header is absent or "null": the Referer must
+// then be the instance's own origin. A foreign Origin never reaches here (the
+// middleware refuses it in every posture). A request carrying neither header
+// stays with the token check, the only layer it has ever had over HTTP.
+func plainHTTPOriginRefusal(c fiber.Ctx) error {
+	if c.Scheme() == "https" {
+		return nil
+	}
+	origin := strings.TrimSpace(c.Get(fiber.HeaderOrigin))
+	if origin != "" && !strings.EqualFold(origin, "null") {
+		return nil
+	}
+	referers := c.Request().Header.PeekAll(fiber.HeaderReferer)
+	switch {
+	case len(referers) > 1:
+		return csrf.ErrRefererInvalid
+	case len(referers) == 0 || strings.TrimSpace(string(referers[0])) == "":
+		if origin == "" {
+			return nil
+		}
+		return csrf.ErrRefererNotFound
+	}
+	parsed, err := url.Parse(strings.TrimSpace(string(referers[0])))
+	if err != nil {
+		return csrf.ErrRefererInvalid
+	}
+	if !strings.EqualFold(parsed.Scheme, c.Scheme()) || !sameHTTPHost(parsed.Host, c.Host(), c.Scheme()) {
+		return csrf.ErrRefererNoMatch
+	}
+	return nil
+}
+
+// sameHTTPHost compares two authorities case-insensitively with the scheme's
+// default port folded away, as fiber's own comparison does.
+func sameHTTPHost(a, b, scheme string) bool {
+	suffix := ":80"
+	if strings.EqualFold(scheme, "https") {
+		suffix = ":443"
+	}
+	return strings.EqualFold(strings.TrimSuffix(a, suffix), strings.TrimSuffix(b, suffix))
 }
 
 // csrfTokenBytes is the entropy of the raw token the CSRF cookie carries. The
