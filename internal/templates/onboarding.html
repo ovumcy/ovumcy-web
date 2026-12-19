@@ -93,6 +93,7 @@
             <span class="onboarding-selected-label">{{t .Messages "onboarding.step1.selected"}}</span>
             <strong class="onboarding-selected-value" data-onboarding-selected-date></strong>
           </p>
+          <p class="status-error text-sm" id="onboarding-start-date-error" role="alert" hidden data-onboarding-start-date-error></p>
         </div>
 
         <button type="submit" class="btn-primary w-full" data-onboarding-step1-submit>{{t .Messages "onboarding.button.next"}}<span class="auth-button-icon" aria-hidden="true">{{template "icon" "arrow-right"}}</span></button>

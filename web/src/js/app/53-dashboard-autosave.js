@@ -690,10 +690,22 @@
 
   // The period tick moves the cycle day, the ribbon and the phase line just
   // as a pregnancy-test result does; both save paths ask this after a write.
+  // The first write of the day marks today's ribbon segment as logged.
+  function dashboardRibbonTodayAwaitsLoggedMark(previousState, sentState) {
+    var todaySegment;
+
+    if (dashboardStateKey(sentState) === dashboardStateKey(previousState)) {
+      return false;
+    }
+    todaySegment = document.querySelector("[data-dashboard-cycle-ribbon] [data-cycle-ribbon-day][data-today='true']");
+    return !!todaySegment && todaySegment.getAttribute("data-logged") !== "true";
+  }
+
   function refreshDashboardStatusHeaderIfMoved(previousState, sentState) {
     if (previousState && (
       dashboardStateValue(sentState, "pregnancy_test") !== dashboardStateValue(previousState, "pregnancy_test") ||
-      dashboardStateValue(sentState, "is_period") !== dashboardStateValue(previousState, "is_period")
+      dashboardStateValue(sentState, "is_period") !== dashboardStateValue(previousState, "is_period") ||
+      dashboardRibbonTodayAwaitsLoggedMark(previousState, sentState)
     )) {
       refreshDashboardStatusHeader();
     }
