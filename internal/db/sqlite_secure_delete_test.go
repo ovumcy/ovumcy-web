@@ -208,6 +208,47 @@ func assertReminderErasureLeavesNoRemnant(t *testing.T, erase func(context.Conte
 	assertNoMarkerInSQLiteFiles(t, path, marker)
 }
 
+// TestSQLiteDisplayNameChangeLeavesNoRemnantInTheWAL: a changed or cleared
+// display name must take the previous one out of the -wal file as soon as the
+// write commits.
+func TestSQLiteDisplayNameChangeLeavesNoRemnantInTheWAL(t *testing.T) {
+	for name, next := range map[string]string{"change": "Replacement Name", "clear": ""} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "display-name.db")
+			database, err := OpenDatabase(Config{Driver: DriverSQLite, SQLitePath: path})
+			if err != nil {
+				t.Fatalf("open sqlite: %v", err)
+			}
+			sqlDB, err := database.DB()
+			if err != nil {
+				t.Fatalf("sql.DB: %v", err)
+			}
+			t.Cleanup(func() { _ = sqlDB.Close() })
+
+			repos := NewRepositories(database)
+			userID := createDailyLogTestUser(t, database, "display-name-remnant@example.com")
+			ctx := context.Background()
+
+			const marker = "erased-display-name-marker"
+			if err := repos.Users.UpdateDisplayName(ctx, userID, marker); err != nil {
+				t.Fatalf("set display name: %v", err)
+			}
+			if err := repos.Users.UpdateDisplayName(ctx, userID, "Interim Name"); err != nil {
+				t.Fatalf("replace display name: %v", err)
+			}
+			assertNoMarkerInSQLiteFiles(t, path, marker)
+
+			if err := repos.Users.UpdateDisplayName(ctx, userID, "Second "+marker); err != nil {
+				t.Fatalf("set second display name: %v", err)
+			}
+			if err := repos.Users.UpdateDisplayName(ctx, userID, next); err != nil {
+				t.Fatalf("update display name: %v", err)
+			}
+			assertNoMarkerInSQLiteFiles(t, path, marker)
+		})
+	}
+}
+
 func assertNoMarkerInSQLiteFiles(t *testing.T, path string, marker string) {
 	t.Helper()
 	for _, file := range []string{path, path + "-wal", path + "-journal"} {
