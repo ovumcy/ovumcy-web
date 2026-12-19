@@ -99,7 +99,7 @@ const (
 // If new code here starts making a decision (not just wiring an
 // already-tested collaborator), pull it into its own tested function instead.
 func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
-	app := fiber.New(fiberConfig(config.Proxy, handler))
+	app := fiber.New(fiberConfigWithHSTS(config.Proxy, handler, config.HSTSEnabled))
 	installPerRouteBodyLimits(app, handler)
 	configureFiberMiddleware(app, config, handler)
 	registerStaticContentTypes()
@@ -236,9 +236,15 @@ func isSingleBuildAssetVersion(token string) bool {
 }
 
 func fiberConfig(proxy proxySettings, handler *api.Handler) fiber.Config {
+	return fiberConfigWithHSTS(proxy, handler, false)
+}
+
+// fiberConfigWithHSTS is fiberConfig for a runtime that has HSTS enabled, so
+// the error handler stamps the header on responses written before routing.
+func fiberConfigWithHSTS(proxy proxySettings, handler *api.Handler, hstsEnabled bool) fiber.Config {
 	appConfig := fiber.Config{
 		AppName:        "Ovumcy",
-		ErrorHandler:   newOvumcyErrorHandler(handler),
+		ErrorHandler:   newOvumcyErrorHandler(handler, hstsEnabled),
 		BodyLimit:      maxRequestBodyBytes,
 		ReadBufferSize: maxRequestHeadBytes,
 		ReadTimeout:    30 * time.Second,
@@ -301,11 +307,13 @@ func fiberConfig(proxy proxySettings, handler *api.Handler) fiber.Config {
 // The same pre-routing path means securityHeadersMiddleware never ran, yet a
 // body-limit 413 on a plain form route renders the full refusal page — scripts,
 // forms, the CSRF meta tag — so the handler stamps the security headers itself.
-// HSTS is left to the routed responses: this constructor has no runtime config,
-// and the policy a browser already holds does not depend on one refused request.
-func newOvumcyErrorHandler(handler *api.Handler) fiber.ErrorHandler {
+// HSTS follows the instance's own switch, handed in as hstsEnabled: a refusal
+// the router never saw (an oversized body, an unparsable head) is still an
+// answer from this origin, and a browser must see the same transport policy on
+// it as on a routed one.
+func newOvumcyErrorHandler(handler *api.Handler, hstsEnabled bool) fiber.ErrorHandler {
 	return func(c fiber.Ctx, err error) error {
-		setSecurityHeaders(c, false)
+		setSecurityHeaders(c, hstsEnabled)
 		// A head fasthttp could not parse (431, 400, 408) arrives here reset, and
 		// fiber has first run the app-wide middleware on it as an empty "GET /":
 		// the CSRF middleware has minted a cookie for a request that never
