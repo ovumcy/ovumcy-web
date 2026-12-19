@@ -165,6 +165,10 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 			fields = append(fields, securityEventField("cause", "account_unavailable"))
 		case errors.Is(err, security.ErrOIDCIDTokenForeignAudience):
 			fields = append(fields, securityEventField("cause", "foreign_audience"))
+		case errors.Is(err, security.ErrOIDCIDTokenIssuerMismatch):
+			fields = append(fields, securityEventField("cause", "issuer_mismatch"))
+		case errors.Is(err, security.ErrOIDCIDTokenSignatureInvalid):
+			fields = append(fields, securityEventField("cause", "signature_invalid"))
 		}
 		handler.logSecurityError(c, "auth.oidc_callback", spec, fields...)
 		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})

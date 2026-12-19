@@ -423,6 +423,7 @@ Check:
 - the provider is reachable from the Ovumcy host or container;
 - the provider certificate chain is trusted by the Ovumcy runtime, or `OIDC_CA_FILE` points to a readable PEM bundle for your private CA;
 - reverse-proxy DNS and firewall rules allow Ovumcy to reach the provider;
+- the provider answers under the configured issuer and signs with the keys it publishes: a `cause="issuer_mismatch"` or `cause="signature_invalid"` audit line means the ID token named another issuer, or its signature did not verify against the provider's published keys (a misconfigured or impersonated provider, not an outage); the sign-in page shows the same generic failure either way;
 - the ID token's `aud` names only the Ovumcy client ID; a `cause="foreign_audience"` audit line means the provider added another audience and Ovumcy needs a dedicated client (see [Provider requirement: an ID token issued to Ovumcy alone](#provider-requirement-an-id-token-issued-to-ovumcy-alone));
 - when the provider advertises a `userinfo_endpoint`, its UserInfo response answers `200` and names the same `sub` as the ID token, and any `iss` or `aud` it names are the issuer and the Ovumcy client ID;
 - the provider's discovery document, key set (JWKS), token response and UserInfo response each stay under 512 KiB, with under 64 KiB of response headers. Ovumcy refuses a larger response outright rather than truncating it. Real providers answer in a few KiB, so hitting either limit points at a proxy or captive portal answering in the provider's place, or at a misbehaving provider.
