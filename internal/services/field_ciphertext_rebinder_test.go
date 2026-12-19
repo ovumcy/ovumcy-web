@@ -331,7 +331,7 @@ func scenarioResumesAfterAnInterruption(t *testing.T) {
 	forEachRebinderDriver(t, func(t *testing.T, database *gorm.DB) {
 		clearEncryptedRows(t, database)
 		var ids []uint
-		for index := 0; index < 5; index++ {
+		for index := range 5 {
 			user := createTwoOwnerUser(t, database, fmt.Sprintf("resume-%d@example.com", index), nil)
 			setUserCiphertext(t, database, user.ID, "totp_secret", legacy)
 			ids = append(ids, user.ID)
