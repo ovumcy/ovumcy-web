@@ -113,8 +113,8 @@ func TestErasureStepupClearsDataOnlyAfterAFreshReauth(t *testing.T) {
 	if got := countStepupDayEntries(t, fixture); got != 0 {
 		t.Fatalf("expected the diary to be wiped after the callback, day entries = %d", got)
 	}
-	if got := callbackResponse.Header.Get(headerClearSiteData); got != "" {
-		t.Fatalf("clear-data keeps the account, so it must not send Clear-Site-Data, got %q", got)
+	if got := callbackResponse.Header.Get(headerClearSiteData); got != `"storage"` {
+		t.Fatalf("clear-data keeps the account and its cache, so it sends only the storage directive, got %q", got)
 	}
 	if got := countStepupAccounts(t, fixture); got != 1 {
 		t.Fatal("clear-data must keep the account itself")

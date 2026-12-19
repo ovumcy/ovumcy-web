@@ -307,6 +307,11 @@ const (
 	// parent domain, the identity provider included. The app's own cookies are
 	// expired by name when the session ends.
 	clearSiteDataErasure = `"cache", "storage"`
+	// clearSiteDataStorage is what a committed clear-data sends. The account and
+	// its session live on, so only the origin's script-readable storage (UI
+	// preferences and anything cached beside them) is dropped; the cache is left
+	// alone and no cookie is touched.
+	clearSiteDataStorage = `"storage"`
 
 	robotsTxtBody = "User-agent: *\nDisallow: /\n"
 )

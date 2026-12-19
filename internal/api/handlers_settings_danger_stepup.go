@@ -266,6 +266,11 @@ func (handler *Handler) applyClearData(c fiber.Ctx, user *models.User) (APIError
 		return spec, clearDataRefused
 	}
 
+	// The wipe committed, so the browser is told to drop this origin's storage
+	// whatever happens to the session below. Both clear-data paths (password and
+	// OIDC step-up) end here; no refusal above reaches it.
+	c.Set(headerClearSiteData, clearSiteDataStorage)
+
 	// ClearAllDataAndResetSettings bumps auth_session_version atomically;
 	// mirror the bump in memory and re-issue the auth cookie so this device
 	// stays signed in while every other session that existed before the wipe is
