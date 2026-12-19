@@ -31,37 +31,20 @@ func EncryptField(plaintext string, secretKey []byte, aad []byte) (string, error
 	return sealFieldCiphertext(plaintext, secretKey, aad)
 }
 
-// DecryptField opens a ciphertext produced by EncryptField. It returns the
-// plaintext together with an `isLegacy` flag.
-//
-// The function first tries to open the payload with the supplied aad (the
-// normal path for ciphertexts written by this revision of EncryptField).
-// On failure it falls back to opening without aad, which succeeds only for
-// LEGACY ciphertexts written by earlier Ovumcy versions that called
-// EncryptField with nil aad. When the legacy fallback succeeds `isLegacy`
-// is true, signaling to the caller that the persisted ciphertext is in the
-// deprecated unbound format and should be re-encrypted with aad on the next
-// safe write opportunity.
-//
-// If neither path opens, the original aad-bound error is returned so the
-// failure mode mirrors a tampered ciphertext rather than a misconfigured
-// aad.
-func DecryptField(encoded string, secretKey []byte, aad []byte) (string, bool, error) {
+// DecryptField opens a ciphertext produced by EncryptField under the supplied
+// aad and under no other. There is deliberately NO fallback to the unbound
+// (no-aad) format that early releases wrote: such a value opens for any row
+// under the same key, so accepting it here would let a ciphertext be moved
+// between fields or accounts. Rows still in that format are converted at boot
+// by the field ciphertext rebinder (services.FieldCiphertextRebinder), the
+// only caller of the legacy opener in field_crypto_legacy.go; until then, and
+// for any value that stays unconverted, this function refuses them like any
+// tampered value.
+func DecryptField(encoded string, secretKey []byte, aad []byte) (string, error) {
 	if len(secretKey) == 0 {
-		return "", false, errors.New("field crypto: secret key is required")
+		return "", errors.New("field crypto: secret key is required")
 	}
-
-	plaintext, err := openFieldCiphertext(encoded, secretKey, aad)
-	if err == nil {
-		return plaintext, false, nil
-	}
-	if len(aad) == 0 {
-		return "", false, err
-	}
-	if legacy, legacyErr := openFieldCiphertext(encoded, secretKey, nil); legacyErr == nil {
-		return legacy, true, nil
-	}
-	return "", false, err
+	return openFieldCiphertext(encoded, secretKey, aad)
 }
 
 func sealFieldCiphertext(plaintext string, secretKey []byte, aad []byte) (string, error) {

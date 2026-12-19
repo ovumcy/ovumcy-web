@@ -1,0 +1,671 @@
+package services
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ovumcy/ovumcy-web/internal/db"
+	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/security"
+	"github.com/ovumcy/ovumcy-web/internal/testdb"
+	"gorm.io/gorm"
+)
+
+// The boot-time conversion of unbound field ciphertext to bound ciphertext,
+// driven against the real repository on SQLite and Postgres.
+
+// upgradeFixture is testdata/field_ciphertext_v2_5_0.json: ciphertexts written
+// by the v2.5.0 tag's own encryption code under a synthetic key (the file
+// records how). "legacy" entries are the unbound format; "bound" entries carry
+// the aad of the owner id in the entry.
+type upgradeFixture struct {
+	SecretKey string `json:"secret_key"`
+	Entries   []struct {
+		Name       string `json:"name"`
+		Column     string `json:"column"`
+		OwnerID    uint   `json:"owner_id"`
+		Format     string `json:"format"`
+		Plaintext  string `json:"plaintext"`
+		Ciphertext string `json:"ciphertext"`
+	} `json:"entries"`
+}
+
+func loadUpgradeFixture(t *testing.T) upgradeFixture {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "field_ciphertext_v2_5_0.json"))
+	if err != nil {
+		t.Fatalf("read the v2.5.0 fixture: %v", err)
+	}
+	var fixture upgradeFixture
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatalf("parse the v2.5.0 fixture: %v", err)
+	}
+	return fixture
+}
+
+func (fixture upgradeFixture) key() []byte { return []byte(fixture.SecretKey) }
+
+func (fixture upgradeFixture) legacyCiphertext(t *testing.T, column string) string {
+	t.Helper()
+	for _, entry := range fixture.Entries {
+		if entry.Column == column && entry.Format == "legacy" {
+			return entry.Ciphertext
+		}
+	}
+	t.Fatalf("no legacy %s entry in the fixture", column)
+	return ""
+}
+
+// rebinderDatabase is the database of the driver TestFieldCiphertextRebinder is
+// running its scenarios on: one container per driver for the whole set, because
+// a Postgres start costs more than the scenarios do. Not parallel.
+var rebinderDatabase *gorm.DB
+
+func forEachRebinderDriver(t *testing.T, run func(t *testing.T, database *gorm.DB)) {
+	t.Helper()
+	run(t, rebinderDatabase)
+}
+
+// TestFieldCiphertextRebinder runs every scenario on SQLite and on Postgres.
+// The v2.5.0 upgrade runs first on each fresh database: its bound fixture rows
+// carry the aad of ids 1..3.
+func TestFieldCiphertextRebinder(t *testing.T) {
+	scenarios := []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		{"upgrades a v2.5.0 database", scenarioUpgradesTheV250Format},
+		{"resumes after an interruption", scenarioResumesAfterAnInterruption},
+		{"leaves a wrong-key row byte for byte untouched", scenarioLeavesAWrongKeyRowByteForByteUntouched},
+		{"converts a legacy row restored after an earlier run", scenarioConvertsALegacyRowRestoredAfterAnEarlierRun},
+		{"refuses a swap after the conversion", scenarioSwapsAreRefusedAfterTheConversion},
+		{"never clobbers a concurrent write", scenarioNeverClobbersAConcurrentWrite},
+	}
+	drivers := []struct {
+		name string
+		open func(t *testing.T) *gorm.DB
+	}{
+		{"sqlite", func(t *testing.T) *gorm.DB { return newTwoOwnerIntegrationDatabase(t, "field-rebind") }},
+		{"postgres", func(t *testing.T) *gorm.DB {
+			return newTwoOwnerIntegrationDatabaseWithConfig(t, db.Config{
+				Driver:      db.DriverPostgres,
+				PostgresURL: testdb.StartPostgresDSN(t, "ovumcy_field_rebind_test"),
+			})
+		}},
+	}
+	for _, driver := range drivers {
+		t.Run(driver.name, func(t *testing.T) {
+			rebinderDatabase = driver.open(t)
+			t.Cleanup(func() { rebinderDatabase = nil })
+			for _, scenario := range scenarios {
+				t.Run(scenario.name, scenario.run)
+			}
+		})
+	}
+}
+
+func setUserCiphertext(t *testing.T, database *gorm.DB, userID uint, column string, value string) {
+	t.Helper()
+	if err := database.Model(&models.User{}).Where("id = ?", userID).Update(column, value).Error; err != nil {
+		t.Fatalf("store %s for user %d: %v", column, userID, err)
+	}
+}
+
+func readUserCiphertext(t *testing.T, database *gorm.DB, userID uint, column string) string {
+	t.Helper()
+	var value string
+	if err := database.Model(&models.User{}).Where("id = ?", userID).Select(column).Scan(&value).Error; err != nil {
+		t.Fatalf("read %s of user %d: %v", column, userID, err)
+	}
+	return value
+}
+
+func seedLogoutHint(t *testing.T, database *gorm.DB, sessionID string, ownerID uint, hint string) {
+	t.Helper()
+	now := time.Now().UTC()
+	state := models.OIDCLogoutState{
+		SessionID: sessionID, UserID: ownerID, EndSessionEndpoint: "https://id.example.test/logout",
+		IDTokenHint: hint, PostLogoutRedirectURL: "https://app.example.test/", ExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now,
+	}
+	if err := database.Create(&state).Error; err != nil {
+		t.Fatalf("seed logout state %s: %v", sessionID, err)
+	}
+}
+
+func readLogoutHint(t *testing.T, database *gorm.DB, sessionID string) string {
+	t.Helper()
+	var state models.OIDCLogoutState
+	if err := database.Where("session_id = ?", sessionID).First(&state).Error; err != nil {
+		t.Fatalf("read logout state %s: %v", sessionID, err)
+	}
+	return state.IDTokenHint
+}
+
+// clearEncryptedRows empties every table the rebinder walks, so a scenario
+// counts only its own rows. Ids keep counting; the scenarios use the ids their
+// own owners were given.
+func clearEncryptedRows(t *testing.T, database *gorm.DB) {
+	t.Helper()
+	if err := database.Where("1 = 1").Delete(&models.OIDCLogoutState{}).Error; err != nil {
+		t.Fatalf("clear logout states: %v", err)
+	}
+	if err := database.Where("1 = 1").Delete(&models.User{}).Error; err != nil {
+		t.Fatalf("clear users: %v", err)
+	}
+}
+
+func newRebinder(database *gorm.DB, key []byte) *FieldCiphertextRebinder {
+	return NewFieldCiphertextRebinder(db.NewFieldCiphertextRepository(database), key)
+}
+
+func outcomeFor(t *testing.T, outcomes []FieldRebindOutcome, column string) FieldRebindOutcome {
+	t.Helper()
+	for _, outcome := range outcomes {
+		if outcome.Column == column {
+			return outcome
+		}
+	}
+	t.Fatalf("no outcome for %s in %+v", column, outcomes)
+	return FieldRebindOutcome{}
+}
+
+func requireCounts(t *testing.T, outcomes []FieldRebindOutcome, column string, rewritten, already, unreadable int) {
+	t.Helper()
+	got := outcomeFor(t, outcomes, column)
+	if got.Rewritten != rewritten || got.AlreadyBound != already || got.Unreadable != unreadable || got.Raced != 0 {
+		t.Fatalf("%s: got %+v, want rewritten=%d alreadyBound=%d unreadable=%d raced=0", column, got, rewritten, already, unreadable)
+	}
+}
+
+func requireBound(t *testing.T, key []byte, ciphertext string, aad []byte, want string) {
+	t.Helper()
+	got, err := security.DecryptField(ciphertext, key, aad)
+	if err != nil {
+		t.Fatalf("the stored value does not open under its binding: %v", err)
+	}
+	if got != want {
+		t.Fatalf("the stored value opened to the wrong plaintext (len %d, want len %d)", len(got), len(want))
+	}
+}
+
+// TestFieldCiphertextRebinderUpgradesTheV250Format starts from data written by
+// the v2.5.0 tag (legacy and bound rows mixed, in every encrypted column) and
+// asserts that every field reads back through the normal path, bound, and that
+// a second run changes nothing. It runs first per driver: the bound fixture
+// rows carry the aad of ids 1..3.
+func scenarioUpgradesTheV250Format(t *testing.T) {
+	fixture := loadUpgradeFixture(t)
+	forEachRebinderDriver(t, func(t *testing.T, database *gorm.DB) {
+		for _, email := range []string{"v250-one@example.com", "v250-two@example.com", "v250-three@example.com"} {
+			createTwoOwnerUser(t, database, email, nil)
+		}
+		logoutSessions := map[uint]string{1: "v250-session-1", 2: "v250-session-2"}
+		for _, entry := range fixture.Entries {
+			switch entry.Column {
+			case models.FieldColumnTOTPSecret:
+				setUserCiphertext(t, database, entry.OwnerID, "totp_secret", entry.Ciphertext)
+			case models.FieldColumnWebhookURL:
+				setUserCiphertext(t, database, entry.OwnerID, "webhook_url", entry.Ciphertext)
+			case models.FieldColumnOIDCLogoutIDTokenHint:
+				seedLogoutHint(t, database, logoutSessions[entry.OwnerID], entry.OwnerID, entry.Ciphertext)
+			}
+		}
+
+		// Before the pass the normal path refuses every legacy row.
+		for _, entry := range fixture.Entries {
+			if entry.Format != "legacy" {
+				continue
+			}
+			if _, err := security.DecryptField(entry.Ciphertext, fixture.key(), aadForTOTPSecret(entry.OwnerID)); err == nil {
+				t.Fatalf("%s: the normal read path opened a legacy ciphertext", entry.Name)
+			}
+		}
+
+		rebinder := newRebinder(database, fixture.key())
+		outcomes, err := rebinder.Run(context.Background())
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 2, 1, 0)
+		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 1, 1, 0)
+		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 1, 1, 0)
+
+		snapshot := map[string]string{}
+		for _, entry := range fixture.Entries {
+			var stored string
+			var aad []byte
+			switch entry.Column {
+			case models.FieldColumnTOTPSecret:
+				stored, aad = readUserCiphertext(t, database, entry.OwnerID, "totp_secret"), aadForTOTPSecret(entry.OwnerID)
+			case models.FieldColumnWebhookURL:
+				stored, aad = readUserCiphertext(t, database, entry.OwnerID, "webhook_url"), aadForWebhookURL(entry.OwnerID)
+			default:
+				stored, aad = readLogoutHint(t, database, logoutSessions[entry.OwnerID]), oidcLogoutIDTokenHintAAD(entry.OwnerID)
+			}
+			requireBound(t, fixture.key(), stored, aad, entry.Plaintext)
+			if _, err := security.OpenLegacyUnboundField(stored, fixture.key()); err == nil {
+				t.Fatalf("%s: the stored value still opens in the unbound format", entry.Name)
+			}
+			if entry.Format == "bound" && stored != entry.Ciphertext {
+				t.Fatalf("%s: an already bound row was rewritten", entry.Name)
+			}
+			snapshot[entry.Name] = stored
+		}
+
+		// The services read them back through the normal path.
+		webhooks := &WebhookSettingsService{secretKey: fixture.key()}
+		if got, err := webhooks.DecryptWebhookURL(1, readUserCiphertext(t, database, 1, "webhook_url")); err != nil || got != "https://ntfy.example.test/owner-one" {
+			t.Fatalf("DecryptWebhookURL after the pass: %q, %v", got, err)
+		}
+		totpService := NewTOTPService(db.NewUserRepository(database), fixture.key(), nil)
+		if !totpService.Verifiable(readTwoOwnerUser(t, database, 1)) {
+			// owner 1 is not totp_enabled in this fixture; Verifiable reads false then.
+			enabled := readTwoOwnerUser(t, database, 1)
+			enabled.TOTPEnabled = true
+			if !totpService.Verifiable(enabled) {
+				t.Fatal("the converted TOTP secret is not verifiable")
+			}
+		}
+
+		// Run again: nothing left to do, nothing moves.
+		outcomes, err = rebinder.Run(context.Background())
+		if err != nil {
+			t.Fatalf("second Run: %v", err)
+		}
+		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 0, 3, 0)
+		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 2, 0)
+		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 0, 2, 0)
+		if again := readUserCiphertext(t, database, 1, "totp_secret"); again != snapshot["owner1 totp"] {
+			t.Fatal("a second run rewrote a bound row")
+		}
+	})
+}
+
+// failingStore wraps the real store with hooks: failOnReplace fails the Nth
+// replacement (an interrupted pass); beforeReplace runs just before each one,
+// where a test can land a competing write.
+type failingStore struct {
+	FieldCiphertextStore
+	failOnReplace int
+	replaced      int
+	beforeReplace func(column string, row models.FieldCiphertextRow)
+}
+
+var errInterrupted = errors.New("interrupted")
+
+func (store *failingStore) ReplaceFieldCiphertextCAS(ctx context.Context, column string, row models.FieldCiphertextRow, newValue string) (bool, error) {
+	store.replaced++
+	if store.failOnReplace > 0 && store.replaced == store.failOnReplace {
+		return false, errInterrupted
+	}
+	if store.beforeReplace != nil {
+		store.beforeReplace(column, row)
+	}
+	return store.FieldCiphertextStore.ReplaceFieldCiphertextCAS(ctx, column, row, newValue)
+}
+
+func scenarioResumesAfterAnInterruption(t *testing.T) {
+	fixture := loadUpgradeFixture(t)
+	legacy := fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret)
+	forEachRebinderDriver(t, func(t *testing.T, database *gorm.DB) {
+		clearEncryptedRows(t, database)
+		var ids []uint
+		for index := 0; index < 5; index++ {
+			user := createTwoOwnerUser(t, database, fmt.Sprintf("resume-%d@example.com", index), nil)
+			setUserCiphertext(t, database, user.ID, "totp_secret", legacy)
+			ids = append(ids, user.ID)
+		}
+
+		store := &failingStore{FieldCiphertextStore: db.NewFieldCiphertextRepository(database), failOnReplace: 3}
+		rebinder := NewFieldCiphertextRebinder(store, fixture.key())
+		rebinder.batchSize = 2
+		outcomes, err := rebinder.Run(context.Background())
+		if !errors.Is(err, errInterrupted) {
+			t.Fatalf("Run = %v, want the interruption", err)
+		}
+		if got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret); got.Rewritten != 2 {
+			t.Fatalf("rewritten before the interruption = %d, want 2", got.Rewritten)
+		}
+		boundNow := 0
+		for _, id := range ids {
+			stored := readUserCiphertext(t, database, id, "totp_secret")
+			if _, err := security.DecryptField(stored, fixture.key(), aadForTOTPSecret(id)); err == nil {
+				boundNow++
+			} else if stored != legacy {
+				t.Fatalf("an interrupted pass left user %d neither bound nor untouched", id)
+			}
+		}
+		if boundNow != 2 {
+			t.Fatalf("%d rows bound after the interruption, want 2", boundNow)
+		}
+
+		store.failOnReplace = 0
+		outcomes, err = rebinder.Run(context.Background())
+		if err != nil {
+			t.Fatalf("resumed Run: %v", err)
+		}
+		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 3, 2, 0)
+		for _, id := range ids {
+			requireBound(t, fixture.key(), readUserCiphertext(t, database, id, "totp_secret"), aadForTOTPSecret(id), "JBSWY3DPEHPK3PXP")
+		}
+	})
+}
+
+func TestFieldCiphertextRebinderStopsOnACancelledContext(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-cancel")
+	fixture := loadUpgradeFixture(t)
+	user := createTwoOwnerUser(t, database, "cancel@example.com", nil)
+	setUserCiphertext(t, database, user.ID, "totp_secret", fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := newRebinder(database, fixture.key()).Run(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run on a cancelled context = %v, want context.Canceled", err)
+	}
+}
+
+func scenarioLeavesAWrongKeyRowByteForByteUntouched(t *testing.T) {
+	fixture := loadUpgradeFixture(t)
+	legacy := fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret)
+	forEachRebinderDriver(t, func(t *testing.T, database *gorm.DB) {
+		clearEncryptedRows(t, database)
+		legacyOwner := createTwoOwnerUser(t, database, "wrongkey-legacy@example.com", nil)
+		boundOwner := createTwoOwnerUser(t, database, "wrongkey-bound@example.com", nil)
+		setUserCiphertext(t, database, legacyOwner.ID, "totp_secret", legacy)
+		bound, err := security.EncryptField("JBSWY3DPEHPK3PXP", fixture.key(), aadForTOTPSecret(boundOwner.ID))
+		if err != nil {
+			t.Fatalf("seal: %v", err)
+		}
+		setUserCiphertext(t, database, boundOwner.ID, "totp_secret", bound)
+		setUserCiphertext(t, database, boundOwner.ID, "webhook_url", "not-even-base64!")
+		seedLogoutHint(t, database, "wrongkey-session", legacyOwner.ID, legacy)
+
+		outcomes, err := newRebinder(database, []byte("a-different-secret-key-after-rotation")).Run(context.Background())
+		if err != nil {
+			t.Fatalf("a wrong key must not fail the pass: %v", err)
+		}
+		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 0, 0, 2)
+		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 0, 1)
+		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 0, 0, 1)
+
+		if got := readUserCiphertext(t, database, legacyOwner.ID, "totp_secret"); got != legacy {
+			t.Fatal("a wrong-key legacy row was modified")
+		}
+		if got := readUserCiphertext(t, database, boundOwner.ID, "totp_secret"); got != bound {
+			t.Fatal("a wrong-key bound row was modified")
+		}
+		if got := readUserCiphertext(t, database, boundOwner.ID, "webhook_url"); got != "not-even-base64!" {
+			t.Fatal("an undecodable value was modified")
+		}
+		if got := readLogoutHint(t, database, "wrongkey-session"); got != legacy {
+			t.Fatal("a wrong-key logout hint was modified")
+		}
+
+		// With the right key the same rows convert: nothing was lost.
+		outcomes, err = newRebinder(database, fixture.key()).Run(context.Background())
+		if err != nil {
+			t.Fatalf("Run with the right key: %v", err)
+		}
+		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 1, 1, 0)
+	})
+}
+
+// A restore brings back whatever the backup held. The pass is keyed on the
+// data, so a legacy row that reappears after a completed run converts on the
+// next one, and until then the normal path refuses it.
+func scenarioConvertsALegacyRowRestoredAfterAnEarlierRun(t *testing.T) {
+	fixture := loadUpgradeFixture(t)
+	legacy := fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret)
+	forEachRebinderDriver(t, func(t *testing.T, database *gorm.DB) {
+		clearEncryptedRows(t, database)
+		user := createTwoOwnerUser(t, database, "restore@example.com", nil)
+		setUserCiphertext(t, database, user.ID, "totp_secret", legacy)
+		rebinder := newRebinder(database, fixture.key())
+		if _, err := rebinder.Run(context.Background()); err != nil {
+			t.Fatalf("first Run: %v", err)
+		}
+
+		setUserCiphertext(t, database, user.ID, "totp_secret", legacy) // the restore
+		if _, err := security.DecryptField(readUserCiphertext(t, database, user.ID, "totp_secret"), fixture.key(), aadForTOTPSecret(user.ID)); err == nil {
+			t.Fatal("the normal path opened the restored legacy row")
+		}
+
+		outcomes, err := rebinder.Run(context.Background())
+		if err != nil {
+			t.Fatalf("Run after the restore: %v", err)
+		}
+		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 1, 0, 0)
+		requireBound(t, fixture.key(), readUserCiphertext(t, database, user.ID, "totp_secret"), aadForTOTPSecret(user.ID), "JBSWY3DPEHPK3PXP")
+	})
+}
+
+// After the pass a bound ciphertext cannot be carried to another account or
+// another field, and the pass does not "repair" such a row either.
+func scenarioSwapsAreRefusedAfterTheConversion(t *testing.T) {
+	fixture := loadUpgradeFixture(t)
+	forEachRebinderDriver(t, func(t *testing.T, database *gorm.DB) {
+		clearEncryptedRows(t, database)
+		first := createTwoOwnerUser(t, database, "swap-first@example.com", nil)
+		second := createTwoOwnerUser(t, database, "swap-second@example.com", nil)
+		setUserCiphertext(t, database, first.ID, "totp_secret", fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret))
+		setUserCiphertext(t, database, first.ID, "webhook_url", fixture.legacyCiphertext(t, models.FieldColumnWebhookURL))
+		rebinder := newRebinder(database, fixture.key())
+		if _, err := rebinder.Run(context.Background()); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+
+		firstTOTP := readUserCiphertext(t, database, first.ID, "totp_secret")
+		firstWebhook := readUserCiphertext(t, database, first.ID, "webhook_url")
+		// Across accounts.
+		setUserCiphertext(t, database, second.ID, "totp_secret", firstTOTP)
+		if _, err := security.DecryptField(firstTOTP, fixture.key(), aadForTOTPSecret(second.ID)); err == nil {
+			t.Fatal("a TOTP ciphertext opened for another account")
+		}
+		// Across fields of one account.
+		setUserCiphertext(t, database, first.ID, "webhook_url", firstTOTP)
+		webhooks := &WebhookSettingsService{secretKey: fixture.key()}
+		if _, err := webhooks.DecryptWebhookURL(first.ID, firstTOTP); err == nil {
+			t.Fatal("a TOTP ciphertext opened as a webhook endpoint")
+		}
+		if _, err := security.DecryptField(firstWebhook, fixture.key(), aadForTOTPSecret(first.ID)); err == nil {
+			t.Fatal("a webhook ciphertext opened as a TOTP secret")
+		}
+
+		outcomes, err := rebinder.Run(context.Background())
+		if err != nil {
+			t.Fatalf("Run over the swapped rows: %v", err)
+		}
+		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 0, 1, 1)
+		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 0, 1)
+		if readUserCiphertext(t, database, second.ID, "totp_secret") != firstTOTP || readUserCiphertext(t, database, first.ID, "webhook_url") != firstTOTP {
+			t.Fatal("the pass rewrote a swapped row")
+		}
+	})
+}
+
+// A write landing between the pass's read and its write wins: the stale
+// replacement is dropped, never put over the newer value.
+func scenarioNeverClobbersAConcurrentWrite(t *testing.T) {
+	fixture := loadUpgradeFixture(t)
+	legacy := fixture.legacyCiphertext(t, models.FieldColumnWebhookURL)
+	forEachRebinderDriver(t, func(t *testing.T, database *gorm.DB) {
+		clearEncryptedRows(t, database)
+		user := createTwoOwnerUser(t, database, "race@example.com", nil)
+		setUserCiphertext(t, database, user.ID, "webhook_url", legacy)
+		newer, err := security.EncryptField("https://ntfy.example.test/newer", fixture.key(), aadForWebhookURL(user.ID))
+		if err != nil {
+			t.Fatalf("seal: %v", err)
+		}
+		store := &failingStore{FieldCiphertextStore: db.NewFieldCiphertextRepository(database)}
+		store.beforeReplace = func(string, models.FieldCiphertextRow) { setUserCiphertext(t, database, user.ID, "webhook_url", newer) }
+
+		outcomes, err := NewFieldCiphertextRebinder(store, fixture.key()).Run(context.Background())
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if got := outcomeFor(t, outcomes, models.FieldColumnWebhookURL); got.Raced != 1 || got.Rewritten != 0 || got.Pending() != 1 {
+			t.Fatalf("webhook outcome %+v, want one raced row", got)
+		}
+		if got := readUserCiphertext(t, database, user.ID, "webhook_url"); got != newer {
+			t.Fatal("the pass put a stale ciphertext over a concurrent write")
+		}
+	})
+}
+
+func TestFieldCiphertextRebinderRefusesAnUnattributedLogoutRow(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-unattributed")
+	fixture := loadUpgradeFixture(t)
+	legacy := fixture.legacyCiphertext(t, models.FieldColumnOIDCLogoutIDTokenHint)
+	user := createTwoOwnerUser(t, database, "unattributed@example.com", nil)
+	seedLogoutHint(t, database, "owned-session", user.ID, legacy)
+	// FK enforcement is a runtime pragma; a row without an owner is the shape a
+	// pre-031 backup can carry.
+	if err := database.Exec("PRAGMA foreign_keys = OFF").Error; err == nil {
+		seedLogoutHint(t, database, "orphan-session", 0, legacy)
+	}
+
+	outcomes, err := newRebinder(database, fixture.key()).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := outcomeFor(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint)
+	if got.Rewritten != 1 || got.Unreadable != 1 {
+		t.Fatalf("logout outcome %+v, want the owned row converted and the unattributed one left", got)
+	}
+	if readLogoutHint(t, database, "orphan-session") != legacy {
+		t.Fatal("an unattributed row was rewritten")
+	}
+}
+
+func TestFieldCiphertextRebinderValidatesItsInputs(t *testing.T) {
+	if _, err := (*FieldCiphertextRebinder)(nil).Run(context.Background()); err == nil {
+		t.Fatal("a nil rebinder must refuse to run")
+	}
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-inputs")
+	if _, err := newRebinder(database, nil).Run(context.Background()); err == nil {
+		t.Fatal("an empty secret key must refuse to run")
+	}
+	repo := db.NewFieldCiphertextRepository(database)
+	if _, err := repo.ListFieldCiphertexts(context.Background(), "nope.nope", "", 10); !errors.Is(err, db.ErrFieldCiphertextColumnUnknown) {
+		t.Fatalf("ListFieldCiphertexts on an unknown column = %v", err)
+	}
+	if _, err := repo.ListFieldCiphertexts(context.Background(), models.FieldColumnTOTPSecret, "not-a-number", 10); err == nil {
+		t.Fatal("a malformed cursor must be refused")
+	}
+	if _, err := repo.ReplaceFieldCiphertextCAS(context.Background(), "nope.nope", models.FieldCiphertextRow{}, "x"); !errors.Is(err, db.ErrFieldCiphertextColumnUnknown) {
+		t.Fatalf("ReplaceFieldCiphertextCAS on an unknown column = %v", err)
+	}
+	if _, err := repo.ReplaceFieldCiphertextCAS(context.Background(), models.FieldColumnOIDCLogoutIDTokenHint, models.FieldCiphertextRow{RowKey: "s"}, "x"); err == nil {
+		t.Fatal("a logout row with no owner must be refused")
+	}
+	if rows, err := repo.ListFieldCiphertexts(context.Background(), models.FieldColumnWebhookURL, "", 0); err != nil || len(rows) != 0 {
+		t.Fatalf("ListFieldCiphertexts on an empty table = %v, %v", rows, err)
+	}
+}
+
+var encryptFieldCall = regexp.MustCompile(`security\.EncryptField\(`)
+var encryptFieldBoundCall = regexp.MustCompile(`security\.EncryptField\([^,]+,[^,]+,\s*([A-Za-z_]\w*)\(`)
+
+func repositoryRoot(t *testing.T) string {
+	t.Helper()
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(file), "..", "..")
+}
+
+func nonTestGoFiles(t *testing.T, roots ...string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for _, root := range roots {
+		err := filepath.WalkDir(filepath.Join(repositoryRoot(t), root), func(path string, entry os.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			content, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			relative, _ := filepath.Rel(repositoryRoot(t), path)
+			files[filepath.ToSlash(relative)] = string(content)
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", root, err)
+		}
+	}
+	return files
+}
+
+// Every place the application seals a field names its aad function at the
+// call; the rebinder must know each one. The set is read from the source, so a
+// column added later without a rebinder entry fails here.
+func TestEveryEncryptFieldCallSiteIsCoveredByTheRebinder(t *testing.T) {
+	sealed := map[string]bool{}
+	calls := 0
+	for _, content := range nonTestGoFiles(t, "internal", "cmd") {
+		calls += len(encryptFieldCall.FindAllString(content, -1))
+		for _, match := range encryptFieldBoundCall.FindAllStringSubmatch(content, -1) {
+			sealed[match[1]] = true
+		}
+	}
+	if calls == 0 || len(sealed) == 0 {
+		t.Fatalf("the scan found %d EncryptField call sites and %d aad functions; it measures nothing", calls, len(sealed))
+	}
+
+	covered := map[string]bool{}
+	for _, column := range FieldCiphertextColumns() {
+		name := runtime.FuncForPC(reflect.ValueOf(column.AAD).Pointer()).Name()
+		covered[name[strings.LastIndex(name, ".")+1:]] = true
+	}
+	var missing, extra []string
+	for name := range sealed {
+		if !covered[name] {
+			missing = append(missing, name)
+		}
+	}
+	for name := range covered {
+		if !sealed[name] {
+			extra = append(extra, name)
+		}
+	}
+	sort.Strings(missing)
+	sort.Strings(extra)
+	if len(missing) > 0 || len(extra) > 0 {
+		t.Fatalf("EncryptField seals under %v that the rebinder does not cover, and the rebinder covers %v that nothing seals: add or remove the column in FieldCiphertextColumns", missing, extra)
+	}
+}
+
+// The unbound format is opened by the migration alone: no other non-test file
+// may reference the door, and the normal read path keeps no fallback.
+func TestOnlyTheRebinderOpensTheLegacyUnboundFormat(t *testing.T) {
+	allowed := map[string]bool{
+		"internal/security/field_crypto_legacy.go":       true,
+		"internal/services/field_ciphertext_rebinder.go": true,
+	}
+	var users []string
+	for path, content := range nonTestGoFiles(t, "internal", "cmd") {
+		if strings.Contains(content, "OpenLegacyUnboundField") && !allowed[path] {
+			users = append(users, path)
+		}
+	}
+	if len(users) > 0 {
+		t.Fatalf("these files open the unbound ciphertext format outside the migration: %v", users)
+	}
+	core := nonTestGoFiles(t, "internal/security")["internal/security/field_crypto.go"]
+	if strings.Contains(core, "nil)") {
+		t.Fatal("field_crypto.go opens a payload with a nil aad: the unbound fallback is back in the normal read path")
+	}
+}

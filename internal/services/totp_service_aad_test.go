@@ -2,10 +2,11 @@ package services
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
-	"github.com/ovumcy/ovumcy-web/internal/security"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/pquerna/otp/totp"
 )
 
@@ -17,9 +18,9 @@ func nowForTOTPTest() time.Time { return time.Now() }
 // internal/security/field_crypto_golden_test.go, which pins the HKDF labels
 // and the nonce||ciphertext layout; they are repeated here because a test
 // fixture in one package's _test.go is invisible to another package. If this
-// value stops opening, key derivation or framing has changed and every
-// 2FA-enabled account upgraded from that revision would lose their second
-// factor — fix the regression, do not regenerate the constant.
+// value stops opening through the migration's door, key derivation or framing
+// has changed and every 2FA-enabled account upgraded from that revision would
+// lose their second factor — fix the regression, do not regenerate the constant.
 const (
 	legacyTOTPSecretKey  = "golden-backcompat-secret-key-0123456789"
 	legacyTOTPRawSecret  = "JBSWY3DPEHPK3PXP"
@@ -79,83 +80,27 @@ func TestTOTPService_ValidateCode_RejectsCiphertextFromAnotherUser(t *testing.T)
 	}
 }
 
-// TestTOTPService_ValidateCode_LegacyCiphertextReencrypts captures the
-// migration contract: a TOTP secret stored before aad binding (i.e. with
-// aead.Seal(..., nil)) must still let the user log in, AND the service
-// must transparently re-encrypt the secret under the new aad-bound format
-// without bumping auth_session_version (the user did not just change
-// their security posture — they just logged in).
-func TestTOTPService_ValidateCode_LegacyCiphertextReencrypts(t *testing.T) {
+// TestTOTPService_ValidateCode_RefusesALegacyUnboundCiphertext pins that the
+// sign-in check no longer opens the pre-aad format, even for the right owner
+// and a right code: a value that opens for any row is exactly what the binding
+// exists to refuse. The boot-time rebinder converts such a row first; one it
+// could not convert stays refused, and nothing is claimed or written.
+func TestTOTPService_ValidateCode_RefusesALegacyUnboundCiphertext(t *testing.T) {
 	repo := &stubTOTPUserRepo{}
-	secretKey := []byte(legacyTOTPSecretKey)
-	svc := NewTOTPService(repo, secretKey, nil)
+	svc := NewTOTPService(repo, []byte(legacyTOTPSecretKey), nil)
 
 	code, err := totp.GenerateCode(legacyTOTPRawSecret, nowForTOTPTest())
 	if err != nil {
 		t.Fatalf("GenerateCode: %v", err)
 	}
 	valid, err := svc.ValidateCode(context.Background(), legacyTOTPOwnerID, legacyTOTPCiphertext, code)
-	if err != nil {
-		t.Fatalf("ValidateCode on legacy ciphertext: %v", err)
+	if !errors.Is(err, ErrTOTPSecretDecrypt) || valid {
+		t.Fatalf("ValidateCode on a legacy ciphertext = (%v, %v), want (false, ErrTOTPSecretDecrypt)", valid, err)
 	}
-	if !valid {
-		t.Fatal("ValidateCode rejected a legitimate legacy ciphertext")
+	if repo.updateTOTPCalled || repo.lastClaimStep != 0 {
+		t.Fatal("a refused legacy ciphertext must claim no step and write nothing")
 	}
-
-	if !repo.reencryptCalled {
-		t.Fatal("ValidateCode succeeded on legacy ciphertext but did not invoke UpgradeTOTPSecretCiphertextCAS for re-encryption")
-	}
-	// The write is conditioned on the ciphertext this check opened, not on
-	// anything read later.
-	if repo.reencryptedOld != legacyTOTPCiphertext {
-		t.Fatal("re-encryption was conditioned on a ciphertext other than the one the check opened")
-	}
-	if repo.reencryptedUserID != legacyTOTPOwnerID {
-		t.Errorf("re-encrypt called for userID=%d, want %d", repo.reencryptedUserID, legacyTOTPOwnerID)
-	}
-	// The re-encrypted value MUST be aad-bound. The simplest way to assert
-	// this is to verify it opens cleanly under the expected aad and reports
-	// isLegacy=false.
-	got, isLegacy, err := security.DecryptField(repo.reencryptedCiphertext, secretKey, aadForTOTPSecret(legacyTOTPOwnerID))
-	if err != nil {
-		t.Fatalf("re-encrypted ciphertext failed to decrypt under new aad: %v", err)
-	}
-	if isLegacy {
-		t.Fatal("re-encrypted ciphertext is still in legacy (no-aad) form")
-	}
-	if got != legacyTOTPRawSecret {
-		t.Fatalf("re-encrypted plaintext mismatch: got %q, want %q", got, legacyTOTPRawSecret)
-	}
-
-	if repo.updateTOTPCalled {
-		t.Fatal("lazy re-encryption must not call UpdateTOTPFieldsAndRevokeSessions (would bump auth_session_version and sign the user out)")
-	}
-}
-
-// TestTOTPService_ValidateCode_ReencryptOutcomeNeverFailsTheCheck covers the
-// two non-applied outcomes of the lazy re-encryption: a lost race (a
-// re-enrollment or disable won) and a database failure. Both are swallowed —
-// the code was valid against the secret this check opened. A failed write is
-// retried on the next login; a lost race leaves the newer secret in place.
-func TestTOTPService_ValidateCode_ReencryptOutcomeNeverFailsTheCheck(t *testing.T) {
-	for name, repo := range map[string]*stubTOTPUserRepo{
-		"lost race":     {reencryptLost: true},
-		"write failure": {reencryptErr: context.DeadlineExceeded},
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc := NewTOTPService(repo, []byte(legacyTOTPSecretKey), nil)
-			code, err := totp.GenerateCode(legacyTOTPRawSecret, nowForTOTPTest())
-			if err != nil {
-				t.Fatalf("GenerateCode: %v", err)
-			}
-
-			valid, err := svc.ValidateCode(context.Background(), legacyTOTPOwnerID, legacyTOTPCiphertext, code)
-			if err != nil || !valid {
-				t.Fatalf("ValidateCode = (%v, %v), want (true, nil) whatever the re-encryption outcome", valid, err)
-			}
-			if !repo.reencryptCalled {
-				t.Fatal("the re-encryption was never attempted, so this case measures nothing")
-			}
-		})
+	if svc.Verifiable(models.User{ID: legacyTOTPOwnerID, TOTPEnabled: true, TOTPSecret: legacyTOTPCiphertext}) {
+		t.Fatal("a legacy ciphertext must read as an unverifiable second factor")
 	}
 }

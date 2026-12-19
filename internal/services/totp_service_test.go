@@ -64,13 +64,6 @@ type stubTOTPUserRepo struct {
 	// recovery-code-spending write.
 	recoveryCodeConsumed bool
 
-	reencryptErr          error
-	reencryptLost         bool
-	reencryptCalled       bool
-	reencryptedUserID     uint
-	reencryptedOld        string
-	reencryptedCiphertext string
-
 	claimErr      error
 	claimedSteps  map[uint]int64
 	lastClaimUser uint
@@ -98,17 +91,6 @@ func (stub *stubTOTPUserRepo) DisableTOTPConsumingRecoveryCodeAndRevokeSessions(
 		stub.claimedSteps[userID] = 0
 	}
 	return stub.updateErr
-}
-
-func (stub *stubTOTPUserRepo) UpgradeTOTPSecretCiphertextCAS(ctx context.Context, userID uint, oldCiphertext string, newCiphertext string) (bool, error) {
-	stub.reencryptCalled = true
-	stub.reencryptedUserID = userID
-	stub.reencryptedOld = oldCiphertext
-	stub.reencryptedCiphertext = newCiphertext
-	if stub.reencryptErr != nil {
-		return false, stub.reencryptErr
-	}
-	return !stub.reencryptLost, nil
 }
 
 func (stub *stubTOTPUserRepo) ClaimTOTPStep(ctx context.Context, userID uint, step int64) (bool, error) {

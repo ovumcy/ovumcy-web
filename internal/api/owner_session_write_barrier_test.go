@@ -164,7 +164,6 @@ var ownerSessionUncheckedWrites = map[string]string{
 	"(*services.AuthService).rehashPasswordIfStale -> (*db.UserRepository).UpgradePasswordHashCAS":                                         "sign-in hash upgrade, compare-and-set on the hash; clear-data keeps the password",
 	"(*services.AuthService).ResetPasswordAndRotateRecoveryCodeCAS -> (*db.UserRepository).UpdatePasswordRecoveryCodeAndRevokeSessionsCAS": "pre-session reset, compare-and-set; clear-data keeps credentials",
 	"(*services.TOTPService).ValidateCode -> (*db.UserRepository).ClaimTOTPStep":                                                           "sign-in replay guard; clear-data keeps TOTP state",
-	"(*services.TOTPService).ValidateCode -> (*db.UserRepository).UpgradeTOTPSecretCiphertextCAS":                                          "sign-in ciphertext upgrade, compare-and-set; clear-data keeps TOTP state",
 	"(*services.RegistrationService).createAccount -> (*db.UserRepository).CreateUserWithSymptoms":                                         "sign-up and first OIDC sign-in create a new account; no wipe can precede it",
 	"(*services.RegistrationService).createAccount -> (*db.UserRepository).CreateFirstUserWithSymptoms":                                    "first-owner sign-up creates the only account; no wipe can precede it",
 	// Columns clear-data deliberately keeps.

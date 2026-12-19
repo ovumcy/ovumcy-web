@@ -53,8 +53,8 @@ const goldenOIDCLogoutHintUnbound = "GwJK--lsl4pEmB-NT25hCRKgvdmbNSfLKT3MM8h1FN-
 // process-wide log output.
 func TestOIDCLogoutStateServiceRefusesAnUnboundHintAndLogsTheDrop(t *testing.T) {
 	key := []byte(goldenOIDCLogoutHintKey)
-	if _, isLegacy, err := security.DecryptField(goldenOIDCLogoutHintUnbound, key, oidcLogoutIDTokenHintAAD(goldenOIDCLogoutHintOwner)); err != nil || !isLegacy {
-		t.Fatalf("the fixture must open through the unbound fallback, or this test proves nothing (isLegacy=%t, err=%v)", isLegacy, err)
+	if _, err := security.OpenLegacyUnboundField(goldenOIDCLogoutHintUnbound, key); err != nil {
+		t.Fatalf("the fixture must be a genuine unbound value, or this test proves nothing: %v", err)
 	}
 
 	var output bytes.Buffer
@@ -99,9 +99,9 @@ func TestOIDCLogoutIDTokenHintAADLabelIsPinned(t *testing.T) {
 	if got := string(oidcLogoutIDTokenHintAAD(goldenOIDCLogoutHintOwner)); got != goldenOIDCLogoutHintAAD {
 		t.Fatalf("the id_token_hint AAD label changed: got %q, want %q", got, goldenOIDCLogoutHintAAD)
 	}
-	plaintext, isLegacy, err := security.DecryptField(goldenOIDCLogoutHintSealed, []byte(goldenOIDCLogoutHintKey), oidcLogoutIDTokenHintAAD(goldenOIDCLogoutHintOwner))
-	if err != nil || isLegacy {
-		t.Fatalf("the golden sealed hint no longer opens under its label (isLegacy=%t, err=%v)", isLegacy, err)
+	plaintext, err := security.DecryptField(goldenOIDCLogoutHintSealed, []byte(goldenOIDCLogoutHintKey), oidcLogoutIDTokenHintAAD(goldenOIDCLogoutHintOwner))
+	if err != nil {
+		t.Fatalf("the golden sealed hint no longer opens under its label: %v", err)
 	}
 	if plaintext != goldenOIDCLogoutHintPlaintext {
 		t.Fatalf("the golden sealed hint opened to %q, want %q", plaintext, goldenOIDCLogoutHintPlaintext)

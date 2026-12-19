@@ -412,7 +412,7 @@ func TestDecryptWebhookURLFailsAfterKeyRotation(t *testing.T) {
 
 	// Guard the fixture: same key, same aad still opens (isolates the rotation
 	// as the cause of the failure above).
-	if _, _, err := security.DecryptField(ciphertext, []byte(webhookTestSecretKey), aadForWebhookURL(3)); err != nil {
+	if _, err := security.DecryptField(ciphertext, []byte(webhookTestSecretKey), aadForWebhookURL(3)); err != nil {
 		t.Fatalf("original-key decrypt should succeed: %v", err)
 	}
 }

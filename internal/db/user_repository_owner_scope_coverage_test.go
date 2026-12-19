@@ -169,6 +169,10 @@ func TestUserRepositoryRemainingScopedWritersRefuseZeroOwner(t *testing.T) {
 			_, err := repo.UpgradeTOTPSecretCiphertextCAS(ctx, 0, "secret", "resealed")
 			return err
 		},
+		"RebindWebhookURLCiphertextCAS": func() error {
+			_, err := repo.RebindWebhookURLCiphertextCAS(ctx, 0, "secret", "resealed")
+			return err
+		},
 		"ClearAllDataAndResetSettings": func() error {
 			return repo.ClearAllDataAndResetSettings(ctx, 0, 1)
 		},

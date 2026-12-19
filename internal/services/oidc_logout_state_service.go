@@ -187,12 +187,12 @@ func (service *OIDCLogoutStateService) openIDTokenHint(record models.OIDCLogoutS
 	if stored == "" {
 		return "", true
 	}
-	hint, isLegacy, err := security.DecryptField(stored, service.secretKey, oidcLogoutIDTokenHintAAD(record.UserID))
-	if err != nil || isLegacy {
+	hint, err := security.DecryptField(stored, service.secretKey, oidcLogoutIDTokenHintAAD(record.UserID))
+	if err != nil {
 		// Without this line a SECRET_KEY that no longer matches the stored rows
 		// reads exactly like an instance with no provider-logout state at all.
 		// Neither the session id nor the stored value is logged.
-		log.Printf("oidc logout state: id_token_hint did not open, row dropped: owner id=%d unbound=%t", record.UserID, isLegacy)
+		log.Printf("oidc logout state: id_token_hint did not open, row dropped: owner id=%d", record.UserID)
 		return "", false
 	}
 	return strings.TrimSpace(hint), true

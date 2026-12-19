@@ -141,7 +141,7 @@ func TestApplyWebhookSettingsMergePreservesUnspecified(t *testing.T) {
 	if strings.Contains(saved.EncryptedURL, storedURL) || strings.Contains(saved.EncryptedURL, "ntfy.example") {
 		t.Fatalf("re-persisted URL must be ciphertext, got %q", saved.EncryptedURL)
 	}
-	got, _, err := security.DecryptField(saved.EncryptedURL, []byte(webhookTestSecretKey), aadForWebhookURL(userID))
+	got, err := security.DecryptField(saved.EncryptedURL, []byte(webhookTestSecretKey), aadForWebhookURL(userID))
 	if err != nil {
 		t.Fatalf("decrypt re-persisted url: %v", err)
 	}
@@ -169,7 +169,7 @@ func TestApplyWebhookSettingsSetURLEncrypts(t *testing.T) {
 	if repo.savedColumns.EncryptedURL == "" {
 		t.Fatal("expected ciphertext stored for a new URL")
 	}
-	got, _, err := security.DecryptField(repo.savedColumns.EncryptedURL, []byte(webhookTestSecretKey), aadForWebhookURL(userID))
+	got, err := security.DecryptField(repo.savedColumns.EncryptedURL, []byte(webhookTestSecretKey), aadForWebhookURL(userID))
 	if err != nil {
 		t.Fatalf("decrypt: %v", err)
 	}
