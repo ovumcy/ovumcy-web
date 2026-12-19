@@ -186,7 +186,7 @@ func TestNoPageScriptTouchesTheLanguageCookie(t *testing.T) {
 			if walkErr != nil || entry.IsDir() {
 				return walkErr
 			}
-			if strings.Contains(path, "__tests__") || !(strings.HasSuffix(path, ".js") || strings.HasSuffix(path, ".mjs") || strings.HasSuffix(path, ".html")) {
+			if strings.Contains(path, "__tests__") || (!strings.HasSuffix(path, ".js") && !strings.HasSuffix(path, ".mjs") && !strings.HasSuffix(path, ".html")) {
 				return nil
 			}
 			source, err := os.ReadFile(path)
