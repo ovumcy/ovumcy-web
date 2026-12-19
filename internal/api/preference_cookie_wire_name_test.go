@@ -4,6 +4,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -139,6 +142,75 @@ func TestLanguageSwitchWritesTheHostPrefixedCookieUnderCookieSecure(t *testing.T
 	written := responseCookie(response.Cookies(), "__Host-"+languageCookieName)
 	if written == nil || written.Value != "en" || !written.Secure || written.Path != "/" || written.Domain != "" {
 		t.Fatalf("expected __Host-%s=en, Secure, Path=/, no Domain; Set-Cookie: %q", languageCookieName, response.Header.Values("Set-Cookie"))
+	}
+}
+
+// TestLanguageCookieIsHttpOnlyAndTheTimezoneCookieStaysScriptWritable pins the
+// split: the language cookie is written and retracted HttpOnly, while the
+// timezone cookie keeps its flags because the page scripts write it (a script's
+// write over an HttpOnly cookie is refused by the browser).
+func TestLanguageCookieIsHttpOnlyAndTheTimezoneCookieStaysScriptWritable(t *testing.T) {
+	app, database := newOnboardingTestAppWithCookieSecure(t, false)
+
+	form := url.Values{"lang": {"en"}, "next": {"/login"}}
+	request := httptest.NewRequest(http.MethodPost, "/lang", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	written := responseCookie(mustAppResponse(t, app, request).Cookies(), languageCookieName)
+	if written == nil || written.Value != "en" || !written.HttpOnly {
+		t.Fatalf("expected the language cookie to be written HttpOnly, got %+v", written)
+	}
+
+	user := createOnboardingTestUser(t, database, "prefs-httponly@example.com", "StrongPass1", true)
+	authCookie := loginAndExtractAuthCookieNamed(t, app, user.Email, "StrongPass1", authCookieName)
+	logout := httptest.NewRequest(http.MethodDelete, "/api/v1/sessions/current", nil)
+	logout.Header.Set("Cookie", joinCookieHeader(authCookie, languageCookieName+"=ru", timezoneCookieName+"=America/Toronto"))
+	response := mustAppResponse(t, app, logout)
+	cleared := responseCookie(response.Cookies(), languageCookieName)
+	if cleared == nil || !cleared.HttpOnly {
+		t.Fatalf("expected the language cookie to be retracted with the attributes it was written with, got %+v", cleared)
+	}
+	if tz := responseCookie(response.Cookies(), timezoneCookieName); tz == nil || tz.HttpOnly {
+		t.Fatalf("the timezone cookie must keep its script-writable flags, got %+v", tz)
+	}
+}
+
+// TestNoPageScriptTouchesTheLanguageCookie is the premise of the HttpOnly flag
+// above, read from the source: the page scripts and templates never name the
+// language cookie, and every document.cookie use in them is an assignment (the
+// timezone writers), never a read that could see it.
+func TestNoPageScriptTouchesTheLanguageCookie(t *testing.T) {
+	assignment := regexp.MustCompile(`document\.cookie\s*=[^=]`)
+	cookieUses := 0
+	for _, root := range []string{"../../web/src/js", "../templates"} {
+		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+			if walkErr != nil || entry.IsDir() {
+				return walkErr
+			}
+			if strings.Contains(path, "__tests__") || !(strings.HasSuffix(path, ".js") || strings.HasSuffix(path, ".mjs") || strings.HasSuffix(path, ".html")) {
+				return nil
+			}
+			source, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			text := string(source)
+			if strings.Contains(text, languageCookieName) || strings.Contains(text, "LanguageCookieName") {
+				t.Errorf("%s names the language cookie, which only HttpOnly keeps from page scripts", path)
+			}
+			for _, index := range regexp.MustCompile(`document\.cookie`).FindAllStringIndex(text, -1) {
+				cookieUses++
+				if !assignment.MatchString(text[index[0]:min(len(text), index[1]+8)]) {
+					t.Errorf("%s reads document.cookie, which could see the language cookie", path)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", root, err)
+		}
+	}
+	if cookieUses == 0 {
+		t.Fatal("expected the timezone writers to be found: the scan found no document.cookie use at all")
 	}
 }
 

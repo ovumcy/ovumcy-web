@@ -4,3 +4,4 @@
 - **A recovery code used at an operator-forced reset's second-factor step is spent at once.** Reached through SSO sign-in, the code that passes the challenge can no longer be verified a second time while the reset is pending; the reset itself still completes with the token it grants.
 - **SSO failures for an issuer mismatch or a bad signature now say why in the audit log.** The audit line carries `cause="issuer_mismatch"` or `cause="signature_invalid"`, like `foreign_audience`; the sign-in page is unchanged and no token content is logged.
 - **Clearing your data now also asks the browser to drop this site's stored data.** A committed clear-data sends `Clear-Site-Data: "storage"`; a refused one does not.
+- **The language cookie is now `HttpOnly`.** No page script reads or writes it, so it is no longer visible to scripts; the timezone cookie stays script-writable because the page writes it.
