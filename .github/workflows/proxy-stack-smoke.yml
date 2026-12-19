@@ -17,6 +17,8 @@ on:
   pull_request:
     paths:
       - "docs/examples/reverse-proxy/**"
+      - "docker-compose.yml"
+      - "scripts/ci/root-compose-smoke.sh"
       - "scripts/ci/proxy-stack-smoke.sh"
       - ".github/workflows/proxy-stack-smoke.yml"
       - "Dockerfile"
@@ -24,6 +26,8 @@ on:
     branches: [main]
     paths:
       - "docs/examples/reverse-proxy/**"
+      - "docker-compose.yml"
+      - "scripts/ci/root-compose-smoke.sh"
       - "scripts/ci/proxy-stack-smoke.sh"
       - ".github/workflows/proxy-stack-smoke.yml"
       - "Dockerfile"
@@ -115,3 +119,41 @@ jobs:
           OVUMCY_IMAGE: ovumcy-proxy-smoke:${{ github.sha }}
           STACK: ${{ matrix.stack }}
         run: scripts/ci/proxy-stack-smoke.sh "$STACK"
+
+  # The repository root docker-compose.yml, as shipped, with each way of passing the
+  # application secret: the mounted file (the default), SECRET_KEY in the env file
+  # with the secrets blocks removed, and both at once.
+  root-compose-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        secret_source:
+          - file
+          - env
+          - both
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ovumcy-proxy-smoke-image
+          path: ${{ runner.temp }}/image
+
+      - name: Load the image
+        run: docker load --input "$RUNNER_TEMP/image/ovumcy-proxy-smoke.tar"
+
+      - name: Boot the root compose file with secret source ${{ matrix.secret_source }}
+        env:
+          OVUMCY_IMAGE: ovumcy-proxy-smoke:${{ github.sha }}
+          SECRET_SOURCE: ${{ matrix.secret_source }}
+        run: scripts/ci/root-compose-smoke.sh "$SECRET_SOURCE"

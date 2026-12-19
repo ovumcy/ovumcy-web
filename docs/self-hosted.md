@@ -83,7 +83,7 @@ Out of scope for this baseline:
 
 Before exposing Ovumcy outside localhost:
 
-1. Generate a strong application secret, then either set `SECRET_KEY` directly or mount a readable secret file and point `SECRET_KEY_FILE` at its in-container path.
+1. Generate a strong application secret into `./secrets/ovumcy_secret_key`, which the compose files mount and read through `SECRET_KEY_FILE` ([how to create it](#reverse-proxy-examples)), or set `SECRET_KEY` directly in `.env` and delete the `secrets:` blocks.
 2. Use a persistent Docker volume or bind mount for the database path.
 3. Put the app behind HTTPS and set `COOKIE_SECURE=true`.
 4. Enable `TRUST_PROXY_ENABLED=true` only if the reverse proxy is under your control.
@@ -108,6 +108,7 @@ Treat configuration in three layers instead of one flat checklist.
 
 Use the repository root `docker-compose.yml` for localhost, LAN, or other private-network deployments:
 
+- The application secret is read from `./secrets/ovumcy_secret_key` (mounted read-only at `/run/secrets/ovumcy_secret_key`, `SECRET_KEY_FILE` pointing there); create the file before the first start, as described under [Reverse Proxy Examples](#reverse-proxy-examples). `SECRET_KEY` in `.env` still works and takes precedence once you delete the `secrets:` blocks from the compose file. An existing instance copies its current key from `.env` into the file, never a new one.
 - `HOST_BIND_ADDRESS=127.0.0.1` is the safe default: compose publishes the app's port on host loopback only.
 - If you intentionally want base-compose access from a private LAN, set `HOST_BIND_ADDRESS` to the specific private host IP you control before starting the stack.
 - `HOST_BIND_ADDRESS` is read by `docker-compose.yml` alone, as the host side of the port publish; the app never reads it. The server listens on `PORT` on **every IPv4 interface** unless `LISTEN_ADDRESS` names one IP address. On a direct run, set `LISTEN_ADDRESS=127.0.0.1` (or `::1`) to keep the port off the network. To accept IPv6 clients, set `LISTEN_ADDRESS=::`, which listens on every IPv4 and IPv6 interface; first make sure the host firewall filters IPv6 as well as IPv4. `LISTEN_ADDRESS=0.0.0.0` is the same IPv4-only bind as leaving it unset. Inside a container leave it unset, since the port publish reaches the app on the container's own interface; with a plain `docker run`, publish it as `-p 127.0.0.1:8080:8080`, not `-p 8080:8080` (both `8080`s follow `PORT`).
@@ -265,9 +266,9 @@ The examples assume:
 - the `ovumcy` service stays on a private Docker network and is not reachable directly from the host network;
 - public traffic reaches only the reverse proxy.
 
-Every example stack reads the application secret from a file: a top-level `secrets:` block mounts `./secrets/ovumcy_secret_key` read-only at `/run/secrets/ovumcy_secret_key`, and `SECRET_KEY_FILE` points there. A value passed as an environment variable is shown in clear text by `docker inspect` to anyone who can reach the Docker daemon; a file is not. `docker compose up` refuses to start while the file is missing. Create it once, before the first start.
+The repository root `docker-compose.yml` and every example stack read the application secret from a file: a top-level `secrets:` block mounts `./secrets/ovumcy_secret_key` read-only at `/run/secrets/ovumcy_secret_key`, and `SECRET_KEY_FILE` points there. A value passed as an environment variable is shown in clear text by `docker inspect` to anyone who can reach the Docker daemon; a file is not. `docker compose up` refuses to start while the file is missing. Create it once, before the first start.
 
-**Upgrading a stack that already runs with `SECRET_KEY` in `.env`: put that same key in the file, never a new one.** The file is only another way to pass the instance key. A freshly generated key goes unnoticed while `SECRET_KEY` stays in `.env`, which takes precedence, and replaces the instance key the moment you remove it, with the consequences listed under [Secret Handling and Rotation](#secret-handling-and-rotation).
+**Upgrading a stack, or the root compose file, that already runs with `SECRET_KEY` in `.env`: put that same key in the file, never a new one.** (Or delete the `secrets:` blocks to keep passing it in `.env`.) The file is only another way to pass the instance key. A freshly generated key goes unnoticed while `SECRET_KEY` stays in `.env`, which takes precedence, and replaces the instance key the moment you remove it, with the consequences listed under [Secret Handling and Rotation](#secret-handling-and-rotation).
 
 ```sh
 mkdir -p -m 700 secrets
@@ -480,7 +481,7 @@ This is a property of the storage engine, not a tuning knob: raising the connect
 
 Treat the application secret as part of the deployment identity, whether you pass it via `SECRET_KEY` or `SECRET_KEY_FILE`.
 
-- `SECRET_KEY_FILE` should point to a readable path inside the running process or container. Trailing newlines are trimmed, but the secret still needs 32+ non-placeholder characters.
+- The compose files default to `SECRET_KEY_FILE=/run/secrets/ovumcy_secret_key`, fed from `./secrets/ovumcy_secret_key`; the file must be readable by uid `10001`. `SECRET_KEY_FILE` should point to a readable path inside the running process or container. Trailing newlines are trimmed, but the secret still needs 32+ non-placeholder characters.
 - `SECRET_KEY` takes precedence if both secret sources are configured.
 - `DATABASE_URL_FILE` and `OIDC_CLIENT_SECRET_FILE` follow the identical pattern — a readable in-container path, trailing whitespace trimmed, the plain variable winning silently if both are set — for the Postgres DSN and the OIDC client secret respectively. Each file is opened only when it is consumed — `DATABASE_URL_FILE` under `DB_DRIVER=postgres`, `OIDC_CLIENT_SECRET_FILE` when OIDC is enabled — so a dangling path on an instance that does not use it is ignored rather than refused. This is the Docker Swarm/Compose secrets route for a runtime image that ships without a shell, so there is no `sh -c 'export X=$(cat …)'` workaround available.
 - Store the underlying secret privately and back it up separately from the SQLite archive.

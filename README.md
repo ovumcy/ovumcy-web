@@ -76,9 +76,13 @@ This README describes the current `main` branch. The latest tagged release is `v
 mkdir -p ovumcy && cd ovumcy
 curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/ovumcy/ovumcy-web/main/docker-compose.yml
 curl -fsSL -o .env https://raw.githubusercontent.com/ovumcy/ovumcy-web/main/.env.example
-# set SECRET_KEY in .env, or mount a secret file and set SECRET_KEY_FILE
+mkdir -p -m 700 secrets
+(umask 077 && openssl rand -hex 32 > secrets/ovumcy_secret_key)
+sudo chown 10001:10001 secrets/ovumcy_secret_key   # the image's user must be able to read it
 docker compose up -d
 ```
+
+The compose file reads the app secret from `./secrets/ovumcy_secret_key` (`SECRET_KEY_FILE`), so it never shows in `docker inspect`, and refuses to start until that file exists. To pass `SECRET_KEY` in `.env` instead, delete the `secrets:` blocks from the compose file. An existing instance upgrading from `SECRET_KEY` in `.env` puts its current key in the file, never a new one: see [Self-hosted guide](docs/self-hosted.md#reverse-proxy-examples).
 
 Then open `http://127.0.0.1:8080`.
 
@@ -455,7 +459,8 @@ TZ=UTC
 DEFAULT_LANGUAGE=en
 # Unset: sign-up creates the first account, then closes. open / closed override it.
 REGISTRATION_MODE=
-# Set one secret source before first start. SECRET_KEY wins if both are set.
+# The compose file reads the secret from ./secrets/ovumcy_secret_key. To use SECRET_KEY
+# here instead, set it and delete the `secrets:` blocks; SECRET_KEY wins if both are set.
 SECRET_KEY=
 # SECRET_KEY_FILE=/run/secrets/ovumcy_secret_key
 PORT=8080
