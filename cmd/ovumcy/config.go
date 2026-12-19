@@ -633,6 +633,9 @@ func resolveSecretKey() (string, error) {
 	for _, warning := range secretKeyWarnings(secret, secretKeyFileInUse()) {
 		log.Print(warning)
 	}
+	if warning := secretKeySourceConflictWarning(strings.TrimSpace(os.Getenv("SECRET_KEY")), strings.TrimSpace(os.Getenv("SECRET_KEY_FILE"))); warning != "" {
+		log.Print(warning)
+	}
 	return secret, nil
 }
 

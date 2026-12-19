@@ -1,10 +1,13 @@
 package main
 
 import (
+	"crypto/subtle"
 	"fmt"
 	"os"
 	"runtime"
 	"strings"
+
+	"github.com/ovumcy/ovumcy-web/internal/security"
 )
 
 // minSecretKeyDistinctRunes is the diversity floor below which a SECRET_KEY
@@ -42,6 +45,28 @@ func secretKeyFileInUse() string {
 		return ""
 	}
 	return strings.TrimSpace(os.Getenv("SECRET_KEY_FILE"))
+}
+
+// secretKeySourceConflictWarning reports the one boot state where the key in
+// use is not the key the operator may expect: SECRET_KEY and SECRET_KEY_FILE
+// are both set and hold different keys. SECRET_KEY wins, so removing it later
+// switches the instance to the file's key, which ends every session and leaves
+// the TOTP secrets and webhook URLs sealed under the old key unreadable. The
+// comparison is constant time, and the warning names neither key, a prefix of
+// either, nor a digest. A file that cannot be read, or equal keys, warn nothing.
+func secretKeySourceConflictWarning(envKey, keyFilePath string) string {
+	if envKey == "" || keyFilePath == "" {
+		return ""
+	}
+	content, err := security.ReadBoundedRegularFile(keyFilePath, "SECRET_KEY_FILE", maxSecretKeyFileBytes)
+	if err != nil {
+		return ""
+	}
+	fileKey := strings.TrimSpace(string(content))
+	if subtle.ConstantTimeCompare([]byte(envKey), []byte(fileKey)) == 1 {
+		return ""
+	}
+	return "WARNING: SECRET_KEY and SECRET_KEY_FILE are both set and hold different keys. SECRET_KEY is in use and SECRET_KEY_FILE is ignored. If you remove SECRET_KEY, the instance switches to the key in SECRET_KEY_FILE: every session ends, and the TOTP secrets and webhook URLs sealed under the current key can no longer be read. Make both name the same key, or unset the one you do not mean to use, deliberately (see \"Secret Handling and Rotation\" in docs/self-hosted.md)."
 }
 
 // maxWeakPeriod bounds isPeriodic: the test harnesses' key is a 16-character
