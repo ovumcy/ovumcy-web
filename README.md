@@ -77,7 +77,7 @@ mkdir -p ovumcy && cd ovumcy
 curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/ovumcy/ovumcy-web/main/docker-compose.yml
 curl -fsSL -o .env https://raw.githubusercontent.com/ovumcy/ovumcy-web/main/.env.example
 mkdir -p -m 700 secrets
-(umask 077 && openssl rand -hex 32 > secrets/ovumcy_secret_key)
+[ -e secrets/ovumcy_secret_key ] || (umask 077 && openssl rand -hex 32 > secrets/ovumcy_secret_key)
 sudo chown 10001:10001 secrets/ovumcy_secret_key   # the image's user must be able to read it
 docker compose up -d
 ```
@@ -113,7 +113,7 @@ Running the image with plain `docker run` (Portainer, Watchtower and Kubernetes 
 
 ```bash
 mkdir -p -m 700 secrets
-(umask 077 && openssl rand -hex 32 > secrets/ovumcy_secret_key)
+[ -e secrets/ovumcy_secret_key ] || (umask 077 && openssl rand -hex 32 > secrets/ovumcy_secret_key)
 sudo chown 10001:10001 secrets/ovumcy_secret_key   # the image runs as uid 10001
 docker run -d --name ovumcy --read-only --tmpfs /tmp \
   --cap-drop ALL --security-opt no-new-privileges \

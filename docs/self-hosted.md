@@ -275,7 +275,7 @@ When both are set and hold different keys, the app starts with `SECRET_KEY` and 
 ```sh
 mkdir -p -m 700 secrets
 # A new instance: a new key
-(umask 077 && openssl rand -hex 32 > secrets/ovumcy_secret_key)
+[ -e secrets/ovumcy_secret_key ] || (umask 077 && openssl rand -hex 32 > secrets/ovumcy_secret_key)
 # An existing instance: its current key instead, copied from .env without quotes
 # (umask 077 && printf '%s\n' '<your current SECRET_KEY>' > secrets/ovumcy_secret_key)
 sudo chown 10001:10001 secrets/ovumcy_secret_key   # the image's user must be able to read it
