@@ -7,6 +7,32 @@
     if (status) {
       status.textContent = "";
     }
+    if (stepKey === "1") {
+      renderOnboardingStartDateError(state, "");
+    }
+  }
+
+  // The date error sits under the picker it is about and describes that group;
+  // the step's status line is below the skip link, out of sight on a phone.
+  function renderOnboardingStartDateError(state, text) {
+    var node = state.startDateError;
+    if (!node) {
+      return;
+    }
+    node.textContent = text;
+    node.hidden = !text;
+    if (state.picker) {
+      if (text) {
+        state.picker.setAttribute("aria-describedby", node.id);
+      } else {
+        state.picker.removeAttribute("aria-describedby");
+      }
+    }
+  }
+
+  function onboardingStepOneRefusal(state, submitter) {
+    var skip = !!(submitter && submitter.matches && submitter.matches("[data-onboarding-skip-start]"));
+    return skip ? "" : validateOnboardingStartDate(state);
   }
 
   function clearAllOnboardingStatuses(state) {
@@ -519,6 +545,7 @@
           progress: root.querySelector("[data-onboarding-progress]"),
           progressBar: root.querySelector("[data-onboarding-progress-bar]"),
           picker: picker,
+          startDateError: root.querySelector("[data-onboarding-start-date-error]"),
           requiredMessage: picker ? String(picker.getAttribute("data-required-message") || "") : "",
           outOfRangeMessage: picker ? String(picker.getAttribute("data-out-of-range-message") || "") : "",
           startDateInput: root.querySelector("[data-onboarding-start-date]"),
@@ -624,6 +651,25 @@
           }
         });
 
+        // htmx sends from its own listener on the form, before the submit
+        // reaches this root, so the missing date is refused here, before the
+        // request leaves.
+        root.addEventListener("htmx:beforeRequest", function (event) {
+          var form = event.target;
+          var config = event.detail && event.detail.requestConfig;
+          var trigger = config && config.triggeringEvent;
+          var startDateError;
+          if (!form || !form.matches || !form.matches("form[data-onboarding-form-step='1']")) {
+            return;
+          }
+          startDateError = onboardingStepOneRefusal(this.__ovumcyOnboardingState, trigger && trigger.submitter);
+          if (startDateError) {
+            event.preventDefault();
+            clearOnboardingStatus(this.__ovumcyOnboardingState, "1");
+            renderOnboardingStartDateError(this.__ovumcyOnboardingState, startDateError);
+          }
+        });
+
         root.addEventListener("submit", function (event) {
           var form = event.target;
           var currentState = this.__ovumcyOnboardingState;
@@ -633,13 +679,11 @@
             // The skip answers step 1 without a date, so it bypasses the date
             // check; the step-2 form is told afterwards, once the server took it.
             currentState.skipStart = !!(event.submitter && event.submitter.matches && event.submitter.matches("[data-onboarding-skip-start]"));
-            var startDateError = currentState.skipStart ? "" : validateOnboardingStartDate(currentState);
+            var startDateError = onboardingStepOneRefusal(currentState, event.submitter);
             if (startDateError) {
               event.preventDefault();
               clearOnboardingStatus(currentState, "1");
-              if (currentState.statusTargets["1"]) {
-                renderErrorStatus(currentState.statusTargets["1"], startDateError);
-              }
+              renderOnboardingStartDateError(currentState, startDateError);
             }
             return;
           }

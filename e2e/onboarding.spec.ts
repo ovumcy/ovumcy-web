@@ -153,18 +153,9 @@ test.describe('Onboarding flow', () => {
     await expect(page.locator('[data-stats-empty-state]')).toHaveCount(0);
   });
 
-  test('step 1 blocks an empty submit and the today shortcut fills the date', async ({
-    browserErrors,
-    page,
-  }) => {
-    // The empty submit below is meant to reach the server and be refused, so
-    // htmx logs the 400 on the console. That log is the subject here, not a
-    // fault: the assertion two lines down is that the refusal rendered.
-    browserErrors.allow(
-      /^console\.error: Response Status Error Code 400 from \/api\/v1\/onboarding\/steps\/1/,
-      'this test submits step 1 empty on purpose and asserts the rejection is rendered'
-    );
-
+  // The empty submit is refused before it leaves: a 400 from the server would
+  // surface on the console and fail the test through the browser-error watch.
+  test('step 1 blocks an empty submit and the today shortcut fills the date', async ({ page }) => {
     await registerAndOpenOnboarding(page, 'onboarding-step1-quickpick');
 
     const transport = page.locator('#last-period-start');
@@ -173,10 +164,13 @@ test.describe('Onboarding flow', () => {
 
     await onboardingStepOneSubmit(page).click();
     await expect(page).toHaveURL(/\/onboarding(?:\?.*)?$/);
-    // Client guard and server answer carry the same key, so the assertion holds
-    // whichever of the two rendered this status.
-    await expect(page.locator('#onboarding-step1-status .status-error')).toHaveText(
-      localeText('en', 'onboarding.error.date_required')
+    // The client guard answers under the picker it is about, and describes it.
+    const startDateError = page.locator('#onboarding-start-date-error');
+    await expect(startDateError).toBeVisible();
+    await expect(startDateError).toHaveText(localeText('en', 'onboarding.error.date_required'));
+    await expect(page.locator('[data-onboarding-picker]')).toHaveAttribute(
+      'aria-describedby',
+      'onboarding-start-date-error'
     );
     await expect(onboardingStepTwoForm(page)).not.toBeVisible();
 
@@ -189,6 +183,7 @@ test.describe('Onboarding flow', () => {
 
     await activateOnboardingShortcut(page, 'today');
 
+    await expect(startDateError).toBeHidden();
     await expect(transport).toHaveValue(today);
     await expect(todayShortcut).toHaveAttribute('aria-pressed', 'true');
     await expect(onboardingDayCell(page, today)).toHaveAttribute('aria-pressed', 'true');

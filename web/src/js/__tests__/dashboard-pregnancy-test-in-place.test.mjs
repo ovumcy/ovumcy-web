@@ -381,6 +381,48 @@ test("a save that leaves the pregnancy result alone does not refetch the dashboa
   }
 });
 
+function ribbonShell(todayLogged) {
+  return STALE_SHELL.replace(
+    "<div data-dashboard-cycle-ribbon></div>",
+    `<div data-dashboard-cycle-ribbon><span data-cycle-ribbon-day="12" data-today="true"${todayLogged ? ' data-logged="true"' : ""}></span></div>`
+  );
+}
+
+test("the first save of the day refreshes the header so the ribbon marks today as logged", async () => {
+  const { dom, calls } = await loadDashboard({ shellHTML: ribbonShell(false), install: recorderFor(ribbonShell(true)) });
+  try {
+    const document = dom.window.document;
+    const mood = document.querySelector("input[name='mood']");
+    mood.checked = true;
+    fireChange(mood);
+    await saveNow(dom.window);
+    await settleAll();
+
+    assert.equal(puts(calls).length, 1, "the mood saved");
+    assert.equal(gets(calls).length, 1, "the header is fetched again once");
+    const today = document.querySelector("[data-cycle-ribbon-day][data-today='true']");
+    assert.equal(today.getAttribute("data-logged"), "true", "today's segment now carries the logged mark");
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("a save on a day the ribbon already marks as logged does not refetch the dashboard", async () => {
+  const { dom, calls } = await loadDashboard({ shellHTML: ribbonShell(true), entryExists: true });
+  try {
+    const document = dom.window.document;
+    const mood = document.querySelector("input[name='mood']");
+    mood.checked = true;
+    fireChange(mood);
+    await saveNow(dom.window);
+
+    assert.equal(puts(calls).length, 1, "the mood saved");
+    assert.equal(gets(calls).length, 0, "the mark is already there");
+  } finally {
+    dom.window.close();
+  }
+});
+
 test("Remove result restores the empty wording, keeps focus on a control and refreshes the header", async () => {
   const { dom, calls } = await loadDashboard();
   try {
