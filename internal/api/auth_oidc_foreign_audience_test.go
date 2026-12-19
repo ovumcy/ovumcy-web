@@ -85,3 +85,54 @@ func TestOIDCCallbackForeignAudienceRefusalIsTheGenericOneAndAuditsItsCause(t *t
 		t.Fatalf("audit line carries the raw refusal text: %q", foreign.audit)
 	}
 }
+
+// TestOIDCCallbackAuditsAnIssuerMismatchAndABadSignatureWithTheirOwnCause pins
+// the operator-facing half of the other two verification refusals: the reply
+// stays the generic SSO failure, and the audit line names the cause class (and
+// only that class, never the refusal text) so an impersonated or misconfigured
+// provider no longer reads as an outage.
+func TestOIDCCallbackAuditsAnIssuerMismatchAndABadSignatureWithTheirOwnCause(t *testing.T) {
+	cases := []struct {
+		name     string
+		sentinel error
+		cause    string
+		leak     string
+	}{
+		{name: "issuer mismatch", sentinel: security.ErrOIDCIDTokenIssuerMismatch, cause: "issuer_mismatch", leak: "does not match the configured issuer"},
+		{name: "signature invalid", sentinel: security.ErrOIDCIDTokenSignatureInvalid, cause: "signature_invalid", leak: "did not verify"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := newStubOIDCWorkflowService(true)
+			stub.authURL = "https://id.example.com/authorize"
+			stub.authErr = errors.Join(services.ErrOIDCAuthenticationFailed, tc.sentinel)
+			app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+				cookieSecure:    true,
+				oidcService:     stub,
+				auditLogEnabled: true,
+			})
+			startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+			stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
+			if stateCookie == nil {
+				t.Fatal("expected OIDC state cookie from start flow")
+			}
+			request := httptest.NewRequest(http.MethodPost, security.OIDCCallbackPath, strings.NewReader(url.Values{
+				"state": {stub.lastStartState},
+				"code":  {"provider-code"},
+			}.Encode()))
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			request.Header.Set("Cookie", withOIDCBinder(t, startResponse, stateCookie.String()))
+
+			response, audit := captureAuditedRequest(t, app, request)
+			if response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/login" {
+				t.Fatalf("expected a 303 to /login, got %d %q", response.StatusCode, response.Header.Get("Location"))
+			}
+			if !strings.Contains(audit, `action="auth.oidc_callback"`) || !strings.Contains(audit, `cause="`+tc.cause+`"`) {
+				t.Fatalf("expected the audit line to carry cause=%s, got %q", tc.cause, audit)
+			}
+			if strings.Contains(audit, tc.leak) {
+				t.Fatalf("audit line carries the raw refusal text: %q", audit)
+			}
+		})
+	}
+}

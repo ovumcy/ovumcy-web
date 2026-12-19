@@ -424,7 +424,7 @@ func (client *OIDCClient) ExchangeCode(ctx context.Context, code string, codeVer
 
 	idToken, err := verifier.Verify(ctx, rawIDToken)
 	if err != nil {
-		return OIDCExchangeResult{}, fmt.Errorf("verify oidc id_token: %w", err)
+		return OIDCExchangeResult{}, fmt.Errorf("verify oidc id_token: %w", classifyIDTokenVerifyError(err))
 	}
 	if strings.TrimSpace(idToken.Nonce) != strings.TrimSpace(expectedNonce) {
 		return OIDCExchangeResult{}, errors.New("oidc nonce mismatch")
@@ -625,6 +625,35 @@ func (client *OIDCClient) checkUserInfoBinding(info *oidc.UserInfo) error {
 // besides this client. Callers may tell it apart for the operator's audit line;
 // the person signing in sees the generic SSO failure.
 var ErrOIDCIDTokenForeignAudience = errors.New("oidc id_token names an audience besides this client")
+
+// ErrOIDCIDTokenIssuerMismatch and ErrOIDCIDTokenSignatureInvalid name the two
+// verification refusals an operator can act on (a provider answering under an
+// issuer other than the configured one, a token its published keys do not
+// verify). Like the foreign-audience refusal, callers tell them apart only for
+// the audit line's cause; the sign-in page stays generic, and neither carries a
+// value from the token.
+var (
+	ErrOIDCIDTokenIssuerMismatch   = errors.New("oidc id_token issuer does not match the configured issuer")
+	ErrOIDCIDTokenSignatureInvalid = errors.New("oidc id_token signature did not verify")
+)
+
+// classifyIDTokenVerifyError joins the sentinel naming why go-oidc's verifier
+// refused a token onto err. go-oidc exposes these two refusals only as message
+// text, so the match is on its fixed phrases, pinned against the real verifier
+// by TestClassifyIDTokenVerifyErrorReadsTheRealVerifier; an unrecognised
+// refusal comes back unclassified.
+func classifyIDTokenVerifyError(err error) error {
+	message := err.Error()
+	switch {
+	case strings.Contains(message, "id token issued by a different provider"):
+		return errors.Join(err, ErrOIDCIDTokenIssuerMismatch)
+	case strings.Contains(message, "failed to verify signature"),
+		strings.Contains(message, "failed to verify id token signature"),
+		strings.Contains(message, "no public keys able to verify jwt"):
+		return errors.Join(err, ErrOIDCIDTokenSignatureInvalid)
+	}
+	return err
+}
 
 // checkIDTokenAuthorizedParty adds what go-oidc's audience check leaves out
 // (OpenID Connect Core 3.1.3.7, items 4 and 5): an azp naming another client
