@@ -1393,7 +1393,7 @@ func TestWriteTimeoutBoundsTheResponseWriteNotTheHandler(t *testing.T) {
 // rather than routing it through serverErrorHandler — enforcement of the cap
 // itself is covered by TestFiberAppEnforcesBodyLimit.)
 func TestOvumcyErrorHandlerMapsBodyLimitTo413(t *testing.T) {
-	app := fiber.New(fiber.Config{ErrorHandler: newOvumcyErrorHandler(newRateLimitTestHandler(t))})
+	app := fiber.New(fiber.Config{ErrorHandler: newOvumcyErrorHandler(newRateLimitTestHandler(t), false)})
 	app.Post("/api/v1/imports/json", func(c fiber.Ctx) error {
 		return fiber.ErrRequestEntityTooLarge
 	})
@@ -1439,7 +1439,7 @@ func TestOvumcyErrorHandlerMapsBodyLimitTo413(t *testing.T) {
 // rejected before any handler runs. A tiny BodyLimit keeps the body small.
 func TestFiberAppEnforcesBodyLimit(t *testing.T) {
 	app := fiber.New(fiber.Config{
-		ErrorHandler: newOvumcyErrorHandler(newRateLimitTestHandler(t)),
+		ErrorHandler: newOvumcyErrorHandler(newRateLimitTestHandler(t), false),
 		BodyLimit:    16,
 	})
 	handlerReached := false
@@ -1515,6 +1515,33 @@ func TestSecurityHeadersMiddlewareAddsHSTSWhenSecureCookiesEnabled(t *testing.T)
 	assertDefaultSecurityHeaders(t, response, true)
 }
 
+// TestOvumcyErrorHandlerStampsHSTSOnlyWhenEnabled pins that a response the
+// error handler writes (the path every pre-routing refusal takes, where
+// securityHeadersMiddleware never ran) carries the instance's HSTS policy when
+// it is on and none when it is off.
+func TestOvumcyErrorHandlerStampsHSTSOnlyWhenEnabled(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		app := fiber.New(fiberConfigWithHSTS(proxySettings{}, newRateLimitTestHandler(t), enabled))
+		app.Get("/refused", func(c fiber.Ctx) error { return fiber.ErrForbidden })
+
+		response, err := app.Test(httptest.NewRequest(http.MethodGet, "/refused", nil), testConfigNoTimeout)
+		if err != nil {
+			t.Fatalf("refused request failed: %v", err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != fiber.StatusForbidden {
+			t.Fatalf("status = %d, want 403", response.StatusCode)
+		}
+		got := response.Header.Get("Strict-Transport-Security")
+		if enabled && got != strictTransportSecurityDefault {
+			t.Fatalf("HSTS enabled: header = %q, want %q", got, strictTransportSecurityDefault)
+		}
+		if !enabled && got != "" {
+			t.Fatalf("HSTS disabled: header = %q, want none", got)
+		}
+	}
+}
+
 // TestOvumcyErrorHandlerMasksRawErrorsAndEnvelopesFiberErrors pins the two ends
 // of the top-level handler: an explicit *fiber.Error keeps its status and is
 // answered through the shared mapped-error envelope, and a raw error is
@@ -1526,7 +1553,7 @@ func TestSecurityHeadersMiddlewareAddsHSTSWhenSecureCookiesEnabled(t *testing.T)
 // app-wide. The message a *fiber.Error carries is now never echoed: the client
 // gets the stable key mapped from the status instead.
 func TestOvumcyErrorHandlerMasksRawErrorsAndEnvelopesFiberErrors(t *testing.T) {
-	app := fiber.New(fiber.Config{ErrorHandler: newOvumcyErrorHandler(newRateLimitTestHandler(t))})
+	app := fiber.New(fiber.Config{ErrorHandler: newOvumcyErrorHandler(newRateLimitTestHandler(t), false)})
 	app.Get("/fiber-error", func(c fiber.Ctx) error {
 		return fiber.ErrForbidden
 	})
