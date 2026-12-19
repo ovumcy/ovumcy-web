@@ -12,7 +12,15 @@
       "name": "owner1 webhook",
       "column": "users.webhook_url",
       "owner_id": 1,
-      "format": "legacy",
+      "format": "bound",
+      "plaintext": "https://ntfy.example.test/owner-one",
+      "ciphertext": "naTikyy7iHZOKhlnACL-bDoR6i0gCdxG6USuFO-w0RmcYtaqxtEpMZUJSgYCLCS1xTFnyqQY5yTNLydbRunA"
+    },
+    {
+      "name": "unbound webhook probe",
+      "column": "users.webhook_url",
+      "owner_id": 1,
+      "format": "unbound-probe",
       "plaintext": "https://ntfy.example.test/owner-one",
       "ciphertext": "K1ZbSmkhNoNFP3Wm6BIklzcoQxp3HTiWSh2QqeYqIXFMJLvaw9X76h9m6HIOIjGqOjlAWS0vsbzmTOmcnaSq"
     },
@@ -57,6 +65,6 @@
       "ciphertext": "6HN1s_jHIJtC8zXXtO6hUQNyI1B2qTn68Su4NMtHvwHaThVrDgFmrIccZwCK9pVepL9GrNQ"
     }
   ],
-  "generated_by": "internal/security field_crypto.go at tag v2.5.0: sealFieldCiphertext(plaintext, key, nil) for the legacy format, EncryptField(plaintext, key, aad) for the bound format; throwaway extract of the tag, no repository code involved",
+  "generated_by": "internal/security field_crypto.go at tag v2.5.0: sealFieldCiphertext(plaintext, key, nil) for the legacy format, EncryptField(plaintext, key, aad) for the bound format (every webhook row a release wrote is bound; the owner1 webhook entry was sealed with the repository's EncryptField under the owner's aad); the unbound-probe entry is an unbound webhook value no release ever wrote, kept only to prove the rebinder refuses it; throwaway extract of the tag, no repository code involved",
   "secret_key": "v250-upgrade-fixture-synthetic-key-0001"
 }

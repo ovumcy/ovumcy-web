@@ -59,7 +59,7 @@ func (fixture upgradeFixture) key() []byte { return []byte(fixture.SecretKey) }
 func (fixture upgradeFixture) legacyCiphertext(t *testing.T, column string) string {
 	t.Helper()
 	for _, entry := range fixture.Entries {
-		if entry.Column == column && entry.Format == "legacy" {
+		if entry.Column == column && (entry.Format == "legacy" || entry.Format == "unbound-probe") {
 			return entry.Ciphertext
 		}
 	}
@@ -212,6 +212,9 @@ func scenarioUpgradesTheV250Format(t *testing.T) {
 		}
 		logoutSessions := map[uint]string{1: "v250-session-1", 2: "v250-session-2"}
 		for _, entry := range fixture.Entries {
+			if entry.Format == "unbound-probe" {
+				continue
+			}
 			switch entry.Column {
 			case models.FieldColumnTOTPSecret:
 				setUserCiphertext(t, database, entry.OwnerID, "totp_secret", entry.Ciphertext)
@@ -238,7 +241,7 @@ func scenarioUpgradesTheV250Format(t *testing.T) {
 			t.Fatalf("Run: %v", err)
 		}
 		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 2, 1, 0)
-		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 1, 1, 0)
+		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 2, 0)
 		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 0, 1, 0)
 		if got := outcomeFor(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint); got.Refused != 1 {
 			t.Fatalf("an unbound logout hint must be refused, not converted: %+v", got)
@@ -246,6 +249,9 @@ func scenarioUpgradesTheV250Format(t *testing.T) {
 
 		snapshot := map[string]string{}
 		for _, entry := range fixture.Entries {
+			if entry.Format == "unbound-probe" {
+				continue
+			}
 			var stored string
 			var aad []byte
 			switch entry.Column {
@@ -434,7 +440,11 @@ func scenarioLeavesAWrongKeyRowByteForByteUntouched(t *testing.T) {
 			t.Fatalf("a wrong key must not fail the pass: %v", err)
 		}
 		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 0, 0, 2)
-		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 0, 1)
+		// A column with no legacy opener never tries the unbound format.
+		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 0, 0)
+		if got := outcomeFor(t, outcomes, models.FieldColumnWebhookURL); got.Refused != 1 {
+			t.Fatalf("an undecodable webhook value must be refused: %+v", got)
+		}
 		requireCounts(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint, 0, 0, 0)
 		if got := outcomeFor(t, outcomes, models.FieldColumnOIDCLogoutIDTokenHint); got.Refused != 1 {
 			t.Fatalf("an unbound logout hint is never opened: %+v", got)
@@ -500,7 +510,11 @@ func scenarioSwapsAreRefusedAfterTheConversion(t *testing.T) {
 		first := createTwoOwnerUser(t, database, "swap-first@example.com", nil)
 		second := createTwoOwnerUser(t, database, "swap-second@example.com", nil)
 		setUserCiphertext(t, database, first.ID, "totp_secret", fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret))
-		setUserCiphertext(t, database, first.ID, "webhook_url", fixture.legacyCiphertext(t, models.FieldColumnWebhookURL))
+		boundWebhook, err := security.EncryptField("https://ntfy.example.test/owner-one", fixture.key(), aadForWebhookURL(first.ID))
+		if err != nil {
+			t.Fatalf("seal: %v", err)
+		}
+		setUserCiphertext(t, database, first.ID, "webhook_url", boundWebhook)
 		rebinder := newRebinder(database, fixture.key())
 		if _, err := rebinder.Run(context.Background()); err != nil {
 			t.Fatalf("Run: %v", err)
@@ -528,7 +542,10 @@ func scenarioSwapsAreRefusedAfterTheConversion(t *testing.T) {
 			t.Fatalf("Run over the swapped rows: %v", err)
 		}
 		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 0, 1, 1)
-		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 0, 1)
+		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 0, 0)
+		if got := outcomeFor(t, outcomes, models.FieldColumnWebhookURL); got.Refused != 1 {
+			t.Fatalf("a swapped webhook value must be refused: %+v", got)
+		}
 		if readUserCiphertext(t, database, second.ID, "totp_secret") != firstTOTP || readUserCiphertext(t, database, first.ID, "webhook_url") != firstTOTP {
 			t.Fatal("the pass rewrote a swapped row")
 		}
@@ -539,26 +556,26 @@ func scenarioSwapsAreRefusedAfterTheConversion(t *testing.T) {
 // replacement is dropped, never put over the newer value.
 func scenarioNeverClobbersAConcurrentWrite(t *testing.T) {
 	fixture := loadUpgradeFixture(t)
-	legacy := fixture.legacyCiphertext(t, models.FieldColumnWebhookURL)
+	legacy := fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret)
 	forEachRebinderDriver(t, func(t *testing.T, database *gorm.DB) {
 		clearEncryptedRows(t, database)
 		user := createTwoOwnerUser(t, database, "race@example.com", nil)
-		setUserCiphertext(t, database, user.ID, "webhook_url", legacy)
-		newer, err := security.EncryptField("https://ntfy.example.test/newer", fixture.key(), aadForWebhookURL(user.ID))
+		setUserCiphertext(t, database, user.ID, "totp_secret", legacy)
+		newer, err := security.EncryptField("KRSXG5CTMVRXEZLU", fixture.key(), aadForTOTPSecret(user.ID))
 		if err != nil {
 			t.Fatalf("seal: %v", err)
 		}
 		store := &failingStore{FieldCiphertextStore: db.NewFieldCiphertextRepository(database)}
-		store.beforeReplace = func(string, models.FieldCiphertextRow) { setUserCiphertext(t, database, user.ID, "webhook_url", newer) }
+		store.beforeReplace = func(string, models.FieldCiphertextRow) { setUserCiphertext(t, database, user.ID, "totp_secret", newer) }
 
 		outcomes, err := NewFieldCiphertextRebinder(store, fixture.key()).Run(context.Background())
 		if err != nil {
 			t.Fatalf("Run: %v", err)
 		}
-		if got := outcomeFor(t, outcomes, models.FieldColumnWebhookURL); got.Raced != 1 || got.Rewritten != 0 || got.Pending() != 1 {
-			t.Fatalf("webhook outcome %+v, want one raced row", got)
+		if got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret); got.Raced != 1 || got.Rewritten != 0 || got.Pending() != 1 {
+			t.Fatalf("TOTP outcome %+v, want one raced row", got)
 		}
-		if got := readUserCiphertext(t, database, user.ID, "webhook_url"); got != newer {
+		if got := readUserCiphertext(t, database, user.ID, "totp_secret"); got != newer {
 			t.Fatal("the pass put a stale ciphertext over a concurrent write")
 		}
 	})
@@ -631,18 +648,27 @@ func TestLegacyPlaintextShapes(t *testing.T) {
 			t.Fatalf("legacyTOTPSecretShape(%q) = %v, want %v", value, got, want)
 		}
 	}
-	for value, want := range map[string]bool{
-		"https://ntfy.example.test/owner": true,
-		"HTTP://hooks.example.test":       true,
-		"JBSWY3DPEHPK3PXP":                false,
-		"ftp://files.example.test":        false,
-		"https://":                        false,
-		"https://a.example.test/\r\nx":    false,
-		"%zz":                             false,
-	} {
-		if got := legacyWebhookURLShape(value); got != want {
-			t.Fatalf("legacyWebhookURLShape(%q) = %v, want %v", value, got, want)
-		}
+}
+
+// No release wrote users.webhook_url unbound, so the column has no legacy
+// opener: an unbound value in it, URL-shaped or not, is refused and the row is
+// left as it was.
+func TestFieldCiphertextRebinderRefusesAnUnboundWebhookValue(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-webhook-unbound")
+	fixture := loadUpgradeFixture(t)
+	unbound := fixture.legacyCiphertext(t, models.FieldColumnWebhookURL)
+	owner := createTwoOwnerUser(t, database, "webhook-unbound@example.com", nil)
+	setUserCiphertext(t, database, owner.ID, "webhook_url", unbound)
+
+	outcomes, err := newRebinder(database, fixture.key()).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := outcomeFor(t, outcomes, models.FieldColumnWebhookURL); got.Rewritten != 0 || got.Refused != 1 || got.AlreadyBound != 0 {
+		t.Fatalf("webhook outcome %+v, want the unbound URL refused and none rewritten", got)
+	}
+	if readUserCiphertext(t, database, owner.ID, "webhook_url") != unbound {
+		t.Fatal("an unbound webhook value was rewritten")
 	}
 }
 

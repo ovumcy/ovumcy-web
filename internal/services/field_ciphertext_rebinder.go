@@ -5,7 +5,6 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -63,7 +62,8 @@ type FieldCiphertextColumn struct {
 func FieldCiphertextColumns() []FieldCiphertextColumn {
 	return []FieldCiphertextColumn{
 		{Name: models.FieldColumnTOTPSecret, AAD: aadForTOTPSecret, LegacyPlaintext: legacyTOTPSecretShape},
-		{Name: models.FieldColumnWebhookURL, AAD: aadForWebhookURL, LegacyPlaintext: legacyWebhookURLShape},
+		// Sealed with its owner binding from its first sealed release.
+		{Name: models.FieldColumnWebhookURL, AAD: aadForWebhookURL},
 		// Sealed with its owner binding from its first sealed release.
 		{Name: models.FieldColumnOIDCLogoutIDTokenHint, AAD: oidcLogoutIDTokenHintAAD},
 	}
@@ -74,21 +74,6 @@ func FieldCiphertextColumns() []FieldCiphertextColumn {
 func legacyTOTPSecretShape(plaintext string) bool {
 	decoded, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.TrimRight(plaintext, "="))
 	return err == nil && len(decoded) >= 10
-}
-
-// legacyWebhookURLShape: an absolute http(s) URL with a host on one line. It
-// tells an endpoint from a TOTP seed or a token; the delivery path applies the
-// full endpoint policy as before.
-func legacyWebhookURLShape(plaintext string) bool {
-	if strings.ContainsAny(plaintext, "\r\n") {
-		return false
-	}
-	parsed, err := url.Parse(plaintext)
-	if err != nil || parsed.Host == "" {
-		return false
-	}
-	scheme := strings.ToLower(parsed.Scheme)
-	return scheme == "http" || scheme == "https"
 }
 
 // FieldRebindOutcome counts what one pass did to one column. It carries no
