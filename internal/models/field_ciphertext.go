@@ -4,9 +4,9 @@ package models
 // boot-time rebinder walks exactly these; a source scan in the services
 // package fails when an EncryptField call site has no entry among them.
 const (
-	FieldColumnTOTPSecret            = "users.totp_secret"
+	FieldColumnTOTPSecret            = "users.totp_secret"                // #nosec G101 -- a column name, not a credential.
 	FieldColumnWebhookURL            = "users.webhook_url"
-	FieldColumnOIDCLogoutIDTokenHint = "oidc_logout_states.id_token_hint"
+	FieldColumnOIDCLogoutIDTokenHint = "oidc_logout_states.id_token_hint" // #nosec G101 -- a column name, not a credential.
 )
 
 // FieldCiphertextRow is one stored ciphertext with the owner it must be bound
