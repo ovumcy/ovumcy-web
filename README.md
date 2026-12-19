@@ -112,13 +112,19 @@ For production-style setups:
 Running the image with plain `docker run` (Portainer, Watchtower and Kubernetes take the same two mounts) instead of compose? Give it the fence volume as well as the data volume, and **never recreate the container without the fence volume**:
 
 ```bash
+mkdir -p -m 700 secrets
+(umask 077 && openssl rand -hex 32 > secrets/ovumcy_secret_key)
+sudo chown 10001:10001 secrets/ovumcy_secret_key   # the image runs as uid 10001
 docker run -d --name ovumcy --read-only --tmpfs /tmp \
-  -p 127.0.0.1:8080:8080 -e SECRET_KEY="$(openssl rand -hex 32)" \
+  --cap-drop ALL --security-opt no-new-privileges \
+  -p 127.0.0.1:8080:8080 \
+  -e SECRET_KEY_FILE=/run/secrets/ovumcy_secret_key \
+  -v "$PWD/secrets/ovumcy_secret_key:/run/secrets/ovumcy_secret_key:ro" \
   -v ovumcy_fence:/app/fence -v ovumcy_data:/app/data \
   ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31
 ```
 
-Keep the `SECRET_KEY` you generate: a recreated container needs the same one. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup and revoke every local password. From 2.1.0 the image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence).
+Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recreated container needs the same key, and a key passed with `-e SECRET_KEY=…` instead shows in clear text in `docker inspect`. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup and revoke every local password. From 2.1.0 the image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence).
 
 <a id="verify-the-image" name="verify-the-image"></a>
 <details>
@@ -337,7 +343,7 @@ Ovumcy trades single-device simplicity for self-hosted control, operator-managed
 - CSV and JSON export — for backups, for moving your data, or just for looking back.
 - Restore from a JSON export in Settings — it only adds days you don't already have; nothing is overwritten or deleted.
 - Optional OIDC sign-in in hybrid or SSO-only mode, with guarded owner auto-provision and provider logout.
-- Optional TOTP two-factor authentication for owner sign-in, working with any RFC 6238 authenticator app (Google Authenticator, 1Password, Aegis, and the like).
+- Optional TOTP two-factor authentication for owner sign-in, working with any RFC 6238 authenticator app (Google Authenticator, 1Password, Aegis, and the like). Two documented reset paths sign in without the TOTP step (the recovery-code reset and the operator-forced reset): see [Known disclosures](docs/security/known-disclosures.md#password-reset-issues-a-session-without-a-second-factor-challenge-accepted-design-decision).
 - Speaks English, Russian, Spanish, French, German, Italian, Danish, and Malay.
 - Runs self-hosted, either via Docker or as a single Go binary.
 

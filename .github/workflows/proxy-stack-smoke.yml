@@ -122,7 +122,8 @@ jobs:
 
   # The repository root docker-compose.yml, as shipped, with each way of passing the
   # application secret: the mounted file (the default), SECRET_KEY in the env file
-  # with the secrets blocks removed, and both at once.
+  # with the secrets blocks removed, and both at once. Three more entries break the
+  # key file (missing, empty, a directory) and expect the stack to stay down.
   root-compose-smoke:
     needs: build
     runs-on: ubuntu-latest
@@ -136,6 +137,9 @@ jobs:
           - file
           - env
           - both
+          - missing
+          - empty
+          - dir
 
     steps:
       - name: Checkout
