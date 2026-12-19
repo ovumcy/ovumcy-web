@@ -5086,14 +5086,15 @@
    though the token values are already theme-aware: the dark .calendar-cell
    surface rule is more specific than a bare utility class, so a state without
    that selector would lose its fill in the dark theme. */
-/* A recorded period day is a flat fill with no line, as the mockup draws it;
-   the legend swatch keeps the line, and forced colours restore it below. */
+/* A recorded period day is a flat fill with no line, as the mockup draws it:
+   the line takes the fill's own colour (not transparent, so forced colours
+   still repaint it as a system line); the legend swatch keeps its line. */
 @utility calendar-cell-period {
-  border-color: transparent;
+  border-color: var(--cal-fill-period);
   background: var(--cal-fill-period);
 
   :root[data-theme='dark'] & {
-    border-color: transparent;
+    border-color: var(--cal-fill-period);
     background: var(--cal-fill-period);
   }
 }
@@ -5192,11 +5193,11 @@
    with an inner ring, the shape forced colours give the cell below. */
 @utility calendar-cell-pre-fertile {
   border-style: solid;
-  border-color: transparent;
+  border-color: var(--cal-fill-pre-fertile);
   background: var(--cal-fill-pre-fertile);
 
   :root[data-theme='dark'] & {
-    border-color: transparent;
+    border-color: var(--cal-fill-pre-fertile);
     background: var(--cal-fill-pre-fertile);
   }
 }
@@ -8185,12 +8186,6 @@
   .legend-swatch-period {
     border-style: solid;
     border-width: 3px;
-  }
-
-  /* The normal render draws these two cells without a line. */
-  .calendar-cell-period,
-  .calendar-cell-pre-fertile {
-    border-color: CanvasText;
   }
 
   .calendar-cell-predicted,
