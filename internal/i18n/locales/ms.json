@@ -63,6 +63,7 @@
   "auth.email": "E-mel",
   "auth.password": "Kata laluan",
   "validation.required": "Isi ruangan ini.",
+  "validation.required_checkbox": "Tandakan kotak ini untuk meneruskan.",
   "validation.email": "Masukkan alamat e-mel yang sah.",
   "auth.new_password": "Kata laluan baharu",
   "auth.confirm_password": "Sahkan kata laluan",

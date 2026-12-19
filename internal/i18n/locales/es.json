@@ -63,6 +63,7 @@
   "auth.email": "Correo electrónico",
   "auth.password": "Contraseña",
   "validation.required": "Completa este campo.",
+  "validation.required_checkbox": "Marca esta casilla para continuar.",
   "validation.email": "Introduce una dirección de correo válida.",
   "auth.new_password": "Nueva contraseña",
   "auth.confirm_password": "Confirmar contraseña",
