@@ -600,7 +600,9 @@ Ovumcy is free, has no ads or trackers, and keeps growing release by release. If
 - **Help with translations** — see [Supported Languages](#supported-languages) and [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Tell a friend** who wants a cycle tracker that keeps their data at home.
 
-Want to support Ovumcy with a donation? Crypto options (Bitcoin, Monero, USDT, Ethereum) are on [ovumcy.com/support](https://ovumcy.com/support). If none of them works for you, write to [contact@ovumcy.com](mailto:contact@ovumcy.com).
+Want to support Ovumcy with a donation? Donate on **[Open Collective](https://opencollective.com/COLLECTIVE_SLUG)**. The money stays with the project and pays its running costs: servers, domains, Docker Hub and the AI coding tool used to build Ovumcy. Every expense is published on the collective page with its receipt.
+
+Crypto options (Bitcoin, Monero, USDT, Ethereum) are on [ovumcy.com/support](https://ovumcy.com/support). If none of these works for you, write to [contact@ovumcy.com](mailto:contact@ovumcy.com).
 
 <a id="roadmap" name="roadmap"></a>
 ## Releases
