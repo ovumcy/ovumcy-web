@@ -125,14 +125,16 @@ if [ "$mode" = missing ] || [ "$mode" = empty ] || [ "$mode" = dir ]; then
     sleep 2
   done
   [ -n "$stopped" ] || fail "the app neither stopped nor restart-looped with a $mode key file (last state: ${state:-none})"
-  # The app must keep failing rather than recover; a healthy reading after the
-  # first stop would mean the key was found somewhere else.
-  sleep 10
-  state="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$project" 2>/dev/null || echo absent)"
-  case "$state" in
-    absent | exited* | restarting*) ;;
-    *) fail "the app is up again with a $mode key file (state: $state)" ;;
-  esac
+  # The app must keep failing rather than recover. `restart: unless-stopped`
+  # makes a looping container briefly `running` on every attempt, so only a
+  # healthy reading (the key was found somewhere else) fails the run.
+  for _ in $(seq 1 20); do
+    state="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$project" 2>/dev/null || echo absent)"
+    if [ "$state" = "running healthy" ]; then
+      fail "the app is up again with a $mode key file (state: $state)"
+    fi
+    sleep 2
+  done
   echo "root compose smoke OK [$mode]: stopped ($stopped)"
   exit 0
 fi
