@@ -619,7 +619,13 @@ func (repo *UserRepository) UpdateDisplayName(ctx context.Context, userID uint, 
 	if err != nil {
 		return err
 	}
-	return query.Update("display_name", displayName).Error
+	if err := query.Update("display_name", displayName).Error; err != nil {
+		return err
+	}
+	// The previous name stays in the -wal file until a checkpoint; a change or
+	// clear is an erasure of it, so cut the log as the note and label erasures do.
+	repo.truncateSQLiteJournalBestEffort(ctx)
+	return nil
 }
 
 // UpdateUserTimezone persists the owner's IANA timezone name (e.g.
