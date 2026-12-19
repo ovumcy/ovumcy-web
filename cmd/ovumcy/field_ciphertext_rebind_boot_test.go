@@ -113,7 +113,7 @@ func TestFieldCiphertextRebindStartupMessages(t *testing.T) {
 	if strings.Contains(got[0], "NOT converted") {
 		t.Fatalf("a clean conversion must not warn: %q", got[0])
 	}
-	for _, want := range []string{"users.webhook_url", "1 row(s) rebound", "4 row(s) NOT converted", "2 unreadable", "1 changed during the pass", "1 not a value this column holds", "Upgrade notes"} {
+	for _, want := range []string{"users.webhook_url", "1 row(s) rebound", "4 row(s) NOT converted", "2 unreadable", "1 changed during the pass", "1 not bound to this column and account: moved here, or sealed with another SECRET_KEY", "Upgrade notes"} {
 		if !strings.Contains(got[1], want) {
 			t.Fatalf("the pending line is missing %q: %q", want, got[1])
 		}

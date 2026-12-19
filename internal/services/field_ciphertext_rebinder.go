@@ -87,7 +87,9 @@ type FieldRebindOutcome struct {
 	// Raced rows changed between the read and the write; the newer value won.
 	Raced int
 	// Refused rows are unbound but hold nothing this column could have held
-	// unbound; they were left untouched and the reader keeps refusing them.
+	// unbound; they were left untouched and the reader keeps refusing them. A
+	// column with no legacy opener never opens the unbound format, so there a
+	// value sealed under another key also lands here, not in Unreadable.
 	Refused int
 }
 
