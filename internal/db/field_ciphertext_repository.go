@@ -82,16 +82,13 @@ func (repo *FieldCiphertextRepository) ListFieldCiphertexts(ctx context.Context,
 
 // ReplaceFieldCiphertextCAS swaps row's ciphertext for newValue only while the
 // column still holds exactly row.Value, and reports whether it did. A write
-// that changed the value in between (a re-enrollment, a new endpoint, a
-// disable) wins and the replacement is dropped: (false, nil) is a normal
+// that changed the value in between (a re-enrollment or a disable) wins and the replacement is dropped: (false, nil) is a normal
 // outcome, the error is a database failure. The write touches the ciphertext
 // column alone: no session version, no other posture column.
 func (repo *FieldCiphertextRepository) ReplaceFieldCiphertextCAS(ctx context.Context, column string, row models.FieldCiphertextRow, newValue string) (bool, error) {
 	switch column {
 	case models.FieldColumnTOTPSecret:
 		return repo.users.UpgradeTOTPSecretCiphertextCAS(ctx, row.OwnerID, row.Value, newValue)
-	case models.FieldColumnWebhookURL:
-		return repo.users.RebindWebhookURLCiphertextCAS(ctx, row.OwnerID, row.Value, newValue)
 	case models.FieldColumnOIDCLogoutIDTokenHint:
 		if row.OwnerID == 0 {
 			return false, ErrOIDCLogoutStateUnattributed

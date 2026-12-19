@@ -417,14 +417,22 @@ func mustRebindFieldCiphertexts(repositories *db.Repositories, secretKey []byte)
 // column the pass changed or could not read, and nothing for a column whose
 // rows were all bound already. Counts only: no key, plaintext, ciphertext or id.
 func fieldCiphertextRebindStartupMessages(outcomes []services.FieldRebindOutcome) []string {
+	legacyOpens := map[string]bool{}
+	for _, column := range services.FieldCiphertextColumns() {
+		legacyOpens[column.Name] = column.LegacyPlaintext != nil
+	}
 	messages := make([]string, 0, len(outcomes))
 	for _, outcome := range outcomes {
 		if outcome.Rewritten == 0 && outcome.Pending() == 0 {
 			continue
 		}
 		message := fmt.Sprintf("field encryption: %s: %d row(s) rebound to their account", outcome.Column, outcome.Rewritten)
-		if outcome.Pending() > 0 {
-			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d unreadable with the current SECRET_KEY, %d changed during the pass, %d not bound to this column and account: moved here, or sealed with another SECRET_KEY) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Unreadable, outcome.Raced, outcome.Refused)
+		if outcome.Pending() > 0 && legacyOpens[outcome.Column] {
+			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d unreadable with the current SECRET_KEY, %d changed during the pass, %d not a value this column holds) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Unreadable, outcome.Raced, outcome.Refused)
+		} else if outcome.Pending() > 0 {
+			// This column never opens the unbound format, so a value sealed
+			// under another key is counted as refused, never as unreadable.
+			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d changed during the pass, %d not bound to this column and account: moved here, damaged, or sealed with another SECRET_KEY) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Raced, outcome.Refused)
 		}
 		messages = append(messages, message)
 	}

@@ -47,7 +47,4 @@ func TestFieldCiphertextRepositoryPassesStoreErrorsThrough(t *testing.T) {
 	if _, err := repo.ReplaceFieldCiphertextCAS(ctx, models.FieldColumnOIDCLogoutIDTokenHint, row, "resealed"); err == nil {
 		t.Fatal("expected the logout hint replacement to fail on a closed database")
 	}
-	if _, err := NewUserRepository(database).RebindWebhookURLCiphertextCAS(ctx, user.ID, "sealed", "resealed"); err == nil {
-		t.Fatal("expected the webhook rebind to fail on a closed database")
-	}
 }
