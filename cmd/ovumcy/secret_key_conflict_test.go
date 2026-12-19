@@ -9,9 +9,10 @@ import (
 	"testing"
 )
 
-const (
-	conflictEnvKey  = "e7c1a94f02b5d83a6c1e9f40b7d2a58c3e6f1049"
-	conflictFileKey = "5b0d93e1c8a742f6d1b3a09e84c7f25a6d0e3b91"
+// Built at run time and low in entropy, so the secret scanner reads no key here.
+var (
+	conflictEnvKey  = strings.Repeat("conflict-env-key-", 3)
+	conflictFileKey = strings.Repeat("conflict-file-key-", 3)
 )
 
 // Not parallel: it sets process environment and captures the process-wide log
