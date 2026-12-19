@@ -255,7 +255,9 @@ func TestTOTPDisableForHTMXAnswersWithTheDisabledPanelAndNoSeed(t *testing.T) {
 	assertNoEnrollmentSeed(t, response, body)
 }
 
-func TestTOTPDisableFormAsksForConfirmation(t *testing.T) {
+// The password and second-factor fields are the confirmation; a modal on top of
+// them only repeated the question.
+func TestTOTPDisableFormIsConfirmedByItsReauthFieldsAlone(t *testing.T) {
 	ctx := newTOTPSettingsContext(t, "totp-disable-confirm@example.com")
 	enableTOTPForTest(t, &ctx)
 
@@ -273,11 +275,18 @@ func TestTOTPDisableFormAsksForConfirmation(t *testing.T) {
 	if len(forms) != 1 {
 		t.Fatalf("disable forms = %d, want 1", len(forms))
 	}
-	if htmlAttr(forms[0], "hx-confirm") == "" || htmlAttr(forms[0], "data-confirm-accept") == "" {
-		t.Error("the disable form must confirm through the app's modal")
+	for _, attr := range []string{"hx-confirm", "data-confirm", "data-confirm-accept"} {
+		if htmlHasAttr(forms[0], attr) {
+			t.Errorf("the disable form carries %s; its re-auth fields already confirm it", attr)
+		}
 	}
-	if htmlHasAttr(forms[0], "data-confirm") {
-		t.Error("an htmx form must not also carry data-confirm")
+	for _, name := range []string{"password", "code"} {
+		inputs := htmlFindElements(forms[0], func(node *html.Node) bool {
+			return node.Type == html.ElementNode && node.Data == "input" && htmlAttr(node, "name") == name
+		})
+		if len(inputs) != 1 || !htmlHasAttr(inputs[0], "required") {
+			t.Errorf("the disable form must carry one required %q input, got %d", name, len(inputs))
+		}
 	}
 }
 
