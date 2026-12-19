@@ -642,7 +642,7 @@ func csrfMiddlewareConfig(cookieSecure bool, handler *api.Handler) csrf.Config {
 		// The rendered token is masked per render (BREACH) and the extractor
 		// unmasks it; both rely on the raw token's width, pinned here.
 		KeyGenerator: api.NewCSRFToken,
-		Extractor:    api.CSRFTokenExtractor(),
+		Extractor:    api.WithPlainHTTPOriginLayer(api.CSRFTokenExtractor()),
 		ErrorHandler: func(c fiber.Ctx, err error) error {
 			handler.LogSecurityEvent(c, "csrf", "denied", api.SecurityEventField{
 				Key:   "reason",
