@@ -5,6 +5,7 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -185,5 +186,6 @@ func (rebinder *FieldCiphertextRebinder) rebindRow(ctx context.Context, column F
 		return nil
 	}
 	outcome.Rewritten++
+	log.Printf("field rebind: %s rebound to its owner, owner id=%d", column.Name, row.OwnerID)
 	return nil
 }

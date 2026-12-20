@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -24,6 +25,25 @@ func tryRunCLICommand() (bool, error) {
 	})
 }
 
+// helpOutput is where `ovumcy --help` prints; a variable so a test can capture it.
+var helpOutput io.Writer = os.Stdout
+
+const usageText = `usage: ovumcy [command]
+
+With no command, ovumcy starts the server (configured through environment variables).
+
+commands:
+  reset-password <email>        set a new local password for an account
+  users <list|delete|create|set-email>
+  webhook <show|set> <email>    show or set an account's reminder webhook
+  notify                        run one reminder delivery pass
+  repair                        repair a database a failed migration left behind
+  link-oidc-identity            bind an OIDC identity to an account
+  healthcheck                   probe the running server's liveness
+  readycheck                    probe the running server's readiness
+  --help, -h                    print this text and exit
+`
+
 type cliCommandHandlers struct {
 	runResetPassword    func(databaseConfig db.Config, args []string) error
 	runUsers            func(databaseConfig db.Config, localSignInEnabled func() (bool, error), args []string) error
@@ -41,6 +61,11 @@ func tryRunCLICommandWithHandlers(args []string, handlers cliCommandHandlers) (b
 	}
 
 	switch strings.TrimSpace(args[0]) {
+	case "--help", "-h":
+		// Before any config or database access: asking for usage must never
+		// boot the server against the live data.
+		_, err := fmt.Fprint(helpOutput, usageText)
+		return true, err
 	case "reset-password":
 		return handleResetPasswordCommand(args, handlers)
 	case "users":
