@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"log"
 	"net"
@@ -10,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/api"
@@ -638,6 +641,12 @@ func resolveSecretKey() (string, error) {
 	if len(secret) < 32 {
 		return "", fmt.Errorf("SECRET_KEY must be at least 32 characters")
 	}
+	// Boot is not refused: an instance that has always read this file keeps
+	// booting. The key's strength is what the text carries, though, and a
+	// UTF-16 file passes the byte floor above at half its decoded length.
+	if textLength, isUTF16 := utf16TextLength(secret); isUTF16 && textLength < 32 {
+		log.Printf("config: WARNING SECRET_KEY read from a UTF-16 file carries %d characters of text, below the 32 character floor: its effective strength is lower than the floor allows; rotate to a key of at least 32 characters saved as UTF-8 (docs/self-hosted.md, Secret Handling and Rotation)", textLength)
+	}
 	for _, warning := range secretKeyWarnings(secret, secretKeyFileInUse()) {
 		log.Print(warning)
 	}
@@ -705,9 +714,32 @@ func resolveSecretFromEnvOrFile(envVar, fileEnvVar string, maxBytes int64) (stri
 	// its value is not the text the operator typed, and the mark and the NUL
 	// padding count toward the length floor, so name the encoding too.
 	if bytes.HasPrefix(content, utf16LEBOM) || bytes.HasPrefix(content, utf16BEBOM) {
-		log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes, not as text, so re-save it as UTF-8 without a mark", fileEnvVar)
+		log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes, not as text. Re-saving it as UTF-8 without a mark changes %s, which invalidates sessions, sealed cookies, encrypted fields and calendar feed links: plan it as a key rotation (docs/self-hosted.md, Secret Handling and Rotation)", fileEnvVar, envVar)
 	}
 	return strings.TrimSpace(string(content)), nil
+}
+
+// utf16TextLength measures a secret read from a UTF-16 file by the text it
+// encodes, not by its raw bytes: every character takes two bytes there (plus
+// the mark), so the byte count overstates the key's strength by half. ok is
+// false for a value that carries no UTF-16 mark.
+func utf16TextLength(secret string) (length int, ok bool) {
+	raw := []byte(secret)
+	var read func([]byte) uint16
+	switch {
+	case bytes.HasPrefix(raw, utf16LEBOM):
+		read = binary.LittleEndian.Uint16
+	case bytes.HasPrefix(raw, utf16BEBOM):
+		read = binary.BigEndian.Uint16
+	default:
+		return 0, false
+	}
+	body := raw[2:]
+	units := make([]uint16, 0, len(body)/2)
+	for i := 0; i+1 < len(body); i += 2 {
+		units = append(units, read(body[i:i+2]))
+	}
+	return utf8.RuneCountInString(strings.TrimSpace(string(utf16.Decode(units)))), true
 }
 
 func resolvePort() (string, error) {

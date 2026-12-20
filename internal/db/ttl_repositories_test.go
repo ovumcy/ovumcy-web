@@ -386,6 +386,74 @@ func TestOIDCLogoutStateRepositoryScopesReadsAndDeletesToTheOwner(t *testing.T) 
 	}
 }
 
+// refuseOwnerRowLockReads makes every owner-row read that takes a lock fail
+// with the returned error, on whatever dialect the database is.
+func refuseOwnerRowLockReads(t *testing.T, database *gorm.DB) error {
+	t.Helper()
+	injected := errors.New("injected owner row lock failure")
+	if err := database.Callback().Query().Before("gorm:query").Register("test:refuse_owner_lock_read", func(tx *gorm.DB) {
+		if _, locking := tx.Statement.Clauses["FOR"]; locking && tx.Statement.Table == "users" {
+			_ = tx.AddError(injected)
+		}
+	}); err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	return injected
+}
+
+// A failed owner lookup in the save comes back as the error and writes nothing.
+func TestOIDCLogoutStateRepositorySaveReturnsAFailedOwnerLookup(t *testing.T) {
+	database := openSQLiteForMigrationBootstrapTest(t, filepath.Join(t.TempDir(), "logout-lookup-fault.db"))
+	const owner uint = 41
+	seedLogoutStateOwners(t, database, owner)
+	injected := refuseOwnerRowLockReads(t, database)
+
+	err := NewOIDCLogoutStateRepository(database).Save(context.Background(), &models.OIDCLogoutState{
+		SessionID:             "lookup-fault",
+		UserID:                owner,
+		EndSessionEndpoint:    "https://id.example.com/logout",
+		IDTokenHint:           "hint",
+		PostLogoutRedirectURL: "https://ovumcy.example.com/login",
+		ExpiresAt:             time.Now().Add(time.Hour).UTC(),
+	})
+	if !errors.Is(err, injected) {
+		t.Fatalf("expected the failed owner lookup back, got %v", err)
+	}
+	var rows int64
+	requireNoErr(t, database.Model(&models.OIDCLogoutState{}).Where("user_id = ?", owner).Count(&rows).Error, "count")
+	if rows != 0 {
+		t.Fatalf("a failed lookup left %d logout state row(s)", rows)
+	}
+}
+
+// A failed owner-row lock in the operator erasure aborts it before any child
+// row goes: the account and its logout state stay whole.
+func TestDeleteAccountAndRelatedDataReturnsAFailedOwnerRowLock(t *testing.T) {
+	database := openSQLiteForMigrationBootstrapTest(t, filepath.Join(t.TempDir(), "erasure-lock-fault.db"))
+	const owner uint = 42
+	seedLogoutStateOwners(t, database, owner)
+	requireNoErr(t, NewOIDCLogoutStateRepository(database).Save(context.Background(), &models.OIDCLogoutState{
+		SessionID:             "kept-on-failure",
+		UserID:                owner,
+		EndSessionEndpoint:    "https://id.example.com/logout",
+		IDTokenHint:           "hint",
+		PostLogoutRedirectURL: "https://ovumcy.example.com/login",
+		ExpiresAt:             time.Now().Add(time.Hour).UTC(),
+	}), "save before the fault")
+	injected := refuseOwnerRowLockReads(t, database)
+
+	err := NewUserRepository(database).DeleteAccountAndRelatedData(context.Background(), owner)
+	if !errors.Is(err, injected) {
+		t.Fatalf("expected the failed owner-row lock back, got %v", err)
+	}
+	var users, states int64
+	requireNoErr(t, database.Model(&models.User{}).Where("id = ?", owner).Count(&users).Error, "count users")
+	requireNoErr(t, database.Model(&models.OIDCLogoutState{}).Where("user_id = ?", owner).Count(&states).Error, "count states")
+	if users != 1 || states != 1 {
+		t.Fatalf("a failed lock must erase nothing, left users=%d states=%d", users, states)
+	}
+}
+
 // settledWithin reports whether done delivers a value inside the window; the
 // two lock-order scenarios below use it to assert a call is genuinely WAITING
 // on a row lock, then that it finishes once the lock is released.
