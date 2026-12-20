@@ -30,6 +30,28 @@ func TestFieldCiphertextRepositoryReplacesALogoutHintOnlyWhileItIsUnchanged(t *t
 	}
 }
 
+func TestFieldCiphertextRepositoryListsEveryAccountIDInOrder(t *testing.T) {
+	t.Parallel()
+	database := openMethodCoverageDB(t)
+	user := seedMethodCoverageUser(t, NewUserRepository(database))
+	repo := NewFieldCiphertextRepository(database)
+	ctx := context.Background()
+
+	ids, err := repo.ListUserIDs(ctx, 0, 0)
+	if err != nil || len(ids) != 1 || ids[0] != user.ID {
+		t.Fatalf("ListUserIDs = %v, %v; want the one account, which holds no ciphertext", ids, err)
+	}
+	if ids, err = repo.ListUserIDs(ctx, user.ID, 10); err != nil || len(ids) != 0 {
+		t.Fatalf("ListUserIDs past the last id = %v, %v; want none", ids, err)
+	}
+	sqlDB, err := database.DB()
+	requireNoErr(t, err, "sql db")
+	requireNoErr(t, sqlDB.Close(), "close sql db")
+	if _, err := repo.ListUserIDs(ctx, 0, 10); err == nil {
+		t.Fatal("expected the account listing to fail on a closed database")
+	}
+}
+
 func TestFieldCiphertextRepositoryPassesStoreErrorsThrough(t *testing.T) {
 	t.Parallel()
 	database := openMethodCoverageDB(t)

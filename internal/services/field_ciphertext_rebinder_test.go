@@ -441,6 +441,36 @@ func (store *contextBlindStore) ListFieldCiphertexts(context.Context, string, st
 	return []models.FieldCiphertextRow{{RowKey: "1", OwnerID: 1, Value: "sealed"}}, nil
 }
 
+func (store *contextBlindStore) ListUserIDs(context.Context, uint, int) ([]uint, error) {
+	return nil, nil
+}
+
+// A failing account listing ends the pass: the search for a foreign binding
+// cannot be skipped silently.
+type failingUserListStore struct{ contextBlindStore }
+
+func (store *failingUserListStore) ListUserIDs(context.Context, uint, int) ([]uint, error) {
+	return nil, errors.New("accounts unavailable")
+}
+
+type failingRowListStore struct{ contextBlindStore }
+
+func (store *failingRowListStore) ListFieldCiphertexts(context.Context, string, string, int) ([]models.FieldCiphertextRow, error) {
+	return nil, errors.New("rows unavailable")
+}
+
+func TestFieldCiphertextRebinderEndsThePassWhenTheRowListingFails(t *testing.T) {
+	if _, err := NewFieldCiphertextRebinder(&failingRowListStore{}, []byte("a-secret-key-of-at-least-32-bytes!!")).Run(context.Background()); err == nil || !strings.Contains(err.Error(), "rows unavailable") {
+		t.Fatalf("Run = %v, want the row listing error", err)
+	}
+}
+
+func TestFieldCiphertextRebinderEndsThePassWhenTheAccountListingFails(t *testing.T) {
+	if _, err := NewFieldCiphertextRebinder(&failingUserListStore{}, []byte("a-secret-key-of-at-least-32-bytes!!")).Run(context.Background()); err == nil || !strings.Contains(err.Error(), "accounts unavailable") {
+		t.Fatalf("Run = %v, want the account listing error", err)
+	}
+}
+
 func (store *contextBlindStore) ReplaceFieldCiphertextCAS(context.Context, string, models.FieldCiphertextRow, string) (bool, error) {
 	return false, errors.New("a cancelled pass must not write")
 }
@@ -465,7 +495,7 @@ func scenarioLeavesAWrongKeyRowByteForByteUntouched(t *testing.T) {
 		legacyOwner := createTwoOwnerUser(t, database, "wrongkey-legacy@example.com", nil)
 		boundOwner := createTwoOwnerUser(t, database, "wrongkey-bound@example.com", nil)
 		setUserCiphertext(t, database, legacyOwner.ID, "totp_secret", legacy)
-		bound, err := security.EncryptField("JBSWY3DPEHPK3PXP", fixture.key(), aadForTOTPSecret(boundOwner.ID))
+		bound, err := security.EncryptField("KRSXG5DSNFXGOIDB", fixture.key(), aadForTOTPSecret(boundOwner.ID))
 		if err != nil {
 			t.Fatalf("seal: %v", err)
 		}
@@ -584,8 +614,8 @@ func scenarioSwapsAreRefusedAfterTheConversion(t *testing.T) {
 			t.Fatalf("a TOTP value bound to another account must be reported as moved, not unreadable: %+v", got)
 		}
 		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 0, 0)
-		if got := outcomeFor(t, outcomes, models.FieldColumnWebhookURL); got.Refused != 1 {
-			t.Fatalf("a swapped webhook value must be refused: %+v", got)
+		if got := outcomeFor(t, outcomes, models.FieldColumnWebhookURL); got.Transplanted != 1 {
+			t.Fatalf("a TOTP value moved into the webhook column must be reported as moved: %+v", got)
 		}
 		if readUserCiphertext(t, database, second.ID, "totp_secret") != firstTOTP || readUserCiphertext(t, database, first.ID, "webhook_url") != firstTOTP {
 			t.Fatal("the pass rewrote a swapped row")
@@ -760,6 +790,123 @@ func TestFieldCiphertextRebinderNamesABoundValueMovedToAnotherAccount(t *testing
 	}
 }
 
+// A real move: the source row is emptied, so no non-empty row names its owner.
+// The account is still found among the instance's accounts.
+func TestFieldCiphertextRebinderNamesAMovedValueWhoseSourceRowIsEmpty(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-moved-empty-source")
+	fixture := loadUpgradeFixture(t)
+	first := createTwoOwnerUser(t, database, "me-first@example.com", nil)
+	second := createTwoOwnerUser(t, database, "me-second@example.com", nil)
+	sealed, err := security.EncryptField("JBSWY3DPEHPK3PXP", fixture.key(), aadForTOTPSecret(first.ID))
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	setUserCiphertext(t, database, first.ID, "totp_secret", "")
+	setUserCiphertext(t, database, second.ID, "totp_secret", sealed)
+
+	outcomes, err := newRebinder(database, fixture.key()).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret); got.Transplanted != 1 || got.Unreadable != 0 || got.ProbesExhausted != 0 {
+		t.Fatalf("outcome %+v, want the moved value named as a transplant", got)
+	}
+}
+
+// A bound value moved into ANOTHER column (the webhook column here, of the same
+// or another account) opens under the aad of the column it came from.
+func TestFieldCiphertextRebinderNamesAValueMovedFromAnotherColumn(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-moved-column")
+	fixture := loadUpgradeFixture(t)
+	first := createTwoOwnerUser(t, database, "mc-first@example.com", nil)
+	second := createTwoOwnerUser(t, database, "mc-second@example.com", nil)
+	sealed, err := security.EncryptField("JBSWY3DPEHPK3PXP", fixture.key(), aadForTOTPSecret(first.ID))
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	setUserCiphertext(t, database, first.ID, "totp_secret", "")
+	setUserCiphertext(t, database, second.ID, "webhook_url", sealed)
+
+	outcomes, err := newRebinder(database, fixture.key()).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := outcomeFor(t, outcomes, models.FieldColumnWebhookURL); got.Transplanted != 1 || got.Refused != 0 {
+		t.Fatalf("outcome %+v, want the cross-column value named as a transplant", got)
+	}
+}
+
+// The duplicate is judged on the plaintext: a legacy copy planted beside an
+// already converted original, and a legacy copy whose base64 carries a newline
+// (the decoder ignores it), are both refused.
+func TestFieldCiphertextRebinderRefusesALegacyCopyOfAConvertedOrReencodedValue(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-dup-plaintext")
+	fixture := loadUpgradeFixture(t)
+	legacy := fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret)
+	plaintext, err := security.OpenLegacyUnboundField(legacy, fixture.key())
+	if err != nil {
+		t.Fatalf("open fixture: %v", err)
+	}
+	first := createTwoOwnerUser(t, database, "dp-first@example.com", nil)
+	second := createTwoOwnerUser(t, database, "dp-second@example.com", nil)
+	converted, err := security.EncryptField(plaintext, fixture.key(), aadForTOTPSecret(first.ID))
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	setUserCiphertext(t, database, first.ID, "totp_secret", converted)
+	setUserCiphertext(t, database, second.ID, "totp_secret", legacy)
+
+	outcomes, err := newRebinder(database, fixture.key()).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret); got.AlreadyBound != 1 || got.Duplicated != 1 || got.Rewritten != 0 {
+		t.Fatalf("outcome %+v, want the legacy copy refused beside the converted original", got)
+	}
+	if readUserCiphertext(t, database, second.ID, "totp_secret") != legacy {
+		t.Fatal("a legacy copy of a converted value was rewritten")
+	}
+
+	setUserCiphertext(t, database, first.ID, "totp_secret", legacy)
+	setUserCiphertext(t, database, second.ID, "totp_secret", legacy[:10]+"\n"+legacy[10:])
+	outcomes, err = newRebinder(database, fixture.key()).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run with a re-encoded copy: %v", err)
+	}
+	if got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret); got.Duplicated != 2 || got.Rewritten != 0 {
+		t.Fatalf("outcome %+v, want both encodings of one value refused", got)
+	}
+}
+
+// A search cut short by the probe budget is counted, not silent.
+func TestFieldCiphertextRebinderCountsProbesCutShortByTheBudget(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-probes-exhausted")
+	fixture := loadUpgradeFixture(t)
+	first := createTwoOwnerUser(t, database, "pe-first@example.com", nil)
+	second := createTwoOwnerUser(t, database, "pe-second@example.com", nil)
+	foreign, err := security.EncryptField("JBSWY3DPEHPK3PXP", []byte("another-secret-key-of-32-bytes!!"), aadForTOTPSecret(first.ID))
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	setUserCiphertext(t, database, second.ID, "totp_secret", foreign)
+	budgeted := newRebinder(database, fixture.key())
+	budgeted.probeBudget = 1
+	outcomes, err := budgeted.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret); got.Unreadable != 1 || got.ProbesExhausted != 1 {
+		t.Fatalf("outcome %+v, want one unreadable row with its exhausted search counted", got)
+	}
+	outcomes, err = newRebinder(database, fixture.key()).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret); got.Unreadable != 1 || got.ProbesExhausted != 0 {
+		t.Fatalf("outcome %+v, want a full search with nothing exhausted", got)
+	}
+}
+
 // The same holds for a column with no legacy opener: a webhook endpoint bound
 // to the first account and found in the second's row is a transplant.
 func TestFieldCiphertextRebinderNamesABoundWebhookMovedToAnotherAccount(t *testing.T) {
@@ -842,6 +989,9 @@ func TestFieldCiphertextRebinderValidatesItsInputs(t *testing.T) {
 	}
 	if rows, err := repo.ListFieldCiphertexts(context.Background(), models.FieldColumnWebhookURL, "", 0); err != nil || len(rows) != 0 {
 		t.Fatalf("ListFieldCiphertexts on an empty table = %v, %v", rows, err)
+	}
+	if ids, err := repo.ListUserIDs(context.Background(), 0, 0); err != nil || len(ids) != 0 {
+		t.Fatalf("ListUserIDs on an empty table = %v, %v", ids, err)
 	}
 }
 

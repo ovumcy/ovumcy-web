@@ -80,6 +80,21 @@ func (repo *FieldCiphertextRepository) ListFieldCiphertexts(ctx context.Context,
 	return rows, nil
 }
 
+// ListUserIDs returns up to limit account ids greater than afterID in id
+// order, including accounts that hold no ciphertext.
+func (repo *FieldCiphertextRepository) ListUserIDs(ctx context.Context, afterID uint, limit int) ([]uint, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	var ids []uint
+	err := repo.database.WithContext(ctx).Model(&models.User{}).
+		Where("id > ?", afterID).Order("id ASC").Limit(limit).Pluck("id", &ids).Error
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 // ReplaceFieldCiphertextCAS swaps row's ciphertext for newValue only while the
 // column still holds exactly row.Value, and reports whether it did. A write
 // that changed the value in between (a re-enrollment or a disable) wins and the replacement is dropped: (false, nil) is a normal
