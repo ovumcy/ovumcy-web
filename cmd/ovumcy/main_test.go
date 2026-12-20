@@ -81,6 +81,26 @@ func TestResolveSecretKey(t *testing.T) {
 		}
 	})
 
+	t.Run("keeps a byte-order mark in SECRET_KEY_FILE and warns about it", func(t *testing.T) {
+		t.Setenv("SECRET_KEY", "")
+		t.Setenv("SECRET_KEY_FILE", writeSecretKeyFile(t, "\uFEFF"+valid+"\n"))
+		originalWriter := log.Writer()
+		defer log.SetOutput(originalWriter)
+		var logged bytes.Buffer
+		log.SetOutput(&logged)
+
+		secret, err := resolveSecretKey()
+		if err != nil {
+			t.Fatalf("expected the secret from file, got error: %v", err)
+		}
+		if secret != "\uFEFF"+valid {
+			t.Fatalf("the byte-order mark must stay part of the secret (stripping it changes an existing instance's key), got %q", secret)
+		}
+		if !strings.Contains(logged.String(), "byte-order mark") {
+			t.Fatalf("no byte-order-mark warning was logged: %q", logged.String())
+		}
+	})
+
 	t.Run("SECRET_KEY takes precedence over SECRET_KEY_FILE", func(t *testing.T) {
 		t.Setenv("SECRET_KEY", valid)
 		t.Setenv("SECRET_KEY_FILE", filepath.Join(t.TempDir(), "missing-secret.txt"))

@@ -3,11 +3,13 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"gorm.io/gorm"
 )
 
 // TestRegisterPickupTokenRepositoryIssueConsumeTTL locks the single-use +
@@ -221,6 +223,7 @@ func assertLogoutState(t *testing.T, repo *OIDCLogoutStateRepository, sessionID 
 func TestOIDCLogoutStateRepositorySaveFindTTL(t *testing.T) {
 	database := openSQLiteForMigrationBootstrapTest(t, filepath.Join(t.TempDir(), "logout.db"))
 	repo := NewOIDCLogoutStateRepository(database)
+	seedLogoutStateOwners(t, database, ttlLogoutStateOwnerID)
 	base := time.Date(2026, time.June, 9, 12, 0, 0, 0, time.UTC)
 
 	newState := func(sessionID, endpoint, hint string, expiresAt time.Time) *models.OIDCLogoutState {
@@ -264,6 +267,52 @@ func TestOIDCLogoutStateRepositorySaveFindTTL(t *testing.T) {
 // about persistence and TTL, so it stays with one owner throughout.
 const ttlLogoutStateOwnerID uint = 7
 
+// seedLogoutStateOwners inserts owner rows with fixed ids: Save refuses a
+// logout state whose owner row does not exist.
+func seedLogoutStateOwners(t *testing.T, database *gorm.DB, ids ...uint) {
+	t.Helper()
+	for _, id := range ids {
+		if err := database.Exec(
+			`INSERT INTO users (id, email, password_hash, role, created_at) VALUES (?, ?, 'test-hash', 'owner', CURRENT_TIMESTAMP)`,
+			id, fmt.Sprintf("logout-owner-%d@example.com", id),
+		).Error; err != nil {
+			t.Fatalf("insert owner %d: %v", id, err)
+		}
+	}
+}
+
+// A logout state for an owner row that is gone (erased, or never there) is
+// refused, so no end-session material outlives the account it belongs to.
+func TestOIDCLogoutStateRepositoryRefusesASaveForAnErasedOwner(t *testing.T) {
+	database := openSQLiteForMigrationBootstrapTest(t, filepath.Join(t.TempDir(), "logout-erased.db"))
+	repo := NewOIDCLogoutStateRepository(database)
+	users := NewUserRepository(database)
+	ctx := context.Background()
+	const owner uint = 21
+	seedLogoutStateOwners(t, database, owner)
+	state := func(sessionID string) *models.OIDCLogoutState {
+		return &models.OIDCLogoutState{
+			SessionID:             sessionID,
+			UserID:                owner,
+			EndSessionEndpoint:    "https://id.example.com/logout",
+			IDTokenHint:           "hint",
+			PostLogoutRedirectURL: "https://ovumcy.example.com/login",
+			ExpiresAt:             time.Now().Add(time.Hour).UTC(),
+		}
+	}
+
+	requireNoErr(t, repo.Save(ctx, state("before-erasure")), "save while the owner exists")
+	requireNoErr(t, users.DeleteAccountAndRelatedData(ctx, owner), "erase the owner")
+	if err := repo.Save(ctx, state("after-erasure")); !errors.Is(err, ErrOIDCLogoutStateUnattributed) {
+		t.Fatalf("a save for an erased owner must be refused, got %v", err)
+	}
+	var left int64
+	requireNoErr(t, database.Model(&models.OIDCLogoutState{}).Where("user_id = ?", owner).Count(&left).Error, "count")
+	if left != 0 {
+		t.Fatalf("%d logout state row(s) outlived the erased owner", left)
+	}
+}
+
 // TestOIDCLogoutStateRepositoryScopesReadsAndDeletesToTheOwner pins the
 // privacy boundary on the OIDC logout-state table: an instance may host more
 // than one independent owner, and end-session material (the raw id_token_hint
@@ -286,6 +335,7 @@ func TestOIDCLogoutStateRepositoryScopesReadsAndDeletesToTheOwner(t *testing.T) 
 		ownerB    uint = 12
 		sessionID      = "sess-owned-by-b"
 	)
+	seedLogoutStateOwners(t, database, ownerA, ownerB)
 
 	requireNoErr(t, repo.Save(ctx, &models.OIDCLogoutState{
 		SessionID:             sessionID,

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"log"
 	"net"
@@ -16,6 +17,8 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
+
+var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 
 type runtimeConfig struct {
 	Location         *time.Location
@@ -687,6 +690,12 @@ func resolveSecretFromEnvOrFile(envVar, fileEnvVar string, maxBytes int64) (stri
 		return "", fmt.Errorf("failed to read %s: %w", fileEnvVar, err)
 	}
 	log.Printf("config: %s supplied via %s", envVar, fileEnvVar)
+	// The BOM stays part of the value: stripping it would silently change the
+	// secret of an instance that has always read it. The warning names the
+	// editor artefact so a re-save without it is not a mystery key change.
+	if bytes.HasPrefix(content, utf8BOM) {
+		log.Printf("config: WARNING %s starts with a UTF-8 byte-order mark, which is kept as part of %s; saving the file without it changes the value", fileEnvVar, envVar)
+	}
 	return strings.TrimSpace(string(content)), nil
 }
 

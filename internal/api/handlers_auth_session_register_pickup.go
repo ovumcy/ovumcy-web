@@ -142,6 +142,13 @@ func (handler *Handler) PickupRegister(c fiber.Ctx) error {
 		return handler.redirectToPostRegisterSignin(c, "decoy_or_mismatch")
 	}
 
+	// An account that enrolled a second factor inside the pickup window signs in
+	// with it from now on: the pickup proves neither factor, so it would mint a
+	// session on fewer secrets than the ordinary sign-in asks for.
+	if user.TOTPEnabled {
+		return handler.redirectToPostRegisterSignin(c, "second_factor_enrolled")
+	}
+
 	// The pickup form carries no remember-me control either, so it takes the same
 	// default for the same reason — the N+1 site of the recovery reset above, and
 	// the only other place that asked for a remembered device on the owner's

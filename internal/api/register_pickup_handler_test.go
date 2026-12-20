@@ -89,6 +89,38 @@ func TestPickupRegisterDuplicateEmailDecoyRedirectsToLogin(t *testing.T) {
 	}
 }
 
+// An account that enrolled TOTP inside the pickup window signs in with its
+// second factor: the pickup, which proves neither factor, mints nothing.
+func TestPickupRegisterRefusesAnAccountThatEnrolledASecondFactor(t *testing.T) {
+	app, database := newOnboardingTestApp(t)
+	email := "pickup-totp@example.com"
+
+	registerResponse := mustAppResponse(t, app, registerRequest(email))
+	assertStatusCode(t, registerResponse, http.StatusSeeOther)
+	pickup := responseCookieValue(registerResponse.Cookies(), registerPickupCookieName)
+	if pickup == "" {
+		t.Fatal("expected pickup cookie after register")
+	}
+	if err := database.Exec(`UPDATE users SET totp_enabled = ? WHERE email = ?`, true, email).Error; err != nil {
+		t.Fatalf("enable totp: %v", err)
+	}
+
+	pickupRequest := httptest.NewRequest(http.MethodGet, "/register/welcome", nil)
+	pickupRequest.Header.Set("Accept-Language", "en")
+	pickupRequest.Header.Set("Cookie", registerPickupCookieName+"="+pickup)
+	pickupResponse := mustAppResponse(t, app, pickupRequest)
+	assertStatusCode(t, pickupResponse, http.StatusSeeOther)
+	if location := pickupResponse.Header.Get("Location"); location != "/login" {
+		t.Fatalf("expected /login for an account with a second factor, got %q", location)
+	}
+	if cookie := responseCookieValue(pickupResponse.Cookies(), authCookieName); cookie != "" {
+		t.Fatal("the pickup minted a session for an account with a second factor")
+	}
+	if cookie := responseCookieValue(pickupResponse.Cookies(), recoveryCodeCookieName); cookie != "" {
+		t.Fatal("the pickup revealed a recovery code for an account with a second factor")
+	}
+}
+
 func TestPickupRegisterMissingCookieRedirectsToLogin(t *testing.T) {
 	app, _ := newOnboardingTestApp(t)
 
