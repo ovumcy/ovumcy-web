@@ -139,6 +139,8 @@ Operational rules:
 
 Per-action audit logs are **off by default** (`AUDIT_LOG_ENABLED=false`). When you enable them via `AUDIT_LOG_ENABLED=true`, the runtime emits per-action lines to stderr containing the action name, outcome, sanitized request path, response format, and (for authenticated requests) `user_id` and role. The full schema is documented in [`Logging Policy`](security/logging.md#logging-policy).
 
+Enable them before you need them: the stream starts at the restart that turns it on and cannot cover earlier requests, so an investigation that begins after an incident has no audit lines for it.
+
 If you have a multi-subject deployment and need an Art. 30 record, enable audit logs and route them to a tamper-resistant store (journald with `Storage=persistent`, an external syslog server, or an immutable object store). Treat the resulting log stream as the same sensitivity class as the database itself; rotate and access-control it accordingly.
 
 ## Breach Notification (Art. 33)
@@ -149,8 +151,8 @@ The disclosure channel for vulnerabilities is [`SECURITY.md → Reporting a Vuln
 
 Operator workflow:
 
-1. Detect — `AUDIT_LOG_ENABLED=true` plus reverse-proxy access logs are the minimum useful signal source.
-2. Contain — rotate `SECRET_KEY` (planned maintenance window). All active auth cookies become invalid, every 2FA-enrolled account is routed by its next password sign-in to a forced password reset and then re-enrols TOTP, and every calendar-feed subscribe URL — of any generation, including pre-migration-032 ones (disarmed at the first boot under the new key) — stops serving. Verify containment: a leaked feed URL must return `404` after the restart.
+1. Detect — enable `AUDIT_LOG_ENABLED=true` **before you need it**, and keep the reverse-proxy access logs: together they are the minimum useful signal source. The audit stream records only from the restart that turns it on, so it cannot show what happened before; most traces of an attack (a tampered or revoked session cookie, a replayed recovery or reset link, a repeated sign-up) exist only there. Which lines to pull, and how to keep them: [docs/incident-response.md](incident-response.md).
+2. Contain — rotating `SECRET_KEY` (planned maintenance window) is one lever, and it revokes no password, recovery code or linked OIDC identity. All active auth cookies become invalid, every 2FA-enrolled account is refused at its next sign-in with `two-factor unavailable` (its TOTP secret no longer decrypts; the owner recovers through `/forgot-password` with the password and recovery code, or you run `ovumcy reset-password --full <email>`), and every calendar-feed subscribe URL — of any generation, including pre-migration-032 ones (disarmed at the first boot under the new key) — stops serving. Verify containment: a leaked feed URL must return `404` after the restart. The order of the steps, the per-account and whole-instance levers and the other secrets to rotate are in [docs/incident-response.md](incident-response.md).
 3. Notify — file with your supervisory authority within 72 hours.
 4. Notify affected subjects when the breach is "likely to result in a high risk".
 

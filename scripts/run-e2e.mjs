@@ -697,7 +697,7 @@ async function main() {
 
   const appEnv = {
     ...process.env,
-    SECRET_KEY: process.env.SECRET_KEY ?? "0123456789abcdef0123456789abcdef",
+    SECRET_KEY: process.env.SECRET_KEY ?? "9f2c4be07a1d83e65c0b9a47d2e1f830",
     DB_DRIVER: db,
     DB_PATH: dbPath,
     // The harness boots with no restore fence, which the server refuses from

@@ -283,6 +283,9 @@ func TestTheSBOMAttestStepBindsEachPlatformDocumentToItsOwnManifestDigest(t *tes
 				"IMAGE_DIGEST="+imageName+"@"+digest,
 				"IMAGE_PLATFORMS=linux/amd64,linux/arm64",
 				"RUNNER_TEMP="+runnerTemp,
+				"IDENTITY_REGEXP="+identityRegexp,
+				"RUN_REF=refs/tags/v9.9.9",
+				"RUN_SHA=0123456789abcdef0123456789abcdef01234567",
 			)
 			output, err := command.CombinedOutput()
 			attested := readLog(t, cosignLog)

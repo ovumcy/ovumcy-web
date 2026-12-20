@@ -70,3 +70,21 @@ One more always-on line names no account at all but passes a raw error: after an
 None of them carries health data, an email, a full URL, or a token — the identifier (or the destination host) and the reason only, apart from the raw driver error in the WAL warning named above. The refresh line is a symptom of write contention (see *Concurrency on the SQLite baseline* in [docs/self-hosted.md](../self-hosted.md#concurrency-on-the-sqlite-baseline)); the webhook decrypt line is how a `SECRET_KEY` rotation surfaces for webhook owners, and is the signal the reminder pass's own summary does not carry.
 
 If your deployment treats any `user_id` in a log — or the webhook destination hostname the delivery lines carry — as sensitive, plan retention and access control for the default stream too, not only for the audit stream.
+
+## Request and boot lines (always on)
+
+Two more lines are written whatever `AUDIT_LOG_ENABLED` says. Neither names an account, an email or a token, and both are the only default-on trace of the traffic they describe:
+
+- `rate limit reached: method=<verb> path=<sanitized path> retry_after=<seconds>` — an edge limiter refused a request. The path goes through the same sanitizer as the request log's path column. It is the one always-on sign that a sign-in, recovery or feed endpoint was hammered past its budget; the line carries no account, so it says that a limit was reached and not whose password was guessed.
+- `request rejected: 431 request header fields too large — the request head did not fit the server read buffer` — a request whose head overflowed the read buffer. Nothing is logged about the request, because nothing was parsed; the request log's own entry for it reads `404 | GET | /`, which is not a real not-found.
+
+The start of the process writes a stable set of lines too. A start you did not cause is itself a finding (the container was restarted or recreated), and the lines below are the ones a review matches by fragment. They carry counts only:
+
+- `Ovumcy listening on` — the startup banner: revision, timezone, registration mode, `oidc=`, `audit_log=`, the enabled limits. One per start.
+- `config: SECRET_KEY supplied via` — which source the key came from (`environment`, or the `*_FILE` variable); it never prints the value.
+- `calendar-feed restore fence: this database is not the one this instance last wrote` — the fence read the start as a restore or as a recreated fence volume. The line counts the feeds disarmed, the owners signed out, the webhook endpoints cleared and the local passwords revoked (a second factor and a linked OIDC identity are not revoked). This is the stable fragment to search for after a restore, and the one to treat as a finding when no restore took place.
+- `calendar-feed restore fence unavailable`, `calendar-feed restore fence armed for the first time`, `calendar-feed restore fence armed:` — the fence had nowhere to keep its marker, was mounted for the first time over an existing database, or was created on a first start.
+- `SECRET_KEY rotation detected` and `calendar-feed key epoch recorded for the first time` — the key changed since the previous start, or legacy feeds predating the keyed MAC were disarmed.
+- `auth email repair:`, `luteal-phase recompute:` — one-shot repairs of stored data, with counts.
+
+What to do with these when you suspect a compromise: [Incident Response](../incident-response.md).

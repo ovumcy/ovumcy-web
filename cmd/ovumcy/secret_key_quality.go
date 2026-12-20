@@ -28,7 +28,7 @@ func secretKeyWarnings(secret, keyFilePath string) []string {
 		distinct[r] = struct{}{}
 	}
 	if len(distinct) < minSecretKeyDistinctRunes || isPeriodic(secret) {
-		warnings = append(warnings, fmt.Sprintf("WARNING: SECRET_KEY has only %d distinct characters or repeats a short pattern — a low-entropy key lets anyone holding a sealed cookie or an encrypted TOTP secret guess it offline. Generate one with `openssl rand -hex 32`; read \"Secret Handling and Rotation\" in docs/self-hosted.md first, since a rotation also revokes sessions and disarms what the old key sealed.", len(distinct)))
+		warnings = append(warnings, fmt.Sprintf("WARNING: SECRET_KEY has only %d distinct characters or repeats one block — a low-entropy key lets anyone holding a sealed cookie or an encrypted TOTP secret guess it offline. Generate one with `openssl rand -hex 32`; read \"Secret Handling and Rotation\" in docs/self-hosted.md first, since a rotation also revokes sessions and disarms what the old key sealed.", len(distinct)))
 	}
 	if keyFilePath != "" && runtime.GOOS != "windows" {
 		if info, err := os.Stat(keyFilePath); err == nil && info.Mode().Perm()&0o077 != 0 {
@@ -69,18 +69,28 @@ func secretKeySourceConflictWarning(envKey, keyFilePath string) string {
 	return "WARNING: SECRET_KEY and SECRET_KEY_FILE are both set and hold different keys. SECRET_KEY is in use and SECRET_KEY_FILE is ignored. If you remove SECRET_KEY, the instance switches to the key in SECRET_KEY_FILE: every session ends, and the TOTP secrets and webhook URLs sealed under the current key can no longer be read. Make both name the same key, or unset the one you do not mean to use, deliberately (see \"Secret Handling and Rotation\" in docs/self-hosted.md)."
 }
 
-// maxWeakPeriod bounds isPeriodic: the test harnesses' key is a 16-character
-// hex unit repeated twice, and the rule must keep accepting it.
-const maxWeakPeriod = 15
-
-// isPeriodic reports whether secret is a unit of at most maxWeakPeriod
-// characters repeated, the shape ("0123456789" x 4) the distinct-character
-// floor alone lets through.
+// isPeriodic reports whether secret is a repeated unit, the shape
+// ("0123456789" x 4) the distinct-character floor alone lets through. The
+// longest border of the whole key comes from the prefix function (its smallest
+// period is n minus that border), so a partial tail (a 16-byte unit three times
+// plus one byte) counts. A key is flagged when that border is at least half its
+// length: the unit has repeated and the repeat covers half the key. No length is
+// exempt; the test harnesses use a non-repeating key.
 func isPeriodic(secret string) bool {
-	for period := 1; period <= maxWeakPeriod && period <= len(secret)/2; period++ {
-		if len(secret)%period == 0 && strings.Repeat(secret[:period], len(secret)/period) == secret {
-			return true
-		}
+	n := len(secret)
+	if n < 2 {
+		return false
 	}
-	return false
+	prefix := make([]int, n)
+	for i := 1; i < n; i++ {
+		k := prefix[i-1]
+		for k > 0 && secret[i] != secret[k] {
+			k = prefix[k-1]
+		}
+		if secret[i] == secret[k] {
+			k++
+		}
+		prefix[i] = k
+	}
+	return prefix[n-1] >= n/2
 }
