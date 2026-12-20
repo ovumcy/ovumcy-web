@@ -1459,6 +1459,7 @@ jobs:
           cosign-release: v3.0.6
 
       - name: Sign the pushed digest
+        id: sign
         # A Rekor 409 (createLogEntryConflict) means cosign's own HTTP retry
         # re-posted an entry whose first POST landed but whose response was
         # lost; cosign then aborts before writing the bundle to the registry
@@ -1481,6 +1482,7 @@ jobs:
               ;;
           esac
           identity_regexp="^https://github\.com/${GITHUB_REPOSITORY//./[.]}/\.github/workflows/docker-image\.yml@"
+          printf 'identity_regexp=%s\n' "$identity_regexp" >> "$GITHUB_OUTPUT"
           log="${RUNNER_TEMP}/cosign-sign.log"
 
           for attempt in 1 2 3; do
@@ -1527,10 +1529,18 @@ jobs:
         # check and the README use. The attestation is pushed next to the image
         # in the registry (cosign v3 referrer bundle) and is read back in the
         # verification step below, before any public tag exists.
+        #
+        # A Rekor 409 is handled as on `Sign the pushed digest`, which says
+        # why: on a 409 only, the platform digest passes if it already carries
+        # an spdxjson attestation by this run's identity, ref and commit, and is
+        # attested again otherwise; any other error fails.
         shell: bash
         env:
           IMAGE_NAME: ${{ steps.image.outputs.name }}
           IMAGE_DIGEST: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+          IDENTITY_REGEXP: ${{ steps.sign.outputs.identity_regexp }}
+          RUN_REF: ${{ github.ref }}
+          RUN_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
@@ -1538,6 +1548,11 @@ jobs:
             echo "::error::IMAGE_PLATFORMS names no platform, so no SBOM would be attested."
             exit 1
           fi
+          if [ -z "${IDENTITY_REGEXP}" ] || [ -z "${RUN_REF}" ] || [ -z "${RUN_SHA}" ]; then
+            echo "::error::the signer identity pattern, the run's ref or its commit is empty, and cosign reads an empty one as no constraint, so a conflicting attestation could not be checked against this run."
+            exit 1
+          fi
+          attest_log="${RUNNER_TEMP}/cosign-attest.log"
           IFS=',' read -r -a platforms <<< "${IMAGE_PLATFORMS}"
 
           read_registry() {
@@ -1608,8 +1623,33 @@ jobs:
               exit 1
             fi
 
-            cosign attest --yes --type spdxjson --predicate "${predicate}" "${IMAGE_NAME}@${platform_digest}"
-            echo "SPDX SBOM attested for ${platform} on ${IMAGE_NAME}@${platform_digest}."
+            target="${IMAGE_NAME}@${platform_digest}"
+            attested=""
+            for attempt in 1 2 3; do
+              if cosign attest --yes --type spdxjson --predicate "${predicate}" "${target}" 2>&1 | tee "${attest_log}"; then
+                attested=1
+                break
+              fi
+              if ! grep -q 'createLogEntryConflict' "${attest_log}"; then
+                echo "::error::attesting the ${platform} SBOM on ${target} failed, and not on a transparency-log conflict — the cosign output above says what it is."
+                exit 1
+              fi
+              echo "::warning::attempt ${attempt}: Rekor already holds this attestation entry (409); checking whether the attestation reached the registry."
+              if cosign verify-attestation --type spdxjson \
+                  --certificate-identity-regexp "${IDENTITY_REGEXP}" \
+                  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                  --certificate-github-workflow-ref "${RUN_REF}" \
+                  --certificate-github-workflow-sha "${RUN_SHA}" \
+                  "${target}" > /dev/null; then
+                attested=1
+                break
+              fi
+            done
+            if [ -z "${attested}" ]; then
+              echo "::error::attesting the ${platform} SBOM on ${target} hit a transparency-log conflict three times and no verifying attestation is on the digest."
+              exit 1
+            fi
+            echo "SPDX SBOM attested for ${platform} on ${target}."
           done
 
       - name: Verify the signature and provenance before promoting
@@ -2600,25 +2640,52 @@ jobs:
           fetched_manifest="$(mktemp)"
           fetched_bundle="$(mktemp)"
           trap 'rm -f "$call_log" "$bundle" "$empty_config" "$signature_manifest" "$fetched_manifest" "$fetched_bundle"' EXIT
-          if ! rate_limited "signing ${MIRROR_NAME}@${DIGEST}" cosign sign --yes --bundle "$bundle" "${MIRROR_NAME}@${DIGEST}"; then
-            echo "::error::signing ${MIRROR_NAME}@${DIGEST} failed, and not on a registry's rate limit — the cosign output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
-            exit 1
-          fi
-
           # The bundle is a signature over this digest by this repository's
           # signer. Same identity pattern, same issuer, same Sigstore trust
           # root and transparency-log check as `cosign verify` applies; the
           # in-toto subject that cosign's sign/v1 bundle carries must be this
-          # digest. Any refusal is an answer, never retried, and nothing is
-          # pushed for a bundle that does not verify.
-          if ! rate_limited "verifying the signature issued for ${MIRROR_NAME}@${DIGEST}" cosign verify-blob-attestation \
-            --new-bundle-format \
-            --bundle "$bundle" \
-            --type https://sigstore.dev/cosign/sign/v1 \
-            --digest "${DIGEST#sha256:}" \
-            --digestAlg sha256 \
-            --certificate-identity-regexp "${IDENTITY_REGEXP}" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com; then
+          # digest.
+          verify_bundle() {
+            rate_limited "verifying the signature issued for ${MIRROR_NAME}@${DIGEST}" cosign verify-blob-attestation \
+              --new-bundle-format \
+              --bundle "$bundle" \
+              --type https://sigstore.dev/cosign/sign/v1 \
+              --digest "${DIGEST#sha256:}" \
+              --digestAlg sha256 \
+              --certificate-identity-regexp "${IDENTITY_REGEXP}" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          }
+
+          # A Rekor 409 is handled as on `Sign the pushed digest`, which says
+          # why. cosign aborts on it before writing the bundle file, so there
+          # is normally nothing to verify and the mirror is signed again with
+          # a fresh key; a bundle that was written is accepted only if it
+          # verifies. Any other error fails.
+          signed=""
+          for attempt in 1 2 3; do
+            : > "$bundle"
+            if rate_limited "signing ${MIRROR_NAME}@${DIGEST}" cosign sign --yes --bundle "$bundle" "${MIRROR_NAME}@${DIGEST}"; then
+              signed=1
+              break
+            fi
+            if ! grep -q 'createLogEntryConflict' "$call_log"; then
+              echo "::error::signing ${MIRROR_NAME}@${DIGEST} failed, and not on a registry's rate limit or a transparency-log conflict — the cosign output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
+              exit 1
+            fi
+            echo "::warning::attempt ${attempt}: Rekor already holds this signing entry (409); checking whether cosign kept a bundle that verifies."
+            if [ -s "$bundle" ] && verify_bundle; then
+              signed=1
+              break
+            fi
+          done
+          if [ -z "$signed" ]; then
+            echo "::error::signing ${MIRROR_NAME}@${DIGEST} hit a transparency-log conflict three times and kept no bundle that verifies. No Docker Hub alias is written, so nothing is published there this run."
+            exit 1
+          fi
+
+          # Any refusal is an answer, never retried, and nothing is pushed for
+          # a bundle that does not verify.
+          if ! verify_bundle; then
             echo "::error::${MIRROR_NAME}@${DIGEST} did not verify against this repository's signer identity — the cosign output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
             exit 1
           fi

@@ -135,4 +135,14 @@ id = "generic-api-key"
       # these cannot be rewritten (force-push is disabled).
       '''e7c1a94f02b5d83a6c1e9f40b7d2a58c3e6f1049''',
       '''5b0d93e1c8a742f6d1b3a09e84c7f25a6d0e3b91''',
+
+      # Made-up hex fixture of cmd/ovumcy/secret_key_quality_test.go (and the
+      # e2e harness fallback key): repeated, truncated and extended to prove
+      # the weak-key warning fires on a repeated block and stays quiet on a
+      # non-periodic key. Every variant starts with this 16-char unit. Never a
+      # deployed SECRET_KEY; a pushed branch carries it in history.
+      '''9f2c4be07a1d83e6''',
+      # Its sibling "random 48-character key" in the same test: typed by hand
+      # to prove a non-periodic key draws no warning. Never deployed.
+      '''k3Vq8ZpXw1LmT7yBn5CdR2sHf9GjA6uEo4WiQ0xYtPcMvN1z''',
     ]
