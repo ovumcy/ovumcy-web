@@ -187,3 +187,44 @@ func TestLocalPasswordSetupStartSpendsNothingForASessionThatEndedDuringTheProvid
 		t.Fatal("an ended session still spent the recovery code")
 	}
 }
+
+// A remembered session keeps its own remaining life across the re-issue: the
+// cap is the remember-me lifetime, not the default one, so a session with more
+// than seven days left is not cut short.
+func TestLocalPasswordSetupStartKeepsARememberedSessionsExpiry(t *testing.T) {
+	t.Parallel()
+	fixture, recoveryCode := newTwoFactorStepupFixture(t, "stepup-remembered-expiry@example.com")
+	user := fixture.reload(t)
+
+	service := services.NewAuthService(nil)
+	service.ConfigureSessionEpoch(testAuthSessionEpoch)
+	lifetime := 20 * 24 * time.Hour
+	if lifetime <= defaultAuthTokenTTL || lifetime >= rememberAuthTokenTTL {
+		t.Fatalf("test lifetime %v must sit between %v and %v", lifetime, defaultAuthTokenTTL, rememberAuthTokenTTL)
+	}
+	token, _, err := service.BuildAuthSessionTokenWithSessionID([]byte(testAppSecretKey), user.ID, user.Role, user.AuthSessionVersion, lifetime, time.Now())
+	if err != nil {
+		t.Fatalf("build auth session token: %v", err)
+	}
+	fixture.authCookie = secureWireName(t, authCookieName) + "=" + sealAuthCookieTokenForTest(t, token)
+	original := authCookieExpiry(t, fixture.authCookie)
+
+	response := fixture.postStartWithCode(t, recoveryCode)
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("start: status = %d, want 200", response.StatusCode)
+	}
+	var reissued string
+	for _, c := range response.Cookies() {
+		if c.Name == secureWireName(t, authCookieName) && c.Value != "" {
+			reissued = c.Name + "=" + c.Value
+		}
+	}
+	if reissued == "" {
+		t.Fatal("the start did not re-issue the session")
+	}
+	got := authCookieExpiry(t, reissued)
+	if diff := got.Sub(original); diff > 2*time.Second || diff < -2*time.Second {
+		t.Fatalf("re-issued remembered session expires %v, the original %v: want the same expiry", got, original)
+	}
+}
