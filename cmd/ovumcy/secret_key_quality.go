@@ -69,28 +69,28 @@ func secretKeySourceConflictWarning(envKey, keyFilePath string) string {
 	return "WARNING: SECRET_KEY and SECRET_KEY_FILE are both set and hold different keys. SECRET_KEY is in use and SECRET_KEY_FILE is ignored. If you remove SECRET_KEY, the instance switches to the key in SECRET_KEY_FILE: every session ends, and the TOTP secrets and webhook URLs sealed under the current key can no longer be read. Make both name the same key, or unset the one you do not mean to use, deliberately (see \"Secret Handling and Rotation\" in docs/self-hosted.md)."
 }
 
-// maxWeakPeriod bounds isPeriodic for a short key: the test harnesses' key is
-// a 16-character hex unit repeated twice, and the rule must keep accepting it.
-const maxWeakPeriod = 15
-
-// harnessSecretKeyLength is the length of the test harnesses' key. Any key
-// longer than it that is one unit repeated (16 x 3, 24 x 2, 16 x 4, 32 x 2)
-// carries only the unit's entropy, however long the unit.
-const harnessSecretKeyLength = 32
-
 // isPeriodic reports whether secret is a repeated unit, the shape
-// ("0123456789" x 4) the distinct-character floor alone lets through: a unit
-// of at most maxWeakPeriod characters, or a unit of any length in a key longer
-// than harnessSecretKeyLength characters.
+// ("0123456789" x 4) the distinct-character floor alone lets through. The
+// longest border of the whole key comes from the prefix function (its smallest
+// period is n minus that border), so a partial tail (a 16-byte unit three times
+// plus one byte) counts. A key is flagged when that border is at least half its
+// length: the unit has repeated and the repeat covers half the key. No length is
+// exempt; the test harnesses use a non-repeating key.
 func isPeriodic(secret string) bool {
-	maxPeriod := maxWeakPeriod
-	if len(secret) > harnessSecretKeyLength {
-		maxPeriod = len(secret) / 2
+	n := len(secret)
+	if n < 2 {
+		return false
 	}
-	for period := 1; period <= maxPeriod && period <= len(secret)/2; period++ {
-		if len(secret)%period == 0 && strings.Repeat(secret[:period], len(secret)/period) == secret {
-			return true
+	prefix := make([]int, n)
+	for i := 1; i < n; i++ {
+		k := prefix[i-1]
+		for k > 0 && secret[i] != secret[k] {
+			k = prefix[k-1]
 		}
+		if secret[i] == secret[k] {
+			k++
+		}
+		prefix[i] = k
 	}
-	return false
+	return prefix[n-1] >= n/2
 }
