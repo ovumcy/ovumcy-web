@@ -82,8 +82,9 @@ The full data inventory lives in [`docs/security/data-handling.md`](security/dat
 - `oidc_identities`: federated-login link (only when OIDC is enabled).
 - Auxiliary short-lived tables: `register_pickup_tokens` carries a required `user_id`; `oidc_logout_states` (whose stored provider-logout `id_token_hint` is sealed at rest) carries a `user_id` since migration 031, migration 033 purged the NULL rows written before it, and `Save` refuses an unattributed write — so every row is owner-attributed and the explicit per-user delete covers the whole table at the moment erasure is requested. Neither foreign-keys to `users`; every row is TTL-bounded regardless.
 - `app_state`: non-personal operational key-value bookkeeping (for example, the built-in reminder scheduler's last-run marker) — not scoped to any user.
+- `operator_actions`: the operator journal — one row per state-changing command-line action (command name, outcome, time, the option names used, and the id of the account it addressed). It holds no email address, password, token, URL or free text, is deleted 400 days after the action, and has its account id cleared when that account is erased, so it never names an erased owner.
 
-**No personal data beyond the above is stored.** No analytics, telemetry, third-party identifiers, advertising attribution, error reports, or persistent per-action audit log. Per-action security-event logging is **off by default** and can be enabled per deployment through `AUDIT_LOG_ENABLED=true`.
+**No personal data beyond the above is stored.** No analytics, telemetry, third-party identifiers, advertising attribution, error reports, or per-web-request audit log (the operator journal above records command-line actions only, and holds no personal data). Per-action security-event logging is **off by default** and can be enabled per deployment through `AUDIT_LOG_ENABLED=true`.
 
 ## Data Subject Rights (Art. 15-22)
 
