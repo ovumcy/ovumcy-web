@@ -10,8 +10,10 @@
 #
 # If you enable `accessLog` anyway: the calendar feed's subscribe URL carries
 # its bearer token in the path (/calendar/feed/<token>.ics). Drop or mask the
-# `RequestPath` field (`accessLog.fields.names: { RequestPath: drop }`): the
-# default line prints it. Keep the log private either way.
+# `RequestPath` field: set `accessLog.format: json` together with
+# `accessLog.fields.names: { RequestPath: drop }`. Field filtering applies only
+# to the JSON format; the default common-log line still prints the path.
+# Keep the log private either way.
 
 global:
   checkNewVersion: false
