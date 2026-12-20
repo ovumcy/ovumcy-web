@@ -448,6 +448,9 @@ func fieldCiphertextRebindStartupMessages(outcomes []services.FieldRebindOutcome
 			// under another key is counted as refused, never as unreadable.
 			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d changed during the pass, %d not bound to this column and account: moved here, damaged, or sealed with another SECRET_KEY, %d bound to another account (possible transplant)) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Raced, outcome.Refused, outcome.Transplanted)
 		}
+		if outcome.ProbesExhausted > 0 {
+			message += fmt.Sprintf("; %d unclassified row(s) were not fully searched for another account's binding (probe budget spent), so a transplant among them may be unreported", outcome.ProbesExhausted)
+		}
 		messages = append(messages, message)
 	}
 	return messages

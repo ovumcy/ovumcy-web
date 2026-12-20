@@ -126,4 +126,11 @@ func TestFieldCiphertextRebindStartupMessages(t *testing.T) {
 	if strings.Contains(got[1], "unreadable") {
 		t.Fatalf("a column with no legacy opener must not print an unreadable count: %q", got[1])
 	}
+	if strings.Contains(got[0], "probe budget") {
+		t.Fatalf("a search that finished must not print the exhausted note: %q", got[0])
+	}
+	exhausted := fieldCiphertextRebindStartupMessages([]services.FieldRebindOutcome{{Column: models.FieldColumnTOTPSecret, Unreadable: 5, ProbesExhausted: 4}})
+	if len(exhausted) != 1 || !strings.Contains(exhausted[0], "4 unclassified row(s) were not fully searched") || !strings.Contains(exhausted[0], "probe budget spent") {
+		t.Fatalf("an exhausted search must be named on the summary line: %v", exhausted)
+	}
 }
