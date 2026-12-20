@@ -749,7 +749,8 @@ func TestStepupCallbackInlineRefusalSpecsMatchTheHandlerSources(t *testing.T) {
 // TestStepupSessionHelperRefusalSpecsMatchTheHelperSources is
 // TestStepupCallbackInlineRefusalSpecsMatchTheHandlerSources's counterpart for
 // the session-affecting helpers the completion handlers delegate into
-// (applyClearData, applyDeleteAccount, refreshCurrentSession). Before this
+// (applyClearData, applyDeleteAccount, refreshCurrentSession and the
+// reissueCurrentSession it shares). Before this
 // guard, settingsStepupRefusalSpecs listed those three helpers' specs by
 // hand, and nothing checked the hand-typed list against the sources it
 // claimed to describe — a new spec raised inside any of the three could reach

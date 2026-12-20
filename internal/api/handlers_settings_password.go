@@ -176,7 +176,8 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	if spendRecoveryCode {
 		// The provider hop can outlast the session: one that ended meanwhile
 		// could not be re-issued past the spend, so nothing is spent for it.
-		if _, live := handler.currentSessionKeptTTL(c); !live {
+		keptTTL, live := handler.currentSessionKeptTTL(c)
+		if !live {
 			handler.clearAuthCookie(c)
 			handler.logSecurityEvent(c, "auth.local_password_setup.start", "session_expired_before_recovery_code_spend")
 			spec := authSessionCreateErrorSpec()
@@ -198,7 +199,7 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 		user.AuthSessionVersion = spentVersion
 		user.RecoveryCodeHash = ""
 		user.RecoveryCodeRevealedAt = nil
-		if _, ok := handler.refreshCurrentSessionKeepingExpiry(c, user, "auth.local_password_setup.start"); !ok {
+		if _, ok := handler.refreshCurrentSessionKeepingExpiry(c, user, "auth.local_password_setup.start", keptTTL); !ok {
 			// The spend has committed: the device is signed out with the code
 			// spent (TestLocalPasswordSetupStartReissueFailureSignsTheDeviceOut).
 			return handler.respondSignedOutRefusal(c, settingsOIDCReauthStaleErrorSpec())
