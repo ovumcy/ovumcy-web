@@ -628,6 +628,8 @@ func stampPreRoutingResponses(app *fiber.App, enableStrictTransportSecurity bool
 			return
 		}
 		applySecurityHeaders(header.Set, string(ctx.Path()), enableStrictTransportSecurity)
+		// A bare answer is never a cacheable static file, whatever path it names.
+		header.Set("Cache-Control", "no-store")
 	}
 }
 
