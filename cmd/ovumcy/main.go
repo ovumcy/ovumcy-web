@@ -70,6 +70,8 @@ func main() {
 	// is the wider one: it answers "is this even the database that holds my
 	// revocations", which the key-rotation sentinel behind it assumes.
 	mustProbeDatabaseWritable(repositories)
+	// What the command line recorded while the server was down, said once.
+	reportOperatorActionsAtBoot(repositories)
 	mustEnforceCalendarFeedRestoreFence(calendarFeedFence, config.CalendarFeedFenceOptOut)
 	mustEnforceCalendarFeedKeyRotation(repositories, []byte(config.SecretKey))
 	mustRenormalizeAuthEmails(repositories)
@@ -370,6 +372,18 @@ func mustProbeDatabaseWritable(repositories *db.Repositories) {
 	defer cancel()
 	if err := repositories.AppState.ProbeWritable(ctx); err != nil {
 		log.Fatalf("the database is readable but refused a write; check that the data volume is writable by the app user (uid 10001) and, under SELinux, labelled for the container: %v", err) // codecov:ignore -- log.Fatalf exits the process; the refusal itself is TestAppStateProbeWritableCommitsNothingAndRefusesAReadOnlyStore
+	}
+}
+
+// reportOperatorActionsAtBoot runs the operator journal pass and logs what it
+// prints. A failure does not stop the boot: the journal is a record of what
+// already happened, so refusing to serve over it would only hide the instance.
+// The error is logged and the unreported rows stay for the next start.
+func reportOperatorActionsAtBoot(repositories *db.Repositories) {
+	ctx, cancel := bootPassContext()
+	defer cancel()
+	if err := reportOperatorActions(ctx, repositories.OperatorActions, time.Now().UTC(), func(line string) { log.Print(line) }); err != nil {
+		log.Printf("operator journal: %v", err) // codecov:ignore -- reachable only when the DB fails between migration and this pass
 	}
 }
 

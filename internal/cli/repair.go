@@ -12,6 +12,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
+	"gorm.io/gorm"
 )
 
 // repairUsage lists the repairs this binary knows. It is what an operator
@@ -76,9 +77,26 @@ func runRepairCommand(databaseConfig db.Config, args []string, output io.Writer)
 
 	service := services.NewSymptomDuplicateRepairService(repository)
 	if apply {
-		return runSymptomNamesRepairApply(service, output)
+		return runSymptomNamesRepairApplyJournaled(database, service, output)
 	}
 	return runSymptomNamesRepairInspect(service, output)
+}
+
+// runSymptomNamesRepairApplyJournaled records the applied repair like every
+// other state-changing command. This command opens a database no migration has
+// touched, and the very migration that stops it (037) sits below the one that
+// creates the journal, so the table may legitimately be absent: the repair then
+// runs unrecorded and says so, because refusing it would take away the only way
+// forward for an instance that cannot boot.
+func runSymptomNamesRepairApplyJournaled(database *gorm.DB, service *services.SymptomDuplicateRepairService, output io.Writer) error {
+	run := func() error { return runSymptomNamesRepairApply(service, output) }
+	if !database.Migrator().HasTable(models.OperatorAction{}.TableName()) {
+		err := run()
+		_, _ = fmt.Fprintln(output, "Operator journal: not written, this database has not applied migration 054 yet.")
+		return err
+	}
+	action := operatorAction{command: "repair symptom-names", flags: []string{"--apply"}}
+	return runJournaled(db.NewOperatorActionRepository(database), action, run)
 }
 
 // repairPreconditionRemedy is what to do about each way the precondition can
@@ -156,7 +174,7 @@ func runSymptomNamesRepairInspect(service *services.SymptomDuplicateRepairServic
 func runSymptomNamesRepairApply(service *services.SymptomDuplicateRepairService, output io.Writer) error {
 	merges, outcome, err := service.Repair(context.Background())
 	if err != nil {
-		return err
+		return markOperatorWriteFailed(err)
 	}
 	if len(merges) == 0 {
 		_, _ = fmt.Fprintln(output, "No account holds two symptoms under one name. Nothing to merge.")

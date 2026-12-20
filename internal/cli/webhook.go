@@ -120,12 +120,19 @@ func runWebhookCommandWithFence(databaseConfig db.Config, secretKey string, fenc
 		if err != nil {
 			return err
 		}
-		service, fence, cleanup, err := openWebhookCLIService(databaseConfig, secretKey, fencePath)
+		handle, err := openWebhookCLIHandle(databaseConfig, secretKey, fencePath)
 		if err != nil {
 			return err
 		}
-		defer cleanup()
-		return runWebhookSet(service, fencePath, fence, opts, patch, output)
+		defer handle.cleanup()
+		run := func() error {
+			return runWebhookSet(handle.service, fencePath, handle.fence, opts, patch, output)
+		}
+		if opts.dryRun {
+			// A dry run writes nothing, so it leaves no journal row either.
+			return run()
+		}
+		return runJournaled(handle.journal, webhookSetJournalAction(handle.users, opts), run)
 	default:
 		return errors.New(webhookUsage)
 	}
@@ -138,13 +145,55 @@ func runWebhookCommandWithFence(databaseConfig db.Config, secretKey string, fenc
 // confirms against that same fence before it writes — and a cleanup that
 // closes the DB handle.
 func openWebhookCLIService(databaseConfig db.Config, secretKey string, fencePath string) (*services.WebhookSettingsCLIService, *services.CalendarFeedRestoreFence, func(), error) {
-	repositories, fence, closeDatabase, err := openOperatorRepositories(databaseConfig, fencePath)
+	handle, err := openWebhookCLIHandle(databaseConfig, secretKey, fencePath)
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	return handle.service, handle.fence, handle.cleanup, nil
+}
+
+// webhookCLIHandle is what an opened `webhook` command works with: the settings
+// service, the fence it confirms against, the journal it records into, and the
+// account lookup the journal row's target comes from.
+type webhookCLIHandle struct {
+	service *services.WebhookSettingsCLIService
+	fence   *services.CalendarFeedRestoreFence
+	journal *db.OperatorActionRepository
+	users   *services.OperatorUserService
+	cleanup func()
+}
+
+func openWebhookCLIHandle(databaseConfig db.Config, secretKey string, fencePath string) (webhookCLIHandle, error) {
+	repositories, fence, closeDatabase, err := openOperatorRepositories(databaseConfig, fencePath)
+	if err != nil {
+		return webhookCLIHandle{}, err
+	}
 	settingsService := services.NewWebhookSettingsService(repositories.Users, []byte(secretKey))
-	cliService := services.NewWebhookSettingsCLIService(repositories.Users, settingsService)
-	return cliService, fence, closeDatabase, nil
+	return webhookCLIHandle{
+		service: services.NewWebhookSettingsCLIService(repositories.Users, settingsService),
+		fence:   fence,
+		journal: repositories.OperatorActions,
+		users:   services.NewOperatorUserService(repositories.Users, services.NewAuthService(repositories.Users)),
+		cleanup: closeDatabase,
+	}, nil
+}
+
+// webhookSetJournalAction names the options a `webhook set` ran with, never a
+// value: the endpoint is a secret and the address is the account's login.
+func webhookSetJournalAction(users *services.OperatorUserService, opts webhookSetOptions) operatorAction {
+	return operatorAction{
+		command: "webhook set",
+		flags: operatorFlagNames(
+			operatorFlag{name: "--enabled", set: opts.enabled != nil},
+			operatorFlag{name: "--notify-period", set: opts.notifyPeriod != nil},
+			operatorFlag{name: "--notify-ovulation", set: opts.notifyOvulation != nil},
+			operatorFlag{name: "--reminder-lead-days", set: opts.reminderLeadDays != nil},
+			operatorFlag{name: "--url-env", set: opts.readURLFromEnv},
+			operatorFlag{name: "--url-stdin", set: opts.readURLFromStdin},
+			operatorFlag{name: "--clear-url", set: opts.clearURL},
+		),
+		targetBefore: operatorTargetByHandle(users, 0, services.NormalizeAuthEmail(opts.email)),
+	}
 }
 
 // runWebhookShow prints the owner's webhook status: configured/not and the

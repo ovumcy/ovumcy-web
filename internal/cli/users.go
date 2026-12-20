@@ -63,13 +63,63 @@ func runUsersCommandIn(databaseConfig db.Config, localSignInEnabled func() (bool
 	case "list":
 		return runUsersList(service, output)
 	case "delete":
-		return runUsersDelete(service, fencePath, fence, args[1:], input, output)
+		return runJournaled(repositories.OperatorActions, usersDeleteJournalAction(service, args[1:]), func() error {
+			return runUsersDelete(service, fencePath, fence, args[1:], input, output)
+		})
 	case "create":
-		return runUsersCreate(service, fencePath, fence, localSignInEnabled, args[1:], input, output)
+		return runJournaled(repositories.OperatorActions, usersCreateJournalAction(service, args[1:]), func() error {
+			return runUsersCreate(service, fencePath, fence, localSignInEnabled, args[1:], input, output)
+		})
 	case "set-email":
-		return runUsersSetEmail(service, fencePath, fence, args[1:], output)
+		return runJournaled(repositories.OperatorActions, usersSetEmailJournalAction(args[1:]), func() error {
+			return runUsersSetEmail(service, fencePath, fence, args[1:], output)
+		})
 	default:
 		return errors.New("usage: ovumcy users <list|delete|create|set-email>") // codecov:ignore -- unreachable: the subcommand is validated in the switch above
+	}
+}
+
+// The three builders below describe the journal row of a users subcommand from
+// the arguments the dispatcher already validated, so each parse here cannot
+// fail. They name option names only.
+
+func usersDeleteJournalAction(service *services.OperatorUserService, args []string) operatorAction {
+	opts, _ := parseUsersDeleteArgs(args)
+	normalizedEmail := ""
+	if opts.userID == 0 {
+		normalizedEmail = services.NormalizeAuthEmail(opts.email)
+	}
+	return operatorAction{
+		command: "users delete",
+		flags: operatorFlagNames(
+			operatorFlag{name: "--id", set: opts.userID != 0},
+			operatorFlag{name: "--yes", set: opts.skipConfirm},
+		),
+		targetBefore: operatorTargetByHandle(service, opts.userID, normalizedEmail),
+	}
+}
+
+func usersCreateJournalAction(service *services.OperatorUserService, args []string) operatorAction {
+	opts, _ := parseUsersCreateArgs(args)
+	normalizedEmail := services.NormalizeAuthEmail(opts.email)
+	return operatorAction{
+		command: "users create",
+		flags: operatorFlagNames(
+			operatorFlag{name: "--show-recovery-code", set: opts.showRecoveryCode},
+			operatorFlag{name: "--skip-if-exists", set: opts.skipIfExists},
+		),
+		// The account does not exist yet: it is found by the address once the
+		// command has run, and an address no account holds journals no target.
+		targetAfter: func() uint { return operatorTargetByHandle(service, 0, normalizedEmail) },
+	}
+}
+
+func usersSetEmailJournalAction(args []string) operatorAction {
+	opts, _ := parseUsersSetEmailArgs(args)
+	return operatorAction{
+		command:      "users set-email",
+		flags:        []string{"--id"},
+		targetBefore: opts.userID,
 	}
 }
 

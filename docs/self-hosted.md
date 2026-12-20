@@ -439,6 +439,8 @@ Use the health check that matches your deployment path:
 
 ### Running the operator CLI against the container
 
+Every command below that changes state (`users create|delete|set-email`, `reset-password`, `webhook set`, `link-oidc-identity`, `repair symptom-names --apply`, and a `notify` pass that delivered or failed something) also writes one row to the database's operator journal, recording the command, the account id it addressed, whether it succeeded, was refused or failed, and the names of its options, never an address, password or URL. The next server start prints one `operator action:` line per new row (see [logging policy](security/logging.md)), so an action taken from a shell is visible in the server's own log. If the journal row cannot be written, the command exits non-zero after printing what it did. `ovumcy repair` on a database that has not yet applied migration 054 runs unrecorded and says so. Restoring a backup rolls the journal back to the backup along with everything else, so after a restore the journal does not show actions taken after it.
+
 The runtime image is shell-free, so the operator subcommands are reached through `docker compose exec` on the binary itself. The probes above take no input and run as shown. The account subcommands (`users create`, `reset-password`) ask for a password, and how you invoke them decides how they read it:
 
 ```bash

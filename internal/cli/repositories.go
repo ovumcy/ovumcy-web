@@ -161,11 +161,11 @@ func operatorFeedRevocationCommitted(fencePath string, err error, mapWrite func(
 		// re-running this same command reads the file this run just wrote
 		// against the SAME stale database marker and only reports the
 		// disagreement a second time.
-		return fmt.Errorf("%w. The fence file at %s is now ahead of the database marker, so the server's next start disarms every armed calendar feed. "+
-			"Start the server once — its boot pass reconciles both halves — then re-run this command. The account was not changed", err, fencePath)
+		return markOperatorWriteFailed(fmt.Errorf("%w. The fence file at %s is now ahead of the database marker, so the server's next start disarms every armed calendar feed. "+
+			"Start the server once — its boot pass reconciles both halves — then re-run this command. The account was not changed", err, fencePath))
 	}
-	return fmt.Errorf("%w. The calendar-feed restore fence was already advanced for this command, or never reached, and either way its two halves agree, so no feed is disarmed by it "+
-		"and the server's next start has nothing to reconcile — but the account itself was not changed. Re-run the command", mapWrite(err))
+	return markOperatorWriteFailed(fmt.Errorf("%w. The calendar-feed restore fence was already advanced for this command, or never reached, and either way its two halves agree, so no feed is disarmed by it "+
+		"and the server's next start has nothing to reconcile — but the account itself was not changed. Re-run the command", mapWrite(err)))
 }
 
 // calendarFeedFenceConfirmState names the shape confirmOperatorFeedRevocation
