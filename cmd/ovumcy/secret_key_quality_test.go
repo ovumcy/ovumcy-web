@@ -47,6 +47,17 @@ func TestSecretKeyWarningsFlagLowDiversityKeys(t *testing.T) {
 	}
 }
 
+func TestIsPeriodicNeedsTwoBytesToRepeat(t *testing.T) {
+	for _, secret := range []string{"", "a"} {
+		if isPeriodic(secret) {
+			t.Fatalf("isPeriodic(%q) = true, want false", secret)
+		}
+	}
+	if !isPeriodic("aa") {
+		t.Fatal(`isPeriodic("aa") = false, want true`)
+	}
+}
+
 func TestSecretKeyWarningsFlagAKeyFileOpenBeyondItsOwner(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX file modes")
