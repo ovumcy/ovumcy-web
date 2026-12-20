@@ -170,6 +170,17 @@ func TestExchangeCodeReadsAnUnsupportedHeaderAlgAsMalformed(t *testing.T) {
 	}
 }
 
+// A token response with no id_token is the provider refusing the sign-in, not
+// a verification outcome: it reads as an exchange failure.
+func TestExchangeCodeReadsAMissingIDTokenAsAnExchangeFailure(t *testing.T) {
+	mock, caPEM := newMockOIDCProvider(t)
+	mock.omitIDToken = true
+	_, err := newExchangeTestClient(t, mock, writeIssuerCAFile(t, caPEM)).ExchangeCode(context.Background(), "auth-code", "verifier-xyz", "nonce-cause")
+	if !errors.Is(err, ErrOIDCTokenExchangeFailed) || errors.Is(err, ErrOIDCProviderUnreachable) {
+		t.Fatalf("want an exchange failure alone, got %v", err)
+	}
+}
+
 func TestClassifyDiscoveryErrorTellsATransportFaultFromAnUnusableAnswer(t *testing.T) {
 	transport := classifyDiscoveryError(&url.Error{Op: "Get", URL: "https://id.example/.well-known/openid-configuration", Err: errors.New("connection refused")})
 	if !errors.Is(transport, ErrOIDCProviderUnreachable) || errors.Is(transport, ErrOIDCDiscoveryInvalid) {
