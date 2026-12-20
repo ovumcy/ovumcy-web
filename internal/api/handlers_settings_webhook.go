@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
@@ -60,7 +61,7 @@ func (handler *Handler) UpdateWebhookSettings(c fiber.Ctx) error {
 	}
 
 	status := services.SettingsWebhookUpdatedStatus
-	handler.logMutationSuccess(c, webhookSettingsMutation)
+	handler.logMutationSuccess(c, webhookSettingsMutation, securityEventField("endpoint_change", webhookEndpointChange(user, form)))
 
 	if acceptsJSON(c) {
 		// The three flags come from a read issued after the write, never from the
@@ -90,6 +91,26 @@ func (handler *Handler) UpdateWebhookSettings(c fiber.Ctx) error {
 	// out of the page. Rebuilding from a read after the write is also what stops
 	// the freshly saved endpoint being described by the state it had before.
 	return handler.respondEgressMutationHTML(c, user, egressResultWebhook, status)
+}
+
+// webhookEndpointChange names what a committed save did to the stored endpoint,
+// for the audit line: `remove` (a withdrawal), `set` (a first endpoint),
+// `replace` (a new one over a stored one) or `unchanged` (the toggles only).
+// Whether an endpoint was stored is read from the account the request resolved
+// — the ciphertext's presence only, never a value. The service applies the same
+// precedence: a withdrawal outranks a typed URL.
+func webhookEndpointChange(user *models.User, form services.WebhookSettingsFormUpdate) string {
+	switch {
+	case form.RemoveURL:
+		return "remove"
+	case form.URLProvided && strings.TrimSpace(form.URL) != "":
+		if strings.TrimSpace(user.WebhookURL) != "" {
+			return "replace"
+		}
+		return "set"
+	default:
+		return "unchanged"
+	}
 }
 
 func parseWebhookSettingsInput(c fiber.Ctx) (webhookSettingsInput, error) {
