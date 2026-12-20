@@ -221,6 +221,7 @@ var stepupSessionHelpers = map[string]string{
 	"applyClearData":                    "handlers_settings_danger_stepup.go",
 	"applyDeleteAccount":                "handlers_settings_danger_stepup.go",
 	"refreshCurrentSession":             "handlers_auth_token_helpers.go",
+	"reissueCurrentSession":             "handlers_auth_token_helpers.go",
 	"reissueSessionAfterIdentityChange": "handlers_settings_oidc_link.go",
 }
 

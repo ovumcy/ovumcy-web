@@ -382,15 +382,7 @@ func (handler *Handler) reissueCurrentSession(c fiber.Ctx, user *models.User, sc
 // re-issued.
 func (handler *Handler) refreshCurrentSessionKeepingExpiry(c fiber.Ctx, user *models.User, scope string) (APIErrorSpec, bool) {
 	remembered := sessionWasRemembered(c)
-	ceiling := defaultAuthTokenTTL
-	if remembered {
-		ceiling = handler.rememberMeLifetime()
-	}
-	var expiresAt *time.Time
-	if session, ok := currentAuthSession(c); ok && session != nil && session.ExpiresAt != nil {
-		expiresAt = &session.ExpiresAt.Time
-	}
-	ttl, ok := keptSessionTTL(expiresAt, time.Now(), ceiling)
+	ttl, ok := handler.currentSessionKeptTTL(c)
 	return handler.reissueCurrentSession(c, user, scope, func() (preparedSession, error) {
 		if !ok {
 			return preparedSession{}, errSessionEndedBeforeReissue
@@ -400,6 +392,20 @@ func (handler *Handler) refreshCurrentSessionKeepingExpiry(c fiber.Ctx, user *mo
 }
 
 var errSessionEndedBeforeReissue = errors.New("session ended before its re-issue")
+
+// currentSessionKeptTTL is keptSessionTTL for the request's own session, capped
+// at the lifetime its kind (remembered or not) is issued with.
+func (handler *Handler) currentSessionKeptTTL(c fiber.Ctx) (time.Duration, bool) {
+	ceiling := defaultAuthTokenTTL
+	if sessionWasRemembered(c) {
+		ceiling = handler.rememberMeLifetime()
+	}
+	var expiresAt *time.Time
+	if session, ok := currentAuthSession(c); ok && session != nil && session.ExpiresAt != nil {
+		expiresAt = &session.ExpiresAt.Time
+	}
+	return keptSessionTTL(expiresAt, time.Now(), ceiling)
+}
 
 // keptSessionTTL is the lifetime a re-issued session keeps: what is left of the
 // one it replaces, capped at ceiling. Unreadable dates get the ceiling; a
