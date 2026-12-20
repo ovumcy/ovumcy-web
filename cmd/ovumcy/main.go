@@ -442,11 +442,11 @@ func fieldCiphertextRebindStartupMessages(outcomes []services.FieldRebindOutcome
 		}
 		message := fmt.Sprintf("field encryption: %s: %d row(s) rebound to their account", outcome.Column, outcome.Rewritten)
 		if outcome.Pending() > 0 && legacyOpens[outcome.Column] {
-			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d unreadable with the current SECRET_KEY, %d changed during the pass, %d not a value this column holds) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Unreadable, outcome.Raced, outcome.Refused)
+			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d unreadable with the current SECRET_KEY, %d changed during the pass, %d not a value this column holds, %d bound to another account (possible transplant), %d legacy value(s) shared by several accounts) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Unreadable, outcome.Raced, outcome.Refused, outcome.Transplanted, outcome.Duplicated)
 		} else if outcome.Pending() > 0 {
 			// This column never opens the unbound format, so a value sealed
 			// under another key is counted as refused, never as unreadable.
-			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d changed during the pass, %d not bound to this column and account: moved here, damaged, or sealed with another SECRET_KEY) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Raced, outcome.Refused)
+			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d changed during the pass, %d not bound to this column and account: moved here, damaged, or sealed with another SECRET_KEY, %d bound to another account (possible transplant)) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Raced, outcome.Refused, outcome.Transplanted)
 		}
 		messages = append(messages, message)
 	}

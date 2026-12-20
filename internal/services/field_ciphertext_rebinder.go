@@ -27,10 +27,24 @@ import (
 // bound value does not open as legacy, so it is skipped before any write).
 // A row that opens under neither format (a wrong or rotated SECRET_KEY, a
 // tampered value) is left byte for byte as it was.
+//
+// Limit, stated plainly: the unbound format carries no account, so a legacy
+// ciphertext that was MOVED (not copied) from one account's row into another's
+// cannot be told from the second account's own value, and is bound to the row
+// it sits in. What is detected: a legacy value held byte for byte by more than
+// one row (a copy) is refused in every row, and a value bound to another
+// account is reported as moved, never as a key problem. No completion marker
+// is recorded: a marker would not stop a writer of the database (who can delete
+// it) and would lock a restored pre-binding backup out of its own two-factor
+// secrets; the data-keyed pass writes nothing once every row is bound, so a
+// restore re-arms nothing beyond what the restored rows legitimately were.
 type FieldCiphertextRebinder struct {
 	store     FieldCiphertextStore
 	secretKey []byte
 	batchSize int
+	// probeBudget caps the opens one column spends naming the account a
+	// stray ciphertext is bound to.
+	probeBudget int
 }
 
 // FieldCiphertextStore is the storage side of the rebinder.
@@ -92,17 +106,39 @@ type FieldRebindOutcome struct {
 	// column with no legacy opener never opens the unbound format, so there a
 	// value sealed under another key also lands here, not in Unreadable.
 	Refused int
+	// Transplanted rows hold a ciphertext bound to ANOTHER account of this
+	// instance: it opens under that account's binding, so the key is healthy and
+	// the value was moved here (backup or database tampering). Left untouched.
+	Transplanted int
+	// Duplicated rows hold a legacy (unbound) ciphertext that another row holds
+	// byte for byte: one copy was moved in from another account, and the
+	// unbound format cannot say which. Left untouched.
+	Duplicated int
 }
 
 // Pending is the number of rows this pass could not leave bound.
 func (outcome FieldRebindOutcome) Pending() int {
-	return outcome.Unreadable + outcome.Raced + outcome.Refused
+	return outcome.Unreadable + outcome.Raced + outcome.Refused + outcome.Transplanted + outcome.Duplicated
 }
 
 const fieldRebindBatchSize = 100
 
+// fieldRebindProbeBudget caps the AEAD opens one column spends looking for the
+// account a stray ciphertext is bound to, so a wrong SECRET_KEY over a large
+// instance (every row unreadable) cannot turn the pass quadratic.
+const fieldRebindProbeBudget = 100000
+
+// columnScan is what one read-only walk over a column learns before any row is
+// rewritten: the accounts holding a value, and which unbound values occur more
+// than once.
+type columnScan struct {
+	owners      []uint
+	legacyCount map[string]int
+	probesLeft  int
+}
+
 func NewFieldCiphertextRebinder(store FieldCiphertextStore, secretKey []byte) *FieldCiphertextRebinder {
-	return &FieldCiphertextRebinder{store: store, secretKey: secretKey, batchSize: fieldRebindBatchSize}
+	return &FieldCiphertextRebinder{store: store, secretKey: secretKey, batchSize: fieldRebindBatchSize, probeBudget: fieldRebindProbeBudget}
 }
 
 // Run converts every legacy row of every column. A storage error ends the
@@ -126,8 +162,66 @@ func (rebinder *FieldCiphertextRebinder) Run(ctx context.Context) ([]FieldRebind
 	return outcomes, nil
 }
 
+// scanColumn walks the column once without writing. It is cheap on a converted
+// instance: every row opens bound and nothing is counted.
+func (rebinder *FieldCiphertextRebinder) scanColumn(ctx context.Context, column FieldCiphertextColumn) (*columnScan, error) {
+	scan := &columnScan{legacyCount: map[string]int{}, probesLeft: rebinder.probeBudget}
+	seen := map[uint]bool{}
+	afterKey := ""
+	for {
+		rows, err := rebinder.store.ListFieldCiphertexts(ctx, column.Name, afterKey, rebinder.batchSize)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 {
+			return scan, nil
+		}
+		for _, row := range rows {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if row.OwnerID != 0 && !seen[row.OwnerID] {
+				seen[row.OwnerID] = true
+				scan.owners = append(scan.owners, row.OwnerID)
+			}
+			if column.LegacyPlaintext == nil || row.OwnerID == 0 {
+				continue
+			}
+			if _, err := security.DecryptField(row.Value, rebinder.secretKey, column.AAD(row.OwnerID)); err == nil {
+				continue
+			}
+			if _, err := security.OpenLegacyUnboundField(row.Value, rebinder.secretKey); err == nil {
+				scan.legacyCount[row.Value]++
+			}
+		}
+		afterKey = rows[len(rows)-1].RowKey
+	}
+}
+
+// boundToAnotherAccount reports whether value opens under the binding of any
+// other account that holds a row in the column.
+func (rebinder *FieldCiphertextRebinder) boundToAnotherAccount(column FieldCiphertextColumn, row models.FieldCiphertextRow, scan *columnScan) bool {
+	for _, owner := range scan.owners {
+		if owner == row.OwnerID {
+			continue
+		}
+		if scan.probesLeft <= 0 {
+			return false
+		}
+		scan.probesLeft--
+		if _, err := security.DecryptField(row.Value, rebinder.secretKey, column.AAD(owner)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func (rebinder *FieldCiphertextRebinder) runColumn(ctx context.Context, column FieldCiphertextColumn) (FieldRebindOutcome, error) {
 	outcome := FieldRebindOutcome{Column: column.Name}
+	scan, err := rebinder.scanColumn(ctx, column)
+	if err != nil {
+		return outcome, err
+	}
 	afterKey := ""
 	for {
 		rows, err := rebinder.store.ListFieldCiphertexts(ctx, column.Name, afterKey, rebinder.batchSize)
@@ -141,7 +235,7 @@ func (rebinder *FieldCiphertextRebinder) runColumn(ctx context.Context, column F
 			if err := ctx.Err(); err != nil {
 				return outcome, err
 			}
-			if err := rebinder.rebindRow(ctx, column, row, &outcome); err != nil {
+			if err := rebinder.rebindRow(ctx, column, row, scan, &outcome); err != nil {
 				return outcome, err
 			}
 		}
@@ -149,23 +243,39 @@ func (rebinder *FieldCiphertextRebinder) runColumn(ctx context.Context, column F
 	}
 }
 
-func (rebinder *FieldCiphertextRebinder) rebindRow(ctx context.Context, column FieldCiphertextColumn, row models.FieldCiphertextRow, outcome *FieldRebindOutcome) error {
+func (rebinder *FieldCiphertextRebinder) rebindRow(ctx context.Context, column FieldCiphertextColumn, row models.FieldCiphertextRow, scan *columnScan, outcome *FieldRebindOutcome) error {
 	aad := column.AAD(row.OwnerID)
 	if _, err := security.DecryptField(row.Value, rebinder.secretKey, aad); err == nil {
 		outcome.AlreadyBound++
 		return nil
 	}
 	if column.LegacyPlaintext == nil {
+		if rebinder.boundToAnotherAccount(column, row, scan) {
+			outcome.Transplanted++
+			return nil
+		}
 		outcome.Refused++
 		return nil
 	}
 	plaintext, err := security.OpenLegacyUnboundField(row.Value, rebinder.secretKey)
 	if err != nil || row.OwnerID == 0 {
+		if rebinder.boundToAnotherAccount(column, row, scan) {
+			outcome.Transplanted++
+			return nil
+		}
 		outcome.Unreadable++
 		return nil
 	}
 	if !column.LegacyPlaintext(plaintext) {
 		outcome.Refused++
+		return nil
+	}
+	// An unbound ciphertext names no account, so a value that sits in one row
+	// can be told from a transplant only when a second row holds the same
+	// bytes. Sealing either copy to the row it sits in would launder the
+	// transplant into a valid binding, so every copy is left as it is.
+	if scan.legacyCount[row.Value] > 1 {
+		outcome.Duplicated++
 		return nil
 	}
 	bound, err := security.EncryptField(plaintext, rebinder.secretKey, aad)
