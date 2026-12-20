@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
@@ -10,24 +11,76 @@ import (
 
 // SafeRequestLogPath returns a privacy-safe request path for logs.
 // It prefers the matched route template and falls back to a sanitized raw path.
+// Control characters are escaped in either form: the log lines print the path
+// with %s, so a decoded newline in a request path must not start a forged line.
 func SafeRequestLogPath(c fiber.Ctx) string {
 	if c == nil {
 		return "/"
 	}
 
+	rawPath := strings.TrimSpace(c.Path())
 	if route := c.Route(); route != nil {
 		routePath := strings.TrimSpace(route.Path)
 		if routePath == "/*" || routePath == "*" {
 			return routePath
 		}
 		// fiber's unmatched-request fallback route carries the raw path in Path
-		// and no handlers; only a registered route's Path is a template.
-		if routePath != "" && len(route.Handlers) > 0 && !strings.EqualFold(strings.TrimSpace(route.Method), "USE") {
-			return sanitizeLogPathSegments(routePath, sanitizeRequestLogSegment)
+		// and no handlers; only a registered route's Path is a template. A
+		// middleware mounted on a prefix ("/api/v1") is a registered route too and
+		// carries the HTTP method, so it is told apart by not covering the whole
+		// path, not by its method.
+		if routePath != "" && len(route.Handlers) > 0 && routeTemplateCoversPath(routePath, rawPath) {
+			return escapeLogControlCharacters(sanitizeLogPathSegments(routePath, sanitizeRequestLogSegment))
 		}
 	}
 
-	return sanitizeRequestLogPath(strings.TrimSpace(c.Path()))
+	return escapeLogControlCharacters(sanitizeRequestLogPath(rawPath))
+}
+
+// routeTemplateCoversPath reports whether template names the whole request path
+// segment for segment, as an endpoint route does and a mounted prefix does not.
+// A parameter segment (":name") and a "*" / "+" segment match any value; a
+// trailing "*" or "+" also covers the rest of the path. A template this cannot
+// prove covers the path sends the caller to the sanitized raw path, which is
+// always safe: only the generalization of ids is lost.
+func routeTemplateCoversPath(template, path string) bool {
+	templateSegments := strings.Split(template, "/")
+	pathSegments := strings.Split(path, "/")
+	for index, segment := range templateSegments {
+		last := index == len(templateSegments)-1
+		if last && (segment == "*" || segment == "+") && len(pathSegments) > index {
+			return true
+		}
+		if index >= len(pathSegments) {
+			return false
+		}
+		switch {
+		case strings.HasPrefix(segment, ":"), segment == "*", segment == "+":
+		case !strings.EqualFold(segment, pathSegments[index]):
+			return false
+		}
+	}
+	return len(templateSegments) == len(pathSegments)
+}
+
+// escapeLogControlCharacters renders every control character as a visible
+// escape, so a value printed with %s stays on one line.
+func escapeLogControlCharacters(value string) string {
+	if !strings.ContainsFunc(value, unicode.IsControl) {
+		return value
+	}
+	var builder strings.Builder
+	for _, char := range value {
+		switch {
+		case !unicode.IsControl(char):
+			builder.WriteRune(char)
+		case char < 0x100:
+			fmt.Fprintf(&builder, "\\x%02x", char)
+		default:
+			fmt.Fprintf(&builder, "\\u%04x", char)
+		}
+	}
+	return builder.String()
 }
 
 // sanitizeRequestLogPath masks a raw request path. Unlike a route template, a
