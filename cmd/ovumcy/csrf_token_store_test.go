@@ -1,0 +1,209 @@
+package main
+
+import (
+	"bytes"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/csrf"
+)
+
+// newCSRFStoreProbeApp mounts the REAL production csrfMiddlewareConfig with its
+// storage swapped for a small bounded one, so a few hundred requests reach the
+// cap the production wiring sets at csrfTokenStoreCapacity.
+func newCSRFStoreProbeApp(t *testing.T, capacity int) (*fiber.App, *boundedTokenStore) {
+	t.Helper()
+
+	handler := newRateLimitTestHandler(t)
+	config := csrfMiddlewareConfig(false, handler)
+	store := newBoundedTokenStore(capacity)
+	config.Storage = store
+
+	app := fiber.New(fiberConfig(proxySettings{}, handler))
+	app.Use(csrf.New(config))
+	app.Get(csrfProbeTokenPath, func(c fiber.Ctx) error {
+		return c.SendString(csrf.TokenFromContext(c))
+	})
+	app.Post(csrfProbeMutatingPath, func(c fiber.Ctx) error {
+		return c.SendStatus(http.StatusOK)
+	})
+	return app, store
+}
+
+func issueCookielessCSRFToken(t *testing.T, app *fiber.App) csrfProbeCredentials {
+	t.Helper()
+
+	response, err := app.Test(httptest.NewRequest(http.MethodGet, csrfProbeTokenPath, nil), testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("cookieless GET failed: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read csrf token body: %v", err)
+	}
+	cookies := response.Cookies()
+	if len(cookies) != 1 || strings.TrimSpace(string(body)) == "" {
+		t.Fatalf("a cookieless GET must answer one CSRF cookie and a token, got %d cookies", len(cookies))
+	}
+	return csrfProbeCredentials{token: strings.TrimSpace(string(body)), cookie: cookies[0].Name + "=" + cookies[0].Value}
+}
+
+func submitWithCSRFCredentials(t *testing.T, app *fiber.App, credentials csrfProbeCredentials) int {
+	t.Helper()
+	status, _ := submitLoggedWithCSRFCredentials(t, app, credentials)
+	return status
+}
+
+// submitLoggedWithCSRFCredentials also returns what the security-event stream
+// logged, so a refusal can be tied to the storage miss and not another check.
+func submitLoggedWithCSRFCredentials(t *testing.T, app *fiber.App, credentials csrfProbeCredentials) (int, string) {
+	t.Helper()
+
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+
+	form := url.Values{"csrf_token": {credentials.token}}
+	request := httptest.NewRequest(http.MethodPost, csrfProbeMutatingPath, strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Cookie", credentials.cookie)
+	response, err := app.Test(request, testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("csrf submission failed: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	return response.StatusCode, logged.String()
+}
+
+// Each GET without a CSRF cookie is issued and stores a token, so an
+// unauthenticated client grows the store with plain page loads. The store must
+// stop at its cap however many such requests arrive. The count is asserted equal
+// to the cap, not merely below it: an empty store would also be "within" it.
+func TestCSRFTokenStoreStaysWithinItsCapUnderCookielessGETs(t *testing.T) {
+	const capacity = 25
+	app, store := newCSRFStoreProbeApp(t, capacity)
+
+	for range capacity * 8 {
+		request := httptest.NewRequest(http.MethodGet, csrfProbeTokenPath, nil)
+		response, err := app.Test(request, testConfigNoTimeout)
+		if err != nil {
+			t.Fatalf("cookieless GET failed: %v", err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("cookieless GET answered %d, want 200", response.StatusCode)
+		}
+		if got := store.Len(); got > capacity {
+			t.Fatalf("token store holds %d entries after a cookieless GET, cap is %d", got, capacity)
+		}
+	}
+	if got := store.Len(); got != capacity {
+		t.Fatalf("token store holds %d entries after %d cookieless GETs, want exactly the cap %d", got, capacity*8, capacity)
+	}
+}
+
+// An evicted token is an ordinary refusal: the form that carries it is answered
+// 403 by the CSRF middleware, and the newest token — still stored — is accepted.
+func TestEvictedCSRFTokenIsRefusedAndALiveOneIsAccepted(t *testing.T) {
+	const capacity = 3
+	app, store := newCSRFStoreProbeApp(t, capacity)
+
+	oldest := issueCookielessCSRFToken(t, app)
+	if status := submitWithCSRFCredentials(t, app, oldest); status != http.StatusOK {
+		t.Fatalf("a stored token was answered %d, want 200 (the positive control)", status)
+	}
+	for range capacity {
+		issueCookielessCSRFToken(t, app)
+	}
+	newest := issueCookielessCSRFToken(t, app)
+
+	if got := store.Len(); got != capacity {
+		t.Fatalf("token store holds %d entries, want the cap %d", got, capacity)
+	}
+	status, logged := submitLoggedWithCSRFCredentials(t, app, oldest)
+	if status != http.StatusForbidden {
+		t.Fatalf("an evicted token was answered %d, want the CSRF refusal 403", status)
+	}
+	if !strings.Contains(logged, `reason="missing token"`) {
+		t.Fatalf("the refusal did not come from the storage miss; logged: %q", logged)
+	}
+	if status := submitWithCSRFCredentials(t, app, newest); status != http.StatusOK {
+		t.Fatalf("the newest token was answered %d, want 200", status)
+	}
+}
+
+// The mount in production carries the bounded store: a config that falls back
+// to fiber's own unbounded in-memory storage would pass every test above.
+func TestProductionCSRFConfigUsesTheBoundedTokenStore(t *testing.T) {
+	for _, cookieSecure := range []bool{false, true} {
+		store, ok := csrfMiddlewareConfig(cookieSecure, nil).Storage.(*boundedTokenStore)
+		if !ok || store == nil {
+			t.Fatalf("csrfMiddlewareConfig(cookieSecure=%t).Storage = %T, want *boundedTokenStore", cookieSecure, csrfMiddlewareConfig(cookieSecure, nil).Storage)
+		}
+		if store.capacity != csrfTokenStoreCapacity || store.capacity <= 0 {
+			t.Fatalf("token store capacity = %d, want csrfTokenStoreCapacity = %d", store.capacity, csrfTokenStoreCapacity)
+		}
+	}
+}
+
+func TestBoundedTokenStoreDropsExpiredEntriesBeforeLiveOnes(t *testing.T) {
+	store := newBoundedTokenStore(2)
+	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return clock }
+	value := []byte("+")
+
+	_ = store.Set("short", value, time.Minute)
+	clock = clock.Add(30 * time.Second)
+	_ = store.Set("long", value, time.Hour)
+	clock = clock.Add(2 * time.Minute)
+
+	if got, _ := store.Get("short"); got != nil {
+		t.Fatal("an expired entry was still served")
+	}
+	_ = store.Set("third", value, time.Hour)
+
+	for _, key := range []string{"long", "third"} {
+		if got, _ := store.Get(key); got == nil {
+			t.Fatalf("live entry %q was evicted while an expired one could have gone", key)
+		}
+	}
+	if got := store.Len(); got != 2 {
+		t.Fatalf("store holds %d entries, want 2", got)
+	}
+}
+
+func TestBoundedTokenStoreRefreshKeepsAnEntryAheadOfOlderOnes(t *testing.T) {
+	store := newBoundedTokenStore(2)
+	value := []byte("+")
+
+	_ = store.Set("a", value, time.Hour)
+	_ = store.Set("b", value, time.Hour)
+	_ = store.Set("a", value, time.Hour) // refreshed: now the newest
+	_ = store.Set("c", value, time.Hour) // evicts the least recently written, b
+
+	if got, _ := store.Get("b"); got != nil {
+		t.Fatal("the least recently written entry survived at capacity")
+	}
+	for _, key := range []string{"a", "c"} {
+		if got, _ := store.Get(key); got == nil {
+			t.Fatalf("entry %q was evicted", key)
+		}
+	}
+	_ = store.Delete("a")
+	if got := store.Len(); got != 1 {
+		t.Fatalf("store holds %d entries after a delete, want 1", got)
+	}
+	_ = store.Reset()
+	if got := store.Len(); got != 0 {
+		t.Fatalf("store holds %d entries after a reset, want 0", got)
+	}
+}
