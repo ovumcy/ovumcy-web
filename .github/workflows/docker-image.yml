@@ -1459,9 +1459,49 @@ jobs:
           cosign-release: v3.0.6
 
       - name: Sign the pushed digest
+        # A Rekor 409 (createLogEntryConflict) means cosign's own HTTP retry
+        # re-posted an entry whose first POST landed but whose response was
+        # lost; cosign then aborts before writing the bundle to the registry
+        # (run 50557444400: entry in Rekor, no referrer on the digest). The
+        # entry is bound to an ephemeral key this process no longer holds, so
+        # it cannot be reused. On a 409 only: if the digest already verifies
+        # against this workflow's identity, it is signed; otherwise sign again
+        # — a fresh key is a fresh entry. Any other error fails, and the
+        # promotion gate below verifies the signature regardless.
+        shell: bash
         env:
           IMAGE_DIGEST: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
-        run: cosign sign --yes "$IMAGE_DIGEST"
+        run: |
+          set -euo pipefail
+
+          case "$GITHUB_REPOSITORY" in
+            *[!A-Za-z0-9._/-]*)
+              echo "::error::the repository name ${GITHUB_REPOSITORY} carries a character this identity pattern cannot escape, so the signer identity cannot be pinned."
+              exit 1
+              ;;
+          esac
+          identity_regexp="^https://github\.com/${GITHUB_REPOSITORY//./[.]}/\.github/workflows/docker-image\.yml@"
+          log="${RUNNER_TEMP}/cosign-sign.log"
+
+          for attempt in 1 2 3; do
+            if cosign sign --yes "$IMAGE_DIGEST" 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if ! grep -q 'createLogEntryConflict' "$log"; then
+              echo "::error::signing ${IMAGE_DIGEST} failed, and not on a transparency-log conflict — the cosign output above says what it is."
+              exit 1
+            fi
+            echo "::warning::attempt ${attempt}: Rekor already holds this signing entry (409); checking whether the signature reached the registry."
+            if cosign verify \
+                --certificate-identity-regexp "$identity_regexp" \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                "$IMAGE_DIGEST" > /dev/null; then
+              echo "${IMAGE_DIGEST} carries a signature that verifies against this workflow's identity."
+              exit 0
+            fi
+          done
+          echo "::error::signing ${IMAGE_DIGEST} hit a transparency-log conflict three times and no verifying signature is on the digest."
+          exit 1
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
