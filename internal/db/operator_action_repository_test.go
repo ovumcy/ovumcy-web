@@ -92,6 +92,24 @@ func TestOperatorActionRepositoryReportsEachRowOnceAndKeepsALaterOne(t *testing.
 	}
 }
 
+// A journal that cannot be read is an error, never an empty list: a boot that
+// read nothing would mark nothing and report nothing.
+func TestOperatorActionRepositoryCarriesAReadFailureOutward(t *testing.T) {
+	database := openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/journal-unreadable.db")
+	repo := NewOperatorActionRepository(database)
+	ctx := context.Background()
+	if err := database.Exec("DROP TABLE operator_actions").Error; err != nil {
+		t.Fatalf("drop the journal: %v", err)
+	}
+
+	if _, err := repo.MaxUnreportedID(ctx); err == nil {
+		t.Fatal("MaxUnreportedID answered over a table it could not read")
+	}
+	if _, _, err := repo.ListUnreported(ctx, 1<<20, 10); err == nil {
+		t.Fatal("ListUnreported answered over a table it could not read")
+	}
+}
+
 func TestOperatorActionRepositoryPurgesOnlyRowsOlderThanTheCutoff(t *testing.T) {
 	repo := NewOperatorActionRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/journal-purge.db"))
 	ctx := context.Background()
