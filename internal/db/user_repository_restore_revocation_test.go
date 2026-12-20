@@ -35,9 +35,16 @@ func TestRevokeRestoredAccessReachesEveryAccount(t *testing.T) {
 			}).Error; err != nil {
 				t.Fatalf("store a webhook: %v", err)
 			}
+			// A legacy passwordless row can still hold a recovery-code hash.
 			if err := repo.database.Model(&models.User{}).Where("id = ?", oidcOnly.ID).
-				Updates(map[string]any{"password_hash": "", "local_auth_enabled": false}).Error; err != nil {
+				Updates(map[string]any{"password_hash": "", "local_auth_enabled": false, "recovery_code_hash": "legacy-recovery"}).Error; err != nil {
 				t.Fatalf("make an OIDC-only account: %v", err)
+			}
+			// A seed stored with the enabled flag off: only the secret arm of
+			// the enrollment predicate matches this row.
+			if err := repo.database.Model(&models.User{}).Where("id = ?", without.ID).
+				Updates(map[string]any{"totp_secret": "stored-seed", "totp_enabled": false}).Error; err != nil {
+				t.Fatalf("store a seed without enabling TOTP: %v", err)
 			}
 			// A restored TOTP enrollment on the account with the endpoint and an
 			// OIDC-only account, two linked identities on the latter and one on
@@ -72,8 +79,8 @@ func TestRevokeRestoredAccessReachesEveryAccount(t *testing.T) {
 			if stored, found, err := appState.Get(ctx, models.AppStateKeyAuthSessionEpoch); err != nil || !found || stored != "epoch-after-the-restore" {
 				t.Fatalf("the revocation must rotate the stored session epoch, got %q (found %t, err %v)", stored, found, err)
 			}
-			if counts != (models.RestoreRevocationCounts{Sessions: 3, WebhookEndpoints: 1, LocalSignIns: 2, SecondFactors: 2, OIDCIdentities: 3}) {
-				t.Fatalf("expected 3 sessions, 1 endpoint, 2 passwords, 2 enrollments and 3 identities revoked, got %+v", counts)
+			if counts != (models.RestoreRevocationCounts{Sessions: 3, WebhookEndpoints: 1, LocalSignIns: 2, SecondFactors: 3, OIDCIdentities: 3}) {
+				t.Fatalf("expected 3 sessions, 1 endpoint, 2 passwords, 3 enrollments and 3 identities revoked, got %+v", counts)
 			}
 			var remainingLinks int64
 			if err := repo.database.Model(&models.OIDCIdentity{}).Count(&remainingLinks).Error; err != nil || remainingLinks != 0 {
@@ -91,6 +98,9 @@ func TestRevokeRestoredAccessReachesEveryAccount(t *testing.T) {
 			if afterHook.AuthSessionVersion != beforeHook.AuthSessionVersion+1 || afterPlain.AuthSessionVersion != beforePlain.AuthSessionVersion+1 {
 				t.Fatalf("every account's session version must move: hook %d→%d, plain %d→%d",
 					beforeHook.AuthSessionVersion, afterHook.AuthSessionVersion, beforePlain.AuthSessionVersion, afterPlain.AuthSessionVersion)
+			}
+			if legacy := reloadUserForWebhookRevocationTest(t, repo, oidcOnly.ID); legacy.RecoveryCodeHash != "" {
+				t.Fatalf("a passwordless row keeps its recovery-code hash: %q", legacy.RecoveryCodeHash)
 			}
 			for _, user := range []models.User{afterHook, afterPlain} {
 				if user.PasswordHash != "" || user.RecoveryCodeHash != "" || user.LocalAuthEnabled {

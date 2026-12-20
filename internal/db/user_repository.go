@@ -1520,8 +1520,9 @@ func (repo *UserRepository) DisarmAllCalendarFeedTokens(ctx context.Context) (in
 // restored hash may be the compromised one a forced reset after the backup
 // point replaced, and nothing in the row says which; must_change_password
 // would not contain it, because the forced-reset route accepts that same
-// password and outranks TOTP. The account signs in again through a linked
-// OIDC identity or once an operator runs `ovumcy reset-password`.
+// password and outranks TOTP. The account has no sign-in path until an
+// operator runs `ovumcy reset-password --full` (and, under oidc_only,
+// `ovumcy link-oidc-identity`).
 //
 // Every TOTP enrollment (secret, enabled flag, replay step) is cleared and
 // every oidc_identities row is deleted in the same transaction: a restored
@@ -1550,12 +1551,30 @@ func (repo *UserRepository) RevokeRestoredAccess(ctx context.Context, newEpoch s
 		if err := setAppStateTx(tx, models.AppStateKeyAuthSessionEpoch, newEpoch); err != nil {
 			return err
 		}
+		// The second factor rides in the dump too, and a restore cannot tell
+		// whether an operator removed it after the backup point: a TOTP seed an
+		// attacker enrolled before a compromise reset would come back. Counted
+		// first, because the two bumping statements below clear it on every row.
+		var secondFactors int64
+		if err := tx.Model(&models.User{}).
+			Where("totp_enabled = ? OR (totp_secret IS NOT NULL AND totp_secret != '')", true).
+			Count(&secondFactors).Error; err != nil {
+			return err
+		}
 		// Accounts without a local password first: once the statement below
 		// has run, every account matches this predicate and would be bumped
-		// twice.
+		// twice. A legacy passwordless row can still hold a recovery-code
+		// hash, so it is cleared here too.
 		passwordless := tx.Model(&models.User{}).
 			Where("id > 0 AND local_auth_enabled = ? AND password_hash = ''", false).
-			UpdateColumn("auth_session_version", gorm.Expr("auth_session_version + 1"))
+			Updates(map[string]any{
+				"recovery_code_hash":        "",
+				"recovery_code_revealed_at": nil,
+				"totp_secret":               "",
+				"totp_enabled":              false,
+				"totp_last_used_step":       int64(0),
+				"auth_session_version":      gorm.Expr("auth_session_version + 1"),
+			})
 		if passwordless.Error != nil {
 			return passwordless.Error
 		}
@@ -1568,6 +1587,9 @@ func (repo *UserRepository) RevokeRestoredAccess(ctx context.Context, newEpoch s
 				"recovery_code_hash":        "",
 				"recovery_code_revealed_at": nil,
 				"local_auth_enabled":        false,
+				"totp_secret":               "",
+				"totp_enabled":              false,
+				"totp_last_used_step":       int64(0),
 				"auth_session_version":      gorm.Expr("auth_session_version + 1"),
 			})
 		if passwords.Error != nil {
@@ -1586,22 +1608,8 @@ func (repo *UserRepository) RevokeRestoredAccess(ctx context.Context, newEpoch s
 		if webhooks.Error != nil {
 			return webhooks.Error
 		}
-		// The second factor and the SSO links ride in the dump too, and a
-		// restore cannot tell which of them an operator removed after the
-		// backup point: a TOTP seed or a linked identity an attacker enrolled
-		// before a compromise reset would come back. Every account's session
-		// version was bumped by the two statements above, in this transaction,
-		// so these writes need no bump of their own.
-		secondFactors := tx.Model(&models.User{}).
-			Where("totp_enabled = ? OR (totp_secret IS NOT NULL AND totp_secret != '')", true).
-			Updates(map[string]any{
-				"totp_secret":         "",
-				"totp_enabled":        false,
-				"totp_last_used_step": int64(0),
-			})
-		if secondFactors.Error != nil {
-			return secondFactors.Error
-		}
+		// The SSO links ride in the dump too, and a restore cannot tell a link
+		// an operator removed after the backup point from one that survived.
 		identities := tx.Where("id > 0").Delete(&models.OIDCIdentity{})
 		if identities.Error != nil {
 			return identities.Error
@@ -1610,7 +1618,7 @@ func (repo *UserRepository) RevokeRestoredAccess(ctx context.Context, newEpoch s
 			Sessions:         passwordless.RowsAffected + passwords.RowsAffected,
 			WebhookEndpoints: webhooks.RowsAffected,
 			LocalSignIns:     passwords.RowsAffected,
-			SecondFactors:    secondFactors.RowsAffected,
+			SecondFactors:    secondFactors,
 			OIDCIdentities:   identities.RowsAffected,
 		}
 		return nil
