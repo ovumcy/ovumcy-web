@@ -414,12 +414,12 @@ func (client *OIDCClient) ExchangeCode(ctx context.Context, code string, codeVer
 
 	token, err := oauthConfig.Exchange(ctx, strings.TrimSpace(code), oauth2.VerifierOption(strings.TrimSpace(codeVerifier)))
 	if err != nil {
-		return OIDCExchangeResult{}, fmt.Errorf("exchange oidc authorization code: %w", err)
+		return OIDCExchangeResult{}, classifyTokenExchangeError(fmt.Errorf("exchange oidc authorization code: %w", err))
 	}
 
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok || strings.TrimSpace(rawIDToken) == "" {
-		return OIDCExchangeResult{}, errors.New("oidc token response is missing id_token")
+		return OIDCExchangeResult{}, errors.Join(errors.New("oidc token response is missing id_token"), ErrOIDCTokenExchangeFailed)
 	}
 
 	idToken, err := verifier.Verify(ctx, rawIDToken)
@@ -427,7 +427,7 @@ func (client *OIDCClient) ExchangeCode(ctx context.Context, code string, codeVer
 		return OIDCExchangeResult{}, fmt.Errorf("verify oidc id_token: %w", classifyIDTokenVerifyError(err))
 	}
 	if strings.TrimSpace(idToken.Nonce) != strings.TrimSpace(expectedNonce) {
-		return OIDCExchangeResult{}, errors.New("oidc nonce mismatch")
+		return OIDCExchangeResult{}, ErrOIDCIDTokenNonceMismatch
 	}
 	// The (issuer, subject) pair is the whole identity: every lookup and every
 	// link keys on it. A blank subject is not "some user" — it is no user, and a
@@ -637,20 +637,58 @@ var (
 	ErrOIDCIDTokenSignatureInvalid = errors.New("oidc id_token signature did not verify")
 )
 
+// The remaining refusals of an OIDC callback an operator can tell apart, again
+// only for the audit line's cause (the sign-in page stays generic and no
+// sentinel carries a value from the token or the provider's answer): an ID
+// token past its exp, one whose nonce is not the one this sign-in minted, one
+// whose audience or authorized party does not name this client, a token
+// endpoint that refused the code, and a provider that could not be reached for
+// discovery, the token exchange or its signing keys.
+var (
+	ErrOIDCIDTokenExpired          = errors.New("oidc id_token has expired")
+	ErrOIDCIDTokenNonceMismatch    = errors.New("oidc nonce mismatch")
+	ErrOIDCIDTokenAudienceMismatch = errors.New("oidc id_token audience does not name this client")
+	ErrOIDCTokenExchangeFailed     = errors.New("oidc token endpoint refused the authorization code")
+	ErrOIDCProviderUnreachable     = errors.New("oidc provider could not be reached")
+)
+
+// classifyTokenExchangeError says whether the token exchange failed because the
+// provider could not be reached (a transport error: DNS, connect, TLS, timeout)
+// or because it answered and refused the code.
+func classifyTokenExchangeError(err error) error {
+	var transport *url.Error
+	if errors.As(err, &transport) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return errors.Join(err, ErrOIDCProviderUnreachable)
+	}
+	return errors.Join(err, ErrOIDCTokenExchangeFailed)
+}
+
 // classifyIDTokenVerifyError joins the sentinel naming why go-oidc's verifier
-// refused a token onto err. go-oidc exposes these two refusals only as message
-// text, so the match is on its fixed phrases, pinned against the real verifier
-// by TestClassifyIDTokenVerifyErrorReadsTheRealVerifier; an unrecognised
-// refusal comes back unclassified.
+// refused a token onto err. go-oidc exposes most of these refusals only as
+// message text, so the match is on its fixed phrases, pinned against the real
+// verifier by TestClassifyIDTokenVerifyErrorReadsTheRealVerifier; an
+// unrecognised refusal comes back unclassified.
+//
+// Order matters, because go-oidc copies token-controlled values (iss, aud)
+// into the messages it builds: the refusals that quote the token are tested
+// first, so a value the token chose cannot carry a later phrase (the key
+// fetch's "fetching keys") into a message and make the refusal read as
+// another one. The expiry is a typed error and needs no text at all.
 func classifyIDTokenVerifyError(err error) error {
+	var expired *oidc.TokenExpiredError
+	if errors.As(err, &expired) {
+		return errors.Join(err, ErrOIDCIDTokenExpired)
+	}
 	message := err.Error()
 	switch {
+	case strings.HasPrefix(message, "oidc: id token issued by a different provider"):
+		return errors.Join(err, ErrOIDCIDTokenIssuerMismatch)
+	case strings.HasPrefix(message, "oidc: expected audience"):
+		return errors.Join(err, ErrOIDCIDTokenAudienceMismatch)
 	case strings.Contains(message, "fetching keys"):
 		// go-oidc reports an unreachable key endpoint under the same
 		// "failed to verify signature" prefix; an outage is not a bad signature.
-		return err
-	case strings.Contains(message, "id token issued by a different provider"):
-		return errors.Join(err, ErrOIDCIDTokenIssuerMismatch)
+		return errors.Join(err, ErrOIDCProviderUnreachable)
 	case strings.Contains(message, "failed to verify signature"),
 		strings.Contains(message, "failed to verify id token signature"),
 		strings.Contains(message, "no public keys able to verify jwt"):
@@ -670,10 +708,10 @@ func classifyIDTokenVerifyError(err error) error {
 // unlisted audience is audited under the same cause.
 func checkIDTokenAuthorizedParty(audiences []string, authorizedParty string, clientID string, allowedExtra []string) error {
 	if authorizedParty != "" && authorizedParty != clientID {
-		return errors.New("oidc id_token azp names another client")
+		return errors.Join(errors.New("oidc id_token azp names another client"), ErrOIDCIDTokenAudienceMismatch)
 	}
 	if !slices.Contains(audiences, clientID) {
-		return errors.New("oidc id_token aud does not include this client")
+		return errors.Join(errors.New("oidc id_token aud does not include this client"), ErrOIDCIDTokenAudienceMismatch)
 	}
 	for _, audience := range audiences {
 		if audience != clientID && !slices.Contains(allowedExtra, audience) {
@@ -681,7 +719,7 @@ func checkIDTokenAuthorizedParty(audiences []string, authorizedParty string, cli
 		}
 	}
 	if authorizedParty == "" && len(audiences) > 1 {
-		return errors.New("oidc id_token has several audiences and no azp")
+		return errors.Join(errors.New("oidc id_token has several audiences and no azp"), ErrOIDCIDTokenAudienceMismatch)
 	}
 	return nil
 }
@@ -720,7 +758,7 @@ func (client *OIDCClient) loadProvider(ctx context.Context) (*oauth2.Config, *oi
 
 	provider, err := oidc.NewProvider(ctx, client.config.IssuerURL)
 	if err != nil {
-		return nil, nil, fmt.Errorf("discover oidc provider: %w", err)
+		return nil, nil, errors.Join(fmt.Errorf("discover oidc provider: %w", err), ErrOIDCProviderUnreachable)
 	}
 
 	// The sanitizer runs whether or not Claims reports a decode error:
