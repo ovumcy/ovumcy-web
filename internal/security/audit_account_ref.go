@@ -13,8 +13,13 @@ import (
 // refused sign-in names no account (the visitor has no session), so a credential
 // stuffing run and a password spray against one mailbox read the same; a keyed
 // reference lets an operator group denials by account without the log holding
-// an address. The value is an HMAC under a key derived from SECRET_KEY, so it
-// is not reversible by guessing addresses without the key; rotating SECRET_KEY
+// an address. The value is an HMAC under a key derived from SECRET_KEY: a
+// pseudonym that links attempts, not an anonymiser. A reader of the log alone
+// cannot turn a reference back into an address, but one who can also send
+// requests to the public sign-in endpoint can submit a candidate address and
+// read the reference its own line carries, then look for it elsewhere in the
+// log. A reference outlives the account it named: deleting the account removes
+// no line, and the references stay until the log rotates. Rotating SECRET_KEY
 // (or bumping the label) changes every reference, and lines written before the
 // change no longer group with those after it.
 const AuditAccountRefKeyLabel = "ovumcy.audit-account-ref.v1" // #nosec G101 -- public HKDF info label, not a secret; the key material is SECRET_KEY.
