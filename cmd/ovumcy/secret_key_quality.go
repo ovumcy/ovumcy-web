@@ -28,7 +28,7 @@ func secretKeyWarnings(secret, keyFilePath string) []string {
 		distinct[r] = struct{}{}
 	}
 	if len(distinct) < minSecretKeyDistinctRunes || isPeriodic(secret) {
-		warnings = append(warnings, fmt.Sprintf("WARNING: SECRET_KEY has only %d distinct characters or repeats a short pattern — a low-entropy key lets anyone holding a sealed cookie or an encrypted TOTP secret guess it offline. Generate one with `openssl rand -hex 32`; read \"Secret Handling and Rotation\" in docs/self-hosted.md first, since a rotation also revokes sessions and disarms what the old key sealed.", len(distinct)))
+		warnings = append(warnings, fmt.Sprintf("WARNING: SECRET_KEY has only %d distinct characters or repeats one block — a low-entropy key lets anyone holding a sealed cookie or an encrypted TOTP secret guess it offline. Generate one with `openssl rand -hex 32`; read \"Secret Handling and Rotation\" in docs/self-hosted.md first, since a rotation also revokes sessions and disarms what the old key sealed.", len(distinct)))
 	}
 	if keyFilePath != "" && runtime.GOOS != "windows" {
 		if info, err := os.Stat(keyFilePath); err == nil && info.Mode().Perm()&0o077 != 0 {
@@ -73,18 +73,18 @@ func secretKeySourceConflictWarning(envKey, keyFilePath string) string {
 // a 16-character hex unit repeated twice, and the rule must keep accepting it.
 const maxWeakPeriod = 15
 
-// fullLengthSecretKey is the length (`openssl rand -hex 32`) from which any
-// repetition at all is weak: a key of this length that is one unit repeated
-// (16 x 4, 32 x 2) carries only the unit's entropy, however long the unit.
-const fullLengthSecretKey = 64
+// harnessSecretKeyLength is the length of the test harnesses' key. Any key
+// longer than it that is one unit repeated (16 x 3, 24 x 2, 16 x 4, 32 x 2)
+// carries only the unit's entropy, however long the unit.
+const harnessSecretKeyLength = 32
 
 // isPeriodic reports whether secret is a repeated unit, the shape
 // ("0123456789" x 4) the distinct-character floor alone lets through: a unit
-// of at most maxWeakPeriod characters, or a unit of any length in a key of
-// fullLengthSecretKey characters or more.
+// of at most maxWeakPeriod characters, or a unit of any length in a key longer
+// than harnessSecretKeyLength characters.
 func isPeriodic(secret string) bool {
 	maxPeriod := maxWeakPeriod
-	if len(secret) >= fullLengthSecretKey {
+	if len(secret) > harnessSecretKeyLength {
 		maxPeriod = len(secret) / 2
 	}
 	for period := 1; period <= maxPeriod && period <= len(secret)/2; period++ {
