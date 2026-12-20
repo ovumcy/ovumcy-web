@@ -21,7 +21,7 @@ func TestNewRegisterPickupPayloadShape(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
-	payload, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC")
+	payload, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC", 1)
 	if err != nil {
 		t.Fatalf("newRegisterPickupPayload: %v", err)
 	}
@@ -45,11 +45,11 @@ func TestNewRegisterPickupPayloadShape(t *testing.T) {
 func TestNewRegisterPickupPayloadDrawsFreshNonce(t *testing.T) {
 	t.Parallel()
 
-	first, err := newRegisterPickupPayload(time.Now(), "OVUM-AAAA-BBBB-CCCC")
+	first, err := newRegisterPickupPayload(time.Now(), "OVUM-AAAA-BBBB-CCCC", 1)
 	if err != nil {
 		t.Fatalf("first payload: %v", err)
 	}
-	second, err := newRegisterPickupPayload(time.Now(), "OVUM-AAAA-BBBB-CCCC")
+	second, err := newRegisterPickupPayload(time.Now(), "OVUM-AAAA-BBBB-CCCC", 1)
 	if err != nil {
 		t.Fatalf("second payload: %v", err)
 	}
@@ -67,8 +67,37 @@ func TestNewRegisterPickupPayloadRejectsBadRecoveryCode(t *testing.T) {
 		"NOT-AAAA-BBBB-CCCC",
 		"OVUM-XXXXX-BBBB-CCCC",
 	} {
-		if _, err := newRegisterPickupPayload(time.Now(), badCode); err == nil {
+		if _, err := newRegisterPickupPayload(time.Now(), badCode, 1); err == nil {
 			t.Fatalf("expected error for recovery code %q", badCode)
+		}
+	}
+}
+
+// A zero, negative, absent or malformed bound version is invalid input: the
+// payload is refused at issue and again when read back, never compared as
+// "no version".
+func TestRegisterPickupPayloadRefusesAnAbsentOrZeroSessionVersion(t *testing.T) {
+	t.Parallel()
+
+	for _, version := range []int{0, -1} {
+		if _, err := newRegisterPickupPayload(time.Now(), "OVUM-AAAA-BBBB-CCCC", version); err == nil {
+			t.Fatalf("expected error for session version %d", version)
+		}
+	}
+	payload, err := newRegisterPickupPayload(time.Now(), "OVUM-AAAA-BBBB-CCCC", 3)
+	if err != nil {
+		t.Fatalf("payload: %v", err)
+	}
+	if !payload.validAt(time.Now()) {
+		t.Fatal("expected a payload with a positive version to be valid")
+	}
+	if version, ok := decodePickupVersion(payload.V); !ok || version != 3 {
+		t.Fatalf("expected version 3 round trip, got %d ok=%v", version, ok)
+	}
+	for _, bad := range []string{"", "0000000000000000", "3", "zzzzzzzzzzzzzzzz", "ffffffffffffffff"} {
+		payload.V = bad
+		if payload.validAt(time.Now()) {
+			t.Fatalf("expected payload with version %q to be invalid", bad)
 		}
 	}
 }
@@ -84,11 +113,11 @@ func TestRegisterPickupRealAndDecoyMatchInLength(t *testing.T) {
 
 	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
 
-	realA, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC")
+	realA, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC", 1)
 	if err != nil {
 		t.Fatalf("real payload A: %v", err)
 	}
-	realB, err := newRegisterPickupPayload(now, "OVUM-1234-5678-9ABC")
+	realB, err := newRegisterPickupPayload(now, "OVUM-1234-5678-9ABC", 1)
 	if err != nil {
 		t.Fatalf("real payload B: %v", err)
 	}
@@ -123,7 +152,7 @@ func TestSetAndPopRegisterPickupCookieRoundTrip(t *testing.T) {
 
 	handler := newPickupTestHandler(t)
 	now := time.Now().UTC()
-	original, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC")
+	original, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC", 1)
 	if err != nil {
 		t.Fatalf("build payload: %v", err)
 	}
@@ -195,7 +224,7 @@ func TestPopRegisterPickupCookieWrongKeyReturnsEmpty(t *testing.T) {
 	}
 
 	now := time.Now().UTC()
-	payload, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC")
+	payload, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC", 1)
 	if err != nil {
 		t.Fatalf("build payload: %v", err)
 	}

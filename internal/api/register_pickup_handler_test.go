@@ -121,6 +121,40 @@ func TestPickupRegisterRefusesAnAccountThatEnrolledASecondFactor(t *testing.T) {
 	}
 }
 
+// A pickup is bound to the account's session version at issue: a password
+// change, sign-out-everywhere, clear-data or TOTP enable inside the window
+// bumps it, and the cookie captured before that mints nothing. The second
+// factor flag stays off here, so only the version bind can refuse.
+func TestPickupRegisterRefusesAGrantIssuedBeforeASessionVersionBump(t *testing.T) {
+	app, database := newOnboardingTestApp(t)
+	email := "pickup-version@example.com"
+
+	registerResponse := mustAppResponse(t, app, registerRequest(email))
+	assertStatusCode(t, registerResponse, http.StatusSeeOther)
+	pickup := responseCookieValue(registerResponse.Cookies(), registerPickupCookieName)
+	if pickup == "" {
+		t.Fatal("expected pickup cookie after register")
+	}
+	if err := database.Exec(`UPDATE users SET auth_session_version = auth_session_version + 1 WHERE email = ?`, email).Error; err != nil {
+		t.Fatalf("bump auth_session_version: %v", err)
+	}
+
+	pickupRequest := httptest.NewRequest(http.MethodGet, "/register/welcome", nil)
+	pickupRequest.Header.Set("Accept-Language", "en")
+	pickupRequest.Header.Set("Cookie", registerPickupCookieName+"="+pickup)
+	pickupResponse := mustAppResponse(t, app, pickupRequest)
+	assertStatusCode(t, pickupResponse, http.StatusSeeOther)
+	if location := pickupResponse.Header.Get("Location"); location != "/login" {
+		t.Fatalf("expected /login for a grant older than the account's session version, got %q", location)
+	}
+	if cookie := responseCookieValue(pickupResponse.Cookies(), authCookieName); cookie != "" {
+		t.Fatal("the pickup minted a session for a grant older than the account's session version")
+	}
+	if cookie := responseCookieValue(pickupResponse.Cookies(), recoveryCodeCookieName); cookie != "" {
+		t.Fatal("the pickup revealed a recovery code for a grant older than the account's session version")
+	}
+}
+
 func TestPickupRegisterMissingCookieRedirectsToLogin(t *testing.T) {
 	app, _ := newOnboardingTestApp(t)
 

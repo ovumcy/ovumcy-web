@@ -31,11 +31,11 @@ type registerPickupOutcome struct {
 	err     error
 }
 
-func registerPickupOutcomeReal(now time.Time, userID uint, recoveryCode string) registerPickupOutcome {
+func registerPickupOutcomeReal(now time.Time, userID uint, recoveryCode string, authSessionVersion int) registerPickupOutcome {
 	if userID == 0 {
 		return registerPickupOutcome{err: errors.New("pickup outcome requires user id")}
 	}
-	payload, err := newRegisterPickupPayload(now, recoveryCode)
+	payload, err := newRegisterPickupPayload(now, recoveryCode, authSessionVersion)
 	return registerPickupOutcome{payload: payload, userID: userID, err: err}
 }
 
@@ -142,9 +142,18 @@ func (handler *Handler) PickupRegister(c fiber.Ctx) error {
 		return handler.redirectToPostRegisterSignin(c, "decoy_or_mismatch")
 	}
 
-	// An account that enrolled a second factor inside the pickup window signs in
-	// with it from now on: the pickup proves neither factor, so it would mint a
-	// session on fewer secrets than the ordinary sign-in asks for.
+	// The grant is bound to the version the account had when it was issued: a
+	// password change, sign-out-everywhere, clear-data or TOTP enable inside the
+	// window bumped it, so a cookie captured before that mints nothing. An
+	// absent, zero or malformed bound version is refused, never skipped.
+	boundVersion, versionOK := decodePickupVersion(payload.V)
+	if !versionOK || user.AuthSessionVersion <= 0 || user.AuthSessionVersion != boundVersion {
+		return handler.redirectToPostRegisterSignin(c, "session_version_moved")
+	}
+
+	// Kept beside the version bind: a TOTP enable bumps the version, but the
+	// flag itself is the factor sign-in asks for, so a state where it is set
+	// without that bump still must not mint a one-factor session.
 	if user.TOTPEnabled {
 		return handler.redirectToPostRegisterSignin(c, "second_factor_enrolled")
 	}

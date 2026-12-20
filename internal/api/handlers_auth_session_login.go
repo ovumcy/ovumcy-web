@@ -58,7 +58,7 @@ func (handler *Handler) Register(c fiber.Ctx) error {
 	}
 
 	handler.logSecurityEvent(c, "auth.register", "success")
-	return handler.respondRegisterPickup(c, registerPickupOutcomeReal(now, user.ID, recoveryCode))
+	return handler.respondRegisterPickup(c, registerPickupOutcomeReal(now, user.ID, recoveryCode, user.AuthSessionVersion))
 }
 
 func (handler *Handler) Login(c fiber.Ctx) error {
