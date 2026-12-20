@@ -1,6 +1,11 @@
 # Replace the placeholder domain with your real public hostname before running this stack.
 
 ovumcy.example.com {
+	# No `log` directive: Caddy writes no access log here. If you add one, the
+	# calendar feed's subscribe URL carries its bearer token in the path
+	# (/calendar/feed/<token>.ics), so mask it first, for example with a `log`
+	# `format filter` that replaces `request>uri` (a `replace` or `delete`
+	# filter), and keep the log private.
 	encode zstd gzip
 	# reverse_proxy adds "Via: 1.1 Caddy" and the server adds "Server: Caddy".
 	# A site-level delete is deferred to write time, so it also removes the Via
