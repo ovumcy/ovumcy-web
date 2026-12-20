@@ -69,15 +69,25 @@ func secretKeySourceConflictWarning(envKey, keyFilePath string) string {
 	return "WARNING: SECRET_KEY and SECRET_KEY_FILE are both set and hold different keys. SECRET_KEY is in use and SECRET_KEY_FILE is ignored. If you remove SECRET_KEY, the instance switches to the key in SECRET_KEY_FILE: every session ends, and the TOTP secrets and webhook URLs sealed under the current key can no longer be read. Make both name the same key, or unset the one you do not mean to use, deliberately (see \"Secret Handling and Rotation\" in docs/self-hosted.md)."
 }
 
-// maxWeakPeriod bounds isPeriodic: the test harnesses' key is a 16-character
-// hex unit repeated twice, and the rule must keep accepting it.
+// maxWeakPeriod bounds isPeriodic for a short key: the test harnesses' key is
+// a 16-character hex unit repeated twice, and the rule must keep accepting it.
 const maxWeakPeriod = 15
 
-// isPeriodic reports whether secret is a unit of at most maxWeakPeriod
-// characters repeated, the shape ("0123456789" x 4) the distinct-character
-// floor alone lets through.
+// fullLengthSecretKey is the length (`openssl rand -hex 32`) from which any
+// repetition at all is weak: a key of this length that is one unit repeated
+// (16 x 4, 32 x 2) carries only the unit's entropy, however long the unit.
+const fullLengthSecretKey = 64
+
+// isPeriodic reports whether secret is a repeated unit, the shape
+// ("0123456789" x 4) the distinct-character floor alone lets through: a unit
+// of at most maxWeakPeriod characters, or a unit of any length in a key of
+// fullLengthSecretKey characters or more.
 func isPeriodic(secret string) bool {
-	for period := 1; period <= maxWeakPeriod && period <= len(secret)/2; period++ {
+	maxPeriod := maxWeakPeriod
+	if len(secret) >= fullLengthSecretKey {
+		maxPeriod = len(secret) / 2
+	}
+	for period := 1; period <= maxPeriod && period <= len(secret)/2; period++ {
 		if len(secret)%period == 0 && strings.Repeat(secret[:period], len(secret)/period) == secret {
 			return true
 		}
