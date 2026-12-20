@@ -170,9 +170,10 @@ func (service *SettingsService) PrepareLocalPasswordHash(user *models.User, newP
 // recovery_code_hash and deliver receives an empty code (WEB-340).
 //
 // With 2FA on, secondFactorVerified must report that the step-up's start
-// verified an authenticator code or the unused recovery code (WEB-626); the
-// write replaces the recovery code from the session version that check saw,
-// which spends a recovery code presented there.
+// verified an authenticator code or the unused recovery code (WEB-626). A
+// recovery code presented there was already spent at the start, which left the
+// session version the user carries here; the write replaces the recovery code
+// from that version.
 func (service *SettingsService) FinalizeLocalPasswordSetup(ctx context.Context, user *models.User, preparedPasswordHash string, localSignInEnabled bool, secondFactorVerified bool, deliver RecoveryCodeDelivery) (string, error) {
 	if user == nil || user.LocalAuthEnabled {
 		return "", ErrSettingsPasswordChangeInvalidInput
