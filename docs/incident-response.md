@@ -23,7 +23,7 @@ Lines that are **always on**, whatever `AUDIT_LOG_ENABLED` says. Search for the 
 | `rate limit reached:` (with `retry_after=`) | A limiter refused a request. Count by time and by the source your proxy logs; the line names no account. |
 | repeated `404` on `/calendar/feed/` ending in `429` | Guessing of calendar-feed tokens. The token itself is never printed. |
 | `request rejected: 431` | A request whose head did not fit the read buffer: oversized cookies or a crafted header. Ordinary for one browser with a bloated cookie jar ([troubleshooting](self-hosted.md#431-request-header-fields-too-large)); many different sources is not. |
-| `this database is not the one this instance last wrote` | The restore fence read the start as a restore (or a recreated fence volume) and revoked sessions, local passwords and webhook endpoints. If you did not restore a backup or lose the fence volume, someone replaced the database or the fence file. |
+| `this database is not the one this instance last wrote` | The restore fence read the start as a restore (or a recreated fence volume) and revoked sessions, local passwords, OIDC identity links, TOTP enrollments and webhook endpoints. If you did not restore a backup or lose the fence volume, someone replaced the database or the fence file. |
 | `calendar-feed restore fence unavailable`, `calendar-feed restore fence armed for the first time` | The fence was missing or has just been mounted: a changed deployment. |
 | `SECRET_KEY rotation detected` | The key differs from the previous start. Expected only after you rotated it. |
 | `config: SECRET_KEY supplied via` | Which source the key came from on this start; a change here is a changed deployment. |
@@ -99,7 +99,7 @@ Use this when you cannot say which accounts are affected: a leaked database copy
 2. Remove the fence file from the volume mounted at `/app/fence`, exactly as step 3 of [Restoring a backup taken online](self-hosted.md#restoring-a-backup-taken-online) shows, using the real volume name on your stack.
 3. Start the app and read the startup line. It begins `calendar-feed restore fence: this database is not the one this instance last wrote` and counts what it revoked. A start that logs no such line did not read a restore: check that step 2 ran against the volume the container mounts.
 
-**Revoked:** every armed calendar feed, every session of every account, every stored webhook endpoint, and every local password and recovery code (the account's local sign-in is switched off until you set a new password). **Kept:** the accounts and all health data, every second-factor enrolment, and every linked OIDC identity. An owner with a linked identity signs in through the provider; every other owner is locked out until you run `ovumcy reset-password <email>` for them, so have the owners told first ([Tell the owner](#tell-the-owner)). For an account the intruder may have reached, use `--full`, because this lever alone leaves a second factor or a linked identity they added.
+**Revoked:** every armed calendar feed, every session of every account, every stored webhook endpoint, and every local password and recovery code (the account's local sign-in is switched off until you set a new password). **Kept:** the accounts and all health data. Every second-factor enrolment and every linked OIDC identity is revoked too, so no owner can sign in by themselves: run `ovumcy reset-password <email> --full` for each, and under `OIDC_LOGIN_MODE=oidc_only` also `ovumcy link-oidc-identity <email> --issuer <issuer> --subject <subject>` (the pair is in the backup's `oidc_identities` table, or the identity provider has it). Have the owners told first ([Tell the owner](#tell-the-owner)).
 
 This is also what an accidentally lost or recreated fence volume does, so do not reach for it for anything smaller than the situation above.
 
@@ -127,7 +127,7 @@ If the data itself is damaged or may carry the attacker's changes, restore a bac
 
 Three things a restore does not do for you:
 
-- A restore revokes sessions, local passwords, recovery codes and webhook endpoints, but **not** a second-factor enrolment or a linked OIDC identity. Whatever the intruder had added before the backup point comes back with it: run `reset-password --full` for every account that was in scope.
+- A restore revokes sessions, local passwords, recovery codes, webhook endpoints, second-factor enrolments and linked OIDC identities, so nothing the intruder had added before the backup point comes back. It also leaves no account a self-service sign-in: run `reset-password --full` for every account, and under `OIDC_LOGIN_MODE=oidc_only` `link-oidc-identity` with the issuer and subject from the backup's `oidc_identities` table or the identity provider.
 - It brings back the data as of the backup, so an erasure an owner requested after it did not happen ([Backup Restore and Erasure](gdpr.md#backup-restore-and-erasure)), and it does not undo a leaked secret: restore under a freshly rotated key, with the rotation consequences above.
 - It does not return the logs. The copies from [Preserve logs](#preserve-logs) are what you keep.
 
