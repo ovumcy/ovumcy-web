@@ -188,7 +188,7 @@ func TestCalendarFeedRestoreFenceStartupMessage(t *testing.T) {
 	if strings.Contains(unanchoredHistory, "backup restore") {
 		t.Fatalf("an unanchored-history fence must not read as a backup restore, got %q", unanchoredHistory)
 	}
-	for _, want := range []string{"armed for the first time on a database that had already run without one", "5 armed calendar feed(s) disarmed", "not a restore", "Later starts disarm nothing"} {
+	for _, want := range []string{"armed for the first time on a database that had already run without one", "5 armed calendar feed(s) disarmed", "not a restore", "Later starts disarm nothing", "OIDC identity link(s) were deleted", "confirm the subject there", "hint only"} {
 		if !strings.Contains(unanchoredHistory, want) {
 			t.Fatalf("the unanchored-history line must contain %q, got %q", want, unanchoredHistory)
 		}
@@ -241,7 +241,7 @@ func TestRestoreBootLineCountsTheLinksAndEnrollmentsItRemoved(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restore boot: %v", err)
 	}
-	for _, want := range []string{"2 OIDC identity link(s) were deleted", "1 second-factor enrollment(s) were cleared", "reset-password <email> --full"} {
+	for _, want := range []string{"2 OIDC identity link(s) were deleted", "1 second-factor enrollment(s) were cleared", "reset-password <email> --full", "confirm the subject with the identity provider", "hint only"} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("the restore line must contain %q, got %q", want, line)
 		}
