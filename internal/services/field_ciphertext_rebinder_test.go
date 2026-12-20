@@ -487,6 +487,25 @@ func TestFieldCiphertextRebinderChecksTheContextBeforeEachRow(t *testing.T) {
 	}
 }
 
+// webhookOnlyStore lists one row, in the webhook column alone: that column is
+// never scanned, so the cancellation reaches the rewrite pass's own check.
+type webhookOnlyStore struct{ contextBlindStore }
+
+func (store *webhookOnlyStore) ListFieldCiphertexts(ctx context.Context, column string, afterKey string, limit int) ([]models.FieldCiphertextRow, error) {
+	if column != models.FieldColumnWebhookURL {
+		return nil, nil
+	}
+	return store.contextBlindStore.ListFieldCiphertexts(ctx, column, afterKey, limit)
+}
+
+func TestFieldCiphertextRebinderChecksTheContextBeforeEachRewrittenRow(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := NewFieldCiphertextRebinder(&webhookOnlyStore{}, []byte("0123456789abcdef0123456789abcdef")).Run(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run on a cancelled context = %v, want context.Canceled", err)
+	}
+}
+
 func scenarioLeavesAWrongKeyRowByteForByteUntouched(t *testing.T) {
 	fixture := loadUpgradeFixture(t)
 	legacy := fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret)
@@ -875,6 +894,115 @@ func TestFieldCiphertextRebinderRefusesALegacyCopyOfAConvertedOrReencodedValue(t
 	}
 	if got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret); got.Duplicated != 2 || got.Rewritten != 0 {
 		t.Fatalf("outcome %+v, want both encodings of one value refused", got)
+	}
+}
+
+// captureRebindLog returns what the log package prints until the test ends.
+func captureRebindLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buffer bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&buffer)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	return &buffer
+}
+
+// The bound holder of a duplicated secret is named beside the legacy copy:
+// the operator clears both, and the legacy row alone is not the whole set.
+func TestFieldCiphertextRebinderNamesTheBoundHolderOfADuplicatedSecret(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-dup-bound-holder")
+	fixture := loadUpgradeFixture(t)
+	legacy := fixture.legacyCiphertext(t, models.FieldColumnTOTPSecret)
+	plaintext, err := security.OpenLegacyUnboundField(legacy, fixture.key())
+	if err != nil {
+		t.Fatalf("open fixture: %v", err)
+	}
+	holder := createTwoOwnerUser(t, database, "bh-holder@example.com", nil)
+	copied := createTwoOwnerUser(t, database, "bh-copy@example.com", nil)
+	converted, err := security.EncryptField(plaintext, fixture.key(), aadForTOTPSecret(holder.ID))
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	setUserCiphertext(t, database, holder.ID, "totp_secret", converted)
+	setUserCiphertext(t, database, copied.ID, "totp_secret", legacy)
+	output := captureRebindLog(t)
+
+	if _, err := newRebinder(database, fixture.key()).Run(context.Background()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, want := range []string{
+		fmt.Sprintf("users.totp_secret value also held by another row, owner id=%d", holder.ID),
+		fmt.Sprintf("users.totp_secret NOT converted, legacy value shared by several accounts, owner id=%d", copied.ID),
+	} {
+		if !strings.Contains(output.String(), want) {
+			t.Fatalf("log is missing %q:\n%s", want, output.String())
+		}
+	}
+	if strings.Contains(output.String(), plaintext) {
+		t.Fatal("the log carries a plaintext")
+	}
+}
+
+// A row whose search for a foreign binding stopped at the budget names its
+// owner, so the operator can find what the summary count refers to.
+func TestFieldCiphertextRebinderNamesEachRowItCouldNotFullySearch(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-exhausted-owner")
+	fixture := loadUpgradeFixture(t)
+	first := createTwoOwnerUser(t, database, "xo-first@example.com", nil)
+	second := createTwoOwnerUser(t, database, "xo-second@example.com", nil)
+	foreign, err := security.EncryptField("JBSWY3DPEHPK3PXP", []byte("another-secret-key-of-32-bytes!!"), aadForTOTPSecret(first.ID))
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	setUserCiphertext(t, database, second.ID, "totp_secret", foreign)
+	output := captureRebindLog(t)
+	budgeted := newRebinder(database, fixture.key())
+	budgeted.probeBudget = 1
+	if _, err := budgeted.Run(context.Background()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	want := fmt.Sprintf("users.totp_secret row not fully searched for another account's binding (probe budget spent), owner id=%d", second.ID)
+	if !strings.Contains(output.String(), want) {
+		t.Fatalf("log is missing %q:\n%s", want, output.String())
+	}
+}
+
+// countingStore records how often a pass lists accounts and each column's rows.
+type countingStore struct {
+	FieldCiphertextStore
+	userLists int
+	rowLists  map[string]int
+}
+
+func (store *countingStore) ListUserIDs(ctx context.Context, afterID uint, limit int) ([]uint, error) {
+	store.userLists++
+	return store.FieldCiphertextStore.ListUserIDs(ctx, afterID, limit)
+}
+
+func (store *countingStore) ListFieldCiphertexts(ctx context.Context, column string, afterKey string, limit int) ([]models.FieldCiphertextRow, error) {
+	store.rowLists[column]++
+	return store.FieldCiphertextStore.ListFieldCiphertexts(ctx, column, afterKey, limit)
+}
+
+// Accounts are listed once per pass (one page plus the empty page that ends
+// it), and a column with no legacy opener is walked once, by the rewrite pass,
+// never by a duplicate scan as well.
+func TestFieldCiphertextRebinderListsAccountsOnceAndSkipsTheScanWithoutALegacyOpener(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-list-once")
+	fixture := loadUpgradeFixture(t)
+	createTwoOwnerUser(t, database, "lo-first@example.com", nil)
+	store := &countingStore{FieldCiphertextStore: db.NewFieldCiphertextRepository(database), rowLists: map[string]int{}}
+	if _, err := NewFieldCiphertextRebinder(store, fixture.key()).Run(context.Background()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if store.userLists != 2 {
+		t.Fatalf("accounts listed %d times, want one page and the empty page that ends the walk", store.userLists)
+	}
+	if got := store.rowLists[models.FieldColumnWebhookURL]; got != 1 {
+		t.Fatalf("a column with no legacy opener was listed %d times, want 1 (no scan walk)", got)
+	}
+	if got := store.rowLists[models.FieldColumnTOTPSecret]; got != 2 {
+		t.Fatalf("the legacy column was listed %d times, want 2 (scan and rewrite)", got)
 	}
 }
 

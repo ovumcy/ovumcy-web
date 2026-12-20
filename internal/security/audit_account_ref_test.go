@@ -48,7 +48,7 @@ func TestAuditAccountRefKeyDiffersFromAnotherLabelsKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, label := range []string{DayFormAccountKeyLabel, "ovumcy.audit-account-ref.v2"} {
+	for _, label := range []string{DayFormAccountKeyLabel, FieldRebindDigestKeyLabel, "ovumcy.audit-account-ref.v2"} {
 		other, err := DeriveTokenSigningKey(secret, label)
 		if err != nil {
 			t.Fatal(err)
@@ -57,7 +57,7 @@ func TestAuditAccountRefKeyDiffersFromAnotherLabelsKey(t *testing.T) {
 			t.Fatalf("the audit key equals the key of %q", label)
 		}
 	}
-	if AuditAccountRefKeyLabel == DayFormAccountKeyLabel {
+	if AuditAccountRefKeyLabel == DayFormAccountKeyLabel || AuditAccountRefKeyLabel == FieldRebindDigestKeyLabel || DayFormAccountKeyLabel == FieldRebindDigestKeyLabel {
 		t.Fatal("two features share one HKDF label")
 	}
 }

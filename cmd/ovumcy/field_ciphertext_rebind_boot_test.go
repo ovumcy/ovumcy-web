@@ -111,14 +111,14 @@ func TestFieldCiphertextRebindStartupMessages(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("want one line per changed or pending column, got %v", got)
 	}
-	for _, want := range []string{"users.totp_secret", "1 row(s) rebound", "9 row(s) NOT converted", "2 unreadable", "1 changed during the pass", "1 not a value this column holds", "3 bound to another account (possible transplant)", "2 legacy value(s) shared by several accounts", "Upgrade notes"} {
+	for _, want := range []string{"users.totp_secret", "1 row(s) rebound", "9 row(s) NOT converted", "2 unreadable", "1 changed during the pass", "1 not a value this column holds", "3 bound to another account or column (possible transplant)", "2 legacy value(s) shared by several accounts", "Upgrade notes"} {
 		if !strings.Contains(got[0], want) {
 			t.Fatalf("the TOTP line is missing %q: %q", want, got[0])
 		}
 	}
 	// The webhook column never opens the unbound format: its line names
 	// another SECRET_KEY as a cause and prints no unreadable count.
-	for _, want := range []string{"users.webhook_url", "4 row(s) NOT converted", "1 changed during the pass", "2 not bound to this column and account: moved here, damaged, or sealed with another SECRET_KEY", "1 bound to another account (possible transplant)"} {
+	for _, want := range []string{"users.webhook_url", "4 row(s) NOT converted", "1 changed during the pass", "2 not bound to this column and account: moved here, damaged, or sealed with another SECRET_KEY", "1 bound to another account or column (possible transplant)"} {
 		if !strings.Contains(got[1], want) {
 			t.Fatalf("the webhook line is missing %q: %q", want, got[1])
 		}

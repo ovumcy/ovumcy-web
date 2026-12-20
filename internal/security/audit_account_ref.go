@@ -24,6 +24,12 @@ import (
 // change no longer group with those after it.
 const AuditAccountRefKeyLabel = "ovumcy.audit-account-ref.v1" // #nosec G101 -- public HKDF info label, not a secret; the key material is SECRET_KEY.
 
+// FieldRebindDigestKeyLabel is the HKDF info label of the key under which the
+// start-time field rebinder digests the plaintext of every row it can open, to
+// find one value held by two rows. The digest lives in memory for one pass and
+// is never stored or logged.
+const FieldRebindDigestKeyLabel = "ovumcy.field-rebind-plaintext-digest.v1" // #nosec G101 -- public HKDF info label, not a secret; the key material is SECRET_KEY.
+
 // auditAccountRefHexLen is how much of the MAC the reference keeps: 64 bits is
 // ample to group the accounts of one instance and short enough to read.
 const auditAccountRefHexLen = 16
