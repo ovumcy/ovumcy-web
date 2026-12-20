@@ -412,7 +412,8 @@ func mustRenormalizeAuthEmails(repositories *db.Repositories) {
 // into ciphertext bound to its field and account. The pass is keyed on the data,
 // not on a recorded flag, so a restored backup with legacy rows is converted on
 // the next start. A storage error ends the boot (the next start continues); a
-// row no key opens is left untouched, logged by count only, and does not stop
+// row no key opens is left untouched, counted in a summary line (a refused
+// duplicate or possible transplant also logs its owner id), and does not stop
 // the boot: that account's second factor or webhook is then refused, exactly as
 // an undecryptable field is refused elsewhere.
 func mustRebindFieldCiphertexts(repositories *db.Repositories, secretKey []byte) {
@@ -442,11 +443,11 @@ func fieldCiphertextRebindStartupMessages(outcomes []services.FieldRebindOutcome
 		}
 		message := fmt.Sprintf("field encryption: %s: %d row(s) rebound to their account", outcome.Column, outcome.Rewritten)
 		if outcome.Pending() > 0 && legacyOpens[outcome.Column] {
-			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d unreadable with the current SECRET_KEY, %d changed during the pass, %d not a value this column holds, %d bound to another account (possible transplant), %d legacy value(s) shared by several accounts) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Unreadable, outcome.Raced, outcome.Refused, outcome.Transplanted, outcome.Duplicated)
+			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d unreadable with the current SECRET_KEY, %d changed during the pass, %d not a value this column holds, %d bound to another account or column (possible transplant), %d legacy value(s) shared by several accounts) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Unreadable, outcome.Raced, outcome.Refused, outcome.Transplanted, outcome.Duplicated)
 		} else if outcome.Pending() > 0 {
 			// This column never opens the unbound format, so a value sealed
 			// under another key is counted as refused, never as unreadable.
-			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d changed during the pass, %d not bound to this column and account: moved here, damaged, or sealed with another SECRET_KEY, %d bound to another account (possible transplant)) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Raced, outcome.Refused, outcome.Transplanted)
+			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d changed during the pass, %d not bound to this column and account: moved here, damaged, or sealed with another SECRET_KEY, %d bound to another account or column (possible transplant)) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Raced, outcome.Refused, outcome.Transplanted)
 		}
 		if outcome.ProbesExhausted > 0 {
 			message += fmt.Sprintf("; %d unclassified row(s) were not fully searched for another account's binding (probe budget spent), so a transplant among them may be unreported", outcome.ProbesExhausted)
