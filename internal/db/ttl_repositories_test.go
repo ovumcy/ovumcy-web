@@ -10,6 +10,7 @@ import (
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // TestRegisterPickupTokenRepositoryIssueConsumeTTL locks the single-use +
@@ -383,4 +384,105 @@ func TestOIDCLogoutStateRepositoryScopesReadsAndDeletesToTheOwner(t *testing.T) 
 	if _, found, err := repo.FindBySessionID(ctx, sessionID, ownerB); err != nil || found {
 		t.Fatalf("owner %d's own delete must remove their row (found=%t, err=%v)", ownerB, found, err)
 	}
+}
+
+// settledWithin reports whether done delivers a value inside the window; the
+// two lock-order scenarios below use it to assert a call is genuinely WAITING
+// on a row lock, then that it finishes once the lock is released.
+func settledWithin[T any](done <-chan T, window time.Duration) (T, bool) {
+	select {
+	case value := <-done:
+		return value, true
+	case <-time.After(window):
+		var zero T
+		return zero, false
+	}
+}
+
+// SQLite drops the FOR SHARE / FOR UPDATE clauses, so only Postgres can show
+// the logout-state save and the operator erasure serializing on the owner row.
+// Skips without Docker unless OVUMCY_REQUIRE_POSTGRES=1 (see
+// startPostgresTestConfig).
+func TestOIDCLogoutStateSaveAndErasureSerializeOnTheOwnerRowOnPostgres(t *testing.T) {
+	database := openPostgresForMigrationBootstrapTest(t, startPostgresTestConfig(t))
+	repo := NewOIDCLogoutStateRepository(database)
+	users := NewUserRepository(database)
+	ctx := context.Background()
+	state := func(owner uint, sessionID string) *models.OIDCLogoutState {
+		return &models.OIDCLogoutState{
+			SessionID:             sessionID,
+			UserID:                owner,
+			EndSessionEndpoint:    "https://id.example.com/logout",
+			IDTokenHint:           "hint",
+			PostLogoutRedirectURL: "https://ovumcy.example.com/login",
+			ExpiresAt:             time.Now().Add(time.Hour).UTC(),
+		}
+	}
+	rowsFor := func(owner uint) int64 {
+		var count int64
+		requireNoErr(t, database.Model(&models.OIDCLogoutState{}).Where("user_id = ?", owner).Count(&count).Error, "count")
+		return count
+	}
+
+	t.Run("a save arriving while the erasure holds the owner row waits, then finds no owner", func(t *testing.T) {
+		const owner uint = 31
+		seedLogoutStateOwners(t, database, owner)
+		erasure := database.Begin()
+		requireNoErr(t, erasure.Error, "begin erasure")
+		defer erasure.Rollback()
+		var locked []models.User
+		requireNoErr(t, erasure.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).Select("id").Where("id = ?", owner).Find(&locked).Error, "lock the owner row")
+
+		saved := make(chan error, 1)
+		go func() { saved <- repo.Save(ctx, state(owner, "racing-save")) }()
+		if _, finished := settledWithin(saved, 750*time.Millisecond); finished {
+			t.Fatal("the save did not wait on the owner row the erasure holds")
+		}
+
+		requireNoErr(t, erasure.Exec(`DELETE FROM oidc_logout_states WHERE user_id = ?`, owner).Error, "erase the logout states")
+		requireNoErr(t, erasure.Exec(`DELETE FROM users WHERE id = ?`, owner).Error, "erase the owner")
+		requireNoErr(t, erasure.Commit().Error, "commit the erasure")
+
+		err, finished := settledWithin(saved, 5*time.Second)
+		if !finished {
+			t.Fatal("the save never resumed after the erasure committed")
+		}
+		if !errors.Is(err, ErrOIDCLogoutStateUnattributed) {
+			t.Fatalf("a save that lost the race to the erasure must find no owner, got %v", err)
+		}
+		if left := rowsFor(owner); left != 0 {
+			t.Fatalf("%d logout state row(s) outlived the erased owner", left)
+		}
+	})
+
+	t.Run("an erasure arriving while a save holds the owner row waits, then erases the saved state", func(t *testing.T) {
+		const owner uint = 32
+		seedLogoutStateOwners(t, database, owner)
+		save := database.Begin()
+		requireNoErr(t, save.Error, "begin save")
+		defer save.Rollback()
+		var held []uint
+		requireNoErr(t, save.Model(&models.User{}).Clauses(clause.Locking{Strength: clause.LockingStrengthShare}).Where("id = ?", owner).Pluck("id", &held).Error, "share-lock the owner row")
+		if len(held) != 1 {
+			t.Fatalf("expected the owner row to be locked, got %v", held)
+		}
+
+		erased := make(chan error, 1)
+		go func() { erased <- users.DeleteAccountAndRelatedData(ctx, owner) }()
+		if _, finished := settledWithin(erased, 750*time.Millisecond); finished {
+			t.Fatal("the erasure did not wait on the owner row the save holds")
+		}
+
+		requireNoErr(t, save.Create(state(owner, "winning-save")).Error, "write the state under the lock")
+		requireNoErr(t, save.Commit().Error, "commit the save")
+
+		err, finished := settledWithin(erased, 5*time.Second)
+		if !finished {
+			t.Fatal("the erasure never resumed after the save committed")
+		}
+		requireNoErr(t, err, "erasure")
+		if left := rowsFor(owner); left != 0 {
+			t.Fatalf("%d logout state row(s) outlived the erased owner", left)
+		}
+	})
 }
