@@ -124,7 +124,7 @@ docker run -d --name ovumcy --read-only --tmpfs /tmp \
   ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31
 ```
 
-Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recreated container needs the same key, and a key passed with `-e SECRET_KEY=…` instead shows in clear text in `docker inspect`. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup and revoke every local password. From 2.1.0 the image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence).
+Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recreated container needs the same key, and a key passed with `-e SECRET_KEY=…` instead shows in clear text in `docker inspect`. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup and revoke every local password, delete every OIDC identity link and clear every TOTP enrollment. The same happens on the first start that mounts a fence on a database that had run without one, so record each account's OIDC `(issuer, subject)` pair from your identity provider before that start. From 2.1.0 the image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence).
 
 <a id="verify-the-image" name="verify-the-image"></a>
 <details>
