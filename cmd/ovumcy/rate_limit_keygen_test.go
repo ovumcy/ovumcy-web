@@ -307,6 +307,22 @@ func TestRateLimitKeyGeneratorBucketing(t *testing.T) {
 			explain:    "an unparsable hop must fall back to the socket peer, not to the spoofed hop left of it",
 		},
 		{
+			name:       "rotating addresses inside one IPv6 /64 share one bucket",
+			proxy:      proxySettings{Enabled: true, Header: "X-Forwarded-For", TrustedProxies: []string{"0.0.0.0"}},
+			headerName: "X-Forwarded-For",
+			values:     []string{"2001:db8:1:2::1", "2001:db8:1:2:aaaa::2", "2001:db8:1:2:ffff:ffff:ffff:ffff"},
+			wantTrip:   true,
+			explain:    "a client holding a /64 must not mint a fresh bucket per address",
+		},
+		{
+			name:       "distinct IPv6 /64s get distinct buckets",
+			proxy:      proxySettings{Enabled: true, Header: "X-Forwarded-For", TrustedProxies: []string{"0.0.0.0"}},
+			headerName: "X-Forwarded-For",
+			values:     []string{"2001:db8:1:1::1", "2001:db8:1:2::1", "2001:db8:1:3::1"},
+			wantTrip:   false,
+			explain:    "the /64 aggregation must not merge neighbouring subscribers",
+		},
+		{
 			name:       "untrusted direct peer ignores X-Forwarded-For",
 			proxy:      proxySettings{Enabled: true, Header: "X-Forwarded-For", TrustedProxies: []string{"10.10.10.10"}},
 			headerName: "X-Forwarded-For",
@@ -363,5 +379,22 @@ func TestRateLimitKeyGeneratorBucketing(t *testing.T) {
 				t.Fatalf("%s: final request tripped=%v (status %d), want tripped=%v", tc.explain, tripped, lastStatus, tc.wantTrip)
 			}
 		})
+	}
+}
+
+func TestClientAddressKeyAggregatesIPv6ByItsSlash64(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"},
+		{"2001:db8:1:2::", "2001:db8:1:2::/64"},
+		{"::1", "::/64"},
+		{"203.0.113.7", "203.0.113.7"},
+		{"::ffff:203.0.113.7", "::ffff:203.0.113.7"},
+		{"not-an-address", "not-an-address"},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		if got := clientAddressKey(tc.in); got != tc.want {
+			t.Errorf("clientAddressKey(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }

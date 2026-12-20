@@ -167,16 +167,29 @@ func rateLimitKeyGenerator(proxy proxySettings) func(fiber.Ctx) string {
 	return func(c fiber.Ctx) string {
 		peer := c.RequestCtx().RemoteIP()
 		if !proxy.Enabled || !trusted.contains(peer) {
-			return peer.String()
+			return clientAddressKey(peer.String())
 		}
 		if !headerIsXForwardedFor {
-			return c.IP()
+			return clientAddressKey(c.IP())
 		}
 		if client := rightmostUntrustedIP(forwardedHops(c), trusted); client != "" {
-			return client
+			return clientAddressKey(client)
 		}
-		return peer.String()
+		return clientAddressKey(peer.String())
 	}
+}
+
+// clientAddressKey buckets an IPv6 client by its /64: one subscriber routinely
+// holds a whole /64 and can draw a fresh address per request, so a per-address
+// key would hand it a fresh budget each time and grow the limiter's map with
+// every one. An IPv4 address (an IPv4-mapped IPv6 one included) stays exact,
+// and a value that does not parse is returned as it came.
+func clientAddressKey(address string) string {
+	ip := net.ParseIP(address)
+	if ip == nil || ip.To4() != nil {
+		return address
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
 }
 
 // proxyHeaderRateLimitWarning returns a non-empty operator note when trust-proxy
