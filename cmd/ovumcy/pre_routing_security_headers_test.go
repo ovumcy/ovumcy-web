@@ -23,14 +23,7 @@ func TestPreRoutingAnswersCarryTheSecurityHeaders(t *testing.T) {
 		RateLimits:      uniformRateLimits(t, 100, time.Minute),
 	}, newRateLimitTestHandler(t))
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	go func() { _ = app.Listener(listener, fiber.ListenConfig{DisableStartupMessage: true}) }()
-	t.Cleanup(func() { _ = app.Shutdown() })
-	time.Sleep(300 * time.Millisecond)
-	address := listener.Addr().String()
+	address := listenRawTestApp(t, app)
 
 	trailerNames := make([]string, 17)
 	for i := range trailerNames {
@@ -63,9 +56,7 @@ func TestPreRoutingAnswersCarryTheSecurityHeaders(t *testing.T) {
 				"Cross-Origin-Resource-Policy": "same-origin",
 				"Permissions-Policy":           permissionsPolicyDefault,
 			}
-			if !strings.HasPrefix(tc.path, "/static/") {
-				want["Cache-Control"] = "no-store"
-			}
+			want["Cache-Control"] = "no-store"
 			for name, value := range want {
 				if got := headers.Get(name); got != value {
 					t.Fatalf("%d answer %s = %q, want %q", tc.want, name, got, value)
@@ -81,5 +72,66 @@ func TestPreRoutingAnswersCarryTheSecurityHeaders(t *testing.T) {
 	}
 	if got := headers.Values("Content-Security-Policy"); len(got) != 1 {
 		t.Fatalf("a routed answer carries exactly one CSP, got %q", got)
+	}
+}
+
+func listenRawTestApp(t *testing.T, app *fiber.App) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	go func() { _ = app.Listener(listener, fiber.ListenConfig{DisableStartupMessage: true}) }()
+	t.Cleanup(func() { _ = app.Shutdown() })
+	time.Sleep(300 * time.Millisecond)
+	return listener.Addr().String()
+}
+
+// With HSTS disabled the bare answers carry no Strict-Transport-Security.
+func TestPreRoutingAnswersOmitHSTSWhenDisabled(t *testing.T) {
+	app := newFiberApp(runtimeConfig{
+		Location:        time.UTC,
+		DefaultLanguage: "en",
+		HSTSEnabled:     false,
+		RateLimits:      uniformRateLimits(t, 100, time.Minute),
+	}, newRateLimitTestHandler(t))
+	address := listenRawTestApp(t, app)
+
+	status, _, headers := sendRawRequest(t, address, "PROPFIND /login HTTP/1.1\r\nHost: "+address+"\r\nConnection: close\r\n\r\n")
+	if status != http.StatusNotImplemented {
+		t.Fatalf("status = %d, want 501", status)
+	}
+	if got := headers.Get("Content-Security-Policy"); got != contentSecurityPolicyDefault {
+		t.Fatalf("CSP = %q — the 501 was not stamped, so the HSTS absence below proves nothing", got)
+	}
+	if got := headers.Values("Strict-Transport-Security"); len(got) != 0 {
+		t.Fatalf("HSTS disabled but the 501 carries Strict-Transport-Security %q", got)
+	}
+}
+
+// An answer that already carries a Content-Security-Policy was written by a
+// handler, and the wrapper must leave every header of it alone.
+func TestPreRoutingStampLeavesAHandlerAnswerUntouched(t *testing.T) {
+	app := fiber.New()
+	stampPreRoutingResponses(app, true)
+	app.Get("/probe", func(c fiber.Ctx) error {
+		c.Set("Content-Security-Policy", "default-src 'none'")
+		c.Set("Referrer-Policy", "no-referrer")
+		return c.SendString("ok")
+	})
+	address := listenRawTestApp(t, app)
+
+	status, _, headers := sendRawRequest(t, address, "GET /probe HTTP/1.1\r\nHost: "+address+"\r\nConnection: close\r\n\r\n")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", status)
+	}
+	if got := headers.Get("Referrer-Policy"); got != "no-referrer" {
+		t.Fatalf("Referrer-Policy = %q, want the handler's no-referrer", got)
+	}
+	if got := headers.Get("Content-Security-Policy"); got != "default-src 'none'" {
+		t.Fatalf("CSP = %q, want the handler's value", got)
+	}
+	if got := headers.Values("Strict-Transport-Security"); len(got) != 0 {
+		t.Fatalf("the wrapper stamped a routed answer: HSTS %q", got)
 	}
 }
