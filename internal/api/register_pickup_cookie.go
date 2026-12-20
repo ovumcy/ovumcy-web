@@ -43,12 +43,21 @@ type registerPickupPayload struct {
 	Nonce string `json:"nonce"` // 32 hex chars: opaque single-use handle (real and decoy share this shape)
 	RC    string `json:"rc"`    // 19 chars: OVUM-XXXX-XXXX-XXXX recovery code (real or decoy in matching shape)
 	EXP   string `json:"exp"`   // 16 hex chars: int64 unix nanos of expiry
+	// V binds the grant to the account's auth_session_version at issue: 16 hex
+	// chars, a positive value. A password change, sign-out-everywhere,
+	// clear-data or TOTP enable inside the window bumps the stored version, so
+	// the redemption compare refuses a cookie captured before it. A decoy
+	// carries a random positive value of the same width.
+	V string `json:"v"`
 }
 
-func newRegisterPickupPayload(now time.Time, recoveryCode string) (registerPickupPayload, error) {
+func newRegisterPickupPayload(now time.Time, recoveryCode string, authSessionVersion int) (registerPickupPayload, error) {
 	rc := strings.TrimSpace(recoveryCode)
 	if !validPickupRecoveryCodeShape(rc) {
 		return registerPickupPayload{}, errors.New("pickup payload requires OVUM-XXXX-XXXX-XXXX recovery code")
+	}
+	if authSessionVersion <= 0 {
+		return registerPickupPayload{}, errors.New("pickup payload requires a positive auth session version")
 	}
 	if now.IsZero() {
 		now = time.Now().UTC()
@@ -65,7 +74,22 @@ func newRegisterPickupPayload(now time.Time, recoveryCode string) (registerPicku
 		Nonce: nonce,
 		RC:    rc,
 		EXP:   expiresHex,
+		V:     fmt.Sprintf("%016x", authSessionVersion),
 	}, nil
+}
+
+// decodePickupVersion parses the bound version back. Anything but a positive
+// 16-hex-char value is invalid input: an absent or zero version never skips
+// the comparison, it refuses the pickup.
+func decodePickupVersion(encoded string) (int, bool) {
+	if len(encoded) != 16 {
+		return 0, false
+	}
+	value, err := strconv.ParseInt(encoded, 16, 32)
+	if err != nil || value <= 0 {
+		return 0, false
+	}
+	return int(value), true
 }
 
 // newRegisterPickupDecoyPayload returns a payload structurally indistinguishable
@@ -90,10 +114,16 @@ func newRegisterPickupDecoyPayload(now time.Time) (registerPickupPayload, error)
 	if err != nil {
 		return registerPickupPayload{}, err
 	}
+	versionBytes := make([]byte, 2)
+	if _, err := rand.Read(versionBytes); err != nil {
+		return registerPickupPayload{}, err
+	}
+	decoyVersion := int(versionBytes[0])<<8 | int(versionBytes[1]) | 1
 	return registerPickupPayload{
 		Nonce: nonce,
 		RC:    rc,
 		EXP:   expiresHex,
+		V:     fmt.Sprintf("%016x", decoyVersion),
 	}, nil
 }
 
@@ -164,6 +194,9 @@ func (payload registerPickupPayload) validAt(now time.Time) bool {
 		return false
 	}
 	if !validPickupRecoveryCodeShape(strings.TrimSpace(payload.RC)) {
+		return false
+	}
+	if _, ok := decodePickupVersion(payload.V); !ok {
 		return false
 	}
 	return validPickupNonceShape(payload.Nonce)
