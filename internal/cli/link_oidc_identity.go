@@ -160,10 +160,26 @@ func runLinkOIDCIdentityCommand(databaseConfig db.Config, oidcConfig security.OI
 		return err
 	}
 	defer closeDatabase()
-	return linkOIDCIdentity(
-		linkOIDCRepositories{Users: repositories.Users, OIDCIdentities: repositories.OIDCIdentities},
-		oidcClient, fencePath, fence, opts, normalizedEmail, issuer, output,
-	)
+	// The issuer and subject are named by flag only: their values identify an
+	// external login and are never journaled.
+	action := operatorAction{
+		command: "link-oidc-identity",
+		flags: operatorFlagNames(
+			operatorFlag{name: "--id", set: opts.userID != 0},
+			operatorFlag{name: "--issuer", set: true},
+			operatorFlag{name: "--subject", set: true},
+		),
+		targetBefore: operatorTargetByHandle(
+			services.NewOperatorUserService(repositories.Users, services.NewAuthService(repositories.Users)),
+			opts.userID, normalizedEmail,
+		),
+	}
+	return runJournaled(repositories.OperatorActions, action, func() error {
+		return linkOIDCIdentity(
+			linkOIDCRepositories{Users: repositories.Users, OIDCIdentities: repositories.OIDCIdentities},
+			oidcClient, fencePath, fence, opts, normalizedEmail, issuer, output,
+		)
+	})
 }
 
 // linkOIDCUserRepository is the user storage the link needs: the account

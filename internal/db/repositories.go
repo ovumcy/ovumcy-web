@@ -14,6 +14,7 @@ type Repositories struct {
 	Health               *HealthRepository
 	CycleDayReminders    *CycleDayReminderRepository
 	Journal              *SQLiteJournal
+	OperatorActions      *OperatorActionRepository
 }
 
 func NewRepositories(database *gorm.DB) *Repositories {
@@ -29,6 +30,7 @@ func NewRepositories(database *gorm.DB) *Repositories {
 		Health:               NewHealthRepository(database),
 		CycleDayReminders:    NewCycleDayReminderRepository(database),
 		Journal:              NewSQLiteJournal(database),
+		OperatorActions:      NewOperatorActionRepository(database),
 	}
 }
 

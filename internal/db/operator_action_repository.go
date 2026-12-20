@@ -1,0 +1,83 @@
+package db
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/ovumcy/ovumcy-web/internal/models"
+	"gorm.io/gorm"
+)
+
+// OperatorActionRetention is how long a journal row is kept. Rows older than
+// this are deleted at server start.
+const OperatorActionRetention = 400 * 24 * time.Hour
+
+// OperatorActionRepository persists the operator journal (migration 054). It
+// holds process bookkeeping about the command line, never per-owner health data,
+// so its operations are unscoped by user_id.
+type OperatorActionRepository struct {
+	database *gorm.DB
+}
+
+func NewOperatorActionRepository(database *gorm.DB) *OperatorActionRepository {
+	return &OperatorActionRepository{database: database}
+}
+
+// Record appends one row. The caller supplies only the closed vocabulary the
+// model documents: the repository stamps nothing and trims nothing, so what is
+// stored is exactly what the command named.
+func (repo *OperatorActionRepository) Record(ctx context.Context, action models.OperatorAction) error {
+	if action.Command == "" {
+		return errors.New("operator action command is required")
+	}
+	action.ID = 0
+	action.ReportedAt = nil
+	action.OccurredAt = action.OccurredAt.UTC()
+	return repo.database.WithContext(ctx).Create(&action).Error
+}
+
+// ListUnreported returns the rows no server start has printed yet, up to and
+// including throughID, oldest first and capped at limit, together with how many
+// such rows there are in all.
+func (repo *OperatorActionRepository) ListUnreported(ctx context.Context, throughID uint, limit int) ([]models.OperatorAction, int64, error) {
+	query := repo.database.WithContext(ctx).Model(&models.OperatorAction{}).Where("reported_at IS NULL AND id <= ?", throughID)
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var rows []models.OperatorAction
+	if err := query.Order("occurred_at ASC, id ASC").Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, err // codecov:ignore -- reachable only when the table disappears between the count just above and this read
+	}
+	return rows, total, nil
+}
+
+// MarkReported stamps exactly the rows named by ids, so a row the start did not
+// print (past its line cap, or recorded after the list was read) stays
+// unreported for the next start.
+func (repo *OperatorActionRepository) MarkReported(ctx context.Context, ids []uint, reportedAt time.Time) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return repo.database.WithContext(ctx).Model(&models.OperatorAction{}).
+		Where("reported_at IS NULL AND id IN ?", ids).
+		Update("reported_at", reportedAt.UTC()).Error
+}
+
+// MaxUnreportedID is the highest id among the unreported rows, or zero.
+func (repo *OperatorActionRepository) MaxUnreportedID(ctx context.Context) (uint, error) {
+	var maxID *uint
+	err := repo.database.WithContext(ctx).Model(&models.OperatorAction{}).
+		Where("reported_at IS NULL").Select("MAX(id)").Scan(&maxID).Error
+	if err != nil || maxID == nil {
+		return 0, err
+	}
+	return *maxID, nil
+}
+
+// PurgeOlderThan deletes rows that occurred before cutoff and reports how many.
+func (repo *OperatorActionRepository) PurgeOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
+	result := repo.database.WithContext(ctx).Where("occurred_at < ?", cutoff.UTC()).Delete(&models.OperatorAction{})
+	return result.RowsAffected, result.Error
+}

@@ -144,6 +144,22 @@ func runResetPasswordCommand(databaseConfig db.Config, args []string, fencePath 
 	}
 	defer closeDatabase()
 
+	authService := services.NewAuthService(repositories.Users)
+	operatorUsers := services.NewOperatorUserService(repositories.Users, authService)
+	action := operatorAction{
+		command: "reset-password",
+		flags: operatorFlagNames(
+			operatorFlag{name: "--id", set: opts.userID != 0},
+			operatorFlag{name: resetFullFlag, set: opts.full},
+		),
+		targetBefore: operatorTargetByHandle(operatorUsers, opts.userID, normalizedEmail),
+	}
+	return runJournaled(repositories.OperatorActions, action, func() error {
+		return runResetPasswordAfterOpen(repositories, fence, operatorUsers, authService, fencePath, prompt, opts, normalizedEmail, output)
+	})
+}
+
+func runResetPasswordAfterOpen(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence, operatorUsers *services.OperatorUserService, authService *services.AuthService, fencePath string, prompt passwordPromptFunc, opts resetPasswordOptions, normalizedEmail string, output io.Writer) error {
 	if prompt == nil {
 		return errors.New("password prompt is required")
 	}
@@ -167,9 +183,6 @@ func runResetPasswordCommand(databaseConfig db.Config, args []string, fencePath 
 	if err != nil {
 		return mapResetPasswordError(err, opts, normalizedEmail)
 	}
-
-	authService := services.NewAuthService(repositories.Users)
-	operatorUsers := services.NewOperatorUserService(repositories.Users, authService)
 
 	kept := keptFactorReaders{users: repositories.Users, identities: repositories.OIDCIdentities}
 	return runResetPassword(operatorUsers, authService, kept, fencePath, fence, opts, normalizedEmail, newPassword, output)

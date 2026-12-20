@@ -84,7 +84,7 @@ func TestOperatorCommandsOpenTheDatabaseOnlyThroughTheSchemaCheck(t *testing.T) 
 		// server's boot passes, or a stalled catalog read hangs the command.
 		{passContext, open},
 	}
-	for _, command := range []string{"runUsersCommandIn", "runResetPasswordCommand", "runLinkOIDCIdentityCommand", "runNotifyOperatorCommand", "openWebhookCLIService"} {
+	for _, command := range []string{"runUsersCommandIn", "runResetPasswordCommand", "runLinkOIDCIdentityCommand", "runNotifyOperatorCommand", "openWebhookCLIHandle"} {
 		required = append(required, operatorGuardSite{open, resolveOperatorGuardFunc(t, pkg, operatorGuardCLIPath, command)})
 	}
 	for _, site := range required {
