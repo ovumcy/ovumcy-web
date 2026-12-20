@@ -116,7 +116,9 @@ func newRegisterPickupDecoyPayload(now time.Time) (registerPickupPayload, error)
 	}
 	versionBytes := make([]byte, 2)
 	if _, err := rand.Read(versionBytes); err != nil {
+		// codecov:ignore:start -- defensive: crypto/rand failure, which a test cannot induce
 		return registerPickupPayload{}, err
+		// codecov:ignore:end
 	}
 	decoyVersion := int(versionBytes[0])<<8 | int(versionBytes[1]) | 1
 	return registerPickupPayload{

@@ -101,18 +101,39 @@ func TestResolveSecretKey(t *testing.T) {
 		}
 	})
 
-	for name, mark := range map[string]string{"little-endian": "\xff\xfe", "big-endian": "\xfe\xff"} {
-		t.Run("warns about a UTF-16 "+name+" byte-order mark in SECRET_KEY_FILE", func(t *testing.T) {
+	// A UTF-16 file keeps booting (no refusal) but is warned about: the mark,
+	// the re-save caveat with its rotation pointer, and — when the decoded text
+	// is under the floor although the raw bytes pass it — the real strength.
+	for _, testCase := range []struct {
+		name         string
+		bigEndian    bool
+		text         string
+		wantWeakness bool
+	}{
+		{"little-endian long key", false, strings.Repeat("k", 40), false},
+		{"big-endian long key", true, strings.Repeat("k", 40), false},
+		{"little-endian short key", false, strings.Repeat("k", 20), true},
+		{"big-endian short key", true, strings.Repeat("k", 20), true},
+	} {
+		t.Run("warns about a UTF-16 byte-order mark in SECRET_KEY_FILE: "+testCase.name, func(t *testing.T) {
 			t.Setenv("SECRET_KEY", "")
-			t.Setenv("SECRET_KEY_FILE", writeSecretKeyFile(t, mark+valid+"\n"))
+			t.Setenv("SECRET_KEY_FILE", writeSecretKeyFile(t, utf16FileContents(testCase.text+"\n", testCase.bigEndian)))
 			originalWriter := log.Writer()
 			defer log.SetOutput(originalWriter)
 			var logged bytes.Buffer
 			log.SetOutput(&logged)
 
-			_, _ = resolveSecretKey()
-			if !strings.Contains(logged.String(), "UTF-16 byte-order mark") {
-				t.Fatalf("no UTF-16 byte-order-mark warning was logged: %q", logged.String())
+			if _, err := resolveSecretKey(); err != nil {
+				t.Fatalf("a UTF-16 key file must keep booting, got %v", err)
+			}
+			output := logged.String()
+			for _, want := range []string{"UTF-16 byte-order mark", "changes SECRET_KEY", "Secret Handling and Rotation"} {
+				if !strings.Contains(output, want) {
+					t.Fatalf("UTF-16 warning lacks %q: %q", want, output)
+				}
+			}
+			if got := strings.Contains(output, "effective strength is lower than the floor"); got != testCase.wantWeakness {
+				t.Fatalf("effective-strength warning logged=%t, want %t: %q", got, testCase.wantWeakness, output)
 			}
 		})
 	}
@@ -179,6 +200,25 @@ func assertResolveSecretKeyError(t *testing.T, expectedSubstring string) {
 	if !strings.Contains(err.Error(), expectedSubstring) {
 		t.Fatalf("expected error containing %q, got %v", expectedSubstring, err)
 	}
+}
+
+// utf16FileContents encodes text the way a UTF-16 file holds it: the mark, then
+// two bytes per character in the mark's byte order.
+func utf16FileContents(text string, bigEndian bool) string {
+	var out []byte
+	if bigEndian {
+		out = append(out, 0xFE, 0xFF)
+	} else {
+		out = append(out, 0xFF, 0xFE)
+	}
+	for _, unit := range []rune(text) {
+		if bigEndian {
+			out = append(out, byte(unit>>8), byte(unit))
+		} else {
+			out = append(out, byte(unit), byte(unit>>8))
+		}
+	}
+	return string(out)
 }
 
 func writeSecretKeyFile(t *testing.T, contents string) string {
