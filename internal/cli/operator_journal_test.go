@@ -282,6 +282,27 @@ func TestRepairJournalsAnAppliedRepairAndNotAnInspection(t *testing.T) {
 	assertJournalRow(t, onlyJournalRow(t, config.SQLitePath), "repair symptom-names", 0, models.OperatorActionOutcomeOK, "--apply")
 }
 
+func TestRepairJournalsAFailedApplyAsFailed(t *testing.T) {
+	t.Parallel()
+
+	config := sqliteConfig(filepath.Join(t.TempDir(), "journal-repair-failed.db"))
+	seedRefusedSymptomNameUpgrade(t, config)
+	database, err := db.OpenDatabaseWithoutMigrations(config)
+	if err != nil {
+		t.Fatalf("open the refused database: %v", err)
+	}
+	if err := database.Exec(`CREATE TRIGGER refuse_symptom_delete BEFORE DELETE ON symptom_types BEGIN SELECT RAISE(ABORT, 'refused by this test'); END`).Error; err != nil {
+		t.Fatalf("arm the refusal: %v", err)
+	}
+	closeDatabase(t, database)
+
+	var applied bytes.Buffer
+	if err := runRepairCommand(config, []string{"symptom-names", "--apply"}, &applied); err == nil {
+		t.Fatal("a repair whose write is refused succeeded")
+	}
+	assertJournalRow(t, onlyJournalRow(t, config.SQLitePath), "repair symptom-names", 0, models.OperatorActionOutcomeFailed, "--apply")
+}
+
 // The repair exists for a database a migration refuses, which has not reached
 // 054: with no journal table it still runs, and says it recorded nothing.
 func TestRepairStillRunsOnADatabaseWithoutTheJournalTable(t *testing.T) {
@@ -331,6 +352,22 @@ func TestAJournalWriteFailureFailsTheCommandAfterItReportsItsResult(t *testing.T
 	}
 	if !strings.Contains(output.String(), "Created owner account") {
 		t.Fatalf("the command must report what it did before failing: %q", output.String())
+	}
+}
+
+func TestAMarkedWriteFailureReadsAndUnwrapsAsTheErrorItWraps(t *testing.T) {
+	t.Parallel()
+
+	cause := errors.New("update refused")
+	marked := markOperatorWriteFailed(fmt.Errorf("reset password: %w", cause))
+	if marked.Error() != "reset password: update refused" || !errors.Is(marked, cause) {
+		t.Fatalf("a marked failure must read and unwrap as the error it wraps, got %q", marked)
+	}
+	if markOperatorWriteFailed(nil) != nil {
+		t.Fatal("marking no error must stay no error")
+	}
+	if operatorOutcomeForError(marked) != models.OperatorActionOutcomeFailed || operatorOutcomeForError(cause) != models.OperatorActionOutcomeRefused || operatorOutcomeForError(nil) != models.OperatorActionOutcomeOK {
+		t.Fatal("the outcome must follow the marker: failed when marked, refused when not, ok on success")
 	}
 }
 

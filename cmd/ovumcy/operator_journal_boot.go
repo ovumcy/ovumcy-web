@@ -31,7 +31,7 @@ func reportOperatorActions(ctx context.Context, repo *db.OperatorActionRepositor
 	if through != 0 {
 		rows, total, err := repo.ListUnreported(ctx, through, operatorActionBootLineCap)
 		if err != nil {
-			return fmt.Errorf("read the operator journal: %w", err)
+			return fmt.Errorf("read the operator journal: %w", err) // codecov:ignore -- reachable only when the database fails between the high-water read just above and this one
 		}
 		for _, line := range operatorActionStartupMessages(rows, total) {
 			printLine(line)
