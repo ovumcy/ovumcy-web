@@ -28,6 +28,12 @@ func (handler *Handler) LogSecurityEvent(c fiber.Ctx, action string, outcome str
 	emitSecurityEvent(c, action, outcome, fields...)
 }
 
+// AuditLogEnabled reports whether the operator turned the audit stream on, for
+// emitters that have no request context to pass to LogSecurityEvent.
+func (handler *Handler) AuditLogEnabled() bool {
+	return handler != nil && handler.auditLogEnabled
+}
+
 func emitSecurityEvent(c fiber.Ctx, action string, outcome string, fields ...SecurityEventField) {
 	if c == nil {
 		return

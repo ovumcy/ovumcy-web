@@ -25,6 +25,8 @@ Ovumcy does **not** emit per-action audit logs by default. The `AUDIT_LOG_ENABLE
 
   A mutation that changes the account record without touching the cycle record is audited under `domain="account"` instead — today that is `settings.profile_update` (`target="profile"`), the display name. It is deliberately outside `domain="health_data"`: nothing in the cycle math reads a display name, and a filter that selected it would stop meaning what it says. One account column is deliberately excluded from the stream rather than audited: `PATCH /api/v1/users/current/interface` and `POST /lang` emit no mutation event, although for a signed-in owner both persist `users.interface_language` (migration 034) — the column a fresh device is served on its next sign-in. The value is a presentation preference that neither the cycle math nor the security posture reads, so its writes are a declared exclusion, not an oversight; the theme, submitted with the same form, has no account-side half — it stays in client-side storage.
 
+  One line has no request behind it: `security event: action="csrf.token_store" outcome="live_evicted" count="N"` is emitted by the bounded CSRF token store when it drops live tokens to stay under its cap, at most once a minute, `N` counting the drops since the previous line. It carries no method, path, token or key; it is the signal that a flood, not a token-less form post, is behind a run of `csrf denied` refusals.
+
   An action that carries health data **out** of the instance is tagged the same way but under a **separate** domain, `domain="health_egress"`:
 
   ```
