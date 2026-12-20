@@ -62,7 +62,7 @@ func TestUsersCreateSaysTheAccountWasNotCreatedWhenTheInsertFailsAfterTheGate(t 
 
 	withNotifyRepositories(t, databasePath, fencePath, func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence) {
 		service := services.NewOperatorUserService(failingInsertUsers{repositories.Users}, services.NewAuthService(repositories.Users))
-		err := runUsersCreate(service, fencePath, fence, localSignInOn, []string{"owner@example.com"}, strings.NewReader("StrongPass1\n"), &bytes.Buffer{})
+		err := runUsersCreate(service, fencePath, fence, localSignInOn, []string{"owner@example.com"}, strings.NewReader("StrongPass1\n"), &bytes.Buffer{}, nil)
 		if err == nil || !strings.Contains(err.Error(), "insert failed") || !strings.Contains(err.Error(), "fence was already advanced") {
 			t.Fatalf("expected the insert failure wrapped as a committed fence advance, got %v", err)
 		}

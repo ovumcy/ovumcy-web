@@ -12,6 +12,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
@@ -105,8 +106,48 @@ func runNotifyOperatorCommand(
 	}
 
 	service := bootstrap.BuildNotifyService(repositories, []byte(secretKey), i18nManager, blockPrivateAddresses)
+	if opts.dryRun {
+		// A dry run sends nothing and writes no watermark, so it leaves no row.
+		return runNotifyCommand(service, opts, time.Now(), location, output)
+	}
 
-	return runNotifyCommand(service, opts, time.Now(), location, output)
+	recorder := &notifyReportRecorder{inner: service}
+	runErr := runNotifyCommand(recorder, opts, time.Now(), location, output)
+	return recordNotifyPass(repositories.OperatorActions, opts, recorder, runErr)
+}
+
+// recordNotifyPass journals a delivery pass. A scheduled pass that found nothing
+// due changes nothing: recording it would put one row per cron tick in the
+// journal and bury the actions an operator took by hand. A pass that delivered
+// or failed something, or that failed as a whole, is recorded.
+func recordNotifyPass(repo *db.OperatorActionRepository, opts notifyOptions, recorder *notifyReportRecorder, runErr error) error {
+	if runErr == nil && recorder.report.Sent == 0 && recorder.report.Failed == 0 {
+		return nil
+	}
+	action := operatorAction{
+		command: "notify",
+		flags:   operatorFlagNames(operatorFlag{name: "--fail-on-delivery-error", set: opts.failOnDeliveryError}),
+	}
+	outcome := models.OperatorActionOutcomeOK
+	if recorder.passFailed || recorder.report.Failed > 0 {
+		outcome = models.OperatorActionOutcomeFailed
+	}
+	return joinJournalError(runErr, recordOperatorAction(repo, action, 0, outcome))
+}
+
+// notifyReportRecorder keeps what a notify pass reported, so the journal can
+// tell a pass that delivered something from one that found nothing due.
+type notifyReportRecorder struct {
+	inner      notifyServiceRunner
+	report     services.NotifyReport
+	passFailed bool
+}
+
+func (recorder *notifyReportRecorder) RunOnce(ctx context.Context, now time.Time, location *time.Location, dryRun bool) (services.NotifyReport, error) {
+	report, err := recorder.inner.RunOnce(ctx, now, location, dryRun)
+	recorder.report = report
+	recorder.passFailed = err != nil
+	return report, err
 }
 
 // runNotifyCommand runs one notify pass and prints a secret-free report. now and

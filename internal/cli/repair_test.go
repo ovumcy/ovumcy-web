@@ -406,7 +406,9 @@ func TestBothReportPathsCarryAStorageFailureOutward(t *testing.T) {
 		Run  func(*services.SymptomDuplicateRepairService, io.Writer) error
 	}{
 		{Name: "inspect", Run: runSymptomNamesRepairInspect},
-		{Name: "apply", Run: runSymptomNamesRepairApply},
+		{Name: "apply", Run: func(service *services.SymptomDuplicateRepairService, output io.Writer) error {
+			return runSymptomNamesRepairApply(service, output, nil)
+		}},
 	} {
 		t.Run(testCase.Name, func(t *testing.T) {
 			t.Parallel()

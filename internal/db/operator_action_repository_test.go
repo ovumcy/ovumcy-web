@@ -1,0 +1,131 @@
+package db
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/ovumcy/ovumcy-web/internal/models"
+)
+
+func uintPtr(value uint) *uint { return &value }
+
+// Migration 054 builds the journal on both engines. The target column carries no
+// foreign key (a row outlives the account it names) and is nullable (a command
+// that never resolved an account still records itself).
+func TestMigration054OperatorActionsHoldARowForAnAccountThatDoesNotExist(t *testing.T) {
+	forEachMigrationReplayStore(t, func(t *testing.T, store migrationReplayStore) {
+		database := store.open(t)
+		repo := NewOperatorActionRepository(database)
+		ctx := context.Background()
+		now := time.Now().UTC()
+
+		if err := repo.Record(ctx, models.OperatorAction{OccurredAt: now, Command: "users delete", TargetUserID: uintPtr(987654), Outcome: models.OperatorActionOutcomeOK}); err != nil {
+			t.Fatalf("record a row naming an id that is no account: %v", err)
+		}
+		if err := repo.Record(ctx, models.OperatorAction{OccurredAt: now, Command: "repair symptom-names", Outcome: models.OperatorActionOutcomeRefused, Flags: "--apply"}); err != nil {
+			t.Fatalf("record a row with no target: %v", err)
+		}
+
+		rows, total, err := repo.ListUnreported(ctx, 1<<20, 10)
+		if err != nil {
+			t.Fatalf("list: %v", err)
+		}
+		if total != 2 || len(rows) != 2 {
+			t.Fatalf("want 2 rows, got total=%d len=%d", total, len(rows))
+		}
+		if rows[0].TargetUserID == nil || *rows[0].TargetUserID != 987654 {
+			t.Fatalf("the target id was not kept as written: %+v", rows[0])
+		}
+		if rows[1].TargetUserID != nil || rows[1].Flags != "--apply" {
+			t.Fatalf("a row with no target must read back with a null target and its flags: %+v", rows[1])
+		}
+	})
+}
+
+func TestOperatorActionRepositoryRefusesAnEmptyCommand(t *testing.T) {
+	repo := NewOperatorActionRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/journal-empty.db"))
+	if err := repo.Record(context.Background(), models.OperatorAction{OccurredAt: time.Now(), Outcome: models.OperatorActionOutcomeOK}); err == nil {
+		t.Fatal("a row with no command was recorded")
+	}
+}
+
+func TestOperatorActionRepositoryReportsEachRowOnceAndKeepsALaterOne(t *testing.T) {
+	repo := NewOperatorActionRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/journal-report.db"))
+	ctx := context.Background()
+	base := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+	for index := range 3 {
+		if err := repo.Record(ctx, models.OperatorAction{OccurredAt: base.Add(time.Duration(index) * time.Minute), Command: "users create", Outcome: models.OperatorActionOutcomeOK}); err != nil {
+			t.Fatalf("record #%d: %v", index, err)
+		}
+	}
+
+	through, err := repo.MaxUnreportedID(ctx)
+	if err != nil || through == 0 {
+		t.Fatalf("max unreported id = %d, %v", through, err)
+	}
+	// A row recorded after the boot read the high-water mark must stay unreported.
+	if err := repo.Record(ctx, models.OperatorAction{OccurredAt: base.Add(time.Hour), Command: "webhook set", Outcome: models.OperatorActionOutcomeOK}); err != nil {
+		t.Fatalf("record the late row: %v", err)
+	}
+
+	rows, total, err := repo.ListUnreported(ctx, through, 2)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if total != 3 || len(rows) != 2 || rows[0].Command != "users create" {
+		t.Fatalf("want the 2 oldest of 3, got total=%d rows=%+v", total, rows)
+	}
+	if err := repo.MarkReported(ctx, []uint{rows[0].ID, rows[1].ID}, base.Add(2*time.Hour)); err != nil {
+		t.Fatalf("mark: %v", err)
+	}
+	if err := repo.MarkReported(ctx, nil, base.Add(2*time.Hour)); err != nil {
+		t.Fatalf("marking no rows must be a no-op: %v", err)
+	}
+
+	rest, restTotal, err := repo.ListUnreported(ctx, 1<<20, 10)
+	if err != nil {
+		t.Fatalf("list after mark: %v", err)
+	}
+	if restTotal != 2 || len(rest) != 2 || rest[1].Command != "webhook set" {
+		t.Fatalf("only the unprinted third row and the late row may remain unreported, got total=%d rows=%+v", restTotal, rest)
+	}
+}
+
+// A journal that cannot be read is an error, never an empty list: a boot that
+// read nothing would mark nothing and report nothing.
+func TestOperatorActionRepositoryCarriesAReadFailureOutward(t *testing.T) {
+	database := openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/journal-unreadable.db")
+	repo := NewOperatorActionRepository(database)
+	ctx := context.Background()
+	if err := database.Exec("DROP TABLE operator_actions").Error; err != nil {
+		t.Fatalf("drop the journal: %v", err)
+	}
+
+	if _, err := repo.MaxUnreportedID(ctx); err == nil {
+		t.Fatal("MaxUnreportedID answered over a table it could not read")
+	}
+	if _, _, err := repo.ListUnreported(ctx, 1<<20, 10); err == nil {
+		t.Fatal("ListUnreported answered over a table it could not read")
+	}
+}
+
+func TestOperatorActionRepositoryPurgesOnlyRowsOlderThanTheCutoff(t *testing.T) {
+	repo := NewOperatorActionRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/journal-purge.db"))
+	ctx := context.Background()
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	for command, age := range map[string]time.Duration{"old": OperatorActionRetention + time.Hour, "fresh": OperatorActionRetention - time.Hour} {
+		if err := repo.Record(ctx, models.OperatorAction{OccurredAt: now.Add(-age), Command: command, Outcome: models.OperatorActionOutcomeOK}); err != nil {
+			t.Fatalf("record %s: %v", command, err)
+		}
+	}
+
+	removed, err := repo.PurgeOlderThan(ctx, now.Add(-OperatorActionRetention))
+	if err != nil || removed != 1 {
+		t.Fatalf("purge removed %d rows, %v; want exactly the old one", removed, err)
+	}
+	rows, _, err := repo.ListUnreported(ctx, 1<<20, 10)
+	if err != nil || len(rows) != 1 || rows[0].Command != "fresh" {
+		t.Fatalf("the fresh row must survive the purge: %+v, %v", rows, err)
+	}
+}
