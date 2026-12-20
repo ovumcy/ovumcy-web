@@ -142,4 +142,7 @@ id = "generic-api-key"
       # non-periodic key. Every variant starts with this 16-char unit. Never a
       # deployed SECRET_KEY; a pushed branch carries it in history.
       '''9f2c4be07a1d83e6''',
+      # Its sibling "random 48-character key" in the same test: typed by hand
+      # to prove a non-periodic key draws no warning. Never deployed.
+      '''k3Vq8ZpXw1LmT7yBn5CdR2sHf9GjA6uEo4WiQ0xYtPcMvN1z''',
     ]
