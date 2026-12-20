@@ -60,7 +60,17 @@ type hubOptions struct {
 	// servedBundleCorrupt corrupts only blob reads: the signature manifest
 	// hashes true and the bundle it names does not.
 	servedBundleCorrupt bool
+	// signConflicts is how many `cosign sign` calls answer Rekor's 409 and
+	// write no bundle, as cosign v3 aborts on it.
+	signConflicts int
+	// signError, when set, is what every `cosign sign` call prints when it
+	// fails on something other than a 409.
+	signError string
 }
+
+// rekorConflict is how cosign v3 reports Rekor's 409 when its own HTTP retry
+// re-posts an entry whose first POST landed.
+const rekorConflict = `Error: signing: [POST /api/v1/log/entries][409] createLogEntryConflict  &{Code:409 Message:"an equivalent entry already exists in the transparency log"}`
 
 // dockerHubShims returns `cosign`, `oras`, `date` and `python3` as shell
 // functions. `cosign sign --bundle` writes the real bundle to its file and
@@ -95,6 +105,7 @@ func dockerHubShims(t *testing.T, options hubOptions) string {
 	return strings.Join([]string{
 		`hub_reads=0`,
 		`hub_verifies=0`,
+		`hub_signs=0`,
 		`hub_stored=" "`,
 		`hub_dir="$(mktemp -d)"`,
 		`hub_digest() { printf 'sha256:%s' "$(sha256sum < "$1" | cut -d' ' -f1)"; }`,
@@ -107,7 +118,11 @@ func dockerHubShims(t *testing.T, options hubOptions) string {
 		`  printf 'COSIGN %s\n' "$*" >&2`,
 		`  local previous="" argument`,
 		`  case "$1" in`,
-		`    sign) for argument in "$@"; do [ "$previous" = --bundle ] && cp ` + shellQuote(bundle) + ` "$argument"; previous="$argument"; done ;;`,
+		`    sign)`,
+		`      hub_signs=$(( hub_signs + 1 ))`,
+		`      if [ -n ` + shellQuote(options.signError) + ` ]; then printf '%s\n' ` + shellQuote(options.signError) + ` >&2; return 1; fi`,
+		`      if [ "$hub_signs" -le ` + strconv.Itoa(options.signConflicts) + ` ]; then printf '%s\n' ` + shellQuote(rekorConflict) + ` >&2; return 1; fi`,
+		`      for argument in "$@"; do [ "$previous" = --bundle ] && cp ` + shellQuote(bundle) + ` "$argument"; previous="$argument"; done ;;`,
 		`    verify-blob-attestation)`,
 		`      hub_verifies=$(( hub_verifies + 1 ))`,
 		`      if [ -n ` + shellQuote(options.verifyRefusal) + ` ]; then printf '%s\n' ` + shellQuote(options.verifyRefusal) + ` >&2; return 1; fi`,
@@ -276,6 +291,10 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 		// wantVerifyCalls, when set, is exactly how many times the bundle
 		// may be verified: a refusal that is an ANSWER is asked once.
 		wantVerifyCalls int
+		// wantSignCalls, when set, is exactly how many times the mirror is
+		// signed; noVerify says no bundle may be verified at all.
+		wantSignCalls int
+		noVerify      bool
 		// wantCosign is the ORDERED sequence of invocations. Order is the
 		// property, not a detail of it: an alias written before the signature
 		// is read back is a public tag on a registry nobody can verify for as
@@ -392,6 +411,34 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 			wantRefusal:         "answered " + mirrorName + "@" + fixtureBundleDigest(t) + " with bytes that do not hash to that digest",
 		},
 		{
+			// Rekor's 409 leaves no bundle behind, so the mirror is signed
+			// again, and the bundle the third call keeps is verified as any.
+			name:          "Rekor answers 409 twice and the third signature lands",
+			tagRefs:       imageName + ":v2.0.0",
+			hub:           hubOptions{signConflicts: 2},
+			wantSignCalls: 3,
+			wantCosign:    readBack(1, "v2.0.0"),
+		},
+		{
+			name:                "Rekor answers 409 on every attempt",
+			tagRefs:             imageName + ":v2.0.0",
+			hub:                 hubOptions{signConflicts: 3},
+			refusedAfterSigning: true,
+			wantSignCalls:       3,
+			noVerify:            true,
+			wantRefusal:         "hit a transparency-log conflict three times",
+		},
+		{
+			// Only a 409 is asked again; any other failure is an answer.
+			name:                "signing fails on something other than a 409",
+			tagRefs:             imageName + ":v2.0.0",
+			hub:                 hubOptions{signError: "Error: signing: getting signer: fetching ID token: 403 Forbidden"},
+			refusedAfterSigning: true,
+			wantSignCalls:       1,
+			noVerify:            true,
+			wantRefusal:         "not on a registry's rate limit or a transparency-log conflict",
+		},
+		{
 			// The same list the promotion and the public check refuse, refused
 			// here for the same reason and before the first copy: a foreign
 			// reference found halfway would leave the mirror holding the tags
@@ -450,6 +497,15 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 				"RATE_LIMIT_DELAY_SECONDS=0",
 			)
 			output, err := command.CombinedOutput()
+
+			if testCase.wantSignCalls > 0 {
+				if got := strings.Count(string(output), "COSIGN sign "); got != testCase.wantSignCalls {
+					t.Errorf("the step signed the mirror %d time(s), want %d:\n%s", got, testCase.wantSignCalls, output)
+				}
+			}
+			if testCase.noVerify && strings.Contains(string(output), "COSIGN verify-blob-attestation ") {
+				t.Errorf("the step verified a bundle no signing call kept:\n%s", output)
+			}
 
 			if testCase.wantVerifyCalls > 0 {
 				if got := strings.Count(string(output), "COSIGN verify-blob-attestation "); got != testCase.wantVerifyCalls {
