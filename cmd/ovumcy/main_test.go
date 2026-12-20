@@ -211,7 +211,7 @@ func utf16FileContents(text string, bigEndian bool) string {
 	} else {
 		out = append(out, 0xFF, 0xFE)
 	}
-	for _, unit := range []rune(text) {
+	for _, unit := range text {
 		if bigEndian {
 			out = append(out, byte(unit>>8), byte(unit))
 		} else {
