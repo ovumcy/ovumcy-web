@@ -21,6 +21,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/api"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	staticassets "github.com/ovumcy/ovumcy-web/web"
+	"github.com/valyala/fasthttp"
 )
 
 const (
@@ -100,6 +101,7 @@ const (
 // already-tested collaborator), pull it into its own tested function instead.
 func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
 	app := fiber.New(fiberConfigWithHSTS(config.Proxy, handler, config.HSTSEnabled))
+	stampPreRoutingResponses(app, config.HSTSEnabled)
 	installPerRouteBodyLimits(app, handler)
 	configureFiberMiddleware(app, config, handler)
 	registerStaticContentTypes()
@@ -584,21 +586,48 @@ func restampSecurityHeadersAfter(next fiber.Handler, enableStrictTransportSecuri
 }
 
 func setSecurityHeaders(c fiber.Ctx, enableStrictTransportSecurity bool) {
-	c.Set(headerXContentTypeOptions, xContentTypeOptionsNoSniff)
-	c.Set(headerReferrerPolicy, referrerPolicySameOrigin)
-	c.Set(headerPermissionsPolicy, permissionsPolicyDefault)
-	c.Set(headerCrossOriginOpenerPolicy, crossOriginOpenerPolicyDefault)
-	c.Set(headerCrossOriginResourcePolicy, crossOriginResourcePolicyDefault)
-	c.Set(headerXFrameOptions, xFrameOptionsDeny)
-	c.Set(headerContentSecurityPolicy, contentSecurityPolicyDefault)
-	c.Set(api.HeaderXRobotsTag, api.RobotsTagNoIndex)
+	applySecurityHeaders(c.Set, c.Path(), enableStrictTransportSecurity)
+}
+
+// applySecurityHeaders is the one list of security headers, written through
+// set so a fiber context and a raw fasthttp response share it.
+func applySecurityHeaders(set func(name, value string), path string, enableStrictTransportSecurity bool) {
+	set(headerXContentTypeOptions, xContentTypeOptionsNoSniff)
+	set(headerReferrerPolicy, referrerPolicySameOrigin)
+	set(headerPermissionsPolicy, permissionsPolicyDefault)
+	set(headerCrossOriginOpenerPolicy, crossOriginOpenerPolicyDefault)
+	set(headerCrossOriginResourcePolicy, crossOriginResourcePolicyDefault)
+	set(headerXFrameOptions, xFrameOptionsDeny)
+	set(headerContentSecurityPolicy, contentSecurityPolicyDefault)
+	set(api.HeaderXRobotsTag, api.RobotsTagNoIndex)
 	if enableStrictTransportSecurity {
-		c.Set(headerStrictTransportSecurity, strictTransportSecurityDefault)
+		set(headerStrictTransportSecurity, strictTransportSecurityDefault)
 	}
 	// Segment-bounded: /staticfoo is not the static mount, and the NotFound page
 	// it reaches renders for whoever is signed in.
-	if path := c.Path(); path != "/static" && !strings.HasPrefix(path, "/static/") {
-		c.Set("Cache-Control", "no-store")
+	if path != "/static" && !strings.HasPrefix(path, "/static/") {
+		set("Cache-Control", "no-store")
+	}
+}
+
+// stampPreRoutingResponses makes the answers fiber writes before routing carry
+// the security headers too. For a request method it does not know (501) and a
+// request naming too many trailers (431) fiber replies with a bare status
+// straight from its request handler, ahead of every middleware and without the
+// configured error handler, so neither securityHeadersMiddleware nor
+// newOvumcyErrorHandler ever sees them. A response that leaves the handler
+// without a Content-Security-Policy is exactly such an answer — every routed one
+// carries it — and is stamped here from the same header list.
+func stampPreRoutingResponses(app *fiber.App, enableStrictTransportSecurity bool) {
+	server := app.Server()
+	inner := server.Handler
+	server.Handler = func(ctx *fasthttp.RequestCtx) {
+		inner(ctx)
+		header := &ctx.Response.Header
+		if len(header.Peek(headerContentSecurityPolicy)) != 0 {
+			return
+		}
+		applySecurityHeaders(header.Set, string(ctx.Path()), enableStrictTransportSecurity)
 	}
 }
 
