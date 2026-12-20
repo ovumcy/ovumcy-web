@@ -1,10 +1,12 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -236,9 +238,27 @@ func scenarioUpgradesTheV250Format(t *testing.T) {
 		}
 
 		rebinder := newRebinder(database, fixture.key())
+		var logged bytes.Buffer
+		log.SetOutput(&logged)
 		outcomes, err := rebinder.Run(context.Background())
+		log.SetOutput(os.Stderr)
 		if err != nil {
 			t.Fatalf("Run: %v", err)
+		}
+		// Each rebound row names its owner, so a rebind is distinguishable from
+		// a routine boot, and only rebound rows do.
+		wantLines := 0
+		for _, entry := range fixture.Entries {
+			if entry.Format != "legacy" || entry.Column == models.FieldColumnOIDCLogoutIDTokenHint {
+				continue
+			}
+			wantLines++
+			if want := fmt.Sprintf("%s rebound to its owner, owner id=%d", entry.Column, entry.OwnerID); !strings.Contains(logged.String(), want) {
+				t.Fatalf("the rebind log must contain %q, got %q", want, logged.String())
+			}
+		}
+		if got := strings.Count(logged.String(), "owner id="); got != wantLines || got != 2 {
+			t.Fatalf("expected exactly %d owner lines, got %d: %q", wantLines, got, logged.String())
 		}
 		requireCounts(t, outcomes, models.FieldColumnTOTPSecret, 2, 1, 0)
 		requireCounts(t, outcomes, models.FieldColumnWebhookURL, 0, 2, 0)
