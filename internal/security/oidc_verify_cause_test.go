@@ -2,6 +2,7 @@ package security
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/url"
@@ -105,11 +106,134 @@ func TestClassifyIDTokenVerifyErrorLeavesOtherRefusalsUnclassified(t *testing.T)
 // wraps a failed JWKS fetch as "failed to verify signature: fetching keys …"
 // (oidc/verify.go, oidc/jwks.go); that is an outage, not a bad signature.
 func TestClassifyIDTokenVerifyErrorLeavesAKeyFetchOutageUnclassified(t *testing.T) {
-	outage := errors.New("failed to verify signature: fetching keys oidc: get keys failed: 503 Service Unavailable")
-	got := classifyIDTokenVerifyError(outage)
-	if errors.Is(got, ErrOIDCIDTokenSignatureInvalid) || !errors.Is(got, ErrOIDCProviderUnreachable) {
-		t.Fatalf("expected a key-fetch outage read as an unreachable provider, never a bad signature, got %v", got)
+	cases := map[string]struct {
+		message string
+		want    error
+		other   error
+	}{
+		"transport fault": {
+			message: `failed to verify signature: fetching keys oidc: get keys failed Get "https://id.example/jwks": dial tcp: connection refused`,
+			want:    ErrOIDCProviderUnreachable, other: ErrOIDCDiscoveryInvalid,
+		},
+		"non-200 key set": {
+			message: "failed to verify signature: fetching keys oidc: get keys failed: 503 Service Unavailable",
+			want:    ErrOIDCDiscoveryInvalid, other: ErrOIDCProviderUnreachable,
+		},
+		"key set that does not parse": {
+			message: "failed to verify signature: fetching keys oidc: failed to decode keys: invalid character '<' <html>",
+			want:    ErrOIDCDiscoveryInvalid, other: ErrOIDCProviderUnreachable,
+		},
 	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := classifyIDTokenVerifyError(errors.New(tc.message))
+			if errors.Is(got, ErrOIDCIDTokenSignatureInvalid) || !errors.Is(got, tc.want) || errors.Is(got, tc.other) {
+				t.Fatalf("a key-fetch failure must read as %v, never a bad signature or %v, got %v", tc.want, tc.other, got)
+			}
+		})
+	}
+}
+
+// go-oidc quotes an unsupported header alg into "oidc: malformed jwt: …", and
+// the alg is the token's to choose: whatever phrase it holds, the refusal is a
+// malformed token, never a key-fetch outage or a bad signature.
+func TestClassifyIDTokenVerifyErrorReadsAMalformedTokenWhateverItsAlgSays(t *testing.T) {
+	for _, alg := range []string{"fetching keys", "failed to verify signature", "failed to verify id token signature", "no public keys able to verify jwt", "none"} {
+		message := `oidc: malformed jwt: go-jose/go-jose: unexpected signature algorithm "` + alg + `"; expected ["RS256"]`
+		got := classifyIDTokenVerifyError(errors.New(message))
+		if !errors.Is(got, ErrOIDCIDTokenMalformed) || errors.Is(got, ErrOIDCProviderUnreachable) || errors.Is(got, ErrOIDCDiscoveryInvalid) || errors.Is(got, ErrOIDCIDTokenSignatureInvalid) {
+			t.Fatalf("alg %q: cause is not malformed alone: %v", alg, got)
+		}
+	}
+	// A phrase that is not at the head of the verifier's own message is not it.
+	embedded := errors.New(`oidc: something quoted "failed to verify signature: fetching keys"`)
+	if got := classifyIDTokenVerifyError(embedded); got != embedded {
+		t.Fatalf("a key-fetch phrase in the middle of a message was classified: %v", got)
+	}
+}
+
+// The same through the real verifier: a token whose header names an alg the
+// verifier cannot accept is refused as malformed.
+func TestExchangeCodeReadsAnUnsupportedHeaderAlgAsMalformed(t *testing.T) {
+	for _, alg := range []string{"fetching keys", "failed to verify signature"} {
+		t.Run(alg, func(t *testing.T) {
+			mock, caPEM := newMockOIDCProvider(t)
+			caFile := writeIssuerCAFile(t, caPEM)
+			header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"` + alg + `","typ":"JWT"}`))
+			payload := base64.RawURLEncoding.EncodeToString([]byte(`{"iss":"` + mock.issuer + `"}`))
+			mock.idToken = header + "." + payload + "." + base64.RawURLEncoding.EncodeToString([]byte("sig"))
+			_, err := newExchangeTestClient(t, mock, caFile).ExchangeCode(context.Background(), "auth-code", "verifier-xyz", "nonce-cause")
+			if !errors.Is(err, ErrOIDCIDTokenMalformed) || errors.Is(err, ErrOIDCProviderUnreachable) || errors.Is(err, ErrOIDCIDTokenSignatureInvalid) {
+				t.Fatalf("alg %q: want malformed alone, got %v", alg, err)
+			}
+		})
+	}
+}
+
+func TestClassifyDiscoveryErrorTellsATransportFaultFromAnUnusableAnswer(t *testing.T) {
+	transport := classifyDiscoveryError(&url.Error{Op: "Get", URL: "https://id.example/.well-known/openid-configuration", Err: errors.New("connection refused")})
+	if !errors.Is(transport, ErrOIDCProviderUnreachable) || errors.Is(transport, ErrOIDCDiscoveryInvalid) {
+		t.Fatalf("transport fault: %v", transport)
+	}
+	if got := classifyDiscoveryError(context.DeadlineExceeded); !errors.Is(got, ErrOIDCProviderUnreachable) {
+		t.Fatalf("timeout: %v", got)
+	}
+	for _, answer := range []error{
+		errors.New("404 Not Found: <html>"),
+		errors.New("oidc: failed to decode provider discovery object: invalid character"),
+		&oidc.IssuerMismatchError{Provided: "https://id.example", Discovered: "https://other.example"},
+	} {
+		if got := classifyDiscoveryError(answer); !errors.Is(got, ErrOIDCDiscoveryInvalid) || errors.Is(got, ErrOIDCProviderUnreachable) {
+			t.Fatalf("%v: %v", answer, got)
+		}
+	}
+}
+
+// Through loadProvider: a refused discovered endpoint and a document that does
+// not parse are discovery_invalid; a provider nobody answers for is unreachable.
+func TestLoadProviderNamesDiscoveryInvalidAndUnreachableApart(t *testing.T) {
+	load := func(t *testing.T, mock *mockOIDCProvider, issuer string, caPEM []byte) error {
+		t.Helper()
+		client := NewOIDCClient(OIDCConfig{
+			Enabled: true, IssuerURL: issuer, ClientID: "ovumcy", ClientSecret: "test-secret",
+			RedirectURL: "https://ovumcy.example/auth/oidc/callback", CAFile: writeIssuerCAFile(t, caPEM),
+			LoginMode: OIDCLoginModeHybrid, LogoutMode: OIDCLogoutModeAuto,
+		})
+		_, _, err := client.loadProvider(client.clientContext(context.Background()))
+		return err
+	}
+	document := func(issuer string, endpoints string) string {
+		return `{"issuer": "` + issuer + `", ` + endpoints + `, "response_types_supported": ["code"], "subject_types_supported": ["public"], "id_token_signing_alg_values_supported": ["RS256"]}`
+	}
+	cases := map[string]func(mock *mockOIDCProvider) string{
+		"foreign jwks_uri": func(mock *mockOIDCProvider) string {
+			return document(mock.issuer, `"authorization_endpoint": "`+mock.issuer+`/authorize", "token_endpoint": "`+mock.issuer+`/token", "jwks_uri": "https://other.example/jwks"`)
+		},
+		"foreign token_endpoint": func(mock *mockOIDCProvider) string {
+			return document(mock.issuer, `"authorization_endpoint": "`+mock.issuer+`/authorize", "token_endpoint": "https://other.example/token", "jwks_uri": "`+mock.issuer+`/jwks"`)
+		},
+		"foreign authorization_endpoint": func(mock *mockOIDCProvider) string {
+			return document(mock.issuer, `"authorization_endpoint": "https://other.example/authorize", "token_endpoint": "`+mock.issuer+`/token", "jwks_uri": "`+mock.issuer+`/jwks"`)
+		},
+		"document that does not parse": func(*mockOIDCProvider) string { return "<html>not json</html>" },
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			mock, caPEM := newMockOIDCProvider(t)
+			mock.discoveryRawBody = body(mock)
+			err := load(t, mock, mock.issuer, caPEM)
+			if !errors.Is(err, ErrOIDCDiscoveryInvalid) || errors.Is(err, ErrOIDCProviderUnreachable) {
+				t.Fatalf("want discovery_invalid alone, got %v", err)
+			}
+		})
+	}
+	t.Run("nobody answers", func(t *testing.T) {
+		mock, caPEM := newMockOIDCProvider(t)
+		err := load(t, mock, "https://127.0.0.1:1", caPEM)
+		if !errors.Is(err, ErrOIDCProviderUnreachable) || errors.Is(err, ErrOIDCDiscoveryInvalid) {
+			t.Fatalf("want provider_unreachable alone, got %v", err)
+		}
+	})
 }
 
 // C6: go-oidc quotes the token's own iss and aud in the messages it builds, so

@@ -56,6 +56,8 @@ func TestOIDCCallbackAuditsEachExchangeRefusalUnderItsOwnCause(t *testing.T) {
 		"signature_invalid":    security.ErrOIDCIDTokenSignatureInvalid,
 		"exchange":             security.ErrOIDCTokenExchangeFailed,
 		"provider_unreachable": security.ErrOIDCProviderUnreachable,
+		"discovery_invalid":    security.ErrOIDCDiscoveryInvalid,
+		"malformed":            security.ErrOIDCIDTokenMalformed,
 	}
 	for cause, sentinel := range cases {
 		var out bytes.Buffer
@@ -74,6 +76,23 @@ func TestOIDCCallbackAuditsEachExchangeRefusalUnderItsOwnCause(t *testing.T) {
 	runOIDCCallbackWithAuthError(t, services.ErrOIDCCallbackInvalid, true)
 	if got := oidcCallbackAuditCause(t, invalid.String()); got != "code_missing" {
 		t.Errorf("a callback without a code: cause = %q, want code_missing", got)
+	}
+}
+
+// Two different causes get the same reply down to the byte (status, location,
+// cookies and body): the visitor cannot read the cause the operator can.
+func TestOIDCCallbackReplyIsByteIdenticalAcrossCauses(t *testing.T) {
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	log.SetOutput(&bytes.Buffer{})
+
+	signature := runOIDCCallbackWithAuthError(t, errors.Join(services.ErrOIDCAuthenticationFailed, security.ErrOIDCIDTokenSignatureInvalid), true)
+	unreachable := runOIDCCallbackWithAuthError(t, errors.Join(services.ErrOIDCAuthenticationFailed, security.ErrOIDCProviderUnreachable), true)
+	if signature.status == 0 || signature.location == "" || signature.setCookies == "" {
+		t.Fatalf("the compared reply is empty, the comparison proves nothing: %+v", signature)
+	}
+	if signature != unreachable {
+		t.Fatalf("replies differ between causes: %+v vs %+v", signature, unreachable)
 	}
 }
 

@@ -186,6 +186,10 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 			fields = append(fields, securityEventField("cause", "exchange"))
 		case errors.Is(err, security.ErrOIDCProviderUnreachable):
 			fields = append(fields, securityEventField("cause", "provider_unreachable"))
+		case errors.Is(err, security.ErrOIDCDiscoveryInvalid):
+			fields = append(fields, securityEventField("cause", "discovery_invalid"))
+		case errors.Is(err, security.ErrOIDCIDTokenMalformed):
+			fields = append(fields, securityEventField("cause", "malformed"))
 		case errors.Is(err, services.ErrOIDCCallbackInvalid):
 			fields = append(fields, securityEventField("cause", "code_missing"))
 		}
