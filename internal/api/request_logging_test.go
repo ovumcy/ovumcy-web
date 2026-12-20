@@ -2,9 +2,79 @@ package api
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/gofiber/fiber/v3"
 )
+
+// A middleware mounted on a prefix is a registered route carrying the HTTP
+// method, so SafeRequestLogPath must tell it from an endpoint by whether the
+// template covers the whole path. Without that, a refusal raised inside the
+// middleware logged the mount prefix instead of the request path.
+func TestSafeRequestLogPathNamesTheRequestNotTheMountedPrefix(t *testing.T) {
+	cases := []struct {
+		name   string
+		target string
+		want   string
+	}{
+		{"prefix middleware on an endpoint path", "/api/v1/sessions", "/api/v1/sessions"},
+		{"prefix middleware on a deeper path", "/api/v1/zz-unknown/deeper", "/api/v1/zz-unknown/deeper"},
+		{"unknown path is not logged as root", "/zz-unknown", "/zz-unknown"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var logged string
+			app := fiber.New()
+			app.Use("/api/v1", func(c fiber.Ctx) error {
+				logged = SafeRequestLogPath(c)
+				return c.SendStatus(http.StatusForbidden)
+			})
+			app.Use(func(c fiber.Ctx) error {
+				logged = SafeRequestLogPath(c)
+				return c.SendStatus(http.StatusNotFound)
+			})
+			mustAppResponse(t, app, httptest.NewRequest(http.MethodPost, tc.target, nil))
+			if logged != tc.want {
+				t.Fatalf("SafeRequestLogPath(%q) = %q, want %q", tc.target, logged, tc.want)
+			}
+		})
+	}
+}
+
+// The lines print the path with %s, so a control character must leave as a
+// visible escape, never as a byte that starts a forged line.
+func TestEscapeLogControlCharacters(t *testing.T) {
+	for input, want := range map[string]string{
+		"/plain/path":       "/plain/path",
+		"/a\nb":             `/a\x0ab`,
+		"/a\r\x00b":         `/a\x0d\x00b`,
+		"/caf\u00e9/ok":     "/caf\u00e9/ok",
+		"/\u0085next-line":  `/\x85next-line`,
+		"/tab\there":        `/tab\x09here`,
+		"/del\x7fcharacter": `/del\x7fcharacter`,
+	} {
+		if got := escapeLogControlCharacters(input); got != want {
+			t.Errorf("escapeLogControlCharacters(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+// An endpoint route still logs its template, so ids stay generalized.
+func TestSafeRequestLogPathKeepsTheTemplateOfAnEndpointRoute(t *testing.T) {
+	var logged string
+	app := fiber.New()
+	app.Get("/api/v1/days/:date", func(c fiber.Ctx) error {
+		logged = SafeRequestLogPath(c)
+		return c.SendStatus(http.StatusOK)
+	})
+	mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/api/v1/days/2026-01-02", nil))
+	if logged != "/api/v1/days/:date" {
+		t.Fatalf("logged %q, want the route template", logged)
+	}
+}
 
 func TestSafeLogError(t *testing.T) {
 	cases := []struct {
