@@ -13,6 +13,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/security"
+	"github.com/valyala/fasthttp"
 )
 
 var auditAccountRefPattern = regexp.MustCompile(`account_ref="([^"]*)"`)
@@ -43,6 +44,27 @@ func auditLineRefs(text string, action string) []string {
 		refs = append(refs, match[1])
 	}
 	return refs
+}
+
+// A handler that cannot derive the key (no SECRET_KEY) leaves the request
+// without a reference rather than with a constant one that would group every
+// account together; a configured one, as the control, does attach it.
+func TestNoteAuditAccountAttachesNothingWithoutAKey(t *testing.T) {
+	app := fiber.New()
+	c := app.AcquireCtx(&fasthttp.RequestCtx{})
+	defer app.ReleaseCtx(c)
+
+	(&Handler{auditLogEnabled: true, secretKey: []byte("0123456789abcdef0123456789abcdef")}).noteAuditAccount(c, "owner@example.com")
+	if _, ok := auditAccountRefField(c, "auth.login"); !ok {
+		t.Fatal("control: a configured key attached no reference, so the absence below proves nothing")
+	}
+
+	keyless := app.AcquireCtx(&fasthttp.RequestCtx{})
+	defer app.ReleaseCtx(keyless)
+	(&Handler{auditLogEnabled: true}).noteAuditAccount(keyless, "owner@example.com")
+	if field, ok := auditAccountRefField(keyless, "auth.login"); ok {
+		t.Fatalf("a handler without a key attached %+v", field)
+	}
 }
 
 func TestPreSessionAuthEventsCarryAKeyedAccountPseudonym(t *testing.T) {

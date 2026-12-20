@@ -193,6 +193,9 @@ type mockOIDCProvider struct {
 	// path can be driven end-to-end. Left empty it keeps the historical 501
 	// stub, so pre-existing tests that never exchange a code are unaffected.
 	idToken string
+	// omitIDToken answers the token request with a well-formed response that
+	// carries no id_token at all.
+	omitIDToken bool
 
 	// discoveryPadding, jwksPadding and tokenPadding add a filler member of
 	// that many bytes to the respective response while keeping it a valid
@@ -312,6 +315,11 @@ func (m *mockOIDCProvider) serveDiscoveryDocument(w http.ResponseWriter, r *http
 // once a test sets mock.idToken it returns a well-formed token response so the
 // production ExchangeCode path can run against a real signed id_token.
 func (m *mockOIDCProvider) serveToken(w http.ResponseWriter, r *http.Request) {
+	if m.omitIDToken {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "test-access-token", "token_type": "Bearer", "expires_in": 3600})
+		return
+	}
 	if m.idToken == "" {
 		http.Error(w, "token stub: PoC tests do not exchange the code", http.StatusNotImplemented)
 		return
