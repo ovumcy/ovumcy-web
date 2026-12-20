@@ -101,6 +101,22 @@ func TestResolveSecretKey(t *testing.T) {
 		}
 	})
 
+	for name, mark := range map[string]string{"little-endian": "\xff\xfe", "big-endian": "\xfe\xff"} {
+		t.Run("warns about a UTF-16 "+name+" byte-order mark in SECRET_KEY_FILE", func(t *testing.T) {
+			t.Setenv("SECRET_KEY", "")
+			t.Setenv("SECRET_KEY_FILE", writeSecretKeyFile(t, mark+valid+"\n"))
+			originalWriter := log.Writer()
+			defer log.SetOutput(originalWriter)
+			var logged bytes.Buffer
+			log.SetOutput(&logged)
+
+			_, _ = resolveSecretKey()
+			if !strings.Contains(logged.String(), "UTF-16 byte-order mark") {
+				t.Fatalf("no UTF-16 byte-order-mark warning was logged: %q", logged.String())
+			}
+		})
+	}
+
 	t.Run("SECRET_KEY takes precedence over SECRET_KEY_FILE", func(t *testing.T) {
 		t.Setenv("SECRET_KEY", valid)
 		t.Setenv("SECRET_KEY_FILE", filepath.Join(t.TempDir(), "missing-secret.txt"))

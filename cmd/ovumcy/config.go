@@ -18,7 +18,11 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
-var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
+var (
+	utf8BOM    = []byte{0xEF, 0xBB, 0xBF}
+	utf16LEBOM = []byte{0xFF, 0xFE}
+	utf16BEBOM = []byte{0xFE, 0xFF}
+)
 
 type runtimeConfig struct {
 	Location         *time.Location
@@ -695,6 +699,12 @@ func resolveSecretFromEnvOrFile(envVar, fileEnvVar string, maxBytes int64) (stri
 	// editor artefact so a re-save without it is not a mystery key change.
 	if bytes.HasPrefix(content, utf8BOM) {
 		log.Printf("config: WARNING %s starts with a UTF-8 byte-order mark, which is kept as part of %s; saving the file without it changes the value", fileEnvVar, envVar)
+	}
+	// A UTF-16 file (the PowerShell 5.1 redirect default) starts FF FE or FE FF;
+	// its value is not the text the operator typed, and the mark and the NUL
+	// padding count toward the length floor, so name the encoding too.
+	if bytes.HasPrefix(content, utf16LEBOM) || bytes.HasPrefix(content, utf16BEBOM) {
+		log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes, not as text, so re-save it as UTF-8 without a mark", fileEnvVar)
 	}
 	return strings.TrimSpace(string(content)), nil
 }
