@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -91,6 +92,36 @@ func TestLocalPasswordSetupStartReissuesTheSessionWithTheOriginalExpiry(t *testi
 	got := authCookieExpiry(t, reissued)
 	if diff := got.Sub(original); diff > 2*time.Second || diff < -2*time.Second {
 		t.Fatalf("re-issued session expires %v, the original %v: want the same expiry, not a fresh lifetime", got, original)
+	}
+}
+
+// The spend has committed when the re-issue fails, so the device is signed out
+// (cookie cleared) and no step-up cookie goes out; the code stays spent.
+func TestLocalPasswordSetupStartReissueFailureSignsTheDeviceOut(t *testing.T) {
+	t.Parallel()
+	var armed atomic.Bool
+	hooks := &revokingWriteHooks{sessionIssuanceFault: func() error {
+		if armed.Load() {
+			return errors.New("injected session issuance fault")
+		}
+		return nil
+	}}
+	fixture, recoveryCode := newTwoFactorStepupFixtureWithOptions(t, "stepup-reissue-fault@example.com", onboardingTestAppOptions{revokingWrites: hooks, sessionIssuanceFault: hooks.sessionIssuanceFault})
+	armed.Store(true)
+
+	response := fixture.postStartWithCode(t, recoveryCode)
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode < http.StatusBadRequest {
+		t.Fatalf("status = %d, want a refusal", response.StatusCode)
+	}
+	assertAuthCookieCleared(t, fixture.app, response, fixture.cookieSecure)
+	for _, c := range response.Cookies() {
+		if c.Name == secureWireName(t, oidcStepupCookieName) && c.Value != "" {
+			t.Fatal("a failed re-issue minted a step-up cookie")
+		}
+	}
+	if fixture.reload(t).RecoveryCodeHash != "" {
+		t.Fatal("the committed spend was not kept")
 	}
 }
 

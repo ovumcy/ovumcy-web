@@ -351,7 +351,15 @@ func (handler *Handler) rotateOIDCLogoutState(c fiber.Ctx, newSessionID string) 
 // its success arm, writing a success toast, a redirect or a `data_cleared`
 // flash over the refusal that had just been written.
 func (handler *Handler) refreshCurrentSession(c fiber.Ctx, user *models.User, scope string) (APIErrorSpec, bool) {
-	session, err := handler.prepareAuthCookie(user, sessionWasRemembered(c))
+	return handler.reissueCurrentSession(c, user, scope, func() (preparedSession, error) {
+		return handler.prepareAuthCookie(user, sessionWasRemembered(c))
+	})
+}
+
+// reissueCurrentSession is the refusal handling both refreshes share; prepare
+// is the one thing they differ in, the lifetime the new session gets.
+func (handler *Handler) reissueCurrentSession(c fiber.Ctx, user *models.User, scope string, prepare func() (preparedSession, error)) (APIErrorSpec, bool) {
+	session, err := prepare()
 	if err != nil {
 		handler.clearAuthCookie(c)
 		spec := authSessionCreateErrorSpec()
@@ -379,18 +387,9 @@ func (handler *Handler) refreshCurrentSessionKeepingExpiry(c fiber.Ctx, user *mo
 			ttl = remaining
 		}
 	}
-	session, err := handler.prepareAuthCookieWithTTL(user, remembered, ttl)
-	if err != nil {
-		handler.clearAuthCookie(c)
-		spec := authSessionCreateErrorSpec()
-		if errors.Is(err, services.ErrAuthUnsupportedRole) {
-			spec = authWebSignInUnavailableErrorSpec()
-		}
-		handler.logSecurityError(c, scope, spec)
-		return spec, false
-	}
-	handler.installRefreshedSession(c, user, session, scope)
-	return APIErrorSpec{}, true
+	return handler.reissueCurrentSession(c, user, scope, func() (preparedSession, error) {
+		return handler.prepareAuthCookieWithTTL(user, remembered, ttl)
+	})
 }
 
 // refuseSessionRevokedDuring answers a posture change that found this
