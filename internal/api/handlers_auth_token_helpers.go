@@ -33,7 +33,10 @@ func (handler *Handler) prepareAuthCookie(user *models.User, rememberMe bool) (p
 	if rememberMe {
 		tokenTTL = handler.rememberMeLifetime()
 	}
+	return handler.prepareAuthCookieWithTTL(user, rememberMe, tokenTTL)
+}
 
+func (handler *Handler) prepareAuthCookieWithTTL(user *models.User, rememberMe bool, tokenTTL time.Duration) (preparedSession, error) {
 	token, sessionID, err := handler.buildTokenWithSessionID(user, tokenTTL)
 	if err != nil {
 		return preparedSession{}, err
@@ -349,6 +352,34 @@ func (handler *Handler) rotateOIDCLogoutState(c fiber.Ctx, newSessionID string) 
 // flash over the refusal that had just been written.
 func (handler *Handler) refreshCurrentSession(c fiber.Ctx, user *models.User, scope string) (APIErrorSpec, bool) {
 	session, err := handler.prepareAuthCookie(user, sessionWasRemembered(c))
+	if err != nil {
+		handler.clearAuthCookie(c)
+		spec := authSessionCreateErrorSpec()
+		if errors.Is(err, services.ErrAuthUnsupportedRole) {
+			spec = authWebSignInUnavailableErrorSpec()
+		}
+		handler.logSecurityError(c, scope, spec)
+		return spec, false
+	}
+	handler.installRefreshedSession(c, user, session, scope)
+	return APIErrorSpec{}, true
+}
+
+// refreshCurrentSessionKeepingExpiry is refreshCurrentSession for a write that
+// precedes the account's first factor (a recovery code spent at the SSO
+// local-password setup start, on a session only the provider vouched for): the
+// re-issued session ends when the one it replaces ended, so the write cannot
+// stretch a session's life to a fresh full lifetime. A session whose dates
+// cannot be read gets the default lifetime, never a longer one.
+func (handler *Handler) refreshCurrentSessionKeepingExpiry(c fiber.Ctx, user *models.User, scope string) (APIErrorSpec, bool) {
+	remembered := sessionWasRemembered(c)
+	ttl := defaultAuthTokenTTL
+	if session, ok := currentAuthSession(c); ok && session != nil && session.ExpiresAt != nil {
+		if remaining := time.Until(session.ExpiresAt.Time); remaining > 0 && remaining < handler.rememberMeLifetime() {
+			ttl = remaining
+		}
+	}
+	session, err := handler.prepareAuthCookieWithTTL(user, remembered, ttl)
 	if err != nil {
 		handler.clearAuthCookie(c)
 		spec := authSessionCreateErrorSpec()

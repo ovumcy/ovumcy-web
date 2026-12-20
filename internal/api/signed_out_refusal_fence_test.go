@@ -18,15 +18,16 @@ import (
 // lives there, so a caller added without a fetch case still gets the 401, and
 // this list makes the new caller name its regression.
 var signedOutRefusalFenceCallers = map[string]string{
-	"respondMappedError":      "TestStaleSessionSymptomCreateAnswersSignedOutOnEveryTransport/fetch*",
-	"ChangePassword":          "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/password change (fetch), TestSettingsPostureReissueFailureAnswersSignedOut/password change (fetch)",
-	"RegenerateRecoveryCode":  "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/recovery code regeneration (fetch)",
-	"VerifyTOTP2FAEnrollment": "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/TOTP enrollment (fetch), TestSettingsPostureReissueFailureAnswersSignedOut/TOTP enrollment (fetch)",
-	"DisableTOTP2FA":          "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/TOTP disable (fetch), TestSettingsPostureReissueFailureAnswersSignedOut/TOTP disable (fetch)",
-	"ClearAllData":            "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/clear data (fetch)",
-	"DeleteAccount":           "TestDeleteAccountRefusesASessionARevocationCommittedMidwayWouldNotReach/fetch",
-	"ConfirmOIDCIdentityLink": "TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNotReach/link (fetch)*",
-	"UnlinkOIDCIdentity":      "TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNotReach/unlink (fetch)*",
+	"respondMappedError":            "TestStaleSessionSymptomCreateAnswersSignedOutOnEveryTransport/fetch*",
+	"ChangePassword":                "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/password change (fetch), TestSettingsPostureReissueFailureAnswersSignedOut/password change (fetch)",
+	"RegenerateRecoveryCode":        "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/recovery code regeneration (fetch)",
+	"VerifyTOTP2FAEnrollment":       "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/TOTP enrollment (fetch), TestSettingsPostureReissueFailureAnswersSignedOut/TOTP enrollment (fetch)",
+	"DisableTOTP2FA":                "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/TOTP disable (fetch), TestSettingsPostureReissueFailureAnswersSignedOut/TOTP disable (fetch)",
+	"StartLocalPasswordSetupReauth": "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/local password setup start by recovery code (fetch)/sign-out everywhere before the write",
+	"ClearAllData":                  "TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotReach/clear data (fetch)",
+	"DeleteAccount":                 "TestDeleteAccountRefusesASessionARevocationCommittedMidwayWouldNotReach/fetch",
+	"ConfirmOIDCIdentityLink":       "TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNotReach/link (fetch)*",
+	"UnlinkOIDCIdentity":            "TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNotReach/unlink (fetch)*",
 }
 
 // signedOutRedirectDirectCallers may call redirectSignedOutRefusal past the

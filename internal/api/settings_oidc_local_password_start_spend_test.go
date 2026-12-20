@@ -1,0 +1,119 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ovumcy/ovumcy-web/internal/services"
+)
+
+// A spend that fails for a reason other than a moved session version answers
+// the internal error, leaves the code standing and sends nobody to the provider
+// with a step-up cookie in hand.
+func TestLocalPasswordSetupStartRecoveryCodeSpendFaultLeavesTheCodeStanding(t *testing.T) {
+	t.Parallel()
+	hooks := &revokingWriteHooks{consumeFault: func() error { return errors.New("injected spend fault") }}
+	fixture, recoveryCode := newTwoFactorStepupFixtureWithOptions(t, "stepup-spend-fault@example.com", onboardingTestAppOptions{revokingWrites: hooks})
+	before := fixture.reload(t)
+
+	response := fixture.postStartWithCode(t, recoveryCode)
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", response.StatusCode)
+	}
+	if got := readAPIError(t, response.Body); got != "totp internal error" {
+		t.Fatalf("error key = %q, want %q", got, "totp internal error")
+	}
+	for _, c := range response.Cookies() {
+		if c.Name == secureWireName(t, oidcStepupCookieName) && c.Value != "" {
+			t.Fatal("a failed spend minted a step-up cookie")
+		}
+	}
+	after := fixture.reload(t)
+	if after.RecoveryCodeHash != before.RecoveryCodeHash || after.AuthSessionVersion != before.AuthSessionVersion {
+		t.Fatal("a failed spend still changed the recovery code or the session version")
+	}
+}
+
+// The provider's authorize URL is resolved before the spend: a start the
+// provider cannot serve leaves the presented recovery code standing, so the
+// owner can retry with it.
+func TestLocalPasswordSetupStartWithAFailingProviderKeepsTheRecoveryCode(t *testing.T) {
+	t.Parallel()
+	fixture, recoveryCode := newTwoFactorStepupFixture(t, "stepup-provider-down@example.com")
+	fixture.oidcStub.reauthStartErr = services.ErrOIDCUnavailable
+	before := fixture.reload(t)
+
+	response := fixture.postStartWithCode(t, recoveryCode)
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode < http.StatusBadRequest {
+		t.Fatalf("status = %d, want a refusal", response.StatusCode)
+	}
+	for _, c := range response.Cookies() {
+		if (c.Name == secureWireName(t, oidcStepupCookieName) || c.Name == secureWireName(t, authCookieName)) && c.Value != "" {
+			t.Fatalf("a refused start set the %s cookie", c.Name)
+		}
+	}
+	after := fixture.reload(t)
+	if after.RecoveryCodeHash == "" || after.RecoveryCodeHash != before.RecoveryCodeHash {
+		t.Fatal("a provider failure burned the recovery code")
+	}
+	if after.AuthSessionVersion != before.AuthSessionVersion {
+		t.Fatal("a provider failure advanced the session version")
+	}
+}
+
+// The session re-issued after the spend ends when the session it replaces
+// ended: the spend is made before the owner's first factor on a session only
+// the provider vouched for, so it must not grant a fresh full lifetime.
+func TestLocalPasswordSetupStartReissuesTheSessionWithTheOriginalExpiry(t *testing.T) {
+	t.Parallel()
+	fixture, recoveryCode := newTwoFactorStepupFixture(t, "stepup-keeps-expiry@example.com")
+	original := authCookieExpiry(t, fixture.authCookie)
+
+	response := fixture.postStartWithCode(t, recoveryCode)
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("start: status = %d, want 200", response.StatusCode)
+	}
+	var reissued string
+	for _, c := range response.Cookies() {
+		if c.Name == secureWireName(t, authCookieName) && c.Value != "" {
+			reissued = c.Name + "=" + c.Value
+		}
+	}
+	if reissued == "" {
+		t.Fatal("the start did not re-issue the session")
+	}
+	got := authCookieExpiry(t, reissued)
+	if diff := got.Sub(original); diff > 2*time.Second || diff < -2*time.Second {
+		t.Fatalf("re-issued session expires %v, the original %v: want the same expiry, not a fresh lifetime", got, original)
+	}
+}
+
+func authCookieExpiry(t *testing.T, cookiePair string) time.Time {
+	t.Helper()
+	_, value, ok := strings.Cut(cookiePair, "=")
+	if !ok {
+		t.Fatalf("malformed cookie pair %q", cookiePair)
+	}
+	codec, err := newSecureCookieCodec([]byte(testAppSecretKey))
+	if err != nil {
+		t.Fatalf("newSecureCookieCodec: %v", err)
+	}
+	token, err := codec.open(authCookieName, value)
+	if err != nil {
+		t.Fatalf("open the auth cookie: %v", err)
+	}
+	claims, err := services.ParseAuthSessionToken([]byte(testAppSecretKey), string(token), time.Now())
+	if err != nil {
+		t.Fatalf("parse the auth session token: %v", err)
+	}
+	if claims.ExpiresAt == nil {
+		t.Fatal("the session token carries no expiry")
+	}
+	return claims.ExpiresAt.Time
+}

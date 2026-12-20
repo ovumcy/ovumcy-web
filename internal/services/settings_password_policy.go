@@ -134,7 +134,9 @@ func (service *SettingsService) ChangePassword(ctx context.Context, attempt Reau
 // FinalizeLocalPasswordSetup call commits the change once re-auth succeeds.
 //
 // Splitting prepare/finalize this way means a failed or abandoned re-auth
-// leaves no half-completed state in the DB, and the plaintext password never
+// enrolls nothing: the only write before the finalize is the spend of a
+// recovery code presented as the second factor at the start, which an
+// abandoned start deliberately leaves spent. The plaintext password never
 // has to survive the redirect through the identity provider.
 func (service *SettingsService) PrepareLocalPasswordHash(user *models.User, newPassword string, confirmPassword string) (string, error) {
 	if user == nil || user.LocalAuthEnabled {

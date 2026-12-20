@@ -300,9 +300,10 @@ func (service *TOTPService) DisableTOTP(ctx context.Context, userID uint, expect
 	return nil
 }
 
-// SpendRecoveryCodeForForcedReset spends the recovery code the second-factor
-// challenge of an operator-forced reset was answered with (or the second factor
-// of a local-password setup start), in one write that
+// SpendRecoveryCodeForForcedReset spends the recovery code that answered a
+// second-factor challenge — the operator-forced reset's, or the SSO
+// local-password setup start's (the name is the first flow's; both share this
+// one compare-and-set) — in one write that
 // also advances auth_session_version from expectedSessionVersion, and returns
 // the version it left. The reset token is minted only after it, bound to that
 // version, so the code cannot be presented a second time while the reset is

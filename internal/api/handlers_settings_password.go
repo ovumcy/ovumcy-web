@@ -124,7 +124,15 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	// this device's session is re-issued at the version it left and the step-up
 	// state is bound to that same version; the finalize replaces the (now empty)
 	// recovery code from there. An authenticator code spends nothing here.
+	// Everything that can fail on the network (the provider's discovery and the
+	// authorize URL) runs BEFORE the spend, so a provider outage leaves the code
+	// standing. The one refusal that cannot be seen early is a provider that
+	// answers without auth_time: that is read from the token at the callback,
+	// after the spend, so an owner on such a provider holds a spent code and
+	// regenerates it rather than retrying.
 	secondFactor := false
+	spendRecoveryCode := false
+	var proof services.TOTPDisableProof
 	boundVersion := services.NormalizeAuthSessionVersion(user.AuthSessionVersion)
 	if user.TOTPEnabled {
 		codeInput := secondFactorCodeInput{}
@@ -132,7 +140,8 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 			return handler.respondMappedError(c, recoveryCodeSecondFactorErrorSpec(services.ErrTOTPDisableCodeMalformed))
 		}
 		attempt := services.ReauthAttempt{ClientKey: requestClientKey(c), UserID: user.ID, Now: time.Now()}
-		proof, err := handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, attempt, *user, strings.TrimSpace(codeInput.Code))
+		var err error
+		proof, err = handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, attempt, *user, strings.TrimSpace(codeInput.Code))
 		if err != nil {
 			spec := recoveryCodeSecondFactorErrorSpec(err)
 			if !errors.Is(err, services.ErrTOTPDisableCodeMalformed) {
@@ -141,29 +150,7 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 			return handler.respondMappedError(c, spec)
 		}
 		secondFactor = true
-		if proof.RecoveryCodeUsed() {
-			spentVersion, err := handler.totpService.SpendRecoveryCodeForForcedReset(c.Context(), user.ID, boundVersion, proof)
-			if err != nil {
-				if errors.Is(err, services.ErrAuthSessionVersionChanged) {
-					return handler.respondSignedOutRefusal(c, handler.refuseSessionRevokedDuring(c, "auth.local_password_setup.start", "local_password_setup"))
-				}
-				spec := totpInternalErrorSpec()
-				handler.logSecurityError(c, "auth.local_password_setup.start", spec)
-				return handler.respondMappedError(c, spec)
-			}
-			// Logged before the reissue attempt: the spend has committed either way.
-			handler.logSecurityEvent(c, "auth.local_password_setup.start", "recovery_code_consumed")
-			boundVersion = spentVersion
-			user.AuthSessionVersion = spentVersion
-			user.RecoveryCodeHash = ""
-			user.RecoveryCodeRevealedAt = nil
-			if _, ok := handler.refreshCurrentSession(c, user, "auth.local_password_setup.start"); !ok {
-				// codecov:ignore:start -- owner-only route: only the AEAD seal error
-				// is left, and no request-shaped input provokes it.
-				return handler.respondSignedOutRefusal(c, settingsOIDCReauthStaleErrorSpec())
-				// codecov:ignore:end
-			}
-		}
+		spendRecoveryCode = proof.RecoveryCodeUsed()
 	}
 
 	state, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, user.ID, preparedHash, boundVersion, secondFactor)
@@ -174,6 +161,41 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 		return handler.respondMappedError(c, spec)
 		// codecov:ignore:end
 	}
+
+	ctx, cancel := oidcRequestContext(c)
+	defer cancel()
+
+	authURL, err := handler.oidcService.StartReauth(ctx, state.State, state.Nonce, state.CodeVerifier)
+	if err != nil {
+		spec := mapSettingsOIDCError(err)
+		handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+		return handler.respondMappedError(c, spec)
+	}
+
+	if spendRecoveryCode {
+		spentVersion, err := handler.totpService.SpendRecoveryCodeForForcedReset(c.Context(), user.ID, boundVersion, proof)
+		if err != nil {
+			if errors.Is(err, services.ErrAuthSessionVersionChanged) {
+				return handler.respondSignedOutRefusal(c, handler.refuseSessionRevokedDuring(c, "auth.local_password_setup.start", "local_password_setup"))
+			}
+			spec := totpInternalErrorSpec()
+			handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+			return handler.respondMappedError(c, spec)
+		}
+		// Logged before the reissue attempt: the spend has committed either way.
+		handler.logSecurityEvent(c, "auth.local_password_setup.start", "recovery_code_consumed")
+		state.SessionVersion = spentVersion
+		user.AuthSessionVersion = spentVersion
+		user.RecoveryCodeHash = ""
+		user.RecoveryCodeRevealedAt = nil
+		if _, ok := handler.refreshCurrentSessionKeepingExpiry(c, user, "auth.local_password_setup.start"); !ok {
+			// codecov:ignore:start -- owner-only route: only the AEAD seal error
+			// is left, and no request-shaped input provokes it.
+			return handler.respondSignedOutRefusal(c, settingsOIDCReauthStaleErrorSpec())
+			// codecov:ignore:end
+		}
+	}
+
 	if err := handler.setOIDCStepupCookie(c, state); err != nil {
 		// codecov:ignore:start -- the setter's only failure is a non-secure
 		// cookie posture, and boot refuses OIDC_ENABLED=true without
@@ -188,17 +210,6 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	// for the stepup cookie first, but two competing flows for the same user
 	// are an indicator of confusion at best and CSRF at worst.
 	handler.clearOIDCStateCookie(c)
-
-	ctx, cancel := oidcRequestContext(c)
-	defer cancel()
-
-	authURL, err := handler.oidcService.StartReauth(ctx, state.State, state.Nonce, state.CodeVerifier)
-	if err != nil {
-		handler.clearOIDCStepupCookie(c)
-		spec := mapSettingsOIDCError(err)
-		handler.logSecurityError(c, "auth.local_password_setup.start", spec)
-		return handler.respondMappedError(c, spec)
-	}
 
 	handler.logSecurityEvent(c, "auth.local_password_setup.start", "redirect_issued")
 	if acceptsJSON(c) {
