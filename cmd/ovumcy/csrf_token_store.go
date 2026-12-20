@@ -3,6 +3,8 @@ package main
 import (
 	"container/list"
 	"context"
+	"log"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -13,8 +15,14 @@ import (
 // without limit for as long as the one-hour idle window keeps its entries
 // alive. A token is about a hundred bytes, so the cap holds the store to a few
 // tens of megabytes. A browser whose token was evicted gets the ordinary CSRF
-// refusal on its next form submission and a fresh token with that answer's page.
+// refusal on its next form submission; the storage miss expires its cookie and
+// the refusal page carries no token, so the fresh one arrives with the next
+// page load.
 const csrfTokenStoreCapacity = 100_000
+
+// csrfEvictionLogInterval is the shortest gap between two lines reporting
+// that live tokens were dropped to make room.
+const csrfEvictionLogInterval = time.Minute
 
 // boundedTokenStore is the CSRF middleware's in-memory token storage with a
 // ceiling on its size. Entries are kept in the order they were last written;
@@ -27,6 +35,12 @@ type boundedTokenStore struct {
 	now      func() time.Time
 	order    *list.List
 	entries  map[string]*list.Element
+
+	// logEvictions turns on the throttled live-eviction line; the operator's
+	// audit switch decides it, as for every other security event.
+	logEvictions bool
+	liveEvicted  int
+	lastEvictLog time.Time
 }
 
 type boundedTokenEntry struct {
@@ -42,6 +56,14 @@ func newBoundedTokenStore(capacity int) *boundedTokenStore {
 		order:    list.New(),
 		entries:  make(map[string]*list.Element),
 	}
+}
+
+// newAuditedBoundedTokenStore is the production constructor: the live-eviction
+// line follows the operator's audit switch.
+func newAuditedBoundedTokenStore(capacity int, audit bool) *boundedTokenStore {
+	store := newBoundedTokenStore(capacity)
+	store.logEvictions = audit
+	return store
 }
 
 // Len reports how many entries the store currently holds.
@@ -117,7 +139,25 @@ func (s *boundedTokenStore) makeRoomLocked() {
 			return
 		}
 		s.removeLocked(front)
+		s.noteLiveEvictionLocked(now)
 	}
+}
+
+// noteLiveEvictionLocked counts a live token dropped for room and, at most once
+// per csrfEvictionLogInterval, reports how many went since the last line, so an
+// operator can tell a flood from a token-less POST (both otherwise refuse as a
+// missing token). The line carries a count only, never a token or key.
+func (s *boundedTokenStore) noteLiveEvictionLocked(now time.Time) {
+	if !s.logEvictions {
+		return
+	}
+	s.liveEvicted++
+	if !s.lastEvictLog.IsZero() && now.Sub(s.lastEvictLog) < csrfEvictionLogInterval {
+		return
+	}
+	log.Printf("security event: action=%q outcome=%q count=%q", "csrf.token_store", "live_evicted", strconv.Itoa(s.liveEvicted))
+	s.liveEvicted = 0
+	s.lastEvictLog = now
 }
 
 func (s *boundedTokenStore) removeLocked(element *list.Element) {

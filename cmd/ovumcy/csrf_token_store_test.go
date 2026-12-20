@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -153,6 +155,103 @@ func TestProductionCSRFConfigUsesTheBoundedTokenStore(t *testing.T) {
 		if store.capacity != csrfTokenStoreCapacity || store.capacity <= 0 {
 			t.Fatalf("token store capacity = %d, want csrfTokenStoreCapacity = %d", store.capacity, csrfTokenStoreCapacity)
 		}
+	}
+}
+
+func TestBoundedTokenStoreReportsLiveEvictionsOncePerMinute(t *testing.T) {
+	var logged bytes.Buffer
+	original := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(original) })
+
+	store := newAuditedBoundedTokenStore(2, true)
+	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return clock }
+	value := []byte("+")
+	lines := func() []string {
+		var out []string
+		for _, line := range strings.Split(logged.String(), "\n") {
+			if strings.Contains(line, `action="csrf.token_store"`) {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
+
+	for _, key := range []string{"a", "b", "c", "d", "e"} {
+		_ = store.Set(key, value, time.Hour)
+	}
+	got := lines()
+	if len(got) != 1 || !strings.Contains(got[0], `outcome="live_evicted" count="1"`) {
+		t.Fatalf("first flood: want one line with count 1, got %q", got)
+	}
+	for _, secret := range []string{`"a"`, `"b"`, `"c"`, `"d"`, `"e"`} {
+		if strings.Contains(got[0], "key="+secret) {
+			t.Fatalf("the line carries a key: %s", got[0])
+		}
+	}
+
+	clock = clock.Add(10 * time.Second)
+	_ = store.Set("f", value, time.Hour)
+	_ = store.Set("g", value, time.Hour)
+	if got := lines(); len(got) != 1 {
+		t.Fatalf("a second burst inside the minute added lines: %q", got)
+	}
+
+	clock = clock.Add(2 * time.Minute)
+	_ = store.Set("h", value, time.Hour)
+	got = lines()
+	if len(got) != 2 || !strings.Contains(got[1], `count="5"`) {
+		t.Fatalf("after the minute: want a second line with count 5 (4 held back + 1), got %q", got)
+	}
+}
+
+func TestBoundedTokenStoreStaysSilentWithoutAuditOrWhenOnlyExpiredEntriesGo(t *testing.T) {
+	var logged bytes.Buffer
+	original := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(original) })
+
+	quiet := newAuditedBoundedTokenStore(1, false)
+	_ = quiet.Set("a", []byte("+"), time.Hour)
+	_ = quiet.Set("b", []byte("+"), time.Hour)
+
+	audited := newAuditedBoundedTokenStore(1, true)
+	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	audited.now = func() time.Time { return clock }
+	_ = audited.Set("a", []byte("+"), time.Minute)
+	clock = clock.Add(2 * time.Minute)
+	_ = audited.Set("b", []byte("+"), time.Minute)
+
+	if logged.Len() != 0 {
+		t.Fatalf("unexpected line: %s", logged.String())
+	}
+}
+
+func TestBoundedTokenStoreConcurrentSetGetDelete(t *testing.T) {
+	store := newBoundedTokenStore(16)
+	var wg sync.WaitGroup
+	for worker := 0; worker < 8; worker++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			for i := 0; i < 500; i++ {
+				key := strconv.Itoa((worker*31 + i) % 40)
+				_ = store.Set(key, []byte("+"), time.Hour)
+				_, _ = store.Get(key)
+				if i%3 == 0 {
+					_ = store.Delete(key)
+				}
+				if store.Len() > 16 {
+					t.Errorf("store grew past its cap")
+					return
+				}
+			}
+		}(worker)
+	}
+	wg.Wait()
+	if got := store.Len(); got > 16 {
+		t.Fatalf("store holds %d entries, cap 16", got)
 	}
 }
 

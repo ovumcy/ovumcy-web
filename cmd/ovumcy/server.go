@@ -679,7 +679,7 @@ func csrfMiddlewareConfig(cookieSecure bool, handler *api.Handler) csrf.Config {
 		// Every cookieless request is issued and stores a token, so the default
 		// in-memory storage would grow with unauthenticated traffic; this one
 		// holds a fixed number and evicts the oldest (see csrfTokenStoreCapacity).
-		Storage: newBoundedTokenStore(csrfTokenStoreCapacity),
+		Storage: newAuditedBoundedTokenStore(csrfTokenStoreCapacity, handler.AuditLogEnabled()),
 		// The rendered token is masked per render (BREACH) and the extractor
 		// unmasks it; both rely on the raw token's width, pinned here.
 		KeyGenerator: api.NewCSRFToken,
