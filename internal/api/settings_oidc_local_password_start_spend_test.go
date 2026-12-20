@@ -148,3 +148,39 @@ func authCookieExpiry(t *testing.T, cookiePair string) time.Time {
 	}
 	return claims.ExpiresAt.Time
 }
+
+// A session that ends while the provider hop runs spends nothing: the device is
+// signed out, no step-up cookie goes out, and the recovery code still stands.
+func TestLocalPasswordSetupStartSpendsNothingForASessionThatEndedDuringTheProviderHop(t *testing.T) {
+	t.Parallel()
+	fixture, recoveryCode := newTwoFactorStepupFixture(t, "stepup-ended-mid-hop@example.com")
+	before := fixture.reload(t)
+
+	service := services.NewAuthService(nil)
+	service.ConfigureSessionEpoch(testAuthSessionEpoch)
+	issued := time.Now()
+	token, _, err := service.BuildAuthSessionTokenWithSessionID([]byte(testAppSecretKey), before.ID, before.Role, before.AuthSessionVersion, 3*time.Second, issued)
+	if err != nil {
+		t.Fatalf("build auth session token: %v", err)
+	}
+	fixture.authCookie = secureWireName(t, authCookieName) + "=" + sealAuthCookieTokenForTest(t, token)
+	fixture.oidcStub.reauthStartHook = func() {
+		time.Sleep(time.Until(issued.Add(3*time.Second + 1200*time.Millisecond)))
+	}
+
+	response := fixture.postStartWithCode(t, recoveryCode)
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode < http.StatusBadRequest {
+		t.Fatalf("status = %d, want a refusal", response.StatusCode)
+	}
+	assertAuthCookieCleared(t, fixture.app, response, fixture.cookieSecure)
+	for _, c := range response.Cookies() {
+		if c.Name == secureWireName(t, oidcStepupCookieName) && c.Value != "" {
+			t.Fatal("an ended session still minted a step-up cookie")
+		}
+	}
+	after := fixture.reload(t)
+	if after.RecoveryCodeHash == "" || after.RecoveryCodeHash != before.RecoveryCodeHash || after.AuthSessionVersion != before.AuthSessionVersion {
+		t.Fatal("an ended session still spent the recovery code")
+	}
+}

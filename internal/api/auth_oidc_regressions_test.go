@@ -45,6 +45,7 @@ type stubOIDCWorkflowService struct {
 	lastAuthDeadline       time.Time
 	reauthURL              string
 	reauthStartErr         error
+	reauthStartHook        func()
 	reauthErr              error
 	lastReauthState        string
 	lastReauthNonce        string
@@ -178,6 +179,9 @@ func (stub *stubOIDCWorkflowService) StartReauth(_ context.Context, state string
 	stub.lastReauthState = state
 	stub.lastReauthNonce = nonce
 	stub.lastReauthVerifier = codeVerifier
+	if stub.reauthStartHook != nil {
+		stub.reauthStartHook()
+	}
 	if stub.reauthStartErr != nil {
 		return "", stub.reauthStartErr
 	}

@@ -80,8 +80,8 @@ func (handler *Handler) ChangePassword(c fiber.Ctx) error {
 // pair, prepares the bcrypt hash, stashes it in a sealed step-up cookie, and
 // returns a redirect URL pointing at the provider authorize endpoint with
 // prompt=login + max_age=0 so the provider is forced to re-authenticate the
-// user interactively. The only write is the spend of a recovery code
-// presented as the second factor of a 2FA account (see below).
+// user interactively. The only writes are the second factor's own: the TOTP
+// step an authenticator code claims, or the spend of a recovery code (below).
 func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	user, ok := currentUser(c)
 	if !ok {
@@ -126,10 +126,11 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	// recovery code from there. An authenticator code spends nothing here.
 	// Everything that can fail on the network (the provider's discovery and the
 	// authorize URL) runs BEFORE the spend, so a provider outage leaves the code
-	// standing. The one refusal that cannot be seen early is a provider that
-	// answers without auth_time: that is read from the token at the callback,
-	// after the spend, so an owner on such a provider holds a spent code and
-	// regenerates it rather than retrying.
+	// standing. What cannot be seen early — a provider that answers without
+	// auth_time, a cancel at the provider, a step-up cookie that lapses —
+	// leaves the code spent. This account has no local password, so it cannot
+	// regenerate the code: an owner who also lost the authenticator is
+	// recovered by the operator's `reset-password --full`.
 	secondFactor := false
 	spendRecoveryCode := false
 	var proof services.TOTPDisableProof
@@ -173,6 +174,15 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	}
 
 	if spendRecoveryCode {
+		// The provider hop can outlast the session: one that ended meanwhile
+		// could not be re-issued past the spend, so nothing is spent for it.
+		if _, live := handler.currentSessionKeptTTL(c); !live {
+			handler.clearAuthCookie(c)
+			handler.logSecurityEvent(c, "auth.local_password_setup.start", "session_expired_before_recovery_code_spend")
+			spec := authSessionCreateErrorSpec()
+			handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+			return handler.respondSignedOutRefusal(c, spec)
+		}
 		spentVersion, err := handler.totpService.SpendRecoveryCodeForForcedReset(c.Context(), user.ID, boundVersion, proof)
 		if err != nil {
 			if errors.Is(err, services.ErrAuthSessionVersionChanged) {
@@ -189,10 +199,9 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 		user.RecoveryCodeHash = ""
 		user.RecoveryCodeRevealedAt = nil
 		if _, ok := handler.refreshCurrentSessionKeepingExpiry(c, user, "auth.local_password_setup.start"); !ok {
-			// codecov:ignore:start -- owner-only route: only the AEAD seal error
-			// is left, and no request-shaped input provokes it.
+			// The spend has committed: the device is signed out with the code
+			// spent (TestLocalPasswordSetupStartReissueFailureSignsTheDeviceOut).
 			return handler.respondSignedOutRefusal(c, settingsOIDCReauthStaleErrorSpec())
-			// codecov:ignore:end
 		}
 	}
 
