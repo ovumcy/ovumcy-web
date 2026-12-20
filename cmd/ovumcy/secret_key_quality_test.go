@@ -24,7 +24,13 @@ func TestSecretKeyWarningsFlagLowDiversityKeys(t *testing.T) {
 		{"8-char unit repeated 8 times", strings.Repeat("9f2c4be0", 8), true},
 		{"16-char unit repeated 3 times", strings.Repeat("9f2c4be07a1d83e6", 3), true},
 		{"24-char unit repeated twice", strings.Repeat("9f2c4be07a1d83e65c0b9a47", 2), true},
-		{"harness hex key", "0123456789abcdef0123456789abcdef", false},
+		{"16-char unit repeated twice", strings.Repeat("0123456789abcdef", 2), true},
+		{"17-char unit repeated twice", strings.Repeat("9f2c4be07a1d83e6b", 2), true},
+		{"20-char unit repeated twice", strings.Repeat("9f2c4be07a1d83e65c0b", 2), true},
+		{"16-char unit three times plus a partial tail", strings.Repeat("9f2c4be07a1d83e6", 3) + "9", true},
+		{"32-char unit plus its first 31 characters", strings.Repeat("9f2c4be07a1d83e65c0b9a47d2e1f830", 2)[:63], true},
+		{"harness hex key", "9f2c4be07a1d83e65c0b9a47d2e1f830", false},
+		{"random 48-character key", "k3Vq8ZpXw1LmT7yBn5CdR2sHf9GjA6uEo4WiQ0xYtPcMvN1z", false},
 		{"openssl rand -hex 32", "9f2c4be07a1d83e65c0b9a47d2e1f8306b5ac9d74e21f0b38c6d5a7e91f04b2c", false},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -45,7 +51,7 @@ func TestSecretKeyWarningsFlagAKeyFileOpenBeyondItsOwner(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX file modes")
 	}
-	secret := "0123456789abcdef0123456789abcdef"
+	secret := "9f2c4be07a1d83e65c0b9a47d2e1f830"
 	path := filepath.Join(t.TempDir(), "secret_key")
 	if err := os.WriteFile(path, []byte(secret), 0o600); err != nil {
 		t.Fatal(err)
