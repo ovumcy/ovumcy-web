@@ -30,7 +30,9 @@
 #   e) the container healthcheck and /healthz pass, and the app secret arrives
 #      through the stack's secrets file, not through `docker inspect`, with the
 #      secret file and the TLS key 0600 and owned as the runbook says;
-#   f) /readyz is refused at the edge in every spelling the app routes to it.
+#   f) /readyz is refused at the edge in every spelling the app routes to it;
+#   g) nginx stacks: the calendar-feed token reaches no nginx log in any
+#      spelling the app routes to the feed, query string included.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
@@ -223,6 +225,37 @@ for spelling in "${readyz_spellings[@]}"; do
   esac
 done
 [ "${routed[0]:-}" = "/readyz" ] || fail "control: the app does not answer /readyz directly, so no refusal above proved anything"
+
+# --- g) the calendar-feed token reaches no nginx log in any spelling ----------
+# The feed's subscribe URL carries a bearer token in its path. The app routes on
+# the normalized path, so each spelling below reaches the feed; nginx must mask
+# the token in its access log for all of them, and a query string must not bring
+# one back. The error log is checked as well (level crit keeps request lines out).
+if [ "$proxy" = "nginx" ]; then
+  feed_token="smokefeedtokenQ7x2Lm9"
+  query_token="smokequerytokenV4n8Rd1"
+  feed_spellings=(
+    "/calendar/feed/$feed_token.ics" "/./calendar/feed/$feed_token.ics"
+    "//calendar/feed/$feed_token.ics" "/%63alendar/feed/$feed_token.ics"
+    "/CALENDAR/Feed/$feed_token.ics" "/calendar%2ffeed%2f$feed_token.ics"
+    "/x/../calendar/feed/$feed_token.ics" "/calendar/./feed/$feed_token.ics"
+    "/calendar/feed/$feed_token.ics?t=$query_token"
+  )
+  for spelling in "${feed_spellings[@]}"; do
+    client "${curl_tls[@]}" --path-as-is -o /dev/null "https://$host$spelling" || true
+  done
+  sleep 1
+  feed_log="$(compose logs --no-log-prefix nginx 2>&1)"
+  # Control: every request above was logged, and as the masked line.
+  masked="$(grep -c '"GET /calendar/feed/:token.ics HTTP' <<<"$feed_log" || true)"
+  [ "$masked" -eq "${#feed_spellings[@]}" ] \
+    || fail "control: $masked of ${#feed_spellings[@]} feed requests were logged as the masked line"
+  for secret in "$feed_token" "$query_token"; do
+    if grep -qF "$secret" <<<"$feed_log"; then
+      fail "an nginx log carries the feed token '$secret'"
+    fi
+  done
+fi
 
 # --- a) headers through the proxy are the app's own ---------------------------
 normalize() {

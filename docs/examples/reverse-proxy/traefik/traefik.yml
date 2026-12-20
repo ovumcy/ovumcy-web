@@ -7,6 +7,11 @@
 # sends and writes its own from the connection, which is what the app's
 # PROXY_HEADER=X-Real-IP relies on. Add `forwardedHeaders.trustedIPs` only for a
 # load balancer you run in front of Traefik, and never `insecure: true`.
+#
+# If you enable `accessLog` anyway: the calendar feed's subscribe URL carries
+# its bearer token in the path (/calendar/feed/<token>.ics). Drop or mask the
+# `RequestPath` field (`accessLog.fields.names: { RequestPath: drop }`): the
+# default line prints it. Keep the log private either way.
 
 global:
   checkNewVersion: false
