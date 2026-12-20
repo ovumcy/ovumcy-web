@@ -182,12 +182,16 @@ type attemptHold struct {
 //
 // ok is false when the budget is spent; the reservation is nil then.
 func (limiter *AttemptLimiter) Reserve(keys []string, now time.Time, budget AttemptBudget) (*AttemptReservation, bool) {
+	// The log line is registered before the lock's own defer, so it prints
+	// after the unlock: no log write happens inside the critical section.
+	var refusal *budgetRefusal
+	defer func() { refusal.print() }()
 	limiter.mu.Lock()
 	defer limiter.mu.Unlock()
 
 	normalized := normalizeLimiterKeys(keys)
 	if refused, hit := limiter.limitedKeyLocked(normalized, now, budget.Limit, budget.Window); hit {
-		logBudgetRefusal(budget.Scope, refused)
+		refusal = &budgetRefusal{scope: budget.Scope, gate: limiterKeyGate(budget.Scope, refused)}
 		return nil, false
 	}
 	return &AttemptReservation{
@@ -205,6 +209,14 @@ func (limiter *AttemptLimiter) Reserve(keys []string, now time.Time, budget Atte
 // spent; a spent one is already pinned, so booking more under it would only
 // lengthen a lockout nothing reads.
 func (limiter *AttemptLimiter) ReserveGated(gates []GatedKey, countedKeys []string, now time.Time, budget AttemptBudget) (reservation *AttemptReservation, admitted bool, spent bool) {
+	// Printed after the unlock (defers run last-in first), never inside the
+	// critical section.
+	var refusals []budgetRefusal
+	defer func() {
+		for index := range refusals {
+			refusals[index].print()
+		}
+	}()
 	limiter.mu.Lock()
 	defer limiter.mu.Unlock()
 
@@ -217,7 +229,7 @@ func (limiter *AttemptLimiter) ReserveGated(gates []GatedKey, countedKeys []stri
 		}
 		seen[key] = struct{}{}
 		if limiter.atLimitLocked([]string{key}, now, gate.Budget.Limit, gate.Budget.Window) {
-			logBudgetRefusal(gate.Budget.Scope, key)
+			refusals = append(refusals, budgetRefusal{scope: gate.Budget.Scope, gate: limiterKeyGate(gate.Budget.Scope, key)})
 			return nil, false, false
 		}
 		normalizedGates = append(normalizedGates, GatedKey{Key: key, Budget: gate.Budget})
@@ -232,7 +244,11 @@ func (limiter *AttemptLimiter) ReserveGated(gates []GatedKey, countedKeys []stri
 	}
 	for _, key := range counted {
 		if limiter.atLimitLocked([]string{key}, now, budget.Limit, budget.Window) {
+			// The attempt is admitted on the gates alone, but a spent account
+			// bucket is the trace of a guess against one mailbox that stays
+			// under the ceiling, so it leaves the same line.
 			spent = true
+			refusals = append(refusals, budgetRefusal{scope: budget.Scope, gate: "identity"})
 			continue
 		}
 		book = append(book, key)
@@ -319,13 +335,23 @@ func (limiter *AttemptLimiter) limitedKeyLocked(keys []string, now time.Time, li
 	return "", false
 }
 
-// logBudgetRefusal is the always-on trace of an in-process budget refusal. It
+// print is the always-on trace of an in-process budget refusal. It
 // names the budget's scope and the kind of gate that was spent (client,
 // identity, client64, client56, client48, ceiling) and nothing the key carries
 // after it: no address, no network prefix and no identity hash. Without it a
 // refusal is only a status code, indistinguishable from a wrong credential.
-func logBudgetRefusal(scope string, key string) {
-	log.Printf("auth budget refused: scope=%s gate=%s", scope, limiterKeyGate(scope, key))
+func (refusal *budgetRefusal) print() {
+	if refusal == nil {
+		return
+	}
+	log.Printf("auth budget refused: scope=%s gate=%s", refusal.scope, refusal.gate)
+}
+
+// budgetRefusal is what one refusal logs, collected under the limiter's mutex
+// and printed once it is released.
+type budgetRefusal struct {
+	scope string
+	gate  string
 }
 
 // limiterKeyGate is the gate kind of a scope-prefixed limiter key
