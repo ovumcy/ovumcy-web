@@ -2581,6 +2581,14 @@ func (repo *UserRepository) DeleteAccountAndRelatedData(ctx context.Context, use
 	// other: a restore that brings the account back brings its subscribe URL
 	// back with it. See advanceCalendarFeedFenceBestEffort.
 	err := repo.advanceCalendarFeedFenceBestEffort(ctx, userID, func(tx *gorm.DB) error {
+		// The owner row is locked before any child row goes, as the owner's
+		// erasure does through its claim: a logout-state save waits on it and
+		// then finds no owner, instead of landing after the child delete.
+		var locked []uint
+		if err := tx.Model(&models.User{}).Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+			Where("id = ?", userID).Pluck("id", &locked).Error; err != nil {
+			return err
+		}
 		if err := deleteAccountChildRowsTx(tx, userID); err != nil {
 			return err
 		}

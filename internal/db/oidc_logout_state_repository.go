@@ -37,10 +37,25 @@ func (repo *OIDCLogoutStateRepository) Save(ctx context.Context, state *models.O
 	}
 	state.UpdatedAt = now
 
-	return repo.database.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "session_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"end_session_endpoint", "id_token_hint", "post_logout_redirect_url", "expires_at", "updated_at"}),
-	}).Create(state).Error
+	// The owner row is read under a share lock in the same transaction as the
+	// write: an erasure locks that row before it deletes the account's logout
+	// states, so a save racing it either lands first and is erased with the
+	// account, or waits and then finds no owner. On SQLite the write itself
+	// fails on a snapshot an erasure committed past.
+	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var owners []uint
+		if err := tx.Model(&models.User{}).Clauses(clause.Locking{Strength: clause.LockingStrengthShare}).
+			Where("id = ?", state.UserID).Pluck("id", &owners).Error; err != nil {
+			return err
+		}
+		if len(owners) == 0 {
+			return ErrOIDCLogoutStateUnattributed
+		}
+		return tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "session_id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"end_session_endpoint", "id_token_hint", "post_logout_redirect_url", "expires_at", "updated_at"}),
+		}).Create(state).Error
+	})
 }
 
 // FindBySessionID resolves a provider-logout state by session id AND owner.
