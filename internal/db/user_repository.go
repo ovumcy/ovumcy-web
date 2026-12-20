@@ -2584,9 +2584,12 @@ func (repo *UserRepository) DeleteAccountAndRelatedData(ctx context.Context, use
 		// The owner row is locked before any child row goes, as the owner's
 		// erasure does through its claim: a logout-state save waits on it and
 		// then finds no owner, instead of landing after the child delete.
-		var locked []uint
-		if err := tx.Model(&models.User{}).Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
-			Where("id = ?", userID).Pluck("id", &locked).Error; err != nil {
+		owner, err := scopedUserUpdateTx(tx, userID)
+		if err != nil {
+			return err
+		}
+		var locked []models.User
+		if err := owner.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).Select("id").Find(&locked).Error; err != nil {
 			return err
 		}
 		if err := deleteAccountChildRowsTx(tx, userID); err != nil {
