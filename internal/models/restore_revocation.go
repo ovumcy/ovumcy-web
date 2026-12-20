@@ -17,4 +17,12 @@ type RestoreRevocationCounts struct {
 	// The name avoids "password": it is a row count, and CodeQL's
 	// clear-text-logging query judges a logged field by its name.
 	LocalSignIns int64
+	// SecondFactors counts the accounts whose TOTP enrollment was cleared:
+	// the restored seed may be one an operator removed after the backup
+	// point, so the owner enrols again.
+	SecondFactors int64
+	// OIDCIdentities counts the deleted oidc_identities rows, for the same
+	// reason: a restored link may be one an operator unlinked after the
+	// backup point.
+	OIDCIdentities int64
 }

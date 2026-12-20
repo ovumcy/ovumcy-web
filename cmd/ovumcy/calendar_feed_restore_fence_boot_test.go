@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
 	"github.com/ovumcy/ovumcy-web/internal/db"
@@ -202,6 +203,58 @@ func TestCalendarFeedRestoreFenceStartupMessage(t *testing.T) {
 		if !strings.Contains(unanchored, want) {
 			t.Fatalf("the unanchored line must contain %q, got %q", want, unanchored)
 		}
+	}
+}
+
+// TestRestoreBootLineCountsTheLinksAndEnrollmentsItRemoved drives a real
+// restore boot (a fence file that disagrees with the database) over an account
+// holding a TOTP enrollment and two linked identities, and pins the operator
+// line: it counts both, names `reset-password --full`, and no longer promises
+// that a linked identity signs the owner in.
+func TestRestoreBootLineCountsTheLinksAndEnrollmentsItRemoved(t *testing.T) {
+	fencePath := filepath.Join(t.TempDir(), "calendar-feed.fence")
+	database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "fence-restore-line.db")})
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	t.Cleanup(func() { closeDatabase(database) })
+	repositories, fence := bootstrap.BuildRepositories(database, fencePath)
+	ctx := context.Background()
+	if _, err := enforceCalendarFeedRestoreFence(ctx, fence, false); err != nil {
+		t.Fatalf("first boot: %v", err)
+	}
+	owner := seedOwner(t, repositories, "restore-line@example.com", 14)
+	if err := database.Model(&models.User{}).Where("id = ?", owner.ID).
+		Updates(map[string]any{"totp_secret": "sealed-seed", "totp_enabled": true, "totp_last_used_step": int64(5)}).Error; err != nil {
+		t.Fatalf("enrol TOTP: %v", err)
+	}
+	for _, subject := range []string{"one", "two"} {
+		if err := database.Create(&models.OIDCIdentity{UserID: owner.ID, Issuer: "https://idp.example", Subject: subject, CreatedAt: time.Now().UTC()}).Error; err != nil {
+			t.Fatalf("link an identity: %v", err)
+		}
+	}
+
+	if err := os.WriteFile(fencePath, []byte("a-different-generation\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	line, err := enforceCalendarFeedRestoreFence(ctx, fence, false)
+	if err != nil {
+		t.Fatalf("restore boot: %v", err)
+	}
+	for _, want := range []string{"2 OIDC identity link(s) were deleted", "1 second-factor enrollment(s) were cleared", "reset-password <email> --full"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("the restore line must contain %q, got %q", want, line)
+		}
+	}
+	if strings.Contains(line, "signs in through it") {
+		t.Fatalf("the restore line must not promise an SSO sign-in, got %q", line)
+	}
+	after, err := repositories.Users.FindByID(ctx, owner.ID)
+	if err != nil {
+		t.Fatalf("FindByID: %v", err)
+	}
+	if after.TOTPEnabled || after.TOTPSecret != "" {
+		t.Fatalf("the restore boot must clear the enrollment, got %+v", after)
 	}
 }
 

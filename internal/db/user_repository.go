@@ -1523,6 +1523,14 @@ func (repo *UserRepository) DisarmAllCalendarFeedTokens(ctx context.Context) (in
 // password and outranks TOTP. The account signs in again through a linked
 // OIDC identity or once an operator runs `ovumcy reset-password`.
 //
+// Every TOTP enrollment (secret, enabled flag, replay step) is cleared and
+// every oidc_identities row is deleted in the same transaction: a restored
+// seed or link cannot be told from one that an operator's compromise reset
+// removed after the backup point. With the recovery code revoked above and the
+// links gone, no restored account has a sign-in path left, so each owner needs
+// the operator's `ovumcy reset-password <email> --full`, then re-enrols TOTP
+// and re-links SSO from settings.
+//
 // The +1 above is not what keeps a pre-restore cookie out: a cookie minted at a
 // later version than the backup holds, or for an id the restore frees for a new
 // account, can still match a row the bump leaves at the same number. The
@@ -1578,7 +1586,33 @@ func (repo *UserRepository) RevokeRestoredAccess(ctx context.Context, newEpoch s
 		if webhooks.Error != nil {
 			return webhooks.Error
 		}
-		counts = models.RestoreRevocationCounts{Sessions: passwordless.RowsAffected + passwords.RowsAffected, WebhookEndpoints: webhooks.RowsAffected, LocalSignIns: passwords.RowsAffected}
+		// The second factor and the SSO links ride in the dump too, and a
+		// restore cannot tell which of them an operator removed after the
+		// backup point: a TOTP seed or a linked identity an attacker enrolled
+		// before a compromise reset would come back. Every account's session
+		// version was bumped by the two statements above, in this transaction,
+		// so these writes need no bump of their own.
+		secondFactors := tx.Model(&models.User{}).
+			Where("totp_enabled = ? OR (totp_secret IS NOT NULL AND totp_secret != '')", true).
+			Updates(map[string]any{
+				"totp_secret":         "",
+				"totp_enabled":        false,
+				"totp_last_used_step": int64(0),
+			})
+		if secondFactors.Error != nil {
+			return secondFactors.Error
+		}
+		identities := tx.Where("id > 0").Delete(&models.OIDCIdentity{})
+		if identities.Error != nil {
+			return identities.Error
+		}
+		counts = models.RestoreRevocationCounts{
+			Sessions:         passwordless.RowsAffected + passwords.RowsAffected,
+			WebhookEndpoints: webhooks.RowsAffected,
+			LocalSignIns:     passwords.RowsAffected,
+			SecondFactors:    secondFactors.RowsAffected,
+			OIDCIdentities:   identities.RowsAffected,
+		}
 		return nil
 	})
 	if err != nil {
