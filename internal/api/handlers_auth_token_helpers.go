@@ -377,19 +377,42 @@ func (handler *Handler) reissueCurrentSession(c fiber.Ctx, user *models.User, sc
 // precedes the account's first factor (a recovery code spent at the SSO
 // local-password setup start, on a session only the provider vouched for): the
 // re-issued session ends when the one it replaces ended, so the write cannot
-// stretch a session's life to a fresh full lifetime. A session whose dates
-// cannot be read gets the default lifetime, never a longer one.
+// stretch a session's life to a fresh full lifetime. A session that ended
+// while the request ran (the provider hop precedes the write) is refused, not
+// re-issued.
 func (handler *Handler) refreshCurrentSessionKeepingExpiry(c fiber.Ctx, user *models.User, scope string) (APIErrorSpec, bool) {
 	remembered := sessionWasRemembered(c)
-	ttl := defaultAuthTokenTTL
-	if session, ok := currentAuthSession(c); ok && session != nil && session.ExpiresAt != nil {
-		if remaining := time.Until(session.ExpiresAt.Time); remaining > 0 && remaining < handler.rememberMeLifetime() {
-			ttl = remaining
-		}
+	ceiling := defaultAuthTokenTTL
+	if remembered {
+		ceiling = handler.rememberMeLifetime()
 	}
+	var expiresAt *time.Time
+	if session, ok := currentAuthSession(c); ok && session != nil && session.ExpiresAt != nil {
+		expiresAt = &session.ExpiresAt.Time
+	}
+	ttl, ok := keptSessionTTL(expiresAt, time.Now(), ceiling)
 	return handler.reissueCurrentSession(c, user, scope, func() (preparedSession, error) {
+		if !ok {
+			return preparedSession{}, errSessionEndedBeforeReissue
+		}
 		return handler.prepareAuthCookieWithTTL(user, remembered, ttl)
 	})
+}
+
+var errSessionEndedBeforeReissue = errors.New("session ended before its re-issue")
+
+// keptSessionTTL is the lifetime a re-issued session keeps: what is left of the
+// one it replaces, capped at ceiling. Unreadable dates get the ceiling; a
+// session already over gets nothing (ok false).
+func keptSessionTTL(expiresAt *time.Time, now time.Time, ceiling time.Duration) (time.Duration, bool) {
+	if expiresAt == nil {
+		return ceiling, true
+	}
+	remaining := expiresAt.Sub(now)
+	if remaining <= 0 {
+		return 0, false
+	}
+	return min(remaining, ceiling), true
 }
 
 // refuseSessionRevokedDuring answers a posture change that found this
