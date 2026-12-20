@@ -2616,7 +2616,12 @@ func deleteAccountChildRowsTx(tx *gorm.DB, userID uint) error {
 	if err := tx.Where("user_id = ?", userID).Delete(&models.OIDCLogoutState{}).Error; err != nil {
 		return err
 	}
-	return nil
+	// The operator journal survives the erasure (it holds no personal data and
+	// no foreign key), but the id of the erased account is cleared from it in
+	// this same transaction, so no row keeps naming an owner who no longer exists.
+	return tx.Model(&models.OperatorAction{}).
+		Where("target_user_id = ?", userID).
+		Update("target_user_id", nil).Error
 }
 
 // purgeExpiredOIDCLogoutStatesBestEffort is housekeeping after an erasure has

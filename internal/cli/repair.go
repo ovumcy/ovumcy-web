@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -89,13 +90,19 @@ func runRepairCommand(databaseConfig db.Config, args []string, output io.Writer)
 // runs unrecorded and says so, because refusing it would take away the only way
 // forward for an instance that cannot boot.
 func runSymptomNamesRepairApplyJournaled(database *gorm.DB, service *services.SymptomDuplicateRepairService, output io.Writer) error {
-	run := func() error { return runSymptomNamesRepairApply(service, output) }
-	if !database.Migrator().HasTable(models.OperatorAction{}.TableName()) {
+	action := operatorAction{command: "repair symptom-names", flags: []string{"--apply"}, unchanged: new(bool)}
+	run := func() error { return runSymptomNamesRepairApply(service, output, action.unchanged) }
+	// GetTables, not HasTable: HasTable reports a read error as "absent", which
+	// would run the repair unrecorded on a database that does have the journal.
+	tables, err := database.Migrator().GetTables()
+	if err != nil {
+		return fmt.Errorf("read the database schema: %w", err) // codecov:ignore -- reachable only when the database fails right after the catalogue check just above
+	}
+	if !slices.Contains(tables, models.OperatorAction{}.TableName()) {
 		err := run()
 		_, _ = fmt.Fprintln(output, "Operator journal: not written, this database has not applied migration 054 yet.")
 		return err
 	}
-	action := operatorAction{command: "repair symptom-names", flags: []string{"--apply"}}
 	return runJournaled(db.NewOperatorActionRepository(database), action, run)
 }
 
@@ -171,12 +178,13 @@ func runSymptomNamesRepairInspect(service *services.SymptomDuplicateRepairServic
 	return errSymptomNameDuplicatesRemain
 }
 
-func runSymptomNamesRepairApply(service *services.SymptomDuplicateRepairService, output io.Writer) error {
+func runSymptomNamesRepairApply(service *services.SymptomDuplicateRepairService, output io.Writer, unchanged *bool) error {
 	merges, outcome, err := service.Repair(context.Background())
 	if err != nil {
 		return markOperatorWriteFailed(err)
 	}
 	if len(merges) == 0 {
+		markOperatorUnchanged(unchanged)
 		_, _ = fmt.Fprintln(output, "No account holds two symptoms under one name. Nothing to merge.")
 		return nil
 	}

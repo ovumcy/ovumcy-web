@@ -53,12 +53,15 @@ func (repo *OperatorActionRepository) ListUnreported(ctx context.Context, throug
 	return rows, total, nil
 }
 
-// MarkAllReportedThrough stamps every unreported row with an id up to and
-// including maxID, so a row recorded after the list was read stays unreported
-// for the next start.
-func (repo *OperatorActionRepository) MarkAllReportedThrough(ctx context.Context, maxID uint, reportedAt time.Time) error {
+// MarkReported stamps exactly the rows named by ids, so a row the start did not
+// print (past its line cap, or recorded after the list was read) stays
+// unreported for the next start.
+func (repo *OperatorActionRepository) MarkReported(ctx context.Context, ids []uint, reportedAt time.Time) error {
+	if len(ids) == 0 {
+		return nil
+	}
 	return repo.database.WithContext(ctx).Model(&models.OperatorAction{}).
-		Where("reported_at IS NULL AND id <= ?", maxID).
+		Where("reported_at IS NULL AND id IN ?", ids).
 		Update("reported_at", reportedAt.UTC()).Error
 }
 

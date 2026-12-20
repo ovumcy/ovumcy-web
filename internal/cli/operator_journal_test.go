@@ -113,8 +113,43 @@ func TestUsersDeleteJournalsTheErasedAccountThatTheRowOutlives(t *testing.T) {
 		t.Fatalf("users delete: %v", err)
 	}
 
-	assertJournalRow(t, onlyJournalRow(t, databasePath), "users delete", user.ID, models.OperatorActionOutcomeOK, "--yes")
+	// The erasure clears the erased owner's id from the journal, so the ok row
+	// the command writes afterwards must not put it back.
+	row := onlyJournalRow(t, databasePath)
+	assertJournalRow(t, row, "users delete", 0, models.OperatorActionOutcomeOK, "--yes")
+	if row.TargetUserID != nil {
+		t.Fatalf("the journal still names the erased account %d", user.ID)
+	}
 	assertJournalHoldsNone(t, databasePath, "journal-delete", "example.com")
+}
+
+// A command that finds nothing to change is not an operator action: no row.
+func TestNoOpOperatorCommandsWriteNoJournalRow(t *testing.T) {
+	t.Parallel()
+
+	databasePath := createCLIUsersDatabase(t)
+	fencePath := armOperatorFence(t, databasePath)
+	user := createCLIUsersUser(t, databasePath, "journal-noop@example.com", "Owner", models.RoleOwner, true, time.Now().UTC())
+
+	var created bytes.Buffer
+	if err := runUsersCommand(sqliteConfig(databasePath), []string{"create", "journal-noop@example.com", "--skip-if-exists"}, fencePath, strings.NewReader("StrongPass1\n"), &created); err != nil {
+		t.Fatalf("users create --skip-if-exists on an existing account: %v", err)
+	}
+	if !strings.Contains(created.String(), "already exists") {
+		t.Fatalf("the create did not take the skip path: %q", created.String())
+	}
+
+	var renamed bytes.Buffer
+	if err := runUsersCommand(sqliteConfig(databasePath), []string{"set-email", "--id", strconv.Itoa(int(user.ID)), "journal-noop@example.com"}, fencePath, strings.NewReader(""), &renamed); err != nil {
+		t.Fatalf("users set-email to the same address: %v", err)
+	}
+	if !strings.Contains(renamed.String(), "nothing was changed") {
+		t.Fatalf("the set-email did not take the no-op path: %q", renamed.String())
+	}
+
+	if rows := readOperatorJournal(t, databasePath); len(rows) != 0 {
+		t.Fatalf("a no-op wrote journal rows: %+v", rows)
+	}
 }
 
 func TestUsersDeleteJournalsARefusalAndACancellation(t *testing.T) {
@@ -280,6 +315,18 @@ func TestRepairJournalsAnAppliedRepairAndNotAnInspection(t *testing.T) {
 		t.Fatalf("a database with the journal table was reported as unrecorded: %q", applied.String())
 	}
 	assertJournalRow(t, onlyJournalRow(t, config.SQLitePath), "repair symptom-names", 0, models.OperatorActionOutcomeOK, "--apply")
+
+	// A second apply has nothing left to merge: it is a no-op and adds no row.
+	var repeated bytes.Buffer
+	if err := runRepairCommand(config, []string{"symptom-names", "--apply"}, &repeated); err != nil {
+		t.Fatalf("repeated repair --apply: %v", err)
+	}
+	if !strings.Contains(repeated.String(), "Nothing to merge") {
+		t.Fatalf("the repeat did not take the nothing-to-merge path: %q", repeated.String())
+	}
+	if rows := readOperatorJournal(t, config.SQLitePath); len(rows) != 1 {
+		t.Fatalf("a repair with nothing to merge wrote a row: %+v", rows)
+	}
 }
 
 func TestRepairJournalsAFailedApplyAsFailed(t *testing.T) {

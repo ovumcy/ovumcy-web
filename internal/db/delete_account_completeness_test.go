@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -87,6 +88,48 @@ func userScopedTablesFromSchema(t *testing.T, database *gorm.DB) []string {
 	}
 	sort.Strings(scoped)
 	return scoped
+}
+
+// userReferenceColumnSuffix marks a column that names an account without being
+// the table's own owner scope (operator_actions.target_user_id). Such a table
+// is not swept for rows by the user_id derivation, so a later table that stores
+// an account id under a *_user_id name would otherwise slip past the erasure
+// guarantee unseen.
+const userReferenceColumnSuffix = "_user_id"
+
+// erasureNulledUserReferences lists the columns a *_user_id derivation finds
+// that the erasure handles by clearing the id and keeping the row, each with
+// the reason the row may survive. A column found in the schema that is in
+// neither this map nor erasureUserReferenceExemptions fails the guard.
+var erasureNulledUserReferences = map[string]string{
+	"operator_actions.target_user_id": "the operator journal keeps no personal data and outlives the account; only the erased owner's id is cleared",
+}
+
+// erasureUserReferenceExemptions lists *_user_id columns left untouched on
+// purpose, each with the reason. Empty: a column that keeps an erased owner's id
+// is a hole in the erasure guarantee.
+var erasureUserReferenceExemptions = map[string]string{}
+
+// userReferenceColumnsFromSchema derives "table.column" for every column of the
+// live schema whose name ends in userReferenceColumnSuffix, sorted.
+func userReferenceColumnsFromSchema(t *testing.T, database *gorm.DB) []string {
+	t.Helper()
+	migrator := database.Migrator()
+	tables, err := migrator.GetTables()
+	requireNoErr(t, err, "list tables")
+
+	var found []string
+	for _, table := range tables {
+		columns, err := migrator.ColumnTypes(table)
+		requireNoErr(t, err, "column types of "+table)
+		for _, column := range columns {
+			if strings.HasSuffix(strings.ToLower(column.Name()), userReferenceColumnSuffix) {
+				found = append(found, table+"."+strings.ToLower(column.Name()))
+			}
+		}
+	}
+	sort.Strings(found)
+	return found
 }
 
 // TestDeleteAccountAndRelatedDataRemovesAllUserRows proves account erasure is
@@ -195,6 +238,29 @@ func assertAccountErasureLeavesNoUserScopedRows(t *testing.T, database *gorm.DB,
 		requireNoErr(t, database.Create(row).Error, "seed row")
 	}
 
+	// The operator journal names the account without being scoped to it: one row
+	// for the account under erasure, one for another owner and one for none.
+	otherOwner := user.ID + 1000
+	now := time.Now().UTC()
+	for _, target := range []*uint{&user.ID, &otherOwner, nil} {
+		requireNoErr(t, database.Create(&models.OperatorAction{OccurredAt: now, Command: "users set-email", TargetUserID: target, Outcome: models.OperatorActionOutcomeOK}).Error, "seed operator action")
+	}
+	// Every *_user_id column the schema carries must be accounted for: nulled by
+	// the erasure (checked below) or exempted with a reason.
+	referenceColumns := userReferenceColumnsFromSchema(t, database)
+	for _, column := range referenceColumns {
+		_, nulled := erasureNulledUserReferences[column]
+		_, exempt := erasureUserReferenceExemptions[column]
+		if !nulled && !exempt {
+			t.Fatalf("%s names an account but the erasure neither clears it nor exempts it — clear it in deleteAccountChildRowsTx and add it to erasureNulledUserReferences, or record it in erasureUserReferenceExemptions with the reason", column)
+		}
+	}
+	for column := range erasureNulledUserReferences {
+		if !slices.Contains(referenceColumns, column) {
+			t.Fatalf("erasureNulledUserReferences lists %s, which the live schema does not carry", column)
+		}
+	}
+
 	// The set under test comes from the schema, so it cannot drift behind a
 	// migration the way a literal list does.
 	scopedTables := userScopedTablesFromSchema(t, database)
@@ -226,6 +292,21 @@ func assertAccountErasureLeavesNoUserScopedRows(t *testing.T, database *gorm.DB,
 		if remaining := countUserRowsInTable(t, database, table, user.ID); remaining != 0 {
 			t.Fatalf("%s still has %d row(s) for the deleted user — account erasure incomplete", table, remaining)
 		}
+	}
+
+	// Cleared, not deleted: no journal row keeps the erased owner's id, and the
+	// rows of the other owner and of no owner are untouched.
+	if kept := countWhere(t, database, &models.OperatorAction{}, "target_user_id = ?", user.ID); kept != 0 {
+		t.Fatalf("operator_actions still names the deleted account in %d row(s)", kept)
+	}
+	if total := countWhere(t, database, &models.OperatorAction{}, "1 = 1"); total != 3 {
+		t.Fatalf("operator_actions holds %d row(s) after the erasure, want all 3 kept", total)
+	}
+	if other := countWhere(t, database, &models.OperatorAction{}, "target_user_id = ?", otherOwner); other != 1 {
+		t.Fatalf("operator_actions rows naming another owner = %d, want 1", other)
+	}
+	if none := countWhere(t, database, &models.OperatorAction{}, "target_user_id IS NULL"); none != 2 {
+		t.Fatalf("operator_actions rows naming no owner = %d, want 2 (the erased one and the one that never had one)", none)
 	}
 
 	// The post-commit housekeeping purge drops expired logout states and keeps

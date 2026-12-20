@@ -16,7 +16,8 @@ const operatorActionBootLineCap = 50
 
 // reportOperatorActions is the boot pass over the operator journal: it prints
 // one always-on line per action the command line recorded since the previous
-// start, marks those rows reported so the next start does not print them again,
+// start (at most the cap), marks exactly the rows it printed reported so the
+// next start does not print them again and does print the ones past the cap,
 // and deletes rows past their retention.
 //
 // Reporting comes before the purge so a row that is both unreported and past
@@ -36,7 +37,13 @@ func reportOperatorActions(ctx context.Context, repo *db.OperatorActionRepositor
 		for _, line := range operatorActionStartupMessages(rows, total) {
 			printLine(line)
 		}
-		if err := repo.MarkAllReportedThrough(ctx, through, now); err != nil {
+		// Only the rows printed above: the ones past the cap stay unreported and
+		// are printed by the next start.
+		printed := make([]uint, 0, len(rows))
+		for _, row := range rows {
+			printed = append(printed, row.ID)
+		}
+		if err := repo.MarkReported(ctx, printed, now); err != nil {
 			return fmt.Errorf("mark the operator journal reported: %w", err)
 		}
 	}

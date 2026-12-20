@@ -87,10 +87,19 @@ func TestBootCapsTheOperatorActionLinesAndCountsTheRest(t *testing.T) {
 	if !strings.HasPrefix(lines[len(lines)-1], "operator action: … and 7 more") {
 		t.Fatalf("the closing line must count the omitted rows, got %q", lines[len(lines)-1])
 	}
-	// The omitted rows were marked reported with the rest: a later start does not
-	// replay them.
+	// The omitted rows were not marked reported: the next start prints exactly
+	// them, and the one after that has nothing left.
+	next := boot(t)
+	if len(next) != 7 {
+		t.Fatalf("the second start must print the 7 rows past the cap and nothing else, got %d lines: %q", len(next), next)
+	}
+	for _, line := range next {
+		if strings.Contains(line, "more recorded") {
+			t.Fatalf("no count line expected once everything fits: %q", line)
+		}
+	}
 	if again := boot(t); len(again) != 0 {
-		t.Fatalf("a second start reprinted %d lines", len(again))
+		t.Fatalf("a third start reprinted %d lines", len(again))
 	}
 }
 

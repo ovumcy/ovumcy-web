@@ -76,16 +76,19 @@ func TestOperatorActionRepositoryReportsEachRowOnceAndKeepsALaterOne(t *testing.
 	if total != 3 || len(rows) != 2 || rows[0].Command != "users create" {
 		t.Fatalf("want the 2 oldest of 3, got total=%d rows=%+v", total, rows)
 	}
-	if err := repo.MarkAllReportedThrough(ctx, through, base.Add(2*time.Hour)); err != nil {
+	if err := repo.MarkReported(ctx, []uint{rows[0].ID, rows[1].ID}, base.Add(2*time.Hour)); err != nil {
 		t.Fatalf("mark: %v", err)
+	}
+	if err := repo.MarkReported(ctx, nil, base.Add(2*time.Hour)); err != nil {
+		t.Fatalf("marking no rows must be a no-op: %v", err)
 	}
 
 	rest, restTotal, err := repo.ListUnreported(ctx, 1<<20, 10)
 	if err != nil {
 		t.Fatalf("list after mark: %v", err)
 	}
-	if restTotal != 1 || len(rest) != 1 || rest[0].Command != "webhook set" {
-		t.Fatalf("only the late row may remain unreported, got total=%d rows=%+v", restTotal, rest)
+	if restTotal != 2 || len(rest) != 2 || rest[1].Command != "webhook set" {
+		t.Fatalf("only the unprinted third row and the late row may remain unreported, got total=%d rows=%+v", restTotal, rest)
 	}
 }
 

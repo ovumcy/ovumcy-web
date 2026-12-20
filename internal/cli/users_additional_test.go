@@ -261,7 +261,7 @@ func TestRunUsersSetEmailParsesItsOwnArgumentsAndDefaultsItsWriter(t *testing.T)
 
 	// The parse runs before the service is touched, so a nil service here is
 	// an assertion in itself: reaching past it would panic.
-	if err := runUsersSetEmail(nil, "", nil, []string{"--id", "7"}, &bytes.Buffer{}); err == nil || err.Error() != usersSetEmailUsage {
+	if err := runUsersSetEmail(nil, "", nil, []string{"--id", "7"}, &bytes.Buffer{}, nil); err == nil || err.Error() != usersSetEmailUsage {
 		t.Fatalf("expected the usage error, got %v", err)
 	}
 
@@ -273,7 +273,7 @@ func TestRunUsersSetEmailParsesItsOwnArgumentsAndDefaultsItsWriter(t *testing.T)
 	// entry point passes; the write itself is proven by the row it moved.
 	withNotifyRepositories(t, databasePath, fencePath, func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence) {
 		service := services.NewOperatorUserService(repositories.Users, services.NewAuthService(repositories.Users))
-		if err := runUsersSetEmail(service, fencePath, fence, []string{"--id", strconv.FormatUint(uint64(user.ID), 10), "renamed@example.com"}, nil); err != nil {
+		if err := runUsersSetEmail(service, fencePath, fence, []string{"--id", strconv.FormatUint(uint64(user.ID), 10), "renamed@example.com"}, nil, nil); err != nil {
 			t.Fatalf("runUsersSetEmail with a nil writer returned error: %v", err)
 		}
 	})
@@ -583,7 +583,7 @@ func TestParseUsersCreateArgsAcceptsFlags(t *testing.T) {
 func TestRunUsersCreateReturnsParseError(t *testing.T) {
 	t.Parallel()
 
-	if err := runUsersCreate(nil, "", nil, localSignInOn, []string{"--nope"}, strings.NewReader(""), &bytes.Buffer{}); err == nil {
+	if err := runUsersCreate(nil, "", nil, localSignInOn, []string{"--nope"}, strings.NewReader(""), &bytes.Buffer{}, nil); err == nil {
 		t.Fatal("expected a parse error for an unknown flag")
 	}
 }
@@ -591,7 +591,7 @@ func TestRunUsersCreateReturnsParseError(t *testing.T) {
 func TestRunUsersCreateReturnsPasswordError(t *testing.T) {
 	t.Parallel()
 
-	if err := runUsersCreate(nil, "", nil, localSignInOn, []string{"owner@example.com"}, strings.NewReader("\n"), &bytes.Buffer{}); err == nil {
+	if err := runUsersCreate(nil, "", nil, localSignInOn, []string{"owner@example.com"}, strings.NewReader("\n"), &bytes.Buffer{}, nil); err == nil {
 		t.Fatal("expected an empty-password error")
 	}
 }
@@ -602,7 +602,7 @@ func TestRunUsersCreateDefaultsNilOutputOnSuccess(t *testing.T) {
 
 	withNotifyRepositories(t, databasePath, fencePath, func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence) {
 		service := services.NewOperatorUserService(repositories.Users, services.NewAuthService(repositories.Users))
-		if err := runUsersCreate(service, fencePath, fence, localSignInOn, []string{"owner@example.com"}, strings.NewReader("StrongPass1\n"), nil); err != nil {
+		if err := runUsersCreate(service, fencePath, fence, localSignInOn, []string{"owner@example.com"}, strings.NewReader("StrongPass1\n"), nil, nil); err != nil {
 			t.Fatalf("runUsersCreate with nil output returned error: %v", err)
 		}
 	})
@@ -615,7 +615,7 @@ func TestRunUsersCreateDefaultsNilOutputOnSkip(t *testing.T) {
 
 	withNotifyRepositories(t, databasePath, fencePath, func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence) {
 		service := services.NewOperatorUserService(repositories.Users, services.NewAuthService(repositories.Users))
-		if err := runUsersCreate(service, fencePath, fence, localSignInOn, []string{"owner@example.com", "--skip-if-exists"}, strings.NewReader("StrongPass1\n"), nil); err != nil {
+		if err := runUsersCreate(service, fencePath, fence, localSignInOn, []string{"owner@example.com", "--skip-if-exists"}, strings.NewReader("StrongPass1\n"), nil, nil); err != nil {
 			t.Fatalf("runUsersCreate skip with nil output returned error: %v", err)
 		}
 	})

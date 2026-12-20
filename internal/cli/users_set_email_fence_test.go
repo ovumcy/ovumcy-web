@@ -62,7 +62,7 @@ func TestUsersSetEmailSaysTheFenceMovedWhenTheWriteFailsAfterTheGate(t *testing.
 
 	withNotifyRepositories(t, databasePath, fencePath, func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence) {
 		service := services.NewOperatorUserService(changedUnderRepairUsers{repositories.Users}, services.NewAuthService(repositories.Users))
-		err := runUsersSetEmail(service, fencePath, fence, []string{"--id", strconv.FormatUint(uint64(user.ID), 10), "renamed@example.com"}, &bytes.Buffer{})
+		err := runUsersSetEmail(service, fencePath, fence, []string{"--id", strconv.FormatUint(uint64(user.ID), 10), "renamed@example.com"}, &bytes.Buffer{}, nil)
 		if err == nil || !strings.Contains(err.Error(), "changed while the repair ran") || !strings.Contains(err.Error(), "fence was already advanced") {
 			t.Fatalf("expected the lost compare-and-set wrapped as a committed fence advance, got %v", err)
 		}

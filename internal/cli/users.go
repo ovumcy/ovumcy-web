@@ -67,12 +67,14 @@ func runUsersCommandIn(databaseConfig db.Config, localSignInEnabled func() (bool
 			return runUsersDelete(service, fencePath, fence, args[1:], input, output)
 		})
 	case "create":
-		return runJournaled(repositories.OperatorActions, usersCreateJournalAction(service, args[1:]), func() error {
-			return runUsersCreate(service, fencePath, fence, localSignInEnabled, args[1:], input, output)
+		action := usersCreateJournalAction(service, args[1:])
+		return runJournaled(repositories.OperatorActions, action, func() error {
+			return runUsersCreate(service, fencePath, fence, localSignInEnabled, args[1:], input, output, action.unchanged)
 		})
 	case "set-email":
-		return runJournaled(repositories.OperatorActions, usersSetEmailJournalAction(args[1:]), func() error {
-			return runUsersSetEmail(service, fencePath, fence, args[1:], output)
+		action := usersSetEmailJournalAction(args[1:])
+		return runJournaled(repositories.OperatorActions, action, func() error {
+			return runUsersSetEmail(service, fencePath, fence, args[1:], output, action.unchanged)
 		})
 	default:
 		return errors.New("usage: ovumcy users <list|delete|create|set-email>") // codecov:ignore -- unreachable: the subcommand is validated in the switch above
@@ -90,7 +92,8 @@ func usersDeleteJournalAction(service *services.OperatorUserService, args []stri
 		normalizedEmail = services.NormalizeAuthEmail(opts.email)
 	}
 	return operatorAction{
-		command: "users delete",
+		erasesTarget: true,
+		command:      "users delete",
 		flags: operatorFlagNames(
 			operatorFlag{name: "--id", set: opts.userID != 0},
 			operatorFlag{name: "--yes", set: opts.skipConfirm},
@@ -103,7 +106,8 @@ func usersCreateJournalAction(service *services.OperatorUserService, args []stri
 	opts, _ := parseUsersCreateArgs(args)
 	normalizedEmail := services.NormalizeAuthEmail(opts.email)
 	return operatorAction{
-		command: "users create",
+		command:   "users create",
+		unchanged: new(bool),
 		flags: operatorFlagNames(
 			operatorFlag{name: "--show-recovery-code", set: opts.showRecoveryCode},
 			operatorFlag{name: "--skip-if-exists", set: opts.skipIfExists},
@@ -118,6 +122,7 @@ func usersSetEmailJournalAction(args []string) operatorAction {
 	opts, _ := parseUsersSetEmailArgs(args)
 	return operatorAction{
 		command:      "users set-email",
+		unchanged:    new(bool),
 		flags:        []string{"--id"},
 		targetBefore: opts.userID,
 	}
@@ -326,7 +331,10 @@ func readDeleteConfirmation(input io.Reader) (bool, error) {
 // fence must record the creation or no boot reads that restore. It therefore
 // passes the same operator fence gate as `users delete`, after the service's own
 // refusals and immediately before the insert, and a refusal writes nothing.
-func runUsersCreate(service *services.OperatorUserService, fencePath string, fence *services.CalendarFeedRestoreFence, localSignInEnabled func() (bool, error), args []string, input io.Reader, output io.Writer) error {
+//
+// unchanged (nil when the caller does not journal) is set when --skip-if-exists
+// found the account already there.
+func runUsersCreate(service *services.OperatorUserService, fencePath string, fence *services.CalendarFeedRestoreFence, localSignInEnabled func() (bool, error), args []string, input io.Reader, output io.Writer, unchanged *bool) error {
 	opts, err := parseUsersCreateArgs(args)
 	if err != nil {
 		return err
@@ -367,6 +375,7 @@ func runUsersCreate(service *services.OperatorUserService, fencePath string, fen
 		// updates the existing account — use reset-password to change a password.
 		if opts.skipIfExists && errors.Is(err, services.ErrOperatorUserEmailExists) {
 			_, _ = fmt.Fprintf(output, "Account %s already exists — skipping.\n", opts.email)
+			markOperatorUnchanged(unchanged)
 			return nil
 		}
 		return mapUsersCreateError(err)
@@ -489,7 +498,10 @@ const usersSetEmailUsage = "usage: ovumcy users set-email --id <id> <email>"
 // operator fence gate as `users delete` (WEB-418): a revocation recorded only in
 // the database is one a restored backup undoes. The service runs the gate after
 // its own refusals, so a no-op or a refused address advances nothing.
-func runUsersSetEmail(service *services.OperatorUserService, fencePath string, fence *services.CalendarFeedRestoreFence, args []string, output io.Writer) error {
+//
+// unchanged (nil when the caller does not journal) is set when the account
+// already answered to the address.
+func runUsersSetEmail(service *services.OperatorUserService, fencePath string, fence *services.CalendarFeedRestoreFence, args []string, output io.Writer, unchanged *bool) error {
 	opts, err := parseUsersSetEmailArgs(args)
 	if err != nil {
 		return err
@@ -516,6 +528,7 @@ func runUsersSetEmail(service *services.OperatorUserService, fencePath string, f
 
 	if before.Email == after.Email {
 		_, _ = fmt.Fprintf(output, "Account id=%d (role=%s) already answers to %s; nothing was changed and no session was revoked.\n", before.ID, before.Role, after.Email)
+		markOperatorUnchanged(unchanged)
 		return nil
 	}
 	// %q on the stored value: a legacy row's decorated form differs from the

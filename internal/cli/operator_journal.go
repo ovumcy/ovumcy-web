@@ -56,6 +56,22 @@ type operatorAction struct {
 	// targetAfter resolves the account once the command has run, for the one
 	// command that creates it. Used only when targetBefore is zero.
 	targetAfter func() uint
+	// erasesTarget marks a command whose success removes the addressed account:
+	// its ok row names no account, because the erasure clears the id from the
+	// journal and the row written after it must not put it back.
+	erasesTarget bool
+	// unchanged, when the command sets it to true on success, says the command
+	// found nothing to change. A no-op is not an operator action, so no row is
+	// written, the same suppression the notify pass applies to an empty pass.
+	unchanged *bool
+}
+
+// markOperatorUnchanged tells runJournaled the command changed nothing. A nil
+// pointer is a caller that does not journal.
+func markOperatorUnchanged(unchanged *bool) {
+	if unchanged != nil {
+		*unchanged = true
+	}
 }
 
 // operatorOutcomeForError maps a command's result to the journal vocabulary:
@@ -78,11 +94,18 @@ func operatorOutcomeForError(err error) string {
 // case both are reported.
 func runJournaled(repo *db.OperatorActionRepository, action operatorAction, run func() error) error {
 	runErr := run()
+	if runErr == nil && action.unchanged != nil && *action.unchanged {
+		return nil
+	}
 	target := action.targetBefore
 	if target == 0 && action.targetAfter != nil {
 		target = action.targetAfter()
 	}
-	return joinJournalError(runErr, recordOperatorAction(repo, action, target, operatorOutcomeForError(runErr)))
+	outcome := operatorOutcomeForError(runErr)
+	if action.erasesTarget && outcome == models.OperatorActionOutcomeOK {
+		target = 0
+	}
+	return joinJournalError(runErr, recordOperatorAction(repo, action, target, outcome))
 }
 
 // recordOperatorAction appends the row. The time is the moment of the record,
