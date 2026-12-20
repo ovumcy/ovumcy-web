@@ -760,6 +760,29 @@ func TestFieldCiphertextRebinderNamesABoundValueMovedToAnotherAccount(t *testing
 	}
 }
 
+// The same holds for a column with no legacy opener: a webhook endpoint bound
+// to the first account and found in the second's row is a transplant.
+func TestFieldCiphertextRebinderNamesABoundWebhookMovedToAnotherAccount(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "field-rebind-moved-webhook")
+	fixture := loadUpgradeFixture(t)
+	first := createTwoOwnerUser(t, database, "mw-first@example.com", nil)
+	second := createTwoOwnerUser(t, database, "mw-second@example.com", nil)
+	sealed, err := security.EncryptField("https://ntfy.example.test/first", fixture.key(), aadForWebhookURL(first.ID))
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	setUserCiphertext(t, database, first.ID, "webhook_url", sealed)
+	setUserCiphertext(t, database, second.ID, "webhook_url", sealed)
+
+	outcomes, err := newRebinder(database, fixture.key()).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := outcomeFor(t, outcomes, models.FieldColumnWebhookURL); got.AlreadyBound != 1 || got.Transplanted != 1 || got.Refused != 0 {
+		t.Fatalf("outcome %+v, want one bound and one moved to another account", got)
+	}
+}
+
 func TestLegacyPlaintextShapes(t *testing.T) {
 	for value, want := range map[string]bool{
 		"JBSWY3DPEHPK3PXP":                true,
