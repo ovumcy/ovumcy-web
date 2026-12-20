@@ -26,6 +26,8 @@ func (handler *Handler) ForgotPassword(c fiber.Ctx) error {
 		return handler.respondMappedError(c, spec)
 	}
 
+	handler.noteAuditAccount(c, input.Email)
+
 	if strings.TrimSpace(input.RecoveryCode) == "" {
 		if acceptsJSON(c) {
 			return c.JSON(fiber.Map{
