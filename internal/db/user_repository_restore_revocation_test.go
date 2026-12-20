@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
@@ -38,6 +39,24 @@ func TestRevokeRestoredAccessReachesEveryAccount(t *testing.T) {
 				Updates(map[string]any{"password_hash": "", "local_auth_enabled": false}).Error; err != nil {
 				t.Fatalf("make an OIDC-only account: %v", err)
 			}
+			// A restored TOTP enrollment on the account with the endpoint and an
+			// OIDC-only account, two linked identities on the latter and one on
+			// the former; the plain account holds neither.
+			if err := repo.database.Model(&models.User{}).Where("id IN ?", []uint{withHook.ID, oidcOnly.ID}).Updates(map[string]any{
+				"totp_secret": "sealed-seed", "totp_enabled": true, "totp_last_used_step": int64(77),
+			}).Error; err != nil {
+				t.Fatalf("enrol TOTP: %v", err)
+			}
+			for _, link := range []models.OIDCIdentity{
+				{UserID: withHook.ID, Issuer: "https://idp.example", Subject: "hook"},
+				{UserID: oidcOnly.ID, Issuer: "https://idp.example", Subject: "oidc-a"},
+				{UserID: oidcOnly.ID, Issuer: "https://idp-two.example", Subject: "oidc-b"},
+			} {
+				link.CreatedAt = time.Now().UTC()
+				if err := repo.database.Create(&link).Error; err != nil {
+					t.Fatalf("link an identity: %v", err)
+				}
+			}
 			beforeHook := reloadUserForWebhookRevocationTest(t, repo, withHook.ID)
 			beforePlain := reloadUserForWebhookRevocationTest(t, repo, without.ID)
 
@@ -53,8 +72,18 @@ func TestRevokeRestoredAccessReachesEveryAccount(t *testing.T) {
 			if stored, found, err := appState.Get(ctx, models.AppStateKeyAuthSessionEpoch); err != nil || !found || stored != "epoch-after-the-restore" {
 				t.Fatalf("the revocation must rotate the stored session epoch, got %q (found %t, err %v)", stored, found, err)
 			}
-			if counts != (models.RestoreRevocationCounts{Sessions: 3, WebhookEndpoints: 1, LocalSignIns: 2}) {
-				t.Fatalf("expected 3 sessions, 1 endpoint and 2 passwords revoked, got %+v", counts)
+			if counts != (models.RestoreRevocationCounts{Sessions: 3, WebhookEndpoints: 1, LocalSignIns: 2, SecondFactors: 2, OIDCIdentities: 3}) {
+				t.Fatalf("expected 3 sessions, 1 endpoint, 2 passwords, 2 enrollments and 3 identities revoked, got %+v", counts)
+			}
+			var remainingLinks int64
+			if err := repo.database.Model(&models.OIDCIdentity{}).Count(&remainingLinks).Error; err != nil || remainingLinks != 0 {
+				t.Fatalf("every restored OIDC link must be deleted, %d remain (err %v)", remainingLinks, err)
+			}
+			for _, id := range []uint{withHook.ID, oidcOnly.ID, without.ID} {
+				user := reloadUserForWebhookRevocationTest(t, repo, id)
+				if user.TOTPEnabled || user.TOTPSecret != "" || user.TOTPLastUsedStep != 0 {
+					t.Fatalf("account %d keeps a restored TOTP enrollment: %+v", id, user)
+				}
 			}
 
 			afterHook := reloadUserForWebhookRevocationTest(t, repo, withHook.ID)
@@ -89,13 +118,16 @@ func TestRevokeRestoredAccessReachesEveryAccount(t *testing.T) {
 // endpoint clear rolls back every other statement, so the boot retries all of
 // them rather than recording a restore it only partly answered.
 func TestRevokeRestoredAccessWritesNothingWhenAnyStatementFails(t *testing.T) {
-	for _, column := range []string{"password_hash", "auth_session_version", "webhook_url"} {
+	for _, column := range []string{"password_hash", "auth_session_version", "webhook_url", "totp_secret", "oidc_identities"} {
 		t.Run(column, func(t *testing.T) {
 			repo := openWebhookRepoForTest(t)
 			user := createUserForTimezoneTest(t, repo, "restore-revoke-refused@example.com")
 			if err := repo.database.Model(&models.User{}).Where("id = ?", user.ID).
-				Updates(map[string]any{"webhook_enabled": true, "webhook_url": "sealed-endpoint"}).Error; err != nil {
+				Updates(map[string]any{"webhook_enabled": true, "webhook_url": "sealed-endpoint", "totp_secret": "sealed-seed", "totp_enabled": true}).Error; err != nil {
 				t.Fatalf("store a webhook: %v", err)
+			}
+			if err := repo.database.Create(&models.OIDCIdentity{UserID: user.ID, Issuer: "https://idp.example", Subject: "refused", CreatedAt: time.Now().UTC()}).Error; err != nil {
+				t.Fatalf("link an identity: %v", err)
 			}
 			// An OIDC-only account too, so the session bump that runs first —
 			// over accounts with no password — has a row to be refused on.
@@ -105,8 +137,11 @@ func TestRevokeRestoredAccessWritesNothingWhenAnyStatementFails(t *testing.T) {
 				t.Fatalf("make an OIDC-only account: %v", err)
 			}
 			before := reloadUserForWebhookRevocationTest(t, repo, user.ID)
-			if err := repo.database.Exec(`CREATE TRIGGER refuse_` + column + ` BEFORE UPDATE OF ` + column +
-				` ON users BEGIN SELECT RAISE(ABORT, 'refused'); END`).Error; err != nil {
+			trigger := `CREATE TRIGGER refuse_` + column + ` BEFORE UPDATE OF ` + column + ` ON users BEGIN SELECT RAISE(ABORT, 'refused'); END`
+			if column == "oidc_identities" {
+				trigger = `CREATE TRIGGER refuse_` + column + ` BEFORE DELETE ON oidc_identities BEGIN SELECT RAISE(ABORT, 'refused'); END`
+			}
+			if err := repo.database.Exec(trigger).Error; err != nil {
 				t.Fatalf("create the trigger: %v", err)
 			}
 
@@ -127,7 +162,8 @@ func TestRevokeRestoredAccessWritesNothingWhenAnyStatementFails(t *testing.T) {
 			}
 			after := reloadUserForWebhookRevocationTest(t, repo, user.ID)
 			if after.AuthSessionVersion != before.AuthSessionVersion || after.WebhookURL != before.WebhookURL ||
-				after.PasswordHash != before.PasswordHash || after.LocalAuthEnabled != before.LocalAuthEnabled {
+				after.PasswordHash != before.PasswordHash || after.LocalAuthEnabled != before.LocalAuthEnabled ||
+				after.TOTPSecret != before.TOTPSecret || after.TOTPEnabled != before.TOTPEnabled {
 				t.Fatalf("a failed revocation must leave the row as it was: before %+v, after %+v", before, after)
 			}
 		})
