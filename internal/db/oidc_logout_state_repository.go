@@ -40,8 +40,8 @@ func (repo *OIDCLogoutStateRepository) Save(ctx context.Context, state *models.O
 	// The owner row is read under a share lock in the same transaction as the
 	// write: an erasure locks that row before it deletes the account's logout
 	// states, so a save racing it either lands first and is erased with the
-	// account, or waits and then finds no owner. On SQLite the write itself
-	// fails on a snapshot an erasure committed past.
+	// account, or waits and then finds no owner. On SQLite write transactions
+	// open with BEGIN IMMEDIATE and run wholly before or after the erasure.
 	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var owners []uint
 		if err := tx.Model(&models.User{}).Clauses(clause.Locking{Strength: clause.LockingStrengthShare}).

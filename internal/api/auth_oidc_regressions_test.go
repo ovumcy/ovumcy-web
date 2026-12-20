@@ -1120,6 +1120,14 @@ func TestOIDCCallbackPersistsProviderLogoutStateOnSuccessfulLogin(t *testing.T) 
 		cookieSecure: true,
 		oidcService:  stub,
 	})
+	// The logout-state save refuses an owner with no stored row, as a real
+	// sign-in never produces one.
+	if err := database.Exec(
+		`INSERT INTO users (id, email, password_hash, role, auth_session_version, onboarding_completed, created_at) VALUES (?, ?, 'test-hash', 'owner', ?, ?, CURRENT_TIMESTAMP)`,
+		result.User.ID, "oidc-logout-owner@example.com", result.User.AuthSessionVersion, true,
+	).Error; err != nil {
+		t.Fatalf("insert owner row: %v", err)
+	}
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
