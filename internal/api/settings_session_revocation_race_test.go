@@ -43,6 +43,9 @@ type revokingWriteHooks struct {
 	beforeWrite          func()
 	storedVersion        func() int
 	sessionIssuanceFault func() error
+	// consumeFault, when set, fails the recovery-code spend itself (the write
+	// that spends a code answering a second-factor challenge).
+	consumeFault func() error
 }
 
 // install rebuilds the three services that make a revoking write before a
@@ -96,6 +99,15 @@ func (repository *revokingWriteUserRepository) UpdateTOTPFieldsAndRevokeSessions
 
 func (repository *revokingWriteUserRepository) DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int) error {
 	return repository.UserRepository.DisableTOTPConsumingRecoveryCodeAndRevokeSessions(ctx, userID, repository.hooks.enter(expectedSessionVersion))
+}
+
+func (repository *revokingWriteUserRepository) ConsumeRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int) (int, error) {
+	if repository.hooks.consumeFault != nil {
+		if err := repository.hooks.consumeFault(); err != nil {
+			return 0, err
+		}
+	}
+	return repository.UserRepository.ConsumeRecoveryCodeAndRevokeSessions(ctx, userID, repository.hooks.enter(expectedSessionVersion))
 }
 
 func (repository *revokingWriteUserRepository) ClearAllDataAndResetSettings(ctx context.Context, userID uint, expectedSessionVersion int) error {
@@ -329,7 +341,39 @@ func storedUserForRace(t *testing.T, database *gorm.DB, userID uint) models.User
 }
 
 func revokingWriteSites() []revokingWriteSite {
-	return append(allSettingsPostureRevokingWriteSites(), erasureRevokingWriteSites()...)
+	sites := append(allSettingsPostureRevokingWriteSites(), erasureRevokingWriteSites()...)
+	return append(sites, localPasswordStartRevokingWriteSite(revokingWriteJSON), localPasswordStartRevokingWriteSite(revokingWriteFetch))
+}
+
+// localPasswordStartRevokingWriteSite is the SSO local-password setup start of
+// a 2FA account answering with a recovery code: it spends the code in a
+// compare-and-set from the version it verified the code against, and re-issues
+// this device's session past it.
+func localPasswordStartRevokingWriteSite(transport revokingWriteTransport) revokingWriteSite {
+	suffix, tag := transport.siteSuffix()
+	return revokingWriteSite{
+		name: "local password setup start by recovery code" + suffix,
+		prepare: func(t *testing.T, hooks *revokingWriteHooks) revokingWriteRun {
+			fixture, recoveryCode := newTwoFactorStepupFixtureWithOptions(t, "race-local-start"+tag+"@example.com", onboardingTestAppOptions{revokingWrites: hooks})
+			accept := "application/json"
+			if transport == revokingWriteFetch {
+				accept = "*/*"
+			}
+			return revokingWriteRun{
+				app:          fixture.app,
+				cookieSecure: fixture.cookieSecure,
+				database:     fixture.database,
+				userID:       fixture.user.ID,
+				authCookie:   fixture.authCookie,
+				send: func() *http.Response {
+					return fixture.postStartWithCodeAccepting(t, recoveryCode, accept)
+				},
+			}
+		},
+		effect: func(t *testing.T, database *gorm.DB, userID uint) string {
+			return storedUserForRace(t, database, userID).RecoveryCodeHash
+		},
+	}
 }
 
 func allSettingsPostureRevokingWriteSites() []revokingWriteSite {

@@ -60,7 +60,12 @@ const stepupSecondFactorSecret = "JBSWY3DPEHPK3PXP"
 // a recovery code and 2FA on, signed in at the version enabling 2FA left.
 func newTwoFactorStepupFixture(t *testing.T, email string) (*oidcStepupFixture, string) {
 	t.Helper()
-	fixture := newOIDCStepupFixture(t, email)
+	return newTwoFactorStepupFixtureWithOptions(t, email, onboardingTestAppOptions{})
+}
+
+func newTwoFactorStepupFixtureWithOptions(t *testing.T, email string, options onboardingTestAppOptions) (*oidcStepupFixture, string) {
+	t.Helper()
+	fixture := newOIDCStepupFixtureWithOptions(t, email, options, nil)
 	recoveryCode := mustSetRecoveryCodeForUser(t, fixture.database, fixture.user.ID)
 	if err := getTOTPServiceForTest(fixture.database).EnableTOTP(context.Background(), fixture.user.ID, fixture.user.AuthSessionVersion, stepupSecondFactorSecret, verifiedEnrollmentStepForTest(t, stepupSecondFactorSecret)); err != nil {
 		t.Fatalf("EnableTOTP: %v", err)
@@ -102,6 +107,11 @@ func (fixture *oidcStepupFixture) adoptReissuedSession(t *testing.T, response *h
 
 func (fixture *oidcStepupFixture) postStartWithCode(t *testing.T, code string) *http.Response {
 	t.Helper()
+	return fixture.postStartWithCodeAccepting(t, code, "application/json")
+}
+
+func (fixture *oidcStepupFixture) postStartWithCodeAccepting(t *testing.T, code string, accept string) *http.Response {
+	t.Helper()
 	csrfCookie, csrfToken := fixture.settingsCSRF(t)
 	form := url.Values{
 		"new_password":     {"EvenStronger2"},
@@ -113,7 +123,7 @@ func (fixture *oidcStepupFixture) postStartWithCode(t *testing.T, code string) *
 	}
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/users/current/password/step-up", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.Header.Set("Accept", "application/json")
+	request.Header.Set("Accept", accept)
 	request.Header.Set("Cookie", settingsCookieHeader(fixture.authCookie, csrfCookie))
 	return mustAppResponse(t, fixture.app, request)
 }
