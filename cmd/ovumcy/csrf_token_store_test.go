@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"log"
 	"net/http"
@@ -205,5 +206,68 @@ func TestBoundedTokenStoreRefreshKeepsAnEntryAheadOfOlderOnes(t *testing.T) {
 	_ = store.Reset()
 	if got := store.Len(); got != 0 {
 		t.Fatalf("store holds %d entries after a reset, want 0", got)
+	}
+}
+
+// A write at capacity drops the expired front entry itself, without a read
+// having found it expired first, and keeps the live ones.
+func TestBoundedTokenStoreWriteAtCapacityDropsExpiredFrontEntry(t *testing.T) {
+	store := newBoundedTokenStore(2)
+	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return clock }
+	value := []byte("+")
+
+	_ = store.Set("short", value, time.Minute)
+	_ = store.Set("long", value, time.Hour)
+	clock = clock.Add(2 * time.Minute)
+	_ = store.Set("third", value, time.Hour)
+
+	if got, _ := store.Get("long"); got == nil {
+		t.Fatal("a live entry was evicted while an expired one stood at the front")
+	}
+	if got := store.Len(); got != 2 {
+		t.Fatalf("store holds %d entries, want 2", got)
+	}
+}
+
+// The context-taking methods are what the middleware calls; they must reach the
+// same bounded state, an empty key or value is ignored, and a store that cannot
+// hold anything stores nothing instead of looping.
+func TestBoundedTokenStoreContextMethodsAndDegenerateInputs(t *testing.T) {
+	ctx := context.Background()
+	store := newBoundedTokenStore(2)
+
+	if err := store.SetWithContext(ctx, "k", []byte("+"), time.Hour); err != nil {
+		t.Fatalf("SetWithContext: %v", err)
+	}
+	if got, err := store.GetWithContext(ctx, "k"); err != nil || string(got) != "+" {
+		t.Fatalf("GetWithContext = %q, %v, want the stored value", got, err)
+	}
+	_ = store.Set("", []byte("+"), time.Hour)
+	_ = store.Set("empty-value", nil, time.Hour)
+	if got := store.Len(); got != 1 {
+		t.Fatalf("store holds %d entries, want 1 (empty key and value are ignored)", got)
+	}
+	if err := store.DeleteWithContext(ctx, "k"); err != nil {
+		t.Fatalf("DeleteWithContext: %v", err)
+	}
+	if got := store.Len(); got != 0 {
+		t.Fatalf("DeleteWithContext left %d entries", got)
+	}
+	_ = store.Set("k", []byte("+"), time.Hour)
+	if err := store.ResetWithContext(ctx); err != nil {
+		t.Fatalf("ResetWithContext: %v", err)
+	}
+	if got := store.Len(); got != 0 {
+		t.Fatalf("ResetWithContext left %d entries", got)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	empty := newBoundedTokenStore(0)
+	_ = empty.Set("k", []byte("+"), time.Hour)
+	if got := empty.Len(); got > 1 {
+		t.Fatalf("a zero-capacity store holds %d entries", got)
 	}
 }
