@@ -61,6 +61,8 @@ func emitSecurityEvent(c fiber.Ctx, action string, outcome string, fields ...Sec
 			fmt.Sprintf("user_id=%q", strconv.FormatUint(uint64(user.ID), 10)),
 			fmt.Sprintf("role=%q", strings.TrimSpace(user.Role)),
 		)
+	} else if field, ok := auditAccountRefField(c, action); ok {
+		parts = append(parts, fmt.Sprintf("%s=%q", field.Key, field.Value))
 	}
 
 	for _, field := range extraFields {

@@ -25,6 +25,7 @@ func (handler *Handler) Register(c fiber.Ctx) error {
 		handler.logSecurityError(c, "auth.register", spec)
 		return handler.respondMappedError(c, spec)
 	}
+	handler.noteAuditAccount(c, credentials.Email)
 	if !services.ParseBoolLike(credentials.Consent) {
 		spec := authConsentRequiredErrorSpec()
 		handler.logSecurityError(c, "auth.register", spec)
@@ -76,6 +77,7 @@ func (handler *Handler) Login(c fiber.Ctx) error {
 		handler.logSecurityError(c, "auth.login", spec)
 		return handler.respondMappedError(c, spec)
 	}
+	handler.noteAuditAccount(c, credentials.Email)
 	clientKey := requestClientKey(c)
 	result, err := handler.loginService.Authenticate(
 		c.Context(),
