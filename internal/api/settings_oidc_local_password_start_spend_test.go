@@ -173,6 +173,9 @@ func TestLocalPasswordSetupStartSpendsNothingForASessionThatEndedDuringTheProvid
 	if response.StatusCode < http.StatusBadRequest {
 		t.Fatalf("status = %d, want a refusal", response.StatusCode)
 	}
+	if fixture.oidcStub.lastReauthState == "" {
+		t.Fatal("the request never reached the provider hop: the middleware refused it, not the spend check")
+	}
 	assertAuthCookieCleared(t, fixture.app, response, fixture.cookieSecure)
 	for _, c := range response.Cookies() {
 		if c.Name == secureWireName(t, oidcStepupCookieName) && c.Value != "" {

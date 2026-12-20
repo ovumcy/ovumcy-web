@@ -377,21 +377,15 @@ func (handler *Handler) reissueCurrentSession(c fiber.Ctx, user *models.User, sc
 // precedes the account's first factor (a recovery code spent at the SSO
 // local-password setup start, on a session only the provider vouched for): the
 // re-issued session ends when the one it replaces ended, so the write cannot
-// stretch a session's life to a fresh full lifetime. A session that ended
-// while the request ran (the provider hop precedes the write) is refused, not
-// re-issued.
-func (handler *Handler) refreshCurrentSessionKeepingExpiry(c fiber.Ctx, user *models.User, scope string) (APIErrorSpec, bool) {
+// stretch a session's life to a fresh full lifetime. ttl is what
+// currentSessionKeptTTL answered before the write, so a session that was live
+// when the write began is never refused after it committed.
+func (handler *Handler) refreshCurrentSessionKeepingExpiry(c fiber.Ctx, user *models.User, scope string, ttl time.Duration) (APIErrorSpec, bool) {
 	remembered := sessionWasRemembered(c)
-	ttl, ok := handler.currentSessionKeptTTL(c)
 	return handler.reissueCurrentSession(c, user, scope, func() (preparedSession, error) {
-		if !ok {
-			return preparedSession{}, errSessionEndedBeforeReissue
-		}
 		return handler.prepareAuthCookieWithTTL(user, remembered, ttl)
 	})
 }
-
-var errSessionEndedBeforeReissue = errors.New("session ended before its re-issue")
 
 // currentSessionKeptTTL is keptSessionTTL for the request's own session, capped
 // at the lifetime its kind (remembered or not) is issued with.
