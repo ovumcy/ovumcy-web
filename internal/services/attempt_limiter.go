@@ -1,6 +1,7 @@
 package services
 
 import (
+	"log"
 	"sort"
 	"strings"
 	"sync"
@@ -185,7 +186,8 @@ func (limiter *AttemptLimiter) Reserve(keys []string, now time.Time, budget Atte
 	defer limiter.mu.Unlock()
 
 	normalized := normalizeLimiterKeys(keys)
-	if limiter.atLimitLocked(normalized, now, budget.Limit, budget.Window) {
+	if refused, hit := limiter.limitedKeyLocked(normalized, now, budget.Limit, budget.Window); hit {
+		logBudgetRefusal(budget.Scope, refused)
 		return nil, false
 	}
 	return &AttemptReservation{
@@ -215,6 +217,7 @@ func (limiter *AttemptLimiter) ReserveGated(gates []GatedKey, countedKeys []stri
 		}
 		seen[key] = struct{}{}
 		if limiter.atLimitLocked([]string{key}, now, gate.Budget.Limit, gate.Budget.Window) {
+			logBudgetRefusal(gate.Budget.Scope, key)
 			return nil, false, false
 		}
 		normalizedGates = append(normalizedGates, GatedKey{Key: key, Budget: gate.Budget})
@@ -301,12 +304,42 @@ func (reservation *AttemptReservation) Refund() {
 // atLimitLocked reports whether any of the (normalized) keys already carries
 // `limit` attempts inside the window. Must be called with limiter.mu held.
 func (limiter *AttemptLimiter) atLimitLocked(keys []string, now time.Time, limit int, window time.Duration) bool {
+	_, hit := limiter.limitedKeyLocked(keys, now, limit, window)
+	return hit
+}
+
+// limitedKeyLocked is atLimitLocked that also names the first key at its limit,
+// so a refusal can say which gate spent it. Must be called with limiter.mu held.
+func (limiter *AttemptLimiter) limitedKeyLocked(keys []string, now time.Time, limit int, window time.Duration) (string, bool) {
 	for _, key := range keys {
 		if len(limiter.pruneLocked(key, now, window)) >= limit {
-			return true
+			return key, true
 		}
 	}
-	return false
+	return "", false
+}
+
+// logBudgetRefusal is the always-on trace of an in-process budget refusal. It
+// names the budget's scope and the kind of gate that was spent (client,
+// identity, client64, client56, client48, ceiling) and nothing the key carries
+// after it: no address, no network prefix and no identity hash. Without it a
+// refusal is only a status code, indistinguishable from a wrong credential.
+func logBudgetRefusal(scope string, key string) {
+	log.Printf("auth budget refused: scope=%s gate=%s", scope, limiterKeyGate(scope, key))
+}
+
+// limiterKeyGate is the gate kind of a scope-prefixed limiter key
+// ("<scope>:<gate>:<value>"), "other" for a key that does not carry the shape.
+func limiterKeyGate(scope string, key string) string {
+	rest, ok := strings.CutPrefix(key, scope+":")
+	if !ok {
+		return "other"
+	}
+	gate, _, _ := strings.Cut(rest, ":")
+	if gate == "" {
+		return "other"
+	}
+	return gate
 }
 
 // bookLocked appends one attempt at `now` under every (normalized) key, judged
