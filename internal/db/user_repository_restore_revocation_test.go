@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,6 +197,44 @@ func TestRevokeRestoredAccessRefusesABlankSessionEpoch(t *testing.T) {
 	after := reloadUserForWebhookRevocationTest(t, repo, user.ID)
 	if after.AuthSessionVersion != before.AuthSessionVersion || after.PasswordHash != before.PasswordHash {
 		t.Fatalf("a refused revocation must write nothing: before %+v, after %+v", before, after)
+	}
+}
+
+// TestRevokeRestoredAccessWritesNothingWhenTheSecondFactorCountFails pins that
+// the TOTP count taken before the bumping statements is an error path, not a
+// best-effort number: a store that cannot answer it must not revoke anything
+// or rotate the session epoch, so the boot retries the whole revocation.
+func TestRevokeRestoredAccessWritesNothingWhenTheSecondFactorCountFails(t *testing.T) {
+	repo := openWebhookRepoForTest(t)
+	user := createUserForTimezoneTest(t, repo, "restore-revoke-count-refused@example.com")
+	before := reloadUserForWebhookRevocationTest(t, repo, user.ID)
+
+	appState := NewAppStateRepository(repo.database)
+	if err := appState.Set(context.Background(), models.AppStateKeyAuthSessionEpoch, "epoch-before-the-restore"); err != nil {
+		t.Fatalf("seed the epoch: %v", err)
+	}
+	// The epoch write that runs first succeeds; the count then names a column
+	// that no longer exists.
+	if err := repo.database.Exec(`ALTER TABLE users RENAME COLUMN totp_secret TO totp_secret_unreadable`).Error; err != nil {
+		t.Fatalf("rename the counted column: %v", err)
+	}
+
+	counts, err := repo.RevokeRestoredAccess(context.Background(), "epoch-after-the-restore")
+	if err == nil || !strings.Contains(err.Error(), "totp_secret") {
+		t.Fatalf("an unanswerable second-factor count must surface its own error, got %v", err)
+	}
+	if counts != (models.RestoreRevocationCounts{}) {
+		t.Fatalf("a failed revocation must report no counts, got %+v", counts)
+	}
+	if stored, _, err := appState.Get(context.Background(), models.AppStateKeyAuthSessionEpoch); err != nil || stored != "epoch-before-the-restore" {
+		t.Fatalf("a failed count must leave the session epoch as it was, got %q (err %v)", stored, err)
+	}
+	var after models.User
+	if err := repo.database.Select("auth_session_version", "password_hash").First(&after, user.ID).Error; err != nil {
+		t.Fatalf("reload the account: %v", err)
+	}
+	if after.AuthSessionVersion != before.AuthSessionVersion || after.PasswordHash != before.PasswordHash {
+		t.Fatalf("a failed count must leave the row as it was: before %+v, after %+v", before, after)
 	}
 }
 
