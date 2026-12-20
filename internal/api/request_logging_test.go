@@ -62,6 +62,26 @@ func TestEscapeLogControlCharacters(t *testing.T) {
 	}
 }
 
+func TestRouteTemplateCoversPath(t *testing.T) {
+	for _, tc := range []struct {
+		template, path string
+		want           bool
+	}{
+		{"/api/v1/days/:date", "/api/v1/days/2026-01-02", true},
+		{"/static/*", "/static/css/app.css", true},
+		{"/static/+", "/static/app.js", true},
+		{"/static/*", "/static", false},
+		{"/api/v1/days/:date", "/api/v1/days", false},
+		{"/api/v1", "/api/v1/sessions", false},
+		{"/api/v1/sessions", "/api/v1/users", false},
+		{"/API/v1/sessions", "/api/v1/sessions", true},
+	} {
+		if got := routeTemplateCoversPath(tc.template, tc.path); got != tc.want {
+			t.Errorf("routeTemplateCoversPath(%q, %q) = %v, want %v", tc.template, tc.path, got, tc.want)
+		}
+	}
+}
+
 // An endpoint route still logs its template, so ids stay generalized.
 func TestSafeRequestLogPathKeepsTheTemplateOfAnEndpointRoute(t *testing.T) {
 	var logged string

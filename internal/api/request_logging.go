@@ -71,14 +71,12 @@ func escapeLogControlCharacters(value string) string {
 	}
 	var builder strings.Builder
 	for _, char := range value {
-		switch {
-		case !unicode.IsControl(char):
-			builder.WriteRune(char)
-		case char < 0x100:
+		// unicode.IsControl holds only below U+0100, so two hex digits suffice.
+		if unicode.IsControl(char) {
 			fmt.Fprintf(&builder, "\\x%02x", char)
-		default:
-			fmt.Fprintf(&builder, "\\u%04x", char)
+			continue
 		}
+		builder.WriteRune(char)
 	}
 	return builder.String()
 }
