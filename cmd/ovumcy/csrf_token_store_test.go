@@ -231,11 +231,11 @@ func TestBoundedTokenStoreStaysSilentWithoutAuditOrWhenOnlyExpiredEntriesGo(t *t
 func TestBoundedTokenStoreConcurrentSetGetDelete(t *testing.T) {
 	store := newBoundedTokenStore(16)
 	var wg sync.WaitGroup
-	for worker := 0; worker < 8; worker++ {
+	for worker := range 8 {
 		wg.Add(1)
 		go func(worker int) {
 			defer wg.Done()
-			for i := 0; i < 500; i++ {
+			for i := range 500 {
 				key := strconv.Itoa((worker*31 + i) % 40)
 				_ = store.Set(key, []byte("+"), time.Hour)
 				_, _ = store.Get(key)
