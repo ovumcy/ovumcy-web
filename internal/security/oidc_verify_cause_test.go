@@ -3,11 +3,15 @@ package security
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/oauth2"
 )
 
 // TestClassifyIDTokenVerifyErrorReadsTheRealVerifier drives a signed token
@@ -102,7 +106,80 @@ func TestClassifyIDTokenVerifyErrorLeavesOtherRefusalsUnclassified(t *testing.T)
 // (oidc/verify.go, oidc/jwks.go); that is an outage, not a bad signature.
 func TestClassifyIDTokenVerifyErrorLeavesAKeyFetchOutageUnclassified(t *testing.T) {
 	outage := errors.New("failed to verify signature: fetching keys oidc: get keys failed: 503 Service Unavailable")
-	if got := classifyIDTokenVerifyError(outage); got != outage {
-		t.Fatalf("expected a key-fetch outage back unclassified, got %v", got)
+	got := classifyIDTokenVerifyError(outage)
+	if errors.Is(got, ErrOIDCIDTokenSignatureInvalid) || !errors.Is(got, ErrOIDCProviderUnreachable) {
+		t.Fatalf("expected a key-fetch outage read as an unreachable provider, never a bad signature, got %v", got)
+	}
+}
+
+// C6: go-oidc quotes the token's own iss and aud in the messages it builds, so
+// a value the token chose must not steer the classification. An issuer refusal
+// whose quoted iss mentions the key fetch is still an issuer mismatch, and an
+// audience refusal whose quoted aud mentions the issuer phrase is still an
+// audience one.
+func TestClassifyIDTokenVerifyErrorIgnoresPhrasesTheTokenChose(t *testing.T) {
+	issuer := errors.New(`oidc: id token issued by a different provider, expected "https://id.example" got "https://x/fetching keys"`)
+	if got := classifyIDTokenVerifyError(issuer); !errors.Is(got, ErrOIDCIDTokenIssuerMismatch) || errors.Is(got, ErrOIDCProviderUnreachable) {
+		t.Fatalf("token-chosen iss suppressed or redirected the issuer cause: %v", got)
+	}
+	audience := errors.New(`oidc: expected audience "ovumcy" got ["id token issued by a different provider fetching keys"]`)
+	got := classifyIDTokenVerifyError(audience)
+	if !errors.Is(got, ErrOIDCIDTokenAudienceMismatch) || errors.Is(got, ErrOIDCIDTokenIssuerMismatch) || errors.Is(got, ErrOIDCProviderUnreachable) {
+		t.Fatalf("token-chosen aud redirected the audience cause: %v", got)
+	}
+}
+
+func TestClassifyIDTokenVerifyErrorReadsATypedExpiry(t *testing.T) {
+	got := classifyIDTokenVerifyError(&oidc.TokenExpiredError{Expiry: time.Now().Add(-time.Hour)})
+	if !errors.Is(got, ErrOIDCIDTokenExpired) {
+		t.Fatalf("an expired token carries no expiry cause: %v", got)
+	}
+}
+
+func TestClassifyTokenExchangeErrorTellsATransportFaultFromARefusal(t *testing.T) {
+	transport := classifyTokenExchangeError(&url.Error{Op: "Post", URL: "https://id.example/token", Err: errors.New("connection refused")})
+	if !errors.Is(transport, ErrOIDCProviderUnreachable) || errors.Is(transport, ErrOIDCTokenExchangeFailed) {
+		t.Fatalf("transport fault: %v", transport)
+	}
+	refused := classifyTokenExchangeError(&oauth2.RetrieveError{Response: &http.Response{StatusCode: http.StatusBadRequest}})
+	if !errors.Is(refused, ErrOIDCTokenExchangeFailed) || errors.Is(refused, ErrOIDCProviderUnreachable) {
+		t.Fatalf("provider refusal: %v", refused)
+	}
+}
+
+// The expiry, audience and nonce causes read from the real verifier too, so a
+// go-oidc release that rewords its audience refusal fails here.
+func TestExchangeCodeNamesExpiredAudienceAndNonceRefusals(t *testing.T) {
+	cases := []struct {
+		name   string
+		claims func(claims jwt.MapClaims)
+		want   error
+	}{
+		{"expired", func(claims jwt.MapClaims) { claims["exp"] = time.Now().Add(-time.Hour).Unix() }, ErrOIDCIDTokenExpired},
+		{"audience of another client", func(claims jwt.MapClaims) { claims["aud"] = "someone-else" }, ErrOIDCIDTokenAudienceMismatch},
+		{"nonce of another sign-in", func(claims jwt.MapClaims) { claims["nonce"] = "another-nonce" }, ErrOIDCIDTokenNonceMismatch},
+	}
+	all := []error{ErrOIDCIDTokenExpired, ErrOIDCIDTokenAudienceMismatch, ErrOIDCIDTokenNonceMismatch, ErrOIDCIDTokenIssuerMismatch, ErrOIDCIDTokenSignatureInvalid, ErrOIDCProviderUnreachable}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock, caPEM := newMockOIDCProvider(t)
+			caFile := writeIssuerCAFile(t, caPEM)
+			claims := jwt.MapClaims{
+				"iss": mock.issuer, "sub": "subject-cause", "aud": "ovumcy",
+				"exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix(),
+				"nonce": "nonce-cause", "email": "owner@example.com",
+			}
+			tc.claims(claims)
+			mock.idToken = mustSignMockIDToken(t, mock, claims)
+			_, err := newExchangeTestClient(t, mock, caFile).ExchangeCode(context.Background(), "auth-code", "verifier-xyz", "nonce-cause")
+			if err == nil {
+				t.Fatal("expected the token to be refused")
+			}
+			for _, sentinel := range all {
+				if got, want := errors.Is(err, sentinel), sentinel == tc.want; got != want {
+					t.Fatalf("sentinel %v: matched=%t, want %t (err: %v)", sentinel, got, want, err)
+				}
+			}
+		})
 	}
 }

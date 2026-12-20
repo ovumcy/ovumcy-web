@@ -117,16 +117,23 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 	// carries no state at all.
 	if oidcState.State == "" || !oidcState.matchesState(callbackState) {
 		// Same rule as the step-up above: a sign-in the owner is in the middle
-		// of is not cancelled by someone else's request to this path.
+		// of is not cancelled by someone else's request to this path. The reply
+		// is the same for both causes; only the audit line tells a callback that
+		// arrived with no usable state cookie (absent, expired or unopenable) from
+		// one whose state does not match the cookie's.
 		spec := authOIDCAuthenticationFailedErrorSpec()
-		handler.logSecurityError(c, "auth.oidc_callback", spec)
+		cause := "state_mismatch"
+		if oidcState.State == "" {
+			cause = "state_missing"
+		}
+		handler.logSecurityError(c, "auth.oidc_callback", spec, securityEventField("cause", cause))
 		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 	}
 	handler.clearOIDCStateCookie(c)
 	if handler.oidcCallbackValue(c, "error") != "" {
 		spec := authOIDCUnavailableErrorSpec()
-		handler.logSecurityError(c, "auth.oidc_callback", spec)
+		handler.logSecurityError(c, "auth.oidc_callback", spec, securityEventField("cause", "provider_error"))
 		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 	}
@@ -169,6 +176,18 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 			fields = append(fields, securityEventField("cause", "issuer_mismatch"))
 		case errors.Is(err, security.ErrOIDCIDTokenSignatureInvalid):
 			fields = append(fields, securityEventField("cause", "signature_invalid"))
+		case errors.Is(err, security.ErrOIDCIDTokenExpired):
+			fields = append(fields, securityEventField("cause", "expired"))
+		case errors.Is(err, security.ErrOIDCIDTokenNonceMismatch):
+			fields = append(fields, securityEventField("cause", "nonce"))
+		case errors.Is(err, security.ErrOIDCIDTokenAudienceMismatch):
+			fields = append(fields, securityEventField("cause", "audience"))
+		case errors.Is(err, security.ErrOIDCTokenExchangeFailed):
+			fields = append(fields, securityEventField("cause", "exchange"))
+		case errors.Is(err, security.ErrOIDCProviderUnreachable):
+			fields = append(fields, securityEventField("cause", "provider_unreachable"))
+		case errors.Is(err, services.ErrOIDCCallbackInvalid):
+			fields = append(fields, securityEventField("cause", "code_missing"))
 		}
 		handler.logSecurityError(c, "auth.oidc_callback", spec, fields...)
 		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})

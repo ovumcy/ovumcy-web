@@ -903,14 +903,18 @@ func (service *OIDCLoginService) buildLogoutState(session security.OIDCSession, 
 }
 
 // oidcExchangeFailure collapses every exchange error into
-// ErrOIDCAuthenticationFailed, so no provider detail reaches the reply; only a
-// foreign-audience, issuer-mismatch and signature refusals stay recognisable,
-// for the audit line's cause.
+// ErrOIDCAuthenticationFailed, so no provider detail reaches the reply; only the
+// refusals listed below stay recognisable, for the audit line's cause.
 func oidcExchangeFailure(err error) error {
 	for _, cause := range []error{
 		security.ErrOIDCIDTokenForeignAudience,
 		security.ErrOIDCIDTokenIssuerMismatch,
 		security.ErrOIDCIDTokenSignatureInvalid,
+		security.ErrOIDCIDTokenExpired,
+		security.ErrOIDCIDTokenNonceMismatch,
+		security.ErrOIDCIDTokenAudienceMismatch,
+		security.ErrOIDCTokenExchangeFailed,
+		security.ErrOIDCProviderUnreachable,
 	} {
 		if errors.Is(err, cause) {
 			return errors.Join(ErrOIDCAuthenticationFailed, cause)
