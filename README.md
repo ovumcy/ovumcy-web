@@ -489,7 +489,7 @@ The essentials:
 - `REGISTRATION_MODE` is `first-owner` (the default when unset), `open` or `closed`. Unset, the sign-up page creates the instance's first account and closes once any account exists; add further owners with `ovumcy users create`. `open` keeps self-service sign-up open to anyone who reaches the page (releases up to v2.5.0 treated an unset value this way); `closed` refuses even the first sign-up, for pre-provisioned instances.
 - Set `COOKIE_SECURE=true` when serving over HTTPS, and enable `TRUST_PROXY_ENABLED` only behind a trusted reverse proxy.
 - `HOST_BIND_ADDRESS=127.0.0.1` keeps the base compose path local. It is a compose setting, not an app setting: the binary ignores it. The app setting is `LISTEN_ADDRESS`, the IP address the binary listens on when run outside a container: unset, it listens on `PORT` on every IPv4 interface; `127.0.0.1` or `::1` keeps it on loopback; `::` adds every IPv6 interface.
-- `AUDIT_LOG_ENABLED` is off by default. Flip it to `true` only while investigating a specific incident: the resulting stream contains `user_id` and is as sensitive as the database. See [docs/security/logging.md](docs/security/logging.md#logging-policy).
+- `AUDIT_LOG_ENABLED` is off by default. Enable it **before you need it**: it records only from the restart that turns it on and cannot cover the past, and most traces of an attack (a tampered or revoked session cookie, a repeated sign-up, a replayed recovery or reset link, an export) exist in no other log. The stream contains `user_id` and is as sensitive as the database, so plan its retention and access control when you turn it on. See [docs/security/logging.md](docs/security/logging.md#logging-policy); what to do when you suspect a compromise: [docs/incident-response.md](docs/incident-response.md).
 - Keep database storage persistent, whether that is a SQLite volume/bind mount or operator-managed Postgres storage. Postgres requires `DATABASE_URL`.
 
 Beyond the essentials:
@@ -498,6 +498,7 @@ Beyond the essentials:
 - **Rate limits** (`RATE_LIMIT_*`): each limiter has a ceiling it cannot be widened past, let alone switched off; an out-of-range value is logged at boot and the default is used. Policy and ranges: [SECURITY.md › Rate Limits](SECURITY.md#rate-limits).
 - **OIDC / SSO** (`OIDC_*`): optional, `hybrid` or `oidc_only` login modes, requires HTTPS plus `COOKIE_SECURE=true`. A verified email claim matching an existing local account does **not** link automatically; linking needs a password-confirmed step-up or the operator CLI. Setup, the account-linking contract, and the provider compatibility matrix (Keycloak, authentik, Authelia, Pocket ID, Dex, ZITADEL): [docs/oidc.md](docs/oidc.md).
 - **Deployment, reverse proxies, backups, restores, upgrades, Postgres:** [docs/self-hosted.md](docs/self-hosted.md).
+- **Suspected compromise (what to pull from the logs, what to contain, rotate and restore, who to tell):** [docs/incident-response.md](docs/incident-response.md).
 
 <a id="tech-stack" name="tech-stack"></a>
 ## Architecture
