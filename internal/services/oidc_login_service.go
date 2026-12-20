@@ -915,6 +915,8 @@ func oidcExchangeFailure(err error) error {
 		security.ErrOIDCIDTokenAudienceMismatch,
 		security.ErrOIDCTokenExchangeFailed,
 		security.ErrOIDCProviderUnreachable,
+		security.ErrOIDCIDTokenMalformed,
+		security.ErrOIDCDiscoveryInvalid,
 	} {
 		if errors.Is(err, cause) {
 			return errors.Join(ErrOIDCAuthenticationFailed, cause)

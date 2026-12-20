@@ -650,7 +650,32 @@ var (
 	ErrOIDCIDTokenAudienceMismatch = errors.New("oidc id_token audience does not name this client")
 	ErrOIDCTokenExchangeFailed     = errors.New("oidc token endpoint refused the authorization code")
 	ErrOIDCProviderUnreachable     = errors.New("oidc provider could not be reached")
+	// ErrOIDCIDTokenMalformed is a token go-oidc could not parse at all (no
+	// three-part compact form, an unsupported header alg). It is told apart
+	// because the header's alg is quoted into go-oidc's message, so no phrase
+	// in that message can be trusted to classify it.
+	ErrOIDCIDTokenMalformed = errors.New("oidc id_token is malformed")
+	// ErrOIDCDiscoveryInvalid is a provider that answered, but not with a usable
+	// document: a discovery or key-set response that was not 200 or did not
+	// parse, an issuer other than the configured one, or a discovered endpoint
+	// that fails the issuer-origin pin. A transport fault stays
+	// ErrOIDCProviderUnreachable.
+	ErrOIDCDiscoveryInvalid = errors.New("oidc provider discovery or key set is invalid")
 )
+
+// classifyDiscoveryError reads oidc.NewProvider's failure: a transport fault
+// (DNS, connect, TLS, timeout, an unreadable body) is an unreachable provider;
+// anything else — a non-200 answer, a document that does not parse, an issuer
+// mismatch — is a provider that answered with something unusable.
+func classifyDiscoveryError(err error) error {
+	wrapped := fmt.Errorf("discover oidc provider: %w", err)
+	var transport *url.Error
+	if errors.As(err, &transport) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		strings.HasPrefix(err.Error(), "unable to read response body") {
+		return errors.Join(wrapped, ErrOIDCProviderUnreachable)
+	}
+	return errors.Join(wrapped, ErrOIDCDiscoveryInvalid)
+}
 
 // classifyTokenExchangeError says whether the token exchange failed because the
 // provider could not be reached (a transport error: DNS, connect, TLS, timeout)
@@ -681,17 +706,31 @@ func classifyIDTokenVerifyError(err error) error {
 	}
 	message := err.Error()
 	switch {
+	case strings.HasPrefix(message, "oidc: malformed jwt"):
+		// The header's alg is quoted into this message ("unexpected signature
+		// algorithm \"...\""), so it is classified before any phrase search.
+		return errors.Join(err, ErrOIDCIDTokenMalformed)
 	case strings.HasPrefix(message, "oidc: id token issued by a different provider"):
 		return errors.Join(err, ErrOIDCIDTokenIssuerMismatch)
 	case strings.HasPrefix(message, "oidc: expected audience"):
 		return errors.Join(err, ErrOIDCIDTokenAudienceMismatch)
-	case strings.Contains(message, "fetching keys"):
-		// go-oidc reports an unreachable key endpoint under the same
-		// "failed to verify signature" prefix; an outage is not a bad signature.
+	case strings.HasPrefix(message, "failed to verify signature: fetching keys"):
+		// go-oidc reports a failed key fetch under the same "failed to verify
+		// signature" prefix; it is not a bad signature. The prefix is anchored
+		// at the start because the verifier builds it itself, ahead of anything
+		// it quotes. A key endpoint that answered with a non-200 status or a
+		// document that does not parse is invalid; one that did not answer in
+		// transport is unreachable (the verifier flattens the wrapped error to
+		// text, so only its message tells them apart).
+		rest := strings.TrimPrefix(message, "failed to verify signature: fetching keys ")
+		if strings.HasPrefix(rest, "oidc: get keys failed:") || strings.HasPrefix(rest, "oidc: failed to decode keys") {
+			return errors.Join(err, ErrOIDCDiscoveryInvalid)
+		}
 		return errors.Join(err, ErrOIDCProviderUnreachable)
-	case strings.Contains(message, "failed to verify signature"),
-		strings.Contains(message, "failed to verify id token signature"),
-		strings.Contains(message, "no public keys able to verify jwt"):
+	case strings.HasPrefix(message, "failed to verify signature"):
+		// Every signature refusal of go-oidc's verifier ("failed to verify id
+		// token signature", "no public keys able to verify jwt") arrives under
+		// this prefix, which the verifier writes itself.
 		return errors.Join(err, ErrOIDCIDTokenSignatureInvalid)
 	}
 	return err
@@ -758,7 +797,7 @@ func (client *OIDCClient) loadProvider(ctx context.Context) (*oauth2.Config, *oi
 
 	provider, err := oidc.NewProvider(ctx, client.config.IssuerURL)
 	if err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("discover oidc provider: %w", err), ErrOIDCProviderUnreachable)
+		return nil, nil, classifyDiscoveryError(err)
 	}
 
 	// The sanitizer runs whether or not Claims reports a decode error:
@@ -779,7 +818,7 @@ func (client *OIDCClient) loadProvider(ctx context.Context) (*oauth2.Config, *oi
 	// before any verifier is built. Same-origin jwks_uri (the self-hosted norm:
 	// Keycloak / authentik / Authelia) passes unchanged.
 	if err := validateDiscoveredJWKSURI(metadata.JWKSURI, client.config.IssuerURL); err != nil {
-		return nil, nil, err
+		return nil, nil, errors.Join(err, ErrOIDCDiscoveryInvalid)
 	}
 
 	// Pin the discovery-supplied token_endpoint the same way. The code
@@ -788,7 +827,7 @@ func (client *OIDCClient) loadProvider(ctx context.Context) (*oauth2.Config, *oi
 	// otherwise exfiltrate both to an attacker host or steer the request at
 	// internal infrastructure (SSRF).
 	if err := validateDiscoveredTokenEndpoint(provider.Endpoint().TokenURL, client.config.IssuerURL); err != nil {
-		return nil, nil, err
+		return nil, nil, errors.Join(err, ErrOIDCDiscoveryInvalid)
 	}
 
 	// Pin the discovery-supplied authorization_endpoint the same way. It is the
@@ -798,7 +837,7 @@ func (client *OIDCClient) loadProvider(ctx context.Context) (*oauth2.Config, *oi
 	// served, and one naming a host that dials this machine would send the
 	// owner's browser to whatever listens locally on that port.
 	if err := validateDiscoveredAuthorizationEndpoint(provider.Endpoint().AuthURL, client.config.IssuerURL); err != nil {
-		return nil, nil, err
+		return nil, nil, errors.Join(err, ErrOIDCDiscoveryInvalid)
 	}
 
 	// The userinfo_endpoint is pinned to the issuer origin too, but dropped
