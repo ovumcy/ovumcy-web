@@ -80,7 +80,8 @@ func (handler *Handler) ChangePassword(c fiber.Ctx) error {
 // pair, prepares the bcrypt hash, stashes it in a sealed step-up cookie, and
 // returns a redirect URL pointing at the provider authorize endpoint with
 // prompt=login + max_age=0 so the provider is forced to re-authenticate the
-// user interactively. Nothing is written to the database here.
+// user interactively. The only write is the spend of a recovery code
+// presented as the second factor of a 2FA account (see below).
 func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	user, ok := currentUser(c)
 	if !ok {
@@ -116,16 +117,23 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	// sign-in alone would strip the factor (WEB-626; the state is reachable
 	// after a backup restore). Checked after the password pair, so a refused
 	// pair spends no code, and before the provider hop, which carries no body.
-	// The enrollment replaces the recovery code from the session version bound
-	// below, which spends one presented here.
+	// A recovery code presented here is spent at once, by compare-and-set from
+	// the version it was verified against, not at the finalize: an abandoned
+	// start (the owner leaves at the provider) would otherwise leave the code
+	// valid for the next attempt. The spend advances the session version, so
+	// this device's session is re-issued at the version it left and the step-up
+	// state is bound to that same version; the finalize replaces the (now empty)
+	// recovery code from there. An authenticator code spends nothing here.
 	secondFactor := false
+	boundVersion := services.NormalizeAuthSessionVersion(user.AuthSessionVersion)
 	if user.TOTPEnabled {
 		codeInput := secondFactorCodeInput{}
 		if err := bindRequestBody(c, &codeInput); err != nil {
 			return handler.respondMappedError(c, recoveryCodeSecondFactorErrorSpec(services.ErrTOTPDisableCodeMalformed))
 		}
 		attempt := services.ReauthAttempt{ClientKey: requestClientKey(c), UserID: user.ID, Now: time.Now()}
-		if _, err := handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, attempt, *user, strings.TrimSpace(codeInput.Code)); err != nil {
+		proof, err := handler.totpService.VerifySecondFactor(c.Context(), handler.secretKey, attempt, *user, strings.TrimSpace(codeInput.Code))
+		if err != nil {
 			spec := recoveryCodeSecondFactorErrorSpec(err)
 			if !errors.Is(err, services.ErrTOTPDisableCodeMalformed) {
 				handler.logSecurityError(c, "auth.local_password_setup.start", spec)
@@ -133,9 +141,32 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 			return handler.respondMappedError(c, spec)
 		}
 		secondFactor = true
+		if proof.RecoveryCodeUsed() {
+			spentVersion, err := handler.totpService.SpendRecoveryCodeForForcedReset(c.Context(), user.ID, boundVersion, proof)
+			if err != nil {
+				if errors.Is(err, services.ErrAuthSessionVersionChanged) {
+					return handler.respondSignedOutRefusal(c, handler.refuseSessionRevokedDuring(c, "auth.local_password_setup.start", "local_password_setup"))
+				}
+				spec := totpInternalErrorSpec()
+				handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+				return handler.respondMappedError(c, spec)
+			}
+			// Logged before the reissue attempt: the spend has committed either way.
+			handler.logSecurityEvent(c, "auth.local_password_setup.start", "recovery_code_consumed")
+			boundVersion = spentVersion
+			user.AuthSessionVersion = spentVersion
+			user.RecoveryCodeHash = ""
+			user.RecoveryCodeRevealedAt = nil
+			if _, ok := handler.refreshCurrentSession(c, user, "auth.local_password_setup.start"); !ok {
+				// codecov:ignore:start -- owner-only route: only the AEAD seal error
+				// is left, and no request-shaped input provokes it.
+				return handler.respondSignedOutRefusal(c, settingsOIDCReauthStaleErrorSpec())
+				// codecov:ignore:end
+			}
+		}
 	}
 
-	state, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, user.ID, preparedHash, services.NormalizeAuthSessionVersion(user.AuthSessionVersion), secondFactor)
+	state, err := newOIDCStepupState(time.Now(), oidcStepupPurposeLocalPasswordSetup, user.ID, preparedHash, boundVersion, secondFactor)
 	if err != nil {
 		// codecov:ignore:start -- defensive: state minting fails only on a crypto/rand error
 		spec := settingsOIDCUnavailableErrorSpec()

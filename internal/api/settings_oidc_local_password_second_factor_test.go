@@ -84,6 +84,22 @@ func (fixture *oidcStepupFixture) reissueSession(t *testing.T) {
 	fixture.authCookie = issueAuthCookieForUserNamed(t, fixture.user, secureWireName(t, authCookieName))
 }
 
+// adoptReissuedSession carries the device over to the session a start answered
+// with: spending a recovery code at the start advances the session version, so
+// the cookie the device held no longer opens the account and the response
+// re-issues one at the version the spend left. A start that spent nothing sets
+// no auth cookie and the fixture's session stays.
+func (fixture *oidcStepupFixture) adoptReissuedSession(t *testing.T, response *http.Response) {
+	t.Helper()
+	name := secureWireName(t, authCookieName)
+	for _, c := range response.Cookies() {
+		if c.Name == name && c.Value != "" {
+			fixture.authCookie = name + "=" + c.Value
+			return
+		}
+	}
+}
+
 func (fixture *oidcStepupFixture) postStartWithCode(t *testing.T, code string) *http.Response {
 	t.Helper()
 	csrfCookie, csrfToken := fixture.settingsCSRF(t)
@@ -140,6 +156,7 @@ func completeStepup(t *testing.T, fixture *oidcStepupFixture, code string) *http
 	if start.StatusCode != http.StatusOK {
 		t.Fatalf("start with a valid second factor: status = %d, want 200", start.StatusCode)
 	}
+	fixture.adoptReissuedSession(t, start)
 	return postOIDCStepupCallback(t, fixture, readStepupCookie(t, start), extractStepupCallbackState(t, fixture), "callback-code")
 }
 
@@ -224,14 +241,86 @@ func TestLocalPasswordSetupWithTwoFactorOnRefusesAReusedRecoveryCode(t *testing.
 	assertNoLocalPasswordEnrolled(t, fixture, "replaced recovery code")
 }
 
-// A recovery code verified at the start is bound to the session version it was
-// checked at: a rotation of the code between the start and the provider's
-// return moves the version, and the callback writes nothing.
-func TestLocalPasswordSetupRefusesACallbackAfterTheRecoveryCodeRotated(t *testing.T) {
+// A recovery code presented at the start is spent there: an abandoned start
+// (no callback) leaves no code to present again, the device keeps a session
+// at the version the spend left, and a repeat with the same code is refused.
+func TestLocalPasswordSetupSpendsTheRecoveryCodeAtTheStart(t *testing.T) {
 	t.Parallel()
-	fixture, recoveryCode := newTwoFactorStepupFixture(t, "stepup-2fa-rotated@example.com")
+	fixture, recoveryCode := newTwoFactorStepupFixture(t, "stepup-2fa-spent-at-start@example.com")
+	versionBefore := services.NormalizeAuthSessionVersion(fixture.user.AuthSessionVersion)
 
 	start := fixture.postStartWithCode(t, recoveryCode)
+	defer func() { _ = start.Body.Close() }()
+	if start.StatusCode != http.StatusOK {
+		t.Fatalf("start: status = %d, want 200", start.StatusCode)
+	}
+	fixture.adoptReissuedSession(t, start)
+
+	persisted := fixture.reload(t)
+	if persisted.RecoveryCodeHash != "" || persisted.RecoveryCodeRevealedAt != nil {
+		t.Fatal("the start left the presented recovery code standing")
+	}
+	if got := services.NormalizeAuthSessionVersion(persisted.AuthSessionVersion); got != versionBefore+1 {
+		t.Fatalf("session version = %d, want %d: the spend must advance it once", got, versionBefore+1)
+	}
+	if !persisted.TOTPEnabled || persisted.LocalAuthEnabled {
+		t.Fatalf("the start changed more than the recovery code: totp=%v local=%v", persisted.TOTPEnabled, persisted.LocalAuthEnabled)
+	}
+
+	// No callback: the owner left at the provider. The same code, from the
+	// re-issued session, no longer admits a second start.
+	fixture.oidcStub.lastReauthState = ""
+	assertStepupStartRefused(t, fixture, fixture.postStartWithCode(t, recoveryCode), http.StatusUnauthorized, "totp invalid code", "repeat of a spent code")
+	assertNoLocalPasswordEnrolled(t, fixture, "repeat of a spent code")
+}
+
+// An authenticator code at the start spends no recovery code and leaves the
+// session version where it was.
+func TestLocalPasswordSetupStartWithAnAuthenticatorCodeSpendsNothing(t *testing.T) {
+	t.Parallel()
+	fixture, _ := newTwoFactorStepupFixture(t, "stepup-2fa-authenticator-start@example.com")
+	before := fixture.reload(t)
+
+	start := fixture.postStartWithCode(t, currentTOTPCode(t, stepupSecondFactorSecret))
+	defer func() { _ = start.Body.Close() }()
+	if start.StatusCode != http.StatusOK {
+		t.Fatalf("start: status = %d, want 200", start.StatusCode)
+	}
+	after := fixture.reload(t)
+	if after.RecoveryCodeHash != before.RecoveryCodeHash || after.AuthSessionVersion != before.AuthSessionVersion {
+		t.Fatal("an authenticator-code start touched the recovery code or the session version")
+	}
+}
+
+// A recovery code verified at the start is spent there; the state binds the
+// version the spend left, so the provider's return still completes: the
+// enrollment mints a fresh code and the device is re-issued past it.
+func TestLocalPasswordSetupAfterTheStartSpentTheRecoveryCodeStillCompletes(t *testing.T) {
+	t.Parallel()
+	fixture, recoveryCode := newTwoFactorStepupFixture(t, "stepup-2fa-spent-completes@example.com")
+
+	callback := completeStepup(t, fixture, recoveryCode)
+	defer func() { _ = callback.Body.Close() }()
+	if callback.StatusCode != http.StatusOK {
+		t.Fatalf("callback: status = %d, want the 200 same-origin hand-off", callback.StatusCode)
+	}
+	persisted := fixture.reload(t)
+	if !persisted.LocalAuthEnabled || !persisted.TOTPEnabled || persisted.RecoveryCodeHash == "" {
+		t.Fatalf("enrollment incomplete: local=%v totp=%v newCode=%v", persisted.LocalAuthEnabled, persisted.TOTPEnabled, persisted.RecoveryCodeHash != "")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(persisted.RecoveryCodeHash), []byte(services.NormalizeRecoveryCode(recoveryCode))) == nil {
+		t.Fatal("the spent recovery code verifies again")
+	}
+}
+
+// A rotation of the recovery code between the start and the provider's return
+// moves the version the start bound, and the callback writes nothing. The start
+// here takes an authenticator code, so the rotation is the only mover.
+func TestLocalPasswordSetupRefusesACallbackAfterTheRecoveryCodeRotated(t *testing.T) {
+	t.Parallel()
+	fixture, _ := newTwoFactorStepupFixture(t, "stepup-2fa-rotated@example.com")
+
+	start := fixture.postStartWithCode(t, currentTOTPCode(t, stepupSecondFactorSecret))
 	defer func() { _ = start.Body.Close() }()
 	if start.StatusCode != http.StatusOK {
 		t.Fatalf("start: status = %d, want 200", start.StatusCode)
