@@ -174,6 +174,7 @@ Detailed security design lives in per-concern documents under [`docs/security/`]
 - [Logging Policy](docs/security/logging.md) — the off-by-default audit stream, request-log sanitization, and the always-on operational diagnostics.
 - [Release Runbook](docs/security/release-runbook.md) — how a release is cut: the signed tag, the required approval in the `release-approval` environment before anything is published, and the checks afterwards.
 - [Auth Cookie Scoping](docs/security/auth-cookie-scoping.md) — design note (SEC-L9) on what the `ovumcy_auth` cookie's name, `Domain` and `Secure` attributes are today and what that implies.
+- [Security Audit History](docs/security/audit-history.md) — past internal, AI-assisted audit rounds with their findings, fixes, runtime evidence and coverage counts; none was an independent audit.
 
 ## GDPR Cross-Reference
 
