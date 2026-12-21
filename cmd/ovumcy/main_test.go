@@ -138,6 +138,51 @@ func TestResolveSecretKey(t *testing.T) {
 		})
 	}
 
+	// A UTF-16 save without a mark (iconv -t UTF-16LE) carries no mark to warn
+	// on, so the strength check reads the NUL interleave instead.
+	for _, bigEndian := range []bool{false, true} {
+		t.Run(fmt.Sprintf("warns about a mark-less UTF-16 short key, big-endian=%t", bigEndian), func(t *testing.T) {
+			t.Setenv("SECRET_KEY", "")
+			t.Setenv("SECRET_KEY_FILE", writeSecretKeyFile(t, utf16FileContents(strings.Repeat("k", 20)+"\n", bigEndian)[2:]))
+			originalWriter := log.Writer()
+			defer log.SetOutput(originalWriter)
+			var logged bytes.Buffer
+			log.SetOutput(&logged)
+
+			if _, err := resolveSecretKey(); err != nil {
+				t.Fatalf("a mark-less UTF-16 key file must keep booting, got %v", err)
+			}
+			if !strings.Contains(logged.String(), "carries 20 characters of text") {
+				t.Fatalf("the mark-less UTF-16 key was not measured by its text: %q", logged.String())
+			}
+		})
+	}
+
+	t.Run("a UTF-16 file for another secret draws no key-rotation caveat", func(t *testing.T) {
+		t.Setenv("OIDC_CLIENT_SECRET", "")
+		t.Setenv("OIDC_CLIENT_SECRET_FILE", writeSecretKeyFile(t, utf16FileContents("client-secret\n", false)))
+		originalWriter := log.Writer()
+		defer log.SetOutput(originalWriter)
+		var logged bytes.Buffer
+		log.SetOutput(&logged)
+
+		if _, err := resolveSecretFromEnvOrFile("OIDC_CLIENT_SECRET", "OIDC_CLIENT_SECRET_FILE", maxOIDCClientSecretFileBytes); err != nil {
+			t.Fatalf("resolve the client secret: %v", err)
+		}
+		output := logged.String()
+		if !strings.Contains(output, "re-save it as UTF-8 without a mark") || strings.Contains(output, "invalidates sessions") {
+			t.Fatalf("a non-key UTF-16 file must get the neutral re-save advice only: %q", output)
+		}
+	})
+
+	t.Run("plain ASCII and short values are not read as mark-less UTF-16", func(t *testing.T) {
+		for _, value := range []string{strings.Repeat("k", 40), "k\x00k", ""} {
+			if _, ok := utf16TextLength(value); ok {
+				t.Fatalf("%q must not read as UTF-16", value)
+			}
+		}
+	})
+
 	t.Run("SECRET_KEY takes precedence over SECRET_KEY_FILE", func(t *testing.T) {
 		t.Setenv("SECRET_KEY", valid)
 		t.Setenv("SECRET_KEY_FILE", filepath.Join(t.TempDir(), "missing-secret.txt"))
