@@ -184,7 +184,10 @@ func settingsFormBackPath(path string) (string, bool) {
 		// spends or outlives the pending link that page needs, so it lands on
 		// settings.
 		"/api/v1/users/current/oidc/link/confirm",
-		"/api/v1/users/current/oidc/link/cancel":
+		"/api/v1/users/current/oidc/link/cancel",
+		// Sign out every other device (the collection; one device is the prefix
+		// case below).
+		"/api/v1/users/current/sessions":
 		return "/settings", true
 	case "/api/v1/users/current/2fa":
 		// Enrolling and disabling both live on the second-factor page.
@@ -194,6 +197,14 @@ func settingsFormBackPath(path string) (string, bool) {
 		// The unlink form of one linked identity: every identity's form sits on
 		// the same page. A bare collection path never gets here: the routing
 		// normalization trims its trailing slash, so the prefix no longer matches.
+		if id == "" || strings.Contains(id, "/") {
+			return "", false
+		}
+		return "/settings", true
+	}
+	if id, ok := strings.CutPrefix(path, "/api/v1/users/current/sessions/"); ok {
+		// The sign-out form of one signed-in device: one path segment, never
+		// reaching the href.
 		if id == "" || strings.Contains(id, "/") {
 			return "", false
 		}

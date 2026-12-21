@@ -1,0 +1,3 @@
+### Added
+
+- **Signed-in devices.** `Settings → Account` now lists every browser or device signed in to the account (when it signed in, when it was last active, which one is this device). You can sign out one device, or all the others, after confirming your current password (or with your identity provider when the account has no local password). Signing in again in a browser that still held a session now ends that old session. Migration `055_auth_sessions.sql` is additive; a downgrade to an older release ignores the new table, so a device you signed out would be accepted again until your next password change or sign-out.
