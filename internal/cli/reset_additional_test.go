@@ -53,6 +53,49 @@ func TestRunResetPasswordCommandJudgesThePasswordItWillSubmit(t *testing.T) {
 	}
 }
 
+// ASVS V6.2.11: `--id` names no address on the command line, so the password is
+// judged against the STORED one once the account is resolved, and still before
+// the fence gate: a refusal arriving after it would have spent the advance and
+// would read as a failed write.
+func TestRunResetPasswordByIDRefusesTheAccountsOwnEmailBeforeTheFenceGate(t *testing.T) {
+	t.Parallel()
+
+	const email = "marigold@example.org"
+	databasePath := createCLIResetDatabase(t)
+	createCLIResetUser(t, databasePath, email, "StrongPass1")
+	fencePath := armOperatorFence(t, databasePath)
+	before := loadCLIResetUser(t, databasePath, email)
+
+	armed, err := os.ReadFile(fencePath)
+	if err != nil {
+		t.Fatalf("read the armed fence file: %v", err)
+	}
+
+	err = runResetPasswordCommand(
+		db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath},
+		[]string{"--id", strconv.FormatUint(uint64(before.ID), 10)},
+		fencePath,
+		func() ([]byte, error) { return []byte("xx-marigold-99"), nil },
+		io.Discard,
+	)
+	const want = "password is too common: it is on the common-password list, or contains the app name, the account's email or the instance host; choose a less predictable one"
+	if err == nil || err.Error() != want {
+		t.Fatalf("expected the plain too-common refusal, got %v", err)
+	}
+
+	after, err := os.ReadFile(fencePath)
+	if err != nil {
+		t.Fatalf("read the fence file after the refusal: %v", err)
+	}
+	if string(after) != string(armed) {
+		t.Fatal("the fence advanced for a password the policy refuses")
+	}
+	unchanged := loadCLIResetUser(t, databasePath, email)
+	if unchanged.PasswordHash != before.PasswordHash || unchanged.AuthSessionVersion != before.AuthSessionVersion {
+		t.Fatal("a refused reset must leave the credential and the session version untouched")
+	}
+}
+
 // TestRunResetPasswordCommandCountsEdgeWhitespaceTowardTheByteLimit is the same
 // agreement for the length rule: 71 characters followed by two spaces is 73 raw
 // bytes, and the spaces are part of the password, so it is refused as over
