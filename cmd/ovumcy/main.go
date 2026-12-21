@@ -221,7 +221,7 @@ func mustVerifySchemaInvariants(repositories *db.Repositories) {
 	ctx, cancel := bootPassContext()
 	defer cancel()
 	if err := bootstrap.VerifySchemaInvariants(ctx, repositories); err != nil {
-		log.Fatalf("schema check failed: %s", logsafe.Error(err)) // codecov:ignore -- log.Fatalf exits the process; TestServerRefusesToStartWithoutTheNormalizedEmailIndex pins the exit through the built binary
+		log.Fatalf("schema check failed: %s", logsafe.EscapeControl(err.Error())) // codecov:ignore -- log.Fatalf exits the process; TestServerRefusesToStartWithoutTheNormalizedEmailIndex pins the exit through the built binary
 	}
 }
 
