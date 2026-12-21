@@ -274,7 +274,10 @@ func TestDashboardContextOvulationRangeMatchesThePredictorProperty(t *testing.T)
 			{name: "start", got: context.DisplayOvulationRangeStart, length: minLength},
 			{name: "end", got: context.DisplayOvulationRangeEnd, length: maxLength},
 		} {
-			want := start.AddDate(0, 0, end.length-luteal-1)
+			// Ovulation is cycle day length-luteal, never earlier than cycle day 5
+			// (the model's earliest, which a luteal phase past length-5 hits).
+			ovulationDay := max(end.length-luteal, 5)
+			want := start.AddDate(0, 0, ovulationDay-1)
 			if got := CalendarDayKey(end.got); got != CalendarDayKey(want) {
 				t.Fatalf("context range %s = %s, want %s (length %d, luteal %d)", end.name, got, CalendarDayKey(want), end.length, luteal)
 			}
