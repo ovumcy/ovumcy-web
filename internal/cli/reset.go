@@ -209,6 +209,12 @@ func runResetPassword(operatorUsers *services.OperatorUserService, authService *
 	if err != nil {
 		return mapOperatorUserLookupError(err, opts.userID, normalizedEmail)
 	}
+	// The policy's context words come from the STORED address, which `--id`
+	// has only now that the target is resolved. Judged here, still ahead of the
+	// fence gate, so the refusal spends nothing and reads as a refusal.
+	if _, err := services.NormalizeForcedResetPassword(newPassword, target.Email); err != nil {
+		return mapResetPasswordError(err, opts, normalizedEmail)
+	}
 
 	if output == nil {
 		output = os.Stdout
