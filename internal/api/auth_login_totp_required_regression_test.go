@@ -186,7 +186,7 @@ func TestForcedResetTokenWithoutASecondFactorIsRefusedForATOTPAccount(t *testing
 			ctx, _ := forcedResetTwoFactorContext(t, "forced-reset-legacy-"+purpose+"@example.com", true)
 			before := reloadUserForTest(t, ctx.database, ctx.user.ID)
 
-			response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, purpose), "EvenStronger2", false)
+			response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, purpose, ""), "EvenStronger2", false)
 			defer func() { _ = response.Body.Close() }()
 			assertStatusCode(t, response, http.StatusBadRequest)
 			assertNoResetOrAuthCookie(t, response)
@@ -200,7 +200,7 @@ func TestForcedResetTokenWithoutASecondFactorIsRefusedForATOTPAccount(t *testing
 
 	t.Run("an account without two-factor still redeems", func(t *testing.T) {
 		ctx, _ := forcedResetTwoFactorContext(t, "forced-reset-legacy-no-2fa@example.com", false)
-		response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, services.PasswordResetTokenPurposeForcedLocal), "EvenStronger2", false)
+		response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, services.PasswordResetTokenPurposeForcedLocal, ""), "EvenStronger2", false)
 		defer func() { _ = response.Body.Close() }()
 		assertStatusCode(t, response, http.StatusOK)
 	})
