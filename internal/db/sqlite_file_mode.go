@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 )
 
 const (
@@ -47,7 +49,7 @@ func prepareSQLiteFiles(dbPath string, logf func(string, ...any)) error {
 			continue
 		}
 		if err := os.Chmod(path, info.Mode().Perm()&sqliteFileMode); err != nil {
-			logf("sqlite: %s is mode %04o and could not be restricted to owner-only: %v", path, info.Mode().Perm(), err) // codecov:ignore -- needs a file owned by another uid, which the test runner cannot create
+			logf("sqlite: %s is mode %04o and could not be restricted to owner-only: %s", path, info.Mode().Perm(), logsafe.Error(err)) // codecov:ignore -- needs a file owned by another uid, which the test runner cannot create
 		}
 	}
 	return nil
