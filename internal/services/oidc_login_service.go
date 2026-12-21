@@ -134,8 +134,8 @@ type OIDCLoginResult struct {
 	AutoProvisioned bool
 	Logout          *OIDCLogoutState
 	// RequiresTOTP is set whenever the resolved account has TOTP enabled,
-	// RequiresPasswordReset or not: unlike the local login path, a forced
-	// reset does not outrank TOTP here. The handler sets the pending-TOTP
+	// RequiresPasswordReset or not: as on the local login path, a forced
+	// reset does not outrank TOTP. The handler sets the pending-TOTP
 	// cookie (a forced-reset grant when both are set) and redirects to
 	// /auth/2fa before ever minting a session or a reset token.
 	RequiresTOTP bool
@@ -414,11 +414,9 @@ func (service *OIDCLoginService) Authenticate(ctx context.Context, code string, 
 	}
 	result.ResetCause = service.resetCause(result.User)
 	result.RequiresPasswordReset = result.ResetCause != ""
-	// Unlike the local arm, a forced reset does not outrank TOTP here. The
-	// local arm's skip rests on the password the owner just typed plus the
-	// operator's flag; this arm has no password, so the provider exchange
-	// would be the only factor behind the reset token it mints. Both flags
-	// set means the second factor first, then the reset (WEB-626).
+	// As on the local arm, a forced reset does not outrank TOTP: the provider
+	// exchange would be the only factor behind the reset token it mints. Both
+	// flags set means the second factor first, then the reset (WEB-626).
 	result.RequiresTOTP = result.User.TOTPEnabled
 	result.Logout = service.buildLogoutState(exchange.Session, result.User.ID)
 	return result, nil
