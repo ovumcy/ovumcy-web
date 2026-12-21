@@ -150,9 +150,6 @@ func TestTheHighestStableTagScriptNeverReportsAFailureAsAHigherTag(t *testing.T)
 // never checked the repository out, fails here without being listed.
 func TestEveryAskOfTheHighestStableTagRunsTheCheckedInScript(t *testing.T) {
 	for _, site := range []struct{ workflow, job, step string }{
-		{publishWorkflow, publishJob, latestStep},
-		{publishWorkflow, publishJob, promoteStep},
-		{publishWorkflow, publishJob, mirrorStep},
 		{promoteWorkflow, promoteJob, promoteRefuseStep},
 		{promoteWorkflow, promoteJob, promoteRecheckStep},
 		{driftWorkflow, driftJob, driftStep},
@@ -195,8 +192,8 @@ func TestEveryAskOfTheHighestStableTagRunsTheCheckedInScript(t *testing.T) {
 			}
 		}
 	}
-	if calls < 5 {
-		t.Errorf("the workflows call %s %d time(s), want at least the five named sites", highestTagScript, calls)
+	if calls < 3 {
+		t.Errorf("the workflows call %s %d time(s), want at least the three named sites", highestTagScript, calls)
 	}
 }
 

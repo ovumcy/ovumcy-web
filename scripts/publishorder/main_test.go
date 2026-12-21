@@ -293,8 +293,6 @@ func TestOnlyReviewedStepsRunBeforeThePromotion(t *testing.T) {
 		"Set up Docker Buildx",
 		"Log in to GHCR",
 		resolveStep,
-		// Lists the repository's tags and writes one output; it writes no tag.
-		latestStep,
 		// Reads the commit time and writes two outputs; it writes no tag.
 		epochStep,
 		metadataStep,
@@ -849,17 +847,23 @@ func TestPromotionWritesOnlyTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 		wantContentType string
 	}{
 		{
-			name:       "a release tag and its aliases",
-			tags:       "ghcr.io/ovumcy/ovumcy-web:v2.0.0\nghcr.io/ovumcy/ovumcy-web:latest\nghcr.io/ovumcy/ovumcy-web:sha-5049126",
+			name:       "a release tag",
+			tags:       "ghcr.io/ovumcy/ovumcy-web:v2.0.0",
 			registry:   defaultRegistry(),
-			wantWrites: []string{"v2.0.0", "latest", "sha-5049126"},
+			wantWrites: []string{"v2.0.0"},
+		},
+		{
+			name:       "a branch publish",
+			tags:       "ghcr.io/ovumcy/ovumcy-web:main\nghcr.io/ovumcy/ovumcy-web:sha-5049126",
+			registry:   defaultRegistry(),
+			wantWrites: []string{"main", "sha-5049126"},
 		},
 		{
 			// A re-run of a release run: the same commit rebuilt into a new
 			// digest, signed under the same identity. Written, it re-points
 			// the tag operators verified, and the old digest is gone.
 			name: "a re-run finds the release tag at another digest",
-			tags: "ghcr.io/ovumcy/ovumcy-web:v2.0.0\nghcr.io/ovumcy/ovumcy-web:latest",
+			tags: "ghcr.io/ovumcy/ovumcy-web:v2.0.0",
 			registry: func() registry {
 				r := defaultRegistry()
 				r.prior = map[string]string{"v2.0.0": "an earlier run's manifest"}
@@ -882,16 +886,16 @@ func TestPromotionWritesOnlyTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 			wantError:   "ovumcy-web:sha-5049126 already names",
 		},
 		{
-			// The moving aliases are not write-once: `main` and `latest` at
-			// another digest are what every later publish overwrites.
-			name: "the moving aliases already name another digest",
-			tags: "ghcr.io/ovumcy/ovumcy-web:main\nghcr.io/ovumcy/ovumcy-web:latest",
+			// The moving alias is not write-once: `main` at another digest is
+			// what every later publish overwrites.
+			name: "the moving alias already names another digest",
+			tags: "ghcr.io/ovumcy/ovumcy-web:main",
 			registry: func() registry {
 				r := defaultRegistry()
-				r.prior = map[string]string{"main": "an older manifest", "latest": "an older manifest"}
+				r.prior = map[string]string{"main": "an older manifest"}
 				return r
 			}(),
-			wantWrites: []string{"main", "latest"},
+			wantWrites: []string{"main"},
 		},
 		{
 			// The positive control for the write-once read: the tag already
@@ -1253,16 +1257,29 @@ func TestTheIdentityPatternPinsEveryCharacterOfTheRepository(t *testing.T) {
 		`gh() { printf 'GH %s\n' "$*" >&2; }`,
 	}, "\n")
 
+	const runSHA = "5049126aa1b2c3d4e5f60718293a4b5c6d7e8f90"
 	for _, testCase := range []struct {
 		name        string
 		repository  string
+		ref         string
+		sha         string
 		wantPattern string
-		wantRefusal bool
+		wantRefusal string
 	}{
 		{
+			// The `:main` path: ci.yml calls this workflow, so the run's ref
+			// and commit are the caller's, and the identity is bound to both.
 			name:        "this repository",
 			repository:  "ovumcy/ovumcy-web",
-			wantPattern: thisRepositoryIdentityPattern,
+			wantPattern: thisRepositoryIdentityPattern + `refs/heads/main$`,
+		},
+		{
+			// A release: the tag's dots are escaped like the repository's, and
+			// the pattern ends there, so `v3.0.0` does not admit `v3.0.01`.
+			name:        "a release tag",
+			repository:  "ovumcy/ovumcy-web",
+			ref:         "refs/tags/v3.0.0",
+			wantPattern: thisRepositoryIdentityPattern + `refs/tags/v3[.]0[.]0$`,
 		},
 		{
 			// GitHub allows a dot in a repository name. Unescaped it matches
@@ -1270,7 +1287,7 @@ func TestTheIdentityPatternPinsEveryCharacterOfTheRepository(t *testing.T) {
 			// satisfy a check meant to accept only `ovumcy-web.v2`.
 			name:        "a repository name carrying a dot",
 			repository:  "ovumcy/ovumcy-web.v2",
-			wantPattern: `^https://github\.com/ovumcy/ovumcy-web[.]v2/\.github/workflows/docker-image\.yml@`,
+			wantPattern: `^https://github\.com/ovumcy/ovumcy-web[.]v2/\.github/workflows/docker-image\.yml@refs/heads/main$`,
 		},
 		{
 			// An owner with capitals, which is the only shape that can tell the
@@ -1279,15 +1296,19 @@ func TestTheIdentityPatternPinsEveryCharacterOfTheRepository(t *testing.T) {
 			// the repository as GitHub records it, not as GHCR requires it.
 			name:        "an owner with capitals",
 			repository:  "MyOrg/Ovumcy-Web",
-			wantPattern: `^https://github\.com/MyOrg/Ovumcy-Web/\.github/workflows/docker-image\.yml@`,
+			wantPattern: `^https://github\.com/MyOrg/Ovumcy-Web/\.github/workflows/docker-image\.yml@refs/heads/main$`,
 		},
 		{
 			// Anything the substitution cannot reach is refused rather than
 			// spliced in and matched loosely.
 			name:        "a name this pattern cannot escape",
 			repository:  "ovumcy/ovumcy web",
-			wantRefusal: true,
+			wantRefusal: "cannot escape",
 		},
+		{name: "a ref that is neither a branch nor a tag", repository: "ovumcy/ovumcy-web", ref: "refs/pull/1/merge", wantRefusal: "neither a branch nor a tag"},
+		{name: "a ref this pattern cannot escape", repository: "ovumcy/ovumcy-web", ref: "refs/heads/a+b", wantRefusal: "cannot escape"},
+		{name: "an empty commit", repository: "ovumcy/ovumcy-web", sha: "-", wantRefusal: "not a 40-hex SHA"},
+		{name: "a short commit", repository: "ovumcy/ovumcy-web", sha: "5049126", wantRefusal: "not a 40-hex SHA"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			// The step writes the pattern to `$GITHUB_OUTPUT`, which is a file
@@ -1298,19 +1319,34 @@ func TestTheIdentityPatternPinsEveryCharacterOfTheRepository(t *testing.T) {
 			// an empty identity, which is no identity.
 			outputFile := filepath.Join(t.TempDir(), "github_output")
 
+			ref, sha := testCase.ref, testCase.sha
+			if ref == "" {
+				ref = "refs/heads/main"
+			}
+			switch sha {
+			case "":
+				sha = runSHA
+			case "-":
+				sha = ""
+			}
 			command := runBashScript(t, bash, job, verifyStep, preamble+"\n"+script)
 			command.Env = append(os.Environ(),
 				"GITHUB_REPOSITORY="+testCase.repository,
 				"IMAGE_DIGEST="+imageName+"@"+digest,
 				"GITHUB_OUTPUT="+outputFile,
+				"RUN_REF="+ref,
+				"RUN_SHA="+sha,
 			)
 			output, err := command.CombinedOutput()
 
-			if testCase.wantRefusal {
+			if testCase.wantRefusal != "" {
 				if err == nil {
-					t.Fatalf("the step accepted a repository name it cannot escape.\n%s", output)
+					t.Fatalf("the step accepted what it cannot bind the signer to.\n%s", output)
 				}
-				requireRefusalReason(t, string(output), "cannot escape")
+				requireRefusalReason(t, string(output), testCase.wantRefusal)
+				if strings.Contains(string(output), "COSIGN verify") {
+					t.Errorf("the step asked cosign before refusing:\n%s", output)
+				}
 				return
 			}
 			if err != nil {
@@ -1335,9 +1371,23 @@ func TestTheIdentityPatternPinsEveryCharacterOfTheRepository(t *testing.T) {
 			// that difference away would fail the lookup in a fork under an
 			// owner with capitals, with an error naming the attestation rather
 			// than the case.
-			want := "GH attestation verify oci://" + imageName + "@" + digest + " --repo " + testCase.repository
+			// Both checks are bound to this run's commit, and the attestation
+			// to the signing workflow and this run's ref as well.
+			want := "GH attestation verify oci://" + imageName + "@" + digest + " --repo " + testCase.repository +
+				" --signer-workflow " + testCase.repository + "/.github/workflows/docker-image.yml" +
+				" --source-ref " + ref + " --source-digest " + sha + "\n"
 			if !strings.Contains(string(output), want) {
 				t.Errorf("the attestation lookup for %q is not %q:\n%s", testCase.repository, want, output)
+			}
+			if want := " --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-sha " + sha + " " + imageName + "@" + digest + "\n"; !strings.Contains(string(output), want) {
+				t.Errorf("the signature check for %q is not bound to the run's commit (wanted %q):\n%s", testCase.repository, want, output)
+			}
+			// The pattern is anchored: it admits this run's ref and nothing
+			// that merely starts with it.
+			pattern := regexp.MustCompile(testCase.wantPattern)
+			identity := "https://github.com/" + testCase.repository + "/.github/workflows/docker-image.yml@" + ref
+			if !pattern.MatchString(identity) || pattern.MatchString(identity+"1") || pattern.MatchString(identity+"-evil") {
+				t.Errorf("the pattern %q does not admit exactly %q", testCase.wantPattern, identity)
 			}
 		})
 	}

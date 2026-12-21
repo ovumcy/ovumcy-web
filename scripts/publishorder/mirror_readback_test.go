@@ -310,8 +310,8 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 			// mirror is signed and its signature read back there by digest;
 			// only then is an alias written, and each from GHCR's digest.
 			name:       "the tags this run derived",
-			tagRefs:    imageName + ":v2.0.0\n" + imageName + ":latest",
-			wantCosign: readBack(1, "v2.0.0", "latest"),
+			tagRefs:    imageName + ":v2.0.0\n" + imageName + ":main",
+			wantCosign: readBack(1, "v2.0.0", "main"),
 		},
 		{
 			// An empty pattern is not a loose check, it is no check: cosign
@@ -339,7 +339,7 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 			// alias, which is what makes this a red run rather than a
 			// published mirror nobody can verify.
 			name:                "the signature manifest never appears",
-			tagRefs:             imageName + ":v2.0.0\n" + imageName + ":latest",
+			tagRefs:             imageName + ":v2.0.0\n" + imageName + ":main",
 			hub:                 hubOptions{referrerMisses: verifyAttempts},
 			refusedAfterSigning: true,
 			wantRefusal:         "carries no signature this repository issued",
@@ -646,10 +646,10 @@ func TestTheMirrorLeavesAnAliasThatAlreadyNamesTheSignedDigestAlone(t *testing.T
 		`oras() {`,
 		`  if [ "$1 $2 $3" = "manifest fetch --descriptor" ]; then`,
 		`    case "$4" in`,
-		`      *:v2.0.0|*:latest)`,
+		`      *:v2.0.0|*:main)`,
 		`        printf 'ORAS %s\n' "$*" >&2`,
 		`        local mode`,
-		`        if [ "${4##*:}" = latest ]; then mode="$LATEST_MODE"; else mode="$VERSION_MODE"; fi`,
+		`        if [ "${4##*:}" = main ]; then mode="$LATEST_MODE"; else mode="$VERSION_MODE"; fi`,
 		`        case "$mode" in`,
 		`          same) printf '{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"%s","size":1611}\n' "$DIGEST"; return 0 ;;`,
 		`          other) printf '{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"` + otherDigest + `","size":1611}\n'; return 0 ;;`,
@@ -670,11 +670,11 @@ func TestTheMirrorLeavesAnAliasThatAlreadyNamesTheSignedDigestAlone(t *testing.T
 		wantCopied  []string
 		wantSkipped []string
 	}{
-		{name: "both aliases already name the signed digest", version: "same", latest: "same", wantSkipped: []string{"v2.0.0", "latest"}},
-		{name: "a descriptor read in another JSON layout", version: "pretty", latest: "same", wantSkipped: []string{"v2.0.0", "latest"}},
-		{name: "an alias is absent", version: "absent", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"latest"}},
-		{name: "an alias names another digest", version: "same", latest: "other", wantCopied: []string{"latest"}, wantSkipped: []string{"v2.0.0"}},
-		{name: "the read of an alias fails", version: "error", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"latest"}},
+		{name: "both aliases already name the signed digest", version: "same", latest: "same", wantSkipped: []string{"v2.0.0", "main"}},
+		{name: "a descriptor read in another JSON layout", version: "pretty", latest: "same", wantSkipped: []string{"v2.0.0", "main"}},
+		{name: "an alias is absent", version: "absent", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"main"}},
+		{name: "an alias names another digest", version: "same", latest: "other", wantCopied: []string{"main"}, wantSkipped: []string{"v2.0.0"}},
+		{name: "the read of an alias fails", version: "error", latest: "same", wantCopied: []string{"v2.0.0"}, wantSkipped: []string{"main"}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			preamble := `gh() { printf '%s\n' refs/tags/v2.0.0; }` + "\n" +
@@ -684,7 +684,7 @@ func TestTheMirrorLeavesAnAliasThatAlreadyNamesTheSignedDigestAlone(t *testing.T
 			command := runBashScript(t, bash, job, mirrorStep, preamble+"\n"+script)
 			command.Env = append(os.Environ(),
 				"DIGEST="+hubSubjectDigest,
-				"TAG_REFS="+imageName+":v2.0.0\n"+imageName+":latest",
+				"TAG_REFS="+imageName+":v2.0.0\n"+imageName+":main",
 				"IMAGE_NAME="+imageName,
 				"MIRROR_NAME="+mirrorName,
 				"IDENTITY_REGEXP="+identityRegexp,
