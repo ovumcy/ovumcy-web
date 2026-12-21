@@ -59,7 +59,12 @@ func (service *AuthService) RegisterIssuedAuthSession(ctx context.Context, userI
 	if service.sessions == nil {
 		return nil
 	}
-	return service.sessions.RegisterAuthSession(ctx, models.AuthSession{
+	return service.sessions.RegisterAuthSession(ctx, IssuedAuthSession(userID, sessionID, sessionVersion, issuedAt, ttl))
+}
+
+// IssuedAuthSession is the registry row of a session being minted.
+func IssuedAuthSession(userID uint, sessionID string, sessionVersion int, issuedAt time.Time, ttl time.Duration) models.AuthSession {
+	return models.AuthSession{
 		SIDHash:        AuthSessionIDHash(sessionID),
 		UserID:         userID,
 		SessionVersion: NormalizeAuthSessionVersion(sessionVersion),
@@ -67,7 +72,7 @@ func (service *AuthService) RegisterIssuedAuthSession(ctx context.Context, userI
 		LastSeenAt:     issuedAt,
 		ExpiresAt:      issuedAt.Add(ttl),
 		Remembered:     ttl > DefaultAuthSessionTTL,
-	})
+	}
 }
 
 // checkAuthSessionRegistry runs after the version compare: a session whose id

@@ -156,6 +156,8 @@ func (handler *Handler) ResetPassword(c fiber.Ctx) error {
 	if localSignInEnabled {
 		var revealDeliver services.RecoveryCodeDelivery
 		revealDeliver, revealDelivery = handler.newRecoveryCodeDelivery(false, services.PostLoginRedirectPath, recoveryCodeSurfaceDedicated)
+		// One reset, one session: whichever arm seals it fills the same holder.
+		revealDelivery.pending = sessionOnlyDelivery.pending
 		deliver = func(user *models.User, recoveryCode string) error {
 			if recoveryCode == "" {
 				return sessionOnlyDeliver(user, recoveryCode)
@@ -164,7 +166,7 @@ func (handler *Handler) ResetPassword(c fiber.Ctx) error {
 		}
 	}
 	user, recoveryCode, err := handler.passwordResetSvc.CompleteReset(
-		c.Context(),
+		sessionOnlyDelivery.registering(c.Context()),
 		handler.secretKey,
 		token,
 		input.Password,

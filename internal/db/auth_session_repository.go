@@ -24,6 +24,18 @@ const AuthSessionLastSeenInterval = time.Minute
 // RegisterAuthSession records an issued session. A second registration of the
 // same hash changes nothing: the first row, including a revocation, stands.
 func (repo *UserRepository) RegisterAuthSession(ctx context.Context, session models.AuthSession) error {
+	if err := insertAuthSession(repo.database.WithContext(ctx), session); err != nil {
+		return err
+	}
+	// Housekeeping, never part of the registration: an expired row names a token
+	// no request can present any more.
+	_ = repo.database.WithContext(ctx).Where("expires_at <= ?", time.Now().UTC()).Delete(&models.AuthSession{}).Error
+	return nil
+}
+
+// insertAuthSession writes one registry row on the handle it is given, which is
+// a rotating write's transaction when the session was sealed inside one.
+func insertAuthSession(database *gorm.DB, session models.AuthSession) error {
 	if session.UserID == 0 || strings.TrimSpace(session.SIDHash) == "" {
 		return ErrAuthSessionUnattributed
 	}
@@ -31,15 +43,7 @@ func (repo *UserRepository) RegisterAuthSession(ctx context.Context, session mod
 	session.LastSeenAt = session.LastSeenAt.UTC()
 	session.ExpiresAt = session.ExpiresAt.UTC()
 	session.RevokedAt = nil
-	if err := repo.database.WithContext(ctx).
-		Clauses(clause.OnConflict{DoNothing: true}).
-		Create(&session).Error; err != nil {
-		return err
-	}
-	// Housekeeping, never part of the registration: an expired row names a token
-	// no request can present any more.
-	_ = repo.database.WithContext(ctx).Where("expires_at <= ?", time.Now().UTC()).Delete(&models.AuthSession{}).Error
-	return nil
+	return database.Clauses(clause.OnConflict{DoNothing: true}).Create(&session).Error
 }
 
 // ResolveAuthSessionRecord answers whether the session behind seed may be used.

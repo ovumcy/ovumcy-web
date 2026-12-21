@@ -42,6 +42,26 @@ func (handler *Handler) prepareAuthCookieWithTTL(user *models.User, rememberMe b
 	if err != nil {
 		return preparedSession{}, err
 	}
+	return handler.sealPreparedSession(token, sessionID, rememberMe, tokenTTL)
+}
+
+// prepareRotationAuthCookie is prepareAuthCookie for a session sealed inside a
+// rotating write's transaction: the registry row is left in pending for that
+// transaction to insert, and a failed insert rolls the rotation back.
+func (handler *Handler) prepareRotationAuthCookie(user *models.User, rememberMe bool, pending *models.PendingAuthSession) (preparedSession, error) {
+	tokenTTL := defaultAuthTokenTTL
+	if rememberMe {
+		tokenTTL = handler.rememberMeLifetime()
+	}
+	token, sessionID, row, err := handler.mintSessionToken(user, tokenTTL)
+	if err != nil {
+		return preparedSession{}, err
+	}
+	pending.Row = &row
+	return handler.sealPreparedSession(token, sessionID, rememberMe, tokenTTL)
+}
+
+func (handler *Handler) sealPreparedSession(token string, sessionID string, rememberMe bool, tokenTTL time.Duration) (preparedSession, error) {
 	// Session-scoped unless remember-me: a zero expires keeps the cookie
 	// for the browser session while the token payload carries its own TTL.
 	var expires time.Time
@@ -281,33 +301,44 @@ func sessionWasRemembered(c fiber.Ctx) bool {
 }
 
 func (handler *Handler) buildTokenWithSessionID(user *models.User, ttl time.Duration) (string, string, error) {
+	token, sessionID, row, err := handler.mintSessionToken(user, ttl)
+	if err != nil {
+		return "", "", err
+	}
+	// Every issued session enters the signed-in-devices registry, here or in the
+	// rotating write's transaction (prepareRotationAuthCookie). A registry that
+	// cannot be written fails the issuance: a session the owner could not later
+	// see or end must not exist.
+	if err := handler.authService.RegisterIssuedAuthSession(context.Background(), row.UserID, sessionID, row.SessionVersion, row.CreatedAt, row.ExpiresAt.Sub(row.CreatedAt)); err != nil {
+		return "", "", err
+	}
+	return token, sessionID, nil
+}
+
+// mintSessionToken mints a session token and the registry row it must be
+// recorded under. It writes nothing.
+func (handler *Handler) mintSessionToken(user *models.User, ttl time.Duration) (string, string, models.AuthSession, error) {
+	var none models.AuthSession
 	if user == nil {
-		return "", "", errors.New("user is required")
+		return "", "", none, errors.New("user is required")
 	}
 	if err := services.ValidateSupportedWebUser(user); err != nil {
-		return "", "", err
+		return "", "", none, err
 	}
 	if ttl <= 0 {
 		ttl = defaultAuthTokenTTL
 	}
 	if handler.sessionIssuanceFault != nil {
 		if err := handler.sessionIssuanceFault(); err != nil {
-			return "", "", err
+			return "", "", none, err
 		}
 	}
 	now := time.Now()
 	token, sessionID, err := handler.authService.BuildAuthSessionTokenWithSessionID(handler.secretKey, user.ID, user.Role, user.AuthSessionVersion, ttl, now)
 	if err != nil {
-		return "", "", err
+		return "", "", none, err
 	}
-	// Every issued session enters the signed-in-devices registry here, the one
-	// place all sign-in and re-issue paths mint through. A registry that cannot
-	// be written fails the issuance: a session the owner could not later see or
-	// end must not exist.
-	if err := handler.authService.RegisterIssuedAuthSession(context.Background(), user.ID, sessionID, user.AuthSessionVersion, now, ttl); err != nil {
-		return "", "", err
-	}
-	return token, sessionID, nil
+	return token, sessionID, services.IssuedAuthSession(user.ID, sessionID, user.AuthSessionVersion, now, ttl), nil
 }
 
 // revokePriorBrowserSession ends the session behind the auth cookie the browser

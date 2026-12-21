@@ -73,7 +73,7 @@ func (handler *Handler) RegenerateRecoveryCode(c fiber.Ctx) error {
 	// be read here too, or this becomes the one screen that quietly un-remembers
 	// a device.
 	deliver, delivery := handler.newRecoveryCodeDelivery(sessionWasRemembered(c), settingsContinuePath, recoveryCodeSurfaceDedicated)
-	_, err := handler.authService.RegenerateRecoveryCode(c.Context(), user, localSignInEnabled, deliver)
+	_, err := handler.authService.RegenerateRecoveryCode(delivery.registering(c.Context()), user, localSignInEnabled, deliver)
 	if delivery.failure != nil {
 		spec := mapRecoveryCodeDeliveryError(delivery.failure)
 		handler.logSecurityError(c, "auth.recovery_code_regenerate", spec)

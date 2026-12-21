@@ -1728,7 +1728,20 @@ func runBeforeCommit(tx *gorm.DB, userID uint, beforeCommit func(sessionVersion 
 	if len(versions) != 1 {
 		return ErrUserOwnerRequired // codecov:ignore -- the write above matched this row inside the same transaction
 	}
-	return beforeCommit(versions[0])
+	if err := beforeCommit(versions[0]); err != nil {
+		return err
+	}
+	// A session the hook sealed enters the signed-in-devices registry in this
+	// transaction: a second connection would wait on the write lock held here,
+	// and a row written outside it would outlive a rollback.
+	pending := models.PendingAuthSessionFrom(tx.Statement.Context)
+	if pending == nil || pending.Row == nil {
+		return nil
+	}
+	if pending.Row.UserID != userID {
+		return ErrAuthSessionUnattributed // codecov:ignore -- every hook seals the session of the account it was handed
+	}
+	return insertAuthSession(tx, *pending.Row)
 }
 
 // UpdatePasswordAndRevokeSessions rewrites the password hash and revokes every

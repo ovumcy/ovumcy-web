@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -131,6 +132,15 @@ type recoveryCodeRotationDelivery struct {
 	// failure is the error the hook itself returned, so the handler can tell a
 	// delivery that could not be sealed from a write that was refused.
 	failure error
+	// pending holds the registry row of the sealed session until the rotating
+	// write inserts it: the write must run under registering(ctx).
+	pending *models.PendingAuthSession
+}
+
+// registering is the context the rotation must run under for its transaction to
+// enter the sealed session into the signed-in-devices registry.
+func (delivery *recoveryCodeRotationDelivery) registering(ctx context.Context) context.Context {
+	return models.WithPendingAuthSession(ctx, delivery.pending)
 }
 
 // errRecoveryCodeRevealSeal marks a delivery that failed on the reveal rather
@@ -141,9 +151,9 @@ var errRecoveryCodeRevealSeal = errors.New("recovery code reveal could not be se
 // through and the slot the hook fills. The slot is written to the response
 // only once the rotation has returned without error.
 func (handler *Handler) newRecoveryCodeDelivery(rememberMe bool, continuePath func(*models.User) string, surface string) (services.RecoveryCodeDelivery, *recoveryCodeRotationDelivery) {
-	delivery := &recoveryCodeRotationDelivery{}
+	delivery := &recoveryCodeRotationDelivery{pending: &models.PendingAuthSession{}}
 	deliver := func(user *models.User, recoveryCode string) error {
-		session, err := handler.prepareAuthCookie(user, rememberMe)
+		session, err := handler.prepareRotationAuthCookie(user, rememberMe, delivery.pending)
 		if err != nil {
 			delivery.failure = err
 			return err
@@ -166,13 +176,13 @@ func (handler *Handler) newRecoveryCodeDelivery(rememberMe bool, continuePath fu
 // to ride, so it is refused as an unsealable reveal and the write rolls back
 // rather than commit a code nobody is shown.
 func (handler *Handler) newSessionOnlyDelivery(rememberMe bool) (services.RecoveryCodeDelivery, *recoveryCodeRotationDelivery) {
-	delivery := &recoveryCodeRotationDelivery{}
+	delivery := &recoveryCodeRotationDelivery{pending: &models.PendingAuthSession{}}
 	deliver := func(user *models.User, recoveryCode string) error {
 		if recoveryCode != "" {
 			delivery.failure = fmt.Errorf("%w: no reveal staged for a minted code", errRecoveryCodeRevealSeal)
 			return delivery.failure
 		}
-		session, err := handler.prepareAuthCookie(user, rememberMe)
+		session, err := handler.prepareRotationAuthCookie(user, rememberMe, delivery.pending)
 		if err != nil {
 			delivery.failure = err
 			return err
