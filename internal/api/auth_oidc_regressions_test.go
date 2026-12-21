@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,6 +20,22 @@ import (
 	"github.com/pquerna/otp/totp"
 	"gorm.io/gorm"
 )
+
+// seedStubSignInAccount stores the account a stubbed sign-in answers with. The
+// real service loads it from the users table, and the session registry's foreign
+// key requires that row. A stub that answers with no account seeds nothing.
+func seedStubSignInAccount(t *testing.T, database *gorm.DB, user models.User) {
+	t.Helper()
+	if user.ID == 0 {
+		return
+	}
+	if user.Email == "" {
+		user.Email = fmt.Sprintf("oidc-stub-%d@example.com", user.ID)
+	}
+	if err := database.Create(&user).Error; err != nil {
+		t.Fatalf("seed the stubbed sign-in account: %v", err)
+	}
+}
 
 type stubOIDCWorkflowService struct {
 	enabled bool
@@ -317,10 +334,11 @@ func TestOIDCStartRedirectSetsSealedStateCookie(t *testing.T) {
 
 	stub := newStubOIDCWorkflowService(true)
 	stub.authURL = "https://id.example.com/authorize"
-	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
 		cookieSecure: true,
 		oidcService:  stub,
 	})
+	seedStubSignInAccount(t, database, stub.result.User)
 
 	response := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, response, http.StatusTemporaryRedirect)
@@ -358,10 +376,11 @@ func TestOIDCStartFailureClearsStateCookieAndFlashesLoginError(t *testing.T) {
 
 	stub := newStubOIDCWorkflowService(true)
 	stub.startErr = services.ErrOIDCUnavailable
-	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
 		cookieSecure: true,
 		oidcService:  stub,
 	})
+	seedStubSignInAccount(t, database, stub.result.User)
 
 	response := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, response, http.StatusSeeOther)
@@ -428,10 +447,11 @@ func TestOIDCCallbackSuccessIssuesLocalAuthCookie(t *testing.T) {
 		},
 		NewlyLinked: true,
 	}
-	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
 		cookieSecure: true,
 		oidcService:  stub,
 	})
+	seedStubSignInAccount(t, database, stub.result.User)
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
@@ -499,10 +519,11 @@ func TestOIDCCallbackMismatchingStateLeavesTheStateCookieForTheRealReturn(t *tes
 			OnboardingCompleted: true,
 		},
 	}
-	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
 		cookieSecure: true,
 		oidcService:  stub,
 	})
+	seedStubSignInAccount(t, database, stub.result.User)
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
@@ -677,10 +698,11 @@ func TestOIDCCallbackProviderErrorRedirectsToLoginWithoutLeakingProviderError(t 
 
 	stub := newStubOIDCWorkflowService(true)
 	stub.authURL = "https://id.example.com/authorize"
-	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
 		cookieSecure: true,
 		oidcService:  stub,
 	})
+	seedStubSignInAccount(t, database, stub.result.User)
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
@@ -723,10 +745,11 @@ func TestOIDCCallbackAccountUnavailableRedirectsToLogin(t *testing.T) {
 	stub := newStubOIDCWorkflowService(true)
 	stub.authURL = "https://id.example.com/authorize"
 	stub.authErr = services.ErrOIDCAccountUnavailable
-	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
 		cookieSecure: true,
 		oidcService:  stub,
 	})
+	seedStubSignInAccount(t, database, stub.result.User)
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
@@ -777,10 +800,11 @@ func TestOIDCCallbackResetRequiredRedirectsToResetPassword(t *testing.T) {
 		// User.MustChangePassword.
 		RequiresPasswordReset: true,
 	}
-	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
 		cookieSecure: true,
 		oidcService:  stub,
 	})
+	seedStubSignInAccount(t, database, stub.result.User)
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
@@ -1241,10 +1265,11 @@ func TestOIDCCallbackPendingLinkNeverMintsPendingCookieAndRedirectsToLogin(t *te
 		},
 	}
 	stub.authErr = services.ErrOIDCLinkRequiresConfirmation
-	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
 		cookieSecure: true,
 		oidcService:  stub,
 	})
+	seedStubSignInAccount(t, database, stub.result.User)
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
