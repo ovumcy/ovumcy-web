@@ -24,6 +24,7 @@ var calendarFeedDisarmWriters = []string{
 	"UpdateRecoveryCodeHashAndRevokeSessions",
 	"ForceResetPasswordAndRevokeSessions",
 	"UpdatePasswordRecoveryCodeAndRevokeSessionsCAS",
+	"UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS",
 	"ClearAllDataAndResetSettings",
 }
 

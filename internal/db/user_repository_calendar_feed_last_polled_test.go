@@ -252,6 +252,23 @@ func TestEveryCalendarFeedSelectorClearingSiteAlsoClearsTheLastPolledMark(t *tes
 		}
 	})
 
+	t.Run("UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS", func(t *testing.T) {
+		repo := openWebhookRepoForTest(t)
+		userID, selector := seedArmedFeedForPolledTest(t, repo, "feed-clear-keep-recovery-cas@example.com")
+		seedMark(t, repo, userID, selector)
+		user, err := repo.FindByID(ctx, userID)
+		if err != nil {
+			t.Fatalf("reload user: %v", err)
+		}
+		version := storedSessionVersionForTest(t, repo, userID)
+		if err := repo.UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx, userID, user.PasswordHash, version, "new-password-hash", nil); err != nil {
+			t.Fatalf("UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS: %v", err)
+		}
+		if mark := polledOnOf(t, repo, userID); mark != nil {
+			t.Fatalf("the keep-recovery-code reset CAS left the mark standing: %v", mark)
+		}
+	})
+
 	t.Run("ClearAllDataAndResetSettings", func(t *testing.T) {
 		repo := openWebhookRepoForTest(t)
 		userID, selector := seedArmedFeedForPolledTest(t, repo, "feed-clear-clear-data@example.com")

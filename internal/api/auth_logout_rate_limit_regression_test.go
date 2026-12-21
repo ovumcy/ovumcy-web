@@ -66,6 +66,13 @@ func (stubLogoutAuthRepo) UpdatePasswordRecoveryCodeAndRevokeSessionsCAS(_ conte
 	return nil
 }
 
+func (stubLogoutAuthRepo) UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(_ context.Context, _ uint, _ string, _ int, _ string, beforeCommit func(sessionVersion int) error) error {
+	if beforeCommit != nil {
+		return beforeCommit(1)
+	}
+	return nil
+}
+
 func (stubLogoutAuthRepo) UpgradePasswordHashCAS(context.Context, uint, string, string) (bool, error) {
 	return true, nil
 }

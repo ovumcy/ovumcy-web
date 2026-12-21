@@ -83,6 +83,7 @@ var mustNamePasswordHashWriters = []string{
 	"ForceResetPasswordAndRevokeSessions",
 	"UpdatePasswordRecoveryCodeAndRevokeSessions",
 	"UpdatePasswordRecoveryCodeAndRevokeSessionsCAS",
+	"UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS",
 	"UpgradePasswordHashCAS",
 }
 
