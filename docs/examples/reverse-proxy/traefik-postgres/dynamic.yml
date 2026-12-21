@@ -1,6 +1,6 @@
 # Replace the placeholder domain with your real public hostname before running this stack.
 #
-# No middleware on purpose. The app sets its own security headers
+# No headers or compress middleware on purpose. The app sets its own security headers
 # (Strict-Transport-Security, Content-Security-Policy, Referrer-Policy and the
 # rest) and compresses its own responses, so a headers or compress middleware
 # here would only add a second, competing copy.
@@ -15,8 +15,8 @@ http:
       tls:
         certResolver: letsencrypt
 
-    # /readyz reports the storage layer's state for the in-container healthcheck
-    # (`ovumcy readycheck`); the public edge has no use for it, so this router
+    # /readyz reports the storage layer's state for the operator's in-container
+    # `ovumcy readycheck`; the public edge has no use for it, so this router
     # wins on priority and admits only loopback, which no public client is.
     ovumcy-readiness:
       rule: "Host(`ovumcy.example.com`) && PathRegexp(`(?i)/readyz/*$`)"

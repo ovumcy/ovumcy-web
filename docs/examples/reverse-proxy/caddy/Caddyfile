@@ -14,8 +14,8 @@ ovumcy.example.com {
 		-Via
 		-Server
 	}
-	# /readyz reports the storage layer's state for the in-container healthcheck
-	# (`ovumcy readycheck`); the public edge has no use for it. The app
+	# /readyz reports the storage layer's state for the operator's in-container
+	# `ovumcy readycheck`; the public edge has no use for it. The app
 	# normalizes slashes and dot segments, so any path ending in that segment is refused.
 	@readiness path_regexp (?i)/readyz/*$
 	respond @readiness 404

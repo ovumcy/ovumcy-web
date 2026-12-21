@@ -46,8 +46,8 @@ No suspected bugs (every mutated line broke correct behavior).
 
 **Update — run [28837779621](https://github.com/ovumcy/ovumcy-web/actions/runs/28837779621)
 (first sharded services measurement).** The single-job run below timed out at the
-3h cap (run 28827683010, killed at 3h0m17s, no report); `internal/services` is
-now split into 5 file-subset shards that finished in 1h9m–2h27m and uploaded
+3h cap (run 28827683010, killed at 3h0m17s, no report); `internal/services` was
+then split into 5 file-subset shards that finished in 1h9m–2h27m and uploaded
 green. Summed across the 5 shard JSONs: **killed 1508, lived 124, timed out 5,
 not covered 65 → test efficacy 92.40% (1508/1632), mutator coverage 96.17%
 (1632/1697)**. Survivors rose from 62 to 124 as the package grew (webhooks,

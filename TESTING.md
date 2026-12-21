@@ -13,7 +13,7 @@ worth anything. Every claim here is backed by code in the repository and by CI.
 | **Integration** | HTTP handlers against a real database, persistence correctness | `internal/api/*_test.go` |
 | **End-to-end** | Real user flows in a browser; full suite on Chromium, cross-engine smoke spec on Firefox and WebKit | `e2e/*.spec.ts` (Playwright) |
 | **Property-based** | Invariants of the cycle math over thousands of generated inputs | `internal/services/cycles_property_test.go` (`pgregory.net/rapid`) |
-| **Fuzz** | Robustness of parsers/validators against arbitrary/invalid input | `internal/services/policy_fuzz_test.go` (native Go fuzzing) |
+| **Fuzz** | Robustness of parsers/validators against arbitrary/invalid input | `policy_fuzz_test.go` and `input_fuzz_test.go` in `internal/services`, `input_fuzz_test.go` in `internal/api` (native Go fuzzing) |
 | **Reference vectors** | Cycle predictions match the documented algorithm, number for number | `internal/services/cycles_reference_test.go` |
 
 The Go suite runs to thousands of test functions across `internal/`, and the
@@ -56,7 +56,7 @@ a brittle test. We do not chase a fake 100%.
 | `staticcheck` + `go vet` | Static analysis |
 | [`gosec`](https://github.com/securego/gosec) | Go security (SAST), results in the GitHub Security tab |
 | [`govulncheck`](https://golang.org/x/vuln) | Call-graph reachability gate — fails CI only on vulnerabilities the code actually reaches |
-| [Trivy](https://trivy.dev) | Dependency and container image scanning (fails on fixed HIGH/CRITICAL) |
+| [Trivy](https://trivy.dev) | Dependency and container image scanning (fails on HIGH/CRITICAL, fixed or not; waivers are dated in `.trivyignore.fs-gate.yaml`) |
 | CycloneDX SBOM | Software bill of materials generated for the runtime image |
 
 The runtime image is a `FROM scratch` multi-stage build running as a non-root
@@ -102,7 +102,8 @@ Backward-compatibility goldens: `internal/api/secure_cookie_codec_golden_test.go
 values produced by the pre-consolidation codec for the eleven purposes that predate the
 consolidation, plus one pinned under the current codec for `ovumcy_flash_exempt` (WEB-40), which
 postdates it and so has no genuine pre-consolidation artifact to reuse — twelve entries in total.
-`ovumcy_calendar_feed` also postdates the consolidation and, unlike `ovumcy_flash_exempt`, has no
+`ovumcy_calendar_feed`, `ovumcy_oidc_stepup_continue`, `ovumcy_oidc_binder` and
+`ovumcy_oidc_link_confirm` also postdate the consolidation and, unlike `ovumcy_flash_exempt`, have no
 entry at all. `internal/security/field_crypto_golden_test.go` holds AAD-bound and legacy field
 ciphertexts.
 They pin the HKDF labels, AAD construction, envelope, and payload layout; never regenerate the

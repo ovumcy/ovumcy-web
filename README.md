@@ -100,14 +100,14 @@ For production-style setups:
 - for Postgres, start from [docs/examples/postgres/docker-compose.yml](docs/examples/postgres/docker-compose.yml) and [docs/examples/postgres/.env.example](docs/examples/postgres/.env.example);
 - choose one storage engine per deployment: there is no SQLite-to-Postgres migration tool yet.
 
-> **Upgrading to v3.0.0?** Back up the database **and** its `SECRET_KEY` with the server stopped, then read these before the first start:
+> **Upgrading to v3.0.0?** Back up the database **and** its `SECRET_KEY` with the server stopped, then read these before the first start (operator detail: [Upgrading to 3.0.0](docs/self-hosted.md#upgrading-to-300)):
 > - **API clients:** `/api/v1/*` changes in place: **Breaking Changes** in [CHANGELOG.md](CHANGELOG.md), contract in [docs/openapi.yaml](docs/openapi.yaml).
 > - **Sign-up closes after the first account** unless `REGISTRATION_MODE=open` is set; `OIDC_AUTO_PROVISION=true` refuses to start without it.
 > - **SSO accepts only an ID token issued to Ovumcy alone:** use a dedicated client; ZITADEL needs `OIDC_ALLOWED_EXTRA_AUDIENCES` ([docs/oidc.md](docs/oidc.md)).
 > - **The first start rebinds field-encrypted values:** [Upgrading from v2.5.x](docs/self-hosted.md#upgrading-from-v25x-field-encryption-is-rebound-on-start).
 > - **Going back to v2.5.0** means restoring the pre-upgrade backup and re-revoking every account by hand: [Downgrading from v3.0.0 to v2.5.0](docs/self-hosted.md#downgrading-from-v300-to-v250).
 >
-> Then follow the [Safe Upgrade Procedure](docs/self-hosted.md#safe-upgrade-procedure). Coming from a release before v2.1.0: [Historical upgrade notes](docs/self-hosted.md#historical-upgrade-notes).
+> Then follow the [Safe Upgrade Procedure](docs/self-hosted.md#safe-upgrade-procedure). Coming from a release before v2.5.0: [docs/upgrade-history.md](docs/upgrade-history.md) as well.
 
 Running the image with plain `docker run` (Portainer, Watchtower and Kubernetes take the same two mounts) instead of compose? Give it the fence volume as well as the data volume, and **never recreate the container without the fence volume**:
 
@@ -124,13 +124,13 @@ docker run -d --name ovumcy --read-only --tmpfs /tmp \
   ghcr.io/ovumcy/ovumcy-web:v3.0.0@sha256:0eeeed896be8671ffd95bbadce856ee9aca753950a4be92e5f0dfb62462767ee
 ```
 
-Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recreated container needs the same key, and a key passed with `-e SECRET_KEY=…` instead shows in clear text in `docker inspect`. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup and revoke every local password, delete every OIDC identity link and clear every TOTP enrollment. From 2.1.0 the image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). The same revocation runs once on the first start that mounts a fence on a database that had run with `CALENDAR_FEED_FENCE_OPTOUT`, so record each account's OIDC `(issuer, subject)` pair from your identity provider before that start.
+Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recreated container needs the same key, and a key passed with `-e SECRET_KEY=…` instead shows in clear text in `docker inspect`. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup: sign every owner out, revoke every local password and recovery code, delete every OIDC identity link, clear every TOTP enrollment and webhook endpoint, and disarm every calendar feed. The image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). The same revocation runs once on the first start that mounts a fence on a database that had run with `CALENDAR_FEED_FENCE_OPTOUT`, so record each account's OIDC `(issuer, subject)` pair from your identity provider before that start.
 
 <a id="verify-the-image" name="verify-the-image"></a>
 <details>
 <summary><strong>Verify the image before running it (recommended)</strong></summary>
 
-Every published image is Cosign-signed (keyless, via GitHub Actions OIDC — no long-lived signing key), carries a SLSA build-provenance attestation, and ships an SBOM attached at build time. Releases after v2.5.0 also sign that SBOM as a separate per-platform attestation; v2.5.0 and earlier carry only the in-index BuildKit SBOM, covered by the index signature. Verifying a tagged release needs [`cosign`](https://docs.sigstore.dev/cosign/installation/), the [`gh`](https://cli.github.com/) CLI signed in to any GitHub account, `git` and `docker`. The checks bind the image to the [`v3.0.0` tag](https://github.com/ovumcy/ovumcy-web/releases/tag/v3.0.0) and to the commit it names, not merely to this repository, so an image this workflow signed for another release or for `main` fails them:
+Every published image is Cosign-signed (keyless, via GitHub Actions OIDC — no long-lived signing key), carries a SLSA build-provenance attestation, and ships an SBOM attached at build time. Releases after v2.5.0 also sign that SBOM as a separate per-platform attestation; v2.5.0 and earlier carry only the in-index BuildKit SBOM, covered by the index signature. Verifying a tagged release needs [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/), the [`gh`](https://cli.github.com/) CLI signed in to any GitHub account, `git` and `docker`. The checks bind the image to the [`v3.0.0` tag](https://github.com/ovumcy/ovumcy-web/releases/tag/v3.0.0) and to the commit it names, not merely to this repository, so an image this workflow signed for another release or for `main` fails them:
 
 ```bash
 TAG=v3.0.0
@@ -383,8 +383,10 @@ a prediction is made and check it against the numbers yourself.
 Ovumcy can surface an upcoming period or ovulation estimate through three self-hosted channels, all driven by the same prediction and the same owner-configurable lead time:
 
 - **In-app dashboard banner** — shown automatically; the owner sets how many days ahead it appears (0–14, default 3) from Settings.
-- **Webhook reminders** — the owner points Settings at their own webhook endpoint (a self-hosted ntfy, Gotify, or similar instance); delivery runs via the `ovumcy notify` CLI on your own schedule (cron, systemd timer, Docker one-shot, Task Scheduler) or an optional built-in daily scheduler, off by default (`REMINDER_SCHEDULER_ENABLED`).
+- **Webhook reminders** — the owner points Settings at their own webhook endpoint (a self-hosted ntfy, Gotify, or similar instance); delivery runs via the `ovumcy notify` CLI on your own schedule (cron, systemd timer, Docker one-shot, Task Scheduler) or an optional built-in scheduler, off by default (`REMINDER_SCHEDULER_ENABLED`).
 - **Calendar (.ics) subscription** — the owner generates a private, read-only subscribe URL from Settings, shown once, for any calendar app that supports "subscribe by URL."
+
+An owner can also set webhook reminders for chosen cycle days, each with its own hour. The built-in scheduler checks those hourly; if you run `ovumcy notify` yourself, run it hourly for them.
 
 Every reminder — banner, webhook payload, and calendar feed alike — carries the same medical-safety framing as the rest of the app: these are estimates, not medical advice or a method of contraception.
 
@@ -494,7 +496,7 @@ The essentials:
 
 - Always set a strong secret through `SECRET_KEY` or `SECRET_KEY_FILE`; the file path must be readable by the running process, which for Docker means a path inside the container. If both are set, `SECRET_KEY` wins; when they hold different keys, boot logs a warning, since removing `SECRET_KEY` later switches keys and ends sessions and makes TOTP secrets and webhook URLs unreadable.
 - `DEFAULT_LANGUAGE` accepts `en`, `ru`, `es`, `fr`, `de`, `it`, `da`, and `ms` (unset or empty means `en`; a regional tag such as `de-AT` resolves to its base language). Any other value refuses the boot, and `ovumcy notify`, with an error listing the supported codes.
-- `REGISTRATION_MODE` is `first-owner` (the default when unset), `open` or `closed`. Unset, the sign-up page creates the instance's first account and closes once any account exists; add further owners with `ovumcy users create`. `open` keeps self-service sign-up open to anyone who reaches the page (releases up to v2.5.0 treated an unset value this way); `closed` refuses even the first sign-up, for pre-provisioned instances.
+- `REGISTRATION_MODE` is `first-owner` (the default when unset), `open` or `closed`. Unset, the sign-up page creates the instance's first account and closes once any account exists; add further owners with `ovumcy users create`. `open` keeps self-service sign-up open to anyone who reaches the page; `closed` refuses even the first sign-up, for pre-provisioned instances.
 - Set `COOKIE_SECURE=true` when serving over HTTPS, and enable `TRUST_PROXY_ENABLED` only behind a trusted reverse proxy.
 - `HOST_BIND_ADDRESS=127.0.0.1` keeps the base compose path local. It is a compose setting, not an app setting: the binary ignores it. The app setting is `LISTEN_ADDRESS`, the IP address the binary listens on when run outside a container: unset, it listens on `PORT` on every IPv4 interface; `127.0.0.1` or `::1` keeps it on loopback; `::` adds every IPv6 interface.
 - `AUDIT_LOG_ENABLED` is off by default. Enable it **before you need it**: it records only from the restart that turns it on and cannot cover the past, and most traces of an attack (a tampered or revoked session cookie, a repeated sign-up, a replayed recovery or reset link, an export) exist in no other log. The stream contains `user_id` and is as sensitive as the database, so plan its retention and access control when you turn it on. See [docs/security/logging.md](docs/security/logging.md#logging-policy); what to do when you suspect a compromise: [docs/incident-response.md](docs/incident-response.md).
@@ -556,11 +558,11 @@ go run ./cmd/ovumcy readycheck
 - `users list` prints a minimal audit table: `id`, `email`, `role`, display name, onboarding state, and creation time.
 - `users delete <email>|--id <id>` removes the account together with its health data, after an explicit `DELETE` confirmation that quotes the stored address, id, and role — unless `--yes` is given. An address matching more than one row is refused, naming the ids; retry with `--id`.
 - `users set-email --id <id> <email>` re-homes one account to a new address. It is the repair for an account whose stored email predates strict sign-in normalization and can no longer be signed in to or addressed by email; it validates the new address under the sign-in rule, refuses one another account already answers to, leaves the health record untouched, and bumps `auth_session_version` because the address is the login identity. Runbook: [docs/self-hosted.md](docs/self-hosted.md#an-account-cannot-sign-in-after-upgrading-email-stored-in-a-legacy-form).
-- `reset-password <email>|--id <id>` prompts for a new password, validates it against the password policy, writes its bcrypt hash, and atomically bumps `auth_session_version` so every existing session is invalidated. Use it when an owner has lost both their password and their recovery code. `--id` exists for the same legacy-row reason as `set-email`, and an ambiguous address is refused rather than resolved to whichever row the database returns first. `--full` is the compromise-recovery form: the same write also clears two-factor sign-in, the recovery code and the webhook endpoint and unlinks every OIDC identity, so nothing an intruder enrolled or linked survives the reset.
+- `reset-password <email>|--id <id>` prompts for a new password, validates it against the password policy, writes its bcrypt hash, and atomically bumps `auth_session_version` so every existing session is invalidated. Use it when an owner has lost both their password and their recovery code. The password you type is temporary: the owner replaces it at the next sign-in, after the second factor if two-factor sign-in is on. The reset also ends the account's calendar-feed link and, like `users delete`, needs `CALENDAR_FEED_FENCE_PATH` set to the server's fence path. `--id` exists for the same legacy-row reason as `set-email`, and an ambiguous address is refused rather than resolved to whichever row the database returns first. `--full` is the compromise-recovery form: the same write also clears two-factor sign-in, the recovery code and the webhook endpoint and unlinks every OIDC identity, so nothing an intruder enrolled or linked survives the reset.
 - `notify` runs one webhook reminder pass and is meant to be scheduled (cron, systemd timer, Docker one-shot, Task Scheduler), not run continuously; `REMINDER_SCHEDULER_ENABLED` runs the same pass in-process instead. `webhook show|set <email>` inspects or configures an owner's webhook settings from the shell, the same settings the Settings page writes; it has no `--id` form and refuses an ambiguous address. Both: [docs/notifications.md](docs/notifications.md).
 - `repair` lists the offline data repairs the binary carries; each inspects and reports by default and changes nothing until `--apply`. Unlike every other subcommand it opens the database *without* applying migrations, because it exists for the case where a migration is refusing to run — which also stops the server, so there is no application to fix the data in. Today it carries `symptom-names`, for an account holding two symptoms under the same name. Runbook: [docs/self-hosted.md](docs/self-hosted.md#duplicate-rows-that-refuse-a-migration).
 - `link-oidc-identity <email>|--id <id> --issuer <issuer> --subject <subject>` links an OIDC identity to an account that has no working sign-in left (an OIDC-only account whose provider changed); an account that can still sign in links from Settings instead. A new link signs out every session the account had open. Details: [docs/oidc.md](docs/oidc.md).
-- `healthcheck` and `readycheck` are probes, not account tools: each makes an in-process request against `127.0.0.1:$PORT` and exits non-zero on failure, so the shell-free image needs no `curl`. `healthcheck` (`/healthz`) is what the image's health check runs. `readycheck` (`/readyz`) is yours to run on demand to ask whether the process can actually serve; it is deliberately not the container health check. Details: [docs/self-hosted.md](docs/self-hosted.md).
+- `healthcheck` and `readycheck` are probes, not account tools: each requests the server's own listener (`127.0.0.1:$PORT`, or the address in `LISTEN_ADDRESS` when it names one) and exits non-zero on failure, so the shell-free image needs no `curl`. `healthcheck` (`/healthz`) is what the image's health check runs. `readycheck` (`/readyz`) is yours to run on demand to ask whether the process can actually serve; it is deliberately not the container health check. Details: [docs/self-hosted.md](docs/self-hosted.md).
 
 Running the CLI against the shell-free container, and which subcommands need the server's restore fence: [docs/self-hosted.md](docs/self-hosted.md#running-the-operator-cli-against-the-container).
 
@@ -582,6 +584,10 @@ Common commands from the repository root:
 # outruns on a dev host (see TESTING.md)
 go test ./cmd/... ./internal/... ./migrations/... ./scripts/... ./web/... -timeout 30m
 npm run build
+# The server refuses to start without a secret key and a fence file path
+export SECRET_KEY="$(openssl rand -hex 32)"
+export CALENDAR_FEED_FENCE_PATH="$PWD/.tmp/fence/calendar-feed.fence"
+mkdir -p .tmp/fence
 go run ./cmd/ovumcy
 ```
 
@@ -593,8 +599,8 @@ Project structure:
 - `internal/db` - persistence and migrations
 - `web/` - templates, JavaScript, and CSS assets
 
-CI runs staticcheck, `go vet`, tests, and the frontend build on pull requests and on the merge queue's validation of the commit that lands.
-The post-merge run on `main` deliberately skips that work — the queue already proved this exact commit — and executes only the work the queue does not: the cross-browser e2e, image-smoke and Postgres-smoke lanes, and the image publish.
+CI runs staticcheck, `go vet`, tests, and the frontend build on pull requests; the merge queue repeats them on the commit that lands unless that exact tree already passed.
+The post-merge run on `main` skips what is already proven and adds the cross-browser e2e, image-smoke and Postgres-smoke lanes and the image publish.
 Dedicated security workflows run CodeQL plus `gosec`, `govulncheck`, Trivy filesystem/container scanning, and publish a CycloneDX image SBOM artifact for each scan run.
 
 Beyond plain unit and integration tests, the suite uses property-based tests,

@@ -83,10 +83,10 @@ flowchart TB
 - **`internal/reminders` (background scheduler).** The one caller that reaches the
   domain layer with neither a request nor an operator behind it: a lifecycle-tied
   trigger, started from `cmd/ovumcy` when the off-by-default
-  `REMINDER_SCHEDULER_ENABLED` is on, that decides *when* to run the daily webhook
-  notify pass. The pass itself — listing owners, deciding due reminders,
+  `REMINDER_SCHEDULER_ENABLED` is on, that decides *when* to run the webhook notify
+  passes, a daily one and an hourly one for cycle-day reminders. The pass itself — listing owners, deciding due reminders,
   delivering, and writing each per-reminder watermark — stays in
-  `internal/services`, and the outbound POST it makes is the only call the app
+  `internal/services`, and the outbound POSTs it makes are the only calls the app
   places that no one asked it for; everything else it dials (OIDC discovery, JWKS,
   token exchange, UserInfo) happens inside a request it is answering. Because the pass runs
   outside a request it has no session and no CSRF token: its owner scoping comes
@@ -96,12 +96,12 @@ flowchart TB
   `readycheck`, `repair`, `link-oidc-identity`). It is not transport and does
   not pass through the authorization boundary below — it reaches
   `internal/services` and `internal/db` directly, and
-  is gated by shell or container access to the host instead. All of them but
-  `repair` open the database the way the server does, migrations included;
+  is gated by shell or container access to the host instead. `healthcheck` and
+  `readycheck` open no database; the others but `repair` open it the way the server does, migrations included;
   `repair` is the one that must reach a database a migration is refusing, so it
   opens without applying any and is the only entry point that does. Operator use
   is documented in
-  the [README](../README.md#architecture) and
+  the [README](../README.md#operator-cli) and
   [`docs/self-hosted.md`](self-hosted.md).
 
 `internal/apideps` (the dependency-wiring struct and ports shared by the server
@@ -246,7 +246,7 @@ reverse-proxy stack, backups, and secrets) are documented in the
 The pushed image is a shell-free `FROM scratch` runtime built from the repo-root
 `Dockerfile`; every published image is Cosign-signed and carries a SLSA
 build-provenance attestation and an SBOM. Publication waits for the commit's own
-CI run and scans the exact image before pushing it, so a tag, `:main` or
+CI run, pushes the image by digest only, then scans and signs it before it writes any tag, so a tag, `:main` or
 `:latest` never reaches the registry ahead of the checks for the commit it was
 built from. `:main` is the moving pre-release channel that follows the tip of
 `main`; `:latest` names the newest stable release and moves only through the
