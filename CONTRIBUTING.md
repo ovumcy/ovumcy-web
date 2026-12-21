@@ -107,6 +107,11 @@ Security issues should not be reported publicly. Use [SECURITY.md](SECURITY.md).
   both results in the follow-up's body. The same pull request bumps README's release-tag mentions to
   the new tag, since `scripts/readmeversion` holds them to the pinned compose fallbacks; the release
   commit itself keeps the previous release's pins, so main never names an image that does not exist.
+- Release order: the tag's run publishes and signs `vX.Y.Z` only and never moves `latest`; then the
+  operator runs the post-tag checks above; only after both pass, dispatch
+  `gh workflow run promote-latest.yml --ref main -f tag=vX.Y.Z`, which re-verifies the release
+  bound to the tag and its commit and moves `latest` on both registries. Promote the same day: until
+  then the daily signature-drift check is red on `latest`.
 
 ## Translation Style
 
