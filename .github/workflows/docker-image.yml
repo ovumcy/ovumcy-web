@@ -2154,6 +2154,10 @@ jobs:
           TAG_REFS: ${{ steps.meta.outputs.tags }}
           IMAGE_NAME: ${{ steps.image.outputs.name }}
           IMAGE_PATH: ${{ steps.image.outputs.path }}
+          # Re-reads of a moving alias that still serves the old digest:
+          # 5, 10, 15, 20s apart, 50s in all, then the refusal stands.
+          ALIAS_READ_ATTEMPTS: 5
+          ALIAS_READ_DELAY_SECONDS: 5
         run: |
           set -euo pipefail
 
@@ -2208,29 +2212,50 @@ jobs:
                 ;;
             esac
 
-            head_status="$(
-              curl -sS --connect-timeout 10 --max-time 60 --retry 3 --retry-delay 2 --retry-all-errors \
-                -o /dev/null -D "$manifest_headers" -w '%{http_code}' -I \
-                -H "Authorization: Bearer ${token}" \
-                -H "Accept: ${MANIFEST_ACCEPT}" \
-                "https://ghcr.io/v2/${IMAGE_PATH}/manifests/${tag}"
-            )"
+            # A moving alias was just re-pointed by the promotion, and GHCR can
+            # serve the previous digest for it for a few seconds after the PUT
+            # (the reading of run 50798091047's refusal). Refusing on that first read fails a correct
+            # publish, and a re-run cannot recover it: the write-once `sha-`
+            # tag refuses. So a moving alias gets a bounded number of re-reads;
+            # a write-once tag is new in this run and gets one read.
+            case "$tag" in
+              main|latest) attempts="${ALIAS_READ_ATTEMPTS}" ;;
+              *) attempts=1 ;;
+            esac
 
-            if [ "$head_status" != "200" ]; then
-              echo "::error::Anonymous GHCR manifest request for ${ref} returned HTTP ${head_status}. Ensure the package is publicly pullable before considering this release published."
-              exit 1
-            fi
+            attempt=1
+            while :; do
+              head_status="$(
+                curl -sS --connect-timeout 10 --max-time 60 --retry 3 --retry-delay 2 --retry-all-errors \
+                  -o /dev/null -D "$manifest_headers" -w '%{http_code}' -I \
+                  -H "Authorization: Bearer ${token}" \
+                  -H "Accept: ${MANIFEST_ACCEPT}" \
+                  "https://ghcr.io/v2/${IMAGE_PATH}/manifests/${tag}"
+              )"
 
-            # Read the same way the promotion reads its own header, and for
-            # the same reason: the name is split on its colon, so a server that
-            # omits the space after it is read rather than refused. There is no
-            # parameter to drop here — a digest header carries none — which is
-            # the one line of that rule this one does not need.
-            published="$(
-              tr -d '\r' < "$manifest_headers" \
-                | awk 'tolower($0) ~ /^docker-content-digest:/ { sub(/^[^:]*:[ \t]*/, ""); sub(/[ \t]+$/, ""); print }' \
-                | tail -1
-            )"
+              if [ "$head_status" != "200" ]; then
+                echo "::error::Anonymous GHCR manifest request for ${ref} returned HTTP ${head_status}. Ensure the package is publicly pullable before considering this release published."
+                exit 1
+              fi
+
+              # Read the same way the promotion reads its own header, and for
+              # the same reason: the name is split on its colon, so a server that
+              # omits the space after it is read rather than refused. There is no
+              # parameter to drop here — a digest header carries none — which is
+              # the one line of that rule this one does not need.
+              published="$(
+                tr -d '\r' < "$manifest_headers" \
+                  | awk 'tolower($0) ~ /^docker-content-digest:/ { sub(/^[^:]*:[ \t]*/, ""); sub(/[ \t]+$/, ""); print }' \
+                  | tail -1
+              )"
+
+              if [ "$published" = "$DIGEST" ] || [ "$attempt" -ge "$attempts" ]; then
+                break
+              fi
+              echo "read ${attempt} of ${attempts}: ${ref} still resolves to ${published:-nothing}; re-reading in $(( attempt * ALIAS_READ_DELAY_SECONDS ))s."
+              sleep "$(( attempt * ALIAS_READ_DELAY_SECONDS ))"
+              attempt=$(( attempt + 1 ))
+            done
 
             if [ "$published" != "$DIGEST" ]; then
               echo "::error::${ref} resolves to ${published:-nothing}, not to the signed digest ${DIGEST}. The signature and the provenance attestation cover the digest, so an alias pointing anywhere else is an unsigned release however green this run is."
