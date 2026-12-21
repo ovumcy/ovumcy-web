@@ -36,7 +36,29 @@ const (
 	// survive the instance toggle being off: the factor that produced it is
 	// exactly the one the operator disabled.
 	PasswordResetTokenPurposeForcedLocal = "password_reset_forced_local"
+
+	// PasswordResetSecondFactorAuthenticator and
+	// PasswordResetSecondFactorRecoveryCode name the factor a forced reset's
+	// second-factor challenge passed with (PasswordResetClaims.SecondFactor).
+	PasswordResetSecondFactorAuthenticator = "authenticator"
+	PasswordResetSecondFactorRecoveryCode  = "recovery_code"
 )
+
+// passwordResetSecondFactorValid reports whether a token may carry
+// secondFactor for purpose: none at all, or a known factor on a forced purpose.
+func passwordResetSecondFactorValid(purpose string, secondFactor string) bool {
+	switch secondFactor {
+	case "":
+		return true
+	case PasswordResetSecondFactorAuthenticator, PasswordResetSecondFactorRecoveryCode:
+		return isForcedPasswordResetPurpose(purpose)
+	}
+	return false
+}
+
+func isForcedPasswordResetPurpose(purpose string) bool {
+	return purpose == PasswordResetTokenPurposeForcedLocal || purpose == PasswordResetTokenPurposeForcedOIDC
+}
 
 // passwordResetTokenAllowedPurposes is the redeem-time allow-list: an
 // unrecognised or legacy Purpose (including the single pre-migration value
@@ -76,6 +98,14 @@ type PasswordResetClaims struct {
 	// one, or with one the server no longer holds, is refused
 	// (AuthService.ParsePasswordResetGrant).
 	Epoch string `json:"ep"`
+	// SecondFactor names the factor a forced reset's second-factor challenge
+	// passed with before the token was minted; "" when no challenge was asked
+	// (no TOTP on the account, or a recovery token, whose recovery code is the
+	// second factor). A forced token naming none does not redeem for an account
+	// with TOTP on (resolveUserAndGrantByResetToken), and only one naming the
+	// recovery code — which the challenge spent — has the redeem issue a new
+	// code (forcedResetKeepsRecoveryCode).
+	SecondFactor string `json:"f2,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -87,8 +117,17 @@ type PasswordResetClaims struct {
 // ParsePasswordResetToken's redeem-time allow-list decides on, not any
 // out-of-band signal such as a cookie-carried bool.
 func BuildPasswordResetToken(secretKey []byte, userID uint, storedHash string, sessionVersion int, epoch string, purpose string, ttl time.Duration, now time.Time) (string, error) {
+	return BuildPasswordResetTokenAfterSecondFactor(secretKey, userID, storedHash, sessionVersion, epoch, purpose, "", ttl, now)
+}
+
+// BuildPasswordResetTokenAfterSecondFactor is BuildPasswordResetToken for a
+// forced reset whose second-factor challenge passed with secondFactor.
+func BuildPasswordResetTokenAfterSecondFactor(secretKey []byte, userID uint, storedHash string, sessionVersion int, epoch string, purpose string, secondFactor string, ttl time.Duration, now time.Time) (string, error) {
 	if !passwordResetTokenAllowedPurposes[purpose] {
 		return "", ErrPasswordResetTokenInvalidPurpose
+	}
+	if !passwordResetSecondFactorValid(purpose, secondFactor) {
+		return "", ErrPasswordResetTokenInvalid
 	}
 	if epoch == "" {
 		return "", ErrAuthSessionEpochUnavailable
@@ -111,6 +150,7 @@ func BuildPasswordResetToken(secretKey []byte, userID uint, storedHash string, s
 		PasswordState:  passwordState,
 		SessionVersion: NormalizeAuthSessionVersion(sessionVersion),
 		Epoch:          epoch,
+		SecondFactor:   secondFactor,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   strconv.FormatUint(uint64(userID), 10),
 			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
@@ -161,6 +201,9 @@ func ParsePasswordResetToken(secretKey []byte, rawToken string, now time.Time) (
 	}
 	if claims.Epoch == "" {
 		return nil, ErrPasswordResetTokenInvalidSessionEpoch
+	}
+	if !passwordResetSecondFactorValid(claims.Purpose, claims.SecondFactor) {
+		return nil, ErrPasswordResetTokenInvalid
 	}
 	return claims, nil
 }

@@ -2457,10 +2457,11 @@ paths:
 
             A correct password for an account whose enrolled TOTP secret can no longer be
             verified (it does not decrypt under the active `SECRET_KEY`, e.g. after a rotation)
-            and that no operator flagged for a forced reset is refused with
-            `two-factor unavailable`, target `auth_form`: no session, no 2FA step and no reset
-            token are issued on the password alone. The way back is the recovery-code reset or
-            the operator's `ovumcy reset-password --full`.
+            is refused with `two-factor unavailable`, target `auth_form`: no session, no 2FA step
+            and no reset token are issued on the password alone. An account an operator flagged
+            for a forced reset is refused the same way only when it also holds no recovery code;
+            otherwise it gets the 2FA challenge, which only that code can pass. The way back is
+            the recovery-code reset or the operator's `ovumcy reset-password --full`.
 
             A CSRF refusal (no token; a token that does not match the `ovumcy_csrf` cookie, or one
             the server no longer holds; a foreign `Origin`/`Referer`) is a separate cause reached
@@ -2506,9 +2507,12 @@ paths:
       summary: Submit the TOTP code in the 2FA challenge.
       description: |
         Requires the `ovumcy_totp_pending` cookie issued by a successful
-        password login or SSO sign-in. When that SSO sign-in led into an
-        operator-forced password reset, passing the challenge issues the
-        reset-password cookie instead of a session: `403` with the key
+        password login or SSO sign-in. When that sign-in led into an
+        operator-forced password reset of an account with TOTP on (a password
+        sign-in answers `requires_totp` for it, never the reset cookie),
+        passing the challenge — an authenticator code, or where local sign-in
+        is open the account's recovery code, which is then spent — issues the reset-password cookie
+        instead of a session: `403` with the key
         `password change required` for a JSON caller, a `303` to
         `/reset-password` for a browser. Per-IP rate limit: default 8 / 15 min, on top of the
         per-account TOTP rate limit: 5 attempts / 15 min. Replayed codes

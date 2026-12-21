@@ -132,31 +132,38 @@ func (service *PasswordResetService) StartRecovery(ctx context.Context, secretKe
 	return token, nil
 }
 
+// IssueForcedResetTokenAfterSecondFactor mints a forced reset token for an
+// account with TOTP on once its second-factor challenge has passed with
+// secondFactor (a PasswordResetSecondFactor* constant). Only that challenge
+// calls it: a forced token naming no factor does not redeem for such an
+// account (resolveUserAndGrantByResetToken).
+func (service *PasswordResetService) IssueForcedResetTokenAfterSecondFactor(secretKey []byte, user *models.User, purpose string, secondFactor string, ttl time.Duration, now time.Time) (string, error) {
+	if user == nil {
+		return "", ErrAuthUserRequired
+	}
+	if !isForcedPasswordResetPurpose(purpose) || secondFactor == "" {
+		return "", ErrPasswordResetTokenInvalid
+	}
+	return service.auth.BuildPasswordResetTokenAfterSecondFactor(secretKey, user.ID, user.PasswordHash, user.AuthSessionVersion, purpose, secondFactor, ttl, now)
+}
+
 // forcedResetKeepsRecoveryCode reports whether a redeem leaves the account's
 // recovery code alone: the token is one of the two operator-forced purposes and
-// the account has two-factor on. A forced-from-OIDC token whose account holds no
-// code is the exception: its token is minted only after the SSO second-factor
-// challenge, and a challenge answered with the recovery code spent it there, so
-// keeping would leave the owner with no code. That path proved the second
-// factor, so the redeem mints one (GOV-407 7-8268). A forced-from-LOCAL token
-// never takes it: it is reached on the password alone.
-func forcedResetKeepsRecoveryCode(purpose string, user *models.User) bool {
-	if user == nil || !user.TOTPEnabled {
+// the account has two-factor on, unless the token's challenge was answered with
+// the recovery code, which that challenge spent. Only then does the redeem mint
+// a new one (GOV-407 7-8268); an account that held no code before an
+// authenticator-answered challenge is not handed one.
+func forcedResetKeepsRecoveryCode(claims *PasswordResetClaims, user *models.User) bool {
+	if claims == nil || user == nil || !user.TOTPEnabled || !isForcedPasswordResetPurpose(claims.Purpose) {
 		return false
 	}
-	switch purpose {
-	case PasswordResetTokenPurposeForcedLocal:
-		return true
-	case PasswordResetTokenPurposeForcedOIDC:
-		return user.RecoveryCodeHash != ""
-	}
-	return false
+	return claims.SecondFactor != PasswordResetSecondFactorRecoveryCode
 }
 
 // CompleteReset redeems a reset token: it rewrites the password and rotates
 // the recovery code in one compare-and-set write (an operator-forced reset of
 // a two-factor account keeps the stored code instead and returns an empty one,
-// unless its SSO challenge spent it: forcedResetKeepsRecoveryCode). deliver seals the new
+// unless its challenge spent it: forcedResetKeepsRecoveryCode). deliver seals the new
 // session and the code's reveal before that write commits (see
 // RecoveryCodeDelivery); if it fails, the reset never happened. With
 // localSignInEnabled false no code is minted (ResetPasswordAndRotateRecoveryCodeCAS).
@@ -179,13 +186,11 @@ func (service *PasswordResetService) CompleteReset(ctx context.Context, secretKe
 	// win; the loser receives ErrResetTokenAlreadyConsumed.
 	oldPasswordHash := user.PasswordHash
 
-	// An operator-forced reset is reached on the password alone (local sign-in
-	// skips the second factor by design), so for an account with two-factor on
-	// it must not mint a recovery code: that code would let whoever holds the
-	// password turn two-factor off. The owner's stored code stays valid and no
-	// code is returned. A recovery-purpose token needs no such rule: it was
-	// minted only after the owner's own code was spent.
-	if localSignInEnabled && forcedResetKeepsRecoveryCode(claims.Purpose, user) {
+	// An operator-forced reset of an account with two-factor on keeps the
+	// owner's stored code and returns none, unless its challenge spent that
+	// code. A recovery-purpose token needs no such rule: it was minted only
+	// after the owner's own code was spent.
+	if localSignInEnabled && forcedResetKeepsRecoveryCode(claims, user) {
 		if err := service.auth.ResetPasswordKeepRecoveryCodeCAS(ctx, user, oldPasswordHash, password, deliver); err != nil {
 			return nil, "", err
 		}

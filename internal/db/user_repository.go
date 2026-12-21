@@ -1520,7 +1520,7 @@ func (repo *UserRepository) DisarmAllCalendarFeedTokens(ctx context.Context) (in
 // restored hash may be the compromised one a forced reset after the backup
 // point replaced, and nothing in the row says which; must_change_password
 // would not contain it, because the forced-reset route accepts that same
-// password and outranks TOTP. The account has no sign-in path until an
+// password, and the TOTP enrolment that would gate it is cleared below. The account has no sign-in path until an
 // operator runs `ovumcy reset-password --full` (and, under oidc_only,
 // `ovumcy link-oidc-identity`).
 //
@@ -1976,9 +1976,8 @@ func (repo *UserRepository) UpdatePasswordRecoveryCodeAndRevokeSessionsCAS(ctx c
 // compare-and-set predicate, same calendar-feed force-clear and fence advance,
 // same session-version bump, must_change_password cleared, local sign-in
 // re-enabled) but leaves recovery_code_hash AND recovery_code_revealed_at
-// untouched. A forced reset is reached on the password alone (local sign-in
-// skips the second factor by design), so a code minted here would hand whoever
-// holds the password the one value that turns two-factor off. The owner's
+// untouched. A forced reset of a two-factor account keeps the owner's code
+// unless its challenge spent it (forcedResetKeepsRecoveryCode). The owner's
 // existing code stays valid, and the reveal mark stays where it was: NULLing it
 // would re-arm the one-time reveal, and the sealed reveal cookie is not bound to
 // a code version, so a held cookie would show the old code again.
