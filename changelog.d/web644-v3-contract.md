@@ -11,7 +11,8 @@
   - Registration, password reset, password change and local-password setup refuse a common password with `400 password too common`.
   - `POST /api/v1/sessions` answers `403 two-factor unavailable` for an account whose TOTP secret no longer decrypts (it used to send it to a forced reset); the OIDC callback redirects to `/login` with the same message, and the `totp_unverifiable` reset cause is gone.
   - A forced reset reached through SSO on an account with two-factor sign-in passes the 2FA challenge first; `POST /api/v1/sessions/2fa-challenge` then answers `403 password change required` (a browser is sent to `/reset-password`) instead of a session.
-  - An operator-forced reset of an account with two-factor sign-in keeps its recovery code and shows no recovery-code page.
+  - `POST /api/v1/sessions` for a forced reset of an account with two-factor sign-in answers `200 {"requires_totp": true}` instead of `403 password change required`; the 2FA challenge then answers `403 password change required`. A v2.5.0 forced-reset cookie for such an account no longer redeems.
+  - An operator-forced reset of an account with two-factor sign-in keeps its recovery code and shows no recovery-code page, unless the 2FA challenge was answered with the recovery code: then the reset shows a new one.
 - **Operators.**
   - Sign-up closes after the first account unless `REGISTRATION_MODE=open` is set; `OIDC_AUTO_PROVISION=true` refuses to start without it, and so does `ovumcy link-oidc-identity`.
   - SSO accepts only an ID token issued to Ovumcy alone (`aud` and `azp`); a provider that adds audiences needs a dedicated client, and ZITADEL needs `OIDC_ALLOWED_EXTRA_AUDIENCES`.
