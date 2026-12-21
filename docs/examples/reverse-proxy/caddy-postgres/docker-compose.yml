@@ -27,6 +27,11 @@ services:
       - SETGID
       - SETUID
     read_only: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     tmpfs:
       - /tmp
       - /var/run/postgresql
@@ -115,6 +120,11 @@ services:
     cap_drop:
       - ALL
     read_only: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     tmpfs:
       - /tmp
     # Resource ceilings, so a flood of requests cannot take the whole host down
@@ -176,6 +186,11 @@ services:
     cap_add:
       - NET_BIND_SERVICE
     read_only: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     tmpfs:
       - /tmp
     mem_limit: 256m
