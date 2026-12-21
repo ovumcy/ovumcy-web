@@ -6,6 +6,7 @@ import {
   expectInlineRegisterRecoveryStep,
   loginViaUI,
   registerOwnerViaUI,
+  registrationSettleTimeout,
 } from './support/auth-helpers';
 import { openSettingsSection, revealSettingsSection } from './support/settings-section-helpers';
 import { localeText } from './support/locale-helpers';
@@ -76,7 +77,7 @@ test.describe('Auth: OIDC cross-site callback', () => {
     await registerOwnerViaUI(page, credentials);
     const inlineRecovery = page.locator('[data-auth-inline-recovery]');
     const recoveryVisible = await expect(inlineRecovery)
-      .toBeVisible({ timeout: 5_000 })
+      .toBeVisible({ timeout: registrationSettleTimeout })
       .then(() => true)
       .catch(() => false);
     if (recoveryVisible) {
