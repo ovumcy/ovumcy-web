@@ -605,9 +605,9 @@ func mapUsersCreateError(err error) error {
 	case errors.Is(err, services.ErrOperatorUserEmailInvalid):
 		return errors.New("invalid email address")
 	case errors.Is(err, services.ErrOperatorUserPasswordTooCommon):
-		return errors.New("password is on the common-password list; choose a less predictable one")
+		return errors.New(tooCommonPasswordMessage)
 	case errors.Is(err, services.ErrOperatorUserPasswordWeak):
-		return errors.New("password does not meet strength requirements (min 8 characters, with upper, lower, and a digit)")
+		return errors.New(weakPasswordMessage)
 	case errors.Is(err, services.ErrOperatorUserEmailExists):
 		return errors.New("an account with this email already exists (use reset-password to change its password)")
 	default:
