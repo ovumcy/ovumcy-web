@@ -22,6 +22,7 @@ var (
 	noNewPrivileges  = regexp.MustCompile(`(?m)^\s+-\s*no-new-privileges:true\s*$`)
 	capDropAll       = regexp.MustCompile(`(?m)^    cap_drop:\s*\n\s+-\s*ALL\s*$`)
 	readOnlyRoot     = regexp.MustCompile(`(?m)^    read_only:\s*true\s*$`)
+	logRotation      = regexp.MustCompile(`(?m)^    logging:\s*\n      driver:\s*json-file\s*\n      options:\s*\n        max-size:\s*"10m"\s*\n        max-file:\s*"5"\s*$`)
 	capAddHead       = regexp.MustCompile(`^    cap_add:\s*$`)
 	listItem         = regexp.MustCompile(`^\s{6}-\s*([A-Z_]+)\s*(#.*)?$`)
 	anyServiceHeader = regexp.MustCompile(`(?m)^  [^\s#][^\n]*$`)
@@ -175,6 +176,11 @@ func judgeHardening(in hardeningInput) (problems []string) {
 		}
 		if !readOnlyRoot.MatchString(body) {
 			fail("service %s lost `read_only: true`", name)
+		}
+		// The container log is the only place the security lines land; an
+		// unbounded one fills the disk, and one rotated too small loses them.
+		if !logRotation.MatchString(body) {
+			fail("service %s lost its json-file log rotation (max-size \"10m\", max-file \"5\")", name)
 		}
 		// Any value but a literal false is refused: `privileged` undoes cap_drop
 		// and device isolation, and a spelling this reads wrong must not pass.
@@ -370,6 +376,8 @@ func TestContainerHardeningJudgeRefusesEachRegression(t *testing.T) {
 		{"cap_drop ALL dropped", "    cap_drop:\n      - ALL\n", "", false, "drops ALL"},
 		{"no-new-privileges dropped", "      - no-new-privileges:true\n", "", false, "no-new-privileges"},
 		{"memory ceiling dropped", "    mem_limit: 512m\n", "", false, "mem_limit"},
+		{"log rotation dropped", "    logging:\n      driver: json-file\n      options:\n        max-size: \"10m\"\n        max-file: \"5\"\n", "", false, "log rotation"},
+		{"log rotation widened", "        max-file: \"5\"\n", "        max-file: \"50\"\n", false, "log rotation"},
 		{"DAC_OVERRIDE added to nginx", "      - CHOWN\n      - NET_BIND_SERVICE", "      - CHOWN\n      - DAC_OVERRIDE\n      - NET_BIND_SERVICE", false, "DAC_OVERRIDE"},
 		{"capability added in flow form", "    cap_add:\n      - CHOWN\n", "    cap_add: [SYS_ADMIN]\n    cap_add_x:\n      - CHOWN\n", false, "cannot read cap_add"},
 		{"capability added after a commented item", "      - SETUID\n", "      - SETUID # workers\n      - SYS_ADMIN\n", false, "SYS_ADMIN"},
