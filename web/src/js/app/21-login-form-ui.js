@@ -440,6 +440,30 @@
       mismatchMessage: form.getAttribute("data-password-mismatch-message") || "Passwords do not match.",
       weakMessage: form.getAttribute("data-weak-password-message") || "Use a stronger password."
     });
+    bindSingleNativeSubmit(form);
+  }
+
+  // A second native submit of the local-password step-up would start a second
+  // step-up after the first already spent the recovery code, and lose the
+  // session to the version the first one advanced. Registered after the
+  // validation listener, so a submit validation refused does not lock the form;
+  // a page restored from the back-forward cache is unlocked again.
+  function bindSingleNativeSubmit(form) {
+    form.addEventListener("submit", function (event) {
+      if (event.defaultPrevented) {
+        return;
+      }
+      if (form.getAttribute("data-submitting") === "true") {
+        event.preventDefault();
+        return;
+      }
+      form.setAttribute("data-submitting", "true");
+      form.setAttribute("aria-busy", "true");
+    });
+    window.addEventListener("pageshow", function () {
+      form.removeAttribute("data-submitting");
+      form.removeAttribute("aria-busy");
+    });
   }
 
   function isTruthyDataValue(raw) {
