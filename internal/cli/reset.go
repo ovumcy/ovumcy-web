@@ -274,6 +274,14 @@ func printKeptFactors(output io.Writer, readers keptFactorReaders, userID uint) 
 	_, _ = fmt.Fprintf(output, "Kept: %s. If the account may be compromised, run again with --full to remove them.\n", strings.Join(kept, "; "))
 }
 
+// The password-policy refusals `reset-password` and `users create` share. Weak
+// is the length minimum alone, the policy having no composition rule; too
+// common covers both of its causes, since one sentinel chain carries them.
+const (
+	weakPasswordMessage      = "password does not meet strength requirements (min 8 characters)"
+	tooCommonPasswordMessage = "password is too common: it is on the common-password list, or contains the app name, the account's email or the instance host; choose a less predictable one"
+)
+
 // mapResetPasswordError translates AuthService's own sentinels — the password
 // policy this command applies ahead of the fence gate, and the id
 // re-resolution ForceResetPasswordByID performs internally — into the
@@ -299,9 +307,9 @@ func mapResetPasswordError(err error, opts resetPasswordOptions, normalizedEmail
 		// happily, so unlike the owner-facing copy this one says so.
 		return errors.New("password is longer than 72 bytes (bcrypt's input limit); note that non-ASCII characters take more than one byte each")
 	case errors.Is(err, services.ErrAuthPasswordTooCommon):
-		return errors.New("password is on the common-password list; choose a less predictable one")
+		return errors.New(tooCommonPasswordMessage)
 	case errors.Is(err, services.ErrAuthWeakPassword):
-		return errors.New("password does not meet strength requirements")
+		return errors.New(weakPasswordMessage)
 	default:
 		return fmt.Errorf("reset password: %w", err)
 	}

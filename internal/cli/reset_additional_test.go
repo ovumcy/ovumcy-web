@@ -40,7 +40,7 @@ func TestRunResetPasswordCommandJudgesThePasswordItWillSubmit(t *testing.T) {
 		func() ([]byte, error) { return []byte("passwd "), nil },
 		io.Discard,
 	)
-	if err == nil || err.Error() != "password does not meet strength requirements" {
+	if err == nil || err.Error() != "password does not meet strength requirements (min 8 characters)" {
 		t.Fatalf("expected the value as typed to be judged weak, got %v", err)
 	}
 
@@ -361,7 +361,7 @@ func TestRunResetPasswordCommandRejectsWeakPassword(t *testing.T) {
 		func() ([]byte, error) { return []byte("weak"), nil },
 		io.Discard,
 	)
-	if err == nil || err.Error() != "password does not meet strength requirements" {
+	if err == nil || err.Error() != "password does not meet strength requirements (min 8 characters)" {
 		t.Fatalf("expected weak password error, got %v", err)
 	}
 }
@@ -397,8 +397,8 @@ func TestRunResetPasswordCommandRejectsPasswordOverTheByteLimit(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected the over-limit passphrase to be refused")
 	}
-	if err.Error() == "password does not meet strength requirements" {
-		t.Fatal("expected the length refusal, not the composition one: the operator would go looking for a missing character class the password already has")
+	if strings.HasPrefix(err.Error(), "password does not meet strength requirements") {
+		t.Fatal("expected the byte-limit refusal, not the minimum-length one: the operator would be told to lengthen a password that is already too long")
 	}
 	if got := err.Error(); got != "password is longer than 72 bytes (bcrypt's input limit); note that non-ASCII characters take more than one byte each" {
 		t.Fatalf("unexpected message for an over-limit password: %q", got)
@@ -545,7 +545,7 @@ func TestMapResetPasswordErrorMapsRemainingSentinels(t *testing.T) {
 		{
 			name: "common password",
 			err:  services.ErrAuthPasswordTooCommon,
-			want: "password is on the common-password list; choose a less predictable one",
+			want: "password is too common: it is on the common-password list, or contains the app name, the account's email or the instance host; choose a less predictable one",
 		},
 		{
 			name: "unmapped error wraps with context",
