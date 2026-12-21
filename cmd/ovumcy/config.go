@@ -255,7 +255,7 @@ const maxOIDCClientSecretFileBytes int64 = 8 << 10
 func mustLoadRuntimeConfig(location *time.Location) runtimeConfig {
 	config, err := loadRuntimeConfig(location)
 	if err != nil {
-		log.Fatal(logsafe.EscapeControl(err.Error()))
+		log.Fatal(logsafe.BootError(err))
 	}
 	return config
 }

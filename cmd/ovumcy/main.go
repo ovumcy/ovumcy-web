@@ -44,7 +44,7 @@ func main() {
 	log.SetOutput(logstamp.Writer{Out: os.Stderr})
 	handled, err := tryRunCLICommand()
 	if err != nil {
-		log.Fatal(logsafe.EscapeControl(err.Error()))
+		log.Fatal(logsafe.BootError(err))
 	}
 	if handled {
 		return
@@ -108,7 +108,7 @@ func main() {
 	reminders.Drain(schedulerDone, reminders.DefaultStopBudget)
 	closeDatabase(database)
 	if err != nil {
-		log.Fatalf("server exited: %s", logsafe.Error(err))
+		log.Fatalf("server exited: %s", logsafe.BootError(err))
 	}
 }
 
@@ -193,7 +193,7 @@ func closeDatabase(database *gorm.DB) {
 func mustOpenDatabase(databaseConfig db.Config) *gorm.DB {
 	database, report, err := db.OpenDatabaseReporting(databaseConfig)
 	if err != nil {
-		log.Fatalf("database init failed: %s", logsafe.Error(err)) // codecov:ignore -- log.Fatalf exits the test binary
+		log.Fatalf("database init failed: %s", logsafe.BootError(err)) // codecov:ignore -- log.Fatalf exits the test binary
 	}
 	log.Print(report.String())
 	return database
@@ -221,7 +221,7 @@ func mustVerifySchemaInvariants(repositories *db.Repositories) {
 	ctx, cancel := bootPassContext()
 	defer cancel()
 	if err := bootstrap.VerifySchemaInvariants(ctx, repositories); err != nil {
-		log.Fatalf("schema check failed: %s", logsafe.EscapeControl(err.Error())) // codecov:ignore -- log.Fatalf exits the process; TestServerRefusesToStartWithoutTheNormalizedEmailIndex pins the exit through the built binary
+		log.Fatalf("schema check failed: %s", logsafe.BootError(err)) // codecov:ignore -- log.Fatalf exits the process; TestServerRefusesToStartWithoutTheNormalizedEmailIndex pins the exit through the built binary
 	}
 }
 
@@ -241,7 +241,7 @@ func mustEnforceCalendarFeedRestoreFence(fence *services.CalendarFeedRestoreFenc
 	defer cancel()
 	message, err := enforceCalendarFeedRestoreFence(ctx, fence, optOut)
 	if err != nil {
-		log.Fatal(logsafe.EscapeControl(err.Error())) // codecov:ignore -- the refusals are tested through enforceCalendarFeedRestoreFence; log.Fatal exits the test binary
+		log.Fatal(logsafe.BootError(err)) // codecov:ignore -- the refusals are tested through enforceCalendarFeedRestoreFence; log.Fatal exits the test binary
 	}
 	if message != "" {
 		log.Print(message)
@@ -320,7 +320,7 @@ func mustEnforceCalendarFeedKeyRotation(repositories *db.Repositories, secretKey
 	sentinel := services.NewCalendarFeedRotationSentinel(repositories.AppState, repositories.Users, secretKey)
 	outcome, err := sentinel.Enforce(ctx)
 	if err != nil {
-		log.Fatalf("calendar-feed key-rotation check failed: %s", logsafe.Error(err)) // codecov:ignore -- reachable only when the DB fails between migration and this first read
+		log.Fatalf("calendar-feed key-rotation check failed: %s", logsafe.BootError(err)) // codecov:ignore -- reachable only when the DB fails between migration and this first read
 	}
 	if message := calendarFeedRotationStartupMessage(outcome); message != "" {
 		log.Print(message)
@@ -337,7 +337,7 @@ func mustLoadAuthSessionEpoch(repositories *db.Repositories) string {
 	defer cancel()
 	epoch, message, err := loadAuthSessionEpoch(ctx, repositories.AppState)
 	if err != nil {
-		log.Fatal(logsafe.EscapeControl(err.Error())) // codecov:ignore -- log.Fatal exits the test binary; the refusal is tested through loadAuthSessionEpoch
+		log.Fatal(logsafe.BootError(err)) // codecov:ignore -- log.Fatal exits the test binary; the refusal is tested through loadAuthSessionEpoch
 	}
 	if message != "" {
 		log.Print(message)
@@ -372,7 +372,7 @@ func mustProbeDatabaseWritable(repositories *db.Repositories) {
 	ctx, cancel := bootPassContext()
 	defer cancel()
 	if err := repositories.AppState.ProbeWritable(ctx); err != nil {
-		log.Fatalf("the database is readable but refused a write; check that the data volume is writable by the app user (uid 10001) and, under SELinux, labelled for the container: %s", logsafe.Error(err)) // codecov:ignore -- log.Fatalf exits the process; the refusal itself is TestAppStateProbeWritableCommitsNothingAndRefusesAReadOnlyStore
+		log.Fatalf("the database is readable but refused a write; check that the data volume is writable by the app user (uid 10001) and, under SELinux, labelled for the container: %s", logsafe.BootError(err)) // codecov:ignore -- log.Fatalf exits the process; the refusal itself is TestAppStateProbeWritableCommitsNothingAndRefusesAReadOnlyStore
 	}
 }
 
@@ -400,7 +400,7 @@ func mustRenormalizeAuthEmails(repositories *db.Repositories) {
 	renormalizer := services.NewAuthEmailRenormalizer(repositories.AppState, repositories.Users)
 	outcome, err := renormalizer.Run(ctx)
 	if err != nil {
-		log.Fatalf("auth email renormalization failed: %s", logsafe.Error(err)) // codecov:ignore -- reachable only when the DB fails between migration and this first read
+		log.Fatalf("auth email renormalization failed: %s", logsafe.BootError(err)) // codecov:ignore -- reachable only when the DB fails between migration and this first read
 	}
 	if message := authEmailRenormalizeStartupMessage(outcome); message != "" {
 		log.Print(message)
@@ -422,7 +422,7 @@ func mustRebindFieldCiphertexts(repositories *db.Repositories, secretKey []byte)
 	defer cancel()
 	outcomes, err := services.NewFieldCiphertextRebinder(repositories.FieldCiphertexts, secretKey).Run(ctx)
 	if err != nil {
-		log.Fatalf("field ciphertext conversion failed: %s", logsafe.Error(err)) // codecov:ignore -- reachable only when the DB fails between migration and this pass
+		log.Fatalf("field ciphertext conversion failed: %s", logsafe.BootError(err)) // codecov:ignore -- reachable only when the DB fails between migration and this pass
 	}
 	for _, message := range fieldCiphertextRebindStartupMessages(outcomes) {
 		log.Print(message)
@@ -567,7 +567,7 @@ func lutealPhaseRecomputeStartupMessage(outcome services.LutealPhaseRecomputeOut
 func mustNewI18nManager(defaultLanguage string) *i18n.Manager {
 	i18nManager, err := i18n.NewManager(defaultLanguage) // codecov:ignore -- main() composition-root wiring; runs only in the binary (exercised by e2e).
 	if err != nil {
-		log.Fatalf("i18n init failed: %s", logsafe.EscapeControl(err.Error())) // codecov:ignore -- log.Fatalf exits the test binary; the unsupported-default refusal is TestNewManagerRefusesAnUnsupportedDefault
+		log.Fatalf("i18n init failed: %s", logsafe.BootError(err)) // codecov:ignore -- log.Fatalf exits the test binary; the unsupported-default refusal is TestNewManagerRefusesAnUnsupportedDefault
 	}
 	return i18nManager
 }
@@ -592,7 +592,7 @@ func newHandlerFromConfig(config runtimeConfig, i18nManager *i18n.Manager, depen
 func mustNewHandler(config runtimeConfig, i18nManager *i18n.Manager, dependencies api.Dependencies) *api.Handler {
 	handler, err := newHandlerFromConfig(config, i18nManager, dependencies) // codecov:ignore -- main() composition-root wiring; runs only in the binary (exercised by e2e).
 	if err != nil {
-		log.Fatalf("handler init failed: %s", logsafe.EscapeControl(err.Error())) // codecov:ignore -- log.Fatalf exits the test binary; the refusals are TestNewHandlerFromConfigHandsTheLifetimeToTheHandler
+		log.Fatalf("handler init failed: %s", logsafe.BootError(err)) // codecov:ignore -- log.Fatalf exits the test binary; the refusals are TestNewHandlerFromConfigHandsTheLifetimeToTheHandler
 	}
 	// Cache-bust versioned static asset URLs (?v=<token>) so a new build
 	// invalidates stale JS/CSS without operator action; resolveAssetVersion

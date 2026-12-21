@@ -62,6 +62,19 @@ func EscapeControl(value string) string {
 	return builder.String()
 }
 
+// BootError renders the error of a fatal boot or CLI line: trimmed, emails
+// masked, control characters escaped. It applies none of the opaque-token,
+// recovery-code or six-digit-code masks. These errors come from the
+// application, the schema and the driver, and no request value reaches them;
+// the operator needs the migration, index and env names they carry, many of
+// which are long enough for the token mask to erase.
+func BootError(err error) string {
+	if err == nil {
+		return ""
+	}
+	return EscapeControl(emailPattern.ReplaceAllString(strings.TrimSpace(err.Error()), ":email"))
+}
+
 // Error renders an error for a log line with PII/secret-shaped substrings
 // masked and every control character escaped, so an error text carrying a
 // decoded CR/LF (a driver error echoing a value, a wrapped input) cannot start
