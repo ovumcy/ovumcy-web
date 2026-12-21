@@ -90,9 +90,10 @@ Security issues should not be reported publicly. Use [SECURITY.md](SECURITY.md).
 - Add/adjust tests for behavioral changes.
 - `internal/i18n/locales/en.json` is the canonical source for UI strings. When you add or rename strings, mirror the change in `ru.json`, `es.json`, `fr.json`, `de.json`, `it.json`, `da.json`, and `ms.json` (the eight locales advertised as supported in the README). If you cannot provide a native translation for a non-`en` locale, copy the English string verbatim and list the copied keys and their locales in the pull request description. The gap cannot be marked in the file itself: the locale files are strict JSON parsed at boot, so a comment breaks startup, an extra key fails `TestLocaleKeysParity`, and a marker inside the value is no longer the verbatim English string.
 - Do not introduce legacy compatibility paths unless explicitly required.
-- When cutting a release, bump every release-tag mention in README.md (intro blurb, Docker quick
-  start image tag, cosign/attestation/SBOM verification examples, Releases section) to the new tag.
-  `go test ./scripts/readmeversion/...` fails if any occurrence disagrees with the others.
+- Every release-tag mention in README.md (intro blurb, Docker quick start image tag,
+  cosign/attestation/SBOM verification examples, Releases section) moves to the new tag in the
+  post-tag follow-up below, together with the pins. `go test ./scripts/readmeversion/...` fails if
+  any occurrence disagrees with the others or with the root compose fallback.
 - After the release's Docker Image workflow has published and signed the image (its digest does not
   exist before), run `go run ./scripts/imagepin -version vX.Y.Z` in a follow-up pull request: it
   rewrites every compose fallback, example `.env` pin and README image reference to
@@ -100,6 +101,12 @@ Security issues should not be reported publicly. Use [SECURITY.md](SECURITY.md).
   differs from the root `docker-compose.yml`. The guard only checks that the pins agree, so verify
   the digest first (`gh attestation verify oci://ghcr.io/ovumcy/ovumcy-web@<digest>` against the
   tag's ref and commit, as in README's "Verify the image") and pass it with `-digest`.
+- Post-tag checklist, before that follow-up merges and before `latest` is promoted: resolve the
+  tag's index digest, run README's "Verify the image" checks against it (`cosign verify` bound to
+  `refs/tags/vX.Y.Z` and the tag's commit, then `gh attestation verify`), and record the digest and
+  both results in the follow-up's body. The same pull request bumps README's release-tag mentions to
+  the new tag, since `scripts/readmeversion` holds them to the pinned compose fallbacks; the release
+  commit itself keeps the previous release's pins, so main never names an image that does not exist.
 
 ## Translation Style
 
