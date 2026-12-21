@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -94,6 +95,9 @@ func (handler *Handler) rememberMeLifetime() time.Duration {
 }
 
 func (handler *Handler) writeAuthCookie(c fiber.Ctx, user *models.User, session preparedSession) string {
+	// A session the browser already holds is ended the moment its replacement is
+	// handed out (ASVS V7.2.4), whatever path issued the new one.
+	handler.revokePriorBrowserSession(c)
 	handler.writeSealed(c, session.cookie)
 	handler.applyStoredLanguage(c, user)
 	return session.sessionID
@@ -291,7 +295,36 @@ func (handler *Handler) buildTokenWithSessionID(user *models.User, ttl time.Dura
 			return "", "", err
 		}
 	}
-	return handler.authService.BuildAuthSessionTokenWithSessionID(handler.secretKey, user.ID, user.Role, user.AuthSessionVersion, ttl, time.Now())
+	now := time.Now()
+	token, sessionID, err := handler.authService.BuildAuthSessionTokenWithSessionID(handler.secretKey, user.ID, user.Role, user.AuthSessionVersion, ttl, now)
+	if err != nil {
+		return "", "", err
+	}
+	// Every issued session enters the signed-in-devices registry here, the one
+	// place all sign-in and re-issue paths mint through. A registry that cannot
+	// be written fails the issuance: a session the owner could not later see or
+	// end must not exist.
+	if err := handler.authService.RegisterIssuedAuthSession(context.Background(), user.ID, sessionID, user.AuthSessionVersion, now, ttl); err != nil {
+		return "", "", err
+	}
+	return token, sessionID, nil
+}
+
+// revokePriorBrowserSession ends the session behind the auth cookie the browser
+// presented with a sign-in, if that cookie is still valid, so signing in again
+// does not leave the previous session of the same browser alive. Best effort:
+// the new session is already issued, and a failed revoke leaves the old one as
+// it was before this feature.
+func (handler *Handler) revokePriorBrowserSession(c fiber.Ctx) {
+	rawToken := handler.requestSealedCookie(c, authCookieSpec)
+	if rawToken == "" || !strings.HasPrefix(rawToken, secureCookieVersion+".") {
+		return
+	}
+	tokenValue, err := handler.decodeSealedAuthCookieToken(rawToken)
+	if err != nil {
+		return
+	}
+	handler.authService.RevokePriorAuthSession(c.Context(), handler.secretKey, tokenValue, time.Now())
 }
 
 func (handler *Handler) rotateOIDCLogoutState(c fiber.Ctx, newSessionID string) error {

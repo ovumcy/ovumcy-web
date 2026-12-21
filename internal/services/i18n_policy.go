@@ -270,6 +270,8 @@ var settingsStatusTranslationKeys = map[string]string{
 	"profile_updated":            "settings.success.profile_updated",
 	"profile_name_cleared":       "settings.success.profile_name_cleared",
 	"data_cleared":               "settings.success.data_cleared",
+	"session_revoked":            "settings.success.session_revoked",
+	"sessions_revoked":           "settings.success.sessions_revoked",
 	"oidc_identity_linked":       "settings.success.oidc_identity_linked",
 	"oidc_link_cancelled":        "settings.success.oidc_link_cancelled",
 	"oidc_identity_unlinked":     "settings.success.oidc_identity_unlinked",

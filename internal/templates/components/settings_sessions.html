@@ -1,0 +1,93 @@
+{{define "settings_sessions_block"}}
+      {{/* Signed-in devices. Ending a session needs a fresh re-authentication:
+           the current password, or for an account with no local password the
+           identity provider (step-up). The row id is a registry hash, inert on
+           its own. The device the page is open on has no sign-out control here:
+           signing it out is the sign-out button. */}}
+      <section id="settings-sessions" class="settings-section card-quiet settings-account-block space-y-3" data-settings-sessions>
+        <div>
+          <h3 class="field-label field-label-lg">{{t .Messages "settings.sessions.title"}}</h3>
+          <p class="journal-muted mt-1 text-sm">{{t .Messages "settings.sessions.subtitle"}}</p>
+        </div>
+
+        {{if .AuthSessions}}
+        <ul class="space-y-3">
+          {{range .AuthSessions}}
+          <li class="space-y-2" data-settings-session>
+            <p class="text-sm">
+              {{if .CurrentDevice}}<strong data-settings-session-current>{{t $.Messages "settings.sessions.this_device"}}</strong> · {{end}}
+              {{t $.Messages "settings.sessions.created"}} <time datetime="{{.CreatedISO}}">{{.CreatedText}}</time>
+              <span class="journal-muted">· {{t $.Messages "settings.sessions.last_active"}} <time datetime="{{.LastSeenISO}}">{{.LastSeenText}}</time></span>
+              {{if .Remembered}}<span class="journal-muted">· {{t $.Messages "settings.sessions.remembered"}}</span>{{end}}
+            </p>
+            {{if .CanBeSignedOut}}
+            {{if $.CurrentUser.LocalAuthEnabled}}
+            <form
+              action="/api/v1/users/current/sessions/{{.ID}}"
+              method="post"
+              class="space-y-2"
+              data-settings-session-signout>
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="_method" value="DELETE">
+              {{template "password_username_context_field" (dict "Value" $.CurrentUser.Email)}}
+              <div class="settings-form-actions">
+                <div class="min-w-0 flex-1 space-y-1 sm:max-w-xs">
+                  {{template "password_toggle_field" (dict
+                    "Messages" $.Messages
+                    "LabelKey" "settings.sessions.password"
+                    "FieldID" (printf "settings-session-password-%s" .ID)
+                    "FieldName" "password"
+                    "Autocomplete" "current-password"
+                    "Required" true)}}
+                </div>
+                <button type="submit" class="btn-secondary">{{t $.Messages "settings.sessions.sign_out"}}</button>
+              </div>
+            </form>
+            {{else if $.OIDCEnabled}}
+            <form action="/api/v1/users/current/sessions/step-up" method="post" data-settings-session-stepup>
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="target" value="{{.ID}}">
+              <button type="submit" class="btn-secondary">{{t $.Messages "settings.sessions.sign_out_sso"}}</button>
+            </form>
+            {{end}}
+            {{end}}
+          </li>
+          {{end}}
+        </ul>
+
+        {{if gt (len .AuthSessions) 1}}
+        {{if .CurrentUser.LocalAuthEnabled}}
+        <form
+          action="/api/v1/users/current/sessions"
+          method="post"
+          class="space-y-2"
+          data-settings-sessions-signout-others>
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="_method" value="DELETE">
+          {{template "password_username_context_field" (dict "Value" .CurrentUser.Email)}}
+          <div class="settings-form-actions">
+            <div class="min-w-0 flex-1 space-y-1 sm:max-w-xs">
+              {{template "password_toggle_field" (dict
+                "Messages" .Messages
+                "LabelKey" "settings.sessions.password"
+                "FieldID" "settings-sessions-others-password"
+                "FieldName" "password"
+                "Autocomplete" "current-password"
+                "Required" true)}}
+            </div>
+            <button type="submit" class="btn-secondary">{{t .Messages "settings.sessions.sign_out_others"}}</button>
+          </div>
+        </form>
+        {{else if .OIDCEnabled}}
+        <form action="/api/v1/users/current/sessions/step-up" method="post" data-settings-sessions-stepup-others>
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="target" value="others">
+          <button type="submit" class="btn-secondary">{{t .Messages "settings.sessions.sign_out_others_sso"}}</button>
+        </form>
+        {{end}}
+        {{end}}
+        {{else}}
+        <p class="journal-muted text-sm">{{t .Messages "settings.sessions.empty"}}</p>
+        {{end}}
+      </section>
+{{end}}

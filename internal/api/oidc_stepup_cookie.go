@@ -42,7 +42,15 @@ const (
 	// authentication — WEB-77 removed the only other path, the public
 	// unauthenticated link-confirm route.
 	oidcStepupPurposeIdentityLink oidcStepupPurpose = "identity_link"
+	// oidcStepupPurposeSessionRevoke gates ending signed-in devices for an
+	// account with no local password to confirm with. An account that HAS a
+	// local password confirms with it and never reaches this purpose.
+	oidcStepupPurposeSessionRevoke oidcStepupPurpose = "session_revoke"
 )
+
+// oidcStepupSessionTargetOthers is the SessionTarget meaning "every session but
+// the one the callback arrives on".
+const oidcStepupSessionTargetOthers = "others"
 
 // oidcStepupErasureOperation names which erasure the step-up was started for.
 // It is carried in the sealed state rather than re-read from the callback
@@ -76,8 +84,11 @@ type oidcStepupState struct {
 	SessionVersion int                        `json:"session_version,omitempty"`
 	SecondFactor   bool                       `json:"second_factor,omitempty"`
 	Operation      oidcStepupErasureOperation `json:"operation,omitempty"`
-	ExpiresAt      string                     `json:"expires_at"`
-	BinderHash     string                     `json:"binder_hash"`
+	// SessionTarget is the signed-in-devices action the step-up confirms: the
+	// registry hash of one session, or oidcStepupSessionTargetOthers.
+	SessionTarget string `json:"session_target,omitempty"`
+	ExpiresAt     string `json:"expires_at"`
+	BinderHash    string `json:"binder_hash"`
 }
 
 // newOIDCStepupState builds the local-password-setup state, which carries the
@@ -111,7 +122,18 @@ func newOIDCIdentityLinkStepupState(now time.Time, userID uint) (oidcStepupState
 	return newOIDCStepupStateForPurpose(now, oidcStepupPurposeIdentityLink, userID, "", "", 0, false)
 }
 
+// newOIDCSessionRevokeStepupState builds the signed-in-devices state. It names
+// what the owner confirmed before leaving for the provider — one session hash,
+// or oidcStepupSessionTargetOthers — because the callback carries no body.
+func newOIDCSessionRevokeStepupState(now time.Time, userID uint, target string) (oidcStepupState, error) {
+	return mintOIDCStepupState(now, oidcStepupPurposeSessionRevoke, userID, "", "", 0, false, target)
+}
+
 func newOIDCStepupStateForPurpose(now time.Time, purpose oidcStepupPurpose, userID uint, passwordHash string, operation oidcStepupErasureOperation, sessionVersion int, secondFactor bool) (oidcStepupState, error) {
+	return mintOIDCStepupState(now, purpose, userID, passwordHash, operation, sessionVersion, secondFactor, "")
+}
+
+func mintOIDCStepupState(now time.Time, purpose oidcStepupPurpose, userID uint, passwordHash string, operation oidcStepupErasureOperation, sessionVersion int, secondFactor bool, sessionTarget string) (oidcStepupState, error) {
 	if userID == 0 {
 		return oidcStepupState{}, errors.New("oidc stepup state requires user id")
 	}
@@ -136,6 +158,7 @@ func newOIDCStepupStateForPurpose(now time.Time, purpose oidcStepupPurpose, user
 		SessionVersion: sessionVersion,
 		SecondFactor:   secondFactor,
 		Operation:      operation,
+		SessionTarget:  sessionTarget,
 		ExpiresAt:      now.UTC().Add(oidcStepupCookieTTL).Format(time.RFC3339Nano),
 	}
 	if !built.payloadCompleteForPurpose() {
@@ -161,6 +184,15 @@ func (state oidcStepupState) payloadCompleteForPurpose() bool {
 		strings.TrimSpace(state.State) == "" ||
 		strings.TrimSpace(state.Nonce) == "" ||
 		strings.TrimSpace(state.CodeVerifier) == "" {
+		return false
+	}
+	// Only the session-revoke purpose carries a target, and it is the one thing
+	// it carries: another purpose's payload must not be reinterpreted as it.
+	if state.Purpose == oidcStepupPurposeSessionRevoke {
+		return strings.TrimSpace(state.SessionTarget) != "" && state.Operation == "" &&
+			strings.TrimSpace(state.PasswordHash) == "" && state.SessionVersion == 0 && !state.SecondFactor
+	}
+	if state.SessionTarget != "" {
 		return false
 	}
 	switch state.Purpose {

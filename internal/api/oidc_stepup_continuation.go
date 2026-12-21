@@ -260,6 +260,8 @@ func (handler *Handler) dispatchStepupCompletion(c fiber.Ctx, state oidcStepupSt
 		return handler.completeErasureStepupReauth(c, state, exchange)
 	case oidcStepupPurposeIdentityLink:
 		return handler.completeOIDCIdentityLinkStepup(c, state, exchange)
+	case oidcStepupPurposeSessionRevoke:
+		return handler.completeSessionRevokeStepup(c, state, exchange)
 	}
 	// codecov:ignore:start -- forward-compat guard: validAt refuses an unknown
 	// purpose before dispatch, so a fourth purpose can only reach here by being
@@ -285,6 +287,8 @@ func stepupActionForPurpose(state oidcStepupState) string {
 		return "auth.oidc_callback" // codecov:ignore -- validAt refuses an erasure payload whose operation is not one of the two known ones
 	case oidcStepupPurposeIdentityLink:
 		return oidcIdentityLinkStepupAction
+	case oidcStepupPurposeSessionRevoke:
+		return sessionRevokeStepupAction
 	default:
 		return "auth.oidc_callback" // codecov:ignore -- validAt refuses an unknown purpose before any caller here can reach it
 	}

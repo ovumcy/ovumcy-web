@@ -115,11 +115,16 @@ type AuthService struct {
 	// sessionEpoch is the boot-loaded epoch (see ConfigureSessionEpoch). Empty
 	// means unconfigured, which refuses every mint and every resolve.
 	sessionEpoch string
+	// sessions is the signed-in-devices registry; nil when the user repository
+	// does not implement it, which leaves per-device revocation off.
+	sessions AuthSessionRegistry
 }
 
 func NewAuthService(users AuthUserRepository) *AuthService {
+	registry, _ := users.(AuthSessionRegistry)
 	return &AuthService{
 		users:               users,
+		sessions:            registry,
 		logoutAttemptPolicy: NewAuthAttemptPolicy("logout", nil, DefaultLogoutAttemptsLimit, DefaultLogoutAttemptsWindow),
 		maxSessionLifetime:  DefaultMaxAuthSessionLifetime,
 	}
@@ -609,6 +614,11 @@ func (service *AuthService) ResolveAuthSession(ctx context.Context, secretKey []
 		return nil, nil, ErrAuthSessionTokenRevoked
 	}
 	if err := ValidateSupportedWebUser(&user); err != nil {
+		return nil, nil, err
+	}
+	// Per-device revocation: a session its owner ended is refused even though
+	// the account version still matches it.
+	if err := service.checkAuthSessionRegistry(ctx, claims, now); err != nil {
 		return nil, nil, err
 	}
 	return &user, claims, nil

@@ -109,6 +109,16 @@ func (handler *Handler) buildSettingsViewData(c fiber.Ctx, user *models.User, fl
 		data["LinkedOIDCIdentities"] = buildSettingsLinkedIdentityRows(language, location, linked)
 	}
 
+	currentSessionID := ""
+	if session, ok := currentAuthSession(c); ok && session != nil {
+		currentSessionID = session.SessionID
+	}
+	sessions, err := handler.authService.ListAuthSessions(c.Context(), user.ID, user.AuthSessionVersion, currentSessionID, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	data["AuthSessions"] = buildSettingsAuthSessionRows(language, location, sessions)
+
 	if viewData.HasOwnerExportViewState {
 		data["ExportTotalEntries"] = viewData.Export.SummaryTotalEntries
 		data["HasExportData"] = viewData.Export.HasData
@@ -155,6 +165,35 @@ type settingsLinkedIdentityRow struct {
 	Issuer       string
 	LinkedAtISO  string
 	LinkedAtText string
+}
+
+// settingsAuthSessionRow is one signed-in device on the settings page. ID is the
+// registry hash, which is inert: it names a row and opens no session.
+type settingsAuthSessionRow struct {
+	ID             string
+	CreatedISO     string
+	CreatedText    string
+	LastSeenISO    string
+	LastSeenText   string
+	Remembered     bool
+	CurrentDevice  bool
+	CanBeSignedOut bool
+}
+
+func buildSettingsAuthSessionRows(language string, location *time.Location, sessions []services.AuthSessionView) []settingsAuthSessionRow {
+	rows := make([]settingsAuthSessionRow, 0, len(sessions))
+	for _, session := range sessions {
+		created, lastSeen := session.CreatedAt, session.LastSeenAt
+		createdISO, createdText := egressTimestampStrings(language, location, &created)
+		lastSeenISO, lastSeenText := egressTimestampStrings(language, location, &lastSeen)
+		rows = append(rows, settingsAuthSessionRow{
+			ID: session.ID, CreatedISO: createdISO, CreatedText: createdText,
+			LastSeenISO: lastSeenISO, LastSeenText: lastSeenText,
+			Remembered: session.Remembered, CurrentDevice: session.CurrentOnIt,
+			CanBeSignedOut: !session.CurrentOnIt,
+		})
+	}
+	return rows
 }
 
 func buildSettingsLinkedIdentityRows(language string, location *time.Location, linked []services.LinkedOIDCIdentity) []settingsLinkedIdentityRow {

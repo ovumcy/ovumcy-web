@@ -1,0 +1,137 @@
+package db
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/ovumcy/ovumcy-web/internal/models"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// ErrAuthSessionUnattributed refuses a registry operation that names no owner or
+// no session: every query below is scoped to (sid_hash, user_id), and a missing
+// operand must not widen it.
+var ErrAuthSessionUnattributed = errors.New("auth session registry operation requires a user id and a session hash")
+
+// AuthSessionLastSeenInterval bounds how often a request moves last_seen_at, so
+// the registry costs one write per device per interval rather than one per
+// request.
+const AuthSessionLastSeenInterval = time.Minute
+
+// RegisterAuthSession records an issued session. A second registration of the
+// same hash changes nothing: the first row, including a revocation, stands.
+func (repo *UserRepository) RegisterAuthSession(ctx context.Context, session models.AuthSession) error {
+	if session.UserID == 0 || strings.TrimSpace(session.SIDHash) == "" {
+		return ErrAuthSessionUnattributed
+	}
+	session.CreatedAt = session.CreatedAt.UTC()
+	session.LastSeenAt = session.LastSeenAt.UTC()
+	session.ExpiresAt = session.ExpiresAt.UTC()
+	session.RevokedAt = nil
+	if err := repo.database.WithContext(ctx).
+		Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&session).Error; err != nil {
+		return err
+	}
+	// Housekeeping, never part of the registration: an expired row names a token
+	// no request can present any more.
+	_ = repo.database.WithContext(ctx).Where("expires_at <= ?", time.Now().UTC()).Delete(&models.AuthSession{}).Error
+	return nil
+}
+
+// ResolveAuthSessionRecord answers whether the session behind seed may be used.
+// A session the registry has never seen (a cookie issued before the table
+// existed) is registered from seed; a revoked one is reported revoked; a live
+// one has its last_seen_at moved at most once per AuthSessionLastSeenInterval.
+func (repo *UserRepository) ResolveAuthSessionRecord(ctx context.Context, seed models.AuthSession, now time.Time) (bool, error) {
+	if seed.UserID == 0 || strings.TrimSpace(seed.SIDHash) == "" {
+		return false, ErrAuthSessionUnattributed
+	}
+	row, found, err := repo.findAuthSession(ctx, seed.UserID, seed.SIDHash)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		seed.LastSeenAt = now
+		if err := repo.RegisterAuthSession(ctx, seed); err != nil {
+			return false, err
+		}
+		row, found, err = repo.findAuthSession(ctx, seed.UserID, seed.SIDHash)
+		if err != nil {
+			return false, err
+		}
+		if !found {
+			// The hash is registered under another owner: refuse rather than share it.
+			return true, nil
+		}
+	}
+	if row.RevokedAt != nil {
+		return true, nil
+	}
+	if now.UTC().Sub(row.LastSeenAt) >= AuthSessionLastSeenInterval {
+		if err := repo.database.WithContext(ctx).Model(&models.AuthSession{}).
+			Where("sid_hash = ? AND user_id = ? AND revoked_at IS NULL", seed.SIDHash, seed.UserID).
+			Update("last_seen_at", now.UTC()).Error; err != nil {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+func (repo *UserRepository) findAuthSession(ctx context.Context, userID uint, sidHash string) (models.AuthSession, bool, error) {
+	var row models.AuthSession
+	err := repo.database.WithContext(ctx).
+		Where("sid_hash = ? AND user_id = ?", sidHash, userID).
+		First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.AuthSession{}, false, nil
+	}
+	if err != nil {
+		return models.AuthSession{}, false, err
+	}
+	return row, true, nil
+}
+
+// ListActiveAuthSessions returns the owner's unrevoked, unexpired sessions at
+// the account's current session version, most recently used first.
+func (repo *UserRepository) ListActiveAuthSessions(ctx context.Context, userID uint, sessionVersion int, now time.Time) ([]models.AuthSession, error) {
+	if userID == 0 {
+		return nil, ErrAuthSessionUnattributed
+	}
+	var rows []models.AuthSession
+	if err := repo.database.WithContext(ctx).
+		Where("user_id = ? AND session_version = ? AND revoked_at IS NULL AND expires_at > ?", userID, sessionVersion, now.UTC()).
+		Order("last_seen_at DESC, created_at DESC").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// RevokeAuthSession tombstones one of the owner's sessions. It reports false
+// when the owner has no live session with that hash, which is also what another
+// owner's hash answers.
+func (repo *UserRepository) RevokeAuthSession(ctx context.Context, userID uint, sidHash string, now time.Time) (bool, error) {
+	if userID == 0 || strings.TrimSpace(sidHash) == "" {
+		return false, ErrAuthSessionUnattributed
+	}
+	result := repo.database.WithContext(ctx).Model(&models.AuthSession{}).
+		Where("sid_hash = ? AND user_id = ? AND revoked_at IS NULL", sidHash, userID).
+		Update("revoked_at", now.UTC())
+	return result.RowsAffected > 0, result.Error
+}
+
+// RevokeOtherAuthSessions tombstones every live session of the owner except the
+// one named, and returns how many it ended.
+func (repo *UserRepository) RevokeOtherAuthSessions(ctx context.Context, userID uint, keepSIDHash string, now time.Time) (int64, error) {
+	if userID == 0 || strings.TrimSpace(keepSIDHash) == "" {
+		return 0, ErrAuthSessionUnattributed
+	}
+	result := repo.database.WithContext(ctx).Model(&models.AuthSession{}).
+		Where("user_id = ? AND sid_hash <> ? AND revoked_at IS NULL AND expires_at > ?", userID, keepSIDHash, now.UTC()).
+		Update("revoked_at", now.UTC())
+	return result.RowsAffected, result.Error
+}

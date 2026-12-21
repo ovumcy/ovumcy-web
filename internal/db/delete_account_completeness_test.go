@@ -233,6 +233,7 @@ func assertAccountErasureLeavesNoUserScopedRows(t *testing.T, database *gorm.DB,
 		&models.OIDCLogoutState{SessionID: "sess-user", UserID: user.ID, EndSessionEndpoint: "https://idp.example.com/logout", IDTokenHint: "hint", ExpiresAt: time.Now().Add(time.Hour).UTC()},
 		&models.OIDCLogoutState{SessionID: "sess-expired", EndSessionEndpoint: "https://idp.example.com/logout", IDTokenHint: "hint", ExpiresAt: time.Now().Add(-time.Minute).UTC()},
 		&models.OIDCLogoutState{SessionID: "sess-live", EndSessionEndpoint: "https://idp.example.com/logout", IDTokenHint: "hint", ExpiresAt: time.Now().Add(time.Hour).UTC()},
+		&models.AuthSession{SIDHash: "sid-hash-user", UserID: user.ID, SessionVersion: 1, CreatedAt: time.Now().UTC(), LastSeenAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour).UTC()},
 	}
 	for _, row := range seed {
 		requireNoErr(t, database.Create(row).Error, "seed row")
@@ -344,6 +345,7 @@ func TestDeleteAccountAndRelatedDataRollsBackOnChildDeleteError(t *testing.T) {
 		{name: "register_pickup_tokens delete fails", dropTable: "register_pickup_tokens"},
 		{name: "oidc_identities delete fails", dropTable: "oidc_identities"},
 		{name: "oidc_logout_states delete fails", dropTable: "oidc_logout_states"},
+		{name: "auth_sessions delete fails", dropTable: "auth_sessions"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -385,6 +387,7 @@ func TestDeleteAccountAndRelatedDataRollsBackOnChildDeleteError(t *testing.T) {
 				&models.RegisterPickupToken{Nonce: "nonce-" + tc.dropTable, UserID: user.ID, ExpiresAt: time.Now().Add(time.Hour).UTC(), CreatedAt: time.Now().UTC()},
 				&models.OIDCIdentity{UserID: user.ID, Issuer: "https://idp.example.com", Subject: "subject-" + tc.dropTable, CreatedAt: time.Now().UTC()},
 				&models.OIDCLogoutState{SessionID: "sess-" + tc.dropTable, UserID: user.ID, EndSessionEndpoint: "https://idp.example.com/logout", IDTokenHint: "hint", ExpiresAt: time.Now().Add(time.Hour).UTC()},
+				&models.AuthSession{SIDHash: "sid-" + tc.dropTable, UserID: user.ID, SessionVersion: 1, CreatedAt: time.Now().UTC(), LastSeenAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour).UTC()},
 			} {
 				if err := database.Create(row).Error; err != nil {
 					t.Fatalf("seed row %T: %v", row, err)

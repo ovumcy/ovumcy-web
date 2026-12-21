@@ -2714,6 +2714,11 @@ func deleteAccountChildRowsTx(tx *gorm.DB, userID uint) error {
 	if err := tx.Where("user_id = ?", userID).Delete(&models.OIDCLogoutState{}).Error; err != nil {
 		return err
 	}
+	// The signed-in-devices registry (migration 055) cascades with the account,
+	// but erasure does not lean on the foreign key being enforced.
+	if err := tx.Where("user_id = ?", userID).Delete(&models.AuthSession{}).Error; err != nil {
+		return err
+	}
 	// The operator journal survives the erasure (it holds no personal data and
 	// no foreign key), but the id of the erased account is cleared from it in
 	// this same transaction, so no row keeps naming an owner who no longer exists.
