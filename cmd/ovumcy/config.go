@@ -17,6 +17,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/api"
 	"github.com/ovumcy/ovumcy-web/internal/db"
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
@@ -254,7 +255,7 @@ const maxOIDCClientSecretFileBytes int64 = 8 << 10
 func mustLoadRuntimeConfig(location *time.Location) runtimeConfig {
 	config, err := loadRuntimeConfig(location)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal(logsafe.EscapeControl(err.Error()))
 	}
 	return config
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/gofiber/fiber/v3/middleware/static"
 	"github.com/ovumcy/ovumcy-web/internal/api"
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	staticassets "github.com/ovumcy/ovumcy-web/web"
 	"github.com/valyala/fasthttp"
@@ -172,7 +173,7 @@ func newStaticAssetHandler(assetVersion string) fiber.Handler {
 var embeddedStaticAssets = sync.OnceValue(func() fs.FS {
 	assets, err := fs.Sub(staticassets.Files, "static")
 	if err != nil {
-		log.Fatalf("static assets init failed: %v", err) // codecov:ignore -- unreachable: the embedded static/ subtree always exists at build time.
+		log.Fatalf("static assets init failed: %s", logsafe.EscapeControl(err.Error())) // codecov:ignore -- unreachable: the embedded static/ subtree always exists at build time.
 	}
 	return assets
 })
