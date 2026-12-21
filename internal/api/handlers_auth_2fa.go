@@ -287,6 +287,9 @@ func (handler *Handler) completeForcedOIDCReset(c fiber.Ctx, grant totpPendingCo
 		return handler.respondMappedError(c, spec)
 	}
 	user.AuthSessionVersion = spentVersion
+	if proof.RecoveryCodeUsed() {
+		handler.logSecurityEvent(c, "auth.2fa", "recovery_code_consumed")
+	}
 
 	if spec, fields, err := handler.issueForcedOIDCReset(c, &user); err != nil {
 		// codecov:ignore:start -- defensive: SignInStop above already passed, and the token and its cookie fail only without a session epoch or an AEAD seal, both proven by the pending cookie just opened
