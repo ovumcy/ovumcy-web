@@ -80,9 +80,10 @@ type detectedCycle struct {
 
 const (
 	cyclePredictionWindow = 6
-	// irregularCycleSpreadDays is an engineering heuristic, not a clinical
-	// threshold: the spread between observed cycle lengths past which the
-	// prediction is treated as irregular.
+	// irregularCycleSpreadDays is the spread between observed cycle lengths past
+	// which the prediction is treated as irregular. 7 is the FIGO 2018 regularity
+	// limit for ages 26-41 (9 at 18-25 and 42-45); one value for every age errs
+	// toward the wider range.
 	irregularCycleSpreadDays = 7
 	defaultLutealPhaseDays   = 14
 	minLutealPhaseDays       = 10

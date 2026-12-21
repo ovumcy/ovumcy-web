@@ -137,10 +137,7 @@ func TestDashboardCycleHeroIgnoresUnconfirmedOvulationDateOutsideTheAverageWindo
 			ovulationCard = card
 		}
 	}
-	wantDay, ok := CalcOvulationDay(28, stats.LutealPhase)
-	if !ok {
-		t.Fatal("fixture: CalcOvulationDay must succeed for a 28-day cycle")
-	}
+	const wantDay = 14 // a 28-day cycle with a 14-day luteal phase
 	if ovulationCard.StartDay != wantDay || ovulationCard.EndDay != wantDay {
 		t.Fatalf(`the "ovulation" card must sit on CalcOvulationDay's day %d, got %d-%d`, wantDay, ovulationCard.StartDay, ovulationCard.EndDay)
 	}

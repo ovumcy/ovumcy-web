@@ -110,6 +110,18 @@ logged signals allow — while the follicular phase (period → ovulation) absor
 the variation in cycle length. So ovulation is counted *backwards* from the next
 expected period.
 
+**Known bias of the default.** The 14-day default follows the classic textbook
+figure (Lenton 1984: about 14.1 ± 1.4 days). The largest real-world dataset
+(Bull et al., *npj Digit Med* 2019, 612,613 cycles) finds a mean luteal phase of
+12.4 ± 2.4 days, so for an owner whose luteal phase has not been refined from
+their own signals the estimated ovulation and the end of the fertile window sit
+about 1.6 days earlier than that average, and the real ovulation more often falls
+after the window than inside it. This is a deliberate, owner-approved choice: the
+copy never says "not fertile" (a day outside the window reads "outside the
+estimated window"), the not-medical-advice and not-contraception disclaimer is
+on every prediction surface, and logged BBT or cervical-mucus signals replace the
+default as soon as they allow.
+
 ### Constants
 
 | Constant | Value | Role |
@@ -352,7 +364,8 @@ classical symptothermal ("3-over-6") one:
   follicular-phase noise cannot slip past the threshold.
 - **Shift** — **3 calendar-consecutive** recorded days all strictly above the
   coverline, with the **third day at least 0.2 °C above** it (the standard
-  rule). Two published symptothermal exceptions also confirm a shift; each
+  rule; 0.2 °C is 0.36 °F, so an owner who learned the 0.4 °F figure reads the
+  same chart slightly more strictly). Two published symptothermal exceptions also confirm a shift; each
   needs a **fourth** calendar-consecutive recorded day, and they never combine:
   - **Fourth reading** — days 1–3 above the coverline but the third short of
     the 0.2 °C margin: a fourth day strictly above the coverline confirms.
@@ -629,7 +642,10 @@ whether they reach a surface, never what they are.
   clinical boundaries: the 10–20 day window the luteal inference filters its
   samples through, the seven days past the shorter of the projection and reference
   lengths after which a cycle counts as overdue and projections pause, the seven-day spread between
-  cycle lengths past which predictions are treated as irregular, and the
+  cycle lengths past which predictions are treated as irregular (it equals the
+FIGO 2018 regularity limit for ages 26–41; FIGO allows nine days at ages 18–25
+and 42–45, so an owner in those bands is told "irregular" sooner than FIGO would,
+which errs toward showing the wider range), and the
   minimum of three cycles before a pattern note (short, long or irregular)
   appears, and the 45-day threshold behind the stats page's long-cycle note: it
   sits well above the FIGO 38-day boundary on purpose, so that a single missed

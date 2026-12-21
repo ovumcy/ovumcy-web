@@ -150,7 +150,7 @@ func TestIrregularWindowOpensAtTheCycleStartWhenTheShortestCycleHoldsNoOvulation
 	if got := CalendarDayKey(stats.FertilityWindowStart); got != "2026-05-01" {
 		t.Fatalf("window start = %s, want the cycle start 2026-05-01", got)
 	}
-	if got, want := CalendarDayKey(stats.FertilityWindowEnd), CalendarDayKey(PredictCycleWindow(stats.LastPeriodStart, 40, 14).OvulationDate); got != want {
+	if got, want := CalendarDayKey(stats.FertilityWindowEnd), "2026-05-26"; got != want { // cycle day 40 - 14 = 26, day 1 = 2026-05-01
 		t.Fatalf("window end = %s, want the longest cycle's ovulation %s", got, want)
 	}
 	if stats.CurrentFertility != FertilityStatusFertile {
