@@ -193,7 +193,7 @@ func closeDatabase(database *gorm.DB) {
 func mustOpenDatabase(databaseConfig db.Config) *gorm.DB {
 	database, report, err := db.OpenDatabaseReporting(databaseConfig)
 	if err != nil {
-		log.Fatalf("database init failed: %s", logsafe.Error(err))
+		log.Fatalf("database init failed: %s", logsafe.Error(err)) // codecov:ignore -- log.Fatalf exits the test binary
 	}
 	log.Print(report.String())
 	return database
@@ -567,7 +567,7 @@ func lutealPhaseRecomputeStartupMessage(outcome services.LutealPhaseRecomputeOut
 func mustNewI18nManager(defaultLanguage string) *i18n.Manager {
 	i18nManager, err := i18n.NewManager(defaultLanguage) // codecov:ignore -- main() composition-root wiring; runs only in the binary (exercised by e2e).
 	if err != nil {
-		log.Fatalf("i18n init failed: %s", logsafe.EscapeControl(err.Error()))
+		log.Fatalf("i18n init failed: %s", logsafe.EscapeControl(err.Error())) // codecov:ignore -- log.Fatalf exits the test binary; the unsupported-default refusal is TestNewManagerRefusesAnUnsupportedDefault
 	}
 	return i18nManager
 }
@@ -592,7 +592,7 @@ func newHandlerFromConfig(config runtimeConfig, i18nManager *i18n.Manager, depen
 func mustNewHandler(config runtimeConfig, i18nManager *i18n.Manager, dependencies api.Dependencies) *api.Handler {
 	handler, err := newHandlerFromConfig(config, i18nManager, dependencies) // codecov:ignore -- main() composition-root wiring; runs only in the binary (exercised by e2e).
 	if err != nil {
-		log.Fatalf("handler init failed: %s", logsafe.EscapeControl(err.Error()))
+		log.Fatalf("handler init failed: %s", logsafe.EscapeControl(err.Error())) // codecov:ignore -- log.Fatalf exits the test binary; the refusals are TestNewHandlerFromConfigHandsTheLifetimeToTheHandler
 	}
 	// Cache-bust versioned static asset URLs (?v=<token>) so a new build
 	// invalidates stale JS/CSS without operator action; resolveAssetVersion
