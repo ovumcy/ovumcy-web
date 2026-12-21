@@ -94,6 +94,12 @@ re-run asks for approval again and rebuilds, and a version or `sha-*` tag alread
 re-pointed to a new digest. When `publish` refuses, its error names the way out: the
 `promote-latest.yml` dispatch for a missing Docker Hub mirror, or a new release tag.
 
+Never re-run `publish` after a check that follows the promotion fails (the public-tag check, the
+mirror's checks), not even with `--failed`: the tags are already written, the write-once version
+and `sha-*` tags refuse the second attempt, and that refusal buries the first attempt's cause. Read
+the failed attempt's own log (`gh run view <run-id> --attempt 1 --log-failed`) and take the way out
+its error names.
+
 The tag run publishes and signs `vX.Y.Z` only; it never moves `latest`. Once the post-tag check in
 section 5 passes for `vX.Y.Z` — `cosign verify` bound to `refs/tags/vX.Y.Z` and the tag's commit
 (`--certificate-github-workflow-sha`), then `gh attestation verify` with `--source-ref` and
