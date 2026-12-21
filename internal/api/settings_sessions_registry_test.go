@@ -118,6 +118,8 @@ func TestSettingsSignOutRefusesAnotherOwnersSessionHash(t *testing.T) {
 	assertAuthCookieOpensDashboard(t, ctx, victimCookie, "victim after")
 }
 
+var settingsSessionStepupTarget = regexp.MustCompile(`name="target" value="([0-9a-f]{64})"`)
+
 func stepupFixtureDashboardStatus(t *testing.T, fixture *oidcStepupFixture, cookieHeader string) int {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
@@ -145,7 +147,7 @@ func settingsPageSessionHashesFor(t *testing.T, fixture *oidcStepupFixture, cook
 	response := mustAppResponse(t, fixture.app, request)
 	body, _ := io.ReadAll(response.Body)
 	var hashes []string
-	for _, match := range settingsSessionSignOutAction.FindAllStringSubmatch(string(body), -1) {
+	for _, match := range settingsSessionStepupTarget.FindAllStringSubmatch(string(body), -1) {
 		hashes = append(hashes, match[1])
 	}
 	return hashes
