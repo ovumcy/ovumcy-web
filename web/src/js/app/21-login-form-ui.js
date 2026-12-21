@@ -207,32 +207,18 @@
     return null;
   }
 
-  var passwordUpperPattern;
-  var passwordLowerPattern;
-  var passwordDigitPattern;
-  try {
-    passwordUpperPattern = new RegExp("\\p{Lu}", "u");
-    passwordLowerPattern = new RegExp("\\p{Ll}", "u");
-    passwordDigitPattern = new RegExp("\\p{Nd}", "u");
-  } catch {
-    passwordUpperPattern = /[A-Z]/;
-    passwordLowerPattern = /[a-z]/;
-    passwordDigitPattern = /\d/;
-  }
-
+  // The policy has no composition rule: the only client-side check is the
+  // length minimum (code points). The common-password and context-word rules
+  // are judged by the server, which owns the list.
   function passwordStrengthState(password) {
     var value = String(password || "");
     return {
-      length: Array.from(value).length >= 8,
-      upper: passwordUpperPattern.test(value),
-      lower: passwordLowerPattern.test(value),
-      digit: passwordDigitPattern.test(value)
+      length: Array.from(value).length >= 8
     };
   }
 
   function isPasswordStrengthValid(password) {
-    var state = passwordStrengthState(password);
-    return state.length && state.upper && state.lower && state.digit;
+    return passwordStrengthState(password).length;
   }
 
   function updatePasswordGuidance(guidanceRoot, password) {

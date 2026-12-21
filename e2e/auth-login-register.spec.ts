@@ -90,7 +90,8 @@ test.describe('Auth: register, login, logout', () => {
   });
 
   test('register weak password shows validation error without leaking query params', async ({ page }) => {
-    const creds = createCredentials('auth-weak', 'weakpass');
+    // Seven characters: the length minimum is the only client-side rule.
+    const creds = createCredentials('auth-weak', 'weak123');
     let registerRequests = 0;
 
     page.on('request', (request) => {
@@ -112,22 +113,13 @@ test.describe('Auth: register, login, logout', () => {
     await page.locator('#register-password').fill(creds.password);
     await page.locator('#register-confirm-password').fill(creds.password);
 
+    // The policy has no composition rule, so the checklist is the length item
+    // alone: seven characters leave it unmet and nothing else is rendered.
     await expect(checklist.locator('[data-password-rule-item="length"]')).toHaveAttribute(
       'data-met',
-      'true'
-    );
-    await expect(checklist.locator('[data-password-rule-item="lower"]')).toHaveAttribute(
-      'data-met',
-      'true'
-    );
-    await expect(checklist.locator('[data-password-rule-item="upper"]')).toHaveAttribute(
-      'data-met',
       'false'
     );
-    await expect(checklist.locator('[data-password-rule-item="digit"]')).toHaveAttribute(
-      'data-met',
-      'false'
-    );
+    await expect(checklist.locator('[data-password-rule-item]')).toHaveCount(1);
 
     await requestSubmitForm(page.locator('form[action="/api/v1/users"]'));
 
@@ -143,17 +135,14 @@ test.describe('Auth: register, login, logout', () => {
   test('register password over the 72-byte limit is rejected server-side with a localized error', async ({
     page,
   }) => {
-    // 73 bytes of ASCII: satisfies the client-side checklist (length and
-    // character classes), so the submit reaches the server, which enforces
+    // 73 bytes of ASCII: satisfies the client-side checklist (the minimum
+    // length), so the submit reaches the server, which enforces
     // the bcrypt 72-byte input cap as a stable validation error. The form
     // intentionally has no maxlength attribute — server validation owns the
     // upper bound.
     //
-    // The key asserted here is the LENGTH one. While a single error covered
-    // both rules, this case pinned auth.error.weak_password — so the only
-    // server-side password refusal reachable through this form was carrying the
-    // composition rule's name, and the message it rendered recited character
-    // classes the password already satisfied.
+    // The key asserted here is the LENGTH one, kept apart from the
+    // weak-password key whose copy recites the minimum the password meets.
     const longPassword = `Aa1${'x'.repeat(70)}`;
     const creds = createCredentials('auth-long-pass', longPassword);
 
@@ -169,14 +158,33 @@ test.describe('Auth: register, login, logout', () => {
     ).toHaveCount(0);
   });
 
-  test('register password failing only the character classes keeps the weak-password error', async ({
+  test('register password on the common-password list shows the too-common error', async ({
     page,
   }) => {
-    // The sibling of the case above, so each rule is pinned on its own rather
-    // than one message standing in for both.
+    // The client checks only the length, so a listed password reaches the
+    // server through the form and is refused there with its own key.
+    const creds = createCredentials('auth-common', '123456789');
+
+    await registerOwnerViaUI(page, creds);
+
+    await expect(page).toHaveURL(/\/register$/);
+    expectNoSensitiveAuthParams(page.url());
+    await expect(
+      page.locator('[data-auth-server-error][data-error-key="auth.error.password_too_common"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-auth-server-error][data-error-key="auth.error.weak_password"]')
+    ).toHaveCount(0);
+  });
+
+  test('register password under the minimum length keeps the weak-password error', async ({
+    page,
+  }) => {
+    // The sibling of the cases above, so each rule is pinned on its own rather
+    // than one message standing in for several.
     //
     // This one cannot be driven through the form: the client-side checklist
-    // enforces the character classes, so a composition failure never reaches
+    // enforces the minimum length, so a too-short password never reaches
     // the server from the UI. Driving POST /api/v1/users directly is the
     // sanctioned way round that — with an explicit Origin, since the harness
     // serves over TLS whenever COOKIE_SECURE is on and the CSRF middleware
@@ -189,10 +197,9 @@ test.describe('Auth: register, login, logout', () => {
       (await page.locator('meta[name="csrf-token"]').getAttribute('content')) ?? '';
     expect(csrfToken).not.toBe('');
 
-    // 13 characters, well inside the byte limit, but no uppercase letter.
-    const weakPassword = 'alllowercase1';
-    expect(weakPassword.length).toBeGreaterThanOrEqual(8);
-    expect(new TextEncoder().encode(weakPassword).length).toBeLessThanOrEqual(72);
+    // Seven characters, one under the minimum.
+    const weakPassword = 'abc1234';
+    expect(weakPassword.length).toBeLessThan(8);
 
     const response = await page.request.post('/api/v1/users', {
       headers: apiOriginHeader(page),

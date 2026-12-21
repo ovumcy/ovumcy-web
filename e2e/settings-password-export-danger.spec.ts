@@ -179,18 +179,12 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await expect(page.locator('#settings-change-password-status .status-error')).toBeVisible();
     await expect.poll(() => passwordRequests).toBe(1);
 
-    await expect(checklist.locator('[data-password-rule-item="upper"]')).toHaveAttribute(
+    // No composition rule: the checklist is the length item alone.
+    await expect(checklist.locator('[data-password-rule-item="length"]')).toHaveAttribute(
       'data-met',
       'true'
     );
-    await expect(checklist.locator('[data-password-rule-item="lower"]')).toHaveAttribute(
-      'data-met',
-      'true'
-    );
-    await expect(checklist.locator('[data-password-rule-item="digit"]')).toHaveAttribute(
-      'data-met',
-      'true'
-    );
+    await expect(checklist.locator('[data-password-rule-item]')).toHaveCount(1);
 
     await page.locator('#settings-current-password').fill(creds.password);
     await page.locator('#settings-new-password').fill('ValidStrong2');
@@ -202,20 +196,12 @@ test.describe('Settings: password, export, clear data, delete account', () => {
     await expect(page.locator('#settings-confirm-password')).toHaveValue('DifferentStrong3');
 
     await page.locator('#settings-current-password').fill(creds.password);
-    await page.locator('#settings-new-password').fill('weakpass');
-    await page.locator('#settings-confirm-password').fill('weakpass');
+    await page.locator('#settings-new-password').fill('weak123');
+    await page.locator('#settings-confirm-password').fill('weak123');
     await requestSubmitForm(changePasswordForm);
     await expect(page.locator('#settings-change-password-status .status-error')).toBeVisible();
     await expect.poll(() => passwordRequests).toBe(1);
     await expect(checklist.locator('[data-password-rule-item="length"]')).toHaveAttribute(
-      'data-met',
-      'true'
-    );
-    await expect(checklist.locator('[data-password-rule-item="upper"]')).toHaveAttribute(
-      'data-met',
-      'false'
-    );
-    await expect(checklist.locator('[data-password-rule-item="digit"]')).toHaveAttribute(
       'data-met',
       'false'
     );
