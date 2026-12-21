@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: Ovumcy API
-  version: 2.0.0
+  version: 3.0.0
   summary: HTTP API surface of the ovumcy-web self-hosted deployment.
   description: |
     This document specifies the **current** state of the JSON-emitting HTTP
@@ -27,7 +27,7 @@ info:
       does is not a breaking change, even when the corrected text is stricter;
       it is listed under **Fixed**.
     - `info.version` names the major release this contract belongs to
-      (`2.0.0` for every v2.x release) and changes only with a major release.
+      (`3.0.0` for every v3.x release) and changes only with a major release.
     - The export payload (`/api/v1/exports/*`) follows the separate stability
       contract documented in [docs/export.md](export.md).
 
@@ -2373,6 +2373,11 @@ paths:
             `local sign-in unavailable`, target `auth_form`; a plain browser Accept flash-redirects
             to `/register` (see the `303` above) rather than answering here directly.
 
+            Sign-up closed by `REGISTRATION_MODE` carries `registration disabled`, target
+            `auth_form`: under `first-owner` (the default since v3.0.0; until v2.5.0 an unset
+            value meant `open`) once any account exists, and under `closed` always. Owners are
+            then added with `ovumcy users create`.
+
             A CSRF refusal (no token; a token that does not match the `ovumcy_csrf` cookie, or one
             the server no longer holds; a foreign `Origin`/`Referer`) is a separate cause reached
             before the handler runs, so it carries the `csrf_refused` key instead. A caller
@@ -2390,6 +2395,11 @@ paths:
                   value:
                     error: "local sign-in unavailable"
                     error_detail: { key: "local sign-in unavailable", category: "forbidden", target: "auth_form" }
+                registrationDisabled:
+                  summary: Sign-up closed by REGISTRATION_MODE
+                  value:
+                    error: "registration disabled"
+                    error_detail: { key: "registration disabled", category: "forbidden", target: "auth_form" }
                 csrfDenied:
                   summary: CSRF refusal
                   value:
@@ -3569,7 +3579,26 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ImportResult' }
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '400':
+          description: |
+            The payload failed validation (`validation`, target `global`). Since v3.0.0 a file
+            that names more than 200 custom symptoms the account does not already have is
+            refused whole with `import file names too many new symptoms`; nothing is restored.
+            Until v2.5.0 such a file was restored with the extra names dropped.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              examples:
+                invalidInput:
+                  summary: Validation refusal
+                  value:
+                    error: "invalid input"
+                    error_detail: { key: "invalid input", category: "validation", target: "global" }
+                tooManyNewSymptoms:
+                  summary: More than 200 new custom symptoms
+                  value:
+                    error: "import file names too many new symptoms"
+                    error_detail: { key: "import file names too many new symptoms", category: "validation", target: "global" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '413':
