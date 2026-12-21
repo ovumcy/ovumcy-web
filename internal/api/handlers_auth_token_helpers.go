@@ -45,9 +45,10 @@ func (handler *Handler) prepareAuthCookieWithTTL(user *models.User, rememberMe b
 	return handler.sealPreparedSession(token, sessionID, rememberMe, tokenTTL)
 }
 
-// prepareRotationAuthCookie is prepareAuthCookie for a session sealed inside a
-// rotating write's transaction: the registry row is left in pending for that
-// transaction to insert, and a failed insert rolls the rotation back.
+// prepareRotationAuthCookie is prepareAuthCookie for a session sealed before the
+// write that entitles the browser to it: the registry row is left in pending. A
+// rotating write inserts it in its own transaction, and a failed insert rolls
+// the rotation back; the register pickup inserts it once its grant is spent.
 func (handler *Handler) prepareRotationAuthCookie(user *models.User, rememberMe bool, pending *models.PendingAuthSession) (preparedSession, error) {
 	tokenTTL := defaultAuthTokenTTL
 	if rememberMe {
@@ -309,10 +310,21 @@ func (handler *Handler) buildTokenWithSessionID(user *models.User, ttl time.Dura
 	// rotating write's transaction (prepareRotationAuthCookie). A registry that
 	// cannot be written fails the issuance: a session the owner could not later
 	// see or end must not exist.
-	if err := handler.authService.RegisterIssuedAuthSession(context.Background(), row.UserID, sessionID, row.SessionVersion, row.CreatedAt, row.ExpiresAt.Sub(row.CreatedAt)); err != nil {
+	if err := handler.registerIssuedSession(row); err != nil {
 		return "", "", err
 	}
 	return token, sessionID, nil
+}
+
+// issuedSessionRegisterTimeout bounds the registry insert of a session being
+// issued. The insert is detached from the request, so a client that hangs up
+// cannot leave a half-issued session, and therefore needs a bound of its own.
+const issuedSessionRegisterTimeout = 10 * time.Second
+
+func (handler *Handler) registerIssuedSession(row models.AuthSession) error {
+	ctx, cancel := context.WithTimeout(context.Background(), issuedSessionRegisterTimeout)
+	defer cancel()
+	return handler.authService.RegisterIssuedAuthSession(ctx, row)
 }
 
 // mintSessionToken mints a session token and the registry row it must be

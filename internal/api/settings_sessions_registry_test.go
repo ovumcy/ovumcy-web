@@ -458,10 +458,22 @@ func TestSettingsSessionRevokeStepupRefusesAPasswordAccountAndAnEmptyTarget(t *t
 
 // ASVS V7.2.4 (WEB-647): signing in again from a browser that still holds a
 // valid session ends that session, so the old cookie replayed afterwards is
-// refused, while the cookie the sign-in issued works.
+// refused, while the cookie the sign-in issued works. The same holds for a prior
+// cookie the registry has no row for yet: it is not registered live afterwards.
 func TestSignInEndsTheSessionTheBrowserAlreadyHeld(t *testing.T) {
+	t.Run("registered", func(t *testing.T) { assertSignInEndsThePriorSession(t, false) })
+	t.Run("never seen by the registry", func(t *testing.T) { assertSignInEndsThePriorSession(t, true) })
+}
+
+func assertSignInEndsThePriorSession(t *testing.T, unseen bool) {
+	t.Helper()
 	ctx := newSettingsSecurityTestContext(t, "sessions-replay@example.com")
 	assertAuthCookieOpensDashboard(t, ctx, ctx.authCookie, "prior session before the new sign-in")
+	if unseen {
+		if err := ctx.database.Where("user_id = ?", ctx.user.ID).Delete(&models.AuthSession{}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	pageResponse := mustAppResponse(t, ctx.app, httptest.NewRequest(http.MethodGet, "/login", nil))
 	pageBody, _ := io.ReadAll(pageResponse.Body)

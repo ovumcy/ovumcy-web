@@ -2031,7 +2031,10 @@ func (repo *UserRepository) UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(c
 
 // BumpAuthSessionVersion is sign-out and sign-out everywhere. The bump is the
 // whole revocation, so it advances the fence like every other session writer:
-// a restore across nothing but a sign-out must still read as a restore.
+// a restore across nothing but a sign-out must still read as a restore. A
+// requester whose own device was ended meanwhile is refused with
+// models.ErrAuthSessionVersionChanged: it has no session left to sign out, and
+// must not sign out the others.
 func (repo *UserRepository) BumpAuthSessionVersion(ctx context.Context, userID uint) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
@@ -2041,7 +2044,10 @@ func (repo *UserRepository) BumpAuthSessionVersion(ctx context.Context, userID u
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
 		}
-		return query.UpdateColumn("auth_session_version", gorm.Expr("auth_session_version + 1")).Error
+		if err := query.UpdateColumn("auth_session_version", gorm.Expr("auth_session_version + 1")).Error; err != nil {
+			return err
+		}
+		return requireLiveRequestSessionTx(ctx, tx, userID)
 	})
 }
 

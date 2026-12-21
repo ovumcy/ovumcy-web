@@ -86,6 +86,7 @@ type stubOIDCIdentityStore struct {
 	lastSubject string
 
 	revokedFromVersion int
+	requiredVersion    int
 	revokeErr          error
 
 	revokedOnCreate bool
@@ -133,6 +134,11 @@ func (stub *stubOIDCIdentityStore) CreateAndRevokeSessions(ctx context.Context, 
 		return stub.revokeErr
 	}
 	return stub.Create(ctx, identity)
+}
+
+func (stub *stubOIDCIdentityStore) RequireOwnerSession(_ context.Context, _ uint, sessionVersion int) error {
+	stub.requiredVersion = sessionVersion
+	return stub.revokeErr
 }
 
 func (stub *stubOIDCIdentityStore) ListByUser(_ context.Context, userID uint) ([]models.OIDCIdentity, error) {
@@ -428,8 +434,17 @@ func TestOIDCLoginServiceConfirmAndLinkIdentityCarriesTheVerifiedSessionVersion(
 		t.Fatalf("expected a legacy zero to revoke from 1 leaving 2, got version=%d from=%d err=%v", version, legacy.revokedFromVersion, err)
 	}
 	existing := &stubOIDCIdentityStore{found: true, identity: models.OIDCIdentity{ID: 3, UserID: 9, Issuer: claims.Issuer, Subject: claims.Subject}}
-	if version, err := link(existing, 4); err != nil || version != 4 || existing.revokedOnCreate {
-		t.Fatalf("expected an existing link to write nothing and report version 4, got version=%d revoked=%v err=%v", version, existing.revokedOnCreate, err)
+	if version, err := link(existing, 4); err != nil || version != 4 || existing.revokedOnCreate || existing.requiredVersion != 4 {
+		t.Fatalf("expected an existing link to check version 4, write nothing and report it, got version=%d checked=%d revoked=%v err=%v", version, existing.requiredVersion, existing.revokedOnCreate, err)
+	}
+	// The no-op answer re-issues a session too, so an ended device is refused.
+	ended := &stubOIDCIdentityStore{found: true, identity: existing.identity, revokeErr: models.ErrAuthSessionVersionChanged}
+	if version, err := link(ended, 4); !errors.Is(err, ErrAuthSessionVersionChanged) || errors.Is(err, ErrOIDCLinkFailed) || version != 0 || ended.touchedID != 0 {
+		t.Fatalf("expected an existing link to refuse an ended device, got version=%d touched=%d err=%v", version, ended.touchedID, err)
+	}
+	faulted := &stubOIDCIdentityStore{found: true, identity: existing.identity, revokeErr: errors.New("disk full")}
+	if version, err := link(faulted, 4); !errors.Is(err, ErrOIDCLinkFailed) || version != 0 {
+		t.Fatalf("expected a failed session check to read as ErrOIDCLinkFailed, got version=%d err=%v", version, err)
 	}
 	moved := &stubOIDCIdentityStore{revokeErr: models.ErrAuthSessionVersionChanged}
 	if version, err := link(moved, 4); !errors.Is(err, ErrAuthSessionVersionChanged) || errors.Is(err, ErrOIDCLinkFailed) || version != 0 {

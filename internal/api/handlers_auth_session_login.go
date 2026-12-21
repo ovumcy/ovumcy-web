@@ -183,7 +183,10 @@ func (handler *Handler) Logout(c fiber.Ctx) error {
 	// while the session itself stays valid everywhere else, and leave the owner
 	// no session to retry the sign-out from. A browser is still signed in, so
 	// it lands on settings with a retry banner rather than on a JSON body.
-	if err := handler.authService.RevokeAuthSessions(c.Context(), user.ID); err != nil {
+	// ErrAuthSessionVersionChanged is not one of those: another device ended
+	// this session while the request was in flight, so there is nothing left to
+	// revoke and this browser is signed out as it asked.
+	if err := handler.authService.RevokeAuthSessions(c.Context(), user.ID); err != nil && !errors.Is(err, services.ErrAuthSessionVersionChanged) {
 		spec := authSessionRevokeErrorSpec()
 		handler.logSecurityError(c, "auth.logout", spec)
 		if acceptsJSON(c) || isHTMX(c) {

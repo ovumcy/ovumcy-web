@@ -126,8 +126,18 @@ func (repo *UserRepository) RevokeAuthSession(ctx context.Context, userID uint, 
 	if userID == 0 || strings.TrimSpace(sidHash) == "" {
 		return false, ErrAuthSessionUnattributed
 	}
+	// Asked before the fence moves: an id that ends nothing would otherwise
+	// record a revocation that never happened, and a restore from any earlier
+	// backup would then disarm every feed.
+	target, found, err := repo.findAuthSession(ctx, userID, sidHash)
+	if err != nil {
+		return false, err
+	}
+	if !found || target.RevokedAt != nil {
+		return false, nil
+	}
 	var affected int64
-	err := repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
+	err = repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		if err := requireOwnerSessionVersionForUpdate(ctx, tx, userID, sessionVersion); err != nil {
 			return err
 		}

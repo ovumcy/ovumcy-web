@@ -92,6 +92,9 @@ type OIDCIdentityStore interface {
 	// expectedSessionVersion; any other stored version rolls the link back with
 	// ErrAuthSessionVersionChanged.
 	CreateAndRevokeSessions(ctx context.Context, identity *models.OIDCIdentity, expectedSessionVersion int) error
+	// RequireOwnerSession refuses with ErrAuthSessionVersionChanged unless the
+	// account is still at sessionVersion and the requesting device is live.
+	RequireOwnerSession(ctx context.Context, userID uint, sessionVersion int) error
 	ListByUser(ctx context.Context, userID uint) ([]models.OIDCIdentity, error)
 	// DeleteForUserAndRevokeSessions removes one owner-scoped identity and bumps
 	// the owner's AuthSessionVersion in the same atomic write; false means no
@@ -493,6 +496,14 @@ func (service *OIDCLoginService) ConfirmAndLinkIdentity(ctx context.Context, tar
 			// callback that issued the pending-link cookie and this
 			// confirmation. Fail closed.
 			return 0, service.claimedElsewhereError(ctx, existing.UserID)
+		}
+		// Nothing is written, but the caller re-issues this device's session on
+		// the answer, so a device ended meanwhile is refused as a link would be.
+		if err := service.identities.RequireOwnerSession(ctx, targetUserID, expectedSessionVersion); err != nil {
+			if errors.Is(err, ErrAuthSessionVersionChanged) {
+				return 0, ErrAuthSessionVersionChanged
+			}
+			return 0, fmt.Errorf("%w: %w", ErrOIDCLinkFailed, err)
 		}
 		_ = service.identities.TouchLastUsed(ctx, existing.ID, targetUserID, effectiveOIDCLoginTime(linkTime)) // codecov:ignore -- best-effort last-used touch; error intentionally ignored
 		return expectedSessionVersion, nil

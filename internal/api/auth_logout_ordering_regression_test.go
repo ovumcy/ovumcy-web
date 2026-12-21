@@ -140,6 +140,37 @@ func TestARefusedSignOutKeepsTheSessionForARetry(t *testing.T) {
 	}
 }
 
+// endedDeviceLogoutAuthRepo answers the revoke the way the repository does for a
+// device another one signed out while this sign-out was in flight.
+type endedDeviceLogoutAuthRepo struct{ countingLogoutAuthRepo }
+
+func (repo *endedDeviceLogoutAuthRepo) BumpAuthSessionVersion(context.Context, uint) error {
+	return models.ErrAuthSessionVersionChanged
+}
+
+// TestLogoutOfADeviceEndedMeanwhileIsAlreadySignedOut (WEB-647): that sign-out
+// revokes nothing more, and the browser still ends up signed out as it asked
+// rather than being sent to retry from a session it no longer has.
+func TestLogoutOfADeviceEndedMeanwhileIsAlreadySignedOut(t *testing.T) {
+	handler := &Handler{
+		location:           time.UTC,
+		secretKey:          []byte("test-secret-key"),
+		authService:        services.NewAuthService(&endedDeviceLogoutAuthRepo{}),
+		oidcLogoutStateSvc: newMoveLogoutStateService(&moveLogoutStateStub{findFound: false}),
+	}
+	app := fiber.New()
+	app.Use(func(c fiber.Ctx) error {
+		c.Locals(contextUserKey, &models.User{ID: 1, Role: models.RoleOwner})
+		return c.Next()
+	})
+	app.Delete("/api/v1/sessions/current", handler.Logout)
+
+	response := doLogout(t, app)
+	if response.StatusCode != http.StatusOK || !authCookieIsCleared(response) {
+		t.Fatalf("sign-out of an ended device: status %d, cookie cleared %t; want 200 and a cleared cookie", response.StatusCode, authCookieIsCleared(response))
+	}
+}
+
 // TestLogoutRevokesTheSessionBeforeTheBudgetIsChecked pins the order: a
 // sign-out the owner asked for ends the session even when the per-account
 // budget is spent. The refused request still reaches the revoke and still

@@ -183,6 +183,12 @@ func TestSessionVersionCheckedWritesRefuseAnEndedDevice(t *testing.T) {
 			_, err := on.repo.RevokeOtherAuthSessions(ctx, on.owner, 1)
 			return err
 		},
+		"sign out everywhere": func(ctx context.Context, on target) error {
+			return on.repo.BumpAuthSessionVersion(ctx, on.owner)
+		},
+		"identity already linked": func(ctx context.Context, on target) error {
+			return NewOIDCIdentityRepository(on.repo.database).RequireOwnerSession(ctx, on.owner, 1)
+		},
 		"owner write check": func(ctx context.Context, on target) error {
 			return NewDailyLogRepository(on.repo.database).RequireOwnerSessionVersionForUpdate(ctx, on.owner, 1)
 		},
@@ -311,6 +317,15 @@ func TestRevokingASessionMovesTheRestoreFenceAndIsRefusedWithoutIt(t *testing.T)
 	}
 	if fence.sessions != 1 {
 		t.Fatalf("revoking one session advanced the fence %d times, want 1", fence.sessions)
+	}
+	// An id that ends nothing records no revocation.
+	for _, hash := range []string{"hash-one", "hash-unknown"} {
+		if ended, err := repo.RevokeAuthSession(ctx, owner.ID, 1, hash, now); err != nil || ended {
+			t.Fatalf("revoke %s = %v, %v; want nothing ended", hash, ended, err)
+		}
+	}
+	if fence.sessions != 1 {
+		t.Fatalf("ending nothing advanced the fence (%d advances, want 1)", fence.sessions)
 	}
 	if version, err := repo.RevokeOtherAuthSessions(ctx, owner.ID, 1); err != nil || version != 2 {
 		t.Fatalf("revoke others = version %d, %v; want 2", version, err)
