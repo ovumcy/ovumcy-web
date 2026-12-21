@@ -20,7 +20,7 @@ Ovumcy's supported self-hosted baseline is a single application instance with a 
 - [Health Checks by Deployment Mode](#health-checks-by-deployment-mode) — [operator CLI](#running-the-operator-cli-against-the-container) · [Concurrency on the SQLite Baseline](#concurrency-on-the-sqlite-baseline) · [Secret Handling and Rotation](#secret-handling-and-rotation)
 - [Backup and Restore Contract](#backup-and-restore-contract) — [restoring a backup taken online](#restoring-a-backup-taken-online), [volume backup](#docker-named-volume-backup), [volume restore](#docker-named-volume-restore), [encrypting backups](#encrypting-backups), [post-restore verification](#post-restore-verification)
 - [Calendar Feed Restore Fence](#calendar-feed-restore-fence)
-- [Safe Upgrade Procedure](#safe-upgrade-procedure) · [Upgrading to 2.0.0](#upgrading-to-200) · [Downgrade Caveats](#downgrade-caveats) · [Duplicate rows that refuse a migration](#duplicate-rows-that-refuse-a-migration)
+- [Safe Upgrade Procedure](#safe-upgrade-procedure) · [Upgrading to 2.0.0](#upgrading-to-200) · [Downgrading from v3.0.0 to v2.5.0](#downgrading-from-v300-to-v250) · [Downgrade Caveats](#downgrade-caveats) · [Duplicate rows that refuse a migration](#duplicate-rows-that-refuse-a-migration)
 
 **When something breaks**
 - [Troubleshooting Baseline](#troubleshooting-baseline) · [Common Operator Scenarios](#common-operator-scenarios) · [Advanced Deployment Path](#advanced-deployment-path)
@@ -867,7 +867,27 @@ Three columns hold field-encrypted values: `users.totp_secret`, `users.webhook_u
 3. **No flag to forget.** The pass runs on every start and decides from the data. A backup restored later with old-format rows is converted on the next start; until then those rows are refused like any value the key cannot open.
 4. **If the key is wrong** (a changed or rotated `SECRET_KEY`), rows that open under neither format are left byte for byte as they are, never deleted or overwritten, and the start continues with `field encryption: <column>: … N row(s) NOT converted and left untouched`. The affected accounts cannot pass the second factor (TOTP) or receive webhooks, as before. Set the `SECRET_KEY` the data was written under and restart: the rows convert then. Without that key the values cannot be recovered; the account owner re-enrols the second factor or re-saves the webhook endpoint.
    **If the line counts `bound to another account or column (possible transplant)` or `legacy value(s) shared by several accounts`**, the key is healthy: a ciphertext was copied or moved between accounts or columns (a tampered database or a mixed-up backup restore). The pass leaves those rows as they are and the affected accounts cannot use them. A shared legacy value is only refused while every holder keeps it: once all but one holder is cleared, the last one is sealed to its row on the next start, so clear or re-enrol every holder before restarting. Find the rows from the log: each refused row prints `field rebind: <column> NOT converted, … owner id=N`, naming the account holding it. A holder whose own value is bound and valid is named too (`field rebind: <column> value also held by another row, owner id=N`), because it is as much a party to the copy as the legacy row. For every account named, whichever of the copies is the account's own, clear the value and have the owner re-enrol it, because the pass cannot say which holder is genuine: `docker compose exec ovumcy /app/ovumcy reset-password --id <id> --full` clears the second factor, the recovery code, linked OIDC identities and the webhook endpoint and signs the account out, and the owner sets a new password and re-adds what they use (see *Recovering a compromised account* above). If the line also says `not fully searched … probe budget spent`, a transplant among the unclassified rows may be unreported: each such row logs `field rebind: <column> row not fully searched … owner id=N`, and its count is the `unreadable` count on a `users.totp_secret` line and the `not bound to this column and account` count on a webhook or logout-hint line. Treat those accounts the same way. This is a possible tampering signal, not a routine upgrade step.
-5. **Rollback.** Either restore the backup, or downgrade to v2.5.0: it already writes and reads bound ciphertext for all three columns (the binding and the fallback shipped together), so converted rows open there. Do not downgrade past v2.5.0 without the backup.
+5. **Rollback.** Restore the backup and follow [Downgrading from v3.0.0 to v2.5.0](#downgrading-from-v300-to-v250). v2.5.0 reads bound ciphertext in all three columns (the binding and the fallback shipped together), but it refuses the upgraded database itself, because v3.0.0 also applies migrations `053` and `054`. Do not downgrade past v2.5.0.
+
+### Downgrading from v3.0.0 to v2.5.0
+
+v3.0.0 applies migrations `053` and `054`, so a v2.5.0 binary refuses the upgraded database (the newer-schema check in [Downgrade Caveats](#downgrade-caveats)): the way back is the backup you took under v2.5.0 before the upgrade. Restoring it is not enough on its own. When v2.5.0 starts on a restored database, its restore fence signs every owner out, revokes every local password and recovery code, clears every webhook endpoint and disarms every calendar feed, but it **keeps every OIDC identity link and every TOTP enrollment the backup holds**. v3.0.0 removes both on a restore; v2.5.0 does not. An SSO link or an authenticator removed after the backup point, after a compromise for instance, would sign in again. Follow every step, in order:
+
+1. **Before you start.** Have the pre-upgrade backup (taken with the server stopped, under v2.5.0) and the `SECRET_KEY` it was written under. For every owner who must sign in through SSO under `OIDC_LOGIN_MODE=oidc_only`, look up the `(issuer, subject)` pair **at the identity provider**. The backup's `oidc_identities` table is not a source for it: it is what is being rolled back.
+2. **Isolate external access.** Stop the reverse proxy, or close the port at the firewall, so that nothing but this host reaches the app until step 9. The base compose file listens on `127.0.0.1` unless you changed `HOST_BIND_ADDRESS`; a public stack is reachable until its proxy is stopped. Between steps 5 and 6 the restored OIDC links and authenticators work.
+3. **Stop the app and keep the fence volume.** `docker compose down`, without `-v`. Do not remove the `ovumcy_fence` volume and do not restore one from a backup: the marker v3.0.0 left in it is what makes v2.5.0 read the database as a restore.
+4. **Restore the pre-upgrade backup.** SQLite: the [Docker Named Volume Restore](#docker-named-volume-restore) block without its final `docker compose up -d`; it writes a rollback copy of the v3.0.0 database first. Postgres: the native restore in [Backup and Restore Contract](#backup-and-restore-contract), with its rollback dump.
+5. **Start v2.5.0.** Set `OVUMCY_IMAGE` to the v2.5.0 tag (or its digest), use the v2.5.0 compose file, and run `docker compose up -d`. The startup log carries `this database is not the one this instance last wrote` with its counts. If that line is missing, no change the fence records was made after the backup; go on all the same, because the next step does not depend on it.
+6. **Re-revoke every account.** `docker compose exec ovumcy /app/ovumcy users list` names the accounts. For each one run `docker compose exec ovumcy /app/ovumcy reset-password --id <id> --full`; it prompts for a temporary password ([Running the operator CLI against the container](#running-the-operator-cli-against-the-container)). It must print `Two-factor sign-in, the recovery code, any linked OIDC identities and the webhook endpoint were removed.` A run that prints `Kept:` was made without `--full`: run it again with it.
+7. **Re-link SSO, under `oidc_only` only.** For each owner from step 1: `docker compose exec ovumcy /app/ovumcy link-oidc-identity --id <id> --issuer <issuer> --subject <subject>`. Under `hybrid` or `local` the owner signs in with the temporary password, sets a new one, then re-links SSO and re-enrolls TOTP from Settings.
+8. **Verify the links and the second factors.** The only `oidc_identities` rows are the ones step 7 created, and the second query returns no account:
+   - Postgres: `docker compose exec -T postgres sh -lc 'psql -U "$POSTGRES_USER" "$POSTGRES_DB" -c "SELECT user_id, issuer, subject FROM oidc_identities ORDER BY user_id" -c "SELECT id FROM users WHERE totp_enabled OR length(recovery_code_hash) > 0"'`
+   - SQLite, with the app stopped (`docker compose stop ovumcy`), on a copy so the query stays off the live files: `docker run --rm -v ovumcy_data:/data:ro alpine:3.24.1 sh -euc 'apk add --no-cache sqlite >/dev/null; mkdir /tmp/c; cp /data/ovumcy.db* /tmp/c/; sqlite3 /tmp/c/ovumcy.db "SELECT user_id, issuer, subject FROM oidc_identities ORDER BY user_id; SELECT id FROM users WHERE totp_enabled = 1 OR length(recovery_code_hash) > 0;"'`, then `docker compose start ovumcy`.
+
+   A row you did not create, or any id from the second query, means step 6 missed that account: repeat it for that id and verify again.
+9. **Reopen access.** Start the proxy, hand each owner their temporary password, and tell them to generate a new calendar-feed subscribe URL. Then run [Post-Restore Verification](#post-restore-verification) steps 4 and 5.
+
+Data written under v3.0.0 after the backup is not carried back; it stays in the rollback copy from step 4. A later return to v3.0.0 is an ordinary upgrade from v2.5.0.
 
 ### Downgrade Caveats
 
@@ -935,6 +955,26 @@ An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `C
   kept. A binary whose newest migration is `051` refuses the database once `052` is recorded:
   restore the pre-upgrade backup, or delete the `052` row from `schema_migrations` by hand, which
   keeps the fixed days and is safe to re-upgrade over (the replay matches no row).
+- **Migration `053_webhook_last_failure.sql` (v3.0.0) is additive.** Its two columns record the
+  last failed webhook delivery and its coarse reason, shown in Settings. v2.5.0 refuses a database
+  this release has migrated, so a downgrade means restoring the pre-upgrade backup, which has no
+  such columns and loses nothing an owner typed. Deleting the `053` row from `schema_migrations` by
+  hand instead is not a supported downgrade: v2.5.0 neither writes nor clears the columns, so a
+  failure recorded before the downgrade is shown again after the re-upgrade, even for an endpoint
+  changed in between, until the next accepted delivery clears it.
+- **Migration `054_operator_actions.sql` (v3.0.0) is additive.** Its table journals state-changing
+  operator commands so the next server start reports them. A downgrade restores the pre-upgrade
+  backup, which has no journal. v2.5.0's commands write no rows, so after a later re-upgrade the
+  first start does not report what the command line changed while v2.5.0 ran: read your own
+  record of those commands instead.
+- **A restore under v2.5.0 keeps OIDC links and TOTP enrollments (v3.0.0 removes them).** The
+  v3.0.0 restore fence deletes every OIDC identity link and clears every TOTP enrollment on the
+  start that detects a restore; v2.5.0's fence revokes sessions, local passwords, recovery codes
+  and webhook endpoints only. A downgrade is a restore under v2.5.0, so a link or an authenticator
+  removed after the backup point comes back. This is the step that closes it: run
+  `ovumcy reset-password --id <id> --full` for every account and verify the links, as in
+  [Downgrading from v3.0.0 to v2.5.0](#downgrading-from-v300-to-v250) steps 6–8, before external
+  access is reopened. The same holds for any later restore made while v2.5.0 runs.
 - **The session epoch (v2.3.0) is not a migration, and a restore under an older release bypasses
   it.** The first start of v2.3.0 signs every owner out once. An older release ignores the epoch,
   so a backup restored while it runs leaves the stored epoch unrotated, and after the re-upgrade

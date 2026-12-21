@@ -166,7 +166,7 @@ parallel one. Endpoints content-negotiate, so the JSON shape is part of the cont
   not a breaking change, even when the corrected text is stricter than the old one;
   it is listed under **Fixed**.
 - `info.version` in docs/openapi.yaml names the major release the contract belongs
-  to — `2.0.0` for every v2.x release — and changes only with a major release.
+  to — `3.0.0` for every v3.x release — and changes only with a major release.
 - The export payload (`GET /api/v1/exports/{json,csv,summary}`) follows the separate
   stability contract in [docs/export.md](docs/export.md).
 
@@ -201,16 +201,19 @@ header plus the entry:
 - **Short summary.** What changed, and what an operator or a user notices.
 ```
 
-- Valid headers are the Keep a Changelog sections — `### Added`, `### Changed`, `### Deprecated`,
-  `### Removed`, `### Fixed`, `### Security` — plus the two this changelog has always carried after
-  them, `### Internal` and `### Dependencies`. Several sections may appear in one fragment; assembly
-  puts them in that order.
+- Valid headers are `### Breaking Changes` (since 3.0.0), the Keep a Changelog sections — `### Added`,
+  `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security` — and the two this
+  changelog has always carried after them, `### Internal` and `### Dependencies`. Several sections may
+  appear in one fragment; assembly puts them in that order, so a major release's notes open with
+  their breaking changes.
 - An entry for a breaking `/api/v1/*` change (as the API Stability Contract above defines it) stays
-  in its ordinary section — usually `### Changed` or `### Fixed`; there is no `### Breaking` header —
-  and opens its bold summary with `Breaking (API shape):`, for example
+  in its ordinary section — usually `### Changed` or `### Fixed` — and opens its bold summary with
+  `Breaking (API shape):`, for example
   `- **Breaking (API shape): onboarding step 2 no longer accepts age_group.**`. The entry names what
-  a client has to change. A break is judged against the last release, so a route, or a behaviour
-  introduced and changed again between two releases, that no release shipped carries no marker.
+  a client has to change. Before a major release, one fragment under `### Breaking Changes` lists
+  every such entry in a line each, with what operators must do before upgrading. A break is judged
+  against the last release, so a route, or a behaviour introduced and changed again between two
+  releases, that no release shipped carries no marker.
 - A pull request with no user-visible change adds a fragment whose first line is exactly `none`;
   anything below that line is ignored, so the reason can be written underneath it.
 - `CHANGELOG.md` itself is edited directly only by release assembly and by corrections to text that

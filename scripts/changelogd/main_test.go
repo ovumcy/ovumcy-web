@@ -1113,6 +1113,24 @@ func TestAssembleOrdersSectionsIncludingTheTwoBeyondKeepAChangelog(t *testing.T)
 	}
 }
 
+// TestAssemblePutsBreakingChangesFirst pins that a major release's notes open
+// with their Breaking Changes section, whatever order the fragments use.
+func TestAssemblePutsBreakingChangesFirst(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n"+pointerLine+"\n")
+	writeFile(t, dir, "changelog.d/one.md", "### Added\n\n- **Added a page.**\n\n### Breaking Changes\n\n- **A route answers 403.**\n")
+
+	if _, err := assemble(dir, "3.0.0", "2026-02-02"); err != nil {
+		t.Fatalf("assemble: %v", err)
+	}
+	want := "# Changelog\n\n## [Unreleased]\n\n" + pointerLine + "\n\n## [3.0.0] - 2026-02-02\n\n" +
+		"### Breaking Changes\n\n- **A route answers 403.**\n\n" +
+		"### Added\n\n- **Added a page.**\n"
+	if got := readFile(t, dir, "CHANGELOG.md"); got != want {
+		t.Fatalf("assembled CHANGELOG.md mismatch:\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+}
+
 // TestAssembleCarriesTheRepositoryBacklogVerbatim runs assembly over a copy of
 // this repository's own CHANGELOG.md and fragments. The fixture above is small
 // and tidy; the real file carries multi-paragraph entries, nested bullets and

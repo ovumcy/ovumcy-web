@@ -66,7 +66,11 @@ const noneMarker = "none"
 // Changelog sections, then the two this changelog has always carried after them
 // ("### Internal" since 1.4.0, "### Dependencies" since 1.8.0). The list is
 // closed on purpose — a typo'd or invented header is what the check rejects.
+// "### Breaking Changes" (since 3.0.0) leads a major release's notes; its
+// entries are repeated, in summary, from the ordinary sections that carry the
+// "Breaking (API shape):" marker.
 var sectionOrder = []string{
+	"### Breaking Changes",
 	"### Added",
 	"### Changed",
 	"### Deprecated",
