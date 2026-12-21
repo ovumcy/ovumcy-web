@@ -10,7 +10,7 @@ Ovumcy's supported self-hosted baseline is a single application instance with a 
 **Setting up**
 - [Baseline Contract](#baseline-contract) · [Production Checklist](#production-checklist)
 - [Configuration Profiles](#configuration-profiles) — [required](#required-in-all-deployments), [local/private](#localprivate-base-compose-path), [public reverse-proxy](#public-reverse-proxy-stack), [advanced knobs](#advanced-knobs)
-- [Optional OIDC Sign-In](#optional-oidc-sign-in) · [Privacy Responsibility Split](#privacy-responsibility-split) · [Third-Party and Managed Hosting](#third-party-and-managed-hosting)
+- [Optional OIDC Sign-In](#optional-oidc-sign-in) · [Privacy Responsibility Split](#privacy-responsibility-split) · [Third-Party and Managed Hosting](#third-party-and-managed-hosting) · [Operator responsibilities (ASVS 5.0)](#operator-responsibilities-asvs-50)
 
 **Putting it behind a proxy**
 - [Reverse Proxy and HTTPS Contract](#reverse-proxy-and-https-contract) · [Reverse Proxy Examples](#reverse-proxy-examples)
@@ -199,6 +199,115 @@ Some hosting providers offer Ovumcy as a one-click app. None of them is affiliat
 - **Check which release it installs.** A provider's template pins a version and does not upgrade itself. Compare it with the latest release in [CHANGELOG.md](../CHANGELOG.md), and find out whether the provider upgrades existing installs or leaves that to you ([Safe Upgrade Procedure](#safe-upgrade-procedure)).
 - **Change a password you typed into the provider's panel.** A panel that creates your account from a password you enter there has seen that password. After the first sign-in, change it in Settings (which also signs out every other session) and generate a recovery code.
 - **Hosting for other people adds obligations.** If the instance holds other people's data, you need a data processing agreement with the provider: [docs/gdpr.md](gdpr.md).
+
+## Operator responsibilities (ASVS 5.0)
+
+Ovumcy is one process that serves plain HTTP and writes its logs to stderr. Everything around it — TLS, the proxy, the database link, log storage, egress policy — is yours. Each entry below names an [OWASP ASVS 5.0](https://github.com/OWASP/ASVS) requirement, what you must do, a command that shows it holds on your instance, and what the app already does. `HOST` stands for your public hostname. The settings named here are described in full under [Configuration Profiles](#configuration-profiles) and [Reverse Proxy and HTTPS Contract](#reverse-proxy-and-https-contract).
+
+### Transport and cookies
+
+**V3.3.1, V3.3.3, V12.2.1 — HTTPS only, Secure and `__Host-` cookies**
+- *You:* terminate TLS in front of the app, keep the app port off the network (no published host port in the proxy stacks; `LISTEN_ADDRESS` or `HOST_BIND_ADDRESS` on a direct run), and set `COOKIE_SECURE=true`.
+- *Verify:* `curl -sI https://HOST/login` shows `Set-Cookie` lines for `__Host-ovumcy_csrf` with `Secure`, and `curl -sI http://HOST:8080/` from outside the host fails to connect. At boot the log has no `WARNING: COOKIE_SECURE=false` line.
+- *App:* with `COOKIE_SECURE=true` every cookie carries `Secure` and a prefix (`__Host-` for the auth, CSRF and preference cookies, `__Secure-` for the path-scoped OIDC logout-bridge cookie, which cannot take `__Host-`) and the app sends HSTS. The default is `COOKIE_SECURE=false`: cookies then carry no `Secure` attribute and no prefix, and the app only logs that boot warning. The app itself listens on plain HTTP on every IPv4 interface unless `LISTEN_ADDRESS` says otherwise.
+
+**V4.1.2 — HTTP-to-HTTPS redirects**
+- *You:* decide what your proxy redirects. All three example proxies redirect port 80 to HTTPS for every path, API paths included (Caddy by default; Nginx with `return 301`; Traefik with a permanent entry-point redirection).
+- *Verify:* `curl -sI http://HOST/api/v1/days/2026-01-01` shows the redirect status and a `Location: https://` header, with no body served from the app.
+- *App:* issues no redirect to HTTPS itself. Point every API client and calendar subscription at the `https://` URL, so a client that sends `http://` fails visibly instead of being redirected silently. Under `PUBLIC_BASE_URL` an `http://` origin is refused while `COOKIE_SECURE=true`.
+
+**V4.1.3 — headers set by the proxy cannot be overridden by the client**
+- *You:* use a proxy that overwrites `X-Real-IP` with the peer address (the example configs do), keep `TRUST_PROXY_ENABLED=true` only behind a proxy you control, and list in `TRUSTED_PROXIES` the proxy's own address (`/32`), not a subnet other containers share.
+- *Verify:* read the proxy config for the overwrite (`header_up X-Real-IP {remote_host}` in the Caddyfile, `proxy_set_header X-Real-IP $remote_addr;` in `nginx.conf`; Traefik discards client-sent forwarding headers while `forwardedHeaders.insecure` is off), and check `TRUSTED_PROXIES` with `docker compose config | grep TRUSTED_PROXIES`. Anything inside the trusted network can still name any client address, which is why the trusted set stays minimal.
+- *App:* the rate limiters key on the rightmost `X-Forwarded-For` hop that is not in `TRUSTED_PROXIES`; with `PROXY_HEADER=X-Real-IP` the value is the one your proxy wrote. A trusted peer can set both headers, and the calendar-feed URL is built from the request's own host unless `PUBLIC_BASE_URL` is set, so set it.
+
+**V12.1.1, V12.1.2 — TLS versions and cipher suites**
+- *You:* the proxy owns both. The Nginx examples set `ssl_protocols TLSv1.2 TLSv1.3`; the Caddy and Traefik examples set no protocol or cipher option and use those servers' defaults for the version you run. If you need a stricter or older-client-compatible set, configure it in the proxy.
+- *Verify:* `nmap --script ssl-enum-ciphers -p 443 HOST` lists the protocol versions and suites offered; `openssl s_client -connect HOST:443 -tls1_1 </dev/null` must fail to negotiate.
+- *App:* has no TLS listener, so no version or suite to configure.
+
+**V12.2.2 — publicly trusted certificates**
+- *You:* use a certificate from a public CA. Caddy and Traefik examples obtain one through ACME (Traefik over the TLS-ALPN challenge, so port 443 must be reachable from the internet); Nginx uses the certificate you mount. A private CA is fine for a private instance, but then every client must trust it.
+- *Verify:* `openssl s_client -connect HOST:443 -servername HOST -verify_return_error </dev/null` ends with `Verify return code: 0 (ok)`; renew before expiry and watch the proxy log for ACME failures.
+- *App:* does not manage certificates. For OIDC it verifies the provider against the system roots, or against `OIDC_CA_FILE` when you name one.
+
+**V12.3.3 — the proxy-to-app hop**
+- *You:* keep it on loopback or a private Docker network that only the proxy and the app share.
+- *Verify:* `docker compose ps` shows no host port published for the `ovumcy` service in a proxy stack, and `docker network inspect <network>` lists only the containers you expect.
+- *App:* the hop is plain HTTP by design; the examples terminate TLS only at the proxy.
+
+**V12.3.1 — encrypted links for everything else**
+- *You, database:* the bundled Postgres stacks connect with `sslmode=disable`, which is acceptable only on the stack's own single-host network. For a database anywhere else follow [TLS between the app and Postgres](#tls-between-the-app-and-postgres). The SQLite default has no network database link.
+- *You, webhook:* a reminder webhook is an owner-entered URL, and the app accepts both `http://` and `https://` schemes. A reminder sent to an `http://` endpoint leaves the host unencrypted. If that matters on your instance, tell your owners to use `https://` endpoints, or deny plain-HTTP egress at your firewall.
+- *Verify:* `docker compose exec ovumcy ovumcy webhook show <email>` prints the stored destination for an account (see [Running the operator CLI against the container](#running-the-operator-cli-against-the-container)); for the database, check that the URL in `DATABASE_URL_FILE` carries `sslmode=verify-full`.
+- *App:* OIDC issuer, redirect and post-logout URLs must be `https://` or the boot is refused. Webhook delivery refuses redirects, resolves the host once and dials the address it checked. It honours no `HTTPS_PROXY`, and no allowlist of ports.
+
+### Sessions
+
+**V7.4.5 — ending sessions as an administrator**
+- *You:* there is no in-app administrator. Use the operator CLI from shell access to the host or container.
+- *Verify:* after the command, the account's old cookie gets the sign-in page, not the app.
+- *App:* `ovumcy reset-password <email>` and `ovumcy users set-email <old> <new>` end that account's sessions in the same database write; `ovumcy users delete` removes the account. Rotating `SECRET_KEY` ends every session of every account, with the consequences listed under [Secret Handling and Rotation](#secret-handling-and-rotation). There is no command that ends only the sessions of one account without changing its credentials or login identity.
+
+### Communications, secrets and credentials
+
+**V13.1.1 — inventory of what the app talks to**
+- *You:* allow exactly the connections below and no others.
+- *Verify:* on a default install, capture traffic from the container (for example `docker run --rm --net container:<ovumcy> nicolaka/netshoot tcpdump -ni any not port 8080`) while using the app: nothing leaves.
+
+| Connection | When | Where to | Protocol |
+| --- | --- | --- | --- |
+| Reverse proxy to app | always, behind a proxy | the app's `PORT` (8080) | HTTP, private network |
+| In-container health probe (`ovumcy healthcheck`, `readycheck`) | always | the app's own listener, on loopback | HTTP |
+| Postgres | `DB_DRIVER=postgres` | the host in `DATABASE_URL` | PostgreSQL, TLS per `sslmode` |
+| OIDC provider | `OIDC_ENABLED=true` | the issuer origin in `OIDC_ISSUER_URL` and the endpoints its discovery document names on that origin | HTTPS |
+| Reminder webhook | an owner saves a webhook and the reminder pass runs (`ovumcy notify`, or `REMINDER_SCHEDULER_ENABLED=true`) | any public host the owner enters; private ranges refused by default under open registration, cloud-metadata addresses always | HTTP or HTTPS |
+
+- *App:* the default install (SQLite, no OIDC, no webhook) opens no outbound connection. The only place a user chooses an external location is the reminder webhook.
+
+**V13.2.1, V13.2.3 — database credentials**
+- *You:* the SQLite default has no inter-component channel to authenticate. With Postgres, give the app its own database role and a long random password (`openssl rand -hex 24`), and rotate it when staff or hosts change. The bundled stacks refuse to start while `POSTGRES_PASSWORD` is empty, and the templates ship no default value; do not paste an example password from any tutorial.
+- *Verify:* `docker compose config` exits non-zero while `POSTGRES_PASSWORD` is empty; `docker compose exec postgres psql -U <user> -d <db> -c '\du'` lists the roles that exist.
+- *App:* has no built-in credential. The database password and the OIDC client secret are static values the app reads once at boot; neither is short-lived or certificate-based.
+
+**V13.2.2 — least privilege of the database role**
+- *You:* on an external database, create a dedicated role that owns only the application's database; it needs no superuser and no rights on other databases. In the bundled stacks the role named by `POSTGRES_USER` is the image's bootstrap superuser of that private instance, so share that Postgres with nothing else.
+- *Verify:* `psql -c '\du <role>'` shows no `Superuser`, `Create role` or `Create DB` attribute on an external role.
+- *App:* runs as uid `10001` with every capability dropped and a read-only root filesystem ([Container hardening](#container-hardening-and-resource-limits)). It runs its own schema migrations at boot, so its database role needs DDL rights on its own database; no migration creates a Postgres extension.
+
+**V13.2.4, V13.2.5 — allowlist of outbound destinations**
+- *You:* the app ships no outbound allowlist. If you want one, enforce it outside the app: a default-deny egress rule for the `ovumcy` container (a firewall rule, or an internal-only Docker network) that opens only the connections in the table above.
+- *Verify:* in the app's network namespace, an address you did not allow is unreachable: `docker run --rm --net container:<ovumcy> busybox:stable wget -T 5 -qO- http://203.0.113.1/` must time out or be refused.
+- *App:* the OIDC endpoints are pinned to the configured issuer origin. The webhook guard is an address check, not a host or port allowlist: any public `http(s)` host and port an owner enters can be reached. The app works with no route out at all.
+
+**V13.3.1 — secrets management**
+- *You:* keep secrets in files, not the environment: `SECRET_KEY_FILE`, `DATABASE_URL_FILE`, `OIDC_CLIENT_SECRET_FILE`, mounted read-only and readable by uid `10001` ([Reverse Proxy Examples](#reverse-proxy-examples)). The app supports no vault or key-management service. A secret passed as an environment variable is shown by `docker inspect`; the bundled Postgres stacks build `DATABASE_URL` that way, so their database password is visible to anyone with access to the Docker daemon.
+- *Verify:* `docker inspect <ovumcy> --format '{{json .Config.Env}}'` contains no `SECRET_KEY=` entry and no key value; `ls -l secrets/` shows mode `600` in a `700` directory.
+- *App:* the image contains no secret, and a key shorter than 32 bytes or a known placeholder refuses the boot.
+
+### Logs
+
+**V16.1.1, V16.2.3 — what is logged, where it goes, how long it stays**
+- *You:* the app has no retention of its own; set it where the logs land.
+
+| Layer | What it writes | Where | Retention and access |
+| --- | --- | --- | --- |
+| Ovumcy | request line (status, latency, method, sanitized path), always-on diagnostics, boot lines, and `security event:` lines when `AUDIT_LOG_ENABLED=true` ([format and fields](security/logging.md)) | stderr only; it opens no log file and has no syslog or remote sink | the container runtime's: set `logging:` limits ([Log retention](#container-hardening-and-resource-limits)); same access class as the database |
+| Reverse proxy | per its own config; the Nginx example writes an access log with the calendar-feed token masked, the Caddy and Traefik examples write none | proxy container | the proxy's own; if you add an access log, mask `/calendar/feed/<token>.ics` first |
+| Database | per Postgres settings | Postgres container | your Postgres logging settings |
+
+- *Verify:* `docker compose logs --no-log-prefix ovumcy | head` shows only the lines above; `docker inspect <ovumcy> --format '{{json .HostConfig.LogConfig}}'` shows the driver and the limits you set.
+- *App:* nothing is written to a file or sent to a service other than stderr.
+
+**V16.4.2 — protecting logs from access and change**
+- *You:* restrict who can read container logs and the log driver's files on the host, and ship a copy to a store the application's host cannot rewrite if you need tamper evidence. Treat the stream as sensitive as the database: it can carry `user_id` values and webhook destination hostnames.
+- *Verify:* `ls -l /var/lib/docker/containers/<id>/*-json.log` (default driver) shows it readable by root only.
+- *App:* writes no log file of its own, so protection and immutability are those of your runtime and host.
+
+**V16.4.3 — logs to a separate system**
+- *You:* this is an operator task; the app ships nothing off the host. Use a Docker logging driver (journald with persistent storage, syslog, a collector) pointing at a system outside the host, and alert on the lines [Incident Response](incident-response.md#triage) names.
+- *Verify:* restart the container and find its `Ovumcy listening on` banner line on the receiving system.
+- *App:* emits to stderr only. None of the shipped compose files configures a forwarder.
 
 ## Reverse Proxy and HTTPS Contract
 
