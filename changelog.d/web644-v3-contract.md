@@ -9,8 +9,8 @@
   - Every request except `POST /api/v1/imports/json` with a valid session is refused with `413 request_too_large` past 256 KiB, on the wire and after decompression (it was 16 MiB).
   - `POST /api/v1/imports/json` refuses a file naming more than 200 new custom symptoms with `400 import file names too many new symptoms`; it used to restore the file with those names dropped.
   - Registration, password reset, password change and local-password setup refuse a common password with `400 password too common`.
-  - `POST /api/v1/auth/login` answers `403 two-factor unavailable` for an account whose TOTP secret no longer decrypts (it used to send it to a forced reset); the OIDC callback redirects to `/login` with the same message, and the `totp_unverifiable` reset cause is gone.
-  - A forced reset reached through SSO on an account with two-factor sign-in passes the 2FA challenge first; `POST /api/v1/auth/2fa/verify` then answers `403 password change required` (a browser is sent to `/reset-password`) instead of a session.
+  - `POST /api/v1/sessions` answers `403 two-factor unavailable` for an account whose TOTP secret no longer decrypts (it used to send it to a forced reset); the OIDC callback redirects to `/login` with the same message, and the `totp_unverifiable` reset cause is gone.
+  - A forced reset reached through SSO on an account with two-factor sign-in passes the 2FA challenge first; `POST /api/v1/sessions/2fa-challenge` then answers `403 password change required` (a browser is sent to `/reset-password`) instead of a session.
   - An operator-forced reset of an account with two-factor sign-in keeps its recovery code and shows no recovery-code page.
 - **Operators.**
   - Sign-up closes after the first account unless `REGISTRATION_MODE=open` is set; `OIDC_AUTO_PROVISION=true` refuses to start without it, and so does `ovumcy link-oidc-identity`.
