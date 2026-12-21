@@ -113,14 +113,36 @@ for transparency rather than to close a compliance gap.
 ## ignis-100K password list
 
 - **Project:** [Pwdb-Public](https://github.com/ignis-sec/Pwdb-Public) by Ata Hakçıl, MIT licensed
-- **Files:** `internal/services/common_passwords.txt` — the first 3100 entries of its
-  `ignis-100K` list that are at least 8 characters, ASCII, lower-cased and de-duplicated,
-  embedded via `go:embed` as the weak-password denylist and shipped in the binary.
-- **License:** MIT, Copyright (c) 2020 Ata Hakçıl. The permission notice of the MIT license
-  applies to this file's contents: permission is granted, free of charge, to use, copy, modify
-  and distribute the list, provided the copyright notice and permission notice are included
-  in copies or substantial portions of it; the list is provided "AS IS", without warranty of
-  any kind.
+- **Files:** `internal/services/common_passwords.txt` — its first 3100 entries are the first
+  3100 of the `ignis-100K` list that are at least 8 characters, ASCII, lower-cased and
+  de-duplicated; the 58 entries after them are curated by this project and are not part of
+  that list. The file is embedded via `go:embed` as the weak-password denylist and shipped in
+  the binary.
+- **License:** MIT, reproduced verbatim:
+
+```text
+MIT License
+
+Copyright (c) 2020 Ata Hakçıl
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## esbuild (build-time only)
 
