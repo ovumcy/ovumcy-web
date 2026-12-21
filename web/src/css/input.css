@@ -1742,6 +1742,29 @@
     padding-top: min(1rem, 16px);
   }
 
+  /* A phone shows ring and ribbon together by default, and the journal's day
+     switch has to start above the tab bar at 390x844 (the acceptance line: quick
+     actions reachable on a phone without scrolling), so the vertical rhythm of
+     the card tightens here; nothing is hidden. */
+  @media (max-width: 640px) {
+    &.card > .dashboard-cycle-ribbon-wrap {
+      margin-top: min(0.5rem, 8px);
+    }
+
+    &.card .dashboard-status-top > .dashboard-cycle-lead {
+      margin-top: min(0.5rem, 8px);
+    }
+
+    &.card .dashboard-status-line > .dashboard-status-item:first-child {
+      margin-top: min(0.5rem, 8px);
+    }
+
+    &.card .dashboard-status-line > :is(.dashboard-status-item:has(> [data-dashboard-next-period]), [data-dashboard-next-period-paused]) {
+      margin-top: min(0.75rem, 12px);
+      padding-top: min(0.75rem, 12px);
+    }
+  }
+
   /* Only the ring, on a wide screen: one centred column. */
   @media (min-width: 641px) {
     :root[data-cycle-ribbon='off']:not([data-cycle-ring='off']) &.card:has([data-cycle-ring-visible='true']) {
@@ -2439,6 +2462,11 @@
   flex-wrap: wrap;
   gap: 0.35rem 1rem;
   margin: 0.6rem 0 0;
+
+  @media (width < 40rem) {
+    gap: min(0.25rem, 4px) 1rem;
+    margin-top: min(0.4rem, 6px);
+  }
   padding: 0;
   list-style: none;
   font-size: var(--text-xs);
@@ -2541,6 +2569,12 @@
   align-items: start;
   gap: 1.25rem 1.5rem;
 
+  /* The stacked rows sit closer on a phone (capped in px: rem doubles with the
+     text size), so the journal starts higher on the first screen. */
+  @media (width < 40rem) {
+    row-gap: min(0.75rem, 12px);
+  }
+
   @media (width >= 64rem) {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
 
@@ -2557,6 +2591,10 @@
   justify-content: space-between;
   gap: 0.75rem 1rem;
   min-width: 0;
+
+  @media (width < 40rem) {
+    row-gap: min(0.5rem, 8px);
+  }
 }
 
 @utility dashboard-page-title-row {
@@ -2592,6 +2630,10 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   min-width: 0;
+
+  @media (width < 40rem) {
+    gap: min(0.5rem, 8px);
+  }
   /* The cycle card's width, queried by dashboard-status-header. */
   container: cycle-card / inline-size;
 }
@@ -6244,6 +6286,17 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem;
+
+  /* A long destructive label (the 2FA-disable confirm) used to wrap under
+     Cancel as a lone, narrower button. Each button grows to share the row, and
+     one that does not fit beside the other takes a full row of its own, so the
+     pair either sits side by side or stacks cleanly. */
+  & > * {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
 }
 
 /* A one-time secret on the selection fill, in the accent: the accent on

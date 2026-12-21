@@ -166,6 +166,30 @@ test.describe('Dashboard on small screens', () => {
     await expect(ribbonView).toBeVisible();
   });
 
+  test('at 390x844 with both views shown the diary heading and its day switch sit above the fold (WEB-644)', async ({
+    page,
+  }) => {
+    const anchor = await registerAndOnboardWithStartDaysAgo(page, 'dash-fold', 10);
+    for (const offset of [-89, -58, -29]) {
+      await markCycleStartViaAPI(page, shiftISODate(anchor, offset));
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/dashboard');
+    // Both views at once is the default the check is about.
+    await expect(page.locator('[data-dashboard-cycle-ring] svg')).toBeVisible();
+    await expect(page.locator('[data-cycle-ribbon-view]')).toBeVisible();
+
+    const heading = page.locator('.dashboard-journal-card .journal-subtitle');
+    const box = await heading.boundingBox();
+    expect(box, 'the diary heading is rendered').not.toBeNull();
+    // The tab bar covers the foot of the viewport: the quick action must clear it.
+    const tabbar = await page.locator('nav.mobile-tabbar').boundingBox();
+    const fold = tabbar ? tabbar.y : 844;
+    expect(box!.y + box!.height, `diary heading bottom vs the fold at ${fold}px`).toBeLessThan(fold);
+    const entrySwitch = await page.locator('.dashboard-entry-switch').boundingBox();
+    expect(entrySwitch!.y + entrySwitch!.height, 'the Yesterday/Today switch is reachable without scrolling').toBeLessThan(fold);
+  });
+
   test('a cycle past the 60-day ribbon says it is cut off', async ({ page }) => {
     const anchor = await registerAndOnboardWithStartDaysAgo(page, 'dash-ribbon-cap', 60);
     for (const offset of [-140, -70]) {
