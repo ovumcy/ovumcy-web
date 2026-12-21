@@ -566,6 +566,16 @@ func (service *AuthService) BuildPasswordResetToken(secretKey []byte, userID uin
 	return BuildPasswordResetToken(secretKey, userID, storedHash, sessionVersion, epoch, purpose, ttl, now)
 }
 
+// BuildPasswordResetTokenAfterSecondFactor forwards to the package-level
+// builder of the same name.
+func (service *AuthService) BuildPasswordResetTokenAfterSecondFactor(secretKey []byte, userID uint, storedHash string, sessionVersion int, purpose string, secondFactor string, ttl time.Duration, now time.Time) (string, error) {
+	epoch, err := service.SessionEpoch()
+	if err != nil {
+		return "", err
+	}
+	return BuildPasswordResetTokenAfterSecondFactor(secretKey, userID, storedHash, sessionVersion, epoch, purpose, secondFactor, ttl, now)
+}
+
 func (service *AuthService) BuildAuthSessionTokenWithSessionID(secretKey []byte, userID uint, role string, sessionVersion int, ttl time.Duration, now time.Time) (string, string, error) {
 	epoch, err := service.SessionEpoch()
 	if err != nil {
@@ -683,6 +693,15 @@ func (service *AuthService) resolveUserAndGrantByResetToken(ctx context.Context,
 	// ResetPasswordAndRotateRecoveryCodeCAS, which keys on this row's version
 	// as well as its password hash.
 	if !AuthSessionVersionsMatch(claims.SessionVersion, user.AuthSessionVersion) {
+		return nil, nil, ErrInvalidResetToken
+	}
+	// A forced reset of an account with TOTP on is minted only after its
+	// second-factor challenge, and the token names the factor that passed. One
+	// naming none was minted on a single factor — by a release before the
+	// challenge, still inside its TTL after an upgrade that keeps the session
+	// epoch — and redeems to nothing: the owner signs in again and meets the
+	// challenge.
+	if isForcedPasswordResetPurpose(claims.Purpose) && user.TOTPEnabled && claims.SecondFactor == "" {
 		return nil, nil, ErrInvalidResetToken
 	}
 	if err := ValidateSupportedWebUser(&user); err != nil {

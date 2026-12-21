@@ -544,11 +544,10 @@ func TestOIDCLoginServiceAuthenticateSetsRequiresTOTPForLinkedTOTPAccount(t *tes
 
 // TestOIDCLoginServiceAuthenticateMustChangePasswordStillRequiresTOTP pins the
 // order the OIDC arm takes for an account carrying BOTH MustChangePassword and
-// TOTPEnabled: the second factor first, then the forced reset. The local arm
-// lets the reset outrank TOTP because the owner has just typed the password
-// (TestLoginServiceForcedResetOutranksTOTPForAnAccountWithBothFlags); here the
-// provider exchange is the only factor, so a reset token minted off it alone
-// would be a one-factor path to a new password and a fresh recovery code.
+// TOTPEnabled: the second factor first, then the forced reset, as on the local
+// arm (TestLoginServiceForcedResetOfATOTPAccountRaisesTheChallenge): a reset
+// token minted off the provider exchange alone would be a one-factor path to a
+// new password and a session.
 func TestOIDCLoginServiceAuthenticateMustChangePasswordStillRequiresTOTP(t *testing.T) {
 	t.Parallel()
 

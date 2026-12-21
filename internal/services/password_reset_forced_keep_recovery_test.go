@@ -10,13 +10,15 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode pins the redeem's
-// choice between the rotating write and the keeping one, per token purpose and
-// account posture. An operator-forced token is reached on the password alone, so
-// for an account with two-factor on it must mint no code and leave the stored
-// hash and its reveal mark as they are; a recovery token (the owner spent their
-// own code) and an account without two-factor still rotate as before.
-func TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode(t *testing.T) {
+// TestForcedResetKeepsTheRecoveryCodeUnlessItsChallengeSpentIt pins the redeem's
+// choice between the rotating write and the keeping one, per token purpose, the
+// factor the token names and the account posture. A forced token for an account
+// with two-factor on mints no code and leaves the stored hash and its reveal
+// mark as they are, unless it names the recovery code as the factor its
+// challenge passed with: that challenge spent the code, and only then is a new
+// one minted (an authenticator-answered reset of an account that held no code
+// mints none). A recovery token and an account without two-factor rotate.
+func TestForcedResetKeepsTheRecoveryCodeUnlessItsChallengeSpentIt(t *testing.T) {
 	secret := []byte("test-secret-forced-keep")
 	now := time.Date(2026, time.June, 11, 10, 0, 0, 0, time.UTC)
 	revealedAt := now.Add(-24 * time.Hour)
@@ -24,6 +26,7 @@ func TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode(t *testing.T) 
 	cases := []struct {
 		name               string
 		purpose            string
+		secondFactor       string
 		totpEnabled        bool
 		localSignIn        bool
 		wantKeep           bool
@@ -32,15 +35,17 @@ func TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode(t *testing.T) 
 		// challenge answered with the code leaves it.
 		noStoredCode bool
 	}{
-		{name: "forced local with two-factor on keeps the code", purpose: PasswordResetTokenPurposeForcedLocal, totpEnabled: true, localSignIn: true, wantKeep: true, wantStoredHashKept: true},
-		{name: "forced OIDC with two-factor on keeps the code", purpose: PasswordResetTokenPurposeForcedOIDC, totpEnabled: true, localSignIn: true, wantKeep: true, wantStoredHashKept: true},
+		{name: "forced local with two-factor on keeps the code", purpose: PasswordResetTokenPurposeForcedLocal, secondFactor: PasswordResetSecondFactorAuthenticator, totpEnabled: true, localSignIn: true, wantKeep: true, wantStoredHashKept: true},
+		{name: "forced OIDC with two-factor on keeps the code", purpose: PasswordResetTokenPurposeForcedOIDC, secondFactor: PasswordResetSecondFactorAuthenticator, totpEnabled: true, localSignIn: true, wantKeep: true, wantStoredHashKept: true},
 		{name: "forced local without two-factor rotates", purpose: PasswordResetTokenPurposeForcedLocal, totpEnabled: false, localSignIn: true},
 		{name: "forced OIDC without two-factor rotates", purpose: PasswordResetTokenPurposeForcedOIDC, totpEnabled: false, localSignIn: true},
 		{name: "recovery with two-factor on rotates", purpose: PasswordResetTokenPurposeRecovery, totpEnabled: true, localSignIn: true},
 		{name: "recovery without two-factor rotates", purpose: PasswordResetTokenPurposeRecovery, totpEnabled: false, localSignIn: true},
-		{name: "forced OIDC with two-factor on an OIDC-only instance mints none and clears the hash", purpose: PasswordResetTokenPurposeForcedOIDC, totpEnabled: true, localSignIn: false},
-		{name: "forced OIDC with two-factor on and the code spent at the challenge mints a new one", purpose: PasswordResetTokenPurposeForcedOIDC, totpEnabled: true, localSignIn: true, noStoredCode: true},
-		{name: "forced local with two-factor on and no stored code still mints none", purpose: PasswordResetTokenPurposeForcedLocal, totpEnabled: true, localSignIn: true, noStoredCode: true, wantKeep: true, wantStoredHashKept: true},
+		{name: "forced OIDC with two-factor on an OIDC-only instance mints none and clears the hash", purpose: PasswordResetTokenPurposeForcedOIDC, secondFactor: PasswordResetSecondFactorAuthenticator, totpEnabled: true, localSignIn: false},
+		{name: "forced OIDC with the code spent at the challenge mints a new one", purpose: PasswordResetTokenPurposeForcedOIDC, secondFactor: PasswordResetSecondFactorRecoveryCode, totpEnabled: true, localSignIn: true, noStoredCode: true},
+		{name: "forced local with the code spent at the challenge mints a new one", purpose: PasswordResetTokenPurposeForcedLocal, secondFactor: PasswordResetSecondFactorRecoveryCode, totpEnabled: true, localSignIn: true, noStoredCode: true},
+		{name: "forced OIDC answered by the authenticator with no stored code mints none", purpose: PasswordResetTokenPurposeForcedOIDC, secondFactor: PasswordResetSecondFactorAuthenticator, totpEnabled: true, localSignIn: true, noStoredCode: true, wantKeep: true, wantStoredHashKept: true},
+		{name: "forced local answered by the authenticator with no stored code mints none", purpose: PasswordResetTokenPurposeForcedLocal, secondFactor: PasswordResetSecondFactorAuthenticator, totpEnabled: true, localSignIn: true, noStoredCode: true, wantKeep: true, wantStoredHashKept: true},
 	}
 
 	for _, tc := range cases {
@@ -68,9 +73,9 @@ func TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode(t *testing.T) 
 			authSvc.ConfigureSessionEpoch(testSessionEpoch)
 			resetSvc := NewPasswordResetService(authSvc, nil)
 
-			token, err := authSvc.BuildPasswordResetToken(secret, 42, string(originalHash), 1, tc.purpose, 10*time.Minute, now)
+			token, err := authSvc.BuildPasswordResetTokenAfterSecondFactor(secret, 42, string(originalHash), 1, tc.purpose, tc.secondFactor, 10*time.Minute, now)
 			if err != nil {
-				t.Fatalf("BuildPasswordResetToken: %v", err)
+				t.Fatalf("BuildPasswordResetTokenAfterSecondFactor: %v", err)
 			}
 
 			delivered, deliveredCode := 0, "unset"
@@ -147,9 +152,9 @@ func TestForcedResetOfATwoFactorAccountSurfacesAFailedWrite(t *testing.T) {
 	}, updateRecoveryPassErr: ErrResetTokenAlreadyConsumed}
 	authSvc := NewAuthService(repo)
 	authSvc.ConfigureSessionEpoch(testSessionEpoch)
-	token, err := authSvc.BuildPasswordResetToken(secret, 42, string(originalHash), 1, PasswordResetTokenPurposeForcedLocal, 10*time.Minute, now)
+	token, err := authSvc.BuildPasswordResetTokenAfterSecondFactor(secret, 42, string(originalHash), 1, PasswordResetTokenPurposeForcedLocal, PasswordResetSecondFactorAuthenticator, 10*time.Minute, now)
 	if err != nil {
-		t.Fatalf("BuildPasswordResetToken: %v", err)
+		t.Fatalf("BuildPasswordResetTokenAfterSecondFactor: %v", err)
 	}
 
 	user, code, err := NewPasswordResetService(authSvc, nil).CompleteReset(context.Background(), secret, token, "EvenStronger2", "EvenStronger2", now.Add(time.Minute), true, noopRecoveryCodeDelivery)
@@ -181,6 +186,7 @@ func TestResolveUserByResetTokenRefusesWhatTheRedeemCannotHonour(t *testing.T) {
 		{name: "local sign-in off for the account", mutate: func(repo *stubAuthUserRepo) { repo.user.LocalAuthEnabled = false }},
 		{name: "no stored password", mutate: func(repo *stubAuthUserRepo) { repo.user.PasswordHash = "" }},
 		{name: "unsupported role", mutate: func(repo *stubAuthUserRepo) { repo.user.Role = "viewer" }},
+		{name: "forced token naming no second factor for a two-factor account", mutate: func(repo *stubAuthUserRepo) { repo.user.TOTPEnabled = true }},
 		{name: "control: the owner resolves", wantUser: true},
 	}
 	for _, tc := range cases {

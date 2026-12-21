@@ -207,7 +207,7 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 		//
 		// With TOTP on, that one factor is not enough to mint it: the owner
 		// clears the second factor first, on the challenge page, and only that
-		// challenge mints the token (VerifyTOTPLogin → completeForcedOIDCReset).
+		// challenge mints the token (VerifyTOTPLogin → completeForcedReset).
 		// SignInStop runs before the challenge is raised, so a reset that could
 		// never be issued (no local password, no code that could pass) is
 		// refused here rather than after the owner has typed a code.
@@ -229,7 +229,7 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 			handler.logSecurityEvent(c, "auth.oidc_callback", "totp_required", securityEventField("cause", result.ResetCause))
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/auth/2fa")
 		}
-		if spec, fields, err := handler.issueForcedOIDCReset(c, &result.User); err != nil {
+		if spec, fields, err := handler.issueForcedReset(c, &result.User, services.PasswordResetTokenPurposeForcedOIDC, ""); err != nil {
 			handler.logSecurityError(c, "auth.oidc_callback", spec, fields...)
 			handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
@@ -444,18 +444,23 @@ func (handler *Handler) RedirectOIDCLogout(c fiber.Ctx) error {
 	return c.Redirect().Status(fiber.StatusSeeOther).To(providerLogoutURL)
 }
 
-// issueForcedOIDCReset mints the forced-from-OIDC reset token for user and
-// seals it into the reset cookie. The token is bound to the stored password
-// fingerprint, so an account with no local password (OIDC-provisioned) cannot
-// be issued one; its way back is the operator path, `ovumcy reset-password
-// --full` (docs/self-hosted.md). SignInStop names that refusal before any
-// token is attempted; the link refusal reads the same predicate
-// (claimedElsewhereError).
-func (handler *Handler) issueForcedOIDCReset(c fiber.Ctx, user *models.User) (APIErrorSpec, []SecurityEventField, error) {
+// issueForcedReset mints a forced reset token of purpose for user and seals it
+// into the reset cookie; secondFactor names the factor its challenge passed
+// with, "" for an account without TOTP, where none was asked. The token is
+// bound to the stored password fingerprint, so an account with no local
+// password (OIDC-provisioned) cannot be issued one; its way back is the
+// operator path, `ovumcy reset-password --full` (docs/self-hosted.md).
+// SignInStop names that refusal before any token is attempted; the link
+// refusal reads the same predicate (claimedElsewhereError).
+func (handler *Handler) issueForcedReset(c fiber.Ctx, user *models.User, purpose string, secondFactor string) (APIErrorSpec, []SecurityEventField, error) {
 	issueErr := handler.oidcService.SignInStop(*user)
 	var token string
 	if issueErr == nil {
-		token, issueErr = handler.passwordResetSvc.IssueResetTokenForUser(handler.secretKey, user, services.PasswordResetTokenPurposeForcedOIDC, resetTokenTTL, time.Now())
+		if secondFactor == "" {
+			token, issueErr = handler.passwordResetSvc.IssueResetTokenForUser(handler.secretKey, user, purpose, resetTokenTTL, time.Now())
+		} else {
+			token, issueErr = handler.passwordResetSvc.IssueForcedResetTokenAfterSecondFactor(handler.secretKey, user, purpose, secondFactor, resetTokenTTL, time.Now())
+		}
 	}
 	if issueErr != nil {
 		return mapForcedOIDCResetIssueError(issueErr), forcedOIDCResetStopFields(issueErr), issueErr
