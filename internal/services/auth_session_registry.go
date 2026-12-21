@@ -53,13 +53,13 @@ type AuthSessionView struct {
 	CurrentOnIt bool
 }
 
-// RegisterIssuedAuthSession records a session at the moment it is minted, so the
-// owner sees it before its first request.
-func (service *AuthService) RegisterIssuedAuthSession(ctx context.Context, userID uint, sessionID string, sessionVersion int, issuedAt time.Time, ttl time.Duration) error {
+// RegisterIssuedAuthSession records a session (IssuedAuthSession) at the moment
+// it is issued, so the owner sees it before its first request.
+func (service *AuthService) RegisterIssuedAuthSession(ctx context.Context, session models.AuthSession) error {
 	if service.sessions == nil {
 		return nil
 	}
-	return service.sessions.RegisterAuthSession(ctx, IssuedAuthSession(userID, sessionID, sessionVersion, issuedAt, ttl))
+	return service.sessions.RegisterAuthSession(ctx, session)
 }
 
 // IssuedAuthSession is the registry row of a session being minted.
@@ -178,6 +178,11 @@ func (service *AuthService) RevokePriorAuthSession(ctx context.Context, secretKe
 	}
 	claims, err := service.verifyAuthSessionTokenWithoutStorage(secretKey, rawToken, now)
 	if err != nil || claims.UserID == 0 || strings.TrimSpace(claims.SessionID) == "" {
+		return
+	}
+	// A cookie the registry has not met yet needs its row before it can be
+	// ended: without one the next request that carries it would register it live.
+	if err := service.checkAuthSessionRegistry(ctx, claims, now); err != nil {
 		return
 	}
 	_, _ = service.sessions.RevokePriorAuthSession(ctx, claims.UserID, AuthSessionIDHash(claims.SessionID), now)

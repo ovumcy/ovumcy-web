@@ -76,6 +76,16 @@ func (repo *OIDCIdentityRepository) CreateAndRevokeSessions(ctx context.Context,
 	})
 }
 
+// RequireOwnerSession refuses with models.ErrAuthSessionVersionChanged unless
+// the account is still at sessionVersion and the requesting device was not
+// ended meanwhile: the check a link write carries, for a confirmation that has
+// nothing to write.
+func (repo *OIDCIdentityRepository) RequireOwnerSession(ctx context.Context, userID uint, sessionVersion int) error {
+	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return requireOwnerSessionVersionForUpdate(ctx, tx, userID, sessionVersion)
+	})
+}
+
 // ListByUser returns the identities bound to userID, oldest first. A zero
 // userID lists nothing.
 func (repo *OIDCIdentityRepository) ListByUser(ctx context.Context, userID uint) ([]models.OIDCIdentity, error) {

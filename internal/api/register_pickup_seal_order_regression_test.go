@@ -297,7 +297,77 @@ func registerPickupWithConsumeFault(t *testing.T, store *registerPickupConsumeFa
 	// page slot rather than the CSRF-exempt one; the callers below read the
 	// page-slot flash via mustReadFlashPayload.
 	sameOriginNavigation.applyTo(welcomeRequest)
-	return mustAppResponse(t, testApp, welcomeRequest)
+	response := mustAppResponse(t, testApp, welcomeRequest)
+	// The discarded session must not stay listed as a signed-in device nobody
+	// holds (WEB-647).
+	if rows := registeredSessionCount(t, database, registeredUser.ID); rows != 0 {
+		t.Fatalf("a pickup that did not spend its grant registered %d session(s), want 0", rows)
+	}
+	return response
+}
+
+func registeredSessionCount(t *testing.T, database *gorm.DB, userID uint) int64 {
+	t.Helper()
+	var rows int64
+	if err := database.Model(&models.AuthSession{}).Where("user_id = ?", userID).Count(&rows).Error; err != nil {
+		t.Fatalf("count registered sessions: %v", err)
+	}
+	return rows
+}
+
+// TestRegisterPickupSurvivesARegistryThatCannotBeWritten (WEB-647): once the
+// grant is spent the recovery code is shown nowhere else, so a failed registry
+// insert does not refuse the pickup; the session's first request registers it.
+// The control is the same pickup with a working registry.
+func TestRegisterPickupSurvivesARegistryThatCannotBeWritten(t *testing.T) {
+	for name, faulted := range map[string]bool{"working registry": false, "failing insert": true} {
+		t.Run(name, func(t *testing.T) {
+			app, database := newOnboardingTestApp(t)
+			email := "pickup-registry@example.com"
+			registered := mustAppResponse(t, app, registerRequest(email))
+			pickup := responseCookieValue(registered.Cookies(), registerPickupCookieName)
+			if pickup == "" {
+				t.Fatal("expected pickup cookie after register")
+			}
+			var user models.User
+			if err := database.Where("email = ?", email).First(&user).Error; err != nil {
+				t.Fatalf("load registered user: %v", err)
+			}
+			if faulted {
+				if err := database.Exec(`CREATE TRIGGER fail_register BEFORE INSERT ON auth_sessions BEGIN SELECT RAISE(ABORT, 'injected'); END`).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			request := httptest.NewRequest(http.MethodGet, "/register/welcome", nil)
+			request.Header.Set("Cookie", registerPickupCookieName+"="+pickup)
+			response := mustAppResponse(t, app, request)
+			auth := responseCookieValue(response.Cookies(), authCookieName)
+			if response.Header.Get("Location") != "/register" || auth == "" || responseCookieValue(response.Cookies(), recoveryCodeCookieName) == "" {
+				t.Fatalf("pickup: status %d to %q, auth cookie set %t; want the session and the recovery code", response.StatusCode, response.Header.Get("Location"), auth != "")
+			}
+
+			want := int64(1)
+			if faulted {
+				want = 0
+			}
+			if rows := registeredSessionCount(t, database, user.ID); rows != want {
+				t.Fatalf("%d registered session(s) after the pickup, want %d", rows, want)
+			}
+			if !faulted {
+				return
+			}
+			if err := database.Exec(`DROP TRIGGER fail_register`).Error; err != nil {
+				t.Fatal(err)
+			}
+			next := httptest.NewRequest(http.MethodGet, "/register", nil)
+			next.Header.Set("Cookie", authCookieName+"="+auth)
+			_ = mustAppResponse(t, app, next).Body.Close()
+			if rows := registeredSessionCount(t, database, user.ID); rows != 1 {
+				t.Fatalf("%d registered session(s) after the first request, want 1", rows)
+			}
+		})
+	}
 }
 
 // TestRegisterPickupConsumeStoreErrorDiscardsSealedSessionAndReveal pins the

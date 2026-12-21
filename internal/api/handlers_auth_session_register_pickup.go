@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
@@ -161,9 +162,11 @@ func (handler *Handler) PickupRegister(c fiber.Ctx) error {
 	// The pickup form carries no remember-me control either, so it takes the same
 	// default for the same reason — the N+1 site of the recovery reset above, and
 	// the only other place that asked for a remembered device on the owner's
-	// behalf. Sealed here, not written: writing waits until the token is
-	// actually spent below.
-	session, err := handler.prepareAuthCookie(&user, false)
+	// behalf. Sealed here, neither written nor registered: both wait until the
+	// token is actually spent below, or a lost race would list a signed-in
+	// device nobody holds.
+	pending := &models.PendingAuthSession{}
+	session, err := handler.prepareRotationAuthCookie(&user, false, pending)
 	if err != nil {
 		spec := authSessionCreateErrorSpec()
 		handler.logSecurityError(c, "auth.register_pickup", spec)
@@ -191,6 +194,12 @@ func (handler *Handler) PickupRegister(c fiber.Ctx) error {
 		return handler.redirectToPostRegisterSignin(c, "decoy_or_replay")
 	}
 
+	// The grant is spent, so a refusal here would lose the recovery code for
+	// good. A row that could not be written now is written by the session's first
+	// request (ResolveAuthSessionRecord), which is refused if it cannot be.
+	if err := handler.registerIssuedSession(*pending.Row); err != nil {
+		handler.logSecurityEvent(c, "auth.register_pickup", "session_registration_deferred")
+	}
 	handler.writeAuthCookie(c, &user, session)
 	handler.clearOIDCLogoutBridgeCookie(c)
 	handler.writeSealed(c, reveal)

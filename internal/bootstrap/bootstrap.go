@@ -17,6 +17,12 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
+// NewAuthService takes the signed-in-devices registry from the user repository by
+// type assertion and runs without one when it is missing. The production
+// repository must satisfy it: a drifted signature fails the build here instead
+// of silently switching per-device sign-out off.
+var _ services.AuthSessionRegistry = (*db.UserRepository)(nil)
+
 // AttemptLimit configures a rate-limited attempt policy: at most Max attempts
 // per Window.
 type AttemptLimit struct {
