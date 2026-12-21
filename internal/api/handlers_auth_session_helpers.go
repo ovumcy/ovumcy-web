@@ -147,6 +147,19 @@ func (delivery *recoveryCodeRotationDelivery) registering(ctx context.Context) c
 // than on the session.
 var errRecoveryCodeRevealSeal = errors.New("recovery code reveal could not be sealed")
 
+// errRotationSessionUnbound marks a rotation run under a context that does not
+// carry the delivery's holder, so its session would never be registered.
+var errRotationSessionUnbound = errors.New("rotation run without its session registry holder")
+
+// requireBound is the last step of every delivery hook, before the commit.
+func (delivery *recoveryCodeRotationDelivery) requireBound() error {
+	if !delivery.pending.Bound() {
+		delivery.failure = errRotationSessionUnbound
+		return errRotationSessionUnbound
+	}
+	return nil
+}
+
 // newRecoveryCodeDelivery returns the hook a rotation seals its delivery
 // through and the slot the hook fills. The slot is written to the response
 // only once the rotation has returned without error.
@@ -162,6 +175,9 @@ func (handler *Handler) newRecoveryCodeDelivery(rememberMe bool, continuePath fu
 		if err != nil {
 			delivery.failure = fmt.Errorf("%w: %v", errRecoveryCodeRevealSeal, err)
 			return delivery.failure
+		}
+		if err := delivery.requireBound(); err != nil {
+			return err
 		}
 		delivery.session = session
 		delivery.reveal = reveal
@@ -185,6 +201,9 @@ func (handler *Handler) newSessionOnlyDelivery(rememberMe bool) (services.Recove
 		session, err := handler.prepareRotationAuthCookie(user, rememberMe, delivery.pending)
 		if err != nil {
 			delivery.failure = err
+			return err
+		}
+		if err := delivery.requireBound(); err != nil {
 			return err
 		}
 		delivery.session = session

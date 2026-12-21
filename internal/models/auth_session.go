@@ -30,12 +30,20 @@ func (AuthSession) TableName() string {
 // rotating write's transaction. The write holds the database's write lock, so
 // the row can only be inserted by that same transaction: the hook that seals the
 // session fills Row, and the repository inserts it before committing.
-type PendingAuthSession struct{ Row *AuthSession }
+type PendingAuthSession struct {
+	Row   *AuthSession
+	bound bool
+}
+
+// Bound reports whether a write context carries the holder. A hook refuses to
+// deliver a session through an unbound one: no transaction would insert its row.
+func (pending *PendingAuthSession) Bound() bool { return pending.bound }
 
 type pendingAuthSessionKey struct{}
 
 // WithPendingAuthSession returns a context a rotating write reads pending from.
 func WithPendingAuthSession(ctx context.Context, pending *PendingAuthSession) context.Context {
+	pending.bound = true
 	return context.WithValue(ctx, pendingAuthSessionKey{}, pending)
 }
 

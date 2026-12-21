@@ -201,6 +201,7 @@ func TestRecoveryCodeDeliveryStampsIssuingUser(t *testing.T) {
 	app := fiber.New()
 	app.Get("/render", func(c fiber.Ctx) error {
 		deliver, delivery := handler.newRecoveryCodeDelivery(false, services.PostLoginRedirectPath, recoveryCodeSurfaceDedicated)
+		delivery.registering(c.Context())
 		if err := deliver(pendingOwner, "OVUM-RENDER-CODE0"); err != nil {
 			t.Fatalf("deliver: %v", err)
 		}
