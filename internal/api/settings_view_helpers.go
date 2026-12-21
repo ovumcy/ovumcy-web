@@ -113,7 +113,7 @@ func (handler *Handler) buildSettingsViewData(c fiber.Ctx, user *models.User, fl
 	if session, ok := currentAuthSession(c); ok && session != nil {
 		currentSessionID = session.SessionID
 	}
-	sessions, err := handler.authService.ListAuthSessions(c.Context(), user.ID, user.AuthSessionVersion, currentSessionID, time.Now())
+	sessions, err := handler.authService.ListAuthSessions(c.Context(), user.ID, user.AuthSessionVersion, currentSessionID, handler.clockNow())
 	if err != nil {
 		return nil, err
 	}

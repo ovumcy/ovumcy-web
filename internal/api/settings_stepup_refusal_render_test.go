@@ -202,6 +202,7 @@ var stepupCompletionHandlers = map[string]string{
 	"completeLocalPasswordSetupReauth": "handlers_settings_password.go",
 	"completeErasureStepupReauth":      "handlers_settings_danger_stepup.go",
 	"completeOIDCIdentityLinkStepup":   "handlers_settings_oidc_link.go",
+	"completeSessionRevokeStepup":      "handlers_settings_sessions_stepup.go",
 	"bounceStepupToSameSiteContinue":   "oidc_stepup_continuation.go",
 	"dispatchStepupCompletion":         "oidc_stepup_continuation.go",
 	"ContinueOIDCStepup":               "oidc_stepup_continuation.go",
@@ -564,6 +565,7 @@ var allowedStepupCompletionTerminals = map[string]string{
 	"handler.completeLocalPasswordSetupReauth":        "a per-purpose completion this guard also scans",
 	"handler.completeErasureStepupReauth":             "a per-purpose completion this guard also scans",
 	"handler.completeOIDCIdentityLinkStepup":          "a per-purpose completion this guard also scans",
+	"handler.completeSessionRevokeStepup":             "a per-purpose completion this guard also scans",
 }
 
 // stepupCompletionDelegates are the terminals above that are admitted ONLY
@@ -576,6 +578,7 @@ var stepupCompletionDelegates = []string{
 	"handler.completeLocalPasswordSetupReauth",
 	"handler.completeErasureStepupReauth",
 	"handler.completeOIDCIdentityLinkStepup",
+	"handler.completeSessionRevokeStepup",
 }
 
 func TestEveryDelegatingStepupTerminalIsItselfScanned(t *testing.T) {

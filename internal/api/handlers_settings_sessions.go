@@ -30,7 +30,11 @@ func (handler *Handler) RevokeAuthSession(c fiber.Ctx) error {
 		handler.logSecurityError(c, sessionRevokeAction, spec, cause)
 		return handler.respondMappedError(c, spec)
 	}
-	return handler.applySessionRevoke(c, reauth, sessionRevokeAction, strings.TrimSpace(c.Params("id")), false)
+	committed, err := handler.applySessionRevoke(c, reauth.user.ID, sessionRevokeAction, strings.TrimSpace(c.Params("id")), false)
+	if committed {
+		reauth.resetBudget()
+	}
+	return err
 }
 
 // RevokeOtherAuthSessions ends every session of the owner except the one the
@@ -41,17 +45,24 @@ func (handler *Handler) RevokeOtherAuthSessions(c fiber.Ctx) error {
 		handler.logSecurityError(c, sessionRevokeOthersAction, spec, cause)
 		return handler.respondMappedError(c, spec)
 	}
-	return handler.applySessionRevoke(c, reauth, sessionRevokeOthersAction, "", true)
+	committed, err := handler.applySessionRevoke(c, reauth.user.ID, sessionRevokeOthersAction, "", true)
+	if committed {
+		// Only a revocation that committed clears the budget.
+		reauth.resetBudget()
+	}
+	return err
 }
 
-func (handler *Handler) applySessionRevoke(c fiber.Ctx, reauth settingsReauth, action string, sessionHash string, others bool) error {
+// applySessionRevoke ends what was named and answers the request. committed
+// reports that the revocation was written, whatever answering it then did.
+func (handler *Handler) applySessionRevoke(c fiber.Ctx, userID uint, action string, sessionHash string, others bool) (committed bool, _ error) {
 	current, ok := currentAuthSession(c)
 	if !ok || current == nil {
 		// codecov:ignore:start -- the usersCurrent group carries AuthRequired, so a
 		// resolved session always has its claims on the request.
 		spec := unauthorizedErrorSpec()
 		handler.logSecurityError(c, action, spec)
-		return handler.respondMappedError(c, spec)
+		return false, handler.respondMappedError(c, spec)
 		// codecov:ignore:end
 	}
 	now := time.Now()
@@ -59,24 +70,22 @@ func (handler *Handler) applySessionRevoke(c fiber.Ctx, reauth settingsReauth, a
 	var err error
 	if others {
 		flash = "sessions_revoked"
-		_, err = handler.authService.RevokeOtherAuthSessions(c.Context(), reauth.user.ID, current.SessionID, now)
+		_, err = handler.authService.RevokeOtherAuthSessions(c.Context(), userID, current.SessionID, now)
 	} else {
-		err = handler.authService.RevokeAuthSession(c.Context(), reauth.user.ID, sessionHash, current.SessionID, now)
+		err = handler.authService.RevokeAuthSession(c.Context(), userID, sessionHash, current.SessionID, now)
 	}
 	if errors.Is(err, services.ErrAuthSessionNotFound) {
 		spec := notFoundErrorSpec()
 		handler.logSecurityError(c, action, spec)
-		return handler.respondMappedError(c, spec)
+		return false, handler.respondMappedError(c, spec)
 	}
 	if err != nil {
 		spec := settingsInvalidInputErrorSpec()
 		handler.logSecurityError(c, action, spec)
-		return handler.respondMappedError(c, spec)
+		return false, handler.respondMappedError(c, spec)
 	}
-	// Only a revocation that committed clears the budget.
-	reauth.resetBudget()
 	handler.logSecurityEvent(c, action, "revoked")
-	return handler.answerSessionRevoked(c, flash)
+	return true, handler.answerSessionRevoked(c, flash)
 }
 
 func (handler *Handler) answerSessionRevoked(c fiber.Ctx, flash string) error {
