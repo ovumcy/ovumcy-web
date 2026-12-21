@@ -31,7 +31,7 @@ const (
 	mirrorName     = "docker.io/example/app"
 	mirrorDigest   = "sha256:7c4fe266e670ecb5e2ae77786014ad88feff5f838fba754aaf88cba6a85dd54c"
 	mirrorIdentity = `^https://github\.com/example/app/\.github/workflows/docker-image\.yml@`
-	oidcIssuer = "https://token.actions.githubusercontent.com"
+	oidcIssuer     = "https://token.actions.githubusercontent.com"
 	// The run's commit: the read-back's last argument, which the shim picks a
 	// refused call by.
 	mirrorRunSHA = "5049126aa1b2c3d4e5f60718293a4b5c6d7e8f90"
