@@ -1,7 +1,7 @@
 package security
 
 import (
-	"strings"
+	"encoding/base64"
 	"testing"
 )
 
@@ -70,13 +70,31 @@ func TestDecryptField_TamperedCiphertext(t *testing.T) {
 		t.Fatalf("EncryptField() error: %v", err)
 	}
 
-	tampered := strings.ToUpper(encrypted)
-	if tampered == encrypted {
-		t.Skip("tampering had no effect on this input (coincidence)")
+	payload, err := base64.RawURLEncoding.DecodeString(encrypted)
+	if err != nil {
+		t.Fatalf("decode sealed value: %v", err)
 	}
-	_, err = DecryptField(tampered, key, aad)
-	if err == nil {
-		t.Fatal("DecryptField() with tampered ciphertext should return an error")
+	const gcmNonceSize = 12
+	cases := []struct {
+		name  string
+		index int
+	}{
+		{"first nonce byte", 0},
+		{"first body byte", gcmNonceSize},
+		{"last tag byte", len(payload) - 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			flipped := append([]byte(nil), payload...)
+			flipped[tc.index] ^= 0x01
+			tampered := base64.RawURLEncoding.EncodeToString(flipped)
+			if tampered == encrypted {
+				t.Fatal("bit flip left the encoded value unchanged")
+			}
+			if _, err := DecryptField(tampered, key, aad); err == nil {
+				t.Fatalf("DecryptField() accepted a value with one bit flipped in the %s", tc.name)
+			}
+		})
 	}
 }
 

@@ -1016,8 +1016,8 @@ test.describe('Calendar page', () => {
 // screen with the month before any scroll: on a phone above the tab bar, on a
 // desktop inside the viewport.
 for (const size of [
-  { name: 'phone', width: 390, height: 844 },
-  { name: 'desktop', width: 1360, height: 900 },
+  { name: 'phone', width: 390, height: 844, tabbar: true },
+  { name: 'desktop', width: 1360, height: 900, tabbar: false },
 ] as const) {
   test(`the calendar legend is on screen with the month on ${size.name} (${size.width}x${size.height})`, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
@@ -1031,11 +1031,15 @@ for (const size of [
 
     let floor: number = size.height;
     const tabbar = page.locator('nav.mobile-tabbar');
-    if (await tabbar.isVisible()) {
+    if (size.tabbar) {
+      // A phone must show the tab bar: a missing one would drop the floor and
+      // let the legend pass under a bar that is not there.
+      await expect(tabbar).toBeVisible();
       const tabbarBox = await tabbar.boundingBox();
-      if (tabbarBox) {
-        floor = Math.min(floor, tabbarBox.y);
-      }
+      expect(tabbarBox, 'the tab bar has a layout box').not.toBeNull();
+      floor = Math.min(floor, tabbarBox!.y);
+    } else {
+      await expect(tabbar).toBeHidden();
     }
     expect(legendBox!.y + legendBox!.height, 'the legend ends above the fold').toBeLessThanOrEqual(floor);
   });

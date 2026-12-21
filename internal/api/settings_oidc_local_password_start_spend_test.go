@@ -153,19 +153,26 @@ func authCookieExpiry(t *testing.T, cookiePair string) time.Time {
 // signed out, no step-up cookie goes out, and the recovery code still stands.
 func TestLocalPasswordSetupStartSpendsNothingForASessionThatEndedDuringTheProviderHop(t *testing.T) {
 	t.Parallel()
-	fixture, recoveryCode := newTwoFactorStepupFixture(t, "stepup-ended-mid-hop@example.com")
+	// The handler's clock is advanced inside the provider hop instead of
+	// sleeping past the session's lifetime: the middleware read the real clock
+	// before the hop, so the session was live when the request began.
+	started := time.Now()
+	var advanced atomic.Int64
+	fixture, recoveryCode := newTwoFactorStepupFixtureWithOptions(t, "stepup-ended-mid-hop@example.com", onboardingTestAppOptions{
+		now: func() time.Time { return started.Add(time.Duration(advanced.Load())) },
+	})
 	before := fixture.reload(t)
 
 	service := services.NewAuthService(nil)
 	service.ConfigureSessionEpoch(testAuthSessionEpoch)
-	issued := time.Now()
-	token, _, err := service.BuildAuthSessionTokenWithSessionID([]byte(testAppSecretKey), before.ID, before.Role, before.AuthSessionVersion, 3*time.Second, issued)
+	const sessionLifetime = time.Minute
+	token, _, err := service.BuildAuthSessionTokenWithSessionID([]byte(testAppSecretKey), before.ID, before.Role, before.AuthSessionVersion, sessionLifetime, started)
 	if err != nil {
 		t.Fatalf("build auth session token: %v", err)
 	}
 	fixture.authCookie = secureWireName(t, authCookieName) + "=" + sealAuthCookieTokenForTest(t, token)
 	fixture.oidcStub.reauthStartHook = func() {
-		time.Sleep(time.Until(issued.Add(3*time.Second + 1200*time.Millisecond)))
+		advanced.Store(int64(sessionLifetime + time.Second))
 	}
 
 	response := fixture.postStartWithCode(t, recoveryCode)

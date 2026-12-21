@@ -1,9 +1,16 @@
 package api
 
 import (
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
 func TestPickupRegisterValidExchangesPickupForAuthAndRecoveryCookies(t *testing.T) {
@@ -152,6 +159,120 @@ func TestPickupRegisterRefusesAGrantIssuedBeforeASessionVersionBump(t *testing.T
 	}
 	if cookie := responseCookieValue(pickupResponse.Cookies(), recoveryCodeCookieName); cookie != "" {
 		t.Fatal("the pickup revealed a recovery code for a grant older than the account's session version")
+	}
+}
+
+// The same bind, reached through the real flows that bump the session version
+// between register and pickup instead of a raw column write: each flow runs
+// against the registered account over HTTP, and the pickup captured before it
+// mints nothing. The control flow (a settings write that leaves the version
+// alone) shows the pickup still mints, so the refusals are the bump's.
+func TestPickupRegisterRefusesAGrantIssuedBeforeARealSessionVersionBump(t *testing.T) {
+	const password = "StrongPass1"
+	formRequest := func(method, target string, form url.Values, cookies ...string) *http.Request {
+		request := httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Accept", "application/json")
+		request.Header.Set("Accept-Language", "en")
+		request.Header.Set("Cookie", joinCookieHeader(cookies...))
+		return request
+	}
+	cases := []struct {
+		name       string
+		bumps      bool
+		wantStatus int
+		flow       func(t *testing.T, app *fiber.App, user models.User, authCookie string) *http.Request
+	}{
+		{
+			name: "totp enable", bumps: true, wantStatus: http.StatusOK,
+			flow: func(t *testing.T, app *fiber.App, user models.User, authCookie string) *http.Request {
+				setupCookie, secret := enrollmentSecretFixture(t, settingsSecurityTestContext{app: app, user: user})
+				return formRequest(http.MethodPut, "/api/v1/users/current/2fa",
+					url.Values{"password": {password}, "code": {currentTOTPCode(t, secret)}}, authCookie, setupCookie)
+			},
+		},
+		{
+			name: "sign out everywhere", bumps: true, wantStatus: http.StatusOK,
+			flow: func(t *testing.T, app *fiber.App, user models.User, authCookie string) *http.Request {
+				return formRequest(http.MethodDelete, "/api/v1/sessions/current", url.Values{}, authCookie)
+			},
+		},
+		{
+			name: "password change", bumps: true, wantStatus: http.StatusOK,
+			flow: func(t *testing.T, app *fiber.App, user models.User, authCookie string) *http.Request {
+				return formRequest(http.MethodPut, "/api/v1/users/current/password", url.Values{
+					"current_password": {password}, "new_password": {"EvenStronger2"}, "confirm_password": {"EvenStronger2"},
+				}, authCookie)
+			},
+		},
+		{
+			name: "clear data", bumps: true, wantStatus: http.StatusOK,
+			flow: func(t *testing.T, app *fiber.App, user models.User, authCookie string) *http.Request {
+				return formRequest(http.MethodPost, "/api/v1/users/current/data-wipe", url.Values{"password": {password}}, authCookie)
+			},
+		},
+		{
+			name: "profile edit leaves the version alone", bumps: false, wantStatus: http.StatusOK,
+			flow: func(t *testing.T, app *fiber.App, user models.User, authCookie string) *http.Request {
+				return formRequest(http.MethodPatch, "/api/v1/users/current/profile", url.Values{"display_name": {"Pickup"}}, authCookie)
+			},
+		},
+	}
+
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app, database := newOnboardingTestApp(t)
+			email := fmt.Sprintf("pickup-real-flow-%d@example.com", i)
+
+			registerResponse := mustAppResponse(t, app, registerRequest(email))
+			assertStatusCode(t, registerResponse, http.StatusSeeOther)
+			pickup := responseCookieValue(registerResponse.Cookies(), registerPickupCookieName)
+			if pickup == "" {
+				t.Fatal("expected pickup cookie after register")
+			}
+			var user models.User
+			if err := database.Where("email = ?", email).First(&user).Error; err != nil {
+				t.Fatalf("load registered user: %v", err)
+			}
+			// Settings writes answer 403 until onboarding is done; marking it done
+			// leaves auth_session_version where register put it.
+			if err := database.Model(&user).Update("onboarding_completed", true).Error; err != nil {
+				t.Fatalf("complete onboarding: %v", err)
+			}
+			authCookie := loginAndExtractAuthCookie(t, app, email, password)
+			versionBefore := user.AuthSessionVersion
+
+			flowResponse := mustAppResponse(t, app, tc.flow(t, app, user, authCookie))
+			if flowResponse.StatusCode != tc.wantStatus {
+				body, _ := io.ReadAll(flowResponse.Body)
+				t.Fatalf("flow status = %d, want %d (body %s)", flowResponse.StatusCode, tc.wantStatus, body)
+			}
+			if err := database.First(&user, user.ID).Error; err != nil {
+				t.Fatalf("reload user: %v", err)
+			}
+			if bumped := user.AuthSessionVersion != versionBefore; bumped != tc.bumps {
+				t.Fatalf("flow left auth_session_version %d -> %d, bump expected = %v", versionBefore, user.AuthSessionVersion, tc.bumps)
+			}
+
+			pickupRequest := httptest.NewRequest(http.MethodGet, "/register/welcome", nil)
+			pickupRequest.Header.Set("Accept-Language", "en")
+			pickupRequest.Header.Set("Cookie", registerPickupCookieName+"="+pickup)
+			pickupResponse := mustAppResponse(t, app, pickupRequest)
+			assertStatusCode(t, pickupResponse, http.StatusSeeOther)
+			wantLocation, wantCookies := "/login", false
+			if !tc.bumps {
+				wantLocation, wantCookies = "/register", true
+			}
+			if location := pickupResponse.Header.Get("Location"); location != wantLocation {
+				t.Fatalf("pickup redirected to %q, want %q", location, wantLocation)
+			}
+			if got := responseCookieValue(pickupResponse.Cookies(), authCookieName) != ""; got != wantCookies {
+				t.Fatalf("pickup minted an auth cookie = %v, want %v", got, wantCookies)
+			}
+			if got := responseCookieValue(pickupResponse.Cookies(), recoveryCodeCookieName) != ""; got != wantCookies {
+				t.Fatalf("pickup revealed a recovery cookie = %v, want %v", got, wantCookies)
+			}
+		})
 	}
 }
 

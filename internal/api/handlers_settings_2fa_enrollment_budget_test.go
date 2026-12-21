@@ -12,10 +12,8 @@ import (
 )
 
 // enrollmentBudgetTestWindow is the totp.enroll window the wait-it-out
-// regression runs under: wide enough that spending the budget and the two
-// refused requests after it land well inside it (each request pays a
-// default-cost bcrypt for the password), short enough to wait out.
-const enrollmentBudgetTestWindow = 10 * time.Second
+// regression runs under; the test advances the handler's clock past it.
+const enrollmentBudgetTestWindow = 15 * time.Minute
 
 // sendEnrollment sends PUT /api/v1/users/current/2fa with the correct password
 // and code. It reads ctx through the pointer, so a refreshed auth cookie is the
@@ -39,20 +37,19 @@ func sendEnrollment(t *testing.T, ctx *settingsSecurityTestContext, setupCookie 
 // the only thing that can book these attempts is the wrong code. Once the
 // window has passed, the correct code enrolls.
 func TestVerifyTOTP2FAEnrollmentBooksAWrongCodeAgainstTheTOTPEnrollBudget(t *testing.T) {
+	// The budget's clock is the handler's, which the test advances instead of
+	// sleeping: the window cannot age out mid-test, so no assertion before the
+	// advance can miss a refusal for that reason.
+	started := time.Now()
+	var advanced atomic.Int64
 	ctx := newSettingsSecurityTestContextWithOptions(t, "totp-enroll-code-budget@example.com",
-		onboardingTestAppOptions{enableCSRF: true, totpEnrollWindow: enrollmentBudgetTestWindow})
+		onboardingTestAppOptions{
+			enableCSRF:       true,
+			totpEnrollWindow: enrollmentBudgetTestWindow,
+			now:              func() time.Time { return started.Add(time.Duration(advanced.Load())) },
+		})
 	setupCookie, secret := enrollmentSecretFixture(t, ctx)
 	wrongCode := invalidTOTPCodeForSkewWindow(t, secret)
-
-	// Every assertion before the wait must run inside the window, or a refusal
-	// it expects could be missing only because the first failures had aged out.
-	spentFrom := time.Now()
-	insideWindow := func(step string) {
-		t.Helper()
-		if elapsed := time.Since(spentFrom); elapsed >= enrollmentBudgetTestWindow {
-			t.Fatalf("%s ran %s after the first booked failure, past the %s window: it measures nothing", step, elapsed, enrollmentBudgetTestWindow)
-		}
-	}
 
 	for attempt := range services.DefaultTOTPEnrollAttemptsLimit {
 		resp := sendEnrollment(t, &ctx, setupCookie, wrongCode)
@@ -60,16 +57,13 @@ func TestVerifyTOTP2FAEnrollmentBooksAWrongCodeAgainstTheTOTPEnrollBudget(t *tes
 			t.Fatalf("wrong code, attempt %d: status = %d, want 401", attempt+1, resp.StatusCode)
 		}
 	}
-	lastFailure := time.Now()
 
 	resp := sendEnrollment(t, &ctx, setupCookie, wrongCode)
-	insideWindow("the wrong code past the limit")
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Errorf("wrong code after %d attempts: status = %d, want 429", services.DefaultTOTPEnrollAttemptsLimit, resp.StatusCode)
 	}
 
 	resp = sendEnrollment(t, &ctx, setupCookie, currentTOTPCode(t, secret))
-	insideWindow("the correct code past the limit")
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Errorf("correct code after the budget: status = %d, want 429", resp.StatusCode)
 	}
@@ -78,7 +72,7 @@ func TestVerifyTOTP2FAEnrollmentBooksAWrongCodeAgainstTheTOTPEnrollBudget(t *tes
 	}
 
 	// A refused request books nothing, so the last failure is the one to outlast.
-	time.Sleep(time.Until(lastFailure.Add(enrollmentBudgetTestWindow + 250*time.Millisecond)))
+	advanced.Store(int64(enrollmentBudgetTestWindow + time.Second))
 
 	resp = sendEnrollment(t, &ctx, setupCookie, currentTOTPCode(t, secret))
 	if resp.StatusCode != http.StatusOK {
