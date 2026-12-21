@@ -118,6 +118,29 @@ func (repo *UserRepository) RevokeAuthSession(ctx context.Context, userID uint, 
 	if userID == 0 || strings.TrimSpace(sidHash) == "" {
 		return false, ErrAuthSessionUnattributed
 	}
+	var affected int64
+	err := repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
+		result := tx.Model(&models.AuthSession{}).
+			Where("sid_hash = ? AND user_id = ? AND revoked_at IS NULL", sidHash, userID).
+			Update("revoked_at", now.UTC())
+		affected = result.RowsAffected
+		return result.Error
+	})
+	if err != nil {
+		return false, err
+	}
+	return affected > 0, nil
+}
+
+// RevokePriorAuthSession is the sign-in hygiene form of RevokeAuthSession: it
+// ends the session a browser held before signing in again, and deliberately does
+// not move the restore fence. A refusing fence volume must not be able to refuse
+// a sign-in, and the cost of a restore reviving such a session is bounded by
+// the token's own lifetime and the version bump a restore already performs.
+func (repo *UserRepository) RevokePriorAuthSession(ctx context.Context, userID uint, sidHash string, now time.Time) (bool, error) {
+	if userID == 0 || strings.TrimSpace(sidHash) == "" {
+		return false, ErrAuthSessionUnattributed
+	}
 	result := repo.database.WithContext(ctx).Model(&models.AuthSession{}).
 		Where("sid_hash = ? AND user_id = ? AND revoked_at IS NULL", sidHash, userID).
 		Update("revoked_at", now.UTC())
@@ -130,8 +153,16 @@ func (repo *UserRepository) RevokeOtherAuthSessions(ctx context.Context, userID 
 	if userID == 0 || strings.TrimSpace(keepSIDHash) == "" {
 		return 0, ErrAuthSessionUnattributed
 	}
-	result := repo.database.WithContext(ctx).Model(&models.AuthSession{}).
-		Where("user_id = ? AND sid_hash <> ? AND revoked_at IS NULL AND expires_at > ?", userID, keepSIDHash, now.UTC()).
-		Update("revoked_at", now.UTC())
-	return result.RowsAffected, result.Error
+	var affected int64
+	err := repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
+		result := tx.Model(&models.AuthSession{}).
+			Where("user_id = ? AND sid_hash <> ? AND revoked_at IS NULL AND expires_at > ?", userID, keepSIDHash, now.UTC()).
+			Update("revoked_at", now.UTC())
+		affected = result.RowsAffected
+		return result.Error
+	})
+	if err != nil {
+		return 0, err
+	}
+	return affected, nil
 }

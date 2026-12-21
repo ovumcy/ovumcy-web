@@ -984,6 +984,14 @@ An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `C
   backup, which has no journal. v2.5.0's commands write no rows, so after a later re-upgrade the
   first start does not report what the command line changed while v2.5.0 ran: read your own
   record of those commands instead.
+- **Migration `055_auth_sessions.sql` is additive.** Its table registers every issued
+  session so Settings can list and end signed-in devices. An older binary ignores the table, so a
+  downgrade is the pre-upgrade backup like the entries above. Under the older binary a device
+  ended from Settings is not refused any more: it never reads the registry, and sessions it issues
+  are not registered. After a later re-upgrade a cookie issued in between is registered on first
+  sight, and a device ended before the downgrade stays ended until its token expires. Treat a
+  downgrade as a reason to sign every owner out: run `ovumcy reset-password --id <id> --full` for
+  each account, as in the entry below.
 - **A restore under v2.5.0 keeps OIDC links and TOTP enrollments (v3.0.0 removes them).** The
   v3.0.0 restore fence deletes every OIDC identity link and clears every TOTP enrollment on the
   start that detects a restore; v2.5.0's fence revokes sessions, local passwords, recovery codes
