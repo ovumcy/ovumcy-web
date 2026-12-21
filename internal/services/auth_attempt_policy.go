@@ -149,9 +149,10 @@ type ipv6Network struct {
 
 // ipv6Networks is the /64, /56 and /48 of an IPv6 client key with each gate's
 // factor, nil for anything else (IPv4, an IPv4-mapped address, or a key that
-// is not an address).
+// is not an address). The edge key generator publishes an IPv6 client as its
+// masked "<prefix>/64" (clientAddressKey in cmd/ovumcy), never as an address.
 func ipv6Networks(clientKey string) []ipv6Network {
-	addr, err := netip.ParseAddr(strings.TrimSpace(clientKey))
+	addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimSpace(clientKey), "/64"))
 	if err != nil || !addr.Is6() || addr.Is4In6() {
 		return nil
 	}
