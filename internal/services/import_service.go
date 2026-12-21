@@ -454,8 +454,8 @@ func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 // no reading kept, a period-only mark on a non-period day, or notes over the
 // cap. An absent or neutral value is not an adjustment, so a minimal file or
 // an older export without the newer keys counts none. A custom symptom name
-// the symptom rules refuse is dropped later, in the write pass, and is not
-// counted here.
+// the symptom rules refuse is dropped later, in the write pass, and is counted
+// there (importCustomSymptomDropped).
 func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
 	enumDropped := func(raw string, kept string, neutral string) bool {
 		raw = strings.ToLower(strings.TrimSpace(raw))
@@ -605,7 +605,7 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 				localSkipped++
 				continue
 			}
-			if day.adjusted {
+			if day.adjusted || importCustomSymptomDropped(day.otherNames, catalogByKey) {
 				localAdjusted++
 			}
 
@@ -753,6 +753,21 @@ func existingDayKeys(ctx context.Context, txLogs DayLogRepository, userID uint, 
 // the matching catalog entry, and each custom name resolves through the
 // (already reconciled) name index. All IDs originate from the owner's own
 // catalog, so no cross-account reference is possible.
+// importCustomSymptomDropped reports whether a day names a custom symptom that
+// reconcileSymptoms refused, so the day is written without that link.
+func importCustomSymptomDropped(otherNames []string, catalogByKey map[string]uint) bool {
+	for _, name := range otherNames {
+		key := normalizeSymptomNameKey(name)
+		if key == "" {
+			continue
+		}
+		if _, ok := catalogByKey[key]; !ok {
+			return true
+		}
+	}
+	return false
+}
+
 func resolveImportSymptomIDs(flags ExportSymptomFlags, otherNames []string, builtins []models.SymptomType, catalogByKey map[string]uint) []uint {
 	set := make(map[uint]struct{})
 

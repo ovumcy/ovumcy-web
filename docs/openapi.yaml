@@ -695,8 +695,9 @@ components:
           description: |
             Days among `added` written with a value left out or cut: an
             out-of-vocabulary or out-of-range field, a temperature detail with
-            no reading kept, a period-only mark on a non-period day, or notes
-            over the length cap. Never more than `added`.
+            no reading kept, a period-only mark on a non-period day, notes
+            over the length cap, or a custom symptom name the symptom rules
+            refuse (the day keeps its other symptoms). Never more than `added`.
       additionalProperties: false
 
     NextStepResponse:
