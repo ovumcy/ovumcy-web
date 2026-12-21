@@ -300,12 +300,20 @@ Up and running? A ⭐ on the repository helps others find Ovumcy.
     <td><img src="docs/screenshots/dark-theme.jpg" alt="Ovumcy dashboard in the dark theme"></td>
   </tr>
   <tr>
+    <th>See the estimated ovulation day</th>
+    <th>Sign in to your own instance</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/today-ovulation.jpg" alt="Ovumcy Today screen on the estimated ovulation day: green ovulation state with estimate qualifiers and the medical disclaimer"></td>
+    <td><img src="docs/screenshots/signin.jpg" alt="Ovumcy sign-in screen beside the botanical flower panel"></td>
+  </tr>
+  <tr>
     <th>Get started quickly</th>
     <th>Use it on a phone</th>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/register.jpg" alt="Ovumcy registration screen"></td>
-    <td align="center"><img src="docs/screenshots/dashboard-mobile.jpg" alt="Ovumcy dashboard on a phone, light theme: cycle ring, estimate-qualified ribbon, medical disclaimer and the daily journal" width="300"></td>
+    <td align="center"><img src="docs/screenshots/register.jpg" alt="Ovumcy registration screen on a phone" width="300"></td>
+    <td align="center"><img src="docs/screenshots/dashboard-mobile.jpg" alt="Ovumcy dashboard on a phone, light theme: estimate-qualified ribbon and cycle ring, the medical disclaimer and the tab bar" width="300"></td>
   </tr>
 </table>
 
