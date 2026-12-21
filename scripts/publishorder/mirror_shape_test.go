@@ -116,7 +116,7 @@ func TestTheMirrorRefusesAServedManifestOverAnotherSubject(t *testing.T) {
 	command := runBashScript(t, bash, job, mirrorStep, preamble+"\n"+script)
 	command.Env = append(os.Environ(),
 		"DIGEST="+hubSubjectDigest, "TAG_REFS="+imageName+":v2.0.0", "IMAGE_NAME="+imageName,
-		"MIRROR_NAME="+mirrorName, "IDENTITY_REGEXP="+identityRegexp,
+		"MIRROR_NAME="+mirrorName, "IDENTITY_REGEXP="+identityRegexp, "RUN_SHA="+mirrorRunSHA,
 		"GITHUB_OUTPUT=/dev/null", "GITHUB_REPOSITORY=ovumcy/ovumcy-web", "REF_TYPE=tag", "REF_NAME=v2.0.0",
 		"VERIFY_ATTEMPTS="+strconv.Itoa(verifyAttempts), "VERIFY_DELAY_SECONDS=0",
 		"RATE_LIMIT_ATTEMPTS=1", "RATE_LIMIT_DELAY_SECONDS=0",

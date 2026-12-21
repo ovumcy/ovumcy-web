@@ -178,15 +178,20 @@ func dockerHubShims(t *testing.T, options hubOptions) string {
 
 // verifyLine is the bundle verification the step makes, before the push and
 // again over what Docker Hub serves, on digest under identity; the bundle's
-// path is mktemp's and sits between the two halves.
+// path is mktemp's and sits between the two halves. Both are bound to the
+// run's commit.
 func verifyLine(digest, identity string) []string {
 	return []string{
 		"COSIGN verify-blob-attestation --new-bundle-format --bundle ",
 		" --type https://sigstore.dev/cosign/sign/v1 --digest " + strings.TrimPrefix(digest, "sha256:") +
 			" --digestAlg sha256 --certificate-identity-regexp " + identity +
-			" --certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
+			" --certificate-oidc-issuer https://token.actions.githubusercontent.com" +
+			" --certificate-github-workflow-sha " + mirrorRunSHA + "\n",
 	}
 }
+
+// mirrorRunSHA stands in for `github.sha` in the mirror step.
+const mirrorRunSHA = "5049126aa1b2c3d4e5f60718293a4b5c6d7e8f90"
 
 // signedLines is the read-back as the step must run it on digest under
 // identity, in order: the signing call keeping its bundle, the bundle verified
@@ -479,6 +484,7 @@ func TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags(t *testing.T) {
 				"IMAGE_NAME="+imageName,
 				"MIRROR_NAME="+mirrorName,
 				"IDENTITY_REGEXP="+identity,
+				"RUN_SHA="+mirrorRunSHA,
 				// The run's own tag is the only one there is, so `latest` stays
 				// in the list; the cases that change that are in latest_test.go.
 				"GITHUB_OUTPUT=/dev/null",
@@ -580,7 +586,7 @@ func TestTheMirrorReadBackFindsNoSignatureTheStepDidNotPush(t *testing.T) {
 	command := runBashScript(t, bash, job, mirrorStep, preamble+"\n"+script)
 	command.Env = append(os.Environ(),
 		"DIGEST="+hubSubjectDigest, "TAG_REFS="+imageName+":v2.0.0", "IMAGE_NAME="+imageName,
-		"MIRROR_NAME="+mirrorName, "IDENTITY_REGEXP="+identityRegexp,
+		"MIRROR_NAME="+mirrorName, "IDENTITY_REGEXP="+identityRegexp, "RUN_SHA="+mirrorRunSHA,
 		"GITHUB_OUTPUT=/dev/null", "GITHUB_REPOSITORY=ovumcy/ovumcy-web", "REF_TYPE=tag", "REF_NAME=v2.0.0",
 		"VERIFY_ATTEMPTS="+strconv.Itoa(verifyAttempts), "VERIFY_DELAY_SECONDS=0",
 		"RATE_LIMIT_ATTEMPTS=1", "RATE_LIMIT_DELAY_SECONDS=0",
@@ -688,6 +694,7 @@ func TestTheMirrorLeavesAnAliasThatAlreadyNamesTheSignedDigestAlone(t *testing.T
 				"IMAGE_NAME="+imageName,
 				"MIRROR_NAME="+mirrorName,
 				"IDENTITY_REGEXP="+identityRegexp,
+				"RUN_SHA="+mirrorRunSHA,
 				"VERSION_MODE="+testCase.version,
 				"LATEST_MODE="+testCase.latest,
 				"GITHUB_OUTPUT=/dev/null",

@@ -2115,7 +2115,7 @@ jobs:
                 | tail -1
             )"
             if [ "$existing" != "$DIGEST" ]; then
-              echo "::error::${IMAGE_NAME}:${tag} already names ${existing:-a digest the registry did not report}, not this run's signed digest ${DIGEST}. A release or commit tag is written once and never re-pointed, so a re-run, which rebuilds, cannot finish a release this way. When GHCR already holds this release, it is the highest stable one, and only the Docker Hub mirror failed, dispatch promote-latest.yml with this tag: it mirrors the signed GHCR digest, verifies it there and writes the Hub tag. Otherwise publish the commit under a new release tag. Nothing was promoted."
+              echo "::error::${IMAGE_NAME}:${tag} already names ${existing:-a digest the registry did not report}, not this run's signed digest ${DIGEST}. A release or commit tag is written once and never re-pointed, so a re-run, which rebuilds, cannot finish a release this way. When GHCR already holds this release at a signed digest, its next step is the promote-latest.yml dispatch with this tag, as for every stable release: it re-verifies that digest, mirrors it to Docker Hub when the mirror lacks it, and moves \`latest\`; it refuses a tag below the highest stable one. Otherwise publish the commit under a new release tag. Nothing was promoted."
               exit 1
             fi
           done <<< "${tags}"
@@ -2398,6 +2398,7 @@ jobs:
           IMAGE_NAME: ${{ steps.image.outputs.name }}
           MIRROR_NAME: docker.io/${{ steps.image.outputs.path }}
           IDENTITY_REGEXP: ${{ steps.verify.outputs.identity_regexp }}
+          RUN_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
           VERIFY_ATTEMPTS: 4
           VERIFY_DELAY_SECONDS: 5
@@ -2420,6 +2421,12 @@ jobs:
           # certificate identity against it.
           if [ -z "${IDENTITY_REGEXP}" ]; then
             echo "::error::the signer identity pattern reached this step empty, and an empty --certificate-identity-regexp accepts any signer. It comes from the \`Verify the signature and provenance before promoting\` step's outputs."
+            exit 1
+          fi
+          # Both mirror checks are bound to this run's commit, as the GHCR
+          # check is; an empty value would drop that binding.
+          if ! [[ "${RUN_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::this run's commit '${RUN_SHA}' is not a 40-hex SHA, so the mirror's signature cannot be bound to it. No Docker Hub alias is written."
             exit 1
           fi
 
@@ -2561,7 +2568,8 @@ jobs:
               --digest "${DIGEST#sha256:}" \
               --digestAlg sha256 \
               --certificate-identity-regexp "${IDENTITY_REGEXP}" \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-github-workflow-sha "${RUN_SHA}"
           }
 
           # A Rekor 409 is handled as on `Sign the pushed digest`, which says
@@ -2708,7 +2716,8 @@ jobs:
             --digest "${DIGEST#sha256:}" \
             --digestAlg sha256 \
             --certificate-identity-regexp "${IDENTITY_REGEXP}" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com; then
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-sha "${RUN_SHA}"; then
             echo "::error::the signature Docker Hub serves for ${MIRROR_NAME}@${DIGEST} did not verify against this repository's signer identity — the cosign output above says what it is. No Docker Hub alias is written, so nothing is published there this run."
             exit 1
           fi
