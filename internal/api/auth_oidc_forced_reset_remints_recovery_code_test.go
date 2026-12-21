@@ -1,10 +1,47 @@
 package api
 
 import (
+	"bytes"
+	"log"
 	"net/http"
 	"strings"
 	"testing"
 )
+
+// TestOIDCForcedResetChallengeLogsTheRecoveryCodeItSpends pins the audit line
+// for the spend at the SSO forced-reset challenge, like the other two spend
+// sites: answered with the recovery code it logs recovery_code_consumed;
+// answered with the authenticator it does not (the control). Not parallel: it
+// captures the process-wide log writer.
+func TestOIDCForcedResetChallengeLogsTheRecoveryCodeItSpends(t *testing.T) {
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+
+	for _, withRecoveryCode := range []bool{true, false} {
+		stub := newStubOIDCWorkflowService(true)
+		app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{cookieSecure: true, oidcService: stub, auditLogEnabled: true})
+		user := createOnboardingTestUser(t, database, "sso-forced-reset-audit@example.com", "StrongPass1", true)
+		f := &forcedOIDCResetChallenge{app: app, database: database, stub: stub, user: user}
+		f.rawSecret = setupTOTPForUser(t, database, user.ID, []byte(testHandlerSecretKey))
+		f.recoveryCode = mustSetRecoveryCodeForUser(t, database, user.ID)
+		f.flagForReset(t)
+		pending := f.pendingFromCallback(t)
+		code := f.currentCode(t)
+		if withRecoveryCode {
+			code = f.recoveryCode
+		}
+
+		var out bytes.Buffer
+		log.SetOutput(&out)
+		assertForcedResetChallengePassed(t, f.submit(t, pending, code))
+		log.SetOutput(originalWriter)
+
+		logged := strings.Contains(out.String(), `action="auth.2fa" outcome="recovery_code_consumed"`)
+		if logged != withRecoveryCode {
+			t.Fatalf("recovery code answer=%v: recovery_code_consumed logged=%v\n%s", withRecoveryCode, logged, out.String())
+		}
+	}
+}
 
 // TestOIDCForcedResetAnsweredWithTheRecoveryCodeIssuesANewOne pins the one
 // forced reset of a two-factor account that does mint a recovery code: the SSO
