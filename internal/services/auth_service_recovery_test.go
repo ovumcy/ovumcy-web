@@ -504,6 +504,24 @@ func TestAuthServiceForceResetPasswordByID(t *testing.T) {
 		}
 	})
 
+	// ASVS V6.2.11: the first pass cannot see the account, so the second pass
+	// with the stored address must refuse a password holding its local part
+	// before anything is written.
+	t.Run("password holding the account's own email", func(t *testing.T) {
+		repo := &stubAuthUserRepo{
+			findByIDOptionalFound: true,
+			findByIDOptionalUser:  models.User{ID: 18, Email: "janesmithson@example.com"},
+		}
+		service := NewAuthService(repo)
+		err := service.ForceResetPasswordByID(context.Background(), 18, "JaneSmithson-green-lamp", false)
+		if !errors.Is(err, ErrAuthPasswordTooCommon) {
+			t.Fatalf("expected ErrAuthPasswordTooCommon, got %v", err)
+		}
+		if repo.forceResetCalled {
+			t.Fatal("a refused forced reset must write nothing")
+		}
+	})
+
 	t.Run("full mode reaches the repository", func(t *testing.T) {
 		for _, full := range []bool{false, true} {
 			repo := &stubAuthUserRepo{

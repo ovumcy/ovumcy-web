@@ -339,6 +339,9 @@ func TestASVS_V6_2_11_ContextWordsAreRefused(t *testing.T) {
 			t.Fatalf("ValidatePasswordStrength(%q) = %v, want a context-word refusal that also reads as too common", password, err)
 		}
 	}
+	if got := ErrPasswordContextWord.Error(); got != "password contains a context word" {
+		t.Fatalf("ErrPasswordContextWord.Error() = %q", got)
+	}
 	// The public suffix, a short local-part run and an unrelated passphrase are
 	// not context words; and with no address only the product and host apply.
 	for _, password := range []string{"green-org-lantern", "zebra-lamp-orbit-7"} {
