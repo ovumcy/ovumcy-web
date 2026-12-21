@@ -1,0 +1,3 @@
+### Fixed
+
+- **API contract, security and channel documents match v3.0.0.** `docs/openapi.yaml` names the refusals clients meet (`password too common`, `password change required`, `onboarding required`, the import keys), the value bounds of day and settings fields, and which resets mint no recovery code; `docs/oidc.md` covers two-factor sign-in, the link confirmation and a restored database; `docs/notifications.md` covers the hourly pass for cycle-day reminders and what a reset or a restore turns off; the security documents correct log line counts, the `SECRET_KEY` usage map, attempt budgets and the release steps.

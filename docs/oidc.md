@@ -23,7 +23,7 @@ Ovumcy's OIDC support is optional, but the contract is broader than the first hy
 - the ID token must be issued to Ovumcy alone: an `aud` naming any other client or API is refused, whatever its `azp` says, unless the operator lists that exact audience in `OIDC_ALLOWED_EXTRA_AUDIENCES` (see [Provider requirement: an ID token issued to Ovumcy alone](#provider-requirement-an-id-token-issued-to-ovumcy-alone));
 - `OIDC_LOGIN_MODE=hybrid` keeps local username/password available alongside SSO;
 - `OIDC_LOGIN_MODE=oidc_only` closes the public local login, register, and forgot-password routes server-side — `Login`, `Register`, and `ForgotPassword` refuse the request (`403` for JSON/HTMX, a flash-carrying redirect to `/login` for a page load) before doing anything else, so this is a closed route, not merely a button removed from the page;
-- the first successful OIDC sign-in uses an existing `(issuer, subject)` link when present; a verified email claim that matches an existing local account does **not** link automatically — the callback refuses and redirects to `/login`; completing the link needs the account's current password to start a Settings step-up and a fresh interactive re-authentication at the provider to finish (no separate TOTP challenge — the provider re-authentication substitutes for it; see [How Sign-In Works](#how-sign-in-works)), because otherwise any provider able to assert someone's email address could take over their account;
+- the first successful OIDC sign-in uses an existing `(issuer, subject)` link when present; a verified email claim that matches an existing local account does **not** link automatically — the callback refuses and redirects to `/login`; completing the link needs the account's current password to start a Settings step-up and a fresh interactive re-authentication at the provider, confirmed in Ovumcy, to finish (no separate TOTP challenge — the provider re-authentication substitutes for it; see [How Sign-In Works](#how-sign-in-works)), because otherwise any provider able to assert someone's email address could take over their account;
 - `OIDC_AUTO_PROVISION=true` may create a new `owner` account only when `REGISTRATION_MODE=open`;
 - `OIDC_AUTO_PROVISION_ALLOWED_DOMAINS` can restrict auto-provisioning to a comma-separated domain allowlist;
 - auto-provisioned accounts start without a local password or recovery code;
@@ -80,6 +80,7 @@ Notes:
 - `OIDC_RESPONSE_MODE` must be `form_post` (default) or `query`. Leave it at `form_post` unless your provider cannot form-post the callback (see [Response mode](#response-mode)).
 - `OIDC_LOGOUT_MODE` must be `local`, `provider`, or `auto`.
 - `OIDC_POST_LOGOUT_REDIRECT_URL`, when set, must be on the same origin as `OIDC_REDIRECT_URL`, and it must not contain query parameters or fragments.
+- `OIDC_CLIENT_SECRET_FILE` may name a file holding the client secret instead; `OIDC_CLIENT_SECRET` wins when both are set.
 - `OIDC_AUTO_PROVISION=true` requires `REGISTRATION_MODE=open`.
 - `OIDC_AUTO_PROVISION_ALLOWED_DOMAINS` is optional. When present, it must be a comma-separated list such as `example.com,staff.example.com`.
 - `OIDC_ALLOWED_EXTRA_AUDIENCES` is optional and empty by default. It lists ID-token audiences besides `OIDC_CLIENT_ID` that Ovumcy accepts, comma-separated and matched exactly; an entry may not contain whitespace. Set it only for a provider that always adds one (see [Provider requirement: an ID token issued to Ovumcy alone](#provider-requirement-an-id-token-issued-to-ovumcy-alone)).
@@ -102,17 +103,17 @@ Notes:
    There is no unauthenticated way to complete this link — the public `/auth/oidc/link-confirm` route that used to accept a password on this page was removed for good (WEB-77). Without this gate, any provider able to assert an existing user's email address could take over their account.
    The invariant itself — why an email claim is never enough, the two authorised linking paths (Settings step-up, operator CLI), and why the old public route is gone rather than merely closed — is owned by [docs/security/oidc-and-sessions.md](security/oidc-and-sessions.md); this page keeps the operator-facing flow.
 7. If no account exists and auto-provisioning is enabled, Ovumcy can create a new `owner` account, subject to `REGISTRATION_MODE=open` and any configured domain allowlist. A brand-new account has nothing to take over, so no confirmation applies.
-8. Ovumcy finishes sign-in by issuing the normal local `ovumcy_auth` session cookie for a path that resolved to a session (steps 5 and 7); step 6 never mints one on its own.
+8. Ovumcy finishes sign-in by issuing the normal local `ovumcy_auth` session cookie for a path that resolved to a session (steps 5 and 7); step 6 never mints one on its own. An account with two-factor sign-in passes the code challenge at `/auth/2fa` first, and if its authenticator secret can no longer be decrypted the sign-in is refused. An account under an operator-forced password reset is sent to `/reset-password` instead, after the challenge if it has one.
 
 Provider and auth errors are intentionally kept out of query strings and fragments. Browser-facing failures return through the existing flash-based login UX instead. (In `query` response mode the provider itself puts the successful `code`/`state` in the callback URL — see [Response mode](#response-mode) — but Ovumcy still never emits its own error state into a URL.)
 
 ### Linking and unlinking from Settings
 
-- **Link:** `Settings` → the connected sign-in identity card. Enter the account's current password, then confirm at the provider. An account without a local password cannot link another identity until it sets one.
+- **Link:** `Settings` → the connected sign-in identity card. Enter the account's current password, re-authenticate at the provider, then check the returned identity on the page Ovumcy shows and choose **Link this identity** within five minutes. An account without a local password cannot link another identity until it sets one.
 - **Unlink:** the same card lists every linked identity by issuer and link date; each row has an **Unlink** button that asks for the current password and a confirmation. The last way into an account cannot be removed: an account's only identity stays linked unless local password sign-in is set up and allowed (`OIDC_LOGIN_MODE=hybrid`).
 - Linking and unlinking both sign out every other session of the account.
 - `email_verified` plays no part in linking: the identity is the `(issuer, subject)` pair, bound from a password-confirmed session.
-- A password change or reset does not remove linked identities; unlink one explicitly.
+- A password change or an ordinary reset keeps linked identities; unlink one explicitly. `ovumcy reset-password --full` removes all of them.
 - A provider whose ID tokens lack `sub` or `iss` cannot sign anyone in.
 
 ## Response mode
@@ -153,7 +154,7 @@ Auto-provision is intentionally narrow:
 
 - it creates `owner` accounts only;
 - it requires a verified email claim;
-- it is denied when `REGISTRATION_MODE=closed`;
+- it needs `REGISTRATION_MODE=open`: under `closed` or the default `first-owner` the app refuses to start with it on;
 - it is denied when `OIDC_AUTO_PROVISION_ALLOWED_DOMAINS` is set and the email domain is not on the allowlist;
 - it creates the user without a local password or recovery code.
 
@@ -393,7 +394,7 @@ COOKIE_SECURE=true
 
 ### Startup fails with `OIDC_AUTO_PROVISION=true requires REGISTRATION_MODE=open`
 
-This is expected. Automatic account creation is intentionally coupled to open registration mode so operators do not silently bypass their registration policy. An unset `REGISTRATION_MODE` is now `first-owner`, not `open` (it was `open` up to v2.5.0): an install that relied on the old default to auto-provision refuses to start with this error until `.env` says `REGISTRATION_MODE=open`.
+This is expected. Automatic account creation is intentionally coupled to open registration mode so operators do not silently bypass their registration policy. An unset `REGISTRATION_MODE` means `first-owner`, not `open`, so auto-provisioning needs `REGISTRATION_MODE=open` written in `.env`.
 
 ### Startup fails with an `OIDC_LOGIN_MODE`, `OIDC_LOGOUT_MODE`, or post-logout validation error
 
@@ -424,7 +425,7 @@ Check:
 - the provider certificate chain is trusted by the Ovumcy runtime, or `OIDC_CA_FILE` points to a readable PEM bundle for your private CA;
 - reverse-proxy DNS and firewall rules allow Ovumcy to reach the provider;
 - the provider answers under the configured issuer and signs with the keys it publishes: a `cause="issuer_mismatch"` or `cause="signature_invalid"` audit line means the ID token named another issuer, or its signature did not verify against the provider's published keys (a misconfigured or impersonated provider; an unreachable key endpoint carries `cause="provider_unreachable"` instead, and a key endpoint that answers with an error status or an unparsable set carries `cause="discovery_invalid"`); the sign-in page shows the same generic failure either way;
-- every refused callback names its reason on the audit line (`AUDIT_LOG_ENABLED=true`) as `cause=`, and the page shows the same generic failure for all of them: `state_missing` (no usable state cookie: absent, expired or unopenable — a callback opened in another browser, or after the ten-minute window), `state_mismatch` (the callback's state is not the cookie's), `provider_error` (the provider answered the authorization request with an `error`), `code_missing`, `exchange` (the token endpoint refused the code), `provider_unreachable` (discovery, the token request or the key fetch failed in transport: DNS, connect, TLS, timeout), `discovery_invalid` (the provider answered, but not usably: a discovery or key-set response that was not `200` or did not parse, a discovery issuer other than `OIDC_ISSUER_URL`, or a discovered `authorization_endpoint`, `token_endpoint` or `jwks_uri` off the issuer origin), `malformed` (the ID token could not be parsed, for example a header `alg` the verifier does not accept), `expired` (ID token past its `exp`), `nonce`, `audience` (the ID token's `aud` or `azp` does not name this client), plus `foreign_audience`, `issuer_mismatch`, `signature_invalid` above and `link_required`, `registration_closed`, `account_unavailable` for account resolution;
+- most refused callbacks name their reason on the audit line (`AUDIT_LOG_ENABLED=true`) as `cause=`, while the page shows only a generic message (some, such as a failed UserInfo request or a second factor that cannot be checked, carry only `reason=`): `state_missing` (no usable state cookie: absent, expired or unopenable — a callback opened in another browser, or after the ten-minute window), `state_mismatch` (the callback's state is not the cookie's), `provider_error` (the provider answered the authorization request with an `error`), `code_missing`, `exchange` (the token endpoint refused the code), `provider_unreachable` (discovery, the token request or the key fetch failed in transport: DNS, connect, TLS, timeout), `discovery_invalid` (the provider answered, but not usably: a discovery or key-set response that was not `200` or did not parse, a discovery issuer other than `OIDC_ISSUER_URL`, or a discovered `authorization_endpoint`, `token_endpoint` or `jwks_uri` off the issuer origin), `malformed` (the ID token could not be parsed, for example a header `alg` the verifier does not accept), `expired` (ID token past its `exp`), `nonce`, `audience` (the ID token's `aud` or `azp` does not name this client), plus `foreign_audience`, `issuer_mismatch`, `signature_invalid` above and `link_required`, `registration_closed`, `account_unavailable`, `unsupported_role` for account resolution;
 - the ID token's `aud` names only the Ovumcy client ID; a `cause="foreign_audience"` audit line means the provider added another audience and Ovumcy needs a dedicated client (see [Provider requirement: an ID token issued to Ovumcy alone](#provider-requirement-an-id-token-issued-to-ovumcy-alone));
 - when the provider advertises a `userinfo_endpoint`, its UserInfo response answers `200` and names the same `sub` as the ID token, and any `iss` or `aud` it names are the issuer and the Ovumcy client ID;
 - the provider's discovery document, key set (JWKS), token response and UserInfo response each stay under 512 KiB, with under 64 KiB of response headers. Ovumcy refuses a larger response outright rather than truncating it. Real providers answer in a few KiB, so hitting either limit points at a proxy or captive portal answering in the provider's place, or at a misbehaving provider.
@@ -448,11 +449,13 @@ The user lands back on `/login` with a message pointing them at Settings.
 
 To finish the link:
 
-- **With a working sign-in already** (local password, or a different already-linked
-  OIDC identity): sign in normally, open **Settings**, and use **Link an OIDC
+- **With a working sign-in already and a local password set**: sign in normally,
+  open **Settings**, enter the current password and use **Link an OIDC
   identity**. This starts a fresh interactive re-authentication at the provider
   (`prompt=login`) — the same step-up primitive local-password enrollment and the
-  clear-data/delete-account flows already use — and links on return.
+  clear-data/delete-account flows already use. On return, check the identity shown
+  and confirm with **Link this identity**. An account without a local password sets
+  one first.
 - **With no working sign-in at all** (an OIDC-only account whose provider changed,
   for example): the operator runs `ovumcy link-oidc-identity <email>|--id <id>
   --issuer <issuer> --subject <subject>` from the machine `docker compose exec` reaches.
@@ -496,6 +499,10 @@ In that case, Ovumcy still performs a safe local logout and redirects back to `/
 These providers return `code`/`state` in the callback URL query instead of form-posting. With the default `OIDC_RESPONSE_MODE=form_post`, Ovumcy reads the callback from the request body and finds nothing, so sign-in fails closed.
 
 Set `OIDC_RESPONSE_MODE=query` and restart. Ovumcy then serves the callback over `GET` and reads it from the query. The code in the URL is inert without the PKCE verifier (never in transport), but the code does appear in reverse-proxy/browser logs — see [Response mode](#response-mode). Pocket ID 2.7.0+ can instead use the default `form_post`.
+
+### Nobody can sign in after a database restore
+
+A start that detects a restored database removes every OIDC link, local password, recovery code and two-factor enrollment, because the backup may hold ones that were revoked after it was taken. Run `ovumcy reset-password <email> --full` for each owner; under `hybrid` the owner then signs in and links again from Settings, and under `oidc_only` also run `ovumcy link-oidc-identity`. The full procedure is in [docs/self-hosted.md → Post-Restore Verification](self-hosted.md#post-restore-verification).
 
 ## Official Provider Documentation
 

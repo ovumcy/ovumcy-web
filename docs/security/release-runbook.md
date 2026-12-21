@@ -17,7 +17,7 @@ passed as an argument.
   nothing is pushed to a registry, signed or attached to a release before a person approves. The
   rolling `:main` publish is not a release and does not wait.
 - **`release` environment** holds the Docker Hub publishing credential, read by `publish` on `main`
-  and on release tags alike; it is deliberately not the approval gate, so `:main` keeps publishing
+  and on release tags alike and by `promote-latest`; it is deliberately not the approval gate, so `:main` keeps publishing
   unattended.
 - **Tag rulesets on `refs/tags/v*`.** Only repository admins can create a `v*` tag; nobody can move
   or delete one. A wrong tag is never fixed in place: the next release takes a new version number.
@@ -64,10 +64,13 @@ public key, so record the rotation in the release notes.
 
 ## 2. Release commit
 
-The release commit is an ordinary change merged through the queue: the version in the README's
-release references and the example `.env` pin, and the collected `changelog.d/` fragments. Before
-tagging, the commit's push run of `ci.yml` on `main` must have completed successfully: the tag run
-refuses a commit without that proof, and a refused tag cannot be moved or reused.
+The release commit is an ordinary change merged through the queue: the collected `changelog.d/`
+fragments under a `## [X.Y.Z]` heading. The image references in the README, the compose files and
+the example `.env` files are not part of it: they carry the image digest, which exists only after the
+publish, so a follow-up change moves them with `go run ./scripts/imagepin -version vX.Y.Z`. Before
+tagging, the commit's merge-queue and push runs of `ci.yml`, and its `security.yml` and `codeql.yml`
+runs, must have completed successfully: the tag run refuses a commit without that proof, and a
+refused tag cannot be moved or reused.
 
 ## 3. Signed tag
 
@@ -113,3 +116,7 @@ names the previous release and the daily signature-drift check is red on `latest
 Run the verification commands from the README against the new tag and its commit — the image
 signature, the provenance and SBOM attestations, and the binaries' attestations — before
 announcing the release.
+
+`release-binaries` attaches the archives to a draft GitHub release. Publish it with
+`gh release edit vX.Y.Z --draft=false`; until then the archives are not public, and afterwards the
+release's assets cannot be replaced.

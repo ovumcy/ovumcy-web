@@ -19,7 +19,7 @@ choice, not something Ovumcy arranges.
 > webhook payload, and the calendar feed all carry the same medical-safety
 > framing shown elsewhere in the app:
 > **"Predictions are estimates, not medical advice or a method of contraception."**
-> Webhook reminders only ever announce a day that is still ahead.
+> Webhook reminders never announce a date or range that has wholly passed.
 
 This document covers all three channels: what each one is, how an owner
 enables it, and — for the webhook channel, which needs a scheduled delivery
@@ -44,7 +44,8 @@ estimate.
 **Reminder lead time (days)** field controls how many days ahead of the
 estimated date the banner starts showing.
 
-- Range: **0–14** days. A value outside that range is clamped, not rejected.
+- Range: **0–14** days. Settings refuses a value outside it and saves nothing;
+  `ovumcy webhook set --reminder-lead-days` clamps it.
 - Default: **3** days.
 - 0 means "only show it on the day itself."
 - This setting is **shared** with the webhook channel below — one lead-time
@@ -70,8 +71,8 @@ On the Settings page, under **Webhook reminders**:
    Gotify endpoint) in the **Webhook URL** field. This field is **write-only**:
    once saved, it always renders blank — the stored value is never redisplayed
    in the browser, even to the owner who set it. Leave it blank on a later save
-   to keep the current endpoint unchanged; use the dedicated **Remove saved
-   URL** checkbox to clear it.
+   to keep the current endpoint unchanged; use the **Withdraw endpoint** button
+   to remove it.
 2. Turn on **Enable webhook reminders**. A URL must already be configured (or
    supplied in the same save) to enable delivery.
 3. Choose **Notify before period** and/or **Notify before ovulation**
@@ -144,7 +145,8 @@ usage: ovumcy notify [--dry-run] [--show-health-details] [--fail-on-delivery-err
   `--show-health-details` is the single exception, and it is opt-in for exactly
   that reason.
 
-Run it once daily at a fixed local hour that suits your household — for
+Run it at least once daily (hourly if any owner uses cycle-day reminders, see
+below) at a fixed local hour that suits your household — for
 example, mid-morning, so a period-due reminder for today already reflects
 "today" in the owner's own timezone rather than the previous day rolling over
 mid-cycle-check. See [Timezone behavior](#timezone-behavior) below for exactly
@@ -191,11 +193,11 @@ the database.
 
 ##### Recommended cadence
 
-Once daily, at a fixed local hour, across all of the above. There is no
-supported sub-daily interval requirement — the shared reminder lead-time
-setting already gives several days of lead time, so a once-a-day pass is
-sufficient to catch every due reminder before the event. Running it more than
-once a day is harmless (idempotent — see below) but unnecessary.
+Once daily, at a fixed local hour, is enough for period and ovulation
+reminders: the shared reminder lead-time setting already gives several days of
+lead time. If any owner uses cycle-day reminders, run it hourly: each one is due
+from its chosen hour and is never sent on a later day. Running it more often
+than needed is harmless (idempotent — see below).
 
 #### The built-in daily scheduler
 
@@ -399,8 +401,8 @@ the sentence above it and the server log tell them apart:
    then says this instance runs no reminder pass of its own. Set it to `true` or
    schedule `ovumcy notify` (see above). With it on, the startup log carries a
    `NOTE: REMINDER_SCHEDULER_ENABLED=true` line.
-2. **The address guard refuses the endpoint.** With `REGISTRATION_MODE=open` (the
-   default) `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` is on, so a LAN or loopback
+2. **The address guard refuses the endpoint.** Unless `REGISTRATION_MODE=closed`,
+   `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` is on by default, so a LAN or loopback
    endpoint (a local ntfy or Gotify, a `192.168.x.x` address, `localhost`) is
    refused. An IP-literal or `localhost` endpoint is reported on the settings
    page; a hostname that resolves to a private address is refused only when a
@@ -431,7 +433,7 @@ clear it.
 (`REMINDER_SCHEDULER_ENABLED`), the webhook card offers a button that sends one
 fixed message to the endpoint already saved — never to an address typed with
 the click — through the same address policy, redirect refusal and timeout as a
-reminder. The message carries a title, the medical-safety disclaimer and
+reminder. It carries a title, a fixed message, the medical-safety disclaimer and
 `"type": "test"`; `event_date` is empty, `lead_days` is 0, and ntfy receives a
 neutral check-mark tag. The card answers "delivered" or "not delivered" with the
 same short reason as above, merged the same way whatever the block says. The result is not stored and does not change the last-delivered or
@@ -655,7 +657,7 @@ updates that event rather than adding a second one; a projected day the
 confirmation replaces is dropped. The confirmed day is withheld in irregular
 (unpredictable) cycle mode, during a pregnancy pause and before the first
 completed cycle, as it is in the app, and earlier cycles are never included.
-Webhook reminders stay future-only and never send a confirmed day.
+Webhook reminders never send a confirmed day.
 
 The feed and the webhook reminders name dates the way the dashboard does.
 Where the dashboard shows a next-period start window (three or more completed
@@ -665,12 +667,16 @@ and last day — never the single middle day the window was built around. With
 irregular cycle mode on and fewer than three completed cycles, the dashboard
 says more cycles are needed instead of naming a date, and the feed and the
 reminders send no projected date at all. A regular account with fewer than
-three completed cycles gets no ovulation event and no ovulation reminder
-either; its next-period estimate is still sent.
+three completed cycles gets no projected ovulation event and no ovulation
+reminder either (a temperature-confirmed day can still appear in the feed); its
+next-period estimate is still sent.
 
-Two more choices are made per link, when it is generated or rotated, and both
-are off by default:
+Three choices are made per link, when it is generated or rotated, and all are
+off by default:
 
+- **Estimate type in titles.** Event titles say whether an event is an estimated
+  period, ovulation or fertile window, instead of one neutral title. The calendar
+  provider, and anyone the calendar is shared with, can then read it.
 - **Period as a span.** Each estimated period goes out as the days it is
   expected to last, the days the in-app calendar shades, instead of its first
   day alone. It starts once at least one cycle is complete and a period length
@@ -685,7 +691,7 @@ are off by default:
   possible on any day, including outside those dates. It is not contraception
   guidance.
 
-Changing either choice means rotating the link, so a URL already handed out
+Changing any of them means rotating the link, so a URL already handed out
 never starts carrying more than it was created with.
 
 ### How to enable it
@@ -701,6 +707,12 @@ On the Settings page, under **Calendar feed**:
    the previous one stops working immediately. To turn the feed off entirely,
    click **Turn off feed** — any previously issued URL then 404s.
 
+The URL is `<origin>/calendar/feed/<token>.ics`. The origin is `PUBLIC_BASE_URL`
+when the operator set it (scheme, host and optional port only; an `http://` value
+is refused with `COOKIE_SECURE=true`), otherwise the scheme and host of the request
+that generated the link. Fetches are rate-limited per client IP, 20 a minute by
+default (`RATE_LIMIT_CALENDAR_FEED_MAX`, `RATE_LIMIT_CALENDAR_FEED_WINDOW`).
+
 The feed is **read-only**: nothing a calendar app does can write back into
 Ovumcy through it. It is scoped to the single owner who generated it, exactly
 like every other per-day and per-account resource in Ovumcy.
@@ -709,6 +721,12 @@ Turning the feed off, rotating the link or clearing your data stops the
 calendar app from fetching anything new, but the app keeps the last copy it
 fetched. That copy can include a past, temperature-confirmed ovulation day. To
 remove those events, also delete the subscription in the calendar app itself.
+
+A password reset of any kind (operator, recovery code, forced) also turns the
+feed off, and `ovumcy reset-password --full` removes the webhook endpoint too. A
+server start that detects a restored database turns off every feed, removes every
+stored webhook endpoint and disables delivery; owners then generate a new link and
+enter the endpoint again.
 
 ### Security rationale (brief)
 

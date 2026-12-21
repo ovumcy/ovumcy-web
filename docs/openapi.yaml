@@ -55,7 +55,8 @@ info:
 
     Cookie names — every cookie named in this document (`ovumcy_auth`,
     `ovumcy_csrf`, `ovumcy_lang`, `ovumcy_totp_pending`, `ovumcy_totp_setup`,
-    `ovumcy_reset_password`, `ovumcy_calendar_feed`) is given by its base name,
+    `ovumcy_reset_password`, `ovumcy_register_pickup`,
+    `ovumcy_calendar_feed`) is given by its base name,
     which is its wire name only when `COOKIE_SECURE` is off. With
     `COOKIE_SECURE=true` each of these (all `Path=/`) is sent and read as
     `__Host-` plus the base name, for example `__Host-ovumcy_csrf`, and the
@@ -143,7 +144,7 @@ components:
         `ovumcy_csrf` cookie set on any GET (for example `GET /login`) and echo
         it in the `X-CSRF-Token` header or `csrf_token` form field. With
         `COOKIE_SECURE=true` the cookie is `__Host-ovumcy_csrf`. See
-        [CSRF middleware configuration](../cmd/ovumcy/main.go).
+        [CSRF middleware configuration](../cmd/ovumcy/server.go).
 
   parameters:
     DateParam:
@@ -209,13 +210,18 @@ components:
             error: "unauthorized"
             error_detail: { key: "unauthorized", category: "unauthorized", target: "global" }
     Forbidden:
-      description: Session is valid but the caller lacks the required role (typically owner-only), keyed `forbidden`. A CSRF validation failure is the same status and category under the key `csrf_refused`.
+      description: |
+        Session is valid but the request is refused. A caller without the owner role gets
+        `owner access required`. An owner who has not finished onboarding gets
+        `onboarding required` on every route except `/api/v1/onboarding/*` and sign-out. A
+        CSRF validation failure is the same status and category under the key
+        `csrf_refused`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
           example:
-            error: "forbidden"
-            error_detail: { key: "forbidden", category: "forbidden", target: "global" }
+            error: "owner access required"
+            error_detail: { key: "owner access required", category: "forbidden", target: "global" }
     ValidationError:
       description: |
         Request body, path, or query parameters failed validation. The server
@@ -239,8 +245,8 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
           example:
-            error: "symptom not found"
-            error_detail: { key: "symptom not found", category: "not_found", target: "settings_form" }
+            error: "not found"
+            error_detail: { key: "not found", category: "not_found", target: "global" }
     Conflict:
       description: |
         The request collides with state the account already holds — a duplicate
@@ -257,7 +263,12 @@ components:
       description: |
         Rate limit exceeded. Both the header and `retry_after_seconds` below are
         sent only when the refusal came from the per-IP edge limiter, which is
-        the one that tracks a refill timer. Wherever a route draws a
+        the one that tracks a refill timer. The per-IP auth limiters use the keys
+        `too_many_login_attempts`, `too_many_register_attempts`,
+        `too_many_forgot_password_attempts`,
+        `too_many_password_reset_redeem_attempts`,
+        `too_many_totp_challenge_attempts` and `too_many_logout_attempts`.
+        Wherever a route draws a
         per-account attempt budget, a 429 can instead come from that budget,
         which has no such timer: sign-in and logout on `/api/v1/sessions`,
         `/api/v1/password-resets`, the 2FA challenge, 2FA enrollment and
@@ -527,7 +538,7 @@ components:
 
     RemindersUpdated:
       type: object
-      description: JSON answer of the reminder save. `reminder_lead_days` is the stored value; every save clamps it to 0–14.
+      description: JSON answer of the reminder save. `reminder_lead_days` is the stored value, 0–14.
       required: [ok, status, reminder_lead_days]
       properties:
         ok:
@@ -753,7 +764,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the password policy — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), at least one uppercase letter, one lowercase letter, and one digit.
+          description: Must satisfy the password policy — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), at least one uppercase letter, one lowercase letter, and one digit. A common password is refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -867,7 +878,7 @@ components:
             wrong or empty password is refused exactly as a wrong recovery
             code is — same status, same body — and consumes the same attempt
             budget. A JSON body that omits the member entirely is the shape
-            this endpoint accepted before v2.0.0, so it is refused by name
+            older clients send, so it is refused by name
             (`recovery reset requires the account password`, 400) before any
             account is read: it names no credential and reveals nothing.
             Form encoding cannot express the
@@ -883,7 +894,9 @@ components:
           pattern: '^OVUM-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$|^\s*$'
           description: >-
             Single-use recovery code minted at registration or by `POST
-            /api/v1/users/current/recovery-code`. Omitted, or sent blank —
+            /api/v1/users/current/recovery-code`. The pattern is the canonical
+            form; the server normalizes case, spaces and dashes before the
+            check, so a code typed without them is accepted too. Omitted, or sent blank —
             empty or all whitespace, matching the server's own
             `strings.TrimSpace(...) == ""` test — selects step 1 (see this
             schema's own description) and is never refused on that account;
@@ -909,7 +922,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the same password policy as registration — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), with uppercase, lowercase, and a digit.
+          description: Must satisfy the same password policy as registration — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), with uppercase, lowercase, and a digit. A common password is refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -952,9 +965,8 @@ components:
         the body carries change; an omitted key keeps its stored value and the
         defaults below do not apply, while an explicit `null` is a stated value
         and clears the field. Read is not the same as validated — a
-        temperature outside the accepted range is refused with 400, an unknown
-        spelling of sex_activity, cervical_mucus, pregnancy_test or lh_test
-        collapses to "none", and notes are trimmed. Hidden-field preservation
+        temperature outside the accepted range and an unknown spelling of an
+        enum field are refused with 400, and notes are trimmed. Hidden-field preservation
         belongs to the form body the browser day editor posts, not here — for a
         field the account hides in its tracking preferences (BBT, cervical
         mucus, LH test, sex activity, cycle factors, notes) that form carries no
@@ -972,7 +984,9 @@ components:
           default: none
         mood:
           type: integer
-          description: Mood scale value. Zero means unset.
+          minimum: 0
+          maximum: 5
+          description: Mood on a 1–5 scale; zero means unset. Another value is refused with 400 `invalid mood value`.
         sex_activity:
           type: string
           enum: [none, protected, unprotected]
@@ -1051,8 +1065,10 @@ components:
           default: none
         cycle_factor_keys:
           type: array
-          items: { type: string }
-          description: Free-form factor identifiers recorded that day (`stress`, `travel`, `illness`, ...).
+          items:
+            type: string
+            enum: [stress, illness, travel, sleep_disruption, medication_change, alcohol]
+          description: Factors recorded that day. Another value is refused with 400 `invalid cycle factor values`.
         symptom_ids:
           type: array
           items:
@@ -1062,6 +1078,7 @@ components:
           description: References to symptom_types rows owned by the user.
         notes:
           type: string
+          description: Trimmed; text past 2000 characters is cut, not refused.
       additionalProperties: false
 
     DailyLog:
@@ -1748,9 +1765,6 @@ components:
         keeps the value the account already holds, and only what is actually
         sent can change. A member carrying a zero value (`false`, `""`) is
         present and is written — absence and a zero value are different answers.
-        Until v2.0.0 an absent member was read as its zero value, so a save of
-        the two lengths alone rewrote `usage_goal` to `health` and `age_group`
-        to unknown.
 
         A body that names none of these members is refused with `400
         invalid settings input` rather than answered `200`: it asks for no
@@ -1804,14 +1818,16 @@ components:
 
     ReminderSettings:
       type: object
+      required: [reminder_lead_days]
       properties:
         reminder_lead_days:
           type: integer
           minimum: 0
           maximum: 14
           description: >-
-            Days ahead the dashboard period/ovulation reminder appears. Values
-            outside 0–14 are clamped, not rejected.
+            Days ahead the dashboard period/ovulation reminder appears. A value
+            outside 0–14 is refused with 400 `invalid reminder lead days`. A
+            JSON body that omits the member is stored as 0.
 
     CurrentUser:
       type: object
@@ -1848,13 +1864,17 @@ components:
         `ovumcy_lang` cookie the response sets, and on the account
         (`users.interface_language`), which is what re-issues that cookie on a
         device signing in for the first time. `theme` has no server-side
-        storage — it stays in the browser's `localStorage`.
+        storage — it stays in the browser's `localStorage`. An absent or
+        unsupported value of either member is refused with 400 `invalid settings
+        input`.
+      required: [language, theme]
       properties:
         language:
           type: string
           enum: [en, ru, es, fr, de, it, da, ms]
         theme:
           type: string
+          enum: [light, dark, system]
 
     TrackingSettings:
       type: object
@@ -2005,7 +2025,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the same password policy as registration — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), with uppercase, lowercase, and a digit.
+          description: Must satisfy the same password policy as registration — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), with uppercase, lowercase, and a digit. A common password is refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -2020,7 +2040,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the same password policy as registration — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), with uppercase, lowercase, and a digit.
+          description: Must satisfy the same password policy as registration — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), with uppercase, lowercase, and a digit. A common password is refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -2137,7 +2157,7 @@ components:
             visible skip action submits. Onboarding does not collect the age
             bracket; `age_group` is written by
             `PATCH /api/v1/users/current/cycle` only. A body that still names
-            `age_group` — the shape this step accepted before v2.0.0 — is
+            `age_group` is
             refused with `onboarding does not accept an age group` (400) on
             both transports, rather than saved minus the field it submitted.
 
@@ -2343,7 +2363,7 @@ paths:
       description: |
         Returns the same response shape (a single sealed `ovumcy_register_pickup`
         cookie of fixed length, redirect to `/register/welcome`) for new and
-        duplicate emails. See [SECURITY.md "Register enumeration"](../SECURITY.md#register-enumeration-pickup-cookie-follow-up-oracle-residual).
+        duplicate emails. See [SECURITY.md "Register enumeration"](../SECURITY.md#register-enumeration-residual).
         Per-IP rate limit: default 8 / 15 min.
       security:
         - csrfToken: []
@@ -2373,11 +2393,10 @@ paths:
           description: |
             Registration is closed on this deployment (SSO-only) — carries this route's own key,
             `local sign-in unavailable`, target `auth_form`; a plain browser Accept flash-redirects
-            to `/register` (see the `303` above) rather than answering here directly.
+            to `/login` rather than answering here directly.
 
             Sign-up closed by `REGISTRATION_MODE` carries `registration disabled`, target
-            `auth_form`: under `first-owner` (the default since v3.0.0; until v2.5.0 an unset
-            value meant `open`) once any account exists, and under `closed` always. Owners are
+            `auth_form`: under `first-owner` (the default) once any account exists, and under `closed` always. Owners are
             then added with `ovumcy users create`.
 
             A CSRF refusal (no token; a token that does not match the `ovumcy_csrf` cookie, or one
@@ -2450,7 +2469,7 @@ paths:
                   summary: 2FA challenge required
                   value: { requires_totp: true }
         '303':
-          description: "When `Accept: application/json` is not set, redirect to `/dashboard`, `/auth/2fa`, or `/reset-password`."
+          description: "When `Accept: application/json` is not set, redirect to `/dashboard`, `/onboarding`, `/auth/2fa`, or `/reset-password`."
         '401':
           description: Invalid credentials.
           content:
@@ -2474,6 +2493,10 @@ paths:
             for a forced reset is refused the same way only when it also holds no recovery code;
             otherwise it gets the 2FA challenge, which only that code can pass. The way back is
             the recovery-code reset or the operator's `ovumcy reset-password --full`.
+
+            A correct password for an account without two-factor sign-in that an operator
+            flagged for a forced reset answers `password change required`: the
+            `ovumcy_reset_password` cookie is set and no session is issued.
 
             A CSRF refusal (no token; a token that does not match the `ovumcy_csrf` cookie, or one
             the server no longer holds; a foreign `Origin`/`Referer`) is a separate cause reached
@@ -2573,8 +2596,10 @@ paths:
                 error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
         '429':
           description: |
-            Rate limit exceeded (per-account TOTP budget: 5 attempts / 15 min, key
-            `totp too many attempts`). Unlike this route's `403` above, a plain browser Accept
+            Rate limit exceeded. The per-IP budget (default 8 / 15 min) answers with the key
+            `too_many_totp_challenge_attempts`, a `Retry-After` header and
+            `retry_after_seconds`. The rest of this text is about the per-account TOTP budget
+            (5 attempts / 15 min, key `totp too many attempts`). Unlike this route's `403` above, a plain browser Accept
             does NOT get the WEB-84 status fragment here: this rejection carries a domain spec
             whose target is `auth_form`, so it flash-redirects to `/auth/2fa` with the error
             flashed (see the `303` above) before the shared negotiation in `apiError` — the
@@ -2601,7 +2626,9 @@ paths:
         the account), clears auth-related cookies, and may return an OIDC
         end-session bridge URL if the session was OIDC-backed.
         Per-IP rate limit: default 60 / 15 min, on top of the per-account
-        limit: default 20 / 15 min.
+        limit: default 20 / 15 min. A per-account `429` (`too many logout attempts`)
+        arrives after the session has already ended; `500 failed to revoke session`
+        leaves it valid.
       responses:
         '200':
           description: Logged out.
@@ -2674,8 +2701,7 @@ paths:
           description: |
             Local password recovery is disabled on this deployment (SSO-only) — carries this
             route's own key, `local recovery unavailable`, target `auth_form`; a plain browser
-            Accept flash-redirects to `/forgot-password` (see the `303` above) rather than
-            answering here directly.
+            Accept flash-redirects to `/login` rather than answering here directly.
 
             A CSRF refusal (no token; a token that does not match the `ovumcy_csrf` cookie, or one
             the server no longer holds; a foreign `Origin`/`Referer`) is a separate cause reached
@@ -2714,8 +2740,9 @@ paths:
       tags: [auth]
       summary: Set a new password using the reset cookie.
       description: |
-        Requires the `ovumcy_reset_password` cookie issued by `POST
-        /api/v1/password-resets`. Bumps `auth_session_version` on success.
+        Requires the `ovumcy_reset_password` cookie, issued by `POST
+        /api/v1/password-resets` or by an operator-forced reset reached through
+        sign-in, the 2FA challenge or SSO. Bumps `auth_session_version` on success.
         Per-IP rate limit: default 8 / 15 min.
       security:
         - csrfToken: []
@@ -2738,7 +2765,10 @@ paths:
             token reaches this point) nothing can redeem a recovery code, so
             none is minted: the JSON answer is `{"ok": true}` and htmx and
             plain browser requests are sent to `/dashboard` (or `/onboarding`)
-            instead of `/recovery-code`.
+            instead of `/recovery-code`. An operator-forced reset of an account
+            with two-factor sign-in answers the same way: it mints no code and
+            keeps the stored one, unless the 2FA challenge was answered with the
+            recovery code; then a new one is shown.
           content:
             application/json:
               schema:
@@ -2753,12 +2783,17 @@ paths:
                     next_step: "recovery_code"
                     next_path: "/recovery-code"
                 oidcOnly:
-                  summary: OIDC_LOGIN_MODE=oidc_only — no code minted
+                  summary: No code minted (oidc_only, or a forced reset of a 2FA account)
                   value: { ok: true }
         '303':
-          description: "Redirect to `/recovery-code` after success (to `/dashboard` or `/onboarding` under `OIDC_LOGIN_MODE=oidc_only`), for a plain browser request — neither `Accept: application/json` nor htmx."
+          description: "Redirect to `/recovery-code` after success (to `/dashboard` or `/onboarding` when no recovery code was minted), for a plain browser request — neither `Accept: application/json` nor htmx."
         '400':
           $ref: '#/components/responses/ValidationError'
+          description: |
+            Refused with one of `invalid input`, `password mismatch`, `weak password`,
+            `password too long`, `password too common` or `invalid reset token`. The last
+            covers a missing, expired or spent token, and a forced-reset token minted by
+            v2.5.0 for an account with two-factor sign-in: sign in again.
         '403':
           description: |
             Local password recovery is disabled on this deployment (SSO-only).
@@ -2769,8 +2804,7 @@ paths:
             forced reset is its only way back in. (An account whose enrolled
             TOTP secret has gone unverifiable is refused at sign-in and is
             issued no such token.) A token
-            minted by a LOCAL password — the plain sign-in form, or the OIDC
-            account-link confirmation step's own password challenge — is
+            minted by a LOCAL password — the plain sign-in form — is
             refused here exactly like an ordinary password-recovery token,
             since it was produced by the very factor this deployment has
             disabled. This carries this route's own key, `local recovery
@@ -2803,7 +2837,7 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimited'
           description: |
-            Rate limit exceeded (this route shares the recovery-start budget). Unlike this
+            Rate limit exceeded (this route's own per-IP budget, default 8 / 15 min). Unlike this
             route's `403` above, a plain browser Accept does NOT get the WEB-84 status fragment
             here: this rejection carries a domain spec whose target is `auth_form`, so it
             flash-redirects to `/reset-password` with the error flashed (see the `303` above)
@@ -3029,7 +3063,7 @@ paths:
         Answers, without a body, whether the day holds data: `200` when a
         stored record for the day carries at least one entered value — period,
         a flow other than `none`, mood 1–5, intimacy, BBT, cervical mucus, a
-        pregnancy test, a cycle factor, a symptom, or non-blank notes — and
+        pregnancy test, an LH test, a cycle factor, a symptom, or non-blank notes — and
         `404` otherwise, including when a record exists but carries none of
         them. Here `404` is an answer, not an error. Clients branch on the
         status code.
@@ -3055,6 +3089,9 @@ paths:
         and nothing is stored; it is never collapsed to `none`, which would
         erase a recorded value such as a positive pregnancy test. Letter case
         and surrounding whitespace are ignored.
+        A write that turns a period on, or records a pregnancy-test result, more
+        than 2 days after today is refused with 400 `invalid cycle start day` or
+        `invalid pregnancy test day`.
         Hidden-field preservation is a property of the form body the browser day
         editor posts, which this operation does not describe.
 
@@ -3277,7 +3314,9 @@ paths:
               schema: { $ref: '#/components/schemas/OkResponse' }
         '400':
           description: |
-            The date is invalid for a manual cycle start, or the mark closes a short gap
+            `invalid cycle start day`: the date is more than 2 days after today.
+            `cycle start mark on the day`: a future day cannot replace the start the period
+            already carries. `cycle start confirmation required`: the mark closes a short gap
             and was sent without `mark_uncertain=true`.
 
             A caller that sends no `Accept` header, or one naming `application/json`, gets
@@ -3295,8 +3334,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
           description: |
-            The day already carries a cycle start (or data that marking one would
-            overwrite). Resend with `replace_existing=true` to take it.
+            Another day of the same period already carries a cycle start. Resend with
+            `replace_existing=true` to move it.
 
             The carrier follows the same rule as the `400` above: an HTMX request or a
             `text/html` browser form submission gets the localized fragment with its link
@@ -3496,7 +3535,7 @@ paths:
           headers:
             Content-Disposition:
               schema: { type: string }
-              example: 'attachment; filename="ovumcy-export-2026-05-17.csv"'
+              example: 'attachment; filename=ovumcy-export-2026-05-17.csv'
           content:
             text/csv:
               schema: { type: string }
@@ -3520,7 +3559,7 @@ paths:
           headers:
             Content-Disposition:
               schema: { type: string }
-              example: 'attachment; filename="ovumcy-cycles-2026-05-17.csv"'
+              example: 'attachment; filename=ovumcy-cycles-2026-05-17.csv'
           content:
             text/csv:
               schema: { type: string }
@@ -3552,7 +3591,7 @@ paths:
           headers:
             Content-Disposition:
               schema: { type: string }
-              example: 'attachment; filename="ovumcy-export-2026-05-17.json"'
+              example: 'attachment; filename=ovumcy-export-2026-05-17.json'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ExportJSON' }
@@ -3587,10 +3626,11 @@ paths:
               schema: { $ref: '#/components/schemas/ImportResult' }
         '400':
           description: |
-            The payload failed validation (`validation`, target `global`). Since v3.0.0 a file
-            that names more than 200 custom symptoms the account does not already have is
-            refused whole with `import file names too many new symptoms`; nothing is restored.
-            Until v2.5.0 such a file was restored with the extra names dropped.
+            The payload failed validation (`validation`, target `global`) and nothing is
+            restored: `invalid import file` for a malformed file, `import file records a
+            future day` for an observation past the day-entry bound, and `import file names
+            too many new symptoms` for a file naming more than 200 custom symptoms the
+            account does not already have.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
@@ -3598,8 +3638,8 @@ paths:
                 invalidInput:
                   summary: Validation refusal
                   value:
-                    error: "invalid input"
-                    error_detail: { key: "invalid input", category: "validation", target: "global" }
+                    error: "invalid import file"
+                    error_detail: { key: "invalid import file", category: "validation", target: "global" }
                 tooManyNewSymptoms:
                   summary: More than 200 new custom symptoms
                   value:
@@ -3694,6 +3734,9 @@ paths:
     patch:
       tags: [settings]
       summary: Update display name (owner only).
+      description: >-
+        Validation refusals: `display name too long`, `display name contains
+        invalid characters`, `invalid profile input`.
       requestBody:
         required: true
         content:
@@ -4477,8 +4520,10 @@ paths:
         Partial: the request body carries the members to change, and every
         member it omits keeps its stored value. `CycleSettings` states what a
         present member and an absent one each mean. The success body is
-        `OkResponse` and carries nothing else — including on the goal-only
-        quick switch, which echoed the stored goal back until v2.0.0.
+        `OkResponse` and carries nothing else, the goal-only quick switch
+        included. Validation refusals: `cycle length must be between 15 and 90`,
+        `period length must be between 1 and 14`, `period length is incompatible
+        with cycle length`, `invalid cycle start date`, `invalid settings input`.
       requestBody:
         required: true
         content:
@@ -5018,7 +5063,7 @@ paths:
 
         Under `OIDC_LOGIN_MODE=oidc_only` nothing can redeem a recovery code,
         so the route answers `403 recovery code unavailable` (target
-        `settings`) before the password is read, and writes nothing.
+        `settings_form`) before the password is read, and writes nothing.
       requestBody:
         required: true
         content:
@@ -5254,7 +5299,7 @@ paths:
             instead, ending with a link back to `/settings/2fa`, the page that hosts the form.
             The link is fixed by the route, and no cookie, flash included, is set. A blank
             password, and a spent attempt budget, still flash onto `/settings`. A wrong password
-            answers this same page under `401` with the `invalid credentials` key. A session
+            answers this same page under `401` with the `invalid password` key. A session
             revoked during the disable is redirected `303` to `/login`, and any other refusal the
             handler raises answers this page with its own status and key.
           content:
