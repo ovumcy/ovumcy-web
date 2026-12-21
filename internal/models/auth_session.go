@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // AuthSession is one row of the signed-in-devices registry (migration 055).
 //
@@ -21,4 +24,23 @@ type AuthSession struct {
 
 func (AuthSession) TableName() string {
 	return "auth_sessions"
+}
+
+// PendingAuthSession carries the registry row of a session sealed inside a
+// rotating write's transaction. The write holds the database's write lock, so
+// the row can only be inserted by that same transaction: the hook that seals the
+// session fills Row, and the repository inserts it before committing.
+type PendingAuthSession struct{ Row *AuthSession }
+
+type pendingAuthSessionKey struct{}
+
+// WithPendingAuthSession returns a context a rotating write reads pending from.
+func WithPendingAuthSession(ctx context.Context, pending *PendingAuthSession) context.Context {
+	return context.WithValue(ctx, pendingAuthSessionKey{}, pending)
+}
+
+// PendingAuthSessionFrom returns the holder ctx carries, or nil.
+func PendingAuthSessionFrom(ctx context.Context) *PendingAuthSession {
+	pending, _ := ctx.Value(pendingAuthSessionKey{}).(*PendingAuthSession)
+	return pending
 }

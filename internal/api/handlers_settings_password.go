@@ -308,7 +308,7 @@ func (handler *Handler) completeLocalPasswordSetupReauth(c fiber.Ctx, state oidc
 	} else {
 		deliver, delivery = handler.newSessionOnlyDelivery(sessionWasRemembered(c))
 	}
-	_, err = handler.settingsService.FinalizeLocalPasswordSetup(c.Context(), user, state.PasswordHash, localSignInEnabled, state.SecondFactor, deliver)
+	_, err = handler.settingsService.FinalizeLocalPasswordSetup(delivery.registering(c.Context()), user, state.PasswordHash, localSignInEnabled, state.SecondFactor, deliver)
 	if errors.Is(err, services.ErrLocalPasswordSetupSecondFactorRequired) {
 		// codecov:ignore:start -- the version and second-factor check above
 		// refuses first; this is the service's own fail-closed floor.
