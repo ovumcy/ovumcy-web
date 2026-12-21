@@ -1110,10 +1110,11 @@ the request never reached the point where a page could be rendered. The server l
 request rejected: 431 request header fields too large — the request head did not fit the server read buffer
 ```
 
-Note the accompanying request-log entry reads `404 | GET | /`, not `431`. That is not a second
-problem: the head never parsed, so the request carries no method or path by the time the request
-logger runs. The explicit line above is what ties the user's `431` to the server side — without it the
-rejection is invisible among ordinary not-found noise.
+The request log writes no entry of its own for it: the head never parsed, so there is no method or
+path to log, and the line above is the one record of the user's `431`. A head that fails to parse for
+another reason logs `request rejected: <status> — the request head did not parse`, and an answer the
+server gives before routing (an unknown method `501`, too many trailer names `431`) logs
+`request rejected before routing: <status>`.
 
 Confirm the cause by having an affected user clear cookies for the domain, or open a private window:
 if the request then succeeds, the head was over budget. Serving Ovumcy on its own hostname, rather

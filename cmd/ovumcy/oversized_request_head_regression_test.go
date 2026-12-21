@@ -95,9 +95,9 @@ func TestOversizedRequestHeadIsRejectedVisibly(t *testing.T) {
 		t.Fatalf("error key = %q, want request_headers_too_large", envelope.Error)
 	}
 
-	// The operator must be able to find it. The request logger records this as
-	// "404 | GET | /" because the head never parsed, so the explicit line is the
-	// only thing tying the user's 431 to the server side.
+	// The operator must be able to find it. The request logger skips a head that
+	// never parsed, so the explicit line is the only thing tying the user's 431
+	// to the server side.
 	time.Sleep(200 * time.Millisecond)
 	if !strings.Contains(logged.String(), "431 request header fields too large") {
 		t.Fatalf("expected an explicit 431 log line, got %q", logged.String())
