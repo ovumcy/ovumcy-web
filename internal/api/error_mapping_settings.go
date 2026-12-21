@@ -348,6 +348,13 @@ func settingsDataClearedSignInAgainErrorSpec() APIErrorSpec {
 	return settingsFormErrorSpec(fiber.StatusUnauthorized, APIErrorCategoryUnauthorized, "data cleared sign in again")
 }
 
+// settingsDevicesSignedOutSignInAgainErrorSpec answers a sign-out of all other
+// devices that committed but whose own session could not be re-issued past the
+// version bump: every device is signed out, this one included.
+func settingsDevicesSignedOutSignInAgainErrorSpec() APIErrorSpec {
+	return settingsFormErrorSpec(fiber.StatusUnauthorized, APIErrorCategoryUnauthorized, "devices signed out sign in again")
+}
+
 func settingsValidatePasswordErrorSpec() APIErrorSpec {
 	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to validate password")
 }

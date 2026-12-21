@@ -121,9 +121,9 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 	usersCurrent.Post("/oidc/link/cancel", handler.OwnerOnly, handler.CancelOIDCIdentityLink)
 	usersCurrent.Delete("/oidc/identities/:id", handler.OwnerOnly, handler.UnlinkOIDCIdentity)
 	// Signed-in devices: end one other session, or every other session.
-	usersCurrent.Post("/sessions/step-up", handler.OwnerOnly, handler.StartSessionRevokeStepupReauth)
-	usersCurrent.Delete("/sessions/:id", handler.OwnerOnly, handler.RevokeAuthSession)
-	usersCurrent.Delete("/sessions", handler.OwnerOnly, handler.RevokeOtherAuthSessions)
+	usersCurrent.Post("/sessions/step-up", handler.OwnerOnly, handler.RefuseAccountSettingsFormFromAnotherAccount(sessionRevokeStepupMutation), handler.StartSessionRevokeStepupReauth)
+	usersCurrent.Delete("/sessions/:id", handler.OwnerOnly, handler.RefuseAccountSettingsFormFromAnotherAccount(sessionRevokeMutation), handler.RevokeAuthSession)
+	usersCurrent.Delete("/sessions", handler.OwnerOnly, handler.RefuseAccountSettingsFormFromAnotherAccount(sessionRevokeOthersMutation), handler.RevokeOtherAuthSessions)
 
 	onboarding := v1.Group("/onboarding", handler.AuthRequired)
 	onboarding.Post("/steps/1", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(onboardingCycleStartMutation), handler.OnboardingStep1)

@@ -549,10 +549,14 @@ var unguardedMutationReasons = map[string]string{
 // cannot use settingsWriteCase, with the test that drives it instead. The
 // erasure step-up starts store nothing on the account — their effect is the
 // sealed step-up cookie — and serve only an account without a local password
-// on an instance with OIDC, which the shared fixture is not.
+// on an instance with OIDC, which the shared fixture is not. The device
+// sign-outs replace the session the shared fixture keeps sending.
 var boundRoutesDrivenElsewhere = map[string]string{
 	"POST /api/v1/users/current/data-wipe/step-up": "TestErasureStepupStartRefusesAPageFromAnotherAccount",
 	"POST /api/v1/users/current/deletion/step-up":  "TestErasureStepupStartRefusesAPageFromAnotherAccount",
+	"POST /api/v1/users/current/sessions/step-up":  "TestSessionRevokeStepupStartRefusesAPageFromAnotherAccount",
+	"DELETE /api/v1/users/current/sessions/:id":    "TestDeviceSignOutRefusesAPageFromAnotherAccount",
+	"DELETE /api/v1/users/current/sessions":        "TestDeviceSignOutRefusesAPageFromAnotherAccount",
 }
 
 // accountBindingGuardMarker reads the shared guard body's own name back off a

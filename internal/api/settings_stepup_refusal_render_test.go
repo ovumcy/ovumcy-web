@@ -221,6 +221,9 @@ var stepupCompletionHandlers = map[string]string{
 var stepupSessionHelpers = map[string]string{
 	"applyClearData":                    "handlers_settings_danger_stepup.go",
 	"applyDeleteAccount":                "handlers_settings_danger_stepup.go",
+	"endOneDevice":                      "handlers_settings_sessions.go",
+	"endOtherDevices":                   "handlers_settings_sessions.go",
+	"refuseSessionRevoke":               "handlers_settings_sessions.go",
 	"refreshCurrentSession":             "handlers_auth_token_helpers.go",
 	"reissueCurrentSession":             "handlers_auth_token_helpers.go",
 	"reissueSessionAfterIdentityChange": "handlers_settings_oidc_link.go",
@@ -258,6 +261,9 @@ var inlineStepupSessionHelperSpecs = map[string]func() APIErrorSpec{
 	"authWebSignInUnavailableErrorSpec":             authWebSignInUnavailableErrorSpec,
 	"settingsDataClearedSignInAgainErrorSpec":       settingsDataClearedSignInAgainErrorSpec,
 	"authIdentityChangeAppliedSignInAgainErrorSpec": authIdentityChangeAppliedSignInAgainErrorSpec,
+	"settingsDevicesSignedOutSignInAgainErrorSpec":  settingsDevicesSignedOutSignInAgainErrorSpec,
+	"settingsSessionFaultErrorSpec":                 settingsSessionFaultErrorSpec,
+	"notFoundErrorSpec":                             notFoundErrorSpec,
 }
 
 // settingsStepupRefusalSpecs collects every spec the three step-up completion

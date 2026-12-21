@@ -5044,6 +5044,181 @@ paths:
                 error: "sso temporarily unavailable"
                 error_detail: { key: "sso temporarily unavailable", category: "internal", target: "settings_form" }
 
+  /api/v1/users/current/sessions:
+    delete:
+      tags: [settings]
+      summary: Sign out every other device of this account (owner only).
+      description: |
+        Requires the account's current local password (budgeted like every settings re-auth); an
+        account with no local password confirms through
+        `POST /api/v1/users/current/sessions/step-up` instead. The write bumps
+        `auth_session_version`, so every session of the account ends, one the signed-in-devices
+        list does not show yet included, and the originating device is re-issued a session. An
+        htmx request is answered with `HX-Redirect: /settings`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordOnlyRequest' }
+      responses:
+        '200':
+          description: Every other device was signed out.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OkResponse' }
+        '303':
+          description: Form submit - redirect to `/settings` (signed out, or refused with a settings flash) or to `/login` (this device was signed out).
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: |
+            The password is wrong, there is no session, or this device was signed out while the
+            request was in flight and nothing was ended. `devices signed out sign in again`: every
+            device was signed out, this one included, because its session could not be re-issued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "devices signed out sign in again"
+                error_detail: { key: "devices signed out sign in again", category: "unauthorized", target: "settings_form" }
+        '403':
+          description: The caller is not the owner, or the request was refused before the handler runs (CSRF) with the `csrf_refused` key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "csrf_refused"
+                error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
+        '409':
+          description: |
+            `settings form account changed`: the page that sent the form was rendered for another
+            account. Nothing was signed out.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "settings form account changed"
+                error_detail: { key: "settings form account changed", category: "conflict", target: "global" }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/users/current/sessions/{id}:
+    delete:
+      tags: [settings]
+      summary: Sign out one other device of this account (owner only).
+      description: |
+        Requires the account's current local password (budgeted like every settings re-auth); an
+        account with no local password confirms through
+        `POST /api/v1/users/current/sessions/step-up` instead. The id is the one the
+        signed-in-devices list on `/settings` carries, a SHA-256 of the session id and never the
+        id itself, and is always combined with the session's account: another owner's id, an
+        unknown one, one already ended and this device's own all answer `404`. A request the ended
+        device has in flight can no longer change the account. An htmx request is answered with
+        `HX-Redirect: /settings`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordOnlyRequest' }
+      responses:
+        '200':
+          description: The device was signed out.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OkResponse' }
+        '303':
+          description: Form submit - redirect to `/settings` (signed out, or refused with a settings flash) or to `/login` (this device was signed out).
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: The caller is not the owner, or the request was refused before the handler runs (CSRF) with the `csrf_refused` key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "csrf_refused"
+                error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `settings form account changed`: the page that sent the form was rendered for another
+            account. Nothing was signed out.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "settings form account changed"
+                error_detail: { key: "settings form account changed", category: "conflict", target: "global" }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/users/current/sessions/step-up:
+    post:
+      tags: [settings]
+      summary: Begin the OIDC step-up that authorizes signing out devices (owner only, accounts without a local password).
+      description: |
+        The signed-in-devices counterpart of
+        `POST /api/v1/users/current/data-wipe/step-up`; the same rules apply, including the
+        refusal for accounts that hold a local password. `target` is sealed into the step-up
+        cookie, and the callback at `/auth/oidc/callback` signs out what it names once the
+        provider has re-authenticated the owner.
+
+        A request that does not accept JSON (an ordinary form submit) is answered, on success,
+        with a same-origin interstitial page instead of the JSON body; a refusal the handler
+        raises on that surface flashes onto `/settings`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target:
+                  type: string
+                  description: The id of one device in the signed-in-devices list, or `others` for every other device.
+      responses:
+        '200':
+          description: OIDC redirect URL emitted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StartLocalPasswordSetupResponse' }
+        '303':
+          description: Form submit - refused with a flash on `/settings`.
+        '400':
+          description: The account has a local password, so this flow does not apply, or `target` is missing.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "invalid settings input"
+                error_detail: { key: "invalid settings input", category: "validation", target: "settings_form" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: The caller is not the owner, or the request was refused before the handler runs (CSRF) with the `csrf_refused` key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "csrf_refused"
+                error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
+        '409':
+          description: |
+            `settings form account changed`: the page that sent the form was rendered for another
+            account. No step-up was started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "settings form account changed"
+                error_detail: { key: "settings form account changed", category: "conflict", target: "global" }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /api/v1/users/current/recovery-code:
     post:
       tags: [settings]

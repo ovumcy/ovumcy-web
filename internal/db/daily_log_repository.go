@@ -366,7 +366,8 @@ func (repo *DailyLogRepository) RequireOwnerSessionVersionForUpdate(ctx context.
 }
 
 // requireOwnerSessionVersionForUpdate is RequireOwnerSessionVersionForUpdate on
-// any transaction handle.
+// any transaction handle. With the owner row locked it also refuses a requester
+// whose own session was ended (requireLiveRequestSessionTx).
 func requireOwnerSessionVersionForUpdate(ctx context.Context, database *gorm.DB, userID uint, sessionVersion int) error {
 	if userID == 0 {
 		return errors.New("user id is required")
@@ -392,7 +393,7 @@ func requireOwnerSessionVersionForUpdate(ctx context.Context, database *gorm.DB,
 	if stored != sessionVersion {
 		return models.ErrAuthSessionVersionChanged
 	}
-	return nil
+	return requireLiveRequestSessionTx(ctx, database, userID)
 }
 
 // RestoreLastPeriodStartIfUnset sets users.last_period_start for userID to day

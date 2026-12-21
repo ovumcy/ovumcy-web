@@ -149,11 +149,16 @@ func stepupSeamPurposes(t *testing.T, userID uint) map[string]oidcStepupState {
 	if err != nil {
 		t.Fatalf("build identity-link step-up state: %v", err)
 	}
+	sessionRevoke, err := newOIDCSessionRevokeStepupState(time.Now(), userID, oidcStepupSessionTargetOthers)
+	if err != nil {
+		t.Fatalf("build session-revoke step-up state: %v", err)
+	}
 
 	return map[string]oidcStepupState{
 		"local password setup": localPassword,
 		"erasure":              erasure,
 		"identity link":        identityLink,
+		"session revoke":       sessionRevoke,
 	}
 }
 
@@ -272,6 +277,23 @@ func TestStepupDispatchLetsAMatchingStateReachItsCompletion(t *testing.T) {
 				}
 			},
 		},
+		{
+			purpose: "session revoke",
+			email:   "stepup-seam-session-revoke@example.com",
+			reached: func(t *testing.T, harness *stepupSeamHarness, user models.User, response *http.Response) {
+				// The account has a password, so the completion refuses on its
+				// own no-downgrade gate and ends nothing.
+				assertFlashRefusal(t, response)
+				wanted := settingsErasureNeedsAccountPasswordErrorSpec().Key
+				flash := decodeFlashCookieForTest(t, responseCookie(response.Cookies(), secureWireName(t, flashCookieName)).Value)
+				if flash.SettingsError != wanted {
+					t.Fatalf("expected the session-revoke completion's own refusal %q, got %q", wanted, flash.SettingsError)
+				}
+				if got := storedAuthSessionVersion(t, harness.database, user.ID); got != user.AuthSessionVersion {
+					t.Fatalf("the refused step-up moved the session version from %d to %d", user.AuthSessionVersion, got)
+				}
+			},
+		},
 	}
 
 	if purposes := stepupSeamPurposes(t, 1); len(cases) != len(purposes) {
@@ -307,6 +329,7 @@ var stepupPerPurposeCompletions = []string{
 	"completeLocalPasswordSetupReauth",
 	"completeErasureStepupReauth",
 	"completeOIDCIdentityLinkStepup",
+	"completeSessionRevokeStepup",
 }
 
 // TestStepupStateIsMatchedAtTheDispatchSeamOnly is the structural half. The

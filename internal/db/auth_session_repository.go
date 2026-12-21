@@ -76,11 +76,11 @@ func (repo *UserRepository) ResolveAuthSessionRecord(ctx context.Context, seed m
 		return true, nil
 	}
 	if now.UTC().Sub(row.LastSeenAt) >= AuthSessionLastSeenInterval {
-		if err := repo.database.WithContext(ctx).Model(&models.AuthSession{}).
+		// Best effort: the bookkeeping must not turn a page read into a failure
+		// while the database takes no write.
+		_ = repo.database.WithContext(ctx).Model(&models.AuthSession{}).
 			Where("sid_hash = ? AND user_id = ? AND revoked_at IS NULL", seed.SIDHash, seed.UserID).
-			Update("last_seen_at", now.UTC()).Error; err != nil {
-			return false, err
-		}
+			Update("last_seen_at", now.UTC()).Error
 	}
 	return false, nil
 }
@@ -115,17 +115,24 @@ func (repo *UserRepository) ListActiveAuthSessions(ctx context.Context, userID u
 	return rows, nil
 }
 
-// RevokeAuthSession tombstones one of the owner's sessions. It reports false
+// RevokeAuthSession tombstones one of the owner's sessions while the requester
+// is still entitled to: the account is at sessionVersion, the version the
+// re-authentication was verified against, and the requester's own session has
+// not been ended (requireLiveRequestSessionTx); otherwise it is
+// models.ErrAuthSessionVersionChanged and nothing is written. It reports false
 // when the owner has no live session with that hash, which is also what another
 // owner's hash answers.
-func (repo *UserRepository) RevokeAuthSession(ctx context.Context, userID uint, sidHash string, now time.Time) (bool, error) {
+func (repo *UserRepository) RevokeAuthSession(ctx context.Context, userID uint, sessionVersion int, sidHash string, now time.Time) (bool, error) {
 	if userID == 0 || strings.TrimSpace(sidHash) == "" {
 		return false, ErrAuthSessionUnattributed
 	}
 	var affected int64
 	err := repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
+		if err := requireOwnerSessionVersionForUpdate(ctx, tx, userID, sessionVersion); err != nil {
+			return err
+		}
 		result := tx.Model(&models.AuthSession{}).
-			Where("sid_hash = ? AND user_id = ? AND revoked_at IS NULL", sidHash, userID).
+			Where("sid_hash = ? AND user_id = ? AND session_version = ? AND revoked_at IS NULL", sidHash, userID, sessionVersion).
 			Update("revoked_at", now.UTC())
 		affected = result.RowsAffected
 		return result.Error
@@ -151,22 +158,24 @@ func (repo *UserRepository) RevokePriorAuthSession(ctx context.Context, userID u
 	return result.RowsAffected > 0, result.Error
 }
 
-// RevokeOtherAuthSessions tombstones every live session of the owner except the
-// one named, and returns how many it ended.
-func (repo *UserRepository) RevokeOtherAuthSessions(ctx context.Context, userID uint, keepSIDHash string, now time.Time) (int64, error) {
-	if userID == 0 || strings.TrimSpace(keepSIDHash) == "" {
+// RevokeOtherAuthSessions ends every session of the owner by moving
+// auth_session_version from expectedSessionVersion, and returns the version it
+// left for the requesting device to be re-issued at. The version, not the
+// registry, is what ends them: a cookie issued before the registry existed and
+// not seen since has no row to tombstone, and would otherwise be registered as
+// live on its next request.
+func (repo *UserRepository) RevokeOtherAuthSessions(ctx context.Context, userID uint, expectedSessionVersion int) (int, error) {
+	if userID == 0 {
 		return 0, ErrAuthSessionUnattributed
 	}
-	var affected int64
+	var next int
 	err := repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
-		result := tx.Model(&models.AuthSession{}).
-			Where("user_id = ? AND sid_hash <> ? AND revoked_at IS NULL AND expires_at > ?", userID, keepSIDHash, now.UTC()).
-			Update("revoked_at", now.UTC())
-		affected = result.RowsAffected
-		return result.Error
+		var err error
+		next, err = updateFromAuthSessionVersionTx(tx, userID, expectedSessionVersion, nil)
+		return err
 	})
 	if err != nil {
 		return 0, err
 	}
-	return affected, nil
+	return next, nil
 }

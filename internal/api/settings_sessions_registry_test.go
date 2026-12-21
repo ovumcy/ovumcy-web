@@ -1,13 +1,17 @@
 package api
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
@@ -96,7 +100,250 @@ func TestSettingsSignOutAllOtherDevicesKeepsThisOne(t *testing.T) {
 	}
 	assertAuthCookieIsRevoked(t, ctx, second, "second device")
 	assertAuthCookieIsRevoked(t, ctx, third, "third device")
-	assertAuthCookieOpensDashboard(t, ctx, ctx.authCookie, "this device")
+	assertAuthCookieOpensDashboard(t, ctx, reissuedAuthCookie(t, ok, authCookieName), "this device, on the session it was re-issued")
+	assertAuthCookieIsRevoked(t, ctx, ctx.authCookie, "the session this device arrived with")
+}
+
+// reissuedAuthCookie is the auth cookie pair a response set, which must be there.
+func reissuedAuthCookie(t *testing.T, response *http.Response, name string) string {
+	t.Helper()
+	cookie := responseCookie(response.Cookies(), name)
+	if cookie == nil || cookie.Value == "" {
+		t.Fatal("the response re-issued no session for this device")
+	}
+	return cookie.Name + "=" + cookie.Value
+}
+
+// ASVS V7.5.2 (WEB-647): a cookie issued before the registry existed has no row
+// until it is next used, so signing the others out must not rely on rows.
+// Control: the same cookie still opens the page before the sign-out, once its
+// row is gone, which is exactly the state such a cookie is in.
+func TestSettingsSignOutAllOtherDevicesEndsASessionTheRegistryNeverSaw(t *testing.T) {
+	ctx := newSettingsSecurityTestContext(t, "sessions-unseen@example.com")
+	forget := func(cookie string) {
+		t.Helper()
+		var rows []models.AuthSession
+		if err := ctx.database.Where("user_id = ?", ctx.user.ID).Order("created_at DESC, last_seen_at DESC").Find(&rows).Error; err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) < 2 {
+			t.Fatalf("%d registry rows, want this device's and %s's", len(rows), cookie[:12])
+		}
+		_, others := settingsPageSessionHashes(t, ctx, ctx.authCookie)
+		if err := ctx.database.Where("sid_hash IN ?", others).Delete(&models.AuthSession{}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	unseen := loginAndExtractAuthCookieWithCSRF(t, ctx.app, ctx.user.Email, "StrongPass1")
+	forget(unseen)
+	assertAuthCookieOpensDashboard(t, ctx, unseen, "a pre-registry cookie before the sign-out")
+	forget(unseen)
+
+	response := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/sessions", url.Values{"password": {"StrongPass1"}}, map[string]string{"Accept": "application/json"})
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("sign-out-others = %d, want 200", response.StatusCode)
+	}
+	assertAuthCookieIsRevoked(t, ctx, unseen, "a pre-registry cookie after the sign-out")
+	assertAuthCookieOpensDashboard(t, ctx, reissuedAuthCookie(t, response, authCookieName), "this device")
+}
+
+// The devices block names every hook the page's forms are addressed by, for a
+// password account and for one that confirms at its provider.
+func TestSettingsSignedInDevicesFormsPerAccountKind(t *testing.T) {
+	ctx := newSettingsSecurityTestContext(t, "sessions-forms@example.com")
+	_ = loginAndExtractAuthCookieWithCSRF(t, ctx.app, ctx.user.Email, "StrongPass1")
+	body, _ := settingsPageSessionHashes(t, ctx, ctx.authCookie)
+
+	fixture := newOIDCStepupFixture(t, "sessions-forms-oidc@example.com")
+	second := issueAuthCookieForUserNamed(t, fixture.user, secureWireName(t, authCookieName))
+	if got := stepupFixtureDashboardStatus(t, fixture, second); got != http.StatusOK {
+		t.Fatalf("second device = %d, want 200", got)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	request.Header.Set("Cookie", fixture.authCookie)
+	stepupBody := mustReadBodyString(t, mustAppResponse(t, fixture.app, request).Body)
+
+	for _, want := range []struct {
+		page, hook string
+		count      int
+	}{
+		{body, "data-settings-sessions>", 1},
+		{body, "data-settings-session>", 2},
+		{body, "data-settings-session-current>", 1},
+		{body, "data-settings-session-signout>", 1},
+		{body, "data-settings-sessions-signout-others>", 1},
+		{body, "data-settings-session-stepup>", 0},
+		{stepupBody, "data-settings-session-stepup>", 1},
+		{stepupBody, "data-settings-sessions-stepup-others>", 1},
+		{stepupBody, "data-settings-session-signout>", 0},
+	} {
+		if got := strings.Count(want.page, want.hook); got != want.count {
+			t.Errorf("%s rendered %d times, want %d", want.hook, got, want.count)
+		}
+	}
+}
+
+// A storage fault is the server's, not the owner's input: 500, and nothing is
+// ended. The write is failed at the database so the request takes the real path.
+func TestSettingsSignOutAnswersAStorageFaultAsAServerFailure(t *testing.T) {
+	ctx := newSettingsSecurityTestContext(t, "sessions-fault@example.com")
+	other := loginAndExtractAuthCookieWithCSRF(t, ctx.app, ctx.user.Email, "StrongPass1")
+	_, hashes := settingsPageSessionHashes(t, ctx, ctx.authCookie)
+	if len(hashes) != 1 {
+		t.Fatalf("%d other devices, want 1", len(hashes))
+	}
+	for _, trigger := range []string{
+		`CREATE TRIGGER fail_device_end BEFORE UPDATE OF revoked_at ON auth_sessions BEGIN SELECT RAISE(ABORT, 'injected'); END`,
+		`CREATE TRIGGER fail_version_bump BEFORE UPDATE OF auth_session_version ON users BEGIN SELECT RAISE(ABORT, 'injected'); END`,
+	} {
+		if err := ctx.database.Exec(trigger).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{"/api/v1/users/current/sessions/" + hashes[0], "/api/v1/users/current/sessions"} {
+		response := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, path, url.Values{"password": {"StrongPass1"}}, map[string]string{"Accept": "application/json"})
+		if body := mustReadBodyString(t, response.Body); response.StatusCode != http.StatusInternalServerError || !strings.Contains(body, settingsSessionFaultErrorSpec().Key) {
+			t.Errorf("DELETE %s under a storage fault = %d %q, want 500 %s", path, response.StatusCode, body, settingsSessionFaultErrorSpec().Key)
+		}
+	}
+	assertAuthCookieOpensDashboard(t, ctx, other, "other device after the failed sign-outs")
+	assertAuthCookieOpensDashboard(t, ctx, ctx.authCookie, "this device after the failed sign-outs")
+}
+
+// A sign-out of the others that committed and could not re-issue this device's
+// session says so: every device is signed out, this one included.
+func TestSettingsSignOutAllOtherDevicesReissueFailureAnswersSignedOut(t *testing.T) {
+	var armed atomic.Bool
+	ctx := newSettingsSecurityTestContextWithOptions(t, "sessions-reissue-fault@example.com", onboardingTestAppOptions{enableCSRF: true, sessionIssuanceFault: func() error {
+		if armed.Load() {
+			return errors.New("injected session issuance fault")
+		}
+		return nil
+	}})
+	armed.Store(true)
+	response := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/sessions", url.Values{"password": {"StrongPass1"}}, map[string]string{"Accept": "application/json"})
+	spec := settingsDevicesSignedOutSignInAgainErrorSpec()
+	if body := mustReadBodyString(t, response.Body); response.StatusCode != spec.Status || !strings.Contains(body, spec.Key) {
+		t.Fatalf("sign-out-others with a failed re-issue = %d %q, want %d %s", response.StatusCode, body, spec.Status, spec.Key)
+	}
+	assertAuthCookieIsRevoked(t, ctx, ctx.authCookie, "this device")
+}
+
+// The stale-tab hazard (WEB-400) on both password-confirmed sign-outs: a page
+// rendered for another account, or a browser submit with no binding, ends
+// nothing. Positive control: the account's own binding ends the device.
+func TestDeviceSignOutRefusesAPageFromAnotherAccount(t *testing.T) {
+	ctx := newSettingsSecurityTestContext(t, "sessions-binding@example.com")
+	other := createOnboardingTestUser(t, ctx.database, "sessions-binding-other@example.com", "StrongPass1", true)
+	otherBinding := renderedDayFormAccount(t, ctx.app, loginAndExtractAuthCookieWithCSRF(t, ctx.app, other.Email, "StrongPass1"), "/settings")
+	ownBinding := renderedDayFormAccount(t, ctx.app, ctx.authCookie, "/settings")
+	second := loginAndExtractAuthCookieWithCSRF(t, ctx.app, ctx.user.Email, "StrongPass1")
+	_, hashes := settingsPageSessionHashes(t, ctx, ctx.authCookie)
+	if len(hashes) != 1 {
+		t.Fatalf("%d other devices, want 1", len(hashes))
+	}
+	submit := func(path, binding string) *http.Response {
+		t.Helper()
+		form := url.Values{"password": {"StrongPass1"}}
+		// The helper binds the request to the fixture's account in the header;
+		// this one stands for what the page itself sent.
+		return settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, path, form, map[string]string{"Accept": "text/html", dayFormAccountHeader: binding})
+	}
+
+	one, others := "/api/v1/users/current/sessions/"+hashes[0], "/api/v1/users/current/sessions"
+	for _, path := range []string{one, others} {
+		for label, binding := range map[string]string{"another account's binding": otherBinding, "no binding": ""} {
+			assertSettingsAccountChangedRefusal(t, path+" with "+label, submit(path, binding))
+		}
+	}
+	assertAuthCookieOpensDashboard(t, ctx, second, "second device after the refused sign-outs")
+
+	if response := submit(one, ownBinding); response.StatusCode != http.StatusSeeOther {
+		t.Fatalf("sign-out with the account's own binding = %d, want 303", response.StatusCode)
+	}
+	assertAuthCookieIsRevoked(t, ctx, second, "second device")
+	if response := submit(others, ownBinding); response.StatusCode != http.StatusSeeOther {
+		t.Fatalf("sign-out of the others with the account's own binding = %d, want 303", response.StatusCode)
+	}
+	assertAuthCookieIsRevoked(t, ctx, ctx.authCookie, "the replaced session")
+}
+
+func TestSessionRevokeStepupStartRefusesAPageFromAnotherAccount(t *testing.T) {
+	t.Parallel()
+	fixture := newOIDCStepupFixture(t, "sessions-stepup-binding@example.com")
+	other := createOnboardingTestUser(t, fixture.database, "sessions-stepup-binding-other@example.com", "StrongPass1", true)
+	otherBinding := renderedDayFormAccount(t, fixture.app, issueAuthCookieForUserNamed(t, other, secureWireName(t, authCookieName)), "/settings")
+	ownBinding := renderedDayFormAccount(t, fixture.app, fixture.authCookie, "/settings")
+
+	start := func(binding string) (*http.Response, bool) {
+		t.Helper()
+		csrfCookie, csrfToken := fixture.settingsCSRF(t)
+		form := url.Values{"csrf_token": {csrfToken}, "target": {oidcStepupSessionTargetOthers}}
+		if binding != "" {
+			form.Set(dayFormAccountField, binding)
+		}
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/users/current/sessions/step-up", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Accept", "text/html")
+		request.Header.Set("Cookie", settingsCookieHeader(fixture.authCookie, csrfCookie))
+		response := mustAppResponse(t, fixture.app, request)
+		cookie := responseCookie(response.Cookies(), secureWireName(t, oidcStepupCookieName))
+		return response, cookie != nil && cookie.Value != ""
+	}
+	for label, binding := range map[string]string{"another account's binding": otherBinding, "no binding": ""} {
+		response, armed := start(binding)
+		assertSettingsAccountChangedRefusal(t, "session step-up with "+label, response)
+		if armed {
+			t.Fatalf("a start refused for %s armed the step-up cookie", label)
+		}
+	}
+	if response, armed := start(ownBinding); response.StatusCode != http.StatusOK || !armed {
+		t.Fatalf("the account's own binding must arm the step-up, got %d armed=%t", response.StatusCode, armed)
+	}
+}
+
+// ASVS V7.5.2 (WEB-647): the step-up that ends every other device re-issues this
+// one's session, and one whose device was ended at the provider ends nothing.
+func TestSettingsSignOutOfTheOtherDevicesByStepup(t *testing.T) {
+	t.Parallel()
+	for name, endedMeanwhile := range map[string]bool{"live device": false, "device ended while at the provider": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fixture := newOIDCStepupFixture(t, "sessions-oidc-others-"+strconv.FormatBool(endedMeanwhile)+"@example.com")
+			fixture.oidcStub.reauthErr = nil
+			second := issueAuthCookieForUserNamed(t, fixture.user, secureWireName(t, authCookieName))
+			start := startSessionRevokeStepup(t, fixture, oidcStepupSessionTargetOthers)
+			if start.StatusCode != http.StatusOK {
+				t.Fatalf("step-up start = %d, want 200", start.StatusCode)
+			}
+			stepupCookie := readStepupCookie(t, start)
+			state := extractStepupCallbackState(t, fixture)
+			if endedMeanwhile {
+				if err := fixture.database.Model(&models.AuthSession{}).Where("user_id = ?", fixture.user.ID).Update("revoked_at", time.Now().UTC()).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			versionBefore := storedAuthSessionVersion(t, fixture.database, fixture.user.ID)
+			callback := postOIDCStepupCallback(t, fixture, stepupCookie, state, "callback-code")
+			versionAfter := storedAuthSessionVersion(t, fixture.database, fixture.user.ID)
+
+			if endedMeanwhile {
+				if versionAfter != versionBefore {
+					t.Fatalf("an ended device moved the session version from %d to %d", versionBefore, versionAfter)
+				}
+				return
+			}
+			if versionAfter != versionBefore+1 {
+				t.Fatalf("session version %d after the step-up, want %d", versionAfter, versionBefore+1)
+			}
+			if got := stepupFixtureDashboardStatus(t, fixture, second); got != http.StatusSeeOther {
+				t.Fatalf("second device = %d, want 303 to /login", got)
+			}
+			if got := stepupFixtureDashboardStatus(t, fixture, reissuedAuthCookie(t, callback, secureWireName(t, authCookieName))); got != http.StatusOK {
+				t.Fatalf("this device on its re-issued session = %d, want 200", got)
+			}
+		})
+	}
 }
 
 // ASVS V7.5.2: a hash that belongs to another owner revokes nothing of theirs.

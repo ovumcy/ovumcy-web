@@ -160,6 +160,12 @@ var ownerSessionUncheckedWrites = map[string]string{
 	"(*services.TOTPService).SpendRecoveryCodeForForcedReset -> (*db.UserRepository).ConsumeRecoveryCodeAndRevokeSessions":       "spends the recovery code answering a second-factor challenge (the operator-forced reset's, or the SSO local-password setup start's), compare-and-set on auth_session_version; clear-data keeps it",
 	"(*services.AuthService).RevokeAuthSessions -> (*db.UserRepository).BumpAuthSessionVersion":                                  "a revocation: after the wipe it only revokes further",
 	"(*services.AuthService).ClaimRecoveryCodeReveal -> (*db.UserRepository).ClaimRecoveryCodeReveal":                            "one-time reveal claim of the recovery code, which clear-data keeps",
+	// The signed-in-devices registry (WEB-647) holds no data clear-data erases.
+	"(*services.AuthService).RevokeOtherAuthSessions -> (*db.UserRepository).RevokeOtherAuthSessions":   "ends the other devices by compare-and-set on auth_session_version, which also checks the requester's own registry row",
+	"(*services.AuthService).RevokeAuthSession -> (*db.UserRepository).RevokeAuthSession":               "ends one device; checks the requester's version and registry row itself under the owner row lock (TestEndingADeviceRefusesARequesterSignedOutMeanwhile)",
+	"(*services.AuthService).RevokePriorAuthSession -> (*db.UserRepository).RevokePriorAuthSession":     "sign-in hygiene: only ends the browser's previous session",
+	"(*services.AuthService).RegisterIssuedAuthSession -> (*db.UserRepository).RegisterAuthSession":     "the row of a session being issued; the version check refuses that session once revoked",
+	"(*services.AuthService).checkAuthSessionRegistry -> (*db.UserRepository).ResolveAuthSessionRecord": "the per-device check itself: registers a pre-registry cookie and moves last_seen_at",
 	// Sign-in and sign-up: no owner session exists yet, and the columns are
 	// credentials clear-data keeps or a new account's row.
 	"(*services.AuthService).rehashPasswordIfStale -> (*db.UserRepository).UpgradePasswordHashCAS":                                         "sign-in hash upgrade, compare-and-set on the hash; clear-data keeps the password",
