@@ -7,9 +7,10 @@ import (
 
 // commonPasswordsList is the weak-password denylist: the most frequent
 // passwords of a public breach corpus that are at least eight characters long
-// (the policy minimum, so a shorter entry could never match). It is compiled
-// into the binary — nothing is fetched at runtime. Source and licence are
-// recorded in docs/security/auth-policy-and-rate-limits.md.
+// (the policy minimum, so a shorter entry could never match), followed by a
+// curated part this project keeps for guesses the corpus cut-off misses. It is
+// compiled into the binary — nothing is fetched at runtime. Source and licence
+// are recorded in docs/security/auth-policy-and-rate-limits.md.
 //
 //go:embed common_passwords.txt
 var commonPasswordsList string

@@ -94,6 +94,7 @@ func configuredInstanceHost() string {
 //     and emoji sooner still. Owner-facing copy must say so — every locale's
 //     auth.password_requirements and auth.error.password_too_long carry the
 //     qualifier that letters outside the Latin alphabet count as several.
+//   - not be blank: a password of whitespace only is refused as too common.
 //   - not be on the embedded common-password list (case-insensitive, edge
 //     whitespace ignored for the comparison only).
 //   - not contain a context word: the product name, the email's local part and
@@ -113,6 +114,9 @@ func ValidatePasswordStrength(password string, email string) error {
 	}
 	if len(password) > maxPasswordBytes {
 		return ErrPasswordTooLong
+	}
+	if strings.TrimSpace(password) == "" {
+		return ErrPasswordTooCommon
 	}
 	if isCommonPassword(password) {
 		return ErrPasswordTooCommon

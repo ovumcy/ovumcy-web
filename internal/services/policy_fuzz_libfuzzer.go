@@ -32,6 +32,7 @@ import (
 func passwordOracleValid(password string) bool {
 	return utf8.RuneCountInString(password) >= 8 &&
 		len(password) <= maxPasswordBytes &&
+		len(strings.Fields(password)) > 0 &&
 		!isCommonPassword(password) &&
 		!strings.Contains(strings.ToLower(password), "ovumcy")
 }
@@ -86,6 +87,7 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		"Aa1" + strings.Repeat("x", 68),
 		"Aa1" + strings.Repeat("x", 70),
 		"my-ovumcy-pass", "correct horse battery staple",
+		"        ",
 	} {
 		f.Add(seed)
 	}

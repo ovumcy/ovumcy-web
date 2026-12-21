@@ -142,24 +142,76 @@ func TestValidatePasswordStrengthDistinguishesTooLongFromWeak(t *testing.T) {
 	}
 }
 
-// TestValidatePasswordStrengthReportsTooLongBeforeMissingClasses pins the
-// precedence documented on ValidatePasswordStrength. A password that is both
-// over the byte limit and missing a character class is reported as too long,
-// because shortening is required either way while adding the missing class to
-// an over-long password cannot make it acceptable — reporting the class first
-// sends someone through an edit that is guaranteed to fail again.
-func TestValidatePasswordStrengthReportsTooLongBeforeMissingClasses(t *testing.T) {
-	// All-lowercase Cyrillic: no uppercase, no digit, and 80 bytes.
-	bothBroken := strings.Repeat("ы", 40)
-	if len(bothBroken) <= maxPasswordBytes {
-		t.Fatalf("test setup: password is %d bytes, want > %d", len(bothBroken), maxPasswordBytes)
-	}
-	if len([]rune(bothBroken)) < 8 {
-		t.Fatalf("test setup: password is %d runes, want at least 8 so the minimum is not what fires", len([]rune(bothBroken)))
+// TestValidatePasswordStrengthReportsOneRefusalByPrecedence pins the
+// precedence documented on ValidatePasswordStrength for a password that breaks
+// more than one rule: too long beats the context word, because shortening is
+// required either way, and a listed password is reported as listed even when it
+// also holds a context word.
+func TestValidatePasswordStrengthReportsOneRefusalByPrecedence(t *testing.T) {
+	overLong := productContextWord + strings.Repeat("x", maxPasswordBytes)
+	if err := ValidatePasswordStrength(overLong, ""); !errors.Is(err, ErrPasswordTooLong) {
+		t.Fatalf("expected ErrPasswordTooLong to win over the context word, got %v", err)
 	}
 
-	if err := ValidatePasswordStrength(bothBroken, ""); !errors.Is(err, ErrPasswordTooLong) {
-		t.Fatalf("expected ErrPasswordTooLong to win over the missing character classes, got %v", err)
+	const listedWithContextWord = "ovumcy123"
+	if !isCommonPassword(listedWithContextWord) || !passwordContainsContextWord(listedWithContextWord, "") {
+		t.Fatalf("test setup: %q must be both listed and hold a context word", listedWithContextWord)
+	}
+	err := ValidatePasswordStrength(listedWithContextWord, "")
+	if !errors.Is(err, ErrPasswordTooCommon) || errors.Is(err, ErrPasswordContextWord) {
+		t.Fatalf("expected the common-password refusal to win over the context word, got %v", err)
+	}
+}
+
+// ASVS V6.2.4: every entry of the curated list the denylist replaced stays
+// refused, so a list refresh cannot quietly accept a guess that was blocked.
+// The list is written out in full; entries holding the product name may be
+// refused by the context word instead, which reads the same to a caller.
+func TestASVS_V6_2_4_PreviouslyCuratedPasswordsStayRefused(t *testing.T) {
+	curated := strings.Fields(`
+password1 password12 password123 password1234 password12345 password123456 password01 password2 password3 password7 password9 password99 password2024 password2025 password2026
+passw0rd p4ssw0rd p@ssw0rd1 passw0rd1 pa55w0rd pa55word1 password1! password123!
+qwerty12 qwerty123 qwerty1234 qwerty12345 qwerty123456 qwertyui1 qwerty01 qwerty11 1qaz2wsx qazwsx123 1q2w3e4r 1q2w3e4r5t 1q2w3e4r5t6y q1w2e3r4 q1w2e3r4t5 zaq12wsx asdfgh123 asdf1234 zxcvbn123 zxcvbnm1
+abc12345 abcd1234 abcde12345 abc123456 abcdef123 a1b2c3d4 aa123456 aa12345678 abc123abc
+welcome1 welcome12 welcome123 welcome2024 welcome2025 welcome2026
+iloveyou1 iloveyou2 iloveyou12 iloveyou123 loveyou123
+admin123 admin1234 admin12345 administrator1 root1234 changeme1 changeme123 letmein1 letmein12 letmein123 default123 temp1234 test1234 test12345 testing123 secret123 master123 login123 user1234 guest123
+monkey123 dragon123 football1 football12 football123 baseball1 baseball123 basketball1 soccer123 hockey123 superman1 superman123 batman123 pokemon123 starwars1 princess1 princess123 sunshine1 sunshine123 shadow123 michael1 jessica1 jennifer1 charlie123 freedom1 whatever1 trustno1 master12 summer2024 summer2025 summer2026 winter2024 winter2025 winter2026 spring2025 autumn2025 football2025 january2025 december2025
+hello123 hello1234 hellokitty1 flower123 cookie123 chocolate1 butterfly1 lovely123 angel123 baby1234 mother123 family123 friends1
+computer1 internet1 samsung123 google123 facebook1 apple123 microsoft1 linux123 ubuntu123
+qwertyuiop1 asdfghjkl1 zxcvbnm123 mypassword1 newpassword1 mypass123 pass1234 pass12345 passpass1
+ovumcy123 ovumcy2025 ovumcy2026 period123 cycle1234
+`)
+	if len(curated) != 158 {
+		t.Fatalf("test setup: the curated list holds %d entries, want 158", len(curated))
+	}
+	for _, entry := range curated {
+		// As listed, and capitalised the way the old composition rule forced.
+		for _, password := range []string{entry, strings.ToUpper(entry[:1]) + entry[1:]} {
+			if err := ValidatePasswordStrength(password, ""); !errors.Is(err, ErrPasswordTooCommon) {
+				t.Errorf("ValidatePasswordStrength(%q) = %v, want ErrPasswordTooCommon", password, err)
+			}
+		}
+	}
+}
+
+// ASVS V6.2.4: a password that is blank after trimming is refused, whichever
+// whitespace characters it is made of. Whitespace around or between other
+// characters stays part of a password judged as typed.
+func TestASVS_V6_2_4_BlankPasswordIsRefused(t *testing.T) {
+	for name, blank := range map[string]string{
+		"spaces":            strings.Repeat(" ", minPasswordRunes),
+		"tabs":              strings.Repeat("\t", minPasswordRunes),
+		"no-break spaces":   strings.Repeat("\u00a0", minPasswordRunes),
+		"ideographic space": strings.Repeat("\u3000", minPasswordRunes),
+		"mixed":             " \t\r\n\u2003\u2028\u0085\v\f",
+	} {
+		if err := ValidatePasswordStrength(blank, ""); !errors.Is(err, ErrPasswordTooCommon) {
+			t.Errorf("%s: ValidatePasswordStrength(%q) = %v, want ErrPasswordTooCommon", name, blank, err)
+		}
+	}
+	if err := ValidatePasswordStrength("  abc  d ", ""); err != nil {
+		t.Fatalf("a password with spaces around other characters was refused: %v", err)
 	}
 }
 

@@ -73,11 +73,13 @@ func FuzzParseDayRange(f *testing.F) {
 // ValidatePasswordStrength — structured differently from the implementation and
 // kept as a standalone function so the fuzz body stays within complexity limits.
 // A password is acceptable iff it has at least 8 runes, at most
-// maxPasswordBytes bytes (bcrypt's hard input limit), is not on the common
-// list and does not contain the product name. There is no composition rule.
+// maxPasswordBytes bytes (bcrypt's hard input limit), is not whitespace only,
+// is not on the common list and does not contain the product name. There is no
+// composition rule.
 func passwordOracleValid(password string) bool {
 	return utf8.RuneCountInString(password) >= 8 &&
 		len(password) <= maxPasswordBytes &&
+		len(strings.Fields(password)) > 0 &&
 		!isCommonPassword(password) &&
 		!strings.Contains(strings.ToLower(password), "ovumcy")
 }
@@ -91,6 +93,7 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		"Aa1" + strings.Repeat("x", 68),
 		"Aa1" + strings.Repeat("x", 70),
 		"my-ovumcy-pass", "correct horse battery staple",
+		"        ",
 	} {
 		f.Add(seed)
 	}
