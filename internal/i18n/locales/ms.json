@@ -404,6 +404,7 @@
   "settings.error.erasure_requires_password": "Akaun ini kini mempunyai kata laluan setempat. Sahkan tindakan ini dengan kata laluan itu.",
   "settings.error.clear_data_failed": "Tidak dapat mengosongkan data anda. Cuba lagi.",
   "settings.error.data_cleared_sign_in_again": "Data anda telah dikosongkan. Log masuk semula untuk meneruskan.",
+  "settings.error.devices_signed_out_sign_in_again": "Anda telah dilog keluar daripada semua peranti. Log masuk semula.",
   "settings.error.delete_account_failed": "Tidak dapat memadam akaun. Cuba lagi.",
   "settings.error.password_secure_failed": "Tidak dapat melindungi kata laluan baharu anda. Tiada apa-apa diubah. Cuba lagi.",
   "settings.error.password_update_failed": "Tidak dapat menyimpan kata laluan baharu anda. Tiada apa-apa diubah. Cuba lagi.",

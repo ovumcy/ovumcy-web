@@ -28,6 +28,7 @@
               class="space-y-2"
               data-settings-session-signout>
               <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
               <input type="hidden" name="_method" value="DELETE">
               {{template "password_username_context_field" (dict "Value" $.CurrentUser.Email)}}
               <div class="settings-form-actions">
@@ -46,6 +47,7 @@
             {{else if $.OIDCEnabled}}
             <form action="/api/v1/users/current/sessions/step-up" method="post" data-settings-session-stepup>
               <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
               <input type="hidden" name="target" value="{{.ID}}">
               <button type="submit" class="btn-secondary">{{t $.Messages "settings.sessions.sign_out_sso"}}</button>
             </form>
@@ -55,7 +57,8 @@
           {{end}}
         </ul>
 
-        {{if gt (len .AuthSessions) 1}}
+        {{/* Always offered: a cookie issued before the registry existed is not
+             listed until it is next used, and this ends it too. */}}
         {{if .CurrentUser.LocalAuthEnabled}}
         <form
           action="/api/v1/users/current/sessions"
@@ -63,6 +66,7 @@
           class="space-y-2"
           data-settings-sessions-signout-others>
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
           <input type="hidden" name="_method" value="DELETE">
           {{template "password_username_context_field" (dict "Value" .CurrentUser.Email)}}
           <div class="settings-form-actions">
@@ -81,10 +85,10 @@
         {{else if .OIDCEnabled}}
         <form action="/api/v1/users/current/sessions/step-up" method="post" data-settings-sessions-stepup-others>
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
           <input type="hidden" name="target" value="others">
           <button type="submit" class="btn-secondary">{{t .Messages "settings.sessions.sign_out_others_sso"}}</button>
         </form>
-        {{end}}
         {{end}}
         {{else}}
         <p class="journal-muted text-sm">{{t .Messages "settings.sessions.empty"}}</p>

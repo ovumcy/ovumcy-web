@@ -406,6 +406,7 @@
   "settings.error.erasure_requires_password": "Kontoen har nu en lokal adgangskode. Bekræft med den.",
   "settings.error.clear_data_failed": "Vi kunne ikke rydde dine data. Prøv igen.",
   "settings.error.data_cleared_sign_in_again": "Dine data er ryddet. Log ind igen for at fortsætte.",
+  "settings.error.devices_signed_out_sign_in_again": "Du er logget ud på alle enheder. Log ind igen.",
   "settings.error.delete_account_failed": "Kontoen kunne ikke slettes. Prøv igen.",
   "settings.error.password_secure_failed": "Vi kunne ikke gemme din nye adgangskode sikkert. Intet er ændret. Prøv igen.",
   "settings.error.password_update_failed": "Vi kunne ikke gemme din nye adgangskode. Intet er ændret. Prøv igen.",

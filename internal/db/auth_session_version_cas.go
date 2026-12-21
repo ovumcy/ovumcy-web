@@ -29,6 +29,10 @@ const authSessionVersionFromPredicate = "auth_session_version = ?"
 // otherwise mint a session at the version that revocation produced and
 // outlive it. A missing account is ErrUserOwnerRequired.
 //
+// The requester's own session is checked too (requireLiveRequestSessionTx): a
+// device its owner ended mid-request is refused the same way, although ending
+// one device moves no version.
+//
 // expectedSessionVersion below 1 is refused outright rather than clamped to 1
 // and matched anyway: every caller normalizes before it reaches here
 // (services.NormalizeAuthSessionVersion), so this only guards a caller that
@@ -60,6 +64,10 @@ func updateFromAuthSessionVersionTx(tx *gorm.DB, userID uint, expectedSessionVer
 		return 0, result.Error // codecov:ignore -- DB-layer error on the session-version UPDATE; not reachable in unit tests
 	}
 	if result.RowsAffected == 1 {
+		// The UPDATE holds the owner row; an error here rolls it back with tx.
+		if err := requireLiveRequestSessionTx(tx.Statement.Context, tx, userID); err != nil {
+			return 0, err
+		}
 		return next, nil
 	}
 	owner, err := scopedUserUpdateTx(tx, userID)

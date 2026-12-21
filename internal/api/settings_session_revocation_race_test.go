@@ -587,8 +587,12 @@ func TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotR
 		name              string
 		revoke            bool
 		fromStoredVersion bool
+		// endDevice ends only the requesting device: its registry row is
+		// tombstoned and the account's version does not move (WEB-647).
+		endDevice bool
 	}{
 		{name: "sign-out everywhere before the write", revoke: true},
+		{name: "this device ended before the write", endDevice: true},
 		{name: "negative control: write from the stored version", revoke: true, fromStoredVersion: true},
 		{name: "positive control: no concurrent write"},
 	}
@@ -622,18 +626,32 @@ func TestSettingsRevokingWritesRefuseASessionARevocationCommittedMidwayWouldNotR
 					}
 				}
 
+				if mode.endDevice {
+					hooks.beforeWrite = func() {
+						revocations++
+						ended := run.database.Model(&models.AuthSession{}).Where("user_id = ?", run.userID).Update("revoked_at", time.Now().UTC())
+						if ended.Error != nil || ended.RowsAffected == 0 {
+							t.Errorf("end this device: %d row(s), %v", ended.RowsAffected, ended.Error)
+						}
+					}
+				}
+
 				response := run.send()
 
-				if mode.revoke && revocations != 1 {
+				if (mode.revoke || mode.endDevice) && revocations != 1 {
 					t.Fatalf("expected the sign-out to run once inside the request, ran %d times: the race under test never happened", revocations)
 				}
 				versionAfter := storedAuthSessionVersion(t, run.database, run.userID)
 				effectAfter := site.effect(t, run.database, run.userID)
 
-				if mode.revoke && !mode.fromStoredVersion {
+				if (mode.revoke && !mode.fromStoredVersion) || mode.endDevice {
 					assertRevokedMidwayRefusal(t, run, response)
-					if versionAfter != versionBefore+1 {
-						t.Fatalf("expected the account left at the sign-out's version %d, got %d", versionBefore+1, versionAfter)
+					wantVersion := versionBefore + 1
+					if mode.endDevice {
+						wantVersion = versionBefore
+					}
+					if versionAfter != wantVersion {
+						t.Fatalf("expected the account left at version %d, got %d", wantVersion, versionAfter)
 					}
 					if effectAfter != effectBefore {
 						t.Fatalf("the refused write still landed: before %s, after %s", effectBefore, effectAfter)

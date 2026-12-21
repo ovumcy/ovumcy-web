@@ -85,6 +85,11 @@ func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
 	// owner row lock, so a write this session authorizes cannot commit after a
 	// clear-data that revoked it.
 	c.SetContext(services.WithOwnerSession(c.Context(), user.ID, claims.SessionVersion))
+	// The same writes re-check this session's own registry row, which is what a
+	// device sign-out ends. A token with no session id has no row to end.
+	if sidHash := services.AuthSessionIDHash(claims.SessionID); sidHash != "" {
+		c.SetContext(models.WithRequestAuthSession(c.Context(), user.ID, sidHash))
+	}
 	// Publish the actor for the whole request, not only on routes that reach
 	// here through AuthRequired. The two step-up completion handlers resolve
 	// their session by calling this directly (the OIDC callback cannot carry

@@ -28,9 +28,9 @@ type AuthSessionRegistry interface {
 	RegisterAuthSession(ctx context.Context, session models.AuthSession) error
 	ResolveAuthSessionRecord(ctx context.Context, seed models.AuthSession, now time.Time) (revoked bool, err error)
 	ListActiveAuthSessions(ctx context.Context, userID uint, sessionVersion int, now time.Time) ([]models.AuthSession, error)
-	RevokeAuthSession(ctx context.Context, userID uint, sidHash string, now time.Time) (bool, error)
+	RevokeAuthSession(ctx context.Context, userID uint, sessionVersion int, sidHash string, now time.Time) (bool, error)
 	RevokePriorAuthSession(ctx context.Context, userID uint, sidHash string, now time.Time) (bool, error)
-	RevokeOtherAuthSessions(ctx context.Context, userID uint, keepSIDHash string, now time.Time) (int64, error)
+	RevokeOtherAuthSessions(ctx context.Context, userID uint, expectedSessionVersion int) (int, error)
 }
 
 // AuthSessionIDHash is how a session id is stored and addressed: SHA-256, hex.
@@ -136,8 +136,10 @@ func (service *AuthService) ListAuthSessions(ctx context.Context, userID uint, s
 
 // RevokeAuthSession ends one of the owner's sessions by its registry id. The
 // session the request is made from is not ended here: signing this device out is
-// the logout route's job.
-func (service *AuthService) RevokeAuthSession(ctx context.Context, userID uint, sessionHash string, currentSessionID string, now time.Time) error {
+// the logout route's job. sessionVersion is the version the caller verified the
+// re-authentication against; a requester signed out since is refused with
+// ErrAuthSessionVersionChanged.
+func (service *AuthService) RevokeAuthSession(ctx context.Context, userID uint, sessionVersion int, sessionHash string, currentSessionID string, now time.Time) error {
 	if service.sessions == nil || userID == 0 {
 		return ErrAuthSessionNotFound
 	}
@@ -145,7 +147,7 @@ func (service *AuthService) RevokeAuthSession(ctx context.Context, userID uint, 
 	if sessionHash == "" || sessionHash == AuthSessionIDHash(currentSessionID) {
 		return ErrAuthSessionNotFound
 	}
-	ended, err := service.sessions.RevokeAuthSession(ctx, userID, sessionHash, now)
+	ended, err := service.sessions.RevokeAuthSession(ctx, userID, NormalizeAuthSessionVersion(sessionVersion), sessionHash, now)
 	if err != nil {
 		return err
 	}
@@ -155,13 +157,15 @@ func (service *AuthService) RevokeAuthSession(ctx context.Context, userID uint, 
 	return nil
 }
 
-// RevokeOtherAuthSessions ends every live session of the owner except the one
-// the request is made from, and returns how many it ended.
-func (service *AuthService) RevokeOtherAuthSessions(ctx context.Context, userID uint, currentSessionID string, now time.Time) (int64, error) {
+// RevokeOtherAuthSessions ends every session of the owner issued so far by
+// moving the account's session version, and returns the version the caller must
+// re-issue the requesting device's session at. A requester signed out since
+// sessionVersion was read is refused with ErrAuthSessionVersionChanged.
+func (service *AuthService) RevokeOtherAuthSessions(ctx context.Context, userID uint, sessionVersion int) (int, error) {
 	if service.sessions == nil || userID == 0 {
 		return 0, ErrAuthSessionNotFound
 	}
-	return service.sessions.RevokeOtherAuthSessions(ctx, userID, AuthSessionIDHash(currentSessionID), now)
+	return service.sessions.RevokeOtherAuthSessions(ctx, userID, NormalizeAuthSessionVersion(sessionVersion))
 }
 
 // RevokePriorAuthSession ends the session behind a still-valid auth cookie that

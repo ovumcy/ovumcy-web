@@ -18,6 +18,8 @@ import (
 // password — and the refusals below keep that true.
 const sessionRevokeStepupAction = "settings.session_revoke.step_up"
 
+var sessionRevokeStepupMutation = accountMutationKind{action: sessionRevokeStepupAction, target: "session"}
+
 // sessionRevokeStepupInput is the form of the start request: which session (a
 // registry hash) or "others".
 type sessionRevokeStepupInput struct {
@@ -118,30 +120,21 @@ func (handler *Handler) completeSessionRevokeStepup(c fiber.Ctx, state oidcStepu
 	}
 	handler.logSecurityEvent(c, sessionRevokeStepupAction, "success")
 
-	current, ok := currentAuthSession(c)
-	if !ok || current == nil {
-		// codecov:ignore:start -- authenticateRequest published the claims above.
-		return handler.redirectSettingsRefusal(c, settingsOIDCReauthMismatchErrorSpec())
-		// codecov:ignore:end
-	}
 	flash := "session_revoked"
+	var spec APIErrorSpec
+	var outcome sessionRevokeOutcome
 	if state.SessionTarget == oidcStepupSessionTargetOthers {
 		flash = "sessions_revoked"
-		_, err = handler.authService.RevokeOtherAuthSessions(c.Context(), user.ID, current.SessionID, time.Now())
+		spec, outcome = handler.endOtherDevices(c, user)
 	} else {
-		err = handler.authService.RevokeAuthSession(c.Context(), user.ID, state.SessionTarget, current.SessionID, time.Now())
+		spec, outcome = handler.endOneDevice(c, user, state.SessionTarget)
 	}
-	if errors.Is(err, services.ErrAuthSessionNotFound) {
-		spec := notFoundErrorSpec()
-		handler.logSecurityError(c, sessionRevokeStepupAction, spec)
+	switch outcome {
+	case sessionRevokeRefusedSignedOut, sessionRevokeAppliedSignedOut:
+		return handler.redirectSignedOutRefusal(c, spec)
+	case sessionRevokeRefused:
 		return handler.redirectSettingsRefusal(c, spec)
 	}
-	if err != nil {
-		spec := settingsInvalidInputErrorSpec()
-		handler.logSecurityError(c, sessionRevokeStepupAction, spec)
-		return handler.redirectSettingsRefusal(c, spec)
-	}
-	handler.logSecurityEvent(c, sessionRevokeStepupAction, "revoked")
 	handler.setFlashCookie(c, FlashPayload{SettingsSuccess: flash})
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }
