@@ -134,17 +134,29 @@ func (service *PasswordResetService) StartRecovery(ctx context.Context, secretKe
 
 // forcedResetKeepsRecoveryCode reports whether a redeem leaves the account's
 // recovery code alone: the token is one of the two operator-forced purposes and
-// the account has two-factor on.
+// the account has two-factor on. A forced-from-OIDC token whose account holds no
+// code is the exception: its token is minted only after the SSO second-factor
+// challenge, and a challenge answered with the recovery code spent it there, so
+// keeping would leave the owner with no code. That path proved the second
+// factor, so the redeem mints one (GOV-407 7-8268). A forced-from-LOCAL token
+// never takes it: it is reached on the password alone.
 func forcedResetKeepsRecoveryCode(purpose string, user *models.User) bool {
 	if user == nil || !user.TOTPEnabled {
 		return false
 	}
-	return purpose == PasswordResetTokenPurposeForcedLocal || purpose == PasswordResetTokenPurposeForcedOIDC
+	switch purpose {
+	case PasswordResetTokenPurposeForcedLocal:
+		return true
+	case PasswordResetTokenPurposeForcedOIDC:
+		return user.RecoveryCodeHash != ""
+	}
+	return false
 }
 
 // CompleteReset redeems a reset token: it rewrites the password and rotates
 // the recovery code in one compare-and-set write (an operator-forced reset of
-// a two-factor account keeps the stored code instead and returns an empty one). deliver seals the new
+// a two-factor account keeps the stored code instead and returns an empty one,
+// unless its SSO challenge spent it: forcedResetKeepsRecoveryCode). deliver seals the new
 // session and the code's reveal before that write commits (see
 // RecoveryCodeDelivery); if it fails, the reset never happened. With
 // localSignInEnabled false no code is minted (ResetPasswordAndRotateRecoveryCodeCAS).

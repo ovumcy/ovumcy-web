@@ -28,6 +28,9 @@ func TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode(t *testing.T) 
 		localSignIn        bool
 		wantKeep           bool
 		wantStoredHashKept bool
+		// noStoredCode starts the account with no recovery code, as an SSO
+		// challenge answered with the code leaves it.
+		noStoredCode bool
 	}{
 		{name: "forced local with two-factor on keeps the code", purpose: PasswordResetTokenPurposeForcedLocal, totpEnabled: true, localSignIn: true, wantKeep: true, wantStoredHashKept: true},
 		{name: "forced OIDC with two-factor on keeps the code", purpose: PasswordResetTokenPurposeForcedOIDC, totpEnabled: true, localSignIn: true, wantKeep: true, wantStoredHashKept: true},
@@ -36,6 +39,8 @@ func TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode(t *testing.T) 
 		{name: "recovery with two-factor on rotates", purpose: PasswordResetTokenPurposeRecovery, totpEnabled: true, localSignIn: true},
 		{name: "recovery without two-factor rotates", purpose: PasswordResetTokenPurposeRecovery, totpEnabled: false, localSignIn: true},
 		{name: "forced OIDC with two-factor on an OIDC-only instance mints none and clears the hash", purpose: PasswordResetTokenPurposeForcedOIDC, totpEnabled: true, localSignIn: false},
+		{name: "forced OIDC with two-factor on and the code spent at the challenge mints a new one", purpose: PasswordResetTokenPurposeForcedOIDC, totpEnabled: true, localSignIn: true, noStoredCode: true},
+		{name: "forced local with two-factor on and no stored code still mints none", purpose: PasswordResetTokenPurposeForcedLocal, totpEnabled: true, localSignIn: true, noStoredCode: true, wantKeep: true, wantStoredHashKept: true},
 	}
 
 	for _, tc := range cases {
@@ -44,10 +49,14 @@ func TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode(t *testing.T) 
 			if err != nil {
 				t.Fatalf("hash original password: %v", err)
 			}
+			storedHash := "stored-recovery-hash"
+			if tc.noStoredCode {
+				storedHash = ""
+			}
 			repo := &stubAuthUserRepo{user: models.User{
 				ID:                     42,
 				PasswordHash:           string(originalHash),
-				RecoveryCodeHash:       "stored-recovery-hash",
+				RecoveryCodeHash:       storedHash,
 				RecoveryCodeRevealedAt: &revealedAt,
 				TOTPEnabled:            tc.totpEnabled,
 				MustChangePassword:     true,
@@ -94,7 +103,7 @@ func TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode(t *testing.T) 
 				if recoveryCode != "" {
 					t.Fatalf("a forced reset of a two-factor account returned a recovery code %q", recoveryCode)
 				}
-				if repo.user.RecoveryCodeHash != "stored-recovery-hash" || user.RecoveryCodeHash != "stored-recovery-hash" {
+				if repo.user.RecoveryCodeHash != storedHash || user.RecoveryCodeHash != storedHash {
 					t.Fatalf("stored recovery hash = %q (user %q), want it untouched", repo.user.RecoveryCodeHash, user.RecoveryCodeHash)
 				}
 				if repo.user.RecoveryCodeRevealedAt == nil || !repo.user.RecoveryCodeRevealedAt.Equal(revealedAt) {
@@ -112,7 +121,10 @@ func TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode(t *testing.T) 
 			if !tc.localSignIn && recoveryCode != "" {
 				t.Fatalf("local sign-in is off, yet a code %q was minted", recoveryCode)
 			}
-			if repo.user.RecoveryCodeHash == "stored-recovery-hash" {
+			if tc.localSignIn && (repo.user.RecoveryCodeHash == "" || repo.user.RecoveryCodeHash == storedHash) {
+				t.Fatalf("a rotating reset stored hash %q, want a new code's hash", repo.user.RecoveryCodeHash)
+			}
+			if !tc.localSignIn && repo.user.RecoveryCodeHash == storedHash {
 				t.Fatal("a rotating reset left the old recovery hash in place")
 			}
 		})
