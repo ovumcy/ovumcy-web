@@ -13,8 +13,7 @@ import (
 )
 
 // forcedResetTwoFactorContext is a settings context whose account has two-factor
-// on, a stored recovery code and the operator's must_change_password flag: the
-// account an operator-forced reset reaches on the password alone.
+// on, a stored recovery code and the operator's must_change_password flag.
 func forcedResetTwoFactorContext(t *testing.T, email string, withTwoFactor bool) (settingsSecurityTestContext, string) {
 	t.Helper()
 
@@ -31,13 +30,14 @@ func forcedResetTwoFactorContext(t *testing.T, email string, withTwoFactor bool)
 }
 
 // sealForcedResetCookie mints the reset cookie the operator-forced flow hands
-// out for the context's account, carrying the given token purpose.
-func sealForcedResetCookie(t *testing.T, ctx settingsSecurityTestContext, purpose string) string {
+// out for the context's account, carrying the given token purpose and the
+// factor its second-factor challenge passed with ("" for none).
+func sealForcedResetCookie(t *testing.T, ctx settingsSecurityTestContext, purpose string, secondFactor string) string {
 	t.Helper()
 
-	token, err := services.BuildPasswordResetToken([]byte(testHandlerSecretKey), ctx.user.ID, ctx.user.PasswordHash, ctx.user.AuthSessionVersion, testAuthSessionEpoch, purpose, 10*time.Minute, time.Now())
+	token, err := services.BuildPasswordResetTokenAfterSecondFactor([]byte(testHandlerSecretKey), ctx.user.ID, ctx.user.PasswordHash, ctx.user.AuthSessionVersion, testAuthSessionEpoch, purpose, secondFactor, 10*time.Minute, time.Now())
 	if err != nil {
-		t.Fatalf("BuildPasswordResetToken: %v", err)
+		t.Fatalf("BuildPasswordResetTokenAfterSecondFactor: %v", err)
 	}
 	return mustSealResetCookieValueForTest(t, []byte(testHandlerSecretKey), token)
 }
@@ -77,7 +77,7 @@ func TestForcedResetOfATwoFactorAccountIssuesNoRecoveryCode(t *testing.T) {
 				t.Fatalf("reload user: %v", err)
 			}
 
-			response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, purpose), newPassword, false)
+			response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, purpose, services.PasswordResetSecondFactorAuthenticator), newPassword, false)
 			defer func() { _ = response.Body.Close() }()
 			assertStatusCode(t, response, http.StatusOK)
 
@@ -133,7 +133,7 @@ func TestForcedResetOfATwoFactorAccountIssuesNoRecoveryCode(t *testing.T) {
 		ctx, _ := forcedResetTwoFactorContext(t, "forced-reset-no-2fa-rotates@example.com", false)
 		priorHash := loadUserRecoveryCodeHash(t, ctx)
 
-		response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, services.PasswordResetTokenPurposeForcedLocal), newPassword, false)
+		response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, services.PasswordResetTokenPurposeForcedLocal, ""), newPassword, false)
 		defer func() { _ = response.Body.Close() }()
 		assertStatusCode(t, response, http.StatusOK)
 
@@ -152,7 +152,7 @@ func TestForcedResetOfATwoFactorAccountIssuesNoRecoveryCode(t *testing.T) {
 	t.Run("a browser form post lands on the dashboard with no reveal", func(t *testing.T) {
 		ctx, _ := forcedResetTwoFactorContext(t, "forced-reset-keeps-code-browser@example.com", true)
 
-		response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, services.PasswordResetTokenPurposeForcedLocal), newPassword, true)
+		response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, services.PasswordResetTokenPurposeForcedLocal, services.PasswordResetSecondFactorAuthenticator), newPassword, true)
 		defer func() { _ = response.Body.Close() }()
 		assertStatusCode(t, response, http.StatusSeeOther)
 		if location := response.Header.Get("Location"); location == "/recovery-code" || location == "" {

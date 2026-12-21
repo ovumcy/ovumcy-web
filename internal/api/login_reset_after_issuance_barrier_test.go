@@ -59,7 +59,7 @@ func TestLoginResetsOnlyAfterEachArmIssuesItsCookie(t *testing.T) {
 	// The sign-in issuers are named, and each must still write a cookie: a
 	// fourth sign-in cookie joins this list deliberately, never by default.
 	writers := loginCookieWriters(t, pkg)
-	for _, name := range []string{"setResetPasswordCookie", "setTOTPPendingCookie", "setAuthCookie"} {
+	for _, name := range []string{"setResetPasswordCookie", "setTOTPPendingCookie", "setForcedLocalResetPendingCookie", "setAuthCookie"} {
 		issuer := settingsReauthMethod(t, pkg.Types, "Handler", name)
 		if _, ok := writers[issuer]; !ok {
 			t.Fatalf("%s reaches no call taking a *fiber.Cookie; the sweep's cookie model no longer matches the code", name)
@@ -99,7 +99,7 @@ func TestLoginResetsOnlyAfterEachArmIssuesItsCookie(t *testing.T) {
 	if !ok {
 		t.Fatalf("the sweep never reached Handler.Login's Authenticate call; it resolved the wrong object or read the wrong files")
 	}
-	want := []string{"setAuthCookie", "setResetPasswordCookie", "setTOTPPendingCookie"}
+	want := []string{"setAuthCookie", "setForcedLocalResetPendingCookie", "setResetPasswordCookie", "setTOTPPendingCookie"}
 	if strings.Join(arms, ", ") != strings.Join(want, ", ") {
 		t.Fatalf("Handler.Login's success exits were paid for by [%s], want [%s]: an arm changed shape or the sweep resolved the wrong objects", strings.Join(arms, ", "), strings.Join(want, ", "))
 	}
