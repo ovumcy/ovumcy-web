@@ -20,7 +20,7 @@ Ovumcy's supported self-hosted baseline is a single application instance with a 
 - [Health Checks by Deployment Mode](#health-checks-by-deployment-mode) — [operator CLI](#running-the-operator-cli-against-the-container) · [Concurrency on the SQLite Baseline](#concurrency-on-the-sqlite-baseline) · [Secret Handling and Rotation](#secret-handling-and-rotation)
 - [Backup and Restore Contract](#backup-and-restore-contract) — [restoring a backup taken online](#restoring-a-backup-taken-online), [volume backup](#docker-named-volume-backup), [volume restore](#docker-named-volume-restore), [encrypting backups](#encrypting-backups), [post-restore verification](#post-restore-verification)
 - [Calendar Feed Restore Fence](#calendar-feed-restore-fence)
-- [Safe Upgrade Procedure](#safe-upgrade-procedure) · [Upgrading to 2.0.0](#upgrading-to-200) · [Downgrading from v3.0.0 to v2.5.0](#downgrading-from-v300-to-v250) · [Downgrade Caveats](#downgrade-caveats) · [Duplicate rows that refuse a migration](#duplicate-rows-that-refuse-a-migration)
+- [Safe Upgrade Procedure](#safe-upgrade-procedure) · [Upgrading to 2.0.0](#upgrading-to-200) · [Downgrading from v3.0.0 to v2.5.0](#downgrading-from-v300-to-v250) · [Downgrade Caveats](#downgrade-caveats) · [Historical upgrade notes](#historical-upgrade-notes) · [Duplicate rows that refuse a migration](#duplicate-rows-that-refuse-a-migration)
 
 **When something breaks**
 - [Troubleshooting Baseline](#troubleshooting-baseline) · [Common Operator Scenarios](#common-operator-scenarios) · [Advanced Deployment Path](#advanced-deployment-path)
@@ -993,6 +993,24 @@ An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `C
 - **The migration checksum column is not a migration, and an older binary ignores it.** From this release on, `schema_migrations` carries a `checksum` per applied migration, and the server refuses to start when a migration it ships is recorded with different content (`migration NNN is recorded as applied with checksum …`); nothing is executed when it refuses. The first start adds the column and records the shipped checksum on every existing row. An older binary leaves the column empty on the rows it adds, and the next start of this release fills them the same way, so a downgrade and re-upgrade is safe. The refusal means the database was migrated by a build whose migration files differ from this release's — a self-built image from modified sources, or a restore taken under such a build: start the release that applied it, or restore a backup taken under an official release. Every migration also runs under a lock (a Postgres advisory lock; on SQLite, the database write lock), so two instances started at once against one database apply each migration once.
 
 If you need to downgrade through a migration above, restore the database from a backup taken before that migration was applied. An entry that is a one-shot pass rather than a migration states its own remedy, which is weaker — its bullet says whether a restore is needed at all. Keep an "upgrade-paired" backup file alongside the image-tag bump in your runbook so a rollback in either direction is a single restore-from-backup step.
+
+## Historical upgrade notes
+
+Notes for upgrades from releases before v2.1.0, kept here from the README.
+
+### Upgrading an existing install to v2.0.0 or later
+
+Take the new compose file first. The new image expects the `ovumcy_fence` volume at `/app/fence`, and the new compose files forward `.env` keys an older copy silently ignored (`REGISTRATION_MODE` among them), so values already sitting in `.env` take effect at the first start. Follow the [Safe Upgrade Procedure](#safe-upgrade-procedure).
+
+### Upgrading from v2.0.0: what 2.1.0 fixes
+
+2.1.0 fixes the issues known in 2.0.0:
+
+- **A container without the fence volume is refused.** v2.0.0 started under plain `docker run` on a writable container filesystem with no volume at `/app/fence`, kept the fence inside the container, and revoked every local password, recovery code, session and webhook endpoint on each recreation. 2.1.0 refuses that start, naming `CALENDAR_FEED_FENCE_PATH`, and writes nothing. The base compose file already mounts both volumes; a `docker run` needs `--read-only --tmpfs /tmp -v ovumcy_fence:/app/fence -v ovumcy_data:/app/data`.
+- **Revocations commit atomically with the fence marker**, so a backup taken with the server stopped restores correctly. Still back up only with the server stopped, and with no `users delete`, `reset-password` or `webhook set` command running: a copy taken while the server ran, on any version, is restored with the fence file removed ([Restoring a backup taken online](#restoring-a-backup-taken-online)).
+- **"Today" follows the owner's saved timezone** on the first page of a session, instead of the server's date.
+
+An instance already hit by the first issue: [Known Issues in 2.0.0](#known-issues-in-200).
 
 ## Duplicate rows that refuse a migration
 

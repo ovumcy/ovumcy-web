@@ -100,21 +100,14 @@ For production-style setups:
 - for Postgres, start from [docs/examples/postgres/docker-compose.yml](docs/examples/postgres/docker-compose.yml) and [docs/examples/postgres/.env.example](docs/examples/postgres/.env.example);
 - choose one storage engine per deployment: there is no SQLite-to-Postgres migration tool yet.
 
-> **Upgrading an existing install to v2.0.0 or later? Take the new compose file first.** The new image expects the `ovumcy_fence` volume at `/app/fence`, and the new compose files forward `.env` keys an older copy silently ignored (`REGISTRATION_MODE` among them), so values already sitting in `.env` take effect at the first start. Follow the [Safe Upgrade Procedure](docs/self-hosted.md#safe-upgrade-procedure).
-
-> **Upgrading from v2.5.x to v3.0.0?** 3.0.0 is a major release: back up the database **and** its `SECRET_KEY` with the server stopped, then read these before the first start.
-> - **API clients:** `/api/v1/*` changes in place. Read the release's **Breaking Changes** in [CHANGELOG.md](CHANGELOG.md) and the contract in [docs/openapi.yaml](docs/openapi.yaml).
-> - **Sign-up closes after the first account** when `REGISTRATION_MODE` is unset. To keep it open, set `REGISTRATION_MODE=open` before upgrading; `OIDC_AUTO_PROVISION=true` refuses to start without it.
-> - **SSO accepts only an ID token issued to Ovumcy alone.** If your provider adds audiences, register a dedicated client first; ZITADEL needs `OIDC_ALLOWED_EXTRA_AUDIENCES` ([docs/oidc.md](docs/oidc.md)).
-> - **The first start rebinds field-encrypted values** and logs what it converted: [Upgrading from v2.5.x](docs/self-hosted.md#upgrading-from-v25x-field-encryption-is-rebound-on-start).
-> - **Going back to v2.5.0** means restoring the pre-upgrade backup and re-revoking every account by hand: [Downgrading from v3.0.0 to v2.5.0](docs/self-hosted.md#downgrading-from-v300-to-v250).
-
-> **Upgrading from v2.0.0?** 2.1.0 fixes the issues known in 2.0.0:
-> - **A container without the fence volume is refused.** v2.0.0 started under plain `docker run` on a writable container filesystem with no volume at `/app/fence`, kept the fence inside the container, and revoked every local password, recovery code, session and webhook endpoint on each recreation. 2.1.0 refuses that start, naming `CALENDAR_FEED_FENCE_PATH`, and writes nothing. The compose file above already mounts both volumes; a `docker run` needs `--read-only --tmpfs /tmp -v ovumcy_fence:/app/fence -v ovumcy_data:/app/data`.
-> - **Revocations commit atomically with the fence marker**, so a backup taken with the server stopped restores correctly. Still back up only with the server stopped, and with no `users delete`, `reset-password` or `webhook set` command running: a copy taken while the server ran, on any version, is restored with the fence file removed ([Restoring a backup taken online](docs/self-hosted.md#restoring-a-backup-taken-online)).
-> - **"Today" follows the owner's saved timezone** on the first page of a session, instead of the server's date.
+> **Upgrading to v3.0.0?** Back up the database **and** its `SECRET_KEY` with the server stopped, then read these before the first start:
+> - **API clients:** `/api/v1/*` changes in place: **Breaking Changes** in [CHANGELOG.md](CHANGELOG.md), contract in [docs/openapi.yaml](docs/openapi.yaml).
+> - **Sign-up closes after the first account** unless `REGISTRATION_MODE=open` is set; `OIDC_AUTO_PROVISION=true` refuses to start without it.
+> - **SSO accepts only an ID token issued to Ovumcy alone:** use a dedicated client; ZITADEL needs `OIDC_ALLOWED_EXTRA_AUDIENCES` ([docs/oidc.md](docs/oidc.md)).
+> - **The first start rebinds field-encrypted values:** [Upgrading from v2.5.x](docs/self-hosted.md#upgrading-from-v25x-field-encryption-is-rebound-on-start).
+> - **Going back to v2.5.0** means restoring the pre-upgrade backup: [Downgrading from v3.0.0 to v2.5.0](docs/self-hosted.md#downgrading-from-v300-to-v250).
 >
-> An instance already hit by the first issue: [Known Issues in 2.0.0](docs/self-hosted.md#known-issues-in-200).
+> Then follow the [Safe Upgrade Procedure](docs/self-hosted.md#safe-upgrade-procedure). Coming from a release before v2.1.0: [Historical upgrade notes](docs/self-hosted.md#historical-upgrade-notes).
 
 Running the image with plain `docker run` (Portainer, Watchtower and Kubernetes take the same two mounts) instead of compose? Give it the fence volume as well as the data volume, and **never recreate the container without the fence volume**:
 
@@ -350,7 +343,7 @@ Ovumcy trades single-device simplicity for self-hosted control, operator-managed
 - CSV and JSON export — for backups, for moving your data, or just for looking back.
 - Restore from a JSON export in Settings — it only adds days you don't already have; nothing is overwritten or deleted.
 - Optional OIDC sign-in in hybrid or SSO-only mode, with guarded owner auto-provision (it needs `REGISTRATION_MODE=open` written out) and provider logout.
-- Optional TOTP two-factor authentication for owner sign-in, working with any RFC 6238 authenticator app (Google Authenticator, 1Password, Aegis, and the like). The recovery-code reset signs in without the TOTP step, its recovery code standing in for it; the operator-forced reset asks for the second factor: see [Known disclosures](docs/security/known-disclosures.md#password-reset-issues-a-session-without-a-second-factor-challenge-accepted-design-decision).
+- Optional TOTP two-factor authentication for owner sign-in, working with any RFC 6238 authenticator app (Google Authenticator, 1Password, Aegis, and the like). The recovery-code reset signs in without a separate TOTP step, the recovery code being the second factor; from v3.0.0 an operator-forced reset (`ovumcy reset-password <email>`) first asks for an authenticator code or the recovery code: see [Known disclosures](docs/security/known-disclosures.md#password-reset-issues-a-session-without-a-second-factor-challenge-accepted-design-decision).
 - Speaks English, Russian, Spanish, French, German, Italian, Danish, and Malay.
 - Runs self-hosted, either via Docker or as a single Go binary.
 
