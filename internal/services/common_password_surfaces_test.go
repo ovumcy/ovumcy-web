@@ -55,3 +55,62 @@ func TestEveryPasswordSettingPathRefusesACommonPassword(t *testing.T) {
 		})
 	}
 }
+
+// ASVS V6.2.11: every password-setting path that knows the account's address
+// hands it to the policy, so a password holding the email's local part is
+// refused there. The password is acceptable without an address, which makes the
+// address the only cause of each refusal.
+func TestASVS_V6_2_11_EveryPasswordSettingPathRefusesTheAccountsOwnEmail(t *testing.T) {
+	const email = "marigold@example.org"
+	const holdsLocalPart = "xx-marigold-99"
+	if err := ValidatePasswordStrength(holdsLocalPart, ""); err != nil {
+		t.Fatalf("test setup: %q must pass without an address, got %v", holdsLocalPart, err)
+	}
+
+	currentHash, err := bcrypt.GenerateFromPassword([]byte("CurrentPass9x"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := NewSettingsService(nil)
+	authService := NewAuthService(&stubAuthUserRepo{
+		findByIDOptionalFound: true,
+		findByIDOptionalUser:  models.User{ID: 7, Email: email},
+	})
+	authService.ConfigureSessionEpoch(testSessionEpoch)
+
+	cases := []struct {
+		name string
+		run  func() error
+		want error
+	}{
+		{"sign-up", func() error {
+			return authService.ValidateRegistrationCredentials(email, holdsLocalPart, holdsLocalPart)
+		}, ErrAuthPasswordTooCommon},
+		{"forced reset ahead of the fence", func() error {
+			_, err := NormalizeForcedResetPassword(holdsLocalPart, email)
+			return err
+		}, ErrAuthPasswordTooCommon},
+		{"forced reset by id", func() error {
+			return authService.ForceResetPasswordByID(context.Background(), 7, holdsLocalPart, false)
+		}, ErrAuthPasswordTooCommon},
+		{"password change", func() error {
+			user := &models.User{Email: email, LocalAuthEnabled: true, PasswordHash: string(currentHash)}
+			return settings.ValidatePasswordChange(user, "CurrentPass9x", holdsLocalPart, holdsLocalPart)
+		}, ErrSettingsPasswordTooCommon},
+		{"local password enrollment", func() error {
+			_, err := settings.PrepareLocalPasswordHash(&models.User{Email: email}, holdsLocalPart, holdsLocalPart)
+			return err
+		}, ErrSettingsPasswordTooCommon},
+		{"operator owner creation", func() error {
+			_, _, err := NewOperatorUserService(&stubOperatorUserRepo{}, &stubOwnerBuilder{}).CreateOwner(context.Background(), email, holdsLocalPart, true, time.Now(), nil)
+			return err
+		}, ErrOperatorUserPasswordTooCommon},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if err := testCase.run(); !errors.Is(err, testCase.want) {
+				t.Fatalf("got %v, want %v", err, testCase.want)
+			}
+		})
+	}
+}
