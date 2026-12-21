@@ -87,6 +87,14 @@ func newRateLimitTestHandlerAndDBAtLocation(t *testing.T, location *time.Locatio
 func newRateLimitTestHandlerAndDBWith(t *testing.T, location *time.Location, cookieSecure bool) (*api.Handler, *gorm.DB) {
 	t.Helper()
 
+	return newRateLimitTestHandlerAndDBWithAttempts(t, location, cookieSecure, 8)
+}
+
+// newRateLimitTestHandlerAndDBWithAttempts is newRateLimitTestHandlerAndDBWith
+// with the sign-in and reset-start attempt limit chosen.
+func newRateLimitTestHandlerAndDBWithAttempts(t *testing.T, location *time.Location, cookieSecure bool, attempts int) (*api.Handler, *gorm.DB) {
+	t.Helper()
+
 	tempDB, err := os.CreateTemp("", "ovumcy-rate-limit-*.db")
 	if err != nil {
 		t.Fatalf("create rate-limit test database path: %v", err)
@@ -117,8 +125,8 @@ func newRateLimitTestHandlerAndDBWith(t *testing.T, location *time.Location, coo
 			AuthSessionEpoch: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 			RegistrationMode: services.RegistrationModeOpen,
 			OIDCConfig:       security.OIDCConfig{},
-			LoginAttempts:    bootstrap.AttemptLimit{Max: 8, Window: 15 * time.Minute},
-			RecoveryAttempts: bootstrap.AttemptLimit{Max: 8, Window: time.Hour},
+			LoginAttempts:    bootstrap.AttemptLimit{Max: attempts, Window: 15 * time.Minute},
+			RecoveryAttempts: bootstrap.AttemptLimit{Max: attempts, Window: time.Hour},
 			LogoutAttempts:   &bootstrap.AttemptLimit{},
 			AuditLogEnabled:  true,
 		}),
