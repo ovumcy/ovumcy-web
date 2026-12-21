@@ -799,6 +799,10 @@ type registry struct {
 	// public check's fixtures leave it off and answer from resolves.
 	priorHeads bool
 	prior      map[string]string
+	// staleReads makes the first N reads of a tag answer otherManifest's
+	// digest before resolves takes over: GHCR serving the previous digest of
+	// an alias for a moment after the PUT that moved it.
+	staleReads map[string]int
 }
 
 // promotionRegistry is the stub as the promotion meets it on a first publish:
@@ -1112,7 +1116,47 @@ func TestThePublicCheckRefusesAnAliasThatIsNotTheSignedDigest(t *testing.T) {
 		// wantError names the branch, so a refusal for another reason is not
 		// mistaken for this one.
 		wantError string
+		// wantOutput and rejectOutput say whether the step re-read a tag.
+		wantOutput, rejectOutput string
 	}{
+		{
+			// GHCR serving a moved alias's previous digest for a moment after
+			// the PUT. A refusal here fails a correct publish that no re-run
+			// can recover, since the write-once sha- tag refuses the second try.
+			name: "a moving alias serves the old digest for two reads, then the signed one",
+			registry: func() registry {
+				r := defaultRegistry()
+				r.resolves = map[string]string{"v2.0.0": canonicalManifest, "latest": canonicalManifest}
+				r.staleReads = map[string]int{"latest": 2}
+				return r
+			}(),
+			wantOutput: "read 2 of",
+		},
+		{
+			name: "a moving alias stays on the old digest past the re-read budget",
+			registry: func() registry {
+				r := defaultRegistry()
+				r.resolves = map[string]string{"v2.0.0": canonicalManifest, "latest": canonicalManifest}
+				r.staleReads = map[string]int{"latest": 1000}
+				return r
+			}(),
+			wantRefusal: true,
+			wantError:   "not to the signed digest",
+		},
+		{
+			// A release tag is written once, in this run: a different digest
+			// under it is not lag on a moved alias, and it is refused at once.
+			name: "a release tag on another digest is refused without a re-read",
+			registry: func() registry {
+				r := defaultRegistry()
+				r.resolves = map[string]string{"v2.0.0": canonicalManifest, "latest": canonicalManifest}
+				r.staleReads = map[string]int{"v2.0.0": 1}
+				return r
+			}(),
+			wantRefusal:  true,
+			wantError:    "not to the signed digest",
+			rejectOutput: "re-reading",
+		},
 		{
 			name: "both aliases resolve to the signed digest",
 			registry: func() registry {
@@ -1220,6 +1264,12 @@ func TestThePublicCheckRefusesAnAliasThatIsNotTheSignedDigest(t *testing.T) {
 				"IMAGE_PATH": imagePath,
 			}, testCase.registry)
 
+			if testCase.wantOutput != "" && !strings.Contains(output, testCase.wantOutput) {
+				t.Errorf("the output lacks %q.\n%s", testCase.wantOutput, output)
+			}
+			if testCase.rejectOutput != "" && strings.Contains(output, testCase.rejectOutput) {
+				t.Errorf("the output carries %q.\n%s", testCase.rejectOutput, output)
+			}
 			if testCase.wantRefusal {
 				if err == nil {
 					t.Fatalf("the check passed a release it owes a refusal.\n%s", output)
@@ -1704,6 +1754,14 @@ func runStep(t *testing.T, bash, job, step string, env map[string]string, reg re
 			t.Fatalf("write the resolve fixture for tag %q: %v", tag, err)
 		}
 	}
+	for tag, count := range reg.staleReads {
+		if err := os.WriteFile(filepath.Join(dir, "stale-"+tag+".count"), []byte(strconv.Itoa(count)), 0o600); err != nil {
+			t.Fatalf("write the stale-read fixture for tag %q: %v", tag, err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "stale-"+tag+".body"), []byte(otherManifest), 0o600); err != nil {
+			t.Fatalf("write the stale body for tag %q: %v", tag, err)
+		}
+	}
 	for tag, body := range reg.prior {
 		if err := os.WriteFile(filepath.Join(dir, "prior-"+tag+".body"), []byte(body), 0o600); err != nil {
 			t.Fatalf("write the prior fixture for tag %q: %v", tag, err)
@@ -1836,6 +1894,10 @@ func stubRegistry(dir string, reg registry) string {
 		`      resolved=""`,
 		`      if [ -f "$STUB_DIR/resolve-$tag.body" ]; then`,
 		`        resolved="sha256:$(sha256sum "$STUB_DIR/resolve-$tag.body" | awk '{print $1}')"`,
+		`      fi`,
+		`      if [ -f "$STUB_DIR/stale-$tag.count" ] && [ "$(cat "$STUB_DIR/stale-$tag.count")" -gt 0 ]; then`,
+		`        printf '%s' "$(( $(cat "$STUB_DIR/stale-$tag.count") - 1 ))" > "$STUB_DIR/stale-$tag.count"`,
+		`        resolved="sha256:$(sha256sum "$STUB_DIR/stale-$tag.body" | awk '{print $1}')"`,
 		`      fi`,
 		`      [ -n "$dump" ] && printf 'HTTP/2 %s\r\nDocker-Content-Digest:` + space + `%s\r\n' ` + shellQuote(reg.headStatus) + ` "$resolved" > "$dump"`,
 		`      printf '%s' ` + shellQuote(reg.headStatus) + `; return 0 ;;`,
