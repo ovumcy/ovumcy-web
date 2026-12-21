@@ -553,6 +553,32 @@ func TestImportServiceRestoresEveryAssociationAtTheCap(t *testing.T) {
 	}
 }
 
+// TestImportServiceCountsADayWhoseCustomSymptomWasRefusedAsAdjusted pins the
+// Adjusted contract for the write pass: a day written without the link to a
+// custom symptom the rules refuse lost something its record carried.
+func TestImportServiceCountsADayWhoseCustomSymptomWasRefusedAsAdjusted(t *testing.T) {
+	_, database := newDayServiceIntegration(t)
+	repositories := db.NewRepositories(database)
+	symptomService := NewSymptomService(repositories.Symptoms)
+	user := createDayServiceTestUser(t, database, "import-symptom-refused-adjusted@example.com")
+
+	payload := importPayload{Entries: []ExportJSONEntry{
+		{Date: "2026-08-01", CycleFactors: []string{}, OtherSymptoms: []string{"kept-name", strings.Repeat("x", 200)}},
+		{Date: "2026-08-02", CycleFactors: []string{}, OtherSymptoms: []string{"kept-name"}},
+		{Date: "2026-08-03", CycleFactors: []string{}},
+	}}
+	raw, _ := json.Marshal(payload)
+
+	importService := newImportServiceIntegration(t, database, symptomService)
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if result.Added != 3 || result.Adjusted != 1 {
+		t.Fatalf("expected 3 days added and exactly the refused-name day adjusted, got %+v", result)
+	}
+}
+
 // failingSymptomCreator refuses the n-th create with a storage error, the way a
 // failed INSERT reaches the restore.
 type failingSymptomCreator struct {
