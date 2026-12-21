@@ -317,10 +317,11 @@ func TestOIDCCallbackIssuesTheLanguageCookieFromTheStoredPreference(t *testing.T
 			InterfaceLanguage:   "ru",
 		},
 	}
-	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
 		cookieSecure: true,
 		oidcService:  stub,
 	})
+	seedStubSignInAccount(t, database, stub.result.User)
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
@@ -380,6 +381,7 @@ func TestOIDCCallbackTeardownRetractsTheLanguageCookieItJustIssued(t *testing.T)
 	if err := database.Exec("DROP TABLE oidc_logout_states").Error; err != nil {
 		t.Fatalf("drop oidc_logout_states: %v", err)
 	}
+	seedStubSignInAccount(t, database, stub.result.User)
 
 	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
