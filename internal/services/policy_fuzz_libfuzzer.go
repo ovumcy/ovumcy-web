@@ -20,7 +20,6 @@ import (
 	"net/mail"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/AdamKorcz/go-118-fuzz-build/testing"
@@ -31,21 +30,10 @@ import (
 // seed-corpus regressions in policy_fuzz_test.go.
 
 func passwordOracleValid(password string) bool {
-	var upper, lower, digit bool
-	for _, r := range password {
-		if unicode.IsUpper(r) {
-			upper = true
-		}
-		if unicode.IsLower(r) {
-			lower = true
-		}
-		if unicode.IsDigit(r) {
-			digit = true
-		}
-	}
 	return utf8.RuneCountInString(password) >= 8 &&
 		len(password) <= maxPasswordBytes &&
-		upper && lower && digit && !isCommonPassword(password)
+		!isCommonPassword(password) &&
+		!strings.Contains(strings.ToLower(password), "ovumcy")
 }
 
 func FuzzParseDayDate(f *testing.F) {
@@ -97,11 +85,12 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		"nodigitsAB", "12345678", "Пароль123", "",
 		"Aa1" + strings.Repeat("x", 68),
 		"Aa1" + strings.Repeat("x", 70),
+		"my-ovumcy-pass", "correct horse battery staple",
 	} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, password string) {
-		err := ValidatePasswordStrength(password)
+		err := ValidatePasswordStrength(password, "")
 		wantValid := passwordOracleValid(password)
 
 		switch {
@@ -114,7 +103,7 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		if err == nil {
 			extended := password + "xZ9"
 			if len(extended) <= maxPasswordBytes {
-				if err := ValidatePasswordStrength(extended); err != nil {
+				if err := ValidatePasswordStrength(extended, ""); err != nil {
 					t.Fatalf("appending characters made a strong password weak: %v", err)
 				}
 			}

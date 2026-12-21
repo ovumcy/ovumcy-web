@@ -344,16 +344,16 @@ var serviceRecoveryCodePattern = regexp.MustCompile(`^OVUM-[A-Z0-9]{4}-[A-Z0-9]{
 func TestAuthServiceValidateRegistrationCredentials(t *testing.T) {
 	service := NewAuthService(&stubAuthUserRepo{})
 
-	if err := service.ValidateRegistrationCredentials("", ""); !errors.Is(err, ErrAuthRegisterInvalid) {
+	if err := service.ValidateRegistrationCredentials("", "", ""); !errors.Is(err, ErrAuthRegisterInvalid) {
 		t.Fatalf("expected ErrAuthRegisterInvalid for empty passwords, got %v", err)
 	}
-	if err := service.ValidateRegistrationCredentials("StrongPass1", "AnotherPass2"); !errors.Is(err, ErrAuthPasswordMismatch) {
+	if err := service.ValidateRegistrationCredentials("", "StrongPass1", "AnotherPass2"); !errors.Is(err, ErrAuthPasswordMismatch) {
 		t.Fatalf("expected ErrAuthPasswordMismatch, got %v", err)
 	}
-	if err := service.ValidateRegistrationCredentials("12345678", "12345678"); !errors.Is(err, ErrAuthWeakPassword) {
+	if err := service.ValidateRegistrationCredentials("", "short", "short"); !errors.Is(err, ErrAuthWeakPassword) {
 		t.Fatalf("expected ErrAuthWeakPassword, got %v", err)
 	}
-	if err := service.ValidateRegistrationCredentials("StrongPass1", "StrongPass1"); err != nil {
+	if err := service.ValidateRegistrationCredentials("", "StrongPass1", "StrongPass1"); err != nil {
 		t.Fatalf("expected successful validation, got %v", err)
 	}
 }
@@ -424,7 +424,7 @@ func TestAuthServiceValidateResetPasswordInput(t *testing.T) {
 	if err := service.ValidateResetPasswordInput("StrongPass1", "AnotherPass2"); !errors.Is(err, ErrAuthPasswordMismatch) {
 		t.Fatalf("expected ErrAuthPasswordMismatch, got %v", err)
 	}
-	if err := service.ValidateResetPasswordInput("12345678", "12345678"); !errors.Is(err, ErrAuthWeakPassword) {
+	if err := service.ValidateResetPasswordInput("short", "short"); !errors.Is(err, ErrAuthWeakPassword) {
 		t.Fatalf("expected ErrAuthWeakPassword, got %v", err)
 	}
 	if err := service.ValidateResetPasswordInput("StrongPass1", "StrongPass1"); err != nil {
@@ -499,7 +499,7 @@ func TestAuthServiceForceResetPasswordByID(t *testing.T) {
 	// a weak password never spends the gate's one-shot confirmation.
 	t.Run("weak password", func(t *testing.T) {
 		service := NewAuthService(&stubAuthUserRepo{})
-		if err := service.ForceResetPasswordByID(context.Background(), 18, "12345678", false); !errors.Is(err, ErrAuthWeakPassword) {
+		if err := service.ForceResetPasswordByID(context.Background(), 18, "short", false); !errors.Is(err, ErrAuthWeakPassword) {
 			t.Fatalf("expected ErrAuthWeakPassword, got %v", err)
 		}
 	})

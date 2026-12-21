@@ -179,7 +179,7 @@ func runResetPasswordAfterOpen(repositories *db.Repositories, fence *services.Ca
 	// it returns is what gets submitted a few lines down — a value checked in
 	// one shape and submitted in another would put the refusal back after the
 	// gate, which is the whole thing this ordering exists to prevent.
-	newPassword, err := services.NormalizeForcedResetPassword(string(rawPassword))
+	newPassword, err := services.NormalizeForcedResetPassword(string(rawPassword), normalizedEmail)
 	if err != nil {
 		return mapResetPasswordError(err, opts, normalizedEmail)
 	}

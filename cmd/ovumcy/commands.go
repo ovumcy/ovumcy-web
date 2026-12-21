@@ -7,9 +7,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/api"
 	"github.com/ovumcy/ovumcy-web/internal/cli"
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/security"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 func tryRunCLICommand() (bool, error) {
@@ -95,7 +97,21 @@ func handleResetPasswordCommand(args []string, handlers cliCommandHandlers) (boo
 	if err != nil {
 		return true, fmt.Errorf("invalid database config: %w", err)
 	}
+	configurePasswordPolicyHostFromEnv()
 	return true, handlers.runResetPassword(databaseConfig, args[1:])
+}
+
+// configurePasswordPolicyHostFromEnv hands PUBLIC_BASE_URL to the password
+// policy for the commands that set a password: the server does it at boot, but
+// a CLI invocation never reaches that path, and the instance host is one of the
+// words a password may not contain. An unset or malformed value leaves the host
+// out of the rule; the server's boot is where a malformed one is refused.
+func configurePasswordPolicyHostFromEnv() {
+	base, err := api.ParsePublicBaseURL(getEnv("PUBLIC_BASE_URL", ""))
+	if err != nil {
+		base = ""
+	}
+	services.ConfigurePasswordPolicyInstanceHost(base)
 }
 
 func handleUsersCommand(args []string, handlers cliCommandHandlers) (bool, error) {
@@ -109,6 +125,7 @@ func handleUsersCommand(args []string, handlers cliCommandHandlers) (bool, error
 	if err != nil {
 		return true, fmt.Errorf("invalid database config: %w", err)
 	}
+	configurePasswordPolicyHostFromEnv()
 	return true, handlers.runUsers(databaseConfig, resolveLocalSignInEnabled, args[1:])
 }
 

@@ -37,7 +37,7 @@ func TestRunResetPasswordCommandJudgesThePasswordItWillSubmit(t *testing.T) {
 		db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath},
 		[]string{"cli-reset-trailing-space@example.com"},
 		fencePath,
-		func() ([]byte, error) { return []byte("passwd1 "), nil },
+		func() ([]byte, error) { return []byte("passwd "), nil },
 		io.Discard,
 	)
 	if err == nil || err.Error() != "password does not meet strength requirements" {
@@ -358,7 +358,7 @@ func TestRunResetPasswordCommandRejectsWeakPassword(t *testing.T) {
 		db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath},
 		[]string{"cli-reset-weak-password@example.com"},
 		"",
-		func() ([]byte, error) { return []byte("weakpass"), nil },
+		func() ([]byte, error) { return []byte("weak"), nil },
 		io.Discard,
 	)
 	if err == nil || err.Error() != "password does not meet strength requirements" {

@@ -234,7 +234,7 @@ func (service *OperatorUserService) CreateOwner(ctx context.Context, email strin
 	if err != nil {
 		return models.OperatorUserSummary{}, "", err
 	}
-	if err := ValidatePasswordStrength(rawPassword); err != nil {
+	if err := ValidatePasswordStrength(rawPassword, normalizedEmail); err != nil {
 		if errors.Is(err, ErrPasswordTooCommon) {
 			return models.OperatorUserSummary{}, "", ErrOperatorUserPasswordTooCommon
 		}

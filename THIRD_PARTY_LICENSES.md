@@ -110,6 +110,18 @@ for transparency rather than to close a compliance gap.
   the compiler produced. That preserved banner, together with this entry, is the attribution; do
   not strip `/*! … */` comments from the bundle.
 
+## ignis-100K password list
+
+- **Project:** [Pwdb-Public](https://github.com/ignis-sec/Pwdb-Public) by Ata Hakçıl, MIT licensed
+- **Files:** `internal/services/common_passwords.txt` — the first 3100 entries of its
+  `ignis-100K` list that are at least 8 characters, ASCII, lower-cased and de-duplicated,
+  embedded via `go:embed` as the weak-password denylist and shipped in the binary.
+- **License:** MIT, Copyright (c) 2020 Ata Hakçıl. The permission notice of the MIT license
+  applies to this file's contents: permission is granted, free of charge, to use, copy, modify
+  and distribute the list, provided the copyright notice and permission notice are included
+  in copies or substantial portions of it; the list is provided "AS IS", without warranty of
+  any kind.
+
 ## esbuild (build-time only)
 
 - **Project:** [esbuild](https://esbuild.github.io) ([source](https://github.com/evanw/esbuild)),
