@@ -20,7 +20,7 @@
 -- session epoch, which refuses every cookie issued before it. A downgrade to a
 -- release without this table leaves it unused: such a release does not read it,
 -- so a session revoked here would be honoured again until its version moves.
--- Rollback (forward-only repo) is a DROP TABLE of this one table and is
+-- Rollback (forward-only repo) is removing this one table by hand and is
 -- documented in the commit body.
 --
 -- NOTE: keep prose in this file free of semicolons -- the migration runner
