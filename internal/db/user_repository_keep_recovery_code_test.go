@@ -49,6 +49,11 @@ func TestUpdatePasswordKeepRecoveryCodeAndRevokeSessionsCASLeavesTheRecoveryCode
 		t.Fatalf("create user: %v", err)
 	}
 
+	// A version below 1 can never match a stored row and is refused before the write.
+	if err := repo.UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx, user.ID, "old-hash", 0, "new-hash", nil); !errors.Is(err, ErrResetTokenAlreadyConsumed) {
+		t.Fatalf("a session version below 1 must be refused, got %v", err)
+	}
+
 	// A stale session version loses the compare-and-set and writes nothing.
 	if err := repo.UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx, user.ID, "old-hash", 2, "new-hash", nil); !errors.Is(err, ErrResetTokenAlreadyConsumed) {
 		t.Fatalf("a stale session version must lose the compare-and-set, got %v", err)
