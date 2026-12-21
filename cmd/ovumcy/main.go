@@ -241,7 +241,7 @@ func mustEnforceCalendarFeedRestoreFence(fence *services.CalendarFeedRestoreFenc
 	defer cancel()
 	message, err := enforceCalendarFeedRestoreFence(ctx, fence, optOut)
 	if err != nil {
-		log.Fatal(logsafe.Error(err)) // codecov:ignore -- the refusals are tested through enforceCalendarFeedRestoreFence; log.Fatal exits the test binary
+		log.Fatal(logsafe.EscapeControl(err.Error())) // codecov:ignore -- the refusals are tested through enforceCalendarFeedRestoreFence; log.Fatal exits the test binary
 	}
 	if message != "" {
 		log.Print(message)
@@ -337,7 +337,7 @@ func mustLoadAuthSessionEpoch(repositories *db.Repositories) string {
 	defer cancel()
 	epoch, message, err := loadAuthSessionEpoch(ctx, repositories.AppState)
 	if err != nil {
-		log.Fatal(logsafe.Error(err)) // codecov:ignore -- log.Fatal exits the test binary; the refusal is tested through loadAuthSessionEpoch
+		log.Fatal(logsafe.EscapeControl(err.Error())) // codecov:ignore -- log.Fatal exits the test binary; the refusal is tested through loadAuthSessionEpoch
 	}
 	if message != "" {
 		log.Print(message)
