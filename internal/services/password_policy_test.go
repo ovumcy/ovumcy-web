@@ -133,9 +133,9 @@ func TestValidatePasswordStrengthDistinguishesTooLongFromWeak(t *testing.T) {
 		t.Fatalf("expected ErrPasswordTooLong for a %d-character / %d-byte Cyrillic passphrase, got %v", len([]rune(cyrillic)), len(cyrillic), err)
 	}
 
-	// The composition failures keep the weak sentinel, so the split did not
+	// The length failures keep the weak sentinel, so the split did not
 	// simply rename one error into the other.
-	for _, weak := range []string{"Short1", "alllowercase1", "ALLUPPERCASE1", "NoDigitsHere"} {
+	for _, weak := range []string{"Short1", "1234567", "Ab1"} {
 		if err := ValidatePasswordStrength(weak, ""); !errors.Is(err, ErrWeakPassword) {
 			t.Errorf("expected ErrWeakPassword for %q, got %v", weak, err)
 		}

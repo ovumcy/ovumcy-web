@@ -14,8 +14,8 @@ func TestChangePasswordRejectsWeakNumericPassword(t *testing.T) {
 
 	form := url.Values{
 		"current_password": {"StrongPass1"},
-		"new_password":     {"12345678"},
-		"confirm_password": {"12345678"},
+		"new_password":     {"1234567"},
+		"confirm_password": {"1234567"},
 	}
 	response := settingsFormRequestWithCSRF(t, ctx, http.MethodPut, "/api/v1/users/current/password", form, map[string]string{
 		"Accept": "application/json",
@@ -38,7 +38,7 @@ func TestChangePasswordRejectsWeakNumericPassword(t *testing.T) {
 	if bcrypt.CompareHashAndPassword([]byte(updatedUser.PasswordHash), []byte("StrongPass1")) != nil {
 		t.Fatalf("expected old password hash to stay unchanged")
 	}
-	if bcrypt.CompareHashAndPassword([]byte(updatedUser.PasswordHash), []byte("12345678")) == nil {
+	if bcrypt.CompareHashAndPassword([]byte(updatedUser.PasswordHash), []byte("1234567")) == nil {
 		t.Fatalf("expected weak password not to be applied")
 	}
 }

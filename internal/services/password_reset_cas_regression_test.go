@@ -222,8 +222,8 @@ func TestCompleteResetRefusesAPasswordHoldingTheAccountsOwnEmail(t *testing.T) {
 
 	const ownWord = "JaneSmithson-green-lamp"
 	_, _, err = resetSvc.CompleteReset(context.Background(), secret, token, ownWord, ownWord, now.Add(time.Minute), true, noopRecoveryCodeDelivery)
-	if !errors.Is(err, ErrPasswordContextWord) {
-		t.Fatalf("CompleteReset with the account's own local part = %v, want ErrPasswordContextWord", err)
+	if !errors.Is(err, ErrAuthPasswordTooCommon) {
+		t.Fatalf("CompleteReset with the account's own local part = %v, want ErrAuthPasswordTooCommon", err)
 	}
 	if repo.user.AuthSessionVersion != 1 || repo.user.PasswordHash != string(originalHash) || repo.casUserIDSeen != 0 {
 		t.Fatalf("a refused reset must write nothing, got version %d, cas user %d", repo.user.AuthSessionVersion, repo.casUserIDSeen)

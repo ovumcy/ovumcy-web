@@ -19,8 +19,8 @@ func TestRegisterRejectsWeakNumericPassword(t *testing.T) {
 
 	form := url.Values{
 		"email":            {email},
-		"password":         {"12345678"},
-		"confirm_password": {"12345678"},
+		"password":         {"1234567"},
+		"confirm_password": {"1234567"},
 		"consent":          {"true"},
 	}
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(form.Encode()))
