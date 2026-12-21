@@ -8,6 +8,7 @@ import {
   expectNoSensitiveAuthParams,
   loginViaUI,
   registerOwnerViaUI,
+  registrationSettleTimeout,
   clickSignOut,
 } from './support/auth-helpers';
 import { openSettingsSection, revealSettingsSection } from './support/settings-section-helpers';
@@ -160,7 +161,7 @@ test.describe('Auth: OIDC login entry', () => {
     await registerOwnerViaUI(page, credentials);
     const inlineRecovery = page.locator('[data-auth-inline-recovery]');
     const recoveryVisible = await expect(inlineRecovery)
-      .toBeVisible({ timeout: 5_000 })
+      .toBeVisible({ timeout: registrationSettleTimeout })
       .then(() => true)
       .catch(() => false);
 

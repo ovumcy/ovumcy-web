@@ -601,4 +601,35 @@ test.describe('Theme mode', () => {
       await cold.close();
     }
   });
+
+  test('a dark theme prints with the light component styles and comes back after', async ({ page }) => {
+    const submit = page.locator('form:has(input[name="password"]) button[type="submit"]');
+    const paint = async (): Promise<string> =>
+      submit.evaluate((node) => {
+        const style = getComputedStyle(node);
+        return `${style.backgroundColor} / ${style.color}`;
+      });
+
+    await page.goto('/login');
+    await page.evaluate(() => window.localStorage.setItem('ovumcy_theme', 'light'));
+    await page.reload();
+    await page.emulateMedia({ media: 'print' });
+    const lightPrint = await paint();
+
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => window.localStorage.setItem('ovumcy_theme', 'dark'));
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.emulateMedia({ media: 'print' });
+    expect(await paint(), 'the dark rules must reach print media for this check to mean anything').not.toBe(lightPrint);
+
+    // emulateMedia does not fire the print events a real print dialog fires.
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect.poll(paint).toBe(lightPrint);
+
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  });
 });

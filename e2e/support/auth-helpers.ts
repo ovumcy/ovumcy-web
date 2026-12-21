@@ -69,7 +69,7 @@ export async function registerOwnerViaUI(
 // made this the suite's most frequent flake. The wait itself stays bound to a
 // concrete signal — the landed URL and the rendered recovery block — so only
 // the budget is widened, never the condition.
-const registrationSettleTimeout = 20_000;
+export const registrationSettleTimeout = 20_000;
 
 export async function expectInlineRegisterRecoveryStep(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/register(?:\?.*)?$/, { timeout: registrationSettleTimeout });

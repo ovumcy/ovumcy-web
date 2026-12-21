@@ -82,4 +82,18 @@
   document.documentElement.setAttribute("data-theme", theme);
   window.__ovumcyTheme = theme;
   updateThemeColorMeta(theme);
+
+  // Paper is light: the print stylesheet resets the surface tokens, but dozens
+  // of component rules key on [data-theme='dark'] and would print dark fills.
+  var themeBeforePrint = "";
+  window.addEventListener("beforeprint", function () {
+    themeBeforePrint = document.documentElement.getAttribute("data-theme") || "";
+    document.documentElement.setAttribute("data-theme", THEME_LIGHT);
+  });
+  window.addEventListener("afterprint", function () {
+    if (themeBeforePrint) {
+      document.documentElement.setAttribute("data-theme", themeBeforePrint);
+      themeBeforePrint = "";
+    }
+  });
 })();
