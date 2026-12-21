@@ -1970,6 +1970,53 @@ func (repo *UserRepository) UpdatePasswordRecoveryCodeAndRevokeSessionsCAS(ctx c
 	})
 }
 
+// UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS is the reset write for an
+// operator-forced reset of an account that has two-factor on: it rewrites the
+// password exactly like UpdatePasswordRecoveryCodeAndRevokeSessionsCAS (same
+// compare-and-set predicate, same calendar-feed force-clear and fence advance,
+// same session-version bump, must_change_password cleared, local sign-in
+// re-enabled) but leaves recovery_code_hash AND recovery_code_revealed_at
+// untouched. A forced reset is reached on the password alone (local sign-in
+// skips the second factor by design), so a code minted here would hand whoever
+// holds the password the one value that turns two-factor off. The owner's
+// existing code stays valid, and the reveal mark stays where it was: NULLing it
+// would re-arm the one-time reveal, and the sealed reveal cookie is not bound to
+// a code version, so a held cookie would show the old code again.
+// Regression: TestForcedResetOfATwoFactorAccountIssuesNoRecoveryCode.
+func (repo *UserRepository) UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx context.Context, userID uint, oldPasswordHash string, oldSessionVersion int, newPasswordHash string, beforeCommit func(sessionVersion int) error) error {
+	if err := requireUserOwnerID(userID); err != nil {
+		return err
+	}
+	if oldSessionVersion < 1 {
+		return ErrResetTokenAlreadyConsumed
+	}
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
+		result := tx.Model(&models.User{}).
+			Where("id = ? AND password_hash = ?", userID, oldPasswordHash).
+			Where("auth_session_version = ?", oldSessionVersion).
+			Updates(map[string]any{
+				"password_hash":                 newPasswordHash,
+				"must_change_password":          false,
+				"local_auth_enabled":            true,
+				"calendar_feed_selector":        nil,
+				"calendar_feed_verifier_hash":   nil,
+				"calendar_feed_verifier_mac":    nil,
+				"calendar_feed_detailed_titles": false,
+				"calendar_feed_period_span":     false,
+				"calendar_feed_fertile_window":  false,
+				"calendar_feed_last_polled_on":  nil,
+				"auth_session_version":          gorm.Expr("auth_session_version + 1"),
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrResetTokenAlreadyConsumed
+		}
+		return runBeforeCommit(tx, userID, beforeCommit)
+	})
+}
+
 // BumpAuthSessionVersion is sign-out and sign-out everywhere. The bump is the
 // whole revocation, so it advances the fence like every other session writer:
 // a restore across nothing but a sign-out must still read as a restore.

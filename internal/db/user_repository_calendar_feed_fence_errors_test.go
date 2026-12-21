@@ -143,6 +143,9 @@ func TestAZeroOwnerRevocationNeverAdvancesTheFence(t *testing.T) {
 	if err := repo.UpdatePasswordRecoveryCodeAndRevokeSessionsCAS(ctx, 0, "hash", 1, "new-password-hash", "new-recovery-hash", nil); !errors.Is(err, ErrUserOwnerRequired) {
 		t.Fatalf("UpdatePasswordRecoveryCodeAndRevokeSessionsCAS must refuse a zero owner, got %v", err)
 	}
+	if err := repo.UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx, 0, "hash", 1, "new-password-hash", nil); !errors.Is(err, ErrUserOwnerRequired) {
+		t.Fatalf("UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS must refuse a zero owner, got %v", err)
+	}
 	if fence.calls != 0 || fence.diverged != 0 {
 		t.Fatalf("a refused zero-owner revocation must not touch the fence, got %d+%d call(s)", fence.calls, fence.diverged)
 	}
@@ -259,6 +262,9 @@ func TestASessionWriterRefusesWhatTheFenceCannotRecord(t *testing.T) {
 		{name: "UpdatePasswordRecoveryCodeAndRevokeSessionsCAS", run: func(userID uint) error {
 			// createUserForTimezoneTest always seeds PasswordHash "hash".
 			return repo.UpdatePasswordRecoveryCodeAndRevokeSessionsCAS(ctx, userID, "hash", 1, "new-password-hash", "new-recovery-hash", nil)
+		}},
+		{name: "UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS", run: func(userID uint) error {
+			return repo.UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx, userID, "hash", 1, "new-password-hash", nil)
 		}},
 		{name: "UpdateTOTPFieldsAndRevokeSessions", run: func(userID uint) error {
 			return repo.UpdateTOTPFieldsAndRevokeSessions(ctx, userID, storedSessionVersionForTest(t, repo, userID), "", false, 0)

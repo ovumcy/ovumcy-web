@@ -75,6 +75,10 @@ type AuthUserRepository interface {
 	ForceResetPasswordAndRevokeSessions(ctx context.Context, userID uint, passwordHash string, clearSecondFactors bool) error
 	UpdatePasswordRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int, passwordHash string, recoveryHash string, mustChangePassword bool, beforeCommit func(sessionVersion int) error) error
 	UpdatePasswordRecoveryCodeAndRevokeSessionsCAS(ctx context.Context, userID uint, oldPasswordHash string, oldSessionVersion int, newPasswordHash string, recoveryHash string, beforeCommit func(sessionVersion int) error) error
+	// UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS is the same write
+	// without the recovery code: recovery_code_hash and recovery_code_revealed_at
+	// stay as stored (the forced reset of an account with two-factor on).
+	UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx context.Context, userID uint, oldPasswordHash string, oldSessionVersion int, newPasswordHash string, beforeCommit func(sessionVersion int) error) error
 	// UpgradePasswordHashCAS rewrites password_hash WITHOUT bumping
 	// auth_session_version — a transparent storage-format upgrade (bcrypt cost
 	// rise), not a credential change — and only while password_hash still
@@ -648,20 +652,28 @@ func (service *AuthService) ParsePasswordResetGrant(secretKey []byte, rawToken s
 }
 
 func (service *AuthService) ResolveUserByResetToken(ctx context.Context, secretKey []byte, rawToken string, now time.Time) (*models.User, error) {
+	user, _, err := service.resolveUserAndGrantByResetToken(ctx, secretKey, rawToken, now)
+	return user, err
+}
+
+// resolveUserAndGrantByResetToken is ResolveUserByResetToken that also hands
+// back the parsed grant, so the redeem reads the token's signed purpose from the
+// very parse that vouched for the user instead of parsing the token again.
+func (service *AuthService) resolveUserAndGrantByResetToken(ctx context.Context, secretKey []byte, rawToken string, now time.Time) (*models.User, *PasswordResetClaims, error) {
 	claims, err := service.ParsePasswordResetGrant(secretKey, rawToken, now)
 	if err != nil {
-		return nil, ErrInvalidResetToken
+		return nil, nil, ErrInvalidResetToken
 	}
 
 	user, err := service.users.FindByID(ctx, claims.UserID)
 	if err != nil {
-		return nil, ErrInvalidResetToken
+		return nil, nil, ErrInvalidResetToken
 	}
 	if !user.LocalAuthEnabled || strings.TrimSpace(user.PasswordHash) == "" {
-		return nil, ErrInvalidResetToken
+		return nil, nil, ErrInvalidResetToken
 	}
 	if !IsPasswordStateFingerprintMatch(claims.PasswordState, user.PasswordHash) {
-		return nil, ErrInvalidResetToken
+		return nil, nil, ErrInvalidResetToken
 	}
 	// The grant dies with the epoch it was minted in: a recovery-code rotation,
 	// a session revocation or any other posture change bumps
@@ -671,12 +683,12 @@ func (service *AuthService) ResolveUserByResetToken(ctx context.Context, secretK
 	// ResetPasswordAndRotateRecoveryCodeCAS, which keys on this row's version
 	// as well as its password hash.
 	if !AuthSessionVersionsMatch(claims.SessionVersion, user.AuthSessionVersion) {
-		return nil, ErrInvalidResetToken
+		return nil, nil, ErrInvalidResetToken
 	}
 	if err := ValidateSupportedWebUser(&user); err != nil {
-		return nil, ErrInvalidResetToken
+		return nil, nil, ErrInvalidResetToken
 	}
-	return &user, nil
+	return &user, claims, nil
 }
 
 // RecoveryCodeDelivery seals everything that hands a freshly rotated recovery
@@ -997,4 +1009,38 @@ func (service *AuthService) ResetPasswordAndRotateRecoveryCodeCAS(ctx context.Co
 	*user = staged
 
 	return recoveryCode, nil
+}
+
+// ResetPasswordKeepRecoveryCodeCAS is ResetPasswordAndRotateRecoveryCodeCAS for
+// an operator-forced reset of an account with two-factor on: same predicate and
+// same atomic session-version bump, but no recovery code is minted and the
+// stored one (hash and reveal mark) is not touched. deliver runs inside the
+// write's transaction with an empty code, so only the re-issued session is
+// sealed.
+func (service *AuthService) ResetPasswordKeepRecoveryCodeCAS(ctx context.Context, user *models.User, oldPasswordHash string, newPassword string, deliver RecoveryCodeDelivery) error {
+	if user == nil {
+		return ErrAuthUserRequired // codecov:ignore -- defensive; callers always pass a resolved user
+	}
+	if deliver == nil {
+		return ErrRecoveryCodeDeliveryRequired
+	}
+
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(newPassword), passwordHashCost)
+	if err != nil {
+		return err // codecov:ignore -- bcrypt only errors on an out-of-range cost
+	}
+
+	staged := *user
+	if err := service.users.UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx, user.ID, oldPasswordHash, NormalizeAuthSessionVersion(user.AuthSessionVersion), string(passwordHash), func(sessionVersion int) error {
+		staged.PasswordHash = string(passwordHash)
+		staged.LocalAuthEnabled = true
+		staged.AuthSessionVersion = sessionVersion
+		staged.MustChangePassword = false
+		return deliver(&staged, "")
+	}); err != nil {
+		return err
+	}
+	*user = staged
+
+	return nil
 }

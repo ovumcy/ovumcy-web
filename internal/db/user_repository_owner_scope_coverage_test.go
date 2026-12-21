@@ -158,6 +158,9 @@ func TestUserRepositoryRemainingScopedWritersRefuseZeroOwner(t *testing.T) {
 		"ForceResetPasswordAndRevokeSessions": func() error {
 			return repo.ForceResetPasswordAndRevokeSessions(ctx, 0, "hash", true)
 		},
+		"UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS": func() error {
+			return repo.UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx, 0, "hash", 1, "new-hash", nil)
+		},
 		"UpgradePasswordHashCAS": func() error {
 			_, err := repo.UpgradePasswordHashCAS(ctx, 0, "hash", "upgraded")
 			return err

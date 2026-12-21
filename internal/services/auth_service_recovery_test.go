@@ -37,6 +37,7 @@ type stubAuthUserRepo struct {
 	forceResetFull        bool
 	updateRecoveryPassErr error
 	updateRecoveryCalled  bool
+	keepRecoveryCalled    bool
 	bumpSessionErr        error
 	bumpSessionCalled     bool
 	updateRecoveryCodeErr error
@@ -191,6 +192,33 @@ func (stub *stubAuthUserRepo) UpdatePasswordRecoveryCodeAndRevokeSessions(ctx co
 
 func (stub *stubAuthUserRepo) UpdatePasswordRecoveryCodeAndRevokeSessionsCAS(ctx context.Context, userID uint, oldPasswordHash string, oldSessionVersion int, newPasswordHash string, recoveryHash string, beforeCommit func(sessionVersion int) error) error {
 	return stub.UpdatePasswordRecoveryCodeAndRevokeSessions(ctx, userID, oldSessionVersion, newPasswordHash, recoveryHash, false, beforeCommit)
+}
+
+// UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS mirrors the real write:
+// the password and the session version move, the stored recovery code and its
+// reveal mark stay exactly as they were.
+func (stub *stubAuthUserRepo) UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(_ context.Context, userID uint, oldPasswordHash string, oldSessionVersion int, newPasswordHash string, beforeCommit func(sessionVersion int) error) error {
+	if stub.updateRecoveryPassErr != nil {
+		return stub.updateRecoveryPassErr
+	}
+	if stub.user.PasswordHash != oldPasswordHash || NormalizeAuthSessionVersion(stub.user.AuthSessionVersion) != oldSessionVersion {
+		return ErrResetTokenAlreadyConsumed
+	}
+	newVersion := NormalizeAuthSessionVersion(oldSessionVersion) + 1
+	if beforeCommit != nil {
+		if err := beforeCommit(newVersion); err != nil {
+			return err
+		}
+	}
+	stub.keepRecoveryCalled = true
+	stub.updatedUserID = userID
+	stub.updatedPasswordHash = newPasswordHash
+	stub.updatedMustChange = false
+	stub.user.PasswordHash = newPasswordHash
+	stub.user.LocalAuthEnabled = true
+	stub.user.MustChangePassword = false
+	stub.user.AuthSessionVersion = newVersion
+	return nil
 }
 
 // noopRecoveryCodeDelivery satisfies RecoveryCodeDelivery for tests that do

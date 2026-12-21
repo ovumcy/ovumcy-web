@@ -132,8 +132,19 @@ func (service *PasswordResetService) StartRecovery(ctx context.Context, secretKe
 	return token, nil
 }
 
+// forcedResetKeepsRecoveryCode reports whether a redeem leaves the account's
+// recovery code alone: the token is one of the two operator-forced purposes and
+// the account has two-factor on.
+func forcedResetKeepsRecoveryCode(purpose string, user *models.User) bool {
+	if user == nil || !user.TOTPEnabled {
+		return false
+	}
+	return purpose == PasswordResetTokenPurposeForcedLocal || purpose == PasswordResetTokenPurposeForcedOIDC
+}
+
 // CompleteReset redeems a reset token: it rewrites the password and rotates
-// the recovery code in one compare-and-set write. deliver seals the new
+// the recovery code in one compare-and-set write (an operator-forced reset of
+// a two-factor account keeps the stored code instead and returns an empty one). deliver seals the new
 // session and the code's reveal before that write commits (see
 // RecoveryCodeDelivery); if it fails, the reset never happened. With
 // localSignInEnabled false no code is minted (ResetPasswordAndRotateRecoveryCodeCAS).
@@ -145,7 +156,7 @@ func (service *PasswordResetService) CompleteReset(ctx context.Context, secretKe
 		return nil, "", err
 	}
 
-	user, err := service.auth.ResolveUserByResetToken(ctx, secretKey, rawToken, now)
+	user, claims, err := service.auth.resolveUserAndGrantByResetToken(ctx, secretKey, rawToken, now)
 	if err != nil {
 		return nil, "", ErrInvalidResetToken
 	}
@@ -155,6 +166,19 @@ func (service *PasswordResetService) CompleteReset(ctx context.Context, secretKe
 	// predicate so only one of any concurrent redeems of the same token can
 	// win; the loser receives ErrResetTokenAlreadyConsumed.
 	oldPasswordHash := user.PasswordHash
+
+	// An operator-forced reset is reached on the password alone (local sign-in
+	// skips the second factor by design), so for an account with two-factor on
+	// it must not mint a recovery code: that code would let whoever holds the
+	// password turn two-factor off. The owner's stored code stays valid and no
+	// code is returned. A recovery-purpose token needs no such rule: it was
+	// minted only after the owner's own code was spent.
+	if localSignInEnabled && forcedResetKeepsRecoveryCode(claims.Purpose, user) {
+		if err := service.auth.ResetPasswordKeepRecoveryCodeCAS(ctx, user, oldPasswordHash, password, deliver); err != nil {
+			return nil, "", err
+		}
+		return user, "", nil
+	}
 
 	recoveryCode, err := service.auth.ResetPasswordAndRotateRecoveryCodeCAS(ctx, user, oldPasswordHash, password, localSignInEnabled, deliver)
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
@@ -144,14 +145,25 @@ func (handler *Handler) ResetPassword(c fiber.Ctx) error {
 	// nothing on the instance can redeem a recovery code, so none is minted and
 	// only the session is sealed (WEB-342).
 	localSignInEnabled := handler.localPublicAuthEnabled()
-	var deliver services.RecoveryCodeDelivery
-	var delivery *recoveryCodeRotationDelivery
+	//
+	// An operator-forced reset of an account with two-factor on mints no code
+	// either (the owner's stored one stays valid), but only the service knows the
+	// account and the token's purpose, so the delivery answers whichever the write
+	// reports: a code takes the reveal arm, an empty one the session-only arm.
+	sessionOnlyDeliver, sessionOnlyDelivery := handler.newSessionOnlyDelivery(false)
+	deliver := sessionOnlyDeliver
+	var revealDelivery *recoveryCodeRotationDelivery
 	if localSignInEnabled {
-		deliver, delivery = handler.newRecoveryCodeDelivery(false, services.PostLoginRedirectPath, recoveryCodeSurfaceDedicated)
-	} else {
-		deliver, delivery = handler.newSessionOnlyDelivery(false)
+		var revealDeliver services.RecoveryCodeDelivery
+		revealDeliver, revealDelivery = handler.newRecoveryCodeDelivery(false, services.PostLoginRedirectPath, recoveryCodeSurfaceDedicated)
+		deliver = func(user *models.User, recoveryCode string) error {
+			if recoveryCode == "" {
+				return sessionOnlyDeliver(user, recoveryCode)
+			}
+			return revealDeliver(user, recoveryCode)
+		}
 	}
-	user, _, err := handler.passwordResetSvc.CompleteReset(
+	user, recoveryCode, err := handler.passwordResetSvc.CompleteReset(
 		c.Context(),
 		handler.secretKey,
 		token,
@@ -161,8 +173,8 @@ func (handler *Handler) ResetPassword(c fiber.Ctx) error {
 		localSignInEnabled,
 		deliver,
 	)
-	if delivery.failure != nil {
-		spec := mapRecoveryCodeDeliveryError(delivery.failure)
+	if failure := firstDeliveryFailure(sessionOnlyDelivery, revealDelivery); failure != nil {
+		spec := mapRecoveryCodeDeliveryError(failure)
 		handler.logSecurityError(c, "auth.reset_password", spec)
 		return handler.respondMappedError(c, spec)
 	}
@@ -175,14 +187,31 @@ func (handler *Handler) ResetPassword(c fiber.Ctx) error {
 		return handler.respondMappedError(c, spec)
 	}
 
-	handler.writeAuthCookie(c, user, delivery.session)
+	// No code was minted (local sign-in off, or a forced reset of a two-factor
+	// account): there is no reveal to write, only the session.
+	if recoveryCode == "" {
+		handler.writeAuthCookie(c, user, sessionOnlyDelivery.session)
+		handler.clearOIDCLogoutBridgeCookie(c)
+		handler.clearResetPasswordCookie(c)
+		handler.logSecurityEvent(c, "auth.reset_password", "success")
+		return redirectOrJSON(c, services.PostLoginRedirectPath(user))
+	}
+	handler.writeAuthCookie(c, user, revealDelivery.session)
 	handler.clearOIDCLogoutBridgeCookie(c)
 	handler.clearResetPasswordCookie(c)
 	handler.logSecurityEvent(c, "auth.reset_password", "success")
-	if !localSignInEnabled {
-		return redirectOrJSON(c, services.PostLoginRedirectPath(user))
-	}
-	handler.writeSealed(c, delivery.reveal)
+	handler.writeSealed(c, revealDelivery.reveal)
 
-	return respondRecoveryCodeNextStep(c, fiber.StatusOK, delivery.nextPath)
+	return respondRecoveryCodeNextStep(c, fiber.StatusOK, revealDelivery.nextPath)
+}
+
+// firstDeliveryFailure returns the failure either delivery recorded, nil when
+// neither hook failed (a nil delivery never ran).
+func firstDeliveryFailure(deliveries ...*recoveryCodeRotationDelivery) error {
+	for _, delivery := range deliveries {
+		if delivery != nil && delivery.failure != nil {
+			return delivery.failure
+		}
+	}
+	return nil
 }
