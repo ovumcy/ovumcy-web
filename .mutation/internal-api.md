@@ -55,7 +55,7 @@ re-auth-for-erasure invariant is upheld, not bypassed).
 ## Score (measured on `a6d7e41`)
 
 A single unsharded CI run exceeds the job's 3h timeout before finishing (issue
-#161), so `mutation.yml` runs `internal/api` as 5 file-subset shards
+#161), so at this run `mutation.yml` ran `internal/api` as 5 file-subset shards
 (`internal_api_1`..`internal_api_5` matrix entries, each excluding every file
 not assigned to it — see `scripts/mutation.sh`'s `shard_*` functions) and a
 follow-up job (`mutation-merge`) merges the 5 shard JSON reports into one

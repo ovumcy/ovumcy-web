@@ -56,8 +56,8 @@ services:
       - TRUST_PROXY_ENABLED=${TRUST_PROXY_ENABLED:-}
       - PROXY_HEADER=${PROXY_HEADER:-}
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
-      # Webhook reminders: the built-in daily scheduler ships off, and delivery is
-      # not restricted to public targets, so a LAN ntfy/Gotify endpoint works.
+      # Webhook reminders: the built-in daily scheduler ships off. Private targets are
+      # refused unless REGISTRATION_MODE=closed; set the block to false for a LAN ntfy/Gotify.
       - WEBHOOK_BLOCK_PRIVATE_ADDRESSES=${WEBHOOK_BLOCK_PRIVATE_ADDRESSES:-}
       - REMINDER_SCHEDULER_ENABLED=${REMINDER_SCHEDULER_ENABLED:-}
       - REMINDER_SCHEDULER_HOUR=${REMINDER_SCHEDULER_HOUR:-}

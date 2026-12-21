@@ -58,9 +58,13 @@ coverage locally" in [TESTING.md](TESTING.md) if you want to check before
 pushing (a stale `coverage.out` gives a false pass, so don't run
 `scripts/patchcov` by hand without a fresh profile).
 
-4. Start app locally:
+4. Start app locally. The server refuses to start without a secret key and an absolute path for the
+restore-fence file:
 
 ```bash
+export SECRET_KEY="$(openssl rand -hex 32)"
+mkdir -p .tmp/fence
+export CALENDAR_FEED_FENCE_PATH="$PWD/.tmp/fence/calendar-feed.fence"
 go run ./cmd/ovumcy
 ```
 
@@ -179,16 +183,16 @@ parallel one. Endpoints content-negotiate, so the JSON shape is part of the cont
   it is listed under **Fixed**.
 - `info.version` in docs/openapi.yaml names the major release the contract belongs
   to — `3.0.0` for every v3.x release — and changes only with a major release.
-- The export payload (`GET /api/v1/exports/{json,csv,summary}`) follows the separate
+- The export payload (`GET /api/v1/exports/{json,csv,summary,cycles}`) follows the separate
   stability contract in [docs/export.md](docs/export.md).
 
-v2.0.0 is the first major release under this policy. It changes `/api/v1/*` in place;
-the largest changes: `GET /api/v1/stats/overview` publishes an explicit payload that
-withholds suppressed predictions, `PATCH /api/v1/users/current/cycle` updates only the
-members a JSON request names, `POST /api/v1/password-resets` requires the account
-password, and onboarding step 2 refuses `age_group`. The **Breaking (API shape)**
-entries of the v2.0.0 section of CHANGELOG.md are the complete list of `/api/v1/*`
-breaks.
+v3.0.0 is the current major release. It changes `/api/v1/*` in place; the largest changes:
+two-factor changes and a new recovery code require a `code` while two-factor sign-in is on,
+sign-up answers `403` once an account exists unless `REGISTRATION_MODE=open`, a forced
+password reset passes the second factor first, and request bodies are capped at 256 KiB
+outside the JSON restore. **Breaking Changes** in the v3.0.0 section of CHANGELOG.md is the
+complete list; the v2.0.0 section holds the breaks of the first major release under this
+policy.
 
 If you script against `/api/v1/*` from outside the bundled UI, pin a specific image
 tag and re-validate on every upgrade: minor and patch releases within a major are

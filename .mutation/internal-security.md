@@ -63,8 +63,8 @@ closed by `TestValidateOIDCCABundleRejectsBundleWithoutCertificate`
 (`oidc_mutation_coverage_test.go`), verified per-mutant.
 
 The OIDC client's provider-facing code (discovery, code exchange, token
-verification, TLS bootstrap) is exercised by the end-to-end OIDC lanes
-(Playwright, three browsers), not by Go unit tests — mutation runs only
+verification, TLS bootstrap) was at this run exercised by the end-to-end OIDC
+lanes (Playwright, three browsers), not by Go unit tests — mutation runs only
 `go test`, so those lines survive or show "not covered" here while being covered
 at the e2e layer.
 
@@ -124,6 +124,6 @@ The remaining 4 are new since the last measurement: `OIDCConfig.validateRequired
 switch-case branches (`oidc.go:144,146,148,150`) that reject a missing
 `OIDC_ISSUER_URL`/`OIDC_CLIENT_ID`/`OIDC_CLIENT_SECRET`/`OIDC_REDIRECT_URL`.
 This validation runs once at bootstrap with a fixed, operator-supplied config —
-not exercised by a `go test` unit today. Whether that's an acceptable gap (config
+not exercised by a `go test` unit at this run. Whether that's an acceptable gap (config
 validation is arguably an integration/bootstrap concern) or worth a small
 table-driven unit test is a call for the next triage pass, not asserted here.

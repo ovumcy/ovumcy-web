@@ -1,12 +1,13 @@
 # Data Export Format
 
-Ovumcy supports three export endpoints under `Settings → Export`:
+Ovumcy supports four export endpoints under `Settings → Export`:
 
 - `GET /api/v1/exports/json` — full per-day records as JSON.
 - `GET /api/v1/exports/csv` — full per-day records as CSV.
 - `GET /api/v1/exports/summary` — small JSON summary used by the Settings UI.
+- `GET /api/v1/exports/cycles` — completed-cycle summaries as CSV.
 
-All three accept an optional date range via query parameters `from` and `to` (`YYYY-MM-DD`, in the user's timezone). Omitting them exports everything.
+All four accept an optional date range via query parameters `from` and `to` (`YYYY-MM-DD`, in the user's timezone). Omitting them exports everything.
 
 Each export endpoint requires the `owner` role and a valid auth session. CSRF is not required — these are GET reads and the auth cookie alone is sufficient. The examples use the cookie's name with `COOKIE_SECURE=false`; with `COOKIE_SECURE=true` it is `__Host-ovumcy_auth`.
 
@@ -17,7 +18,7 @@ GET /api/v1/exports/json?from=2026-01-01&to=2026-05-31
 Cookie: ovumcy_auth=...
 ```
 
-Response headers: `Content-Disposition: attachment; filename=ovumcy-export-<timestamp>.json`, `Content-Type: application/json`. The filename is unquoted, as the server emits it.
+Response headers: `Content-Disposition: attachment; filename=ovumcy-export-<YYYY-MM-DD>.json`, `Content-Type: application/json`. The filename is unquoted, as the server emits it.
 
 Response body:
 
@@ -74,14 +75,14 @@ Field semantics:
 | Field | Type | Notes |
 | --- | --- | --- |
 | `exported_at` | RFC 3339 string | Server time at export, in the user's timezone. |
-| `entries` | array | One entry per logged day. Days with no data are not exported. |
+| `entries` | array | One entry per stored day. |
 | `last_period_start` | `YYYY-MM-DD` string, optional | The owner's stored start. An account that finished setup on this release or later also carries that day as a period entry in `entries` with the cycle-start mark; an account set up earlier may have a start no logged day carries. Present only when the account has one and the requested range includes it. Restore sets it only on an account that holds none. |
 | `date` | `YYYY-MM-DD` string | Calendar day in the user's timezone. |
 | `period` | boolean | Whether the day is marked as a period day. |
 | `flow` | string | One of `none`, `spotting`, `light`, `medium`, `heavy`. |
 | `mood_rating` | integer | User-selected mood scale. Zero means unset. |
 | `sex_activity` | string | One of `none`, `protected`, `unprotected`. |
-| `bbt` | float | Basal body temperature in Celsius, always — storage is canonical Celsius regardless of the account's display unit, and export emits the stored value unconverted. Emitted only when measured; the key is absent on unmeasured days. On import, an absent key, an explicit `null`, or a legacy `0` are all read as "not measured"; a value outside the accepted range is read as "not measured" too, like any other malformed field, rather than rejecting the day. |
+| `bbt` | float | Basal body temperature in Celsius, always — storage is canonical Celsius regardless of the account's display unit, and export emits the stored value unconverted. Emitted only when measured; the key is absent on unmeasured days. On import, an absent key, an explicit `null`, or a legacy `0` are all read as "not measured"; a value outside the accepted range is read as "not measured" too, rather than rejecting the day. A value of the wrong JSON type, such as a number written as a string, refuses the whole file. |
 | `bbt_excluded` | boolean | `true` when the owner left that day's reading out of the temperature-shift check; the reading itself is still in `bbt`. Always `false` on a day without a reading. Absent from an export written before it existed; import reads an absent value as `false`, and drops a `true` beside no reading. |
 | `bbt_time` | string | Local wall-clock time the reading was taken, `HH:MM` (`00:00`–`23:59`); `""` when none was recorded and always `""` on a day without a reading. Absent from an export written before migration 050; import reads an absent key, a malformed time, or a time beside no reading as "not recorded". |
 | `bbt_site` | string | Where the reading was taken: `oral`, `vaginal`, `rectal` or `axillary`; `""` when none was recorded and always `""` on a day without a reading. Absent from an export written before migration 050; import reads an absent key, an unknown site, or a site beside no reading as "not recorded". |
@@ -110,7 +111,7 @@ GET /api/v1/exports/csv?from=2026-01-01&to=2026-05-31
 Cookie: ovumcy_auth=...
 ```
 
-Response headers: `Content-Disposition: attachment; filename=ovumcy-export-<timestamp>.csv`, `Content-Type: text/csv`. The filename is unquoted, as the server emits it.
+Response headers: `Content-Disposition: attachment; filename=ovumcy-export-<YYYY-MM-DD>.csv`, `Content-Type: text/csv`. The filename is unquoted, as the server emits it.
 
 Columns (in order, single header row):
 
@@ -135,14 +136,14 @@ Cell semantics:
 - `Period`, and the 16 symptom columns, are `Yes`/`No`.
 - `Swelling` was appended after `Constipation` (the last symptom column at the time) rather than at the very end of the file; every column at or after `Cycle factors` therefore shifted one position to the right for files generated after this change. Downstream consumers reading columns by position (not by header name) must account for the shift.
 - `Flow`, `Sex activity`, `Cervical mucus`, `Pregnancy test` are human-readable, capitalized labels (e.g. `Spotting`, `Protected`, `Egg white`, `Negative`), not the same lowercase enum strings used by the JSON export.
-- `BBT (C)` is always the stored value in Celsius; storage is canonical Celsius regardless of the account's display unit, and export emits it unconverted. The cell is empty on days with no measurement. The header keeps the literal text `BBT (C)` for stability even though it always holds Celsius.
+- `BBT (C)` is always the stored value in Celsius; storage is canonical Celsius regardless of the account's display unit, and export rounds it to two decimals. The cell is empty on days with no measurement. The header keeps the literal text `BBT (C)` for stability even though it always holds Celsius.
 - `Cycle factors` is a `; `-separated list of the same human-readable labels the app shows (`Stress`, `Illness`, `Travel`, `Sleep disruption`, `Medication change`, `Alcohol`) — not the lowercase keys the JSON export emits; empty when none were recorded.
 - `Other` is a `; `-separated list of owner-managed custom symptom names; empty when none.
 - `Notes` is the free-text note; the CSV writer quotes the cell as needed.
-- CSV-injection mitigation: `Cycle factors`, `Other`, and `Notes` are the only cells built from user-entered text. If such a cell (after stripping leading spaces) starts with `=`, `+`, `-`, `@`, or a tab/CR/LF, a leading `'` is prepended so spreadsheet apps do not interpret it as a formula.
+- CSV-injection mitigation: `Cycle factors`, `Other`, and `Notes` are the only cells built from user-entered text. In such a cell every `;`-separated piece whose first visible character is `=`, `+`, `-`, `@` (or a full-width form of one), or a tab/CR/LF, gets a leading `'` so spreadsheet apps do not interpret it as a formula.
 - `Pregnancy test` was introduced after the 1.1.1 layout and appended after the original columns so existing column positions stay stable, per the stability rule below.
-- `Cycle start` and `Uncertain` are `Yes`/`No`. They are the last two columns, appended after `Pregnancy test` so existing column positions stay stable, per the stability rule below. `Cycle start` marks the manually flagged start of a cycle; `Uncertain` marks a day the owner flagged as uncertain. Both are owner-only.
-- `LH test` is the last column, appended after `Uncertain` so existing column positions stay stable. It is `Negative` or `Positive`, and the cell is empty when no result was recorded.
+- `Cycle start` and `Uncertain` are `Yes`/`No`. They are appended after `Pregnancy test` so existing column positions stay stable, per the stability rule below. `Cycle start` marks the manually flagged start of a cycle; `Uncertain` marks a day the owner flagged as uncertain. Both are owner-only.
+- `LH test` is appended after `Uncertain` so existing column positions stay stable. It is `Negative` or `Positive`, and the cell is empty when no result was recorded.
 - The owner's onboarding start (the JSON export's `last_period_start`, under the same range rule) is marked `Cycle start = Yes` on its row. Setup now logs that day as a period day (`Period = Yes`, `Cycle start = Yes`), with auto period fill on or off, so the calendar and both exports agree on it. An account set up before that change, whose start has no logged day, is not backfilled: its file carries a bare row holding only the date and the mark (`Period = No`). Correcting the start in Settings moves that mark to the new date with its period day (a bare old-start row is deleted, one holding other data keeps it without the mark), and replacing the start by marking another day moves the stored start to that day, so the export never carries two starts for one period.
 
 ## Cycle summaries
@@ -157,7 +158,7 @@ An opt-in description of each completed cycle: the JSON export's `cycles` sectio
 | `shift` | `Temperature shift` | `confirmed` / `no_shift` / `not_assessable` (CSV: `Confirmed`, `None detected`, `Not assessable`) — what the temperature-shift check found in the cycle's readings; `not_assessable` when too few readings were recorded to tell. |
 | `shift_rule` | `Shift rule` | The rule that confirmed the shift: `standard`, `fourth_reading`, `one_dip` (CSV: `Standard`, `Fourth reading`, `One dip`); `""` without one. |
 | `first_high_cycle_day` | `First higher reading (cycle day)` | Cycle day of the shift's first higher reading; `0` (CSV: empty) without a shift. |
-| `excluded_readings` | `Excluded readings` | Readings the owner left out of the check. |
+| `excluded_readings` | `Excluded readings` | Days whose reading the check skipped: outside 35.0–37.8 °C, excluded by the owner, or tagged Illness, Sleep disruption or Alcohol. |
 | `new_thermometer_cycle_day` | `New thermometer (cycle day)` | First day marked as a new thermometer; `0` / empty when none. |
 | `last_peak_mucus_cycle_day` | `Last peak-type mucus (cycle day)` | Last day recording a wet sensation or stretchy appearance; `0` / empty when none. |
 
@@ -185,21 +186,22 @@ All four keys are always present. `date_from`/`date_to` report the **extent of t
 
 `POST /api/v1/imports/json` restores a prior JSON export back into the current account. It is the inverse of `GET /api/v1/exports/json` and consumes the exact `{ "exported_at": ..., "entries": [...] }` shape documented above (`exported_at` is ignored on import).
 
-Request: `Content-Type: application/json`, body = the raw export file. Requires the `owner` role, a valid auth session, and a CSRF token (`X-CSRF-Token` header or `csrf_token` form field) — it is state-mutating, unlike the GET exports.
+Request: `Content-Type: application/json`, body = the raw export file. Requires the `owner` role, a valid auth session, and a CSRF token in the `X-CSRF-Token` header — it is state-mutating, unlike the GET exports.
 
 The restore is **additive**: each entry creates its day only if the account does not already have that calendar day. Existing days are never overwritten or deleted, so no re-authentication is required at all (contrast clear-data / delete-account, which always cost one), and re-importing the same file is safe and idempotent.
 
-Every field is re-validated and sanitized server-side (the file is untrusted input): unknown enum values fall back to their neutral default, `notes` is length-capped, invalid cycle-factor keys are dropped, and `cycle_start`/`is_uncertain` are cleared on non-period days. Built-in symptom flags map back to the owner's own catalog; names in `other_symptoms` are matched to existing symptoms or created as custom symptoms. A name the custom-symptom rules refuse (too long, invalid characters, a built-in name) is dropped from its day, as an out-of-vocabulary value is; any other failure to create one fails the whole restore. All writes are scoped to the session owner.
+Every field is re-validated and sanitized server-side (the file is untrusted input): unknown enum values fall back to their neutral default, `notes` is length-capped, invalid cycle-factor keys are dropped, and `cycle_start`/`is_uncertain` are cleared on non-period days. Only one `cycle_start` is kept per period; extra marks are dropped. Built-in symptom flags map back to the owner's own catalog; names in `other_symptoms` are matched to existing symptoms or created as custom symptoms. A name the custom-symptom rules refuse (too long, invalid characters, a built-in name) is dropped from its day, as an out-of-vocabulary value is; any other failure to create one fails the whole restore. All writes are scoped to the session owner.
 
 Response `200`:
 
 ```json
-{ "ok": true, "added": 128, "skipped": 14, "rejected": 0 }
+{ "ok": true, "added": 128, "skipped": 14, "rejected": 0, "adjusted": 0 }
 ```
 
 - `added` — days created.
 - `skipped` — days that already existed and were left untouched.
-- `rejected` — malformed or duplicate day records dropped without writing.
+- `rejected` — malformed, out-of-range (outside 1900-01-01 to 9999-12-30) or duplicate day records dropped without writing.
+- `adjusted` — days among `added` that were written with a value dropped or cut: an unknown or out-of-range value, a temperature detail with no reading, a period-only mark on a non-period day, a refused custom-symptom name, or notes over 2000 characters.
 
 ### Size limits
 
@@ -211,11 +213,11 @@ Two independent caps bound a restore, and they surface as **two different 413 ke
 | Entries per file | **20 000** | `413 import file too large`. Enforced by the import service on the parsed payload. |
 | New custom symptoms per file | **200** | `400 import file names too many new symptoms`. Counts the distinct `other_symptoms` names of the days the restore would add that the account does not already have. The whole file is refused and nothing is restored — a day is never restored without the symptoms its record names. |
 
-The body limit is sized to the entry cap (20 000 day records serialize to roughly 8–12 MiB), so a file at the documented entry ceiling stays comfortably under it. A file that trips the body limit is therefore either far past the entry cap or carrying unusually large `notes`.
+Which cap a file meets first depends on its layout. Ovumcy's own export is indented and takes roughly 1 KB per day before notes, so a very long history can reach the body limit before the entry cap. Re-serializing the file without indentation brings it back under.
 
 **Compressed requests (`Content-Encoding: gzip`/`deflate`/`br`/`zstd`) are bounded by the same 16 MiB, applied twice.** The raw bytes on the wire are capped regardless of encoding, so a compressed body that is itself over 16 MiB is refused while the request is read. A well-compressed body can stay under that on the wire and still expand past 16 MiB, so the cap is applied a second time to the **decompressed** stream, and a body that crosses it is refused there too. Either way the answer is the same `413 request_too_large` and the restore never starts: the import service is never handed a partial or substituted payload, so an oversized upload is never reported as a malformed file. Uncompressed requests only ever meet the first check — their wire size and parsed size are the same number. Every other route holds a compressed body to its own 256 KiB the same two ways, and so does a restore sent without a valid session (a cookie that merely carries the session cookie's name, or an expired one, does not count), so a small compressed upload cannot expand to the restore's 16 MiB anywhere else.
 
-Error responses use stable, PII-free keys: `400 invalid import file` (not valid JSON), `400 import file records a future day`, `400 import file names too many new symptoms`, the two 413s above, and `500 failed to import data` — which a storage failure while creating a custom symptom also answers, with the whole restore rolled back.
+Error responses use stable, PII-free keys: `400 invalid import file` (not valid JSON, or a field of the wrong JSON type; nothing is restored), `400 import file records a future day`, `400 import file names too many new symptoms`, the two 413s above, and `500 failed to import data` — which a storage failure while creating a custom symptom also answers, with the whole restore rolled back.
 
 ### Writing a file by hand
 

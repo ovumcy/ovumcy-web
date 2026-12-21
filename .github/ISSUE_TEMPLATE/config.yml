@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security vulnerability
-    url: mailto:contact@ovumcy.com
-    about: Report vulnerabilities privately via email.
+    url: https://github.com/ovumcy/ovumcy-web/security/advisories/new
+    about: Report vulnerabilities privately (GitHub private reporting, or security@ovumcy.com).

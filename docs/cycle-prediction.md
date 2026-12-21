@@ -348,19 +348,20 @@ Basal body temperature rises ~0.2–0.5 °C after ovulation (progesterone from t
 corpus luteum is thermogenic), so a sustained rise *confirms ovulation
 retrospectively*. One shared detector drives every surface that names an
 ovulation day: the luteal-phase inference, the calendar's ovulation markers
-(dashed only while BBT tracking is on and no confirmed shift is shown yet; the
-solid dot marks a confirmed day, but is also drawn for projected future cycles,
-for phases derived from logged period starts, and for the whole current cycle
-when temperature tracking is off — so a solid dot alone is not a confirmation),
+(a dashed circle around the day's number; while BBT tracking is on and no shift is
+confirmed, the current cycle's projected day has a dashed grey cell and a dash mark
+instead. The circle is also drawn for projected future cycles, for phases derived
+from logged period starts, and for the current cycle when temperature tracking is
+off, so the circle alone is not a confirmation),
 the dashboard's
 ovulation line, the JSON overview's `ovulation_date` / `ovulation_confirmed`,
 and the coverline + probable-ovulation marker on the stats BBT chart. For the
 current cycle the calendar, the dashboard and the JSON overview read one
 resolver and the chart shares its detection window, so a shift names one day
 wherever it is shown; the chart withholds its marker in the modes that withhold
-every projected date (an overdue cycle, unpredictable mode, a pregnancy pause,
-the first cycle), while the other surfaces keep a temperature-confirmed day
-through an overdue cycle (see the overdue gate below). That window runs through the owner's today
+every projected date (unpredictable mode, a pregnancy pause, the first cycle), and
+like the other surfaces it keeps a temperature-confirmed day through an overdue
+cycle (see the overdue gate below). That window runs through the owner's today
 rather than to the projected next-period start — a shift that arrives after the
 projected date has passed is still this cycle's. The rule applied is the
 classical symptothermal ("3-over-6") one:
@@ -515,7 +516,7 @@ also withholds the next period). What is withheld:
 
 The ribbon's phase labels after menstruation withhold the same way. The floor
 withholds projections only: past completed cycles keep their inferred shading under
-the "show historical phases" setting.
+the "Show fertile windows on past cycles" setting.
 The next-period estimate survives this floor, with its own estimate qualifier —
 its anchor is a date the owner actually recorded.
 
@@ -603,7 +604,7 @@ when the saved day is today (in the owner's timezone). A day the owner records a
 fact, or a day still ahead, answers the plain "Saved." message even when it sits inside
 the window the current cycle projects.
 
-The floor is the fourth signal and the only partial one. Predicates:
+The floor is one of several signals that withhold fertility only. Predicates:
 `FertilityProjectionSuppressed` over `PredictionsSuppressed`
 (`internal/services/dashboard_cycle.go`) — one predicate rather than a copy per
 surface, precisely because the floor had once been missed at one of four sites.
@@ -676,8 +677,10 @@ cycle frequency, 24–38 days (Munro MG et al., *Int J Gynecol Obstet*
 
 ## Verifying this document
 
-Every numeric claim above is enforced by `TestCyclePrediction_GoldenVectors`
-and related tests in `internal/services/cycles_reference_test.go`. Property-based
+The constants, the window math and the worked examples are enforced by
+`TestCyclePrediction_GoldenVectors` and related tests in
+`internal/services/cycles_reference_test.go`; the detection, gate and notice
+thresholds are pinned by their own tests in `internal/services`. Property-based
 tests (`cycles_property_test.go`) additionally assert the invariants for
 thousands of generated inputs.
 
@@ -745,4 +748,5 @@ All of this is calendar-day arithmetic and therefore **DST-immune**: the
 UTC run — a truncating hour-based day count would mis-roll the cycle across the
 23-hour transition day. The key is additive so an older twin that reads only
 `vectors` keeps passing against a byte-identical file until it grows a
-`projection` consumer of its own.
+`projection` consumer of its own. The `irregularRange` key pins the irregular-mode
+window (`TestIrregularRangeWindow_GoldenVectors`).
