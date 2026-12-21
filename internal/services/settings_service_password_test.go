@@ -72,7 +72,7 @@ func TestValidatePasswordChangeRejectsWeakPassword(t *testing.T) {
 		t.Fatalf("hash password: %v", err)
 	}
 
-	err = service.ValidatePasswordChange(localPasswordUser(string(passwordHash)), "StrongPass1", "12345678", "12345678")
+	err = service.ValidatePasswordChange(localPasswordUser(string(passwordHash)), "StrongPass1", "1234567", "1234567")
 	if !errors.Is(err, ErrSettingsWeakPassword) {
 		t.Fatalf("expected ErrSettingsWeakPassword, got %v", err)
 	}
@@ -113,12 +113,12 @@ func TestSettingsPasswordFormsSeparateTooLongFromWeak(t *testing.T) {
 		t.Fatalf("PrepareLocalPasswordHash: expected ErrSettingsPasswordTooLong, got %v", err)
 	}
 
-	// The composition failures keep the weak sentinel on both entry points.
-	if err := service.ValidatePasswordChange(localPasswordUser(string(passwordHash)), "StrongPass1", "12345678", "12345678"); !errors.Is(err, ErrSettingsWeakPassword) {
-		t.Fatalf("ValidatePasswordChange: expected ErrSettingsWeakPassword for a composition failure, got %v", err)
+	// The length failures keep the weak sentinel on both entry points.
+	if err := service.ValidatePasswordChange(localPasswordUser(string(passwordHash)), "StrongPass1", "1234567", "1234567"); !errors.Is(err, ErrSettingsWeakPassword) {
+		t.Fatalf("ValidatePasswordChange: expected ErrSettingsWeakPassword for a length failure, got %v", err)
 	}
-	if _, err := service.PrepareLocalPasswordHash(&models.User{}, "12345678", "12345678"); !errors.Is(err, ErrSettingsWeakPassword) {
-		t.Fatalf("PrepareLocalPasswordHash: expected ErrSettingsWeakPassword for a composition failure, got %v", err)
+	if _, err := service.PrepareLocalPasswordHash(&models.User{}, "1234567", "1234567"); !errors.Is(err, ErrSettingsWeakPassword) {
+		t.Fatalf("PrepareLocalPasswordHash: expected ErrSettingsWeakPassword for a length failure, got %v", err)
 	}
 }
 

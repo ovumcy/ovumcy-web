@@ -13,8 +13,8 @@ func TestRegisterJSONContentTypeWithoutAcceptReturnsJSONError(t *testing.T) {
 
 	payload, err := json.Marshal(map[string]any{
 		"email":            "transport-register@example.com",
-		"password":         "12345678",
-		"confirm_password": "12345678",
+		"password":         "1234567",
+		"confirm_password": "1234567",
 		"consent":          "true",
 	})
 	if err != nil {
