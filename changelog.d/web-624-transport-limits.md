@@ -1,3 +1,0 @@
-### Security
-- **Static files and health probes no longer set the CSRF cookie.** A `GET`/`HEAD` for an embedded `/static` file, `/healthz` or `/readyz` answers without `Set-Cookie`, so a shared cache in front of the app cannot store one visitor's CSRF cookie with a public asset. Pages with forms set it as before.
-- **Breaking (API shape): request bodies are capped at 256 KiB except for the JSON restore.** Only `POST /api/v1/imports/json` sent with a session cookie keeps the 16 MiB cap; every other request, sign-in and sign-up included, refuses a larger body with `413 request_too_large` before the body is read. A client with no session cookie can no longer make the server buffer more than 256 KiB per request.

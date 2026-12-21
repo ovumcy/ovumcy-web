@@ -1,2 +1,0 @@
-### Security
-- **Erasure no longer lingers in the SQLite journal.** Clearing all data or deleting an account (from settings or with `ovumcy users delete`) now checkpoints and truncates `ovumcy.db-wal` as soon as the erasure commits, so a copy of the data volume taken afterwards no longer holds the erased records until the next automatic checkpoint or restart. Postgres is unchanged: deleted rows stay as dead tuples until vacuum, as docs/security/data-handling.md states.

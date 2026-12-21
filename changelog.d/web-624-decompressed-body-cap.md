@@ -1,2 +1,0 @@
-### Security
-- **Breaking (API shape): a compressed request body is decompressed only up to its route's limit.** Every request except the JSON restore sent with a session is now refused with `413 request_too_large` once its decompressed body passes 256 KiB, the same cap its bytes on the wire already had; before, any compressed body could expand to 16 MiB before it was refused, including on routes reachable without signing in.

@@ -1,7 +1,0 @@
-### Security
-- **The Origin/Referer check now also runs over plain HTTP.** A state-changing request with `Origin: null`, or with no `Origin` and a `Referer` from another site, is refused over HTTP as it already was behind TLS. A request with neither header is still decided by the CSRF token, which stays required.
-- **Error pages written before routing carry HSTS too.** With HSTS enabled, a refusal such as an oversized request now sends the `Strict-Transport-Security` header like every other response.
-- **A recovery code used at an operator-forced reset's second-factor step is spent at once.** Reached through SSO sign-in, the code that passes the challenge can no longer be verified a second time while the reset is pending; the reset itself still completes with the token it grants.
-- **SSO failures for an issuer mismatch or a bad signature now say why in the audit log.** The audit line carries `cause="issuer_mismatch"` or `cause="signature_invalid"`, like `foreign_audience`; the sign-in page is unchanged and no token content is logged.
-- **Clearing your data now also asks the browser to drop this site's stored data.** A committed clear-data sends `Clear-Site-Data: "storage"`; a refused one does not.
-- **The language cookie is now `HttpOnly`.** No page script reads or writes it, so it is no longer visible to scripts; the timezone cookie stays script-writable because the page writes it.

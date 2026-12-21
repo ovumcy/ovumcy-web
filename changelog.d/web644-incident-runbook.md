@@ -1,8 +1,0 @@
-### Added
-
-- **An incident-response runbook for operators.** `docs/incident-response.md` walks through a suspected compromise in order: which always-on and audit log lines to search for, preserving the logs and the operator's terminal transcript, containing one account with `reset-password` (and what `--full` removes that a plain reset keeps) or the whole instance by removing the restore fence file on purpose, rotating `SECRET_KEY`, the OIDC client secret, the Postgres password and webhook endpoints in order, recovering from a backup, and telling the owners and the supervisory authority. The README and the GDPR guide link to it.
-
-### Changed
-
-- **The audit log advice is now "enable it before you need it".** The README, the GDPR guide and the self-hosting guide used to suggest switching `AUDIT_LOG_ENABLED` on only while investigating; the stream cannot cover the past, so an investigation that starts after an incident would have no lines for it.
-- **Operator documentation corrected.** The logging policy lists the always-on `rate limit reached:` and `request rejected: 431` lines and the startup lines, including the restore line's fragment `this database is not the one this instance last wrote`. The backup notes name the password revocation a restore performs. The GDPR guide and the cryptography reference now say that an account with two-factor sign-in is refused with `two-factor unavailable` after a `SECRET_KEY` rotation (they said it is routed to a forced reset). The volume backup and restore sections tell you to look up the real volume names with `docker volume ls` and `docker inspect`, since the proxy example stacks prefix them with the project name, and the self-hosting guide shows how to set `logging:` limits.

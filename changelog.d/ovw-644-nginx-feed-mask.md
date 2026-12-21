@@ -1,2 +1,0 @@
-### Security
-- **The nginx example stacks mask the calendar-feed token in every spelling of the path.** The access-log mask now reads nginx's normalized path, so `/./calendar/feed/...`, `//calendar/feed/...` and `/%63alendar/feed/...` no longer log the token, and the example sets `error_log` to `crit` so a refused upstream does not quote it. The Caddy and Traefik examples note what to mask if you turn access logging on. If you copied the nginx example, take the new `map` and `error_log` lines.
