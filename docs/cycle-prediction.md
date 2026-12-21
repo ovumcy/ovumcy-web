@@ -643,9 +643,9 @@ whether they reach a surface, never what they are.
   samples through, the seven days past the shorter of the projection and reference
   lengths after which a cycle counts as overdue and projections pause, the seven-day spread between
   cycle lengths past which predictions are treated as irregular (it equals the
-FIGO 2018 regularity limit for ages 26–41; FIGO allows nine days at ages 18–25
-and 42–45, so an owner in those bands is told "irregular" sooner than FIGO would,
-which errs toward showing the wider range), and the
+  FIGO 2018 regularity limit for ages 26–41; FIGO allows nine days at ages 18–25
+  and 42–45, so an owner in those bands is told "irregular" sooner than FIGO would,
+  which errs toward showing the wider range), and the
   minimum of three cycles before a pattern note (short, long or irregular)
   appears, and the 45-day threshold behind the stats page's long-cycle note: it
   sits well above the FIGO 38-day boundary on purpose, so that a single missed
