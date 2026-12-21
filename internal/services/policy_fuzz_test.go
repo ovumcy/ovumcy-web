@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -73,24 +72,14 @@ func FuzzParseDayRange(f *testing.F) {
 // passwordOracleValid is the independent fuzz oracle for
 // ValidatePasswordStrength — structured differently from the implementation and
 // kept as a standalone function so the fuzz body stays within complexity limits.
-// A password is strong iff it has at least 8 runes, at most maxPasswordBytes
-// bytes (bcrypt's hard input limit), and all three character classes.
+// A password is acceptable iff it has at least 8 runes, at most
+// maxPasswordBytes bytes (bcrypt's hard input limit), is not on the common
+// list and does not contain the product name. There is no composition rule.
 func passwordOracleValid(password string) bool {
-	var upper, lower, digit bool
-	for _, r := range password {
-		if unicode.IsUpper(r) {
-			upper = true
-		}
-		if unicode.IsLower(r) {
-			lower = true
-		}
-		if unicode.IsDigit(r) {
-			digit = true
-		}
-	}
 	return utf8.RuneCountInString(password) >= 8 &&
 		len(password) <= maxPasswordBytes &&
-		upper && lower && digit && !isCommonPassword(password)
+		!isCommonPassword(password) &&
+		!strings.Contains(strings.ToLower(password), "ovumcy")
 }
 
 func FuzzValidatePasswordStrength(f *testing.F) {
@@ -101,11 +90,12 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		// 71 bytes (accepted) and 73 bytes (rejected) of otherwise-strong input.
 		"Aa1" + strings.Repeat("x", 68),
 		"Aa1" + strings.Repeat("x", 70),
+		"my-ovumcy-pass", "correct horse battery staple",
 	} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, password string) {
-		err := ValidatePasswordStrength(password)
+		err := ValidatePasswordStrength(password, "")
 		wantValid := passwordOracleValid(password)
 
 		switch {
@@ -122,7 +112,7 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		if err == nil {
 			extended := password + "xZ9"
 			if len(extended) <= maxPasswordBytes {
-				if err := ValidatePasswordStrength(extended); err != nil {
+				if err := ValidatePasswordStrength(extended, ""); err != nil {
 					t.Fatalf("appending characters made a strong password weak: %v", err)
 				}
 			}

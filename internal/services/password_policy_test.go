@@ -2,6 +2,8 @@ package services
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -9,23 +11,23 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
 )
 
+// ASVS V6.2.1 / V6.2.5: length is the only way to be weak.
 func TestValidatePasswordStrength_RejectsWeakPasswords(t *testing.T) {
 	testCases := []string{
 		"Short1",
-		"alllowercase1",
-		"ALLUPPERCASE1",
-		"NoDigitsHere",
+		"1234567",
+		"",
 	}
 
 	for _, password := range testCases {
-		if err := ValidatePasswordStrength(password); !errors.Is(err, ErrWeakPassword) {
+		if err := ValidatePasswordStrength(password, ""); !errors.Is(err, ErrWeakPassword) {
 			t.Fatalf("expected ErrWeakPassword for %q, got %v", password, err)
 		}
 	}
 }
 
 func TestValidatePasswordStrength_AcceptsStrongPassword(t *testing.T) {
-	if err := ValidatePasswordStrength("StrongPass1"); err != nil {
+	if err := ValidatePasswordStrength("StrongPass1", ""); err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
 }
@@ -39,12 +41,12 @@ func TestValidatePasswordStrength_EnforcesBcryptByteLimit(t *testing.T) {
 	if len(atLimit) != maxPasswordBytes {
 		t.Fatalf("test setup: at-limit password is %d bytes, want %d", len(atLimit), maxPasswordBytes)
 	}
-	if err := ValidatePasswordStrength(atLimit); err != nil {
+	if err := ValidatePasswordStrength(atLimit, ""); err != nil {
 		t.Fatalf("expected exactly-%d-byte password to pass, got %v", maxPasswordBytes, err)
 	}
 
 	overLimit := atLimit + "x"
-	if err := ValidatePasswordStrength(overLimit); !errors.Is(err, ErrPasswordTooLong) {
+	if err := ValidatePasswordStrength(overLimit, ""); !errors.Is(err, ErrPasswordTooLong) {
 		t.Fatalf("expected ErrPasswordTooLong for %d-byte password, got %v", len(overLimit), err)
 	}
 
@@ -53,7 +55,7 @@ func TestValidatePasswordStrength_EnforcesBcryptByteLimit(t *testing.T) {
 	if got := len(multibyte); got <= maxPasswordBytes {
 		t.Fatalf("test setup: multibyte password is %d bytes, want > %d", got, maxPasswordBytes)
 	}
-	if err := ValidatePasswordStrength(multibyte); !errors.Is(err, ErrPasswordTooLong) {
+	if err := ValidatePasswordStrength(multibyte, ""); !errors.Is(err, ErrPasswordTooLong) {
 		t.Fatalf("expected ErrPasswordTooLong for multibyte over-limit password, got %v", err)
 	}
 }
@@ -119,22 +121,22 @@ func TestValidatePasswordStrengthDistinguishesTooLongFromWeak(t *testing.T) {
 	if len(atLimit) != maxPasswordBytes || len([]rune(atLimit)) != maxPasswordBytes {
 		t.Fatalf("test setup: Latin password is %d bytes / %d runes, want %d of each", len(atLimit), len([]rune(atLimit)), maxPasswordBytes)
 	}
-	if err := ValidatePasswordStrength(atLimit); err != nil {
+	if err := ValidatePasswordStrength(atLimit, ""); err != nil {
 		t.Fatalf("expected a %d-byte Latin password to be accepted, got %v", maxPasswordBytes, err)
 	}
-	if err := ValidatePasswordStrength(atLimit + "x"); !errors.Is(err, ErrPasswordTooLong) {
+	if err := ValidatePasswordStrength(atLimit+"x", ""); !errors.Is(err, ErrPasswordTooLong) {
 		t.Fatalf("expected ErrPasswordTooLong for a %d-byte Latin password, got %v", maxPasswordBytes+1, err)
 	}
 
 	cyrillic := overLimitCyrillicPassphrase(t)
-	if err := ValidatePasswordStrength(cyrillic); !errors.Is(err, ErrPasswordTooLong) {
+	if err := ValidatePasswordStrength(cyrillic, ""); !errors.Is(err, ErrPasswordTooLong) {
 		t.Fatalf("expected ErrPasswordTooLong for a %d-character / %d-byte Cyrillic passphrase, got %v", len([]rune(cyrillic)), len(cyrillic), err)
 	}
 
 	// The composition failures keep the weak sentinel, so the split did not
 	// simply rename one error into the other.
 	for _, weak := range []string{"Short1", "alllowercase1", "ALLUPPERCASE1", "NoDigitsHere"} {
-		if err := ValidatePasswordStrength(weak); !errors.Is(err, ErrWeakPassword) {
+		if err := ValidatePasswordStrength(weak, ""); !errors.Is(err, ErrWeakPassword) {
 			t.Errorf("expected ErrWeakPassword for %q, got %v", weak, err)
 		}
 	}
@@ -156,7 +158,7 @@ func TestValidatePasswordStrengthReportsTooLongBeforeMissingClasses(t *testing.T
 		t.Fatalf("test setup: password is %d runes, want at least 8 so the minimum is not what fires", len([]rune(bothBroken)))
 	}
 
-	if err := ValidatePasswordStrength(bothBroken); !errors.Is(err, ErrPasswordTooLong) {
+	if err := ValidatePasswordStrength(bothBroken, ""); !errors.Is(err, ErrPasswordTooLong) {
 		t.Fatalf("expected ErrPasswordTooLong to win over the missing character classes, got %v", err)
 	}
 }
@@ -179,7 +181,7 @@ func TestValidatePasswordStrengthReportsTooLongBeforeMissingClasses(t *testing.T
 // is which of the two messages it now gets.
 func TestPasswordLengthCopySeparatesTooLongFromWeakAndNeverStatesABareMaximum(t *testing.T) {
 	cyrillic := overLimitCyrillicPassphrase(t)
-	if err := ValidatePasswordStrength(cyrillic); !errors.Is(err, ErrPasswordTooLong) {
+	if err := ValidatePasswordStrength(cyrillic, ""); !errors.Is(err, ErrPasswordTooLong) {
 		t.Fatalf("expected ErrPasswordTooLong for the %d-character passphrase this copy is about, got %v", len([]rune(cyrillic)), err)
 	}
 
@@ -251,8 +253,8 @@ func TestIsChangePasswordErrorMessageCoversTheTooLongRefusal(t *testing.T) {
 // case-insensitively, with its own sentinel rather than the weak one, whose
 // copy recites rules the password already meets.
 func TestValidatePasswordStrengthRefusesCommonPasswords(t *testing.T) {
-	for _, password := range []string{"Password1", "PassWord123", "Qwerty123", "Welcome1", "pASSw0rd", "Ovumcy2026"} {
-		err := ValidatePasswordStrength(password)
+	for _, password := range []string{"Password1", "PassWord123", "Qwerty123", "Welcome1", "pASSw0rd", "  password123  "} {
+		err := ValidatePasswordStrength(password, "")
 		if !errors.Is(err, ErrPasswordTooCommon) {
 			t.Fatalf("ValidatePasswordStrength(%q) = %v, want ErrPasswordTooCommon", password, err)
 		}
@@ -261,14 +263,111 @@ func TestValidatePasswordStrengthRefusesCommonPasswords(t *testing.T) {
 		}
 	}
 	for _, password := range []string{"StrongPass1", "Password1Garden", "Tulip7Harbor"} {
-		if err := ValidatePasswordStrength(password); err != nil {
+		if err := ValidatePasswordStrength(password, ""); err != nil {
 			t.Fatalf("ValidatePasswordStrength(%q) = %v, want nil", password, err)
 		}
 	}
-	// A listed password that also breaks a composition rule keeps the weak
-	// refusal: the rule it breaks is the actionable fact.
-	if err := ValidatePasswordStrength("password1"); !errors.Is(err, ErrWeakPassword) {
-		t.Fatalf("ValidatePasswordStrength(password1) = %v, want ErrWeakPassword", err)
+	// A short entry keeps the weak refusal: the length it breaks is the
+	// actionable fact.
+	if err := ValidatePasswordStrength("passwor", ""); !errors.Is(err, ErrWeakPassword) {
+		t.Fatalf("ValidatePasswordStrength(passwor) = %v, want ErrWeakPassword", err)
+	}
+}
+
+// ASVS V6.2.5 V6.2.4: no composition rule — an all-lowercase and an
+// all-digit password of eight characters that is on no list is accepted — and
+// the embedded list holds at least 3000 entries, each at least 8 characters.
+func TestASVS_V6_2_5_NoCompositionRuleAndLargeDenylist(t *testing.T) {
+	for _, password := range []string{"zebra-lamp-orbit", "alllowercase", "ALLUPPERCASE", "49182736", "пароль-для-лампы"} {
+		if err := ValidatePasswordStrength(password, ""); err != nil {
+			t.Fatalf("ValidatePasswordStrength(%q) = %v, want nil: the policy has no composition rule", password, err)
+		}
+	}
+	if len(commonPasswords) < 3000 {
+		t.Fatalf("the embedded denylist holds %d entries, want at least 3000", len(commonPasswords))
+	}
+	for _, listed := range []string{"123456789", "iloveyou", "QWERTYUIOP", "  1q2w3e4r5t  "} {
+		if err := ValidatePasswordStrength(listed, ""); !errors.Is(err, ErrPasswordTooCommon) {
+			t.Fatalf("ValidatePasswordStrength(%q) = %v, want ErrPasswordTooCommon", listed, err)
+		}
+	}
+}
+
+// ASVS V6.2.5: the auth policy doc states the denylist as the code ships it —
+// the entry count of the embedded list, its source and licence — and no longer
+// states a composition rule, so a list refresh or a rule change cannot leave
+// the doc promising the old behaviour.
+func TestASVS_V6_2_5_PolicyDocStatesTheDenylistAsShipped(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "security", "auth-policy-and-rate-limits.md"))
+	if err != nil {
+		t.Fatalf("read the auth policy doc: %v", err)
+	}
+	doc := string(raw)
+	if want := "holds " + strconv.Itoa(len(commonPasswords)) + " entries"; !strings.Contains(doc, want) {
+		t.Fatalf("the auth policy doc does not state %q, but the embedded list holds %d entries", want, len(commonPasswords))
+	}
+	for _, claim := range []string{"ignis-100K", "MIT licence", "No composition rule", "Context words"} {
+		if !strings.Contains(doc, claim) {
+			t.Fatalf("the auth policy doc does not state %q", claim)
+		}
+	}
+	if strings.Contains(doc, "Required character classes") {
+		t.Fatal("the auth policy doc still states a character-class requirement the policy no longer has")
+	}
+}
+
+// ASVS V6.2.11: a password containing a word specific to the product, the
+// account's email (local part or domain label) or the instance host is refused,
+// case-insensitively; the refusal reads as the common-password one to callers
+// that map only that, and is distinguishable by ErrPasswordContextWord.
+func TestASVS_V6_2_11_ContextWordsAreRefused(t *testing.T) {
+	ConfigurePasswordPolicyInstanceHost("https://tracker.example.net:8443")
+	t.Cleanup(func() { ConfigurePasswordPolicyInstanceHost("") })
+
+	const email = "Jane.Smithson@Mailbox.Example.org"
+	for _, password := range []string{
+		"my-OVUMCY-secret",
+		"xx jane.smithson xx",
+		"smithson-is-here!",
+		"mailbox-of-the-day",
+		"example-purple-lamp",
+		"tracker.example.net-ok",
+		"Tracker-lamp-purple",
+	} {
+		err := ValidatePasswordStrength(password, email)
+		if !errors.Is(err, ErrPasswordContextWord) || !errors.Is(err, ErrPasswordTooCommon) {
+			t.Fatalf("ValidatePasswordStrength(%q) = %v, want a context-word refusal that also reads as too common", password, err)
+		}
+	}
+	// The public suffix, a short local-part run and an unrelated passphrase are
+	// not context words; and with no address only the product and host apply.
+	for _, password := range []string{"green-org-lantern", "zebra-lamp-orbit-7"} {
+		if err := ValidatePasswordStrength(password, email); err != nil {
+			t.Fatalf("ValidatePasswordStrength(%q) = %v, want nil", password, err)
+		}
+	}
+	if err := ValidatePasswordStrength("jane.smithson-lamp-zebra", ""); err != nil {
+		t.Fatalf("without an address the local part is not a context word, got %v", err)
+	}
+	if err := ValidatePasswordStrength("a-tracker-here", ""); !errors.Is(err, ErrPasswordContextWord) {
+		t.Fatalf("the instance host applies without an address, got %v", err)
+	}
+	// The context-word refusal must not be reported for the common-password
+	// refusal itself, so the two stay distinguishable.
+	if err := ValidatePasswordStrength("123456789", email); errors.Is(err, ErrPasswordContextWord) {
+		t.Fatalf("a listed password was reported as a context-word refusal: %v", err)
+	}
+}
+
+// ASVS V6.2.7 V6.2.8: the password is judged exactly as typed — no trimming,
+// no truncation: edge whitespace counts toward the minimum, and a password the
+// user typed with spaces inside is accepted and unchanged.
+func TestASVS_V6_2_7_PasswordIsJudgedAsTyped(t *testing.T) {
+	if err := ValidatePasswordStrength("  abc  d ", ""); err != nil {
+		t.Fatalf("a nine-character password with spaces was refused: %v", err)
+	}
+	if err := ValidatePasswordStrength("a b c d", ""); !errors.Is(err, ErrWeakPassword) {
+		t.Fatalf("seven characters including spaces must still be too short, got %v", err)
 	}
 }
 

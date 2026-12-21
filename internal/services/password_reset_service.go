@@ -179,6 +179,11 @@ func (service *PasswordResetService) CompleteReset(ctx context.Context, secretKe
 	if err != nil {
 		return nil, "", ErrInvalidResetToken
 	}
+	// The token has named the account, so the context-word rule can now read
+	// its address; the pre-check above could not.
+	if err := service.auth.ValidateResetPasswordForAccount(user.Email, password); err != nil {
+		return nil, "", err
+	}
 
 	// Capture the password hash that the token was validated against before
 	// the write. ResetPasswordAndRotateRecoveryCodeCAS passes it as a CAS

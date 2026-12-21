@@ -228,21 +228,24 @@ func authPasswordPolicyError(err error) error {
 	}
 }
 
-func (service *AuthService) ValidateRegistrationCredentials(password string, confirmPassword string) error {
+// ValidateRegistrationCredentials judges a sign-up's password pair against the
+// password policy, with email as the account address the context-word rule
+// reads.
+func (service *AuthService) ValidateRegistrationCredentials(email string, password string, confirmPassword string) error {
 	if password == "" || confirmPassword == "" {
 		return ErrAuthRegisterInvalid
 	}
 	if password != confirmPassword {
 		return ErrAuthPasswordMismatch
 	}
-	if err := authPasswordPolicyError(ValidatePasswordStrength(password)); err != nil {
+	if err := authPasswordPolicyError(ValidatePasswordStrength(password, email)); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (service *AuthService) RegisterOwner(ctx context.Context, email string, rawPassword string, confirmPassword string, createdAt time.Time) (models.User, string, error) {
-	if err := service.ValidateRegistrationCredentials(rawPassword, confirmPassword); err != nil {
+	if err := service.ValidateRegistrationCredentials(email, rawPassword, confirmPassword); err != nil {
 		return models.User{}, "", err
 	}
 
@@ -268,6 +271,10 @@ func (service *AuthService) RegisterOwner(ctx context.Context, email string, raw
 	return user, recoveryCode, nil
 }
 
+// ValidateResetPasswordInput is the reset form's pre-check, run before the
+// token names an account: the account's address is not known yet, so the
+// context-word rule sees only the product name and the instance host here.
+// CompleteReset applies the full rule once the token has resolved the account.
 func (service *AuthService) ValidateResetPasswordInput(password string, confirmPassword string) error {
 	if password == "" || confirmPassword == "" {
 		return ErrAuthResetInvalid
@@ -275,10 +282,16 @@ func (service *AuthService) ValidateResetPasswordInput(password string, confirmP
 	if password != confirmPassword {
 		return ErrAuthPasswordMismatch
 	}
-	if err := authPasswordPolicyError(ValidatePasswordStrength(password)); err != nil {
+	if err := authPasswordPolicyError(ValidatePasswordStrength(password, "")); err != nil {
 		return err
 	}
 	return nil
+}
+
+// ValidateResetPasswordForAccount applies the password policy with the
+// account's own address, for a reset whose token has already resolved it.
+func (service *AuthService) ValidateResetPasswordForAccount(email string, password string) error {
+	return authPasswordPolicyError(ValidatePasswordStrength(password, email))
 }
 
 // NormalizeForcedResetPassword is the operator-forced reset's whole password
@@ -295,12 +308,12 @@ func (service *AuthService) ValidateResetPasswordInput(password string, confirmP
 // Callers pass the returned string on to ForceResetPasswordByID, which applies
 // this same function again; it is idempotent, so the second pass changes
 // nothing.
-func NormalizeForcedResetPassword(raw string) (string, error) {
+func NormalizeForcedResetPassword(raw string, email string) (string, error) {
 	newPassword := raw
 	if newPassword == "" {
 		return "", ErrAuthResetInvalid
 	}
-	if err := authPasswordPolicyError(ValidatePasswordStrength(newPassword)); err != nil {
+	if err := authPasswordPolicyError(ValidatePasswordStrength(newPassword, email)); err != nil {
 		return "", err
 	}
 	return newPassword, nil
@@ -322,7 +335,9 @@ func (service *AuthService) ForceResetPasswordByID(ctx context.Context, userID u
 	if userID == 0 {
 		return ErrAuthUserIDRequired
 	}
-	newPassword, err := NormalizeForcedResetPassword(newPassword)
+	// The account's address is not known until the lookup below, so this first
+	// pass applies the rule without it; the second applies it in full.
+	newPassword, err := NormalizeForcedResetPassword(newPassword, "")
 	if err != nil {
 		return err
 	}
@@ -333,6 +348,9 @@ func (service *AuthService) ForceResetPasswordByID(ctx context.Context, userID u
 	}
 	if !found {
 		return ErrAuthUserNotFound
+	}
+	if _, err := NormalizeForcedResetPassword(newPassword, user.Email); err != nil {
+		return err
 	}
 
 	return service.forceResetPassword(ctx, user.ID, newPassword, clearSecondFactors)

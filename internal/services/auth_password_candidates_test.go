@@ -23,8 +23,8 @@ import (
 // address with no account costs (one comparison per candidate, like an account).
 
 const (
-	paddedPassword  = " Pass1word "
-	trimmedPassword = "Pass1word"
+	paddedPassword  = " Zq4mLamp "
+	trimmedPassword = "Zq4mLamp"
 )
 
 func TestPasswordCandidatesListsTheRawInputThenItsTrimmedLegacyForm(t *testing.T) {
@@ -135,11 +135,11 @@ func TestNormalizersKeepAPasswordExactlyAsTyped(t *testing.T) {
 		t.Fatalf("an empty confirmation must be refused, got %v", err)
 	}
 
-	forced, err := NormalizeForcedResetPassword(paddedPassword)
+	forced, err := NormalizeForcedResetPassword(paddedPassword, "")
 	if err != nil || forced != paddedPassword {
 		t.Fatalf("NormalizeForcedResetPassword = %q, %v; want the padded password untouched", forced, err)
 	}
-	if _, err := NormalizeForcedResetPassword(""); !errors.Is(err, ErrAuthResetInvalid) {
+	if _, err := NormalizeForcedResetPassword("", ""); !errors.Is(err, ErrAuthResetInvalid) {
 		t.Fatalf("an empty forced-reset password must be refused, got %v", err)
 	}
 }
@@ -147,10 +147,10 @@ func TestNormalizersKeepAPasswordExactlyAsTyped(t *testing.T) {
 func TestPasswordValidatorsJudgeAndCompareThePasswordAsTyped(t *testing.T) {
 	service := NewAuthService(&stubAuthUserRepo{})
 
-	if err := service.ValidateRegistrationCredentials(paddedPassword, paddedPassword); err != nil {
+	if err := service.ValidateRegistrationCredentials("", paddedPassword, paddedPassword); err != nil {
 		t.Fatalf("ValidateRegistrationCredentials refused a padded password: %v", err)
 	}
-	if err := service.ValidateRegistrationCredentials(paddedPassword, trimmedPassword); !errors.Is(err, ErrAuthPasswordMismatch) {
+	if err := service.ValidateRegistrationCredentials("", paddedPassword, trimmedPassword); !errors.Is(err, ErrAuthPasswordMismatch) {
 		t.Fatalf("a confirmation that differs only by padding must mismatch, got %v", err)
 	}
 	if err := service.ValidateResetPasswordInput(paddedPassword, paddedPassword); err != nil {
@@ -161,7 +161,7 @@ func TestPasswordValidatorsJudgeAndCompareThePasswordAsTyped(t *testing.T) {
 	}
 	// The padding counts toward the policy: eight characters of which the
 	// trimmed form has six.
-	if err := service.ValidateRegistrationCredentials(" Pass1w ", " Pass1w "); err != nil {
+	if err := service.ValidateRegistrationCredentials("", " Pass1w ", " Pass1w "); err != nil {
 		t.Fatalf("a password that is long enough only with its padding is judged as typed, got %v", err)
 	}
 }
@@ -510,7 +510,7 @@ func TestPasswordChangeRefusesANewPasswordTheTrimmedFallbackWouldBridge(t *testi
 	}
 	// Moving the padding to the other edge is a different password: neither
 	// form signs in with the other.
-	if err := service.ValidatePasswordChange(localPasswordUser(mintBcryptHashAtCost(t, " Pass1word", bcrypt.MinCost)), " Pass1word", "Pass1word ", "Pass1word "); err != nil {
+	if err := service.ValidatePasswordChange(localPasswordUser(mintBcryptHashAtCost(t, " Zq4mLamp", bcrypt.MinCost)), " Zq4mLamp", "Zq4mLamp ", "Zq4mLamp "); err != nil {
 		t.Fatalf("leading -> trailing padding must be accepted, got %v", err)
 	}
 }

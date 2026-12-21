@@ -586,6 +586,8 @@ func newHandlerFromConfig(config runtimeConfig, i18nManager *i18n.Manager, depen
 	if err := handler.SetPublicBaseURL(config.PublicBaseURL); err != nil {
 		return nil, err
 	}
+	// The instance host is one of the words a password may not contain.
+	services.ConfigurePasswordPolicyInstanceHost(config.PublicBaseURL)
 	return handler, nil
 }
 

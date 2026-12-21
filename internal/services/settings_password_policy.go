@@ -63,7 +63,11 @@ func (service *SettingsService) ValidatePasswordChange(user *models.User, curren
 	if passwordsShareCandidate(matchedCurrent, newPassword) {
 		return ErrSettingsNewPasswordMustDiffer
 	}
-	if err := settingsPasswordPolicyError(ValidatePasswordStrength(newPassword)); err != nil {
+	accountEmail := ""
+	if user != nil {
+		accountEmail = user.Email
+	}
+	if err := settingsPasswordPolicyError(ValidatePasswordStrength(newPassword, accountEmail)); err != nil {
 		return err
 	}
 	return nil
@@ -149,7 +153,7 @@ func (service *SettingsService) PrepareLocalPasswordHash(user *models.User, newP
 	if newPassword != confirmPassword {
 		return "", ErrSettingsPasswordMismatch
 	}
-	if err := settingsPasswordPolicyError(ValidatePasswordStrength(newPassword)); err != nil {
+	if err := settingsPasswordPolicyError(ValidatePasswordStrength(newPassword, user.Email)); err != nil {
 		return "", err
 	}
 

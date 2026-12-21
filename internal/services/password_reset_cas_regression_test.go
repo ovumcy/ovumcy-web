@@ -190,6 +190,51 @@ func TestCompleteResetSingleUseViaCAS(t *testing.T) {
 	}
 }
 
+// ASVS V6.2.11: the reset form's pre-check cannot see the account, so the
+// context-word rule must run in CompleteReset once the token names it. A new
+// password holding the account's own email local part is refused, writes
+// nothing and leaves the session version alone.
+func TestCompleteResetRefusesAPasswordHoldingTheAccountsOwnEmail(t *testing.T) {
+	secret := []byte("test-secret-reset-context")
+	now := time.Date(2026, time.June, 11, 10, 0, 0, 0, time.UTC)
+
+	originalHash, err := bcrypt.GenerateFromPassword([]byte("StrongPass1"), bcrypt.DefaultCost)
+	if err != nil {
+		t.Fatalf("hash original password: %v", err)
+	}
+	repo := &casStubAuthUserRepo{}
+	repo.user = models.User{
+		ID:                 42,
+		Email:              "janesmithson@mailbox.example.org",
+		PasswordHash:       string(originalHash),
+		LocalAuthEnabled:   true,
+		AuthSessionVersion: 1,
+		Role:               models.RoleOwner,
+	}
+	authSvc := NewAuthService(repo)
+	authSvc.ConfigureSessionEpoch(testSessionEpoch)
+	resetSvc := NewPasswordResetService(authSvc, nil)
+
+	token, err := authSvc.BuildPasswordResetToken(secret, 42, string(originalHash), 1, PasswordResetTokenPurposeRecovery, 30*time.Minute, now)
+	if err != nil {
+		t.Fatalf("BuildPasswordResetToken: %v", err)
+	}
+
+	const ownWord = "JaneSmithson-green-lamp"
+	_, _, err = resetSvc.CompleteReset(context.Background(), secret, token, ownWord, ownWord, now.Add(time.Minute), true, noopRecoveryCodeDelivery)
+	if !errors.Is(err, ErrPasswordContextWord) {
+		t.Fatalf("CompleteReset with the account's own local part = %v, want ErrPasswordContextWord", err)
+	}
+	if repo.user.AuthSessionVersion != 1 || repo.user.PasswordHash != string(originalHash) || repo.casUserIDSeen != 0 {
+		t.Fatalf("a refused reset must write nothing, got version %d, cas user %d", repo.user.AuthSessionVersion, repo.casUserIDSeen)
+	}
+
+	// The same token still redeems with a password free of the account's words.
+	if _, _, err := resetSvc.CompleteReset(context.Background(), secret, token, "zebra-orbit-lantern", "zebra-orbit-lantern", now.Add(2*time.Minute), true, noopRecoveryCodeDelivery); err != nil {
+		t.Fatalf("CompleteReset with an unrelated password: %v", err)
+	}
+}
+
 // TestCompleteResetLosesToASessionVersionBumpBetweenResolveAndWrite pins the
 // version term of the reset CAS at the service layer: the token resolves
 // against the row at version 1, then a revocation (or a recovery-code

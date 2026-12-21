@@ -31,7 +31,7 @@ func TestEveryPasswordSettingPathRefusesACommonPassword(t *testing.T) {
 		want error
 	}{
 		{"forced reset (CLI reset-password)", func() error {
-			_, err := NormalizeForcedResetPassword(listed)
+			_, err := NormalizeForcedResetPassword(listed, "")
 			return err
 		}, ErrAuthPasswordTooCommon},
 		{"recovery reset", func() error {
