@@ -713,7 +713,11 @@ func resolveSecretFromEnvOrFile(envVar, fileEnvVar string, maxBytes int64) (stri
 	// its value is not the text the operator typed, and the mark and the NUL
 	// padding count toward the length floor, so name the encoding too.
 	if bytes.HasPrefix(content, utf16LEBOM) || bytes.HasPrefix(content, utf16BEBOM) {
-		log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes, not as text. Re-saving it as UTF-8 without a mark changes %s, which invalidates sessions, sealed cookies, encrypted fields and calendar feed links: plan it as a key rotation (docs/self-hosted.md, Secret Handling and Rotation)", fileEnvVar, envVar)
+		if envVar == "SECRET_KEY" {
+			log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes, not as text. Re-saving it as UTF-8 without a mark changes %s, which invalidates sessions, sealed cookies, encrypted fields and calendar feed links: plan it as a key rotation (docs/self-hosted.md, Secret Handling and Rotation)", fileEnvVar, envVar)
+		} else {
+			log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes, not as text, so %s is not the value typed: re-save it as UTF-8 without a mark", fileEnvVar, envVar)
+		}
 	}
 	return strings.TrimSpace(string(content)), nil
 }
@@ -721,24 +725,43 @@ func resolveSecretFromEnvOrFile(envVar, fileEnvVar string, maxBytes int64) (stri
 // utf16TextLength measures a secret read from a UTF-16 file by the text it
 // encodes, not by its raw bytes: every character takes two bytes there (plus
 // the mark), so the byte count overstates the key's strength by half. ok is
-// false for a value that carries no UTF-16 mark.
+// false for a value that is not UTF-16: no mark, and not the NUL-interleaved
+// ASCII a mark-less UTF-16 save (iconv -t UTF-16LE) produces.
 func utf16TextLength(secret string) (length int, ok bool) {
 	raw := []byte(secret)
 	var read func([]byte) uint16
+	body := raw
 	switch {
 	case bytes.HasPrefix(raw, utf16LEBOM):
-		read = binary.LittleEndian.Uint16
+		read, body = binary.LittleEndian.Uint16, raw[2:]
 	case bytes.HasPrefix(raw, utf16BEBOM):
+		read, body = binary.BigEndian.Uint16, raw[2:]
+	case nulInterleaved(raw, 1):
+		read = binary.LittleEndian.Uint16
+	case nulInterleaved(raw, 0):
 		read = binary.BigEndian.Uint16
 	default:
 		return 0, false
 	}
-	body := raw[2:]
 	units := make([]uint16, 0, len(body)/2)
 	for i := 0; i+1 < len(body); i += 2 {
 		units = append(units, read(body[i:i+2]))
 	}
 	return utf8.RuneCountInString(strings.TrimSpace(string(utf16.Decode(units)))), true
+}
+
+// nulInterleaved reports whether every byte at the given parity is NUL and
+// no byte at the other parity is: ASCII text saved as UTF-16 without a mark.
+func nulInterleaved(raw []byte, nulParity int) bool {
+	if len(raw) < 4 {
+		return false
+	}
+	for i, b := range raw {
+		if (i%2 == nulParity) != (b == 0) {
+			return false
+		}
+	}
+	return true
 }
 
 func resolvePort() (string, error) {
