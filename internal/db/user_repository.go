@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -2774,7 +2775,7 @@ func warnIncompleteSQLiteJournalTruncate(err error, logf func(format string, arg
 	if err == nil {
 		return
 	}
-	logf("warning: sqlite wal truncate after erasure incomplete: %v; erased pages stay in the -wal file until the next erasure or a clean stop", err)
+	logf("warning: sqlite wal truncate after erasure incomplete: %v; erased pages stay in the -wal file until the next erasure or a clean stop", logsafe.Error(err))
 }
 
 // CompleteOnboarding records the onboarding baseline and, when autoPeriodFill

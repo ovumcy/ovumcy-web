@@ -1,6 +1,10 @@
 package api
 
-import "github.com/gofiber/fiber/v3"
+import (
+	"strconv"
+
+	"github.com/gofiber/fiber/v3"
+)
 
 type APIErrorCategory string
 
@@ -67,11 +71,27 @@ func settingsFormErrorSpec(status int, category APIErrorCategory, key string) AP
 	}
 }
 
+// logValidationRefusal records a refused input as a security event when the
+// operator enabled the audit stream, so a probe against input validation
+// leaves a trace next to the CSRF refusals. The line carries only the fixed
+// error key and status of the mapped refusal, never the submitted value.
+func (handler *Handler) logValidationRefusal(c fiber.Ctx, spec APIErrorSpec) {
+	if spec.Category != APIErrorCategoryValidation {
+		return
+	}
+	handler.LogSecurityEvent(c, "request.validation", "refused",
+		SecurityEventField{Key: "reason", Value: spec.Key},
+		SecurityEventField{Key: "status", Value: strconv.Itoa(spec.Status)},
+	)
+}
+
 func (handler *Handler) respondGlobalMappedError(c fiber.Ctx, spec APIErrorSpec) error {
+	handler.logValidationRefusal(c, spec)
 	return handler.apiError(c, spec)
 }
 
 func (handler *Handler) respondMappedError(c fiber.Ctx, spec APIErrorSpec) error {
+	handler.logValidationRefusal(c, spec)
 	if spec.signsOut {
 		// The spec its mapper built, not a fresh unauthorizedErrorSpec(): the
 		// 401 stays reachable only from the owner-session mappers, which the
