@@ -173,7 +173,7 @@ func newStaticAssetHandler(assetVersion string) fiber.Handler {
 var embeddedStaticAssets = sync.OnceValue(func() fs.FS {
 	assets, err := fs.Sub(staticassets.Files, "static")
 	if err != nil {
-		log.Fatalf("static assets init failed: %s", logsafe.EscapeControl(err.Error())) // codecov:ignore -- unreachable: the embedded static/ subtree always exists at build time.
+		log.Fatalf("static assets init failed: %s", logsafe.BootError(err)) // codecov:ignore -- unreachable: the embedded static/ subtree always exists at build time.
 	}
 	return assets
 })

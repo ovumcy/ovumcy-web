@@ -86,6 +86,19 @@ func TestASVS_V16_4_1_NoRawErrorReachesALogCall(t *testing.T) {
 	}
 }
 
+// ASVS V16.4.1 / V16.2.5: a boot line keeps the migration and env names the
+// operator needs, still masks an email and still cannot be split in two.
+func TestASVS_V16_4_1_BootErrorKeepsNamesMasksEmailAndEscapes(t *testing.T) {
+	got := BootError(errors.New(" apply 041_auth_session_version_legacy_backfill.sql: set CALENDAR_FEED_FENCE_REQUIRE_MOUNT\r\nfor a@b.example \n"))
+	want := `apply 041_auth_session_version_legacy_backfill.sql: set CALENDAR_FEED_FENCE_REQUIRE_MOUNT\x0d\x0afor :email`
+	if got != want {
+		t.Fatalf("BootError = %q, want %q", got, want)
+	}
+	if got := BootError(nil); got != "" {
+		t.Fatalf("BootError(nil) = %q", got)
+	}
+}
+
 func isLogPrinter(call *ast.CallExpr) bool {
 	switch fn := call.Fun.(type) {
 	case *ast.Ident:
