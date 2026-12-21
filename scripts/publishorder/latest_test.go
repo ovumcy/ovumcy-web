@@ -20,7 +20,6 @@ import (
 // tag's own publish run, and the manual promotion of an already signed release.
 
 const (
-	latestStep   = "Decide whether this run moves latest"
 	metadataStep = "Extract Docker metadata"
 
 	promoteWorkflow = ".github/workflows/promote-latest.yml"
@@ -147,45 +146,19 @@ func runWorkflowStep(t *testing.T, workflow, jobName, step, preamble string, env
 // by NAME and its id is checked against the expression that reads it, so a
 // renamed step, or an expression reading an id that no step has, fails here
 // rather than enabling nothing.
-func TestLatestIsNeverEnabledByTheBranchPath(t *testing.T) {
-	job := workflowfile.Job(t, publishWorkflow, publishJob)
-	steps := stepNames(t, job)
-
-	decide, meta := slices.Index(steps, latestStep), slices.Index(steps, metadataStep)
-	if decide < 0 || meta < 0 || decide >= meta {
-		t.Fatalf("%s, job %q: %q must run before %q (found at %d and %d), or the metadata step reads an answer that does not exist yet",
-			publishWorkflow, publishJob, latestStep, metadataStep, decide, meta)
-	}
-
-	// A step block begins straight after the line naming the step, so its first
-	// key has no newline in front of it; one is added.
-	if block := withoutComments(stepBlock(t, job, latestStep)); !strings.Contains("\n"+block, "\n        id: latest\n") {
-		t.Errorf("%s, step %q declares no `id: latest`, which the metadata step's expression reads", publishWorkflow, latestStep)
-	}
-
-	metaBlock := withoutComments(stepBlock(t, job, metadataStep))
-	const enabled = "type=raw,value=latest,enable=${{ steps.latest.outputs.publish_latest == 'true' }}"
-	if !strings.Contains(metaBlock, "\n            "+enabled+"\n") {
-		t.Errorf("%s, step %q does not enable `latest` with exactly %q, so the alias is not tied to the release decision", publishWorkflow, metadataStep, enabled)
-	}
-	for _, forbidden := range []string{"is_default_branch", "{{is_default_branch}}"} {
-		if strings.Contains(metaBlock, forbidden) {
-			t.Errorf("%s, step %q mentions %q: the default branch is where `main` is published, and `latest` is not allowed to follow it", publishWorkflow, metadataStep, forbidden)
-		}
-	}
-	if got := strings.Count(metaBlock, "value=latest"); got != 1 {
-		t.Errorf("%s, step %q names `value=latest` %d times, want once (the line above)", publishWorkflow, metadataStep, got)
-	}
-}
-
-// TestNoWorkflowWritesLatestExceptTheTwoThatOwnIt enumerates every workflow in
+// TestNoWorkflowWritesLatestExceptPromoteLatest enumerates every workflow in
 // the directory rather than naming the ones known today, so a workflow added
-// later that publishes `:latest` — a second image job, a nightly — is refused
-// here until it is read for what it moves. The two owners are asserted BY NAME
-// first: a directory read that found neither would otherwise pass for "nobody
-// writes it".
-func TestNoWorkflowWritesLatestExceptTheTwoThatOwnIt(t *testing.T) {
-	owners := []string{publishWorkflow, promoteWorkflow}
+// later that publishes `:latest` — a second image job, a nightly, or a release
+// tag's run of docker-image.yml again — is refused here until it is read for
+// what it moves. The owner is asserted BY NAME first: a directory read that
+// found it not would otherwise pass for "nobody writes it".
+//
+// docker-image.yml is judged like every other workflow, with one read allowed:
+// its Docker Hub rate-limit probe asks `manifests/latest` of the registry to
+// read the throttle headers, a request that writes nothing. That allowance is
+// for a `probe=` line only; any other `manifests/latest` there is refused.
+func TestNoWorkflowWritesLatestExceptPromoteLatest(t *testing.T) {
+	owners := []string{promoteWorkflow}
 
 	matches := workflowFiles(t, filepath.Join("..", "..", ".github", "workflows"))
 
@@ -198,22 +171,26 @@ func TestNoWorkflowWritesLatestExceptTheTwoThatOwnIt(t *testing.T) {
 		}
 
 		text := withoutComments(workflowfile.Read(t, workflow))
+		if workflow == publishWorkflow {
+			var kept []string
+			for _, line := range strings.Split(text, "\n") {
+				if strings.HasPrefix(strings.TrimSpace(line), `probe="https://registry-1.docker.io/v2/`) && strings.HasSuffix(strings.TrimSpace(line), `/manifests/latest"`) {
+					continue
+				}
+				kept = append(kept, line)
+			}
+			text = strings.Join(kept, "\n")
+		}
 		for _, needle := range []string{"value=latest", ":latest", "tags/latest", "manifests/latest"} {
 			if strings.Contains(text, needle) {
-				t.Errorf("%s writes or reads %q, and only %v may: `latest` is the newest stable release, moved by a release tag's run or by the manual promotion", workflow, needle, owners)
+				t.Errorf("%s writes or reads %q, and only %v may: `latest` is the newest stable release, moved only by the manual promotion after it verifies the release bound to its tag and commit", workflow, needle, owners)
 			}
 		}
 	}
-	for _, owner := range owners {
-		if !seen[owner] {
-			t.Fatalf("the directory read found no %s, so this guard has judged nothing", owner)
+	for _, workflow := range append([]string{publishWorkflow}, owners...) {
+		if !seen[workflow] {
+			t.Fatalf("the directory read found no %s, so this guard has judged nothing", workflow)
 		}
-	}
-
-	// docker-image.yml: the alias is the metadata step's one line and nothing
-	// else spells it as a tag reference.
-	if text := withoutComments(workflowfile.Read(t, publishWorkflow)); strings.Contains(text, ":latest") {
-		t.Errorf("%s names a `:latest` reference outside a comment: the alias is written only through the metadata step's tag list", publishWorkflow)
 	}
 }
 
@@ -230,99 +207,6 @@ func refsOf(tags ...string) string {
 		lines = append(lines, "refs/tags/"+tag)
 	}
 	return strings.Join(lines, "\n")
-}
-
-// TestOnlyTheHighestStableReleaseTagMovesLatest runs the decision step for real,
-// with only the tag listing supplied. Each case is one way `latest` could go
-// wrong: onto a branch build, onto a pre-release, backwards onto a backport,
-// onto the wrong tag because versions were compared as text, or — the
-// positive controls — not onto the release it belongs to.
-func TestOnlyTheHighestStableReleaseTagMovesLatest(t *testing.T) {
-	for _, testCase := range []struct {
-		name    string
-		refType string
-		refName string
-		refs    string
-		want    string
-	}{
-		{name: "a push to main", refType: "branch", refName: "main", refs: refsOf("v1.9.2"), want: "false"},
-		{name: "the highest stable tag", refType: "tag", refName: "v1.9.2", refs: refsOf("v1.8.0", "v1.9.1", "v1.9.2"), want: "true"},
-		{name: "the first release", refType: "tag", refName: "v0.1.0", refs: refsOf("v0.1.0"), want: "true"},
-		{name: "a tag above one whose text sorts higher", refType: "tag", refName: "v1.10.0", refs: refsOf("v1.9.2", "v1.10.0"), want: "true"},
-		{name: "a tag below one whose text sorts lower", refType: "tag", refName: "v1.9.2", refs: refsOf("v1.9.2", "v1.10.0"), want: "false"},
-		{name: "a backported patch below the newest release", refType: "tag", refName: "v1.9.3", refs: refsOf("v1.9.2", "v1.9.3", "v2.0.0"), want: "false"},
-		{name: "an older patch pushed again", refType: "tag", refName: "v1.9.2", refs: refsOf("v1.9.2", "v1.9.10"), want: "false"},
-		{name: "a pre-release", refType: "tag", refName: "v2.0.0-rc.1", refs: refsOf("v1.9.2", "v2.0.0-rc.1"), want: "false"},
-		{name: "a stable tag beside a higher pre-release", refType: "tag", refName: "v2.1.0", refs: refsOf("v2.1.0", "v3.0.0-rc.1"), want: "true"},
-		{name: "a stable tag whose pre-release came first", refType: "tag", refName: "v2.0.0", refs: refsOf("v2.0.0-rc.1", "v2.0.0", "v1.9.2"), want: "true"},
-		{name: "a listing that lags this very tag", refType: "tag", refName: "v1.9.2", refs: refsOf("v1.9.1"), want: "true"},
-		{name: "a leading zero", refType: "tag", refName: "v01.2.3", refs: refsOf("v01.2.3"), want: "false"},
-		{name: "two components", refType: "tag", refName: "v1.2", refs: refsOf("v1.2"), want: "false"},
-		{name: "four components", refType: "tag", refName: "v1.2.3.4", refs: refsOf("v1.2.3.4"), want: "false"},
-		{name: "a build suffix", refType: "tag", refName: "v1.2.3+build", refs: refsOf("v1.2.3+build"), want: "false"},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			output, written, err := runWorkflowStep(t, publishWorkflow, publishJob, latestStep, ghStub, map[string]string{
-				"REF_TYPE":          testCase.refType,
-				"REF_NAME":          testCase.refName,
-				"GITHUB_REPOSITORY": "ovumcy/ovumcy-web",
-				"GH_REFS":           testCase.refs,
-			})
-			if err != nil {
-				t.Fatalf("the decision step failed: %v\n%s", err, output)
-			}
-			if want := "publish_latest=" + testCase.want + "\n"; written != want {
-				t.Errorf("for %s %s among %q the step exported %q, want %q\n%s", testCase.refType, testCase.refName, testCase.refs, written, want, output)
-			}
-		})
-	}
-}
-
-// TestTheDecisionAsksForTheRepositorysVersionTags pins what the step lists. A
-// step that compared against a listing of something else — branches, or a
-// different repository — would still produce a verdict for every case above.
-func TestTheDecisionAsksForTheRepositorysVersionTags(t *testing.T) {
-	output, _, err := runWorkflowStep(t, publishWorkflow, publishJob, latestStep, ghStub, map[string]string{
-		"REF_TYPE":          "tag",
-		"REF_NAME":          "v1.9.2",
-		"GITHUB_REPOSITORY": "ovumcy/ovumcy-web",
-		"GH_REFS":           refsOf("v1.9.2"),
-	})
-	if err != nil {
-		t.Fatalf("the decision step failed: %v\n%s", err, output)
-	}
-	if want := "GH api --paginate repos/ovumcy/ovumcy-web/git/matching-refs/tags/v "; !strings.Contains(output, want) {
-		t.Errorf("the step did not list the repository's `v*` tags (wanted %q):\n%s", want, output)
-	}
-}
-
-// TestAnUnreadableTagListPublishesNothing is the refusal. Guessing `true` could
-// move `latest` backwards and guessing `false` would drop it from a new release
-// in silence; the step fails before the push instead, with nothing written.
-func TestAnUnreadableTagListPublishesNothing(t *testing.T) {
-	output, written, err := runWorkflowStep(t, publishWorkflow, publishJob, latestStep, ghStub, map[string]string{
-		"REF_TYPE":          "tag",
-		"REF_NAME":          "v1.9.2",
-		"GITHUB_REPOSITORY": "ovumcy/ovumcy-web",
-		"GH_FAIL":           "1",
-	})
-	if err == nil {
-		t.Fatalf("the step accepted a tag list it could not read.\n%s", output)
-	}
-	requireRefusalReason(t, output, "could not be listed")
-	if written != "" {
-		t.Errorf("the step exported %q although it could not tell, which the next step would read as an answer", written)
-	}
-}
-
-// TestTheDecisionCarriesNoRunnerSideSkip: an `if:` on the step would let the
-// runner skip it, and the metadata step's expression would then read an empty
-// output, which is `false` — for a release as much as for a branch, silently.
-func TestTheDecisionCarriesNoRunnerSideSkip(t *testing.T) {
-	job := workflowfile.Job(t, publishWorkflow, publishJob)
-	if found := workflowfile.StepFailOpenKeys(stepBlock(t, job, latestStep)); len(found) > 0 {
-		t.Errorf("%s, step %q carries %q: the runner could skip or pass the decision", publishWorkflow, latestStep, found)
-	}
 }
 
 // --- promote-latest.yml -----------------------------------------------------
@@ -509,16 +393,27 @@ sleep() { :; }
 // same workflow, another tag, a longer tag that merely starts the same, an
 // unescaped dot standing in for any character — must not.
 func TestThePromotionPinsTheReleasesOwnSigner(t *testing.T) {
+	// `gh api` answers the tag's ref record with GH_REF_OBJECT and a tag
+	// object with GH_TAG_OBJECT, each as `<type> <sha>` (the step's `--jq`).
 	const stubs = `cosign() { printf 'COSIGN %s\n' "$*" >&2; if [ -n "${COSIGN_FAIL:-}" ]; then return 1; fi; }
-gh() { printf 'GH %s\n' "$*" >&2; }`
+gh() {
+  printf 'GH %s\n' "$*" >&2
+  case "$*" in
+    *"git/ref/tags/"*) if [ -n "${GH_REF_FAIL:-}" ]; then return 1; fi; printf '%s\n' "$GH_REF_OBJECT" ;;
+    *"git/tags/"*) printf '%s\n' "$GH_TAG_OBJECT" ;;
+  esac
+}`
 	const digestRef = imageName + "@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	const identityPrefix = "https://github.com/ovumcy/ovumcy-web/.github/workflows/docker-image.yml@"
+	const tagCommit = "5049126aa1b2c3d4e5f60718293a4b5c6d7e8f90"
+	const tagObject = "0123456789abcdef0123456789abcdef01234567"
 
 	env := func(extra map[string]string) map[string]string {
 		base := map[string]string{
 			"TAG":               "v1.9.2",
 			"GITHUB_REPOSITORY": "ovumcy/ovumcy-web",
 			"IMAGE_DIGEST":      digestRef,
+			"GH_REF_OBJECT":     "commit " + tagCommit,
 		}
 		for key, value := range extra {
 			base[key] = value
@@ -526,24 +421,64 @@ gh() { printf 'GH %s\n' "$*" >&2; }`
 		return base
 	}
 
-	output, written, err := runWorkflowStep(t, promoteWorkflow, promoteJob, promoteVerifyStep, stubs, env(nil))
-	if err != nil {
-		t.Fatalf("the verification step failed: %v\n%s", err, output)
+	const wantPattern = `^https://github\.com/ovumcy/ovumcy-web/\.github/workflows/docker-image\.yml@refs/tags/v1[.]9[.]2$`
+	// A lightweight tag names the commit; an annotated one names a tag object
+	// that is followed once to it. Both must bind every check to the commit.
+	for _, tagCase := range []struct {
+		name  string
+		extra map[string]string
+	}{
+		{name: "a lightweight tag", extra: nil},
+		{name: "an annotated tag", extra: map[string]string{"GH_REF_OBJECT": "tag " + tagObject, "GH_TAG_OBJECT": "commit " + tagCommit}},
+	} {
+		t.Run(tagCase.name, func(t *testing.T) {
+			output, written, err := runWorkflowStep(t, promoteWorkflow, promoteJob, promoteVerifyStep, stubs, env(tagCase.extra))
+			if err != nil {
+				t.Fatalf("the verification step failed: %v\n%s", err, output)
+			}
+			if want := "tag_sha=" + tagCommit + "\nidentity_regexp=" + wantPattern + "\n"; written != want {
+				t.Fatalf("the step exported %q, want %q — the Docker Hub check reads these outputs", written, want)
+			}
+			for _, want := range []string{
+				"GH api repos/ovumcy/ovumcy-web/git/ref/tags/v1.9.2 ",
+				"COSIGN verify --certificate-identity-regexp " + wantPattern + " --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-sha " + tagCommit + " " + digestRef,
+				// The attestation is held to the same signer as the signature:
+				// the workflow file, the release's own tag ref and its commit.
+				"GH attestation verify oci://" + digestRef + " --repo ovumcy/ovumcy-web --signer-workflow ovumcy/ovumcy-web/.github/workflows/docker-image.yml --source-ref refs/tags/v1.9.2 --source-digest " + tagCommit + "\n",
+			} {
+				if !strings.Contains(output, want) {
+					t.Errorf("the step never ran %q:\n%s", want, output)
+				}
+			}
+		})
 	}
 
-	const wantPattern = `^https://github\.com/ovumcy/ovumcy-web/\.github/workflows/docker-image\.yml@refs/tags/v1[.]9[.]2$`
-	if want := "identity_regexp=" + wantPattern + "\n"; written != want {
-		t.Fatalf("the step exported %q, want %q — the Docker Hub check reads this output", written, want)
-	}
-	for _, want := range []string{
-		"COSIGN verify --certificate-identity-regexp " + wantPattern + " --certificate-oidc-issuer https://token.actions.githubusercontent.com " + digestRef,
-		// The attestation is held to the same signer as the signature: the
-		// workflow file, and the release's own tag ref.
-		"GH attestation verify oci://" + digestRef + " --repo ovumcy/ovumcy-web --signer-workflow ovumcy/ovumcy-web/.github/workflows/docker-image.yml --source-ref refs/tags/v1.9.2",
+	// A tag that does not resolve to a full commit SHA refuses before cosign
+	// is asked: an empty or short value would drop the commit binding.
+	for _, refusal := range []struct {
+		name  string
+		extra map[string]string
+	}{
+		{name: "an empty ref record", extra: map[string]string{"GH_REF_OBJECT": ""}},
+		{name: "a short sha", extra: map[string]string{"GH_REF_OBJECT": "commit 5049126"}},
+		{name: "an uppercase sha", extra: map[string]string{"GH_REF_OBJECT": "commit " + strings.ToUpper(tagCommit)}},
+		{name: "a tag object naming a tree", extra: map[string]string{"GH_REF_OBJECT": "tag " + tagObject, "GH_TAG_OBJECT": "tree " + tagCommit}},
+		{name: "a ref the API did not answer", extra: map[string]string{"GH_REF_FAIL": "1"}},
 	} {
-		if !strings.Contains(output, want) {
-			t.Errorf("the step never ran %q:\n%s", want, output)
-		}
+		t.Run(refusal.name, func(t *testing.T) {
+			output, _, err := runWorkflowStep(t, promoteWorkflow, promoteJob, promoteVerifyStep, stubs, env(refusal.extra))
+			if err == nil {
+				t.Fatalf("the step went on without the tag's commit.\n%s", output)
+			}
+			if strings.Contains(output, "COSIGN verify") || strings.Contains(output, "GH attestation verify") {
+				t.Errorf("the step verified without binding the tag's commit:\n%s", output)
+			}
+		})
+	}
+
+	output, _, err := runWorkflowStep(t, promoteWorkflow, promoteJob, promoteVerifyStep, stubs, env(nil))
+	if err != nil {
+		t.Fatalf("the verification step failed: %v\n%s", err, output)
 	}
 
 	pattern := regexp.MustCompile(wantPattern)
@@ -806,11 +741,15 @@ func releaseRegistryShims(t *testing.T) string {
 // produced. Only a by-digest `not found` and a rate limit are asked again.
 func TestTheMirrorCopyIsVerifiedBeforeLatestMovesAnywhere(t *testing.T) {
 	const identity = `^stub-identity-the-mirror-must-pass-through@`
+	// The tag's commit, as the GHCR verification exports it: the mirror's
+	// signature is bound to it as well as to the identity.
+	const tagCommit = "5049126aa1b2c3d4e5f60718293a4b5c6d7e8f90"
 	verifyCall := []string{
 		"COSIGN verify-blob-attestation --new-bundle-format --bundle ",
 		" --type https://sigstore.dev/cosign/sign/v1 --digest " + strings.TrimPrefix(releaseSubjectDigest, "sha256:") +
 			" --digestAlg sha256 --certificate-identity-regexp " + identity +
-			" --certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
+			" --certificate-oidc-issuer https://token.actions.githubusercontent.com" +
+			" --certificate-github-workflow-sha " + tagCommit + "\n",
 	}
 	const (
 		indexRead     = "ORAS manifest fetch --output "
@@ -853,6 +792,8 @@ func TestTheMirrorCopyIsVerifiedBeforeLatestMovesAnywhere(t *testing.T) {
 		{name: "a bundle that does not hash to its layer digest", env: map[string]string{"ORAS_WRONG_BUNDLE": "1"}, wantHubReads: 1, wantNoVerifyOf: true, wantRefusal: "do not hash to that digest"},
 		{name: "a read refused for another reason is an answer", env: map[string]string{"ORAS_READ_ERROR": "Error: Get \"https://registry-1.docker.io/v2/\": dial tcp: i/o timeout"}, wantNoVerifyOf: true, wantRefusal: "not because Docker Hub lacks it"},
 		{name: "an empty identity", env: map[string]string{"IDENTITY_REGEXP": ""}, wantRefusal: "accepts any signer"},
+		{name: "an empty tag commit", env: map[string]string{"TAG_SHA": ""}, wantRefusal: "not a 40-hex SHA"},
+		{name: "a short tag commit", env: map[string]string{"TAG_SHA": "5049126"}, wantRefusal: "not a 40-hex SHA"},
 		// A rate limit is asked again on its own budget: three attempts here.
 		{name: "a rate limit on the verification lifts", env: map[string]string{"COSIGN_FAILS": "2", "COSIGN_MESSAGE": rateLimited}, wantCalls: 3, wantHubReads: 1, wantTagWord: "present"},
 		{name: "a rate limit on the verification that never lifts", env: map[string]string{"COSIGN_FAILS": "99", "COSIGN_MESSAGE": rateLimited}, wantCalls: 3, wantRefusal: "was refused by a registry's rate limit on all 3 attempts"},
@@ -865,7 +806,7 @@ func TestTheMirrorCopyIsVerifiedBeforeLatestMovesAnywhere(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			env := map[string]string{
 				"TAG": "v1.9.2", "DIGEST": releaseSubjectDigest, "STUB_DIGEST": releaseSubjectDigest, "IMAGE_PATH": imagePath,
-				"IDENTITY_REGEXP": identity, "MANIFEST_ACCEPT": "x",
+				"IDENTITY_REGEXP": identity, "TAG_SHA": tagCommit, "MANIFEST_ACCEPT": "x",
 				// The budget is the fixture's, as the publish job's mirror
 				// fixtures use theirs: what the step owes is to wait out a late
 				// read and refuse one that never answers.

@@ -411,7 +411,7 @@ func TestThePromotionStepsAreWiredToTheValuesTheyJudge(t *testing.T) {
 		{promoteResolveStep, map[string]string{"TAG": tagExpr, "IMAGE_PATH": pathExpr}},
 		{promoteVerifyStep, map[string]string{"TAG": tagExpr, "IMAGE_DIGEST": "${{ steps.image.outputs.name }}@${{ steps.release.outputs.digest }}"}},
 		{promoteHubCopyStep, map[string]string{"DIGEST": digestExpr, "IMAGE_PATH": pathExpr}},
-		{promoteHubVerifyStep, map[string]string{"TAG": tagExpr, "DIGEST": digestExpr, "IMAGE_PATH": pathExpr, "IDENTITY_REGEXP": patternExpr}},
+		{promoteHubVerifyStep, map[string]string{"TAG": tagExpr, "DIGEST": digestExpr, "IMAGE_PATH": pathExpr, "IDENTITY_REGEXP": patternExpr, "TAG_SHA": "${{ steps.verify.outputs.tag_sha }}"}},
 		{promoteRecheckStep, map[string]string{"TAG": tagExpr}},
 		{promoteGhcrMoveStep, map[string]string{"DIGEST": digestExpr, "IMAGE_PATH": pathExpr}},
 		{promoteGhcrCheckStep, map[string]string{"DIGEST": digestExpr, "IMAGE_PATH": pathExpr}},
