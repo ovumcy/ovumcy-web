@@ -1,4 +1,0 @@
-### Security
-
-- **The root `docker-compose.yml` reads the app secret from a file, like the example stacks.** It mounts `./secrets/ovumcy_secret_key` as a compose secret and points `SECRET_KEY_FILE` at it, so `docker inspect` no longer shows the key; `docker compose up` refuses to start until the file exists. `SECRET_KEY` in `.env` still works and still takes precedence. The Quick Start and the self-hosted guide say how to create the file.
-- **Upgrade: an existing instance puts its current key in the file.** Copy the `SECRET_KEY` value from `.env` into `./secrets/ovumcy_secret_key`, never a newly generated one: a new key replaces the instance key the moment `SECRET_KEY` leaves `.env`, which disarms calendar feeds and breaks 2FA. To keep passing `SECRET_KEY` in `.env`, delete the service's `secrets:` entry and the top-level `secrets:` block from the compose file instead.

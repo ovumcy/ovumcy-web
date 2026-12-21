@@ -1,3 +1,0 @@
-### Changed
-
-- **Sign-up and first setup match the new design.** Registration is one centred card titled "Create account", and the where-your-data-lives box reads as one paragraph with the same statements as before. The first-setup date picker starts the week on the day your language uses (Monday in most of them) and titles the month as a heading ("December 2026"). Its wording is shorter: two intro lines, short switch titles with a one-line explanation beside each, and "Your goal" as the question. The same two explanations are now used on the cycle settings card. The progress bar is thicker, form labels and fields are sized to the design, and the language menu in the guest header shows only the language code.
