@@ -85,7 +85,9 @@ If your deployment treats any `user_id` in a log — or the webhook destination 
 Two more lines are written whatever `AUDIT_LOG_ENABLED` says. Neither names an account, an email or a token, and both are the only default-on trace of the traffic they describe:
 
 - `rate limit reached: method=<verb> path=<sanitized path> retry_after=<seconds>` — an edge limiter refused a request. The path goes through the same sanitizer as the request log's path column. It is the one always-on sign that a sign-in, recovery or feed endpoint was hammered past its budget; the line carries no account, so it says that a limit was reached and not whose password was guessed.
-- `request rejected: 431 request header fields too large — the request head did not fit the server read buffer` — a request whose head overflowed the read buffer. Nothing is logged about the request, because nothing was parsed; the request log's own entry for it reads `404 | GET | /`, which is not a real not-found.
+- `request rejected: 431 request header fields too large — the request head did not fit the server read buffer` — a request whose head overflowed the read buffer. Nothing is logged about the request, because nothing was parsed, and the request log writes no entry for it.
+- `request rejected: <status> — the request head did not parse` — any other head that did not parse (`400`, `408`), for the same reason.
+- `request rejected before routing: <status>` — an answer the server gives before any middleware runs: an unknown method (`501`) or a request naming too many trailers (`431`). The method and path are left out: an unknown method is client-chosen bytes.
 
 The start of the process writes a stable set of lines too. A start you did not cause is itself a finding (the container was restarted or recreated), and the lines below are the ones a review matches by fragment. They carry counts only:
 

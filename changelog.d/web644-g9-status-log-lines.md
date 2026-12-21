@@ -1,0 +1,3 @@
+### Fixed
+
+- **Requests the server refuses before routing now leave a log line.** An unknown request method (`501`) and a request naming too many trailers (`431`) were answered before any middleware ran and left no trace in the log; each now logs `request rejected before routing: <status>`, without the client-chosen method or path. A request head that overflows the read buffer no longer adds a misleading `404 | GET | /` request-log entry beside its explicit `431` line, and a head that fails to parse for another reason logs `request rejected: <status> — the request head did not parse`. `docs/security/logging.md` and `docs/self-hosted.md` list the lines.

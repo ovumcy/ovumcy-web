@@ -338,15 +338,18 @@ func newOvumcyErrorHandler(handler *api.Handler, hstsEnabled bool) fiber.ErrorHa
 		}
 		// A request head that overflows the read buffer answers through the same
 		// mapped spec as everything else — RespondRequestHeadersTooLarge resolves the
-		// identical 431 entry — plus an explicit log line. Without that line the
-		// rejection is effectively invisible to the operator: the head never parsed,
-		// so by the time the request logger runs the context carries no method or
-		// path and the entry reads "404 | GET | /" — indistinguishable from ordinary
-		// not-found noise, while the user is looking at a 431. Nothing about the
-		// request is logged; there is nothing parsed to log.
+		// identical 431 entry — plus an explicit log line, the only record of it:
+		// the head never parsed, so the request logger skips it (see
+		// newRequestLogger). Nothing about the request is logged; there is nothing
+		// parsed to log.
 		if fiberErr.Code == fiber.StatusRequestHeaderFieldsTooLarge {
 			log.Printf("request rejected: 431 request header fields too large — the request head did not fit the server read buffer")
 			return handler.RespondRequestHeadersTooLarge(c)
+		}
+		// Any other head that did not parse (400, 408) gets its own line too: the
+		// request logger skips a reset head, whose entry would read "GET /".
+		if c.Request().Header.Len() == 0 {
+			log.Printf("request rejected: %d — the request head did not parse", fiberErr.Code)
 		}
 		return handler.RespondTransportError(c, fiberErr.Code)
 	}
@@ -541,6 +544,14 @@ const requestLoggerFormat = "${time} | ${status} | ${latency} | ${method} | ${re
 
 func newRequestLogger(output io.Writer) fiber.Handler {
 	config := logger.Config{
+		// A head fasthttp could not parse reaches the chain reset (no header at
+		// all) with its refusal status already seeded, and would log as an
+		// ordinary "404 | GET | /"; newOvumcyErrorHandler logs it under its real
+		// status instead. A parsed request, header-less HTTP/1.0 included, enters
+		// at 200 and is logged as usual.
+		Next: func(c fiber.Ctx) bool {
+			return c.Request().Header.Len() == 0 && c.Response().StatusCode() >= fiber.StatusBadRequest
+		},
 		Format:     requestLoggerFormat,
 		TimeFormat: time.RFC3339,
 		TimeZone:   "UTC",
@@ -630,6 +641,9 @@ func stampPreRoutingResponses(app *fiber.App, enableStrictTransportSecurity bool
 		applySecurityHeaders(header.Set, string(ctx.Path()), enableStrictTransportSecurity)
 		// A bare answer is never a cacheable static file, whatever path it names.
 		header.Set("Cache-Control", "no-store")
+		// No middleware ran, so the request logger wrote nothing either. The
+		// method and path are left out: an unknown method is client-chosen bytes.
+		log.Printf("request rejected before routing: %d", ctx.Response.StatusCode())
 	}
 }
 
