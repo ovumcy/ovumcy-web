@@ -105,7 +105,7 @@ For production-style setups:
 > - **Sign-up closes after the first account** unless `REGISTRATION_MODE=open` is set; `OIDC_AUTO_PROVISION=true` refuses to start without it.
 > - **SSO accepts only an ID token issued to Ovumcy alone:** use a dedicated client; ZITADEL needs `OIDC_ALLOWED_EXTRA_AUDIENCES` ([docs/oidc.md](docs/oidc.md)).
 > - **The first start rebinds field-encrypted values:** [Upgrading from v2.5.x](docs/self-hosted.md#upgrading-from-v25x-field-encryption-is-rebound-on-start).
-> - **Going back to v2.5.0** means restoring the pre-upgrade backup: [Downgrading from v3.0.0 to v2.5.0](docs/self-hosted.md#downgrading-from-v300-to-v250).
+> - **Going back to v2.5.0** means restoring the pre-upgrade backup and re-revoking every account by hand: [Downgrading from v3.0.0 to v2.5.0](docs/self-hosted.md#downgrading-from-v300-to-v250).
 >
 > Then follow the [Safe Upgrade Procedure](docs/self-hosted.md#safe-upgrade-procedure). Coming from a release before v2.1.0: [Historical upgrade notes](docs/self-hosted.md#historical-upgrade-notes).
 
