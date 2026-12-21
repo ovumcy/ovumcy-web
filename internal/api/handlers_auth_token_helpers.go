@@ -398,7 +398,7 @@ func (handler *Handler) currentSessionKeptTTL(c fiber.Ctx) (time.Duration, bool)
 	if session, ok := currentAuthSession(c); ok && session != nil && session.ExpiresAt != nil {
 		expiresAt = &session.ExpiresAt.Time
 	}
-	return keptSessionTTL(expiresAt, time.Now(), ceiling)
+	return keptSessionTTL(expiresAt, handler.clockNow(), ceiling)
 }
 
 // keptSessionTTL is the lifetime a re-issued session keeps: what is left of the

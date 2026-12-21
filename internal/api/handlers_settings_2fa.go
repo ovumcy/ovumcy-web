@@ -144,7 +144,7 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 	// refuses before the code is checked, the correct code included. A code
 	// that verifies yields the step it matched, which EnableTOTP records as
 	// consumed, so this code cannot also pass the next sign-in challenge.
-	attempt := services.ReauthAttempt{ClientKey: requestClientKey(c), UserID: user.ID, Now: time.Now()}
+	attempt := services.ReauthAttempt{ClientKey: requestClientKey(c), UserID: user.ID, Now: handler.clockNow()}
 	enrollBudget := handler.totpService.EnrollCodeBudget(handler.secretKey)
 	enrollmentStep, err := handler.totpService.VerifyEnrollmentCode(enrollBudget, attempt, rawSecret, code)
 	if err != nil {
