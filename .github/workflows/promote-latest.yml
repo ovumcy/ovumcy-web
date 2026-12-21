@@ -7,13 +7,14 @@ name: Promote latest
 # only then writes the alias. Signatures and attestations belong to a digest, so
 # the alias this writes is covered by the ones that exist.
 #
-# Why a separate workflow and not an input of docker-image.yml: `latest` now
-# moves with a release tag's own publish run. What is left for a manual path is
-# the case no tag push covers — `latest` still serving a pre-release build from
-# before that rule, a release whose run was repaired by hand, or a release the
-# Docker Hub mirror never received — and that case must not need a rebuild, a
+# This is the ONLY workflow that writes `latest`. A release tag's run of
+# docker-image.yml publishes and signs `vX.Y.Z` alone and refuses a tag list
+# that carries `latest`; `latest` moves here, after the operator's own check of
+# the release and after this workflow re-verifies the signature and the
+# provenance bound to the tag's ref AND its commit. It also repairs a release
+# the Docker Hub mirror never received, and none of it needs a rebuild, a
 # re-scan or a second signature. Folding it into the publishing workflow would
-# also hand its `id-token`, `attestations: write` and build steps to a path that
+# hand its `id-token`, `attestations: write` and build steps to a path that
 # needs none of them; this one holds `packages: write` and nothing wider, and
 # its own identity never signs anything.
 #
@@ -43,9 +44,9 @@ permissions:
 
 # One promotion at a time: two dispatches racing would leave `latest` on
 # whichever finished last, which is not necessarily the one asked for last.
-# Release tag runs of docker-image.yml are NOT in this group, and must not be:
-# GitHub holds one pending run per group and cancels the rest, which a release
-# can never be. They are met by the check right before the first write below.
+# Release tag runs of docker-image.yml are NOT in this group: they never write
+# `latest`, and a higher tag pushed meanwhile is met by the check right before
+# the first write below.
 concurrency:
   group: promote-latest
   cancel-in-progress: false
@@ -103,8 +104,7 @@ jobs:
           # or a name that is not a version is never `latest`), and a name that
           # is not one must be refused before it is put into the lookup below.
           # The shape, the listing and the `sort -V` (v1.10.0 is above v1.9.2)
-          # are the checked-in script's, the one docker-image.yml's decision
-          # runs too. A listing that cannot be read refuses: guessing either
+          # are the checked-in script's. A listing that cannot be read refuses: guessing either
           # way could move `latest` backwards.
           rc=0
           highest="$(bash "${GITHUB_WORKSPACE}/scripts/ci/highest-stable-tag.sh" "$TAG")" || rc=$?
@@ -276,6 +276,14 @@ jobs:
         #
         # The attestation is held to the same signer: the workflow file and the
         # tag ref are asked of GitHub's record, not just the repository.
+        #
+        # Both are also bound to the tag's exact COMMIT, read from GitHub's
+        # ref record (an annotated tag is peeled to the commit it names): the
+        # certificate's workflow-SHA extension and the attestation's source
+        # digest must both be that commit. The ref alone names whatever the
+        # tag points at; the commit is the release that was reviewed. A value
+        # that is not a 40-hex SHA refuses, since an empty one drops the
+        # binding. `tag_sha` is handed on to the Docker Hub copy's check.
         id: verify
         shell: bash
         env:
@@ -294,18 +302,36 @@ jobs:
           repository_pattern="${GITHUB_REPOSITORY//./[.]}"
           tag_pattern="${TAG//./[.]}"
 
+          # The tag's commit. `git/ref/tags/<tag>` names either the commit
+          # (a lightweight tag) or a tag object (an annotated one), which is
+          # followed once to the commit it points at.
+          object="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha')"
+          read -r object_type object_sha <<< "$object"
+          if [ "$object_type" = "tag" ]; then
+            object="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${object_sha}" --jq '.object.type + " " + .object.sha')"
+            read -r object_type object_sha <<< "$object"
+          fi
+          if [ "$object_type" != "commit" ] || ! [[ "$object_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::tag ${TAG} does not resolve to a commit SHA (got '${object_type}' '${object_sha}'), so the signature cannot be bound to the release's commit. Nothing was changed."
+            exit 1
+          fi
+          tag_sha="$object_sha"
+          printf 'tag_sha=%s\n' "$tag_sha" >> "$GITHUB_OUTPUT"
+
           identity_regexp="^https://github\.com/${repository_pattern}/\.github/workflows/docker-image\.yml@refs/tags/${tag_pattern}\$"
           printf 'identity_regexp=%s\n' "$identity_regexp" >> "$GITHUB_OUTPUT"
 
           cosign verify \
             --certificate-identity-regexp "$identity_regexp" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-sha "$tag_sha" \
             "$IMAGE_DIGEST"
 
           gh attestation verify "oci://${IMAGE_DIGEST}" \
             --repo "${GITHUB_REPOSITORY}" \
             --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/docker-image.yml" \
-            --source-ref "refs/tags/${TAG}"
+            --source-ref "refs/tags/${TAG}" \
+            --source-digest "$tag_sha"
 
           echo "signature and provenance verified on ${IMAGE_DIGEST}."
 
@@ -494,6 +520,7 @@ jobs:
           DIGEST: ${{ steps.release.outputs.digest }}
           IMAGE_PATH: ${{ steps.image.outputs.path }}
           IDENTITY_REGEXP: ${{ steps.verify.outputs.identity_regexp }}
+          TAG_SHA: ${{ steps.verify.outputs.tag_sha }}
           VERIFY_ATTEMPTS: 4
           VERIFY_DELAY_SECONDS: 5
           RATE_LIMIT_ATTEMPTS: 4
@@ -503,6 +530,12 @@ jobs:
 
           if [ -z "${IDENTITY_REGEXP}" ]; then
             echo "::error::the signer identity pattern reached this step empty, and an empty --certificate-identity-regexp accepts any signer. Nothing was changed."
+            exit 1
+          fi
+          # The tag's commit, resolved and checked by the GHCR verification;
+          # an empty one would drop the commit binding below.
+          if ! [[ "${TAG_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the release's commit SHA reached this step as '${TAG_SHA}', not a 40-hex SHA, so the mirror's signature cannot be bound to it. Nothing was changed."
             exit 1
           fi
 
@@ -731,7 +764,8 @@ jobs:
               --digest "${DIGEST#sha256:}" \
               --digestAlg sha256 \
               --certificate-identity-regexp "${IDENTITY_REGEXP}" \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com; then
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-github-workflow-sha "${TAG_SHA}"; then
               verified="$referrer"
               break
             fi
@@ -745,11 +779,11 @@ jobs:
           echo "docker.io/${IMAGE_PATH}@${DIGEST} is the release and verifies on the mirror; Docker Hub holds its signature as ${verified} (attempt ${attempt} of ${VERIFY_ATTEMPTS})."
 
       - name: Check this tag is still the highest stable release
-        # Release tag runs of docker-image.yml do not queue behind this
-        # workflow, and a higher tag can be pushed during the minutes above.
-        # Asked once more, immediately before the first write of `latest` on
-        # either registry: the answer at the top of this run is stale by now.
-        # A higher tag keeps `latest` for its own run; this one writes nothing.
+        # A higher tag can be pushed during the minutes above. Asked once
+        # more, immediately before the first write of `latest` on either
+        # registry: the answer at the top of this run is stale by now. A
+        # higher tag gets `latest` through its own promotion; this one writes
+        # nothing.
         # The question is the checked-in script's, as at the top of the run.
         shell: bash
         env:

@@ -17,9 +17,11 @@ env:
 # has to live in the workflow that owns those jobs.
 #
 # `:main` is the moving PRE-RELEASE channel. `:latest` is not on it: it names
-# the newest stable release and is moved only by a release tag's run (the step
-# `Decide whether this run moves latest`) or by promote-latest.yml, which
-# points it at an already signed release digest. A branch run never writes it.
+# the newest stable release and is moved ONLY by promote-latest.yml, which
+# re-verifies the release digest's signature and provenance bound to the tag's
+# ref and its commit before it writes. Neither a branch run nor a release tag's
+# run writes it: a tag run publishes and signs `vX.Y.Z` alone, and the
+# promotion step refuses a tag list that carries `latest` at all.
 #
 # Publishing stays in one workflow rather than being copied into ci.yml so that
 # release tags and `:main` are built, scanned, signed and attested by the same
@@ -1084,8 +1086,7 @@ jobs:
     # commit never replaces a waiting newer one.
     #
     # A release tag moves no BRANCH alias (`vX.Y.Z` and `sha-…` name one
-    # commit; `:latest` is decided by the step `Decide whether this run moves
-    # latest`, against the tags that exist, not against the live image), so it
+    # commit; `:latest` is never written here, only by promote-latest.yml), so it
     # gets a group of its own, per tag: sharing `main`'s would let a later
     # `main` publish cancel a release waiting its turn, and a release is the
     # one publish nothing replaces. Inside this called workflow `github.ref` is
@@ -1202,73 +1203,6 @@ jobs:
             echo "name=ghcr.io/${path}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Decide whether this run moves latest
-        # `:latest` names the newest STABLE RELEASE, so only a release tag's run
-        # can move it, and only a tag that is the highest stable `vMAJOR.MINOR.PATCH`
-        # in the repository at this moment. It used to follow `main` through the
-        # metadata step's `is_default_branch`, which made the floating name an
-        # operator pulls by default a pre-release build; `:main` is that channel
-        # now and this run's branch path never writes the other.
-        #
-        # Three refusals, each a plain `false` and not an error, because the
-        # release itself still publishes under its own tag: a branch run; a tag
-        # with a pre-release suffix (`v1.10.0-rc.1`) or any other shape than three
-        # numeric components; and a stable tag that is not the highest, which is
-        # what a backport or a re-pushed older patch looks like and would
-        # otherwise move `:latest` backwards. Versions compare as numbers
-        # (`sort -V`: v1.10.0 is above v1.9.2), and the run's own tag is added to
-        # the list it is compared with, so a tag listing that lags this very push
-        # cannot make the tag lose to the one below it.
-        #
-        # The tag list that cannot be READ is an error: guessing `true` could
-        # move `:latest` backwards and guessing `false` would leave a new release
-        # without it, silently. Nothing is pushed yet, so a re-run costs nothing.
-        # The answer is read here, before a build and a scan that take minutes,
-        # and tag runs do not queue behind one another, so it can be stale by the
-        # time `:latest` is written. It is asked again immediately before each of
-        # the two writes — the promotion on GHCR and the alias loop of the Docker
-        # Hub mirror — and `latest` is dropped from the list there when a higher
-        # stable tag exists by then. What is left is the instant between that
-        # last read and the write itself; promote-latest.yml is the repair.
-        id: latest
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-
-          decide() {
-            echo "publish_latest=$1" >> "$GITHUB_OUTPUT"
-            echo "$2"
-          }
-
-          if [ "$REF_TYPE" != "tag" ]; then
-            decide false "ref type ${REF_TYPE}: only a release tag moves \`latest\`, so this run writes \`main\` and \`sha-…\` and leaves it where it is."
-            exit 0
-          fi
-
-          # The shape of a stable tag, the listing, the retries and `sort -V`
-          # are the checked-in script's, the same one every other place that
-          # asks this question runs; what each verdict means here is decided
-          # below.
-          rc=0
-          highest="$(bash "${GITHUB_WORKSPACE}/scripts/ci/highest-stable-tag.sh" "$REF_NAME")" || rc=$?
-          case "$rc" in
-            0) decide true "tag ${REF_NAME} is the highest stable release, so \`latest\` moves to it." ;;
-            1) decide false "tag ${REF_NAME} is below ${highest}, the highest stable release, so \`latest\` stays on that one." ;;
-            2)
-              echo "::error::the tags of ${GITHUB_REPOSITORY} could not be listed, so there is no way to tell whether ${REF_NAME} is the highest stable release and nothing is published."
-              exit 1
-              ;;
-            3) decide false "tag ${REF_NAME} is not a stable vMAJOR.MINOR.PATCH release, so it is published under its own name and \`latest\` stays put." ;;
-            *)
-              echo "::error::the highest-stable-tag check ended with status ${rc}, so there is no way to tell whether ${REF_NAME} is the highest stable release and nothing is published."
-              exit 1
-              ;;
-          esac
-
       # The image's one clock. BuildKit stamps every layer file, the image
       # config's `created` and its history with the time of the build unless it
       # is given SOURCE_DATE_EPOCH and told to rewrite layer timestamps, so two
@@ -1310,10 +1244,10 @@ jobs:
           labels: |
             org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
           # Without this the action's default (`latest=auto`) adds `latest` to
-          # EVERY tag event on its own, whatever the raw line below says: a
-          # pre-release or a backport tag would move the alias the decision
-          # step above just refused it. Off here, `latest` is in the list only
-          # when that step answered `true`.
+          # EVERY tag event on its own. `latest` moves only through
+          # promote-latest.yml, after the release digest is verified against
+          # the tag's ref and commit, so no line here asks for it and the
+          # promotion refuses a list that carries it anyway.
           flavor: latest=false
           # `sha-<short>` is the commit's name, written by the first publish of
           # that commit — the push to `main` — and never rewritten (the
@@ -1322,13 +1256,12 @@ jobs:
           # a tag run does not ask for it: asked, it would collide with the
           # `main` publish of its own commit on every release.
           tags: |
-            type=raw,value=latest,enable=${{ steps.latest.outputs.publish_latest == 'true' }}
             type=ref,event=branch
             type=ref,event=tag
             type=sha,enable=${{ github.ref_type != 'tag' }}
 
       # NOTHING PUBLIC EXISTS UNTIL THE SIGNATURE DOES. The push used to carry
-      # `steps.meta.outputs.tags` — `vX.Y.Z`, `latest`, `main`, `sha-…` — so the
+      # `steps.meta.outputs.tags` — `vX.Y.Z`, `main`, `sha-…` — so the
       # public aliases were created by the push itself, and `Install Cosign`,
       # `Sign Docker image` and `Attest build provenance` all ran AFTER it. A
       # failure in any of them turned the workflow red with the release already
@@ -1659,15 +1592,22 @@ jobs:
         # BEFORE the tags exist, so a signature that does not verify costs a red
         # workflow and an untagged manifest rather than a release.
         #
-        # The identity is matched by prefix rather than by ref, because this
-        # workflow signs under two of them: `refs/tags/vX.Y.Z` on a release and
-        # `refs/heads/main` when ci.yml calls it for `:main`. README.md pins
-        # the tag form, which is the stricter question an operator asks about a
-        # release; this is the workflow asserting its own identity.
+        # The identity is bound to THIS run's exact ref and commit: the signer
+        # URI must end in `docker-image.yml@<this run's ref>`, and the
+        # certificate's workflow-SHA extension must be this run's commit. This
+        # workflow signs under two refs — `refs/tags/vX.Y.Z` on a release and
+        # `refs/heads/main` when ci.yml calls it for `:main` (a called
+        # workflow's `github.ref`/`github.sha` are the caller's, and so are the
+        # signer URI's ref and the certificate's commit) — and a prefix match
+        # would accept a signature made on the other one, or on any branch
+        # that carries this file. The provenance check is bound the same way:
+        # signer workflow, source ref and source commit.
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           IMAGE_DIGEST: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+          RUN_REF: ${{ github.ref }}
+          RUN_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
@@ -1685,20 +1625,47 @@ jobs:
           esac
           repository_pattern="${GITHUB_REPOSITORY//./[.]}"
 
+          # The ref is spliced into the same pattern and escaped the same way
+          # (`refs/tags/v3.0.0` carries dots). The commit must be a full
+          # 40-hex SHA: an empty one would drop the binding it exists for.
+          case "$RUN_REF" in
+            refs/heads/* | refs/tags/*) ;;
+            *)
+              echo "::error::this run's ref '${RUN_REF}' is neither a branch nor a tag, so the signer identity cannot be bound to it."
+              exit 1
+              ;;
+          esac
+          case "$RUN_REF" in
+            *[!A-Za-z0-9._/-]*)
+              echo "::error::this run's ref ${RUN_REF} carries a character this identity pattern cannot escape, so the signer identity cannot be pinned."
+              exit 1
+              ;;
+          esac
+          if ! [[ "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::this run's commit '${RUN_SHA}' is not a 40-hex SHA, so the signature cannot be bound to it."
+            exit 1
+          fi
+          ref_pattern="${RUN_REF//./[.]}"
+
           # Built once and handed on as a step output rather than spelled a
           # second time at the mirror. The escaping above is the whole subject
           # of this block, and a pattern rebuilt elsewhere is a second place
           # for a dot to stay unescaped — in the one field these checks exist
           # to pin. The mirror's check reads `steps.verify.outputs`.
-          identity_regexp="^https://github\.com/${repository_pattern}/\.github/workflows/docker-image\.yml@"
+          identity_regexp="^https://github\.com/${repository_pattern}/\.github/workflows/docker-image\.yml@${ref_pattern}\$"
           printf 'identity_regexp=%s\n' "$identity_regexp" >> "$GITHUB_OUTPUT"
 
           cosign verify \
             --certificate-identity-regexp "$identity_regexp" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-sha "$RUN_SHA" \
             "$IMAGE_DIGEST"
 
-          gh attestation verify "oci://${IMAGE_DIGEST}" --repo "${GITHUB_REPOSITORY}"
+          gh attestation verify "oci://${IMAGE_DIGEST}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/docker-image.yml" \
+            --source-ref "$RUN_REF" \
+            --source-digest "$RUN_SHA"
 
           echo "signature and provenance verified on ${IMAGE_DIGEST}, which may now be promoted."
 
@@ -1839,9 +1806,8 @@ jobs:
         # not answer leaves nothing to say the alias would move forward. The one
         # absence that is an answer is no `main` tag at all, the first publish.
         # A release tag publishes names for one commit and moves no branch
-        # alias, so it is not asked; whether it moves `latest` is the step
-        # `Decide whether this run moves latest`'s question, answered against
-        # the tags that exist rather than against what is live. The refusal fails the job on purpose: the digest this
+        # alias, so it is not asked; it never moves `latest` either, which only
+        # promote-latest.yml writes. The refusal fails the job on purpose: the digest this
         # run pushed stays untagged, nothing is promoted or mirrored, and the
         # newer commit's publish owns the aliases.
         shell: bash
@@ -1977,10 +1943,9 @@ jobs:
         # other side, since a re-created index need not hash to the digest the
         # signature covers.
         #
-        # `latest_dropped` is the one output: `true` when the list carried
-        # `latest` and a higher stable tag existed by the time of the write, so
-        # the alias was left to that tag's run. The checks that follow read it
-        # to stop asking about an alias this run never meant to write.
+        # `latest` is not this workflow's to write: promote-latest.yml moves it,
+        # after verifying the release digest bound to the tag's ref and commit.
+        # A `latest` in the list refuses the WHOLE list before the first write.
         id: promote
         shell: bash
         env:
@@ -1991,34 +1956,8 @@ jobs:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ github.token }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-
-          # Whether this run's tag is the highest stable release tag NOW. The
-          # decision step answered it before a build and a scan, and tag runs do
-          # not serialise (a pending run in a shared group is cancelled, which a
-          # release must never be), so the answer is asked again here, right
-          # before `latest` could be written. The same listing and the same
-          # script as that step; a listing that cannot be read ends the step
-          # with nothing written, as it does there.
-          still_highest_stable_tag() {
-            local rc=0
-            bash "${GITHUB_WORKSPACE}/scripts/ci/highest-stable-tag.sh" "$REF_NAME" > /dev/null || rc=$?
-            case "$rc" in
-              0) return 0 ;;
-              1) return 1 ;;
-              2)
-                echo "::error::the tags of ${GITHUB_REPOSITORY} could not be listed, so there is no way to tell whether ${REF_NAME} is still the highest stable release, and nothing is promoted."
-                exit 1
-                ;;
-              *)
-                echo "::error::the highest-stable-tag check ended with status ${rc}, so there is no way to tell whether ${REF_NAME} is still the highest stable release, and nothing is promoted."
-                exit 1
-                ;;
-            esac
-          }
 
           if [ -z "$(printf '%s' "${TAG_REFS}" | tr -d '[:space:]')" ]; then
             echo "::error::the metadata step produced no tag to promote, so this run would publish a digest nothing points at. Check the \`docker/metadata-action\` step's \`tags:\` for the event that started this run."
@@ -2129,18 +2068,14 @@ jobs:
             printf -v tags '%s%s\n' "${tags}" "${tag}"
           done <<< "${TAG_REFS}"
 
-          # The last read before the first write. A higher stable tag that
-          # appeared during the build takes `latest` with its own run; this one
-          # still publishes its version tag.
-          latest_dropped=false
+          # FAIL CLOSED on `latest`. Only promote-latest.yml writes it, after
+          # its own verification bound to the tag's ref and commit; a list that
+          # carries it here means the metadata step was changed, and nothing at
+          # all is written from such a list.
           if grep -qx 'latest' <<<"${tags}"; then
-            if ! still_highest_stable_tag; then
-              tags="$(printf '%s' "${tags}" | { grep -vx 'latest' || true; })"
-              latest_dropped=true
-              echo "a higher stable release tag exists now, so this run leaves \`latest\` to it and writes the rest."
-            fi
+            echo "::error::the tag list carries \`latest\`, which this workflow never writes: \`latest\` moves only through promote-latest.yml, after it verifies the release bound to its tag and commit. Nothing was promoted."
+            exit 1
           fi
-          echo "latest_dropped=${latest_dropped}" >> "$GITHUB_OUTPUT"
 
           # WRITTEN ONCE. A release tag (`v*`) and a commit tag (`sha-*`) name
           # one artifact for good: a re-run of this workflow rebuilds the same
@@ -2151,7 +2086,7 @@ jobs:
           # at this run's signed digest is written again, which changes
           # nothing; present at any other digest refuses the whole list before
           # the first write. A read that does not answer either way refuses
-          # too. `main` and `latest` are moving aliases and are not asked.
+          # too. `main` is a moving alias and is not asked.
           while IFS= read -r tag; do
             case "$tag" in
               v*|sha-*) ;;
@@ -2219,7 +2154,6 @@ jobs:
           TAG_REFS: ${{ steps.meta.outputs.tags }}
           IMAGE_NAME: ${{ steps.image.outputs.name }}
           IMAGE_PATH: ${{ steps.image.outputs.path }}
-          LATEST_DROPPED: ${{ steps.promote.outputs.latest_dropped }}
         run: |
           set -euo pipefail
 
@@ -2273,13 +2207,6 @@ jobs:
                 exit 1
                 ;;
             esac
-
-            # The one alias this run may have declined to write: `latest`, when
-            # the promotion found a higher stable tag by the time it wrote.
-            if [ "${tag}" = "latest" ] && [ "${LATEST_DROPPED:-}" = "true" ]; then
-              echo "${ref} was left to a higher stable release by this run, so it is not asked about here."
-              continue
-            fi
 
             head_status="$(
               curl -sS --connect-timeout 10 --max-time 60 --retry 3 --retry-delay 2 --retry-all-errors \
@@ -2462,10 +2389,6 @@ jobs:
         # first, after the same step's pushes to Docker Hub had been accepted:
         # the credential reached cosign, and the throttle still answered.
         # `scripts/releasegate` reads these two off the block as well.
-        #
-        # `latest_dropped` is this step's output, for the reason the
-        # promotion's is: `true` when `latest` was left out of the alias loop
-        # because a higher stable tag exists by then.
         id: mirror
         if: ${{ env.DOCKERHUB_PUBLISH_USERNAME != '' }}
         shell: bash
@@ -2475,38 +2398,13 @@ jobs:
           IMAGE_NAME: ${{ steps.image.outputs.name }}
           MIRROR_NAME: docker.io/${{ steps.image.outputs.path }}
           IDENTITY_REGEXP: ${{ steps.verify.outputs.identity_regexp }}
-          PROMOTE_LATEST_DROPPED: ${{ steps.promote.outputs.latest_dropped }}
           GH_TOKEN: ${{ github.token }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
           VERIFY_ATTEMPTS: 4
           VERIFY_DELAY_SECONDS: 5
           RATE_LIMIT_ATTEMPTS: 4
           RATE_LIMIT_DELAY_SECONDS: 30
         run: |
           set -euo pipefail
-
-          # Whether this run's tag is the highest stable release tag NOW — the
-          # same question, listing and `sort -V` as the promotion's, asked again
-          # here because the sign and the read-back above can wait minutes on a
-          # rate limit. A listing that cannot be read ends the step before any
-          # alias is written.
-          still_highest_stable_tag() {
-            local rc=0
-            bash "${GITHUB_WORKSPACE}/scripts/ci/highest-stable-tag.sh" "$REF_NAME" > /dev/null || rc=$?
-            case "$rc" in
-              0) return 0 ;;
-              1) return 1 ;;
-              2)
-                echo "::error::the tags of ${GITHUB_REPOSITORY} could not be listed, so there is no way to tell whether ${REF_NAME} is still the highest stable release. No Docker Hub alias is written, so nothing is published there this run."
-                exit 1
-                ;;
-              *)
-                echo "::error::the highest-stable-tag check ended with status ${rc}, so there is no way to tell whether ${REF_NAME} is still the highest stable release. No Docker Hub alias is written, so nothing is published there this run."
-                exit 1
-                ;;
-            esac
-          }
 
           if [ -z "$(printf '%s' "${TAG_REFS}" | tr -d '[:space:]')" ]; then
             echo "::error::the metadata step produced no tag to mirror, so this run would copy a digest nothing points at."
@@ -2551,6 +2449,16 @@ jobs:
             fi
             tags+=("$tag")
           done <<< "${TAG_REFS}"
+
+          # FAIL CLOSED on `latest`, before a byte moves: as on GHCR, only
+          # promote-latest.yml writes it, after its own verification bound to
+          # the tag's ref and commit.
+          for tag in "${tags[@]}"; do
+            if [ "${tag}" = "latest" ]; then
+              echo "::error::the tag list carries \`latest\`, which this workflow never writes: \`latest\` moves only through promote-latest.yml, after it verifies the release bound to its tag and commit. Nothing was mirrored."
+              exit 1
+            fi
+          done
 
           # THE MIRROR REPEATS THE ORDER THE GHCR RELEASE ABOVE FOLLOWS, and
           # for the same reason: a red run retracts no tag. The bytes cross
@@ -2837,25 +2745,6 @@ jobs:
           # mirror to a registry that answers `/v2/<path>/referrers/<digest>`
           # with a 404 means the aliases can no longer be written by `cosign
           # copy` after the signature.
-          #
-          # The last read before the first alias is written: the signing and
-          # the read-back above are where this step spends its minutes. A
-          # `latest` the promotion already dropped stays dropped, without
-          # asking again.
-          latest_dropped=false
-          tag_lines="$(printf '%s\n' "${tags[@]}")"
-          if grep -qx 'latest' <<<"${tag_lines}"; then
-            if [ "${PROMOTE_LATEST_DROPPED:-}" = "true" ] || ! still_highest_stable_tag; then
-              kept=()
-              for tag in "${tags[@]}"; do
-                [ "${tag}" = "latest" ] || kept+=("${tag}")
-              done
-              tags=("${kept[@]}")
-              latest_dropped=true
-              echo "a higher stable release tag exists now, so this run leaves \`latest\` on Docker Hub to it and writes the rest."
-            fi
-          fi
-          echo "latest_dropped=${latest_dropped}" >> "$GITHUB_OUTPUT"
 
           # An alias already naming the signed digest is left alone: where
           # Docker Hub tag immutability is enabled for the version and `sha-`
@@ -2905,7 +2794,6 @@ jobs:
           IMAGE_NAME: ${{ steps.image.outputs.name }}
           IMAGE_PATH: ${{ steps.image.outputs.path }}
           MIRROR_NAME: docker.io/${{ steps.image.outputs.path }}
-          LATEST_DROPPED: ${{ steps.mirror.outputs.latest_dropped }}
         run: |
           set -euo pipefail
 
@@ -2955,12 +2843,6 @@ jobs:
                 ;;
             esac
 
-            # As in the GHCR check: `latest` is not asked about when the mirror
-            # step left it to a higher stable release.
-            if [ "${tag}" = "latest" ] && [ "${LATEST_DROPPED:-}" = "true" ]; then
-              echo "${MIRROR_NAME}:${tag} was left to a higher stable release by this run, so it is not asked about here."
-              continue
-            fi
 
             head_status="$(
               curl -sS --connect-timeout 10 --max-time 60 --retry 3 --retry-delay 2 --retry-all-errors \
