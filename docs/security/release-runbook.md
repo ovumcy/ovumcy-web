@@ -94,6 +94,13 @@ re-run asks for approval again and rebuilds, and a version or `sha-*` tag alread
 re-pointed to a new digest. When `publish` refuses, its error names the way out: the
 `promote-latest.yml` dispatch for a missing Docker Hub mirror, or a new release tag.
 
+The tag run publishes and signs `vX.Y.Z` only; it never moves `latest`. Once the post-tag check in
+section 5 passes for `vX.Y.Z` — `cosign verify` bound to `refs/tags/vX.Y.Z` and the tag's commit
+(`--certificate-github-workflow-sha`), then `gh attestation verify` with `--source-ref` and
+`--source-digest` — move `latest` with `gh workflow run promote-latest.yml --ref main -f tag=vX.Y.Z`.
+That workflow re-verifies the signature and the provenance bound to the tag ref and the tag's exact
+commit before it writes either registry.
+
 ## 5. Check the result
 
 Run the verification commands from the README against the new tag and its commit — the image

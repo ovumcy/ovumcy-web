@@ -249,5 +249,7 @@ build-provenance attestation and an SBOM. Publication waits for the commit's own
 CI run and scans the exact image before pushing it, so a tag, `:main` or
 `:latest` never reaches the registry ahead of the checks for the commit it was
 built from. `:main` is the moving pre-release channel that follows the tip of
-`main`; `:latest` names the newest stable release and moves only with a release
-tag (or through the manually dispatched `promote-latest` workflow).
+`main`; `:latest` names the newest stable release and moves only through the
+manually dispatched `promote-latest` workflow, which re-verifies the release's
+signature and provenance bound to the tag and its commit first. A release tag
+publishes and signs `vX.Y.Z` alone.
