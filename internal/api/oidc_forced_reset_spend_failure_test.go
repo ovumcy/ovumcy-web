@@ -66,6 +66,7 @@ func TestOIDCForcedResetChallengeRefusesWhenTheRecoveryCodeSpendFails(t *testing
 			t.Parallel()
 			f := newForcedOIDCResetChallenge(t)
 			pending := f.pendingFromCallback(t)
+			priorHash := f.storedUser(t).RecoveryCodeHash
 			interceptRecoveryCodeSpend(t, f.database, testCase.act(f.user.ID))
 
 			assertForcedResetChallengeRefused(t, f.submit(t, pending, f.recoveryCode), testCase.wantStatus, testCase.wantKey)
@@ -74,8 +75,10 @@ func TestOIDCForcedResetChallengeRefusesWhenTheRecoveryCodeSpendFails(t *testing
 			if err := f.database.First(&stored, f.user.ID).Error; err != nil {
 				t.Fatalf("reload user: %v", err)
 			}
-			if stored.RecoveryCodeHash == "" {
-				t.Fatal("expected the recovery code to survive a refused spend")
+			// Equal, not merely non-empty: a spend that cleared the code and a
+			// re-mint that replaced it would also leave a hash behind.
+			if priorHash == "" || stored.RecoveryCodeHash != priorHash {
+				t.Fatal("expected the owner's recovery code to survive a refused spend unchanged")
 			}
 		})
 	}
