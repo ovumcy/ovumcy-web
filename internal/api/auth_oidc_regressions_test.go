@@ -1602,8 +1602,9 @@ func TestOIDCForcedResetChallengeRefusesOnceTheBudgetIsSpent(t *testing.T) {
 }
 
 // TestOIDCForcedResetChallengeRecoveryCodeIsSpentByTheReset pins the one-time
-// use of the recovery code on this path: it passes the challenge, the reset it
-// leads to rotates it, and a later forced reset refuses the old code.
+// use of the recovery code on this path: the challenge spends it, the reset it
+// leads to keeps the account's (now empty) recovery code as stored, and a
+// later forced reset refuses the old code.
 func TestOIDCForcedResetChallengeRecoveryCodeIsSpentByTheReset(t *testing.T) {
 	t.Parallel()
 	f := newForcedOIDCResetChallenge(t)
