@@ -55,7 +55,7 @@ Ovumcy is a menstrual cycle tracker you run on your own server. If the thought o
 
 > ⭐ **If Ovumcy is useful to you, star the repository.** Ovumcy is under active development, and stars are how people looking for a private cycle tracker find it. More ways to help: [Support the Project](#support-the-project).
 
-This README describes the current `main` branch. The latest tagged release is `v2.5.0`.
+This README describes the current `main` branch. The latest tagged release is `v3.0.0`.
 
 ## Contents
 
@@ -86,10 +86,10 @@ The compose file reads the app secret from `./secrets/ovumcy_secret_key` (`SECRE
 
 Then open `http://127.0.0.1:8080`.
 
-The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31`, from GHCR, pinned to that release's index digest; no GitHub login is needed. `pull_policy: always` re-checks the registry on every restart, but the digest fixes the bytes, so a moved tag cannot change what runs; moving to a new release means taking its new pin from the compose file or README on `main`, or looking its digest up yourself. A release's own tagged files cannot carry its digest, because the image is built from them, so they name the release before it, or a bare tag. The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names. `:latest` names the newest stable release (a pre-release tag never moves it); `:main` is the moving pre-release channel built from the tip of `main`, signed the same way but not a release, so pin a release at its digest for anything you rely on. To run a different release, set `OVUMCY_IMAGE` in `.env` or on the command line, as `tag@digest` (a bare tag runs whatever the tag points at when pulled; [Verify the image](#verify-the-image) shows how to look up and check a release's digest):
+The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v3.0.0@sha256:0eeeed896be8671ffd95bbadce856ee9aca753950a4be92e5f0dfb62462767ee`, from GHCR, pinned to that release's index digest; no GitHub login is needed. `pull_policy: always` re-checks the registry on every restart, but the digest fixes the bytes, so a moved tag cannot change what runs; moving to a new release means taking its new pin from the compose file or README on `main`, or looking its digest up yourself. A release's own tagged files cannot carry its digest, because the image is built from them, so they name the release before it, or a bare tag. The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names. `:latest` names the newest stable release (a pre-release tag never moves it); `:main` is the moving pre-release channel built from the tip of `main`, signed the same way but not a release, so pin a release at its digest for anything you rely on. To run a different release, set `OVUMCY_IMAGE` in `.env` or on the command line, as `tag@digest` (a bare tag runs whatever the tag points at when pulled; [Verify the image](#verify-the-image) shows how to look up and check a release's digest):
 
 ```bash
-OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31 docker compose up -d
+OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web:v3.0.0@sha256:0eeeed896be8671ffd95bbadce856ee9aca753950a4be92e5f0dfb62462767ee docker compose up -d
 ```
 
 The base compose file binds to loopback. For a deliberate LAN or private-network bind, set `HOST_BIND_ADDRESS` in `.env` to a specific private IP you control; only compose reads it. Inside the container the server listens on `PORT` on every IPv4 interface, which the port publish needs, so leave `LISTEN_ADDRESS` unset under compose.
@@ -121,7 +121,7 @@ docker run -d --name ovumcy --read-only --tmpfs /tmp \
   -e SECRET_KEY_FILE=/run/secrets/ovumcy_secret_key \
   -v "$PWD/secrets/ovumcy_secret_key:/run/secrets/ovumcy_secret_key:ro" \
   -v ovumcy_fence:/app/fence -v ovumcy_data:/app/data \
-  ghcr.io/ovumcy/ovumcy-web:v2.5.0@sha256:4f4440fe57f9671eb37bd84bbe5d51648a874406c15b50cd51577ea9af865a31
+  ghcr.io/ovumcy/ovumcy-web:v3.0.0@sha256:0eeeed896be8671ffd95bbadce856ee9aca753950a4be92e5f0dfb62462767ee
 ```
 
 Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recreated container needs the same key, and a key passed with `-e SECRET_KEY=…` instead shows in clear text in `docker inspect`. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup and revoke every local password, delete every OIDC identity link and clear every TOTP enrollment. From 2.1.0 the image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). The same revocation runs once on the first start that mounts a fence on a database that had run with `CALENDAR_FEED_FENCE_OPTOUT`, so record each account's OIDC `(issuer, subject)` pair from your identity provider before that start.
@@ -130,10 +130,10 @@ Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recre
 <details>
 <summary><strong>Verify the image before running it (recommended)</strong></summary>
 
-Every published image is Cosign-signed (keyless, via GitHub Actions OIDC — no long-lived signing key), carries a SLSA build-provenance attestation, and ships an SBOM attached at build time. Releases after v2.5.0 also sign that SBOM as a separate per-platform attestation; v2.5.0 and earlier carry only the in-index BuildKit SBOM, covered by the index signature. Verifying a tagged release needs [`cosign`](https://docs.sigstore.dev/cosign/installation/), the [`gh`](https://cli.github.com/) CLI signed in to any GitHub account, `git` and `docker`. The checks bind the image to the [`v2.5.0` tag](https://github.com/ovumcy/ovumcy-web/releases/tag/v2.5.0) and to the commit it names, not merely to this repository, so an image this workflow signed for another release or for `main` fails them:
+Every published image is Cosign-signed (keyless, via GitHub Actions OIDC — no long-lived signing key), carries a SLSA build-provenance attestation, and ships an SBOM attached at build time. Releases after v2.5.0 also sign that SBOM as a separate per-platform attestation; v2.5.0 and earlier carry only the in-index BuildKit SBOM, covered by the index signature. Verifying a tagged release needs [`cosign`](https://docs.sigstore.dev/cosign/installation/), the [`gh`](https://cli.github.com/) CLI signed in to any GitHub account, `git` and `docker`. The checks bind the image to the [`v2.5.0` tag](https://github.com/ovumcy/ovumcy-web/releases/tag/v3.0.0) and to the commit it names, not merely to this repository, so an image this workflow signed for another release or for `main` fails them:
 
 ```bash
-TAG=v2.5.0
+TAG=v3.0.0
 # The commit the tag names, read from the source repository rather than from the registry
 SHA=$(git ls-remote https://github.com/ovumcy/ovumcy-web "refs/tags/$TAG^{}" | cut -f1)
 # The digest the tag resolves to now; every check below reads this digest, not the tag
@@ -182,7 +182,7 @@ bash scripts/ci/reproducible-image.sh linux/amd64 "ghcr.io/ovumcy/ovumcy-web@${D
 
 The script exits 0 and prints `matches the published linux/amd64 image manifest` when your BuildKit compresses layers the way the publisher's did; a different digest on a different BuildKit version is not by itself a sign of tampering, and the pull-request check in `.github/workflows/reproducible-image.yml` only proves two builds on one toolchain agree. The signature and provenance checks above remain the verification; this is an additional way to audit them.
 
-The `v2.5.0` tag is mutable, which is why the shipped compose files and example `.env` templates name it together with its digest: `pull_policy: always` re-pulls on every restart, and only the digest keeps those restarts on the bytes you checked. If you set `OVUMCY_IMAGE` yourself, pin the digest you just checked rather than the bare tag:
+The `v3.0.0` tag is mutable, which is why the shipped compose files and example `.env` templates name it together with its digest: `pull_policy: always` re-pulls on every restart, and only the digest keeps those restarts on the bytes you checked. If you set `OVUMCY_IMAGE` yourself, pin the digest you just checked rather than the bare tag:
 
 ```bash
 # Prints the line to put in .env
@@ -198,7 +198,7 @@ echo "OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}"
 Each new GitHub Release carries static Linux binaries for `amd64` and `arm64` (`ovumcy_<tag>_linux_<arch>.tar.gz`), a `SHA256SUMS` file and a build provenance attestation; releases published before these were added have none. The binary is self-contained: templates, assets, translations, migrations and time zone data are built in, so the host needs neither Go nor Node.js, only a CA certificate bundle for outbound HTTPS (OIDC sign-in, webhooks). Verify the archive before you run it:
 
 ```bash
-TAG=v2.5.0
+TAG=v3.0.0
 # The commit the tag names, read from the source repository rather than from the release
 SHA=$(git ls-remote https://github.com/ovumcy/ovumcy-web "refs/tags/$TAG^{}" | cut -f1)
 
@@ -612,7 +612,7 @@ Want to support Ovumcy with a donation? Crypto options (Bitcoin, Monero, USDT, E
 <a id="roadmap" name="roadmap"></a>
 ## Releases
 
-- Latest tagged release: `v2.5.0`.
+- Latest tagged release: `v3.0.0`.
 - Release notes are published via GitHub Releases and [CHANGELOG.md](CHANGELOG.md).
 - Product planning lives in GitHub Issues and the `Ovumcy Roadmap` project board. This README describes functionality that exists today, not roadmap items.
 
