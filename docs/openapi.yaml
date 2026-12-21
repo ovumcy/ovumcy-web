@@ -832,8 +832,9 @@ components:
           maxLength: 32
           description: >-
             6-digit code from the user's TOTP authenticator. A challenge raised
-            by an SSO sign-in into an operator-forced password reset also takes
-            the account's recovery code, except under `OIDC_LOGIN_MODE=oidc_only`.
+            by a password or SSO sign-in into an operator-forced password reset
+            also takes the account's recovery code, except under
+            `OIDC_LOGIN_MODE=oidc_only`.
       additionalProperties: false
 
     ForgotPasswordRequest:

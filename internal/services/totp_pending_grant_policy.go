@@ -15,8 +15,8 @@ import "github.com/ovumcy/ovumcy-web/internal/models"
 // rather than read as version 1.
 //
 // An account with a pending forced reset (forcedResetPending) is refused as
-// well: the forced-reset route outranks the second factor at sign-in
-// (LoginService.Authenticate), and a grant minted before the flag was set
+// well: such an account is challenged by a forced-reset grant instead
+// (ForcedResetGrantCurrent), and an ordinary grant minted before the flag was set
 // must not mint a session the flag exists to withhold. The operator reset
 // bumps the version too, so the flag check is the second of two gates, not the
 // only one.
