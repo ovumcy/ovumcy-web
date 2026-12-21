@@ -123,8 +123,8 @@ figure (Lenton 1984: about 14.1 ± 1.4 days). The largest real-world dataset
 their own signals the estimated ovulation and the end of the fertile window sit
 about 1.6 days earlier than that average, and the real ovulation more often falls
 after the window than inside it. This is a deliberate, owner-approved choice: the
-copy never says "not fertile" (a day outside the window reads "outside the
-estimated window"), the not-medical-advice and not-contraception disclaimer is
+copy never says "not fertile" (the API reports a day outside the window as
+`outside_estimated_window`), the not-medical-advice and not-contraception disclaimer is
 on every prediction surface, and logged BBT or cervical-mucus signals replace the
 default as soon as they allow.
 

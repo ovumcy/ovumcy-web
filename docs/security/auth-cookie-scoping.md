@@ -26,7 +26,7 @@ that implies. SEC-L9 described the gap as a design note; WEB-573 closed it for `
   scheme alone cannot tell them, since TLS may end at a proxy. Their unprefixed copies are expired the same way.
 - On upgrade, a browser still holds the pre-prefix `ovumcy_auth` and `ovumcy_csrf`. The server no longer reads
   them, and `RetirePrePrefixCookies` expires them on the browser's next request under `COOKIE_SECURE` (never on
-  the calendar feed, which sets no cookie). The cost is one forced sign-in per browser.
+  the calendar feed, an embedded static file, `/healthz` or `/readyz`, which set no cookie). The cost is one forced sign-in per browser.
   The pre-prefix copies of every other sealed cookie (flash, handoffs, TOTP, OIDC flow cookies) are never read
   either; the same sweep expires each at its own path and `SameSite` (`retiredSealedCookieSpecs`).
 
