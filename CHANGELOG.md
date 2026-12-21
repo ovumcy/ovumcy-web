@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 *New entries accumulate as per-pull-request fragments in [changelog.d/](changelog.d/) and are assembled here at release.*
 
+## [3.0.1] - 2026-12-21
+
+### Changed
+
+- **Operator responsibilities listed against ASVS 5.0.** The self-hosting guide gains one section that names, for each transport, session, secrets, outbound-connection and logging requirement the app leaves to the operator, what to do, a command that shows it holds, and what the app already does. It records current behaviour only: the `COOKIE_SECURE` default, plain-HTTP webhook endpoints and the webhook address check are described as they are.
+
+### Fixed
+
+- **`.env.example` states the restore-fence rule without a version note.** The server refuses to start without a usable fence in every supported release.
+
+- **Operator documentation matches v3.0.0.** The self-hosting guide gains an `Upgrading to 3.0.0` section, and its upgrade steps name the secret file the compose files now mount. Corrected: how to turn off two-factor sign-in after a key change (the new recovery code is needed), the Postgres step of the v3.0.0 downgrade, which operator commands need the restore fence, restoring a copy taken before v2.0.0, moving a volume into a proxy stack, and the log-rotation limits the compose files set. The existing-Traefik example now keeps `/readyz` off the public edge.
+- **Notes about releases before v3.0.0 moved** out of the self-hosting guide into `docs/upgrade-history.md`: the known issues of 2.0.0, the older upgrade notes, and the downgrade entries for migrations up to `052`.
+- **Security, privacy, export and prediction documents corrected against the code**, among them the second factor before a forced reset, the contents of security-log lines, the stored webhook and feed columns, the export and restore field rules, and the calendar's ovulation marker.
+- **The issue template's vulnerability link** opens GitHub private reporting instead of a general mailbox.
+
+- **API contract, security and channel documents match v3.0.0.** `docs/openapi.yaml` names the refusals clients meet (`password too common`, `password change required`, `onboarding required`, the import keys), the value bounds of day and settings fields, and which resets mint no recovery code; `docs/oidc.md` covers two-factor sign-in, the link confirmation and a restored database; `docs/notifications.md` covers the hourly pass for cycle-day reminders and what a reset or a restore turns off; the security documents correct log line counts, the `SECRET_KEY` usage map, attempt budgets and the release steps.
+
+### Security
+
+- **The IPv6 `/56` and `/48` attempt limits on password sign-in and the password-reset start now apply.** In v3.0.0 they never engaged, because the client key they are derived from arrives as a `/64` prefix and was read as an address. The per-`/64` limit and the per-account ceiling worked, so guessing at one account stayed bounded; failures spread over many accounts from many `/64`s of one allocation did not. An IPv6 `/64` also keeps its failure count after a successful sign-in, as the policy documents. IPv4 clients are unaffected, and no limit or window changes.
+
+### Internal
+
+- **Publish re-reads a moving alias before refusing.** The publish run's public check re-reads `:main` (or `:latest`) up to five times, 50 s in all, when GHCR still serves the previous digest right after the promotion moved it; a release or `sha-` tag is still read once. A correct publish no longer fails on registry read-after-write lag that a re-run could not recover.
+
+- **README screenshots for v3.0.0.** The README adds the Today screen on the estimated ovulation day and the desktop sign-in with its botanical panel; the install prompt is retaken in the current design, and registration and the mobile dashboard are single phone screens of the same size.
+
 ## [3.0.0] - 2026-12-21
 
 ### Breaking Changes
@@ -9497,7 +9524,8 @@ build-hardening work. No database migrations; no breaking API changes.
   - CSV/JSON export,
   - Russian/English localization.
 
-[Unreleased]: https://github.com/ovumcy/ovumcy-web/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/ovumcy/ovumcy-web/compare/v3.0.1...HEAD
+[3.0.1]: https://github.com/ovumcy/ovumcy-web/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.5.0...v3.0.0
 [2.5.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.4.1...v2.5.0
 [2.4.1]: https://github.com/ovumcy/ovumcy-web/compare/v2.4.0...v2.4.1
