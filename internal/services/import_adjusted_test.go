@@ -37,6 +37,7 @@ func TestImportEntryAdjustedIgnoresAbsentAndValidValues(t *testing.T) {
 	cases := map[string]ExportJSONEntry{
 		"empty":                      {},
 		"legacy mucus beside a pair": {MucusSense: "dry", MucusAppear: "none", CervicalMucus: "??"},
+		"whitespace-only notes": {Notes: "  \r\n\t "},
 		"neutral words": {
 			Flow: "none", SexActivity: "none", CervicalMucus: "none",
 			PregnancyTest: "none", LHTest: "none",

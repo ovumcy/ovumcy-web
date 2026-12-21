@@ -73,7 +73,9 @@ func TestDashboardOvulationRangeStartsAtTheModelFloorForAShortestCycleItCannotPl
 			if got := gotStart.Format("2006-01-02"); got != "2026-03-05" {
 				t.Errorf("shortest %d, luteal %d: range start = %s, want 2026-03-05 (cycle day 5, the model's earliest)", shortest, luteal, got)
 			}
-			if got, want := gotEnd.Format("2006-01-02"), PredictCycleWindow(start, 45, luteal).OvulationDate.Format("2006-01-02"); got != want {
+			// Ovulation falls on cycle day 45 - luteal (day 1 = 2026-03-01); a luteal of 0 resolves to 14.
+			wantEnd := map[int]string{0: "2026-03-31", 10: "2026-04-04", 14: "2026-03-31"}[luteal]
+			if got, want := gotEnd.Format("2006-01-02"), wantEnd; got != want {
 				t.Errorf("shortest %d, luteal %d: range end = %s, want %s", shortest, luteal, got, want)
 			}
 		}
@@ -116,7 +118,8 @@ func TestDashboardShowsAnOvulationRangeNotAnExactDayForAShortestCycleUnderTheFlo
 	if got := context.DisplayOvulationRangeStart.Format("2006-01-02"); got != "2026-03-05" {
 		t.Errorf("range start = %s, want 2026-03-05", got)
 	}
-	if got, want := context.DisplayOvulationRangeEnd.Format("2006-01-02"), PredictCycleWindow(start, 45, 14).OvulationDate.Format("2006-01-02"); got != want {
+	// Cycle day 45 - 14 = 31, and day 1 is 2026-03-01.
+	if got, want := context.DisplayOvulationRangeEnd.Format("2006-01-02"), "2026-03-31"; got != want {
 		t.Errorf("range end = %s, want %s", got, want)
 	}
 }
@@ -271,7 +274,7 @@ func TestDashboardContextOvulationRangeMatchesThePredictorProperty(t *testing.T)
 			{name: "start", got: context.DisplayOvulationRangeStart, length: minLength},
 			{name: "end", got: context.DisplayOvulationRangeEnd, length: maxLength},
 		} {
-			want := PredictCycleWindow(start, end.length, luteal).OvulationDate
+			want := start.AddDate(0, 0, end.length-luteal-1)
 			if got := CalendarDayKey(end.got); got != CalendarDayKey(want) {
 				t.Fatalf("context range %s = %s, want %s (length %d, luteal %d)", end.name, got, CalendarDayKey(want), end.length, luteal)
 			}

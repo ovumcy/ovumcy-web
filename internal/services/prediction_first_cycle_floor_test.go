@@ -203,6 +203,18 @@ func assertDashboardOvulationBanner(t *testing.T, user *models.User, stats Cycle
 		t.Errorf("banner: cycle context carries FertilitySuppressed = %v, want %v", got, want)
 	}
 
+	hero := BuildDashboardCycleHero(user, stats, cycleContext, dashboardCycleHeroInput{Today: today, Location: location})
+	if !testCase.wantFertileDays {
+		if hero.Ring.Fertile != (DashboardCycleHeroArc{}) {
+			t.Errorf("hero ring: fertile arc drawn under suppression: %+v", hero.Ring.Fertile)
+		}
+		for _, day := range hero.Days {
+			if day.IsFertile || day.IsFertilePeak {
+				t.Errorf("hero: day %d marked fertile under suppression", day.Day)
+			}
+		}
+	}
+
 	banner := BuildDashboardReminderBanner(cycleContext, today, 3)
 	isOvulationBanner := banner.Show && banner.Kind == DashboardReminderBannerKindOvulation
 	if isOvulationBanner != testCase.wantOvulation {

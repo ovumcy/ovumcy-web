@@ -177,7 +177,7 @@ func TestStatsServiceBuildFlagsCountsWhatTheStatsCount(t *testing.T) {
 		if flags.CompletedCycleCount != count {
 			t.Errorf("CompletedCycleCount = %d, want %d", flags.CompletedCycleCount, count)
 		}
-		if want := count >= fertilityMinimumCycles; flags.HasInsights != want {
+		if want := count >= 3; flags.HasInsights != want {
 			t.Errorf("HasInsights at %d completed cycles = %v, want %v", count, flags.HasInsights, want)
 		}
 		if want := count > 0; flags.HasObservedCycleData != want {

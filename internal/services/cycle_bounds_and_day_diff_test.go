@@ -317,7 +317,7 @@ func TestInferUserLutealPhaseRejectsAnImplausiblyLongLutealPhase(t *testing.T) {
 			}
 			want := testCase.lutealLength
 			if !testCase.wantRefined {
-				want = defaultLutealPhaseDays
+				want = 14
 			}
 			if got != want {
 				t.Errorf("InferUserLutealPhase = %d for a %d-day luteal phase, want %d", got, testCase.lutealLength, want)
