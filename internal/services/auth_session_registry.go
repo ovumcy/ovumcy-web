@@ -29,6 +29,7 @@ type AuthSessionRegistry interface {
 	ResolveAuthSessionRecord(ctx context.Context, seed models.AuthSession, now time.Time) (revoked bool, err error)
 	ListActiveAuthSessions(ctx context.Context, userID uint, sessionVersion int, now time.Time) ([]models.AuthSession, error)
 	RevokeAuthSession(ctx context.Context, userID uint, sidHash string, now time.Time) (bool, error)
+	RevokePriorAuthSession(ctx context.Context, userID uint, sidHash string, now time.Time) (bool, error)
 	RevokeOtherAuthSessions(ctx context.Context, userID uint, keepSIDHash string, now time.Time) (int64, error)
 }
 
@@ -170,5 +171,5 @@ func (service *AuthService) RevokePriorAuthSession(ctx context.Context, secretKe
 	if err != nil || claims.UserID == 0 || strings.TrimSpace(claims.SessionID) == "" {
 		return
 	}
-	_, _ = service.sessions.RevokeAuthSession(ctx, claims.UserID, AuthSessionIDHash(claims.SessionID), now)
+	_, _ = service.sessions.RevokePriorAuthSession(ctx, claims.UserID, AuthSessionIDHash(claims.SessionID), now)
 }
