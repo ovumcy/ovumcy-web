@@ -33,9 +33,9 @@ func (handler *Handler) ShowTOTPChallengePage(c fiber.Ctx) error {
 		// flow, closed under OIDC_LOGIN_MODE=oidc_only (ShowForgotPasswordPage
 		// redirects to /login), so the link is not offered there.
 		"LocalPublicAuthEnabled": handler.localPublicAuthEnabled(),
-		// A challenge before an OIDC-reached forced reset also takes the
-		// recovery code, except where nothing redeems one (oidc_only).
-		"AcceptsRecoveryCode": grant.ForcedOIDCReset && handler.localPublicAuthEnabled(),
+		// A challenge before a forced reset also takes the recovery code,
+		// except where nothing redeems one (oidc_only).
+		"AcceptsRecoveryCode": grant.forcedResetPurpose() != "" && handler.localPublicAuthEnabled(),
 	}
 	return handler.render(c, "auth_2fa", data)
 }
@@ -79,8 +79,8 @@ func (handler *Handler) VerifyTOTPLogin(c fiber.Ctx) error {
 		handler.logSecurityError(c, "auth.2fa", spec)
 		return handler.respondMappedError(c, spec)
 	}
-	if grant.ForcedOIDCReset {
-		return handler.completeForcedOIDCReset(c, grant)
+	if purpose := grant.forcedResetPurpose(); purpose != "" {
+		return handler.completeForcedReset(c, grant, purpose)
 	}
 
 	// A code that cannot be a TOTP code is refused before the budget is
@@ -218,14 +218,16 @@ func (handler *Handler) VerifyTOTPLogin(c fiber.Ctx) error {
 	return redirectOrJSON(c, "/")
 }
 
-// completeForcedOIDCReset is the challenge an OIDC sign-in into an
-// operator-forced reset must pass before its reset token is minted: an
+// completeForcedReset is the challenge a sign-in into an operator-forced reset
+// of a TOTP account must pass before its reset token is minted — a local one
+// (purpose forced-from-local) or an OIDC one (forced-from-OIDC): an
 // authenticator code or the account's unused recovery code, checked by
 // VerifySecondFactor on the sign-in totp budget, keyed (client, account). A
-// recovery code that passes is spent here, before the reset token is minted.
-// Under OIDC_LOGIN_MODE=oidc_only nothing redeems a recovery code, so only an
-// authenticator code is taken.
-func (handler *Handler) completeForcedOIDCReset(c fiber.Ctx, grant totpPendingCookiePayload) error {
+// recovery code that passes is spent here, before the reset token is minted,
+// and the token names the factor, so the redeem re-issues a code only when this
+// challenge spent one. Under OIDC_LOGIN_MODE=oidc_only nothing redeems a
+// recovery code, so only an authenticator code is taken.
+func (handler *Handler) completeForcedReset(c fiber.Ctx, grant totpPendingCookiePayload, purpose string) error {
 	code := parseTOTPChallengeCode(c)
 	if !handler.localPublicAuthEnabled() && !wellFormedTOTPLoginCode(code) {
 		spec := totpInvalidCodeErrorSpec()
@@ -287,11 +289,13 @@ func (handler *Handler) completeForcedOIDCReset(c fiber.Ctx, grant totpPendingCo
 		return handler.respondMappedError(c, spec)
 	}
 	user.AuthSessionVersion = spentVersion
+	secondFactor := services.PasswordResetSecondFactorAuthenticator
 	if proof.RecoveryCodeUsed() {
+		secondFactor = services.PasswordResetSecondFactorRecoveryCode
 		handler.logSecurityEvent(c, "auth.2fa", "recovery_code_consumed")
 	}
 
-	if spec, fields, err := handler.issueForcedOIDCReset(c, &user); err != nil {
+	if spec, fields, err := handler.issueForcedReset(c, &user, purpose, secondFactor); err != nil {
 		// codecov:ignore:start -- defensive: SignInStop above already passed, and the token and its cookie fail only without a session epoch or an AEAD seal, both proven by the pending cookie just opened
 		handler.logSecurityError(c, "auth.2fa", spec, fields...)
 		return handler.respondMappedError(c, spec)

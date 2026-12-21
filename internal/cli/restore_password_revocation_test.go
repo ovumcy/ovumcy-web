@@ -20,7 +20,7 @@ import (
 // compromised hash again. The server's boot pass must leave that password —
 // and every other local password — unable to reach a session until the
 // operator sets a new one; must_change_password would not do it, because the
-// forced-reset route accepts the same password and outranks TOTP.
+// forced-reset route accepts the same password and the restore clears TOTP.
 func TestARestoreRevivesNoPasswordAForcedResetReplaced(t *testing.T) {
 	t.Parallel()
 

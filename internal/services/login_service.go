@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -79,6 +80,14 @@ func ForcedResetPending(user models.User) bool {
 // cannot satisfy its second factor, so it is refused (WEB-621).
 func secondFactorUnavailable(user models.User, totp TOTPFactorVerifier) bool {
 	return !forcedResetPending(user) && user.TOTPEnabled && totp != nil && totp.Unverifiable(user)
+}
+
+// forcedResetSecondFactorUnsatisfiable reports a local forced reset whose
+// second-factor challenge no code could pass: the authenticator secret does not
+// decrypt and no recovery code is stored. It is refused; the way back is the
+// operator's `reset-password --full`.
+func forcedResetSecondFactorUnsatisfiable(user models.User, totp TOTPFactorVerifier) bool {
+	return forcedResetPending(user) && user.TOTPEnabled && totp != nil && totp.Unverifiable(user) && strings.TrimSpace(user.RecoveryCodeHash) == ""
 }
 
 type LoginResult struct {
@@ -181,19 +190,27 @@ func (service *LoginService) Authenticate(
 	// cookie is issued.
 	result := LoginResult{User: user}
 
-	// MustChangePassword is a routing flag an operator sets out of band
-	// (`ovumcy reset-password <email>`) and outranks TOTP unconditionally:
-	// the operator's step is the out-of-band factor.
-	//
-	// Without it, an enrolled TOTP whose secret does not decrypt (a SECRET_KEY
-	// rotation is the common cause) can satisfy no challenge, and a reset on
-	// the password alone would issue a session on one factor. Refuse instead
-	// (WEB-621): the recovery-code reset or the operator path is the way back.
-	if secondFactorUnavailable(user, service.totp) {
+	// An enrolled TOTP whose secret does not decrypt (a SECRET_KEY rotation is
+	// the common cause) can satisfy no challenge, and a session on the password
+	// alone would be one factor. Refuse instead (WEB-621): the recovery-code
+	// reset or the operator path is the way back. A forced reset is refused the
+	// same way when no recovery code could stand in either.
+	if secondFactorUnavailable(user, service.totp) || forcedResetSecondFactorUnsatisfiable(user, service.totp) {
 		return LoginResult{}, ErrAuthSecondFactorUnavailable
 	}
 
 	if cause := forcedResetCause(user); cause != "" {
+		result.RequiresPasswordReset = true
+		result.ResetCause = cause
+		// MustChangePassword is a routing flag an operator sets out of band
+		// (`ovumcy reset-password <email>`); it does not stand in for the
+		// second factor. With TOTP on, the password alone mints nothing: the
+		// challenge mints the reset token once an authenticator code or the
+		// recovery code passes (VerifyTOTPLogin → completeForcedReset).
+		if user.TOTPEnabled {
+			result.RequiresTOTP = true
+			return result, nil
+		}
 		// Authenticate only reaches this branch after AuthenticateCredentials
 		// has verified a LOCAL password, and the plain login route is
 		// Authenticate's only caller (WEB-77 removed the other one, OIDC
@@ -204,8 +221,6 @@ func (service *LoginService) Authenticate(
 		if err != nil {
 			return LoginResult{}, ErrLoginResetTokenIssue
 		}
-		result.RequiresPasswordReset = true
-		result.ResetCause = cause
 		result.ResetToken = token
 		return result, nil
 	}

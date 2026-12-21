@@ -350,7 +350,7 @@ Ovumcy trades single-device simplicity for self-hosted control, operator-managed
 - CSV and JSON export — for backups, for moving your data, or just for looking back.
 - Restore from a JSON export in Settings — it only adds days you don't already have; nothing is overwritten or deleted.
 - Optional OIDC sign-in in hybrid or SSO-only mode, with guarded owner auto-provision (it needs `REGISTRATION_MODE=open` written out) and provider logout.
-- Optional TOTP two-factor authentication for owner sign-in, working with any RFC 6238 authenticator app (Google Authenticator, 1Password, Aegis, and the like). Two documented reset paths sign in without the TOTP step (the recovery-code reset and the operator-forced reset): see [Known disclosures](docs/security/known-disclosures.md#password-reset-issues-a-session-without-a-second-factor-challenge-accepted-design-decision).
+- Optional TOTP two-factor authentication for owner sign-in, working with any RFC 6238 authenticator app (Google Authenticator, 1Password, Aegis, and the like). The recovery-code reset signs in without the TOTP step, its recovery code standing in for it; the operator-forced reset asks for the second factor: see [Known disclosures](docs/security/known-disclosures.md#password-reset-issues-a-session-without-a-second-factor-challenge-accepted-design-decision).
 - Speaks English, Russian, Spanish, French, German, Italian, Danish, and Malay.
 - Runs self-hosted, either via Docker or as a single Go binary.
 

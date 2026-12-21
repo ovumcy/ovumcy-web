@@ -166,58 +166,47 @@ func TestLoginServiceRequiresTOTPWhenVerifiableEvenWithATOTPVerifierWired(t *tes
 	}
 }
 
-// TestLoginServiceForcedResetOutranksTOTPForAnAccountWithBothFlags pins a
-// DECISION, not merely the behaviour that happens to exist today: for an
-// account carrying BOTH MustChangePassword and TOTPEnabled, Authenticate
-// routes to the forced password reset and raises NO TOTP challenge.
-//
-// The ordering is deliberate, and it is the intentional recovery path for an
-// owner whose second factor is unusable. TOTP secrets are encrypted under a key
-// derived from the application secret, so after a SECRET_KEY rotation the
-// stored ciphertext no longer opens and the 2FA challenge can never be answered
-// by any code the authenticator produces; the operator-forced reset
-// (`ovumcy reset-password <email>`) is the way back in that
-// docs/security/cryptography.md and docs/self-hosted.md instruct an operator to
-// use. Making TOTP win would withdraw that escape hatch from precisely the
-// accounts whose second factor is already broken, leaving permanent owner
-// lockout with no in-product remedy.
-//
-// It is not a downgrade of session security: the reset still bumps
-// AuthSessionVersion in the same atomic update that writes the new password
-// hash (internal/db/user_repository.go), so every session predating it dies.
-//
-// Both halves of the assertion matter — RequiresPasswordReset alone would still
-// pass if the service started returning both flags at once, which the callers
-// resolve inconsistently. No other test in this package pins the ordering, so
-// deleting this case makes reversing the decision free and silent: read a
-// failure here as "the decision was reversed", never as a stale assertion. The
-// public declaration of this accepted risk is recorded separately from this
-// test.
-func TestLoginServiceForcedResetOutranksTOTPForAnAccountWithBothFlags(t *testing.T) {
-	service, reset := newLoginServiceForTest(
-		models.User{ID: 21, MustChangePassword: true, LocalAuthEnabled: true, PasswordHash: forcedResetTestHash, TOTPEnabled: true},
-		nil,
-		"issued-reset-token",
-	)
+// TestLoginServiceForcedResetOfATOTPAccountRaisesTheChallenge pins a
+// DECISION: for an account carrying BOTH MustChangePassword and TOTPEnabled,
+// Authenticate routes to the forced reset AND raises the TOTP challenge, and
+// mints no reset token on the password alone — the challenge mints it. The
+// operator's flag does not stand in for the second factor (the v2.5.0 skip is
+// withdrawn). An account whose secret no longer decrypts still reaches the
+// challenge while it holds a recovery code, and is refused without one; the
+// operator's `reset-password --full` is the way back then. Read a failure here
+// as "the decision was reversed", never as a stale assertion.
+func TestLoginServiceForcedResetOfATOTPAccountRaisesTheChallenge(t *testing.T) {
+	both := models.User{ID: 21, MustChangePassword: true, LocalAuthEnabled: true, PasswordHash: forcedResetTestHash, TOTPEnabled: true}
+	service, reset := newLoginServiceForTest(both, nil, "issued-reset-token")
 
 	result, err := service.Authenticate(context.Background(), []byte("secret"), "127.0.0.1", "user@example.com", "StrongPass1", loginServiceTestTTL, loginServiceTestNow)
 	if err != nil {
 		t.Fatalf("Authenticate() unexpected error: %v", err)
 	}
-	if !result.RequiresPasswordReset {
-		t.Fatalf("expected forced reset to outrank the TOTP challenge for an account with both flags")
+	if !result.RequiresPasswordReset || !result.RequiresTOTP {
+		t.Fatalf("RequiresPasswordReset=%v RequiresTOTP=%v, want both", result.RequiresPasswordReset, result.RequiresTOTP)
 	}
-	if result.RequiresTOTP {
-		t.Fatalf("expected no TOTP challenge on the forced-reset recovery path")
-	}
-	if result.ResetToken != "issued-reset-token" {
-		t.Fatalf("expected issued reset token, got %q", result.ResetToken)
-	}
-	if !reset.called || reset.lastUserID != 21 {
-		t.Fatalf("expected reset token issuance for user 21")
+	if result.ResetToken != "" || reset.called {
+		t.Fatal("no reset token may be minted on the password alone")
 	}
 	if result.ResetCause != ResetCauseMustChangePassword {
-		t.Fatalf("expected cause %q when both flags are set, got %q", ResetCauseMustChangePassword, result.ResetCause)
+		t.Fatalf("expected cause %q, got %q", ResetCauseMustChangePassword, result.ResetCause)
+	}
+
+	dead := &stubTOTPFactorVerifier{unverifiable: map[uint]bool{21: true}}
+	withCode := both
+	withCode.RecoveryCodeHash = "stored-recovery-hash"
+	service, _ = newLoginServiceForTest(withCode, nil, "issued-reset-token")
+	service.SetTOTPVerifier(dead)
+	result, err = service.Authenticate(context.Background(), []byte("secret"), "127.0.0.1", "user@example.com", "StrongPass1", loginServiceTestTTL, loginServiceTestNow)
+	if err != nil || !result.RequiresTOTP || result.ResetToken != "" {
+		t.Fatalf("an unverifiable secret with a recovery code must reach the challenge: result=%+v err=%v", result, err)
+	}
+
+	service, _ = newLoginServiceForTest(both, nil, "issued-reset-token")
+	service.SetTOTPVerifier(dead)
+	if _, err := service.Authenticate(context.Background(), []byte("secret"), "127.0.0.1", "user@example.com", "StrongPass1", loginServiceTestTTL, loginServiceTestNow); !errors.Is(err, ErrAuthSecondFactorUnavailable) {
+		t.Fatalf("an unverifiable secret without a recovery code must be refused, got %v", err)
 	}
 }
 

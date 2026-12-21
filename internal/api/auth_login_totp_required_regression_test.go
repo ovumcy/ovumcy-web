@@ -7,8 +7,13 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
+	"github.com/pquerna/otp/totp"
+	"gorm.io/gorm"
 )
 
 // TestLogin_TOTPEnabledUser_IssuesPendingCookieAndRedirectsTo2FAChallenge
@@ -72,182 +77,183 @@ func TestLogin_TOTPEnabledUser_IssuesPendingCookieAndRedirectsTo2FAChallenge(t *
 	}
 }
 
-// TestLogin_ForcedResetOutranksTOTP_RoutesToResetAndIssuesNoAuthCookie pins a
-// DECISION at POST /api/v1/sessions, not merely the behaviour that happens to
-// exist today: an account carrying BOTH must_change_password and totp_enabled
-// is routed to /reset-password, is NOT sent to the 2FA challenge, and receives
-// no ovumcy_auth session cookie on the way.
-//
-// The ordering is deliberate, and it is the intentional recovery path for an
-// owner whose second factor is unusable. TOTP secrets are encrypted under a key
-// derived from the application secret, so after a SECRET_KEY rotation the
-// stored ciphertext no longer opens and no code the authenticator produces can
-// ever satisfy the challenge; the operator-forced reset
-// (`ovumcy reset-password <email>`) is the way back in that
-// docs/security/cryptography.md and docs/self-hosted.md instruct an operator to
-// use. Making TOTP win here would withdraw that escape hatch from precisely the
-// accounts whose second factor is already broken, leaving permanent owner
-// lockout with no in-product remedy.
-//
-// It is not a downgrade of session security: the reset still bumps
-// AuthSessionVersion in the same atomic update that writes the new password
-// hash (internal/db/user_repository.go), so every session predating it dies,
-// and this response hands out a reset-password cookie rather than a session.
-//
-// The sibling above pins the TOTP-only account, so the two together fix the
-// precedence at this route from both sides. Read a failure here as "the
-// decision was reversed", not as a stale assertion. The public declaration of
-// this accepted risk is recorded separately from this test.
-func TestLogin_ForcedResetOutranksTOTP_RoutesToResetAndIssuesNoAuthCookie(t *testing.T) {
+// TestLogin_ForcedResetOfATOTPAccountRaisesTheSecondFactorChallenge pins the
+// decision at POST /api/v1/sessions: an account carrying BOTH
+// must_change_password and totp_enabled is sent to the 2FA challenge, not to
+// /reset-password, and receives neither a reset cookie nor an ovumcy_auth
+// cookie on the password alone. The operator's flag does not stand in for the
+// second factor; the challenge mints the reset token. Read a failure here as
+// "the decision was reversed", not as a stale assertion.
+func TestLogin_ForcedResetOfATOTPAccountRaisesTheSecondFactorChallenge(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "forced-reset-totp@example.com", "StrongPass1", true)
-	setupTOTPForUser(t, database, user.ID, []byte("test-secret-key"))
-	if err := database.Model(&models.User{}).Where("id = ?", user.ID).Update("must_change_password", true).Error; err != nil {
-		t.Fatalf("mark user must_change_password: %v", err)
-	}
+	setupTOTPForUser(t, database, user.ID, []byte(testHandlerSecretKey))
+	flagMustChangePasswordForTest(t, database, user.ID)
 
-	form := url.Values{
-		"email":    {user.Email},
-		"password": {"StrongPass1"},
-	}
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/sessions", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := app.Test(req, testConfigNoTimeout)
-	if err != nil {
-		t.Fatalf("POST /api/v1/sessions: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("status = %d, want 303", resp.StatusCode)
-	}
-	if loc := resp.Header.Get("Location"); loc != "/reset-password" {
-		t.Fatalf("Location = %q, want /reset-password (forced reset outranks the TOTP challenge)", loc)
-	}
-	if c := responseCookie(resp.Cookies(), authCookieName); c != nil && strings.TrimSpace(c.Value) != "" {
-		t.Error("auth cookie must not be issued on the forced-reset recovery path")
-	}
-	if c := responseCookie(resp.Cookies(), totpPendingCookieName); c != nil && strings.TrimSpace(c.Value) != "" {
-		t.Error("TOTP pending cookie must not be issued when the forced reset wins")
-	}
-	resetCookie := responseCookie(resp.Cookies(), resetPasswordCookieName)
-	if resetCookie == nil || strings.TrimSpace(resetCookie.Value) == "" {
-		t.Fatalf("expected Set-Cookie %q with non-empty value", resetPasswordCookieName)
+	if pending := loginToForcedResetChallenge(t, app, user.Email, "StrongPass1"); pending == "" {
+		t.Fatal("expected a TOTP pending cookie")
 	}
 }
 
-// TestForcedResetTOTPAccountRedeemsToALiveSessionWithoutASecondFactor drives
-// BOTH accepted-risk halves on one account end to end: TOTP enrolled AND
-// must_change_password set. The sibling above already pins that login never
-// reaches the 2FA challenge on such an account, and
-// TestForcedResetRedeemSurvivesLocalPublicAuthBeingOff already pins that the
-// redeem still succeeds once local public auth is off — but nothing before
-// this test drives login THEN redeem on the same TOTP-enabled account and
-// checks that what comes out the other end is a session that actually works,
-// which is the complete shape docs/security/known-disclosures.md documents
-// under "Password reset issues a session without a second-factor challenge".
-//
-// This documents the accepted risk; it does not refute it. Read a failure
-// here as "the decision was reversed", not as a stale assertion: either TOTP
-// became reachable somewhere on the path (a 2FA-pending cookie at login, a
-// totp_code requirement on redeem, a refused session afterward), or the
-// redeemed session never becomes live.
-func TestForcedResetTOTPAccountRedeemsToALiveSessionWithoutASecondFactor(t *testing.T) {
-	app, database := newOnboardingTestApp(t)
-	user := createOnboardingTestUser(t, database, "forced-reset-totp-e2e@example.com", "StrongPass1", true)
-	setupTOTPForUser(t, database, user.ID, []byte("test-secret-key"))
-	if err := database.Model(&models.User{}).Where("id = ?", user.ID).Update("must_change_password", true).Error; err != nil {
+// TestForcedResetTOTPAccountRequiresTheSecondFactorBeforeAnySession drives the
+// local forced reset of a TOTP account end to end — login, challenge, redeem —
+// and pins that no reset token and no session exist until the second factor
+// (an authenticator code or the recovery code) has passed. It replaces the test
+// that pinned the withdrawn exception, which redeemed this same account to a
+// live session on the password alone. A recovery code spent at the challenge is
+// re-issued by the reset; an authenticator answer keeps the stored code.
+func TestForcedResetTOTPAccountRequiresTheSecondFactorBeforeAnySession(t *testing.T) {
+	for _, useRecoveryCode := range []bool{false, true} {
+		name := "authenticator code"
+		if useRecoveryCode {
+			name = "recovery code"
+		}
+		t.Run(name, func(t *testing.T) {
+			app, database := newOnboardingTestApp(t)
+			user := createOnboardingTestUser(t, database, "forced-reset-totp-e2e@example.com", "StrongPass1", true)
+			rawSecret := setupTOTPForUser(t, database, user.ID, []byte(testHandlerSecretKey))
+			recoveryCode := mustSetRecoveryCodeForUser(t, database, user.ID)
+			flagMustChangePasswordForTest(t, database, user.ID)
+			priorHash := reloadUserForTest(t, database, user.ID).RecoveryCodeHash
+
+			pending := loginToForcedResetChallenge(t, app, user.Email, "StrongPass1")
+
+			refused := submitTOTPChallengeForTest(t, app, pending, "000000")
+			assertStatusCode(t, refused, http.StatusUnauthorized)
+			assertNoResetOrAuthCookie(t, refused)
+			_ = refused.Body.Close()
+
+			code := recoveryCode
+			if !useRecoveryCode {
+				generated, err := totp.GenerateCode(rawSecret, time.Now())
+				if err != nil {
+					t.Fatalf("GenerateCode: %v", err)
+				}
+				code = generated
+			}
+			passed := submitTOTPChallengeForTest(t, app, pending, code)
+			defer func() { _ = passed.Body.Close() }()
+			assertStatusCode(t, passed, http.StatusForbidden)
+			if c := responseCookie(passed.Cookies(), authCookieName); c != nil && strings.TrimSpace(c.Value) != "" {
+				t.Fatal("the challenge must mint the reset token, never a session")
+			}
+			resetCookie := responseCookieValue(passed.Cookies(), resetPasswordCookieName)
+			if resetCookie == "" {
+				t.Fatal("expected the passed challenge to mint the reset cookie")
+			}
+
+			redeem := redeemResetCookie(t, app, resetPasswordCookieName, resetCookie, "EvenStronger2")
+			defer func() { _ = redeem.Body.Close() }()
+			assertStatusCode(t, redeem, http.StatusOK)
+			authCookie := responseCookieValue(redeem.Cookies(), authCookieName)
+			if authCookie == "" {
+				t.Fatal("expected the redeem to mint an auth session cookie")
+			}
+			currentReq := httptest.NewRequest(http.MethodGet, "/api/v1/users/current", nil)
+			currentReq.Header.Set("Cookie", authCookieName+"="+authCookie)
+			current := mustAppResponse(t, app, currentReq)
+			defer func() { _ = current.Body.Close() }()
+			assertStatusCode(t, current, http.StatusOK)
+
+			stored := reloadUserForTest(t, database, user.ID)
+			if !stored.TOTPEnabled || stored.MustChangePassword {
+				t.Fatalf("totp=%v must_change=%v, want two-factor kept and the flag cleared", stored.TOTPEnabled, stored.MustChangePassword)
+			}
+			reveal := responseCookie(redeem.Cookies(), recoveryCodeCookieName)
+			revealed := reveal != nil && strings.TrimSpace(reveal.Value) != ""
+			if useRecoveryCode {
+				if !revealed || stored.RecoveryCodeHash == "" || stored.RecoveryCodeHash == priorHash {
+					t.Fatal("a recovery code spent at the challenge must be re-issued by the reset")
+				}
+				return
+			}
+			if revealed || stored.RecoveryCodeHash != priorHash {
+				t.Fatal("an authenticator-answered reset must keep the stored recovery code and reveal none")
+			}
+		})
+	}
+}
+
+// TestForcedResetTokenWithoutASecondFactorIsRefusedForATOTPAccount pins the
+// cross-version rule: a forced reset token that carries no proven second factor
+// — what v2.5.0 minted on the password alone (local) or on the provider
+// exchange alone (OIDC), still inside its 10-minute TTL after an upgrade that
+// keeps the session epoch — redeems to nothing for an account with TOTP on, and
+// writes nothing. The same token for an account without TOTP still redeems.
+func TestForcedResetTokenWithoutASecondFactorIsRefusedForATOTPAccount(t *testing.T) {
+	for _, purpose := range []string{services.PasswordResetTokenPurposeForcedLocal, services.PasswordResetTokenPurposeForcedOIDC} {
+		t.Run(purpose, func(t *testing.T) {
+			ctx, _ := forcedResetTwoFactorContext(t, "forced-reset-legacy-"+purpose+"@example.com", true)
+			before := reloadUserForTest(t, ctx.database, ctx.user.ID)
+
+			response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, purpose), "EvenStronger2", false)
+			defer func() { _ = response.Body.Close() }()
+			assertStatusCode(t, response, http.StatusBadRequest)
+			assertNoResetOrAuthCookie(t, response)
+
+			after := reloadUserForTest(t, ctx.database, ctx.user.ID)
+			if after.PasswordHash != before.PasswordHash || after.AuthSessionVersion != before.AuthSessionVersion || !after.MustChangePassword {
+				t.Fatal("a refused redeem must write nothing")
+			}
+		})
+	}
+
+	t.Run("an account without two-factor still redeems", func(t *testing.T) {
+		ctx, _ := forcedResetTwoFactorContext(t, "forced-reset-legacy-no-2fa@example.com", false)
+		response := redeemForcedResetWithCSRF(t, ctx, sealForcedResetCookie(t, ctx, services.PasswordResetTokenPurposeForcedLocal), "EvenStronger2", false)
+		defer func() { _ = response.Body.Close() }()
+		assertStatusCode(t, response, http.StatusOK)
+	})
+}
+
+func flagMustChangePasswordForTest(t *testing.T, database *gorm.DB, userID uint) {
+	t.Helper()
+	if err := database.Model(&models.User{}).Where("id = ?", userID).Update("must_change_password", true).Error; err != nil {
 		t.Fatalf("mark user must_change_password: %v", err)
 	}
+}
 
-	// Step 1: log in with email + password only — no totp_code anywhere in the
-	// submission. The forced reset outranks TOTP at this route (pinned by the
-	// sibling test above), so this must land on /reset-password, never on the
-	// 2FA challenge.
-	loginForm := url.Values{
-		"email":    {user.Email},
-		"password": {"StrongPass1"},
-	}
-	loginReq := httptest.NewRequest(http.MethodPost, "/api/v1/sessions", strings.NewReader(loginForm.Encode()))
-	loginReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	loginResp, err := app.Test(loginReq, testConfigNoTimeout)
-	if err != nil {
-		t.Fatalf("POST /api/v1/sessions: %v", err)
-	}
-	defer func() { _ = loginResp.Body.Close() }()
-
-	if loginResp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("login status = %d, want 303", loginResp.StatusCode)
-	}
-	if loc := loginResp.Header.Get("Location"); loc != "/reset-password" {
-		t.Fatalf("login Location = %q, want /reset-password", loc)
-	}
-	if c := responseCookie(loginResp.Cookies(), authCookieName); c != nil && strings.TrimSpace(c.Value) != "" {
-		t.Fatal("login must not mint an auth session before redeem")
-	}
-	if c := responseCookie(loginResp.Cookies(), totpPendingCookieName); c != nil && strings.TrimSpace(c.Value) != "" {
-		t.Fatal("TOTP must never be demanded on the forced-reset branch: no pending-2FA cookie may be issued at login")
-	}
-	resetCookie := responseCookieValue(loginResp.Cookies(), resetPasswordCookieName)
-	if resetCookie == "" {
-		t.Fatal("expected a reset-password cookie from the forced-reset login")
-	}
-
-	// Step 2: redeem the reset token. The submission carries only a new
-	// password — the redeem form has no totp_code field, and none is sent.
-	redeemForm := url.Values{
-		"password":         {"EvenStronger2"},
-		"confirm_password": {"EvenStronger2"},
-	}
-	redeemReq := httptest.NewRequest(http.MethodPost, "/api/v1/password-resets/redeem", strings.NewReader(redeemForm.Encode()))
-	redeemReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	redeemReq.Header.Set("Accept", "application/json")
-	redeemReq.Header.Set("Cookie", resetPasswordCookieName+"="+resetCookie)
-	redeemResp, err := app.Test(redeemReq, testConfigNoTimeout)
-	if err != nil {
-		t.Fatalf("POST /api/v1/password-resets/redeem: %v", err)
-	}
-	defer func() { _ = redeemResp.Body.Close() }()
-
-	if redeemResp.StatusCode != http.StatusOK {
-		t.Fatalf("redeem status = %d, want 200", redeemResp.StatusCode)
-	}
-	authCookie := responseCookieValue(redeemResp.Cookies(), authCookieName)
-	if authCookie == "" {
-		t.Fatal("expected the redeem to mint an auth session cookie")
-	}
-	if c := responseCookie(redeemResp.Cookies(), totpPendingCookieName); c != nil && strings.TrimSpace(c.Value) != "" {
-		t.Fatal("TOTP must never be demanded on redeem either: no pending-2FA cookie may be issued")
-	}
-
-	// Step 3: the cookie the redeem just handed out must be a genuinely LIVE
-	// session, not merely a Set-Cookie header. ResolveAuthSession
-	// (internal/services/auth_service.go) refuses any token whose account
-	// still carries must_change_password, so a 200 here proves the flag was
-	// cleared by the redeem write and the second factor was never consulted
-	// anywhere on the way to a usable session.
-	currentReq := httptest.NewRequest(http.MethodGet, "/api/v1/users/current", nil)
-	currentReq.Header.Set("Cookie", authCookieName+"="+authCookie)
-	currentResp, err := app.Test(currentReq, testConfigNoTimeout)
-	if err != nil {
-		t.Fatalf("GET /api/v1/users/current: %v", err)
-	}
-	defer func() { _ = currentResp.Body.Close() }()
-	if currentResp.StatusCode != http.StatusOK {
-		t.Fatalf("current-user status = %d, want 200 (the redeemed session must be live)", currentResp.StatusCode)
-	}
-
-	// The account's TOTP enrollment survives the whole path untouched: the
-	// accepted risk is that the challenge is skipped, not that enrollment is
-	// silently dropped along the way.
+func reloadUserForTest(t *testing.T, database *gorm.DB, userID uint) models.User {
+	t.Helper()
 	var stored models.User
-	if err := database.First(&stored, user.ID).Error; err != nil {
+	if err := database.First(&stored, userID).Error; err != nil {
 		t.Fatalf("reload user: %v", err)
 	}
-	if !stored.TOTPEnabled {
-		t.Fatal("expected TOTP to remain enabled on the account after the forced-reset redeem")
+	return stored
+}
+
+// loginToForcedResetChallenge signs in with the password alone, asserts the
+// forced reset of a TOTP account lands on the challenge carrying nothing but
+// the pending cookie, and returns that cookie.
+func loginToForcedResetChallenge(t *testing.T, app *fiber.App, email string, password string) string {
+	t.Helper()
+	form := url.Values{"email": {email}, "password": {password}}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/sessions", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp := mustAppResponse(t, app, req)
+	defer func() { _ = resp.Body.Close() }()
+	assertStatusCode(t, resp, http.StatusSeeOther)
+	if loc := resp.Header.Get("Location"); loc != "/auth/2fa" {
+		t.Fatalf("login Location = %q, want /auth/2fa (the second factor comes before the forced reset)", loc)
 	}
-	if stored.MustChangePassword {
-		t.Fatal("expected must_change_password to be cleared by the redeem")
+	assertNoResetOrAuthCookie(t, resp)
+	return responseCookieValue(resp.Cookies(), totpPendingCookieName)
+}
+
+func submitTOTPChallengeForTest(t *testing.T, app *fiber.App, pending string, code string) *http.Response {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/sessions/2fa-challenge", strings.NewReader(url.Values{"code": {code}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Cookie", totpPendingCookieName+"="+pending)
+	return mustAppResponse(t, app, req)
+}
+
+func assertNoResetOrAuthCookie(t *testing.T, resp *http.Response) {
+	t.Helper()
+	for _, name := range []string{resetPasswordCookieName, authCookieName} {
+		if c := responseCookie(resp.Cookies(), name); c != nil && strings.TrimSpace(c.Value) != "" {
+			t.Fatalf("did not expect a %s cookie", name)
+		}
 	}
 }

@@ -97,6 +97,23 @@ func (handler *Handler) Login(c fiber.Ctx) error {
 	// Each arm below forgives the client's failures only once the cookie that
 	// carries the sign-in onward has been issued: a correct password whose
 	// sign-in could not continue keeps the count it found.
+	//
+	// A forced reset of a TOTP account mints no reset token on the password:
+	// the second-factor challenge does (VerifyTOTPLogin → completeForcedReset),
+	// and the session only comes at the redeem after it.
+	if result.RequiresPasswordReset && result.RequiresTOTP {
+		if err := handler.setForcedLocalResetPendingCookie(c, result.User.ID, result.User.AuthSessionVersion); err != nil {
+			spec := authSessionCreateErrorSpec()
+			handler.logSecurityError(c, "auth.login", spec)
+			return handler.respondMappedError(c, spec)
+		}
+		handler.loginService.ResetAttempts(clientKey)
+		handler.logSecurityEvent(c, "auth.login", "totp_required", securityEventField("cause", result.ResetCause))
+		if acceptsJSON(c) {
+			return c.Status(fiber.StatusOK).JSON(fiber.Map{"requires_totp": true})
+		}
+		return redirectToPath(c, "/auth/2fa")
+	}
 	if result.RequiresPasswordReset {
 		if err := handler.setResetPasswordCookie(c, result.ResetToken); err != nil {
 			spec := authResetTokenCreateErrorSpec()

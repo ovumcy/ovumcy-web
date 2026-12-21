@@ -44,6 +44,22 @@ type totpPendingCookiePayload struct {
 	// authenticator code. A payload without it is an ordinary sign-in
 	// challenge, which refuses an account carrying the reset flag.
 	ForcedOIDCReset bool `json:"fr,omitempty"`
+	// ForcedLocalReset is ForcedOIDCReset for a challenge raised by a LOCAL
+	// sign-in into an operator-forced reset: passing it mints the
+	// forced-from-local reset token.
+	ForcedLocalReset bool `json:"frl,omitempty"`
+}
+
+// forcedResetPurpose is the reset token purpose a passed forced-reset
+// challenge mints, "" for an ordinary sign-in challenge.
+func (payload totpPendingCookiePayload) forcedResetPurpose() string {
+	switch {
+	case payload.ForcedLocalReset:
+		return services.PasswordResetTokenPurposeForcedLocal
+	case payload.ForcedOIDCReset:
+		return services.PasswordResetTokenPurposeForcedOIDC
+	}
+	return ""
 }
 
 type totpSetupCookiePayload struct {
@@ -75,6 +91,16 @@ func (handler *Handler) setForcedOIDCResetPendingCookie(c fiber.Ctx, userID uint
 		UserID:          userID,
 		SessionVersion:  services.NormalizeAuthSessionVersion(sessionVersion),
 		ForcedOIDCReset: true,
+	})
+}
+
+// setForcedLocalResetPendingCookie raises the second-factor challenge that
+// stands between a local sign-in and the forced-reset token it leads to.
+func (handler *Handler) setForcedLocalResetPendingCookie(c fiber.Ctx, userID uint, sessionVersion int) error {
+	return handler.writeTOTPPendingCookie(c, totpPendingCookiePayload{
+		UserID:           userID,
+		SessionVersion:   services.NormalizeAuthSessionVersion(sessionVersion),
+		ForcedLocalReset: true,
 	})
 }
 
