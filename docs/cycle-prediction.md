@@ -95,6 +95,12 @@ stored start alone.
 An export over a requested range omits the stored start when
 it lies outside that range.
 
+Recorded deviation from the redesign mockups: onboarding's auto-fill switch
+starts off, where the mockup draws it on. Decided: keep off (privacy: no
+unrequested prefill) / why: a prefilled run of period days is health data the
+owner never entered / reversible by: changing the default in onboarding's form
+state, with the recorded decision revisited.
+
 The pregnancy pause reads the same rule without the today-or-yesterday
 allowance: a positive test pauses predictions until a boundary falls on a later
 calendar day, so a marked start or an unmarked two-day bleed lifts it, while a

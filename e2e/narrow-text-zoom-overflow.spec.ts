@@ -8,6 +8,7 @@ import {
 import { pickInterfaceLanguage, saveInterfaceSettingsForm } from './support/settings-interface-helpers';
 import { apiOriginHeader } from './support/auth-helpers';
 import { SUPPORTED_LOCALES, type Locale } from './support/locale-helpers';
+import { assertNoHorizontalOverflow } from './support/mobile-layout-helpers';
 
 /**
  * Narrow phones at 200% text (WEB-441, WEB-442, WEB-439, WEB-496): the document
@@ -373,3 +374,70 @@ test('the danger-zone password rows stack the field over the button on a phone (
     expect(geometry.buttonHeight, `${id} button is not stretched into an oval`).toBeLessThan(70);
   }
 });
+
+for (const width of [320, 390]) {
+  test(`a long destructive confirm label sits beside Cancel or stacks under it, never as a lone wrapped button at ${width}px (WEB-644)`, async ({
+    page,
+  }) => {
+    await seedAccountWithCycles(page, `confirm-actions-${width}`);
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto('/dashboard');
+    // The accept label is set by the dialog's script from the trigger; the long
+    // 2FA-disable wording is stood in for here so the layout is what is measured.
+    await page.evaluate(() => {
+      const modal = document.getElementById('confirm-modal')!;
+      modal.classList.remove('hidden');
+      document.getElementById('confirm-modal-accept')!.textContent =
+        'Disable two-factor authentication and sign out everywhere';
+    });
+    const cancel = (await page.locator('#confirm-modal-cancel').boundingBox())!;
+    const accept = (await page.locator('#confirm-modal-accept').boundingBox())!;
+    const sideBySide = Math.abs(cancel.y - accept.y) < 4;
+    if (sideBySide) {
+      expect(accept.x, 'the pair shares one row, Cancel first').toBeGreaterThan(cancel.x);
+    } else {
+      // Stacked: both take the row's full width, so neither is a stray narrow button.
+      expect(Math.abs(cancel.x - accept.x), 'stacked buttons share a left edge').toBeLessThan(2);
+      expect(Math.abs(cancel.width - accept.width), 'stacked buttons share a width').toBeLessThan(2);
+    }
+    expect(accept.x + accept.width, 'the confirm button stays inside the viewport').toBeLessThanOrEqual(width);
+  });
+}
+
+// The longest phase names are Russian and German. On a phone the phase tile
+// takes a full row of the summary grid, so the name never breaks inside half a
+// row and no stray letter is left on a line of its own (WEB-644).
+for (const lang of ['ru', 'de'] as const) {
+  for (const width of [320, 390, 412]) {
+    test(`the stats phase tile keeps its name whole on a full row (${lang}, ${width}px) (WEB-644)`, async ({ page }) => {
+      await seedAccountWithCycles(page, `phase-tile-${lang}-${width}`, { lang });
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/stats');
+      const phase = page.locator('[data-stats-current-phase]').first();
+      await expect(phase).toBeVisible();
+
+      const geometry = await page.evaluate(() => {
+        const name = document.querySelector<HTMLElement>('[data-stats-current-phase]')!;
+        const tile = name.closest<HTMLElement>('.stats-summary-tile')!;
+        const grid = tile.parentElement!.getBoundingClientRect();
+        const box = tile.getBoundingClientRect();
+        const range = document.createRange();
+        const split: string[] = [];
+        const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+            range.setStart(node, match.index);
+            range.setEnd(node, match.index + match[0].length);
+            const lines = new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top)));
+            if (lines.size > 1) split.push(match[0]);
+          }
+        }
+        return { tileWidth: box.width, gridWidth: grid.width, right: box.right, split };
+      });
+      expect(geometry.tileWidth, 'the phase tile takes the whole grid row').toBeGreaterThanOrEqual(geometry.gridWidth - 1);
+      expect(geometry.right, 'the phase tile stays inside the viewport').toBeLessThanOrEqual(width);
+      expect(geometry.split, 'no phase word is broken across lines').toEqual([]);
+      await assertNoHorizontalOverflow(page);
+    });
+  }
+}
