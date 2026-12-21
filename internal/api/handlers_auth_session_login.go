@@ -102,7 +102,7 @@ func (handler *Handler) Login(c fiber.Ctx) error {
 	// the second-factor challenge does (VerifyTOTPLogin → completeForcedReset),
 	// and the session only comes at the redeem after it.
 	if result.RequiresPasswordReset && result.RequiresTOTP {
-		if err := handler.setForcedLocalResetPendingCookie(c, result.User.ID, result.User.AuthSessionVersion); err != nil {
+		if err := handler.setForcedLocalResetPendingCookie(c, result.User.ID, result.User.AuthSessionVersion); err != nil { // codecov:ignore -- sealing fails only on a broken process secret or epoch, which NewHandler refuses
 			spec := authSessionCreateErrorSpec()
 			handler.logSecurityError(c, "auth.login", spec)
 			return handler.respondMappedError(c, spec)

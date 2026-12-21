@@ -146,6 +146,14 @@ func TestLoginResetsTheBudgetOnlyAfterTheSignInLands(t *testing.T) {
 		assertLandedLoginClearsTheCount(t, newLoginResetFixture(t, "totp", markLoginResetUserTOTP), http.StatusOK, `"requires_totp":true`)
 	})
 
+	t.Run("positive control: a forced-reset TOTP sign-in clears the count", func(t *testing.T) {
+		fixture := newLoginResetFixture(t, "forcedtotp", func(t *testing.T, database *gorm.DB, user models.User) {
+			markLoginResetUserTOTP(t, database, user)
+			markLoginResetUserForcedReset(t, database, user)
+		})
+		assertLandedLoginClearsTheCount(t, fixture, http.StatusOK, `"requires_totp":true`)
+	})
+
 	t.Run("positive control: a forced-reset sign-in clears the count", func(t *testing.T) {
 		assertLandedLoginClearsTheCount(t, newLoginResetFixture(t, "forced", markLoginResetUserForcedReset), http.StatusForbidden, `"password change required"`)
 	})
