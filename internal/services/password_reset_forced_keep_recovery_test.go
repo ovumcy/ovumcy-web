@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -113,6 +114,87 @@ func TestForcedResetOfATwoFactorAccountKeepsTheStoredRecoveryCode(t *testing.T) 
 			}
 			if repo.user.RecoveryCodeHash == "stored-recovery-hash" {
 				t.Fatal("a rotating reset left the old recovery hash in place")
+			}
+		})
+	}
+}
+
+// TestForcedResetOfATwoFactorAccountSurfacesAFailedWrite pins that a keeping
+// write the repository refuses (a replayed or raced redeem) reaches the caller
+// with nothing returned, like the rotating write.
+func TestForcedResetOfATwoFactorAccountSurfacesAFailedWrite(t *testing.T) {
+	secret := []byte("test-secret-forced-keep-fail")
+	now := time.Date(2026, time.June, 11, 10, 0, 0, 0, time.UTC)
+	originalHash, err := bcrypt.GenerateFromPassword([]byte("StrongPass1"), bcrypt.DefaultCost)
+	if err != nil {
+		t.Fatalf("hash original password: %v", err)
+	}
+	repo := &stubAuthUserRepo{user: models.User{
+		ID: 42, PasswordHash: string(originalHash), RecoveryCodeHash: "stored-recovery-hash", TOTPEnabled: true,
+		MustChangePassword: true, LocalAuthEnabled: true, AuthSessionVersion: 1, Role: models.RoleOwner,
+	}, updateRecoveryPassErr: ErrResetTokenAlreadyConsumed}
+	authSvc := NewAuthService(repo)
+	authSvc.ConfigureSessionEpoch(testSessionEpoch)
+	token, err := authSvc.BuildPasswordResetToken(secret, 42, string(originalHash), 1, PasswordResetTokenPurposeForcedLocal, 10*time.Minute, now)
+	if err != nil {
+		t.Fatalf("BuildPasswordResetToken: %v", err)
+	}
+
+	user, code, err := NewPasswordResetService(authSvc, nil).CompleteReset(context.Background(), secret, token, "EvenStronger2", "EvenStronger2", now.Add(time.Minute), true, noopRecoveryCodeDelivery)
+	if err != ErrResetTokenAlreadyConsumed || user != nil || code != "" {
+		t.Fatalf("got user %v, code %q, err %v; want nothing and ErrResetTokenAlreadyConsumed", user, code, err)
+	}
+	if repo.keepRecoveryCalled || repo.user.PasswordHash != string(originalHash) {
+		t.Fatal("a refused keeping write must leave the row as it was")
+	}
+}
+
+// TestResolveUserByResetTokenRefusesWhatTheRedeemCannotHonour pins each refusal
+// of the shared resolver the redeem reads its purpose through: an unparsable
+// grant, a missing row, an account without a local password and an unsupported
+// role all answer the one invalid-token error.
+func TestResolveUserByResetTokenRefusesWhatTheRedeemCannotHonour(t *testing.T) {
+	secret := []byte("test-secret-resolve-refusals")
+	now := time.Date(2026, time.June, 11, 10, 0, 0, 0, time.UTC)
+	owner := models.User{ID: 42, PasswordHash: "stored-hash", LocalAuthEnabled: true, AuthSessionVersion: 1, Role: models.RoleOwner}
+
+	cases := []struct {
+		name     string
+		mutate   func(repo *stubAuthUserRepo)
+		token    func(authSvc *AuthService) string
+		wantUser bool
+	}{
+		{name: "garbage token", token: func(*AuthService) string { return "not-a-token" }},
+		{name: "account lookup fails", mutate: func(repo *stubAuthUserRepo) { repo.findByIDErr = errors.New("gone") }},
+		{name: "local sign-in off for the account", mutate: func(repo *stubAuthUserRepo) { repo.user.LocalAuthEnabled = false }},
+		{name: "no stored password", mutate: func(repo *stubAuthUserRepo) { repo.user.PasswordHash = "" }},
+		{name: "unsupported role", mutate: func(repo *stubAuthUserRepo) { repo.user.Role = "viewer" }},
+		{name: "control: the owner resolves", wantUser: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &stubAuthUserRepo{user: owner}
+			authSvc := NewAuthService(repo)
+			authSvc.ConfigureSessionEpoch(testSessionEpoch)
+			token, err := authSvc.BuildPasswordResetToken(secret, 42, "stored-hash", 1, PasswordResetTokenPurposeForcedLocal, 10*time.Minute, now)
+			if err != nil {
+				t.Fatalf("BuildPasswordResetToken: %v", err)
+			}
+			if tc.token != nil {
+				token = tc.token(authSvc)
+			}
+			if tc.mutate != nil {
+				tc.mutate(repo)
+			}
+			user, err := authSvc.ResolveUserByResetToken(context.Background(), secret, token, now.Add(time.Minute))
+			if tc.wantUser {
+				if err != nil || user == nil || user.ID != 42 {
+					t.Fatalf("expected the owner to resolve, got %v, %v", user, err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrInvalidResetToken) || user != nil {
+				t.Fatalf("expected ErrInvalidResetToken and no user, got %v, %v", user, err)
 			}
 		})
 	}
