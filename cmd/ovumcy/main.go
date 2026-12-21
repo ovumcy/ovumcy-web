@@ -185,7 +185,7 @@ func closeDatabase(database *gorm.DB) {
 		err = sqlDB.Close()
 	}
 	if err != nil {
-		log.Printf("database close: %v", err)
+		log.Printf("database close: %s", api.SafeLogError(err))
 	}
 }
 
@@ -383,7 +383,7 @@ func reportOperatorActionsAtBoot(repositories *db.Repositories) {
 	ctx, cancel := bootPassContext()
 	defer cancel()
 	if err := reportOperatorActions(ctx, repositories.OperatorActions, time.Now().UTC(), func(line string) { log.Print(line) }); err != nil {
-		log.Printf("operator journal: %v", err) // codecov:ignore -- reachable only when the DB fails between migration and this pass
+		log.Printf("operator journal: %s", api.SafeLogError(err)) // codecov:ignore -- reachable only when the DB fails between migration and this pass
 	}
 }
 
@@ -474,7 +474,7 @@ func recomputeDerivedLutealPhases(repositories *db.Repositories, location *time.
 	recomputer := services.NewLutealPhaseRecomputer(repositories.AppState, repositories.Users, repositories.DailyLogs, location)
 	outcome, err := recomputer.Run(ctx)
 	if err != nil {
-		log.Printf("luteal-phase recompute failed: %v (retried on the next start)", err)
+		log.Printf("luteal-phase recompute failed: %s (retried on the next start)", api.SafeLogError(err))
 	}
 	if message := lutealPhaseRecomputeStartupMessage(outcome); message != "" {
 		log.Print(message)
@@ -656,7 +656,7 @@ func retryShutdownFunc(shutdown func(context.Context) error, ctx context.Context
 	defer ticker.Stop()
 	for {
 		if err := shutdown(ctx); err != nil {
-			log.Printf("server shutdown failed: %v", err)
+			log.Printf("server shutdown failed: %s", api.SafeLogError(err))
 			return
 		}
 		select {

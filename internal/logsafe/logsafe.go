@@ -1,0 +1,88 @@
+// Package logsafe renders an error or a free-form value for a log line without
+// letting it carry a credential-shaped substring or start a forged line. It is
+// a leaf package so the request logger, the services and the database layer
+// all print an error through the same redactor.
+package logsafe
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"unicode"
+)
+
+var (
+	emailPattern = regexp.MustCompile(`[^\s@]+@[^\s@]+`)
+	// opaqueTokenPattern masks long random-looking values: the 48-char
+	// calendar-feed token and the 32-char base32 TOTP secret both clear the
+	// 24-char floor. The floor exists to keep ordinary words, ids and route
+	// components readable, which is also why it cannot be lowered to reach the
+	// short secrets below — those get their own shape-specific rules instead.
+	opaqueTokenPattern = regexp.MustCompile(`[A-Za-z0-9_-]{24,}`)
+	// recoveryCodePattern masks a recovery code: the issued
+	// OVUM-XXXX-XXXX-XXXX form (19 chars, below the opaque floor) plus the
+	// separator-free and mixed-separator forms the input normalizer also
+	// accepts. The "OVUM" literal is what keeps the rule targeted — a bare
+	// 12-symbol alphanumeric body is shape-identical to an ordinary identifier,
+	// so matching it without the prefix would redact routine diagnostic text.
+	// The prefix is deliberately not anchored on a word boundary: matching a
+	// code that is glued to a preceding word over-masks, which is the safe
+	// direction, while an anchor would let that same input through verbatim.
+	recoveryCodePattern = regexp.MustCompile(`(?i)OVUM-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}`)
+	// submittedCodePattern masks a submitted one-time code: a standalone run
+	// of exactly six digits, the length this app pins TOTP codes to (the
+	// challenge field declares pattern="[0-9]{6}" and validation uses the RFC
+	// 6238 six-digit default). Both the delimiters and the exact length are
+	// load-bearing for diagnostic value: an HTTP status (3 digits), a port (up
+	// to 5), a year or date component (up to 4), and any longer id, byte count
+	// or epoch timestamp (7 or more) all stay readable.
+	submittedCodePattern = regexp.MustCompile(`\b[0-9]{6}\b`)
+)
+
+// MaskOpaqueTokens replaces every long random-looking run with ":token".
+func MaskOpaqueTokens(value string) string {
+	return opaqueTokenPattern.ReplaceAllString(value, ":token")
+}
+
+// EscapeControl renders every control character as a visible escape, so a
+// value printed with %s stays on one line.
+func EscapeControl(value string) string {
+	if !strings.ContainsFunc(value, unicode.IsControl) {
+		return value
+	}
+	var builder strings.Builder
+	for _, char := range value {
+		// unicode.IsControl holds only below U+0100, so two hex digits suffice.
+		if unicode.IsControl(char) {
+			fmt.Fprintf(&builder, "\\x%02x", char)
+			continue
+		}
+		builder.WriteRune(char)
+	}
+	return builder.String()
+}
+
+// Error renders an error for a log line with PII/secret-shaped substrings
+// masked and every control character escaped, so an error text carrying a
+// decoded CR/LF (a driver error echoing a value, a wrapped input) cannot start
+// a forged line.
+//
+// Rule order is load-bearing. The two long-value rules run before the two
+// short-value ones, because a short rule firing inside a long match would split
+// that match into fragments which no longer meet the long rule's own length
+// floor — and those fragments would then be written out verbatim. Masking the
+// long shapes first makes them unconditional, and every placeholder written by
+// an earlier rule is inert for the rules that follow. The control-character
+// escape runs last, over the interior of the message: the trim above only
+// reaches its ends.
+func Error(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := strings.TrimSpace(err.Error())
+	msg = emailPattern.ReplaceAllString(msg, ":email")
+	msg = opaqueTokenPattern.ReplaceAllString(msg, ":token")
+	msg = recoveryCodePattern.ReplaceAllString(msg, ":code")
+	msg = submittedCodePattern.ReplaceAllString(msg, ":code")
+	return EscapeControl(msg)
+}

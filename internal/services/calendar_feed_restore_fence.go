@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 )
@@ -278,7 +279,7 @@ func (fence *CalendarFeedRestoreFence) enforce(ctx context.Context, refuseUnanch
 			if refuseUnanchored {
 				return fence.disarmUnanchored(ctx, err, true)
 			}
-			log.Printf("calendar feed restore fence could not be written at boot: %v", err)
+			log.Printf("calendar feed restore fence could not be written at boot: %s", logsafe.Error(err))
 		}
 		return CalendarFeedRestoreFenceOutcome{}, nil
 	}
@@ -481,7 +482,7 @@ func (fence *CalendarFeedRestoreFence) advanceLocked(ctx context.Context, diverg
 				// The refusal reaches the owner as a generic save failure and the
 				// audit line as that failure's reason; this line is the only place
 				// an operator learns the fence volume is what refused (#1321).
-				log.Printf("calendar feed restore fence refused a write: %v", writeErr)
+				log.Printf("calendar feed restore fence refused a write: %s", logsafe.Error(writeErr))
 				return &CalendarFeedFenceStepError{Sentinel: ErrCalendarFeedFenceWriteFailed, Cause: writeErr}
 			}
 			if !record {
