@@ -99,7 +99,8 @@ section 5 passes for `vX.Y.Z` — `cosign verify` bound to `refs/tags/vX.Y.Z` an
 (`--certificate-github-workflow-sha`), then `gh attestation verify` with `--source-ref` and
 `--source-digest` — move `latest` with `gh workflow run promote-latest.yml --ref main -f tag=vX.Y.Z`.
 That workflow re-verifies the signature and the provenance bound to the tag ref and the tag's exact
-commit before it writes either registry.
+commit before it writes either registry. Promote the same day: until the dispatch, `latest` still
+names the previous release and the daily signature-drift check is red on `latest` by design.
 
 ## 5. Check the result
 

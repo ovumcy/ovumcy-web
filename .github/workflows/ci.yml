@@ -2291,8 +2291,8 @@ jobs:
   publish-image:
     # Publishes `ghcr.io/<repo>:main` (plus `sha-<short>`) for the commit now
     # on `main`; `:main` is the moving pre-release channel, and `:latest` is
-    # NOT written here — it names the newest stable release and is moved by a
-    # release tag's own publish run (docker-image.yml) or by promote-latest.yml.
+    # NOT written here — it names the newest stable release and is moved only
+    # by promote-latest.yml; a release tag's own publish run writes `vX.Y.Z`.
     # The publish used to be its own push-triggered
     # workflow, which put it in a race with the very checks meant to judge that
     # commit — and it won: the alias was anonymously pullable before `test`,

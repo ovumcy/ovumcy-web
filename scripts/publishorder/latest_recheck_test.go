@@ -101,7 +101,7 @@ func runMirrorStep(t *testing.T, env map[string]string) (string, string, error) 
 	outputs := filepath.ToSlash(filepath.Join(t.TempDir(), "github_output"))
 	command := runBashScript(t, bash, job, mirrorStep, preamble+"\n"+stepScript(t, job, mirrorStep))
 	command.Env = append(os.Environ(),
-		"DIGEST="+digest, "IMAGE_NAME="+imageName, "MIRROR_NAME="+mirrorName, "IDENTITY_REGEXP="+identityRegexp,
+		"DIGEST="+digest, "IMAGE_NAME="+imageName, "MIRROR_NAME="+mirrorName, "IDENTITY_REGEXP="+identityRegexp, "RUN_SHA="+mirrorRunSHA,
 		"GITHUB_REPOSITORY=ovumcy/ovumcy-web", "GITHUB_OUTPUT="+outputs,
 		"VERIFY_ATTEMPTS=1", "VERIFY_DELAY_SECONDS=0", "RATE_LIMIT_ATTEMPTS=1", "RATE_LIMIT_DELAY_SECONDS=0",
 	)
@@ -126,6 +126,19 @@ func TestTheMirrorRefusesALatestInItsList(t *testing.T) {
 			requireRefusalReason(t, output, "which this workflow never writes")
 			if strings.Contains(output, "COSIGN copy") {
 				t.Errorf("the mirror copied before refusing, and a red run retracts nothing it wrote:\n%s", output)
+			}
+		})
+	}
+
+	for name, sha := range map[string]string{"an empty commit": "", "a short commit": "5049126"} {
+		t.Run(name, func(t *testing.T) {
+			output, _, err := runMirrorStep(t, map[string]string{"TAG_REFS": imageName + ":v2.0.0", "RUN_SHA": sha})
+			if err == nil {
+				t.Fatalf("the mirror accepted a commit it cannot bind its signature checks to.\n%s", output)
+			}
+			requireRefusalReason(t, output, "not a 40-hex SHA")
+			if strings.Contains(output, "COSIGN") {
+				t.Errorf("the mirror called cosign before refusing:\n%s", output)
 			}
 		})
 	}

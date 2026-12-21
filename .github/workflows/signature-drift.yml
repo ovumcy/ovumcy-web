@@ -37,15 +37,17 @@ jobs:
 
       - name: Verify latest and main on GHCR and on the Docker Hub mirror
         # `latest` is pinned to the release tag that must have signed it — the
-        # highest stable tag, the only one docker-image.yml and
-        # promote-latest.yml let `latest` name — so a `latest` moved back to an
-        # older, still validly signed release is refused. `main` is pinned to
-        # its branch ref. The commit is not pinned: which commit an alias names
+        # highest stable tag, the only one promote-latest.yml (the one writer
+        # of `latest`) lets it name — so a `latest` moved back to an older,
+        # still validly signed release is refused. `main` is pinned to its
+        # branch ref. The commit is not pinned: which commit an alias names
         # moves, and the publish run pinned it when it wrote the alias. Both
         # registries must resolve each alias to the same digest — the mirror
         # is a copy, never a second build. A publish in flight can move `main`
-        # between the two reads, or leave `latest` behind a tag pushed minutes
-        # ago; a re-run tells that apart from drift.
+        # between the two reads; a re-run tells that apart from drift. A
+        # release tag's run does not move `latest`, so from the tag until the
+        # operator's promote-latest dispatch this check stays red on `latest`
+        # by design: the red is the reminder that the promotion is pending.
         #
         # An anonymous read is throttled by Docker Hub's pull limit (429). That
         # verdict alone, matched by its words and never by a bare `429` a
