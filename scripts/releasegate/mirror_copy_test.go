@@ -31,8 +31,10 @@ const (
 	mirrorName     = "docker.io/example/app"
 	mirrorDigest   = "sha256:7c4fe266e670ecb5e2ae77786014ad88feff5f838fba754aaf88cba6a85dd54c"
 	mirrorIdentity = `^https://github\.com/example/app/\.github/workflows/docker-image\.yml@`
-	// The read-back's last argument, which the shim picks a refused call by.
 	oidcIssuer = "https://token.actions.githubusercontent.com"
+	// The run's commit: the read-back's last argument, which the shim picks a
+	// refused call by.
+	mirrorRunSHA = "5049126aa1b2c3d4e5f60718293a4b5c6d7e8f90"
 
 	// The fixture's own budget; the shipped one waits minutes on purpose and
 	// is TestTheShippedMirrorCopyBudgetActuallyWaits's subject.
@@ -57,10 +59,10 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 	script := runScript(t, mirrorStepName, block)
 
 	crossRegistry := "ORAS copy " + mirrorImage + "@" + mirrorDigest + " " + mirrorName
-	latestAlias := "COSIGN copy --force " + mirrorImage + "@" + mirrorDigest + " " + mirrorName + ":latest"
+	latestAlias := "COSIGN copy --force " + mirrorImage + "@" + mirrorDigest + " " + mirrorName + ":main"
 	// The bundle path is mktemp's, so the lines are matched up to and past it.
 	signed := "COSIGN sign --yes --bundle "
-	readBack := "--digestAlg sha256 --certificate-identity-regexp " + mirrorIdentity + " --certificate-oidc-issuer " + oidcIssuer
+	readBack := "--digestAlg sha256 --certificate-identity-regexp " + mirrorIdentity + " --certificate-oidc-issuer " + oidcIssuer + " --certificate-github-workflow-sha " + mirrorRunSHA
 
 	for _, testCase := range []struct {
 		name string
@@ -113,7 +115,7 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 		{
 			name:        "an alias copy is throttled on a HEAD, then accepted",
 			verb:        "copy",
-			failDest:    mirrorName + ":latest",
+			failDest:    mirrorName + ":main",
 			failures:    1,
 			message:     throttledHead,
 			wantCalls:   2,
@@ -134,7 +136,7 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 		{
 			name:        "the throttle outlasts the budget on an alias",
 			verb:        "copy",
-			failDest:    mirrorName + ":latest",
+			failDest:    mirrorName + ":main",
 			failures:    mirrorCopyAttempts * 10,
 			message:     throttledHead,
 			wantCalls:   mirrorCopyAttempts,
@@ -176,7 +178,7 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 			// signature: it is asked again past the limit, and publishes.
 			name:     "the read-back is throttled, then accepted",
 			verb:     "verify-blob-attestation",
-			failDest: oidcIssuer,
+			failDest: mirrorRunSHA,
 			failures: mirrorCopyAttempts - 1,
 			message:  throttledGet,
 			// The budget's attempts on the kept bundle, then one more on the
@@ -189,7 +191,7 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 		{
 			name:        "the throttle outlasts the budget on the read-back",
 			verb:        "verify-blob-attestation",
-			failDest:    oidcIssuer,
+			failDest:    mirrorRunSHA,
 			failures:    mirrorCopyAttempts * 10,
 			message:     throttledGet,
 			wantCalls:   mirrorCopyAttempts,
@@ -210,8 +212,8 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 			preamble := `calls=0` + "\n" +
 				`store="$(mktemp -d)"` + "\n" +
 				`sleep() { printf 'SLEEP %s\n' "$*" >&2; }` + "\n" +
-				// The run's own tag is the only stable one, so `latest` stays in
-				// the alias list when the step asks whether it still belongs.
+				// The alias is `main`: the step refuses a list carrying `latest`,
+				// which only promote-latest.yml writes.
 				`gh() { printf 'refs/tags/v2.0.0\n'; }` + "\n" +
 				// The question runs the checked-in script in a child bash, which
 				// sees the shims only when they are exported.
@@ -237,10 +239,11 @@ func TestTheMirrorCopyRetriesOnlyDockerHubsRateLimit(t *testing.T) {
 
 			output, err := runStepScript(t, bash, mirrorStepName, block, preamble+"\n"+script, "", append(os.Environ(),
 				"DIGEST="+mirrorDigest,
-				"TAG_REFS="+mirrorImage+":latest",
+				"TAG_REFS="+mirrorImage+":main",
 				"IMAGE_NAME="+mirrorImage,
 				"MIRROR_NAME="+mirrorName,
 				"IDENTITY_REGEXP="+mirrorIdentity,
+				"RUN_SHA="+mirrorRunSHA,
 				"GITHUB_OUTPUT=/dev/null",
 				"GITHUB_REPOSITORY=ovumcy/ovumcy-web",
 				"GITHUB_WORKSPACE="+checkoutRoot(t),
