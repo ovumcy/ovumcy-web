@@ -199,7 +199,7 @@ func TestCalendarFeedRestoreFenceStartupMessage(t *testing.T) {
 		UnanchoredCause: errors.New("read-only file system"),
 		DisarmedFeeds:   3,
 	})
-	for _, want := range []string{"CALENDAR_FEED_FENCE_PATH", "NOT part of any database backup", "every start will disarm again", "3 armed calendar feed(s) disarmed", "database half of the fence marker dropped"} {
+	for _, want := range []string{"CALENDAR_FEED_FENCE_PATH", "NOT part of any database backup", "every start will disarm again", "3 armed calendar feed(s) disarmed", "database half of the fence marker dropped", "removed authenticators, unlinked SSO identities", "clear every TOTP enrollment", "(issuer, subject) pair"} {
 		if !strings.Contains(unanchored, want) {
 			t.Fatalf("the unanchored line must contain %q, got %q", want, unanchored)
 		}

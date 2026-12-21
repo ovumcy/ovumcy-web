@@ -48,9 +48,10 @@ type runtimeConfig struct {
 	CalendarFeedFencePath string
 	// CalendarFeedFenceOptOut is CALENDAR_FEED_FENCE_OPTOUT. From v2.0 a boot
 	// with no usable fence is refused (WEB-399), because without one a restore
-	// can revive signed-out sessions and removed webhook endpoints. Setting it
-	// accepts that residual: the instance boots, disarms feeds on every start
-	// and warns, but revokes no session or webhook on a restore it cannot see.
+	// can revive signed-out sessions, replaced passwords, removed authenticators,
+	// unlinked SSO identities and removed webhook endpoints. Setting it accepts
+	// that residual: the instance boots, disarms feeds on every start and warns,
+	// but revokes none of them on a restore it cannot see.
 	CalendarFeedFenceOptOut bool
 	// CalendarFeedFenceRequireMount is CALENDAR_FEED_FENCE_REQUIRE_MOUNT, which
 	// the container image sets: the fence directory must then be a mounted

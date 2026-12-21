@@ -439,10 +439,9 @@ func TestFinalizeLocalPasswordSetupRejectsWhenAlreadyEnabled(t *testing.T) {
 
 // TestFinalizeLocalPasswordSetupWithTwoFactorOnRequiresTheSecondFactor: the
 // enrollment mints a recovery code, which turns 2FA off, so on an account with
-// 2FA on and no local password (an OIDC-only account that enrolled an
-// authenticator) a step-up
-// that verified no second factor writes nothing, in either sign-in mode
-// (WEB-626).
+// 2FA on and no local password (left by a restore under a release older than
+// the restore boot's second-factor clearing) a step-up that verified no second
+// factor writes nothing, in either sign-in mode (WEB-626).
 func TestFinalizeLocalPasswordSetupWithTwoFactorOnRequiresTheSecondFactor(t *testing.T) {
 	for _, localSignIn := range []bool{true, false} {
 		repo := &stubSettingsUserRepo{priorSessionVersion: 5}
