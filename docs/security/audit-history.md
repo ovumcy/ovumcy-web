@@ -10,6 +10,17 @@ Every round below was internal and AI-assisted. None was an independent professi
 external party has verified the results, and the full audit package is not published. A figure
 belongs to the commit it was measured on.
 
+## v3.0.1 (2026-12-21)
+
+No audit round was run for v3.0.1, and the v3.0.0 checks below were not repeated on it.
+
+v3.0.1 fixes one security defect of v3.0.0 that the rounds below do not list. The IPv6 `/56` and
+`/48` attempt limits on password sign-in and the password-reset start never engaged in v3.0.0,
+because the client key they are derived from arrives as a `/64` prefix and was read as an address.
+The per-`/64` limit and the per-account ceiling worked, so guessing at one account stayed bounded;
+failures spread over many accounts from many `/64`s of one allocation did not. From v3.0.1 the
+limits apply. IPv4 clients were not affected. The entry is in the [changelog](../../CHANGELOG.md).
+
 ## v3.0.0 (2026-12-21)
 
 v3.0.0 is the first release that carries the fixes from the v2.5.0 audit, its two re-audits and the
