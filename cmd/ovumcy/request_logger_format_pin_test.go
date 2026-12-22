@@ -43,6 +43,14 @@ func TestRequestLoggerFormatCarriesNoClientIdentity(t *testing.T) {
 	}
 }
 
+// The JSON variant is one custom tag and no literal text, so no built-in tag
+// that prints a raw request value can reach it.
+func TestASVS_V16_2_4_JSONRequestLogFormatIsItsOneCustomTag(t *testing.T) {
+	if requestLoggerJSONFormat != "${"+logger.TagLatency+"}" {
+		t.Fatalf("the JSON request-log format is %q; it must be the one tag newRequestLogger replaces", requestLoggerJSONFormat)
+	}
+}
+
 // TestRequestLoggerKeepsTheCalendarFeedTokenAndClientIdentityOutOfTheLine mounts
 // the production request logger (newRequestLogger, with its request_path and
 // safe_error tag bodies) over the real route table and polls the real feed route

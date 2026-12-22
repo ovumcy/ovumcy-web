@@ -42,6 +42,7 @@ import (
 func main() {
 	log.SetFlags(0)
 	log.SetOutput(logstamp.Writer{Out: os.Stderr})
+	mustConfigureLogFormat()
 	handled, err := tryRunCLICommand()
 	if err != nil {
 		log.Fatal(logsafe.BootError(err))

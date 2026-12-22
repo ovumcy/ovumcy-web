@@ -20,6 +20,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/static"
 	"github.com/ovumcy/ovumcy-web/internal/api"
 	"github.com/ovumcy/ovumcy-web/internal/logsafe"
+	"github.com/ovumcy/ovumcy-web/internal/logstamp"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	staticassets "github.com/ovumcy/ovumcy-web/web"
 	"github.com/valyala/fasthttp"
@@ -576,6 +577,24 @@ func configureFiberMiddleware(app *fiber.App, config runtimeConfig, handler *api
 
 const requestLoggerFormat = "${time} | ${status} | ${latency} | ${method} | ${request_path} | ${safe_error}\n"
 
+// requestLoggerJSONFormat is the request log under LOG_FORMAT=json: one tag
+// that writes the whole entry. It takes the built-in latency name because the
+// logger measures a request's duration only for a format that names it; the
+// tag's body is replaced in newRequestLogger.
+const requestLoggerJSONFormat = "${latency}"
+
+// writeJSONAccessEntry writes the fields of the text line, masked the same way.
+func writeJSONAccessEntry(buffer logger.Buffer, c fiber.Ctx, data *logger.Data, _ string) (int, error) {
+	return buffer.Write(logstamp.AccessLine(
+		time.Now(),
+		c.Response().StatusCode(),
+		data.Stop.Sub(data.Start),
+		c.Method(),
+		api.SafeRequestLogPath(c),
+		api.SafeLogError(data.ChainErr),
+	))
+}
+
 func newRequestLogger(output io.Writer) fiber.Handler {
 	config := logger.Config{
 		// A head fasthttp could not parse reaches the chain reset (no header at
@@ -597,6 +616,10 @@ func newRequestLogger(output io.Writer) fiber.Handler {
 				return buffer.WriteString(api.SafeLogError(data.ChainErr))
 			},
 		},
+	}
+	if logstamp.JSON() {
+		config.Format = requestLoggerJSONFormat
+		config.CustomTags = map[string]logger.LogFunc{logger.TagLatency: writeJSONAccessEntry}
 	}
 	if output != nil {
 		// Fiber v3 renamed logger.Config.Output to Stream (still an io.Writer).
