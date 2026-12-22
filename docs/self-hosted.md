@@ -1206,9 +1206,10 @@ of them. The default limit has room for a usual set. If every request still answ
    and keeps identity data out of the app.
 2. Otherwise raise `REQUEST_HEADERS_MAX_BYTES`, for example to `32768`, and restart. It takes a whole
    number of bytes from `4096` to `65536`; any other value refuses the boot. The server keeps a buffer
-   of this size for each open connection, idle ones included (1000 open connections: about 16 MB at
-   the default, 64 MB at the maximum), so raise it only as far as needed. A value above the default
-   prints a line on every start.
+   of this size for each open connection, idle ones included, and up to two more copies of the headers
+   the connection has sent. So 1000 open connections take from 16 MB to about 48 MB at the default,
+   and from 64 MB to about 192 MB at the maximum: raise it only as far as needed. A value above the
+   default prints a line on every start.
 
 ### An account cannot sign in after upgrading: email stored in a legacy form
 
