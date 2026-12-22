@@ -569,9 +569,10 @@ Operator-relevant summary (the full, test-backed claim list lives in
   ends with the same string, after the message and a blank line.
 - **URL encrypted at rest.** The stored webhook URL is AES-256-GCM ciphertext,
   bound to the owning user's id, exactly like a TOTP secret. If `SECRET_KEY`
-  is rotated, existing stored URLs can no longer be decrypted; delivery fails
-  safe and skips that owner (no delivery to a garbage target) until the owner
-  re-saves their URL under the new key. See the *SECRET_KEY Usage Map* in
+  is rotated without the old key in `SECRET_KEY_PREVIOUS`, existing stored URLs
+  can no longer be decrypted; delivery fails safe and skips that owner (no
+  delivery to a garbage target) until the owner re-saves their URL under the new
+  key. See the *SECRET_KEY Usage Map* in
   [`SECURITY.md`](../SECURITY.md) for the full rotation impact table.
 - **No secrets in the payload or CLI output.** The JSON payload carries only a
   title, message, the disclaimer, the reminder type, the estimated event date

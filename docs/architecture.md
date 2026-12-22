@@ -37,7 +37,7 @@ flowchart TB
     subgraph app["Ovumcy server — single Go binary"]
         direction TB
         api["internal/api — transport only<br/>routing · auth · role · CSRF · HTMX / JSON / HTML"]
-        cli["internal/cli — operator commands<br/>users · reset-password · notify · webhook · healthcheck · readycheck · repair · link-oidc-identity"]
+        cli["internal/cli — operator commands<br/>users · reset-password · notify · webhook · healthcheck · readycheck · repair · link-oidc-identity · reencrypt-fields"]
         reminders["internal/reminders — background scheduler<br/>trigger for the request-free webhook notify pass"]
         services["internal/services — domain logic<br/>cycle · stats · dashboard · settings · export · onboarding · webhook delivery"]
         db["internal/db — persistence<br/>repositories · forward-only migrations"]
