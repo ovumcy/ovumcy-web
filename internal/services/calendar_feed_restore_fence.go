@@ -279,7 +279,7 @@ func (fence *CalendarFeedRestoreFence) enforce(ctx context.Context, refuseUnanch
 			if refuseUnanchored {
 				return fence.disarmUnanchored(ctx, err, true)
 			}
-			log.Printf("calendar feed restore fence could not be written at boot: %s", logsafe.Error(err))
+			log.Printf("calendar feed restore fence could not be written at boot: %s; until it can, a restored backup can bring back what was revoked or turned off after it, the calendar feed included (CALENDAR_FEED_ENABLED=false holds the feed off)", logsafe.Error(err))
 		}
 		return CalendarFeedRestoreFenceOutcome{}, nil
 	}
