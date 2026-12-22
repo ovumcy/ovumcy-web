@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -67,6 +69,7 @@ func newWebhookTestOwner(t *testing.T, email string, deliverer *capturingTestDel
 		outboundDeliveryEnabled:      outbound,
 		webhookBlockPrivateAddresses: true,
 		webhookTestDeliverer:         deliverer,
+		auditLogEnabled:              true,
 	})
 	seedEgressRow(t, owner.database, owner.user.ID, egressRenderRow{
 		webhookURLPlaintext: webhookTestStoredEndpoint,
@@ -147,6 +150,44 @@ func TestWebhookTestMessageShowsOnlyOurReason(t *testing.T) {
 		t.Fatalf("answer=%v, want %v", answer, want)
 	}
 	requireNoPersistedWebhookOutcome(t, owner)
+}
+
+// The answer is 200 either way, so the audit line is where an operator sees
+// that a test message did not arrive.
+func TestWebhookTestMessageIsAuditedByItsDelivery(t *testing.T) {
+	for _, testCase := range []struct {
+		name, email, outcome string
+		deliveryErr          error
+	}{
+		{"delivered", "webhook-test-audit-ok@example.com", "success", nil},
+		{"not delivered", "webhook-test-audit-failed@example.com", "failure", failingTestDeliveryError{}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			owner := newWebhookTestOwner(t, testCase.email, &capturingTestDeliverer{err: testCase.deliveryErr}, true)
+
+			originalWriter := log.Writer()
+			defer log.SetOutput(originalWriter)
+			var output bytes.Buffer
+			log.SetOutput(&output)
+
+			response := settingsFormRequestWithCSRF(t, owner, http.MethodPost, "/api/v1/users/current/webhook/test", url.Values{}, map[string]string{"Accept": "application/json"})
+			assertStatusCode(t, response, http.StatusOK)
+
+			line := securityEventLine(t, output.String(), "settings.webhook_test", testCase.outcome)
+			reason := fmt.Sprintf("reason=%q", services.WebhookFailureNotDelivered)
+			if got, want := strings.Contains(line, reason), testCase.deliveryErr != nil; got != want {
+				t.Fatalf("line carries %s = %v, want %v: %q", reason, got, want, line)
+			}
+			for _, leak := range []string{"upstream-secret-detail", "10.0.0.7", "ntfy.example.test"} {
+				if strings.Contains(line, leak) {
+					t.Fatalf("the audit line carries %q: %q", leak, line)
+				}
+			}
+			if strings.Count(output.String(), `action="settings.webhook_test"`) != 1 {
+				t.Fatalf("want one audit line for the send, got %q", output.String())
+			}
+		})
+	}
 }
 
 func TestWebhookTestMessageIsRefusedWhereTheInstanceSendsNothing(t *testing.T) {

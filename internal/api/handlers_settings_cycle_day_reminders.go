@@ -20,10 +20,11 @@ var (
 	cycleDayReminderDeleteMutation = healthMutationKind{action: "settings.cycle_day_reminder_delete", target: "cycle_day_reminder"}
 )
 
-// cycleDayReminderInput is the transport shape of one rule.
+// cycleDayReminderInput is the transport shape of one rule. The hour is a
+// pointer because 0 is midnight: an absent hour must not be read as one.
 type cycleDayReminderInput struct {
 	CycleDay     int    `json:"cycle_day" form:"cycle_day"`
-	RemindAtHour int    `json:"remind_at_hour" form:"remind_at_hour"`
+	RemindAtHour *int   `json:"remind_at_hour" form:"remind_at_hour"`
 	Label        string `json:"label" form:"label"`
 	SendLabel    bool   `json:"send_label" form:"send_label"`
 }
@@ -38,6 +39,9 @@ func parseCycleDayReminderInput(c fiber.Ctx) (models.CycleDayReminderInput, erro
 		if err := c.Bind().Body(&input); err != nil {
 			return models.CycleDayReminderInput{}, errCycleDayReminderMalformedBody
 		}
+		if input.RemindAtHour == nil {
+			return models.CycleDayReminderInput{}, services.ErrCycleDayReminderInvalidHour
+		}
 	} else {
 		day, err := strconv.Atoi(strings.TrimSpace(c.FormValue("cycle_day")))
 		if err != nil {
@@ -49,14 +53,14 @@ func parseCycleDayReminderInput(c fiber.Ctx) (models.CycleDayReminderInput, erro
 		}
 		input = cycleDayReminderInput{
 			CycleDay:     day,
-			RemindAtHour: hour,
+			RemindAtHour: &hour,
 			Label:        c.FormValue("label"),
 			SendLabel:    services.ParseBoolLike(c.FormValue("send_label")),
 		}
 	}
 	return models.CycleDayReminderInput{
 		CycleDay:     input.CycleDay,
-		RemindAtHour: input.RemindAtHour,
+		RemindAtHour: *input.RemindAtHour,
 		Label:        input.Label,
 		SendLabel:    input.SendLabel,
 	}, nil
