@@ -221,10 +221,11 @@ export SECRET_KEY_FILE=/etc/ovumcy/secret-key
 export DB_PATH=/var/lib/ovumcy/ovumcy.db
 export CALENDAR_FEED_FENCE_PATH=/var/lib/ovumcy-fence/calendar-feed.fence
 export LISTEN_ADDRESS=127.0.0.1
+export COOKIE_SECURE=false   # plain HTTP on this machine; set true behind HTTPS
 ./ovumcy_<tag>_linux_amd64/ovumcy
 ```
 
-Keep `LISTEN_ADDRESS` set: unset, the binary listens on every IPv4 interface with `COOKIE_SECURE=false`, and on a fresh database the first sign-up, which becomes the instance's owner account, is open to anyone who reaches it. Expose it through an HTTPS reverse proxy on the same host instead.
+Keep `LISTEN_ADDRESS` set: unset, the binary listens on every IPv4 interface over plain HTTP, and on a fresh database the first sign-up, which becomes the instance's owner account, is open to anyone who reaches it. Expose it through an HTTPS reverse proxy on the same host instead.
 
 Run it as an unprivileged user that owns both directories. Leave `CALENDAR_FEED_FENCE_REQUIRE_MOUNT` unset unless the fence directory is a mount of its own: the container image sets it, and it refuses a fence directory on the root filesystem or in memory (`tmpfs`, such as `/run` or `/dev/shm`). Listening address, HTTPS and backups work as described for the source build below and in [docs/self-hosted.md](docs/self-hosted.md).
 
@@ -497,7 +498,7 @@ The essentials:
 - Always set a strong secret through `SECRET_KEY` or `SECRET_KEY_FILE`; the file path must be readable by the running process, which for Docker means a path inside the container. If both are set, `SECRET_KEY` wins; when they hold different keys, boot logs a warning, since removing `SECRET_KEY` later switches keys and ends sessions and makes TOTP secrets and webhook URLs unreadable.
 - `DEFAULT_LANGUAGE` accepts `en`, `ru`, `es`, `fr`, `de`, `it`, `da`, and `ms` (unset or empty means `en`; a regional tag such as `de-AT` resolves to its base language). Any other value refuses the boot, and `ovumcy notify`, with an error listing the supported codes.
 - `REGISTRATION_MODE` is `first-owner` (the default when unset), `open` or `closed`. Unset, the sign-up page creates the instance's first account and closes once any account exists; add further owners with `ovumcy users create`. `open` keeps self-service sign-up open to anyone who reaches the page; `closed` refuses even the first sign-up, for pre-provisioned instances.
-- Set `COOKIE_SECURE=true` when serving over HTTPS, and enable `TRUST_PROXY_ENABLED` only behind a trusted reverse proxy.
+- `COOKIE_SECURE` is on when unset, and sign-in then works only over HTTPS. Set `COOKIE_SECURE=true` when serving over HTTPS (it also turns on HSTS) and `COOKIE_SECURE=false` for plain HTTP. Enable `TRUST_PROXY_ENABLED` only behind a trusted reverse proxy.
 - `HOST_BIND_ADDRESS=127.0.0.1` keeps the base compose path local. It is a compose setting, not an app setting: the binary ignores it. The app setting is `LISTEN_ADDRESS`, the IP address the binary listens on when run outside a container: unset, it listens on `PORT` on every IPv4 interface; `127.0.0.1` or `::1` keeps it on loopback; `::` adds every IPv6 interface.
 - `AUDIT_LOG_ENABLED` is off by default. Enable it **before you need it**: it records only from the restart that turns it on and cannot cover the past, and most traces of an attack (a tampered or revoked session cookie, a repeated sign-up, a replayed recovery or reset link, an export) exist in no other log. The stream contains `user_id` and is as sensitive as the database, so plan its retention and access control when you turn it on. See [docs/security/logging.md](docs/security/logging.md#logging-policy); what to do when you suspect a compromise: [docs/incident-response.md](docs/incident-response.md).
 - Keep database storage persistent, whether that is a SQLite volume/bind mount or operator-managed Postgres storage. Postgres requires `DATABASE_URL` (or `DATABASE_URL_FILE`).
@@ -588,6 +589,8 @@ npm run build
 export SECRET_KEY="$(openssl rand -hex 32)"
 export CALENDAR_FEED_FENCE_PATH="$PWD/.tmp/fence/calendar-feed.fence"
 mkdir -p .tmp/fence
+# Plain HTTP on localhost; unset, the sign-in cookies need HTTPS
+export COOKIE_SECURE=false
 go run ./cmd/ovumcy
 ```
 

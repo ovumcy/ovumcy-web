@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestSecureCookiesDisabledByDefault(t *testing.T) {
+func TestCookiesWithoutCookieSecureAreStillHttpOnly(t *testing.T) {
 	t.Parallel()
 
 	app, database := newOnboardingTestApp(t)
