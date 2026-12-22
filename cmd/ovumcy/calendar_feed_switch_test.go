@@ -93,6 +93,21 @@ func TestASVS_V14_2_1_CalendarFeedSwitchAcrossBoots(t *testing.T) {
 		}
 	})
 
+	t.Run("upgraded server the operator turned off", func(t *testing.T) {
+		repositories := open(t)
+		arm(t, repositories)
+		off := false
+		if got := boot(t, repositories, nil, nil); !got.CarriedOver {
+			t.Fatalf("first boot = %+v, want the feed carried over", got)
+		}
+		if got := boot(t, repositories, &off, nil); got.Enabled {
+			t.Fatalf("switched-off boot = %+v", got)
+		}
+		if got := boot(t, repositories, nil, nil); got.Enabled {
+			t.Fatalf("losing the variable brought the stored links back: %+v", got)
+		}
+	})
+
 	t.Run("new server", func(t *testing.T) {
 		repositories := open(t)
 		if got := boot(t, repositories, nil, nil); got.Enabled {
