@@ -123,10 +123,10 @@ func parseWebhookSettingsInput(c fiber.Ctx) (webhookSettingsInput, error) {
 	}
 
 	return webhookSettingsInput{
-		Enabled:         services.ParseBoolLike(c.FormValue("webhook_enabled")),
-		URL:             c.FormValue("webhook_url"),
-		NotifyPeriod:    services.ParseBoolLike(c.FormValue("webhook_notify_period")),
-		NotifyOvulation: services.ParseBoolLike(c.FormValue("webhook_notify_ovulation")),
-		RemoveURL:       services.ParseBoolLike(c.FormValue("webhook_remove_url")),
+		Enabled:         services.ParseBoolLike(formBodyValue(c, "webhook_enabled")),
+		URL:             formBodyValue(c, "webhook_url"),
+		NotifyPeriod:    services.ParseBoolLike(formBodyValue(c, "webhook_notify_period")),
+		NotifyOvulation: services.ParseBoolLike(formBodyValue(c, "webhook_notify_ovulation")),
+		RemoveURL:       services.ParseBoolLike(formBodyValue(c, "webhook_remove_url")),
 	}, nil
 }

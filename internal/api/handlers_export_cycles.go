@@ -18,7 +18,7 @@ var exportCyclesCSVEgress = healthEgressKind{
 // exportCyclesRequested reads the opt-in for the JSON export's cycles section
 // from wherever the range is read (exportRangeInputValues).
 func exportCyclesRequested(c fiber.Ctx) bool {
-	switch strings.ToLower(strings.TrimSpace(c.FormValue("cycles"))) {
+	switch strings.ToLower(strings.TrimSpace(c.Query("cycles"))) {
 	case "1", "true", "on":
 		return true
 	}

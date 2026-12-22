@@ -244,7 +244,7 @@ func buildUpsertDayEntryInput(payload dayPayload, cleanSymptomIDs []uint, hidden
 // the request: a partial write that leaves is_period out still saves a period
 // day when the stored day is one, and on a full write the two agree.
 func (handler *Handler) applyUpsertDayAcknowledgements(c fiber.Ctx, request upsertDayRequest, entry models.DailyLog) (services.DayFeedbackState, error) {
-	if !request.user.ShownPeriodTip && entry.IsPeriod && services.ParseBoolLike(c.FormValue("ack_period_tip")) {
+	if !request.user.ShownPeriodTip && entry.IsPeriod && services.ParseBoolLike(formBodyValue(c, "ack_period_tip")) {
 		if err := handler.dayService.AcknowledgePeriodTip(c.Context(), request.user.ID); err == nil { // codecov:ignore -- best-effort period-tip ack; error intentionally swallowed, happy path in e2e
 			request.user.ShownPeriodTip = true
 		}
@@ -333,13 +333,13 @@ func (handler *Handler) MarkCycleStart(c fiber.Ctx) error {
 		handler.clockNow().In(location),
 		location,
 		services.ManualCycleStartOptions{
-			ReplaceExisting: services.ParseBoolLike(c.FormValue("replace_existing")),
-			MarkUncertain:   services.ParseBoolLike(c.FormValue("mark_uncertain")),
+			ReplaceExisting: services.ParseBoolLike(formBodyValue(c, "replace_existing")),
+			MarkUncertain:   services.ParseBoolLike(formBodyValue(c, "mark_uncertain")),
 		},
 	); err != nil {
 		return handler.failMutation(c, cycleStartMarkMutation, mapDayUpsertError(err))
 	}
-	if !user.ShownPeriodTip && services.ParseBoolLike(c.FormValue("ack_period_tip")) {
+	if !user.ShownPeriodTip && services.ParseBoolLike(formBodyValue(c, "ack_period_tip")) {
 		if err := handler.dayService.AcknowledgePeriodTip(c.Context(), user.ID); err == nil { // codecov:ignore -- best-effort period-tip ack; error intentionally swallowed, happy path in e2e
 			user.ShownPeriodTip = true
 		}

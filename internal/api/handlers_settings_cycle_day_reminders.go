@@ -43,19 +43,19 @@ func parseCycleDayReminderInput(c fiber.Ctx) (models.CycleDayReminderInput, erro
 			return models.CycleDayReminderInput{}, services.ErrCycleDayReminderInvalidHour
 		}
 	} else {
-		day, err := strconv.Atoi(strings.TrimSpace(c.FormValue("cycle_day")))
+		day, err := strconv.Atoi(strings.TrimSpace(formBodyValue(c, "cycle_day")))
 		if err != nil {
 			return models.CycleDayReminderInput{}, services.ErrCycleDayReminderInvalidDay
 		}
-		hour, err := strconv.Atoi(strings.TrimSpace(c.FormValue("remind_at_hour")))
+		hour, err := strconv.Atoi(strings.TrimSpace(formBodyValue(c, "remind_at_hour")))
 		if err != nil {
 			return models.CycleDayReminderInput{}, services.ErrCycleDayReminderInvalidHour
 		}
 		input = cycleDayReminderInput{
 			CycleDay:     day,
 			RemindAtHour: &hour,
-			Label:        c.FormValue("label"),
-			SendLabel:    services.ParseBoolLike(c.FormValue("send_label")),
+			Label:        formBodyValue(c, "label"),
+			SendLabel:    services.ParseBoolLike(formBodyValue(c, "send_label")),
 		}
 	}
 	return models.CycleDayReminderInput{

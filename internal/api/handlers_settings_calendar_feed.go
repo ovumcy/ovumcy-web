@@ -89,9 +89,9 @@ func (handler *Handler) issueCalendarFeedToken(c fiber.Ctx, mutation healthMutat
 	// Absent means unchecked: the neutral title (WEB-379), single estimated
 	// days and no fertile window (WEB-381) are the defaults.
 	options := services.CalendarFeedLinkOptions{
-		DetailedTitles: services.ParseBoolLike(c.FormValue("calendar_feed_detailed_titles")),
-		PeriodSpan:     services.ParseBoolLike(c.FormValue("calendar_feed_period_span")),
-		FertileWindow:  services.ParseBoolLike(c.FormValue("calendar_feed_fertile_window")),
+		DetailedTitles: services.ParseBoolLike(formBodyValue(c, "calendar_feed_detailed_titles")),
+		PeriodSpan:     services.ParseBoolLike(formBodyValue(c, "calendar_feed_period_span")),
+		FertileWindow:  services.ParseBoolLike(formBodyValue(c, "calendar_feed_fertile_window")),
 	}
 	// The reveal cookie is sealed BEFORE the token is saved, inside the service's
 	// delivery hook: a seal that fails then stores nothing and the previous URL

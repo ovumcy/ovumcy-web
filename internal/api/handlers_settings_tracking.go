@@ -85,17 +85,17 @@ func parseTrackingSettingsInput(c fiber.Ctx) (services.TrackingSettingsUpdate, e
 	}
 
 	return services.TrackingSettingsUpdate{
-		TrackBBT:           services.ParseBoolLike(c.FormValue("track_bbt")),
-		TemperatureUnit:    c.FormValue("temperature_unit"),
-		TrackCervicalMucus: services.ParseBoolLike(c.FormValue("track_cervical_mucus")),
-		TrackLHTest:        services.ParseBoolLike(c.FormValue("track_lh_test")),
-		TrackBBTDetails:    services.ParseBoolLike(c.FormValue("track_bbt_details")),
+		TrackBBT:           services.ParseBoolLike(formBodyValue(c, "track_bbt")),
+		TemperatureUnit:    formBodyValue(c, "temperature_unit"),
+		TrackCervicalMucus: services.ParseBoolLike(formBodyValue(c, "track_cervical_mucus")),
+		TrackLHTest:        services.ParseBoolLike(formBodyValue(c, "track_lh_test")),
+		TrackBBTDetails:    services.ParseBoolLike(formBodyValue(c, "track_bbt_details")),
 		Visibility: services.TrackingVisibility{
-			ShowSexChip:      services.ParseBoolLike(c.FormValue("show_sex_chip")),
-			ShowCycleFactors: services.ParseBoolLike(c.FormValue("show_cycle_factors")),
-			ShowNotesField:   services.ParseBoolLike(c.FormValue("show_notes_field")),
+			ShowSexChip:      services.ParseBoolLike(formBodyValue(c, "show_sex_chip")),
+			ShowCycleFactors: services.ParseBoolLike(formBodyValue(c, "show_cycle_factors")),
+			ShowNotesField:   services.ParseBoolLike(formBodyValue(c, "show_notes_field")),
 		},
-		ShowHistoricalPhases: services.ParseBoolLike(c.FormValue("show_historical_phases")),
-		WeekStartsOn:         c.FormValue("week_starts_on"),
+		ShowHistoricalPhases: services.ParseBoolLike(formBodyValue(c, "show_historical_phases")),
+		WeekStartsOn:         formBodyValue(c, "week_starts_on"),
 	}, nil
 }

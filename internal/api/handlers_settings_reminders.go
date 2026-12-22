@@ -84,5 +84,5 @@ func parseReminderLeadDays(c fiber.Ctx) (int, error) {
 		}
 		return *input.ReminderLeadDays, nil
 	}
-	return strconv.Atoi(strings.TrimSpace(c.FormValue("reminder_lead_days")))
+	return strconv.Atoi(strings.TrimSpace(formBodyValue(c, "reminder_lead_days")))
 }
