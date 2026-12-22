@@ -22,6 +22,14 @@ func (store *feedSwitchStore) Get(_ context.Context, key string) (string, bool, 
 	return value, found, store.getErr
 }
 
+func (store *feedSwitchStore) Set(_ context.Context, key string, value string) error {
+	if store.setErr != nil {
+		return store.setErr
+	}
+	store.values[key] = value
+	return nil
+}
+
 func (store *feedSwitchStore) SetFenced(_ context.Context, key string, value string) error {
 	if store.setErr != nil {
 		return store.setErr
@@ -58,6 +66,7 @@ func TestASVS_V14_2_1_CalendarFeedSwitchDecision(t *testing.T) {
 		stored     string
 		armed      bool
 		restored   bool
+		unanchored bool
 		choice     *bool
 		want       CalendarFeedSwitchOutcome
 		wantRecord string
@@ -77,6 +86,8 @@ func TestASVS_V14_2_1_CalendarFeedSwitchDecision(t *testing.T) {
 		{name: "restored links from before the switch", armed: true, restored: true, want: endedByRestore, wantRecord: calendarFeedPriorUseNo, wantFenced: 1},
 		{name: "restored database of a server that never used it", restored: true, wantRecord: calendarFeedPriorUseNo},
 		{name: "restore with the feed on by choice", stored: calendarFeedPriorUseYes, restored: true, choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseNo, wantFenced: 1},
+		{name: "opt-out boot without a fence keeps the feed", stored: calendarFeedPriorUseYes, unanchored: true, want: carried, wantRecord: calendarFeedPriorUseYes},
+		{name: "turned off on an opt-out boot without a fence", stored: calendarFeedPriorUseYes, unanchored: true, choice: &off, wantRecord: calendarFeedPriorUseNo},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			store := &feedSwitchStore{values: map[string]string{}, armed: testCase.armed}
@@ -92,7 +103,8 @@ func TestASVS_V14_2_1_CalendarFeedSwitchDecision(t *testing.T) {
 			if len(store.values) != before {
 				t.Fatal("ReadPriorUse wrote: a boot the restore fence refuses must write nothing")
 			}
-			got, err := feedSwitch.Resolve(context.Background(), prior, testCase.restored, testCase.choice)
+			fence := CalendarFeedRestoreFenceOutcome{ContinuityBroken: testCase.restored, Unanchored: testCase.unanchored}
+			got, err := feedSwitch.Resolve(context.Background(), prior, fence, testCase.choice)
 			if err != nil || got != testCase.want {
 				t.Fatalf("Resolve = %+v, %v; want %+v", got, err, testCase.want)
 			}
@@ -119,7 +131,7 @@ func TestCalendarFeedSwitchReportsStoreFailures(t *testing.T) {
 	off := false
 	for name, choice := range map[string]*bool{"first record": nil, "ended record": &off} {
 		store := &feedSwitchStore{values: map[string]string{}, armed: true, setErr: fault}
-		outcome, err := NewCalendarFeedSwitch(store, store).Resolve(context.Background(), CalendarFeedPriorUse{InUse: true}, false, choice)
+		outcome, err := NewCalendarFeedSwitch(store, store).Resolve(context.Background(), CalendarFeedPriorUse{InUse: true}, CalendarFeedRestoreFenceOutcome{}, choice)
 		if !errors.Is(err, fault) || outcome.Enabled {
 			t.Errorf("%s: Resolve = %+v, %v; want the store's error and a feed that is off", name, outcome, err)
 		}
