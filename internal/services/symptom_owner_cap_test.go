@@ -73,3 +73,30 @@ func TestASVS_V2_3_2_CustomSymptomsPerOwnerAreCapped(t *testing.T) {
 		t.Fatalf("the account holds %d custom symptoms, want %d", held, MaxCustomSymptomsPerOwner)
 	}
 }
+
+// countFailingSymptomRepo answers the name check's read of the catalogue and
+// fails the limit's read after it.
+type countFailingSymptomRepo struct {
+	stubSymptomRepo
+	reads int
+}
+
+func (repo *countFailingSymptomRepo) ListByUser(ctx context.Context, userID uint) ([]models.SymptomType, error) {
+	repo.reads++
+	if repo.reads > 1 {
+		return nil, errors.New("disk I/O error")
+	}
+	return repo.stubSymptomRepo.ListByUser(ctx, userID)
+}
+
+// An account whose symptoms cannot be counted is not taken to be under the limit.
+func TestCreateSymptomForUserStoresNothingWhenTheLimitCannotBeRead(t *testing.T) {
+	repo := &countFailingSymptomRepo{}
+	_, err := NewSymptomService(repo).CreateSymptomForUser(context.Background(), 10, "Custom", "", "")
+	if !errors.Is(err, ErrCreateSymptomFailed) {
+		t.Fatalf("create with an unreadable catalogue = %v, want ErrCreateSymptomFailed", err)
+	}
+	if len(repo.created) != 0 {
+		t.Fatalf("a symptom was stored without the limit check: %v", repo.created)
+	}
+}
