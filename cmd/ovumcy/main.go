@@ -75,8 +75,10 @@ func main() {
 	reportOperatorActionsAtBoot(repositories)
 	calendarFeedSwitch := mustReadCalendarFeedSwitch(repositories)
 	mustEnforceCalendarFeedRestoreFence(calendarFeedFence, config.CalendarFeedFenceOptOut)
-	mustEnforceCalendarFeedKeyRotation(repositories, []byte(config.SecretKey))
+	// Right behind the fence, which may have just cleared every link: a start that
+	// dies in a later pass must not lose the record that a link existed.
 	config.CalendarFeedServed = mustSettleCalendarFeedSwitch(calendarFeedSwitch, config.CalendarFeedChoice)
+	mustEnforceCalendarFeedKeyRotation(repositories, []byte(config.SecretKey))
 	mustRenormalizeAuthEmails(repositories)
 	mustRebindFieldCiphertexts(repositories, []byte(config.SecretKey))
 	recomputeDerivedLutealPhases(repositories, location)
@@ -332,25 +334,25 @@ func mustEnforceCalendarFeedKeyRotation(repositories *db.Repositories, secretKey
 // codecov:ignore:start -- main() wiring; the decisions are tested through readCalendarFeedSwitch and settle, and log.Fatal exits the test binary
 
 // mustReadCalendarFeedSwitch reads whether this server had a feed link before
-// the switch existed. It runs before the two passes that may clear every link.
+// the switch existed. It runs before the passes that may clear every link.
 func mustReadCalendarFeedSwitch(repositories *db.Repositories) calendarFeedSwitchBoot {
 	ctx, cancel := bootPassContext()
 	defer cancel()
 	boot, err := readCalendarFeedSwitch(ctx, repositories)
 	if err != nil {
-		log.Fatalf("calendar-feed switch check failed: %v", err)
+		log.Fatalf("calendar-feed switch check failed: %s", logsafe.BootError(err))
 	}
 	return boot
 }
 
-// mustSettleCalendarFeedSwitch records that reading once both passes have
-// succeeded, prints the warning an enabled feed owes, and returns the switch.
+// mustSettleCalendarFeedSwitch records that reading once the restore fence has
+// passed, prints the warning an enabled feed owes, and returns the switch.
 func mustSettleCalendarFeedSwitch(boot calendarFeedSwitchBoot, choice *bool) bool {
 	ctx, cancel := bootPassContext()
 	defer cancel()
 	outcome, err := boot.settle(ctx, choice)
 	if err != nil {
-		log.Fatalf("calendar-feed switch check failed: %v", err)
+		log.Fatalf("calendar-feed switch check failed: %s", logsafe.BootError(err))
 	}
 	if message := calendarFeedSwitchStartupMessage(outcome); message != "" {
 		log.Print(message)
