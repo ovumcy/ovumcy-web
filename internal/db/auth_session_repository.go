@@ -126,9 +126,8 @@ func (repo *UserRepository) RevokeAuthSession(ctx context.Context, userID uint, 
 	if userID == 0 || strings.TrimSpace(sidHash) == "" {
 		return false, ErrAuthSessionUnattributed
 	}
-	// Asked before the fence moves: an id that ends nothing would otherwise
-	// record a revocation that never happened, and a restore from any earlier
-	// backup would then disarm every feed.
+	// Asked before the fence moves, or an id that ends nothing would record a
+	// revocation that never happened. The write below repeats the condition.
 	target, found, err := repo.findAuthSession(ctx, userID, sidHash)
 	if err != nil {
 		return false, err
