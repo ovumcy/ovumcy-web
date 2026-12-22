@@ -124,6 +124,9 @@ func logStartup(config runtimeConfig) {
 	for _, notice := range twoFactorNotices(config) {
 		log.Printf("%s", notice)
 	}
+	if config.MaxOpenConnections > maxOpenConnectionsDefault {
+		log.Printf("NOTE: MAX_OPEN_CONNECTIONS=%d — the server holds up to %d connections at once instead of %d. A client that has not signed in can make each one hold about 300 KB, so give the server memory to match.", config.MaxOpenConnections, config.MaxOpenConnections, maxOpenConnectionsDefault)
+	}
 	if config.Proxy.Enabled {
 		log.Printf("trusted proxy config: header=%s trusted_proxy_count=%d", config.Proxy.Header, len(config.Proxy.TrustedProxies))
 	}

@@ -48,6 +48,9 @@ type runtimeConfig struct {
 	// RequestHeadersMaxBytes is REQUEST_HEADERS_MAX_BYTES: the largest request
 	// head the server reads. An unusable value refuses the boot.
 	RequestHeadersMaxBytes int
+	// MaxOpenConnections is MAX_OPEN_CONNECTIONS: how many client connections
+	// the server holds at once. An unusable value refuses the boot.
+	MaxOpenConnections int
 	// RememberMeTTLDays is REMEMBER_ME_TTL_DAYS: how long a remember-me sign-in
 	// lasts. A set value that is not a day count in range refuses the boot.
 	RememberMeTTLDays int
@@ -346,6 +349,10 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 	if err != nil {
 		return runtimeConfig{}, err
 	}
+	maxOpenConnections, err := getEnvIntInRangeStrict("MAX_OPEN_CONNECTIONS", maxOpenConnectionsDefault, maxOpenConnectionsMin, maxOpenConnectionsMax)
+	if err != nil {
+		return runtimeConfig{}, err
+	}
 	// Strict as well: a fallback would hand an operator who mistyped a shorter
 	// lifetime (REMEMBER_ME_TTL_DAYS=7, =14d) the 30-day default instead.
 	rememberMeTTLDays, err := getEnvIntInRangeStrict("REMEMBER_ME_TTL_DAYS", api.RememberMeTTLDaysDefault, api.RememberMeTTLDaysMin, api.RememberMeTTLDaysMax)
@@ -467,6 +474,7 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 		Proxy:                  proxy,
 		AuditLogEnabled:        auditLogEnabled,
 		RequestHeadersMaxBytes: requestHeadersMaxBytes,
+		MaxOpenConnections:     maxOpenConnections,
 		RememberMeTTLDays:      rememberMeTTLDays,
 		SessionIdleTimeout:     sessionIdleTimeout,
 		RememberMeIdleTimeout:  rememberMeIdleTimeout,

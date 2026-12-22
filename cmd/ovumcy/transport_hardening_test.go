@@ -150,6 +150,7 @@ func TestRequestBodyLimitForKeepsTheLargeCapForTheRestoreOnly(t *testing.T) {
 
 // The refusal comes from the declared length alone: no body byte is sent, so a
 // 413 here proves the cap applies before fasthttp reads or allocates the body.
+// ASVS V5.2.1, with the two gzip cap tests in internal/api/imports_regressions_test.go.
 func TestOversizedBodyIsRefusedBeforeRoutingOutsideTheRestore(t *testing.T) {
 	originalWriter := log.Writer()
 	defer log.SetOutput(originalWriter)

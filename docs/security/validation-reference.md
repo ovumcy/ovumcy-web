@@ -69,6 +69,7 @@ A restored file is read more leniently in some places and more strictly in other
 | Account | Webhook test messages | 5 per hour |
 | Session | Time without use | 30 minutes, or 7 days with "Remember me", by default; see [Auth sessions](known-disclosures.md#auth-sessions-idle-limits-and-a-long-absolute-lifetime-accepted-design-decision) |
 | Account and address | Sign-in, recovery, two-factor and re-authentication attempts | [Rate limits](auth-policy-and-rate-limits.md#rate-limits) |
+| Instance | Open connections | 1000 by default (`MAX_OPEN_CONNECTIONS`) |
 | Instance | Accounts | One by default (`REGISTRATION_MODE=first-owner`); no fixed number when sign-up is open |
 
 ## File Upload and Download
@@ -92,11 +93,17 @@ files, text that a spreadsheet could run as a formula gets a leading `'`.
 | Export and statistics | Read the account's whole history | One entry per day; the range can be narrowed for an export |
 | Calendar feed | Can be polled without signing in | Off unless the operator turns it on; then 20 requests per minute per address by default |
 | Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each |
+| An upload that stalls | The server sets memory aside for the declared body as soon as the request's headers are in, before any rate limit | 256 KiB for each request, 16 MiB for a restore by a signed-in owner; 1000 open connections |
 
 Shared limits stand behind these. An address gets 300 requests per minute to `/api/` by default. Every
 request has a budget of 60 seconds; past it the answer is `503`, once the work in hand returns. Database
 connections are capped at 4 for SQLite and 10 for Postgres, and further queries wait for a free one within
 the same 60 seconds.
+
+Open connections are capped at 1000 by default, for the whole server. Past that a new one gets `503` and is
+closed; the open ones are served. A request has 30 seconds to arrive in full, and a connection is closed
+after 120 seconds without a request, so places come back by themselves. What the cap does not do, and how
+to size it: [Open connections](../self-hosted.md#open-connections).
 
 A reverse proxy in front of Ovumcy should wait longer than 60 seconds for a response, or it gives up before
 Ovumcy answers.
