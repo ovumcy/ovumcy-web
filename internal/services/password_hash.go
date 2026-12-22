@@ -20,7 +20,7 @@ const bcryptInputLimit = 72
 // its version, so another scheme gets another marker and never reinterprets
 // this one. A stored hash without it is plain bcrypt over the password itself,
 // the only form releases up to 3.0.1 wrote and the one shorter passwords keep.
-const longPasswordHashMarker = "$ovumcy-hmac-sha256$v=1"
+const longPasswordHashMarker = "$ovumcy-hmac-sha256$v=1" // #nosec G101 -- a public format marker, not a credential.
 
 // longPasswordDigestLabel is the HMAC key of the digest bcrypt gets in place of
 // a long password. It is a public label, not a secret: it makes the digest
