@@ -25,9 +25,9 @@ func resolveCalendarFeedChoice() (*bool, error) {
 	return &enabled, nil
 }
 
-// calendarFeedSwitchBoot carries the switch across the two boot passes that may
-// clear every armed link: it reads before them and records after them, because a
-// boot the restore fence refuses must write nothing.
+// calendarFeedSwitchBoot carries the switch across the restore fence, which may
+// clear every armed link: it reads before the fence and records right after it,
+// because a boot the fence refuses must write nothing.
 type calendarFeedSwitchBoot struct {
 	feedSwitch *services.CalendarFeedSwitch
 	prior      services.CalendarFeedPriorUse
