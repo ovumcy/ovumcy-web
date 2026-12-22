@@ -106,7 +106,7 @@ One line per stream:
 - `audit` adds `message`, always `security event`, and `event`, an object holding each `key="value"` pair of the text line as a string. A security event that cannot be read whole is written as an `app` entry with its full message.
 - `access` adds `status` (a number), `latency`, `method`, `path` (masked as in the text line) and `error` (the same redacted text, empty when there is none).
 
-Lines the web framework prints through its own logger are `app` entries in this format, their `message` keeping the framework's own date and source prefix. Two things stay plain text: what the Go runtime prints by itself on an unrecovered panic or a fatal runtime error, and the output an operator command writes to stdout. A collector should keep a line that does not parse, not drop it.
+Lines the web framework prints through its own logger are `app` entries in this format, their `message` keeping the framework's own date and source prefix. `app` and `audit` go to stderr, `access` and `db` to stdout, in both formats: collect both. Plain text stays for what the Go runtime prints by itself on an unrecovered panic or a fatal runtime error, for a library that reports its own set-up or write failure outside these loggers, and for the output an operator command writes to stdout. A collector should keep a line that does not parse, not drop it.
 
 ## Request and boot lines (always on)
 
