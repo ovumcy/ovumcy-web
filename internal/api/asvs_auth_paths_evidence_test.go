@@ -552,15 +552,22 @@ func TestASVS_V7_4_2_DeletingAnAccountEndsEverySession(t *testing.T) {
 			if got := answers(neighbourSession); got != http.StatusOK {
 				t.Errorf("another account's session answers %d: the deletion reached it", got)
 			}
-			if response := redeemResetCookie(t, ctx.app, resetPasswordCookieName, reset, "EvenStronger2"); responseCookieValue(response.Cookies(), authCookieName) != "" {
-				t.Error("a reset started before the deletion still opened a session")
+			redeem := func(cookie string) (status int, session string) {
+				response := settingsFormRequestWithCSRF(t, ctx, http.MethodPost, "/api/v1/password-resets/redeem",
+					url.Values{"password": {"EvenStronger2"}, "confirm_password": {"EvenStronger2"}}, map[string]string{
+						"Accept": "application/json", "Cookie": joinCookieHeader(resetPasswordCookieName+"="+cookie, cookiePair(ctx.csrfCookie)),
+					})
+				return response.StatusCode, responseCookieValue(response.Cookies(), authCookieName)
+			}
+			if status, session := redeem(reset); session != "" || status == http.StatusForbidden {
+				t.Errorf("a reset started before the deletion: status %d, session opened: %t", status, session != "")
 			}
 			var kept models.User
 			if err := ctx.database.First(&kept, neighbour.ID).Error; err != nil {
 				t.Fatal(err)
 			}
-			if response := redeemResetCookie(t, ctx.app, resetPasswordCookieName, authPathsResetCookie(t, kept), "EvenStronger2"); responseCookieValue(response.Cookies(), authCookieName) == "" {
-				t.Fatalf("control: the same kind of reset on a kept account opens no session: %d", response.StatusCode)
+			if status, session := redeem(authPathsResetCookie(t, kept)); session == "" {
+				t.Fatalf("control: the same kind of reset on a kept account opens no session: %d", status)
 			}
 
 			// The same address signed up again is a new account: it must not
