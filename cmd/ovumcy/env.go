@@ -40,7 +40,7 @@ func getEnvInt(key string, fallback int) int {
 func getEnvIntInRange(key string, fallback, minValue, maxValue int) int {
 	parsed, err := getEnvIntInRangeStrict(key, fallback, minValue, maxValue)
 	if err != nil {
-		log.Printf("%s, using fallback %d", logsafe.EscapeControl(err.Error()), fallback) // #nosec G706 -- same operator-managed-startup-configuration boundary as getEnvInt above: value is read once at boot from the operator's own env, never from a request.
+		log.Printf("%s, using fallback %d", logsafe.BootError(err), fallback) // #nosec G706 -- same operator-managed-startup-configuration boundary as getEnvInt above: value is read once at boot from the operator's own env, never from a request.
 		return fallback
 	}
 	return parsed

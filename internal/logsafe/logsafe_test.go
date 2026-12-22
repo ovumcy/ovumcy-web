@@ -35,15 +35,16 @@ func TestASVS_V16_2_5_ErrorStillMasksSecretShapesAndKeepsEnds(t *testing.T) {
 	}
 }
 
-// ASVS V16.4.1 / V16.2.5: every log call in the repository that prints an
-// error value does it through the redactor. The set is enumerated from the
-// source (no allowlist): a call to a log printer, or to a logf callback, whose
-// argument is a bare error identifier or an err.Error() call is a raw error
-// line. A new one fails here.
+// ASVS V16.4.1 / V16.2.5: no log call in the repository is handed a raw error.
+// The calls are enumerated from the source (no allowlist): the log package, a
+// *log.Logger under any declared name and a logf callback, with the error taken
+// bare, as err.Error(), as a field, or wrapped in fmt.Sprintf and the like. A
+// new one fails here. It reads names, not types, and does not follow a message
+// built into a variable before the call.
 func TestASVS_V16_4_1_NoRawErrorReachesALogCall(t *testing.T) {
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()
-	var violations []string
+	var files []*ast.File
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -64,24 +65,13 @@ func TestASVS_V16_4_1_NoRawErrorReachesALogCall(t *testing.T) {
 		if parseErr != nil {
 			return parseErr
 		}
-		ast.Inspect(file, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok || !isLogPrinter(call) {
-				return true
-			}
-			for _, arg := range call.Args {
-				if isRawError(arg) {
-					violations = append(violations, fset.Position(call.Pos()).String())
-				}
-			}
-			return true
-		})
+		files = append(files, file)
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("walk: %v", err)
 	}
-	if len(violations) > 0 {
+	if violations := rawErrorLogCalls(fset, files); len(violations) > 0 {
 		t.Fatalf("a log call prints a raw error; wrap it in logsafe.Error (or api.SafeLogError):\n%s", strings.Join(violations, "\n"))
 	}
 }
@@ -99,31 +89,184 @@ func TestASVS_V16_4_1_BootErrorKeepsNamesMasksEmailAndEscapes(t *testing.T) {
 	}
 }
 
-func isLogPrinter(call *ast.CallExpr) bool {
+// ASVS V16.4.1: each shape the guard claims to see is flagged, and the
+// redacted spellings are not.
+func TestASVS_V16_4_1_RawErrorGuardSeesEveryShape(t *testing.T) {
+	const header = "package p\ntype result struct{ cause error }\n"
+	for name, testCase := range map[string]struct {
+		body    string
+		flagged bool
+	}{
+		"bare":                 {`func f(err error) { log.Printf("%v", err) }`, true},
+		"Error method":         {`func f(e error) { log.Print(e.Error()) }`, true},
+		"Sprintf":              {`func f(err error) { log.Println(fmt.Sprintf("%v", err)) }`, true},
+		"concatenation":        {`func f(err error) { log.Print("failed: " + err.Error()) }`, true},
+		"escaped only":         {`func f(err error) { log.Print(logsafe.EscapeControl(err.Error())) }`, true},
+		"error-typed field":    {`func f(r result) { log.Printf("%v", r.cause) }`, true},
+		"error-named field":    {`func f(r other) { log.Printf("%v", r.lastErr) }`, true},
+		"logger variable":      {`func f(err error) { out := log.New(os.Stderr, "", 0); out.Printf("%v", err) }`, true},
+		"logger parameter":     {`func f(sink *log.Logger, err error) { sink.Println(err) }`, true},
+		"logger field":         {`type s struct{ journal *log.Logger }; func (v s) f(err error) { v.journal.Print(err) }`, true},
+		"default logger":       {`func f(err error) { log.Default().Printf("%v", err) }`, true},
+		"logf method":          {`func f(v s, err error) { v.logf("%v", err) }`, true},
+		"redacted":             {`func f(err error) { log.Printf("%s", logsafe.Error(err)) }`, false},
+		"redacted in Sprintf":  {`func f(err error) { log.Print(fmt.Sprintf("%s", logsafe.BootError(err))) }`, false},
+		"request-log redactor": {`func f(err error) { log.Print(SafeLogError(err)) }`, false},
+		"not a logger":         {`func f(err error) { report.Printf("%v", err) }`, false},
+	} {
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, "fixture.go", header+testCase.body, 0)
+		if err != nil {
+			t.Fatalf("%s: parse: %v", name, err)
+		}
+		if got := len(rawErrorLogCalls(fset, []*ast.File{file})) > 0; got != testCase.flagged {
+			t.Errorf("%s: flagged = %v, want %v", name, got, testCase.flagged)
+		}
+	}
+}
+
+// logNames holds what the guard learns from the whole source before it judges a
+// call: the names a *log.Logger is bound to and the struct fields typed error.
+type logNames struct {
+	loggers     map[string]bool
+	errorFields map[string]bool
+}
+
+func rawErrorLogCalls(fset *token.FileSet, files []*ast.File) []string {
+	names := logNames{loggers: map[string]bool{}, errorFields: map[string]bool{}}
+	for _, file := range files {
+		ast.Inspect(file, names.collect)
+	}
+	var violations []string
+	for _, file := range files {
+		ast.Inspect(file, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok || !names.isLogPrinter(call) {
+				return true
+			}
+			for _, arg := range call.Args {
+				if names.isRawError(arg) {
+					violations = append(violations, fset.Position(call.Pos()).String())
+					break
+				}
+			}
+			return true
+		})
+	}
+	return violations
+}
+
+func (names logNames) collect(node ast.Node) bool {
+	switch decl := node.(type) {
+	case *ast.StructType:
+		for _, field := range decl.Fields.List {
+			if ident, ok := field.Type.(*ast.Ident); ok && ident.Name == "error" {
+				for _, name := range field.Names {
+					names.errorFields[name.Name] = true
+				}
+			}
+		}
+	case *ast.Field:
+		if isLoggerType(decl.Type) {
+			for _, name := range decl.Names {
+				names.loggers[name.Name] = true
+			}
+		}
+	case *ast.ValueSpec:
+		for index, name := range decl.Names {
+			if isLoggerType(decl.Type) || (index < len(decl.Values) && isLoggerValue(decl.Values[index])) {
+				names.loggers[name.Name] = true
+			}
+		}
+	case *ast.AssignStmt:
+		for index, value := range decl.Rhs {
+			if isLoggerValue(value) && index < len(decl.Lhs) {
+				names.loggers[lastName(decl.Lhs[index])] = true
+			}
+		}
+	}
+	return true
+}
+
+func isLoggerType(expr ast.Expr) bool {
+	star, ok := expr.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	selector, ok := star.X.(*ast.SelectorExpr)
+	return ok && lastName(selector.X) == "log" && selector.Sel.Name == "Logger"
+}
+
+func isLoggerValue(expr ast.Expr) bool {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	selector, ok := call.Fun.(*ast.SelectorExpr)
+	return ok && lastName(selector.X) == "log" && (selector.Sel.Name == "New" || selector.Sel.Name == "Default")
+}
+
+// lastName is the identifier an expression ends in: x, or the Sel of a.x.
+func lastName(expr ast.Expr) string {
+	switch value := expr.(type) {
+	case *ast.Ident:
+		return value.Name
+	case *ast.SelectorExpr:
+		return value.Sel.Name
+	}
+	return ""
+}
+
+func (names logNames) isLogPrinter(call *ast.CallExpr) bool {
 	switch fn := call.Fun.(type) {
 	case *ast.Ident:
 		return fn.Name == "logf"
 	case *ast.SelectorExpr:
-		pkg, ok := fn.X.(*ast.Ident)
-		if !ok || pkg.Name != "log" {
-			return false
-		}
 		switch fn.Sel.Name {
-		case "Printf", "Print", "Println", "Fatalf", "Fatal", "Fatalln", "Panicf", "Panic", "Panicln":
+		case "logf":
 			return true
+		case "Printf", "Print", "Println", "Fatalf", "Fatal", "Fatalln", "Panicf", "Panic", "Panicln":
+			receiver := lastName(fn.X)
+			return receiver == "log" || names.loggers[receiver] || isLoggerValue(fn.X)
 		}
 	}
 	return false
 }
 
-func isRawError(arg ast.Expr) bool {
+// isRawError looks through every expression and call wrapping an argument; only
+// the redactors end the search.
+func (names logNames) isRawError(arg ast.Expr) bool {
 	switch value := arg.(type) {
 	case *ast.Ident:
-		name := strings.ToLower(value.Name)
-		return name == "err" || strings.HasSuffix(name, "err")
+		return isErrorName(value.Name)
+	case *ast.SelectorExpr:
+		return isErrorName(value.Sel.Name) || names.errorFields[value.Sel.Name]
+	case *ast.BinaryExpr:
+		return names.isRawError(value.X) || names.isRawError(value.Y)
+	case *ast.ParenExpr:
+		return names.isRawError(value.X)
 	case *ast.CallExpr:
-		selector, ok := value.Fun.(*ast.SelectorExpr)
-		return ok && selector.Sel.Name == "Error" && len(value.Args) == 0
+		if selector, ok := value.Fun.(*ast.SelectorExpr); ok && selector.Sel.Name == "Error" && len(value.Args) == 0 {
+			return true
+		}
+		switch lastName(value.Fun) {
+		case "SafeLogError", "BootError":
+			return false
+		case "Error":
+			if selector, ok := value.Fun.(*ast.SelectorExpr); ok && lastName(selector.X) == "logsafe" {
+				return false
+			}
+		}
+		for _, inner := range value.Args {
+			if names.isRawError(inner) {
+				return true
+			}
+		}
 	}
 	return false
+}
+
+func isErrorName(name string) bool {
+	lower := strings.ToLower(name)
+	return lower == "err" || strings.HasSuffix(lower, "err")
 }
