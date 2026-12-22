@@ -121,7 +121,7 @@ func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
 	app := fiber.New(fiberConfigForRuntime(config, handler))
 	stampPreRoutingResponses(app, config.HSTSEnabled)
 	installPerRouteBodyLimits(app, handler)
-	logRefusedConnections(app)
+	logRefusedConnections(app, refusedConnectionsLogInterval)
 	configureFiberMiddleware(app, config, handler)
 	registerStaticContentTypes()
 	app.Use("/static", restampSecurityHeadersAfter(newStaticAssetHandler(handler.AssetVersion()), config.HSTSEnabled))
