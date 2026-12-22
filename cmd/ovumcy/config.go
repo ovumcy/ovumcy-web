@@ -49,6 +49,10 @@ type runtimeConfig struct {
 	// the origin the calendar-feed subscribe URL is built from. Empty reveals
 	// the path without a host. A malformed value refuses the boot.
 	PublicBaseURL string
+	// CalendarFeedChoice is CALENDAR_FEED_ENABLED, nil when unset. main settles
+	// it against the database into CalendarFeedServed, which starts false.
+	CalendarFeedChoice *bool
+	CalendarFeedServed bool
 	// CalendarFeedFencePath is CALENDAR_FEED_FENCE_PATH: the file the boot-time
 	// restore fence keeps its non-rollbackable half in. It has to live OUTSIDE
 	// whatever a database backup captures — that is the whole mechanism — so it
@@ -337,6 +341,10 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 		return runtimeConfig{}, err
 	}
 
+	calendarFeedChoice, err := resolveCalendarFeedChoice()
+	if err != nil {
+		return runtimeConfig{}, err
+	}
 	calendarFeedFencePath, err := resolveCalendarFeedFencePath()
 	if err != nil {
 		return runtimeConfig{}, err
@@ -415,6 +423,7 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 		AuditLogEnabled:     auditLogEnabled,
 		RememberMeTTLDays:   rememberMeTTLDays,
 		PublicBaseURL:       publicBaseURL,
+		CalendarFeedChoice:  calendarFeedChoice,
 		WebhookBlockPrivate: webhookBlockPrivate,
 		ReminderScheduler: reminderSchedulerSettings{
 			Enabled: getEnvBool("REMINDER_SCHEDULER_ENABLED", false),

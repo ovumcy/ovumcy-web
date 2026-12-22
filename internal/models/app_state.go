@@ -81,6 +81,12 @@ const AppStateKeyLutealPhaseRecomputeV1 = "luteal_phase_recompute.v1"
 // upgrade that ends every session minted before the claim existed, once.
 const AppStateKeyAuthSessionEpoch = "auth_session_epoch"
 
+// AppStateKeyCalendarFeedPriorUse records, once, whether this server held a
+// calendar feed link on its first start with the CALENDAR_FEED_ENABLED switch.
+// It is what keeps the feed on after the upgrade for a server that used it while
+// a new server starts with it off (services.CalendarFeedSwitch).
+const AppStateKeyCalendarFeedPriorUse = "calendar_feed_prior_use"
+
 // AppState is one row of the process-level key/value store (migration 028).
 // It holds runtime bookkeeping, NEVER special-category health data, and is not
 // scoped by user_id — it is deliberately outside the users table. Value is

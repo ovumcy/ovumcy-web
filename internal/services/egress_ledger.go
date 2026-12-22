@@ -103,6 +103,12 @@ const (
 	// a read that never saw the row invites the owner to mint a second link
 	// beside one that still works.
 	EgressFeedUnknown EgressFeedState = "unknown"
+	// EgressFeedServerOff — the operator's switch is off and no link is stored.
+	EgressFeedServerOff EgressFeedState = "server_off"
+	// EgressFeedServerOffStored — the switch is off and a link is still stored. It
+	// answers nothing now and would answer again if the switch went back on, so
+	// the owner can still withdraw it.
+	EgressFeedServerOffStored EgressFeedState = "server_off_stored"
 	// EgressFeedNone — no selector is stored.
 	EgressFeedNone EgressFeedState = "none"
 	// EgressFeedIssuedBeforeRecorded — a link exists, minted before the epoch was
@@ -121,6 +127,8 @@ const (
 // EgressFeedStates enumerates the feed states in evaluation order.
 var EgressFeedStates = []EgressFeedState{
 	EgressFeedUnknown,
+	EgressFeedServerOff,
+	EgressFeedServerOffStored,
 	EgressFeedNone,
 	EgressFeedIssuedBeforeRecorded,
 	EgressFeedIssuedPreviousKey,
@@ -499,6 +507,10 @@ func resolveFeedState(status CalendarFeedStatus) EgressFeedState {
 	switch {
 	case !status.Known:
 		return EgressFeedUnknown
+	case status.SwitchedOff && status.Configured:
+		return EgressFeedServerOffStored
+	case status.SwitchedOff:
+		return EgressFeedServerOff
 	case !status.Configured:
 		return EgressFeedNone
 	case status.CurrentKeyEpoch == "":
@@ -579,7 +591,7 @@ func deliveryEvidenceForState(state EgressWebhookState, deliveredAt *time.Time) 
 // revealEvidenceForState suppresses the reveal mark where there is no link for
 // it to be about.
 func revealEvidenceForState(state EgressFeedState, revealedAt *time.Time) *time.Time {
-	if state == EgressFeedUnknown || state == EgressFeedNone {
+	if state == EgressFeedUnknown || state == EgressFeedNone || state == EgressFeedServerOff {
 		return nil
 	}
 	return revealedAt
@@ -592,7 +604,7 @@ func revealEvidenceForState(state EgressFeedState, revealedAt *time.Time) *time.
 // reveal mark is not — a poll recorded under a since-rotated key is still true
 // history about a link that existed, not a claim about the current one.
 func pollEvidenceForState(state EgressFeedState, lastPolledOn *time.Time) *time.Time {
-	if state == EgressFeedUnknown || state == EgressFeedNone {
+	if state == EgressFeedUnknown || state == EgressFeedNone || state == EgressFeedServerOff {
 		return nil
 	}
 	return lastPolledOn

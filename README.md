@@ -384,7 +384,7 @@ Ovumcy can surface an upcoming period or ovulation estimate through three self-h
 
 - **In-app dashboard banner** — shown automatically; the owner sets how many days ahead it appears (0–14, default 3) from Settings.
 - **Webhook reminders** — the owner points Settings at their own webhook endpoint (a self-hosted ntfy, Gotify, or similar instance); delivery runs via the `ovumcy notify` CLI on your own schedule (cron, systemd timer, Docker one-shot, Task Scheduler) or an optional built-in scheduler, off by default (`REMINDER_SCHEDULER_ENABLED`).
-- **Calendar (.ics) subscription** — the owner generates a private, read-only subscribe URL from Settings, shown once, for any calendar app that supports "subscribe by URL."
+- **Calendar (.ics) subscription** — the owner generates a private, read-only subscribe URL from Settings, shown once, for any calendar app that supports "subscribe by URL." Off on a new server until the operator sets `CALENDAR_FEED_ENABLED=true`.
 
 An owner can also set webhook reminders for chosen cycle days, each with its own hour. The built-in scheduler checks those hourly; if you run `ovumcy notify` yourself, run it hourly for them.
 

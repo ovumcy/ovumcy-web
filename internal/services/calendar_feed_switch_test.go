@@ -1,0 +1,100 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/ovumcy/ovumcy-web/internal/models"
+)
+
+type feedSwitchStore struct {
+	values   map[string]string
+	armed    bool
+	getErr   error
+	setErr   error
+	armedErr error
+}
+
+func (store *feedSwitchStore) Get(_ context.Context, key string) (string, bool, error) {
+	value, found := store.values[key]
+	return value, found, store.getErr
+}
+
+func (store *feedSwitchStore) SetIfAbsent(_ context.Context, key string, value string) (bool, error) {
+	if store.setErr != nil {
+		return false, store.setErr
+	}
+	if _, found := store.values[key]; found {
+		return false, nil
+	}
+	store.values[key] = value
+	return true, nil
+}
+
+func (store *feedSwitchStore) HasArmedCalendarFeed(context.Context) (bool, error) {
+	return store.armed, store.armedErr
+}
+
+// ASVS V14.2.1: with no operator choice the feed is on only where the record, or
+// on the first start a stored link, says the server already used it.
+func TestASVS_V14_2_1_CalendarFeedSwitchDecision(t *testing.T) {
+	on, off := true, false
+	for _, testCase := range []struct {
+		name       string
+		stored     string
+		armed      bool
+		choice     *bool
+		want       CalendarFeedSwitchOutcome
+		wantRecord string
+	}{
+		{name: "new server", want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
+		{name: "upgrade with a link", armed: true, want: CalendarFeedSwitchOutcome{Enabled: true, CarriedOver: true}, wantRecord: calendarFeedPriorUseYes},
+		{name: "recorded use outlives the link", stored: calendarFeedPriorUseYes, want: CalendarFeedSwitchOutcome{Enabled: true, CarriedOver: true}, wantRecord: calendarFeedPriorUseYes},
+		{name: "a link minted by choice does not become prior use", stored: calendarFeedPriorUseNo, armed: true, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
+		{name: "unreadable record stays off", stored: "yes", armed: true, want: CalendarFeedSwitchOutcome{}, wantRecord: "yes"},
+		{name: "operator turns it on", choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseNo},
+		{name: "operator turns off a carried-over feed", armed: true, choice: &off, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseYes},
+		{name: "operator confirms a carried-over feed", armed: true, choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseYes},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			store := &feedSwitchStore{values: map[string]string{}, armed: testCase.armed}
+			if testCase.stored != "" {
+				store.values[models.AppStateKeyCalendarFeedPriorUse] = testCase.stored
+			}
+			feedSwitch := NewCalendarFeedSwitch(store, store)
+			before := len(store.values)
+			prior, err := feedSwitch.ReadPriorUse(context.Background())
+			if err != nil {
+				t.Fatalf("ReadPriorUse: %v", err)
+			}
+			if len(store.values) != before {
+				t.Fatal("ReadPriorUse wrote: a boot the restore fence refuses must write nothing")
+			}
+			got, err := feedSwitch.Resolve(context.Background(), prior, testCase.choice)
+			if err != nil || got != testCase.want {
+				t.Fatalf("Resolve = %+v, %v; want %+v", got, err, testCase.want)
+			}
+			if record := store.values[models.AppStateKeyCalendarFeedPriorUse]; record != testCase.wantRecord {
+				t.Fatalf("record = %q, want %q", record, testCase.wantRecord)
+			}
+		})
+	}
+}
+
+func TestCalendarFeedSwitchReportsStoreFailures(t *testing.T) {
+	fault := errors.New("database is down")
+	for name, store := range map[string]*feedSwitchStore{
+		"record read": {values: map[string]string{}, getErr: fault},
+		"link lookup": {values: map[string]string{}, armedErr: fault},
+	} {
+		if _, err := NewCalendarFeedSwitch(store, store).ReadPriorUse(context.Background()); !errors.Is(err, fault) {
+			t.Errorf("%s: error = %v, want the store's", name, err)
+		}
+	}
+	store := &feedSwitchStore{values: map[string]string{}, armed: true, setErr: fault}
+	outcome, err := NewCalendarFeedSwitch(store, store).Resolve(context.Background(), CalendarFeedPriorUse{InUse: true}, nil)
+	if !errors.Is(err, fault) || outcome.Enabled {
+		t.Errorf("Resolve = %+v, %v; want the store's error and a feed that is off", outcome, err)
+	}
+}

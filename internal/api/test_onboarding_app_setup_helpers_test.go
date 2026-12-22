@@ -76,6 +76,9 @@ type onboardingTestAppOptions struct {
 	// "this instance sends no reminders" -- correct, and the reason the egress
 	// matrix has to be able to turn it on to reach the states behind it.
 	outboundDeliveryEnabled bool
+	// calendarFeedSwitchedOff is CALENDAR_FEED_ENABLED=false. Apps under test
+	// serve the feed unless they ask for this.
+	calendarFeedSwitchedOff bool
 	// webhookBlockPrivateAddresses mirrors the resolved
 	// WEBHOOK_BLOCK_PRIVATE_ADDRESSES gate the settings ledger reports.
 	webhookBlockPrivateAddresses bool
@@ -258,6 +261,7 @@ func newTestHandlerDependencies(database *gorm.DB, i18nManager *i18n.Manager, op
 		RecoveryAttempts:             bootstrap.AttemptLimit{Max: services.DefaultRecoveryAttemptsLimit, Window: time.Hour},
 		AuditLogEnabled:              appOptions.auditLogEnabled,
 		OutboundDeliveryEnabled:      appOptions.outboundDeliveryEnabled,
+		CalendarFeedEnabled:          !appOptions.calendarFeedSwitchedOff,
 		WebhookBlockPrivateAddresses: appOptions.webhookBlockPrivateAddresses,
 	})
 	if appOptions.dayService != nil {

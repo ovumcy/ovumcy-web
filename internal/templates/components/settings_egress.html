@@ -235,6 +235,7 @@
       {{if .Egress.FeedActionable}}
       <div class="settings-form-actions">
         {{if .Egress.FeedTokenPresent}}
+        {{if .Egress.FeedMintable}}
         <form
           action="/api/v1/users/current/calendar-feed/rotate"
           method="post"
@@ -251,6 +252,7 @@
           {{template "settings_calendar_feed_spans_choice" (dict "Messages" .Messages "Form" "rotate" "PeriodSpan" .Egress.FeedPeriodSpan "FertileWindow" .Egress.FeedFertileWindow)}}
           <button type="submit" class="btn-secondary">{{t .Messages "settings.calendar_feed.rotate"}}</button>
         </form>
+        {{end}}
 
         <form
           action="/api/v1/users/current/calendar-feed"
@@ -266,7 +268,7 @@
           <input type="hidden" name="_method" value="DELETE">
           <button type="submit" class="btn-secondary" {{if eq .Egress.ResultPath "feed"}}data-focus-after-swap aria-describedby="settings-egress-feed-status"{{end}}>{{t .Messages "settings.calendar_feed.revoke"}}</button>
         </form>
-        {{else}}
+        {{else if .Egress.FeedMintable}}
         <form
           action="/api/v1/users/current/calendar-feed"
           method="post"

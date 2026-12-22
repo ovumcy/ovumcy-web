@@ -60,6 +60,9 @@ type Options struct {
 	// instance every webhook column is inert, and a surface that called such a
 	// row "armed" would claim a capability the process does not have.
 	OutboundDeliveryEnabled bool
+	// CalendarFeedEnabled is the resolved server-wide feed switch
+	// (services.CalendarFeedSwitch). The zero value serves no feed.
+	CalendarFeedEnabled bool
 	// WebhookBlockPrivateAddresses is the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES
 	// gate the deliverer is built from, so the settings surface can say when
 	// the stored endpoint is one the guard refuses.
@@ -221,7 +224,9 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 	statsService := services.NewStatsService(dayService, symptomService)
 	calendarViewService := services.NewCalendarViewService(dayService, statsService)
 	calendarFeedService := services.NewCalendarFeedService(repositories.Users, dayService, i18nDisclaimerProvider{manager: i18nManager}, secretKey)
+	calendarFeedService.SetServed(opts.CalendarFeedEnabled)
 	calendarFeedSettingsService := services.NewCalendarFeedSettingsService(repositories.Users, secretKey)
+	calendarFeedSettingsService.SetServed(opts.CalendarFeedEnabled)
 	calendarFeedSettingsService.BindOwnerSession(func(userID uint, sessionVersion int) services.CalendarFeedTokenWriter {
 		return repositories.Users.UnderOwnerSession(userID, sessionVersion)
 	})

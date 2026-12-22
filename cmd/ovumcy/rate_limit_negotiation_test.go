@@ -122,13 +122,14 @@ func newRateLimitTestHandlerAndDBWithAttempts(t *testing.T, location *time.Locat
 		i18nManager,
 		cookieSecure,
 		bootstrap.BuildDependencies(db.NewRepositories(database), []byte(rateLimitTestSecretKey), i18nManager, bootstrap.Options{
-			AuthSessionEpoch: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-			RegistrationMode: services.RegistrationModeOpen,
-			OIDCConfig:       security.OIDCConfig{},
-			LoginAttempts:    bootstrap.AttemptLimit{Max: attempts, Window: 15 * time.Minute},
-			RecoveryAttempts: bootstrap.AttemptLimit{Max: attempts, Window: time.Hour},
-			LogoutAttempts:   &bootstrap.AttemptLimit{},
-			AuditLogEnabled:  true,
+			AuthSessionEpoch:    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+			RegistrationMode:    services.RegistrationModeOpen,
+			OIDCConfig:          security.OIDCConfig{},
+			LoginAttempts:       bootstrap.AttemptLimit{Max: attempts, Window: 15 * time.Minute},
+			RecoveryAttempts:    bootstrap.AttemptLimit{Max: attempts, Window: time.Hour},
+			LogoutAttempts:      &bootstrap.AttemptLimit{},
+			AuditLogEnabled:     true,
+			CalendarFeedEnabled: true,
 		}),
 	)
 	if err != nil {

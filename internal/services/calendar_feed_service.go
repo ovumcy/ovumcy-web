@@ -30,6 +30,14 @@ type CalendarFeedService struct {
 	days       CalendarFeedDayReader
 	disclaimer NotifyCopyProvider
 	secretKey  []byte
+	// switchedOff is the server-wide switch (CalendarFeedSwitch).
+	switchedOff bool
+}
+
+// SetServed applies the server-wide switch. Off, every token is answered as an
+// unknown one, before any lookup.
+func (service *CalendarFeedService) SetServed(served bool) {
+	service.switchedOff = !served
 }
 
 // Catalogue keys of the detailed-titles opt-in (WEB-379).
@@ -123,6 +131,9 @@ func NewCalendarFeedService(users CalendarFeedUserStore, days CalendarFeedDayRea
 // budget caps the attempt rate. Documented in SECURITY.md and
 // docs/SECURITY_INVARIANTS.md rather than papered over.
 func (service *CalendarFeedService) ResolveFeed(ctx context.Context, token string, now time.Time, location *time.Location) (body []byte, ok bool, err error) {
+	if service.switchedOff {
+		return nil, false, nil
+	}
 	selector, verifier, split := SplitCalendarFeedToken(token)
 	if !split {
 		return nil, false, nil

@@ -705,6 +705,8 @@ async function main() {
     CALENDAR_FEED_FENCE_OPTOUT:
       process.env.CALENDAR_FEED_FENCE_OPTOUT ??
       (process.env.CALENDAR_FEED_FENCE_PATH ? "false" : "true"),
+    // The feed ships off on a new server; its spec needs it on.
+    CALENDAR_FEED_ENABLED: process.env.CALENDAR_FEED_ENABLED ?? "true",
     DATABASE_URL: postgresRuntime?.dsn ?? "",
     PORT: String(appPort),
     TZ: process.env.TZ ?? "UTC",

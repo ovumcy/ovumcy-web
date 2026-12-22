@@ -29,7 +29,7 @@ func TestBuildDependenciesBindsTheEgressAndOnboardingWritesToTheOwnerSession(t *
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	repositories, _ := BuildRepositories(database, "")
-	deps := BuildDependencies(repositories, []byte("0123456789abcdef0123456789abcdef"), nil, Options{})
+	deps := BuildDependencies(repositories, []byte("0123456789abcdef0123456789abcdef"), nil, Options{CalendarFeedEnabled: true})
 
 	owner := models.User{Email: "binding@example.com", PasswordHash: "test-hash", Role: models.RoleOwner, CycleLength: 28, PeriodLength: 5, AuthSessionVersion: 2, CreatedAt: time.Now().UTC()}
 	if err := database.Create(&owner).Error; err != nil {

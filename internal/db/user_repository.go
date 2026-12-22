@@ -1474,6 +1474,16 @@ func (repo *UserRepository) DisarmCalendarFeedTokensWithoutMAC(ctx context.Conte
 	return result.RowsAffected, result.Error
 }
 
+// HasArmedCalendarFeed reports whether any account holds a feed link. It spans
+// accounts on purpose: the boot asks it about the server, never about an owner.
+func (repo *UserRepository) HasArmedCalendarFeed(ctx context.Context) (bool, error) {
+	var armed int64
+	err := repo.database.WithContext(ctx).Model(&models.User{}).
+		Where("calendar_feed_selector IS NOT NULL AND calendar_feed_selector != ''").
+		Count(&armed).Error
+	return armed > 0, err
+}
+
 // DisarmAllCalendarFeedTokens clears the feed-token columns of EVERY armed row,
 // whatever its verifier generation. The boot-time restore fence calls it when
 // the database turns out not to be the one this instance last ran with — a
