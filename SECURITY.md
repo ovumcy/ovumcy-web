@@ -148,6 +148,30 @@ receipt within 72 hours, share a triage assessment and remediation plan within
 sooner for actively exploited issues. Please give us reasonable time to
 remediate before disclosing a vulnerability publicly.
 
+## Dependency Updates
+
+These targets cover third-party components: the Go modules, the npm packages, the base image, and the
+Alpine packages the image carries (`ca-certificates` and `tzdata`, both listed in the image's SBOM).
+The clock starts when a fixed version is available and the vulnerability is known to affect a component
+Ovumcy uses. It stops when a release containing the fix is published.
+
+| Severity | Target |
+| --- | --- |
+| Known to be exploited, or critical | 7 days |
+| High | 30 days |
+| Medium or low | 90 days |
+| No known vulnerability | Weekly update check; adopted with regular releases |
+
+Severity is the advisory's own rating. It is lowered only when the vulnerable code cannot be reached in
+Ovumcy, and the reason is recorded with the decision. When no fixed version exists, the component is
+replaced, the affected feature is mitigated, or the exception is recorded with an expiry date.
+
+Go modules are verified against `go.sum`, npm packages against `package-lock.json`, Alpine packages come
+from the signed repository of the pinned Alpine branch, and the base image is pinned by digest.
+
+Scanners run on changes that touch what they scan, and in full every week. A reachable Go vulnerability,
+or a high or critical finding in the dependencies or the image, fails the scan.
+
 ## Official Domains
 
 Ovumcy operates only these domains and their subdomains:
@@ -221,6 +245,12 @@ The claims in [*Verifying Release Authenticity*](#verifying-release-authenticity
 | The publish job's Docker Hub mirror holds the same order on its own account: it runs only after the whole GHCR release is verified, copies the manifest under no tag, signs it, verifies that signature under the identity pattern the GHCR check exported, pushes it and verifies it again as Docker Hub serves it, all before any Docker Hub tag is written, and requires every mirrored tag to resolve anonymously to the signed digest | `TestTheDockerHubMirrorRunsAfterTheWholeGhcrReleaseIsVerified`, `TestTheMirrorSignsUnderThePatternTheGhcrCheckExported`, `TestTheMirrorCheckRefusesAMirrorThatIsNotTheSignedDigest` in [scripts/publishorder/main_test.go](scripts/publishorder/main_test.go); `TestTheMirrorCopiesTheSignedDigestUnderOnlyItsOwnTags`, `TestTheMirrorReadBackFindsNoSignatureTheStepDidNotPush` in [scripts/publishorder/mirror_readback_test.go](scripts/publishorder/mirror_readback_test.go); `TestNoKeyLetsTheDockerHubMirrorFailOpen` in [scripts/publishorder/scan_test.go](scripts/publishorder/scan_test.go) |
 | After every mirrored publish, a separate job runs the documented `cosign verify` against Docker Hub anonymously, pinned to the run's own ref and commit, waiting only while the referrers listing is empty, throttled or failing; a daily workflow verifies `latest` and `main` on both registries and requires the two to name the same digest | `TestTheOperatorsCheckRunsAfterEveryMirroredPublish`, `TestTheOperatorsCheckIsTheDocumentedCommand`, `TestTheOperatorsCheckWaitsOnlyForTheListing`, `TestTheShippedListingBudgetCoversTheMeasuredLag`, `TestTheDriftCheckAsksWhatAnOperatorAsks` in [scripts/publishorder/mirror_operator_check_test.go](scripts/publishorder/mirror_operator_check_test.go) |
 | The `cosign verify` and `gh attestation verify` commands above, and the README's, name the signer the publish job checks its own signature against and the issuer, pinned to the tag's own run and to the commit the tag names, never to the repository-wide pattern; that pattern pins every character of the repository name, and the Docker Hub name beside it is the path the job mirrors to | `TestTheDocumentedVerificationCommandNamesTheSignerTheWorkflowChecks`, `TestTheIdentityPatternPinsEveryCharacterOfTheRepository`, `TestTheMirrorNameIsSpelledOnceAcrossTheRepository` in [scripts/publishorder/main_test.go](scripts/publishorder/main_test.go) |
+
+### Software Inventory
+
+| Claim | Enforced by |
+| --- | --- |
+| The runtime image carries a package database holding exactly the Alpine packages it ships (`ca-certificates`, `tzdata`), so its SBOM and image scanners report both with their versions | `TestASVS_V15_1_2_RuntimeImageListsTheSystemPackagesItShips` in [scripts/ciguards/dockerfile_package_db_test.go](scripts/ciguards/dockerfile_package_db_test.go) |
 
 ### Consent, Privacy Notice and Subject Rights
 

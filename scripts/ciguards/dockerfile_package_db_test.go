@@ -8,13 +8,13 @@ import (
 	"testing"
 )
 
-// TestRuntimeImageCarriesThePackageDatabaseOfWhatItCopies pins OVW-032: the
+// TestASVS_V15_1_2_RuntimeImageListsTheSystemPackagesItShips pins OVW-032: the
 // scratch runtime image carries an apk database holding exactly the two Alpine
 // packages it copies in, plus the base image's os-release, so an SBOM generator
 // or image scanner reports tzdata and ca-certificates with their versions. A
 // database cut from the whole base image would report packages the image does
 // not contain; none at all would leave both invisible.
-func TestRuntimeImageCarriesThePackageDatabaseOfWhatItCopies(t *testing.T) {
+func TestASVS_V15_1_2_RuntimeImageListsTheSystemPackagesItShips(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(repoRoot(t), "Dockerfile"))
 	if err != nil {
 		t.Fatalf("read Dockerfile: %v", err)
