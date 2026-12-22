@@ -53,6 +53,7 @@ func (handler *Handler) respondSymptomMutationError(c fiber.Ctx, user *models.Us
 		return handler.respondMappedError(c, spec)
 	}
 	if isHTMX(c) {
+		handler.logValidationRefusal(c, spec)
 		if state.Row.SymptomID != 0 {
 			state.Row.ErrorMessage = spec.Key
 		} else {
@@ -70,6 +71,7 @@ func (handler *Handler) respondSymptomMutationError(c fiber.Ctx, user *models.Us
 	}
 
 	if !acceptsJSON(c) {
+		handler.logValidationRefusal(c, spec)
 		handler.setFlashCookie(c, FlashPayload{SettingsError: spec.Key})
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 	}
