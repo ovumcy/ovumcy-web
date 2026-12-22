@@ -91,7 +91,9 @@ func TestASVS_V6_3_3_ASecondTabDoesNotLockTheAccountOutOfSetup(t *testing.T) {
 	session := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1!")
 	handler.SetRequireTOTP(true)
 
-	setupIDField := regexp.MustCompile(`name="setup_id" value="([A-Z2-7]{26})"`)
+	// autocomplete="off" is part of the contract: without it a reload in Firefox
+	// sends the replaced page's id again.
+	setupIDField := regexp.MustCompile(`name="setup_id" value="([A-Z2-7]{26})" autocomplete="off"`)
 	openSetup := func() (cookie, secret, setupID string) {
 		t.Helper()
 		page, body := totpGateRequest(t, app, http.MethodGet, totpSetupPagePath, session, nil)
