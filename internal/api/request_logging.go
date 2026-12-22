@@ -3,6 +3,7 @@ package api
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -34,7 +35,25 @@ func SafeRequestLogPath(c fiber.Ctx) string {
 		}
 	}
 
-	return escapeLogControlCharacters(sanitizeRequestLogPath(rawPath))
+	return truncateLogPath(escapeLogControlCharacters(sanitizeRequestLogPath(rawPath)))
+}
+
+// maxLoggedRawPathBytes bounds a raw path in a log line. The client chooses its
+// length up to the request header limit, and the container log is capped in
+// size, so without a bound a few requests evict the lines worth keeping.
+const maxLoggedRawPathBytes = 1024
+
+// truncateLogPath takes an already sanitized path: cutting before the masking
+// could leave the head of a token too short to be recognised as one.
+func truncateLogPath(path string) string {
+	if len(path) <= maxLoggedRawPathBytes {
+		return path
+	}
+	end := maxLoggedRawPathBytes
+	for end > 0 && !utf8.RuneStart(path[end]) {
+		end--
+	}
+	return path[:end] + "...(truncated)"
 }
 
 // routeTemplateCoversPath reports whether template names the whole request path
