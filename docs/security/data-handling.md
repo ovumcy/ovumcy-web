@@ -2,6 +2,32 @@
 
 _Part of the [Ovumcy security policy](../../SECURITY.md)._
 
+## Protection Levels
+
+Every stored value belongs to one of four levels. When a value fits two, the stricter one applies. Encoding does not lower a level: a token in Base64 or a JWT payload has the level of what it contains.
+
+| Level | What it covers |
+| --- | --- |
+| **1. Secrets** | Password and recovery-code hashes, authenticator secrets, session, reset and calendar-feed tokens, webhook addresses, the stored OIDC logout hint, `SECRET_KEY` |
+| **2. Health data** | Day records, notes, symptoms, cycle settings and preferences, cycle-day reminders with their labels (a label can name a medication), exports, calendar-feed content, reminder messages |
+| **3. Personal data** | Email, display name, time zone, interface language, OIDC identity links, account ids in logs |
+| **4. Operational data** | Scheduler bookkeeping, migration state, the operator journal without its account ids |
+
+Level 2 is special-category data under GDPR Art. 9. Level 3 is personal data under GDPR.
+
+| Requirement | 1. Secrets | 2. Health data | 3. Personal data | 4. Operational data |
+| --- | --- | --- | --- | --- |
+| Encryption in the database | Hashed, or encrypted with AES-256-GCM | Not encrypted by Ovumcy; the operator encrypts the disk or volume | As level 2 | None required |
+| Encryption in transit | HTTPS | HTTPS; an owner may choose a webhook address without it | HTTPS | None required |
+| Integrity | Authenticated encryption, MAC or signature | Server-side validation and database transactions | As level 2 | Database transactions |
+| Access | Shown at most once, when issued; a saved webhook address appears only masked | The owner's own session; the feed and webhooks only after the owner turns them on | The owner's own session and the operator | The operator |
+| Logs | Never | Never the values; the audit stream may name the action | Account id only; an email appears as a keyed pseudonym | Allowed |
+| Retention | Until replaced, revoked or expired | Until the owner deletes it | Until the account is deleted | As the inventory below states |
+| Erasure | With the account | Clear data, or with the account | With the account | Not tied to an account |
+| Backups | Treat a backup as level 1 and keep `SECRET_KEY` apart from it | As level 1 | As level 1 | As level 1 |
+
+**Why health data is not encrypted by Ovumcy.** The server needs it to draw the calendar and calculate predictions, so its key would sit on the same machine. It would not protect against someone who controls that machine. Disk or volume encryption protects a lost disk or a copied volume without changing the app; a database backup copied elsewhere needs its own encryption.
+
 ## Data Inventory
 
 What Ovumcy persists per account and per record. All storage is in the operator's configured SQLite file or Postgres database; nothing is sent to any external service unless the owner explicitly enables an integration (OIDC sign-in, or webhook reminders — see [docs/notifications.md](../notifications.md)), and the one **pull-based** egress path — the `.ics` calendar feed, which a calendar client of the owner's choosing polls — is likewise armed only when the owner generates its subscribe URL. Of the three, the webhook and the feed are the two standing paths that carry **health-derived** data to a third party (`SECURITY.md`'s "exactly two"); the OIDC exchange carries identity, never the health record. This paragraph is the canonical egress statement; README defers to it explicitly, and the GDPR guide's data-inventory section points here.
