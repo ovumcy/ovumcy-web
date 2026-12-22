@@ -668,15 +668,18 @@ func (service *AuthService) resolveAuthSession(ctx context.Context, limits model
 	return &user, claims, nil
 }
 
-// AuthSessionTokenVerifiesWithoutStorage reports whether a session token passes
-// every check ResolveAuthSession makes before it reads the account row:
-// signature, expiry, lifetime policy and session epoch. A token this accepts may
-// still be revoked by its account's version, so it never stands in for
-// ResolveAuthSession where access is decided; it serves a choice that has to
-// be made before any storage is reachable, such as a request's body cap.
-func (service *AuthService) AuthSessionTokenVerifiesWithoutStorage(secretKey []byte, rawToken string, now time.Time) bool {
-	_, err := service.verifyAuthSessionTokenWithoutStorage(secretKey, rawToken, now)
-	return err == nil
+// AuthSessionTokenOwnerWithoutStorage returns the account a session token names
+// when the token passes every check ResolveAuthSession makes before it reads the
+// account row: signature, expiry, lifetime policy and session epoch. A token
+// this accepts may still be revoked by its account's version, so it never stands
+// in for ResolveAuthSession where access is decided; it serves a choice that has
+// to be made before any storage is reachable, such as a request's body cap.
+func (service *AuthService) AuthSessionTokenOwnerWithoutStorage(secretKey []byte, rawToken string, now time.Time) (uint, bool) {
+	claims, err := service.verifyAuthSessionTokenWithoutStorage(secretKey, rawToken, now)
+	if err != nil {
+		return 0, false
+	}
+	return claims.UserID, true
 }
 
 func (service *AuthService) verifyAuthSessionTokenWithoutStorage(secretKey []byte, rawToken string, now time.Time) (*AuthSessionClaims, error) {

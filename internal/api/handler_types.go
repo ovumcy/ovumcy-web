@@ -61,6 +61,7 @@ type Handler struct {
 	registerPickupTokens RegisterPickupTokenStore
 	auditLogEnabled      bool
 	assetVersion         string
+	restoreUploads       restoreUploadSlots
 	rememberMeTTL        time.Duration
 	// requireTOTP is REQUIRE_TOTP; see totpSetupRequired.
 	requireTOTP bool

@@ -60,6 +60,8 @@ A restored file is read more leniently in some places and more strictly in other
 | Request | Body of a restore, compressed and decompressed | 16 MiB |
 | Request | Body of any other request | 256 KiB |
 | Request | Request line and headers together | 16 KiB by default; `REQUEST_HEADERS_MAX_BYTES` sets it from 4 to 64 KiB |
+| Account | Restores in progress larger than 256 KiB, compressed, or of undeclared length | 1 |
+| Instance | The same restores, all accounts together | 2 |
 | Request | Day records in one restore | 20 000 |
 | Account | Entries for one calendar day | 1 |
 | Account | Custom symptoms, hidden ones included | 200 |
@@ -93,7 +95,7 @@ files, text that a spreadsheet could run as a formula gets a leading `'`.
 | Export and statistics | Read the account's whole history | One entry per day; the range can be narrowed for an export |
 | Calendar feed | Can be polled without signing in | Off unless the operator turns it on; then 20 requests per minute per address by default |
 | Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each |
-| An upload that stalls | The server sets memory aside for the declared body as soon as the request's headers are in, before any rate limit | 256 KiB for each request, 16 MiB for a restore by a signed-in owner; 1000 open connections |
+| An upload that stalls | The server sets memory aside for the declared body as soon as the request's headers are in, before any rate limit | 256 KiB for each request, 1000 open connections; 16 MiB for a restore by a signed-in owner, one at a time per account and two on the server |
 
 Shared limits stand behind these. An address gets 300 requests per minute to `/api/` by default. Every
 request has a budget of 60 seconds; past it the answer is `503`, once the work in hand returns. Database
