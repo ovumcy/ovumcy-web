@@ -92,6 +92,21 @@ func (handler *Handler) SetRememberMeTTLDays(days int) error {
 	return nil
 }
 
+// SetSessionIdleTimeouts sets how long an ordinary and a remembered session may
+// go unused. Zero turns that limit off; any other value outside its bounds is
+// refused, not clamped.
+func (handler *Handler) SetSessionIdleTimeouts(ordinary time.Duration, remembered time.Duration) error {
+	if !sessionIdleTimeoutAllowed(ordinary, SessionIdleTimeoutMax) || !sessionIdleTimeoutAllowed(remembered, RememberMeIdleTimeoutMax) {
+		return fmt.Errorf("session idle timeouts %s and %s must be 0 or at least %s, up to %s and %s", ordinary, remembered, SessionIdleTimeoutMin, SessionIdleTimeoutMax, RememberMeIdleTimeoutMax)
+	}
+	handler.authService.ConfigureSessionIdleLimits(models.AuthSessionIdleLimits{Ordinary: ordinary, Remembered: remembered})
+	return nil
+}
+
+func sessionIdleTimeoutAllowed(timeout time.Duration, longest time.Duration) bool {
+	return timeout == 0 || (timeout >= SessionIdleTimeoutMin && timeout <= longest)
+}
+
 // sessionEpoch is the epoch every sealed payload that carries a session version
 // is written under. It comes from the auth service, which refuses an empty one,
 // so a payload is never sealed without it.

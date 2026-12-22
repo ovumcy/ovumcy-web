@@ -58,15 +58,15 @@ func TestMigration055AuthSessionsRegistryListsScopesAndRevokesPerOwner(t *testin
 		}
 
 		// A revoked session stays refused when its cookie is seen again.
-		gone, err := repo.ResolveAuthSessionRecord(ctx, authSessionFixture(owner.ID, "hash-b", now), now)
+		gone, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(owner.ID, "hash-b", now), now)
 		if err != nil || !gone {
 			t.Fatalf("revoked session resolved as live: gone=%v err=%v", gone, err)
 		}
-		if gone, err = repo.ResolveAuthSessionRecord(ctx, authSessionFixture(owner.ID, "hash-a", now), now); err != nil || gone {
+		if gone, err = repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(owner.ID, "hash-a", now), now); err != nil || gone {
 			t.Fatalf("live session resolved as revoked: gone=%v err=%v", gone, err)
 		}
 		// A session the registry has never seen is registered, not refused.
-		if gone, err = repo.ResolveAuthSessionRecord(ctx, authSessionFixture(owner.ID, "hash-new", now), now); err != nil || gone {
+		if gone, err = repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(owner.ID, "hash-new", now), now); err != nil || gone {
 			t.Fatalf("pre-upgrade cookie refused: gone=%v err=%v", gone, err)
 		}
 
@@ -278,7 +278,7 @@ func TestResolveAuthSessionRecordAnswersWhenLastSeenAtCannotMove(t *testing.T) {
 	if err := repo.database.Exec(`CREATE TRIGGER fail_seen BEFORE UPDATE OF last_seen_at ON auth_sessions BEGIN SELECT RAISE(ABORT, 'injected'); END`).Error; err != nil {
 		t.Fatal(err)
 	}
-	if gone, err := repo.ResolveAuthSessionRecord(ctx, seed, now.Add(2*time.Minute)); err != nil || gone {
+	if gone, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, seed, now.Add(2*time.Minute)); err != nil || gone {
 		t.Fatalf("live session with an unwritable last_seen_at: gone=%v err=%v", gone, err)
 	}
 	var row models.AuthSession
@@ -306,14 +306,14 @@ func TestResolveAuthSessionRecordMovesLastSeenAtMostOncePerInterval(t *testing.T
 		}
 		return row.LastSeenAt
 	}
-	if _, err := repo.ResolveAuthSessionRecord(ctx, authSessionFixture(owner.ID, "hash-seen", now), now.Add(10*time.Second)); err != nil {
+	if _, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(owner.ID, "hash-seen", now), now.Add(10*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if !lastSeen().Equal(now) {
 		t.Fatalf("last_seen_at moved inside the interval: %v", lastSeen())
 	}
 	later := now.Add(2 * time.Minute)
-	if _, err := repo.ResolveAuthSessionRecord(ctx, authSessionFixture(owner.ID, "hash-seen", now), later); err != nil {
+	if _, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(owner.ID, "hash-seen", now), later); err != nil {
 		t.Fatal(err)
 	}
 	if !lastSeen().Equal(later) {
@@ -424,7 +424,7 @@ func TestRegisterAuthSessionSweepsExpiredRowsAndKeepsRevokedUnexpiredOnes(t *tes
 	if left := countWhere(t, repo.database, &models.AuthSession{}, "sid_hash = ?", "hash-revoked"); left != 1 {
 		t.Fatalf("the revoked, unexpired row was swept (%d left)", left)
 	}
-	gone, err := repo.ResolveAuthSessionRecord(ctx, authSessionFixture(owner.ID, "hash-revoked", now), now)
+	gone, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(owner.ID, "hash-revoked", now), now)
 	if err != nil || !gone {
 		t.Fatalf("the kept tombstone no longer refuses its cookie: gone=%v err=%v", gone, err)
 	}

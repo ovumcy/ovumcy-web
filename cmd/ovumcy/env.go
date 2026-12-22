@@ -89,6 +89,22 @@ func lookupEnvDurationInRange(key string, fallback, minValue, maxValue time.Dura
 	return parsed, true
 }
 
+// getEnvTimeoutStrict reads a timeout where 0 means none. A set value that is
+// neither 0 nor a duration within [min, max] is refused, for the reason
+// getEnvIntInRangeStrict gives.
+func getEnvTimeoutStrict(key string, fallback, minValue, maxValue time.Duration) (time.Duration, error) {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback, nil
+	}
+
+	parsed, err := time.ParseDuration(value)
+	if err != nil || (parsed != 0 && (parsed < minValue || parsed > maxValue)) {
+		return 0, fmt.Errorf("invalid %s=%q: expected 0 (no limit) or a duration from %s to %s, for example 45m or 12h", key, value, minValue, maxValue)
+	}
+	return parsed, nil
+}
+
 // parseBoolEnvValue holds the accepted vocabulary for every boolean env var. Both
 // getEnvBool and getEnvBoolStrict route through it so the lenient and the
 // refusing getter can never accept different spellings of the same value.

@@ -75,7 +75,7 @@
   "auth.password_rule_length": "8+ aksara",
   "auth.login": "Log masuk",
   "auth.login_with_sso": "Log masuk dengan SSO",
-  "auth.remember_me.other": "Kekal log masuk selama %d hari",
+  "auth.remember_me.other": "Kekal log masuk sehingga %d hari",
   "auth.remember_me_hint": "Tanpa ini, log masuk hanya kekal sehingga anda menutup pelayar.",
   "auth.register": "Cipta akaun",
   "auth.signup": "Daftar",

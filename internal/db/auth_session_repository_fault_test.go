@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"gorm.io/gorm"
 )
 
@@ -47,11 +48,11 @@ func TestAuthSessionRegistryReportsAFailedReadAsAnError(t *testing.T) {
 		call     func() error
 	}{
 		"resolve": {failFrom: 1, call: func() error {
-			_, err := repo.ResolveAuthSessionRecord(ctx, authSessionFixture(owner.ID, "hash-me", now), now)
+			_, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(owner.ID, "hash-me", now), now)
 			return err
 		}},
 		"resolve, re-read after registering": {failFrom: 2, call: func() error {
-			_, err := repo.ResolveAuthSessionRecord(ctx, authSessionFixture(owner.ID, "hash-unseen", now), now)
+			_, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(owner.ID, "hash-unseen", now), now)
 			return err
 		}},
 		"list": {failFrom: 1, call: func() error {
@@ -103,7 +104,7 @@ func TestAuthSessionRegistryRefusesAMissingOperandAndAnotherOwnersHash(t *testin
 		"register, no owner": func() error { return repo.RegisterAuthSession(ctx, authSessionFixture(0, "hash", now)) },
 		"register, no hash":  func() error { return repo.RegisterAuthSession(ctx, authSessionFixture(owner.ID, " ", now)) },
 		"resolve, no owner": func() error {
-			_, err := repo.ResolveAuthSessionRecord(ctx, authSessionFixture(0, "hash", now), now)
+			_, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(0, "hash", now), now)
 			return err
 		},
 		"list, no owner": func() error {
@@ -124,10 +125,10 @@ func TestAuthSessionRegistryRefusesAMissingOperandAndAnotherOwnersHash(t *testin
 		}
 	}
 
-	if gone, err := repo.ResolveAuthSessionRecord(ctx, authSessionFixture(owner.ID, "hash-theirs", now), now); err != nil || !gone {
+	if gone, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(owner.ID, "hash-theirs", now), now); err != nil || !gone {
 		t.Fatalf("another owner's hash resolved for this one: gone=%v err=%v, want refused", gone, err)
 	}
-	if gone, err := repo.ResolveAuthSessionRecord(ctx, authSessionFixture(other.ID, "hash-theirs", now), now); err != nil || gone {
+	if gone, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, authSessionFixture(other.ID, "hash-theirs", now), now); err != nil || gone {
 		t.Fatalf("control: the hash's own owner: gone=%v err=%v, want live", gone, err)
 	}
 }

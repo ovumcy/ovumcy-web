@@ -165,7 +165,7 @@ var ownerSessionUncheckedWrites = map[string]string{
 	"(*services.AuthService).RevokeAuthSession -> (*db.UserRepository).RevokeAuthSession":               "ends one device; checks the requester's version and registry row itself under the owner row lock (TestEndingADeviceRefusesARequesterSignedOutMeanwhile)",
 	"(*services.AuthService).RevokePriorAuthSession -> (*db.UserRepository).RevokePriorAuthSession":     "sign-in hygiene: only ends the browser's previous session",
 	"(*services.AuthService).RegisterIssuedAuthSession -> (*db.UserRepository).RegisterAuthSession":     "the row of a session being issued; the version check refuses that session once revoked",
-	"(*services.AuthService).checkAuthSessionRegistry -> (*db.UserRepository).ResolveAuthSessionRecord": "the per-device check itself: registers a pre-registry cookie and moves last_seen_at",
+	"(*services.AuthService).checkAuthSessionRegistry -> (*db.UserRepository).ResolveAuthSessionRecord": "the per-device check itself: registers a pre-registry cookie, moves last_seen_at, and ends a session past its idle limit",
 	// Sign-in and sign-up: no owner session exists yet, and the columns are
 	// credentials clear-data keeps or a new account's row.
 	"(*services.AuthService).rehashPasswordIfStale -> (*db.UserRepository).UpgradePasswordHashCAS":                                         "sign-in hash upgrade, compare-and-set on the hash; clear-data keeps the password",

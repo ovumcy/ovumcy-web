@@ -149,3 +149,13 @@ const (
 	RememberMeTTLDaysMin     = 8
 	RememberMeTTLDaysMax     = 365
 )
+
+// Bounds of SESSION_IDLE_TIMEOUT and REMEMBER_ME_IDLE_TIMEOUT; zero, no limit, is
+// accepted beside them. Activity is recorded at most once a minute, so a limit
+// near that would end a session in use. Past the longest lifetime of its kind of
+// session a limit would do nothing.
+const (
+	SessionIdleTimeoutMin    = 5 * time.Minute
+	SessionIdleTimeoutMax    = defaultAuthTokenTTL
+	RememberMeIdleTimeoutMax = RememberMeTTLDaysMax * 24 * time.Hour
+)

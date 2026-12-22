@@ -22,7 +22,7 @@ func (repo *stubSessionRegistryRepo) RegisterAuthSession(context.Context, models
 	return repo.err
 }
 
-func (repo *stubSessionRegistryRepo) ResolveAuthSessionRecord(context.Context, models.AuthSession, time.Time) (bool, error) {
+func (repo *stubSessionRegistryRepo) ResolveAuthSessionRecord(context.Context, models.AuthSessionIdleLimits, models.AuthSession, time.Time) (bool, error) {
 	return false, repo.err
 }
 

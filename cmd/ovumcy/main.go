@@ -621,6 +621,9 @@ func newHandlerFromConfig(config runtimeConfig, i18nManager *i18n.Manager, depen
 	if err := handler.SetRememberMeTTLDays(config.RememberMeTTLDays); err != nil {
 		return nil, err
 	}
+	if err := handler.SetSessionIdleTimeouts(config.SessionIdleTimeout, config.RememberMeIdleTimeout); err != nil {
+		return nil, err
+	}
 	if err := handler.SetPublicBaseURL(config.PublicBaseURL); err != nil {
 		return nil, err
 	}

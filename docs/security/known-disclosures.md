@@ -35,11 +35,20 @@ These controls limit what a guessed or stolen password can do:
 
 Whoever runs an instance that is reachable from the internet should turn two-factor sign-in on for their own account and ask the other owners to do the same.
 
-### Auth sessions: absolute expiry only, no idle timeout (accepted design decision)
+### Auth sessions: idle limits and a long absolute lifetime (accepted design decision)
 
-`ovumcy_auth` is bounded by an absolute TTL — 7 days by default, 30 days with remember-me (the operator can set the remember-me lifetime from 8 to 365 days with `REMEMBER_ME_TTL_DAYS`; a longer value widens this window in proportion, and while it stays lowered the longer sessions already issued are refused — a filter, not a revocation: raising it again readmits them, and only an `auth_session_version` bump revokes) — and carries no separate idle/inactivity timeout: a session that is used once and then left untouched remains valid until the absolute TTL elapses, not until some shorter period of inactivity. This widens the exposure window for a cookie captured early in its lifetime compared to a design with a sliding idle timeout.
+A session ends in one of two ways if nobody signs it out. It ends after a time without use: 30 minutes for an ordinary sign-in, 7 days for one made with *Remember me*. And it ends at its absolute TTL, however much it is used: 7 days, or 30 days with *Remember me* (`REMEMBER_ME_TTL_DAYS`, 8 to 365; while the value stays lowered the longer sessions already issued are refused — a filter, not a revocation: raising it again readmits them, and only an `auth_session_version` bump revokes).
 
-The trade-off is deliberate rather than an oversight. Exposure is bounded two ways instead of one: the absolute TTL caps how long any captured cookie stays valid regardless of activity (a posture re-issue on the owner's own device mints a fresh full lifetime, but every such re-issue demands the current password or a fresh OIDC step-up, so a captured cookie cannot renew itself), and every request re-verifies `users.auth_session_version`, so any credential or posture change (password change/reset, recovery-code regeneration, forced operator reset, TOTP enable/disable, clear-data) revokes the cookie instantly rather than waiting for it to expire. For a personal, self-hosted health tracker — not a shared-workstation enterprise product — an idle timeout mainly adds friction (repeated re-logins) without a correspondingly large security gain, since the operator is typically also the sole user. This is not test-enforced; it is reviewed as a design decision, and revisited if the deployment model changes (see [Threat Model](threat-model.md)).
+NIST SP 800-63B (revision 3) asks at its AAL2 level for a new sign-in after 30 minutes without use and after 12 hours in any case. The ordinary idle limit follows the first figure. Two things deviate from it on purpose, because Ovumcy is a personal tracker that owners open for a minute a day on their own phone: *Remember me* is the owner's explicit choice of a longer session, and the absolute TTL is counted in days. What bounds a session in place of the 12 hours is that every request re-verifies `users.auth_session_version`, so any credential or posture change (password change/reset, recovery-code regeneration, forced operator reset, TOTP enable/disable, clear-data) ends it at once; that the owner can end any device from Settings; and that a captured cookie cannot renew itself, since every re-issue demands the current password or a fresh OIDC step-up.
+
+What the idle limits do not cover:
+
+- A captured cookie that is used often enough does not idle out. It works until its absolute TTL or until it is signed out.
+- Any request with the cookie counts as use. A dashboard left open reloads itself once when the day changes, so a remembered session on it stays in use until its absolute TTL.
+- A session issued by a release older than the signed-in-devices registry has no recorded activity. It counts as used on its first request after the upgrade.
+- The operator can turn either limit off or make it longer (`SESSION_IDLE_TIMEOUT`, `REMEMBER_ME_IDLE_TIMEOUT`). The server then prints a warning on every start.
+
+The limits are test-enforced; see `SECURITY.md`. The choice of values is a design decision, revisited if the deployment model changes (see [Threat Model](threat-model.md)).
 
 ### Password reset issues a session without a second-factor challenge (accepted design decision)
 

@@ -45,6 +45,11 @@ type runtimeConfig struct {
 	// RememberMeTTLDays is REMEMBER_ME_TTL_DAYS: how long a remember-me sign-in
 	// lasts. A set value that is not a day count in range refuses the boot.
 	RememberMeTTLDays int
+	// SessionIdleTimeout and RememberMeIdleTimeout are how long an ordinary and a
+	// remembered session may go unused; 0 turns the limit off. An unusable value
+	// refuses the boot.
+	SessionIdleTimeout    time.Duration
+	RememberMeIdleTimeout time.Duration
 	// PublicBaseURL is PUBLIC_BASE_URL, validated by api.ParsePublicBaseURL:
 	// the origin the calendar-feed subscribe URL is built from. Empty reveals
 	// the path without a host. A malformed value refuses the boot.
@@ -327,6 +332,14 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 	if err != nil {
 		return runtimeConfig{}, err
 	}
+	sessionIdleTimeout, err := getEnvTimeoutStrict("SESSION_IDLE_TIMEOUT", services.DefaultSessionIdleTimeout, api.SessionIdleTimeoutMin, api.SessionIdleTimeoutMax)
+	if err != nil {
+		return runtimeConfig{}, err
+	}
+	rememberMeIdleTimeout, err := getEnvTimeoutStrict("REMEMBER_ME_IDLE_TIMEOUT", services.DefaultRememberedSessionIdleTimeout, api.SessionIdleTimeoutMin, api.RememberMeIdleTimeoutMax)
+	if err != nil {
+		return runtimeConfig{}, err
+	}
 	publicBaseURL, err := api.ParsePublicBaseURL(getEnv("PUBLIC_BASE_URL", ""))
 	if err != nil {
 		return runtimeConfig{}, err
@@ -419,12 +432,14 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 			CalendarMax:         getRateLimitMax("RATE_LIMIT_CALENDAR_MAX", 300, rateLimitCalendarMaxCeiling),
 			CalendarWindow:      getRateLimitWindow("RATE_LIMIT_CALENDAR_WINDOW", time.Minute),
 		},
-		Proxy:               proxy,
-		AuditLogEnabled:     auditLogEnabled,
-		RememberMeTTLDays:   rememberMeTTLDays,
-		PublicBaseURL:       publicBaseURL,
-		CalendarFeedChoice:  calendarFeedChoice,
-		WebhookBlockPrivate: webhookBlockPrivate,
+		Proxy:                 proxy,
+		AuditLogEnabled:       auditLogEnabled,
+		RememberMeTTLDays:     rememberMeTTLDays,
+		SessionIdleTimeout:    sessionIdleTimeout,
+		RememberMeIdleTimeout: rememberMeIdleTimeout,
+		PublicBaseURL:         publicBaseURL,
+		CalendarFeedChoice:    calendarFeedChoice,
+		WebhookBlockPrivate:   webhookBlockPrivate,
 		ReminderScheduler: reminderSchedulerSettings{
 			Enabled: getEnvBool("REMINDER_SCHEDULER_ENABLED", false),
 			// getEnvInt rejects values <1, so hour 0 (valid) would be lost; use a
