@@ -366,6 +366,9 @@ public attack surface to scope for it.
 | Claim | Enforced by |
 | --- | --- |
 | The value ranges and per-account limits in [*Input Validation & Limits*](docs/security/validation-reference.md) are the ones the services enforce | `TestASVS_V2_1_3_ValidationReferenceStatesTheEnforcedLimits` in [internal/services/validation_reference_doc_test.go](internal/services/validation_reference_doc_test.go) |
+| A form field is read from the request body alone: the same name in the URL neither replaces a posted value nor supplies one the form left out, and an export takes its range from the query string alone | `TestASVS_V15_3_7_AURLValueNeverReachesAFormField`, `TestASVS_V15_3_7_AURLValueNeverReachesAnOnboardingField` in [internal/api/asvs_input_evidence_test.go](internal/api/asvs_input_evidence_test.go), `TestASVS_V15_3_7_ExportRangeIsReadFromTheQueryStringOnly` in [internal/api/handlers_export_request_helpers_seam_test.go](internal/api/handlers_export_request_helpers_seam_test.go) |
+| A number outside its range, or too wide for the integer that holds it, is never wrapped into range, whether it arrives as a setting, a day value or an id | `TestASVS_V1_4_2_NoNumericSettingWrapsOrLeavesItsRange`, `TestASVS_V1_4_2_OnboardingNumbersStayInRange`, `TestASVS_V1_4_2_NoDayNumberWrapsOrLeavesItsRange`, `TestASVS_V1_4_2_NoIDInAPathWrapsToAnotherRecord` in [internal/api/asvs_input_evidence_test.go](internal/api/asvs_input_evidence_test.go) |
+| No JSON answer is built from a stored record, so a new column reaches a client only when a response names it | `TestASVS_V15_3_1_NoJSONAnswerCarriesAStoredRecord` in [internal/api/asvs_input_source_evidence_test.go](internal/api/asvs_input_source_evidence_test.go) |
 
 ### Data Import (Restore)
 

@@ -16,12 +16,11 @@ import { readHtmxBundle, loadDOMWithScript } from "./_helpers.mjs";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const staticScripts = path.join(repoRoot, "web", "static", "js");
 
-// Dictionaries keyed by form field names, with the declaration that leaves
-// them no prototype to reach.
-const NULL_PROTOTYPE_TARGETS = new Map([
-  ["selected", "var selected = Object.create(null);"],
-  ["grouped.values", "var grouped = { values: Object.create(null), order: [] };"],
-]);
+function isNullPrototype(node) {
+  return node?.type === "CallExpression" && node.callee.type === "MemberExpression" &&
+    node.callee.object.name === "Object" && node.callee.property.name === "create" &&
+    node.arguments.length === 1 && node.arguments[0].raw === "null";
+}
 
 // An UPPER_CASE name, or an element of an UPPER_CASE list, is a constant of
 // the script: a header name, a tip id, a view name.
@@ -36,16 +35,58 @@ function isScriptConstant(key) {
 const pollutionRule = {
   create(context) {
     const text = (node) => context.sourceCode.getText(node);
+
+    // Every write to the variable a name refers to at this point of the code.
+    function writesTo(name) {
+      let scope = context.sourceCode.getScope(name);
+      while (scope && !scope.set.has(name.name)) {
+        scope = scope.upper;
+      }
+      return scope ? scope.set.get(name.name).references.filter((reference) => reference.isWrite()) : [];
+    }
+
+    // The target is a variable, or a member of one, that only ever held a
+    // dictionary with no prototype.
+    function hasNoPrototype(target) {
+      const member = target.type === "MemberExpression" && !target.computed ? target.property.name : "";
+      const owner = member ? target.object : target;
+      const writes = owner.type === "Identifier" ? writesTo(owner) : [];
+      return writes.length > 0 && writes.every(({ writeExpr }) => {
+        if (!member) {
+          return isNullPrototype(writeExpr);
+        }
+        return writeExpr?.type === "ObjectExpression" &&
+          writeExpr.properties.some(({ key, value }) => key?.name === member && isNullPrototype(value));
+      });
+    }
+
+    function isCounter(key) {
+      const writes = key.type === "Identifier" ? writesTo(key) : [];
+      return writes.length > 0 && writes.every(({ writeExpr, identifier }) =>
+        identifier.parent.type === "UpdateExpression" || typeof writeExpr?.value === "number");
+    }
+
+    function reachesAPrototype(node) {
+      return node.computed && !isScriptConstant(node.property) && !hasNoPrototype(node.object);
+    }
+
+    function checkWrite(target) {
+      if (target.type !== "MemberExpression") {
+        return;
+      }
+      if (reachesAPrototype(target)) {
+        context.report({ node: target, message: `write under a computed key: ${text(target)}` });
+      }
+      for (let step = target.object; step.type === "MemberExpression"; step = step.object) {
+        if (reachesAPrototype(step) && !isCounter(step.property)) {
+          context.report({ node: target, message: `write into whatever a computed key names: ${text(target)}` });
+        }
+      }
+    }
+
     return {
-      AssignmentExpression({ left }) {
-        if (left.type !== "MemberExpression" || !left.computed || isScriptConstant(left.property)) {
-          return;
-        }
-        const declaration = NULL_PROTOTYPE_TARGETS.get(text(left.object));
-        if (!declaration || !context.sourceCode.text.includes(declaration)) {
-          context.report({ node: left, message: `write under a computed key: ${text(left)}` });
-        }
-      },
+      AssignmentExpression: ({ left }) => checkWrite(left),
+      UpdateExpression: ({ argument }) => checkWrite(argument),
       CallExpression(node) {
         const { callee, arguments: [target, key] } = node;
         if (callee.type !== "MemberExpression" || callee.object.name !== "Object") {
@@ -102,10 +143,23 @@ test("V15.3.6: the source rule sees each shape it forbids", () => {
     "Object.defineProperty(target, key, { value: value });",
     "target.__proto__ = value;",
     "target['__proto__'].x = value;",
+    "function a() { var selected = Object.create(null); } function b() { var selected = {}; selected[key] = value; }",
+    "var selected = Object.create(null); selected = {}; selected[key] = value;",
+    "var grouped = { values: {} }; grouped.values[key] = value;",
+    "cache[name].count = 1;",
+    "cache[name].inner.count = 1;",
+    "cache[name].count++;",
   ]) {
     assert.notDeepEqual(pollutionFindings(source), [], source);
   }
-  assert.deepEqual(pollutionFindings("headers[HEADER_NAME] = value; Object.assign({ a: 1 }, value);"), []);
+  for (const source of [
+    "headers[HEADER_NAME] = value; Object.assign({ a: 1 }, value);",
+    "var selected = Object.create(null); selected[key] = value;",
+    "var grouped = { values: Object.create(null) }; grouped.values[key] = value;",
+    "for (var index = 0; index < rows.length; index++) { rows[index].hidden = true; }",
+  ]) {
+    assert.deepEqual(pollutionFindings(source), [], source);
+  }
 });
 
 for (const [form, content] of [
