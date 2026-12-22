@@ -80,6 +80,16 @@ const (
 	requestHeadersMaxBytesMin = 4 << 10
 	requestHeadersMaxBytesMax = 64 << 10
 
+	// maxOpenConnectionsDefault is the connection cap when MAX_OPEN_CONNECTIONS
+	// is unset. fasthttp allocates a request's whole declared body once its head
+	// is in, ahead of every limiter, so a stalled upload costs its connection up
+	// to maxOrdinaryRequestBodyBytes for a few hundred bytes sent. 1000 of those
+	// fit the 512 MiB the example stacks give the app; the framework's own
+	// default is 262144.
+	maxOpenConnectionsDefault = 1000
+	maxOpenConnectionsMin     = 100
+	maxOpenConnectionsMax     = 100000
+
 	// staticAssetMaxAgeSeconds is the Cache-Control max-age (1 hour) on
 	// /static responses. Assets are cache-busted by a ?v=<build revision>
 	// query on their <link>/<script> URLs (see base.html), so a stale bundle
@@ -111,6 +121,7 @@ func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
 	app := fiber.New(fiberConfigForRuntime(config, handler))
 	stampPreRoutingResponses(app, config.HSTSEnabled)
 	installPerRouteBodyLimits(app, handler)
+	logRefusedConnections(app)
 	configureFiberMiddleware(app, config, handler)
 	registerStaticContentTypes()
 	app.Use("/static", restampSecurityHeadersAfter(newStaticAssetHandler(handler.AssetVersion()), config.HSTSEnabled))
@@ -250,12 +261,15 @@ func fiberConfig(proxy proxySettings, handler *api.Handler) fiber.Config {
 }
 
 // fiberConfigForRuntime is the configuration the server runs with. A
-// runtimeConfig built without loadRuntimeConfig carries no header limit and
-// keeps the documented default, never the framework's.
+// runtimeConfig built without loadRuntimeConfig carries neither a header limit
+// nor a connection cap and keeps the documented defaults, never the framework's.
 func fiberConfigForRuntime(config runtimeConfig, handler *api.Handler) fiber.Config {
 	appConfig := fiberConfigWithHSTS(config.Proxy, handler, config.HSTSEnabled)
 	if config.RequestHeadersMaxBytes > 0 {
 		appConfig.ReadBufferSize = config.RequestHeadersMaxBytes
+	}
+	if config.MaxOpenConnections > 0 {
+		appConfig.Concurrency = config.MaxOpenConnections
 	}
 	return appConfig
 }
@@ -268,6 +282,7 @@ func fiberConfigWithHSTS(proxy proxySettings, handler *api.Handler, hstsEnabled 
 		ErrorHandler:   newOvumcyErrorHandler(handler, hstsEnabled),
 		BodyLimit:      maxRequestBodyBytes,
 		ReadBufferSize: requestHeadersMaxBytesDefault,
+		Concurrency:    maxOpenConnectionsDefault,
 		ReadTimeout:    30 * time.Second,
 		// Socket deadlines, not work budgets. fasthttp arms the write deadline
 		// only after the handler has returned, so WriteTimeout caps writing a

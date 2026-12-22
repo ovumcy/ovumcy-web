@@ -229,6 +229,8 @@ func countImportedDays(t *testing.T, ctx settingsSecurityTestContext) int64 {
 // same entry, gzipped under the cap, must still restore normally — proving the
 // day-row observable is live and that the guard does not reject valid
 // compressed restores.
+//
+// ASVS V5.2.1.
 func TestImportJSONRejectsGzipBodyExceedingDecompressedCap(t *testing.T) {
 	t.Parallel()
 
@@ -287,7 +289,7 @@ func TestImportJSONRejectsGzipBodyExceedingDecompressedCap(t *testing.T) {
 // boundary: a decoded body of exactly BodyLimit bytes is domain input, not a
 // transport rejection, and flows through the normal restore result. Together
 // with the overflow case above this fixes the cap at "limit passes, limit+1
-// rejects" rather than somewhere nearby.
+// rejects" rather than somewhere nearby. ASVS V5.2.1.
 func TestImportJSONAcceptsGzipBodyAtTheDecompressedCap(t *testing.T) {
 	t.Parallel()
 

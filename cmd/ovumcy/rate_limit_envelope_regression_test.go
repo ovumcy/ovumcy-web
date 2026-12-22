@@ -299,6 +299,8 @@ func sendRateLimitProbe(t *testing.T, app *fiber.App, surface rateLimitSurface, 
 // place of the envelope. The stable keys are asserted per surface because they
 // are already in the operator contract — one status keeps one key, and this
 // change must not renumber them.
+//
+// ASVS V2.4.1: every limiter, the /api catch-all included, is spent to its 429.
 func TestEveryRateLimiterAnswersThroughTheSharedEnvelope(t *testing.T) {
 	handler, database := newRateLimitTestHandlerAndDB(t)
 
