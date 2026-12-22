@@ -84,7 +84,8 @@ func (repo *UserRepository) ResolveAuthSessionRecord(ctx context.Context, limits
 		_, _ = repo.RevokePriorAuthSession(ctx, seed.UserID, seed.SIDHash, now)
 		return false, models.ErrAuthSessionIdle
 	}
-	if now.UTC().Sub(row.LastSeenAt) >= AuthSessionLastSeenInterval {
+	// Abs: a time left ahead of now by a clock set back is corrected too.
+	if now.UTC().Sub(row.LastSeenAt).Abs() >= AuthSessionLastSeenInterval {
 		// Best effort: the bookkeeping must not turn a page read into a failure
 		// while the database takes no write.
 		_ = repo.database.WithContext(ctx).Model(&models.AuthSession{}).

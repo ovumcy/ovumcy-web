@@ -38,13 +38,15 @@ type AuthSessionIdleLimits struct {
 	Remembered time.Duration
 }
 
-// Exceeded judges a session by its recorded activity.
+// Exceeded judges a session by its recorded activity. A time as far ahead of now
+// as the limit is long was written before the clock was set back: it says nothing
+// about how long the session went unused, so it counts as past the limit.
 func (limits AuthSessionIdleLimits) Exceeded(session AuthSession, now time.Time) bool {
 	limit := limits.Ordinary
 	if session.Remembered {
 		limit = limits.Remembered
 	}
-	return limit > 0 && now.Sub(session.LastSeenAt) >= limit
+	return limit > 0 && now.Sub(session.LastSeenAt).Abs() >= limit
 }
 
 type requestAuthSessionKey struct{}
