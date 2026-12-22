@@ -767,7 +767,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the password policy — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), not blank, not on the embedded common-password list and not holding a context word (the product name, the account email's local part or domain label, the instance host); no composition rule. The last three are refused with 400 `password too common`.
+          description: Must satisfy the password policy — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 72 bytes (bcrypt input limit), not blank, not on the embedded common-password list and not holding a context word (the product name, the account email's local part or domain label, the instance host); no composition rule. The last three are refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -925,7 +925,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the same password policy as registration — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
+          description: Must satisfy the same password policy as registration — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 72 bytes (bcrypt input limit), not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -2029,7 +2029,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the same password policy as registration — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
+          description: Must satisfy the same password policy as registration — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 72 bytes (bcrypt input limit), not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -2044,7 +2044,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the same password policy as registration — 8+ Unicode code points, at most 72 bytes (bcrypt input limit), not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
+          description: Must satisfy the same password policy as registration — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 72 bytes (bcrypt input limit), not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password

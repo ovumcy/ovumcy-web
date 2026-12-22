@@ -195,9 +195,42 @@ ovumcy123 ovumcy2025 ovumcy2026 period123 cycle1234
 	}
 }
 
-// ASVS V6.2.4: a password that is blank after trimming is refused, whichever
-// whitespace characters it is made of. Whitespace around or between other
-// characters stays part of a password judged as typed.
+// ASVS V6.2.1 V6.2.4: padding at either end does not make a short password long
+// enough, nor hide a listed one, whichever invisible character it is made of.
+func TestASVS_V6_2_1_PaddingDoesNotReachTheMinimum(t *testing.T) {
+	for name, pad := range map[string]string{
+		"space":                 " ",
+		"tab":                   "\t",
+		"NUL":                   "\x00",
+		"zero-width space":      "\u200b",
+		"byte-order mark":       "\ufeff",
+		"soft hyphen":           "\u00ad",
+		"Hangul filler":         "\u3164",
+		"variation selector":    "\ufe0f",
+		"braille blank":         "\u2800",
+		"space then zero-width": " \u200b",
+	} {
+		for _, short := range []string{
+			strings.Repeat(pad, minPasswordRunes) + "abcdefg",
+			"abcdefg" + strings.Repeat(pad, minPasswordRunes),
+			pad + "123456" + pad,
+		} {
+			if err := ValidatePasswordStrength(short, ""); !errors.Is(err, ErrWeakPassword) {
+				t.Errorf("%s: ValidatePasswordStrength(%q) = %v, want ErrWeakPassword", name, short, err)
+			}
+		}
+		if err := ValidatePasswordStrength(pad+"password123"+pad, ""); !errors.Is(err, ErrPasswordTooCommon) {
+			t.Errorf("%s: a padded listed password = %v, want ErrPasswordTooCommon", name, err)
+		}
+		if err := ValidatePasswordStrength(pad+"zebra-lamp"+pad, ""); err != nil {
+			t.Errorf("%s: a password long enough without its padding was refused: %v", name, err)
+		}
+	}
+}
+
+// ASVS V6.2.4: a password with no visible character is refused, whichever
+// whitespace or invisible characters it is made of. Whitespace around or between
+// other characters stays part of a password judged as typed.
 func TestASVS_V6_2_4_BlankPasswordIsRefused(t *testing.T) {
 	for name, blank := range map[string]string{
 		"spaces":            strings.Repeat(" ", minPasswordRunes),
@@ -205,12 +238,15 @@ func TestASVS_V6_2_4_BlankPasswordIsRefused(t *testing.T) {
 		"no-break spaces":   strings.Repeat("\u00a0", minPasswordRunes),
 		"ideographic space": strings.Repeat("\u3000", minPasswordRunes),
 		"mixed":             " \t\r\n\u2003\u2028\u0085\v\f",
+		"zero-width spaces": strings.Repeat("\u200b", minPasswordRunes),
+		"NUL bytes":         strings.Repeat("\x00", minPasswordRunes),
+		"braille blanks":    strings.Repeat("\u2800", minPasswordRunes),
 	} {
 		if err := ValidatePasswordStrength(blank, ""); !errors.Is(err, ErrPasswordTooCommon) {
 			t.Errorf("%s: ValidatePasswordStrength(%q) = %v, want ErrPasswordTooCommon", name, blank, err)
 		}
 	}
-	if err := ValidatePasswordStrength("  abc  d ", ""); err != nil {
+	if err := ValidatePasswordStrength("  abc    d ", ""); err != nil {
 		t.Fatalf("a password with spaces around other characters was refused: %v", err)
 	}
 }
@@ -415,11 +451,14 @@ func TestASVS_V6_2_11_ContextWordsAreRefused(t *testing.T) {
 }
 
 // ASVS V6.2.7 V6.2.8: the password is judged exactly as typed — no trimming,
-// no truncation: edge whitespace counts toward the minimum, and a password the
-// user typed with spaces inside is accepted and unchanged.
+// no truncation: spaces inside it count toward the minimum, and edge whitespace
+// counts toward the maximum, since bcrypt gets every byte.
 func TestASVS_V6_2_7_PasswordIsJudgedAsTyped(t *testing.T) {
-	if err := ValidatePasswordStrength("  abc  d ", ""); err != nil {
-		t.Fatalf("a nine-character password with spaces was refused: %v", err)
+	if err := ValidatePasswordStrength("  abc    d ", ""); err != nil {
+		t.Fatalf("an eight-character password with spaces inside was refused: %v", err)
+	}
+	if err := ValidatePasswordStrength("zebra-lamp"+strings.Repeat(" ", maxPasswordBytes), ""); !errors.Is(err, ErrPasswordTooLong) {
+		t.Fatalf("padding past the byte limit must be refused as too long, got %v", err)
 	}
 	if err := ValidatePasswordStrength("a b c d", ""); !errors.Is(err, ErrWeakPassword) {
 		t.Fatalf("seven characters including spaces must still be too short, got %v", err)

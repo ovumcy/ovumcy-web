@@ -159,10 +159,10 @@ func TestPasswordValidatorsJudgeAndCompareThePasswordAsTyped(t *testing.T) {
 	if err := service.ValidateResetPasswordInput(trimmedPassword, paddedPassword); !errors.Is(err, ErrAuthPasswordMismatch) {
 		t.Fatalf("a reset confirmation that differs only by padding must mismatch, got %v", err)
 	}
-	// The padding counts toward the policy: eight characters of which the
-	// trimmed form has six.
-	if err := service.ValidateRegistrationCredentials("", " Pass1w ", " Pass1w "); err != nil {
-		t.Fatalf("a password that is long enough only with its padding is judged as typed, got %v", err)
+	// The padding is stored but does not make up the minimum: eight characters
+	// of which the trimmed form has six.
+	if err := service.ValidateRegistrationCredentials("", " Pass1w ", " Pass1w "); !errors.Is(err, ErrAuthWeakPassword) {
+		t.Fatalf("a password long enough only with its padding must be refused as weak, got %v", err)
 	}
 }
 

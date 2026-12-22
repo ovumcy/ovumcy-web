@@ -20,7 +20,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
-	"unicode/utf8"
+	"unicode"
 
 	"github.com/AdamKorcz/go-118-fuzz-build/testing"
 )
@@ -30,11 +30,26 @@ import (
 // seed-corpus regressions in policy_fuzz_test.go.
 
 func passwordOracleValid(password string) bool {
-	return utf8.RuneCountInString(password) >= 8 &&
+	runes := []rune(password)
+	for len(runes) > 0 && passwordOraclePadding(runes[0]) {
+		runes = runes[1:]
+	}
+	for len(runes) > 0 && passwordOraclePadding(runes[len(runes)-1]) {
+		runes = runes[:len(runes)-1]
+	}
+	_, listed := commonPasswords[strings.ToLower(string(runes))]
+	return len(runes) >= 8 &&
 		len(password) <= maxPasswordBytes &&
-		len(strings.Fields(password)) > 0 &&
-		!isCommonPassword(password) &&
+		!listed &&
 		!strings.Contains(strings.ToLower(password), "ovumcy")
+}
+
+func passwordOraclePadding(r rune) bool {
+	switch {
+	case unicode.IsSpace(r), unicode.IsControl(r), unicode.Is(unicode.Cf, r), r == 0x2800:
+		return true
+	}
+	return unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) || unicode.Is(unicode.Variation_Selector, r)
 }
 
 func FuzzParseDayDate(f *testing.F) {
@@ -87,7 +102,7 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		"Aa1" + strings.Repeat("x", 68),
 		"Aa1" + strings.Repeat("x", 70),
 		"my-ovumcy-pass", "correct horse battery staple",
-		"        ",
+		"        ", "  123456  ", "\u200b\u200babcdef\u2800\ufe0f",
 	} {
 		f.Add(seed)
 	}

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
+	"unicode"
 )
 
 // Native Go fuzz targets for the pure parsing/validation policy helpers.
@@ -72,16 +72,32 @@ func FuzzParseDayRange(f *testing.F) {
 // passwordOracleValid is the independent fuzz oracle for
 // ValidatePasswordStrength — structured differently from the implementation and
 // kept as a standalone function so the fuzz body stays within complexity limits.
-// A password is acceptable iff it has at least 8 runes, at most
-// maxPasswordBytes bytes (bcrypt's hard input limit), is not whitespace only,
-// is not on the common list and does not contain the product name. There is no
-// composition rule.
+// A password is acceptable iff it has at least 8 runes once the padding at
+// either end is peeled off, at most maxPasswordBytes bytes with it (bcrypt's
+// hard input limit), is not on the common list and does not contain the product
+// name. There is no composition rule.
 func passwordOracleValid(password string) bool {
-	return utf8.RuneCountInString(password) >= 8 &&
+	runes := []rune(password)
+	for len(runes) > 0 && passwordOraclePadding(runes[0]) {
+		runes = runes[1:]
+	}
+	for len(runes) > 0 && passwordOraclePadding(runes[len(runes)-1]) {
+		runes = runes[:len(runes)-1]
+	}
+	_, listed := commonPasswords[strings.ToLower(string(runes))]
+	return len(runes) >= 8 &&
 		len(password) <= maxPasswordBytes &&
-		len(strings.Fields(password)) > 0 &&
-		!isCommonPassword(password) &&
+		!listed &&
 		!strings.Contains(strings.ToLower(password), "ovumcy")
+}
+
+// passwordOraclePadding is the oracle's own reading of a rune that shows nothing.
+func passwordOraclePadding(r rune) bool {
+	switch {
+	case unicode.IsSpace(r), unicode.IsControl(r), unicode.Is(unicode.Cf, r), r == 0x2800:
+		return true
+	}
+	return unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) || unicode.Is(unicode.Variation_Selector, r)
 }
 
 func FuzzValidatePasswordStrength(f *testing.F) {
@@ -93,7 +109,7 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		"Aa1" + strings.Repeat("x", 68),
 		"Aa1" + strings.Repeat("x", 70),
 		"my-ovumcy-pass", "correct horse battery staple",
-		"        ",
+		"        ", "  123456  ", "\u200b\u200babcdef\u2800\ufe0f",
 	} {
 		f.Add(seed)
 	}

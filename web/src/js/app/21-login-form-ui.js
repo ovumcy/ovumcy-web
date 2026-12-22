@@ -208,12 +208,13 @@
   }
 
   // The policy has no composition rule: the only client-side check is the
-  // length minimum (code points). The common-password and context-word rules
-  // are judged by the server, which owns the list.
+  // length minimum (code points, edge whitespace not counted). The
+  // common-password and context-word rules are judged by the server, which
+  // owns the list, and so is padding made of invisible characters.
   function passwordStrengthState(password) {
     var value = String(password || "");
     return {
-      length: Array.from(value).length >= 8
+      length: Array.from(value.trim()).length >= 8
     };
   }
 

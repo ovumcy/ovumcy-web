@@ -94,18 +94,20 @@ func configuredInstanceHost() string {
 //     and emoji sooner still. Owner-facing copy must say so — every locale's
 //     auth.password_requirements and auth.error.password_too_long carry the
 //     qualifier that letters outside the Latin alphabet count as several.
-//   - not be blank: a password of whitespace only is refused as too common.
-//   - not be on the embedded common-password list (case-insensitive, edge
-//     whitespace ignored for the comparison only).
+//   - reach that minimum without the padding at either end (visiblePasswordSpan):
+//     "123456" between two spaces is six characters to anyone guessing it.
+//   - hold a visible character: one made of padding only is refused as too common.
+//   - not be on the embedded common-password list (case-insensitive, padding
+//     ignored for the comparison only).
 //   - not contain a context word: the product name, the email's local part and
 //     domain label, or the instance host (see passwordContextWords). email may
 //     be empty when the caller has no account address; the product name and
 //     the instance host still apply.
 //
 // PRECEDENCE, for a password that breaks more than one rule at once: too long
-// beats too common beats context word. Too short and too long cannot both
-// hold: the longest UTF-8 rune is four bytes, so seven runes reach 28 bytes at
-// most and can never exceed 72.
+// beats padding only beats too short beats too common beats context word. Too
+// long can meet too short only through padding; without it the longest UTF-8
+// rune is four bytes, so seven runes reach 28 bytes at most.
 //
 // Regression: TestValidatePasswordStrengthDistinguishesTooLongFromWeak.
 func ValidatePasswordStrength(password string, email string) error {
@@ -115,8 +117,12 @@ func ValidatePasswordStrength(password string, email string) error {
 	if len(password) > maxPasswordBytes {
 		return ErrPasswordTooLong
 	}
-	if strings.TrimSpace(password) == "" {
+	span := visiblePasswordSpan(password)
+	if span == "" {
 		return ErrPasswordTooCommon
+	}
+	if len([]rune(span)) < minPasswordRunes {
+		return ErrWeakPassword
 	}
 	if isCommonPassword(password) {
 		return ErrPasswordTooCommon
@@ -125,6 +131,23 @@ func ValidatePasswordStrength(password string, email string) error {
 		return ErrPasswordContextWord
 	}
 	return nil
+}
+
+// visiblePasswordSpan is the password from its first to its last visible
+// character. It is only judged: what is stored and compared keeps the padding.
+func visiblePasswordSpan(password string) string {
+	return strings.TrimFunc(password, isInvisiblePasswordRune)
+}
+
+// brailleBlank renders as an empty cell, yet Unicode classes it as a symbol.
+const brailleBlank = '\u2800'
+
+// isInvisiblePasswordRune reports whether r shows nothing where it stands:
+// whitespace, control and format characters, and the code points renderers are
+// told to ignore.
+func isInvisiblePasswordRune(r rune) bool {
+	return r == brailleBlank || unicode.IsSpace(r) ||
+		unicode.In(r, unicode.Cc, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
 // passwordContainsContextWord reports whether the lower-cased password holds
