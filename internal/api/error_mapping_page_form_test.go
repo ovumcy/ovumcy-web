@@ -83,6 +83,8 @@ func TestPlainPageFormBackPathAdmitsOnlyBrowserFormPostsItCanLinkBackFrom(t *tes
 		{name: "identity unlink id never reaches the link", method: http.MethodPost, target: "/api/v1/users/current/oidc/identities/%3Cscript%3E?source=calendar", accept: browser, body: "_method=DELETE", want: "true /settings"},
 		{name: "identity collection has no id", method: http.MethodPost, target: "/api/v1/users/current/oidc/identities/", accept: browser, body: "_method=DELETE", want: "false "},
 		{name: "identity route with a further segment", method: http.MethodPost, target: "/api/v1/users/current/oidc/identities/7/other", accept: browser, body: "_method=DELETE", want: "false "},
+		{name: "device sign-out form", method: http.MethodPost, target: "/api/v1/users/current/sessions/7", accept: browser, body: "_method=DELETE", want: "true /settings"},
+		{name: "device route with a further segment", method: http.MethodPost, target: "/api/v1/users/current/sessions/7/other", accept: browser, body: "_method=DELETE", want: "false "},
 		{name: "2fa enrol form", method: http.MethodPost, target: "/api/v1/users/current/2fa", accept: browser, body: "_method=PUT", want: "true /settings/2fa"},
 		{name: "2fa disable form", method: http.MethodPost, target: "/api/v1/users/current/2fa", accept: browser, body: "_method=DELETE", want: "true /settings/2fa"},
 		{name: "2fa form, odd source", method: http.MethodPost, target: "/api/v1/users/current/2fa?source=//evil.example", accept: browser, body: "_method=DELETE", want: "true /settings/2fa"},

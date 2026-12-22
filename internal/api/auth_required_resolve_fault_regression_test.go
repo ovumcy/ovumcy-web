@@ -132,6 +132,9 @@ func TestStepupCallbacksFlashAStorageFaultToSettings(t *testing.T) {
 			return fixture.postStart(t, "NewStrongPass1", "NewStrongPass1")
 		},
 		"identity link": postOIDCIdentityLinkStepupStart,
+		"session revoke": func(t *testing.T, fixture *oidcStepupFixture) *http.Response {
+			return startSessionRevokeStepup(t, fixture, oidcStepupSessionTargetOthers)
+		},
 	}
 	for name, start := range cases {
 		t.Run(name, func(t *testing.T) {
