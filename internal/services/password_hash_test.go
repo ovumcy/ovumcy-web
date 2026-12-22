@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -147,9 +148,29 @@ func TestComparePasswordHashRefusesACandidatePastTheMaximum(t *testing.T) {
 	if err := comparePasswordHash(mintLongPasswordHashAtCost(t, oversized, bcrypt.MinCost), oversized); err == nil {
 		t.Fatal("a candidate no policy-accepted password can equal was accepted")
 	}
+	if hash, err := hashPassword(oversized); !errors.Is(err, ErrPasswordTooLong) || hash != "" {
+		t.Fatalf("hashPassword stored a password that never verifies: %q, %v", hash, err)
+	}
 	atMaximum := strings.Repeat("🦒", maxPasswordRunes)
 	if err := comparePasswordHash(mintLongPasswordHashAtCost(t, atMaximum, bcrypt.MinCost), atMaximum); err != nil {
 		t.Fatalf("a password at the maximum must verify: %v", err)
+	}
+}
+
+// The timing equalizers and the plain-hash compare hand bcrypt a long candidate
+// as typed, while a long-password hash is compared with a 43-byte digest. The
+// two cost the same only while bcrypt's compare reads 72 bytes and runs in
+// full. A library release that refused the longer input, as
+// GenerateFromPassword does, would answer an unknown address at once and an
+// account with a long password after a whole bcrypt run.
+func TestBcryptCompareRunsInFullOnACandidateItTruncates(t *testing.T) {
+	readInFull := strings.Repeat("a", bcryptInputLimit)
+	hash := []byte(mintBcryptHashAtCost(t, readInFull, bcrypt.MinCost))
+	for _, extra := range []int{1, maxStoredPasswordBytes - bcryptInputLimit} {
+		// Only a compare that computed the hash can find the first 72 bytes equal.
+		if err := authTimingEqualizerCompare(hash, []byte(readInFull+strings.Repeat("b", extra))); err != nil {
+			t.Fatalf("bcrypt no longer runs in full on %d bytes: %v; give the equalizers the operand comparePasswordHash uses", bcryptInputLimit+extra, err)
+		}
 	}
 }
 

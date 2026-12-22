@@ -71,8 +71,9 @@ func TestMatchPasswordHashReturnsTheCandidateThatMatched(t *testing.T) {
 // shipped source, that the loop runs to its end: a comparison that returned or
 // broke out at the first match would make "password right, code wrong" cheaper
 // than "password wrong" on the recovery reset, telling a guesser the password
-// without the code. The compare is a direct bcrypt call, so no runtime seam
-// observes it; the loop body is read instead.
+// without the code. The compare has no runtime seam that observes it, so the
+// loop body is read instead. It goes through comparePasswordHash, which
+// TestComparePasswordHashAlwaysRunsOneBcryptCompare holds to one bcrypt compare.
 func TestMatchPasswordHashComparesEveryCandidateEvenAfterAMatch(t *testing.T) {
 	fileSet := token.NewFileSet()
 	file, err := parser.ParseFile(fileSet, "auth_password_candidates.go", nil, 0)
@@ -105,7 +106,7 @@ func TestMatchPasswordHashComparesEveryCandidateEvenAfterAMatch(t *testing.T) {
 					t.Errorf("matchPasswordHash leaves its candidate loop at %s: the work would depend on which candidate matched", fileSet.Position(stmt.Pos()))
 				}
 			case *ast.CallExpr:
-				if isBcryptCompareCall(stmt) {
+				if ident, ok := stmt.Fun.(*ast.Ident); ok && ident.Name == "comparePasswordHash" {
 					compares++
 				}
 			}
@@ -114,8 +115,63 @@ func TestMatchPasswordHashComparesEveryCandidateEvenAfterAMatch(t *testing.T) {
 		return true
 	})
 	if loops != 1 || compares != 1 {
-		t.Fatalf("matchPasswordHash has %d candidate loops and %d bcrypt comparisons inside them, want 1 and 1", loops, compares)
+		t.Fatalf("matchPasswordHash has %d candidate loops and %d comparePasswordHash calls inside them, want 1 and 1", loops, compares)
 	}
+}
+
+// TestComparePasswordHashAlwaysRunsOneBcryptCompare reads the shipped source:
+// the function holds one bcrypt compare, in a statement every call reaches,
+// with no return before it and no loop around it. A refusal placed ahead of the
+// compare would answer sooner for a candidate of the wrong length for the
+// stored form, and so tell from outside whether an account exists or has a
+// long password.
+func TestComparePasswordHashAlwaysRunsOneBcryptCompare(t *testing.T) {
+	fileSet := token.NewFileSet()
+	file, err := parser.ParseFile(fileSet, "password_hash.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse password_hash.go: %v", err)
+	}
+	var body *ast.BlockStmt
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "comparePasswordHash" {
+			body = fn.Body
+		}
+	}
+	if body == nil {
+		t.Fatal("comparePasswordHash is missing from password_hash.go")
+	}
+
+	countCompares := func(root ast.Node) int {
+		compares := 0
+		ast.Inspect(root, func(node ast.Node) bool {
+			if call, ok := node.(*ast.CallExpr); ok && isBcryptCompareCall(call) {
+				compares++
+			}
+			return true
+		})
+		return compares
+	}
+	if total := countCompares(body); total != 1 {
+		t.Fatalf("comparePasswordHash holds %d bcrypt compares, want 1", total)
+	}
+	for _, statement := range body.List {
+		// Of an if statement only the init part runs on every call.
+		reached := ast.Node(statement)
+		if branch, ok := statement.(*ast.IfStmt); ok && branch.Init != nil {
+			reached = branch.Init
+		}
+		_, plain := reached.(*ast.AssignStmt)
+		if plain && countCompares(reached) == 1 {
+			return
+		}
+		ast.Inspect(statement, func(node ast.Node) bool {
+			if early, ok := node.(*ast.ReturnStmt); ok {
+				t.Errorf("comparePasswordHash returns at %s, before its bcrypt compare", fileSet.Position(early.Pos()))
+			}
+			return true
+		})
+	}
+	t.Fatal("the bcrypt compare of comparePasswordHash is conditional: some calls would skip it")
 }
 
 func TestNormalizersKeepAPasswordExactlyAsTyped(t *testing.T) {

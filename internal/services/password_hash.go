@@ -44,8 +44,13 @@ func longPasswordDigest(password string) []byte {
 	return []byte(base64.RawStdEncoding.EncodeToString(mac.Sum(nil)))
 }
 
-// hashPassword is the only way a password becomes users.password_hash.
+// hashPassword is the only way a password becomes users.password_hash. It
+// refuses what comparePasswordHash would never accept, so a caller that skipped
+// the policy gets an error and not a hash nobody can sign in with.
 func hashPassword(password string) (string, error) {
+	if len(password) > maxStoredPasswordBytes {
+		return "", ErrPasswordTooLong
+	}
 	if len(password) <= bcryptInputLimit {
 		hash, err := bcrypt.GenerateFromPassword([]byte(password), passwordHashCost)
 		return string(hash), err

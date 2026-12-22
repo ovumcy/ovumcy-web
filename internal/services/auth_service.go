@@ -310,7 +310,7 @@ func (service *AuthService) ValidateResetPasswordForAccount(email string, passwo
 // the exact string ForceResetPasswordByID will hash.
 //
 // The password is judged and hashed exactly as given: edge whitespace is part
-// of it, counts toward the length and byte limits, and is never removed.
+// of it, counts toward the maximum length, and is never removed.
 //
 // It is exported because the `ovumcy reset-password` CLI has to apply the rule
 // BEFORE it spends the calendar-feed fence's one-shot confirmation, and a
