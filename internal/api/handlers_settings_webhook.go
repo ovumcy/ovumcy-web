@@ -52,10 +52,11 @@ func (handler *Handler) UpdateWebhookSettings(c fiber.Ctx) error {
 	if err := handler.webhookSettingsSvc.SaveWebhookSettingsFromForm(c.Context(), user.ID, form); err != nil {
 		// The typed URL is handed back only when the service refused it as a URL,
 		// so the owner can correct it in place; any other refusal says nothing
-		// about the field and echoes nothing.
+		// about the field and echoes nothing. An address the scheme and port
+		// policy refuses is a working one that may carry a token, so it is not
+		// echoed either.
 		draft := ""
-		if errors.Is(err, services.ErrWebhookURLInvalid) || errors.Is(err, services.ErrWebhookURLSchemeNotAllowed) ||
-			errors.Is(err, services.ErrWebhookURLPortNotAllowed) {
+		if errors.Is(err, services.ErrWebhookURLInvalid) {
 			draft = input.URL
 		}
 		return handler.failEgressMutation(c, webhookSettingsMutation, user, mapSettingsWebhookSaveError(err), egressResultWebhook, draft)

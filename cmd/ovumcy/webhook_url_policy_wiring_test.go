@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"go/ast"
 	"go/types"
+	"log"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,9 +115,18 @@ func TestASVS_V12_3_1_NotifyAndWebhookCommandsPassTheResolvedPolicy(t *testing.T
 			return nil
 		},
 	}
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
 	for _, args := range [][]string{{"notify"}, {"webhook", "show", "owner@example.com"}} {
+		var logged bytes.Buffer
+		log.SetOutput(&logged)
 		if handled, err := tryRunCLICommandWithHandlers(args, handlers); !handled || err != nil {
 			t.Fatalf("%v: handled=%t err=%v", args, handled, err)
+		}
+		for _, warning := range webhookURLPolicyWarnings(want) {
+			if !strings.Contains(logged.String(), warning) {
+				t.Errorf("%v: the log lacks %q", args, warning)
+			}
 		}
 	}
 	if !reflect.DeepEqual(notified, want) {

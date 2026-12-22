@@ -34,6 +34,20 @@ func TestASVS_V1_3_6_WebhookSaveByFormAndJSONRefusesADisallowedAddress(t *testin
 			}
 		}
 
+		// The browser answer: the address is a working one, so it is not sent back.
+		fragment := settingsFormRequestWithCSRF(t, ctx, http.MethodPost, "/api/v1/users/current/webhook", url.Values{
+			"webhook_enabled": {"true"},
+			"webhook_url":     {testCase.address + "?auth=echo-canary"},
+		}, map[string]string{"HX-Request": "true"})
+		body, err := io.ReadAll(fragment.Body)
+		_ = fragment.Body.Close()
+		if err != nil {
+			t.Fatalf("read fragment: %v", err)
+		}
+		if !strings.Contains(string(body), "settings-webhook-url") || strings.Contains(string(body), "echo-canary") {
+			t.Errorf("%s: the fragment must render the form without the typed address", testCase.address)
+		}
+
 		reloaded := reloadUserForWebhook(t, ctx, ctx.user.ID)
 		if reloaded.WebhookEnabled || reloaded.WebhookURL != "" {
 			t.Fatalf("%s: a refused save persisted a webhook", testCase.address)
