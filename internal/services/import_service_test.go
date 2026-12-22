@@ -974,8 +974,8 @@ func TestImportServiceBBTCompatibilityAcrossLegacyAndCurrentPayloads(t *testing.
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	if result.Added != 4 || result.Rejected != 0 {
-		t.Fatalf("expected 4 added / 0 rejected, got %+v", result)
+	if result.Added != 4 || result.Rejected != 0 || result.Adjusted != 0 {
+		t.Fatalf("expected 4 added / 0 rejected / 0 adjusted, got %+v", result)
 	}
 
 	// Legacy 0, explicit null, and absent all persist as "not measured" (nil).

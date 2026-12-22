@@ -388,8 +388,8 @@ func TestClientAddressKeyAggregatesIPv6ByItsSlash64(t *testing.T) {
 		{"2001:db8:1:2::", "2001:db8:1:2::/64"},
 		{"::1", "::/64"},
 		{"203.0.113.7", "203.0.113.7"},
-		{"::ffff:203.0.113.7", "::ffff:203.0.113.7"},
-		{"::ffff:cb00:7107", "::ffff:cb00:7107"},
+		{"::ffff:203.0.113.7", "203.0.113.7"},
+		{"::ffff:cb00:7107", "203.0.113.7"},
 		// A zone-scoped address does not parse as an IP, so it is returned as it
 		// came and is not folded into its /64.
 		{"fe80::1%eth0", "fe80::1%eth0"},
@@ -403,9 +403,8 @@ func TestClientAddressKeyAggregatesIPv6ByItsSlash64(t *testing.T) {
 	}
 }
 
-// The peer and X-Forwarded-For paths hand clientAddressKey a net.IP rendering,
-// which prints an IPv4-mapped address in its plain dotted form, so a mapped hop
-// and the plain one share a bucket there.
+// The X-Forwarded-For path renders a hop through net.IP, which prints an
+// IPv4-mapped address in its plain dotted form.
 func TestRightmostUntrustedIPRendersAMappedHopAsPlainIPv4(t *testing.T) {
 	trusted := newTrustedProxyMatcher([]string{"10.0.0.0/8"})
 	mapped := rightmostUntrustedIP([]string{"::ffff:203.0.113.7"}, trusted)

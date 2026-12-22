@@ -108,6 +108,28 @@ func TestSettingsRemindersUpdateRejectsMalformedValue(t *testing.T) {
 	assertStatusCode(t, response, http.StatusBadRequest)
 }
 
+// A JSON body that names no lead time must not switch the lead time to 0.
+func TestSettingsRemindersUpdateRefusesAJSONBodyWithoutTheValue(t *testing.T) {
+	ctx := newSettingsSecurityTestContext(t, "settings-reminders-absent@example.com")
+	if err := ctx.database.Model(&models.User{}).Where("id = ?", ctx.user.ID).Update("reminder_lead_days", 6).Error; err != nil {
+		t.Fatalf("seed reminder_lead_days: %v", err)
+	}
+
+	for _, body := range []string{`{}`, `{"reminder_lead_days":null}`} {
+		response := remindersJSONRequestWithCSRF(t, ctx, body, map[string]string{"Accept": "application/json"})
+		assertStatusCode(t, response, http.StatusBadRequest)
+		_ = response.Body.Close()
+	}
+
+	persisted := models.User{}
+	if err := ctx.database.Select("reminder_lead_days").First(&persisted, ctx.user.ID).Error; err != nil {
+		t.Fatalf("load persisted reminder_lead_days: %v", err)
+	}
+	if persisted.ReminderLeadDays != 6 {
+		t.Fatalf("a refused body changed reminder_lead_days to %d", persisted.ReminderLeadDays)
+	}
+}
+
 // TestSettingsRemindersUpdateScopedToSessionOwner proves the write targets the
 // authenticated session's user_id only: a second independent owner's row is
 // never touched (household multi-owner isolation).

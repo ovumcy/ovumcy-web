@@ -15,19 +15,23 @@ const (
 	// sweep rare enough to be O(1) amortised while bounding residual memory.
 	evictEveryN = 128
 
+	// evictTrimTo is how many unpinned entries PER SCOPE a sweep leaves, so a
+	// partial budget is evicted only after this many fresher keys.
+	evictTrimTo = 1024
+
 	// evictAboveSize caps the tracked keys PER SCOPE that are not enforcing a
-	// lockout. It is also the headroom the sweep trigger allows above the pinned
-	// population the previous sweep could not remove (AttemptLimiter.sweepAbove),
-	// and after the stale sweep each scope is trimmed back to this many unpinned entries —
-	// a stale sweep alone cannot shrink the map when an attacker keeps minting
-	// fresh keys inside the window. Two things the cap deliberately does not
+	// lockout: a stale sweep alone cannot shrink the map when an attacker keeps
+	// minting fresh keys inside the window. It sits evictEveryN above evictTrimTo,
+	// so every sweep leaves that much room in every scope; with the two equal, a
+	// scope at its cap left none, and each later add swept and sorted the whole
+	// map under the shared mutex. Two things the cap deliberately does not
 	// count: a lockout (see attemptEntry.blocked), because evicting one lifts
 	// it, and another scope's entries, because the cheapest flood — the login
 	// form accepts any email — must not be able to erase a TOTP or recovery
 	// budget. What bounds the rest is the attacker's own spend: a lockout costs
 	// `limit` refused requests inside one window, and the scopes are the fixed
 	// handful bootstrap wires.
-	evictAboveSize = 1024
+	evictAboveSize = evictTrimTo + evictEveryN
 )
 
 // AttemptBudget is what a policy judges its keys by. The limiter stores it on
@@ -400,12 +404,12 @@ func (limiter *AttemptLimiter) bookKeyLocked(key string, now time.Time, budget A
 }
 
 // maybeEvictStaleLocked performs an opportunistic full-map sweep to remove
-// entries whose own window has lapsed, then trims every scope back to the
-// evictAboveSize cap. It fires when either the call counter reaches evictEveryN
-// or the map grows past sweepAbove. Both triggers are reset by the sweep, so
-// neither a pinned population however large nor several scopes each under their
-// cap makes the size trigger true on its own: what still does is a scope at its
-// cap, which is the flood the trim answers. Must be called with limiter.mu held.
+// entries whose own window has lapsed, then trims every scope back to
+// evictTrimTo. It fires when either the call counter reaches evictEveryN or the
+// map grows past sweepAbove. Both triggers are reset by the sweep, which leaves
+// at least evictEveryN keys of room, so neither a pinned population, nor several
+// scopes under their cap, nor a scope at its cap makes the size trigger true on
+// its own. Must be called with limiter.mu held.
 func (limiter *AttemptLimiter) maybeEvictStaleLocked(now time.Time) {
 	if limiter.addCallsN < evictEveryN && len(limiter.attempts) < limiter.sweepAbove {
 		return
@@ -426,7 +430,7 @@ func (limiter *AttemptLimiter) maybeEvictStaleLocked(now time.Time) {
 	limiter.sweepAbove = len(limiter.attempts) + headroom
 }
 
-// enforceSizeCapLocked bounds every scope at evictAboveSize entries that are
+// enforceSizeCapLocked trims every scope to evictTrimTo entries that are
 // not pinned (a lockout, or a gate past its PinFrom), evicting the ones with the oldest most-recent
 // failure first. Evicting the coldest loses the least: they are the closest to
 // ageing out naturally, while the key an attacker is working on is among the
@@ -435,7 +439,7 @@ func (limiter *AttemptLimiter) maybeEvictStaleLocked(now time.Time) {
 // left under the cap in the fullest scope, which is what the next sweep trigger
 // gets as headroom. Must be called with limiter.mu held.
 func (limiter *AttemptLimiter) enforceSizeCapLocked(now time.Time) int {
-	if len(limiter.attempts) <= evictAboveSize {
+	if len(limiter.attempts) <= evictTrimTo {
 		// No scope can hold more entries than the whole map.
 		return evictAboveSize - len(limiter.attempts)
 	}
@@ -453,8 +457,8 @@ func (limiter *AttemptLimiter) enforceSizeCapLocked(now time.Time) int {
 	}
 	fullest := 0
 	for _, candidates := range perScope {
-		excess := len(candidates) - evictAboveSize
-		fullest = max(fullest, min(len(candidates), evictAboveSize))
+		excess := len(candidates) - evictTrimTo
+		fullest = max(fullest, min(len(candidates), evictTrimTo))
 		if excess <= 0 {
 			continue
 		}

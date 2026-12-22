@@ -392,6 +392,31 @@ func TestAttemptLimiterSweepPacingRisesWithPinnedEntries(t *testing.T) {
 	}
 }
 
+// A flood keeps a scope at its cap for as long as it lasts. A sweep that left no
+// room there would run again on the very next add.
+func TestAttemptLimiterFullScopeLeavesRoomBeforeTheNextSweep(t *testing.T) {
+	t.Parallel()
+
+	limiter := NewAttemptLimiter()
+	now := time.Now().UTC()
+	budget := AttemptBudget{Scope: "login", Limit: 8, Window: 15 * time.Minute}
+	for index := range evictAboveSize {
+		// Hold the call counter down so the size trigger alone sweeps.
+		limiter.addCallsN = 0
+		limiter.AddFailureAll([]string{fmt.Sprintf("login:%05d", index)}, now.Add(time.Duration(index)*time.Millisecond), budget)
+	}
+
+	limiter.mu.Lock()
+	size, trigger := len(limiter.attempts), limiter.sweepAbove
+	limiter.mu.Unlock()
+	if size != evictTrimTo {
+		t.Fatalf("tracked keys after the sweep = %d, want %d", size, evictTrimTo)
+	}
+	if trigger-size != evictEveryN {
+		t.Fatalf("room before the next sweep = %d keys, want %d", trigger-size, evictEveryN)
+	}
+}
+
 // TestAttemptLimiterSweepPacingIgnoresScopesUnderTheirCap is the unpinned
 // twin: two scopes each under the per-scope cap, together over the absolute
 // one. Nothing is over its cap, so nothing may make every add sweep — the

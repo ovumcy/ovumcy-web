@@ -463,7 +463,8 @@ func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 // carried: an out-of-range value, a reading's detail with no reading kept, a
 // period-only value on a non-period day, or notes over the cap. An absent or
 // neutral value is not an adjustment, so a minimal file or an older export
-// without the newer keys counts none. A custom symptom name the symptom rules
+// without the newer keys counts none; nor does the bbt 0 that an old export
+// wrote for "not measured". A custom symptom name the symptom rules
 // refuse is dropped later, in the write pass, and is counted there
 // (importCustomSymptomDropped).
 func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
@@ -471,7 +472,7 @@ func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
 	case input.Flow != NormalizeDayFlow(entry.Flow):
 		return true
 	case entry.MoodRating != 0 && input.Mood == 0,
-		entry.BBT != nil && input.BBT == nil,
+		entry.BBT != nil && *entry.BBT != 0 && input.BBT == nil,
 		entry.BBTExcluded && !input.BBTExcluded,
 		strings.TrimSpace(entry.BBTTime) != "" && input.BBTTimeMinutes == nil,
 		strings.TrimSpace(entry.BBTSite) != "" && input.BBTSite == models.BBTSiteNone,

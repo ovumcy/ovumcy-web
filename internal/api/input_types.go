@@ -137,6 +137,8 @@ type timezoneSettingsInput struct {
 	Timezone string `json:"timezone" form:"timezone"`
 }
 
+// reminderSettingsInput is the JSON body; the pointer tells an absent member
+// from a chosen 0.
 type reminderSettingsInput struct {
-	ReminderLeadDays int `json:"reminder_lead_days" form:"reminder_lead_days"`
+	ReminderLeadDays *int `json:"reminder_lead_days"`
 }

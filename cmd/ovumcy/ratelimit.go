@@ -182,12 +182,15 @@ func rateLimitKeyGenerator(proxy proxySettings) func(fiber.Ctx) string {
 // clientAddressKey buckets an IPv6 client by its /64: one subscriber routinely
 // holds a whole /64 and can draw a fresh address per request, so a per-address
 // key would hand it a fresh budget each time and grow the limiter's map with
-// every one. An IPv4 address (an IPv4-mapped IPv6 one included) stays exact,
-// and a value that does not parse is returned as it came.
+// every one. An IPv4 address stays exact, and its IPv4-mapped IPv6 spelling
+// shares its bucket. A value that does not parse is returned as it came.
 func clientAddressKey(address string) string {
 	ip := net.ParseIP(address)
-	if ip == nil || ip.To4() != nil {
+	if ip == nil {
 		return address
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
 	}
 	return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
 }
