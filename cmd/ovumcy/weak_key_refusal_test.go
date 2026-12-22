@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -36,7 +38,7 @@ func TestASVS_V11_2_3_OnlyANewServerRefusesAWeakKey(t *testing.T) {
 
 	t.Run("new server", func(t *testing.T) {
 		repositories := open(t)
-		shortUTF16 := string(utf16FileContents(strongTestKey[:20], false))
+		shortUTF16 := utf16FileContents(strongTestKey[:20], false)
 		for name, secret := range map[string]string{"repeated block": weakTestKey, "one character": strings.Repeat("a", 40), "short UTF-16 text": shortUTF16} {
 			// Twice: the refusal itself must not turn the server into an existing one.
 			for range 2 {
@@ -144,6 +146,14 @@ func TestSecretKeyAllowWeakIsReadStrictly(t *testing.T) {
 		config, err := loadRuntimeConfig(time.UTC)
 		if err != nil || config.SecretKeyAllowWeak != want {
 			t.Fatalf("SECRET_KEY_ALLOW_WEAK=%q: got %v, %v", value, config.SecretKeyAllowWeak, err)
+		}
+		var output bytes.Buffer
+		originalWriter := log.Writer()
+		log.SetOutput(&output)
+		logStartup(config)
+		log.SetOutput(originalWriter)
+		if got := strings.Contains(output.String(), "WARNING: SECRET_KEY_ALLOW_WEAK=true"); got != want {
+			t.Fatalf("SECRET_KEY_ALLOW_WEAK=%q: the start names the setting: %v, want %v\n%s", value, got, want, output.String())
 		}
 	}
 	t.Setenv("SECRET_KEY_ALLOW_WEAK", "ture")
