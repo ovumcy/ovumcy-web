@@ -72,26 +72,34 @@ func TestTOTPService_findValidatedTOTPStep_BackwardSkew(t *testing.T) {
 	}
 }
 
-// TestTOTPService_findValidatedTOTPStep_ForwardSkew asserts that a code
-// generated one step in the future (delta=+1, i.e. 30 s from now) is accepted.
-// A mutant that removes +1 from the delta slice causes this test to fail.
-func TestTOTPService_findValidatedTOTPStep_ForwardSkew(t *testing.T) {
-	svc, repo := totpserviceCovNewSvc(t)
-	rawSecret, encryptedSecret := totpserviceCovEnroll(t, svc, repo, 11)
-
-	// Generate code for exactly one step in the future.
-	futureTime := time.Now().Add(totpStepSeconds * time.Second)
-	futureCode, err := totp.GenerateCode(rawSecret, futureTime)
-	if err != nil {
-		t.Fatalf("GenerateCode (future): %v", err)
-	}
-
-	valid, err := svc.ValidateCode(context.Background(), 11, encryptedSecret, futureCode)
-	if err != nil {
-		t.Fatalf("ValidateCode with future-step code: %v", err)
-	}
-	if !valid {
-		t.Error("ValidateCode rejected a code from one TOTP step in the future (forward clock skew not tolerated)")
+// TestASVS_V6_5_5_TheNextStepIsRefusedByDefaultAndThePreviousAccepted pins the
+// window: the current step and the one before it, at a fixed instant, so a step
+// boundary cannot move under the test.
+func TestASVS_V6_5_5_TheNextStepIsRefusedByDefaultAndThePreviousAccepted(t *testing.T) {
+	const secret = "JBSWY3DPEHPK3PXP"
+	now := time.Unix(1_700_000_010, 0)
+	current := now.Unix() / totpStepSeconds
+	for _, tc := range []struct {
+		delta      int64
+		acceptNext bool
+		want       bool
+	}{
+		{delta: -2, want: false},
+		{delta: -1, want: true},
+		{delta: 0, want: true},
+		{delta: 1, want: false},
+		{delta: 1, acceptNext: true, want: true},
+		{delta: 2, acceptNext: true, want: false},
+	} {
+		code, err := totp.GenerateCode(secret, time.Unix((current+tc.delta)*totpStepSeconds, 0))
+		if err != nil {
+			t.Fatalf("GenerateCode: %v", err)
+		}
+		step, found := findValidatedTOTPStep(secret, code, now, tc.acceptNext)
+		if found != tc.want || (found && step != current+tc.delta) {
+			t.Errorf("delta %d, acceptNext %t: found=%t step=%d, want found=%t step=%d",
+				tc.delta, tc.acceptNext, found, step, tc.want, current+tc.delta)
+		}
 	}
 }
 
@@ -135,11 +143,12 @@ func TestTOTPService_findValidatedTOTPStep_PastCodeClaimsPastStep(t *testing.T) 
 }
 
 // TestTOTPService_findValidatedTOTPStep_FutureCodeClaimsFutureStep asserts
-// that a code from the next step claims the next step in the repository.
+// that, with the next step accepted, a code from it claims that step.
 // A mutant that sets step := currentStep ignoring delta would claim the
 // current step for a future-step code, which is wrong.
 func TestTOTPService_findValidatedTOTPStep_FutureCodeClaimsFutureStep(t *testing.T) {
 	svc, repo := totpserviceCovNewSvc(t)
+	svc.SetAcceptNextCode(true)
 	rawSecret, encryptedSecret := totpserviceCovEnroll(t, svc, repo, 21)
 
 	now := time.Now()

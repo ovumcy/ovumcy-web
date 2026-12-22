@@ -43,7 +43,7 @@ type totpEnrollmentStepClaimFixture struct {
 
 // enrollTOTPThroughSettings enrolls the context's owner with the code for the
 // instant it returns, through the real enrollment route.
-func enrollTOTPThroughSettings(t *testing.T, email string) totpEnrollmentStepClaimFixture {
+func enrollTOTPThroughSettings(t *testing.T, email string, offset ...time.Duration) totpEnrollmentStepClaimFixture {
 	t.Helper()
 	ctx := newTOTPSettingsContext(t, email)
 
@@ -54,6 +54,9 @@ func enrollTOTPThroughSettings(t *testing.T, email string) totpEnrollmentStepCla
 	setupCookie := sealTOTPSetupCookieForTest(t, []byte("test-secret-key"), ctx.user.ID, key.Secret())
 
 	enrolled := time.Now()
+	for _, delta := range offset {
+		enrolled = enrolled.Add(delta)
+	}
 	code, err := totp.GenerateCode(key.Secret(), enrolled)
 	if err != nil {
 		t.Fatalf("GenerateCode: %v", err)
@@ -143,7 +146,13 @@ func TestTOTPEnrollmentCodeCannotPassFirstLoginChallenge(t *testing.T) {
 }
 
 func TestTOTPEnrollmentLaterStepCodePassesFirstLoginChallenge(t *testing.T) {
-	fixture := enrollTOTPThroughSettings(t, "totp-enroll-next-step@example.com")
+	// Enrolled with the previous step's code, so the later one is the current
+	// step: the next step is not accepted. Started early enough in a step that
+	// the previous one is still inside the window when it is checked.
+	if into := time.Now().Unix() % 30; into > 20 {
+		time.Sleep(time.Duration(30-into) * time.Second)
+	}
+	fixture := enrollTOTPThroughSettings(t, "totp-enroll-next-step@example.com", -30*time.Second)
 	nextStepCode, err := totp.GenerateCode(fixture.rawSecret, fixture.enrolled.Add(30*time.Second))
 	if err != nil {
 		t.Fatalf("GenerateCode: %v", err)
