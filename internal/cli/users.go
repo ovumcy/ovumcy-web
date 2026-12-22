@@ -604,6 +604,8 @@ func mapUsersCreateError(err error) error {
 		return errors.New("email is required")
 	case errors.Is(err, services.ErrOperatorUserEmailInvalid):
 		return errors.New("invalid email address")
+	case errors.Is(err, services.ErrOperatorUserPasswordTooLong):
+		return errors.New(tooLongPasswordMessage)
 	case errors.Is(err, services.ErrOperatorUserPasswordTooCommon):
 		return errors.New(tooCommonPasswordMessage)
 	case errors.Is(err, services.ErrOperatorUserPasswordWeak):
