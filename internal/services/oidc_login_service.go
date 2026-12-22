@@ -497,8 +497,8 @@ func (service *OIDCLoginService) ConfirmAndLinkIdentity(ctx context.Context, tar
 			// confirmation. Fail closed.
 			return 0, service.claimedElsewhereError(ctx, existing.UserID)
 		}
-		// Nothing is written, but the caller re-issues this device's session on
-		// the answer, so a device ended meanwhile is refused as a link would be.
+		// Nothing is written, but a device ended meanwhile is refused as a link
+		// would refuse it, not told that its confirmation went through.
 		if err := service.identities.RequireOwnerSession(ctx, targetUserID, expectedSessionVersion); err != nil {
 			if errors.Is(err, ErrAuthSessionVersionChanged) {
 				return 0, ErrAuthSessionVersionChanged

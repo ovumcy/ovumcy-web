@@ -437,7 +437,7 @@ func TestOIDCLoginServiceConfirmAndLinkIdentityCarriesTheVerifiedSessionVersion(
 	if version, err := link(existing, 4); err != nil || version != 4 || existing.revokedOnCreate || existing.requiredVersion != 4 {
 		t.Fatalf("expected an existing link to check version 4, write nothing and report it, got version=%d checked=%d revoked=%v err=%v", version, existing.requiredVersion, existing.revokedOnCreate, err)
 	}
-	// The no-op answer re-issues a session too, so an ended device is refused.
+	// The no-op answer is a success too, so an ended device is refused it.
 	ended := &stubOIDCIdentityStore{found: true, identity: existing.identity, revokeErr: models.ErrAuthSessionVersionChanged}
 	if version, err := link(ended, 4); !errors.Is(err, ErrAuthSessionVersionChanged) || errors.Is(err, ErrOIDCLinkFailed) || version != 0 || ended.touchedID != 0 {
 		t.Fatalf("expected an existing link to refuse an ended device, got version=%d touched=%d err=%v", version, ended.touchedID, err)
