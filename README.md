@@ -119,12 +119,13 @@ docker run -d --name ovumcy --read-only --tmpfs /tmp \
   --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1:8080:8080 \
   -e SECRET_KEY_FILE=/run/secrets/ovumcy_secret_key \
+  -e COOKIE_SECURE=false \
   -v "$PWD/secrets/ovumcy_secret_key:/run/secrets/ovumcy_secret_key:ro" \
   -v ovumcy_fence:/app/fence -v ovumcy_data:/app/data \
   ghcr.io/ovumcy/ovumcy-web:v3.0.1@sha256:feb525ea5b7d20b465739bf5bdd1eff59a77059fce210eb3dfd04b35f2db5efb
 ```
 
-Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recreated container needs the same key, and a key passed with `-e SECRET_KEY=…` instead shows in clear text in `docker inspect`. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup: sign every owner out, revoke every local password and recovery code, delete every OIDC identity link, clear every TOTP enrollment and webhook endpoint, and disarm every calendar feed. The image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). The same revocation runs once on the first start that mounts a fence on a database that had run with `CALENDAR_FEED_FENCE_OPTOUT`, so record each account's OIDC `(issuer, subject)` pair from your identity provider before that start.
+`COOKIE_SECURE=false` is for opening the app over plain HTTP, as here; behind HTTPS pass `COOKIE_SECURE=true` instead. Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recreated container needs the same key, and a key passed with `-e SECRET_KEY=…` instead shows in clear text in `docker inspect`. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup: sign every owner out, revoke every local password and recovery code, delete every OIDC identity link, clear every TOTP enrollment and webhook endpoint, and disarm every calendar feed. The image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). The same revocation runs once on the first start that mounts a fence on a database that had run with `CALENDAR_FEED_FENCE_OPTOUT`, so record each account's OIDC `(issuer, subject)` pair from your identity provider before that start.
 
 <a id="verify-the-image" name="verify-the-image"></a>
 <details>
@@ -248,6 +249,7 @@ npm ci
 npm run build
 export SECRET_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
 export CALENDAR_FEED_FENCE_PATH=/absolute/path/outside/backups/calendar-feed.fence
+export COOKIE_SECURE=false   # plain HTTP; set true behind HTTPS
 go run ./cmd/ovumcy
 ```
 
@@ -256,6 +258,7 @@ Or keep the secret in a readable file and point `SECRET_KEY_FILE` at that path:
 ```bash
 export SECRET_KEY_FILE=/absolute/path/to/ovumcy-secret.txt
 export CALENDAR_FEED_FENCE_PATH=/absolute/path/outside/backups/calendar-feed.fence
+export COOKIE_SECURE=false   # plain HTTP; set true behind HTTPS
 go run ./cmd/ovumcy
 ```
 
@@ -264,12 +267,14 @@ PowerShell:
 ```powershell
 $env:SECRET_KEY = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 $env:CALENDAR_FEED_FENCE_PATH = "C:\\path\\outside\\backups\\calendar-feed.fence"
+$env:COOKIE_SECURE = "false"   # plain HTTP; set true behind HTTPS
 go run ./cmd/ovumcy
 ```
 
 ```powershell
 $env:SECRET_KEY_FILE = "C:\\path\\to\\ovumcy-secret.txt"
 $env:CALENDAR_FEED_FENCE_PATH = "C:\\path\\outside\\backups\\calendar-feed.fence"
+$env:COOKIE_SECURE = "false"   # plain HTTP; set true behind HTTPS
 go run ./cmd/ovumcy
 ```
 
