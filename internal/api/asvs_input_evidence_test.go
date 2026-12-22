@@ -338,7 +338,7 @@ func TestASVS_V1_4_2_NoDayNumberWrapsOrLeavesItsRange(t *testing.T) {
 		requireRefused(t, "mood "+value+" in a form", owner.sendForm(t, http.MethodPatch, dayPath(day), "mood="+value))
 		requireSeedKept("mood " + value)
 	}
-	for _, value := range []string{"-36.6", "33.9", "43.1", "4294967332.6", "1e308", "1e400"} {
+	for _, value := range []string{"33.9", "43.1", "4294967332.6", "1e308", "1e400"} {
 		requireRefused(t, "bbt "+value+" in JSON", owner.sendJSON(t, http.MethodPatch, dayPath(day), `{"bbt":`+value+`}`))
 		requireRefused(t, "bbt "+value+" in a form", owner.sendForm(t, http.MethodPatch, dayPath(day), "bbt="+value))
 		requireSeedKept("bbt " + value)
@@ -346,6 +346,12 @@ func TestASVS_V1_4_2_NoDayNumberWrapsOrLeavesItsRange(t *testing.T) {
 	for _, value := range []string{"NaN", "Inf", "-Inf", "0x1p5"} {
 		requireRefused(t, "bbt "+value+" in a form", owner.sendForm(t, http.MethodPatch, dayPath(day), "bbt="+value))
 		requireSeedKept("bbt " + value)
+	}
+	// Zero and below is the documented way to say "not measured": it empties
+	// the field and is never stored as a reading.
+	requireAccepted(t, "a negative bbt", owner.sendJSON(t, http.MethodPatch, dayPath(day), `{"bbt":-36.6}`))
+	if entry := owner.storedDay(t, day); entry.BBT != nil || entry.Mood != 3 {
+		t.Fatalf("a negative bbt stored %v beside mood %d, want no reading", entry.BBT, entry.Mood)
 	}
 }
 
