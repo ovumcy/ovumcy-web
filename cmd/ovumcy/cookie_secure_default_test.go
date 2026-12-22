@@ -87,6 +87,11 @@ func TestASVS_V12_2_1_PlainHTTPBaseURLNeedsTheExplicitOptOut(t *testing.T) {
 	if _, err := loadRuntimeConfig(time.UTC); err == nil || !strings.Contains(err.Error(), "PUBLIC_BASE_URL") || !strings.Contains(err.Error(), "COOKIE_SECURE=false") {
 		t.Fatalf("the refusal must name the key and the way out, got: %v", err)
 	}
+	// An operator who wrote true mistyped the address: do not offer them false.
+	t.Setenv("COOKIE_SECURE", "true")
+	if _, err := loadRuntimeConfig(time.UTC); err == nil || !strings.Contains(err.Error(), "PUBLIC_BASE_URL") || strings.Contains(err.Error(), "COOKIE_SECURE=false") {
+		t.Fatalf("a written true must be refused without offering the opt-out, got: %v", err)
+	}
 	t.Setenv("COOKIE_SECURE", "false")
 	if _, err := loadRuntimeConfig(time.UTC); err != nil {
 		t.Fatalf("the opt-out must start the server: %v", err)

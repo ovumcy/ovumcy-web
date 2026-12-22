@@ -356,7 +356,10 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 	// The origin carries the feed's bearer token: on an HTTPS instance an
 	// http:// origin would hand it to calendar clients in cleartext.
 	if cookieSecure && strings.HasPrefix(publicBaseURL, "http://") {
-		return runtimeConfig{}, fmt.Errorf("PUBLIC_BASE_URL %q is http:// while COOKIE_SECURE is on (the default); use the https:// origin, or set COOKIE_SECURE=false if this server is opened over plain HTTP", publicBaseURL)
+		if cookieSecureSet {
+			return runtimeConfig{}, fmt.Errorf("PUBLIC_BASE_URL %q is http:// while COOKIE_SECURE is on; use the https:// origin", publicBaseURL)
+		}
+		return runtimeConfig{}, fmt.Errorf("PUBLIC_BASE_URL %q is http:// while COOKIE_SECURE is unset, which means on; use the https:// origin, or set COOKIE_SECURE=false if this server is opened over plain HTTP", publicBaseURL)
 	}
 	oidcConfig, err := resolveOIDCConfig(cookieSecure, registrationMode)
 	if err != nil {

@@ -54,7 +54,7 @@ OIDC_POST_LOGOUT_REDIRECT_URL=https://ovumcy.example.com/login
 
 Notes:
 
-- `COOKIE_SECURE=true` is mandatory when `OIDC_ENABLED=true`.
+- `OIDC_ENABLED=true` does not start with `COOKIE_SECURE=false`. Write `COOKIE_SECURE=true`: unset is accepted too, but then the app sends no `Strict-Transport-Security` unless `HSTS_ENABLED=true` is set.
 - `OIDC_REDIRECT_URL` must be an absolute `https://` URL and its path must be exactly `/auth/oidc/callback`.
 - `OIDC_ISSUER_URL` must be the issuer URL itself, not a browser login page URL and not a URL with query parameters or fragments.
 - Every configured OIDC URL must name a host. `https://:8443`, `https://0.0.0.0:8443` and `https://[::]:8443` are rejected at startup: they parse as valid
