@@ -86,6 +86,26 @@ None of them carries health data, an email, a full URL, or a token — the ident
 
 If your deployment treats any `user_id` in a log — or the webhook destination hostname the delivery lines carry — as sensitive, plan retention and access control for the default stream too, not only for the audit stream.
 
+## Format
+
+`LOG_FORMAT` chooses how every line above and below is written. Unset, empty or `text` is the default text format this page quotes. `json` (any case) writes one JSON object per line, UTF-8, for a collector that parses fields. Any other value refuses the start, naming the key and the two accepted values; the operator commands of the same binary follow the same rule. It changes the shape only: the values, the masking and which lines are written stay the same.
+
+One line per stream:
+
+```
+{"time":"2026-12-15T18:04:05Z","stream":"app","message":"rate limit reached: method=POST path=/api/v1/sessions retry_after=60"}
+{"time":"2026-12-15T18:04:05Z","stream":"audit","message":"security event","event":{"action":"health.day_upsert","domain":"health_data","format":"json","method":"PUT","outcome":"success","path":"/api/v1/days/:date","role":"owner","target":"day_entry","user_id":"42"}}
+{"time":"2026-12-15T18:04:05Z","stream":"access","status":200,"latency":"1.52ms","method":"GET","path":"/calendar/feed/:token.ics","error":""}
+{"time":"2026-12-15T18:04:05Z","stream":"db","message":"/src/internal/db/user_repository.go:42 SLOW SQL >= 1s\n[1204.000ms] [rows:1] SELECT * FROM `users` WHERE `users`.`id` = ?"}
+```
+
+- Every entry starts with `time` (RFC 3339, UTC, whole seconds) and `stream`.
+- `app` and `db` add `message`: the text line without its timestamp and final newline. A `db` message carries no colour codes.
+- `audit` adds `message`, always `security event`, and `event`, an object holding each `key="value"` pair of the text line as a string. A security event that cannot be read whole is written as an `app` entry with its full message.
+- `access` adds `status` (a number), `latency`, `method`, `path` (masked as in the text line) and `error` (the same redacted text, empty when there is none).
+
+Lines the web framework prints through its own logger are `app` entries in this format, their `message` keeping the framework's own date and source prefix. Two things stay plain text: what the Go runtime prints by itself on an unrecovered panic or a fatal runtime error, and the output an operator command writes to stdout. A collector should keep a line that does not parse, not drop it.
+
 ## Request and boot lines (always on)
 
 Two more lines are written whatever `AUDIT_LOG_ENABLED` says. Neither names an account, an email or a token, and both are the only default-on trace of the traffic they describe:
