@@ -103,6 +103,7 @@ services:
       REMINDER_SCHEDULER_HOUR: ${REMINDER_SCHEDULER_HOUR:-}
       REMEMBER_ME_TTL_DAYS: ${REMEMBER_ME_TTL_DAYS:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      CALENDAR_FEED_ENABLED: ${CALENDAR_FEED_ENABLED:-}
       TRUST_PROXY_ENABLED: "true"
       # Read the real client IP from X-Real-IP, which Traefik writes from the
       # connection after discarding any copy the client sent (unspoofable; see

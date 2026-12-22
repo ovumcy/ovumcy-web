@@ -1,0 +1,58 @@
+package main
+
+import (
+	"context"
+	"os"
+	"strings"
+
+	"github.com/ovumcy/ovumcy-web/internal/db"
+	"github.com/ovumcy/ovumcy-web/internal/services"
+)
+
+const calendarFeedEnabledEnv = "CALENDAR_FEED_ENABLED"
+
+// resolveCalendarFeedChoice reads CALENDAR_FEED_ENABLED. Unset or blank is nil,
+// not false: only then may the record of a feed in use before the upgrade
+// decide. Strict: a typo must not leave the operator guessing which way it went.
+func resolveCalendarFeedChoice() (*bool, error) {
+	if strings.TrimSpace(os.Getenv(calendarFeedEnabledEnv)) == "" {
+		return nil, nil
+	}
+	enabled, err := getEnvBoolStrict(calendarFeedEnabledEnv, false)
+	if err != nil {
+		return nil, err
+	}
+	return &enabled, nil
+}
+
+// calendarFeedSwitchBoot carries the switch across the two boot passes that may
+// clear every armed link: it reads before them and records after them, because a
+// boot the restore fence refuses must write nothing.
+type calendarFeedSwitchBoot struct {
+	feedSwitch *services.CalendarFeedSwitch
+	prior      services.CalendarFeedPriorUse
+}
+
+func readCalendarFeedSwitch(ctx context.Context, repositories *db.Repositories) (calendarFeedSwitchBoot, error) {
+	feedSwitch := services.NewCalendarFeedSwitch(repositories.AppState, repositories.Users)
+	prior, err := feedSwitch.ReadPriorUse(ctx)
+	return calendarFeedSwitchBoot{feedSwitch: feedSwitch, prior: prior}, err
+}
+
+func (boot calendarFeedSwitchBoot) settle(ctx context.Context, choice *bool) (services.CalendarFeedSwitchOutcome, error) {
+	return boot.feedSwitch.Resolve(ctx, boot.prior, choice)
+}
+
+// calendarFeedSwitchStartupMessage is the warning an enabled feed prints on
+// every start. A feed that is off says nothing.
+func calendarFeedSwitchStartupMessage(outcome services.CalendarFeedSwitchOutcome) string {
+	const risk = "Each subscribe link carries its secret in the URL, so calendar apps, their servers and proxy logs hold it, and anyone with the link reads that owner's estimated days."
+	switch {
+	case outcome.CarriedOver:
+		return "WARNING: the calendar feed is on because this server already had a feed link when it was upgraded. " + risk + " Set CALENDAR_FEED_ENABLED=true to keep it by choice, or false to turn it off."
+	case outcome.Enabled:
+		return "WARNING: CALENDAR_FEED_ENABLED=true — the calendar feed is on. " + risk + " Set it to false to turn the feed off."
+	default:
+		return ""
+	}
+}

@@ -73,8 +73,10 @@ func main() {
 	mustProbeDatabaseWritable(repositories)
 	// What the command line recorded while the server was down, said once.
 	reportOperatorActionsAtBoot(repositories)
+	calendarFeedSwitch := mustReadCalendarFeedSwitch(repositories)
 	mustEnforceCalendarFeedRestoreFence(calendarFeedFence, config.CalendarFeedFenceOptOut)
 	mustEnforceCalendarFeedKeyRotation(repositories, []byte(config.SecretKey))
+	config.CalendarFeedServed = mustSettleCalendarFeedSwitch(calendarFeedSwitch, config.CalendarFeedChoice)
 	mustRenormalizeAuthEmails(repositories)
 	mustRebindFieldCiphertexts(repositories, []byte(config.SecretKey))
 	recomputeDerivedLutealPhases(repositories, location)
@@ -326,6 +328,37 @@ func mustEnforceCalendarFeedKeyRotation(repositories *db.Repositories, secretKey
 		log.Print(message)
 	}
 }
+
+// codecov:ignore:start -- main() wiring; the decisions are tested through readCalendarFeedSwitch and settle, and log.Fatal exits the test binary
+
+// mustReadCalendarFeedSwitch reads whether this server had a feed link before
+// the switch existed. It runs before the two passes that may clear every link.
+func mustReadCalendarFeedSwitch(repositories *db.Repositories) calendarFeedSwitchBoot {
+	ctx, cancel := bootPassContext()
+	defer cancel()
+	boot, err := readCalendarFeedSwitch(ctx, repositories)
+	if err != nil {
+		log.Fatalf("calendar-feed switch check failed: %v", err)
+	}
+	return boot
+}
+
+// mustSettleCalendarFeedSwitch records that reading once both passes have
+// succeeded, prints the warning an enabled feed owes, and returns the switch.
+func mustSettleCalendarFeedSwitch(boot calendarFeedSwitchBoot, choice *bool) bool {
+	ctx, cancel := bootPassContext()
+	defer cancel()
+	outcome, err := boot.settle(ctx, choice)
+	if err != nil {
+		log.Fatalf("calendar-feed switch check failed: %v", err)
+	}
+	if message := calendarFeedSwitchStartupMessage(outcome); message != "" {
+		log.Print(message)
+	}
+	return outcome.Enabled
+}
+
+// codecov:ignore:end
 
 // mustLoadAuthSessionEpoch returns the session epoch the server mints and
 // checks every auth token under, creating it on the first boot that finds none
@@ -696,6 +729,7 @@ func bootstrapOptions(config runtimeConfig) bootstrap.Options {
 		// The same flag that decides whether the scheduler runs decides what the
 		// settings surface may claim about webhook delivery.
 		OutboundDeliveryEnabled:      config.ReminderScheduler.Enabled,
+		CalendarFeedEnabled:          config.CalendarFeedServed,
 		WebhookBlockPrivateAddresses: config.WebhookBlockPrivate,
 	}
 }

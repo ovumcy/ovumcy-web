@@ -74,6 +74,9 @@ type settingsEgressView struct {
 	FeedActionable bool
 	// FeedTokenPresent chooses rotate+withdraw over create.
 	FeedTokenPresent bool
+	// FeedMintable is false while the server's switch is off: create and rotate
+	// would be refused, and only withdrawing a stored link is offered.
+	FeedMintable bool
 	// FeedDetailedTitles pre-checks the rotate form's title opt-in with the
 	// stored link's choice (WEB-379). Always false when no link is stored.
 	FeedDetailedTitles bool
@@ -207,6 +210,7 @@ func buildSettingsEgressView(c fiber.Ctx, ledger services.EgressLedger, location
 		},
 		FeedActionable:     ledger.Feed.State != services.EgressFeedUnknown,
 		FeedTokenPresent:   egressFeedTokenPresent(ledger.Feed.State),
+		FeedMintable:       ledger.Feed.State != services.EgressFeedServerOff && ledger.Feed.State != services.EgressFeedServerOffStored,
 		FeedDetailedTitles: ledger.Feed.DetailedTitles,
 		FeedPeriodSpan:     ledger.Feed.PeriodSpan,
 		FeedFertileWindow:  ledger.Feed.FertileWindow,
@@ -258,7 +262,7 @@ func feedPolledDisplayString(language string, value *time.Time) (iso, text strin
 // egressFeedTokenPresent reports whether a link exists to rotate or withdraw.
 func egressFeedTokenPresent(state services.EgressFeedState) bool {
 	switch state {
-	case services.EgressFeedIssuedCurrentKey, services.EgressFeedIssuedPreviousKey, services.EgressFeedIssuedBeforeRecorded:
+	case services.EgressFeedIssuedCurrentKey, services.EgressFeedIssuedPreviousKey, services.EgressFeedIssuedBeforeRecorded, services.EgressFeedServerOffStored:
 		return true
 	}
 	return false
@@ -343,6 +347,10 @@ func egressFeedStateMessageKey(state services.EgressFeedState) string {
 	switch state {
 	case services.EgressFeedUnknown:
 		return "settings.egress.state.feed.unknown"
+	case services.EgressFeedServerOff:
+		return "settings.egress.state.feed.server_off"
+	case services.EgressFeedServerOffStored:
+		return "settings.egress.state.feed.server_off_stored"
 	case services.EgressFeedNone:
 		return "settings.egress.state.feed.none"
 	case services.EgressFeedIssuedBeforeRecorded:

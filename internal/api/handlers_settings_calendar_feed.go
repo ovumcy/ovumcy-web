@@ -101,6 +101,9 @@ func (handler *Handler) issueCalendarFeedToken(c fiber.Ctx, mutation healthMutat
 	_, err := handler.calendarFeedSettings.GenerateFeedToken(c.Context(), user.ID, options, func(token, selector string) error {
 		return handler.setCalendarFeedRevealCookie(c, user.ID, selector, handler.calendarFeedSubscribeURL(token), rotated)
 	})
+	if errors.Is(err, services.ErrCalendarFeedSwitchedOff) {
+		return handler.failMutation(c, mutation, settingsCalendarFeedSwitchedOffErrorSpec())
+	}
 	if err != nil {
 		// A save that failed after the seal queued a cookie naming a selector
 		// that was never stored; withdraw it rather than clearing the browser's

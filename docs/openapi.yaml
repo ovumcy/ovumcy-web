@@ -4419,6 +4419,14 @@ paths:
               example:
                 error: "csrf_refused"
                 error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
+        '409':
+          description: The calendar feed is turned off on this server (`CALENDAR_FEED_ENABLED`). Nothing was minted, and a stored link is unchanged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "calendar feed switched off"
+                error_detail: { key: "calendar feed switched off", category: "conflict", target: "global" }
         '500':
           description: Token generation or persistence failed. Carries no token.
           content:
@@ -4514,6 +4522,14 @@ paths:
               example:
                 error: "csrf_refused"
                 error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
+        '409':
+          description: The calendar feed is turned off on this server (`CALENDAR_FEED_ENABLED`). Nothing was minted, and a stored link is unchanged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "calendar feed switched off"
+                error_detail: { key: "calendar feed switched off", category: "conflict", target: "global" }
         '500':
           description: Token generation or persistence failed. Carries no token.
           content:

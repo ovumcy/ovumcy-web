@@ -63,6 +63,7 @@ services:
       - REMINDER_SCHEDULER_HOUR=${REMINDER_SCHEDULER_HOUR:-}
       - REMEMBER_ME_TTL_DAYS=${REMEMBER_ME_TTL_DAYS:-}
       - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
+      - CALENDAR_FEED_ENABLED=${CALENDAR_FEED_ENABLED:-}
       - SECRET_KEY_FILE=${SECRET_KEY_FILE:-/run/secrets/ovumcy_secret_key}
     init: true
     security_opt:

@@ -696,6 +696,12 @@ never starts carrying more than it was created with.
 
 ### How to enable it
 
+The server operator turns the feed on first, with `CALENDAR_FEED_ENABLED=true`; a
+new server starts with it off, and one that already had a feed link before the
+upgrade keeps it ([self-hosted.md](self-hosted.md)). While it is off, Settings
+says so, no link can be created or rotated, and a stored link answers `404`. A
+stored link can still be withdrawn.
+
 On the Settings page, under **Calendar feed**:
 
 1. Click **Generate feed link**. Ovumcy creates a private subscribe URL and

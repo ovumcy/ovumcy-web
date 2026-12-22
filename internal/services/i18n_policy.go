@@ -127,6 +127,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"webhook test not delivered":                      "settings.error.webhook_test_not_delivered",
 	"failed to send webhook test":                     "settings.error.webhook_test_failed",
 	"failed to update calendar feed":                  "settings.error.calendar_feed_update_failed",
+	"calendar feed switched off":                      "settings.error.calendar_feed_switched_off",
 	"invalid cycle day reminder day":                  "settings.error.cycle_day_reminder_invalid_day",
 	"invalid cycle day reminder hour":                 "settings.error.cycle_day_reminder_invalid_hour",
 	"invalid cycle day reminder label":                "settings.error.cycle_day_reminder_invalid_label",

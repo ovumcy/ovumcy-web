@@ -46,6 +46,9 @@ var ErrCalendarFeedTokenDeliver = errors.New("calendar feed token deliver")
 // ErrCalendarFeedTokenPersist wraps a repository write/clear failure.
 var ErrCalendarFeedTokenPersist = errors.New("calendar feed token persist")
 
+// ErrCalendarFeedSwitchedOff refuses a mint while the server-wide switch is off.
+var ErrCalendarFeedSwitchedOff = errors.New("calendar feed switched off")
+
 // CalendarFeedSettingsRepository is the narrow persistence seam the feed
 // settings lifecycle needs. SaveCalendarFeedToken writes (creates or rotates)
 // the two feed-token columns; ClearCalendarFeedToken NULLs them (revoke).
@@ -77,6 +80,14 @@ type CalendarFeedSettingsService struct {
 	// ownerSessionUsers binds the mint's write to the owner-session check
 	// (BindOwnerSession).
 	ownerSessionUsers OwnerSessionBinder[CalendarFeedTokenWriter]
+	// switchedOff is the server-wide switch (CalendarFeedSwitch).
+	switchedOff bool
+}
+
+// SetServed applies the server-wide switch. Off, no link is minted or rotated;
+// revoking a stored one stays possible.
+func (service *CalendarFeedSettingsService) SetServed(served bool) {
+	service.switchedOff = !served
 }
 
 // CalendarFeedTokenWriter is the feed mint's one write.
@@ -129,6 +140,9 @@ func NewCalendarFeedSettingsService(users CalendarFeedSettingsRepository, secret
 // serving; a save error after a delivery leaves the delivered value naming a
 // selector that was never stored, which the caller retracts.
 func (service *CalendarFeedSettingsService) GenerateFeedToken(ctx context.Context, userID uint, options CalendarFeedLinkOptions, deliver func(token, selector string) error) (string, error) {
+	if service.switchedOff {
+		return "", ErrCalendarFeedSwitchedOff
+	}
 	fullToken, columns, err := GenerateCalendarFeedToken(service.secretKey)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrCalendarFeedTokenGenerate, err)
@@ -222,8 +236,10 @@ func (service *CalendarFeedSettingsService) ClaimFeedReveal(ctx context.Context,
 // the epoch could not be derived, and a comparison against an empty value is
 // never treated as a match.
 type CalendarFeedStatus struct {
-	Known           bool
-	Configured      bool
+	Known      bool
+	Configured bool
+	// SwitchedOff says the server serves no feed at all (CalendarFeedSwitch).
+	SwitchedOff     bool
 	RevealedAt      *time.Time
 	LastPolledOn    *time.Time
 	KeyEpoch        string
@@ -276,6 +292,7 @@ func (service *CalendarFeedSettingsService) BuildFeedStatus(ctx context.Context,
 	// codecov:ignore:end
 	return CalendarFeedStatus{
 		Known:           true,
+		SwitchedOff:     service.switchedOff,
 		Configured:      strings.TrimSpace(user.CalendarFeedSelector) != "",
 		RevealedAt:      user.CalendarFeedRevealedAt,
 		LastPolledOn:    user.CalendarFeedLastPolledOn,
