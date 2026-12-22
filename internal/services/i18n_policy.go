@@ -117,6 +117,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"invalid pregnancy test day":                      "dashboard.error.invalid_pregnancy_test_date",
 	"invalid password":                                "settings.error.invalid_password",
 	"local password required":                         "settings.error.local_password_required",
+	"two-factor setup required":                       "settings.2fa.required_notice",
 	"recovery code unavailable":                       "settings.error.recovery_code_unavailable",
 	"invalid webhook url":                             "settings.error.invalid_webhook_url",
 	"webhook url scheme not allowed":                  "settings.error.webhook_url_scheme_not_allowed",

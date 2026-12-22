@@ -193,8 +193,12 @@ func (handler *Handler) completeErasureStepupReauth(c fiber.Ctx, state oidcStepu
 		handler.logSecurityError(c, flow.stepupAction, spec)
 		return handler.redirectSettingsRefusal(c, spec)
 	}
+	// The provider step-up completions resolve the session here, outside
+	// AuthRequired, so each refuses an account held at two-factor setup itself.
 	if handler.totpSetupRequired(user) {
-		return handler.refuseStepupForTOTPSetup(c, flow.stepupAction)
+		spec := totpSetupRequiredErrorSpec()
+		handler.logSecurityError(c, flow.stepupAction, spec)
+		return handler.redirectSettingsRefusal(c, spec)
 	}
 	// A local password enrolled between start and callback moves this account
 	// back onto the password gate, so the step-up no longer authorizes anything.

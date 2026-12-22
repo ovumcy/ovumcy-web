@@ -155,7 +155,7 @@ func TestFindValidatedTOTPStep_RawSecret_Valid(t *testing.T) {
 		t.Fatalf("GenerateCode() error: %v", err)
 	}
 
-	step, found := findValidatedTOTPStep(key.Secret(), code, now)
+	step, found := findValidatedTOTPStep(key.Secret(), code, now, false)
 	if !found {
 		t.Fatal("findValidatedTOTPStep() found no step for a valid code")
 	}
@@ -178,7 +178,7 @@ func TestFindValidatedTOTPStep_RawSecret_Invalid(t *testing.T) {
 		t.Fatalf("test setup produced code %q which validates against the secret right now — precondition failed, cannot prove the negative", code)
 	}
 
-	if _, found := findValidatedTOTPStep(key.Secret(), code, time.Now()); found {
+	if _, found := findValidatedTOTPStep(key.Secret(), code, time.Now(), true); found {
 		t.Errorf("findValidatedTOTPStep() found a step for %q, proven invalid across the whole skew window", code)
 	}
 }

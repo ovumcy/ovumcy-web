@@ -67,7 +67,7 @@ func TestTOTPService_findValidatedTOTPStep_AdjacentCollisionPrefersPastStep(t *t
 	}
 
 	// `prev` is the code valid at both adjacent windows but not the current one.
-	step, found := findValidatedTOTPStep(mut2totpserviceCollidingSecret, prev, now)
+	step, found := findValidatedTOTPStep(mut2totpserviceCollidingSecret, prev, now, true)
 	if !found {
 		t.Fatal("findValidatedTOTPStep returned found=false for a code valid at S-1 and S+1")
 	}

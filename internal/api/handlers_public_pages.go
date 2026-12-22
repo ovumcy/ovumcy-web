@@ -91,7 +91,11 @@ func (handler *Handler) persistSwitchedLanguage(c fiber.Ctx, submitted string, n
 		return APIErrorSpec{}, true
 	}
 	user := handler.optionalAuthenticatedUser(c)
-	if user == nil || !services.IsOwnerUser(user) || handler.totpSetupRequired(user) {
+	// An account held at two-factor setup stores its choice too: the setup page
+	// carries the switcher, and the session re-issued when setup finishes writes
+	// the language cookie back from the account. The value is an interface
+	// preference, no health data.
+	if user == nil || !services.IsOwnerUser(user) {
 		return APIErrorSpec{}, true
 	}
 	if !handler.languageSwitchNamesAccount(c, user) {

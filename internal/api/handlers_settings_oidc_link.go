@@ -134,7 +134,9 @@ func (handler *Handler) completeOIDCIdentityLinkStepup(c fiber.Ctx, state oidcSt
 		return handler.redirectSettingsRefusal(c, spec)
 	}
 	if handler.totpSetupRequired(user) {
-		return handler.refuseStepupForTOTPSetup(c, oidcIdentityLinkStepupAction)
+		spec := totpSetupRequiredErrorSpec()
+		handler.logSecurityError(c, oidcIdentityLinkStepupAction, spec)
+		return handler.redirectSettingsRefusal(c, spec)
 	}
 
 	// The callback state is matched at the dispatch seam every completion
