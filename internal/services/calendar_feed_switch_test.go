@@ -21,6 +21,14 @@ func (store *feedSwitchStore) Get(_ context.Context, key string) (string, bool, 
 	return value, found, store.getErr
 }
 
+func (store *feedSwitchStore) Set(_ context.Context, key string, value string) error {
+	if store.setErr != nil {
+		return store.setErr
+	}
+	store.values[key] = value
+	return nil
+}
+
 func (store *feedSwitchStore) SetIfAbsent(_ context.Context, key string, value string) (bool, error) {
 	if store.setErr != nil {
 		return false, store.setErr
@@ -54,7 +62,9 @@ func TestASVS_V14_2_1_CalendarFeedSwitchDecision(t *testing.T) {
 		{name: "a link minted by choice does not become prior use", stored: calendarFeedPriorUseNo, armed: true, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
 		{name: "unreadable record stays off", stored: "yes", armed: true, want: CalendarFeedSwitchOutcome{}, wantRecord: "yes"},
 		{name: "operator turns it on", choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseNo},
-		{name: "operator turns off a carried-over feed", armed: true, choice: &off, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseYes},
+		{name: "operator turns it off on the first start", armed: true, choice: &off, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
+		{name: "operator turns off a carried-over feed", stored: calendarFeedPriorUseYes, armed: true, choice: &off, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
+		{name: "operator turns off a new server", choice: &off, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
 		{name: "operator confirms a carried-over feed", armed: true, choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseYes},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -92,9 +102,12 @@ func TestCalendarFeedSwitchReportsStoreFailures(t *testing.T) {
 			t.Errorf("%s: error = %v, want the store's", name, err)
 		}
 	}
-	store := &feedSwitchStore{values: map[string]string{}, armed: true, setErr: fault}
-	outcome, err := NewCalendarFeedSwitch(store, store).Resolve(context.Background(), CalendarFeedPriorUse{InUse: true}, nil)
-	if !errors.Is(err, fault) || outcome.Enabled {
-		t.Errorf("Resolve = %+v, %v; want the store's error and a feed that is off", outcome, err)
+	off := false
+	for name, choice := range map[string]*bool{"first record": nil, "withdrawn record": &off} {
+		store := &feedSwitchStore{values: map[string]string{}, armed: true, setErr: fault}
+		outcome, err := NewCalendarFeedSwitch(store, store).Resolve(context.Background(), CalendarFeedPriorUse{InUse: true}, choice)
+		if !errors.Is(err, fault) || outcome.Enabled {
+			t.Errorf("%s: Resolve = %+v, %v; want the store's error and a feed that is off", name, outcome, err)
+		}
 	}
 }

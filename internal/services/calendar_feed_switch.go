@@ -15,6 +15,7 @@ const (
 
 type calendarFeedSwitchAppState interface {
 	Get(ctx context.Context, key string) (string, bool, error)
+	Set(ctx context.Context, key string, value string) error
 	SetIfAbsent(ctx context.Context, key string, value string) (bool, error)
 }
 
@@ -26,8 +27,9 @@ type calendarFeedSwitchUserStore interface {
 // all. The feed puts a bearer token in a URL, so it is off unless the operator
 // asks for it (ASVS V14.2.1, a declared exception while on). A server that
 // already had a feed link on its first start with this switch keeps the feed:
-// that fact is recorded once and outlives the link, so a routine rotation,
-// revocation or password reset does not turn the feature off later.
+// that fact is recorded and outlives the link, so a routine rotation,
+// revocation or password reset does not turn the feature off later. Only the
+// operator's explicit "off" withdraws it.
 type CalendarFeedSwitch struct {
 	appState calendarFeedSwitchAppState
 	users    calendarFeedSwitchUserStore
@@ -69,9 +71,15 @@ func (feedSwitch *CalendarFeedSwitch) ReadPriorUse(ctx context.Context) (Calenda
 }
 
 // Resolve records a first answer and applies the operator's choice over it.
-// choice is nil when CALENDAR_FEED_ENABLED is unset.
+// choice is nil when CALENDAR_FEED_ENABLED is unset. An explicit "off" also ends
+// the carry-over: a variable lost later must not bring stored links back.
 func (feedSwitch *CalendarFeedSwitch) Resolve(ctx context.Context, prior CalendarFeedPriorUse, choice *bool) (CalendarFeedSwitchOutcome, error) {
-	if !prior.recorded {
+	switch turnedOff := choice != nil && !*choice; {
+	case turnedOff && prior.InUse:
+		if err := feedSwitch.appState.Set(ctx, models.AppStateKeyCalendarFeedPriorUse, calendarFeedPriorUseNo); err != nil {
+			return CalendarFeedSwitchOutcome{}, err
+		}
+	case !prior.recorded:
 		value := calendarFeedPriorUseNo
 		if prior.InUse {
 			value = calendarFeedPriorUseYes
