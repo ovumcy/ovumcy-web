@@ -930,7 +930,7 @@ Read this before the first start of v3.1.0. From a release older than v3.0.0, re
 - **`COOKIE_SECURE` is on when it is unset.** Up to v3.0.1 it was off. Nothing changes if your `.env` or compose file sets it to `true` or `false`; the example proxy stacks set `true`, and the root `.env.example` sets `false`. If it is unset or empty:
   - **Opened over plain `http://`** (a home server on a LAN address): the login page opens, but signing in brings you back to it or answers `Forbidden`, because the browser drops the cookies. Set `COOKIE_SECURE=false` and restart to keep the old behaviour. The data is not affected.
   - **`PUBLIC_BASE_URL` starts with `http://`**: the server refuses to start and names both settings. Set `COOKIE_SECURE=false`, or change the address to `https://`.
-  - **Opened over `https://`**: every browser is signed out once, because the cookies get new names. Set `COOKIE_SECURE=true`, which also turns on `Strict-Transport-Security`; the unset default leaves that header off.
+  - **Opened over `https://`**: every browser is signed out once, because the cookies get new names. Set `COOKIE_SECURE=true`, which also turns on `Strict-Transport-Security`; the unset default leaves that header off. The earlier sessions are not revoked, only their cookies are no longer read under the old name: if the app was ever opened over `http://`, change the password, which ends them.
 
   While the variable is unset, every start logs a `NOTE: COOKIE_SECURE is unset` line.
 
