@@ -88,8 +88,8 @@ func TestASVS_V15_2_2_OpenConnectionsAreCapped(t *testing.T) {
 	if _, err := io.WriteString(held[0], strings.Repeat(" ", 18)+"}"); err != nil {
 		t.Fatalf("finish a held upload: %v", err)
 	}
-	if status, _ := readAnswer(t, held[0], time.Second); status != http.StatusUnauthorized {
-		t.Fatalf("a connection opened before the cap was reached got %d, want the sign-in route's own 401", status)
+	if status, _ := readAnswer(t, held[0], time.Second); status != http.StatusForbidden {
+		t.Fatalf("a connection opened before the cap was reached got %d, want the 403 of the app's own CSRF check", status)
 	}
 
 	_ = held[1].Close()
