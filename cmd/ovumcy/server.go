@@ -54,11 +54,10 @@ const (
 	// maxRequestBodyBytes caps the raw HTTP request body of the JSON restore
 	// (installPerRouteBodyLimits holds every other route to
 	// maxOrdinaryRequestBodyBytes) and the decoded size of any compressed
-	// body. It is sized for the
-	// largest supported JSON restore: services.MaxImportEntries (20000) day
-	// records serialize to ~8-12 MiB, so 16 MiB keeps the documented import
-	// capacity reachable over HTTP with headroom, while still bounding the body
-	// far below fiber's per-connection buffers. Exceeding it yields a mapped 413
+	// body. It is sized for services.MaxImportEntries (20000) day records
+	// written without indentation, ~8-12 MiB. The app's own export is indented,
+	// roughly 1 KB per day, so a file near that count passes 16 MiB first
+	// (docs/export.md, Size limits). Exceeding it yields a mapped 413
 	// (newOvumcyErrorHandler → handler.RespondTransportError, stable key
 	// "request_too_large") rather than a bare fasthttp error.
 	maxRequestBodyBytes = 16 << 20

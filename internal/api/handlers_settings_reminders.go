@@ -40,12 +40,12 @@ func (handler *Handler) UpdateReminderSettings(c fiber.Ctx) error {
 		return handler.failMutation(c, reminderSettingsMutation, unauthorizedErrorSpec())
 	}
 
-	input, err := parseReminderSettingsInput(c)
+	leadDays, err := parseReminderLeadDays(c)
 	if err != nil {
 		return handler.failMutation(c, reminderSettingsMutation, settingsReminderLeadDaysInvalidErrorSpec())
 	}
 
-	changed, err := handler.settingsService.SaveReminderLeadDays(c.Context(), user.ID, user.ReminderLeadDays, input.ReminderLeadDays)
+	changed, err := handler.settingsService.SaveReminderLeadDays(c.Context(), user.ID, user.ReminderLeadDays, leadDays)
 	if err != nil {
 		if errors.Is(err, services.ErrReminderLeadDaysOutOfRange) {
 			return handler.failMutation(c, reminderSettingsMutation, settingsReminderLeadDaysInvalidErrorSpec())
@@ -53,7 +53,7 @@ func (handler *Handler) UpdateReminderSettings(c fiber.Ctx) error {
 		return handler.failMutation(c, reminderSettingsMutation, ownerSessionRefusalOrSpec(err, settingsRemindersUpdateErrorSpec()))
 	}
 	if changed {
-		user.ReminderLeadDays = input.ReminderLeadDays
+		user.ReminderLeadDays = leadDays
 	}
 	handler.logMutationSuccess(c, reminderSettingsMutation)
 
@@ -73,18 +73,16 @@ func (handler *Handler) UpdateReminderSettings(c fiber.Ctx) error {
 	return redirectOrJSON(c, "/settings")
 }
 
-func parseReminderSettingsInput(c fiber.Ctx) (reminderSettingsInput, error) {
+func parseReminderLeadDays(c fiber.Ctx) (int, error) {
 	if hasJSONBody(c) {
 		input := reminderSettingsInput{}
 		if err := c.Bind().Body(&input); err != nil {
-			return reminderSettingsInput{}, err
+			return 0, err
 		}
-		return input, nil
+		if input.ReminderLeadDays == nil {
+			return 0, services.ErrReminderLeadDaysOutOfRange
+		}
+		return *input.ReminderLeadDays, nil
 	}
-
-	leadDays, err := strconv.Atoi(strings.TrimSpace(c.FormValue("reminder_lead_days")))
-	if err != nil {
-		return reminderSettingsInput{}, err
-	}
-	return reminderSettingsInput{ReminderLeadDays: leadDays}, nil
+	return strconv.Atoi(strings.TrimSpace(c.FormValue("reminder_lead_days")))
 }
