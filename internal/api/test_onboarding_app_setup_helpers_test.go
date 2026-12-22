@@ -125,6 +125,9 @@ type onboardingTestAppOptions struct {
 	// trusts an operator's proxy list: X-Forwarded-For as the proxy header, and
 	// the forwarded host honoured from a trusted peer.
 	trustedProxies []string
+	// onHandler receives the built handler, for a test that changes a setting
+	// while the app is serving.
+	onHandler func(*Handler)
 }
 
 func newOnboardingTestAppWithOptions(t *testing.T, options onboardingTestAppOptions) (*fiber.App, *gorm.DB) {
@@ -164,6 +167,9 @@ func newOnboardingTestAppWithOptions(t *testing.T, options onboardingTestAppOpti
 	handler.sessionIssuanceFault = options.sessionIssuanceFault
 	handler.recoveryCodeIssuanceFault = options.recoveryCodeIssuanceFault
 	handler.now = options.now
+	if options.onHandler != nil {
+		options.onHandler(handler)
+	}
 
 	appConfig := fiber.Config{BodyLimit: options.bodyLimit}
 	if len(options.trustedProxies) > 0 {

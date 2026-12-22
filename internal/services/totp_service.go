@@ -226,14 +226,14 @@ func (service *TOTPService) ValidateCode(ctx context.Context, userID uint, encry
 // The current step and the one before it are tried; the next one only with
 // acceptNext. Comparison is constant-time to avoid leaking which step matched
 // through timing.
-func findValidatedTOTPStep(rawSecret, code string, now time.Time, acceptNext bool) (int64, bool) {
+func findValidatedTOTPStep(rawSecret, code string, now time.Time, acceptNext ...bool) (int64, bool) {
 	trimmed := strings.TrimSpace(code)
 	if len(trimmed) == 0 {
 		return 0, false
 	}
 	currentStep := now.Unix() / totpStepSeconds
 	deltas := []int64{0, -1}
-	if acceptNext {
+	if len(acceptNext) > 0 && acceptNext[0] {
 		deltas = append(deltas, 1)
 	}
 	for _, delta := range deltas {
