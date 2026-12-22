@@ -19,10 +19,12 @@ var (
 	// components readable, which is also why it cannot be lowered to reach the
 	// short secrets below — those get their own shape-specific rules instead.
 	opaqueTokenPattern = regexp.MustCompile(`[A-Za-z0-9_-]{24,}`)
-	// recoveryCodePattern masks a recovery code: the issued
-	// OVUM-XXXX-XXXX-XXXX form (19 chars, below the opaque floor) plus the
-	// separator-free and mixed-separator forms the input normalizer also
-	// accepts. The "OVUM" literal is what keeps the rule targeted — a bare
+	// recoveryCodePattern masks a three-group recovery code, the length issued
+	// before codes grew to seven groups: OVUM-XXXX-XXXX-XXXX (19 chars, below
+	// the opaque floor) plus the separator-free and mixed-separator forms the
+	// input normalizer also accepts. A seven-group code is 32 characters or
+	// more in each of those forms, so opaqueTokenPattern, which runs first,
+	// masks it whole. The "OVUM" literal is what keeps the rule targeted — a bare
 	// 12-symbol alphanumeric body is shape-identical to an ordinary identifier,
 	// so matching it without the prefix would redact routine diagnostic text.
 	// The prefix is deliberately not anchored on a word boundary: matching a

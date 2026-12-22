@@ -903,10 +903,13 @@ components:
             CLI `ovumcy reset-password <email>`.
         recovery_code:
           type: string
-          pattern: '^OVUM-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$|^\s*$'
+          pattern: '^OVUM-[A-Z0-9]{4}(-[A-Z0-9]{4}){2}((-[A-Z0-9]{4}){4})?$|^\s*$'
+          example: OVUM-ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345
           description: >-
             Single-use recovery code minted at registration or by `POST
-            /api/v1/users/current/recovery-code`. The pattern is the canonical
+            /api/v1/users/current/recovery-code`: `OVUM-` plus seven groups of
+            four. A three-group code issued by an earlier release is accepted
+            until it is used or regenerated. The pattern is the canonical
             form; the server normalizes case, spaces and dashes before the
             check, so a code typed without them is accepted too. Omitted, or sent blank —
             empty or all whitespace, matching the server's own
@@ -2063,7 +2066,8 @@ components:
           description: |
             Required when two-factor sign-in is on, ignored otherwise: a current 6-digit
             authenticator code, or the account's unused recovery code
-            (`OVUM-XXXX-XXXX-XXXX`; case, spaces and dashes are normalized). The
+            (`OVUM-` plus seven groups of four, or three for a code issued earlier;
+            case, spaces and dashes are normalized). The
             enrollment replaces the recovery code, so one presented here is spent.
       additionalProperties: false
 
@@ -2113,8 +2117,9 @@ components:
               type: string
               description: |
                 The second factor: a current 6-digit code from the authenticator app, or the
-                account's recovery code (`OVUM-XXXX-XXXX-XXXX`; case, spaces and dashes are
-                normalized). A recovery code is spent by the disable.
+                account's recovery code (`OVUM-` plus seven groups of four, or three for a
+                code issued earlier; case, spaces and dashes are normalized). A recovery code
+                is spent by the disable.
 
     RecoveryCodeRegenerateRequest:
       allOf:
@@ -2126,7 +2131,8 @@ components:
               description: |
                 Required when two-factor sign-in is on, ignored otherwise: a current 6-digit
                 authenticator code, or the account's current recovery code
-                (`OVUM-XXXX-XXXX-XXXX`; case, spaces and dashes are normalized).
+                (`OVUM-` plus seven groups of four, or three for a code issued earlier; case,
+                spaces and dashes are normalized).
 
     OnboardingStep1Request:
       type: object

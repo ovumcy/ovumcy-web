@@ -11,7 +11,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-var recoveryCodePattern = regexp.MustCompile(`^OVUM-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$`)
+var recoveryCodePattern = regexp.MustCompile(`^OVUM(-[A-Z0-9]{4}){7}$`)
 
 func TestBuildAndParsePasswordResetToken(t *testing.T) {
 	secret := []byte("test-secret")

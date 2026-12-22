@@ -41,7 +41,7 @@ const registerPickupNonceBytes = 16
 // or already-consumed pickup. This is the server-side single-use guarantee.
 type registerPickupPayload struct {
 	Nonce string `json:"nonce"` // 32 hex chars: opaque single-use handle (real and decoy share this shape)
-	RC    string `json:"rc"`    // 19 chars: OVUM-XXXX-XXXX-XXXX recovery code (real or decoy in matching shape)
+	RC    string `json:"rc"`    // 39 chars: OVUM- plus seven groups of four (real or decoy, both freshly generated)
 	EXP   string `json:"exp"`   // 16 hex chars: int64 unix nanos of expiry
 	// V binds the grant to the account's auth_session_version at issue: 16 hex
 	// chars, a positive value. A password change, sign-out-everywhere,
@@ -54,7 +54,7 @@ type registerPickupPayload struct {
 func newRegisterPickupPayload(now time.Time, recoveryCode string, authSessionVersion int) (registerPickupPayload, error) {
 	rc := strings.TrimSpace(recoveryCode)
 	if !validPickupRecoveryCodeShape(rc) {
-		return registerPickupPayload{}, errors.New("pickup payload requires OVUM-XXXX-XXXX-XXXX recovery code")
+		return registerPickupPayload{}, errors.New("pickup payload requires a well-formed recovery code")
 	}
 	if authSessionVersion <= 0 {
 		return registerPickupPayload{}, errors.New("pickup payload requires a positive auth session version")
@@ -170,17 +170,10 @@ func decodePickupExpiry(encoded string) (time.Time, error) {
 	return time.Unix(0, nanos).UTC(), nil
 }
 
+// validPickupRecoveryCodeShape is the service's own format check, so the grant
+// carries exactly the shapes the product accepts.
 func validPickupRecoveryCodeShape(code string) bool {
-	if len(code) != 19 {
-		return false
-	}
-	if !strings.HasPrefix(code, "OVUM-") {
-		return false
-	}
-	if code[9] != '-' || code[14] != '-' {
-		return false
-	}
-	return true
+	return services.ValidateRecoveryCodeFormat(code) == nil
 }
 
 func (payload registerPickupPayload) expiresAt() (time.Time, error) {

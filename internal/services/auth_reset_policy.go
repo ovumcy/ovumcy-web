@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -16,7 +15,10 @@ import (
 )
 
 const (
-	recoveryCodePrefix = "OVUM"
+	recoveryCodePrefix           = "OVUM"
+	recoveryCodeGroupLength      = 4
+	recoveryCodeBodyLength       = 7 * recoveryCodeGroupLength
+	legacyRecoveryCodeBodyLength = 3 * recoveryCodeGroupLength
 
 	// PasswordResetTokenPurposeRecovery marks a token minted by the email +
 	// recovery-code flow (ForgotPassword/StartRecovery). It is the only
@@ -291,14 +293,29 @@ func GenerateRecoveryCodeHash() (string, string, error) {
 	return code, string(hash), nil
 }
 
+// GenerateRecoveryCode is the only generator: every code the product mints is
+// OVUM- plus seven groups of four from a 32-symbol alphabet, 140 bits (ASVS
+// V11.5.1). The whole code is 39 bytes, under bcrypt's 72-byte input limit.
 func GenerateRecoveryCode() (string, error) {
 	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	value, err := security.RandomString(12, alphabet)
+	value, err := security.RandomString(recoveryCodeBodyLength, alphabet)
 	if err != nil {
 		return "", err
 	}
 
-	return fmt.Sprintf("%s-%s-%s-%s", recoveryCodePrefix, value[:4], value[4:8], value[8:12]), nil
+	return formatRecoveryCode(value), nil
+}
+
+// formatRecoveryCode renders a canonical body as the prefix and dash-separated
+// groups of four.
+func formatRecoveryCode(body string) string {
+	var code strings.Builder
+	code.WriteString(recoveryCodePrefix)
+	for start := 0; start < len(body); start += recoveryCodeGroupLength {
+		code.WriteByte('-')
+		code.WriteString(body[start : start+recoveryCodeGroupLength])
+	}
+	return code.String()
 }
 
 func NormalizeRecoveryCode(raw string) string {
@@ -306,21 +323,23 @@ func NormalizeRecoveryCode(raw string) string {
 	normalized = strings.ReplaceAll(normalized, " ", "")
 	normalized = strings.ReplaceAll(normalized, "-", "")
 	normalized = strings.TrimPrefix(normalized, recoveryCodePrefix)
-	// Only reformat when the body is exactly 12 ASCII alphanumerics. A byte-length
+	// Only reformat when the body is 28 or 12 ASCII alphanumerics. A byte-length
 	// check plus byte slicing is unsafe for multi-byte/invalid-UTF-8 input, where
 	// ToUpper can change the byte length and a slice can split a rune, yielding
 	// unstable, non-idempotent output. Recovery code bodies are always [A-Z0-9].
 	if !isCanonicalRecoveryCodeBody(normalized) {
 		return strings.ToUpper(strings.TrimSpace(raw))
 	}
-	return fmt.Sprintf("%s-%s-%s-%s", recoveryCodePrefix, normalized[:4], normalized[4:8], normalized[8:12])
+	return formatRecoveryCode(normalized)
 }
 
-// isCanonicalRecoveryCodeBody reports whether value is exactly 12 ASCII
-// alphanumeric characters (the canonical recovery-code body). Because every
-// accepted character is single-byte ASCII, byte indexing the result is safe.
+// isCanonicalRecoveryCodeBody reports whether value is a canonical
+// recovery-code body: ASCII alphanumerics of exactly the minted length (28) or
+// the length of a code issued before it (12), which stays valid until it is
+// spent or regenerated. Because every accepted character is single-byte ASCII,
+// byte indexing the result is safe.
 func isCanonicalRecoveryCodeBody(value string) bool {
-	if len(value) != 12 {
+	if len(value) != recoveryCodeBodyLength && len(value) != legacyRecoveryCodeBodyLength {
 		return false
 	}
 	for i := range len(value) {
