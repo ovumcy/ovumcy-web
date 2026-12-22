@@ -27,15 +27,19 @@ func mapSymptomNameValidationError(err error) (APIErrorSpec, bool) {
 	}
 }
 
-// mapSymptomCreateError: apart from the owner-session refusal,
-// services.ErrCreateSymptomFailed is the only failure the create path reports
-// past name validation, and an unrecognized error is answered the same way.
+// mapSymptomCreateError: apart from the owner-session refusal and the
+// per-account limit, services.ErrCreateSymptomFailed is the only failure the
+// create path reports past name validation, and an unrecognized error is
+// answered the same way.
 func mapSymptomCreateError(err error) APIErrorSpec {
 	if spec, refused := ownerSessionRefusalSpec(err); refused {
 		return spec
 	}
 	if spec, ok := mapSymptomNameValidationError(err); ok {
 		return spec
+	}
+	if errors.Is(err, services.ErrCustomSymptomLimit) {
+		return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "custom symptom limit reached")
 	}
 	return settingsFormErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to create symptom")
 }

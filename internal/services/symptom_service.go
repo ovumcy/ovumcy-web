@@ -10,9 +10,17 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
+// MaxCustomSymptomsPerOwner bounds one account's custom symptoms, hidden ones
+// included: a hidden row still exists and there is no delete. A restore creates
+// its symptoms under the same bound, so an account inside it can restore its
+// own export into an empty account. One already past it keeps every symptom and
+// can still rename, hide and show them; it only cannot add another.
+const MaxCustomSymptomsPerOwner = 200
+
 var ErrInvalidSymptomID = errors.New("invalid symptom id")
 
 var (
+	ErrCustomSymptomLimit           = errors.New("custom symptom limit reached")
 	ErrSymptomNameRequired          = errors.New("symptom name is required")
 	ErrSymptomNameTooLong           = errors.New("symptom name is too long")
 	ErrSymptomNameInvalidCharacters = errors.New("symptom name contains invalid characters")
@@ -144,6 +152,11 @@ func (service *SymptomService) createSymptom(ctx context.Context, userID uint, n
 		}
 		return models.SymptomType{}, fmt.Errorf("%w: %v", ErrCreateSymptomFailed, err)
 	}
+	// Two creates of one owner cannot both read the last free place: each runs in
+	// a transaction that has locked the owner row (withinOwnerSession).
+	if err := service.ensureCustomSymptomCapacity(ctx, userID); err != nil {
+		return models.SymptomType{}, err
+	}
 
 	if err := service.symptoms.Create(ctx, &normalized); err != nil {
 		if isSymptomNameConstraintViolation(err) {
@@ -152,6 +165,23 @@ func (service *SymptomService) createSymptom(ctx context.Context, userID uint, n
 		return models.SymptomType{}, fmt.Errorf("%w: %v", ErrCreateSymptomFailed, err)
 	}
 	return normalized, nil
+}
+
+func (service *SymptomService) ensureCustomSymptomCapacity(ctx context.Context, userID uint) error {
+	symptoms, err := service.symptoms.ListByUser(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrCreateSymptomFailed, err)
+	}
+	custom := 0
+	for _, symptom := range symptoms {
+		if !symptom.IsBuiltin {
+			custom++
+		}
+	}
+	if custom >= MaxCustomSymptomsPerOwner {
+		return ErrCustomSymptomLimit
+	}
+	return nil
 }
 
 // isSymptomNameConstraintViolation reports whether a symptom write was refused

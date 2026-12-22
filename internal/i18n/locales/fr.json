@@ -364,7 +364,7 @@
   "settings.import_failed": "Échec de la restauration. Veuillez réessayer.",
   "settings.import_invalid_file": "Ce fichier n'est pas un export Ovumcy valide.",
   "settings.import_too_large": "Ce fichier est trop volumineux pour être importé.",
-  "settings.import_too_many_symptoms": "Ce fichier contient plus de nouveaux symptômes personnalisés qu'une restauration ne peut en ajouter ; rien n'a donc été restauré.",
+  "settings.import_too_many_symptoms": "Avec ce fichier, votre compte dépasserait 200 symptômes personnalisés ; rien n'a donc été restauré.",
   "settings.import_future_day.one": "Ce fichier enregistre des règles ou un test de grossesse plus de %d jour à l'avance ; rien n'a donc été restauré.",
   "settings.import_future_day.other": "Ce fichier enregistre des règles ou un test de grossesse plus de %d jours à l'avance ; rien n'a donc été restauré.",
 
@@ -444,6 +444,7 @@
   "settings.symptoms.error.invalid_characters": "Utilisez uniquement du texte brut. Les balises et les chevrons ne sont pas autorisés.",
   "settings.symptoms.error.invalid_color": "Choisissez une couleur de symptôme valide.",
   "settings.symptoms.error.duplicate_name": "Ce nom de symptôme existe déjà dans votre liste.",
+  "settings.symptoms.error.limit": "Vous pouvez conserver jusqu'à 200 symptômes personnalisés, y compris ceux qui sont masqués. Renommez-en un que vous n'utilisez plus.",
   "settings.symptoms.error.not_found": "Ce symptôme est introuvable.",
   "settings.symptoms.error.builtin_edit_forbidden": "Les symptômes intégrés ne peuvent pas être modifiés.",
   "settings.symptoms.error.builtin_hide_forbidden": "Les symptômes intégrés ne peuvent pas être masqués.",

@@ -41,6 +41,11 @@ func TestMapSymptomCreateError(t *testing.T) {
 			want: settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "symptom name already exists"),
 		},
 		{
+			name: "limit reached",
+			err:  services.ErrCustomSymptomLimit,
+			want: settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "custom symptom limit reached"),
+		},
+		{
 			name: "create failed",
 			err:  services.ErrCreateSymptomFailed,
 			want: settingsFormErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to create symptom"),

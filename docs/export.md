@@ -211,7 +211,7 @@ Two independent caps bound a restore, and they surface as **two different 413 ke
 | --- | --- | --- |
 | Request body | **16 MiB** | `413 request_too_large`, enforced at the transport layer before the handler runs — the import service never sees the bytes. The restore is the only route with this cap; every other request body is capped at 256 KiB. Applies to the body as the server reads it, decompressed size included; see below. |
 | Entries per file | **20 000** | `413 import file too large`. Enforced by the import service on the parsed payload. |
-| New custom symptoms per file | **200** | `400 import file names too many new symptoms`. Counts the distinct `other_symptoms` names of the days the restore would add that the account does not already have. The whole file is refused and nothing is restored — a day is never restored without the symptoms its record names. |
+| Custom symptoms per account | **200** | `400 import file names too many new symptoms`. Counts the custom symptoms the account already holds, hidden ones included, plus the distinct `other_symptoms` names of the days the restore would add that it does not have yet. The same limit holds for a symptom added in Settings. The whole file is refused and nothing is restored — a day is never restored without the symptoms its record names. |
 
 Which cap a file meets first depends on its layout. Ovumcy's own export is indented and takes roughly 1 KB per day before notes, so a very long history can reach the body limit before the entry cap. Re-serializing the file without indentation brings it back under.
 
