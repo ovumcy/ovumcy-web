@@ -21,12 +21,12 @@ enforces every rule here; checks in the browser only save a round trip. Field sh
 | Flow, sex activity, mucus, tests, measurement site, cycle factors | One of the listed words | Refused |
 | Day notes | Up to 2000 characters | Cut to 2000 |
 | Symptom name | Up to 40 characters; no `<`, `>` or control characters | Refused |
-| Symptom icon | Up to 16 characters; same characters refused as in a name | Refused |
+| Symptom icon | Up to 16 characters; not `?` alone, no `<`, `>` or control characters | Refused |
 | Symptom color | `#RRGGBB` | Refused |
 | Cycle length | 15 to 90 days | Refused in Settings; onboarding uses the nearest allowed value |
 | Period length | 1 to 14 days | Refused in Settings; onboarding uses the nearest allowed value |
 | Age group, usage goal | One of the listed words | Stored as unknown, or as general health |
-| Reminder lead time | 0 to 14 days | Nearest allowed value |
+| Reminder lead time | 0 to 14 days | Refused |
 | Cycle-day reminder | Day 1 to 90, hour 0 to 23, label up to 64 characters without control or invisible formatting characters | Refused |
 | Webhook address | Absolute `http` or `https` URL with a host, port 1 to 65535 | Refused |
 
@@ -88,12 +88,13 @@ files, text that a spreadsheet could run as a formula gets a leading `'`.
 | Sign-in, sign-up, recovery, re-authentication | Password hashing is slow by design | Attempt limits per address and per account |
 | Restore | Parses a large file and writes many rows in one transaction | 16 MiB, 20 000 records, 200 custom symptoms |
 | Export and statistics | Read the account's whole history | One entry per day; the range can be narrowed for an export |
-| Calendar feed | Can be polled without signing in | 20 requests per minute per address |
+| Calendar feed | Can be polled without signing in | 20 requests per minute per address by default |
 | Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each |
 
-Three limits apply to every request. An address gets 300 API requests per minute. A request has a budget of
-60 seconds; past it the answer is `503`, so the client is not left waiting. Database connections are capped
-at 4 for SQLite and 10 for Postgres, and further queries wait for a free one within the same 60 seconds.
+Shared limits stand behind these. An address gets 300 requests per minute to `/api/` by default. Every
+request has a budget of 60 seconds; past it the answer is `503`, once the work in hand returns. Database
+connections are capped at 4 for SQLite and 10 for Postgres, and further queries wait for a free one within
+the same 60 seconds.
 
 A reverse proxy in front of Ovumcy should wait longer than 60 seconds for a response, or it gives up before
 Ovumcy answers.
