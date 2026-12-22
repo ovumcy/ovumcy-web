@@ -219,7 +219,7 @@ Which cap a file meets first depends on its layout. Ovumcy's own export is inden
 
 Error responses use stable, PII-free keys: `415 unsupported_media_type`, `400 invalid import file` (not valid JSON, or a field of the wrong JSON type; nothing is restored), `400 import file records a future day`, `400 import file names too many new symptoms`, the two 413s above, `429 too many requests`, and `500 failed to import data` — which a storage failure while creating a custom symptom also answers, with the whole restore rolled back.
 
-**The server takes two large restores at a time, one per account.** Large means past 256 KiB, compressed, or sent without a declared length. A further one is answered `429` (`too many requests`, `Retry-After: 30`) before its body is read, and nothing is restored; send it again once the other has finished. One sent in chunks with no length gets `413 request_too_large` instead, because the server drops the request's headers when it refuses the body. A smaller file sent as it is never waits.
+**The server takes two large restores at a time, one per account.** Large means past 256 KiB, compressed, or sent without a declared length. A further one is answered `429` (`too many requests`, `Retry-After: 30`) before its body is read, and nothing is restored; send it again once the other has finished. One sent in chunks with no length gets `413 request_too_large` instead, because the server drops the request's headers when it refuses the body. One that breaks off between two chunks may keep its place for up to two minutes. A smaller file sent as it is never waits.
 
 ### Writing a file by hand
 
