@@ -477,7 +477,7 @@ func storedDayCount(t *testing.T, database *gorm.DB, userID uint) int64 {
 
 // TestImportServiceRefusesAFileNeedingMoreCustomSymptomsThanTheCap pins the DoS
 // bound and the all-or-nothing contract together: a file naming one new custom
-// symptom more than MaxImportCustomSymptoms is refused whole. No day is written
+// symptom more than MaxCustomSymptomsPerOwner is refused whole. No day is written
 // and the rows created before the refusal are rolled back, so the owner keeps
 // the file to restore once the cause is clear, instead of days restored
 // without their symptoms that every later restore of the file would skip.
@@ -488,7 +488,7 @@ func TestImportServiceRefusesAFileNeedingMoreCustomSymptomsThanTheCap(t *testing
 	user := createDayServiceTestUser(t, database, "import-symptom-cap@example.com")
 
 	payload := importPayload{Entries: []ExportJSONEntry{
-		{Date: "2026-08-01", CycleFactors: []string{}, OtherSymptoms: customSymptomNames("custom", MaxImportCustomSymptoms+1)},
+		{Date: "2026-08-01", CycleFactors: []string{}, OtherSymptoms: customSymptomNames("custom", MaxCustomSymptomsPerOwner+1)},
 		{Date: "2026-08-02", CycleFactors: []string{}},
 	}}
 	raw, _ := json.Marshal(payload)
@@ -507,9 +507,9 @@ func TestImportServiceRefusesAFileNeedingMoreCustomSymptomsThanTheCap(t *testing
 }
 
 // TestImportServiceRestoresEveryAssociationAtTheCap is the other side of the
-// bound: MaxImportCustomSymptoms new names plus one the owner already has
-// restore in full — the existing name is matched, not counted — and every day
-// carries exactly the symptoms its record names.
+// bound: one symptom the owner already has and as many new names as fill the
+// account restore in full — the existing name is matched, not created again —
+// and every day carries exactly the symptoms its record names.
 func TestImportServiceRestoresEveryAssociationAtTheCap(t *testing.T) {
 	_, database := newDayServiceIntegration(t)
 	repositories := db.NewRepositories(database)
@@ -519,7 +519,7 @@ func TestImportServiceRestoresEveryAssociationAtTheCap(t *testing.T) {
 	if err := database.Create(&models.SymptomType{UserID: user.ID, Name: "already-mine", Icon: "x", Color: "#FF0000"}).Error; err != nil {
 		t.Fatalf("seed custom symptom: %v", err)
 	}
-	names := customSymptomNames("custom", MaxImportCustomSymptoms)
+	names := customSymptomNames("custom", MaxCustomSymptomsPerOwner-1)
 	half := len(names) / 2
 	firstDay := append([]string{"already-mine"}, names[:half]...)
 	// A name the symptom rules refuse, sorted after every valid one, is skipped
@@ -540,8 +540,8 @@ func TestImportServiceRestoresEveryAssociationAtTheCap(t *testing.T) {
 	if result.Added != 2 {
 		t.Fatalf("expected both days restored, got %+v", result)
 	}
-	if custom := customSymptomCount(t, symptomService, user.ID); custom != MaxImportCustomSymptoms+1 {
-		t.Fatalf("expected %d custom symptoms, got %d", MaxImportCustomSymptoms+1, custom)
+	if custom := customSymptomCount(t, symptomService, user.ID); custom != MaxCustomSymptomsPerOwner {
+		t.Fatalf("expected %d custom symptoms, got %d", MaxCustomSymptomsPerOwner, custom)
 	}
 
 	var logs []models.DailyLog

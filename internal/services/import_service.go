@@ -17,17 +17,6 @@ import (
 // caps the raw body size before this is ever reached.
 const MaxImportEntries = 20000
 
-// MaxImportCustomSymptoms bounds how many *new* custom symptoms a single restore
-// may create. Symptom reconciliation creates one row per distinct
-// other_symptoms name, each preceded by a catalog scan; without this cap a
-// crafted file could force hundreds of thousands of INSERTs (O(n^2) with the
-// growing catalog) plus permanent catalog bloat. The bound is far above any
-// realistic hand-curated catalog. A file needing more is refused whole
-// (ErrImportTooManyCustomSymptoms), never restored with some names dropped:
-// the restore is additive, so a day written without its symptoms would be
-// skipped by every later restore of the same file and stay incomplete.
-const MaxImportCustomSymptoms = 200
-
 var (
 	// ErrImportMalformed marks a payload that is not the expected JSON shape.
 	ErrImportMalformed = errors.New("import payload is malformed")
@@ -40,8 +29,11 @@ var (
 	// or a pregnancy-test result past the day-observation bound a day save holds
 	// (validateDayObservationDate); nothing of the file is restored.
 	ErrImportFutureObservation = errors.New("import payload records a future observation")
-	// ErrImportTooManyCustomSymptoms marks a payload whose new days name more
-	// new custom symptoms than MaxImportCustomSymptoms; nothing is restored.
+	// ErrImportTooManyCustomSymptoms marks a payload whose new days would take
+	// the account past MaxCustomSymptomsPerOwner. It is refused whole, never
+	// restored with some names dropped: the restore is additive, so a day
+	// written without its symptoms would be skipped by every later restore of
+	// the same file and stay incomplete.
 	ErrImportTooManyCustomSymptoms = errors.New("import payload names too many new custom symptoms")
 )
 
@@ -498,7 +490,7 @@ func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
 // invalid characters) is skipped, as an out-of-range reading is: the day
 // still imports without that association, and every later restore of the file
 // refuses it the same way. Anything else fails the whole restore: a name that
-// would be the (MaxImportCustomSymptoms+1)-th new row
+// would take the account past its custom-symptom limit
 // (ErrImportTooManyCustomSymptoms), and a storage failure (ErrImportWriteFailed).
 // symptoms is the reconciler on the day-write transaction (symptomsOn), so a
 // symptom is created only by an import whose owner-session check passed, and
@@ -529,7 +521,6 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 	}
 	sort.Strings(keys)
 
-	createdCount := 0
 	for _, key := range keys {
 		if _, ok := catalogByKey[key]; ok {
 			continue
@@ -538,16 +529,13 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 		if isSymptomValidationError(err) {
 			continue
 		}
+		if errors.Is(err, ErrCustomSymptomLimit) {
+			return nil, nil, ErrImportTooManyCustomSymptoms
+		}
 		if err != nil {
 			return nil, nil, ErrImportWriteFailed
 		}
-		// Checked after the create so a name the rules refuse never counts; the
-		// row this create stored is taken back by the rollback the refusal causes.
-		if createdCount >= MaxImportCustomSymptoms {
-			return nil, nil, ErrImportTooManyCustomSymptoms
-		}
 		catalogByKey[normalizeSymptomNameKey(created.Name)] = created.ID
-		createdCount++
 	}
 
 	return catalogByKey, builtins, nil

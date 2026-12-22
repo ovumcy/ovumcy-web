@@ -270,7 +270,7 @@
     tooManySymptomsMessage: readTextAttribute(
       section,
       "data-import-too-many-symptoms",
-      "This file names more new custom symptoms than one restore can add, so nothing was restored."
+      "This file would take your account past 200 custom symptoms, so nothing was restored."
     ),
     accountChangedMessage: readTextAttribute(
       section,

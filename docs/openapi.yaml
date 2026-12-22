@@ -250,7 +250,8 @@ components:
     Conflict:
       description: |
         The request collides with state the account already holds — a duplicate
-        symptom name, or a cycle start that would overwrite an existing one. The
+        symptom name, a 201st custom symptom (`custom symptom limit reached`;
+        hidden ones count), or a cycle start that would overwrite an existing one. The
         envelope carries `error_detail.category: "conflict"`; the collision is
         resolvable by the client (rename, or resend with `replace_existing`).
       content:
@@ -3637,8 +3638,8 @@ paths:
             The payload failed validation (`validation`, target `global`) and nothing is
             restored: `invalid import file` for a malformed file, `import file records a
             future day` for an observation past the day-entry bound, and `import file names
-            too many new symptoms` for a file naming more than 200 custom symptoms the
-            account does not already have.
+            too many new symptoms` for a file that would take the account past 200
+            custom symptoms, hidden ones included.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
@@ -3649,7 +3650,7 @@ paths:
                     error: "invalid import file"
                     error_detail: { key: "invalid import file", category: "validation", target: "global" }
                 tooManyNewSymptoms:
-                  summary: More than 200 new custom symptoms
+                  summary: Past 200 custom symptoms
                   value:
                     error: "import file names too many new symptoms"
                     error_detail: { key: "import file names too many new symptoms", category: "validation", target: "global" }

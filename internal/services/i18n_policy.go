@@ -141,6 +141,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"symptom name contains invalid characters":        "settings.symptoms.error.invalid_characters",
 	"invalid symptom color":                           "settings.symptoms.error.invalid_color",
 	"symptom name already exists":                     "settings.symptoms.error.duplicate_name",
+	"custom symptom limit reached":                    "settings.symptoms.error.limit",
 	"symptom not found":                               "settings.symptoms.error.not_found",
 	"built-in symptom cannot be edited":               "settings.symptoms.error.builtin_edit_forbidden",
 	"built-in symptom cannot be hidden":               "settings.symptoms.error.builtin_hide_forbidden",
