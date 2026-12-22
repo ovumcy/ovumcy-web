@@ -2181,6 +2181,22 @@ func (repo *UserRepository) UpgradeTOTPSecretCiphertextCAS(ctx context.Context, 
 	return result.RowsAffected == 1, nil
 }
 
+// ReencryptWebhookURLCiphertextCAS replaces the stored form of the same
+// endpoint, only while the column still holds oldCiphertext. The destination
+// does not change, so the delivery and failure marks, webhook_config_version
+// and auth_session_version stay as they are. A lost race returns (false, nil).
+func (repo *UserRepository) ReencryptWebhookURLCiphertextCAS(ctx context.Context, userID uint, oldCiphertext string, newCiphertext string) (bool, error) {
+	query, err := repo.scopedUserUpdate(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	result := query.Where("webhook_url = ?", oldCiphertext).UpdateColumn("webhook_url", newCiphertext)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected == 1, nil
+}
+
 // ClaimTOTPStep atomically claims a TOTP step for the given user. Returns true
 // iff the row was updated, i.e. the persisted totp_last_used_step was strictly
 // less than `step` at the moment of the UPDATE. Replays and concurrent losers

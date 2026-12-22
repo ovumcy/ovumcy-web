@@ -27,8 +27,12 @@ import (
 // by a compare-and-set on the exact ciphertext that was read, so a concurrent
 // write is never clobbered and a converted row is never wrapped twice (a
 // bound value does not open as legacy, so it is skipped before any write).
-// A row that opens under neither format (a wrong or rotated SECRET_KEY, a
-// tampered value) is left byte for byte as it was.
+// A row that opens under neither format (a wrong SECRET_KEY, a tampered value)
+// is left byte for byte as it was.
+//
+// With a previous key (WithPreviousSecretKey), a row bound under it is already
+// bound, the duplicate count and the transplant search see it, and a legacy
+// value it sealed is converted and sealed under the current key.
 //
 // Limit, stated plainly: the unbound format carries no account, so a legacy
 // ciphertext that was MOVED (not copied) from one account's row into another's
@@ -43,14 +47,83 @@ import (
 // secrets; the data-keyed pass writes nothing once every row is bound, so a
 // restore re-arms nothing beyond what the restored rows legitimately were.
 type FieldCiphertextRebinder struct {
-	store     FieldCiphertextStore
-	secretKey []byte
-	batchSize int
+	store             FieldCiphertextStore
+	secretKey         []byte
+	previousSecretKey []byte
+	batchSize         int
 	// probeBudget caps the opens one column spends naming the account a
 	// stray ciphertext is bound to.
 	probeBudget int
 	// digestKey is derived from secretKey at the start of Run.
 	digestKey []byte
+}
+
+// WithPreviousSecretKey lets the pass read values sealed under the key rotated
+// away from. Nothing is sealed with it. Empty is no previous key.
+func (rebinder *FieldCiphertextRebinder) WithPreviousSecretKey(previousSecretKey []byte) *FieldCiphertextRebinder {
+	rebinder.previousSecretKey = previousSecretKey
+	return rebinder
+}
+
+// open reads a bound value under the current key, or the previous one.
+func (rebinder *FieldCiphertextRebinder) open(value string, aad []byte) (string, error) {
+	return security.DecryptFieldWithPrevious(value, rebinder.secretKey, rebinder.previousSecretKey, aad)
+}
+
+// openLegacy reads an unbound value under the current key, or the previous one.
+func (rebinder *FieldCiphertextRebinder) openLegacy(value string) (string, error) {
+	plaintext, err := security.OpenLegacyUnboundField(value, rebinder.secretKey)
+	if err != nil && len(rebinder.previousSecretKey) > 0 {
+		return security.OpenLegacyUnboundField(value, rebinder.previousSecretKey)
+	}
+	return plaintext, err
+}
+
+// CountNeedingPreviousKey is the number of stored values that open under the
+// previous key and not under the current one: what still needs that key. An
+// unbound value the pass refused to convert counts too. It writes nothing.
+func (rebinder *FieldCiphertextRebinder) CountNeedingPreviousKey(ctx context.Context) (int, error) {
+	if len(rebinder.previousSecretKey) == 0 {
+		return 0, nil
+	}
+	count := 0
+	for _, column := range FieldCiphertextColumns() {
+		afterKey := ""
+		for {
+			rows, err := rebinder.store.ListFieldCiphertexts(ctx, column.Name, afterKey, rebinder.batchSize)
+			if err != nil {
+				return 0, fmt.Errorf("field ciphertext rebinder: %s: %w", column.Name, err)
+			}
+			if len(rows) == 0 {
+				break
+			}
+			for _, row := range rows {
+				if rebinder.needsPreviousKey(column, row) {
+					count++
+				}
+			}
+			afterKey = rows[len(rows)-1].RowKey
+		}
+	}
+	return count, nil
+}
+
+func (rebinder *FieldCiphertextRebinder) needsPreviousKey(column FieldCiphertextColumn, row models.FieldCiphertextRow) bool {
+	aad := column.AAD(row.OwnerID)
+	if security.FieldOpensUnder(row.Value, rebinder.secretKey, aad) {
+		return false
+	}
+	if _, err := rebinder.open(row.Value, aad); err == nil {
+		return true
+	}
+	if column.LegacyPlaintext == nil {
+		return false
+	}
+	if _, err := security.OpenLegacyUnboundField(row.Value, rebinder.secretKey); err == nil {
+		return false
+	}
+	_, err := rebinder.openLegacy(row.Value)
+	return err == nil
 }
 
 // FieldCiphertextStore is the storage side of the rebinder.
@@ -245,11 +318,11 @@ func (rebinder *FieldCiphertextRebinder) scanColumn(ctx context.Context, column 
 			// legacy copy planted beside an already converted original counts
 			// twice, and two encodings of one ciphertext (the base64 decoder
 			// ignores newlines and trailing bits) are still one value.
-			if plaintext, err := security.DecryptField(row.Value, rebinder.secretKey, column.AAD(row.OwnerID)); err == nil {
+			if plaintext, err := rebinder.open(row.Value, column.AAD(row.OwnerID)); err == nil {
 				scan.plaintextCount[rebinder.digestOf(plaintext)]++
 				continue
 			}
-			if plaintext, err := security.OpenLegacyUnboundField(row.Value, rebinder.secretKey); err == nil {
+			if plaintext, err := rebinder.openLegacy(row.Value); err == nil {
 				scan.plaintextCount[rebinder.digestOf(plaintext)]++
 			}
 		}
@@ -273,7 +346,7 @@ func (rebinder *FieldCiphertextRebinder) boundToAnotherAccount(column FieldCiphe
 				return false, true
 			}
 			scan.probesLeft--
-			if _, err := security.DecryptField(row.Value, rebinder.secretKey, other.AAD(owner)); err == nil {
+			if _, err := rebinder.open(row.Value, other.AAD(owner)); err == nil {
 				return true, false
 			}
 		}
@@ -328,7 +401,7 @@ func (rebinder *FieldCiphertextRebinder) noteIfTransplanted(column FieldCipherte
 
 func (rebinder *FieldCiphertextRebinder) rebindRow(ctx context.Context, column FieldCiphertextColumn, row models.FieldCiphertextRow, scan *columnScan, outcome *FieldRebindOutcome) error {
 	aad := column.AAD(row.OwnerID)
-	if bound, err := security.DecryptField(row.Value, rebinder.secretKey, aad); err == nil {
+	if bound, err := rebinder.open(row.Value, aad); err == nil {
 		outcome.AlreadyBound++
 		// The bound holder of a secret a legacy row also holds is as much a
 		// party to the copy as that row, and the operator clears both.
@@ -344,7 +417,7 @@ func (rebinder *FieldCiphertextRebinder) rebindRow(ctx context.Context, column F
 		outcome.Refused++
 		return nil
 	}
-	plaintext, err := security.OpenLegacyUnboundField(row.Value, rebinder.secretKey)
+	plaintext, err := rebinder.openLegacy(row.Value)
 	if err != nil || row.OwnerID == 0 {
 		if rebinder.noteIfTransplanted(column, row, scan, outcome) {
 			return nil
@@ -371,7 +444,7 @@ func (rebinder *FieldCiphertextRebinder) rebindRow(ctx context.Context, column F
 		outcome.Unreadable++ // codecov:ignore -- defensive: a non-empty key and aad make EncryptField fail only on a crypto/rand error
 		return nil
 	}
-	if reopened, err := security.DecryptField(bound, rebinder.secretKey, aad); err != nil || reopened != plaintext {
+	if reopened, err := rebinder.open(bound, aad); err != nil || reopened != plaintext {
 		outcome.Unreadable++ // codecov:ignore -- defensive: a value just sealed under this key and aad always reopens
 		return nil
 	}

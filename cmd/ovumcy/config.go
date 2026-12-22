@@ -43,11 +43,14 @@ type runtimeConfig struct {
 	// SecretKeyAllowWeak is SECRET_KEY_ALLOW_WEAK: a new server starts under a
 	// weak key instead of being refused. An unusable value refuses the boot.
 	SecretKeyAllowWeak bool
-	HSTSEnabled        bool
-	OIDC               security.OIDCConfig
-	RateLimits         rateLimitSettings
-	Proxy              proxySettings
-	AuditLogEnabled    bool
+	// SecretKeyPrevious is SECRET_KEY_PREVIOUS or the file it names: it reads
+	// stored fields not yet re-encrypted. Empty when neither is set.
+	SecretKeyPrevious string
+	HSTSEnabled       bool
+	OIDC              security.OIDCConfig
+	RateLimits        rateLimitSettings
+	Proxy             proxySettings
+	AuditLogEnabled   bool
 	// RequestHeadersMaxBytes is REQUEST_HEADERS_MAX_BYTES: the largest request
 	// head the server reads. An unusable value refuses the boot.
 	RequestHeadersMaxBytes int
@@ -295,6 +298,10 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 	if err != nil {
 		return runtimeConfig{}, fmt.Errorf("invalid SECRET_KEY: %w", err)
 	}
+	secretKeyPrevious, err := resolvePreviousSecretKey(secretKey)
+	if err != nil {
+		return runtimeConfig{}, fmt.Errorf("invalid %s: %w", previousSecretKeyEnv, err)
+	}
 	secretKeyAllowWeak, err := getEnvBoolStrict(secretKeyAllowWeakEnv, false)
 	if err != nil {
 		return runtimeConfig{}, err
@@ -442,6 +449,7 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 	return runtimeConfig{
 		Location:                      location,
 		SecretKey:                     secretKey,
+		SecretKeyPrevious:             secretKeyPrevious,
 		DatabaseConfig:                databaseConfig,
 		Port:                          port,
 		ListenAddress:                 listenAddress,
@@ -809,6 +817,8 @@ func resolveSecretFromEnvOrFile(envVar, fileEnvVar string, maxBytes int64) (stri
 	if bytes.HasPrefix(content, utf16LEBOM) || bytes.HasPrefix(content, utf16BEBOM) {
 		if envVar == "SECRET_KEY" {
 			log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes, not as text. Re-saving it as UTF-8 without a mark changes %s, which invalidates sessions, sealed cookies, encrypted fields and calendar feed links: plan it as a key rotation (docs/self-hosted.md, Secret Handling and Rotation)", fileEnvVar, envVar)
+		} else if envVar == previousSecretKeyEnv {
+			log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes. That is right only if the old key was read from this same file: do not re-save it", fileEnvVar)
 		} else {
 			log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes, not as text, so %s is not the value typed: re-save it as UTF-8 without a mark", fileEnvVar, envVar)
 		}

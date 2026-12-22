@@ -23,6 +23,11 @@ const (
 	fieldCryptoSaltLabel = "ovumcy.field-crypto.salt.v1"
 	fieldCryptoInfoLabel = "ovumcy.field-crypto.key.v1"
 
+	// The key id a stored field value carries. Its own pair: the id is public
+	// and must say nothing about any derived AEAD key.
+	fieldKeyIDSaltLabel = "ovumcy.field-crypto.key-id.salt.v1"
+	fieldKeyIDInfoLabel = "ovumcy.field-crypto.key-id.v1"
+
 	secureCookieSaltLabel = "ovumcy.secure-cookie.salt.v2"
 	secureCookieInfoLabel = "ovumcy.secure-cookie.key.v2"
 )

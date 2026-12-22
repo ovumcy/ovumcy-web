@@ -41,12 +41,20 @@ type OIDCLogoutStateStore interface {
 // carry a usable token and a row moved to another user_id does not open
 // (WEB-489). Regression: TestOIDCLogoutStateServiceStoresTheHintSealed.
 type OIDCLogoutStateService struct {
-	store     OIDCLogoutStateStore
-	secretKey []byte
+	store             OIDCLogoutStateStore
+	secretKey         []byte
+	previousSecretKey []byte
 }
 
 func NewOIDCLogoutStateService(store OIDCLogoutStateStore, secretKey []byte) *OIDCLogoutStateService {
 	return &OIDCLogoutStateService{store: store, secretKey: secretKey}
+}
+
+// WithPreviousSecretKey lets a stored hint still sealed under the key rotated
+// away from be read. Nothing is sealed with it. Empty is no previous key.
+func (service *OIDCLogoutStateService) WithPreviousSecretKey(previousSecretKey []byte) *OIDCLogoutStateService {
+	service.previousSecretKey = previousSecretKey
+	return service
 }
 
 func oidcLogoutIDTokenHintAAD(userID uint) []byte {
@@ -187,7 +195,7 @@ func (service *OIDCLogoutStateService) openIDTokenHint(record models.OIDCLogoutS
 	if stored == "" {
 		return "", true
 	}
-	hint, err := security.DecryptField(stored, service.secretKey, oidcLogoutIDTokenHintAAD(record.UserID))
+	hint, err := security.DecryptFieldWithPrevious(stored, service.secretKey, service.previousSecretKey, oidcLogoutIDTokenHintAAD(record.UserID))
 	if err != nil {
 		// Without this line a SECRET_KEY that no longer matches the stored rows
 		// reads exactly like an instance with no provider-logout state at all.
