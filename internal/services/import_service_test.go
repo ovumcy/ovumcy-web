@@ -628,9 +628,60 @@ func TestImportServiceFailsWholeWhenACustomSymptomCannotBeStored(t *testing.T) {
 	}
 }
 
-// TestImportServiceSanitizesGarbageValues proves untrusted enum/number fields
-// are coerced to safe defaults rather than persisted verbatim or rejecting the
-// day: a record full of nonsense values still imports, but clean.
+// ASVS V15.3.5: a record naming a word outside a field's vocabulary is rejected
+// and writes nothing, a later valid record for the same day is not shut out by
+// it, and case or surrounding space alone rejects nothing.
+func TestASVS_V15_3_5_ImportRejectsOutOfVocabularyWords(t *testing.T) {
+	dayService, database := newDayServiceIntegration(t)
+	repositories := db.NewRepositories(database)
+	user := createDayServiceTestUser(t, database, "import-vocabulary@example.com")
+
+	const day = "2026-10-01"
+	bad := map[string]ExportJSONEntry{
+		"flow":             {Date: day, Period: true, Flow: "zzz"},
+		"flow off period":  {Date: day, Flow: "zzz"},
+		"sex activity":     {Date: day, SexActivity: "??"},
+		"cervical mucus":   {Date: day, CervicalMucus: "??"},
+		"mucus sensation":  {Date: day, MucusSense: "??"},
+		"mucus appearance": {Date: day, MucusAppear: "??"},
+		"pregnancy test":   {Date: day, PregnancyTest: "??"},
+		"lh test":          {Date: day, LHTest: "??"},
+		"bbt site":         {Date: day, BBT: new(36.6), BBTSite: "ear"},
+		"cycle factor":     {Date: day, CycleFactors: []string{"stress", "not_a_factor"}},
+	}
+	payload := importPayload{}
+	for name, entry := range bad {
+		if importEntryVocabularyValid(entry) {
+			t.Errorf("%s: an unknown word passed", name)
+		}
+		payload.Entries = append(payload.Entries, entry)
+	}
+	payload.Entries = append(payload.Entries, ExportJSONEntry{Date: day, Period: true, Flow: " Heavy ", CycleFactors: []string{"Stress", ""}})
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+
+	importService := newImportServiceIntegration(t, database, NewSymptomService(repositories.Symptoms))
+	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, time.UTC)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if result.Added != 1 || result.Rejected != len(bad) || result.Adjusted != 0 {
+		t.Fatalf("expected 1 added / %d rejected / 0 adjusted, got %+v", len(bad), result)
+	}
+	stored, err := dayService.FetchLogByDate(context.Background(), user.ID, time.Date(2026, time.October, 1, 0, 0, 0, 0, time.UTC), time.UTC)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if stored.Flow != models.FlowHeavy || len(stored.CycleFactorKeys) != 1 {
+		t.Fatalf("the valid record was not stored as written: flow=%q factors=%v", stored.Flow, stored.CycleFactorKeys)
+	}
+}
+
+// TestImportServiceSanitizesGarbageValues proves untrusted out-of-range numbers
+// are dropped to "not recorded" rather than persisted verbatim or rejecting the
+// day: the rest of the record still imports.
 func TestImportServiceSanitizesGarbageValues(t *testing.T) {
 	dayService, database := newDayServiceIntegration(t)
 	repositories := db.NewRepositories(database)
@@ -639,9 +690,8 @@ func TestImportServiceSanitizesGarbageValues(t *testing.T) {
 
 	payload := importPayload{Entries: []ExportJSONEntry{
 		{
-			Date: "2026-10-01", Period: true, Flow: "ZZZ", MoodRating: 999, BBT: new(9999.0),
-			SexActivity: "??", CervicalMucus: "??", PregnancyTest: "??", LHTest: "??",
-			CycleFactors: []string{"not_a_factor"},
+			Date: "2026-10-01", Period: true, Flow: "light", MoodRating: 999, BBT: new(9999.0),
+			CycleFactors: []string{},
 		},
 	}}
 	raw, _ := json.Marshal(payload)
@@ -659,14 +709,8 @@ func TestImportServiceSanitizesGarbageValues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload: %v", err)
 	}
-	if stored.Flow != models.FlowNone || stored.Mood != 0 || stored.BBT != nil {
-		t.Fatalf("garbage flow/mood/bbt not sanitized: flow=%q mood=%d bbt=%v", stored.Flow, stored.Mood, stored.BBT)
-	}
-	if stored.SexActivity != models.SexActivityNone || stored.CervicalMucus != models.CervicalMucusNone || stored.PregnancyTest != models.PregnancyTestNone || stored.LHTest != models.LHTestNone {
-		t.Fatalf("garbage sex/mucus/pregnancy not sanitized: %+v", stored)
-	}
-	if len(stored.CycleFactorKeys) != 0 {
-		t.Fatalf("invalid cycle-factor key not dropped: %v", stored.CycleFactorKeys)
+	if stored.Flow != models.FlowLight || stored.Mood != 0 || stored.BBT != nil {
+		t.Fatalf("garbage mood/bbt not sanitized beside a kept flow: flow=%q mood=%d bbt=%v", stored.Flow, stored.Mood, stored.BBT)
 	}
 }
 

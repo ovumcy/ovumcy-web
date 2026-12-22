@@ -24,6 +24,11 @@ func (handler *Handler) ImportJSON(c fiber.Ctx) error {
 	}
 	// codecov:ignore:end
 
+	// The declared type must be the one the parser below holds the bytes to.
+	if requestMediaType(c) != fiber.MIMEApplicationJSON {
+		return handler.failMutation(c, dayImportMutation, transportErrorSpecForStatus(fiber.StatusUnsupportedMediaType))
+	}
+
 	result, err := handler.importService.ImportJSON(
 		c.Context(),
 		user.ID,
@@ -52,14 +57,12 @@ func (handler *Handler) respondImportSuccess(c fiber.Ctx, result services.Import
 	if isHTMX(c) {
 		return sendHTMLFragment(c, htmxSettingsSuccessMarkup(c, "data_imported", "Restored your data."))
 	}
-	if acceptsJSON(c) {
-		return c.JSON(fiber.Map{
-			"ok":       true,
-			"added":    result.Added,
-			"skipped":  result.Skipped,
-			"rejected": result.Rejected,
-			"adjusted": result.Adjusted,
-		})
-	}
-	return redirectOrJSON(c, "/settings")
+	// A JSON body is a JSON caller (httpx.AcceptsJSON), so no form fallback.
+	return c.JSON(fiber.Map{
+		"ok":       true,
+		"added":    result.Added,
+		"skipped":  result.Skipped,
+		"rejected": result.Rejected,
+		"adjusted": result.Adjusted,
+	})
 }

@@ -344,27 +344,44 @@ func TestImportJSONHTMXSuccessReturnsStatusMarkup(t *testing.T) {
 	}
 }
 
-// TestImportJSONFormFallbackRedirects pins the non-JSON, non-HTMX branch: a
-// plain form-style client is redirected back to settings.
-func TestImportJSONFormFallbackRedirects(t *testing.T) {
+// ASVS V5.2.2: the restore reads a body only when it is declared as the JSON it
+// is parsed as. Any other declaration, or none, is refused before parsing and
+// restores nothing, whatever the bytes are; parameters and case do not matter.
+func TestASVS_V5_2_2_ImportAcceptsOnlyADeclaredJSONBody(t *testing.T) {
 	t.Parallel()
 
-	ctx := newSettingsSecurityTestContext(t, "import-form@example.com")
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/imports/json", strings.NewReader(`{"entries":[]}`))
-	request.Header.Set("Content-Type", "text/plain")
-	request.Header.Set("Cookie", settingsCookieHeader(ctx.authCookie, ctx.csrfCookie))
-	request.Header.Set("X-CSRF-Token", ctx.csrfToken)
+	ctx := newSettingsSecurityTestContext(t, "import-content-type@example.com")
+	const body = `{"entries":[{"date":"2026-07-01","period":true,"flow":"medium"}]}`
 
-	response, err := ctx.app.Test(request, testConfigNoTimeout)
-	if err != nil {
-		t.Fatalf("form import failed: %v", err)
+	send := func(contentType string) *http.Response {
+		request := newImportRequest(ctx, body, true)
+		request.Header.Del("Content-Type")
+		if contentType != "" {
+			request.Header.Set("Content-Type", contentType)
+		}
+		return mustAppResponse(t, ctx.app, request)
 	}
-	defer func() { _ = response.Body.Close() }()
 
-	if response.StatusCode != http.StatusSeeOther {
-		t.Fatalf("expected 303 redirect for non-JSON client, got %d", response.StatusCode)
+	for _, contentType := range []string{
+		"", "text/plain", "text/csv", "application/octet-stream", "application/x-www-form-urlencoded",
+		"text/plain; note=application/json", "application/json-seq",
+	} {
+		response := send(contentType)
+		if response.StatusCode != http.StatusUnsupportedMediaType {
+			t.Errorf("Content-Type %q: status %d, want 415", contentType, response.StatusCode)
+		}
+		if key := readAPIError(t, response.Body); key != "unsupported_media_type" {
+			t.Errorf("Content-Type %q: error key %q", contentType, key)
+		}
 	}
-	if loc := response.Header.Get("Location"); loc != "/settings" {
-		t.Fatalf("expected redirect to /settings, got %q", loc)
+	if rows := countImportedDays(t, ctx); rows != 0 {
+		t.Fatalf("a refused body restored %d days", rows)
+	}
+
+	if response := send("Application/JSON; charset=utf-8"); response.StatusCode != http.StatusOK {
+		t.Fatalf("declared JSON: status %d, want 200", response.StatusCode)
+	}
+	if rows := countImportedDays(t, ctx); rows != 1 {
+		t.Fatalf("declared JSON restored %d days, want 1", rows)
 	}
 }

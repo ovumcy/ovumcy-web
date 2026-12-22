@@ -303,13 +303,14 @@ func decodeImportPayload(raw []byte) (importPayloadEnvelope, []ExportJSONEntry, 
 }
 
 // planEntries validates every incoming record: it parses and canonicalizes the
-// date, rejects duplicate calendar days within the file, and normalizes every
-// field through normalizeImportEntryInput. That normalization is deliberately
-// LENIENT where a day save is strict, and the two must not be read as the same
-// rules: a save REFUSES an out-of-vocabulary enum or an out-of-range reading
-// and hands the owner back their form, while a restore has no one to ask and
-// drops the offending field to its neutral value, keeping the rest of the day —
-// the file is restored, that one field is not. Pinned by
+// date, rejects a record naming a word outside a field's vocabulary
+// (importEntryVocabularyValid), rejects duplicate calendar days within the
+// file, and normalizes every field through normalizeImportEntryInput. A
+// rejected record writes nothing, so a corrected file still restores its day:
+// a day stored with the word dropped would be skipped by every later restore.
+// That normalization stays LENIENT where a day save is strict: an out-of-range
+// reading is refused by a save, while a restore has no one to ask and drops it
+// to "not recorded", keeping the rest of the day. Pinned by
 // TestImportServiceSanitizesGarbageValues.
 func (service *ImportService) planEntries(entries []ExportJSONEntry, location *time.Location) ([]plannedImportDay, int) {
 	planned := make([]plannedImportDay, 0, len(entries))
@@ -319,6 +320,10 @@ func (service *ImportService) planEntries(entries []ExportJSONEntry, location *t
 	for _, entry := range entries {
 		parsed, err := ParseDayDate(entry.Date, location)
 		if err != nil {
+			rejected++
+			continue
+		}
+		if !importEntryVocabularyValid(entry) {
 			rejected++
 			continue
 		}
@@ -393,13 +398,32 @@ func customSymptomNamesOfNewDays(planned []plannedImportDay, existing map[string
 	return originals
 }
 
-// normalizeImportEntryInput sanitizes every field of an incoming record to a
-// safe value, mirroring what the export writer emits: unknown or malformed
-// enum values collapse to their neutral default (none/0) rather than aborting
-// the whole day, notes are length-capped, and invalid cycle-factor keys are
-// dropped. This keeps a minimal or foreign file importable while guaranteeing
-// no out-of-vocabulary value reaches the database. Flow is forced to none on a
-// non-period day, matching the manual-entry contract.
+// importEntryVocabularyValid reports whether every field of the record that
+// takes one of a fixed set of words holds one of them. Case and surrounding
+// space are ignored, and an absent value is valid, so a minimal file passes.
+// cervical_mucus beside either half of its pair is never read, so it is not
+// judged there.
+func importEntryVocabularyValid(entry ExportJSONEntry) bool {
+	flow := strings.ToLower(strings.TrimSpace(entry.Flow))
+	_, cycleFactorsValid := NormalizeDayCycleFactorKeys(entry.CycleFactors)
+	legacyMucusRead := strings.TrimSpace(entry.MucusSense) == "" && strings.TrimSpace(entry.MucusAppear) == ""
+
+	return (flow == "" || IsValidDayFlow(flow)) &&
+		IsValidDaySexActivity(entry.SexActivity) &&
+		(!legacyMucusRead || IsValidDayCervicalMucus(entry.CervicalMucus)) &&
+		IsValidDayMucusSensation(entry.MucusSense) &&
+		IsValidDayMucusAppearance(entry.MucusAppear) &&
+		IsValidDayPregnancyTest(entry.PregnancyTest) &&
+		IsValidDayLHTest(entry.LHTest) &&
+		IsValidDayBBTSite(entry.BBTSite) &&
+		cycleFactorsValid
+}
+
+// normalizeImportEntryInput brings a record whose vocabulary was already
+// checked (importEntryVocabularyValid) to its stored form: words to their
+// canonical spelling, an out-of-range mood or temperature to "not recorded",
+// notes to the length cap. Flow is forced to none on a non-period day,
+// matching the manual-entry contract.
 func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 	cycleFactors, _ := NormalizeDayCycleFactorKeys(entry.CycleFactors)
 	input := DayEntryInput{
@@ -426,21 +450,15 @@ func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 	input.BBTExcluded = normalizeDayBBTExcluded(input.BBT, entry.BBTExcluded)
 	// A file written before migration 050 has no detail keys: every reading
 	// imports without a time, a site or a new-thermometer marker. A malformed
-	// time or an unknown site is "not recorded", by the leniency above.
+	// time is "not recorded", by the leniency above.
 	bbtTime, err := ParseDayBBTTime(entry.BBTTime)
 	if err != nil {
 		bbtTime = nil
 	}
 	input.setBBTDetails(normalizeDayBBTDetails(input.BBT, dayBBTDetails{TimeMinutes: bbtTime, Site: entry.BBTSite, NewThermometer: entry.NewThermo}))
 	// A file written before migration 051 carries cervical_mucus alone and is
-	// mapped onto the pair as the migration mapped stored days. A half the file
-	// names out of vocabulary counts as absent.
-	if IsValidDayMucusSensation(entry.MucusSense) {
-		input.MucusSensation = entry.MucusSense
-	}
-	if IsValidDayMucusAppearance(entry.MucusAppear) {
-		input.MucusAppearance = entry.MucusAppear
-	}
+	// mapped onto the pair as the migration mapped stored days.
+	input.MucusSensation, input.MucusAppearance = entry.MucusSense, entry.MucusAppear
 	input = normalizeDayMucusInput(input)
 	if !input.IsPeriod {
 		input.Flow = models.FlowNone
@@ -450,30 +468,15 @@ func normalizeImportEntryInput(entry ExportJSONEntry) DayEntryInput {
 
 // importEntryAdjusted reports whether normalizeImportEntryInput (or the
 // period-only marks planEntries drops) left out or cut something the record
-// carried: an out-of-vocabulary or out-of-range value, a reading's detail with
-// no reading kept, a period-only mark on a non-period day, or notes over the
-// cap. An absent or neutral value is not an adjustment, so a minimal file or
-// an older export without the newer keys counts none. A custom symptom name
-// the symptom rules refuse is dropped later, in the write pass, and is counted
-// there (importCustomSymptomDropped).
+// carried: an out-of-range value, a reading's detail with no reading kept, a
+// period-only value on a non-period day, or notes over the cap. An absent or
+// neutral value is not an adjustment, so a minimal file or an older export
+// without the newer keys counts none. A custom symptom name the symptom rules
+// refuse is dropped later, in the write pass, and is counted there
+// (importCustomSymptomDropped).
 func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
-	enumDropped := func(raw string, kept string, neutral string) bool {
-		raw = strings.ToLower(strings.TrimSpace(raw))
-		return raw != "" && raw != neutral && kept == neutral
-	}
-	_, cycleFactorsValid := NormalizeDayCycleFactorKeys(entry.CycleFactors)
-	// The legacy field is read only when the file names no pair (normalizeDayMucusInput).
-	legacyMucusRead := strings.TrimSpace(entry.MucusSense) == "" && strings.TrimSpace(entry.MucusAppear) == ""
-
 	switch {
-	case enumDropped(entry.Flow, input.Flow, models.FlowNone),
-		enumDropped(entry.SexActivity, input.SexActivity, NormalizeDaySexActivity("")),
-		legacyMucusRead && enumDropped(entry.CervicalMucus, NormalizeDayCervicalMucus(entry.CervicalMucus), NormalizeDayCervicalMucus("")),
-		enumDropped(entry.PregnancyTest, input.PregnancyTest, NormalizeDayPregnancyTest("")),
-		enumDropped(entry.LHTest, input.LHTest, NormalizeDayLHTest("")):
-		return true
-	case entry.MucusSense != "" && !IsValidDayMucusSensation(entry.MucusSense),
-		entry.MucusAppear != "" && !IsValidDayMucusAppearance(entry.MucusAppear):
+	case input.Flow != NormalizeDayFlow(entry.Flow):
 		return true
 	case entry.MoodRating != 0 && input.Mood == 0,
 		entry.BBT != nil && input.BBT == nil,
@@ -483,7 +486,6 @@ func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
 		entry.NewThermo && !input.NewThermometer:
 		return true
 	case (entry.CycleStart || entry.IsUncertain) && !input.IsPeriod,
-		!cycleFactorsValid,
 		input.Notes != entry.Notes:
 		return true
 	}
@@ -493,7 +495,7 @@ func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
 // reconcileSymptoms guarantees the built-in catalog exists, indexes it by
 // normalized name, and creates any custom symptom named in the payload that is
 // not already present. A name the symptom rules refuse (too long, reserved,
-// invalid characters) is skipped, as an out-of-vocabulary field is: the day
+// invalid characters) is skipped, as an out-of-range reading is: the day
 // still imports without that association, and every later restore of the file
 // refuses it the same way. Anything else fails the whole restore: a name that
 // would be the (MaxImportCustomSymptoms+1)-th new row
