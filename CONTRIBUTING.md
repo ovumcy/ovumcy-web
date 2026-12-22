@@ -65,6 +65,7 @@ restore-fence file:
 export SECRET_KEY="$(openssl rand -hex 32)"
 mkdir -p .tmp/fence
 export CALENDAR_FEED_FENCE_PATH="$PWD/.tmp/fence/calendar-feed.fence"
+export COOKIE_SECURE=false   # plain HTTP on localhost
 go run ./cmd/ovumcy
 ```
 
