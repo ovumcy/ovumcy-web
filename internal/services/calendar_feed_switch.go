@@ -15,6 +15,7 @@ const (
 
 type calendarFeedSwitchAppState interface {
 	Get(ctx context.Context, key string) (string, bool, error)
+	Set(ctx context.Context, key string, value string) error
 	SetIfAbsent(ctx context.Context, key string, value string) (bool, error)
 	// SetFenced also moves the restore fence, so a backup taken before the write
 	// is read as a restore.
@@ -77,15 +78,23 @@ func (feedSwitch *CalendarFeedSwitch) ReadPriorUse(ctx context.Context) (Calenda
 // Resolve records a first answer and applies the operator's choice over it.
 // choice is nil when CALENDAR_FEED_ENABLED is unset. An explicit "off" ends the
 // carry-over, so a variable lost later does not bring stored links back; the
-// write moves the restore fence, so neither does an older backup. restored says
-// the fence broke continuity on this boot: the record and the links may then
-// predate an "off", so they carry nothing over.
-func (feedSwitch *CalendarFeedSwitch) Resolve(ctx context.Context, prior CalendarFeedPriorUse, restored bool, choice *bool) (CalendarFeedSwitchOutcome, error) {
+// write moves the restore fence, so neither does an older backup. Where fence
+// broke continuity, the record and the links may predate an "off", so they carry
+// nothing over. An Unanchored boot (CALENDAR_FEED_FENCE_OPTOUT) cannot tell a
+// restore and carries the feed over: the opt-out's declared residual. It has
+// just dropped the database half of the fence, and an advance would record it
+// again and make every later sign-out and password change refuse, so the write
+// there is a plain one; the next anchored boot breaks continuity anyway.
+func (feedSwitch *CalendarFeedSwitch) Resolve(ctx context.Context, prior CalendarFeedPriorUse, fence CalendarFeedRestoreFenceOutcome, choice *bool) (CalendarFeedSwitchOutcome, error) {
 	turnedOff := choice != nil && !*choice
-	carried := prior.InUse && !turnedOff && !restored
+	carried := prior.InUse && !turnedOff && !fence.ContinuityBroken
 	switch {
 	case prior.InUse && !carried:
-		if err := feedSwitch.appState.SetFenced(ctx, models.AppStateKeyCalendarFeedPriorUse, calendarFeedPriorUseNo); err != nil {
+		write := feedSwitch.appState.SetFenced
+		if fence.Unanchored {
+			write = feedSwitch.appState.Set
+		}
+		if err := write(ctx, models.AppStateKeyCalendarFeedPriorUse, calendarFeedPriorUseNo); err != nil {
 			return CalendarFeedSwitchOutcome{}, err
 		}
 	case !prior.recorded:

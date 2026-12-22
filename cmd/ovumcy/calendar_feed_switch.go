@@ -42,7 +42,7 @@ func readCalendarFeedSwitch(ctx context.Context, repositories *db.Repositories) 
 // settle takes the fence's outcome: a boot that broke continuity carries no
 // feed over, whatever the database it was handed says.
 func (boot calendarFeedSwitchBoot) settle(ctx context.Context, fence services.CalendarFeedRestoreFenceOutcome, choice *bool) (services.CalendarFeedSwitchOutcome, error) {
-	return boot.feedSwitch.Resolve(ctx, boot.prior, fence.ContinuityBroken, choice)
+	return boot.feedSwitch.Resolve(ctx, boot.prior, fence, choice)
 }
 
 // calendarFeedSwitchStartupMessage is the warning an enabled feed prints on

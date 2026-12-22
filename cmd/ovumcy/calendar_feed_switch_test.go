@@ -238,6 +238,41 @@ func TestASVS_V14_2_1_RestoredBackupDoesNotTurnTheFeedBackOn(t *testing.T) {
 	}
 }
 
+// A start under CALENDAR_FEED_FENCE_OPTOUT whose fence cannot be written has
+// dropped the database half of the marker. Turning the feed off must not record
+// one again: with it, every later sign-out and password change is refused.
+func TestCalendarFeedTurnedOffWithoutAFenceRecordsNoMarker(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "feed-switch-optout.db")})
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	t.Cleanup(func() { closeDatabase(database) })
+	repositories, fence := bootstrap.BuildRepositories(database, filepath.Join(t.TempDir(), "missing", "calendar-feed.fence"))
+	if err := repositories.AppState.Set(ctx, models.AppStateKeyCalendarFeedPriorUse, "in_use"); err != nil {
+		t.Fatalf("seed the record: %v", err)
+	}
+
+	pass, err := readCalendarFeedSwitch(ctx, repositories)
+	if err != nil || !pass.prior.InUse {
+		t.Fatalf("read switch: in use=%t, err=%v", pass.prior.InUse, err)
+	}
+	fenceOutcome, err := enforceCalendarFeedRestoreFence(ctx, fence, true)
+	if err != nil || !fenceOutcome.Unanchored {
+		t.Fatalf("restore fence = %+v, %v; want an unanchored start", fenceOutcome, err)
+	}
+	off := false
+	if got, err := pass.settle(ctx, fenceOutcome, &off); err != nil || got.Enabled {
+		t.Fatalf("settle = %+v, %v; want the feed off", got, err)
+	}
+	if _, found, err := repositories.AppState.Get(ctx, models.AppStateKeyCalendarFeedRestoreFence); err != nil || found {
+		t.Fatalf("fence marker recorded=%t, err=%v; want none", found, err)
+	}
+	if next, err := readCalendarFeedSwitch(ctx, repositories); err != nil || next.prior.InUse {
+		t.Fatalf("next start reads in use=%t, err=%v; want the record ended", next.prior.InUse, err)
+	}
+}
+
 func TestBootstrapOptionsCarryTheCalendarFeedSwitch(t *testing.T) {
 	for _, served := range []bool{false, true} {
 		if got := bootstrapOptions(runtimeConfig{CalendarFeedServed: served}).CalendarFeedEnabled; got != served {
