@@ -548,6 +548,7 @@ func TestMapUsersCreateError(t *testing.T) {
 		{"email required", services.ErrOperatorUserEmailRequired, "email is required"},
 		{"invalid email", services.ErrOperatorUserEmailInvalid, "invalid email address"},
 		{"weak password", services.ErrOperatorUserPasswordWeak, "password does not meet strength requirements (min 8 characters)"},
+		{"too long password", services.ErrOperatorUserPasswordTooLong, "password is longer than 72 bytes (bcrypt's input limit)"},
 		{"common password", services.ErrOperatorUserPasswordTooCommon, "password is too common: it is on the common-password list, or contains the app name, the account's email or the instance host; choose a less predictable one"},
 		{"duplicate", services.ErrOperatorUserEmailExists, "already exists"},
 		{"other", errors.New("boom"), "create owner"},

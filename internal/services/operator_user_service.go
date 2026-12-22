@@ -18,6 +18,8 @@ var (
 	ErrOperatorUserLookupFailed  = errors.New("operator user lookup failed")
 	ErrOperatorUserDeleteFailed  = errors.New("operator user delete failed")
 	ErrOperatorUserPasswordWeak  = errors.New("operator user password too weak")
+	// ErrOperatorUserPasswordTooLong is the bcrypt byte-limit refusal.
+	ErrOperatorUserPasswordTooLong = errors.New("operator user password too long")
 	// ErrOperatorUserPasswordTooCommon is the common-password refusal (OVW-012).
 	ErrOperatorUserPasswordTooCommon = errors.New("operator user password too common")
 	ErrOperatorUserCreateFailed      = errors.New("operator user create failed")
@@ -235,10 +237,14 @@ func (service *OperatorUserService) CreateOwner(ctx context.Context, email strin
 		return models.OperatorUserSummary{}, "", err
 	}
 	if err := ValidatePasswordStrength(rawPassword, normalizedEmail); err != nil {
-		if errors.Is(err, ErrPasswordTooCommon) {
+		switch {
+		case errors.Is(err, ErrPasswordTooLong):
+			return models.OperatorUserSummary{}, "", ErrOperatorUserPasswordTooLong
+		case errors.Is(err, ErrPasswordTooCommon):
 			return models.OperatorUserSummary{}, "", ErrOperatorUserPasswordTooCommon
+		default:
+			return models.OperatorUserSummary{}, "", ErrOperatorUserPasswordWeak
 		}
-		return models.OperatorUserSummary{}, "", ErrOperatorUserPasswordWeak
 	}
 
 	user, recoveryCode, err := service.builder.BuildOwnerUserWithRecovery(normalizedEmail, rawPassword, localSignInEnabled, now)
