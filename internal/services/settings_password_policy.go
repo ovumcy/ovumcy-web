@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
-	"golang.org/x/crypto/bcrypt"
 )
 
 var (
@@ -111,12 +110,12 @@ func (service *SettingsService) ChangePassword(ctx context.Context, attempt Reau
 		return err
 	}
 
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(newPassword), passwordHashCost)
+	hashedPassword, err := hashPassword(newPassword)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrSettingsPasswordHashFailed, err)
 	}
 
-	if err := service.users.UpdatePasswordAndRevokeSessions(ctx, user.ID, NormalizeAuthSessionVersion(user.AuthSessionVersion), string(hashedPassword), false); err != nil {
+	if err := service.users.UpdatePasswordAndRevokeSessions(ctx, user.ID, NormalizeAuthSessionVersion(user.AuthSessionVersion), hashedPassword, false); err != nil {
 		if errors.Is(err, ErrAuthSessionVersionChanged) {
 			return ErrAuthSessionVersionChanged
 		}
@@ -125,7 +124,7 @@ func (service *SettingsService) ChangePassword(ctx context.Context, attempt Reau
 	// Only a change that committed clears the budget: a correct current
 	// password whose write was refused proved nothing lasting.
 	budget.Reset(attempt)
-	user.PasswordHash = string(hashedPassword)
+	user.PasswordHash = hashedPassword
 	user.LocalAuthEnabled = true
 	user.AuthSessionVersion = NormalizeAuthSessionVersion(user.AuthSessionVersion) + 1
 	return nil
@@ -157,11 +156,11 @@ func (service *SettingsService) PrepareLocalPasswordHash(user *models.User, newP
 		return "", err
 	}
 
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(newPassword), passwordHashCost)
+	hashedPassword, err := hashPassword(newPassword)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrSettingsPasswordHashFailed, err)
 	}
-	return string(hashedPassword), nil
+	return hashedPassword, nil
 }
 
 // FinalizeLocalPasswordSetup commits a previously prepared local password

@@ -96,11 +96,11 @@ func TestRunResetPasswordByIDRefusesTheAccountsOwnEmailBeforeTheFenceGate(t *tes
 	}
 }
 
-// TestRunResetPasswordCommandCountsEdgeWhitespaceTowardTheByteLimit is the same
-// agreement for the length rule: 71 characters followed by two spaces is 73 raw
-// bytes, and the spaces are part of the password, so it is refused as over
-// bcrypt's input limit — before the fence's one-shot advance is spent.
-func TestRunResetPasswordCommandCountsEdgeWhitespaceTowardTheByteLimit(t *testing.T) {
+// TestRunResetPasswordCommandCountsEdgeWhitespaceTowardTheMaximum is the same
+// agreement for the length rule: 127 characters followed by two spaces is 129,
+// and the spaces are part of the password, so it is refused as too long —
+// before the fence's one-shot advance is spent.
+func TestRunResetPasswordCommandCountsEdgeWhitespaceTowardTheMaximum(t *testing.T) {
 	t.Parallel()
 
 	databasePath := createCLIResetDatabase(t)
@@ -111,9 +111,9 @@ func TestRunResetPasswordCommandCountsEdgeWhitespaceTowardTheByteLimit(t *testin
 		t.Fatalf("read the armed fence file: %v", err)
 	}
 
-	core := "A1" + strings.Repeat("b", 69)
-	if len(core) != 71 {
-		t.Fatalf("the fixture must sit one byte under bcrypt's limit, got %d", len(core))
+	core := "A1" + strings.Repeat("b", 125)
+	if len(core) != 127 {
+		t.Fatalf("the fixture must sit one character under the maximum, got %d", len(core))
 	}
 
 	err = runResetPasswordCommand(
@@ -123,8 +123,8 @@ func TestRunResetPasswordCommandCountsEdgeWhitespaceTowardTheByteLimit(t *testin
 		func() ([]byte, error) { return []byte(core + "  "), nil },
 		io.Discard,
 	)
-	if err == nil || !strings.Contains(err.Error(), "longer than 72 bytes") {
-		t.Fatalf("expected the padded 73-byte password to be refused as too long, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "longer than 128 characters") {
+		t.Fatalf("expected the padded 129-character password to be refused as too long, got %v", err)
 	}
 	after, err := os.ReadFile(fencePath)
 	if err != nil {
@@ -409,25 +409,21 @@ func TestRunResetPasswordCommandRejectsWeakPassword(t *testing.T) {
 	}
 }
 
-// TestRunResetPasswordCommandRejectsPasswordOverTheByteLimit is the CLI half of
+// TestRunResetPasswordCommandRejectsPasswordOverTheMaximum is the CLI half of
 // the too-long/weak split. Without its own arm this refusal falls through to the
 // default branch and reaches the operator as the raw sentinel text, and the
 // message itself would be untested — which is how a wrong string ships.
 //
-// The passphrase is the case the split exists for: 37 characters, so it looks
-// far short of any limit, but 73 bytes, and it carries an uppercase letter, a
-// lowercase letter and a digit, so length is the only rule it breaks. The
-// message names bytes on purpose — unlike the owner-facing copy, an operator
-// terminal is a place where a reader can count them.
-func TestRunResetPasswordCommandRejectsPasswordOverTheByteLimit(t *testing.T) {
+// Length is the only rule the passphrase breaks.
+func TestRunResetPasswordCommandRejectsPasswordOverTheMaximum(t *testing.T) {
 	t.Parallel()
 
 	databasePath := createCLIResetDatabase(t)
 	createCLIResetUser(t, databasePath, "cli-reset-long-password@example.com", "StrongPass1")
 
-	passphrase := "Пароль1" + strings.Repeat("ы", 30)
-	if runes, bytes := len([]rune(passphrase)), len(passphrase); runes > 72 || bytes <= 72 {
-		t.Fatalf("test setup: passphrase is %d runes / %d bytes, want <= 72 runes and > 72 bytes", runes, bytes)
+	passphrase := "Пароль1" + strings.Repeat("ы", 122)
+	if runes := len([]rune(passphrase)); runes != 129 {
+		t.Fatalf("test setup: passphrase is %d characters, want 129", runes)
 	}
 
 	err := runResetPasswordCommand(
@@ -441,9 +437,9 @@ func TestRunResetPasswordCommandRejectsPasswordOverTheByteLimit(t *testing.T) {
 		t.Fatal("expected the over-limit passphrase to be refused")
 	}
 	if strings.HasPrefix(err.Error(), "password does not meet strength requirements") {
-		t.Fatal("expected the byte-limit refusal, not the minimum-length one: the operator would be told to lengthen a password that is already too long")
+		t.Fatal("expected the too-long refusal, not the minimum-length one: the operator would be told to lengthen a password that is already too long")
 	}
-	if got := err.Error(); got != "password is longer than 72 bytes (bcrypt's input limit); note that non-ASCII characters take more than one byte each" {
+	if got := err.Error(); got != "password is longer than 128 characters" {
 		t.Fatalf("unexpected message for an over-limit password: %q", got)
 	}
 

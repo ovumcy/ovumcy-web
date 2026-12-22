@@ -73,8 +73,7 @@ func FuzzParseDayRange(f *testing.F) {
 // ValidatePasswordStrength — structured differently from the implementation and
 // kept as a standalone function so the fuzz body stays within complexity limits.
 // A password is acceptable iff it has at least 8 runes once the padding at
-// either end is peeled off, at most maxPasswordBytes bytes with it (bcrypt's
-// hard input limit), is not on the common list and does not contain the product
+// either end is peeled off, at most 128 runes with it, is not on the common list and does not contain the product
 // name. There is no composition rule.
 func passwordOracleValid(password string) bool {
 	runes := []rune(password)
@@ -86,7 +85,7 @@ func passwordOracleValid(password string) bool {
 	}
 	_, listed := commonPasswords[strings.ToLower(string(runes))]
 	return len(runes) >= 8 &&
-		len(password) <= maxPasswordBytes &&
+		len([]rune(password)) <= 128 &&
 		!listed &&
 		!strings.Contains(strings.ToLower(password), "ovumcy")
 }
@@ -104,10 +103,9 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 	for _, seed := range []string{
 		"Abcdef12", "short", "alllowercase", "ALLUPPER123",
 		"nodigitsAB", "12345678", "Пароль123", "",
-		// At-limit and over-limit seeds exercise the 72-byte bcrypt cap:
-		// 71 bytes (accepted) and 73 bytes (rejected) of otherwise-strong input.
-		"Aa1" + strings.Repeat("x", 68),
-		"Aa1" + strings.Repeat("x", 70),
+		// 128 characters (accepted) and 129 (rejected) of otherwise-strong input.
+		"Aa1" + strings.Repeat("ж", 125),
+		"Aa1" + strings.Repeat("x", 126),
 		"my-ovumcy-pass", "correct horse battery staple",
 		"        ", "  123456  ", "\u200b\u200babcdef\u2800\ufe0f",
 	} {
@@ -125,12 +123,12 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		}
 
 		// Metamorphic: appending characters never weakens an accepted password
-		// — but only while the result stays within the 72-byte cap. Appending
+		// — but only while the result stays within the maximum. Appending
 		// past the cap legitimately makes the password too long, so guard the
 		// extended length before asserting.
 		if err == nil {
 			extended := password + "xZ9"
-			if len(extended) <= maxPasswordBytes {
+			if len([]rune(extended)) <= 128 {
 				if err := ValidatePasswordStrength(extended, ""); err != nil {
 					t.Fatalf("appending characters made a strong password weak: %v", err)
 				}

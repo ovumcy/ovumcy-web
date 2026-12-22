@@ -18,7 +18,7 @@ var (
 	ErrOperatorUserLookupFailed  = errors.New("operator user lookup failed")
 	ErrOperatorUserDeleteFailed  = errors.New("operator user delete failed")
 	ErrOperatorUserPasswordWeak  = errors.New("operator user password too weak")
-	// ErrOperatorUserPasswordTooLong is the bcrypt byte-limit refusal.
+	// ErrOperatorUserPasswordTooLong is the maximum-length refusal.
 	ErrOperatorUserPasswordTooLong = errors.New("operator user password too long")
 	// ErrOperatorUserPasswordTooCommon is the common-password refusal (OVW-012).
 	ErrOperatorUserPasswordTooCommon = errors.New("operator user password too common")

@@ -3,8 +3,6 @@ package services
 import (
 	"slices"
 	"strings"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 // A password is stored and compared exactly as typed. Until this rule, every
@@ -42,10 +40,7 @@ func passwordCandidates(input string) []string {
 func matchPasswordHash(storedHash string, input string) (string, bool) {
 	matched, found := "", false
 	for _, candidate := range passwordCandidates(input) {
-		err := bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(candidate))
-		// bcrypt compares only the first 72 bytes, so a longer candidate would
-		// match any password it starts with. No stored password is that long.
-		if err == nil && !found && len(candidate) <= maxPasswordBytes {
+		if err := comparePasswordHash(storedHash, candidate); err == nil && !found {
 			matched, found = candidate, true
 		}
 	}

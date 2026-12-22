@@ -32,31 +32,18 @@ func TestValidatePasswordStrength_AcceptsStrongPassword(t *testing.T) {
 	}
 }
 
-// TestValidatePasswordStrength_EnforcesBcryptByteLimit pins the 72-byte
-// maximum: bcrypt rejects longer inputs, so the policy must catch them as a
-// stable validation error before hashing. The boundary is bytes, not code
-// points — a multi-byte passphrase can exceed it with far fewer characters.
-func TestValidatePasswordStrength_EnforcesBcryptByteLimit(t *testing.T) {
-	atLimit := "Aa1" + strings.Repeat("x", maxPasswordBytes-3)
-	if len(atLimit) != maxPasswordBytes {
-		t.Fatalf("test setup: at-limit password is %d bytes, want %d", len(atLimit), maxPasswordBytes)
-	}
-	if err := ValidatePasswordStrength(atLimit, ""); err != nil {
-		t.Fatalf("expected exactly-%d-byte password to pass, got %v", maxPasswordBytes, err)
-	}
-
-	overLimit := atLimit + "x"
-	if err := ValidatePasswordStrength(overLimit, ""); !errors.Is(err, ErrPasswordTooLong) {
-		t.Fatalf("expected ErrPasswordTooLong for %d-byte password, got %v", len(overLimit), err)
-	}
-
-	// 35 two-byte Cyrillic runes + ASCII classes = 38 runes but 73 bytes.
-	multibyte := "Aa1" + strings.Repeat("ф", 35)
-	if got := len(multibyte); got <= maxPasswordBytes {
-		t.Fatalf("test setup: multibyte password is %d bytes, want > %d", got, maxPasswordBytes)
-	}
-	if err := ValidatePasswordStrength(multibyte, ""); !errors.Is(err, ErrPasswordTooLong) {
-		t.Fatalf("expected ErrPasswordTooLong for multibyte over-limit password, got %v", err)
+// ASVS V6.2.9: the maximum is 128 characters, the same for every alphabet. It
+// is counted in code points, so a multi-byte password reaches it no sooner than
+// a Latin one.
+func TestASVS_V6_2_9_MaximumIsTheSameForEveryAlphabet(t *testing.T) {
+	for name, letter := range map[string]string{"Latin": "x", "Cyrillic": "ф", "emoji": "🦒"} {
+		atLimit := "Aa1" + strings.Repeat(letter, 125)
+		if err := ValidatePasswordStrength(atLimit, ""); err != nil {
+			t.Errorf("%s: a 128-character password was refused: %v", name, err)
+		}
+		if err := ValidatePasswordStrength(atLimit+letter, ""); !errors.Is(err, ErrPasswordTooLong) {
+			t.Errorf("%s: expected ErrPasswordTooLong for 129 characters, got %v", name, err)
+		}
 	}
 }
 
@@ -70,8 +57,8 @@ var passwordLengthCopyKeys = []string{
 }
 
 // passwordCountsAsSeveralQualifiers names, per locale, the clause carrying the
-// one fact that makes a character-stated limit honest: a letter outside the
-// Latin alphabet consumes more than one character's worth of the budget.
+// one fact that makes a character-stated limit honest: an emoji that is several
+// code points consumes more than one character's worth of the budget.
 //
 // The invariant it enforces is a CLASS, not a sentence — no owner-facing
 // message may state a bare character maximum. So the clause is required of any
@@ -89,27 +76,22 @@ var passwordCountsAsSeveralQualifiers = map[string]string{
 	i18n.LangMS: "dikira sebagai beberapa",
 }
 
-// overLimitCyrillicPassphrase is the owner's case throughout this file: 37
-// characters — nowhere near any maximum the copy could state — but 73 bytes,
-// and carrying an uppercase letter, a lowercase letter and a digit, so length
-// is the ONLY rule it breaks.
-func overLimitCyrillicPassphrase(t *testing.T) string {
+// overLimitEmojiPassphrase is 45 emoji as a reader counts them, well under the
+// maximum the copy states, but three code points each, so over it as the policy
+// counts. Length is the ONLY rule it breaks.
+func overLimitEmojiPassphrase(t *testing.T) string {
 	t.Helper()
 
-	passphrase := "Пароль1" + strings.Repeat("ы", 30)
-	if runes := len([]rune(passphrase)); runes > maxPasswordBytes {
-		t.Fatalf("test setup: passphrase is %d runes, want no more than the %d a character-based reading of the copy would allow", runes, maxPasswordBytes)
-	}
-	if bytes := len(passphrase); bytes <= maxPasswordBytes {
-		t.Fatalf("test setup: passphrase is %d bytes, want > %d", bytes, maxPasswordBytes)
+	passphrase := strings.Repeat("👩\u200d🌾", 45)
+	if runes := len([]rune(passphrase)); runes <= maxPasswordRunes {
+		t.Fatalf("test setup: passphrase is %d code points, want more than %d", runes, maxPasswordRunes)
 	}
 	return passphrase
 }
 
 // TestValidatePasswordStrengthDistinguishesTooLongFromWeak is the case that
-// read as false to the owner: a passphrase that satisfies every composition
-// rule and breaks only the byte limit was refused as "weak", under a message
-// reciting requirements it already met. Length now has its own sentinel, and
+// read as false to the owner: a passphrase that breaks only the maximum was
+// refused as "weak", under a message reciting requirements it already met. Length now has its own sentinel, and
 // the two must not be aliases — a caller switching on ErrPasswordTooLong has to
 // be able to miss ErrWeakPassword and vice versa.
 func TestValidatePasswordStrengthDistinguishesTooLongFromWeak(t *testing.T) {
@@ -117,20 +99,8 @@ func TestValidatePasswordStrengthDistinguishesTooLongFromWeak(t *testing.T) {
 		t.Fatal("ErrPasswordTooLong and ErrWeakPassword must stay distinct sentinels, or every caller's switch collapses back into one message")
 	}
 
-	atLimit := "Aa1" + strings.Repeat("x", maxPasswordBytes-3)
-	if len(atLimit) != maxPasswordBytes || len([]rune(atLimit)) != maxPasswordBytes {
-		t.Fatalf("test setup: Latin password is %d bytes / %d runes, want %d of each", len(atLimit), len([]rune(atLimit)), maxPasswordBytes)
-	}
-	if err := ValidatePasswordStrength(atLimit, ""); err != nil {
-		t.Fatalf("expected a %d-byte Latin password to be accepted, got %v", maxPasswordBytes, err)
-	}
-	if err := ValidatePasswordStrength(atLimit+"x", ""); !errors.Is(err, ErrPasswordTooLong) {
-		t.Fatalf("expected ErrPasswordTooLong for a %d-byte Latin password, got %v", maxPasswordBytes+1, err)
-	}
-
-	cyrillic := overLimitCyrillicPassphrase(t)
-	if err := ValidatePasswordStrength(cyrillic, ""); !errors.Is(err, ErrPasswordTooLong) {
-		t.Fatalf("expected ErrPasswordTooLong for a %d-character / %d-byte Cyrillic passphrase, got %v", len([]rune(cyrillic)), len(cyrillic), err)
+	if err := ValidatePasswordStrength(overLimitEmojiPassphrase(t), ""); !errors.Is(err, ErrPasswordTooLong) {
+		t.Fatalf("expected ErrPasswordTooLong for an over-limit emoji passphrase, got %v", err)
 	}
 
 	// The length failures keep the weak sentinel, so the split did not
@@ -148,7 +118,7 @@ func TestValidatePasswordStrengthDistinguishesTooLongFromWeak(t *testing.T) {
 // required either way, and a listed password is reported as listed even when it
 // also holds a context word.
 func TestValidatePasswordStrengthReportsOneRefusalByPrecedence(t *testing.T) {
-	overLong := productContextWord + strings.Repeat("x", maxPasswordBytes)
+	overLong := productContextWord + strings.Repeat("x", maxPasswordRunes)
 	if err := ValidatePasswordStrength(overLong, ""); !errors.Is(err, ErrPasswordTooLong) {
 		t.Fatalf("expected ErrPasswordTooLong to win over the context word, got %v", err)
 	}
@@ -256,8 +226,8 @@ func TestASVS_V6_2_4_BlankPasswordIsRefused(t *testing.T) {
 // sentences:
 //
 //   - Whichever owner-facing string names the maximum must carry the
-//     "counts as several" qualifier. A bare character maximum is the original
-//     defect — a 37-character passphrase refused by a message promising 72.
+//     "counts as several" qualifier. A bare character maximum is false for
+//     emoji made of several code points: 45 of them can exceed 128.
 //   - The weak-password message must not name the maximum at all. Reciting the
 //     length rule inside the composition error is what forced both messages to
 //     be long enough to push the submit button off a 375px screen.
@@ -268,9 +238,8 @@ func TestASVS_V6_2_4_BlankPasswordIsRefused(t *testing.T) {
 // passphrase was refused before the split and is refused after it. What changed
 // is which of the two messages it now gets.
 func TestPasswordLengthCopySeparatesTooLongFromWeakAndNeverStatesABareMaximum(t *testing.T) {
-	cyrillic := overLimitCyrillicPassphrase(t)
-	if err := ValidatePasswordStrength(cyrillic, ""); !errors.Is(err, ErrPasswordTooLong) {
-		t.Fatalf("expected ErrPasswordTooLong for the %d-character passphrase this copy is about, got %v", len([]rune(cyrillic)), err)
+	if err := ValidatePasswordStrength(overLimitEmojiPassphrase(t), ""); !errors.Is(err, ErrPasswordTooLong) {
+		t.Fatalf("expected ErrPasswordTooLong for the passphrase this copy is about, got %v", err)
 	}
 
 	tooLongKey := AuthErrorTranslationKey(ErrPasswordTooLong.Error())
@@ -291,7 +260,7 @@ func TestPasswordLengthCopySeparatesTooLongFromWeakAndNeverStatesABareMaximum(t 
 		t.Fatalf("passwordCountsAsSeveralQualifiers covers %d languages, the manager reports %d: %v", len(passwordCountsAsSeveralQualifiers), len(languages), languages)
 	}
 
-	maximum := strconv.Itoa(maxPasswordBytes)
+	maximum := strconv.Itoa(maxPasswordRunes)
 	for _, language := range languages {
 		qualifier, ok := passwordCountsAsSeveralQualifiers[language]
 		if !ok {
@@ -307,8 +276,14 @@ func TestPasswordLengthCopySeparatesTooLongFromWeakAndNeverStatesABareMaximum(t 
 				continue
 			}
 			if strings.Contains(sentence, maximum) && !strings.Contains(sentence, qualifier) {
-				t.Errorf("locale %q, key %q: %q names the maximum %s without the qualifier %q — a %d-character passphrase is refused by a %d-byte cap, so a bare character maximum is false for it",
-					language, copyKey, sentence, maximum, qualifier, len([]rune(cyrillic)), maxPasswordBytes)
+				t.Errorf("locale %q, key %q: %q names the maximum %s without the qualifier %q, which is false for emoji made of several code points",
+					language, copyKey, sentence, maximum, qualifier)
+			}
+		}
+
+		for _, copyKey := range []string{"auth.password_requirements", tooLongKey} {
+			if sentence := messages[copyKey]; !strings.Contains(sentence, maximum) {
+				t.Errorf("locale %q, key %q: %q must name the maximum %s", language, copyKey, sentence, maximum)
 			}
 		}
 
@@ -452,13 +427,13 @@ func TestASVS_V6_2_11_ContextWordsAreRefused(t *testing.T) {
 
 // ASVS V6.2.7 V6.2.8: the password is judged exactly as typed — no trimming,
 // no truncation: spaces inside it count toward the minimum, and edge whitespace
-// counts toward the maximum, since bcrypt gets every byte.
+// counts toward the maximum, since it is part of the stored password.
 func TestASVS_V6_2_7_PasswordIsJudgedAsTyped(t *testing.T) {
 	if err := ValidatePasswordStrength("  abc    d ", ""); err != nil {
 		t.Fatalf("an eight-character password with spaces inside was refused: %v", err)
 	}
-	if err := ValidatePasswordStrength("zebra-lamp"+strings.Repeat(" ", maxPasswordBytes), ""); !errors.Is(err, ErrPasswordTooLong) {
-		t.Fatalf("padding past the byte limit must be refused as too long, got %v", err)
+	if err := ValidatePasswordStrength("zebra-lamp"+strings.Repeat(" ", maxPasswordRunes), ""); !errors.Is(err, ErrPasswordTooLong) {
+		t.Fatalf("padding past the maximum must be refused as too long, got %v", err)
 	}
 	if err := ValidatePasswordStrength("a b c d", ""); !errors.Is(err, ErrWeakPassword) {
 		t.Fatalf("seven characters including spaces must still be too short, got %v", err)
