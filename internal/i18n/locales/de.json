@@ -1157,6 +1157,7 @@
   "settings.2fa.required_notice": "Dieser Server verlangt die Anmeldung mit zwei Faktoren. Richten Sie sie ein, um fortzufahren.",
   "settings.2fa.recovery_pointer": "Prüfen Sie als Nächstes Ihren Wiederherstellungscode in den Kontoeinstellungen:",
   "error.totp_already_enabled": "Die Zwei-Faktor-Authentifizierung ist für dieses Konto bereits aktiviert.",
+  "error.totp_setup_replaced": "Diese Einrichtungsseite wurde durch eine neuere ersetzt. Laden Sie sie neu und scannen Sie den neuen QR-Code.",
 
   "error.totp_invalid_code": "Ungültiger Authentifizierungscode. Bitte versuchen Sie es erneut.",
   "error.totp_session_expired": "Ihre Anmeldesitzung ist abgelaufen. Bitte melden Sie sich erneut an.",

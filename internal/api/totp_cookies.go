@@ -66,6 +66,10 @@ type totpSetupCookiePayload struct {
 	UserID    uint      `json:"user_id"`
 	RawSecret string    `json:"raw_secret"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// SetupID names the page this secret was shown on. It is random, says
+	// nothing about the secret, and is the only part of the payload the page
+	// also carries.
+	SetupID string `json:"setup_id"`
 }
 
 // setTOTPPendingCookie writes a short-lived sealed cookie that carries the user's
@@ -196,7 +200,7 @@ func (handler *Handler) clearTOTPPendingCookie(c fiber.Ctx) {
 // A blank rawSecret is refused the same way: the reader already rejects a
 // secretless payload, so sealing one only defers the failure to a later
 // request — both ends of the payload apply the same validation.
-func (handler *Handler) setTOTPSetupCookie(c fiber.Ctx, userID uint, rawSecret string) error {
+func (handler *Handler) setTOTPSetupCookie(c fiber.Ctx, userID uint, rawSecret string, setupID string) error {
 	if userID == 0 {
 		handler.clearTOTPSetupCookie(c)
 		return errors.New("totp setup requires an owner id")
@@ -210,6 +214,7 @@ func (handler *Handler) setTOTPSetupCookie(c fiber.Ctx, userID uint, rawSecret s
 		UserID:    userID,
 		RawSecret: rawSecret,
 		ExpiresAt: time.Now().Add(totpPendingCookieTTL),
+		SetupID:   setupID,
 	}
 	serialized, err := json.Marshal(payload)
 	if err != nil {
@@ -221,7 +226,7 @@ func (handler *Handler) setTOTPSetupCookie(c fiber.Ctx, userID uint, rawSecret s
 }
 
 // parseTOTPSetupCookie decodes and validates the TOTP setup cookie against the
-// account presenting it. Returns the raw TOTP secret and any error (including a
+// account presenting it. Returns the payload and any error (including a
 // payload minted for a different account, one naming no account at all, and
 // expiry).
 //
@@ -230,27 +235,27 @@ func (handler *Handler) setTOTPSetupCookie(c fiber.Ctx, userID uint, rawSecret s
 // matters more here: this payload carries the RAW TOTP secret of an enrollment
 // nobody completed, so an abandoned or expired one left in place keeps that
 // secret in transport on every later request of the session.
-func (handler *Handler) parseTOTPSetupCookie(c fiber.Ctx, sessionUserID uint) (string, error) {
+func (handler *Handler) parseTOTPSetupCookie(c fiber.Ctx, sessionUserID uint) (totpSetupCookiePayload, error) {
 	raw := handler.requestSealedCookie(c, totpSetupCookieSpec)
 	if raw == "" {
-		return "", errors.New("totp setup cookie missing")
+		return totpSetupCookiePayload{}, errors.New("totp setup cookie missing")
 	}
 
 	codec, err := handler.cookieCodec()
 	if err != nil {
 		handler.clearTOTPSetupCookie(c)
-		return "", err
+		return totpSetupCookiePayload{}, err
 	}
 	decoded, err := codec.open(totpSetupCookieName, raw)
 	if err != nil {
 		handler.clearTOTPSetupCookie(c)
-		return "", errors.New("totp setup cookie invalid")
+		return totpSetupCookiePayload{}, errors.New("totp setup cookie invalid")
 	}
 
 	var payload totpSetupCookiePayload
 	if err := json.Unmarshal(decoded, &payload); err != nil {
 		handler.clearTOTPSetupCookie(c)
-		return "", errors.New("totp setup cookie malformed")
+		return totpSetupCookiePayload{}, errors.New("totp setup cookie malformed")
 	}
 	// The owner id sealed into the payload is never trusted alone: it only
 	// counts when it matches the account presenting it, and a zero id on either
@@ -260,18 +265,18 @@ func (handler *Handler) parseTOTPSetupCookie(c fiber.Ctx, sessionUserID uint) (s
 	// fails closed — the enrollment is restarted, not silently re-attributed.
 	if !sealedPayloadBelongsToSession(payload.UserID, sessionUserID) {
 		handler.clearTOTPSetupCookie(c)
-		return "", errors.New("totp setup cookie does not belong to this session")
+		return totpSetupCookiePayload{}, errors.New("totp setup cookie does not belong to this session")
 	}
 	if strings.TrimSpace(payload.RawSecret) == "" {
 		handler.clearTOTPSetupCookie(c)
-		return "", errors.New("totp setup cookie missing secret")
+		return totpSetupCookiePayload{}, errors.New("totp setup cookie missing secret")
 	}
 	if time.Now().After(payload.ExpiresAt) {
 		handler.clearTOTPSetupCookie(c)
-		return "", errors.New("totp setup cookie expired")
+		return totpSetupCookiePayload{}, errors.New("totp setup cookie expired")
 	}
 
-	return payload.RawSecret, nil
+	return payload, nil
 }
 
 // clearTOTPSetupCookie removes the TOTP setup cookie.

@@ -1157,6 +1157,7 @@
   "settings.2fa.required_notice": "Questo server richiede l'autenticazione a due fattori. Configurala per continuare.",
   "settings.2fa.recovery_pointer": "Poi controlla il tuo codice di recupero nelle impostazioni dell'account:",
   "error.totp_already_enabled": "L'autenticazione a due fattori è già attiva per questo account.",
+  "error.totp_setup_replaced": "Questa pagina di configurazione è stata sostituita da una più recente. Ricaricala e scansiona il nuovo codice QR.",
 
   "error.totp_invalid_code": "Codice di autenticazione non valido. Riprova.",
   "error.totp_session_expired": "La tua sessione di accesso è scaduta. Accedi di nuovo.",

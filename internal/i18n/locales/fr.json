@@ -1204,6 +1204,7 @@
   "settings.2fa.required_notice": "Ce serveur exige l'authentification à deux facteurs. Configurez-la pour continuer.",
   "settings.2fa.recovery_pointer": "Vérifiez ensuite votre code de récupération dans les paramètres du compte :",
   "error.totp_already_enabled": "L'authentification à deux facteurs est déjà activée pour ce compte.",
+  "error.totp_setup_replaced": "Cette page de configuration a été remplacée par une plus récente. Rechargez-la et scannez le nouveau code QR.",
 
   "error.totp_invalid_code": "Code d'authentification invalide. Veuillez réessayer.",
   "error.totp_session_expired": "Votre session de connexion a expiré. Veuillez vous reconnecter.",

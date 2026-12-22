@@ -44,18 +44,18 @@ func newTOTPCookieTestApp(t *testing.T, secretKey []byte) (*fiber.App, *Handler)
 	app.Get("/seal-setup", func(c fiber.Ctx) error {
 		userID := uint(fiber.Query(c, "user_id", 0))
 		raw := c.Query("raw_secret", "")
-		if err := handler.setTOTPSetupCookie(c, userID, raw); err != nil {
+		if err := handler.setTOTPSetupCookie(c, userID, raw, "test-setup"); err != nil {
 			return c.Status(fiber.StatusInternalServerError).SendString(err.Error())
 		}
 		return c.SendStatus(fiber.StatusOK)
 	})
 	app.Get("/parse-setup", func(c fiber.Ctx) error {
 		sessionUserID := uint(fiber.Query(c, "user_id", 0))
-		raw, err := handler.parseTOTPSetupCookie(c, sessionUserID)
+		pending, err := handler.parseTOTPSetupCookie(c, sessionUserID)
 		if err != nil {
 			return c.Status(fiber.StatusBadRequest).SendString(err.Error())
 		}
-		return c.JSON(fiber.Map{"raw_secret": raw})
+		return c.JSON(fiber.Map{"raw_secret": pending.RawSecret})
 	})
 	return app, handler
 }

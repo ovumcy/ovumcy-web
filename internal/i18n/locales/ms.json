@@ -1118,6 +1118,7 @@
   "settings.2fa.required_notice": "Pelayan ini mewajibkan pengesahan dua faktor. Sediakannya untuk meneruskan.",
   "settings.2fa.recovery_pointer": "Seterusnya, semak kod pemulihan anda dalam tetapan akaun:",
   "error.totp_already_enabled": "Pengesahan dua faktor sudah dihidupkan untuk akaun ini.",
+  "error.totp_setup_replaced": "Halaman persediaan ini telah digantikan oleh yang lebih baharu. Muat semula dan imbas kod QR baharu.",
   "error.totp_invalid_code": "Kod pengesahan tidak sah. Cuba lagi.",
   "error.totp_session_expired": "Sesi log masuk anda telah tamat. Log masuk semula.",
   "error.totp_internal_error": "Ada sesuatu yang tidak kena. Cuba lagi.",

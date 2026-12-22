@@ -1154,6 +1154,7 @@
   "settings.2fa.required_notice": "Denne server kræver totrinsbekræftelse. Slå den til for at fortsætte.",
   "settings.2fa.recovery_pointer": "Tjek derefter din gendannelseskode i kontoindstillingerne:",
   "error.totp_already_enabled": "Totrinsbekræftelse er allerede slået til.",
+  "error.totp_setup_replaced": "Denne opsætningsside er blevet erstattet af en nyere. Genindlæs den, og scan den nye QR-kode.",
   "error.totp_invalid_code": "Ugyldig godkendelseskode. Prøv igen.",
   "error.totp_session_expired": "Du har været for længe om at logge ind. Prøv igen.",
   "error.totp_internal_error": "Der gik noget galt. Prøv igen.",
