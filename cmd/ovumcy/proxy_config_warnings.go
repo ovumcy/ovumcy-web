@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
+
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 )
 
 // proxyConfigWarnings names the proxy settings that boot but weaken client-IP
@@ -15,7 +17,7 @@ func proxyConfigWarnings(proxy proxySettings) []string {
 	var warnings []string
 	if !proxy.Enabled {
 		if err := validateTrustedProxies(proxy.TrustedProxies); err != nil {
-			warnings = append(warnings, fmt.Sprintf("WARNING: TRUST_PROXY_ENABLED=false, so TRUSTED_PROXIES is not used, but it would refuse to boot once trust is on: %v.", err))
+			warnings = append(warnings, fmt.Sprintf("WARNING: TRUST_PROXY_ENABLED=false, so TRUSTED_PROXIES is not used, but it would refuse to boot once trust is on: %s.", logsafe.BootError(err)))
 		}
 		return warnings
 	}
