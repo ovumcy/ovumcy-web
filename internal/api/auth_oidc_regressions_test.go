@@ -1,10 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -686,13 +688,16 @@ func TestCrossSiteSSOSignInStartLeavesAStepupInFlight(t *testing.T) {
 	defer func() { _ = startResponse.Body.Close() }()
 	stepupCookie := readStepupCookie(t, startResponse)
 
-	request := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
-	request.Header.Set("Cookie", stepupCookie)
-	request.Header.Set(headerSecFetchSite, secFetchSiteCrossSite)
-	request.Header.Set(headerSecFetchDest, secFetchDestDocument)
-	signInStart := mustAppResponse(t, fixture.app, request)
-	defer func() { _ = signInStart.Body.Close() }()
-	assertRedirectsToLoginWithoutOIDCCookies(t, signInStart)
+	// "none" is what a link opened from a mail or chat application states.
+	for _, site := range []string{secFetchSiteCrossSite, secFetchSiteNone} {
+		request := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
+		request.Header.Set("Cookie", stepupCookie)
+		request.Header.Set(headerSecFetchSite, site)
+		request.Header.Set(headerSecFetchDest, secFetchDestDocument)
+		signInStart := mustAppResponse(t, fixture.app, request)
+		defer func() { _ = signInStart.Body.Close() }()
+		assertRedirectsToLoginWithoutOIDCCookies(t, signInStart)
+	}
 }
 
 func assertRedirectsToLoginWithoutOIDCCookies(t *testing.T, response *http.Response) {
@@ -713,11 +718,14 @@ func assertRedirectsToLoginWithoutOIDCCookies(t *testing.T, response *http.Respo
 // cookie itself. It is scoped to the callback path, so the start never receives
 // it: the requests below carry what a browser would send there, the binder.
 func TestNonFirstPartySSOSignInStartKeepsTheSignInInProgress(t *testing.T) {
-	t.Parallel()
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	var output bytes.Buffer
+	log.SetOutput(&output)
 
 	stub := newStubOIDCWorkflowService(true)
 	stub.authURL = "https://id.example.com/authorize"
-	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{cookieSecure: true, oidcService: stub})
+	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{cookieSecure: true, oidcService: stub, auditLogEnabled: true})
 
 	start := func(site, dest, purpose, cookie string) *http.Response {
 		t.Helper()
@@ -740,14 +748,19 @@ func TestNonFirstPartySSOSignInStartKeepsTheSignInInProgress(t *testing.T) {
 	binder := strings.TrimPrefix(withOIDCBinder(t, first, ""), "; ")
 	inProgress := stub.lastStartState
 
-	for _, refused := range []struct{ site, dest, purpose string }{
-		{"cross-site", "document", ""},
-		{"same-site", "document", ""},
-		{"cross-site", "image", ""},
-		{"same-origin", "iframe", ""},
-		{"same-origin", "document", "prefetch"},
+	for _, refused := range []struct{ site, dest, purpose, reason string }{
+		{"cross-site", "document", "", "off_origin_initiator"},
+		{"same-site", "document", "", "off_origin_initiator"},
+		{"cross-site", "image", "", "off_origin_initiator"},
+		{"same-origin", "iframe", "", "unsupported_destination"},
+		{"same-origin", "document", "prefetch", "speculative_load"},
+		{"none", "document", "", "no_initiator"},
 	} {
+		output.Reset()
 		assertRedirectsToLoginWithoutOIDCCookies(t, start(refused.site, refused.dest, refused.purpose, binder))
+		if line := securityEventLine(t, output.String(), "auth.oidc_start", "denied"); !strings.Contains(line, `reason="`+refused.reason+`"`) {
+			t.Fatalf("a %s %s %s start: want reason %q, got %q", refused.site, refused.dest, refused.purpose, refused.reason, line)
+		}
 		if stub.lastStartState != inProgress {
 			t.Fatalf("a %s %s %s start reached the provider handshake", refused.site, refused.dest, refused.purpose)
 		}
