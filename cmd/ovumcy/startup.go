@@ -77,6 +77,8 @@ func logStartup(config runtimeConfig) {
 	}
 	if !config.CookieSecure {
 		log.Printf("WARNING: COOKIE_SECURE=false — auth cookies are sent without the Secure flag and can be intercepted over plain HTTP. Set COOKIE_SECURE=true when serving over HTTPS (directly or behind a TLS-terminating proxy).")
+	} else if config.CookieSecureUnset {
+		log.Printf("NOTE: COOKIE_SECURE is unset, so it is on (up to v3.0.1 it was off) — browsers keep the sign-in cookies only on an https:// address. If this server is opened over plain http://, sign-in and sign-up do not work: set COOKIE_SECURE=false. On an HTTPS server set COOKIE_SECURE=true, which also sends Strict-Transport-Security.")
 	}
 	if !config.Proxy.Enabled {
 		log.Printf("WARNING: TRUST_PROXY_ENABLED=false — edge rate limiters key on the direct socket peer; behind a reverse proxy every client shares one bucket. Set TRUST_PROXY_ENABLED=true, TRUSTED_PROXIES, and a proxy-overwritten PROXY_HEADER (for example X-Real-IP) when deployed behind a proxy.")

@@ -37,11 +37,14 @@ type runtimeConfig struct {
 	DefaultLanguage  string
 	RegistrationMode services.RegistrationMode
 	CookieSecure     bool
-	HSTSEnabled      bool
-	OIDC             security.OIDCConfig
-	RateLimits       rateLimitSettings
-	Proxy            proxySettings
-	AuditLogEnabled  bool
+	// CookieSecureUnset: CookieSecure is the default, not a value the operator
+	// wrote. Startup says so, because a plain-HTTP server cannot sign anyone in.
+	CookieSecureUnset bool
+	HSTSEnabled       bool
+	OIDC              security.OIDCConfig
+	RateLimits        rateLimitSettings
+	Proxy             proxySettings
+	AuditLogEnabled   bool
 	// RequestHeadersMaxBytes is REQUEST_HEADERS_MAX_BYTES: the largest request
 	// head the server reads. An unusable value refuses the boot.
 	RequestHeadersMaxBytes int
@@ -305,15 +308,14 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 		return runtimeConfig{}, err
 	}
 
-	cookieSecure, err := getEnvBoolStrict("COOKIE_SECURE", false)
+	cookieSecure, cookieSecureSet, err := resolveCookieSecure()
 	if err != nil {
 		return runtimeConfig{}, err
 	}
-	// HSTS defaults to COOKIE_SECURE (preserving the historical coupling where
-	// enabling secure cookies also pinned HTTPS) but is an independent switch:
-	// HSTS_ENABLED=false lets an operator run secure cookies without pinning
-	// browsers to HTTPS for a year, and HSTS_ENABLED=true opts in explicitly.
-	hstsEnabled, err := getEnvBoolStrict("HSTS_ENABLED", cookieSecure)
+	// HSTS follows a COOKIE_SECURE=true the operator wrote, never the default:
+	// the header pins every port of the host name to HTTPS for a year, so an
+	// upgrade must not send it unasked. HSTS_ENABLED overrides either way.
+	hstsEnabled, err := getEnvBoolStrict("HSTS_ENABLED", cookieSecure && cookieSecureSet)
 	if err != nil {
 		return runtimeConfig{}, err
 	}
@@ -354,7 +356,7 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 	// The origin carries the feed's bearer token: on an HTTPS instance an
 	// http:// origin would hand it to calendar clients in cleartext.
 	if cookieSecure && strings.HasPrefix(publicBaseURL, "http://") {
-		return runtimeConfig{}, fmt.Errorf("PUBLIC_BASE_URL %q is http:// while COOKIE_SECURE=true; use the https:// origin", publicBaseURL)
+		return runtimeConfig{}, fmt.Errorf("PUBLIC_BASE_URL %q is http:// while COOKIE_SECURE is on (the default); use the https:// origin, or set COOKIE_SECURE=false if this server is opened over plain HTTP", publicBaseURL)
 	}
 	oidcConfig, err := resolveOIDCConfig(cookieSecure, registrationMode)
 	if err != nil {
@@ -413,6 +415,7 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 		CalendarFeedFenceRequireMount: calendarFeedFenceRequireMount,
 		RegistrationMode:              registrationMode,
 		CookieSecure:                  cookieSecure,
+		CookieSecureUnset:             !cookieSecureSet,
 		HSTSEnabled:                   hstsEnabled,
 		OIDC:                          oidcConfig,
 		RateLimits: rateLimitSettings{
@@ -463,6 +466,13 @@ func resolveRegistrationMode() (services.RegistrationMode, error) {
 		return "", err
 	}
 	return mode, nil
+}
+
+// resolveCookieSecure reads COOKIE_SECURE, on unless the operator turns it off.
+// set reports whether the operator wrote a value.
+func resolveCookieSecure() (secure bool, set bool, err error) {
+	secure, err = getEnvBoolStrict("COOKIE_SECURE", true)
+	return secure, strings.TrimSpace(os.Getenv("COOKIE_SECURE")) != "", err
 }
 
 // resolveWebhookBlockPrivate reads WEBHOOK_BLOCK_PRIVATE_ADDRESSES as a

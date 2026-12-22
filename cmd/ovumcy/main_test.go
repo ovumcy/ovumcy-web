@@ -1317,9 +1317,10 @@ func TestLogStartupNotesReminderSchedulerOnlyWhenEnabled(t *testing.T) {
 }
 
 // TestLoadRuntimeConfigResolvesHSTSSwitch locks the HSTS_ENABLED contract: it
-// defaults to COOKIE_SECURE (the historical coupling, zero breaking change) but
-// an explicit true/false overrides in either direction, so an operator can run
-// secure cookies without pinning HTTPS (or opt into the pin over plain HTTP).
+// follows a written COOKIE_SECURE (the unset case is
+// TestASVS_V3_3_1_CookiesAreHTTPSOnlyUnlessTurnedOff) but an explicit
+// true/false overrides in either direction, so an operator can run secure
+// cookies without pinning HTTPS (or opt into the pin over plain HTTP).
 func TestLoadRuntimeConfigResolvesHSTSSwitch(t *testing.T) {
 	tests := []struct {
 		name         string

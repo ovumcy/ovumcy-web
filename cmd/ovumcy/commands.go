@@ -250,7 +250,7 @@ func handleLinkOIDCIdentityCommand(args []string, handlers cliCommandHandlers) (
 	if err != nil {
 		return true, fmt.Errorf("invalid database config: %w", err)
 	}
-	cookieSecure, err := getEnvBoolStrict("COOKIE_SECURE", false)
+	cookieSecure, _, err := resolveCookieSecure()
 	if err != nil {
 		return true, err
 	}
