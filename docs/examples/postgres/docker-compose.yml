@@ -56,6 +56,8 @@ services:
       SECRET_KEY: ${SECRET_KEY:-}
       SECRET_KEY_FILE: ${SECRET_KEY_FILE:-/run/secrets/ovumcy_secret_key}
       SECRET_KEY_ALLOW_WEAK: ${SECRET_KEY_ALLOW_WEAK:-}
+      SECRET_KEY_PREVIOUS: ${SECRET_KEY_PREVIOUS:-}
+      SECRET_KEY_PREVIOUS_FILE: ${SECRET_KEY_PREVIOUS_FILE:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-ovumcy}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-ovumcy}?sslmode=disable
       CALENDAR_FEED_FENCE_PATH: /app/fence/calendar-feed.fence
       CALENDAR_FEED_FENCE_OPTOUT: ${CALENDAR_FEED_FENCE_OPTOUT:-}

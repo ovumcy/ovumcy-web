@@ -44,26 +44,50 @@ func secretKeyWeaknessWarning(secret string) string {
 	if weakness == "" {
 		return ""
 	}
-	return "WARNING: SECRET_KEY " + weakness + " — a low-entropy key lets anyone holding a sealed cookie or an encrypted TOTP secret guess it offline. Generate one with `openssl rand -hex 32`; read \"Secret Handling and Rotation\" in docs/self-hosted.md first, since a rotation also revokes sessions and disarms what the old key sealed."
+	return "WARNING: SECRET_KEY " + weakness + " — a low-entropy key lets anyone holding a sealed cookie or an encrypted TOTP secret guess it offline. Generate one with `openssl rand -hex 32`; read \"Secret Handling and Rotation\" in docs/self-hosted.md first, since a rotation ends sessions and calendar feeds, and stored fields need the old key in SECRET_KEY_PREVIOUS until they are re-encrypted."
 }
 
 // secretKeyFileModeWarning reports a key file readable or writable beyond its
 // owner, and how to fix it. It never refuses the start: Docker Desktop shows
 // every shared file as 0777, whatever its mode on the host.
 func secretKeyFileModeWarning(keyFilePath string) string {
-	if keyFilePath == "" || runtime.GOOS == "windows" {
+	mode, open := keyFileOpenToOthers(keyFilePath)
+	if !open {
 		return ""
 	}
-	info, err := os.Stat(keyFilePath)
-	if err != nil || info.Mode().Perm()&0o077 == 0 {
-		return ""
-	}
-	return fmt.Sprintf("WARNING: other users of this machine can read or change the application key: the file SECRET_KEY_FILE names has mode %04o. Whoever reads it can decrypt the two-factor secrets in a copy of the database. The server keeps running. TO FIX IT with Docker Compose on Linux, run in the folder of the compose file: sudo chown 10001:10001 secrets/ovumcy_secret_key && sudo chmod 400 secrets/ovumcy_secret_key. Rootless Docker, userns-remap and Podman need another owner there: take it from the document named below. Without a container: chmod 600 on the file, as its owner. Swarm: `uid: \"10001\"` with `mode: 0400` on the secret. Kubernetes: `fsGroup: 10001` with `defaultMode: 0400` on the volume; the file then has mode 0440, open to the app's own group only, and this warning stays. Docker Desktop shows every shared file this way: there, keep the secrets folder private on the computer itself. If people you do not trust could open the file, rotate the key. See \"Key file permissions\" in docs/self-hosted.md.", info.Mode().Perm())
+	return fmt.Sprintf("WARNING: other users of this machine can read or change the application key: the file SECRET_KEY_FILE names has mode %04o. Whoever reads it can decrypt the two-factor secrets in a copy of the database. The server keeps running. TO FIX IT with Docker Compose on Linux, run in the folder of the compose file: sudo chown 10001:10001 secrets/ovumcy_secret_key && sudo chmod 400 secrets/ovumcy_secret_key. Rootless Docker, userns-remap and Podman need another owner there: take it from the document named below. Without a container: chmod 600 on the file, as its owner. Swarm: `uid: \"10001\"` with `mode: 0400` on the secret. Kubernetes: `fsGroup: 10001` with `defaultMode: 0400` on the volume; the file then has mode 0440, open to the app's own group only, and this warning stays. Docker Desktop shows every shared file this way: there, keep the secrets folder private on the computer itself. If people you do not trust could open the file, rotate the key. See \"Key file permissions\" in docs/self-hosted.md.", mode)
 }
 
-// logSecretKeyFileModeWarning prints that warning. The server calls it last, so
-// it stands at the end of the start-up log and not among the settings.
+// previousKeyFileModeWarning is the same report for SECRET_KEY_PREVIOUS_FILE:
+// that key still opens every field not yet re-encrypted, and older backups.
+func previousKeyFileModeWarning(keyFilePath string) string {
+	mode, open := keyFileOpenToOthers(keyFilePath)
+	if !open {
+		return ""
+	}
+	return fmt.Sprintf("WARNING: other users of this machine can read or change the previous application key: the file %s names has mode %04o. TO FIX IT, give that file the owner and mode of the current key file (\"Key file permissions\" in docs/self-hosted.md), or run `ovumcy reencrypt-fields` and remove the file with its setting.", previousSecretKeyFileEnv, mode)
+}
+
+// keyFileOpenToOthers reports the mode of a key file that anyone but its owner
+// can read or change. A Windows mode says nothing about that.
+func keyFileOpenToOthers(keyFilePath string) (os.FileMode, bool) {
+	if keyFilePath == "" || runtime.GOOS == "windows" {
+		return 0, false
+	}
+	info, err := os.Stat(keyFilePath)
+	if err != nil {
+		return 0, false
+	}
+	return info.Mode().Perm(), info.Mode().Perm()&0o077 != 0
+}
+
+// logSecretKeyFileModeWarning prints those warnings, the current key's last. The
+// server calls it last, so they stand at the end of the start-up log and not
+// among the settings.
 func logSecretKeyFileModeWarning() {
+	if warning := previousKeyFileModeWarning(previousKeyFileInUse()); warning != "" {
+		log.Print(warning)
+	}
 	if warning := secretKeyFileModeWarning(secretKeyFileInUse()); warning != "" {
 		log.Print(warning)
 	}
@@ -82,8 +106,8 @@ func secretKeyFileInUse() string {
 // use is not the key the operator may expect: SECRET_KEY and SECRET_KEY_FILE
 // are both set and hold different keys. SECRET_KEY wins, so removing it later
 // switches the instance to the file's key, which ends every session and leaves
-// the TOTP secrets and webhook URLs sealed under the old key unreadable. The
-// comparison is constant time, and the warning names neither key, a prefix of
+// the TOTP secrets and webhook URLs sealed under the old key unreadable unless
+// that key moves to SECRET_KEY_PREVIOUS. The comparison is constant time, and the warning names neither key, a prefix of
 // either, nor a digest. A file that cannot be read, or equal keys, warn nothing.
 func secretKeySourceConflictWarning(envKey, keyFilePath string) string {
 	if envKey == "" || keyFilePath == "" {
@@ -97,7 +121,7 @@ func secretKeySourceConflictWarning(envKey, keyFilePath string) string {
 	if subtle.ConstantTimeCompare([]byte(envKey), []byte(fileKey)) == 1 {
 		return ""
 	}
-	return "WARNING: SECRET_KEY and SECRET_KEY_FILE are both set and hold different keys. SECRET_KEY is in use and SECRET_KEY_FILE is ignored. If you remove SECRET_KEY, the instance switches to the key in SECRET_KEY_FILE: every session ends, and the TOTP secrets and webhook URLs sealed under the current key can no longer be read. Make both name the same key, or unset the one you do not mean to use, deliberately (see \"Secret Handling and Rotation\" in docs/self-hosted.md)."
+	return "WARNING: SECRET_KEY and SECRET_KEY_FILE are both set and hold different keys. SECRET_KEY is in use and SECRET_KEY_FILE is ignored. If you remove SECRET_KEY, the instance switches to the key in SECRET_KEY_FILE: every session ends, and the TOTP secrets and webhook URLs sealed under the current key can be read only while SECRET_KEY_PREVIOUS holds it. Make both name the same key, or unset the one you do not mean to use, deliberately (see \"Secret Handling and Rotation\" in docs/self-hosted.md)."
 }
 
 // isPeriodic reports whether secret is a repeated unit, the shape
