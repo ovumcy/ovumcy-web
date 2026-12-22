@@ -81,6 +81,8 @@ test.describe('Auth: recovery and reset password', () => {
 
     await checkbox.check();
     await expect(continueButton).toHaveAttribute('aria-disabled', 'false');
+    // A click by coordinates misses a button that is below the viewport.
+    await continueButton.scrollIntoViewIfNeeded();
     const continueButtonBox = await continueButton.boundingBox();
     expect(continueButtonBox).toBeTruthy();
     await page.mouse.click(
