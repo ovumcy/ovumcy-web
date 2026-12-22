@@ -25,14 +25,6 @@ func (handler *Handler) totpSetupRequired(user *models.User) bool {
 	return handler.requireTOTP && user != nil && !user.TOTPEnabled
 }
 
-// refuseStepupForTOTPSetup answers a provider step-up that would complete a
-// sensitive action for an account held at two-factor setup. These completions
-// resolve the session themselves, outside AuthRequired.
-func (handler *Handler) refuseStepupForTOTPSetup(c fiber.Ctx, action string) error {
-	handler.logSecurityError(c, action, totpSetupRequiredErrorSpec())
-	return c.Redirect().Status(fiber.StatusSeeOther).To(totpSetupPagePath)
-}
-
 // SetAcceptNextTOTPCode also accepts the code of the step after the current one.
 func (handler *Handler) SetAcceptNextTOTPCode(accept bool) {
 	handler.totpService.SetAcceptNextCode(accept)
@@ -71,9 +63,13 @@ func (handler *Handler) AuthRequired(c fiber.Ctx) error {
 	}
 
 	c.Locals(contextUserKey, user)
+	// Both gates below decide on the path the router dispatches on, and are
+	// handed the path the request arrived with so they can refuse a request the
+	// router rewrote: a release that removes dot segments before matching would
+	// otherwise route an exempt-looking spelling onto a gated handler.
+	path := httpx.RoutingNormalizedPath(c.Path())
+	wirePath := httpx.RoutingNormalizedPath(string(c.Request().URI().PathOriginal()))
 	if handler.totpSetupRequired(user) {
-		path := httpx.RoutingNormalizedPath(c.Path())
-		wirePath := httpx.RoutingNormalizedPath(string(c.Request().URI().PathOriginal()))
 		if services.ShouldEnforceTOTPSetupAccess(c.Method(), wirePath, path) {
 			if strings.HasPrefix(path, "/api/") || acceptsJSON(c) {
 				return handler.respondGlobalMappedError(c, totpSetupRequiredErrorSpec())
@@ -86,13 +82,6 @@ func (handler *Handler) AuthRequired(c fiber.Ctx) error {
 		return c.Next()
 	}
 	if services.RequiresOnboarding(user) {
-		// The gate decides on the path the router dispatches on, and is handed
-		// the path the request arrived with so it can refuse a request the
-		// router rewrote: a release that removes dot segments before matching
-		// would otherwise route an exempt-looking onboarding spelling onto a
-		// gated handler.
-		path := httpx.RoutingNormalizedPath(c.Path())
-		wirePath := httpx.RoutingNormalizedPath(string(c.Request().URI().PathOriginal()))
 		if services.ShouldEnforceOnboardingAccess(wirePath, path) {
 			if strings.HasPrefix(path, "/api/") || acceptsJSON(c) {
 				return handler.respondGlobalMappedError(c, onboardingRequiredErrorSpec())

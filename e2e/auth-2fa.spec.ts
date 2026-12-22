@@ -29,6 +29,20 @@ async function readTOTPSecret(page: Page): Promise<string> {
   return secret;
 }
 
+// Returns the authenticator code of a step later than `claimedStep`. The server
+// takes the current step and the one before it, never the next one, and a step
+// already used is spent, so this waits for the clock to reach a newer step.
+async function codeAfterStep(secret: string, claimedStep: number): Promise<string> {
+  await expect
+    .poll(currentTOTPStep, { timeout: 35_000, intervals: [1_000] })
+    .toBeGreaterThan(claimedStep);
+  return generateSync({ secret, strategy: 'totp' });
+}
+
+function currentTOTPStep(): number {
+  return Math.floor(Date.now() / 30_000);
+}
+
 test.describe('Auth: TOTP two-factor authentication', () => {
   test('setup page shows QR code and manual secret before enrollment', async ({ page }) => {
     const creds = createCredentials('2fa-setup-qr');
@@ -140,6 +154,8 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     page,
     context,
   }) => {
+    // Waits for the next code step.
+    test.slow();
     const creds = createCredentials('2fa-challenge-valid');
     await registerOwnerViaUI(page, creds);
     await continueFromRecoveryCode(page);
@@ -148,7 +164,8 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     // Enroll
     await page.goto('/settings/2fa');
     const secret = await readTOTPSecret(page);
-    const enrollCode = generateSync({ secret, strategy: 'totp' });
+    const enrolledStep = currentTOTPStep();
+    const enrollCode = generateSync({ secret, strategy: 'totp', epoch: enrolledStep * 30 });
     await page.locator('input[name="code"]').fill(enrollCode);
     await page.locator('#settings-2fa-enroll-password').fill(creds.password);
     await page.locator('form[action="/api/v1/users/current/2fa"] button[type="submit"]').click();
@@ -173,10 +190,8 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     await expect(page).toHaveURL('/auth/2fa', { timeout: 5_000 });
 
     // Provide valid code on the challenge page. Enrollment consumed the step its
-    // code matched, so the challenge takes the next step's code (inside the
-    // server's ±1-step window).
-    const challengeCode = generateSync({ secret, strategy: 'totp', epoch: Math.floor(Date.now() / 1000) + 30 });
-    await page.locator('input[name="code"]').fill(challengeCode);
+    // code matched, so the challenge needs a newer one.
+    await page.locator('input[name="code"]').fill(await codeAfterStep(secret, enrolledStep));
     await page.locator('form[action="/api/v1/sessions/2fa-challenge"] button[type="submit"]').click();
 
     // Should be on the dashboard
@@ -241,6 +256,8 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     page,
     context,
   }) => {
+    // Waits for the next code step.
+    test.slow();
     const creds = createCredentials('2fa-disable');
     await registerOwnerViaUI(page, creds);
     await continueFromRecoveryCode(page);
@@ -249,7 +266,8 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     // Enroll
     await page.goto('/settings/2fa');
     const secret = await readTOTPSecret(page);
-    const enrollCode = generateSync({ secret, strategy: 'totp' });
+    const enrolledStep = currentTOTPStep();
+    const enrollCode = generateSync({ secret, strategy: 'totp', epoch: enrolledStep * 30 });
     await page.locator('input[name="code"]').fill(enrollCode);
     await page.locator('#settings-2fa-enroll-password').fill(creds.password);
     await page.locator('form[action="/api/v1/users/current/2fa"] button[type="submit"]').click();
@@ -264,11 +282,10 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     await expect(page.locator(DISABLE_2FA_SUBMIT)).toBeVisible({ timeout: 5_000 });
 
     // Disable: the password plus a current authenticator code. The enrollment
-    // claimed its own step, so the code comes from the next one.
+    // claimed its own step, so this waits for a newer one.
+    const disableCode = await codeAfterStep(secret, enrolledStep);
     await page.locator('input[name="password"]').fill(creds.password);
-    await page
-      .locator('[data-settings-2fa-disable-code]')
-      .fill(generateSync({ secret, strategy: 'totp', epoch: Math.floor(Date.now() / 1000) + 30 }));
+    await page.locator('[data-settings-2fa-disable-code]').fill(disableCode);
     await page.locator(DISABLE_2FA_SUBMIT).click();
     // The password and the code are the confirmation: the form submits with no modal.
     await expect(page.locator('#confirm-modal')).toBeHidden();

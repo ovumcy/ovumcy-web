@@ -241,7 +241,7 @@ func TestTOTPService_findValidatedTOTPStep_ValidCodeAccepted(t *testing.T) {
 		t.Fatalf("GenerateCode: %v", err)
 	}
 
-	step, found := findValidatedTOTPStep(rawSecret, code, now)
+	step, found := findValidatedTOTPStep(rawSecret, code, now, false)
 	if !found {
 		t.Fatal("findValidatedTOTPStep returned found=false for a valid current-step code")
 	}
