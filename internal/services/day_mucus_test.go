@@ -124,8 +124,12 @@ func TestImportReadsTheMucusPairOrMapsTheLegacyField(t *testing.T) {
 	if legacy.MucusSensation != models.MucusSensationMoist || legacy.MucusAppearance != models.MucusAppearanceNone || legacy.CervicalMucus != models.CervicalMucusMoist {
 		t.Fatalf("legacy file: got %q %q %q", legacy.MucusSensation, legacy.MucusAppearance, legacy.CervicalMucus)
 	}
-	foreign := normalizeImportEntryInput(ExportJSONEntry{CervicalMucus: models.CervicalMucusCreamy, MucusSense: "slimy"})
-	if foreign.MucusSensation != models.MucusSensationNone || foreign.MucusAppearance != models.MucusAppearanceCreamy {
-		t.Fatalf("an out-of-vocabulary half counts as absent: got %q %q", foreign.MucusSensation, foreign.MucusAppearance)
+	for _, foreign := range []ExportJSONEntry{
+		{CervicalMucus: models.CervicalMucusCreamy, MucusSense: "slimy"},
+		{CervicalMucus: models.CervicalMucusCreamy, MucusAppear: "slimy"},
+	} {
+		if importEntryVocabularyValid(foreign) {
+			t.Errorf("a record with an out-of-vocabulary half was accepted: %+v", foreign)
+		}
 	}
 }

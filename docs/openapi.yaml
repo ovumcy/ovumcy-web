@@ -700,12 +700,15 @@ components:
           description: Days that already existed and were left untouched (never overwritten).
         rejected:
           type: integer
-          description: Malformed or duplicate day records dropped without writing.
+          description: |
+            Day records dropped without writing: a malformed or out-of-range
+            date, a word outside a field's vocabulary, or a second record for
+            the same day.
         adjusted:
           type: integer
           description: |
             Days among `added` written with a value left out or cut: an
-            out-of-vocabulary or out-of-range field, a temperature detail with
+            out-of-range field, a temperature detail with
             no reading kept, a period-only mark on a non-period day, notes
             over the length cap, or a custom symptom name the symptom rules
             refuse (the day keeps its other symptoms). Never more than `added`.
@@ -3611,7 +3614,8 @@ paths:
         clear-data). Every field is re-validated server-side and scoped to the
         session owner; malformed or duplicate day records are dropped and
         reported in the counts rather than aborting the restore; a day dated outside
-        `1900-01-01` through `9999-12-30` is one of them. State-mutating,
+        `1900-01-01` through `9999-12-30`, or naming a word outside a field's
+        vocabulary, is one of them. State-mutating,
         so CSRF-protected. See [docs/export.md](export.md).
       requestBody:
         required: true
@@ -3664,6 +3668,13 @@ paths:
               example:
                 error: "import file too large"
                 error_detail: { key: "import file too large", category: "validation", target: "global" }
+        '415':
+          description: |
+            The body is not declared as `application/json` (`unsupported_media_type`,
+            category `validation`). It is refused before parsing and nothing is restored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   # =========================================================================

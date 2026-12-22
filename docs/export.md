@@ -88,7 +88,7 @@ Field semantics:
 | `bbt_site` | string | Where the reading was taken: `oral`, `vaginal`, `rectal` or `axillary`; `""` when none was recorded and always `""` on a day without a reading. Absent from an export written before migration 050; import reads an absent key, an unknown site, or a site beside no reading as "not recorded". |
 | `new_thermometer` | boolean | `true` when the owner marked the reading as the first on a new thermometer. Always `false` on a day without a reading. Absent from an export written before migration 050; import reads an absent value as `false`, and drops a `true` beside no reading. |
 | `cervical_mucus` | string | One of `none`, `dry`, `moist`, `creamy`, `eggwhite`. Since migration 051 it is derived from the two fields below: the most fertile quality the day recorded, so `eggwhite` for peak-type mucus (a `wet` sensation or a `stretchy` appearance), then `creamy`, `moist`, `dry`, `none`. Kept for files and converters that read the one field. On import it is read only when the record carries neither `mucus_sensation` nor `mucus_appearance`, and is then mapped: `dry` and `moist` to the sensation, `creamy` to a `creamy` appearance, `eggwhite` to a `stretchy` appearance, `none` to `none` for both. |
-| `mucus_sensation` | string | What was felt: `none` (nothing felt), `dry`, `moist`, `wet` (wet or slippery). Absent from an export written before migration 051; import then maps `cervical_mucus` as above, and reads an unknown value as absent. |
+| `mucus_sensation` | string | What was felt: `none` (nothing felt), `dry`, `moist`, `wet` (wet or slippery). Absent from an export written before migration 051; import then maps `cervical_mucus` as above. |
 | `mucus_appearance` | string | What was seen: `none` (nothing seen), `creamy` (thick, creamy or sticky), `stretchy` (clear or stretchy). Absent from an export written before migration 051; import as for `mucus_sensation`. |
 | `pregnancy_test` | string | One of `none`, `negative`, `positive`. |
 | `lh_test` | string | One of `none`, `negative`, `positive`. A stored result only: it is never read by the cycle or ovulation estimates. Absent from an export written before it existed; import reads an absent or unknown value as `none`. |
@@ -186,11 +186,11 @@ All four keys are always present. `date_from`/`date_to` report the **extent of t
 
 `POST /api/v1/imports/json` restores a prior JSON export back into the current account. It is the inverse of `GET /api/v1/exports/json` and consumes the exact `{ "exported_at": ..., "entries": [...] }` shape documented above (`exported_at` is ignored on import).
 
-Request: `Content-Type: application/json`, body = the raw export file. Requires the `owner` role, a valid auth session, and a CSRF token in the `X-CSRF-Token` header — it is state-mutating, unlike the GET exports.
+Request: `Content-Type: application/json`, body = the raw export file; any other declared type, or none, is refused with `415 unsupported_media_type` before the body is parsed. Requires the `owner` role, a valid auth session, and a CSRF token in the `X-CSRF-Token` header — it is state-mutating, unlike the GET exports.
 
 The restore is **additive**: each entry creates its day only if the account does not already have that calendar day. Existing days are never overwritten or deleted, so no re-authentication is required at all (contrast clear-data / delete-account, which always cost one), and re-importing the same file is safe and idempotent.
 
-Every field is re-validated and sanitized server-side (the file is untrusted input): unknown enum values fall back to their neutral default, `notes` is length-capped, invalid cycle-factor keys are dropped, and `cycle_start`/`is_uncertain` are cleared on non-period days. Only one `cycle_start` is kept per period; extra marks are dropped. Built-in symptom flags map back to the owner's own catalog; names in `other_symptoms` are matched to existing symptoms or created as custom symptoms. A name the custom-symptom rules refuse (too long, invalid characters, a built-in name) is dropped from its day, as an out-of-vocabulary value is; any other failure to create one fails the whole restore. All writes are scoped to the session owner.
+Every field is re-validated and sanitized server-side (the file is untrusted input): a record naming a word outside a field's vocabulary (`flow`, `sex_activity`, `cervical_mucus`, `mucus_sensation`, `mucus_appearance`, `pregnancy_test`, `lh_test`, `bbt_site`, `cycle_factors`) is rejected as a whole, so its day can still be restored from a corrected file; an out-of-range mood or temperature is dropped from its day, `notes` is length-capped, and `cycle_start`/`is_uncertain` are cleared on non-period days. Only one `cycle_start` is kept per period; extra marks are dropped. Built-in symptom flags map back to the owner's own catalog; names in `other_symptoms` are matched to existing symptoms or created as custom symptoms. A name the custom-symptom rules refuse (too long, invalid characters, a built-in name) is dropped from its day; any other failure to create one fails the whole restore. All writes are scoped to the session owner.
 
 Response `200`:
 
@@ -200,8 +200,8 @@ Response `200`:
 
 - `added` — days created.
 - `skipped` — days that already existed and were left untouched.
-- `rejected` — malformed, out-of-range (outside 1900-01-01 to 9999-12-30) or duplicate day records dropped without writing.
-- `adjusted` — days among `added` that were written with a value dropped or cut: an unknown or out-of-range value, a temperature detail with no reading, a period-only mark on a non-period day, a refused custom-symptom name, or notes over 2000 characters.
+- `rejected` — day records dropped without writing: a malformed date or one outside 1900-01-01 to 9999-12-30, a word outside a field's vocabulary, or a second record for the same day.
+- `adjusted` — days among `added` that were written with a value dropped or cut: an out-of-range value, a temperature detail with no reading, a period-only mark on a non-period day, a refused custom-symptom name, or notes over 2000 characters.
 
 ### Size limits
 
@@ -217,7 +217,7 @@ Which cap a file meets first depends on its layout. Ovumcy's own export is inden
 
 **Compressed requests (`Content-Encoding: gzip`/`deflate`/`br`/`zstd`) are bounded by the same 16 MiB, applied twice.** The raw bytes on the wire are capped regardless of encoding, so a compressed body that is itself over 16 MiB is refused while the request is read. A well-compressed body can stay under that on the wire and still expand past 16 MiB, so the cap is applied a second time to the **decompressed** stream, and a body that crosses it is refused there too. Either way the answer is the same `413 request_too_large` and the restore never starts: the import service is never handed a partial or substituted payload, so an oversized upload is never reported as a malformed file. Uncompressed requests only ever meet the first check — their wire size and parsed size are the same number. Every other route holds a compressed body to its own 256 KiB the same two ways, and so does a restore sent without a valid session (a cookie that merely carries the session cookie's name, or an expired one, does not count), so a small compressed upload cannot expand to the restore's 16 MiB anywhere else.
 
-Error responses use stable, PII-free keys: `400 invalid import file` (not valid JSON, or a field of the wrong JSON type; nothing is restored), `400 import file records a future day`, `400 import file names too many new symptoms`, the two 413s above, and `500 failed to import data` — which a storage failure while creating a custom symptom also answers, with the whole restore rolled back.
+Error responses use stable, PII-free keys: `415 unsupported_media_type`, `400 invalid import file` (not valid JSON, or a field of the wrong JSON type; nothing is restored), `400 import file records a future day`, `400 import file names too many new symptoms`, the two 413s above, and `500 failed to import data` — which a storage failure while creating a custom symptom also answers, with the whole restore rolled back.
 
 ### Writing a file by hand
 
