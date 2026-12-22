@@ -405,6 +405,9 @@ func configureFiberMiddleware(app *fiber.App, config runtimeConfig, handler *api
 	// value, so a spoofed prefix cannot spend a victim address's budget either.
 	app.Use(api.ClientKeyMiddleware(keyGen))
 	app.Use(newRequestLogger(nil))
+	// A panic that unwound past the logger would leave no request line. The
+	// recover above it stays for a panic in the logger itself.
+	app.Use(recover.New())
 	app.Use(compress.New())
 	// Ahead of every limiter and CSRF, behind only app-wide Use middleware: both
 	// must key on the verb a form's _method makes the router run. See

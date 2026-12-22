@@ -500,6 +500,37 @@ func TestWebhookDeliveryLogsHostOnly(t *testing.T) {
 	}
 }
 
+// ASVS V16.3.4: a delivery that stops at the TLS handshake says so in the log,
+// apart from a target nobody listens on. The owner reads "unreachable" for both.
+func TestASVS_V16_3_4_WebhookDeliveryNamesATLSFailure(t *testing.T) {
+	untrusted := httptest.NewUnstartedServer(http.NotFoundHandler())
+	untrusted.Config.ErrorLog = log.New(io.Discard, "", 0)
+	untrusted.StartTLS()
+	defer untrusted.Close()
+	plain := httptest.NewServer(http.NotFoundHandler())
+	defer plain.Close()
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+
+	for name, tc := range map[string]struct{ server, reason string }{
+		"untrusted certificate": {untrusted.URL, "tls_failed"},
+		"no TLS on the port":    {strings.Replace(plain.URL, "http:", "https:", 1), "tls_failed"},
+		"nobody listening":      {strings.Replace(closed.URL, "http:", "https:", 1), "transport_error"},
+	} {
+		var err error
+		output := captureLogOutput(t, func() {
+			err = NewWebhookDeliverer(false, permissiveWebhookPolicy()).Deliver(context.Background(), tc.server+"/secret-topic", samplePayload())
+		})
+		if want := "webhook delivery failed: reason=" + tc.reason + " host=127.0.0.1"; !strings.Contains(output, want) || strings.Contains(output, "secret-topic") {
+			t.Errorf("%s: logged %q, want %q and no path", name, output, want)
+		}
+		var failure *webhookDeliveryError
+		if !errors.As(err, &failure) || failure.reason != WebhookFailureUnreachable {
+			t.Errorf("%s: error %v, want the owner's reason to stay %q", name, err, WebhookFailureUnreachable)
+		}
+	}
+}
+
 // TestWebhookDeliveryBlocksPrivateWhenGated proves the private-address gate (on
 // by default under open registration): with the gate ON, a loopback literal is
 // refused before any request; with the gate OFF (closed/invite default, or an

@@ -3,6 +3,7 @@ package services
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,9 +12,11 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -453,6 +456,13 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 		}
 	}
 
+	// The transport may still be in the handshake when Do gives up, so the hook
+	// can run beside the lines below.
+	var handshakeFailed atomic.Bool
+	request = request.WithContext(httptrace.WithClientTrace(requestCtx, &httptrace.ClientTrace{
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshakeFailed.Store(err != nil) },
+	}))
+
 	response, err := client.httpClient.Do(request)
 	if err != nil {
 		// A refused redirect or a private-address block surfaces here wrapped in
@@ -467,6 +477,9 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 		case errors.Is(err, errWebhookPrivateAddress):
 			reason = "private_address_blocked"
 			failure = WebhookFailureAddressRefused
+		case handshakeFailed.Load():
+			// For the operator's log only: the owner still reads "unreachable".
+			reason = "tls_failed"
 		}
 		log.Printf("webhook delivery failed: reason=%s host=%s", reason, parsed.Hostname())
 		// Return a HOST-ONLY error: the transport error (*url.Error) embeds the full

@@ -427,6 +427,9 @@ the sentence above it and the server log tell them apart:
 
 Other delivery failures (timeout, non-2xx, refused redirect) are logged as
 `webhook delivery failed: reason=<reason> host=<host>`, never with the URL.
+`reason=tls_failed` means the connection opened and the TLS handshake did not
+finish: an expired or untrusted certificate, a name the certificate does not
+cover, or a port that does not speak TLS.
 
 The settings page also shows the last failed attempt: its time and a short
 reason. Whatever `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` says, every network-side
