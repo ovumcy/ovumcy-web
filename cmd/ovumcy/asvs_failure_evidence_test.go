@@ -66,10 +66,14 @@ func injectStorageFault(t *testing.T, database *gorm.DB) *storageFault {
 		fault.reads(tx)
 	}
 	onWrite := func(tx *gorm.DB) {
-		// The refresh of the derived luteal length may fail without the day save
-		// that triggers it: the next save and the next boot compute it again.
+		// Two updates may fail without the change that triggers them. The derived
+		// luteal length is computed again at the next save and the next boot. The
+		// mark on a replaced session's record comes after the version bump that
+		// ended the session.
 		values, _ := tx.Statement.Dest.(map[string]any)
-		if _, derived := values["luteal_phase"]; fault.failWrite == 0 || derived && len(values) == 1 {
+		_, derived := values["luteal_phase"]
+		_, ended := values["revoked_at"]
+		if fault.failWrite == 0 || len(values) == 1 && (derived || ended && tx.Statement.Table == "auth_sessions") {
 			return
 		}
 		if fault.writes++; fault.writes == fault.failWrite {
@@ -241,7 +245,7 @@ func TestASVS_V16_5_3_AFailedWriteChangesNothing(t *testing.T) {
 		{http.MethodDelete, "/api/v1/days/" + yesterday, ``},
 		{http.MethodPost, "/api/v1/symptoms", `{"name":"Evidence","icon":"*","color":"#AA5500"}`},
 		{http.MethodPatch, current + "/profile", `{"display_name":"Evidence"}`},
-		{http.MethodPatch, current + "/interface", `{"language":"ru"}`},
+		{http.MethodPatch, current + "/interface", `{"language":"ru","theme":"dark"}`},
 		{http.MethodPatch, current + "/tracking", `{"track_bbt":true}`},
 		{http.MethodPatch, current + "/cycle", `{"cycle_length":30,"period_length":6}`},
 		{http.MethodPost, current + "/calendar-feed", `{}`},
