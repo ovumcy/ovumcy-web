@@ -180,6 +180,12 @@ func TestASVS_V3_4_1_EveryAnswerCarriesTheHeaderRules(t *testing.T) {
 		t.Errorf("the calendar feed answers %d, want its file", status)
 	}
 
+	// Bytes the server refuses to read could reset the connection before its
+	// answer is read, so the oversized body is announced and not sent.
+	trailers := make([]string, 17)
+	for i := range trailers {
+		trailers[i] = fmt.Sprintf("X-T%d", i)
+	}
 	for _, refusal := range []struct {
 		method, path, body string
 		headers            []string
@@ -187,8 +193,8 @@ func TestASVS_V3_4_1_EveryAnswerCarriesTheHeaderRules(t *testing.T) {
 	}{
 		{http.MethodHead, "/login", "", nil, http.StatusOK},
 		{http.MethodPost, "/api/v1/sessions", "{}", []string{"Content-Type: application/json"}, http.StatusForbidden},
-		{http.MethodPost, "/api/v1/sessions", strings.Repeat("x", maxOrdinaryRequestBodyBytes+1), nil, http.StatusRequestEntityTooLarge},
-		{http.MethodGet, "/login", "", []string{"X-Long: " + strings.Repeat("x", 20<<10)}, http.StatusRequestHeaderFieldsTooLarge},
+		{http.MethodPost, "/api/v1/sessions", "", []string{fmt.Sprintf("Content-Length: %d", maxOrdinaryRequestBodyBytes+1)}, http.StatusRequestEntityTooLarge},
+		{http.MethodGet, "/login", "", []string{"Trailer: " + strings.Join(trailers, ", ")}, http.StatusRequestHeaderFieldsTooLarge},
 		{http.MethodGet, "/login", "", []string{"Content-Length: x"}, http.StatusBadRequest},
 		{"PROPFIND", "/login", "", nil, http.StatusNotImplemented},
 	} {
