@@ -37,7 +37,8 @@ const (
 // trailing-slash-tolerant matching; a form it does not recognise gets the
 // smaller cap, never the larger. A restore that needs a slot (restoreNeedsSlot)
 // takes one here and gets the ordinary cap when none is free;
-// ReleaseRestoreUpload gives it back.
+// ReleaseRestoreUpload gives it back. Call it once per request, from the
+// server's HeaderReceived hook; later stages ask decodedBodyLimit.
 func (handler *Handler) RequestBodyLimitFor(header *fasthttp.RequestHeader, restoreLimit int) int {
 	userID, isRestore := handler.restoreRequestOwner(header)
 	if !isRestore {
@@ -81,10 +82,14 @@ func (handler *Handler) requestHeadSessionOwner(header *fasthttp.RequestHeader) 
 	return handler.authService.AuthSessionTokenOwnerWithoutStorage(handler.secretKey, tokenValue, time.Now())
 }
 
-// decodedBodyLimit is the per-route cap for this request, the same choice the
-// transport made for its wire body.
+// decodedBodyLimit is the cap on a compressed body once decoded, the same choice
+// the transport made for its wire body: a compressed restore was given a slot
+// there or gets the ordinary cap.
 func (handler *Handler) decodedBodyLimit(c fiber.Ctx) int {
-	return handler.RequestBodyLimitFor(&c.Request().Header, c.App().Config().BodyLimit)
+	if handler.restoreUploads.holds(&c.Request().Header) {
+		return c.App().Config().BodyLimit
+	}
+	return MaxOrdinaryRequestBodyBytes
 }
 
 // decodedBodyExceeds undoes the request's content codings in the order fiber's
