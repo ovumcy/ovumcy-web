@@ -47,6 +47,14 @@ func webhookURLPolicyWarnings(policy services.WebhookURLPolicy) []string {
 	return warnings
 }
 
+// logWebhookURLPolicyWarnings also runs in the operator commands: each reads
+// its own environment, which may be wider than the server's.
+func logWebhookURLPolicyWarnings(policy services.WebhookURLPolicy) {
+	for _, warning := range webhookURLPolicyWarnings(policy) {
+		log.Printf("%s", warning)
+	}
+}
+
 // webhookNotifyLister reads every account's stored webhook row.
 type webhookNotifyLister interface {
 	ListAllForNotify(ctx context.Context) ([]models.WebhookNotifyRecord, error)
@@ -121,9 +129,7 @@ func logStartup(config runtimeConfig) {
 	if config.RegistrationMode == services.RegistrationModeFirstOwner {
 		log.Printf("NOTE: REGISTRATION_MODE is unset (first-owner) — the web sign-up page creates this instance's first account and closes once any account exists; add further owners with `ovumcy users create`. Up to v2.5.0 an unset value meant open: set REGISTRATION_MODE=open to keep accepting sign-ups from anyone who reaches the page, or REGISTRATION_MODE=closed to refuse even the first.")
 	}
-	for _, warning := range webhookURLPolicyWarnings(config.WebhookURLPolicy) {
-		log.Printf("%s", warning)
-	}
+	logWebhookURLPolicyWarnings(config.WebhookURLPolicy)
 	if config.RegistrationMode == services.RegistrationModeOpen && !config.WebhookBlockPrivate {
 		log.Printf("WARNING: REGISTRATION_MODE=open with WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false — anyone who signs up (registration is open) can point their reminder webhook at a private/loopback/link-local address, letting this host's notify pass make blind requests to services on your internal network (SSRF). Open registration blocks private egress by default; unset WEBHOOK_BLOCK_PRIVATE_ADDRESSES (or set it to true) to restore the guard, or set REGISTRATION_MODE=closed to stop untrusted sign-ups.")
 	}

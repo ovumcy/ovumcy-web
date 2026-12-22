@@ -215,6 +215,7 @@ func handleNotifyCommand(args []string, handlers cliCommandHandlers) (bool, erro
 	if err != nil {
 		return true, err
 	}
+	logWebhookURLPolicyWarnings(urlPolicy)
 	// Strict for the same reason: a typo must not turn a refused delivery into
 	// an accepted residual.
 	fenceOptOut, err := getEnvBoolStrict(calendarFeedFenceOptOutEnv, false)
@@ -288,5 +289,6 @@ func handleWebhookCommand(args []string, handlers cliCommandHandlers) (bool, err
 	if err != nil {
 		return true, err
 	}
+	logWebhookURLPolicyWarnings(urlPolicy)
 	return true, handlers.runWebhook(databaseConfig, secretKey, urlPolicy, args[1:])
 }
