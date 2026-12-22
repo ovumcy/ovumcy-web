@@ -91,7 +91,7 @@ func (handler *Handler) persistSwitchedLanguage(c fiber.Ctx, submitted string, n
 		return APIErrorSpec{}, true
 	}
 	user := handler.optionalAuthenticatedUser(c)
-	if user == nil || !services.IsOwnerUser(user) {
+	if user == nil || !services.IsOwnerUser(user) || handler.totpSetupRequired(user) {
 		return APIErrorSpec{}, true
 	}
 	if !handler.languageSwitchNamesAccount(c, user) {

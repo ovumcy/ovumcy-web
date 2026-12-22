@@ -14,6 +14,10 @@ func onboardingRequiredErrorSpec() APIErrorSpec {
 	return globalErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "onboarding required")
 }
 
+func totpSetupRequiredErrorSpec() APIErrorSpec {
+	return globalErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "two-factor setup required")
+}
+
 func ownerAccessRequiredErrorSpec() APIErrorSpec {
 	return globalErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "owner access required")
 }

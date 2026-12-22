@@ -56,6 +56,11 @@ type runtimeConfig struct {
 	// refuses the boot.
 	SessionIdleTimeout    time.Duration
 	RememberMeIdleTimeout time.Duration
+	// TOTPAcceptNextCode is TOTP_ACCEPT_NEXT_CODE and RequireTOTP is
+	// REQUIRE_TOTP, both off by default. An unusable value refuses the boot:
+	// a mistyped requirement must not run as no requirement.
+	TOTPAcceptNextCode bool
+	RequireTOTP        bool
 	// PublicBaseURL is PUBLIC_BASE_URL, validated by api.ParsePublicBaseURL:
 	// the origin the calendar-feed subscribe URL is built from. Empty reveals
 	// the path without a host. A malformed value refuses the boot.
@@ -355,6 +360,14 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 	if err != nil {
 		return runtimeConfig{}, err
 	}
+	totpAcceptNextCode, err := getEnvBoolStrict("TOTP_ACCEPT_NEXT_CODE", false)
+	if err != nil {
+		return runtimeConfig{}, err
+	}
+	requireTOTP, err := getEnvBoolStrict("REQUIRE_TOTP", false)
+	if err != nil {
+		return runtimeConfig{}, err
+	}
 	publicBaseURL, err := api.ParsePublicBaseURL(getEnv("PUBLIC_BASE_URL", ""))
 	if err != nil {
 		return runtimeConfig{}, err
@@ -457,6 +470,8 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 		RememberMeTTLDays:      rememberMeTTLDays,
 		SessionIdleTimeout:     sessionIdleTimeout,
 		RememberMeIdleTimeout:  rememberMeIdleTimeout,
+		TOTPAcceptNextCode:     totpAcceptNextCode,
+		RequireTOTP:            requireTOTP,
 		PublicBaseURL:          publicBaseURL,
 		CalendarFeedChoice:     calendarFeedChoice,
 		WebhookBlockPrivate:    webhookBlockPrivate,

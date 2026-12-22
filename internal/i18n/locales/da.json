@@ -1151,6 +1151,7 @@
   "settings.2fa.disable_code_hint": "Ingen adgang til appen? Indtast din gendannelseskode i stedet. En gendannelseskode virker ikke længere, når den er brugt.",
   "settings.2fa.disabled_recovery_code_used_status": "Totrinsbekræftelse er slået fra. Den gendannelseskode, du brugte, virker ikke længere: opret en ny i kontoindstillingerne.",
   "settings.2fa.local_password_required": "Totrinsbekræftelse skal bekræftes med en adgangskode, og du har ikke valgt en endnu. Vælg en lokal adgangskode, og kom så tilbage.",
+  "settings.2fa.required_notice": "Denne server kræver totrinsbekræftelse. Slå den til for at fortsætte.",
   "settings.2fa.recovery_pointer": "Tjek derefter din gendannelseskode i kontoindstillingerne:",
   "error.totp_already_enabled": "Totrinsbekræftelse er allerede slået til.",
   "error.totp_invalid_code": "Ugyldig godkendelseskode. Prøv igen.",

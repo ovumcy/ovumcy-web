@@ -38,6 +38,22 @@ func (handler *Handler) ShowTOTPSetupPage(c fiber.Ctx) error {
 		"LocalPasswordRequired": !user.LocalAuthEnabled,
 	}
 
+	if handler.totpSetupRequired(user) {
+		data["TOTPRequired"] = true
+		data["HideNavigation"] = true
+		data["LocalPublicAuthEnabled"] = handler.localPublicAuthEnabled()
+	}
+	if handler.requireTOTP {
+		// Under the requirement every refusal and confirmation flashed for
+		// /settings ends up here: that page is closed until setup is done.
+		flash := handler.popFlashCookie(c)
+		if status := services.ResolveSettingsStatus(flash.SettingsSuccess); status != "" {
+			data["SuccessKey"] = services.SettingsStatusTranslationKey(status)
+		} else {
+			data["ErrorKey"] = services.AuthErrorTranslationKey(services.ResolveSettingsErrorSource(flash.SettingsError))
+		}
+	}
+
 	if user.TOTPEnabled || !user.LocalAuthEnabled {
 		return handler.render(c, "settings_2fa", data)
 	}
@@ -213,6 +229,16 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 
 	handler.clearTOTPSetupCookie(c)
 
+	// Under the requirement setup is the only page this account had, so a
+	// finished one leads into the app, the htmx form included.
+	if handler.requireTOTP && !acceptsJSON(c) {
+		if services.RequiresOnboarding(user) {
+			return redirectToPath(c, "/onboarding")
+		}
+		handler.setFlashCookie(c, FlashPayload{SettingsSuccess: "two_factor_enabled"})
+		return redirectToPath(c, "/settings")
+	}
+
 	if isHTMX(c) {
 		return handler.respondTOTPPanel(c, user, totpPanelEnabled)
 	}
@@ -353,5 +379,9 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 	// enrollment arm of ShowTOTPSetupPage, which would mint a fresh TOTP seed
 	// and a new setup cookie for an owner who just asked for the opposite.
 	handler.setFlashCookie(c, FlashPayload{SettingsSuccess: flashSlug})
+	if handler.requireTOTP {
+		// The account is back at setup, which shows the confirmation itself.
+		return c.Redirect().Status(fiber.StatusSeeOther).To(totpSetupPagePath)
+	}
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }

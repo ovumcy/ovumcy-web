@@ -101,6 +101,9 @@ func (handler *Handler) completeSessionRevokeStepup(c fiber.Ctx, state oidcStepu
 		handler.logSecurityError(c, sessionRevokeStepupAction, spec)
 		return handler.redirectSettingsRefusal(c, spec)
 	}
+	if handler.totpSetupRequired(user) {
+		return handler.refuseStepupForTOTPSetup(c, sessionRevokeStepupAction)
+	}
 	if user.LocalAuthEnabled {
 		spec := settingsErasureNeedsAccountPasswordErrorSpec()
 		handler.logSecurityError(c, sessionRevokeStepupAction, spec)

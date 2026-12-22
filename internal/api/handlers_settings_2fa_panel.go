@@ -46,6 +46,7 @@ func (handler *Handler) respondTOTPPanel(c fiber.Ctx, user *models.User, outcome
 		"TOTPEnabled":           fresh.TOTPEnabled,
 		"LocalPasswordRequired": !fresh.LocalAuthEnabled,
 		"PanelOutcome":          outcome,
+		"TOTPRequired":          handler.totpSetupRequired(&fresh),
 		"PanelStatus":           httpx.DismissibleStatusOKTemplateHTML(translateMessage(messages, statusKey), localizedStatusDismissLabel(messages)),
 	}
 	c.Set("HX-Retarget", "#settings-2fa-panel")

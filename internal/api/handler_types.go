@@ -62,6 +62,8 @@ type Handler struct {
 	auditLogEnabled      bool
 	assetVersion         string
 	rememberMeTTL        time.Duration
+	// requireTOTP is REQUIRE_TOTP; see totpSetupRequired.
+	requireTOTP bool
 	// publicBaseURL is PUBLIC_BASE_URL, validated; empty when unset.
 	publicBaseURL string
 	// sessionIssuanceFault is nil in production. A test sets it to fail session

@@ -1115,6 +1115,7 @@
   "settings.2fa.disable_code_hint": "Tiada akses kepada aplikasi? Masukkan kod pemulihan anda. Kod pemulihan tidak lagi berfungsi selepas digunakan.",
   "settings.2fa.disabled_recovery_code_used_status": "Pengesahan dua faktor dimatikan. Kod pemulihan yang anda gunakan tidak lagi berfungsi: cipta kod baharu dalam tetapan akaun.",
   "settings.2fa.local_password_required": "Pengesahan dua faktor disahkan dengan kata laluan akaun anda, dan akaun ini belum mempunyainya. Tetapkan kata laluan setempat dahulu, kemudian kembali ke sini.",
+  "settings.2fa.required_notice": "Pelayan ini mewajibkan pengesahan dua faktor. Sediakannya untuk meneruskan.",
   "settings.2fa.recovery_pointer": "Seterusnya, semak kod pemulihan anda dalam tetapan akaun:",
   "error.totp_already_enabled": "Pengesahan dua faktor sudah dihidupkan untuk akaun ini.",
   "error.totp_invalid_code": "Kod pengesahan tidak sah. Cuba lagi.",

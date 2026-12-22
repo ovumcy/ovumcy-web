@@ -74,6 +74,18 @@ func logPolicyRefusedWebhooks(ctx context.Context, users webhookNotifyLister, se
 	}
 }
 
+// twoFactorNotices names a widened code window and a required second factor.
+func twoFactorNotices(config runtimeConfig) []string {
+	var notices []string
+	if config.TOTPAcceptNextCode {
+		notices = append(notices, "WARNING: TOTP_ACCEPT_NEXT_CODE=true — two-factor sign-in also accepts the code of the next 30-second step, so a code is usable before its time. Set the clock of the server and of the authenticator instead, then unset it.")
+	}
+	if config.RequireTOTP {
+		notices = append(notices, "NOTE: REQUIRE_TOTP=true — an account without two-factor sign-in reaches only its setup page and sign-out until it is set up. Until then anyone who knows its password can set it up. Calendar feed links and webhooks are not stopped.")
+	}
+	return notices
+}
+
 func logStartup(config runtimeConfig) {
 	_, address := listenTarget(config.ListenAddress, config.Port)
 	log.Printf(
@@ -108,6 +120,9 @@ func logStartup(config runtimeConfig) {
 	}
 	if config.RequestHeadersMaxBytes > requestHeadersMaxBytesDefault {
 		log.Printf("NOTE: REQUEST_HEADERS_MAX_BYTES=%d — request headers may take up to %d bytes instead of %d. Every open connection, signed in or not, holds at least that much memory and up to three times as much.", config.RequestHeadersMaxBytes, config.RequestHeadersMaxBytes, requestHeadersMaxBytesDefault)
+	}
+	for _, notice := range twoFactorNotices(config) {
+		log.Printf("%s", notice)
 	}
 	if config.Proxy.Enabled {
 		log.Printf("trusted proxy config: header=%s trusted_proxy_count=%d", config.Proxy.Header, len(config.Proxy.TrustedProxies))
