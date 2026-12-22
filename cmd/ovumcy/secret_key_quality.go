@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/subtle"
 	"fmt"
+	"log"
 	"os"
 	"runtime"
 	"strings"
@@ -16,26 +17,56 @@ import (
 // 16. Repeats like 32 x "a" or "ovumcy-" x 5 fall far below it.
 const minSecretKeyDistinctRunes = 10
 
-// secretKeyWarnings reports what a boot should warn about in an accepted
-// SECRET_KEY: low character diversity, and a SECRET_KEY_FILE readable or
-// writable beyond its owner. Warnings, not refusals: an existing instance's
-// key seals its cookies and encrypted columns, so refusing it would strand
-// the data it protects. The key value never appears in a warning.
-func secretKeyWarnings(secret, keyFilePath string) []string {
-	var warnings []string
+// secretKeyWeakness says why an accepted SECRET_KEY is too weak, or "" when
+// nothing shows that it is: fewer than 32 characters of text in a UTF-16 file,
+// low character diversity, or a repeated block. It never holds the key value.
+func secretKeyWeakness(secret string) string {
+	// A UTF-16 file passes the byte floor at half its decoded length.
+	if textLength, isUTF16 := utf16TextLength(secret); isUTF16 && textLength < 32 {
+		return fmt.Sprintf("comes from a UTF-16 file and carries %d characters of text, below the 32 character floor: its effective strength is lower than the floor allows", textLength)
+	}
 	distinct := make(map[rune]struct{})
 	for _, r := range secret {
 		distinct[r] = struct{}{}
 	}
 	if len(distinct) < minSecretKeyDistinctRunes || isPeriodic(secret) {
-		warnings = append(warnings, fmt.Sprintf("WARNING: SECRET_KEY has only %d distinct characters or repeats one block — a low-entropy key lets anyone holding a sealed cookie or an encrypted TOTP secret guess it offline. Generate one with `openssl rand -hex 32`; read \"Secret Handling and Rotation\" in docs/self-hosted.md first, since a rotation also revokes sessions and disarms what the old key sealed.", len(distinct)))
+		return fmt.Sprintf("has only %d distinct characters or repeats one block", len(distinct))
 	}
-	if keyFilePath != "" && runtime.GOOS != "windows" {
-		if info, err := os.Stat(keyFilePath); err == nil && info.Mode().Perm()&0o077 != 0 {
-			warnings = append(warnings, fmt.Sprintf("WARNING: SECRET_KEY_FILE has mode %04o — other local users can read or change the instance key. Restrict it to its owner (chmod 600; `mode: 0400` on a Compose/Swarm secret; `defaultMode: 0400` on a Kubernetes secret volume).", info.Mode().Perm()))
-		}
+	return ""
+}
+
+// secretKeyWeaknessWarning is what a start prints about a weak key it accepts.
+// A server that already ran is never refused: its key seals its cookies and
+// encrypted columns, so a refusal would strand the data it protects.
+// refuseWeakKeyOnNewServer covers a new one.
+func secretKeyWeaknessWarning(secret string) string {
+	weakness := secretKeyWeakness(secret)
+	if weakness == "" {
+		return ""
 	}
-	return warnings
+	return "WARNING: SECRET_KEY " + weakness + " — a low-entropy key lets anyone holding a sealed cookie or an encrypted TOTP secret guess it offline. Generate one with `openssl rand -hex 32`; read \"Secret Handling and Rotation\" in docs/self-hosted.md first, since a rotation also revokes sessions and disarms what the old key sealed."
+}
+
+// secretKeyFileModeWarning reports a key file readable or writable beyond its
+// owner, and how to fix it. It never refuses the start: Docker Desktop shows
+// every shared file as 0777, whatever its mode on the host.
+func secretKeyFileModeWarning(keyFilePath string) string {
+	if keyFilePath == "" || runtime.GOOS == "windows" {
+		return ""
+	}
+	info, err := os.Stat(keyFilePath)
+	if err != nil || info.Mode().Perm()&0o077 == 0 {
+		return ""
+	}
+	return fmt.Sprintf("WARNING: other users of this machine can read or change the application key: the file SECRET_KEY_FILE names has mode %04o. Whoever reads it can decrypt the two-factor secrets in a copy of the database. The server keeps running. TO FIX IT with Docker Compose on Linux, run in the folder of the compose file: sudo chown 10001:10001 secrets/ovumcy_secret_key && sudo chmod 400 secrets/ovumcy_secret_key. Without a container: chmod 600 on the file, as its owner. Swarm: `mode: 0400` on the secret. Kubernetes: `defaultMode: 0400` on the volume. Docker Desktop shows every shared file this way: there, keep the secrets folder private on the computer itself. If people you do not trust could open the file, rotate the key. See \"Key file permissions\" in docs/self-hosted.md.", info.Mode().Perm())
+}
+
+// logSecretKeyFileModeWarning prints that warning. The server calls it last, so
+// it stands at the end of the start-up log and not among the settings.
+func logSecretKeyFileModeWarning() {
+	if warning := secretKeyFileModeWarning(secretKeyFileInUse()); warning != "" {
+		log.Print(warning)
+	}
 }
 
 // secretKeyFileInUse names the SECRET_KEY_FILE path when it, not SECRET_KEY,

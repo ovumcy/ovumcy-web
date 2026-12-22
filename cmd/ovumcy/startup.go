@@ -151,4 +151,5 @@ func logStartup(config runtimeConfig) {
 	if config.RegistrationMode == services.RegistrationModeOpen && !config.WebhookBlockPrivate {
 		log.Printf("WARNING: REGISTRATION_MODE=open with WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false — anyone who signs up (registration is open) can point their reminder webhook at a private/loopback/link-local address, letting this host's notify pass make blind requests to services on your internal network (SSRF). Open registration blocks private egress by default; unset WEBHOOK_BLOCK_PRIVATE_ADDRESSES (or set it to true) to restore the guard, or set REGISTRATION_MODE=closed to stop untrusted sign-ups.")
 	}
+	logSecretKeyFileModeWarning()
 }

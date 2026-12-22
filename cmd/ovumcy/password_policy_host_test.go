@@ -57,7 +57,7 @@ func TestPasswordSettingCommandsHandTheInstanceHostToThePolicy(t *testing.T) {
 			judge()
 			return nil
 		},
-		runUsers: func(db.Config, func() (bool, error), []string) error {
+		runUsers: func(db.Config, func() (bool, error), func() error, []string) error {
 			judge()
 			return nil
 		},

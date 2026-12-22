@@ -13,18 +13,21 @@ import (
 
 	"strconv"
 
+	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 // RunUsersCommand runs `ovumcy users`. localSignInEnabled reports whether the
-// instance's OIDC_LOGIN_MODE leaves local sign-in on; only `create` resolves it.
-func RunUsersCommand(databaseConfig db.Config, localSignInEnabled func() (bool, error), args []string) error {
-	return runUsersCommandIn(databaseConfig, localSignInEnabled, args, calendarFeedFencePath(), os.Stdin, os.Stdout)
+// instance's OIDC_LOGIN_MODE leaves local sign-in on, and newServerKeyRefusal is
+// the error a new server refuses to start with over its SECRET_KEY; only `create`
+// resolves either.
+func RunUsersCommand(databaseConfig db.Config, localSignInEnabled func() (bool, error), newServerKeyRefusal func() error, args []string) error {
+	return runUsersCommandIn(databaseConfig, localSignInEnabled, newServerKeyRefusal, args, calendarFeedFencePath(), os.Stdin, os.Stdout)
 }
 
-func runUsersCommandIn(databaseConfig db.Config, localSignInEnabled func() (bool, error), args []string, fencePath string, input io.Reader, output io.Writer) error {
+func runUsersCommandIn(databaseConfig db.Config, localSignInEnabled func() (bool, error), newServerKeyRefusal func() error, args []string, fencePath string, input io.Reader, output io.Writer) error {
 	if len(args) == 0 {
 		return errors.New("usage: ovumcy users <list|delete|create|set-email>")
 	}
@@ -69,6 +72,9 @@ func runUsersCommandIn(databaseConfig db.Config, localSignInEnabled func() (bool
 	case "create":
 		action := usersCreateJournalAction(service, args[1:])
 		return runJournaled(repositories.OperatorActions, action, func() error {
+			if err := refuseCreateOnNewServer(repositories, newServerKeyRefusal); err != nil {
+				return err
+			}
 			return runUsersCreate(service, fencePath, fence, localSignInEnabled, args[1:], input, output, action.unchanged)
 		})
 	case "set-email":
@@ -79,6 +85,22 @@ func runUsersCommandIn(databaseConfig db.Config, localSignInEnabled func() (bool
 	default:
 		return errors.New("usage: ovumcy users <list|delete|create|set-email>") // codecov:ignore -- unreachable: the subcommand is validated in the switch above
 	}
+}
+
+// refuseCreateOnNewServer stops `users create` where the server itself would
+// refuse to start: the first account makes the server an existing one, and an
+// existing server only warns about a weak key.
+func refuseCreateOnNewServer(repositories *db.Repositories, newServerKeyRefusal func() error) error {
+	ctx, cancel := bootstrap.PassContext()
+	defer cancel()
+	isNew, err := bootstrap.IsNewServer(ctx, repositories)
+	if err != nil {
+		return fmt.Errorf("check whether this server is new: %w", err)
+	}
+	if !isNew {
+		return nil
+	}
+	return newServerKeyRefusal()
 }
 
 // The three builders below describe the journal row of a users subcommand from

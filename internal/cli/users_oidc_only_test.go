@@ -14,10 +14,13 @@ import (
 func localSignInOn() (bool, error)  { return true, nil }
 func localSignInOff() (bool, error) { return false, nil }
 
+// strongKey is the key check of an instance whose SECRET_KEY a new server accepts.
+func strongKey() error { return nil }
+
 // runUsersCommand is the runner the users tests drive on an instance with local
 // sign-in on; the oidc_only cases below call runUsersCommandIn directly.
 func runUsersCommand(databaseConfig db.Config, args []string, fencePath string, input io.Reader, output io.Writer) error {
-	return runUsersCommandIn(databaseConfig, localSignInOn, args, fencePath, input, output)
+	return runUsersCommandIn(databaseConfig, localSignInOn, strongKey, args, fencePath, input, output)
 }
 
 // Under OIDC_LOGIN_MODE=oidc_only nothing redeems a recovery code, so the CLI
@@ -37,6 +40,7 @@ func TestRunUsersCommandCreateOnAnOIDCOnlyInstanceIssuesNoRecoveryCode(t *testin
 			err := runUsersCommandIn(
 				db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath},
 				localSignInOff,
+				strongKey,
 				args,
 				armOperatorFence(t, databasePath),
 				strings.NewReader("StrongPass1\n"),

@@ -62,6 +62,8 @@ func main() {
 	// The schema check comes first: every pass below assumes the schema the
 	// migrations built, and it only reads.
 	mustVerifySchemaInvariants(repositories)
+	// Before any pass writes: a refused start must leave the server new.
+	mustRefuseWeakKeyOnNewServer(repositories, config)
 	// Every boot pass must run after mustOpenDatabase (migrations applied) and
 	// before any listener exists: no feed poll can race the revocation, no
 	// request can observe a half-repaired identity, and no surface can render a
@@ -103,11 +105,12 @@ func main() {
 	// (an already-closed channel when the scheduler is disabled).
 	schedulerDone := startReminderScheduler(sigCtx, config, repositories, i18nManager)
 
-	logStartup(config)
 	webhookCheckCtx, cancelWebhookCheck := bootPassContext()
 	logPolicyRefusedWebhooks(webhookCheckCtx, repositories.Users,
 		services.NewWebhookSettingsService(repositories.Users, []byte(config.SecretKey)).WithURLPolicy(config.WebhookURLPolicy))
 	cancelWebhookCheck()
+	// Last: it ends with the key-file warning, which must close the start-up log.
+	logStartup(config)
 	network, address := listenTarget(config.ListenAddress, config.Port)
 	err = runServer(app, network, address)
 	close(served)
@@ -231,6 +234,12 @@ func mustVerifySchemaInvariants(repositories *db.Repositories) {
 	defer cancel()
 	if err := bootstrap.VerifySchemaInvariants(ctx, repositories); err != nil {
 		log.Fatalf("schema check failed: %s", logsafe.BootError(err)) // codecov:ignore -- log.Fatalf exits the process; TestServerRefusesToStartWithoutTheNormalizedEmailIndex pins the exit through the built binary
+	}
+}
+
+func mustRefuseWeakKeyOnNewServer(repositories *db.Repositories, config runtimeConfig) {
+	if err := refuseWeakKeyOnNewServer(repositories, config.SecretKey, config.SecretKeyAllowWeak); err != nil {
+		log.Fatal(logsafe.BootError(err)) // codecov:ignore -- log.Fatal exits the process; the refusal is tested through refuseWeakKeyOnNewServer
 	}
 }
 

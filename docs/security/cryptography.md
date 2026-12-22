@@ -73,9 +73,9 @@ This policy follows the key life cycle of NIST SP 800-57 Part 1. Ovumcy has one 
 
 | Stage | Rule |
 | --- | --- |
-| Generation | The operator generates 32 random bytes with a cryptographic generator, for example `openssl rand -hex 32`. A value under 32 characters or a known placeholder is refused at start; a repetitive one is accepted with a warning. |
+| Generation | The operator generates 32 random bytes with a cryptographic generator, for example `openssl rand -hex 32`. A value under 32 characters or a known placeholder is refused at start. A repetitive one is refused on a new server, unless `SECRET_KEY_ALLOW_WEAK=true`, and accepted with a warning on one that has already run. |
 | Distribution | One instance, one key. Do not reuse it on another instance, and do not give it to the owners of accounts. |
-| Storage | A file readable only by the app's user, passed through `SECRET_KEY_FILE`. The app warns at start when other local users can read or change it. |
+| Storage | A file readable only by the app's user, passed through `SECRET_KEY_FILE`. When other local users can read or change it, the app still starts; the last start-up line says so and how to fix it ([Key file permissions](../self-hosted.md#key-file-permissions)). |
 | Access | The server process and the operator. |
 | Use | Only the purposes in the [SECRET_KEY Usage Map](#secret_key-usage-map), each separated from the others as that map states. Never use it to encrypt backups, for TLS, or as a password. |
 | Backup | Keep one copy apart from the database backups: together they open every encrypted column. |

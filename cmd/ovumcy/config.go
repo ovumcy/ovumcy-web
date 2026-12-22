@@ -40,11 +40,14 @@ type runtimeConfig struct {
 	// CookieSecureUnset: CookieSecure is the default, not a value the operator
 	// wrote. Startup says so, because a plain-HTTP server cannot sign anyone in.
 	CookieSecureUnset bool
-	HSTSEnabled       bool
-	OIDC              security.OIDCConfig
-	RateLimits        rateLimitSettings
-	Proxy             proxySettings
-	AuditLogEnabled   bool
+	// SecretKeyAllowWeak is SECRET_KEY_ALLOW_WEAK: a new server starts under a
+	// weak key instead of being refused. An unusable value refuses the boot.
+	SecretKeyAllowWeak bool
+	HSTSEnabled        bool
+	OIDC               security.OIDCConfig
+	RateLimits         rateLimitSettings
+	Proxy              proxySettings
+	AuditLogEnabled    bool
 	// RequestHeadersMaxBytes is REQUEST_HEADERS_MAX_BYTES: the largest request
 	// head the server reads. An unusable value refuses the boot.
 	RequestHeadersMaxBytes int
@@ -292,6 +295,10 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 	if err != nil {
 		return runtimeConfig{}, fmt.Errorf("invalid SECRET_KEY: %w", err)
 	}
+	secretKeyAllowWeak, err := getEnvBoolStrict(secretKeyAllowWeakEnv, false)
+	if err != nil {
+		return runtimeConfig{}, err
+	}
 
 	databaseConfig, err := resolveDatabaseConfig()
 	if err != nil {
@@ -475,6 +482,7 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 		AuditLogEnabled:        auditLogEnabled,
 		RequestHeadersMaxBytes: requestHeadersMaxBytes,
 		MaxOpenConnections:     maxOpenConnections,
+		SecretKeyAllowWeak:     secretKeyAllowWeak,
 		RememberMeTTLDays:      rememberMeTTLDays,
 		SessionIdleTimeout:     sessionIdleTimeout,
 		RememberMeIdleTimeout:  rememberMeIdleTimeout,
@@ -732,13 +740,7 @@ func resolveSecretKey() (string, error) {
 	if len(secret) < 32 {
 		return "", fmt.Errorf("SECRET_KEY must be at least 32 characters")
 	}
-	// Boot is not refused: an instance that has always read this file keeps
-	// booting. The key's strength is what the text carries, though, and a
-	// UTF-16 file passes the byte floor above at half its decoded length.
-	if textLength, isUTF16 := utf16TextLength(secret); isUTF16 && textLength < 32 {
-		log.Printf("config: WARNING SECRET_KEY read from a UTF-16 file carries %d characters of text, below the 32 character floor: its effective strength is lower than the floor allows; rotate to a key of at least 32 characters saved as UTF-8 (docs/self-hosted.md, Secret Handling and Rotation)", textLength)
-	}
-	for _, warning := range secretKeyWarnings(secret, secretKeyFileInUse()) {
+	if warning := secretKeyWeaknessWarning(secret); warning != "" {
 		log.Print(warning)
 	}
 	if warning := secretKeySourceConflictWarning(strings.TrimSpace(os.Getenv("SECRET_KEY")), strings.TrimSpace(os.Getenv("SECRET_KEY_FILE"))); warning != "" {

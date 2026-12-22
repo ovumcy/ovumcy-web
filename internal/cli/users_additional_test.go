@@ -54,7 +54,7 @@ func TestRunUsersCommandUsageErrors(t *testing.T) {
 func TestRunUsersCommandRejectsUsageBeforeReadingAnything(t *testing.T) {
 	t.Parallel()
 
-	if err := RunUsersCommand(db.Config{}, localSignInOn, nil); err == nil || !strings.Contains(err.Error(), "usage: ovumcy users") {
+	if err := RunUsersCommand(db.Config{}, localSignInOn, strongKey, nil); err == nil || !strings.Contains(err.Error(), "usage: ovumcy users") {
 		t.Fatalf("expected the usage error, got %v", err)
 	}
 }
