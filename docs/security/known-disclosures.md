@@ -22,7 +22,7 @@ This is inherent to any password-then-TOTP flow that gates the second factor on 
 
 ### Two-factor sign-in is optional (accepted design decision)
 
-An account can be used with a password alone. Two-factor sign-in is available to every owner with a local password, and once it is on, every sign-in path requires the second factor. Ovumcy does not force an owner to turn it on.
+By default an account can be used with a password alone. Two-factor sign-in is available to every owner with a local password, and once it is on, every sign-in path requires the second factor. Ovumcy does not force an owner to turn it on unless the operator sets `REQUIRE_TOTP=true`, which holds every account without it at the setup page. Under that setting the first setup still proves only the password, and calendar feed links and webhooks, which use no session, go on.
 
 The reason is the cost of a lockout. Ovumcy sends no email, so an owner who loses both the authenticator and the recovery code cannot get back in alone. On a self-hosted instance the only way back is an operator with shell access, and the owner may not have one at hand. A mandatory second factor would turn a lost phone into lost access to a health record for people who never chose that risk.
 
