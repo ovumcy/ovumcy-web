@@ -162,6 +162,9 @@ func TestASVS_V1_1_1_EveryTextDecoderIsReviewed(t *testing.T) {
 		"internal/services/webhook_destination_display.go isCredentialShapedSegment net/url.PathUnescape": 1,
 		// One flag of the owner's stored address.
 		"internal/services/webhook_delivery.go Deliver (*net/url.URL).Query": 1,
+		// The process's own security-event line, whose values it quoted itself;
+		// the result is only encoded again as a JSON log field.
+		"internal/logstamp/json.go parsePairs strconv.Unquote": 1,
 	})
 }
 
