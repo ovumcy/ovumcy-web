@@ -41,7 +41,7 @@ func readAuthPolicyDocument(t *testing.T) string {
 	return strings.ReplaceAll(string(raw), "\r\n", "\n")
 }
 
-// sessionIssuingHandlers returns every exported request handler from which the
+// sessionIssuingHandlers returns every function of this package from which the
 // one session token builder can be reached. It climbs the static call graph from
 // the builder, so a handler that issues a session in a new way is found without
 // being named here.
@@ -80,14 +80,21 @@ func sessionIssuingHandlers(t *testing.T) map[string]bool {
 			}
 			seen[caller] = true
 			queue = append(queue, caller)
-			signature := caller.Signature()
-			if caller.Exported() && signature.Recv() != nil && signature.Params().Len() == 1 &&
-				strings.HasSuffix(signature.Params().At(0).Type().String(), "fiber/v3.Ctx") {
+			if strings.HasSuffix(caller.Pkg().Path(), "/internal/api") {
 				handlers[caller.Name()] = true
 			}
 		}
 	}
 	return handlers
+}
+
+var closureSuffix = regexp.MustCompile(`(\.func\d+|\.\d+)+$`)
+
+// routeHandlerName is the function a routed handler is, or, for a closure, the
+// function that built it.
+func routeHandlerName(handler fiber.Handler) string {
+	symbol := closureSuffix.ReplaceAllString(runtime.FuncForPC(reflect.ValueOf(handler).Pointer()).Name(), "")
+	return strings.TrimSuffix(symbol[strings.LastIndex(symbol, ".")+1:], "-fm")
 }
 
 var documentedSignInRoute = regexp.MustCompile("`((?:GET|POST|PUT|PATCH|DELETE) /[^` ]*)`")
@@ -112,19 +119,22 @@ func TestASVS_V6_3_4_EveryRouteThatIssuesASessionIsDocumented(t *testing.T) {
 		loginRegistrationCell{oidc: true, loginMode: security.OIDCLoginModeHybrid, registration: services.RegistrationModeOpen},
 		security.OIDCClaims{}, security.OIDCResponseModeQuery)
 	routed := map[string]bool{}
-	for _, route := range app.GetRoutes(true) {
+	// Unfiltered, so middleware mounted on a group is read too: one that issued
+	// a session would do it for every route behind it.
+	for _, route := range app.GetRoutes() {
 		if route.Method == http.MethodHead {
 			continue
 		}
-		symbol := runtime.FuncForPC(reflect.ValueOf(route.Handlers[len(route.Handlers)-1]).Pointer()).Name()
-		name := strings.TrimSuffix(symbol[strings.LastIndex(symbol, ".")+1:], "-fm")
-		if !issuing[name] {
-			continue
-		}
-		key := route.Method + " " + route.Path
-		routed[key] = true
-		if !documented[key] {
-			t.Errorf("%s (%s) can issue a session and is not in \"Sign-in Paths\"", key, name)
+		for _, handler := range route.Handlers {
+			name := routeHandlerName(handler)
+			if !issuing[name] {
+				continue
+			}
+			key := route.Method + " " + route.Path
+			routed[key] = true
+			if !documented[key] {
+				t.Errorf("%s (%s) can issue a session and is not in \"Sign-in Paths\"", key, name)
+			}
 		}
 	}
 	for _, anchor := range []string{"POST /api/v1/sessions", "POST /auth/oidc/callback", "GET /register/welcome", "PUT /api/v1/users/current/password"} {
@@ -544,6 +554,13 @@ func TestASVS_V7_4_2_DeletingAnAccountEndsEverySession(t *testing.T) {
 			}
 			if response := redeemResetCookie(t, ctx.app, resetPasswordCookieName, reset, "EvenStronger2"); responseCookieValue(response.Cookies(), authCookieName) != "" {
 				t.Error("a reset started before the deletion still opened a session")
+			}
+			var kept models.User
+			if err := ctx.database.First(&kept, neighbour.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if response := redeemResetCookie(t, ctx.app, resetPasswordCookieName, authPathsResetCookie(t, kept), "EvenStronger2"); responseCookieValue(response.Cookies(), authCookieName) == "" {
+				t.Fatalf("control: the same kind of reset on a kept account opens no session: %d", response.StatusCode)
 			}
 
 			// The same address signed up again is a new account: it must not
