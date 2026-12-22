@@ -249,36 +249,52 @@ func TestARefusedUploadGivesItsSlotBackAtOnce(t *testing.T) {
 }
 
 // A connection kept open after a large restore does not keep the restore's body:
-// fasthttp would hold the buffer for the connection's next request.
+// fasthttp would hold the buffer for the connection's next request. Nor does its
+// slot stay taken, whether the app answered or fiber did before any middleware,
+// as it does a request that names more than 16 trailers.
 func TestAKeptConnectionDoesNotHoldItsLargeRestore(t *testing.T) {
 	const connections = 8
 	app, cookies := newRestoreUploadTestApp(t, 1)
 	address := listenRawTestApp(t, app)
 	body := strings.Repeat(" ", largeRestoreBytes)
+	trailers := make([]string, 17)
+	for i := range trailers {
+		trailers[i] = fmt.Sprintf("X-T%d", i)
+	}
 
-	var before, after runtime.MemStats
-	runtime.GC()
-	runtime.ReadMemStats(&before)
-	for range connections {
-		conn, err := net.Dial("tcp", address)
-		if err != nil {
-			t.Fatalf("dial: %v", err)
-		}
-		t.Cleanup(func() { _ = conn.Close() })
-		if _, err := io.WriteString(conn, "POST "+importJSONPath+" HTTP/1.1\r\nHost: app\r\nAccept: application/json\r\nContent-Type: application/json\r\n"+
-			"Cookie: "+cookies[0]+"\r\n"+declaredLength(len(body))+"\r\n\r\n"+body); err != nil {
-			t.Fatalf("write: %v", err)
-		}
-		if status := keptAnswer(t, conn); status != http.StatusForbidden {
-			t.Fatalf("status %d, want the CSRF check's 403", status)
-		}
+	for name, tc := range map[string]struct {
+		header string
+		want   int
+	}{
+		"answered by the app":    {"", http.StatusForbidden},
+		"refused before the app": {"Trailer: " + strings.Join(trailers, ", ") + "\r\n", http.StatusRequestHeaderFieldsTooLarge},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&before)
+			for i := range connections {
+				conn, err := net.Dial("tcp", address)
+				if err != nil {
+					t.Fatalf("dial: %v", err)
+				}
+				defer func() { _ = conn.Close() }()
+				if _, err := io.WriteString(conn, "POST "+importJSONPath+" HTTP/1.1\r\nHost: app\r\nAccept: application/json\r\nContent-Type: application/json\r\n"+
+					"Cookie: "+cookies[0]+"\r\n"+tc.header+declaredLength(len(body))+"\r\n\r\n"+body); err != nil {
+					t.Fatalf("write %d: %v", i, err)
+				}
+				if status := keptAnswer(t, conn); status != tc.want {
+					t.Fatalf("restore %d: status %d, want %d", i, status, tc.want)
+				}
+			}
+			runtime.GC()
+			runtime.ReadMemStats(&after)
+			if held := int64(after.HeapAlloc) - int64(before.HeapAlloc); held > 3*largeRestoreBytes {
+				t.Fatalf("%d idle connections hold %d MiB", connections, held>>20)
+			}
+			runtime.KeepAlive(body)
+		})
 	}
-	runtime.GC()
-	runtime.ReadMemStats(&after)
-	if held := int64(after.HeapAlloc) - int64(before.HeapAlloc); held > 3*largeRestoreBytes {
-		t.Fatalf("%d idle connections hold %d MiB", connections, held>>20)
-	}
-	runtime.KeepAlive(body)
 }
 
 func gzipString(t *testing.T, body string) string {

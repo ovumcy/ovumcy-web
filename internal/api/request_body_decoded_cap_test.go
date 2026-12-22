@@ -20,6 +20,15 @@ func bodyCapTestHandler() *Handler {
 	return &Handler{secretKey: []byte(testAppSecretKey), authService: authServiceUnderTestEpoch()}
 }
 
+// chooseBodyLimitFromTheHead installs the server hook the binary installs, which
+// is where a restore gets the slot its larger cap depends on.
+func chooseBodyLimitFromTheHead(app *fiber.App, handler *Handler) {
+	limit := app.Config().BodyLimit
+	app.Server().HeaderReceived = func(header *fasthttp.RequestHeader) fasthttp.RequestConfig {
+		return fasthttp.RequestConfig{MaxRequestBodySize: handler.RequestBodyLimitFor(header, limit)}
+	}
+}
+
 func bodyCapTestSessionCookie(t *testing.T) string {
 	t.Helper()
 	return issueAuthCookieForUser(t, models.User{ID: 1, Role: models.RoleOwner, AuthSessionVersion: 1})
@@ -35,7 +44,9 @@ func TestRequestBodyLimitGuardHoldsADecodedBodyToItsRouteCap(t *testing.T) {
 
 	const restoreLimit = 4 * MaxOrdinaryRequestBodyBytes
 	app := fiber.New(fiber.Config{BodyLimit: restoreLimit})
-	app.Use(requestBodyLimitGuard(bodyCapTestHandler()))
+	handler := bodyCapTestHandler()
+	chooseBodyLimitFromTheHead(app, handler)
+	app.Use(requestBodyLimitGuard(handler))
 	reached := map[string]bool{}
 	for _, path := range []string{"/api/v1/auth/login", ImportJSONPath} {
 		app.Post(path, func(c fiber.Ctx) error {

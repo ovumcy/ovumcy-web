@@ -190,6 +190,9 @@ func newOnboardingTestAppWithOptions(t *testing.T, options onboardingTestAppOpti
 		}
 	}
 	app := fiber.New(appConfig)
+	if options.bodyLimit > 0 {
+		chooseBodyLimitFromTheHead(app, handler)
+	}
 	app.Use(MethodOverride(handler))
 	app.Use(handler.LanguageMiddleware)
 	if options.enableCSRF {

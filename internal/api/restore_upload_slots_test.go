@@ -29,15 +29,20 @@ func TestRestoreUploadSlotEndsByItself(t *testing.T) {
 	}
 }
 
-// fasthttp reuses a request head for another connection, so a slot left on it
-// must not let that connection's account in under the first one's name.
-func TestRestoreUploadSlotBelongsToTheAccountThatTookIt(t *testing.T) {
+// fasthttp reuses a request head once its request is over. A slot left on it
+// counts for nobody, and the next request on it gets a slot of its own, with the
+// whole lifetime ahead.
+func TestRestoreUploadSlotOnAReusedHeadStartsOver(t *testing.T) {
 	t.Parallel()
 	var slots restoreUploadSlots
 	now := time.Now()
 	reused, other := &fasthttp.RequestHeader{}, &fasthttp.RequestHeader{}
-	if !slots.take(reused, 1, now) || !slots.take(reused, 1, now) {
-		t.Fatal("a request lost the slot it holds")
+	later := now.Add(restoreUploadSlotLifetime - time.Second)
+	if !slots.take(reused, 1, now) || !slots.take(reused, 1, later) {
+		t.Fatal("a leftover slot kept the head's next request out")
+	}
+	if slots.take(other, 1, now.Add(restoreUploadSlotLifetime)) {
+		t.Fatal("the second request's slot ended with the first one's")
 	}
 	if !slots.take(reused, 2, now) {
 		t.Fatal("the reused head kept another account's slot")

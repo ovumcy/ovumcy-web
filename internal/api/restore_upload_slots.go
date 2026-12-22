@@ -42,18 +42,16 @@ type restoreUploadSlot struct {
 	expires time.Time
 }
 
-// take reports whether the request holds a slot, giving it one when the account
-// has none and the server has one left.
+// take gives a new request a slot when its account has none and the server has
+// one left.
 func (slots *restoreUploadSlots) take(request *fasthttp.RequestHeader, userID uint, now time.Time) bool {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
 	maps.DeleteFunc(slots.held, func(_ *fasthttp.RequestHeader, slot restoreUploadSlot) bool {
 		return !now.Before(slot.expires)
 	})
-	if slot, ok := slots.held[request]; ok && slot.userID == userID {
-		return true
-	}
-	// A slot another account left on this head is from a finished request.
+	// fasthttp reuses a head once its request is over, so a slot already on it
+	// is a finished request's.
 	delete(slots.held, request)
 	if len(slots.held) >= MaxConcurrentLargeRestores {
 		return false
