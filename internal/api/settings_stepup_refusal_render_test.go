@@ -244,6 +244,7 @@ var inlineStepupRefusalSpecs = map[string]func() APIErrorSpec{
 	"settingsOIDCReauthStaleErrorSpec":             settingsOIDCReauthStaleErrorSpec,
 	"settingsErasureNeedsAccountPasswordErrorSpec": settingsErasureNeedsAccountPasswordErrorSpec,
 	"settingsSessionFaultErrorSpec":                settingsSessionFaultErrorSpec,
+	"totpSetupRequiredErrorSpec":                   totpSetupRequiredErrorSpec,
 }
 
 // inlineStepupSessionHelperSpecs is inlineStepupRefusalSpecs's counterpart for

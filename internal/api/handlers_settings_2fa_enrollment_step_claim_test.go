@@ -17,7 +17,7 @@ import (
 // step it has already accepted (it claims the step against the account's last
 // used one), so the enrollment confirmation has to leave that step claimed too:
 // otherwise the very code that enabled the second factor opens the first
-// sign-in after it, for whoever observed it, inside its validity window
+// sign-in after it, for whoever observed it, inside its validity
 // window.
 //
 // Both tests drive the real routes end to end — enrollment through
