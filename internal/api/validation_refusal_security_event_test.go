@@ -150,6 +150,14 @@ func TestASVS_V16_3_3_EveryRefusalEntryPointRecordsValidation(t *testing.T) {
 		"settings redirect, origin slot": {303, 1, func(c fiber.Ctx) error {
 			return handler.redirectSettingsRefusalForRequestOrigin(c, validation)
 		}},
+		"symptom form, no script": {303, 1, func(c fiber.Ctx) error {
+			c.Request().Header.Set("Accept", "text/html")
+			return handler.respondSymptomMutationError(c, nil, validation, settingsSymptomSectionState{})
+		}},
+		"step-up callback, cross-site": {200, 1, func(c fiber.Ctx) error {
+			c.Request().Header.Set(headerSecFetchSite, secFetchSiteCrossSite)
+			return handler.refuseOIDCStepupCallback(c, "auth.stepup", validation)
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			output.Reset()
@@ -158,6 +166,44 @@ func TestASVS_V16_3_3_EveryRefusalEntryPointRecordsValidation(t *testing.T) {
 				t.Fatalf("validation events = %d, want %d: %q", got, entry.records, output.String())
 			}
 		})
+	}
+}
+
+// ASVS V16.3.3: the symptom form refused over HTMX renders its own section and
+// records the refusal once, naming no field for a signed-in owner.
+func TestASVS_V16_3_3_HTMXSymptomRefusalRecordsOneEvent(t *testing.T) {
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	var output bytes.Buffer
+	log.SetOutput(&output)
+
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{auditLogEnabled: true})
+	user := createOnboardingTestUser(t, database, "validation-symptom-htmx@example.com", "StrongPass1", true)
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/symptoms", strings.NewReader(url.Values{
+		"name": {""},
+	}.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("HX-Request", "true")
+	request.Header.Set("Cookie", authCookie)
+	bindDayWriteForTest(t, request, user.ID)
+
+	response, err := app.Test(request, testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", response.StatusCode)
+	}
+
+	if got := strings.Count(output.String(), `action="request.validation"`); got != 1 {
+		t.Fatalf("validation events = %d, want 1: %q", got, output.String())
+	}
+	line := securityEventLine(t, output.String(), "request.validation", "refused")
+	if !strings.Contains(line, `user_id="`) || strings.Contains(line, `reason="`) {
+		t.Fatalf("signed-in validation event must carry user_id and no reason: %q", line)
 	}
 }
 

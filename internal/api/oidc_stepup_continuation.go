@@ -191,6 +191,7 @@ func (handler *Handler) refuseOIDCStepupCallback(c fiber.Ctx, action string, spe
 		// see exemptFlashCookieSpec. The same-site arm below keeps the ordinary
 		// channel: it runs only once Sec-Fetch-Site has said this is NOT a
 		// cross-site request.
+		handler.logValidationRefusal(c, spec)
 		handler.setCSRFExemptFlashCookie(c, FlashPayload{SettingsError: spec.Key})
 		return respondOIDCSameOriginHandoff(c, "/settings")
 	}
