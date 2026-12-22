@@ -17,7 +17,10 @@
 
     <p class="status-error auth-alert" data-calendar-feed-reveal-warning>{{t .Messages "settings.calendar_feed.reveal.shown_once_warning"}}</p>
 
-    <div class="recovery-code-box break-all" id="calendar-feed-url" data-recovery-code-value data-calendar-feed-url>{{.CalendarFeedURL}}</div>
+    <div class="recovery-code-box break-all" id="calendar-feed-url" data-recovery-code-value {{if .CalendarFeedNoHost}}data-calendar-feed-no-host {{end}}data-calendar-feed-url>{{.CalendarFeedURL}}</div>
+{{if .CalendarFeedNoHost}}
+    <p class="journal-muted text-sm" data-calendar-feed-host-note>{{t .Messages "settings.calendar_feed.reveal.add_host"}}</p>
+{{end}}
 
     <div class="auth-actions">
       <button type="button" class="btn-secondary" data-recovery-action="copy"><span class="auth-button-icon" aria-hidden="true">{{template "icon" "copy"}}</span>{{t .Messages "settings.calendar_feed.reveal.copy"}}</button>

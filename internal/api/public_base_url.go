@@ -43,7 +43,7 @@ func ParsePublicBaseURL(raw string) (string, error) {
 }
 
 // SetPublicBaseURL configures the origin the calendar-feed subscribe URL is
-// built from. Empty keeps the request-derived fallback.
+// built from. Empty reveals the path without a host.
 func (handler *Handler) SetPublicBaseURL(raw string) error {
 	base, err := ParsePublicBaseURL(raw)
 	if err != nil {

@@ -1,8 +1,10 @@
 package api
 
 import (
-	"io"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -37,39 +39,60 @@ func TestParsePublicBaseURL(t *testing.T) {
 	}
 }
 
-// TestCalendarFeedSubscribeURLPrefersTheConfiguredOrigin pins OVW-024: with
-// PUBLIC_BASE_URL set, no request header chooses the host the bearer URL is
-// revealed under; unset, the request-derived URL is kept so an
-// install without the setting renders exactly what it did before.
+// TestCalendarFeedSubscribeURLPrefersTheConfiguredOrigin pins the host of the
+// bearer URL to PUBLIC_BASE_URL; unset, the URL carries no host at all.
 func TestCalendarFeedSubscribeURLPrefersTheConfiguredOrigin(t *testing.T) {
 	const token = "selector0000000Averifier0000000000000000000000000000"
-	build := func(handler *Handler) string {
-		app := fiber.New()
-		app.Get("/", func(c fiber.Ctx) error {
-			return c.SendString(handler.calendarFeedSubscribeURL(c, token))
-		})
-		request := httptest.NewRequest(fiber.MethodGet, "http://owner.example/", nil)
-		request.Header.Set(fiber.HeaderXForwardedHost, "evil.example")
-		response, err := app.Test(request)
-		if err != nil {
-			t.Fatalf("request: %v", err)
-		}
-		body, err := io.ReadAll(response.Body)
-		if err != nil {
-			t.Fatalf("read body: %v", err)
-		}
-		return string(body)
-	}
 
 	configured := &Handler{}
 	if err := configured.SetPublicBaseURL("https://ovumcy.example/"); err != nil {
 		t.Fatalf("SetPublicBaseURL: %v", err)
 	}
-	if got, want := build(configured), "https://ovumcy.example/calendar/feed/"+token+".ics"; got != want {
+	if got, want := configured.calendarFeedSubscribeURL(token), "https://ovumcy.example/calendar/feed/"+token+".ics"; got != want {
 		t.Fatalf("configured subscribe URL = %q, want %q", got, want)
 	}
+	if got, want := (&Handler{}).calendarFeedSubscribeURL(token), "/calendar/feed/"+token+".ics"; got != want {
+		t.Fatalf("unconfigured subscribe URL = %q, want the path alone %q", got, want)
+	}
+}
 
-	if got := build(&Handler{}); got != "http://owner.example/calendar/feed/"+token+".ics" {
-		t.Fatalf("unconfigured subscribe URL = %q, want the request-derived fallback", got)
+// ASVS V1.2.2: the revealed link is built from the configured origin or carries
+// none; a hostile Host or X-Forwarded-Host on either request never reaches it.
+func TestASVS_V1_2_2_CalendarFeedURLNeverTakesARequestHost(t *testing.T) {
+	const hostile = "evil.example"
+	ctx := newSettingsSecurityTestContext(t, "feed-hostile-host@example.com")
+
+	for _, path := range []string{"/api/v1/users/current/calendar-feed", "/api/v1/users/current/calendar-feed/rotate"} {
+		issued := settingsFormRequestWithCSRF(t, ctx, http.MethodPost, "http://"+hostile+path, url.Values{}, map[string]string{
+			fiber.HeaderXForwardedHost: hostile,
+		})
+		if issued.StatusCode != http.StatusSeeOther {
+			t.Fatalf("%s: status %d, want 303", path, issued.StatusCode)
+		}
+
+		reveal := httptest.NewRequest(http.MethodGet, "http://"+hostile+"/settings/calendar-feed", nil)
+		reveal.Header.Set("Accept-Language", "en")
+		reveal.Header.Set(fiber.HeaderXForwardedHost, hostile)
+		reveal.Header.Set("Cookie", joinCookieHeader(ctx.authCookie, cookiePair(responseCookie(issued.Cookies(), calendarFeedRevealCookieName))))
+		response := mustAppResponse(t, ctx.app, reveal)
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("%s: reveal status %d, want 200", path, response.StatusCode)
+		}
+		body := mustReadBodyString(t, response.Body)
+		if strings.Contains(body, hostile) {
+			t.Fatalf("%s: the reveal page names the request's host", path)
+		}
+		node := htmlElementByID(mustParseHTMLDocument(t, body), "calendar-feed-url")
+		if node == nil {
+			t.Fatalf("%s: the reveal page carries no subscribe URL", path)
+		}
+		if link := strings.TrimSpace(htmlNodeText(node)); !strings.HasPrefix(link, "/calendar/feed/") {
+			t.Fatalf("%s: the revealed link does not start at the path", path)
+		}
+		for _, hook := range []string{"data-calendar-feed-no-host", "data-calendar-feed-host-note"} {
+			if !strings.Contains(body, hook) {
+				t.Errorf("%s: the reveal page lacks %s", path, hook)
+			}
+		}
 	}
 }

@@ -962,6 +962,7 @@
   "settings.calendar_feed.reveal.title_rotated": "Новая ссылка на календарную ленту",
   "settings.calendar_feed.reveal.subtitle": "Добавьте эту ссылку в приложение календаря, чтобы подписаться на оценку дней.",
   "settings.calendar_feed.reveal.shown_once_warning": "Эта ссылка показывается только один раз. Скопируйте её сейчас — снова увидеть её нельзя. Если потеряете, обновите ссылку в настройках.",
+  "settings.calendar_feed.reveal.add_host": "Допишите адрес вашего сервера перед этой ссылкой, например https://ovumcy.example.com.",
   "settings.calendar_feed.reveal.copy": "Копировать ссылку",
   "settings.calendar_feed.reveal.copied": "Ссылка скопирована.",
   "settings.calendar_feed.reveal.copy_failed": "Не удалось скопировать ссылку. Скопируйте вручную.",

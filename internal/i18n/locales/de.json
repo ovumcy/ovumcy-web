@@ -929,6 +929,7 @@
   "settings.calendar_feed.reveal.title_rotated": "Ihr neuer Kalender-Feed-Link",
   "settings.calendar_feed.reveal.subtitle": "Fügen Sie diesen Link zu Ihrer Kalender-App hinzu, um Ihre geschätzten Tage zu abonnieren.",
   "settings.calendar_feed.reveal.shown_once_warning": "Dieser Link wird nur einmal angezeigt. Kopieren Sie ihn jetzt — Sie können ihn nicht erneut sehen. Falls Sie ihn verlieren, erneuern Sie den Link in den Einstellungen.",
+  "settings.calendar_feed.reveal.add_host": "Setzen Sie die Adresse Ihres Servers vor diesen Link, zum Beispiel https://ovumcy.example.com.",
   "settings.calendar_feed.reveal.copy": "Link kopieren",
   "settings.calendar_feed.reveal.copied": "Link kopiert.",
   "settings.calendar_feed.reveal.copy_failed": "Link konnte nicht kopiert werden. Kopieren Sie ihn manuell.",

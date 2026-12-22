@@ -113,6 +113,22 @@
     toggle.setAttribute("aria-label", String(toggle.getAttribute(masked ? "data-show-label" : "data-hide-label") || ""));
   }
 
+  // Without PUBLIC_BASE_URL the server reveals the path alone, since a Host
+  // header may lie. The address this page was opened at is the owner's own.
+  function completeCalendarFeedLink() {
+    var node = document.querySelector("[data-calendar-feed-no-host]");
+    var note = document.querySelector("[data-calendar-feed-host-note]");
+    var path = node ? String(node.textContent || "").trim() : "";
+    if (path.charAt(0) !== "/") {
+      return;
+    }
+    node.textContent = window.location.origin + path;
+    node.removeAttribute("data-calendar-feed-no-host");
+    if (note) {
+      note.hidden = true;
+    }
+  }
+
   function bindRecoveryCodeTools() {
     var roots = document.querySelectorAll("[data-recovery-code-tools]");
     for (var index = 0; index < roots.length; index++) {

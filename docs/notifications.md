@@ -709,8 +709,8 @@ On the Settings page, under **Calendar feed**:
 
 The URL is `<origin>/calendar/feed/<token>.ics`. The origin is `PUBLIC_BASE_URL`
 when the operator set it (scheme, host and optional port only; an `http://` value
-is refused with `COOKIE_SECURE=true`), otherwise the scheme and host of the request
-that generated the link. Fetches are rate-limited per client IP, 20 a minute by
+is refused with `COOKIE_SECURE=true`), otherwise the address open in the browser
+that generated the link; request headers never choose it. Fetches are rate-limited per client IP, 20 a minute by
 default (`RATE_LIMIT_CALENDAR_FEED_MAX`, `RATE_LIMIT_CALENDAR_FEED_WINDOW`).
 
 The feed is **read-only**: nothing a calendar app does can write back into
