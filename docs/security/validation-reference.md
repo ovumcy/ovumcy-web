@@ -1,0 +1,99 @@
+# Input Validation & Limits
+
+_Part of the [Ovumcy security policy](../../SECURITY.md)._
+
+What Ovumcy accepts, how values are checked against each other, and which limits apply. The server
+enforces every rule here; checks in the browser only save a round trip. Field shapes are in
+[`docs/openapi.yaml`](../openapi.yaml), and the restore format is in [`docs/export.md`](../export.md).
+
+## Single Values
+
+| Input | Rule | When it does not fit |
+| --- | --- | --- |
+| Email | Trimmed and lowercased; a bare address, with no display name or comment | Refused |
+| Password | See [Password & Auth Policy](auth-policy-and-rate-limits.md#password--auth-policy) | Refused |
+| Recovery code | `OVUM-XXXX-XXXX-XXXX`, letters A–Z and digits | Refused; counts as an attempt |
+| Authenticator code | 6 digits | Refused |
+| Display name | Up to 64 characters; no `<`, `>` or control characters | Refused |
+| Calendar day | `YYYY-MM-DD`, 1900-01-01 to 9999-12-30 | Refused |
+| Mood | 1 to 5, or 0 for none | Refused |
+| Temperature | 34.0 to 43.0 °C, or none | Refused |
+| Flow, sex activity, mucus, tests, measurement site, cycle factors | One of the listed words | Refused |
+| Day notes | Up to 2000 characters | Cut to 2000 |
+| Symptom name | Up to 40 characters; no `<`, `>` or control characters | Refused |
+| Symptom icon | Up to 16 characters; same characters refused as in a name | Refused |
+| Symptom color | `#RRGGBB` | Refused |
+| Cycle length | 15 to 90 days | Refused in Settings; onboarding uses the nearest allowed value |
+| Period length | 1 to 14 days | Refused in Settings; onboarding uses the nearest allowed value |
+| Age group, usage goal | One of the listed words | Stored as unknown, or as general health |
+| Reminder lead time | 0 to 14 days | Nearest allowed value |
+| Cycle-day reminder | Day 1 to 90, hour 0 to 23, label up to 64 characters without control or invisible formatting characters | Refused |
+| Webhook address | Absolute `http` or `https` URL with a host, port 1 to 65535 | Refused |
+
+Before a webhook is sent, its destination is checked again; see
+[Webhook notifications](../SECURITY_INVARIANTS.md#webhook-notifications-outbound-egress).
+
+A restored file is read more leniently in some places and more strictly in others. The rules are in
+[Import (restore)](../export.md#import-restore).
+
+## Values Checked Together
+
+- **Cycle and period length.** The period must be at least 10 days shorter than the cycle.
+- **Last period start.** It cannot be in the future. Settings accepts the last 365 days, onboarding the
+  last 60.
+- **Flow and period.** A day that is not a period day has no flow and cannot start a cycle.
+- **Period and pregnancy test.** Neither can be newly recorded more than 2 days ahead.
+- **Temperature details.** Time, site, "new thermometer" and "leave out of the check" are kept only
+  beside a reading.
+- **Two cycle starts.** Marking a start that competes with one already recorded needs an explicit
+  confirmation.
+- **Reminder label.** A cycle-day reminder can send its label only when it has one.
+- **Webhook.** Reminders cannot be switched on without a valid address.
+- **Export range.** The end cannot come before the start.
+- **Symptom name.** It must differ from the account's other symptoms and from the built-in names,
+  ignoring case and extra spaces.
+
+## Limits
+
+| Scope | What | Limit |
+| --- | --- | --- |
+| Request | Body of a restore, compressed and decompressed | 16 MiB |
+| Request | Body of any other request | 256 KiB |
+| Request | Day records in one restore | 20 000 |
+| Account | Entries for one calendar day | 1 |
+| Account | Custom symptoms, hidden ones included | 200 |
+| Account | Cycle-day reminders | 10 |
+| Account | Calendar feed links | 1 |
+| Account | Webhook addresses | 1 |
+| Account | Webhook test messages | 5 per hour |
+| Account and address | Sign-in, recovery, two-factor and re-authentication attempts | [Rate limits](auth-policy-and-rate-limits.md#rate-limits) |
+| Instance | Accounts | One by default (`REGISTRATION_MODE=first-owner`); no fixed number when sign-up is open |
+
+## File Upload and Download
+
+Restoring an export is the only upload. The file picker offers `.json` files; the server ignores the file
+name and accepts only a body declared as `application/json`.
+
+The file is parsed in memory and never stored, executed or served back. There is no antivirus scan. A file
+that is not valid JSON, is too large, or would pass an account limit is refused whole. An unusable day
+record is skipped and counted.
+
+Exports are sent as attachments with `nosniff`, so a browser saves them instead of displaying them. In CSV
+files, text that a spreadsheet could run as a formula gets a leading `'`.
+
+## Resource-Demanding Operations
+
+| Operation | Why it is costly | What bounds it |
+| --- | --- | --- |
+| Sign-in, sign-up, recovery, re-authentication | Password hashing is slow by design | Attempt limits per address and per account |
+| Restore | Parses a large file and writes many rows in one transaction | 16 MiB, 20 000 records, 200 custom symptoms |
+| Export and statistics | Read the account's whole history | One entry per day; the range can be narrowed for an export |
+| Calendar feed | Can be polled without signing in | 20 requests per minute per address |
+| Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each |
+
+Three limits apply to every request. An address gets 300 API requests per minute. A request has a budget of
+60 seconds; past it the answer is `503`, so the client is not left waiting. Database connections are capped
+at 4 for SQLite and 10 for Postgres, and further queries wait for a free one within the same 60 seconds.
+
+A reverse proxy in front of Ovumcy should wait longer than 60 seconds for a response, or it gives up before
+Ovumcy answers.
