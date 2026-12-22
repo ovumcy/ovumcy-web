@@ -413,7 +413,7 @@
   "settings.symptoms.error.invalid_characters": "Usa solo texto sin formato. No se permiten etiquetas ni signos de menor o mayor.",
   "settings.symptoms.error.invalid_color": "Elige un color válido para el síntoma.",
   "settings.symptoms.error.duplicate_name": "Ese nombre de síntoma ya existe en tu lista.",
-  "settings.symptoms.error.limit": "Puedes tener hasta 200 síntomas personalizados, incluidos los ocultos. Cambia el nombre de uno que ya no uses.",
+  "settings.symptoms.error.limit": "Puedes tener hasta 200 síntomas personalizados, incluidos los ocultos. Este no se ha añadido.",
   "settings.symptoms.error.not_found": "No se pudo encontrar ese síntoma.",
   "settings.symptoms.error.builtin_edit_forbidden": "Los síntomas integrados no se pueden editar.",
   "settings.symptoms.error.builtin_hide_forbidden": "Los síntomas integrados no se pueden ocultar.",

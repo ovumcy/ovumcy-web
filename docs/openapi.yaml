@@ -252,8 +252,9 @@ components:
         The request collides with state the account already holds — a duplicate
         symptom name, a 201st custom symptom (`custom symptom limit reached`;
         hidden ones count), or a cycle start that would overwrite an existing one. The
-        envelope carries `error_detail.category: "conflict"`; the collision is
-        resolvable by the client (rename, or resend with `replace_existing`).
+        envelope carries `error_detail.category: "conflict"`. The client resolves a
+        duplicate name by choosing another, and a cycle start by resending with
+        `replace_existing`; the symptom limit has no such way out.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
