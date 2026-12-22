@@ -117,7 +117,7 @@ func TestEndingADeviceRefusesARequesterSignedOutMeanwhile(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		me := models.WithRequestAuthSession(context.Background(), owner.ID, "hash-me")
+		me := requestFrom(owner.ID, "hash-me")
 
 		if ended, err := repo.RevokeAuthSession(me, owner.ID, 2, "hash-target", now); !errors.Is(err, models.ErrAuthSessionVersionChanged) || ended {
 			t.Fatalf("a requester at another version = %v, %v; want the version refusal", ended, err)
@@ -212,11 +212,11 @@ func TestSessionVersionCheckedWritesRefuseAnEndedDevice(t *testing.T) {
 			}
 			on := target{repo: repo, owner: owner.ID, identityID: identity.ID}
 			for label, ctx := range map[string]context.Context{
-				"ended device":          models.WithRequestAuthSession(context.Background(), owner.ID, "hash-ended"),
-				"unregistered device":   models.WithRequestAuthSession(context.Background(), owner.ID, "hash-unknown"),
-				"another owner's":       models.WithRequestAuthSession(context.Background(), owner.ID+1, "hash-live"),
-				"session with no owner": models.WithRequestAuthSession(context.Background(), 0, "hash-live"),
-				"session with no hash":  models.WithRequestAuthSession(context.Background(), owner.ID, ""),
+				"ended device":          requestFrom(owner.ID, "hash-ended"),
+				"unregistered device":   requestFrom(owner.ID, "hash-unknown"),
+				"another owner's":       requestFrom(owner.ID+1, "hash-live"),
+				"session with no owner": requestFrom(0, "hash-live"),
+				"session with no hash":  requestFrom(owner.ID, ""),
 			} {
 				if err := write(ctx, on); !errors.Is(err, models.ErrAuthSessionVersionChanged) {
 					t.Fatalf("%s: got %v, want the signed-out refusal", label, err)
@@ -225,11 +225,43 @@ func TestSessionVersionCheckedWritesRefuseAnEndedDevice(t *testing.T) {
 					t.Fatalf("%s: the refused write left the account at version %d", label, got)
 				}
 			}
-			if err := write(models.WithRequestAuthSession(context.Background(), owner.ID, "hash-live"), on); err != nil {
+			if err := write(requestFrom(owner.ID, "hash-live"), on); err != nil {
 				t.Fatalf("live device: %v", err)
 			}
 		})
 	}
+}
+
+// requestFrom is the context of a request authenticated at version 1 with the
+// session whose registry hash is given.
+func requestFrom(userID uint, hash string) context.Context {
+	return models.WithRequestAuthSession(context.Background(), models.RequestAuthSession{UserID: userID, SIDHash: hash, SessionVersion: 1})
+}
+
+// ASVS V7.5.2 (WEB-647): signing out every other device tombstones no row, so a
+// device it ended is told apart by the version alone. Its logout, authenticated
+// before that and committed after it, must not sign out the device that stayed.
+func TestLogoutOfADeviceSignedOutWithTheOthersEndsNobodyElse(t *testing.T) {
+	forEachMigrationReplayStore(t, func(t *testing.T, store migrationReplayStore) {
+		repo := NewUserRepository(store.open(t))
+		now := time.Now().UTC().Truncate(time.Second)
+		owner := createUserForTimezoneTest(t, repo, "bulk-ended@example.com")
+		for _, hash := range []string{"hash-stays", "hash-ended"} {
+			if err := repo.RegisterAuthSession(context.Background(), authSessionFixture(owner.ID, hash, now)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		version, err := repo.RevokeOtherAuthSessions(requestFrom(owner.ID, "hash-stays"), owner.ID, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.BumpAuthSessionVersion(requestFrom(owner.ID, "hash-ended"), owner.ID); !errors.Is(err, models.ErrAuthSessionVersionChanged) {
+			t.Fatalf("logout of an ended device = %v, want the signed-out refusal", err)
+		}
+		if got := accountSessionVersion(t, repo, owner.ID); got != version {
+			t.Fatalf("the ended device's logout moved the account from version %d to %d", version, got)
+		}
+	})
 }
 
 // Moving last_seen_at is bookkeeping: a database that refuses the write still

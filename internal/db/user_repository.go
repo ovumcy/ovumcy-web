@@ -2032,23 +2032,28 @@ func (repo *UserRepository) UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(c
 
 // BumpAuthSessionVersion is sign-out and sign-out everywhere. The bump is the
 // whole revocation, so it advances the fence like every other session writer:
-// a restore across nothing but a sign-out must still read as a restore. A
-// requester whose own device was ended meanwhile is refused with
-// models.ErrAuthSessionVersionChanged: it has no session left to sign out, and
-// must not sign out the others.
+// a restore across nothing but a sign-out must still read as a restore.
+//
+// Under a request's session (models.WithRequestAuthSession) the bump is a
+// compare-and-set from the version that session was authenticated at. A
+// requester signed out meanwhile, alone or with every other device, is refused
+// with models.ErrAuthSessionVersionChanged: it has no session left to sign out,
+// and must not sign out the device that ended it.
 func (repo *UserRepository) BumpAuthSessionVersion(ctx context.Context, userID uint) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
+	session, bound := models.RequestAuthSessionFrom(ctx)
 	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
+		if bound {
+			_, err := updateFromAuthSessionVersionTx(tx, userID, session.SessionVersion, nil)
+			return err
+		}
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
 		}
-		if err := query.UpdateColumn("auth_session_version", gorm.Expr("auth_session_version + 1")).Error; err != nil {
-			return err
-		}
-		return requireLiveRequestSessionTx(ctx, tx, userID)
+		return query.UpdateColumn("auth_session_version", gorm.Expr("auth_session_version + 1")).Error
 	})
 }
 

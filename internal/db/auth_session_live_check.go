@@ -20,16 +20,16 @@ import (
 // nothing to check; a bound session that names another owner, no hash, or no
 // registry row is a refusal.
 func requireLiveRequestSessionTx(ctx context.Context, tx *gorm.DB, userID uint) error {
-	sessionUserID, sidHash, bound := models.RequestAuthSessionFrom(ctx)
+	session, bound := models.RequestAuthSessionFrom(ctx)
 	if !bound {
 		return nil
 	}
-	if userID == 0 || sessionUserID != userID || strings.TrimSpace(sidHash) == "" {
+	if userID == 0 || session.UserID != userID || strings.TrimSpace(session.SIDHash) == "" {
 		return models.ErrAuthSessionVersionChanged
 	}
 	var row models.AuthSession
 	err := tx.WithContext(ctx).
-		Where("sid_hash = ? AND user_id = ?", sidHash, userID).
+		Where("sid_hash = ? AND user_id = ?", session.SIDHash, userID).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.ErrAuthSessionVersionChanged

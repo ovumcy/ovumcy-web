@@ -28,25 +28,28 @@ func (AuthSession) TableName() string {
 
 type requestAuthSessionKey struct{}
 
-type requestAuthSession struct {
-	userID  uint
-	sidHash string
+// RequestAuthSession names the registry row of the session a request was
+// authenticated with, and the account version it was authenticated at.
+type RequestAuthSession struct {
+	UserID         uint
+	SIDHash        string
+	SessionVersion int
 }
 
-// WithRequestAuthSession binds the registry row of the session a request was
-// authenticated with. Every write that runs under the account's session-version
-// check reads it back on its own transaction: ending ONE device leaves
-// auth_session_version alone, so the version alone cannot tell such a write that
-// its own session was ended while it was in flight.
-func WithRequestAuthSession(ctx context.Context, userID uint, sidHash string) context.Context {
-	return context.WithValue(ctx, requestAuthSessionKey{}, requestAuthSession{userID: userID, sidHash: sidHash})
+// WithRequestAuthSession binds the session a request was authenticated with.
+// Every write that runs under the account's session-version check reads its row
+// back on its own transaction: ending ONE device leaves auth_session_version
+// alone, so the version alone cannot tell such a write that its own session was
+// ended while it was in flight.
+func WithRequestAuthSession(ctx context.Context, session RequestAuthSession) context.Context {
+	return context.WithValue(ctx, requestAuthSessionKey{}, session)
 }
 
 // RequestAuthSessionFrom returns what WithRequestAuthSession bound. bound is
 // false for a context no session authenticated: a sign-in, the operator CLI.
-func RequestAuthSessionFrom(ctx context.Context) (userID uint, sidHash string, bound bool) {
-	session, bound := ctx.Value(requestAuthSessionKey{}).(requestAuthSession)
-	return session.userID, session.sidHash, bound
+func RequestAuthSessionFrom(ctx context.Context) (session RequestAuthSession, bound bool) {
+	session, bound = ctx.Value(requestAuthSessionKey{}).(RequestAuthSession)
+	return session, bound
 }
 
 // PendingAuthSession carries the registry row of a session sealed inside a
