@@ -20,6 +20,21 @@ A separate vector — replay of a sealed `ovumcy_register_pickup` cookie capture
 
 This is inherent to any password-then-TOTP flow that gates the second factor on account state — any uniform response that hides the difference either silently grants access without verifying TOTP (downgrade attack) or unconditionally rejects accounts without TOTP (lockout). The per-account rate limiter (`AuthAttemptPolicy`) and the recovery-code re-auth requirements bound the value of knowing the 2FA status.
 
+### Two-factor sign-in is optional (accepted design decision)
+
+An account can be used with a password alone. Two-factor sign-in is available to every owner with a local password, and once it is on, every sign-in path requires the second factor. Ovumcy does not force an owner to turn it on.
+
+The reason is the cost of a lockout. Ovumcy sends no email, so an owner who loses both the authenticator and the recovery code cannot get back in alone. On a self-hosted instance the only way back is an operator with shell access, and the owner may not have one at hand. A mandatory second factor would turn a lost phone into lost access to a health record for people who never chose that risk.
+
+These controls limit what a guessed or stolen password can do:
+
+- common passwords are refused, and attempts are limited per account, per address and per IPv6 network;
+- erasing data, changing the password and changing two-factor settings ask for the password again;
+- a password change or reset ends every other session;
+- an operator can use OIDC sign-in and require a second factor at the provider.
+
+Whoever runs an instance that is reachable from the internet should turn two-factor sign-in on for their own account and ask the other owners to do the same.
+
 ### Auth sessions: absolute expiry only, no idle timeout (accepted design decision)
 
 `ovumcy_auth` is bounded by an absolute TTL — 7 days by default, 30 days with remember-me (the operator can set the remember-me lifetime from 8 to 365 days with `REMEMBER_ME_TTL_DAYS`; a longer value widens this window in proportion, and while it stays lowered the longer sessions already issued are refused — a filter, not a revocation: raising it again readmits them, and only an `auth_session_version` bump revokes) — and carries no separate idle/inactivity timeout: a session that is used once and then left untouched remains valid until the absolute TTL elapses, not until some shorter period of inactivity. This widens the exposure window for a cookie captured early in its lifetime compared to a design with a sliding idle timeout.

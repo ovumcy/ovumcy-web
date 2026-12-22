@@ -63,6 +63,49 @@ Every primitive the application itself applies. TLS is not in the list: the app 
 
 **Changing an algorithm.** Every stored value above either names its own scheme or can be told apart by format: bcrypt hashes carry their cost, and a password hash is upgraded on the next successful sign-in (a recovery code is replaced each time it is used); field ciphertexts carry no format marker, and their one past format change (the AAD binding above) was made by the start-time pass, with the normal read path refusing the old form; tokens and sealed cookies are short-lived, so a new key label (`…v2` in the HKDF `info`) retires the old form within one TTL, at the cost of one sign-out. A replacement writes the new form and converts stored values either on use (password hashes) or at start (field ciphertexts), and drops the old read path in a later release once the release notes have said when.
 
+**SHA-1 in TOTP.** SHA-1 is used only inside HMAC, for authenticator codes. NIST SP 800-131A still allows HMAC-SHA1, because the collision attacks on SHA-1 do not apply to it, and RFC 6238 authenticator apps expect it. NIST has announced that it will retire SHA-1 by the end of 2030, so this choice has to be reviewed before then. Nothing else uses SHA-1, and MD5 is not used at all.
+
+**Keys and passwords.** No encryption or signing key is derived from a person's password, so no password-based key derivation function is needed; passwords are only hashed, with bcrypt. `SECRET_KEY` goes through HKDF, which separates keys by purpose but does not make a weak secret harder to guess. That is why it must be random.
+
+## Key Management
+
+This policy follows the key life cycle of NIST SP 800-57 Part 1. Ovumcy has one long-lived key, `SECRET_KEY`; every other key it uses is derived from it in memory and never stored.
+
+| Stage | Rule |
+| --- | --- |
+| Generation | The operator generates 32 random bytes with a cryptographic generator, for example `openssl rand -hex 32`. A value under 32 characters or a known placeholder is refused at start; a repetitive one is accepted with a warning. |
+| Distribution | One instance, one key. Do not reuse it on another instance, and do not give it to the owners of accounts. |
+| Storage | A file readable only by the app's user, passed through `SECRET_KEY_FILE`. The app warns at start when other local users can read or change it. |
+| Access | The server process and the operator. |
+| Use | Only the purposes in the [SECRET_KEY Usage Map](#secret_key-usage-map), each under its own derived key. Never use it to encrypt backups, for TLS, or as a password. |
+| Backup | Keep one copy apart from the database backups: together they open every encrypted column. |
+| Rotation | Rotate when the key may have been exposed, when someone who could read it no longer should, or when its backup is lost track of. There is no fixed interval. |
+| Retirement | Destroy the old key once no backup that you may still restore depends on it. |
+| Loss | There is no escrow or recovery; see the end of the next section. |
+
+**Why there is no fixed interval.** The app holds one key at a time and has no tool to re-encrypt stored values. A rotation ends every session, stops two-factor sign-in for accounts that use it, and disconnects calendar feeds and webhooks. For a small self-hosted instance that cost outweighs a scheduled rotation, so the triggers above replace it. An operator whose own policy sets an interval can rotate on it, following [Secret Handling and Rotation](../self-hosted.md#secret-handling-and-rotation).
+
+What the derived keys may protect:
+
+| Key purpose | Protects | Must not protect |
+| --- | --- | --- |
+| Field encryption | Authenticator secrets, webhook addresses, the stored OIDC logout hint | Day records and notes, which are stored unencrypted (see [Protection Levels](data-handling.md#protection-levels)) |
+| Sealed cookies | Short-lived sign-in, recovery and enrollment state in the browser | Anything that must outlive the cookie |
+| Token signing | Session and password-reset tokens | Data that must stay secret: signing does not hide it |
+| Keyed identifiers | Calendar-feed verification, rate-limit keys, log pseudonyms | Passwords |
+
+Keys and secrets that Ovumcy uses but does not generate:
+
+| Item | Source | Use |
+| --- | --- | --- |
+| OIDC client secret | The identity provider, through `OIDC_CLIENT_SECRET_FILE` | The code exchange with that provider only |
+| OIDC signing keys (public) | The provider's JWKS | Checking ID tokens only |
+| Database password | The operator, through `DATABASE_URL_FILE` | The Postgres connection only |
+| CA certificates | The image's `ca-certificates` package, plus `OIDC_CA_FILE` if set | Checking the servers Ovumcy connects to |
+| TLS certificate and private key | The operator's reverse proxy | Never given to Ovumcy |
+
+Review this section and the inventory above whenever a change adds a key, an algorithm or a purpose.
+
 ## SECRET_KEY Usage Map
 
 `SECRET_KEY` (or the file behind `SECRET_KEY_FILE`) is the single application-wide secret. It is used as the input keying material for several distinct subsystems:
