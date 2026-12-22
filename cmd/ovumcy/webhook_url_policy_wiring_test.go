@@ -136,3 +136,32 @@ func TestASVS_V12_3_1_NotifyAndWebhookCommandsPassTheResolvedPolicy(t *testing.T
 		t.Errorf("webhook received %+v, want %+v", managed, want)
 	}
 }
+
+// A value the server refuses to start on must stop the operator commands too,
+// before their handler runs.
+func TestASVS_V12_3_1_EveryEntryPointRefusesAMalformedWebhookPolicy(t *testing.T) {
+	t.Setenv("SECRET_KEY", "0123456789abcdef0123456789abcdef")
+	t.Setenv("TZ", "UTC")
+	t.Setenv("WEBHOOK_ALLOWED_PORTS", "443,")
+
+	if _, err := loadRuntimeConfig(time.UTC); err == nil || !strings.Contains(err.Error(), "WEBHOOK_ALLOWED_PORTS") {
+		t.Errorf("server start: got %v, want a refusal naming WEBHOOK_ALLOWED_PORTS", err)
+	}
+
+	handlers := cliCommandHandlers{
+		runNotify: func(db.Config, string, string, *time.Location, bool, services.WebhookURLPolicy, bool, []string) error {
+			t.Error("notify ran under a malformed policy")
+			return nil
+		},
+		runWebhook: func(db.Config, string, services.WebhookURLPolicy, []string) error {
+			t.Error("webhook ran under a malformed policy")
+			return nil
+		},
+	}
+	for _, args := range [][]string{{"notify"}, {"webhook", "show", "owner@example.com"}} {
+		handled, err := tryRunCLICommandWithHandlers(args, handlers)
+		if !handled || err == nil || !strings.Contains(err.Error(), "WEBHOOK_ALLOWED_PORTS") {
+			t.Errorf("%v: handled=%t err=%v, want a refusal naming WEBHOOK_ALLOWED_PORTS", args, handled, err)
+		}
+	}
+}

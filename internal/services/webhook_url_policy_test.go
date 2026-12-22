@@ -251,3 +251,31 @@ func TestASVS_V12_3_1_BootCountsStoredEnabledRefusedAddresses(t *testing.T) {
 		t.Errorf("count = %d, want 0", got)
 	}
 }
+
+// Whatever cannot be judged is refused: a port number no integer holds, an
+// address that does not parse, and a stored row that cannot be read to prove the
+// address is the one already there.
+func TestASVS_V1_3_6_UnjudgeableAddressIsRefused(t *testing.T) {
+	t.Parallel()
+
+	if err := checkWebhookPolicy(t, WebhookURLPolicy{}, "https://h.test:99999999999999999999/x"); !errors.Is(err, ErrWebhookURLPortNotAllowed) {
+		t.Errorf("overlong port: got %v, want the port refusal", err)
+	}
+	if err := permissiveWebhookPolicy().checkSave("https://h.test:port/x", true, "", false); !errors.Is(err, ErrWebhookURLInvalid) {
+		t.Errorf("unparseable address: got %v, want %v", err, ErrWebhookURLInvalid)
+	}
+
+	for _, testCase := range []struct {
+		name string
+		repo *stubWebhookRepo
+	}{
+		{"row does not load", &stubWebhookRepo{loadErr: errors.New("load boom")}},
+		{"address does not decrypt", &stubWebhookRepo{loadUser: models.User{WebhookURL: "not-a-ciphertext", WebhookEnabled: true}}},
+	} {
+		svc := NewWebhookSettingsService(testCase.repo, []byte(webhookTestSecretKey))
+		err := svc.SaveWebhookSettings(context.Background(), 7, WebhookSettingsUpdate{Enabled: true, URL: "http://h.test/topic"})
+		if !errors.Is(err, ErrWebhookURLSchemeNotAllowed) || testCase.repo.saveCalls != 0 {
+			t.Errorf("%s: err=%v saves=%d, want the scheme refusal and no save", testCase.name, err, testCase.repo.saveCalls)
+		}
+	}
+}
