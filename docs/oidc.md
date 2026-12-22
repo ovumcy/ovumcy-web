@@ -210,6 +210,8 @@ A change to `OIDC_LOGOUT_MODE` takes effect on the next sign-out, including for 
 
 Ovumcy host-pins the discovery-supplied `end_session_endpoint` to the configured `OIDC_ISSUER_URL` (same scheme, host, and effective port). If a provider advertises an end-session endpoint on a different origin — for example a compromised or look-alike discovery document — Ovumcy rejects it at provider load and silently falls back to local logout, regardless of `OIDC_LOGOUT_MODE`. This prevents a malicious metadata response from redirecting the logout flow (including any `id_token_hint` carried in the URL) to an attacker-controlled host. The pin also applies to a discovery document that Ovumcy can only decode in part: sign-in still works, and an end-session endpoint that fails the pin degrades to local logout exactly as a missing one does.
 
+A session that ends because it was not used (`SESSION_IDLE_TIMEOUT`, `REMEMBER_ME_IDLE_TIMEOUT`) ends in Ovumcy only. While the provider still remembers the browser, the next sign-in through it asks for nothing there, so set the provider's own session lifetime to what you want an unattended device to be allowed.
+
 ## Accepted Signing Algorithms
 
 Ovumcy verifies provider ID tokens with an explicit asymmetric-algorithm allowlist: `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `PS256`, `PS384`, `PS512`, and `EdDSA`. Symmetric algorithms (`HS*`) and the `none` algorithm are rejected even if the provider advertises them, so an attacker who controls discovery metadata cannot downgrade verification into an algorithm-confusion path that treats a known-public JWKS key as a shared HMAC secret. If your provider only supports something outside this list, sign-in will fail closed and the operator must reconfigure the upstream IdP.
