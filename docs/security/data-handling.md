@@ -18,7 +18,7 @@ Level 2 is special-category data under GDPR Art. 9. Level 3 is personal data und
 | Requirement | 1. Secrets | 2. Health data | 3. Personal data | 4. Operational data |
 | --- | --- | --- | --- | --- |
 | Encryption in the database | Hashed, or encrypted with AES-256-GCM | Not encrypted by Ovumcy; the operator encrypts the disk or volume | As level 2 | None required |
-| Encryption in transit | HTTPS | HTTPS; an owner may choose a webhook address without it | HTTPS | None required |
+| Encryption in transit | HTTPS | HTTPS; a webhook goes without it only if the operator allows `http` | HTTPS | None required |
 | Integrity | Authenticated encryption, MAC or signature | Server-side validation and database transactions | As level 2 | Database transactions |
 | Access | Shown at most once, when issued; a saved webhook address appears only masked | The owner's own session; the feed and webhooks only after the owner turns them on. The operator can read it in the database and in backups | The owner's own session and the operator | The operator |
 | Logs | Never | Never the values; the audit stream may name the action | Account id only; an email appears as a keyed pseudonym | Allowed |

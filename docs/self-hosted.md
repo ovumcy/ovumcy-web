@@ -234,7 +234,7 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stderr. Ever
 | In-container health probe (`ovumcy healthcheck`, `readycheck`) | always | the app's own listener, on loopback | HTTP |
 | Postgres | `DB_DRIVER=postgres` | the host in `DATABASE_URL` | PostgreSQL, TLS per `sslmode` |
 | OIDC provider | `OIDC_ENABLED=true` | the issuer origin in `OIDC_ISSUER_URL` and the endpoints its discovery document names on that origin | HTTPS |
-| Reminder webhook | an owner saves a webhook and the reminder pass runs (`ovumcy notify`, or `REMINDER_SCHEDULER_ENABLED=true`) | any public host the owner enters; private ranges refused by default unless `REGISTRATION_MODE=closed`, cloud-metadata addresses always | HTTP or HTTPS |
+| Reminder webhook | an owner saves a webhook and the reminder pass runs (`ovumcy notify`, or `REMINDER_SCHEDULER_ENABLED=true`) | any public host the owner enters; private ranges refused by default unless `REGISTRATION_MODE=closed`, cloud-metadata addresses always | HTTPS on port 443 or 8443; HTTP or other ports only if `WEBHOOK_ALLOW_HTTP` or `WEBHOOK_ALLOWED_PORTS` allows them |
 
 - *App:* the default install (SQLite, no OIDC, no webhook) opens no outbound connection. The only place a user chooses an external location is the reminder webhook.
 
@@ -249,9 +249,9 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stderr. Ever
 - *App:* runs as uid `10001` with every capability dropped and a read-only root filesystem ([Container hardening](#container-hardening-and-resource-limits)). It runs its own schema migrations at boot, so its database role needs DDL rights on its own database; no migration creates a Postgres extension.
 
 **V13.2.4, V13.2.5 — allowlist of outbound destinations**
-- *You:* the app ships no outbound allowlist. If you want one, enforce it outside the app: a default-deny egress rule for the `ovumcy` container (a firewall rule, or an internal-only Docker network) that opens only the connections in the table above.
+- *You:* the app ships no allowlist of outbound hosts. If you want one, enforce it outside the app: a default-deny egress rule for the `ovumcy` container (a firewall rule, or an internal-only Docker network) that opens only the connections in the table above.
 - *Verify:* in the app's network namespace, an address you did not allow is unreachable: `docker run --rm --net container:<ovumcy> busybox:stable wget -T 5 -qO- http://203.0.113.1/` must time out or be refused.
-- *App:* the OIDC endpoints are pinned to the configured issuer origin. The webhook guard is an address check, not a host or port allowlist: any public `http(s)` host and port an owner enters can be reached. The app works with no route out at all.
+- *App:* the OIDC endpoints are pinned to the configured issuer origin. A webhook may go only to `https` on port 443 or 8443, unless `WEBHOOK_ALLOW_HTTP` or `WEBHOOK_ALLOWED_PORTS` widens that, but there is no allowlist of hosts: any public host an owner enters can be reached. The app works with no route out at all.
 
 **V13.3.1 — secrets management**
 - *You:* keep secrets in files, not the environment: `SECRET_KEY_FILE`, `DATABASE_URL_FILE`, `OIDC_CLIENT_SECRET_FILE`, mounted read-only and readable by uid `10001` ([Reverse Proxy Examples](#reverse-proxy-examples)). The app supports no vault or key-management service. A secret passed as an environment variable is shown by `docker inspect`; the bundled Postgres stacks build `DATABASE_URL` that way, so their database password is visible to anyone with access to the Docker daemon.
