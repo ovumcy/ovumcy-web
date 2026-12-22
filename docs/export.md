@@ -92,7 +92,7 @@ Field semantics:
 | `mucus_appearance` | string | What was seen: `none` (nothing seen), `creamy` (thick, creamy or sticky), `stretchy` (clear or stretchy). Absent from an export written before migration 051; import as for `mucus_sensation`. |
 | `pregnancy_test` | string | One of `none`, `negative`, `positive`. |
 | `lh_test` | string | One of `none`, `negative`, `positive`. A stored result only: it is never read by the cycle or ovulation estimates. Absent from an export written before it existed; import reads an absent value as `none`. |
-| `cycle_factors` | array of strings | Factor keys recorded that day, from the closed catalog `stress`, `illness`, `travel`, `sleep_disruption`, `medication_change`, `alcohol`. Any other key is dropped on import. |
+| `cycle_factors` | array of strings | Factor keys recorded that day, from the closed catalog `stress`, `illness`, `travel`, `sleep_disruption`, `medication_change`, `alcohol`. Any other key rejects the day record on import. |
 | `symptoms` | object of booleans | Flags for the 16 built-in symptoms. Always present, even when all false. |
 | `other_symptoms` | array of strings | Names of owner-managed custom symptoms recorded that day. |
 | `notes` | string | Free-text note. |
