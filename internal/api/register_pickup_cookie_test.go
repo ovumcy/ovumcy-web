@@ -113,11 +113,11 @@ func TestRegisterPickupRealAndDecoyMatchInLength(t *testing.T) {
 
 	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
 
-	realA, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC", 1)
+	realA, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG", 1)
 	if err != nil {
 		t.Fatalf("real payload A: %v", err)
 	}
-	realB, err := newRegisterPickupPayload(now, "OVUM-1234-5678-9ABC", 1)
+	realB, err := newRegisterPickupPayload(now, "OVUM-1234-5678-9ABC-DEFG-HJKL-MNPQ-RSTU", 1)
 	if err != nil {
 		t.Fatalf("real payload B: %v", err)
 	}

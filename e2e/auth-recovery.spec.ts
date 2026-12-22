@@ -38,6 +38,21 @@ test.describe('Auth: recovery and reset password', () => {
     await expectInlineRegisterRecoveryStep(page);
     await expect(checkbox).not.toBeChecked();
 
+    // Seven groups wrap between groups on a 320px phone: no sideways scroll.
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      )
+      .toBe(0);
+    for (const unit of await page.locator('#recovery-code .recovery-code-unit').all()) {
+      expect((await unit.boundingBox())!.x + (await unit.boundingBox())!.width).toBeLessThanOrEqual(320);
+    }
+    if (viewport) {
+      await page.setViewportSize(viewport);
+    }
+
     await requestSubmitForm(form);
     await expect(page).toHaveURL(/\/register(?:\?.*)?$/);
     expectNoSensitiveAuthParams(page.url());

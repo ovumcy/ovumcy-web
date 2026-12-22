@@ -12,7 +12,7 @@ enforces every rule here; checks in the browser only save a round trip. Field sh
 | --- | --- | --- |
 | Email | Trimmed and lowercased; a bare address, with no display name or comment | Refused |
 | Password | See [Password & Auth Policy](auth-policy-and-rate-limits.md#password--auth-policy) | Refused |
-| Recovery code | `OVUM-XXXX-XXXX-XXXX`, letters A–Z and digits | Refused; counts as an attempt |
+| Recovery code | `OVUM-` plus seven groups of four (or three, for a code issued earlier), letters A–Z and digits | Refused; counts as an attempt |
 | Authenticator code | 6 digits | Refused |
 | Display name | Up to 64 characters; no `<`, `>` or control characters | Refused |
 | Calendar day | `YYYY-MM-DD`, 1900-01-01 to 9999-12-30 | Refused |

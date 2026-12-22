@@ -970,6 +970,7 @@ Read this before the first start of v3.1.0. From a release older than v3.0.0, re
   Give the same values to a scheduled `ovumcy notify`. Both settings log a warning on every start.
 - **The next step's two-factor code is no longer accepted.** Owners have nothing to do when the clocks are right. An authenticator whose clock runs ahead of the server's is told the code is invalid for the first seconds of each code, as many as it is ahead; the same code works once the server reaches its step. Set both clocks automatically, or set `TOTP_ACCEPT_NEXT_CODE=true` ([Advanced knobs](#advanced-knobs)).
 - **`REQUIRE_TOTP=true`** can now require two-factor sign-in of every account ([Advanced knobs](#advanced-knobs)). It is off by default.
+- **New recovery codes are longer**: `OVUM-` plus seven groups of four instead of three. A code you already hold keeps working until it is used or regenerated. An older release refuses a new code as malformed, so after a downgrade, regenerate it in Settings (signed in with the password), or run `ovumcy reset-password <email> --full` for an owner who cannot sign in.
 
 ### Upgrading to 3.0.0
 

@@ -8,7 +8,7 @@ export type Credentials = {
   password: string;
 };
 
-const RECOVERY_CODE_PATTERN = /^OVUM-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+const RECOVERY_CODE_PATTERN = /^OVUM(-[A-Z0-9]{4}){7}$/;
 
 export const DEFAULT_STRONG_PASSWORD = 'StrongPass1';
 

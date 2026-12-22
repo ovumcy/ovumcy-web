@@ -13,7 +13,8 @@ var (
 	ErrAuthResetInputInvalid   = errors.New("auth reset input invalid")
 )
 
-var recoveryCodeFormatRegex = regexp.MustCompile(`^OVUM-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$`)
+// Exactly two lengths: seven groups (minted) or three (issued before).
+var recoveryCodeFormatRegex = regexp.MustCompile(`^OVUM(-[A-Z0-9]{4}){3}((-[A-Z0-9]{4}){4})?$`)
 
 // NormalizeAuthEmail canonicalizes an auth email input: lowercased, trimmed,
 // and STRICTLY a bare RFC 5322 addr-spec. Anything the parser accepts but that

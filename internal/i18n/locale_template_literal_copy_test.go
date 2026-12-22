@@ -85,7 +85,7 @@ var reviewedLiteralAttributes = []literalAttributeExemption{
 	{
 		file:      "forgot_password.html",
 		attribute: "placeholder",
-		value:     "OVUM-XXXX-XXXX-XXXX",
+		value:     "OVUM-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX",
 		reason: "the recovery-code mask, not prose: `OVUM` is the literal prefix every generated " +
 			"recovery code carries and the X groups are its fixed shape, so a translated copy would " +
 			"describe a code the product never issues",

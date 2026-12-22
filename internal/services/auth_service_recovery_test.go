@@ -339,7 +339,7 @@ func (stub *stubAuthUserRepo) BumpAuthSessionVersion(ctx context.Context, userID
 	return nil
 }
 
-var serviceRecoveryCodePattern = regexp.MustCompile(`^OVUM-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$`)
+var serviceRecoveryCodePattern = regexp.MustCompile(`^OVUM(-[A-Z0-9]{4}){7}$`)
 
 func TestAuthServiceValidateRegistrationCredentials(t *testing.T) {
 	service := NewAuthService(&stubAuthUserRepo{})

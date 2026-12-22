@@ -159,6 +159,7 @@ func FuzzNormalizeRecoveryCode(f *testing.F) {
 	for _, seed := range []string{
 		"OVUM-ABCD-EFGH-JKLM", "ovum abcd efgh jklm", "ABCDEFGHJKLM",
 		"  OVUM-abcd-efgh-jklm  ", "short", "", "OVUMOVUMOVUMOVUM",
+		"OVUM-ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345", "ovum abcdefghjklmnpqrstuvwxyz2345",
 		"\xa8\xb2000\xd9",
 	} {
 		f.Add(seed)
@@ -167,6 +168,12 @@ func FuzzNormalizeRecoveryCode(f *testing.F) {
 		got := NormalizeRecoveryCode(raw)
 		if again := NormalizeRecoveryCode(got); again != got {
 			t.Fatalf("NormalizeRecoveryCode not idempotent: %q -> %q -> %q", raw, got, again)
+		}
+		if ValidateRecoveryCodeFormat(got) == nil {
+			body := strings.ReplaceAll(strings.TrimPrefix(strings.TrimSpace(got), "OVUM-"), "-", "")
+			if len(body) != 28 && len(body) != 12 {
+				t.Fatalf("NormalizeRecoveryCode(%q) = %q passes the format check with a %d-symbol body", raw, got, len(body))
+			}
 		}
 	})
 }

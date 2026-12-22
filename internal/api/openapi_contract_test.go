@@ -1089,6 +1089,16 @@ func TestOpenAPIRecoveryCodePatternAcceptsGeneratedCodes(t *testing.T) {
 			t.Fatalf("docs/openapi.yaml recovery_code pattern disagrees with services.ValidateRecoveryCodeFormat for character %q: spec accepts=%v, server accepts=%v (sample %q)", r, specAccepts, serverAccepts, sample)
 		}
 	}
+
+	// And on the number of groups: three or seven, nothing else.
+	for groups := range 10 {
+		sample := "OVUM" + strings.Repeat("-2222", groups)
+		specAccepts := specPattern.MatchString(sample)
+		serverAccepts := services.ValidateRecoveryCodeFormat(sample) == nil
+		if specAccepts != serverAccepts {
+			t.Fatalf("docs/openapi.yaml recovery_code pattern disagrees with services.ValidateRecoveryCodeFormat at %d groups: spec accepts=%v, server accepts=%v", groups, specAccepts, serverAccepts)
+		}
+	}
 }
 
 // TestOpenAPIRecoveryCodePatternAcceptsTheHandlersBlankCase ties the pattern
