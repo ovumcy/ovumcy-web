@@ -59,7 +59,7 @@ func onboardingSkipRequested(c fiber.Ctx) bool {
 		}
 		return input.SkipLastPeriod
 	}
-	return services.ParseBoolLike(c.FormValue(onboardingSkipFieldName))
+	return services.ParseBoolLike(formBodyValue(c, onboardingSkipFieldName))
 }
 
 func (handler *Handler) parseOnboardingStep1Values(c fiber.Ctx, today time.Time, location *time.Location) (onboardingStep1Values, string) {
@@ -102,13 +102,12 @@ func (handler *Handler) parseOnboardingStep1Values(c fiber.Ctx, today time.Time,
 // of the value succeeded: a JSON number or `null` for `age_group` fails to
 // bind into a `*string` probe with a TYPE error, which reads identically to
 // the key being absent unless the two are told apart deliberately. The URL's
-// own query string belongs to neither transport — fiber's `FormValue` reads
-// it ahead of a form body, and nothing stops a client from attaching it to a
-// JSON request either — so it is checked once, unconditionally, before
-// branching on Content-Type; checking it only on the non-JSON arm left a JSON
-// request with the field in its query string free to drop it silently. Both
-// transports are then asked for the body itself, in their own spelling, so
-// the two cannot diverge.
+// own query string belongs to neither transport and no other field is read from
+// it, but a client may still name the removed field there, so it is checked
+// once, unconditionally, before branching on Content-Type; checking it only on
+// the non-JSON arm left a JSON request with the field in its query string free
+// to drop it silently. Both transports are then asked for the body itself, in
+// their own spelling, so the two cannot diverge.
 func onboardingStep2CarriesRemovedAgeGroup(c fiber.Ctx) bool {
 	if c.Request().URI().QueryArgs().Has("age_group") {
 		return true
@@ -147,9 +146,8 @@ func jsonBodyNamesKey(body []byte, key string) bool {
 }
 
 // onboardingNonJSONBodyHasField reports whether a non-JSON request's BODY
-// carries the given field, in either of the two places fiber's own
-// `FormValue` reads from besides the query string (already checked by the
-// caller, ahead of the Content-Type branch): an
+// carries the given field, in either of the two places formBodyValue reads (the
+// query string is already checked by the caller): an
 // `application/x-www-form-urlencoded` body, and a multipart form field.
 // Checking `PostArgs` alone (fasthttp only populates it for an exact
 // `application/x-www-form-urlencoded` Content-Type) misses every multipart
@@ -183,13 +181,13 @@ func (handler *Handler) parseOnboardingStep2Input(c fiber.Ctx) (onboardingStep2I
 		input = onboardingStep2Input{
 			CycleLength:    0,
 			PeriodLength:   0,
-			AutoPeriodFill: services.ParseBoolLike(c.FormValue("auto_period_fill")),
-			IrregularCycle: services.ParseBoolLike(c.FormValue("irregular_cycle")),
-			UsageGoal:      strings.TrimSpace(c.FormValue("usage_goal")),
+			AutoPeriodFill: services.ParseBoolLike(formBodyValue(c, "auto_period_fill")),
+			IrregularCycle: services.ParseBoolLike(formBodyValue(c, "irregular_cycle")),
+			UsageGoal:      strings.TrimSpace(formBodyValue(c, "usage_goal")),
 		}
 		cycleLength, periodLength, autoPeriodFill, irregularCycle, usageGoal, err := handler.onboardingSvc.ParseAndNormalizeStep2Input(
-			c.FormValue("cycle_length"),
-			c.FormValue("period_length"),
+			formBodyValue(c, "cycle_length"),
+			formBodyValue(c, "period_length"),
 			input.AutoPeriodFill,
 			input.IrregularCycle,
 			input.UsageGoal,

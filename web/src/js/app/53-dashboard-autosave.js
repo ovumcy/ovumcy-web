@@ -127,7 +127,7 @@
   }
 
   function restoreDashboardFormState(form, entries) {
-    var selected = {};
+    var selected = Object.create(null);
     var index;
     var control;
     var values;
@@ -1465,7 +1465,7 @@
   var DAY_PATCH_EXPLICIT_FALSE = ["is_period"];
 
   function groupDayEntries(entries) {
-    var grouped = { values: {}, order: [] };
+    var grouped = { values: Object.create(null), order: [] };
     (entries || []).forEach(function (entry) {
       if (!Object.prototype.hasOwnProperty.call(grouped.values, entry[0])) {
         grouped.values[entry[0]] = [];

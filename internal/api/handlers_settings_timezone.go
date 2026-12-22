@@ -71,5 +71,5 @@ func parseTimezoneSettingsInput(c fiber.Ctx) (timezoneSettingsInput, error) {
 		return input, nil
 	}
 
-	return timezoneSettingsInput{Timezone: c.FormValue("timezone")}, nil
+	return timezoneSettingsInput{Timezone: formBodyValue(c, "timezone")}, nil
 }

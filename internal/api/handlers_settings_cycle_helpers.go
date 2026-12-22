@@ -133,23 +133,23 @@ func (handler *Handler) parseCycleSettingsInput(c fiber.Ctx, user *models.User) 
 	// The settings form submits every control it owns on every save, and an
 	// unchecked box submits nothing at all, so absence carries no meaning here:
 	// a form body is read as the full snapshot it is.
-	cycleLength, err := strconv.Atoi(strings.TrimSpace(c.FormValue("cycle_length")))
+	cycleLength, err := strconv.Atoi(strings.TrimSpace(formBodyValue(c, "cycle_length")))
 	if err != nil {
 		return services.CycleSettingsUpdate{}, "invalid settings input"
 	}
-	periodLength, err := strconv.Atoi(strings.TrimSpace(c.FormValue("period_length")))
+	periodLength, err := strconv.Atoi(strings.TrimSpace(formBodyValue(c, "period_length")))
 	if err != nil {
 		return services.CycleSettingsUpdate{}, "invalid settings input"
 	}
 	update, err := handler.settingsService.ValidateCycleSettings(services.CycleSettingsValidationInput{
 		CycleLength:        cycleLength,
 		PeriodLength:       periodLength,
-		AutoPeriodFill:     services.ParseBoolLike(c.FormValue("auto_period_fill")),
-		IrregularCycle:     services.ParseBoolLike(c.FormValue("irregular_cycle")),
-		UnpredictableCycle: services.ParseBoolLike(c.FormValue("unpredictable_cycle")),
-		AgeGroup:           strings.TrimSpace(c.FormValue("age_group")),
-		UsageGoal:          strings.TrimSpace(c.FormValue("usage_goal")),
-		LastPeriodStartRaw: strings.TrimSpace(c.FormValue("last_period_start")),
+		AutoPeriodFill:     services.ParseBoolLike(formBodyValue(c, "auto_period_fill")),
+		IrregularCycle:     services.ParseBoolLike(formBodyValue(c, "irregular_cycle")),
+		UnpredictableCycle: services.ParseBoolLike(formBodyValue(c, "unpredictable_cycle")),
+		AgeGroup:           strings.TrimSpace(formBodyValue(c, "age_group")),
+		UsageGoal:          strings.TrimSpace(formBodyValue(c, "usage_goal")),
+		LastPeriodStartRaw: strings.TrimSpace(formBodyValue(c, "last_period_start")),
 		LastPeriodStartSet: c.Request().PostArgs().Has("last_period_start"),
 		// A form body is a full snapshot by construction, so every member is
 		// present and every column is the form's to write.

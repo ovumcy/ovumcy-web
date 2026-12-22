@@ -9,7 +9,7 @@ import (
 )
 
 func (handler *Handler) SetLanguage(c fiber.Ctx) error {
-	languageInput := strings.TrimSpace(c.FormValue("lang"))
+	languageInput := strings.TrimSpace(formBodyValue(c, "lang"))
 	if languageInput == "" {
 		return fiber.ErrBadRequest
 	}
@@ -26,7 +26,7 @@ func (handler *Handler) SetLanguage(c fiber.Ctx) error {
 	}
 	handler.setLanguageCookie(c, language)
 
-	nextPath := services.SanitizeRedirectPath(c.FormValue("next"), "/")
+	nextPath := services.SanitizeRedirectPath(formBodyValue(c, "next"), "/")
 	if isHTMX(c) {
 		c.Set("HX-Redirect", nextPath)
 		return c.SendStatus(fiber.StatusOK)
