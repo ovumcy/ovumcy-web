@@ -6,7 +6,7 @@ _Part of the [Ovumcy security policy](../../SECURITY.md)._
 
 Ovumcy does **not** emit per-action audit logs by default. The `AUDIT_LOG_ENABLED` environment variable controls the audit-event stream:
 
-- `AUDIT_LOG_ENABLED=false` (default) — the runtime emits no `security event:` lines. Everything else keeps writing: Go panics, startup configuration errors and warnings, the Fiber request log, and a small set of operational diagnostics described below.
+- `AUDIT_LOG_ENABLED=false` (default) — the runtime emits no `security event:` lines. Everything else keeps writing: Go panics (one recovered inside a request is the error on that request's own line), startup configuration errors and warnings, the Fiber request log, and a small set of operational diagnostics described below.
 - `AUDIT_LOG_ENABLED=true` — the runtime emits per-action security-event lines to stderr via the Go standard `log` package. Each line includes the action name, outcome, request method, **sanitized** request path (concrete date parameters are replaced with `:date` and other identifiers are similarly masked), response format, and — for authenticated requests — `user_id` and role. A refused or failed event adds `reason`, and some sign-in events add `cause`. Every log line starts with an RFC 3339 UTC timestamp. Example:
 
   ```
