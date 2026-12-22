@@ -10,7 +10,7 @@ Every stored value belongs to one of four levels. When a value fits two, the str
 | --- | --- |
 | **1. Secrets** | Password and recovery-code hashes, authenticator secrets, session, reset and calendar-feed tokens, webhook addresses, the stored OIDC logout hint, `SECRET_KEY` |
 | **2. Health data** | Day records, notes, symptoms, cycle settings and preferences, cycle-day reminders with their labels (a label can name a medication), exports, calendar-feed content, reminder messages |
-| **3. Personal data** | Email, display name, time zone, interface language, OIDC identity links, account ids in logs |
+| **3. Personal data** | Email, display name, time zone, interface language, OIDC identity links, the device registry (sign-in and last-use times, with the session id only as a hash), short-lived sign-up and sign-out records, account ids in logs |
 | **4. Operational data** | Scheduler bookkeeping, migration state, the operator journal without its account ids |
 
 Level 2 is special-category data under GDPR Art. 9. Level 3 is personal data under GDPR.
@@ -22,7 +22,7 @@ Level 2 is special-category data under GDPR Art. 9. Level 3 is personal data und
 | Integrity | Authenticated encryption, MAC or signature | Server-side validation and database transactions | As level 2 | Database transactions |
 | Access | Shown at most once, when issued; a saved webhook address appears only masked | The owner's own session; the feed and webhooks only after the owner turns them on. The operator can read it in the database and in backups | The owner's own session and the operator | The operator |
 | Logs | Never | Never the values; the audit stream may name the action | Account id only; an email appears as a keyed pseudonym | Allowed |
-| Retention | Until replaced, revoked or expired | Until the owner deletes it | Until the account is deleted | As the inventory below states |
+| Retention | Until replaced, revoked or expired | Until the owner deletes it | Until the account is deleted, or until the record expires if that is earlier | As the inventory below states |
 | Erasure | With the account | Clear data, or with the account | With the account | Not tied to an account |
 | Backups | Treat a backup as level 1 and keep `SECRET_KEY` apart from it | As level 1 | As level 1 | As level 1 |
 
