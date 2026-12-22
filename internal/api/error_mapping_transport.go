@@ -185,6 +185,7 @@ func (handler *Handler) respondPageFormMappedError(c fiber.Ctx, spec APIErrorSpe
 	if responseFormat(c) != httpx.ResponseFormatHTML {
 		return handler.respondMappedError(c, spec)
 	}
+	handler.logValidationRefusal(c, spec)
 	return handler.respondLanguageSwitchRefusalPage(c, spec)
 }
 
@@ -256,7 +257,7 @@ func transportErrorSpecForStatus(status int) APIErrorSpec {
 // The client gets the app's own stable key instead, which is both safer and more
 // useful to parse.
 func (handler *Handler) RespondTransportError(c fiber.Ctx, status int) error {
-	return handler.apiError(c, transportErrorSpecForStatus(status))
+	return handler.respondGlobalMappedError(c, transportErrorSpecForStatus(status))
 }
 
 // requestTooLargeErrorSpec maps a transport-level 413 (fiber's BodyLimit
@@ -483,6 +484,7 @@ func (handler *Handler) respondSettingsErrorChannel(c fiber.Ctx, spec APIErrorSp
 // renders empty for the same reason. Regression:
 // TestEverySettingsStepupRefusalKeyMapsToLocalizedCopy.
 func (handler *Handler) redirectSettingsRefusal(c fiber.Ctx, spec APIErrorSpec) error {
+	handler.logValidationRefusal(c, spec)
 	handler.setFlashCookie(c, FlashPayload{SettingsError: spec.Key})
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }
@@ -494,6 +496,7 @@ func (handler *Handler) redirectSettingsRefusal(c fiber.Ctx, spec APIErrorSpec) 
 // name. Same shape, same channel discipline (SettingsError only, /settings),
 // different cookie — see exemptFlashCookieSpec.
 func (handler *Handler) redirectSettingsRefusalCSRFExempt(c fiber.Ctx, spec APIErrorSpec) error {
+	handler.logValidationRefusal(c, spec)
 	handler.setCSRFExemptFlashCookie(c, FlashPayload{SettingsError: spec.Key})
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }
@@ -506,6 +509,7 @@ func (handler *Handler) redirectSettingsRefusalCSRFExempt(c fiber.Ctx, spec APIE
 // unlike its two siblings above which each know their call site is always one
 // or the other.
 func (handler *Handler) redirectSettingsRefusalForRequestOrigin(c fiber.Ctx, spec APIErrorSpec) error {
+	handler.logValidationRefusal(c, spec)
 	handler.setFlashCookieForRequestOrigin(c, FlashPayload{SettingsError: spec.Key})
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }

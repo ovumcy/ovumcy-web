@@ -73,16 +73,21 @@ func settingsFormErrorSpec(status int, category APIErrorCategory, key string) AP
 
 // logValidationRefusal records a refused input as a security event when the
 // operator enabled the audit stream, so a probe against input validation
-// leaves a trace next to the CSRF refusals. The line carries only the fixed
-// error key and status of the mapped refusal, never the submitted value.
+// leaves a trace next to the CSRF refusals. The line never carries the
+// submitted value. A signed-in refusal carries the status and the request path
+// only: the error key can name a health field, which must not be joined to a
+// user_id here.
 func (handler *Handler) logValidationRefusal(c fiber.Ctx, spec APIErrorSpec) {
-	if spec.Category != APIErrorCategoryValidation {
+	// AuditLogEnabled is asked first because it is nil-safe: the top-level
+	// error handler also answers for an app assembled without a handler.
+	if spec.Category != APIErrorCategoryValidation || !handler.AuditLogEnabled() {
 		return
 	}
-	handler.LogSecurityEvent(c, "request.validation", "refused",
-		SecurityEventField{Key: "reason", Value: spec.Key},
-		SecurityEventField{Key: "status", Value: strconv.Itoa(spec.Status)},
-	)
+	fields := []SecurityEventField{{Key: "status", Value: strconv.Itoa(spec.Status)}}
+	if _, signedIn := currentUser(c); !signedIn {
+		fields = append(fields, SecurityEventField{Key: "reason", Value: spec.Key})
+	}
+	handler.LogSecurityEvent(c, "request.validation", "refused", fields...)
 }
 
 func (handler *Handler) respondGlobalMappedError(c fiber.Ctx, spec APIErrorSpec) error {

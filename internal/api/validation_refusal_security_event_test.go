@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+
+	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
 // ASVS V16.3.3: both responders record a validation refusal, and neither
@@ -83,13 +85,96 @@ func TestASVS_V16_3_3_ValidationRefusalIsASecurityEvent(t *testing.T) {
 	}
 
 	line := securityEventLine(t, output.String(), "request.validation", "refused")
-	for _, want := range []string{`status="400"`, `reason="`, `user_id="`} {
+	for _, want := range []string{`status="400"`, `user_id="`} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("validation event missing %s: %q", want, line)
 		}
 	}
 	if strings.Contains(line, "SECRETVALUE") || strings.Contains(line, "validation-event@example.com") {
 		t.Fatalf("validation event carries submitted data: %q", line)
+	}
+}
+
+// ASVS V16.2.5: the refusal of a health field does not join the field's name to
+// the signed-in account; a refusal with no session keeps its fixed error key.
+func TestASVS_V16_2_5_SignedInValidationEventNamesNoField(t *testing.T) {
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	var output bytes.Buffer
+	log.SetOutput(&output)
+
+	handler := &Handler{auditLogEnabled: true}
+	spec := globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid pregnancy test value")
+	for _, signedIn := range []bool{true, false} {
+		output.Reset()
+		respondOnce(t, spec.Status, func(c fiber.Ctx) error {
+			if signedIn {
+				c.Locals(contextUserKey, &models.User{ID: 7, Role: models.RoleOwner})
+			}
+			return handler.respondMappedError(c, spec)
+		})
+		line := securityEventLine(t, output.String(), "request.validation", "refused")
+		if strings.Contains(line, `user_id="7"`) != signedIn {
+			t.Fatalf("signed in = %v, but the event is %q", signedIn, line)
+		}
+		if strings.Contains(line, "pregnancy") == signedIn {
+			t.Fatalf("signed in = %v, wrong reason handling: %q", signedIn, line)
+		}
+	}
+}
+
+// ASVS V16.3.3: the entry points that answer a refusal without going through a
+// mapped-error responder record it too, once, and only for validation.
+func TestASVS_V16_3_3_EveryRefusalEntryPointRecordsValidation(t *testing.T) {
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	var output bytes.Buffer
+	log.SetOutput(&output)
+
+	handler := &Handler{auditLogEnabled: true, secretKey: []byte("0123456789abcdef0123456789abcdef")}
+	validation := globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid input")
+	for name, entry := range map[string]struct {
+		status  int
+		records int
+		respond func(fiber.Ctx) error
+	}{
+		"transport 400":     {400, 1, func(c fiber.Ctx) error { return handler.RespondTransportError(c, 400) }},
+		"transport 405":     {405, 1, func(c fiber.Ctx) error { return handler.RespondTransportError(c, 405) }},
+		"transport 415":     {415, 1, func(c fiber.Ctx) error { return handler.RespondTransportError(c, 415) }},
+		"transport 418":     {418, 1, func(c fiber.Ctx) error { return handler.RespondTransportError(c, 418) }},
+		"transport 500":     {500, 0, func(c fiber.Ctx) error { return handler.RespondTransportError(c, 500) }},
+		"settings redirect": {303, 1, func(c fiber.Ctx) error { return handler.redirectSettingsRefusal(c, validation) }},
+		"settings redirect, exempt slot": {303, 1, func(c fiber.Ctx) error {
+			return handler.redirectSettingsRefusalCSRFExempt(c, validation)
+		}},
+		"settings redirect, origin slot": {303, 1, func(c fiber.Ctx) error {
+			return handler.redirectSettingsRefusalForRequestOrigin(c, validation)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			output.Reset()
+			respondOnce(t, entry.status, entry.respond)
+			if got := strings.Count(output.String(), `action="request.validation"`); got != entry.records {
+				t.Fatalf("validation events = %d, want %d: %q", got, entry.records, output.String())
+			}
+		})
+	}
+}
+
+func respondOnce(t *testing.T, status int, respond func(fiber.Ctx) error) {
+	t.Helper()
+
+	app := fiber.New()
+	app.Get("/refuse", respond)
+	request := httptest.NewRequest(http.MethodGet, "/refuse", nil)
+	request.Header.Set("Accept", "application/json")
+	response, err := app.Test(request, testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != status {
+		t.Fatalf("expected status %d, got %d", status, response.StatusCode)
 	}
 }
 
