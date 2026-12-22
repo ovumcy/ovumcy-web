@@ -10,6 +10,8 @@ services:
       SECRET_KEY: ${SECRET_KEY:-}
       SECRET_KEY_FILE: ${SECRET_KEY_FILE:-/run/secrets/ovumcy_secret_key}
       SECRET_KEY_ALLOW_WEAK: ${SECRET_KEY_ALLOW_WEAK:-}
+      SECRET_KEY_PREVIOUS: ${SECRET_KEY_PREVIOUS:-}
+      SECRET_KEY_PREVIOUS_FILE: ${SECRET_KEY_PREVIOUS_FILE:-}
       DB_PATH: /app/data/ovumcy.db
       CALENDAR_FEED_FENCE_PATH: /app/fence/calendar-feed.fence
       CALENDAR_FEED_FENCE_OPTOUT: ${CALENDAR_FEED_FENCE_OPTOUT:-}
