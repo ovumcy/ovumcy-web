@@ -19,9 +19,10 @@ const (
 	// partial budget is evicted only after this many fresher keys.
 	evictTrimTo = 1024
 
-	// evictAboveSize caps the tracked keys PER SCOPE that are not enforcing a
-	// lockout: a stale sweep alone cannot shrink the map when an attacker keeps
-	// minting fresh keys inside the window. It sits evictEveryN above evictTrimTo,
+	// evictAboveSize is the number of tracked keys PER SCOPE, not counting those
+	// enforcing a lockout, at which growth alone triggers a sweep: a stale sweep
+	// cannot shrink the map when an attacker keeps minting fresh keys inside the
+	// window. It sits evictEveryN above evictTrimTo,
 	// so every sweep leaves that much room in every scope; with the two equal, a
 	// scope at its cap left none, and each later add swept and sorted the whole
 	// map under the shared mutex. Two things the cap deliberately does not
@@ -125,8 +126,10 @@ type AttemptLimiter struct {
 	// true while nothing is over its cap — past the first lockout beyond the cap,
 	// or with two scopes partly full — and every later add would pay a full O(n)
 	// sweep and an O(n) blocked() pass under the single mutex. The headroom is
-	// the fullest scope's remaining room, so no scope can pass its cap before the
-	// trigger fires: the cap on unpinned entries holds at every observable moment.
+	// the fullest scope's remaining room, so new keys alone cannot take a scope
+	// past its cap before the trigger fires. Entries that leave between sweeps (a
+	// refund, a reset) lower the map without lowering the trigger; the call
+	// counter bounds how far a scope can then overshoot.
 	sweepAbove int
 }
 
@@ -179,10 +182,10 @@ type attemptHold struct {
 // booking after the compare leaves every request that arrives inside the
 // compare unbooked. The bound is not absolute: the size-cap trim
 // (enforceSizeCapLocked) may evict an entry still short of its limit when one
-// scope sees more than evictAboveSize distinct fresh keys, which resets that
-// key's count. Only an entry already at its limit, or past its budget's
-// PinFrom, is pinned. That is the
-// documented trade-off for keeping the map bounded under a flood of minted keys.
+// scope sees more than evictTrimTo distinct fresh keys, which resets that key's
+// count. Only an entry already at its limit, or past its budget's PinFrom, is
+// pinned. That is the documented trade-off for keeping the map bounded under a
+// flood of minted keys.
 //
 // ok is false when the budget is spent; the reservation is nil then.
 func (limiter *AttemptLimiter) Reserve(keys []string, now time.Time, budget AttemptBudget) (*AttemptReservation, bool) {

@@ -153,9 +153,9 @@ Per-account budgets are keyed by `HMAC-SHA256(SECRET_KEY, "ovumcy.auth-attempt.i
 The login, recovery, TOTP and re-authentication budgets share one in-memory `AttemptLimiter`
 (`internal/services/attempt_limiter.go`; the logout budget runs on a limiter of its own), whose
 keys are partly attacker-chosen — the login form accepts any email — so it bounds its own memory:
-a periodic sweep drops entries whose window has lapsed and trims a scope holding more than 1024 live
-entries back to that many, coldest first; between sweeps a scope holds at most 1152. Neither bound
-can lift a budget that is still live.
+a sweep drops entries whose window has lapsed and trims a scope holding more than 1024 live entries
+back to that many, coldest first. It runs every 128 booked attempts, and sooner when new keys would
+take a scope past 1152. Neither bound can lift a budget that is still live.
 Every entry carries the scope, limit and window it was recorded under, so the sweep judges each
 entry by its own window (a login failure's sweep does not erase a recovery entry forty minutes
 early), the cap counts one scope at a time (a flood of login identities never reaches a TOTP or
