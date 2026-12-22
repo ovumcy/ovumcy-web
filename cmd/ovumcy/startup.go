@@ -63,6 +63,9 @@ func logStartup(config runtimeConfig) {
 	for _, warning := range sessionIdleTimeoutWarnings(config) {
 		log.Printf("%s", warning)
 	}
+	if config.RequestHeadersMaxBytes > requestHeadersMaxBytesDefault {
+		log.Printf("NOTE: REQUEST_HEADERS_MAX_BYTES=%d — request headers may take up to %d bytes instead of %d. The server holds that much memory for every open connection, signed in or not.", config.RequestHeadersMaxBytes, config.RequestHeadersMaxBytes, requestHeadersMaxBytesDefault)
+	}
 	if config.Proxy.Enabled {
 		log.Printf("trusted proxy config: header=%s trusted_proxy_count=%d", config.Proxy.Header, len(config.Proxy.TrustedProxies))
 	}

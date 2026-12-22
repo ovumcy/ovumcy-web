@@ -14,7 +14,7 @@ import (
 // mistype into a silently degraded security posture.
 //
 // Deliberately narrow: only TRUSTED_PROXIES, CALENDAR_FEED_FENCE_PATH,
-// REMEMBER_ME_TTL_DAYS and the six security-relevant booleans (COOKIE_SECURE,
+// REMEMBER_ME_TTL_DAYS, REQUEST_HEADERS_MAX_BYTES and the six security-relevant booleans (COOKIE_SECURE,
 // HSTS_ENABLED, TRUST_PROXY_ENABLED, WEBHOOK_BLOCK_PRIVATE_ADDRESSES,
 // AUDIT_LOG_ENABLED, OIDC_ENABLED) refuse the boot. The
 // lenient getEnvBool / getEnvInt / getEnvDurationInRange fallback still governs every

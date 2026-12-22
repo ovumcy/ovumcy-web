@@ -106,6 +106,7 @@ These settings are valid, but they are not required for a safe first deployment:
 - `AUDIT_LOG_ENABLED` (default `false`) if you want per-action security-event lines for incident investigation — enable it before you need it, because it records only from the restart that turns it on and cannot cover the past ([Incident Response](incident-response.md)). They stay on the host and never leave it, but they carry `user_id` and role, so treat the resulting stream as the same sensitivity class as the database and plan retention for it. Full contract in [docs/security/logging.md](security/logging.md).
 - `REMEMBER_ME_TTL_DAYS` (default `30`, 8-365) if owners open the app less often than once a month and keep being signed out. A remembered sign-in also ends after 7 days without use, so for this raise `REMEMBER_ME_IDLE_TIMEOUT` (next entry) too. `REMEMBER_ME_TTL_DAYS` sets how long a sign-in with *Remember me* ticked lasts; the lifetime is absolute: using the app does not extend it, and only a security change made on that device (password, 2FA, recovery code, clearing data, linking or unlinking a sign-in provider) starts a fresh one. Raising the value applies to sign-ins from the restart on. While the value stays lowered, every longer session is refused on its next request; this is a filter, not a revocation — raising the value again admits those sessions back, so to end them for good have the owner change the password or sign out. A longer value keeps a session cookie taken from a device usable for longer; a password change, a 2FA change or regenerating recovery codes still signs out every other device at once. A set value that is not a whole number from 8 to 365 refuses the boot, naming the key and the value.
 - `SESSION_IDLE_TIMEOUT` (default `30m`) and `REMEMBER_ME_IDLE_TIMEOUT` (default `168h`, 7 days) if owners are signed out too soon after they stop using the app, or not soon enough. The first is for an ordinary sign-in, the second for one with *Remember me* ticked: a session unused for that long has to sign in again. Values are durations such as `45m` or `12h` (there is no `d` unit): from `5m` to `168h` for the first and to `8760h` for the second. `0` turns that limit off, which leaves only the full lifetime of the sign-in (7 days, or `REMEMBER_ME_TTL_DAYS`). A longer limit, or none, keeps a device left open or a session cookie taken from one usable for longer, so the server then prints a warning on every start. Any other value refuses the boot, naming the key and the value. Use is recorded in the database: while the database takes no write, even a session in use ends once the limit has passed.
+- `REQUEST_HEADERS_MAX_BYTES` (default `16384`, 4096-65536) if a proxy in front adds so many headers that every request answers `431`; see [Behind a forward-auth proxy](#behind-a-forward-auth-proxy). A set value that is not a whole number in that range refuses the boot, naming the key and the value.
 - `PUBLIC_BASE_URL` (unset by default) — the origin owners reach the instance at, for example `https://ovumcy.example.com`. The calendar-feed subscribe URL is built from it. Unset, the server names no host: the reveal page fills in the address open in the browser, and with JavaScript off it shows only the path and asks for the server's address in front. The `Host` and `X-Forwarded-Host` headers are never used for this URL. Only an origin is accepted: a value with a path, query, fragment or credentials, or without `http://`/`https://`, refuses the boot, naming the key; so does an `http://` origin while `COOKIE_SECURE=true`, since the URL carries the feed's token.
 - optional OIDC variables when you want the login page to offer external sign-in: `OIDC_ENABLED`, `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (or `OIDC_CLIENT_SECRET_FILE`, see below), `OIDC_REDIRECT_URL`, `OIDC_CA_FILE`, `OIDC_LOGIN_MODE`, `OIDC_RESPONSE_MODE`, `OIDC_AUTO_PROVISION`, `OIDC_AUTO_PROVISION_ALLOWED_DOMAINS`, `OIDC_ALLOWED_EXTRA_AUDIENCES` (empty unless the provider always adds an ID-token audience, as ZITADEL does), `OIDC_LOGOUT_MODE`, and `OIDC_POST_LOGOUT_REDIRECT_URL`. Leave `OIDC_RESPONSE_MODE` at its `form_post` default; set it to `query` only for providers that cannot form-post the callback (Dex, better-auth, Pocket ID <2.7) — the code then travels in the callback URL, inert without the PKCE verifier but logged by proxies. See [docs/oidc.md → Response mode](oidc.md#response-mode).
 - `CALENDAR_FEED_ENABLED` (unset by default) — whether this server offers the read-only calendar (`.ics`) feed. A new server starts with it off. The subscribe link has to carry its secret in the URL, because calendar apps send nothing else, so the calendar app, its provider and any proxy that logs full paths hold a value that reads the owner's estimated days. `true` accepts that and prints a warning on every start; `false` turns the feed off for everyone, and stored links answer `404` until it is turned on again. Unset on a server upgraded from v3.0.x or earlier, the first start looks for a feed link: if any account has one, the feed stays on and the same warning asks you to choose; if none has, the feed is off. That answer is recorded and does not change when a link is later rotated or revoked; a start with `false` ends it, and so does a start the [restore fence](#calendar-feed-restore-fence) reads as a restore, so removing the variable afterwards, or restoring an older backup, leaves the feed off and only `true` brings it back. A server that ran under `CALENDAR_FEED_FENCE_OPTOUT=true` without a usable fence is the exception: a backup from before that period can turn the feed on again, even once the old fence volume is back. Keep `CALENDAR_FEED_ENABLED=false` set there instead of removing it. A value that is not a boolean refuses the boot.
@@ -290,9 +291,9 @@ The supported reverse proxy path is intentionally narrow:
   Each entry must be a literal IP in canonical form (`10.0.0.1`, `2001:db8::1`) or a CIDR range (`10.0.0.0/8`); with trust-proxy enabled,
   an entry the app cannot use refuses the boot, naming the rejected entry, rather than being dropped from the trusted set.
 - A value this app cannot parse for `COOKIE_SECURE`, `HSTS_ENABLED`, `TRUST_PROXY_ENABLED`, `WEBHOOK_BLOCK_PRIVATE_ADDRESSES`,
-  `AUDIT_LOG_ENABLED` or `OIDC_ENABLED`, a `REMEMBER_ME_TTL_DAYS` outside 8-365, or an unusable `SESSION_IDLE_TIMEOUT` or
-  `REMEMBER_ME_IDLE_TIMEOUT`, also refuses the boot, naming the key and the value — a typo in one of these no longer
-  starts the instance silently on a posture you did not choose.
+  `AUDIT_LOG_ENABLED` or `OIDC_ENABLED`, a `REMEMBER_ME_TTL_DAYS` outside 8-365, a `REQUEST_HEADERS_MAX_BYTES` outside
+  4096-65536, or an unusable `SESSION_IDLE_TIMEOUT` or `REMEMBER_ME_IDLE_TIMEOUT`, also refuses the boot, naming the key
+  and the value — a typo in one of these no longer starts the instance silently on a posture you did not choose.
   Accepted spellings are `1`/`true`/`yes`/`on` and `0`/`false`/`no`/`off`; leaving a key unset still means its documented default.
 - Keep `PROXY_HEADER=X-Real-IP`; the example proxies set it to the real client IP. The app's own default is `X-Forwarded-For`,
   which the edge rate limiters handle safely — they key on the **rightmost untrusted** hop, so a spoofed prefix cannot defeat
@@ -1133,12 +1134,15 @@ sign-out and password save failed with a generic error.
 
 ### `431 Request Header Fields Too Large`
 
-This is per-browser, not per-deployment: the same page loads normally in one browser and is rejected
-in another, because the limit is reached by the cookies that browser has accumulated for the domain.
-Clearing them fixes it immediately, which is also how you confirm the diagnosis.
-
 The whole **head** of a request — start line plus every header, cookies included — must fit in a
-4 KB read buffer.
+16 KB read buffer (4 KB up to v3.0.1). `REQUEST_HEADERS_MAX_BYTES` changes the limit.
+
+Two causes, told apart by who is affected:
+
+- **Every browser, since a proxy was put in front:** the proxy adds large headers to each request. See
+  [Behind a forward-auth proxy](#behind-a-forward-auth-proxy) below.
+- **One browser, while others load the same page:** the cookies that browser has accumulated for the
+  domain. Clearing them fixes it immediately, which is also how you confirm the diagnosis.
 
 A normal signed-in request carries about **450 B** of Ovumcy cookies (measured from the running app
 on 2026-07-25, against v1.9.2: `ovumcy_auth` 350 B, `ovumcy_csrf` 55 B, plus the language and
@@ -1147,16 +1151,16 @@ as that dated measurement rather than a current fact. The largest single
 cookies are `ovumcy_oidc_stepup` at 514 B, `ovumcy_reset_password` at 460 B and `ovumcy_auth` — the
 three that carry a signed token or a password hash.
 
-Summing **every** cookie the app can define reaches roughly 2.9 KB, which with a browser's own
-0.6–1.2 KB of headers would sit close to the limit. That total is arithmetic rather than a reachable
-state: the transient cookies in it are mutually exclusive by lifecycle — a password-reset cookie and a
-2FA-setup cookie never coexist — and the OIDC flow cookies are each `Path`-scoped to the one
-endpoint that consumes them, so none of them rides on an ordinary page request at all:
+Summing **every** cookie the app can define reaches roughly 2.9 KB, and a browser's own headers add
+0.6–1.2 KB: about a quarter of the default limit, and close to the lowest value the setting takes.
+That total is arithmetic rather than a reachable state: the transient cookies in it are mutually
+exclusive by lifecycle — a password-reset cookie and a 2FA-setup cookie never coexist — and the OIDC
+flow cookies are each `Path`-scoped to the one endpoint that consumes them, so none of them rides on
+an ordinary page request at all:
 `ovumcy_oidc_auth` and `ovumcy_oidc_stepup` on `/auth/oidc/callback`, and `ovumcy_oidc_logout_bridge`
 on `/auth/oidc/logout`. Their binder, `ovumcy_oidc_binder`, is the one OIDC cookie at `/`: about 200
 bytes with its name, present for 30 minutes after an OIDC sign-in, step-up or sign-out starts. Ovumcy on
-its own therefore stays far below the buffer in every state a real flow produces, but the margin comes
-from those exclusions, not from a large absolute gap.
+its own therefore stays far below the buffer in every state a real flow produces.
 
 It becomes reachable when **something else on the same domain** contributes cookies or headers:
 analytics, a CDN or bot-management cookie such as Cloudflare's `__cf_bm`, another application sharing
@@ -1177,13 +1181,27 @@ another reason logs `request rejected: <status> — the request head did not par
 server gives before routing (an unknown method `501`, too many trailer names `431`) logs
 `request rejected before routing: <status>`.
 
-Confirm the cause by having an affected user clear cookies for the domain, or open a private window:
-if the request then succeeds, the head was over budget. Serving Ovumcy on its own hostname, rather
-than sharing one with other cookie-setting services, keeps it clear of the limit.
+When one browser is affected, confirm the cause by having that user clear cookies for the domain, or
+open a private window: if the request then succeeds, its cookies were over budget. Serving Ovumcy on
+its own hostname, rather than sharing one with other cookie-setting services, keeps it clear of the
+limit.
 
-Raising the header buffer on your reverse proxy will not help: the example stacks leave the proxy at
-its own defaults, which are more generous than the app's, so a request that the proxy accepts can
-still be refused behind it. The fix is on the cookie side, not the proxy side.
+Raising the header buffer on your reverse proxy will not help: the refusal above comes from the app,
+after the proxy has already accepted the request.
+
+#### Behind a forward-auth proxy
+
+A proxy that signs people in before the app (Authentik, Authelia or Pangolin in front of Caddy, nginx
+or Traefik) can add identity headers to every request: a signed token, a group list. Ovumcy reads none
+of them. The default limit has room for a usual set. If every request still answers `431`:
+
+1. Stop the proxy from forwarding the identity headers to Ovumcy, if it lets you. This costs nothing
+   and keeps identity data out of the app.
+2. Otherwise raise `REQUEST_HEADERS_MAX_BYTES`, for example to `32768`, and restart. It takes a whole
+   number of bytes from `4096` to `65536`; any other value refuses the boot. The server keeps a buffer
+   of this size for each open connection, idle ones included (1000 open connections: about 16 MB at
+   the default, 64 MB at the maximum), so raise it only as far as needed. A value above the default
+   prints a line on every start.
 
 ### An account cannot sign in after upgrading: email stored in a legacy form
 
