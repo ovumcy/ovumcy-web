@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"unicode"
+	"unicode/utf8"
 )
 
 // ErrWeakPassword is the length failure: fewer than the minimum number of
@@ -16,9 +17,8 @@ var ErrWeakPassword = errors.New("weak password")
 // ErrPasswordTooLong is the length failure, kept SEPARATE from ErrWeakPassword
 // on purpose. While both refusals shared one sentinel, the single message had
 // to recite every requirement even when exactly one of them was broken, and the
-// recital could not name the only fact that helps here — that the limit is
-// counted in bytes. Whoever pasted a long non-Latin passphrase was told to add
-// an uppercase letter it already had.
+// recital could not name the only fact that helps here: the password has to
+// get shorter.
 var ErrPasswordTooLong = errors.New("password too long")
 
 // ErrPasswordTooCommon refuses a password that is on the common-password list
@@ -42,10 +42,11 @@ func (passwordContextWordError) Error() string { return "password contains a con
 // Is makes a context-word refusal match ErrPasswordTooCommon under errors.Is.
 func (passwordContextWordError) Is(target error) bool { return target == ErrPasswordTooCommon }
 
-// maxPasswordBytes mirrors bcrypt's hard input limit: GenerateFromPassword
-// rejects anything longer than 72 bytes, which without this guard surfaced
-// as an opaque internal error instead of a stable validation error.
-const maxPasswordBytes = 72
+// maxPasswordRunes is the longest accepted password, counted in code points
+// like the minimum, so the limit is the same for every alphabet. bcrypt's own
+// limit of 72 bytes does not reach the policy: hashPassword digests a longer
+// password first.
+const maxPasswordRunes = 128
 
 // minPasswordRunes is the shortest accepted password, counted in code points.
 const minPasswordRunes = 8
@@ -85,15 +86,9 @@ func configuredInstanceHost() string {
 // NO composition rule (no required upper-case, lower-case or digit): length
 // and what a password is not allowed to be carry the strength. A password must:
 //
-//   - have at least minPasswordRunes code points and at most maxPasswordBytes
-//     bytes. The two ends are counted in deliberately DIFFERENT units, because
-//     the reasons behind them differ: the minimum is what a person perceives as
-//     typing eight characters, the maximum is bcrypt's input limit, which knows
-//     nothing about code points. A passphrase in a non-Latin script therefore
-//     reaches the maximum at roughly half the character count of a Latin one,
-//     and emoji sooner still. Owner-facing copy must say so — every locale's
-//     auth.password_requirements and auth.error.password_too_long carry the
-//     qualifier that letters outside the Latin alphabet count as several.
+//   - have at least minPasswordRunes and at most maxPasswordRunes code points.
+//     An emoji can be several code points, so owner-facing copy that names the
+//     maximum says that some emoji count as several.
 //   - reach that minimum without the padding at either end (visiblePasswordSpan):
 //     "123456" between two spaces is six characters to anyone guessing it.
 //   - hold a visible character: one made of padding only is refused as too common.
@@ -106,15 +101,15 @@ func configuredInstanceHost() string {
 //
 // PRECEDENCE, for a password that breaks more than one rule at once: too long
 // beats padding only beats too short beats too common beats context word. Too
-// long can meet too short only through padding; without it the longest UTF-8
-// rune is four bytes, so seven runes reach 28 bytes at most.
+// long can meet too short only through padding.
 //
 // Regression: TestValidatePasswordStrengthDistinguishesTooLongFromWeak.
 func ValidatePasswordStrength(password string, email string) error {
-	if len([]rune(password)) < minPasswordRunes {
+	length := utf8.RuneCountInString(password)
+	if length < minPasswordRunes {
 		return ErrWeakPassword
 	}
-	if len(password) > maxPasswordBytes {
+	if length > maxPasswordRunes {
 		return ErrPasswordTooLong
 	}
 	span := visiblePasswordSpan(password)

@@ -995,6 +995,13 @@ An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `C
   sight, and a device ended before the downgrade stays ended until its token expires. Treat a
   downgrade as a reason to sign every owner out: run `ovumcy reset-password --id <id> --full` for
   each account, as in the entry below.
+- **v3.0.x and older cannot check a password longer than 72 bytes** (72 Latin letters, 36 Cyrillic
+  ones). Later releases accept up to 128 characters and store such a password in a form older ones
+  refuse as a wrong password. A downgrade is the pre-upgrade backup like the entries above, and
+  that backup holds the passwords as they were before the upgrade, so every owner signs in with the
+  password they had then. If an older binary does run against a newer database, only the owners of
+  such long passwords are locked out, and `/forgot-password` does not help them because it asks for
+  the password too: run `ovumcy reset-password --id <id>`. Shorter passwords are stored as before.
 - **A restore under v2.5.0 keeps OIDC links and TOTP enrollments (v3.0.0 removes them).** The
   v3.0.0 restore fence deletes every OIDC identity link and clears every TOTP enrollment on the
   start that detects a restore; v2.5.0's fence revokes sessions, local passwords, recovery codes

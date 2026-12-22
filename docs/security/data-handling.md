@@ -35,7 +35,7 @@ What Ovumcy persists per account and per record. All storage is in the operator'
 **`users`** — one row per account:
 
 - Identity: `id`, `email` (unique), `display_name`, `role` (default `owner`), `created_at`.
-- Credentials: `password_hash` (bcrypt cost 12), `recovery_code_hash` (bcrypt cost 12), `local_auth_enabled`, `auth_session_version`, `must_change_password`.
+- Credentials: `password_hash` (bcrypt cost 12; for a password longer than 72 bytes, over a digest of it and with a marker, so the column shows that such a password is long), `recovery_code_hash` (bcrypt cost 12), `local_auth_enabled`, `auth_session_version`, `must_change_password`.
 - Onboarding: `onboarding_completed`.
 - Cycle preferences: `cycle_length`, `period_length`, `luteal_phase`, `auto_period_fill`, `irregular_cycle`, `unpredictable_cycle`, `age_group`, `usage_goal`, `last_period_start`, `long_period_warning_cycle_start`.
 - Tracking preferences: `track_bbt`, `track_bbt_details`, `temperature_unit`, `track_cervical_mucus`, `track_lh_test`, `hide_sex_chip`, `hide_cycle_factors`, `hide_notes_field`, `show_historical_phases`, `shown_period_tip`, `shown_dashboard_tour_tip`, `shown_sex_settings_tip`, `shown_cervical_mucus_tip` (once-tips already shown to the account; reset by clear-data), `week_starts_on`.

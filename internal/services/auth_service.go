@@ -374,12 +374,12 @@ func (service *AuthService) ForceResetPasswordByID(ctx context.Context, userID u
 // token in one atomic update. A ROUTINE authenticated change uses
 // UpdatePasswordAndRevokeSessions and keeps the feed (manual rotate only).
 func (service *AuthService) forceResetPassword(ctx context.Context, userID uint, newPassword string, clearSecondFactors bool) error {
-	passwordHash, err := bcrypt.GenerateFromPassword([]byte(newPassword), passwordHashCost)
+	passwordHash, err := hashPassword(newPassword)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrAuthPasswordHash, err)
 	}
 
-	if err := service.users.ForceResetPasswordAndRevokeSessions(ctx, userID, string(passwordHash), clearSecondFactors); err != nil {
+	if err := service.users.ForceResetPasswordAndRevokeSessions(ctx, userID, passwordHash, clearSecondFactors); err != nil {
 		return fmt.Errorf("%w: %w", ErrAuthPasswordUpdate, err)
 	}
 
@@ -391,7 +391,7 @@ func (service *AuthService) forceResetPassword(ctx context.Context, userID uint,
 // recovery code, so none is minted and the record carries an empty
 // recovery_code_hash (WEB-342).
 func (service *AuthService) BuildOwnerUserWithRecovery(email string, rawPassword string, localSignInEnabled bool, createdAt time.Time) (models.User, string, error) {
-	passwordHash, err := bcrypt.GenerateFromPassword([]byte(rawPassword), passwordHashCost)
+	passwordHash, err := hashPassword(rawPassword)
 	if err != nil {
 		return models.User{}, "", err
 	}
@@ -408,7 +408,7 @@ func (service *AuthService) BuildOwnerUserWithRecovery(email string, rawPassword
 
 	user := models.User{
 		Email:              email,
-		PasswordHash:       string(passwordHash),
+		PasswordHash:       passwordHash,
 		RecoveryCodeHash:   recoveryHash,
 		LocalAuthEnabled:   true,
 		AuthSessionVersion: 1,
@@ -497,19 +497,19 @@ func (service *AuthService) rehashPasswordIfStale(ctx context.Context, user *mod
 	if user == nil || user.ID == 0 {
 		return
 	}
-	cost, err := bcrypt.Cost([]byte(user.PasswordHash))
+	cost, err := passwordHashStoredCost(user.PasswordHash)
 	if err != nil || cost >= passwordHashCost {
 		return
 	}
-	upgraded, err := bcrypt.GenerateFromPassword([]byte(password), passwordHashCost)
+	upgraded, err := hashPassword(password)
 	if err != nil {
-		return
+		return // codecov:ignore -- bcrypt only errors on an out-of-range cost
 	}
-	applied, err := service.users.UpgradePasswordHashCAS(ctx, user.ID, user.PasswordHash, string(upgraded))
+	applied, err := service.users.UpgradePasswordHashCAS(ctx, user.ID, user.PasswordHash, upgraded)
 	if err != nil || !applied {
 		return
 	}
-	user.PasswordHash = string(upgraded)
+	user.PasswordHash = upgraded
 }
 
 // FindUserByEmailRecoveryCodeAndPassword resolves the account behind a recovery
@@ -980,7 +980,7 @@ var timingTopUpCompare = func(hash []byte, operand []byte) {
 // rather than a deficit, and a zero-work rejection would be the loudest signal
 // of the three.
 func spendBcryptCostTopUp(storedHash string, operand string, fullCostPlaceholder string) {
-	storedCost, err := bcrypt.Cost([]byte(storedHash))
+	storedCost, err := passwordHashStoredCost(storedHash)
 	if err != nil {
 		timingTopUpCompare([]byte(fullCostPlaceholder), []byte(operand))
 		return
@@ -1055,7 +1055,7 @@ func (service *AuthService) ResetPasswordAndRotateRecoveryCodeCAS(ctx context.Co
 		return "", ErrRecoveryCodeDeliveryRequired
 	}
 
-	passwordHash, err := bcrypt.GenerateFromPassword([]byte(newPassword), passwordHashCost)
+	passwordHash, err := hashPassword(newPassword)
 	if err != nil {
 		return "", err // codecov:ignore -- bcrypt only errors on an out-of-range cost
 	}
@@ -1069,8 +1069,8 @@ func (service *AuthService) ResetPasswordAndRotateRecoveryCodeCAS(ctx context.Co
 
 	// CAS predicate prevents concurrent / replayed redeems.
 	staged := *user
-	if err := service.users.UpdatePasswordRecoveryCodeAndRevokeSessionsCAS(ctx, user.ID, oldPasswordHash, NormalizeAuthSessionVersion(user.AuthSessionVersion), string(passwordHash), recoveryHash, func(sessionVersion int) error {
-		staged.PasswordHash = string(passwordHash)
+	if err := service.users.UpdatePasswordRecoveryCodeAndRevokeSessionsCAS(ctx, user.ID, oldPasswordHash, NormalizeAuthSessionVersion(user.AuthSessionVersion), passwordHash, recoveryHash, func(sessionVersion int) error {
+		staged.PasswordHash = passwordHash
 		staged.RecoveryCodeHash = recoveryHash
 		staged.LocalAuthEnabled = true
 		staged.AuthSessionVersion = sessionVersion
@@ -1098,14 +1098,14 @@ func (service *AuthService) ResetPasswordKeepRecoveryCodeCAS(ctx context.Context
 		return ErrRecoveryCodeDeliveryRequired
 	}
 
-	passwordHash, err := bcrypt.GenerateFromPassword([]byte(newPassword), passwordHashCost)
+	passwordHash, err := hashPassword(newPassword)
 	if err != nil {
 		return err // codecov:ignore -- bcrypt only errors on an out-of-range cost
 	}
 
 	staged := *user
-	if err := service.users.UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx, user.ID, oldPasswordHash, NormalizeAuthSessionVersion(user.AuthSessionVersion), string(passwordHash), func(sessionVersion int) error {
-		staged.PasswordHash = string(passwordHash)
+	if err := service.users.UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(ctx, user.ID, oldPasswordHash, NormalizeAuthSessionVersion(user.AuthSessionVersion), passwordHash, func(sessionVersion int) error {
+		staged.PasswordHash = passwordHash
 		staged.LocalAuthEnabled = true
 		staged.AuthSessionVersion = sessionVersion
 		staged.MustChangePassword = false

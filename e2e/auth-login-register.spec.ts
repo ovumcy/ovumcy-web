@@ -132,18 +132,18 @@ test.describe('Auth: register, login, logout', () => {
     expect(registerRequests).toBe(0);
   });
 
-  test('register password over the 72-byte limit is rejected server-side with a localized error', async ({
+  test('register password over 128 characters is rejected server-side with a localized error', async ({
     page,
   }) => {
-    // 73 bytes of ASCII: satisfies the client-side checklist (the minimum
+    // 129 characters: satisfies the client-side checklist (the minimum
     // length), so the submit reaches the server, which enforces
-    // the bcrypt 72-byte input cap as a stable validation error. The form
+    // the maximum as a stable validation error. The form
     // intentionally has no maxlength attribute — server validation owns the
     // upper bound.
     //
     // The key asserted here is the LENGTH one, kept apart from the
     // weak-password key whose copy recites the minimum the password meets.
-    const longPassword = `Aa1${'x'.repeat(70)}`;
+    const longPassword = `Aa1${'x'.repeat(126)}`;
     const creds = createCredentials('auth-long-pass', longPassword);
 
     await registerOwnerViaUI(page, creds);

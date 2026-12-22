@@ -94,12 +94,8 @@ func TestSettingsPasswordFormsSeparateTooLongFromWeak(t *testing.T) {
 		t.Fatalf("hash password: %v", err)
 	}
 
-	// 37 characters, 73 bytes, with uppercase, lowercase and a digit: length is
-	// the only rule it breaks.
-	tooLong := "Пароль1" + strings.Repeat("ы", 30)
-	if runes, bytes := len([]rune(tooLong)), len(tooLong); runes > maxPasswordBytes || bytes <= maxPasswordBytes {
-		t.Fatalf("test setup: passphrase is %d runes / %d bytes, want <= %d runes and > %d bytes", runes, bytes, maxPasswordBytes, maxPasswordBytes)
-	}
+	// Length is the only rule it breaks.
+	tooLong := "Пароль1" + strings.Repeat("ы", maxPasswordRunes)
 
 	err = service.ValidatePasswordChange(localPasswordUser(string(passwordHash)), "StrongPass1", tooLong, tooLong)
 	if !errors.Is(err, ErrSettingsPasswordTooLong) {

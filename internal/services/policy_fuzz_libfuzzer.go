@@ -39,7 +39,7 @@ func passwordOracleValid(password string) bool {
 	}
 	_, listed := commonPasswords[strings.ToLower(string(runes))]
 	return len(runes) >= 8 &&
-		len(password) <= maxPasswordBytes &&
+		len([]rune(password)) <= 128 &&
 		!listed &&
 		!strings.Contains(strings.ToLower(password), "ovumcy")
 }
@@ -119,7 +119,7 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 
 		if err == nil {
 			extended := password + "xZ9"
-			if len(extended) <= maxPasswordBytes {
+			if len([]rune(extended)) <= 128 {
 				if err := ValidatePasswordStrength(extended, ""); err != nil {
 					t.Fatalf("appending characters made a strong password weak: %v", err)
 				}

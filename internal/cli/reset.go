@@ -281,12 +281,10 @@ func printKeptFactors(output io.Writer, readers keptFactorReaders, userID uint) 
 }
 
 // The password-policy refusals `reset-password` and `users create` share. Weak
-// is the length minimum alone, the policy having no composition rule; too long
-// names bytes, unlike the owner-facing copy, since an operator can count them;
-// too common covers both of its causes, since one sentinel chain carries them.
+// is the length minimum alone, the policy having no composition rule; too common covers both of its causes, since one sentinel chain carries them.
 const (
 	weakPasswordMessage      = "password does not meet strength requirements (min 8 characters)"
-	tooLongPasswordMessage   = "password is longer than 72 bytes (bcrypt's input limit); note that non-ASCII characters take more than one byte each"
+	tooLongPasswordMessage   = "password is longer than 128 characters"
 	tooCommonPasswordMessage = "password is too common: it is on the common-password list, or contains the app name, the account's email or the instance host; choose a less predictable one"
 )
 

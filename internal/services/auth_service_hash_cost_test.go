@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -205,8 +204,8 @@ func TestAuthenticateCredentialsWrongPasswordDoesNotRehash(t *testing.T) {
 }
 
 // TestRehashPasswordIfStaleDefensiveBranches covers the guard clauses of the
-// rehash helper directly: a nil/unsaved user, an unparseable stored hash, and a
-// password bcrypt refuses to hash (>72 bytes) must all silently skip the write.
+// rehash helper directly: a nil/unsaved user and an unparseable stored hash must
+// both silently skip the write.
 func TestRehashPasswordIfStaleDefensiveBranches(t *testing.T) {
 	legacyHash, err := bcrypt.GenerateFromPassword([]byte("StrongPass1"), bcrypt.DefaultCost)
 	if err != nil {
@@ -236,16 +235,6 @@ func TestRehashPasswordIfStaleDefensiveBranches(t *testing.T) {
 		NewAuthService(repo).rehashPasswordIfStale(context.Background(), user, "StrongPass1")
 		if repo.upgradeHashCalls != 0 {
 			t.Fatalf("expected no write for unparseable hash, got %d", repo.upgradeHashCalls)
-		}
-	})
-
-	t.Run("password bcrypt cannot hash is a no-op", func(t *testing.T) {
-		repo := &stubAuthUserRepo{}
-		user := &models.User{ID: 7, PasswordHash: string(legacyHash)}
-		tooLong := strings.Repeat("a", 80) // bcrypt hard-fails above 72 bytes
-		NewAuthService(repo).rehashPasswordIfStale(context.Background(), user, tooLong)
-		if repo.upgradeHashCalls != 0 {
-			t.Fatalf("expected no write when re-hashing fails, got %d", repo.upgradeHashCalls)
 		}
 	})
 }
