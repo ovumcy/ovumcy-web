@@ -472,7 +472,8 @@ Operator-relevant summary (the full, test-backed claim list lives in
   owner-controlled, and self-hosted ntfy/Gotify/Apprise instances commonly live
   on the same LAN as the Ovumcy host. On an instance with
   `REGISTRATION_MODE=closed`, private, loopback, and link-local addresses are
-  **allowed by default** so that setup works out of the box. The request
+  **allowed by default**; plain `http` or another port also needs the
+  [scheme and port](#webhook-scheme-and-port) settings. The request
   envelope itself is hardened in every mode: a 10-second hard timeout, no
   connection keep-alive/pooling, zero redirects, a capped response read, and
   `http`/`https` schemes only.
@@ -494,9 +495,10 @@ Operator-relevant summary (the full, test-backed claim list lives in
   list, such as `443,8443,8080`, or with `any`. A listed port applies to both
   schemes, and an address without a port is judged on 443 for `https` and 80 for
   `http`. A value that cannot be read refuses the start. Either setting logs a
-  warning on every start while it allows more than the default. A stored address
-  the rule refuses is kept: its owner can still change the other reminder
-  settings, switch delivery off or remove it, but nothing is sent to it.
+  warning on every start, and on every run of `ovumcy notify` or `ovumcy webhook`,
+  while it allows more than the default. A stored address the rule refuses is
+  kept: its owner can still change the other reminder settings, switch delivery
+  off or remove it, but nothing is sent to it.
   Plain `http` shows the reminder, and any token in the address, to anyone on the
   network path.
 - **Private-address block.** `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` (default: on
