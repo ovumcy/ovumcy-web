@@ -70,6 +70,10 @@ type Options struct {
 	// WebhookURLPolicy is which scheme and port a webhook address may use. The
 	// zero value is the strict default.
 	WebhookURLPolicy services.WebhookURLPolicy
+	// PreviousSecretKey is SECRET_KEY_PREVIOUS: the key stored fields may still
+	// be sealed under. It reaches the readers of those fields and nothing else.
+	// Empty is no previous key.
+	PreviousSecretKey []byte
 }
 
 // i18nDisclaimerProvider adapts the i18n Manager to services.NotifyCopyProvider:
@@ -167,8 +171,9 @@ func onboardingUsersOnTxHandle(users *db.UserRepository) func(services.DayLogRep
 // each owner's stored webhook_url (aad-bound to the owner id); blockPrivateAddresses
 // wires the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES egress gate. The
 // returned service reaches a real socket only through the hardened deliverer.
-func BuildNotifyService(repositories *db.Repositories, secretKey []byte, i18nManager *i18n.Manager, blockPrivateAddresses bool, urlPolicy services.WebhookURLPolicy) *services.WebhookNotifyService {
-	webhookSettings := services.NewWebhookSettingsService(repositories.Users, secretKey).WithURLPolicy(urlPolicy)
+// previousSecretKey (empty for none) only reads addresses not yet re-encrypted.
+func BuildNotifyService(repositories *db.Repositories, secretKey []byte, previousSecretKey []byte, i18nManager *i18n.Manager, blockPrivateAddresses bool, urlPolicy services.WebhookURLPolicy) *services.WebhookNotifyService {
+	webhookSettings := services.NewWebhookSettingsService(repositories.Users, secretKey).WithPreviousSecretKey(previousSecretKey).WithURLPolicy(urlPolicy)
 	deliverer := services.NewWebhookDeliverer(blockPrivateAddresses, urlPolicy)
 	return services.NewWebhookNotifyService(
 		repositories.Users,
@@ -255,7 +260,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		services.DefaultSettingsReauthAttemptsLimit,
 		services.DefaultSettingsReauthAttemptsWindow,
 	)
-	webhookSettingsService := services.NewWebhookSettingsService(repositories.Users, secretKey).WithURLPolicy(opts.WebhookURLPolicy)
+	webhookSettingsService := services.NewWebhookSettingsService(repositories.Users, secretKey).WithPreviousSecretKey(opts.PreviousSecretKey).WithURLPolicy(opts.WebhookURLPolicy)
 	webhookSettingsService.BindOwnerSession(func(userID uint, sessionVersion int) services.WebhookSettingsWriter {
 		return repositories.Users.UnderOwnerSession(userID, sessionVersion)
 	})
@@ -268,6 +273,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		WithCycleDayReminders(repositories.CycleDayReminders).
 		WithAddressPolicy(opts.WebhookBlockPrivateAddresses)
 	totpService := services.NewTOTPService(repositories.Users, secretKey, attemptLimiter)
+	totpService.SetPreviousSecretKey(opts.PreviousSecretKey)
 	// The enrollment-code budget (totp.enroll) books every wrong code a signed-in
 	// owner submits while confirming 2FA. Like settings.reauth above it is not
 	// operator-tunable, and its default matches settings.reauth's.
@@ -281,7 +287,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 	// and onto the concrete OIDC login service below, before the latter is
 	// boxed into the apideps.OIDCWorkflowService interface.
 	loginService.SetTOTPVerifier(totpService)
-	oidcLogoutStateService := services.NewOIDCLogoutStateService(repositories.OIDCLogout, secretKey)
+	oidcLogoutStateService := services.NewOIDCLogoutStateService(repositories.OIDCLogout, secretKey).WithPreviousSecretKey(opts.PreviousSecretKey)
 
 	oidcLoginService := services.NewOIDCLoginService(
 		security.NewOIDCClient(opts.OIDCConfig),

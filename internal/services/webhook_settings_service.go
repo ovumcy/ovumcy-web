@@ -121,8 +121,9 @@ type WebhookSettingsRepository interface {
 // lead-day clamping. It holds the application secretKey to encrypt the URL,
 // mirroring TOTPService.
 type WebhookSettingsService struct {
-	users     WebhookSettingsRepository
-	secretKey []byte
+	users             WebhookSettingsRepository
+	secretKey         []byte
+	previousSecretKey []byte
 	// ownerSessionUsers binds the owner's form save to the owner-session check
 	// (BindOwnerSession).
 	ownerSessionUsers OwnerSessionBinder[WebhookSettingsWriter]
@@ -154,6 +155,13 @@ func (service *WebhookSettingsService) withinOwnerSession(ctx context.Context, u
 // that encrypts TOTP secrets).
 func NewWebhookSettingsService(users WebhookSettingsRepository, secretKey []byte) *WebhookSettingsService {
 	return &WebhookSettingsService{users: users, secretKey: secretKey}
+}
+
+// WithPreviousSecretKey lets a stored endpoint still sealed under the key
+// rotated away from be read. Nothing is sealed with it. Empty is no previous key.
+func (service *WebhookSettingsService) WithPreviousSecretKey(previousSecretKey []byte) *WebhookSettingsService {
+	service.previousSecretKey = previousSecretKey
+	return service
 }
 
 // WithURLPolicy wires the resolved scheme and port policy. Unwired, the service
@@ -472,7 +480,7 @@ func (service *WebhookSettingsService) DecryptWebhookURL(userID uint, encryptedU
 	if strings.TrimSpace(encryptedURL) == "" {
 		return "", nil
 	}
-	plaintext, err := security.DecryptField(encryptedURL, service.secretKey, aadForWebhookURL(userID))
+	plaintext, err := security.DecryptFieldWithPrevious(encryptedURL, service.secretKey, service.previousSecretKey, aadForWebhookURL(userID))
 	if err != nil {
 		return "", err
 	}

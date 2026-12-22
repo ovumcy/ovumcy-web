@@ -83,7 +83,7 @@ func main() {
 	config.CalendarFeedServed = mustSettleCalendarFeedSwitch(calendarFeedSwitch, fenceOutcome, config.CalendarFeedChoice)
 	mustEnforceCalendarFeedKeyRotation(repositories, []byte(config.SecretKey))
 	mustRenormalizeAuthEmails(repositories)
-	mustRebindFieldCiphertexts(repositories, []byte(config.SecretKey))
+	mustRebindFieldCiphertexts(repositories, []byte(config.SecretKey), []byte(config.SecretKeyPrevious))
 	recomputeDerivedLutealPhases(repositories, location)
 	// The session epoch is loaded AFTER the restore fence: a boot that saw a
 	// restore has already replaced it inside the revocation's transaction, so
@@ -107,7 +107,7 @@ func main() {
 
 	webhookCheckCtx, cancelWebhookCheck := bootPassContext()
 	logPolicyRefusedWebhooks(webhookCheckCtx, repositories.Users,
-		services.NewWebhookSettingsService(repositories.Users, []byte(config.SecretKey)).WithURLPolicy(config.WebhookURLPolicy))
+		services.NewWebhookSettingsService(repositories.Users, []byte(config.SecretKey)).WithPreviousSecretKey([]byte(config.SecretKeyPrevious)).WithURLPolicy(config.WebhookURLPolicy))
 	cancelWebhookCheck()
 	// Last: it ends with the key-file warning, which must close the start-up log.
 	logStartup(config)
@@ -182,7 +182,7 @@ func startReminderScheduler(sigCtx context.Context, config runtimeConfig, reposi
 		return closed
 	}
 
-	notifyService := bootstrap.BuildNotifyService(repositories, []byte(config.SecretKey), i18nManager, config.WebhookBlockPrivate, config.WebhookURLPolicy)
+	notifyService := bootstrap.BuildNotifyService(repositories, []byte(config.SecretKey), []byte(config.SecretKeyPrevious), i18nManager, config.WebhookBlockPrivate, config.WebhookURLPolicy)
 	scheduler := reminders.New(notifyService, repositories.AppState, reminders.Config{
 		Hour:     config.ReminderScheduler.Hour,
 		Location: config.Location,
@@ -471,16 +471,41 @@ func mustRenormalizeAuthEmails(repositories *db.Repositories) {
 // duplicate or possible transplant also logs its owner id), and does not stop
 // the boot: that account's second factor or webhook is then refused, exactly as
 // an undecryptable field is refused elsewhere.
-func mustRebindFieldCiphertexts(repositories *db.Repositories, secretKey []byte) {
+//
+// With a previous key set, every start then says in one warning how many stored
+// values still need it.
+func mustRebindFieldCiphertexts(repositories *db.Repositories, secretKey []byte, previous ...[]byte) {
 	ctx, cancel := bootPassContext()
 	defer cancel()
-	outcomes, err := services.NewFieldCiphertextRebinder(repositories.FieldCiphertexts, secretKey).Run(ctx)
+	var previousSecretKey []byte
+	if len(previous) > 0 {
+		previousSecretKey = previous[0]
+	}
+	rebinder := services.NewFieldCiphertextRebinder(repositories.FieldCiphertexts, secretKey).WithPreviousSecretKey(previousSecretKey)
+	outcomes, err := rebinder.Run(ctx)
 	if err != nil {
 		log.Fatalf("field ciphertext conversion failed: %s", logsafe.BootError(err)) // codecov:ignore -- reachable only when the DB fails between migration and this pass
 	}
 	for _, message := range fieldCiphertextRebindStartupMessages(outcomes) {
 		log.Print(message)
 	}
+	if len(previousSecretKey) == 0 {
+		return
+	}
+	needing, err := rebinder.CountNeedingPreviousKey(ctx)
+	if err != nil {
+		log.Fatalf("field ciphertext check failed: %s", logsafe.BootError(err)) // codecov:ignore -- reachable only when the DB fails right after the pass above
+	}
+	log.Print(previousKeyStartupWarning(needing, previousSecretKeySetting()))
+}
+
+// previousKeyStartupWarning is the one line a start with a previous key prints.
+// setting is the variable that supplied it.
+func previousKeyStartupWarning(needing int, setting string) string {
+	if needing == 0 {
+		return fmt.Sprintf("WARNING: %s is set and no stored field needs it: remove it now and restart. Keep a copy of that key as long as you keep backups made before the fields were re-encrypted.", setting)
+	}
+	return fmt.Sprintf("WARNING: %s is set: %d stored field(s) still need it. Run `ovumcy reencrypt-fields`, then remove %s and restart.", setting, needing, setting)
 }
 
 // fieldCiphertextRebindStartupMessages renders one operator-facing line per
@@ -760,5 +785,6 @@ func bootstrapOptions(config runtimeConfig) bootstrap.Options {
 		CalendarFeedEnabled:          config.CalendarFeedServed,
 		WebhookBlockPrivateAddresses: config.WebhookBlockPrivate,
 		WebhookURLPolicy:             config.WebhookURLPolicy,
+		PreviousSecretKey:            []byte(config.SecretKeyPrevious),
 	}
 }

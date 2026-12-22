@@ -2,6 +2,7 @@ package security
 
 import (
 	"encoding/base64"
+	"strings"
 	"testing"
 )
 
@@ -70,7 +71,9 @@ func TestDecryptField_TamperedCiphertext(t *testing.T) {
 		t.Fatalf("EncryptField() error: %v", err)
 	}
 
-	payload, err := base64.RawURLEncoding.DecodeString(encrypted)
+	split := strings.LastIndex(encrypted, ".") + 1
+	named, sealed := encrypted[:split], encrypted[split:]
+	payload, err := base64.RawURLEncoding.DecodeString(sealed)
 	if err != nil {
 		t.Fatalf("decode sealed value: %v", err)
 	}
@@ -87,7 +90,7 @@ func TestDecryptField_TamperedCiphertext(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			flipped := append([]byte(nil), payload...)
 			flipped[tc.index] ^= 0x01
-			tampered := base64.RawURLEncoding.EncodeToString(flipped)
+			tampered := named + base64.RawURLEncoding.EncodeToString(flipped)
 			if tampered == encrypted {
 				t.Fatal("bit flip left the encoded value unchanged")
 			}

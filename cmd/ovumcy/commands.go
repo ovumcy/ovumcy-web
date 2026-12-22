@@ -20,10 +20,11 @@ func tryRunCLICommand() (bool, error) {
 		runUsers:            cli.RunUsersCommand,
 		runHealthcheck:      cli.RunHealthcheckCommand,
 		runReadycheck:       cli.RunReadycheckCommand,
-		runNotify:           cli.RunNotifyCommand,           // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
-		runWebhook:          cli.RunWebhookCommand,          // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
+		runNotify:           runNotifyWithPreviousKey,       // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
+		runWebhook:          runWebhookWithPreviousKey,      // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
 		runRepair:           cli.RunRepairCommand,           // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
 		runLinkOIDCIdentity: cli.RunLinkOIDCIdentityCommand, // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
+		runReencryptFields:  cli.RunReencryptFieldsCommand,  // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
 	})
 }
 
@@ -39,6 +40,7 @@ commands:
   users <list|delete|create|set-email>
   webhook <show|set> <email>    show or set an account's reminder webhook
   notify                        run one reminder delivery pass
+  reencrypt-fields              seal stored secrets under the current SECRET_KEY
   repair                        repair a database a failed migration left behind
   link-oidc-identity            bind an OIDC identity to an account
   healthcheck                   probe the running server's liveness
@@ -55,6 +57,7 @@ type cliCommandHandlers struct {
 	runWebhook          func(databaseConfig db.Config, secretKey string, urlPolicy services.WebhookURLPolicy, args []string) error
 	runRepair           func(databaseConfig db.Config, args []string) error
 	runLinkOIDCIdentity func(databaseConfig db.Config, oidcConfig security.OIDCConfig, args []string) error
+	runReencryptFields  func(databaseConfig db.Config, secretKey string, previousSecretKey string, args []string) error
 }
 
 func tryRunCLICommandWithHandlers(args []string, handlers cliCommandHandlers) (bool, error) {
@@ -84,9 +87,32 @@ func tryRunCLICommandWithHandlers(args []string, handlers cliCommandHandlers) (b
 		return handleRepairCommand(args, handlers)
 	case "link-oidc-identity":
 		return handleLinkOIDCIdentityCommand(args, handlers)
+	case "reencrypt-fields":
+		return handleReencryptFieldsCommand(args, handlers)
 	default:
 		return false, nil
 	}
+}
+
+// handleReencryptFieldsCommand resolves both keys exactly as the server does.
+func handleReencryptFieldsCommand(args []string, handlers cliCommandHandlers) (bool, error) {
+	if handlers.runReencryptFields == nil {
+		return true, fmt.Errorf("reencrypt-fields handler is required")
+	}
+	databaseConfig, err := resolveDatabaseConfig()
+	if err != nil {
+		return true, fmt.Errorf("invalid database config: %w", err)
+	}
+	secretKey, err := resolveSecretKey()
+	if err != nil {
+		return true, fmt.Errorf("invalid SECRET_KEY: %w", err)
+	}
+	previousSecretKey, err := resolvePreviousSecretKey(secretKey)
+	if err != nil {
+		return true, fmt.Errorf("invalid %s: %w", previousSecretKeyEnv, err)
+	}
+	logSecretKeyFileModeWarning()
+	return true, handlers.runReencryptFields(databaseConfig, secretKey, previousSecretKey, args[1:])
 }
 
 func handleResetPasswordCommand(args []string, handlers cliCommandHandlers) (bool, error) {

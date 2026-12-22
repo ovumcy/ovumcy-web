@@ -110,9 +110,17 @@ func aadForTOTPSecret(userID uint) []byte {
 type TOTPService struct {
 	users               TOTPUserRepository
 	secretKey           []byte
+	previousSecretKey   []byte
 	attemptPolicy       *AuthAttemptPolicy
 	enrollAttemptPolicy *AuthAttemptPolicy
 	acceptNextCode      bool
+}
+
+// SetPreviousSecretKey lets stored secrets still sealed under the key rotated
+// away from be read. Nothing is sealed with it. Empty is no previous key. Set it
+// once, before the server takes requests.
+func (service *TOTPService) SetPreviousSecretKey(previousSecretKey []byte) {
+	service.previousSecretKey = previousSecretKey
 }
 
 // SetAcceptNextCode also accepts the code of the step after the current one,
@@ -203,7 +211,7 @@ type TOTPEnrollmentStep struct {
 // listener starts, and one it could not convert is refused as undecryptable.
 func (service *TOTPService) ValidateCode(ctx context.Context, userID uint, encryptedSecret, code string) (bool, error) {
 	aad := aadForTOTPSecret(userID)
-	rawSecret, err := security.DecryptField(encryptedSecret, service.secretKey, aad)
+	rawSecret, err := security.DecryptFieldWithPrevious(encryptedSecret, service.secretKey, service.previousSecretKey, aad)
 	if err != nil {
 		return false, fmt.Errorf("%w: %v", ErrTOTPSecretDecrypt, err)
 	}
@@ -354,7 +362,7 @@ func (service *TOTPService) totpFactorState(user models.User) (enrolled bool, ve
 	if user.TOTPSecret == "" {
 		return true, false
 	}
-	_, err := security.DecryptField(user.TOTPSecret, service.secretKey, aadForTOTPSecret(user.ID))
+	_, err := security.DecryptFieldWithPrevious(user.TOTPSecret, service.secretKey, service.previousSecretKey, aadForTOTPSecret(user.ID))
 	return true, err == nil
 }
 

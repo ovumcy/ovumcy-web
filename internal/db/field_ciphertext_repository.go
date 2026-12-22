@@ -15,7 +15,8 @@ import (
 var ErrFieldCiphertextColumnUnknown = errors.New("db: unknown field ciphertext column")
 
 // FieldCiphertextRepository reads and compare-and-set rewrites the ciphertext
-// columns (models.FieldColumn*) for the boot-time rebinder.
+// columns (models.FieldColumn*) for the boot-time rebinder and
+// `ovumcy reencrypt-fields`.
 type FieldCiphertextRepository struct {
 	database *gorm.DB
 	users    *UserRepository
@@ -110,11 +111,13 @@ func (repo *FieldCiphertextRepository) ReplaceFieldCiphertextCAS(ctx context.Con
 		}
 		result := repo.database.WithContext(ctx).Model(&models.OIDCLogoutState{}).
 			Where("session_id = ? AND user_id = ? AND id_token_hint = ?", row.RowKey, row.OwnerID, row.Value).
-			Update("id_token_hint", newValue)
+			UpdateColumn("id_token_hint", newValue)
 		if result.Error != nil {
 			return false, result.Error
 		}
 		return result.RowsAffected == 1, nil
+	case models.FieldColumnWebhookURL:
+		return repo.users.ReencryptWebhookURLCiphertextCAS(ctx, row.OwnerID, row.Value, newValue)
 	default:
 		return false, ErrFieldCiphertextColumnUnknown
 	}
