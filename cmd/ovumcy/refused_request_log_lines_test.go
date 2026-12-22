@@ -45,13 +45,13 @@ func TestRefusedRequestHeadLogsItsRealStatus(t *testing.T) {
 	requests := newSyncBuffer()
 	app := fiber.New(fiber.Config{
 		ErrorHandler:   newOvumcyErrorHandler(newRateLimitTestHandler(t), false),
-		ReadBufferSize: maxRequestHeadBytes,
+		ReadBufferSize: requestHeadersMaxBytesDefault,
 	})
 	app.Use(newRequestLogger(requests))
 	app.Get("/login", func(c fiber.Ctx) error { return c.SendString("ok") })
 	address := listenRawTestApp(t, app)
 
-	if status, _, _ := requestWithCookieOfSize(t, address, 5000); status != http.StatusRequestHeaderFieldsTooLarge {
+	if status, _, _ := requestWithCookieOfSize(t, address, requestHeadersMaxBytesDefault); status != http.StatusRequestHeaderFieldsTooLarge {
 		t.Fatalf("expected 431 for a head past the read buffer, got %d", status)
 	}
 	if status, _, _ := sendRawRequest(t, address, "GET /login HTTP/1.0\r\n\r\n"); status != http.StatusOK {

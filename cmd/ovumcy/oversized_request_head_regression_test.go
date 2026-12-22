@@ -18,11 +18,12 @@ import (
 )
 
 // A request head — start line plus every header, cookies included — must fit
-// fasthttp's read buffer (4 KB by default). Ovumcy's own cookies do not fill it:
+// the server's read buffer (16 KB by default). Ovumcy's own cookies do not fill it:
 // ~450 B on a normal signed-in request, measured from the running app. Summing
 // every cookie the app can define reaches ~2.9 KB, but those states are mutually
 // exclusive by lifecycle, so a real flow never approaches the limit. A domain
-// shared with other cookie-setting services can.
+// shared with other cookie-setting services can, and so can a forward-auth
+// proxy that adds identity headers to every request: the 12000-byte anchor.
 //
 // This must be driven over a REAL listener. app.Test feeds an in-memory
 // connection and surfaces the read error to the caller, so it never reaches
@@ -48,9 +49,9 @@ func TestOversizedRequestHeadIsRejectedVisibly(t *testing.T) {
 	// Positive anchor: a head comfortably inside the buffer still serves the page.
 	// Without it, the rejection below is equally satisfied by a server that
 	// refuses everything.
-	status, _, anchorHeaders := requestWithCookieOfSize(t, address, 2000)
+	status, _, anchorHeaders := requestWithCookieOfSize(t, address, 12000)
 	if status != http.StatusOK {
-		t.Fatalf("anchor failed: a 2000-byte cookie must still be served, got %d", status)
+		t.Fatalf("anchor failed: a 12000-byte cookie must still be served, got %d", status)
 	}
 	if len(anchorHeaders.Values("Set-Cookie")) == 0 {
 		t.Fatalf("anchor failed: the served login page must set a cookie, or the 431 check below proves nothing")
@@ -58,7 +59,7 @@ func TestOversizedRequestHeadIsRejectedVisibly(t *testing.T) {
 
 	var body string
 	var headers http.Header
-	status, body, headers = requestWithCookieOfSize(t, address, 5000)
+	status, body, headers = requestWithCookieOfSize(t, address, 16500)
 	if status != http.StatusRequestHeaderFieldsTooLarge {
 		t.Fatalf("expected 431 for a head past the read buffer, got %d (body %q)", status, body)
 	}
@@ -104,15 +105,12 @@ func TestOversizedRequestHeadIsRejectedVisibly(t *testing.T) {
 	}
 }
 
-// The test above measures the limit through whatever default the pinned Fiber
-// release ships, so on a release whose default equals the documented 4 KB it
-// cannot tell a pinned buffer from an unpinned one. This one can: the operator
-// documentation states 4 KB, and a framework default that moves (Fiber 3.6
-// doubled it) must not move the limit with it.
+// The operator documentation states 16 KB, and a framework default that moves
+// (Fiber 3.6 doubled it) must not move the limit with it.
 func TestFiberConfigPinsTheDocumentedReadBuffer(t *testing.T) {
 	t.Parallel()
 
-	const documentedRequestHeadBytes = 4096
+	const documentedRequestHeadBytes = 16384
 	if got := fiberConfig(proxySettings{}, nil).ReadBufferSize; got != documentedRequestHeadBytes {
 		t.Fatalf("fiberConfig ReadBufferSize = %d, want the documented %d — an unset value takes the framework default", got, documentedRequestHeadBytes)
 	}

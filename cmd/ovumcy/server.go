@@ -62,15 +62,23 @@ const (
 	// "request_too_large") rather than a bare fasthttp error.
 	maxRequestBodyBytes = 16 << 20
 
-	// maxRequestHeadBytes is the server read buffer, which bounds a request's
+	// requestHeadersMaxBytesDefault is the server read buffer when
+	// REQUEST_HEADERS_MAX_BYTES is unset. The buffer bounds a request's
 	// whole head — start line plus every header, cookies included. A head that
 	// does not fit is refused with a mapped 431 (newOvumcyErrorHandler →
 	// handler.RespondRequestHeadersTooLarge, stable key
 	// "request_headers_too_large") before any middleware runs. It is pinned
 	// here rather than left to the framework default, which a Fiber release
 	// may change (3.6 doubled it to 8 KB): the limit is a documented operator
-	// fact (docs/self-hosted.md), not an implementation detail.
-	maxRequestHeadBytes = 4096
+	// fact (docs/self-hosted.md), not an implementation detail. 16 KB leaves
+	// room for the identity headers a forward-auth proxy adds to every request.
+	requestHeadersMaxBytesDefault = 16 << 10
+
+	// The bounds of REQUEST_HEADERS_MAX_BYTES. The floor is the fixed limit of
+	// v3.0.1 and earlier, which every real sign-in flow fits; the ceiling exists because fasthttp holds one
+	// buffer of this size per open connection, idle keep-alive ones included.
+	requestHeadersMaxBytesMin = 4 << 10
+	requestHeadersMaxBytesMax = 64 << 10
 
 	// staticAssetMaxAgeSeconds is the Cache-Control max-age (1 hour) on
 	// /static responses. Assets are cache-busted by a ?v=<build revision>
@@ -100,7 +108,7 @@ const (
 // If new code here starts making a decision (not just wiring an
 // already-tested collaborator), pull it into its own tested function instead.
 func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
-	app := fiber.New(fiberConfigWithHSTS(config.Proxy, handler, config.HSTSEnabled))
+	app := fiber.New(fiberConfigForRuntime(config, handler))
 	stampPreRoutingResponses(app, config.HSTSEnabled)
 	installPerRouteBodyLimits(app, handler)
 	configureFiberMiddleware(app, config, handler)
@@ -241,6 +249,17 @@ func fiberConfig(proxy proxySettings, handler *api.Handler) fiber.Config {
 	return fiberConfigWithHSTS(proxy, handler, false)
 }
 
+// fiberConfigForRuntime is the configuration the server runs with. A
+// runtimeConfig built without loadRuntimeConfig carries no header limit and
+// keeps the documented default, never the framework's.
+func fiberConfigForRuntime(config runtimeConfig, handler *api.Handler) fiber.Config {
+	appConfig := fiberConfigWithHSTS(config.Proxy, handler, config.HSTSEnabled)
+	if config.RequestHeadersMaxBytes > 0 {
+		appConfig.ReadBufferSize = config.RequestHeadersMaxBytes
+	}
+	return appConfig
+}
+
 // fiberConfigWithHSTS is fiberConfig for a runtime that has HSTS enabled, so
 // the error handler stamps the header on responses written before routing.
 func fiberConfigWithHSTS(proxy proxySettings, handler *api.Handler, hstsEnabled bool) fiber.Config {
@@ -248,7 +267,7 @@ func fiberConfigWithHSTS(proxy proxySettings, handler *api.Handler, hstsEnabled 
 		AppName:        "Ovumcy",
 		ErrorHandler:   newOvumcyErrorHandler(handler, hstsEnabled),
 		BodyLimit:      maxRequestBodyBytes,
-		ReadBufferSize: maxRequestHeadBytes,
+		ReadBufferSize: requestHeadersMaxBytesDefault,
 		ReadTimeout:    30 * time.Second,
 		// Socket deadlines, not work budgets. fasthttp arms the write deadline
 		// only after the handler has returned, so WriteTimeout caps writing a
