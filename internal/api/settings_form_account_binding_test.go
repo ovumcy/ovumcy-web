@@ -802,6 +802,14 @@ func TestEveryRenderedSettingsWriteCarriesTheAccountBinding(t *testing.T) {
 		}
 		assertRenderedBindings(t, fixture.app, path, fixture.firstCookie, fixture.firstBinding, patterns, found)
 	}
+	// A second signed-in device renders the sign-out form of one device; on an
+	// account with no local password, under a configured provider, both sign-outs
+	// are step-up starts instead.
+	seedOtherDevice(t, fixture.database, fixture.first)
+	assertRenderedBindings(t, fixture.app, "/settings", fixture.firstCookie, fixture.firstBinding, patterns, found)
+	stepup := newOIDCStepupFixture(t, "settings-write-markup-stepup@example.com")
+	seedOtherDevice(t, stepup.database, stepup.user)
+	assertRenderedBindings(t, stepup.app, "/settings", stepup.authCookie, renderedDayFormAccount(t, stepup.app, stepup.authCookie, "/settings"), patterns, found)
 	// An account with no local password renders the erasure step-up starts in
 	// place of the password-confirmed erasure forms.
 	if err := fixture.database.Model(&models.User{}).Where("id = ?", fixture.first.ID).Update("local_auth_enabled", false).Error; err != nil {

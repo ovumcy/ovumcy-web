@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
+	"gorm.io/gorm"
 )
 
 var settingsSessionSignOutAction = regexp.MustCompile(`/api/v1/users/current/sessions/([0-9a-f]{64})`)
@@ -212,21 +214,39 @@ func TestSettingsSignOutAnswersAStorageFaultAsAServerFailure(t *testing.T) {
 
 // A sign-out of the others that committed and could not re-issue this device's
 // session says so: every device is signed out, this one included.
+// A script's fetch (Accept */*) keeps the mapped envelope like a JSON client: a
+// 303 to /login would be followed and read as success.
 func TestSettingsSignOutAllOtherDevicesReissueFailureAnswersSignedOut(t *testing.T) {
-	var armed atomic.Bool
-	ctx := newSettingsSecurityTestContextWithOptions(t, "sessions-reissue-fault@example.com", onboardingTestAppOptions{enableCSRF: true, sessionIssuanceFault: func() error {
-		if armed.Load() {
-			return errors.New("injected session issuance fault")
-		}
-		return nil
-	}})
-	armed.Store(true)
-	response := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/sessions", url.Values{"password": {"StrongPass1"}}, map[string]string{"Accept": "application/json"})
-	spec := settingsDevicesSignedOutSignInAgainErrorSpec()
-	if body := mustReadBodyString(t, response.Body); response.StatusCode != spec.Status || !strings.Contains(body, spec.Key) {
-		t.Fatalf("sign-out-others with a failed re-issue = %d %q, want %d %s", response.StatusCode, body, spec.Status, spec.Key)
+	for name, accept := range map[string]string{"json": "application/json", "fetch": "*/*"} {
+		t.Run(name, func(t *testing.T) {
+			var armed atomic.Bool
+			ctx := newSettingsSecurityTestContextWithOptions(t, "sessions-reissue-fault@example.com", onboardingTestAppOptions{enableCSRF: true, sessionIssuanceFault: func() error {
+				if armed.Load() {
+					return errors.New("injected session issuance fault")
+				}
+				return nil
+			}})
+			armed.Store(true)
+			response := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/sessions", url.Values{"password": {"StrongPass1"}}, map[string]string{"Accept": accept})
+			spec := settingsDevicesSignedOutSignInAgainErrorSpec()
+			if body := mustReadBodyString(t, response.Body); response.StatusCode != spec.Status || !strings.Contains(body, spec.Key) {
+				t.Fatalf("sign-out-others with a failed re-issue = %d %q, want %d %s", response.StatusCode, body, spec.Status, spec.Key)
+			}
+			assertAuthCookieIsRevoked(t, ctx, ctx.authCookie, "this device")
+		})
 	}
-	assertAuthCookieIsRevoked(t, ctx, ctx.authCookie, "this device")
+}
+
+// seedOtherDevice registers a second live session of user and returns its
+// registry hash.
+func seedOtherDevice(t *testing.T, database *gorm.DB, user models.User) string {
+	t.Helper()
+	now := time.Now()
+	row := services.IssuedAuthSession(user.ID, "seeded-other-device", user.AuthSessionVersion, now, time.Hour)
+	if err := database.Create(&row).Error; err != nil {
+		t.Fatalf("seed another device: %v", err)
+	}
+	return row.SIDHash
 }
 
 // The stale-tab hazard (WEB-400) on both password-confirmed sign-outs: a page

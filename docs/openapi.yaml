@@ -5187,8 +5187,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/StartLocalPasswordSetupResponse' }
-        '303':
-          description: Form submit - refused with a flash on `/settings`.
         '400':
           description: The account has a local password, so this flow does not apply, or `target` is missing.
           content:

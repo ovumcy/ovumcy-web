@@ -28,6 +28,7 @@ var signedOutRefusalFenceCallers = map[string]string{
 	"DeleteAccount":                 "TestDeleteAccountRefusesASessionARevocationCommittedMidwayWouldNotReach/fetch",
 	"ConfirmOIDCIdentityLink":       "TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNotReach/link (fetch)*",
 	"UnlinkOIDCIdentity":            "TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNotReach/unlink (fetch)*",
+	"revokeSessionsWithPassword":    "TestSettingsSignOutAllOtherDevicesReissueFailureAnswersSignedOut/fetch",
 }
 
 // signedOutRedirectDirectCallers may call redirectSignedOutRefusal past the
@@ -38,6 +39,7 @@ var signedOutRedirectDirectCallers = map[string]string{
 	"AuthRequired":                     "an /api request reaches it only as a text/html plain form; any other path is a page navigation",
 	"completeErasureStepupReauth":      "a navigation back from the identity provider",
 	"completeLocalPasswordSetupReauth": "a navigation back from the identity provider",
+	"completeSessionRevokeStepup":      "a navigation back from the identity provider",
 }
 
 // TestEverySignedOutRefusalCallerKeepsAFetchOnTheEnvelope pins who answers a

@@ -416,6 +416,18 @@ func openAPIResponseSchemaGuardTable() []openAPIResponseSchemaGuardEntry {
 			identityID := strconv.FormatUint(uint64(fixture.identity.ID), 10)
 			return schemaGuardBody(t, deleteOIDCIdentity(t, fixture, identityID, linkFixturePassword, true))
 		}},
+		{operation: "DELETE /api/v1/users/current/sessions", drive: func(t *testing.T) (int, []byte) {
+			return newSchemaGuardOwner(t).send(t, http.MethodDelete, "/api/v1/users/current/sessions", map[string]any{"password": schemaGuardPassword})
+		}},
+		{operation: "DELETE /api/v1/users/current/sessions/{id}", drive: func(t *testing.T) (int, []byte) {
+			owner := newSchemaGuardOwner(t)
+			other := seedOtherDevice(t, owner.database, owner.user)
+			return owner.send(t, http.MethodDelete, "/api/v1/users/current/sessions/"+other, map[string]any{"password": schemaGuardPassword})
+		}},
+		{operation: "POST /api/v1/users/current/sessions/step-up", drive: func(t *testing.T) (int, []byte) {
+			fixture := newOIDCStepupFixture(t, "schema-guard-sessions-stepup@example.com")
+			return schemaGuardBody(t, startSessionRevokeStepup(t, fixture, oidcStepupSessionTargetOthers))
+		}},
 		{operation: "POST /api/v1/days/{date}/cycle-start", drive: func(t *testing.T) (int, []byte) {
 			owner := newSchemaGuardOwner(t)
 			return owner.send(t, http.MethodPost, "/api/v1/days/"+schemaGuardDay(2)+"/cycle-start", nil)

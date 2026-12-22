@@ -21,8 +21,8 @@ var (
 	sessionRevokeOthersMutation = accountMutationKind{action: "settings.session_revoke_others", target: "session"}
 )
 
-// sessionRevokeOutcome is applySessionRevoke's verdict, typed for the same
-// reason as clearDataOutcome.
+// sessionRevokeOutcome is the verdict of endOneDevice and endOtherDevices, typed
+// for the same reason as clearDataOutcome.
 type sessionRevokeOutcome int
 
 const (
