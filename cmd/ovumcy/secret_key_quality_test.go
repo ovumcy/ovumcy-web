@@ -99,7 +99,7 @@ func TestASVS_V13_3_2_AKeyFileOpenBeyondItsOwnerIsReportedLastWithItsFix(t *test
 		}
 		lines := startupLines()
 		last := lines[len(lines)-1]
-		for _, want := range []string{start, shown, "chown 10001:10001", "chmod 400", "chmod 600", "Docker Desktop"} {
+		for _, want := range []string{start, shown, "chown 10001:10001", "chmod 400", "chmod 600", `uid: "10001"`, "fsGroup: 10001", "Docker Desktop"} {
 			if !strings.Contains(last, want) {
 				t.Fatalf("mode %04o: the last start-up line lacks %q: %q", mode, want, last)
 			}
