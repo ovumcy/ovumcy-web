@@ -71,6 +71,8 @@ Each needs a live session of an account with the `owner` role, and reaches that 
 
 - **Onboarding not finished.** Only onboarding and sign-out are open; other pages lead there and the
   API refuses. Once it is finished, the onboarding steps change nothing.
+- **Second factor required.** With `REQUIRE_TOTP=true` an account without two-factor sign-in reaches only
+  its setup, the provider check for setting a local password, and sign-out until it is set up.
 - **Built-in symptoms** cannot be renamed, hidden or restored. The owner's own symptoms can.
 - **Hidden day fields.** Saving the day form leaves a field the owner has switched off as it was stored.
 - **Sensitive actions.** Changing the password, a new recovery code, the second factor, clearing data,
