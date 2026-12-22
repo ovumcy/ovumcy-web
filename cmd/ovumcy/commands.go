@@ -48,7 +48,7 @@ commands:
 
 type cliCommandHandlers struct {
 	runResetPassword    func(databaseConfig db.Config, args []string) error
-	runUsers            func(databaseConfig db.Config, localSignInEnabled func() (bool, error), args []string) error
+	runUsers            func(databaseConfig db.Config, localSignInEnabled func() (bool, error), newServerKeyRefusal func() error, args []string) error
 	runHealthcheck      func(listenAddress string, port string, timeout time.Duration) error
 	runReadycheck       func(listenAddress string, port string, timeout time.Duration) error
 	runNotify           func(databaseConfig db.Config, secretKey string, defaultLanguage string, location *time.Location, blockPrivateAddresses bool, urlPolicy services.WebhookURLPolicy, fenceOptOut bool, args []string) error
@@ -126,7 +126,7 @@ func handleUsersCommand(args []string, handlers cliCommandHandlers) (bool, error
 		return true, fmt.Errorf("invalid database config: %w", err)
 	}
 	configurePasswordPolicyHostFromEnv()
-	return true, handlers.runUsers(databaseConfig, resolveLocalSignInEnabled, args[1:])
+	return true, handlers.runUsers(databaseConfig, resolveLocalSignInEnabled, resolveNewServerKeyRefusal, args[1:])
 }
 
 // resolveLocalSignInEnabled reads only the two variables the mode depends on,
@@ -198,6 +198,7 @@ func handleNotifyCommand(args []string, handlers cliCommandHandlers) (bool, erro
 	if err != nil {
 		return true, fmt.Errorf("invalid SECRET_KEY: %w", err)
 	}
+	logSecretKeyFileModeWarning()
 	location := mustLoadLocation(getEnv("TZ", "Local"))
 	defaultLanguage := getEnv("DEFAULT_LANGUAGE", "en")
 	// Strict, exactly as at server boot: this pass is where the egress gate is
@@ -285,6 +286,7 @@ func handleWebhookCommand(args []string, handlers cliCommandHandlers) (bool, err
 	if err != nil {
 		return true, fmt.Errorf("invalid SECRET_KEY: %w", err)
 	}
+	logSecretKeyFileModeWarning()
 	urlPolicy, err := resolveWebhookURLPolicy()
 	if err != nil {
 		return true, err

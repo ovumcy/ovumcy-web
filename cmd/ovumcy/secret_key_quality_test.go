@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSecretKeyWarningsFlagLowDiversityKeys(t *testing.T) {
@@ -34,14 +35,12 @@ func TestSecretKeyWarningsFlagLowDiversityKeys(t *testing.T) {
 		{"openssl rand -hex 32", "9f2c4be07a1d83e65c0b9a47d2e1f8306b5ac9d74e21f0b38c6d5a7e91f04b2c", false},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			warnings := secretKeyWarnings(testCase.secret, "")
-			if got := len(warnings) == 1; got != testCase.warn {
-				t.Fatalf("warnings = %q, want a diversity warning: %v", warnings, testCase.warn)
+			warning := secretKeyWeaknessWarning(testCase.secret)
+			if got := warning != ""; got != testCase.warn {
+				t.Fatalf("warning = %q, want a diversity warning: %v", warning, testCase.warn)
 			}
-			for _, warning := range warnings {
-				if strings.Contains(warning, testCase.secret) {
-					t.Fatalf("warning leaks the key: %q", warning)
-				}
+			if strings.Contains(warning, testCase.secret) {
+				t.Fatalf("warning leaks the key: %q", warning)
 			}
 		})
 	}
@@ -58,25 +57,60 @@ func TestIsPeriodicNeedsTwoBytesToRepeat(t *testing.T) {
 	}
 }
 
-func TestSecretKeyWarningsFlagAKeyFileOpenBeyondItsOwner(t *testing.T) {
+// ASVS V13.3.2: a key file open beyond its owner is reported at every start
+// with the commands that close it. The start is not refused.
+func TestASVS_V13_3_2_AKeyFileOpenBeyondItsOwnerIsReportedLastWithItsFix(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX file modes")
 	}
-	secret := "9f2c4be07a1d83e65c0b9a47d2e1f830"
+	setValidBootEnv(t)
 	path := filepath.Join(t.TempDir(), "secret_key")
-	if err := os.WriteFile(path, []byte(secret), 0o600); err != nil {
+	t.Setenv("SECRET_KEY", "")
+	t.Setenv("SECRET_KEY_FILE", path)
+	if err := os.WriteFile(path, []byte("9f2c4be07a1d83e65c0b9a47d2e1f830"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if warnings := secretKeyWarnings(secret, path); len(warnings) != 0 {
-		t.Fatalf("0600 key file warned: %q", warnings)
+	startupLines := func() []string {
+		t.Helper()
+		config, err := loadRuntimeConfig(time.UTC)
+		if err != nil {
+			t.Fatalf("the file mode must not refuse the start: %v", err)
+		}
+		originalWriter := log.Writer()
+		defer log.SetOutput(originalWriter)
+		var output bytes.Buffer
+		log.SetOutput(&output)
+		logStartup(config)
+		return strings.Split(strings.TrimSpace(output.String()), "\n")
 	}
-	for _, mode := range []os.FileMode{0o640, 0o644, 0o666} {
+	const start = "WARNING: other users of this machine can read or change the application key"
+
+	for _, mode := range []os.FileMode{0o600, 0o400} {
 		if err := os.Chmod(path, mode); err != nil {
 			t.Fatal(err)
 		}
-		warnings := secretKeyWarnings(secret, path)
-		if len(warnings) != 1 || !strings.Contains(warnings[0], "SECRET_KEY_FILE") {
-			t.Fatalf("mode %04o: warnings = %q, want one SECRET_KEY_FILE warning", mode, warnings)
+		if lines := startupLines(); strings.Contains(strings.Join(lines, "\n"), start) {
+			t.Fatalf("mode %04o warned: %q", mode, lines)
+		}
+	}
+	for mode, shown := range map[os.FileMode]string{0o640: "mode 0640", 0o644: "mode 0644", 0o666: "mode 0666", 0o602: "mode 0602"} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		lines := startupLines()
+		last := lines[len(lines)-1]
+		for _, want := range []string{start, shown, "chown 10001:10001", "chmod 400", "chmod 600", "Docker Desktop"} {
+			if !strings.Contains(last, want) {
+				t.Fatalf("mode %04o: the last start-up line lacks %q: %q", mode, want, last)
+			}
+		}
+	}
+}
+
+func TestSecretKeyFileModeWarningNeedsAFileItCanRead(t *testing.T) {
+	for _, path := range []string{"", filepath.Join(t.TempDir(), "absent")} {
+		if warning := secretKeyFileModeWarning(path); warning != "" {
+			t.Fatalf("path %q warned: %q", path, warning)
 		}
 	}
 }
