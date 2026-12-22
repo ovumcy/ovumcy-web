@@ -81,7 +81,8 @@ cleanup() {
 trap cleanup EXIT
 
 # --- inputs the operator would supply -----------------------------------------
-password="Smoke-$(openssl rand -hex 12)-aA1"
+# No part of smoke@example.com or the host: the password policy refuses both.
+password="Stack-$(openssl rand -hex 12)-aA1"
 # Secret and TLS key follow the runbook: owner-only (0600) and handed to the user
 # that reads them, uid 10001 for the app secret and root for the proxy's key
 # (no proxy keeps DAC_OVERRIDE). A world-readable file would pass on a stack that
