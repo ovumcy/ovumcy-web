@@ -64,7 +64,7 @@ func requestBodyLimitGuard(handler *Handler) fiber.Handler {
 		// fiber decodes against the app-wide BodyLimit, the restore's 16 MiB;
 		// every other route's decoded body is held to its own wire cap first.
 		if decodedBodyExceeds(c.Request(), handler.decodedBodyLimit(c)) {
-			return handler.RespondRequestEntityTooLarge(c)
+			return handler.RespondRequestBodyOverLimit(c)
 		}
 
 		statusBeforeProbe := c.Response().StatusCode()
@@ -135,7 +135,7 @@ func (handler *Handler) CompressedBodyCapGuard(c fiber.Ctx) error {
 		return c.Next()
 	}
 	if decodedBodyExceeds(c.Request(), handler.decodedBodyLimit(c)) {
-		return handler.RespondRequestEntityTooLarge(c)
+		return handler.RespondRequestBodyOverLimit(c)
 	}
 	return c.Next()
 }

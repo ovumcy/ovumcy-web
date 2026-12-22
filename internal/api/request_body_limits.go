@@ -35,34 +35,50 @@ const (
 // account has since revoked still passes here; AuthRequired refuses it on the
 // route. The path match follows the router's case-insensitive,
 // trailing-slash-tolerant matching; a form it does not recognise gets the
-// smaller cap, never the larger.
+// smaller cap, never the larger. A restore that needs a slot (restoreNeedsSlot)
+// takes one here and gets the ordinary cap when none is free;
+// ReleaseRestoreUpload gives it back.
 func (handler *Handler) RequestBodyLimitFor(header *fasthttp.RequestHeader, restoreLimit int) int {
-	if string(header.Method()) != fiber.MethodPost {
+	userID, isRestore := handler.restoreRequestOwner(header)
+	if !isRestore {
 		return MaxOrdinaryRequestBodyBytes
 	}
-	path, _, _ := bytes.Cut(header.RequestURI(), []byte("?"))
-	path = bytes.TrimSuffix(path, []byte("/"))
-	if !bytes.EqualFold(path, []byte(ImportJSONPath)) || !handler.requestHeadSessionVerifies(header) {
+	// A length past the cap is refused unread, so it needs no slot.
+	if header.ContentLength() <= restoreLimit && restoreNeedsSlot(header) && !handler.restoreUploads.take(header, userID, time.Now()) {
 		return MaxOrdinaryRequestBodyBytes
 	}
 	return restoreLimit
 }
 
-// requestHeadSessionVerifies runs the storage-free half of authenticateRequest
+// restoreRequestOwner returns the account a restore's session cookie names, and
+// false for any other request or a cookie that does not verify.
+func (handler *Handler) restoreRequestOwner(header *fasthttp.RequestHeader) (uint, bool) {
+	if string(header.Method()) != fiber.MethodPost {
+		return 0, false
+	}
+	path, _, _ := bytes.Cut(header.RequestURI(), []byte("?"))
+	path = bytes.TrimSuffix(path, []byte("/"))
+	if !bytes.EqualFold(path, []byte(ImportJSONPath)) {
+		return 0, false
+	}
+	return handler.requestHeadSessionOwner(header)
+}
+
+// requestHeadSessionOwner runs the storage-free half of authenticateRequest
 // on the session cookie the head carries, read under its wire name only.
-func (handler *Handler) requestHeadSessionVerifies(header *fasthttp.RequestHeader) bool {
+func (handler *Handler) requestHeadSessionOwner(header *fasthttp.RequestHeader) (uint, bool) {
 	if handler.authService == nil {
-		return false
+		return 0, false
 	}
 	rawToken := strings.TrimSpace(string(header.Cookie(handler.cookieName(authCookieSpec))))
 	if !strings.HasPrefix(rawToken, secureCookieVersion+".") {
-		return false
+		return 0, false
 	}
 	tokenValue, err := handler.decodeSealedAuthCookieToken(rawToken)
 	if err != nil {
-		return false
+		return 0, false
 	}
-	return handler.authService.AuthSessionTokenVerifiesWithoutStorage(handler.secretKey, tokenValue, time.Now())
+	return handler.authService.AuthSessionTokenOwnerWithoutStorage(handler.secretKey, tokenValue, time.Now())
 }
 
 // decodedBodyLimit is the per-route cap for this request, the same choice the
@@ -110,8 +126,12 @@ func decodedBodyExceeds(request *fasthttp.Request, limit int) bool {
 // requestContentCodings lists the Content-Encoding members of every field line,
 // lowercased, with empty list elements dropped (RFC 9110 §5.6.1).
 func requestContentCodings(request *fasthttp.Request) []string {
+	return headerContentCodings(&request.Header)
+}
+
+func headerContentCodings(header *fasthttp.RequestHeader) []string {
 	var codings []string
-	for _, line := range request.Header.PeekAll(fiber.HeaderContentEncoding) {
+	for _, line := range header.PeekAll(fiber.HeaderContentEncoding) {
 		for member := range bytes.SplitSeq(line, []byte(",")) {
 			member = bytes.TrimSpace(member)
 			if len(member) != 0 {

@@ -122,6 +122,7 @@ func newFiberApp(config runtimeConfig, handler *api.Handler) *fiber.App {
 	app := fiber.New(fiberConfigForRuntime(config, handler))
 	stampPreRoutingResponses(app, config.HSTSEnabled)
 	installPerRouteBodyLimits(app, handler)
+	releaseRestoreUploads(app, handler)
 	logRefusedConnections(app, refusedConnectionsLogInterval)
 	configureFiberMiddleware(app, config, handler)
 	registerStaticContentTypes()
@@ -385,6 +386,9 @@ func newOvumcyErrorHandler(handler *api.Handler, hstsEnabled bool) fiber.ErrorHa
 		// request logger skips a reset head, whose entry would read "GET /".
 		if c.Request().Header.Len() == 0 {
 			log.Printf("request rejected: %d — the request head did not parse", fiberErr.Code)
+		}
+		if fiberErr.Code == fiber.StatusRequestEntityTooLarge {
+			return handler.RespondRequestBodyOverLimit(c)
 		}
 		return handler.RespondTransportError(c, fiberErr.Code)
 	}

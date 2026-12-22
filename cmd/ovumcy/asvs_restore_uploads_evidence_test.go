@@ -1,0 +1,284 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/api"
+)
+
+const largeRestoreBytes = maxRequestBodyBytes
+
+func newRestoreUploadTestApp(t *testing.T, owners int) (*fiber.App, []string) {
+	t.Helper()
+	originalWriter := log.Writer()
+	log.SetOutput(io.Discard)
+	t.Cleanup(func() { log.SetOutput(originalWriter) })
+
+	handler, database := newRateLimitTestHandlerAndDB(t)
+	app := newFiberApp(runtimeConfig{
+		Location:        time.UTC,
+		DefaultLanguage: "en",
+		RateLimits:      uniformRateLimits(t, 1000, time.Minute),
+	}, handler)
+	cookies := make([]string, owners)
+	for i := range cookies {
+		cookies[i] = loginOnProductionStack(t, app, database, fmt.Sprintf("restore-upload-%d@example.com", i))
+	}
+	return app, cookies
+}
+
+// sendRestore opens a connection and sends a restore's head, framed by framing,
+// and the first bytes of its body.
+func sendRestore(t *testing.T, address, cookie, framing, body string) net.Conn {
+	t.Helper()
+	conn, err := net.Dial("tcp", address)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if _, err := io.WriteString(conn, "POST "+importJSONPath+" HTTP/1.1\r\nHost: app\r\nAccept: application/json\r\n"+
+		"Content-Type: application/json\r\nConnection: close\r\nCookie: "+cookie+"\r\n"+framing+"\r\n\r\n"+body); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	return conn
+}
+
+// keptAnswer reads one response the server does not close the connection after.
+func keptAnswer(t *testing.T, conn net.Conn) int {
+	t.Helper()
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	response, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("read the answer: %v", err)
+	}
+	_, _ = io.Copy(io.Discard, response.Body)
+	_ = response.Body.Close()
+	if response.Close {
+		t.Fatalf("the server closes the connection after its %d", response.StatusCode)
+	}
+	return response.StatusCode
+}
+
+func declaredLength(length int) string { return fmt.Sprintf("Content-Length: %d", length) }
+
+// waitForRestoreStatus repeats a restore until it gets the wanted status: a
+// slot is given back on the server's side of a connection, after the client has
+// seen it end.
+func waitForRestoreStatus(t *testing.T, want int, attempt func() int) {
+	t.Helper()
+	got := 0
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if got = attempt(); got == want {
+			return
+		}
+	}
+	t.Fatalf("status %d, want %d", got, want)
+}
+
+// ASVS V15.2.2: fasthttp sets a restore's declared 16 MiB aside before the body
+// arrives, so stalled restores are held to one per account and two in all, and
+// what one signed-in client can make the server hold stays small.
+func TestASVS_V15_2_2_StalledRestoresCannotFillTheMemory(t *testing.T) {
+	const attempts = 24
+	app, cookies := newRestoreUploadTestApp(t, 1)
+	address := listenRawTestApp(t, app)
+
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	conns := make([]net.Conn, attempts)
+	for i := range conns {
+		conns[i] = sendRestore(t, address, cookies[0], declaredLength(largeRestoreBytes), "{")
+	}
+	refused := 0
+	for _, conn := range conns {
+		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+		line := make([]byte, len("HTTP/1.1 429"))
+		if _, err := io.ReadFull(conn, line); err == nil && string(line) == "HTTP/1.1 429" {
+			refused++
+		}
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	held := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	t.Logf("%d stalled restores hold %d MiB, %d refused", attempts, held>>20, refused)
+	if held > 3*largeRestoreBytes {
+		t.Errorf("one account's stalled restores hold %d MiB", held>>20)
+	}
+	if refused != attempts-1 {
+		t.Errorf("%d of %d simultaneous restores were refused, want all but one", refused, attempts)
+	}
+}
+
+func TestLargeRestoresAreLimitedPerAccountAndInAll(t *testing.T) {
+	app, cookies := newRestoreUploadTestApp(t, api.MaxConcurrentLargeRestores+1)
+	address := listenRawTestApp(t, app)
+	full := "{" + strings.Repeat(" ", maxOrdinaryRequestBodyBytes) + "}"
+	complete := func(cookie string) int {
+		status, _ := readAnswer(t, sendRestore(t, address, cookie, declaredLength(len(full)), full), 5*time.Second)
+		return status
+	}
+
+	// An upload holds the account's slot once a second, complete one is refused.
+	held := make([]net.Conn, api.MaxConcurrentLargeRestores)
+	for i := range held {
+		waitForRestoreStatus(t, http.StatusTooManyRequests, func() int {
+			if held[i] != nil {
+				_ = held[i].Close()
+			}
+			held[i] = sendRestore(t, address, cookies[i], declaredLength(largeRestoreBytes), "{")
+			_ = held[i].SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+			if _, err := held[i].Read(make([]byte, 1)); err == nil {
+				return 0
+			}
+			return complete(cookies[i])
+		})
+	}
+	other := cookies[len(cookies)-1]
+
+	status, body, header := sendRawRequest(t, address, "POST "+importJSONPath+" HTTP/1.1\r\nHost: app\r\nAccept: application/json\r\n"+
+		"Content-Type: application/json\r\nCookie: "+other+"\r\n"+declaredLength(largeRestoreBytes)+"\r\n\r\n")
+	readLimit := fmt.Sprintf("%.0f", app.Server().ReadTimeout.Seconds())
+	if status != http.StatusTooManyRequests || header.Get("Retry-After") != readLimit || !strings.Contains(body, `"too many requests"`) {
+		t.Fatalf("a restore past the limit: status %d, Retry-After %q, body %s", status, header.Get("Retry-After"), body)
+	}
+
+	// The limit is on large bodies: an ordinary restore still reaches the app's
+	// own checks, and so does a length no slot would help.
+	for name, tc := range map[string]struct {
+		framing, body string
+		want          int
+	}{
+		"small":            {declaredLength(2), "{}", http.StatusForbidden},
+		"small, chunked":   {"Transfer-Encoding: chunked", "2\r\n{}\r\n0\r\n\r\n", http.StatusForbidden},
+		"small, gzip":      {gzipFraming(t, "{}"), gzipString(t, "{}"), http.StatusForbidden},
+		"gzip, expanding":  {gzipFraming(t, strings.Repeat(" ", maxOrdinaryRequestBodyBytes+1)), gzipString(t, strings.Repeat(" ", maxOrdinaryRequestBodyBytes+1)), http.StatusTooManyRequests},
+		"past the 16 MiB":  {declaredLength(largeRestoreBytes + 1), "", http.StatusRequestEntityTooLarge},
+		"100-continue":     {declaredLength(largeRestoreBytes) + "\r\nExpect: 100-continue", "", http.StatusTooManyRequests},
+		"chunked past cap": {"Transfer-Encoding: chunked", fmt.Sprintf("%x\r\n", largeRestoreBytes), http.StatusRequestEntityTooLarge},
+	} {
+		if status, _ := readAnswer(t, sendRestore(t, address, other, tc.framing, tc.body), time.Second); status != tc.want {
+			t.Errorf("%s: status %d, want %d", name, status, tc.want)
+		}
+	}
+
+	// Giving one up frees it, for another account too.
+	_ = held[0].Close()
+	waitForRestoreStatus(t, http.StatusForbidden, func() int { return complete(other) })
+}
+
+// A slot comes back however the request ends, so a finished or broken restore
+// does not refuse the account's next one.
+func TestARestoreSlotComesBackHoweverTheRequestEnds(t *testing.T) {
+	app, cookies := newRestoreUploadTestApp(t, 1)
+	app.Server().ReadTimeout = time.Second
+	address := listenRawTestApp(t, app)
+	full := "{" + strings.Repeat(" ", maxOrdinaryRequestBodyBytes) + "}"
+	served := func() int {
+		status, _ := readAnswer(t, sendRestore(t, address, cookies[0], declaredLength(len(full)), full), 5*time.Second)
+		return status
+	}
+	waitForRestoreStatus(t, http.StatusForbidden, served)
+
+	for name, end := range map[string]func(t *testing.T){
+		"served": func(t *testing.T) { _ = served() },
+		"served, compressed": func(t *testing.T) {
+			_, _ = readAnswer(t, sendRestore(t, address, cookies[0], gzipFraming(t, full), gzipString(t, full)), time.Second)
+		},
+		"client gone": func(t *testing.T) {
+			_ = sendRestore(t, address, cookies[0], declaredLength(largeRestoreBytes), "{").Close()
+		},
+		"timed out": func(t *testing.T) {
+			if status, closed := readAnswer(t, sendRestore(t, address, cookies[0], declaredLength(largeRestoreBytes), "{"), 5*time.Second); status != http.StatusRequestTimeout || !closed {
+				t.Fatalf("status %d, closed %t, want a 408 and the connection closed", status, closed)
+			}
+		},
+		"broken chunk": func(t *testing.T) {
+			_, _ = readAnswer(t, sendRestore(t, address, cookies[0], "Transfer-Encoding: chunked", "2\r\n{}xx"), 5*time.Second)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			end(t)
+			// fasthttp hands an ended request's head to the next connection, whose
+			// restore would find the slot under it. Idle connections use those up.
+			time.Sleep(200 * time.Millisecond)
+			for range 8 {
+				conn, err := net.Dial("tcp", address)
+				if err != nil {
+					t.Fatalf("dial: %v", err)
+				}
+				t.Cleanup(func() { _ = conn.Close() })
+				if _, err := io.WriteString(conn, "GET /healthz HTTP/1.1\r\nHost: app\r\n\r\n"); err != nil {
+					t.Fatalf("write: %v", err)
+				}
+				if status := keptAnswer(t, conn); status != http.StatusOK {
+					t.Fatalf("idle connection: status %d, want 200", status)
+				}
+			}
+			waitForRestoreStatus(t, http.StatusForbidden, served)
+		})
+	}
+}
+
+// A connection kept open after a large restore does not keep the restore's body:
+// fasthttp would hold the buffer for the connection's next request.
+func TestAKeptConnectionDoesNotHoldItsLargeRestore(t *testing.T) {
+	const connections = 8
+	app, cookies := newRestoreUploadTestApp(t, 1)
+	address := listenRawTestApp(t, app)
+	body := strings.Repeat(" ", largeRestoreBytes)
+
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for range connections {
+		conn, err := net.Dial("tcp", address)
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		if _, err := io.WriteString(conn, "POST "+importJSONPath+" HTTP/1.1\r\nHost: app\r\nAccept: application/json\r\nContent-Type: application/json\r\n"+
+			"Cookie: "+cookies[0]+"\r\n"+declaredLength(len(body))+"\r\n\r\n"+body); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		if status := keptAnswer(t, conn); status != http.StatusForbidden {
+			t.Fatalf("status %d, want the CSRF check's 403", status)
+		}
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if held := int64(after.HeapAlloc) - int64(before.HeapAlloc); held > 3*largeRestoreBytes {
+		t.Fatalf("%d idle connections hold %d MiB", connections, held>>20)
+	}
+	runtime.KeepAlive(body)
+}
+
+func gzipString(t *testing.T, body string) string {
+	t.Helper()
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := io.WriteString(writer, body); err != nil {
+		t.Fatalf("gzip: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("gzip: %v", err)
+	}
+	return compressed.String()
+}
+
+func gzipFraming(t *testing.T, body string) string {
+	t.Helper()
+	return declaredLength(len(gzipString(t, body))) + "\r\nContent-Encoding: gzip"
+}

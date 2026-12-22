@@ -269,7 +269,8 @@ components:
       description: |
         Rate limit exceeded. Both the header and `retry_after_seconds` below are
         sent only when the refusal came from the per-IP edge limiter, which is
-        the one that tracks a refill timer. The per-IP auth limiters use the keys
+        the one that tracks a refill timer, or from the limit on large restores
+        in progress (`POST /api/v1/imports/json`), which sends 30. The per-IP auth limiters use the keys
         `too_many_login_attempts`, `too_many_register_attempts`,
         `too_many_forgot_password_attempts`,
         `too_many_password_reset_redeem_attempts`,
