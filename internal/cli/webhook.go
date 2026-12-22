@@ -77,12 +77,12 @@ type webhookSetOptions struct {
 // only when --url-env asks for it, so an ambient export can never quietly decide
 // which endpoint an owner's reminders are armed against. The URL is never echoed
 // back — only its host.
-func RunWebhookCommand(databaseConfig db.Config, secretKey string, args []string) error {
-	return runWebhookCommand(databaseConfig, secretKey, args, os.Stdin, os.Stdout)
+func RunWebhookCommand(databaseConfig db.Config, secretKey string, urlPolicy services.WebhookURLPolicy, args []string) error {
+	return runWebhookCommand(databaseConfig, secretKey, urlPolicy, args, os.Stdin, os.Stdout)
 }
 
-func runWebhookCommand(databaseConfig db.Config, secretKey string, args []string, input io.Reader, output io.Writer) error {
-	return runWebhookCommandWithFence(databaseConfig, secretKey, calendarFeedFencePath(), args, input, output)
+func runWebhookCommand(databaseConfig db.Config, secretKey string, urlPolicy services.WebhookURLPolicy, args []string, input io.Reader, output io.Writer) error {
+	return runWebhookCommandWithFence(databaseConfig, secretKey, calendarFeedFencePath(), urlPolicy, args, input, output)
 }
 
 // runWebhookCommandWithFence parses and dispatches the webhook subcommand.
@@ -90,7 +90,7 @@ func runWebhookCommand(databaseConfig db.Config, secretKey string, args []string
 // terminal), and fencePath so they need no process-wide environment. It
 // validates arguments before opening the DB so a bad invocation never touches
 // persistence.
-func runWebhookCommandWithFence(databaseConfig db.Config, secretKey string, fencePath string, args []string, input io.Reader, output io.Writer) error {
+func runWebhookCommandWithFence(databaseConfig db.Config, secretKey string, fencePath string, urlPolicy services.WebhookURLPolicy, args []string, input io.Reader, output io.Writer) error {
 	if len(args) == 0 {
 		return errors.New(webhookUsage)
 	}
@@ -102,7 +102,7 @@ func runWebhookCommandWithFence(databaseConfig db.Config, secretKey string, fenc
 		if err != nil {
 			return err
 		}
-		service, _, cleanup, err := openWebhookCLIService(databaseConfig, secretKey, fencePath)
+		service, _, cleanup, err := openWebhookCLIService(databaseConfig, secretKey, fencePath, urlPolicy)
 		if err != nil {
 			return err
 		}
@@ -120,7 +120,7 @@ func runWebhookCommandWithFence(databaseConfig db.Config, secretKey string, fenc
 		if err != nil {
 			return err
 		}
-		handle, err := openWebhookCLIHandle(databaseConfig, secretKey, fencePath)
+		handle, err := openWebhookCLIHandle(databaseConfig, secretKey, fencePath, urlPolicy)
 		if err != nil {
 			return err
 		}
@@ -144,8 +144,8 @@ func runWebhookCommandWithFence(databaseConfig db.Config, secretKey string, fenc
 // settings half). It returns the fence its repositories were built with — `set`
 // confirms against that same fence before it writes — and a cleanup that
 // closes the DB handle.
-func openWebhookCLIService(databaseConfig db.Config, secretKey string, fencePath string) (*services.WebhookSettingsCLIService, *services.CalendarFeedRestoreFence, func(), error) {
-	handle, err := openWebhookCLIHandle(databaseConfig, secretKey, fencePath)
+func openWebhookCLIService(databaseConfig db.Config, secretKey string, fencePath string, urlPolicy services.WebhookURLPolicy) (*services.WebhookSettingsCLIService, *services.CalendarFeedRestoreFence, func(), error) {
+	handle, err := openWebhookCLIHandle(databaseConfig, secretKey, fencePath, urlPolicy)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -163,12 +163,12 @@ type webhookCLIHandle struct {
 	cleanup func()
 }
 
-func openWebhookCLIHandle(databaseConfig db.Config, secretKey string, fencePath string) (webhookCLIHandle, error) {
+func openWebhookCLIHandle(databaseConfig db.Config, secretKey string, fencePath string, urlPolicy services.WebhookURLPolicy) (webhookCLIHandle, error) {
 	repositories, fence, closeDatabase, err := openOperatorRepositories(databaseConfig, fencePath)
 	if err != nil {
 		return webhookCLIHandle{}, err
 	}
-	settingsService := services.NewWebhookSettingsService(repositories.Users, []byte(secretKey))
+	settingsService := services.NewWebhookSettingsService(repositories.Users, []byte(secretKey)).WithURLPolicy(urlPolicy)
 	return webhookCLIHandle{
 		service: services.NewWebhookSettingsCLIService(repositories.Users, settingsService),
 		fence:   fence,

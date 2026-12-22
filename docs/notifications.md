@@ -181,7 +181,9 @@ variables apply regardless of which scheduler invokes the command. Give the
 scheduler the server's `REGISTRATION_MODE` (or an explicit
 `WEBHOOK_BLOCK_PRIVATE_ADDRESSES`) too: the private-address block's default
 follows it, and an unset `REGISTRATION_MODE` (`first-owner`) keeps the block on as `open` does, so a pass started
-without it refuses the LAN targets a closed server would deliver to.
+without it refuses the LAN targets a closed server would deliver to. Give it
+the server's `WEBHOOK_ALLOW_HTTP` and `WEBHOOK_ALLOWED_PORTS` as well, or the
+pass refuses the addresses those settings allow.
 
 Redirecting the output into a log file, as above, is safe for the scheduled
 pass and for a plain `--dry-run`: neither prints a reminder type or an
@@ -394,7 +396,7 @@ calendar client (it sends no browser timezone) is the server's local timezone.
 ### When nothing arrives
 
 Settings → *Data leaving this instance* shows "No accepted delivery is recorded"
-until a reminder has been accepted with a 2xx. Three causes produce that line;
+until a reminder has been accepted with a 2xx. Four causes produce that line;
 the sentence above it and the server log tell them apart:
 
 1. **No reminder pass runs.** `REMINDER_SCHEDULER_ENABLED` ships off. The status
@@ -412,7 +414,13 @@ the sentence above it and the server log tell them apart:
    block off by default) or `WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false`. In a
    container, `localhost` is the container itself, not the host: use an address
    the container can reach.
-3. **No reminder was due yet.** A reminder goes out only on the day it becomes
+3. **The scheme or port is not allowed.** Unless the operator widened it, the
+   server sends only to `https` on port 443 or 8443. The settings page names the
+   refused part, every start logs how many stored and enabled addresses are
+   refused, and a due reminder logs `webhook delivery skipped:
+   reason=scheme_not_allowed` or `reason=port_not_allowed`. See
+   [Scheme and port](#webhook-scheme-and-port).
+4. **No reminder was due yet.** A reminder goes out only on the day it becomes
    due (the lead window before an estimated period or ovulation, or a cycle-day
    rule's day). Before that there is nothing to send. `ovumcy notify --dry-run`
    lists what the next pass would send.
@@ -424,8 +432,9 @@ The settings page also shows the last failed attempt: its time and a short
 reason. Whatever `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` says, every network-side
 reason reads the same — "the server log records the reason" — so the page cannot
 be used to probe which internal names or addresses exist; the log line above is
-where the operator finds the detail. Only a stored address that is not a usable
-web address at all is named separately. A later accepted delivery,
+where the operator finds the detail. Named separately are only faults of the stored
+address itself: it is not a usable web address, or its scheme or port is not
+allowed here. A later accepted delivery,
 changing or removing the endpoint, switching delivery off, and clear-data all
 clear it.
 
@@ -477,6 +486,19 @@ Operator-relevant summary (the full, test-backed claim list lives in
   validated IP. So is the whole RFC 8215 local-use NAT64 block
   (`64:ff9b:1::/48`), whose translators can route to the metadata address
   under any of six layouts.
+- <a id="webhook-scheme-and-port"></a>**Scheme and port.** The server sends only
+  to `https` on port 443 or 8443. The rule is applied when an address is saved
+  (settings page, API, `ovumcy webhook set`) and again before every delivery.
+  `WEBHOOK_ALLOW_HTTP=true` also allows `http` and adds port 80 to the default
+  ports. `WEBHOOK_ALLOWED_PORTS` replaces the default ports with a comma-separated
+  list, such as `443,8443,8080`, or with `any`. A listed port applies to both
+  schemes, and an address without a port is judged on 443 for `https` and 80 for
+  `http`. A value that cannot be read refuses the start. Either setting logs a
+  warning on every start while it allows more than the default. A stored address
+  the rule refuses is kept: its owner can still change the other reminder
+  settings, switch delivery off or remove it, but nothing is sent to it.
+  Plain `http` shows the reminder, and any token in the address, to anyone on the
+  network path.
 - **Private-address block.** `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` (default: on
   unless `REGISTRATION_MODE=closed`) refuses delivery
   to loopback/private/link-local targets, and to any other address the IANA
@@ -490,7 +512,9 @@ Operator-relevant summary (the full, test-backed claim list lives in
   account holder is trusted with LAN egress, or to `true` on a closed
   multi-owner instance so one owner cannot probe another service on the private
   network. Leave it off on a closed household instance whose webhooks target
-  the LAN (a URL like `http://ntfy.local` or `http://192.168.1.20:8080/...`).
+  the LAN (a URL like `http://ntfy.local` or `http://192.168.1.20:8080/...`);
+  such a URL also needs `WEBHOOK_ALLOW_HTTP=true`, and the second one port 8080
+  in `WEBHOOK_ALLOWED_PORTS`.
   When on, the check covers both IP-literal hosts **and**
   hostnames that resolve to a private address: the destination is resolved,
   refused if any resolved record is private, and then the connection is made to

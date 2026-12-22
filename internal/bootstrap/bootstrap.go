@@ -67,6 +67,9 @@ type Options struct {
 	// gate the deliverer is built from, so the settings surface can say when
 	// the stored endpoint is one the guard refuses.
 	WebhookBlockPrivateAddresses bool
+	// WebhookURLPolicy is which scheme and port a webhook address may use. The
+	// zero value is the strict default.
+	WebhookURLPolicy services.WebhookURLPolicy
 }
 
 // i18nDisclaimerProvider adapts the i18n Manager to services.NotifyCopyProvider:
@@ -164,9 +167,9 @@ func onboardingUsersOnTxHandle(users *db.UserRepository) func(services.DayLogRep
 // each owner's stored webhook_url (aad-bound to the owner id); blockPrivateAddresses
 // wires the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES egress gate. The
 // returned service reaches a real socket only through the hardened deliverer.
-func BuildNotifyService(repositories *db.Repositories, secretKey []byte, i18nManager *i18n.Manager, blockPrivateAddresses bool) *services.WebhookNotifyService {
-	webhookSettings := services.NewWebhookSettingsService(repositories.Users, secretKey)
-	deliverer := services.NewWebhookDeliverer(blockPrivateAddresses)
+func BuildNotifyService(repositories *db.Repositories, secretKey []byte, i18nManager *i18n.Manager, blockPrivateAddresses bool, urlPolicy services.WebhookURLPolicy) *services.WebhookNotifyService {
+	webhookSettings := services.NewWebhookSettingsService(repositories.Users, secretKey).WithURLPolicy(urlPolicy)
+	deliverer := services.NewWebhookDeliverer(blockPrivateAddresses, urlPolicy)
 	return services.NewWebhookNotifyService(
 		repositories.Users,
 		repositories.DailyLogs,
@@ -252,7 +255,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		services.DefaultSettingsReauthAttemptsLimit,
 		services.DefaultSettingsReauthAttemptsWindow,
 	)
-	webhookSettingsService := services.NewWebhookSettingsService(repositories.Users, secretKey)
+	webhookSettingsService := services.NewWebhookSettingsService(repositories.Users, secretKey).WithURLPolicy(opts.WebhookURLPolicy)
 	webhookSettingsService.BindOwnerSession(func(userID uint, sessionVersion int) services.WebhookSettingsWriter {
 		return repositories.Users.UnderOwnerSession(userID, sessionVersion)
 	})
@@ -314,7 +317,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 		SettingsViewService:    services.NewSettingsViewService(settingsService, exportService, symptomService, egressLedgerService),
 		WebhookSettingsService: webhookSettingsService,
 		WebhookTestService: BuildWebhookTestService(repositories, webhookSettingsService, i18nManager,
-			services.NewWebhookDeliverer(opts.WebhookBlockPrivateAddresses), opts),
+			services.NewWebhookDeliverer(opts.WebhookBlockPrivateAddresses, opts.WebhookURLPolicy), opts),
 		CycleDayReminders:    cycleDayReminderService,
 		OnboardingService:    onboardingService,
 		SetupService:         services.NewSetupService(repositories.Users),

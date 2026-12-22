@@ -113,6 +113,7 @@ These settings are valid, but they are not required for a safe first deployment:
 - `CALENDAR_FEED_FENCE_PATH` (the image sets `/app/fence/calendar-feed.fence`) only for a non-standard layout, or when you run the binary outside compose. What it is and why the location matters: [Calendar Feed Restore Fence](#calendar-feed-restore-fence)
 - `PROXY_HEADER` (default `X-Forwarded-For`) — set it to the header your trusted proxy overwrites with the real client IP; the example stacks set `X-Real-IP`
 - `DB_DRIVER=postgres` plus `DATABASE_URL=...` (or `DATABASE_URL_FILE=...`, see below) when you intentionally move the app runtime to Postgres, either through the bundled local/private Postgres stack or an operator-managed database service
+- `WEBHOOK_ALLOW_HTTP` (default `false`) and `WEBHOOK_ALLOWED_PORTS` (unset: 443 and 8443) if an owner's reminder webhook is a LAN service on plain `http` or another port. `WEBHOOK_ALLOW_HTTP=true` also adds port 80 to the default ports; `WEBHOOK_ALLOWED_PORTS` replaces the default with a comma-separated list, or `any`. Each logs a warning on every start while it allows more than the default, and a value the app cannot read refuses the boot, naming the key. Details: [Scheme and port](notifications.md#webhook-scheme-and-port).
 - `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` (default: on unless registration is closed — see the list above) makes the webhook-reminder pass refuse delivery to private/loopback/link-local targets (including RFC 6598 CGNAT `100.64.0.0/10`, `0.0.0.0/8`, `fec0::/10`, `64:ff9b:1::/48`, every IPv6 transition form wrapping a private IPv4 — NAT64, 6to4, Teredo, IPv4-compatible, IPv4-translated and ISATAP; an operator-chosen network-specific NAT64 prefix is not recognised — and every other range the IANA special-purpose registries record as not globally reachable, such as RFC 2544 benchmarking space, the documentation prefixes and the reserved `240.0.0.0/4`); a closed instance whose ntfy/Gotify lives on the same LAN leaves it unset. The owner's "send test message" answer time tells open, closed and filtered ports apart for every destination the address policy allows; with it off that includes private addresses on your network. Webhook deliveries ignore `HTTPS_PROXY`; a host whose only egress is an HTTP proxy cannot deliver them. See [docs/notifications.md](notifications.md) for enabling and scheduling webhook notifications.
 - `REMINDER_SCHEDULER_ENABLED` (default `false`) and `REMINDER_SCHEDULER_HOUR` (default `9`, local hour 0-23) only if you want the server process itself to run the daily webhook-reminder pass on a schedule, instead of (or in addition to) scheduling `ovumcy notify` externally. See [docs/notifications.md](notifications.md#the-built-in-daily-scheduler) for the full contract.
 
@@ -178,6 +179,11 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stderr. Ever
 - *Verify:* `curl -sI https://HOST/login` shows `Set-Cookie` lines for `__Host-ovumcy_csrf` with `Secure`, and `curl -sI http://HOST:8080/` from outside the host fails to connect. At boot the log has no `WARNING: COOKIE_SECURE=false` line.
 - *App:* `COOKIE_SECURE` is on unless you turn it off. Every cookie then carries `Secure` and a prefix (`__Host-` for the auth, CSRF and preference cookies, `__Secure-` for the path-scoped OIDC logout-bridge cookie, which cannot take `__Host-`). The app sends HSTS when `COOKIE_SECURE=true` or `HSTS_ENABLED=true` is written; the unset default does not turn it on. With `COOKIE_SECURE=false` cookies carry no `Secure` attribute and no prefix, and every boot logs that warning. The app itself listens on plain HTTP on every IPv4 interface unless `LISTEN_ADDRESS` says otherwise.
 
+**V3.4.1 — Strict-Transport-Security (HSTS)**
+- *You:* on an HTTPS server, turn it on: write `COOKIE_SECURE=true`, or `HSTS_ENABLED=true`. This is recommended for every server with a public HTTPS address, and the requirement is met only once you have done it. Do it when every service on this host name and its subdomains is reachable over HTTPS: browsers then refuse plain HTTP for all of them, on every port, for a year.
+- *Verify:* `curl -sI https://HOST/login` shows `Strict-Transport-Security: max-age=31536000; includeSubDomains`, and the start line of the log says `hsts=true`.
+- *App:* it does not send the header by default, because the year-long rule also binds other services on the same host name and a browser cannot be told to forget it over plain HTTP. The example proxy stacks write `COOKIE_SECURE=true`, so they send it. `HSTS_ENABLED=false` keeps it off whatever `COOKIE_SECURE` says.
+
 **V4.1.2 — HTTP-to-HTTPS redirects**
 - *You:* decide what your proxy redirects. All three example proxies redirect port 80 to HTTPS for every path, API paths included (Caddy by default; Nginx with `return 301`; Traefik with a permanent entry-point redirection).
 - *Verify:* `curl -sI http://HOST/api/v1/days/2026-01-01` shows the redirect status and a `Location: https://` header, with no body served from the app.
@@ -205,9 +211,9 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stderr. Ever
 
 **V12.3.1 — encrypted links for everything else**
 - *You, database:* the bundled Postgres stacks connect with `sslmode=disable`, which is acceptable only on the stack's own single-host network. For a database anywhere else follow [TLS between the app and Postgres](#tls-between-the-app-and-postgres). The SQLite default has no network database link.
-- *You, webhook:* a reminder webhook is an owner-entered URL, and the app accepts both `http://` and `https://` schemes. A reminder sent to an `http://` endpoint leaves the host unencrypted. If that matters on your instance, tell your owners to use `https://` endpoints, or deny plain-HTTP egress at your firewall.
+- *You, webhook:* leave `WEBHOOK_ALLOW_HTTP` and `WEBHOOK_ALLOWED_PORTS` unset. A reminder webhook is an owner-entered URL, and the app then sends only to `https://` on port 443 or 8443. With `WEBHOOK_ALLOW_HTTP=true` a reminder sent to an `http://` endpoint leaves the host unencrypted.
 - *Verify:* `docker compose exec ovumcy ovumcy webhook show <email>` prints the stored destination for an account (see [Running the operator CLI against the container](#running-the-operator-cli-against-the-container)); for the database, check that the URL in `DATABASE_URL_FILE` carries `sslmode=verify-full`.
-- *App:* OIDC issuer, redirect and post-logout URLs must be `https://` or the boot is refused. Webhook delivery refuses redirects, resolves the host once and dials the address it checked. It honours no `HTTPS_PROXY`, and no allowlist of ports.
+- *App:* OIDC issuer, redirect and post-logout URLs must be `https://` or the boot is refused. Webhook delivery refuses redirects, resolves the host once and dials the address it checked. It refuses a scheme or port that is not allowed, at save and again at delivery, and honours no `HTTPS_PROXY`.
 
 ### Sessions
 
@@ -291,9 +297,10 @@ The supported reverse proxy path is intentionally narrow:
   Each entry must be a literal IP in canonical form (`10.0.0.1`, `2001:db8::1`) or a CIDR range (`10.0.0.0/8`); with trust-proxy enabled,
   an entry the app cannot use refuses the boot, naming the rejected entry, rather than being dropped from the trusted set.
 - A value this app cannot parse for `COOKIE_SECURE`, `HSTS_ENABLED`, `TRUST_PROXY_ENABLED`, `WEBHOOK_BLOCK_PRIVATE_ADDRESSES`,
-  `AUDIT_LOG_ENABLED` or `OIDC_ENABLED`, a `REMEMBER_ME_TTL_DAYS` outside 8-365, a `REQUEST_HEADERS_MAX_BYTES` outside
-  4096-65536, or an unusable `SESSION_IDLE_TIMEOUT` or `REMEMBER_ME_IDLE_TIMEOUT`, also refuses the boot, naming the key
-  and the value — a typo in one of these no longer starts the instance silently on a posture you did not choose.
+  `WEBHOOK_ALLOW_HTTP`, `AUDIT_LOG_ENABLED` or `OIDC_ENABLED`, a `REMEMBER_ME_TTL_DAYS` outside 8-365, a
+  `REQUEST_HEADERS_MAX_BYTES` outside 4096-65536, or an unusable `WEBHOOK_ALLOWED_PORTS`, `SESSION_IDLE_TIMEOUT` or
+  `REMEMBER_ME_IDLE_TIMEOUT`, also refuses the boot, naming the key and the value — a typo in one of these no longer
+  starts the instance silently on a posture you did not choose.
   Accepted spellings are `1`/`true`/`yes`/`on` and `0`/`false`/`no`/`off`; leaving a key unset still means its documented default.
 - Keep `PROXY_HEADER=X-Real-IP`; the example proxies set it to the real client IP. The app's own default is `X-Forwarded-For`,
   which the edge rate limiters handle safely — they key on the **rightmost untrusted** hop, so a spoofed prefix cannot defeat
@@ -933,6 +940,11 @@ Read this before the first start of v3.1.0. From a release older than v3.0.0, re
   - **Opened over `https://`**: every browser is signed out once, because the cookies get new names. Set `COOKIE_SECURE=true`, which also turns on `Strict-Transport-Security`; the unset default leaves that header off. The earlier sessions are not revoked, only their cookies are no longer read under the old name: if the app was ever opened over `http://`, change the password, which ends them.
 
   While the variable is unset, every start logs a `NOTE: COOKIE_SECURE is unset` line.
+- **Reminder webhooks go only to `https` on port 443 or 8443.** Up to v3.0.1 `http` and every port were accepted. After the upgrade a stored address outside that rule gets no reminders. Nothing stored is changed or deleted: the owner sees the reason on the settings page, and every start logs how many stored and enabled addresses are refused. This affects a typical LAN ntfy or Gotify address such as `http://192.168.1.20:8080/topic`. To keep the old behaviour:
+  - For that address, set `WEBHOOK_ALLOW_HTTP=true` and `WEBHOOK_ALLOWED_PORTS=80,443,8443,8080`. The list replaces the default ports, so name every port you use.
+  - For every address that worked before, set `WEBHOOK_ALLOW_HTTP=true` and `WEBHOOK_ALLOWED_PORTS=any`.
+
+  Give the same values to a scheduled `ovumcy notify`. Both settings log a warning on every start.
 
 ### Upgrading to 3.0.0
 

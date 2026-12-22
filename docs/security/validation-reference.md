@@ -28,7 +28,7 @@ enforces every rule here; checks in the browser only save a round trip. Field sh
 | Age group, usage goal | One of the listed words | Stored as unknown, or as general health |
 | Reminder lead time | 0 to 14 days | Refused |
 | Cycle-day reminder | Day 1 to 90, hour 0 to 23, label up to 64 characters without control or invisible formatting characters | Refused |
-| Webhook address | Absolute `http` or `https` URL with a host, port 1 to 65535 | Refused |
+| Webhook address | Absolute `https` URL with a host, port 443 or 8443; the operator can allow `http` and other ports | Refused |
 
 Before a webhook is sent, its destination is checked again; see
 [Webhook notifications](../SECURITY_INVARIANTS.md#webhook-notifications-outbound-egress).
@@ -59,6 +59,7 @@ A restored file is read more leniently in some places and more strictly in other
 | --- | --- | --- |
 | Request | Body of a restore, compressed and decompressed | 16 MiB |
 | Request | Body of any other request | 256 KiB |
+| Request | Request line and headers together | 16 KiB by default; `REQUEST_HEADERS_MAX_BYTES` sets it from 4 to 64 KiB |
 | Request | Day records in one restore | 20 000 |
 | Account | Entries for one calendar day | 1 |
 | Account | Custom symptoms, hidden ones included | 200 |

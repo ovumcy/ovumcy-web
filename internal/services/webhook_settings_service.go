@@ -126,6 +126,7 @@ type WebhookSettingsService struct {
 	// ownerSessionUsers binds the owner's form save to the owner-session check
 	// (BindOwnerSession).
 	ownerSessionUsers OwnerSessionBinder[WebhookSettingsWriter]
+	urlPolicy         WebhookURLPolicy
 }
 
 // WebhookSettingsWriter is the settings save's one write.
@@ -153,6 +154,13 @@ func (service *WebhookSettingsService) withinOwnerSession(ctx context.Context, u
 // that encrypts TOTP secrets).
 func NewWebhookSettingsService(users WebhookSettingsRepository, secretKey []byte) *WebhookSettingsService {
 	return &WebhookSettingsService{users: users, secretKey: secretKey}
+}
+
+// WithURLPolicy wires the resolved scheme and port policy. Unwired, the service
+// holds the strict default.
+func (service *WebhookSettingsService) WithURLPolicy(policy WebhookURLPolicy) *WebhookSettingsService {
+	service.urlPolicy = policy
+	return service
 }
 
 // NormalizeReminderLeadDays clamps a lead-day value into [MinReminderLeadDays,
@@ -302,9 +310,51 @@ func (service *WebhookSettingsService) saveWebhookSettings(ctx context.Context, 
 		columns.EncryptedURL = ciphertext
 		destination = validated
 	}
+	if destination != "" {
+		if err := service.checkURLPolicy(ctx, userID, destination, update.Enabled); err != nil {
+			return err
+		}
+	}
 	columns.ClearLastDeliveredAt = service.destinationNotProvablyUnchanged(ctx, userID, destination)
 
 	return users.SaveWebhookSettings(ctx, userID, columns)
+}
+
+// checkURLPolicy refuses a save the URL policy does not allow. The stored row is
+// read only for a refused address; one that cannot be read counts as new.
+func (service *WebhookSettingsService) checkURLPolicy(ctx context.Context, userID uint, destination string, enabled bool) error {
+	refusal := service.urlPolicy.checkSave(destination, enabled, "", false)
+	if refusal == nil {
+		return nil
+	}
+	current, err := service.users.LoadSettingsByID(ctx, userID)
+	if err != nil {
+		return refusal
+	}
+	stored, err := service.DecryptWebhookURL(userID, current.WebhookURL)
+	if err != nil {
+		return refusal
+	}
+	return service.urlPolicy.checkSave(destination, enabled, stored, current.WebhookEnabled)
+}
+
+// CountPolicyRefusedDestinations counts the stored, enabled addresses the URL
+// policy refuses. One this instance cannot decrypt is not counted.
+func (service *WebhookSettingsService) CountPolicyRefusedDestinations(records []models.WebhookNotifyRecord) int {
+	count := 0
+	for _, record := range records {
+		if !record.WebhookEnabled {
+			continue
+		}
+		plaintext, err := service.DecryptWebhookURL(record.ID, record.WebhookURL)
+		if err != nil || plaintext == "" {
+			continue
+		}
+		if service.urlPolicy.refusal(plaintext) != WebhookURLNotRefused {
+			count++
+		}
+	}
+	return count
 }
 
 // destinationNotProvablyUnchanged decides the fate of the delivery mark for the
@@ -465,6 +515,8 @@ type WebhookURLDisplay struct {
 	Readability WebhookURLReadability
 	Host        string
 	Destination string
+	// Refusal is why the URL policy refuses a readable stored address.
+	Refusal WebhookURLRefusal
 }
 
 // BuildWebhookURLDisplay derives the render-safe projection for a stored
@@ -490,7 +542,7 @@ func (service *WebhookSettingsService) BuildWebhookURLDisplay(userID uint, encry
 	// the notify pass and the CLI print through. Keeping one implementation is
 	// what makes a hardening of "what is safe to show" reach every surface at
 	// once; this display used to carry its own byte-identical copy.
-	return WebhookURLDisplay{Readability: WebhookURLReadable, Host: hostOnly(plaintext), Destination: webhookDestinationDisplay(plaintext)}
+	return WebhookURLDisplay{Readability: WebhookURLReadable, Host: hostOnly(plaintext), Destination: webhookDestinationDisplay(plaintext), Refusal: service.urlPolicy.refusal(plaintext)}
 }
 
 // RemoveWebhookDestination withdraws the owner's endpoint and leaves the

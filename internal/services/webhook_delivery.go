@@ -171,25 +171,27 @@ type deniedAddress = func(ip net.IP) bool
 type webhookDeliveryClient struct {
 	httpClient *http.Client
 	denied     deniedAddress
+	policy     WebhookURLPolicy
 }
 
 // NewWebhookDeliverer builds the hardened outbound client. blockPrivateAddresses
 // is the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES gate (on by default under open
 // registration, see cmd/ovumcy resolveWebhookBlockPrivate); with it off the
 // client still refuses cloud metadata.
-func NewWebhookDeliverer(blockPrivateAddresses bool) WebhookDeliverer {
-	return newWebhookDelivererWithResolver(blockPrivateAddresses, net.DefaultResolver)
+func NewWebhookDeliverer(blockPrivateAddresses bool, policy WebhookURLPolicy) WebhookDeliverer {
+	return newWebhookDelivererWithResolver(blockPrivateAddresses, policy, net.DefaultResolver)
 }
 
 // newWebhookDelivererWithResolver is the seam-injecting constructor: it lets a
 // test supply a fake ipResolver so the resolve-and-check dialer can be exercised
 // without live DNS. Production goes through NewWebhookDeliverer with
 // net.DefaultResolver.
-func newWebhookDelivererWithResolver(blockPrivateAddresses bool, resolver ipResolver) *webhookDeliveryClient {
+func newWebhookDelivererWithResolver(blockPrivateAddresses bool, policy WebhookURLPolicy, resolver ipResolver) *webhookDeliveryClient {
 	denied := webhookDeniedAddress(blockPrivateAddresses)
 	return &webhookDeliveryClient{
 		httpClient: newWebhookHTTPClient(denied, resolver),
 		denied:     denied,
+		policy:     policy,
 	}
 }
 
@@ -368,6 +370,17 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 	if err := validateWebhookAuthority(parsed); err != nil {
 		log.Printf("webhook delivery skipped: reason=authority_invalid host=%s", parsed.Hostname())
 		return ErrWebhookDeliveryURLScheme
+	}
+
+	// A stored address is re-judged here: save-time validation never revisits a
+	// row, and the policy can tighten after it was written.
+	if err := client.policy.Check(parsed); err != nil {
+		reason := WebhookFailureSchemeNotAllowed
+		if errors.Is(err, ErrWebhookURLPortNotAllowed) {
+			reason = WebhookFailurePortNotAllowed
+		}
+		log.Printf("webhook delivery skipped: reason=%s host=%s", reason, parsed.Hostname())
+		return &webhookDeliveryError{reason: reason, message: "webhook delivery refused by the url policy", cause: err}
 	}
 
 	if ip := net.ParseIP(parsed.Hostname()); ip != nil && client.denied(ip) {

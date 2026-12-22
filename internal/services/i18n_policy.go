@@ -119,6 +119,8 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"local password required":                         "settings.error.local_password_required",
 	"recovery code unavailable":                       "settings.error.recovery_code_unavailable",
 	"invalid webhook url":                             "settings.error.invalid_webhook_url",
+	"webhook url scheme not allowed":                  "settings.error.webhook_url_scheme_not_allowed",
+	"webhook url port not allowed":                    "settings.error.webhook_url_port_not_allowed",
 	"webhook url unreadable":                          "settings.error.webhook_url_unreadable",
 	"webhook settings changed elsewhere":              "settings.error.webhook_save_conflict",
 	"failed to update webhook settings":               "settings.error.webhook_update_failed",

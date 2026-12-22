@@ -82,6 +82,9 @@ type onboardingTestAppOptions struct {
 	// webhookBlockPrivateAddresses mirrors the resolved
 	// WEBHOOK_BLOCK_PRIVATE_ADDRESSES gate the settings ledger reports.
 	webhookBlockPrivateAddresses bool
+	// webhookURLPolicy is the scheme and port policy; its zero value is the
+	// production default.
+	webhookURLPolicy services.WebhookURLPolicy
 	// webhookTestDeliverer, when set, replaces the real deliverer behind the
 	// webhook test message, so no test reaches a socket.
 	webhookTestDeliverer services.WebhookDeliverer
@@ -263,6 +266,7 @@ func newTestHandlerDependencies(database *gorm.DB, i18nManager *i18n.Manager, op
 		OutboundDeliveryEnabled:      appOptions.outboundDeliveryEnabled,
 		CalendarFeedEnabled:          !appOptions.calendarFeedSwitchedOff,
 		WebhookBlockPrivateAddresses: appOptions.webhookBlockPrivateAddresses,
+		WebhookURLPolicy:             appOptions.webhookURLPolicy,
 	})
 	if appOptions.dayService != nil {
 		dependencies.DayService = appOptions.dayService(database)

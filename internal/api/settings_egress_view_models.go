@@ -307,6 +307,10 @@ func egressWebhookFailureReasonMessageKey(reason services.WebhookFailureReason) 
 		return "settings.egress.webhook.failure_reason.invalid_url"
 	case services.WebhookFailureAddressRefused:
 		return "settings.egress.webhook.failure_reason.address_refused"
+	case services.WebhookFailureSchemeNotAllowed:
+		return "settings.egress.webhook.failure_reason.scheme_not_allowed"
+	case services.WebhookFailurePortNotAllowed:
+		return "settings.egress.webhook.failure_reason.port_not_allowed"
 	case services.WebhookFailureUnreachable:
 		return "settings.egress.webhook.failure_reason.unreachable"
 	case services.WebhookFailureRedirectRefused:
@@ -326,6 +330,10 @@ func egressWebhookStateMessageKey(state services.EgressWebhookState) string {
 		return "settings.egress.state.webhook.unreadable"
 	case services.EgressWebhookUnusable:
 		return "settings.egress.state.webhook.unusable"
+	case services.EgressWebhookRefusedScheme:
+		return "settings.egress.state.webhook.refused_scheme"
+	case services.EgressWebhookRefusedPort:
+		return "settings.egress.state.webhook.refused_port"
 	case services.EgressWebhookRefusedAddress:
 		return "settings.egress.state.webhook.refused_address"
 	case services.EgressWebhookOutboundDisabled:

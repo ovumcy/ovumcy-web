@@ -610,7 +610,7 @@ components:
         reason:
           type: string
           description: Present only when `delivered` is false.
-          enum: [not_delivered, invalid_url, address_refused, unreachable, redirect_refused, rejected]
+          enum: [not_delivered, invalid_url, scheme_not_allowed, port_not_allowed, address_refused, unreachable, redirect_refused, rejected]
       additionalProperties: false
 
     CycleDayReminderAdded:
@@ -3944,10 +3944,14 @@ paths:
               schema: { $ref: '#/components/schemas/WebhookSettingsUpdated' }
         '400':
           description: |
-            Invalid webhook URL (empty when enabling, or non-http(s) scheme), or
+            Invalid webhook URL (empty when enabling, or non-http(s) scheme);
+            `webhook url scheme not allowed` or `webhook url port not allowed` when
+            this server does not send there (by default only `https` on port 443 or
+            8443; the operator widens it with `WEBHOOK_ALLOW_HTTP` and
+            `WEBHOOK_ALLOWED_PORTS`); or
             `webhook url unreadable` when the field was left blank - meaning "keep
             the stored endpoint" - and the stored ciphertext no longer opens under
-            this instance's key. The second case is refused rather than resolved
+            this instance's key. The last case is refused rather than resolved
             to an empty endpoint, because that silently deleted the endpoint the
             request asked to keep; withdraw it with `DELETE` instead.
           content:

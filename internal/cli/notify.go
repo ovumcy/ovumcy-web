@@ -63,10 +63,11 @@ func RunNotifyCommand(
 	defaultLanguage string,
 	location *time.Location,
 	blockPrivateAddresses bool,
+	urlPolicy services.WebhookURLPolicy,
 	fenceOptOut bool,
 	args []string,
 ) error {
-	return runNotifyOperatorCommand(databaseConfig, calendarFeedFencePath(), secretKey, defaultLanguage, location, blockPrivateAddresses, fenceOptOut, args, os.Stdout)
+	return runNotifyOperatorCommand(databaseConfig, calendarFeedFencePath(), secretKey, defaultLanguage, location, blockPrivateAddresses, urlPolicy, fenceOptOut, args, os.Stdout)
 }
 
 // runNotifyOperatorCommand is RunNotifyCommand with its fence path and output
@@ -79,6 +80,7 @@ func runNotifyOperatorCommand(
 	defaultLanguage string,
 	location *time.Location,
 	blockPrivateAddresses bool,
+	urlPolicy services.WebhookURLPolicy,
 	fenceOptOut bool,
 	args []string,
 	output io.Writer,
@@ -105,7 +107,7 @@ func runNotifyOperatorCommand(
 		return err
 	}
 
-	service := bootstrap.BuildNotifyService(repositories, []byte(secretKey), i18nManager, blockPrivateAddresses)
+	service := bootstrap.BuildNotifyService(repositories, []byte(secretKey), i18nManager, blockPrivateAddresses, urlPolicy)
 	if opts.dryRun {
 		// A dry run sends nothing and writes no watermark, so it leaves no row.
 		return runNotifyCommand(service, opts, time.Now(), location, output)

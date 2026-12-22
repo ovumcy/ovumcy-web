@@ -59,6 +59,8 @@ services:
       # Webhook reminders: the built-in daily scheduler ships off. Private targets are
       # refused unless REGISTRATION_MODE=closed; set the block to false for a LAN ntfy/Gotify.
       - WEBHOOK_BLOCK_PRIVATE_ADDRESSES=${WEBHOOK_BLOCK_PRIVATE_ADDRESSES:-}
+      - WEBHOOK_ALLOW_HTTP=${WEBHOOK_ALLOW_HTTP:-}
+      - WEBHOOK_ALLOWED_PORTS=${WEBHOOK_ALLOWED_PORTS:-}
       - REMINDER_SCHEDULER_ENABLED=${REMINDER_SCHEDULER_ENABLED:-}
       - REMINDER_SCHEDULER_HOUR=${REMINDER_SCHEDULER_HOUR:-}
       - REMEMBER_ME_TTL_DAYS=${REMEMBER_ME_TTL_DAYS:-}

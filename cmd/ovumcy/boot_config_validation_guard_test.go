@@ -8,6 +8,7 @@ import (
 
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/security"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 // Boot-time refusal guards for the runtime-config values an operator can
@@ -248,7 +249,7 @@ func TestBootRefusesAnUnparseableSecurityBoolean(t *testing.T) {
 
 		called := false
 		handled, err := tryRunCLICommandWithHandlers([]string{"notify"}, cliCommandHandlers{
-			runNotify: func(db.Config, string, string, *time.Location, bool, bool, []string) error {
+			runNotify: func(db.Config, string, string, *time.Location, bool, services.WebhookURLPolicy, bool, []string) error {
 				called = true
 				return nil
 			},
@@ -272,7 +273,7 @@ func TestBootRefusesAnUnparseableSecurityBoolean(t *testing.T) {
 
 		called := false
 		handled, err := tryRunCLICommandWithHandlers([]string{"notify"}, cliCommandHandlers{
-			runNotify: func(db.Config, string, string, *time.Location, bool, bool, []string) error {
+			runNotify: func(db.Config, string, string, *time.Location, bool, services.WebhookURLPolicy, bool, []string) error {
 				called = true
 				return nil
 			},
@@ -291,7 +292,7 @@ func TestBootRefusesAnUnparseableSecurityBoolean(t *testing.T) {
 
 		blocked := false
 		handled, err := tryRunCLICommandWithHandlers([]string{"notify"}, cliCommandHandlers{
-			runNotify: func(_ db.Config, _ string, _ string, _ *time.Location, blockPrivate bool, _ bool, _ []string) error {
+			runNotify: func(_ db.Config, _ string, _ string, _ *time.Location, blockPrivate bool, _ services.WebhookURLPolicy, _ bool, _ []string) error {
 				blocked = blockPrivate
 				return nil
 			},

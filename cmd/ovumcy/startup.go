@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/api"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
@@ -29,6 +31,39 @@ func sessionIdleTimeoutWarnings(config runtimeConfig) []string {
 		}
 	}
 	return warnings
+}
+
+func webhookURLPolicyWarnings(policy services.WebhookURLPolicy) []string {
+	var warnings []string
+	if policy.AllowHTTP {
+		warnings = append(warnings, "WARNING: WEBHOOK_ALLOW_HTTP=true — webhook reminders may be sent over plain http, where anyone on the network path can read them and any token in the address. Unset it to send over https only.")
+	}
+	switch {
+	case policy.AnyPort:
+		warnings = append(warnings, "WARNING: WEBHOOK_ALLOWED_PORTS=any — a webhook address may use any port, so an account holder can aim a reminder at any service this server reaches. Unset it for the default of 443 and 8443.")
+	case policy.WidensPorts():
+		warnings = append(warnings, fmt.Sprintf("WARNING: WEBHOOK_ALLOWED_PORTS=%v — a webhook address may use a port other than 443 and 8443. Unset it for the default.", policy.Ports))
+	}
+	return warnings
+}
+
+// webhookNotifyLister reads every account's stored webhook row.
+type webhookNotifyLister interface {
+	ListAllForNotify(ctx context.Context) ([]models.WebhookNotifyRecord, error)
+}
+
+// logPolicyRefusedWebhooks says at boot how many stored, enabled addresses the
+// URL policy refuses. It names no host, account or address, and a read failure
+// does not stop the boot.
+func logPolicyRefusedWebhooks(ctx context.Context, users webhookNotifyLister, settings *services.WebhookSettingsService) {
+	records, err := users.ListAllForNotify(ctx)
+	if err != nil {
+		log.Printf("webhook address check skipped: the stored settings could not be read")
+		return
+	}
+	if count := settings.CountPolicyRefusedDestinations(records); count > 0 {
+		log.Printf("WARNING: %d stored and enabled webhook address(es) are refused by the scheme or port policy, so no reminder is sent to them. To keep sending to them, set WEBHOOK_ALLOW_HTTP=true or list the ports in WEBHOOK_ALLOWED_PORTS; otherwise their owners must enter a new address.", count)
+	}
 }
 
 func logStartup(config runtimeConfig) {
@@ -85,6 +120,9 @@ func logStartup(config runtimeConfig) {
 	}
 	if config.RegistrationMode == services.RegistrationModeFirstOwner {
 		log.Printf("NOTE: REGISTRATION_MODE is unset (first-owner) — the web sign-up page creates this instance's first account and closes once any account exists; add further owners with `ovumcy users create`. Up to v2.5.0 an unset value meant open: set REGISTRATION_MODE=open to keep accepting sign-ups from anyone who reaches the page, or REGISTRATION_MODE=closed to refuse even the first.")
+	}
+	for _, warning := range webhookURLPolicyWarnings(config.WebhookURLPolicy) {
+		log.Printf("%s", warning)
 	}
 	if config.RegistrationMode == services.RegistrationModeOpen && !config.WebhookBlockPrivate {
 		log.Printf("WARNING: REGISTRATION_MODE=open with WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false — anyone who signs up (registration is open) can point their reminder webhook at a private/loopback/link-local address, letting this host's notify pass make blind requests to services on your internal network (SSRF). Open registration blocks private egress by default; unset WEBHOOK_BLOCK_PRIVATE_ADDRESSES (or set it to true) to restore the guard, or set REGISTRATION_MODE=closed to stop untrusted sign-ups.")
