@@ -49,5 +49,6 @@ func NewRepositories(database *gorm.DB) *Repositories {
 func (repositories *Repositories) WithCalendarFeedFence(fence CalendarFeedFence) *Repositories {
 	repositories.Users.calendarFeedFence = fence
 	repositories.OIDCIdentities.calendarFeedFence = fence
+	repositories.AppState.calendarFeedFence = fence
 	return repositories
 }

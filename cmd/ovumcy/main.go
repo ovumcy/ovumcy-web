@@ -74,10 +74,10 @@ func main() {
 	// What the command line recorded while the server was down, said once.
 	reportOperatorActionsAtBoot(repositories)
 	calendarFeedSwitch := mustReadCalendarFeedSwitch(repositories)
-	mustEnforceCalendarFeedRestoreFence(calendarFeedFence, config.CalendarFeedFenceOptOut)
+	fenceOutcome := mustEnforceCalendarFeedRestoreFence(calendarFeedFence, config.CalendarFeedFenceOptOut)
 	// Right behind the fence, which may have just cleared every link: a start that
 	// dies in a later pass must not lose the record that a link existed.
-	config.CalendarFeedServed = mustSettleCalendarFeedSwitch(calendarFeedSwitch, config.CalendarFeedChoice)
+	config.CalendarFeedServed = mustSettleCalendarFeedSwitch(calendarFeedSwitch, fenceOutcome, config.CalendarFeedChoice)
 	mustEnforceCalendarFeedKeyRotation(repositories, []byte(config.SecretKey))
 	mustRenormalizeAuthEmails(repositories)
 	mustRebindFieldCiphertexts(repositories, []byte(config.SecretKey))
@@ -239,17 +239,20 @@ func mustVerifySchemaInvariants(repositories *db.Repositories) {
 // file anchor, fails the boot on a DATABASE error, and prints the
 // operator-facing line. From v2.0 an unusable fence fails the boot too
 // (WEB-399) unless CALENDAR_FEED_FENCE_OPTOUT accepts the residual; with the
-// opt-out it disarms and warns, on every start, until the mount is there.
-func mustEnforceCalendarFeedRestoreFence(fence *services.CalendarFeedRestoreFence, optOut bool) {
+// opt-out it disarms and warns, on every start, until the mount is there. The
+// outcome goes on to the feed switch, which trusts no record from a database
+// the fence did not recognise.
+func mustEnforceCalendarFeedRestoreFence(fence *services.CalendarFeedRestoreFence, optOut bool) services.CalendarFeedRestoreFenceOutcome {
 	ctx, cancel := bootPassContext()
 	defer cancel()
-	message, err := enforceCalendarFeedRestoreFence(ctx, fence, optOut)
+	outcome, err := enforceCalendarFeedRestoreFence(ctx, fence, optOut)
 	if err != nil {
 		log.Fatal(logsafe.BootError(err)) // codecov:ignore -- the refusals are tested through enforceCalendarFeedRestoreFence; log.Fatal exits the test binary
 	}
-	if message != "" {
+	if message := calendarFeedRestoreFenceStartupMessage(outcome); message != "" {
 		log.Print(message)
 	}
+	return outcome
 }
 
 const calendarFeedFenceOptOutEnv = security.CalendarFeedFenceOptOutEnv
@@ -288,19 +291,19 @@ var errCalendarFeedFenceRequired = errors.New("calendar-feed restore fence requi
 // mounts the fence. A fence that reads but cannot be written is only found
 // inside the pass, so without the opt-out the pass runs as EnforceRequired,
 // which refuses that fence before its first write too (WEB-427).
-func enforceCalendarFeedRestoreFence(ctx context.Context, fence *services.CalendarFeedRestoreFence, optOut bool) (string, error) {
+func enforceCalendarFeedRestoreFence(ctx context.Context, fence *services.CalendarFeedRestoreFence, optOut bool) (services.CalendarFeedRestoreFenceOutcome, error) {
 	enforce := fence.EnforceRequired
 	if optOut {
 		enforce = fence.Enforce
 	}
 	outcome, err := enforce(ctx)
 	if err != nil {
-		return "", fmt.Errorf("calendar-feed restore fence failed: %w", err) // codecov:ignore -- reachable only when the DB fails between migration and this first read
+		return outcome, fmt.Errorf("calendar-feed restore fence failed: %w", err) // codecov:ignore -- reachable only when the DB fails between migration and this first read
 	}
 	if outcome.Unanchored && !optOut {
-		return "", calendarFeedFenceRefusal(outcome.UnanchoredCause)
+		return outcome, calendarFeedFenceRefusal(outcome.UnanchoredCause)
 	}
-	return calendarFeedRestoreFenceStartupMessage(outcome), nil
+	return outcome, nil
 }
 
 func calendarFeedFenceRefusal(cause error) error {
@@ -347,10 +350,10 @@ func mustReadCalendarFeedSwitch(repositories *db.Repositories) calendarFeedSwitc
 
 // mustSettleCalendarFeedSwitch records that reading once the restore fence has
 // passed, prints the warning an enabled feed owes, and returns the switch.
-func mustSettleCalendarFeedSwitch(boot calendarFeedSwitchBoot, choice *bool) bool {
+func mustSettleCalendarFeedSwitch(boot calendarFeedSwitchBoot, fence services.CalendarFeedRestoreFenceOutcome, choice *bool) bool {
 	ctx, cancel := bootPassContext()
 	defer cancel()
-	outcome, err := boot.settle(ctx, choice)
+	outcome, err := boot.settle(ctx, fence, choice)
 	if err != nil {
 		log.Fatalf("calendar-feed switch check failed: %s", logsafe.BootError(err))
 	}

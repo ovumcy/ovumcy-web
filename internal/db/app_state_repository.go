@@ -21,6 +21,9 @@ import (
 // keeps both its own token and the unanchored marker it erases again.
 type AppStateRepository struct {
 	database *gorm.DB
+	// calendarFeedFence moves with SetFenced; nil, as on UserRepository, outside
+	// production wiring.
+	calendarFeedFence CalendarFeedFence
 }
 
 func NewAppStateRepository(database *gorm.DB) *AppStateRepository {
@@ -53,6 +56,20 @@ func (repo *AppStateRepository) Get(ctx context.Context, key string) (string, bo
 // ProbeWritable's key is upserted only inside a transaction it rolls back.
 func (repo *AppStateRepository) Set(ctx context.Context, key string, value string) error {
 	return setAppStateTx(repo.database.WithContext(ctx), key, value)
+}
+
+// SetFenced is Set for a marker whose change takes access away: the restore
+// fence moves with it, in the write's own transaction, so a backup taken before
+// the write is read as a restore on the next boot. It never refuses over the
+// fence file (AdvanceOrDiverge): the operator asked for the access to end.
+func (repo *AppStateRepository) SetFenced(ctx context.Context, key string, value string) error {
+	var advance calendarFeedFenceAdvance
+	if repo.calendarFeedFence != nil {
+		advance = repo.calendarFeedFence.AdvanceOrDiverge
+	}
+	return runFencedWrite(ctx, repo.database, advance, func(tx *gorm.DB) error {
+		return setAppStateTx(tx, key, value)
+	})
 }
 
 // SetIfAbsent inserts value for key only when no row exists, in one statement
