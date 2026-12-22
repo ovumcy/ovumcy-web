@@ -59,6 +59,17 @@ func (handler *Handler) ShowTOTPSetupPage(c fiber.Ctx) error {
 		return handler.render(c, "settings_2fa", data)
 	}
 
+	// SameSite=Lax sends the session along with a link followed from another
+	// site, so without this any site could replace the key an owner has just
+	// scanned. The pending setup stays; starting over is a click on this page.
+	if reason, firstParty := firstPartyRequestRefusal(c); !firstParty {
+		if _, err := handler.parseTOTPSetupCookie(c, user.ID); err == nil {
+			handler.logSecurityEvent(c, "settings.2fa.setup", "denied", securityEventField("reason", reason))
+			data["TOTPSetupPending"] = true
+			return handler.render(c, "settings_2fa", data)
+		}
+	}
+
 	key, err := handler.totpService.GenerateSetupKey(totpIssuer, user.Email)
 	if err != nil {
 		handler.logSecurityEvent(c, "settings.2fa.setup", "keygen_failed")

@@ -100,6 +100,16 @@
     <a href="/settings/2fa" class="btn-secondary" data-focus-after-swap>{{t .Messages "settings.2fa.setup_title"}}</a>
   </div>
 
+  {{else if .TOTPSetupPending}}
+
+  <div class="card p-5 sm:p-6 space-y-4" data-settings-2fa-setup-pending>
+    <div>
+      <h2 class="journal-subtitle">{{t .Messages "settings.2fa.setup_title"}}</h2>
+      <p class="journal-muted mt-1 text-sm">{{t .Messages "settings.2fa.setup_pending"}}</p>
+    </div>
+    <a href="/settings/2fa" class="btn-secondary">{{t .Messages "settings.2fa.setup_restart"}}</a>
+  </div>
+
   {{else}}
 
   <div class="card p-5 sm:p-6 space-y-6">
