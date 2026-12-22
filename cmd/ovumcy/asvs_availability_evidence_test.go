@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -87,8 +88,8 @@ func TestASVS_V15_2_2_OpenConnectionsAreCapped(t *testing.T) {
 	if _, err := io.WriteString(held[0], strings.Repeat(" ", 18)+"}"); err != nil {
 		t.Fatalf("finish a held upload: %v", err)
 	}
-	if status, _ := readAnswer(t, held[0], time.Second); status < 400 || status >= 500 {
-		t.Fatalf("a connection opened before the cap was reached got %d, want the app's own refusal", status)
+	if status, _ := readAnswer(t, held[0], time.Second); status != http.StatusUnauthorized {
+		t.Fatalf("a connection opened before the cap was reached got %d, want the sign-in route's own 401", status)
 	}
 
 	_ = held[1].Close()
@@ -195,6 +196,126 @@ func TestASVS_V15_2_2_AStalledUploadIsCutOff(t *testing.T) {
 	}
 }
 
+// A body that keeps arriving, one byte at a time, gets the same 30 seconds as
+// one that stops: the deadline is for the whole request, not for each read.
+func TestASVS_V15_2_2_ATrickledUploadIsCutOff(t *testing.T) {
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	log.SetOutput(io.Discard)
+
+	app := newFiberApp(runtimeConfig{
+		Location:        time.UTC,
+		DefaultLanguage: "en",
+		RateLimits:      uniformRateLimits(t, 1000, time.Minute),
+	}, newRateLimitTestHandler(t))
+	app.Server().ReadTimeout = time.Second
+	conn, err := net.Dial("tcp", listenRawTestApp(t, app))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	head := strings.Replace(stalledUpload, "Content-Length: 20", "Content-Length: 1000", 1)
+	if _, err := io.WriteString(conn, head); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(100 * time.Millisecond):
+				if _, err := io.WriteString(conn, " "); err != nil {
+					return
+				}
+			}
+		}
+	}()
+	if status, closed := readAnswer(t, conn, 5*time.Second); !closed || (status != 0 && status != http.StatusRequestTimeout) {
+		t.Fatalf("status %d, closed %t, want the connection closed, with at most a 408", status, closed)
+	}
+}
+
+// A served connection that then stays silent is closed by the idle limit. The
+// read limit is left at 30 seconds, so it cannot be what closes it.
+func TestASVS_V15_2_2_AnIdleConnectionIsClosed(t *testing.T) {
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	log.SetOutput(io.Discard)
+
+	app := newFiberApp(runtimeConfig{
+		Location:        time.UTC,
+		DefaultLanguage: "en",
+		RateLimits:      uniformRateLimits(t, 1000, time.Minute),
+	}, newRateLimitTestHandler(t))
+	app.Server().IdleTimeout = time.Second
+	conn, err := net.Dial("tcp", listenRawTestApp(t, app))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := io.WriteString(conn, "GET /healthz HTTP/1.1\r\nHost: app\r\n\r\n"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if status, closed := readAnswer(t, conn, 5*time.Second); status != http.StatusOK || !closed {
+		t.Fatalf("status %d, closed %t, want a 200 and then the connection closed", status, closed)
+	}
+}
+
+type lockedBuffer struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (locked *lockedBuffer) Write(data []byte) (int, error) {
+	locked.mu.Lock()
+	defer locked.mu.Unlock()
+	return locked.buffer.Write(data)
+}
+
+func (locked *lockedBuffer) String() string {
+	locked.mu.Lock()
+	defer locked.mu.Unlock()
+	return locked.buffer.String()
+}
+
+// Refusals inside the interval after a line are reported when it ends, without
+// waiting for another connection to come or go.
+func TestRefusedConnectionsAreReportedWhenTheIntervalEnds(t *testing.T) {
+	var logged lockedBuffer
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	log.SetOutput(&logged)
+
+	app := fiber.New(fiber.Config{Concurrency: 1})
+	logRefusedConnections(app, time.Second)
+	address := listenRawTestApp(t, app)
+	dial := func() net.Conn {
+		conn, err := net.Dial("tcp", address)
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		return conn
+	}
+	if _, err := io.WriteString(dial(), "GET / HTTP/1.1\r\n"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	for range 3 {
+		if status, _ := readAnswer(t, dial(), 5*time.Second); status != http.StatusServiceUnavailable {
+			t.Fatalf("a connection past the cap got %d, want 503", status)
+		}
+	}
+	for _, want := range []string{"refused: 1 since", "refused: 2 since"} {
+		for deadline := time.Now().Add(5 * time.Second); !strings.Contains(logged.String(), want); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("no line with %q:\n%s", want, logged.String())
+			}
+		}
+	}
+}
+
 // ASVS V15.2.2 asks for a documented strategy: the figures the validation
 // reference gives for the server's own limits are the ones it runs with.
 func TestASVS_V15_2_2_ValidationReferenceStatesTheServerLimits(t *testing.T) {
@@ -205,7 +326,7 @@ func TestASVS_V15_2_2_ValidationReferenceStatesTheServerLimits(t *testing.T) {
 	document := strings.Join(strings.Fields(string(raw)), " ")
 	config := fiberConfigForRuntime(runtimeConfig{}, nil)
 	for _, want := range []string{
-		fmt.Sprintf("%d MiB", config.BodyLimit>>20),
+		fmt.Sprintf("| Request | Body of a restore, compressed and decompressed | %d MiB |", config.BodyLimit>>20),
 		fmt.Sprintf("| Request | Body of any other request | %d KiB |", api.MaxOrdinaryRequestBodyBytes>>10),
 		fmt.Sprintf("| Instance | Open connections | %d by default", config.Concurrency),
 		fmt.Sprintf("has %.0f seconds to arrive", config.ReadTimeout.Seconds()),
