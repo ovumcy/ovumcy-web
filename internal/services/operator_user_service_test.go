@@ -434,7 +434,7 @@ func TestOperatorUserServiceCreateOwnerValidatesInput(t *testing.T) {
 		{name: "invalid email", email: "not-an-email", password: "StrongPass1", want: ErrOperatorUserEmailInvalid},
 		{name: "empty email", email: "  ", password: "StrongPass1", want: ErrOperatorUserEmailRequired},
 		{name: "weak password", email: "owner@example.com", password: "weak", want: ErrOperatorUserPasswordWeak},
-		{name: "too long password", email: "owner@example.com", password: "A1" + strings.Repeat("b", 71), want: ErrOperatorUserPasswordTooLong},
+		{name: "too long password", email: "owner@example.com", password: "A1" + strings.Repeat("b", maxPasswordRunes-1), want: ErrOperatorUserPasswordTooLong},
 		{name: "common password", email: "owner@example.com", password: "Password1", want: ErrOperatorUserPasswordTooCommon},
 		{name: "padded common password", email: "owner@example.com", password: " Password1 ", want: ErrOperatorUserPasswordTooCommon},
 	}

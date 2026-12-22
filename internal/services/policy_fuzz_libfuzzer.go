@@ -99,8 +99,8 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 	for _, seed := range []string{
 		"Abcdef12", "short", "alllowercase", "ALLUPPER123",
 		"nodigitsAB", "12345678", "Пароль123", "",
-		"Aa1" + strings.Repeat("x", 68),
-		"Aa1" + strings.Repeat("x", 70),
+		"Aa1" + strings.Repeat("ж", 125),
+		"Aa1" + strings.Repeat("x", 126),
 		"my-ovumcy-pass", "correct horse battery staple",
 		"        ", "  123456  ", "\u200b\u200babcdef\u2800\ufe0f",
 	} {
