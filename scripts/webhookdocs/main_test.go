@@ -155,6 +155,21 @@ var claimAnchors = []claimAnchor{
 		mirror: []string{"must name a host and, when it carries one, an in-range port"},
 	},
 	{
+		name:   "only https on the allowed ports",
+		row:    "sends only to `https` on port 443 or 8443",
+		mirror: []string{"`https` on port 443 or 8443", "WEBHOOK_ALLOW_HTTP=true", "WEBHOOK_ALLOWED_PORTS", "at save and again before any connection"},
+	},
+	{
+		name:   "one scheme and port policy for the server and the commands",
+		row:    "use the one policy read at start",
+		mirror: []string{"in the server and the operator CLI alike", "refuses the boot", "logs a warning on every start"},
+	},
+	{
+		name:   "a stored refused address is kept and gets nothing",
+		row:    "stored address the policy refuses is kept",
+		mirror: []string{"is kept but receives nothing", "names the refused part", "logs only how many"},
+	},
+	{
 		name:   "logs carry the host only",
 		row:    "destination HOST only",
 		mirror: []string{"host only"},
