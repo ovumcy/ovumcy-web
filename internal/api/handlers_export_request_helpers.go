@@ -62,7 +62,7 @@ func buildExportFilenameFor(prefix string, now time.Time, extension string) stri
 }
 
 func setExportAttachmentHeaders(c fiber.Ctx, contentType string, filename string) {
-	c.Set(fiber.HeaderContentType, contentType)
+	c.Set(fiber.HeaderContentType, contentType+"; charset=utf-8")
 	c.Set(fiber.HeaderContentDisposition, fmt.Sprintf("attachment; filename=%s", filename))
 }
 

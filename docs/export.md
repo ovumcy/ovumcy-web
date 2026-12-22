@@ -18,7 +18,7 @@ GET /api/v1/exports/json?from=2026-01-01&to=2026-05-31
 Cookie: ovumcy_auth=...
 ```
 
-Response headers: `Content-Disposition: attachment; filename=ovumcy-export-<YYYY-MM-DD>.json`, `Content-Type: application/json`. The filename is unquoted, as the server emits it.
+Response headers: `Content-Disposition: attachment; filename=ovumcy-export-<YYYY-MM-DD>.json`, `Content-Type: application/json; charset=utf-8`. The filename is unquoted, as the server emits it.
 
 Response body:
 
@@ -111,7 +111,7 @@ GET /api/v1/exports/csv?from=2026-01-01&to=2026-05-31
 Cookie: ovumcy_auth=...
 ```
 
-Response headers: `Content-Disposition: attachment; filename=ovumcy-export-<YYYY-MM-DD>.csv`, `Content-Type: text/csv`. The filename is unquoted, as the server emits it.
+Response headers: `Content-Disposition: attachment; filename=ovumcy-export-<YYYY-MM-DD>.csv`, `Content-Type: text/csv; charset=utf-8`. The filename is unquoted, as the server emits it.
 
 Columns (in order, single header row):
 
