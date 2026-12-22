@@ -112,6 +112,7 @@ type AuthService struct {
 	users               AuthUserRepository
 	logoutAttemptPolicy *AuthAttemptPolicy
 	maxSessionLifetime  time.Duration
+	sessionIdleLimits   models.AuthSessionIdleLimits
 	// sessionEpoch is the boot-loaded epoch (see ConfigureSessionEpoch). Empty
 	// means unconfigured, which refuses every mint and every resolve.
 	sessionEpoch string
@@ -127,7 +128,17 @@ func NewAuthService(users AuthUserRepository) *AuthService {
 		sessions:            registry,
 		logoutAttemptPolicy: NewAuthAttemptPolicy("logout", nil, DefaultLogoutAttemptsLimit, DefaultLogoutAttemptsWindow),
 		maxSessionLifetime:  DefaultMaxAuthSessionLifetime,
+		sessionIdleLimits: models.AuthSessionIdleLimits{
+			Ordinary:   DefaultSessionIdleTimeout,
+			Remembered: DefaultRememberedSessionIdleTimeout,
+		},
 	}
+}
+
+// ConfigureSessionIdleLimits sets how long a session may go unused before
+// ResolveAuthSession refuses it. Zero turns that limit off.
+func (service *AuthService) ConfigureSessionIdleLimits(limits models.AuthSessionIdleLimits) {
+	service.sessionIdleLimits = limits
 }
 
 // ConfigureMaxSessionLifetime sets the longest token lifetime ResolveAuthSession

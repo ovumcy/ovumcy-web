@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -24,6 +25,26 @@ type AuthSession struct {
 
 func (AuthSession) TableName() string {
 	return "auth_sessions"
+}
+
+// ErrAuthSessionIdle refuses a session that went unused for longer than its
+// AuthSessionIdleLimits allow.
+var ErrAuthSessionIdle = errors.New("auth session idle past its limit")
+
+// AuthSessionIdleLimits is how long a session may go unused before it is
+// refused. Zero means no limit for that kind of session.
+type AuthSessionIdleLimits struct {
+	Ordinary   time.Duration
+	Remembered time.Duration
+}
+
+// Exceeded judges a session by its recorded activity.
+func (limits AuthSessionIdleLimits) Exceeded(session AuthSession, now time.Time) bool {
+	limit := limits.Ordinary
+	if session.Remembered {
+		limit = limits.Remembered
+	}
+	return limit > 0 && now.Sub(session.LastSeenAt) >= limit
 }
 
 type requestAuthSessionKey struct{}

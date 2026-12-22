@@ -1,12 +1,35 @@
 package main
 
 import (
+	"fmt"
 	"log"
+	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/api"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
+
+// sessionIdleTimeoutWarnings names each idle limit the operator turned off or
+// made longer than the default. A shorter one is stricter and says nothing.
+func sessionIdleTimeoutWarnings(config runtimeConfig) []string {
+	var warnings []string
+	for _, setting := range []struct {
+		key, sessions string
+		value, normal time.Duration
+	}{
+		{"SESSION_IDLE_TIMEOUT", "a sign-in without \"Remember me\"", config.SessionIdleTimeout, services.DefaultSessionIdleTimeout},
+		{"REMEMBER_ME_IDLE_TIMEOUT", "a sign-in with \"Remember me\" ticked", config.RememberMeIdleTimeout, services.DefaultRememberedSessionIdleTimeout},
+	} {
+		switch {
+		case setting.value == 0:
+			warnings = append(warnings, fmt.Sprintf("WARNING: %s=0 — %s is never ended for inactivity, only when its full lifetime runs out. A device left open, or a session cookie taken from one, stays usable until then. Unset it for the default of %s.", setting.key, setting.sessions, setting.normal))
+		case setting.value > setting.normal:
+			warnings = append(warnings, fmt.Sprintf("WARNING: %s=%s — %s ends after %s without use instead of %s. A device left open, or a session cookie taken from one, stays usable that long.", setting.key, setting.value, setting.sessions, setting.value, setting.normal))
+		}
+	}
+	return warnings
+}
 
 func logStartup(config runtimeConfig) {
 	_, address := listenTarget(config.ListenAddress, config.Port)
@@ -36,6 +59,9 @@ func logStartup(config runtimeConfig) {
 	}
 	if config.RememberMeTTLDays != api.RememberMeTTLDaysDefault {
 		log.Printf("NOTE: REMEMBER_ME_TTL_DAYS=%d — a sign-in with \"Remember me\" ticked lasts %d days instead of %d. A session cookie taken from a device stays usable that long; a password change, a 2FA change or regenerating recovery codes still signs out every other device at once.", config.RememberMeTTLDays, config.RememberMeTTLDays, api.RememberMeTTLDaysDefault)
+	}
+	for _, warning := range sessionIdleTimeoutWarnings(config) {
+		log.Printf("%s", warning)
 	}
 	if config.Proxy.Enabled {
 		log.Printf("trusted proxy config: header=%s trusted_proxy_count=%d", config.Proxy.Header, len(config.Proxy.TrustedProxies))

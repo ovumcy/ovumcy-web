@@ -83,6 +83,15 @@ func TestNewHandlerFromConfigHandsTheLifetimeToTheHandler(t *testing.T) {
 		t.Fatal("an out-of-range lifetime was accepted: the value is not reaching SetRememberMeTTLDays")
 	}
 	config.RememberMeTTLDays = api.RememberMeTTLDaysDefault
+	config.SessionIdleTimeout = time.Minute
+	if _, err := newHandlerFromConfig(config, i18nManager, dependencies); err == nil {
+		t.Fatal("an out-of-range idle timeout was accepted: the value is not reaching SetSessionIdleTimeouts")
+	}
+	config.SessionIdleTimeout, config.RememberMeIdleTimeout = 0, time.Minute
+	if _, err := newHandlerFromConfig(config, i18nManager, dependencies); err == nil {
+		t.Fatal("an out-of-range remember-me idle timeout was accepted: the value is not reaching SetSessionIdleTimeouts")
+	}
+	config.RememberMeIdleTimeout = 0
 	config.PublicBaseURL = "ftp://feeds.example"
 	if _, err := newHandlerFromConfig(config, i18nManager, dependencies); err == nil {
 		t.Fatal("a malformed public base URL was accepted: the value is not reaching SetPublicBaseURL")

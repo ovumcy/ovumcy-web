@@ -1,0 +1,116 @@
+package db
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/ovumcy/ovumcy-web/internal/models"
+)
+
+var idleTestLimits = models.AuthSessionIdleLimits{Ordinary: 30 * time.Minute, Remembered: 7 * 24 * time.Hour}
+
+// ASVS V7.3.1 (WEB-648): a session unused past the limit of its kind is refused
+// and ended, on both engines; one inside its limit has its activity recorded.
+func TestASVS_V7_3_1_AnIdleSessionIsRefusedAndEnded(t *testing.T) {
+	forEachMigrationReplayStore(t, func(t *testing.T, store migrationReplayStore) {
+		repo := NewUserRepository(store.open(t))
+		ctx := context.Background()
+		start := time.Now().UTC().Truncate(time.Second)
+		owner := createUserForTimezoneTest(t, repo, "idle-owner@example.com")
+
+		for _, tc := range []struct {
+			hash       string
+			remembered bool
+			unused     time.Duration
+			limits     models.AuthSessionIdleLimits
+			wantIdle   bool
+		}{
+			{hash: "ordinary-inside", unused: 30*time.Minute - time.Second, limits: idleTestLimits},
+			{hash: "ordinary-at-limit", unused: 30 * time.Minute, limits: idleTestLimits, wantIdle: true},
+			{hash: "remembered-past-ordinary", remembered: true, unused: 6 * 24 * time.Hour, limits: idleTestLimits},
+			{hash: "remembered-at-limit", remembered: true, unused: 7 * 24 * time.Hour, limits: idleTestLimits, wantIdle: true},
+			{hash: "ordinary-off", unused: 6 * 24 * time.Hour, limits: models.AuthSessionIdleLimits{Remembered: time.Hour}},
+			{hash: "remembered-off", remembered: true, unused: 20 * 24 * time.Hour, limits: models.AuthSessionIdleLimits{Ordinary: time.Hour}},
+		} {
+			session := authSessionFixture(owner.ID, tc.hash, start)
+			session.Remembered = tc.remembered
+			session.ExpiresAt = start.Add(30 * 24 * time.Hour)
+			if err := repo.RegisterAuthSession(ctx, session); err != nil {
+				t.Fatalf("%s: register: %v", tc.hash, err)
+			}
+			now := start.Add(tc.unused)
+			gone, err := repo.ResolveAuthSessionRecord(ctx, tc.limits, session, now)
+			if gone || errors.Is(err, models.ErrAuthSessionIdle) != tc.wantIdle || (err != nil && !tc.wantIdle) {
+				t.Errorf("%s: gone=%v err=%v, want idle=%v", tc.hash, gone, err, tc.wantIdle)
+			}
+
+			row, found, err := repo.findAuthSession(ctx, owner.ID, tc.hash)
+			if err != nil || !found {
+				t.Fatalf("%s: read back: found=%v err=%v", tc.hash, found, err)
+			}
+			if (row.RevokedAt != nil) != tc.wantIdle {
+				t.Errorf("%s: revoked_at=%v, want set=%v", tc.hash, row.RevokedAt, tc.wantIdle)
+			}
+			wantSeen := now
+			if tc.wantIdle {
+				wantSeen = start
+			}
+			if !row.LastSeenAt.Equal(wantSeen) {
+				t.Errorf("%s: last_seen_at=%v, want %v", tc.hash, row.LastSeenAt, wantSeen)
+			}
+			if tc.wantIdle {
+				// Turning the limit off afterwards does not bring it back.
+				if gone, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, session, now); err != nil || !gone {
+					t.Errorf("%s: with the limit off again gone=%v err=%v, want it still ended", tc.hash, gone, err)
+				}
+			}
+		}
+	})
+}
+
+// ASVS V7.3.1: use keeps a session alive past the limit counted from sign-in.
+func TestASVS_V7_3_1_AUsedSessionOutlivesTheIdleLimit(t *testing.T) {
+	repo := NewUserRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/idle-used.db"))
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	owner := createUserForTimezoneTest(t, repo, "idle-used@example.com")
+	session := authSessionFixture(owner.ID, "hash-used", now)
+	if err := repo.RegisterAuthSession(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		now = now.Add(20 * time.Minute)
+		if gone, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, session, now); err != nil || gone {
+			t.Fatalf("a session used every 20 minutes: gone=%v err=%v", gone, err)
+		}
+	}
+}
+
+// ASVS V7.3.1: a database that takes no write cannot switch the limit off. The
+// session is refused by its last recorded activity, on every request.
+func TestASVS_V7_3_1_AnIdleSessionIsRefusedWhenNothingCanBeWritten(t *testing.T) {
+	repo := NewUserRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/idle-fault.db"))
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	owner := createUserForTimezoneTest(t, repo, "idle-fault@example.com")
+	session := authSessionFixture(owner.ID, "hash-fault", now)
+	if err := repo.RegisterAuthSession(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.database.Exec(`CREATE TRIGGER fail_sessions BEFORE UPDATE ON auth_sessions BEGIN SELECT RAISE(ABORT, 'injected'); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if gone, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, session, now.Add(20*time.Minute)); err != nil || gone {
+		t.Fatalf("inside the limit: gone=%v err=%v", gone, err)
+	}
+	for range 2 {
+		if _, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, session, now.Add(40*time.Minute)); !errors.Is(err, models.ErrAuthSessionIdle) {
+			t.Fatalf("past the limit err=%v, want ErrAuthSessionIdle", err)
+		}
+	}
+	if at := authSessionRevokedAt(t, repo, "hash-fault"); at != nil {
+		t.Fatalf("revoked_at=%v: the fault was never injected", at)
+	}
+}

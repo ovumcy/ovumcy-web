@@ -26,7 +26,7 @@ var ErrAuthSessionNotFound = errors.New("auth session not found")
 // repository that does not (a test double) leaves the registry off.
 type AuthSessionRegistry interface {
 	RegisterAuthSession(ctx context.Context, session models.AuthSession) error
-	ResolveAuthSessionRecord(ctx context.Context, seed models.AuthSession, now time.Time) (revoked bool, err error)
+	ResolveAuthSessionRecord(ctx context.Context, limits models.AuthSessionIdleLimits, seed models.AuthSession, now time.Time) (revoked bool, err error)
 	ListActiveAuthSessions(ctx context.Context, userID uint, sessionVersion int, now time.Time) ([]models.AuthSession, error)
 	RevokeAuthSession(ctx context.Context, userID uint, sessionVersion int, sidHash string, now time.Time) (bool, error)
 	RevokePriorAuthSession(ctx context.Context, userID uint, sidHash string, now time.Time) (bool, error)
@@ -76,8 +76,9 @@ func IssuedAuthSession(userID uint, sessionID string, sessionVersion int, issued
 }
 
 // checkAuthSessionRegistry runs after the version compare: a session whose id
-// was ended by its owner is refused, and one the registry has not met yet (a
-// cookie issued before the registry existed) is registered. A token without a
+// was ended by its owner, or that went unused past its idle limit, is refused,
+// and one the registry has not met yet (a cookie issued before the registry
+// existed) is registered as active now. A token without a
 // session id carries nothing to look up and is left to the version check.
 func (service *AuthService) checkAuthSessionRegistry(ctx context.Context, claims *AuthSessionClaims, now time.Time) error {
 	if service.sessions == nil || strings.TrimSpace(claims.SessionID) == "" {
@@ -96,7 +97,10 @@ func (service *AuthService) checkAuthSessionRegistry(ctx context.Context, claims
 	if claims.ExpiresAt != nil {
 		seed.ExpiresAt = claims.ExpiresAt.Time
 	}
-	revoked, err := service.sessions.ResolveAuthSessionRecord(ctx, seed, now)
+	revoked, err := service.sessions.ResolveAuthSessionRecord(ctx, service.sessionIdleLimits, seed, now)
+	if errors.Is(err, models.ErrAuthSessionIdle) {
+		return ErrAuthSessionIdleTimeout
+	}
 	if err != nil {
 		return errors.Join(ErrAuthSessionLookupFailed, err)
 	}
@@ -126,6 +130,10 @@ func (service *AuthService) ListAuthSessions(ctx context.Context, userID uint, s
 	current := AuthSessionIDHash(currentSessionID)
 	views := make([]AuthSessionView, 0, len(rows))
 	for _, row := range rows {
+		// Its next request would be refused, so it is not signed in any more.
+		if service.sessionIdleLimits.Exceeded(row, now) {
+			continue
+		}
 		views = append(views, AuthSessionView{
 			ID: row.SIDHash, CreatedAt: row.CreatedAt, LastSeenAt: row.LastSeenAt,
 			Remembered: row.Remembered, CurrentOnIt: current != "" && row.SIDHash == current,

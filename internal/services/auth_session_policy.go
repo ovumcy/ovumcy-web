@@ -25,6 +25,16 @@ var (
 	// ErrAuthSessionLifetimeOverPolicy is a token sealed with a longer lifetime
 	// than the instance issues now. It is an expiry, so errors.Is matches both.
 	ErrAuthSessionLifetimeOverPolicy = fmt.Errorf("%w: lifetime over policy", ErrAuthSessionTokenExpired)
+	// ErrAuthSessionIdleTimeout is a session that went unused for too long. It is
+	// an expiry as well.
+	ErrAuthSessionIdleTimeout = fmt.Errorf("%w: idle timeout", ErrAuthSessionTokenExpired)
+)
+
+// The idle limits an AuthService applies until ConfigureSessionIdleLimits says
+// otherwise.
+const (
+	DefaultSessionIdleTimeout           = 30 * time.Minute
+	DefaultRememberedSessionIdleTimeout = 7 * 24 * time.Hour
 )
 
 // DefaultMaxAuthSessionLifetime is the longest session lifetime an AuthService

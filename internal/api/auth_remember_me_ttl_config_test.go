@@ -90,8 +90,8 @@ func TestLoginRememberMeLabelStatesTheConfiguredLifetime(t *testing.T) {
 		configured int
 		want       string
 	}{
-		{configured: 0, want: "Stay signed in for 30 days"},
-		{configured: RememberMeTTLDaysMax, want: "Stay signed in for 365 days"},
+		{configured: 0, want: "Stay signed in for up to 30 days"},
+		{configured: RememberMeTTLDaysMax, want: "Stay signed in for up to 365 days"},
 	} {
 		app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{rememberMeTTLDays: tc.configured})
 		body := mustReadBodyString(t, mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/login", nil)).Body)

@@ -60,6 +60,10 @@ func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
 			handler.clearRejectedSessionCookies(c)
 			handler.logSecurityEvent(c, "auth.session", "denied", securityEventField("reason", "lifetime over policy"))
 			return nil, errors.New("token expired")
+		case errors.Is(err, services.ErrAuthSessionIdleTimeout):
+			handler.clearRejectedSessionCookies(c)
+			handler.logSecurityEvent(c, "auth.session", "denied", securityEventField("reason", "idle timeout"))
+			return nil, errors.New("token expired")
 		case errors.Is(err, services.ErrAuthSessionTokenExpired):
 			handler.clearRejectedSessionCookies(c)
 			handler.logSecurityEvent(c, "auth.session", "denied", securityEventField("reason", "token expired"))

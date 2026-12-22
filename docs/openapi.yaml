@@ -799,7 +799,10 @@ components:
             cookie carries neither `Expires` nor `Max-Age`, so it lasts for the
             browser session; the session token inside still expires 7 days
             after the cookie is issued, so a browser session that runs longer
-            is signed out then. Either way the cookie is `HttpOnly`,
+            is signed out then. The session also ends after a time without
+            use, 7 days when true and 30 minutes otherwise, unless the operator
+            changed it with `REMEMBER_ME_IDLE_TIMEOUT` or
+            `SESSION_IDLE_TIMEOUT`. Either way the cookie is `HttpOnly`,
             `SameSite=Lax` and `Path=/`, and `Secure` when the server runs with
             `COOKIE_SECURE` enabled. A sign-in answered with `requires_totp`
             keeps the choice: the cookie `POST /api/v1/sessions/2fa-challenge`
