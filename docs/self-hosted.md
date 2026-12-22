@@ -177,7 +177,7 @@ Some hosting providers offer Ovumcy as a one-click app. None of them is affiliat
 
 ## Operator responsibilities (ASVS 5.0)
 
-Ovumcy is one process that serves plain HTTP and writes its logs to stderr. Everything around it — TLS, the proxy, the database link, log storage, egress policy — is yours. Each entry below names an [OWASP ASVS 5.0](https://github.com/OWASP/ASVS) requirement, what you must do, a command that shows it holds on your instance, and what the app already does. `HOST` stands for your public hostname. The settings named here are described in full under [Configuration Profiles](#configuration-profiles) and [Reverse Proxy and HTTPS Contract](#reverse-proxy-and-https-contract).
+Ovumcy is one process that serves plain HTTP and writes its logs to stdout and stderr. Everything around it — TLS, the proxy, the database link, log storage, egress policy — is yours. Each entry below names an [OWASP ASVS 5.0](https://github.com/OWASP/ASVS) requirement, what you must do, a command that shows it holds on your instance, and what the app already does. `HOST` stands for your public hostname. The settings named here are described in full under [Configuration Profiles](#configuration-profiles) and [Reverse Proxy and HTTPS Contract](#reverse-proxy-and-https-contract).
 
 ### Transport and cookies
 
@@ -272,12 +272,12 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stderr. Ever
 
 | Layer | What it writes | Where | Retention and access |
 | --- | --- | --- | --- |
-| Ovumcy | request line (status, latency, method, sanitized path), always-on diagnostics, boot lines, and `security event:` lines when `AUDIT_LOG_ENABLED=true` ([format and fields](security/logging.md)) | stderr only; it opens no log file and has no syslog or remote sink | the container runtime's: set `logging:` limits ([Log retention](#container-hardening-and-resource-limits)); same access class as the database |
+| Ovumcy | request line (status, latency, method, sanitized path), always-on diagnostics, boot lines, and `security event:` lines when `AUDIT_LOG_ENABLED=true` ([format and fields](security/logging.md)) | request and database lines to stdout, the rest to stderr; it opens no log file and has no syslog or remote sink | the container runtime's: set `logging:` limits ([Log retention](#container-hardening-and-resource-limits)); same access class as the database |
 | Reverse proxy | per its own config; the Nginx example writes an access log with the calendar-feed token masked, the Caddy and Traefik examples write none | proxy container | the proxy's own; if you add an access log, mask `/calendar/feed/<token>.ics` first |
 | Database | per Postgres settings | Postgres container | your Postgres logging settings |
 
 - *Verify:* `docker compose logs --no-log-prefix ovumcy | head` shows only the lines above; `docker inspect <ovumcy> --format '{{json .HostConfig.LogConfig}}'` shows the driver and the limits you set.
-- *App:* nothing is written to a file or sent to a service other than stderr.
+- *App:* nothing is written to a file or sent to a service: only to stdout and stderr.
 
 **V16.2.4 — a format a log processor can read**
 - *You:* set `LOG_FORMAT=json` if your collector parses fields.
@@ -292,7 +292,7 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stderr. Ever
 **V16.4.3 — logs to a separate system**
 - *You:* this is an operator task; the app ships nothing off the host. Use a Docker logging driver (journald with persistent storage, syslog, a collector) pointing at a system outside the host, and alert on the lines [Incident Response](incident-response.md#triage) names.
 - *Verify:* restart the container and find its `Ovumcy listening on` banner line on the receiving system.
-- *App:* emits to stderr only. None of the shipped compose files configures a forwarder.
+- *App:* emits to stdout and stderr only. None of the shipped compose files configures a forwarder.
 
 ## Reverse Proxy and HTTPS Contract
 
