@@ -938,6 +938,8 @@ func TestVerifyTOTPLogin_AReplayedCodeKeepsItsSlot(t *testing.T) {
 // TestVerifyTOTPLogin_ReplayCode_Rejected proves the handler rejects a TOTP
 // code that has already been consumed for the same user. Guards against
 // removal of the replay check in ValidateCode or its wiring in the handler.
+//
+// ASVS V6.5.1: an authenticator code passes the sign-in challenge once.
 func TestVerifyTOTPLogin_ReplayCode_Rejected(t *testing.T) {
 	app, database := newOnboardingTestAppWithCSRF(t)
 	user := createOnboardingTestUser(t, database, "totp-replay@example.com", "StrongPass1", true)

@@ -35,6 +35,39 @@ _Part of the [Ovumcy security policy](../../SECURITY.md)._
   enables 2FA stores the step it matched as `totp_last_used_step`, so that code cannot also pass the first sign-in challenge. An enable call that carries no verified step
   is refused before anything is written. Disabling 2FA resets the column to 0 together with the secret.
 
+## Sign-in Paths
+
+Every way to get a session, with the checks each one makes. A test compares the routes below with the
+running code, so a new way to get a session has to be added here first.
+
+By default an account is opened by one factor. Once its owner turns two-factor sign-in on, every path
+asks for a second one, and none is weaker than the others.
+
+| Path | First factor | With two-factor sign-in on | Failed attempts |
+| --- | --- | --- | --- |
+| Password: `POST /api/v1/sessions` | Email and password | No session yet: the second step below | Login budget |
+| Single sign-on: `POST /auth/oidc/callback` (`GET /auth/oidc/callback` with `OIDC_RESPONSE_MODE=query`) | An identity at the configured provider that is linked to the account. It counts as one factor, whatever the provider asked for | No session yet: the second step below | Per-address OIDC limit; the provider protects its own password |
+| Second step: `POST /api/v1/sessions/2fa-challenge` | The sealed cookie the first step issued, valid for 5 minutes | An authenticator code | TOTP login-challenge budget |
+| Reset with the recovery code: `POST /api/v1/password-resets/redeem` | Email, current password and recovery code, all checked before the reset cookie is issued | The same: the recovery code stands in for the authenticator code | Recovery budget |
+| Reset forced by the operator: `POST /api/v1/password-resets/redeem` | Password or single sign-on | An authenticator code or the unused recovery code, before the reset cookie is issued | Login or OIDC limit, then the TOTP budget |
+| First sign-in after sign-up: `GET /register/welcome` | The one-time sealed cookie from the sign-up, valid for 5 minutes | Refused: the owner signs in | One use |
+
+These routes replace the session of a device that is already signed in, after a change that ends the
+account's other sessions. Each needs that session and a fresh proof of identity: the current password, a
+new sign-in at the provider, or, for `POST /api/v1/users/current/password/step-up`, the second factor.
+
+- `PUT /api/v1/users/current/password`
+- `POST /api/v1/users/current/password/step-up`; the new session ends when the replaced one would have
+- `POST /api/v1/users/current/recovery-code`
+- `PUT /api/v1/users/current/2fa`, `DELETE /api/v1/users/current/2fa`
+- `POST /api/v1/users/current/data-wipe`
+- `POST /api/v1/users/current/oidc/link/confirm`, `DELETE /api/v1/users/current/oidc/identities/:id`
+- `DELETE /api/v1/users/current/sessions`
+- `GET /auth/oidc/callback/continue`, which finishes a new sign-in at the provider
+
+Nothing else opens an account. The operator's commands set or clear credentials but never open a session.
+The calendar-feed address shows that feed alone.
+
 ## Rate Limits
 
 Per-IP HTTP rate limits enforced by Fiber's limiter middleware. Defaults are tunable through environment variables:
