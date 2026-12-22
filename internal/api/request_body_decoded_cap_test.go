@@ -21,11 +21,12 @@ func bodyCapTestHandler() *Handler {
 }
 
 // chooseBodyLimitFromTheHead installs the server hook the binary installs, which
-// is where a restore gets the slot its larger cap depends on.
+// is where a restore gets the slot its larger cap depends on. An app with a cap
+// below the ordinary one keeps it.
 func chooseBodyLimitFromTheHead(app *fiber.App, handler *Handler) {
 	limit := app.Config().BodyLimit
 	app.Server().HeaderReceived = func(header *fasthttp.RequestHeader) fasthttp.RequestConfig {
-		return fasthttp.RequestConfig{MaxRequestBodySize: handler.RequestBodyLimitFor(header, limit)}
+		return fasthttp.RequestConfig{MaxRequestBodySize: min(handler.RequestBodyLimitFor(header, limit), limit)}
 	}
 }
 
