@@ -140,7 +140,9 @@
       class="space-y-4">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="_method" value="PUT">
-      <input type="hidden" name="setup_id" value="{{.TOTPSetupID}}">
+      {{/* autocomplete=off: Firefox restores field values on reload, and the
+           previous page's id would be refused beside the new secret. */}}
+      <input type="hidden" name="setup_id" value="{{.TOTPSetupID}}" autocomplete="off">
       {{template "password_username_context_field" (dict "Value" .CurrentUser.Email)}}
 
       <div class="space-y-2">
