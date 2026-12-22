@@ -27,7 +27,12 @@ func (handler *Handler) SendWebhookTestMessage(c fiber.Ctx) error {
 	if err != nil {
 		return handler.failEgressMutation(c, webhookTestMutation, user, mapWebhookTestError(err), egressResultWebhook, "")
 	}
-	handler.logMutationSuccess(c, webhookTestMutation)
+	if outcome.Delivered {
+		handler.logMutationSuccess(c, webhookTestMutation)
+	} else {
+		handler.logHealthDataMutation(c, webhookTestMutation.action, "failure", webhookTestMutation.target,
+			securityEventField("reason", string(outcome.Reason)))
+	}
 
 	if acceptsJSON(c) {
 		answer := fiber.Map{"ok": true, "delivered": outcome.Delivered}
