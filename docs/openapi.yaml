@@ -1611,7 +1611,8 @@ components:
           type: string
           description: >-
             `oral`, `vaginal`, `rectal` or `axillary`; empty when not recorded.
-            On import an absent or unknown value reads as not recorded.
+            On import an absent value reads as not recorded, and an unknown
+            value rejects the day record.
         new_thermometer:
           type: boolean
           description: >-
@@ -1627,18 +1628,18 @@ components:
         mucus_sensation:
           type: string
           enum: [none, dry, moist, wet]
-          description: Absent in an export written before migration 051; on import an unknown value reads as absent.
+          description: Absent in an export written before migration 051; on import an unknown value rejects the day record.
         mucus_appearance:
           type: string
           enum: [none, creamy, stretchy]
-          description: Absent in an export written before migration 051; on import an unknown value reads as absent.
+          description: Absent in an export written before migration 051; on import an unknown value rejects the day record.
         pregnancy_test:
           type: string
           enum: [none, negative, positive]
         lh_test:
           type: string
           enum: [none, negative, positive]
-          description: Absent in an export written before the LH test existed; on import an absent or unknown value reads as `none`.
+          description: Absent in an export written before the LH test existed; on import an absent value reads as `none`, and an unknown value rejects the day record.
         cycle_factors:
           type: array
           items: { type: string }
