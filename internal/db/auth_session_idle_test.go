@@ -88,6 +88,35 @@ func TestASVS_V7_3_1_AUsedSessionOutlivesTheIdleLimit(t *testing.T) {
 	}
 }
 
+// A sign-out is let through past the limit and leaves the row as it was, so a
+// sign-out that then fails to write revives nothing.
+func TestASVS_V7_3_1_ASignOutPastTheLimitNeitherEndsNorRevivesTheSession(t *testing.T) {
+	repo := NewUserRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/idle-signout.db"))
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	owner := createUserForTimezoneTest(t, repo, "idle-signout@example.com")
+	session := authSessionFixture(owner.ID, "hash-signout", now)
+	if err := repo.RegisterAuthSession(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	limits := idleTestLimits
+	limits.ForSignOut = true
+	late := now.Add(40 * time.Minute)
+	if gone, err := repo.ResolveAuthSessionRecord(ctx, limits, session, late); err != nil || gone {
+		t.Fatalf("sign-out past the limit: gone=%v err=%v, want it let through", gone, err)
+	}
+	row, found, err := repo.findAuthSession(ctx, owner.ID, "hash-signout")
+	if err != nil || !found || row.RevokedAt != nil || !row.LastSeenAt.Equal(now) {
+		t.Fatalf("row after it: found=%v err=%v revoked_at=%v last_seen_at=%v, want it untouched", found, err, row.RevokedAt, row.LastSeenAt)
+	}
+	if _, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, session, late); !errors.Is(err, models.ErrAuthSessionIdle) {
+		t.Fatalf("the next ordinary request: err=%v, want ErrAuthSessionIdle", err)
+	}
+	if gone, err := repo.ResolveAuthSessionRecord(ctx, limits, session, late); err != nil || !gone {
+		t.Fatalf("sign-out of an ended session: gone=%v err=%v, want it refused", gone, err)
+	}
+}
+
 // ASVS V7.3.1: a server clock set back leaves recorded use in the future. A small
 // step is corrected on the next request, so the limit counts from there; a step
 // as long as the limit ends the session.

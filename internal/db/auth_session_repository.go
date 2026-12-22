@@ -50,7 +50,8 @@ func insertAuthSession(database *gorm.DB, session models.AuthSession) error {
 // A session the registry has never seen (a cookie issued before the table
 // existed) is registered from seed; a revoked one is reported revoked; a live
 // one has its last_seen_at moved at most once per AuthSessionLastSeenInterval.
-// One unused past limits is ended and answered with models.ErrAuthSessionIdle.
+// One unused past limits is ended and answered with models.ErrAuthSessionIdle,
+// unless limits.ForSignOut lets it through to be signed out.
 // The recorded time is the only evidence of use, so a database that takes no
 // write ends even an active session once the limit has passed.
 func (repo *UserRepository) ResolveAuthSessionRecord(ctx context.Context, limits models.AuthSessionIdleLimits, seed models.AuthSession, now time.Time) (bool, error) {
@@ -79,6 +80,9 @@ func (repo *UserRepository) ResolveAuthSessionRecord(ctx context.Context, limits
 		return true, nil
 	}
 	if limits.Exceeded(row, now) {
+		if limits.ForSignOut {
+			return false, nil
+		}
 		// The tombstone keeps the session ended if the limit is raised later. This
 		// request is refused whether or not it can be written.
 		_, _ = repo.RevokePriorAuthSession(ctx, seed.UserID, seed.SIDHash, now)

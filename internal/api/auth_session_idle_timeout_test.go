@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +91,82 @@ func TestASVS_V7_3_1_DefaultIdleTimeoutsEndAnUnusedSession(t *testing.T) {
 			}
 		})
 	}
+}
+
+// ASVS V7.4.1 (WEB-648): "Log out" on a page left open past the idle limit is a
+// whole sign-out on both routes: the account's other sessions end, the browser
+// caches go, and the provider sign-out starts. Control: any other request of the
+// same idle session is refused.
+func TestASVS_V7_4_1_SignOutPastTheIdleLimitIsAWholeSignOut(t *testing.T) {
+	logoutState := services.OIDCLogoutState{
+		EndSessionEndpoint:    testOIDCIssuerURL + "/oidc/logout",
+		IDTokenHint:           "idle-id-token",
+		PostLogoutRedirectURL: testOIDCPostLogoutRedirectURL,
+	}
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, "/logout"},
+		{http.MethodDelete, "/api/v1/sessions/current"},
+	} {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			app, database := newOnboardingTestAppWithOptions(t, providerLogoutTestAppOptions())
+			user := createOnboardingTestUser(t, database, "idle-logout@example.com", "StrongPass1", true)
+			authCookie := loginAndExtractAuthCookieWithCSRF(t, app, user.Email, "StrongPass1")
+			logoutState.UserID = user.ID
+			persistOIDCLogoutStateForAuthCookie(t, database, authCookie, logoutState)
+			csrfCookie, csrfToken := mustCSRFPairForAuthCookie(t, app, authCookie)
+			before := storedSessionVersion(t, database, user.ID)
+			ageAuthSessions(t, database, user.ID, 31*time.Minute)
+
+			form := url.Values{"csrf_token": {csrfToken}}
+			request := httptest.NewRequest(route.method, route.path, strings.NewReader(form.Encode()))
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			request.Header.Set("Cookie", joinCookieHeader(authCookie, cookiePair(csrfCookie), languageCookieName+"=ru"))
+			response := mustAppResponse(t, app, request)
+
+			assertStatusCode(t, response, http.StatusSeeOther)
+			if location := response.Header.Get("Location"); location != oidcLogoutBridgePath {
+				t.Errorf("redirected to %q, want the provider sign-out at %q", location, oidcLogoutBridgePath)
+			}
+			if got := response.Header.Get(headerClearSiteData); got != clearSiteDataCache {
+				t.Errorf("Clear-Site-Data = %q, want %q", got, clearSiteDataCache)
+			}
+			for _, name := range []string{authCookieName, languageCookieName} {
+				if cleared := responseCookie(response.Cookies(), name); cleared == nil || cleared.Value != "" {
+					t.Errorf("%s is not retracted: %#v", name, cleared)
+				}
+			}
+			if after := storedSessionVersion(t, database, user.ID); after != before+1 {
+				t.Errorf("session version %d, want %d: the other sessions are still signed in", after, before+1)
+			}
+		})
+	}
+
+	t.Run("control", func(t *testing.T) {
+		app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{})
+		user := createOnboardingTestUser(t, database, "idle-logout-control@example.com", "StrongPass1", true)
+		cookie := issueIdleTestCookie(t, user, false)
+		open := func() int {
+			request := httptest.NewRequest(http.MethodGet, "/settings", nil)
+			request.Header.Set("Cookie", cookie)
+			return mustAppResponse(t, app, request).StatusCode
+		}
+		if status := open(); status != http.StatusOK {
+			t.Fatalf("a fresh session answers %d", status)
+		}
+		ageAuthSessions(t, database, user.ID, 31*time.Minute)
+		if status := open(); status == http.StatusOK {
+			t.Fatal("an idle session opened a page")
+		}
+	})
+}
+
+func storedSessionVersion(t *testing.T, database *gorm.DB, userID uint) int {
+	t.Helper()
+	var user models.User
+	if err := database.First(&user, userID).Error; err != nil {
+		t.Fatal(err)
+	}
+	return user.AuthSessionVersion
 }
 
 func issueIdleTestCookie(t *testing.T, user models.User, rememberMe bool) string {

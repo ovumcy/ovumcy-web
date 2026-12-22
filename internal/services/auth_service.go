@@ -624,6 +624,21 @@ func (service *AuthService) ResolveUserByAuthSessionToken(ctx context.Context, s
 }
 
 func (service *AuthService) ResolveAuthSession(ctx context.Context, secretKey []byte, rawToken string, now time.Time) (*models.User, *AuthSessionClaims, error) {
+	return service.resolveAuthSession(ctx, service.sessionIdleLimits, secretKey, rawToken, now)
+}
+
+// ResolveAuthSessionForSignOut is ResolveAuthSession for a request that does
+// nothing but end the session: it makes every check except the idle limit. An
+// owner who comes back to an open page and signs out must get the whole
+// sign-out, the other devices and the provider session included, not a refusal
+// that looks the same.
+func (service *AuthService) ResolveAuthSessionForSignOut(ctx context.Context, secretKey []byte, rawToken string, now time.Time) (*models.User, *AuthSessionClaims, error) {
+	limits := service.sessionIdleLimits
+	limits.ForSignOut = true
+	return service.resolveAuthSession(ctx, limits, secretKey, rawToken, now)
+}
+
+func (service *AuthService) resolveAuthSession(ctx context.Context, limits models.AuthSessionIdleLimits, secretKey []byte, rawToken string, now time.Time) (*models.User, *AuthSessionClaims, error) {
 	claims, err := service.verifyAuthSessionTokenWithoutStorage(secretKey, rawToken, now)
 	if err != nil {
 		return nil, nil, err
@@ -647,7 +662,7 @@ func (service *AuthService) ResolveAuthSession(ctx context.Context, secretKey []
 	}
 	// Per-device revocation: a session its owner ended is refused even though
 	// the account version still matches it.
-	if err := service.checkAuthSessionRegistry(ctx, claims, now); err != nil {
+	if err := service.checkAuthSessionRegistry(ctx, limits, claims, now); err != nil {
 		return nil, nil, err
 	}
 	return &user, claims, nil
