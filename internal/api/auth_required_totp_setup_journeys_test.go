@@ -103,14 +103,14 @@ func TestASVS_V6_3_3_ASecondTabDoesNotLockTheAccountOutOfSetup(t *testing.T) {
 		}
 		return totpSetupCookieName + "=" + responseCookieValue(page.Cookies(), totpSetupCookieName), totpSecretFromSetupPage(t, body), match[1]
 	}
-	submit := func(cookie, secret, setupID string) (*http.Response, string) {
+	submit := func(cookie, secret, setupID, password string) (*http.Response, string) {
 		t.Helper()
 		code, err := totp.GenerateCode(secret, time.Now())
 		if err != nil {
 			t.Fatalf("GenerateCode: %v", err)
 		}
 		return totpGateRequest(t, app, http.MethodPost, "/api/v1/users/current/2fa", session+"; "+cookie,
-			url.Values{"_method": {"PUT"}, "code": {code}, "password": {"StrongPass1!"}, "setup_id": {setupID}})
+			url.Values{"_method": {"PUT"}, "code": {code}, "password": {password}, "setup_id": {setupID}})
 	}
 
 	_, firstSecret, firstID := openSetup()
@@ -119,10 +119,20 @@ func TestASVS_V6_3_3_ASecondTabDoesNotLockTheAccountOutOfSetup(t *testing.T) {
 	}
 	cookie, secondSecret, secondID := openSetup()
 
-	// One more than the enrollment-code budget allows.
+	// The password is judged first: without it the answer says nothing of setup.
+	if refused, body := submit(cookie, firstSecret, firstID, "WrongPass1!"); refused.StatusCode == http.StatusConflict || strings.Contains(body, "totp setup replaced") {
+		t.Fatalf("a wrong password reached the replaced-page answer: %d %q", refused.StatusCode, body)
+	}
+
+	// One more than the enrollment-code budget allows. The last carries a code
+	// of the current secret, which the replaced page cannot enroll either.
 	for attempt := range 6 {
-		refused, body := submit(cookie, firstSecret, firstID)
-		if refused.StatusCode != http.StatusConflict || !strings.Contains(body, "This setup page was replaced by a newer one.") {
+		secret := firstSecret
+		if attempt == 5 {
+			secret = secondSecret
+		}
+		refused, body := submit(cookie, secret, firstID, "StrongPass1!")
+		if refused.StatusCode != http.StatusConflict || !strings.Contains(body, `"key":"totp setup replaced"`) {
 			t.Fatalf("attempt %d from the replaced page: %d %q, want 409 naming the newer page", attempt+1, refused.StatusCode, body)
 		}
 		if responseCookie(refused.Cookies(), totpSetupCookieName) != nil {
@@ -130,7 +140,7 @@ func TestASVS_V6_3_3_ASecondTabDoesNotLockTheAccountOutOfSetup(t *testing.T) {
 		}
 	}
 
-	if finished, body := submit(cookie, secondSecret, secondID); finished.StatusCode != http.StatusSeeOther || responseCookieValue(finished.Cookies(), authCookieName) == "" {
+	if finished, body := submit(cookie, secondSecret, secondID, "StrongPass1!"); finished.StatusCode != http.StatusSeeOther || responseCookieValue(finished.Cookies(), authCookieName) == "" {
 		t.Fatalf("setup from the newer page: %d %q, want it to finish", finished.StatusCode, body)
 	}
 }

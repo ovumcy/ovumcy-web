@@ -5368,7 +5368,8 @@ paths:
         Two per-account rate limits apply, each 5 attempts / 15 min: the
         password draws the settings re-authentication budget, and the code
         draws its own enrollment-code budget, which counts every code that
-        does not verify (a missing or wrong-length code is not counted). Once
+        does not verify (a missing or wrong-length code, or one sent with a
+        replaced `setup_id`, is not counted). Once
         either is spent the request is refused `429` before that credential is
         checked, even when it is correct; only an enrollment that commits
         clears them.

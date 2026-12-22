@@ -139,7 +139,8 @@ Plus per-account, identity-keyed budgets enforced by `AuthAttemptPolicy` (`inter
   (`POST /api/v1/users/current/password/step-up`) takes the same second factor on the same
   budget, before the provider hop, since the enrollment mints a recovery code.
 - TOTP enrollment code: 5 failures / 15 minutes, counting each wrong code submitted to
-  `PUT /api/v1/users/current/2fa` (the TOTP-enrollment confirmation); that request's password
+  `PUT /api/v1/users/current/2fa` (the TOTP-enrollment confirmation). A code from a setup page
+  that a later visit replaced is refused `409` unchecked and not counted. That request's password
   draws the settings re-authentication budget below, which books only a wrong password. Once this
   budget is spent the endpoint answers `429` before the code is checked, even for the correct code,
   and only an enrollment that commits clears it. A missing or wrong-length code is refused without
