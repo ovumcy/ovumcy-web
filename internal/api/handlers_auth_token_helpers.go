@@ -308,8 +308,8 @@ func (handler *Handler) buildTokenWithSessionID(user *models.User, ttl time.Dura
 	}
 	// Every issued session enters the signed-in-devices registry, here or in the
 	// rotating write's transaction (prepareRotationAuthCookie). A registry that
-	// cannot be written fails the issuance: a session the owner could not later
-	// see or end must not exist.
+	// cannot be written fails the issuance, so the owner sees every session from
+	// the start. The register pickup alone defers the row to the first request.
 	if err := handler.registerIssuedSession(row); err != nil {
 		return "", "", err
 	}

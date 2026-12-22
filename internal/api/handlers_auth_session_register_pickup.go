@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"log"
 	"strings"
 	"time"
 
@@ -198,6 +199,7 @@ func (handler *Handler) PickupRegister(c fiber.Ctx) error {
 	// good. A row that could not be written now is written by the session's first
 	// request (ResolveAuthSessionRecord), which is refused if it cannot be.
 	if err := handler.registerIssuedSession(*pending.Row); err != nil {
+		log.Printf("register pickup: session registration deferred: %s", SafeLogError(err))
 		handler.logSecurityEvent(c, "auth.register_pickup", "session_registration_deferred")
 	}
 	handler.writeAuthCookie(c, &user, session)
