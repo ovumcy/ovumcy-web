@@ -9,6 +9,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 // TestSettingsShowWhyAWebhookIsNotDelivered is WEB-610 (#1491) on the rendered
@@ -49,6 +50,8 @@ func TestSettingsShowWhyAWebhookIsNotDelivered(t *testing.T) {
 			handler, err := NewHandler(testAppSecretKey, time.UTC, manager, false, newTestHandlerDependencies(database, manager, onboardingTestAppOptions{
 				outboundDeliveryEnabled:      true,
 				webhookBlockPrivateAddresses: testCase.block,
+				// The address policy is the subject here, not the scheme and port one.
+				webhookURLPolicy: services.WebhookURLPolicy{AllowHTTP: true, AnyPort: true},
 			}))
 			if err != nil {
 				t.Fatalf("init handler: %v", err)

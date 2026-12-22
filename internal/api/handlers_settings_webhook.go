@@ -54,7 +54,8 @@ func (handler *Handler) UpdateWebhookSettings(c fiber.Ctx) error {
 		// so the owner can correct it in place; any other refusal says nothing
 		// about the field and echoes nothing.
 		draft := ""
-		if errors.Is(err, services.ErrWebhookURLInvalid) {
+		if errors.Is(err, services.ErrWebhookURLInvalid) || errors.Is(err, services.ErrWebhookURLSchemeNotAllowed) ||
+			errors.Is(err, services.ErrWebhookURLPortNotAllowed) {
 			draft = input.URL
 		}
 		return handler.failEgressMutation(c, webhookSettingsMutation, user, mapSettingsWebhookSaveError(err), egressResultWebhook, draft)

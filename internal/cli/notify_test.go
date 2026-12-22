@@ -331,7 +331,7 @@ func TestRunNotifyCommandEndToEndZeroOwners(t *testing.T) {
 	fencePath := armOperatorFence(t, databasePath)
 
 	var output bytes.Buffer
-	err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, false, nil, &output)
+	err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), false, nil, &output)
 	if err != nil {
 		t.Fatalf("zero-owner notify pass should succeed, got %v", err)
 	}
@@ -345,7 +345,7 @@ func TestRunNotifyCommandEndToEndDryRun(t *testing.T) {
 	fencePath := armOperatorFence(t, databasePath)
 
 	var output bytes.Buffer
-	if err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, false, []string{"--dry-run"}, &output); err != nil {
+	if err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), false, []string{"--dry-run"}, &output); err != nil {
 		t.Fatalf("dry-run notify pass should succeed, got %v", err)
 	}
 }
@@ -355,7 +355,7 @@ func TestRunNotifyCommandEndToEndDryRun(t *testing.T) {
 func TestRunNotifyCommandRejectsBadArgs(t *testing.T) {
 	config := db.Config{Driver: db.DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "unused.db")}
 
-	err := RunNotifyCommand(config, testNotifySecretKey, "en", time.UTC, false, false, []string{"--nope"})
+	err := RunNotifyCommand(config, testNotifySecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), false, []string{"--nope"})
 	if err == nil || !strings.Contains(err.Error(), "usage: ovumcy notify") {
 		t.Fatalf("expected usage error for a bad flag, got %v", err)
 	}
@@ -367,7 +367,7 @@ func TestRunNotifyCommandReportsDatabaseInitFailure(t *testing.T) {
 	// An empty SQLite path fails db.Config validation inside OpenDatabase.
 	config := db.Config{Driver: db.DriverSQLite, SQLitePath: ""}
 
-	err := RunNotifyCommand(config, testNotifySecretKey, "en", time.UTC, false, false, nil)
+	err := RunNotifyCommand(config, testNotifySecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), false, nil)
 	if err == nil {
 		t.Fatal("expected a database init failure, got nil")
 	}

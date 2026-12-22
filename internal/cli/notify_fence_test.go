@@ -24,7 +24,7 @@ func TestNotifyRefusesAnUnsupportedDefaultLanguageBeforeOpeningTheDatabase(t *te
 	databasePath := filepath.Join(t.TempDir(), "absent.db")
 	config := db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath}
 	var output bytes.Buffer
-	err := runNotifyOperatorCommand(config, filepath.Join(t.TempDir(), "fence"), testNotifySecretKey, "xx", time.UTC, false, false, nil, &output)
+	err := runNotifyOperatorCommand(config, filepath.Join(t.TempDir(), "fence"), testNotifySecretKey, "xx", time.UTC, false, permissiveWebhookPolicy(), false, nil, &output)
 	if err == nil || !strings.Contains(err.Error(), "unsupported DEFAULT_LANGUAGE") {
 		t.Fatalf("notify with DEFAULT_LANGUAGE=xx: err = %v, want the unsupported-language refusal", err)
 	}
@@ -48,7 +48,7 @@ func TestNotifyRefusesARestoredDatabaseUntilTheServerBoots(t *testing.T) {
 	config := db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath}
 	owner := createCLIUsersUser(t, databasePath, "owner@example.com", "Owner", models.RoleOwner, true, time.Now().UTC())
 	fencePath := armOperatorFence(t, databasePath)
-	if err := runWebhookCommandWithFence(config, testNotifySecretKey, fencePath, []string{"set", owner.Email, "--enabled=true", "--url-stdin"}, strings.NewReader(testWebhookURLWithToken+"\n"), &bytes.Buffer{}); err != nil {
+	if err := runWebhookCommandWithFence(config, testNotifySecretKey, fencePath, permissiveWebhookPolicy(), []string{"set", owner.Email, "--enabled=true", "--url-stdin"}, strings.NewReader(testWebhookURLWithToken+"\n"), &bytes.Buffer{}); err != nil {
 		t.Fatalf("webhook set: %v", err)
 	}
 	backupPath := backupNotifySQLite(t, databasePath)
@@ -64,7 +64,7 @@ func TestNotifyRefusesARestoredDatabaseUntilTheServerBoots(t *testing.T) {
 
 	for _, optOut := range []bool{false, true} {
 		var output bytes.Buffer
-		err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, optOut, nil, &output)
+		err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), optOut, nil, &output)
 		if err == nil {
 			t.Fatalf("optOut=%t: notify delivered from a restored database the server has not booted over", optOut)
 		}
@@ -89,7 +89,7 @@ func TestNotifyRefusesARestoredDatabaseUntilTheServerBoots(t *testing.T) {
 	})
 
 	var output bytes.Buffer
-	if err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, false, nil, &output); err != nil {
+	if err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), false, nil, &output); err != nil {
 		t.Fatalf("notify after the server's boot pass: %v", err)
 	}
 	if url := notifyStoredWebhookURL(t, databasePath, owner.ID); url != "" {
@@ -126,7 +126,7 @@ func TestNotifyFenceGateOptOutWaivesOnlyAnAbsentFence(t *testing.T) {
 			fencePath := tc.fencePath(t, databasePath)
 
 			var refused bytes.Buffer
-			err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, false, []string{"--dry-run"}, &refused)
+			err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), false, []string{"--dry-run"}, &refused)
 			if err == nil || !strings.Contains(err.Error(), tc.wantReason) || !strings.Contains(err.Error(), "Nothing was sent") {
 				t.Fatalf("want a refusal naming %q, got %v", tc.wantReason, err)
 			}
@@ -135,7 +135,7 @@ func TestNotifyFenceGateOptOutWaivesOnlyAnAbsentFence(t *testing.T) {
 			}
 
 			var output bytes.Buffer
-			err = runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, true, []string{"--dry-run"}, &output)
+			err = runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), true, []string{"--dry-run"}, &output)
 			if !tc.waived {
 				if err == nil || !strings.Contains(err.Error(), tc.wantReason) {
 					t.Fatalf("the opt-out must not waive %s, got %v", tc.name, err)
@@ -166,7 +166,7 @@ func TestNotifyFenceGateAcceptsAnAgreeingFenceWithoutWriting(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	if err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, false, []string{"--dry-run"}, &output); err != nil {
+	if err := runNotifyOperatorCommand(config, fencePath, testNotifySecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), false, []string{"--dry-run"}, &output); err != nil {
 		t.Fatalf("notify over an agreeing fence: %v", err)
 	}
 	if strings.Contains(output.String(), "calendar-feed restore fence") {

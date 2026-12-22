@@ -47,13 +47,13 @@ func TestOperatorCommandsRefuseADatabaseWithoutTheNormalizedEmailIndex(t *testin
 			return runLinkOIDCIdentityCommand(config, validLinkOIDCIdentityConfig(), "/fence/ovumcy.fence", []string{owner.Email, "--issuer", "https://idp.example.com", "--subject", "schema-check-subject"}, output)
 		}},
 		{"webhook show", func(config db.Config, owner models.User, output *bytes.Buffer) error {
-			return runWebhookCommand(config, testWebhookSecretKey, []string{"show", owner.Email}, strings.NewReader(""), output)
+			return runWebhookCommand(config, testWebhookSecretKey, permissiveWebhookPolicy(), []string{"show", owner.Email}, strings.NewReader(""), output)
 		}},
 		{"webhook set", func(config db.Config, owner models.User, output *bytes.Buffer) error {
-			return runWebhookCommand(config, testWebhookSecretKey, []string{"set", owner.Email, "--enabled=true", "--url-stdin"}, strings.NewReader(testWebhookURLWithToken+"\n"), output)
+			return runWebhookCommand(config, testWebhookSecretKey, permissiveWebhookPolicy(), []string{"set", owner.Email, "--enabled=true", "--url-stdin"}, strings.NewReader(testWebhookURLWithToken+"\n"), output)
 		}},
 		{"notify", func(config db.Config, _ models.User, output *bytes.Buffer) error {
-			return runNotifyOperatorCommand(config, "", testWebhookSecretKey, "en", time.UTC, false, false, nil, output)
+			return runNotifyOperatorCommand(config, "", testWebhookSecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), false, nil, output)
 		}},
 	}
 
@@ -109,7 +109,7 @@ func TestOperatorNotifyWritesItsReportToTheInjectedOutput(t *testing.T) {
 	fencePath := armOperatorFence(t, databasePath)
 
 	var output bytes.Buffer
-	if err := runNotifyOperatorCommand(config, fencePath, testWebhookSecretKey, "en", time.UTC, false, false, []string{"--dry-run"}, &output); err != nil {
+	if err := runNotifyOperatorCommand(config, fencePath, testWebhookSecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), false, []string{"--dry-run"}, &output); err != nil {
 		t.Fatalf("notify on a migrated database: %v", err)
 	}
 	if !strings.Contains(output.String(), "Webhook notify pass complete") {

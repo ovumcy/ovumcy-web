@@ -50,7 +50,7 @@ const webhookTestSecretKey = "test-secret-key-32-bytes-padding!"
 
 func newWebhookServiceForTest() (*WebhookSettingsService, *stubWebhookRepo) {
 	repo := &stubWebhookRepo{}
-	svc := NewWebhookSettingsService(repo, []byte(webhookTestSecretKey))
+	svc := NewWebhookSettingsService(repo, []byte(webhookTestSecretKey)).WithURLPolicy(permissiveWebhookPolicy())
 	return svc, repo
 }
 

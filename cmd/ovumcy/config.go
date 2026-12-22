@@ -89,7 +89,9 @@ type runtimeConfig struct {
 	// the notify CLI reads (resolveWebhookBlockPrivate), so the built-in
 	// scheduler wires the same deliverer hardening.
 	WebhookBlockPrivate bool
-	ReminderScheduler   reminderSchedulerSettings
+	// WebhookURLPolicy is which scheme and port a webhook address may use.
+	WebhookURLPolicy  services.WebhookURLPolicy
+	ReminderScheduler reminderSchedulerSettings
 }
 
 // reminderSchedulerSettings configures the optional built-in reminder scheduler
@@ -323,6 +325,10 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 	if err != nil {
 		return runtimeConfig{}, err
 	}
+	webhookURLPolicy, err := resolveWebhookURLPolicy()
+	if err != nil {
+		return runtimeConfig{}, err
+	}
 	// Strict for the same reason as the toggles above: the fallback is the
 	// posture the operator was trying to leave. AUDIT_LOG_ENABLED=ture used to
 	// start without the audit stream an incident investigation had switched on,
@@ -454,6 +460,7 @@ func loadRuntimeConfig(location *time.Location) (runtimeConfig, error) {
 		PublicBaseURL:          publicBaseURL,
 		CalendarFeedChoice:     calendarFeedChoice,
 		WebhookBlockPrivate:    webhookBlockPrivate,
+		WebhookURLPolicy:       webhookURLPolicy,
 		ReminderScheduler: reminderSchedulerSettings{
 			Enabled: getEnvBool("REMINDER_SCHEDULER_ENABLED", false),
 			// getEnvInt rejects values <1, so hour 0 (valid) would be lost; use a
@@ -489,6 +496,21 @@ func resolveCookieSecure() (secure bool, set bool, err error) {
 // paths cannot land on different postures for one env file.
 func resolveWebhookBlockPrivate(mode services.RegistrationMode) (bool, error) {
 	return getEnvBoolStrict("WEBHOOK_BLOCK_PRIVATE_ADDRESSES", mode != services.RegistrationModeClosed)
+}
+
+// resolveWebhookURLPolicy reads WEBHOOK_ALLOW_HTTP and WEBHOOK_ALLOWED_PORTS.
+// The server, `notify` and `webhook set` all read them here.
+func resolveWebhookURLPolicy() (services.WebhookURLPolicy, error) {
+	allowHTTP, err := getEnvBoolStrict("WEBHOOK_ALLOW_HTTP", false)
+	if err != nil {
+		return services.WebhookURLPolicy{}, err
+	}
+	value := os.Getenv("WEBHOOK_ALLOWED_PORTS")
+	policy, err := services.ParseWebhookAllowedPorts(services.WebhookURLPolicy{AllowHTTP: allowHTTP}, value)
+	if err != nil {
+		return services.WebhookURLPolicy{}, fmt.Errorf("invalid WEBHOOK_ALLOWED_PORTS=%q: %w", value, err)
+	}
+	return policy, nil
 }
 
 // resolveCalendarFeedFencePath reads CALENDAR_FEED_FENCE_PATH for the boot-time

@@ -138,6 +138,7 @@ func TestRunWebhookCommandSetPersistsSettingsAndEncryptsURL(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--notify-period=false", "--reminder-lead-days=5", "--url-stdin"},
 		strings.NewReader(testWebhookURLWithToken+"\n"),
 		&output,
@@ -202,6 +203,7 @@ func TestRunWebhookCommandShowPrintsHostOnlyNeverToken(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-stdin"},
 		strings.NewReader(testWebhookURLWithToken+"\n"),
 		&armOut,
@@ -215,6 +217,7 @@ func TestRunWebhookCommandShowPrintsHostOnlyNeverToken(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"show", "owner@example.com"},
 		strings.NewReader(""),
 		&output,
@@ -249,6 +252,7 @@ func TestRunWebhookCommandShowNotConfigured(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"show", "owner@example.com"},
 		strings.NewReader(""),
 		&output,
@@ -279,6 +283,7 @@ func TestRunWebhookCommandShowReportsAnUnreadableEndpoint(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"show", "unreadable@example.com"},
 		strings.NewReader(""),
 		&output,
@@ -341,6 +346,7 @@ func TestRunWebhookCommandSetRejectsInvalidScheme(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-stdin"},
 		strings.NewReader("ftp://evil.example/hook\n"),
 		&output,
@@ -367,6 +373,7 @@ func TestRunWebhookCommandUnknownEmail(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"show", "ghost@example.com"},
 		strings.NewReader(""),
 		&output,
@@ -389,6 +396,7 @@ func TestRunWebhookCommandDryRunWritesNothing(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--reminder-lead-days=9", "--url-stdin", "--dry-run"},
 		strings.NewReader(testWebhookURLWithToken+"\n"),
 		&output,
@@ -426,6 +434,7 @@ func TestRunWebhookCommandLeadDaysClampedAboveMax(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--reminder-lead-days=99"},
 		strings.NewReader(""),
 		&output,
@@ -453,6 +462,7 @@ func TestRunWebhookCommandClearURLDisablesEndpoint(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-stdin"},
 		strings.NewReader(testWebhookURLWithToken+"\n"),
 		&bytes.Buffer{},
@@ -465,6 +475,7 @@ func TestRunWebhookCommandClearURLDisablesEndpoint(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=false", "--clear-url"},
 		strings.NewReader(""),
 		&output,
@@ -496,6 +507,7 @@ func TestRunWebhookCommandURLFromEnv(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-env"},
 		strings.NewReader(""),
 		&output,
@@ -535,6 +547,7 @@ func TestRunWebhookCommandAmbientEnvIsIgnoredWithoutURLEnv(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-stdin"},
 		strings.NewReader(testWebhookURLFromStdin+"\n"),
 		&armed,
@@ -548,6 +561,7 @@ func TestRunWebhookCommandAmbientEnvIsIgnoredWithoutURLEnv(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--notify-ovulation=true"},
 		strings.NewReader(""),
 		&edited,
@@ -579,6 +593,7 @@ func TestRunWebhookCommandURLEnvRefusesAnEmptyVariable(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-env"},
 		strings.NewReader(""),
 		&output,
@@ -605,6 +620,7 @@ func TestRunWebhookCommandEnvAndStdinRejected(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-env", "--url-stdin"},
 		strings.NewReader(testWebhookURLFromStdin+"\n"),
 		&output,
@@ -648,6 +664,7 @@ func TestRunWebhookCommandStdinAloneStillReadsStdin(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-stdin"},
 		strings.NewReader(testWebhookURLFromStdin+"\n"),
 		&output,
@@ -682,6 +699,7 @@ func TestRunWebhookCommandClearURLDisarmsInOneStep(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-env"},
 		strings.NewReader(""),
 		&armed,
@@ -697,6 +715,7 @@ func TestRunWebhookCommandClearURLDisarmsInOneStep(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--clear-url"},
 		strings.NewReader(""),
 		&cleared,
@@ -727,6 +746,7 @@ func TestRunWebhookCommandClearURLWithExplicitEnableIsRefused(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-env"},
 		strings.NewReader(""),
 		&armed,
@@ -739,6 +759,7 @@ func TestRunWebhookCommandClearURLWithExplicitEnableIsRefused(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--clear-url"},
 		strings.NewReader(""),
 		&output,
@@ -770,7 +791,7 @@ func TestRunWebhookCommandUsageErrors(t *testing.T) {
 		{"set", "a@example.com", "b@example.com"},
 	}
 	for _, args := range cases {
-		err := runWebhookCommand(config, testWebhookSecretKey, args, strings.NewReader(""), &bytes.Buffer{})
+		err := runWebhookCommand(config, testWebhookSecretKey, permissiveWebhookPolicy(), args, strings.NewReader(""), &bytes.Buffer{})
 		if err == nil {
 			t.Fatalf("expected an error for args %v", args)
 		}
@@ -790,6 +811,7 @@ func TestRunWebhookCommandEnableWithoutEndpointRejected(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true"},
 		strings.NewReader(""),
 		&bytes.Buffer{},
@@ -808,6 +830,7 @@ func TestRunWebhookCommandClearURLAndStdinMutuallyExclusive(t *testing.T) {
 	err := runWebhookCommand(
 		config,
 		testWebhookSecretKey,
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--clear-url", "--url-stdin"},
 		strings.NewReader("https://ntfy.example/topic\n"),
 		&bytes.Buffer{},
@@ -829,6 +852,7 @@ func TestRunWebhookCommandStdinRequiresURL(t *testing.T) {
 		sqliteConfig(databasePath),
 		testWebhookSecretKey,
 		webhookTestFence(t, databasePath),
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--enabled=true", "--url-stdin"},
 		strings.NewReader(""),
 		&bytes.Buffer{},
@@ -845,7 +869,7 @@ func TestRunWebhookCommandExportedEntryPoint(t *testing.T) {
 	t.Parallel()
 
 	databasePath := createCLIWebhookDatabase(t)
-	if err := RunWebhookCommand(sqliteConfig(databasePath), testWebhookSecretKey, []string{"show", "ghost@example.com"}); err == nil {
+	if err := RunWebhookCommand(sqliteConfig(databasePath), testWebhookSecretKey, permissiveWebhookPolicy(), []string{"show", "ghost@example.com"}); err == nil {
 		t.Fatal("expected a not-found error from the exported entry point")
 	}
 }
@@ -858,6 +882,7 @@ func TestRunWebhookCommandDatabaseInitFailure(t *testing.T) {
 	err := runWebhookCommand(
 		db.Config{Driver: db.DriverSQLite, SQLitePath: ""},
 		testWebhookSecretKey,
+		permissiveWebhookPolicy(),
 		[]string{"show", "owner@example.com"},
 		strings.NewReader(""),
 		&bytes.Buffer{},
@@ -876,6 +901,7 @@ func TestRunWebhookCommandSetDatabaseInitFailure(t *testing.T) {
 	err := runWebhookCommand(
 		db.Config{Driver: db.DriverSQLite, SQLitePath: ""},
 		testWebhookSecretKey,
+		permissiveWebhookPolicy(),
 		[]string{"set", "owner@example.com", "--reminder-lead-days=4"},
 		strings.NewReader(""),
 		&bytes.Buffer{},
@@ -894,7 +920,7 @@ func TestRunWebhookShowNilOutputDefaultsToStdout(t *testing.T) {
 	databasePath := createCLIWebhookDatabase(t)
 	createCLIWebhookOwner(t, databasePath, "owner@example.com")
 
-	service, _, cleanup, err := openWebhookCLIService(sqliteConfig(databasePath), testWebhookSecretKey, "")
+	service, _, cleanup, err := openWebhookCLIService(sqliteConfig(databasePath), testWebhookSecretKey, "", permissiveWebhookPolicy())
 	if err != nil {
 		t.Fatalf("open service: %v", err)
 	}
@@ -915,7 +941,7 @@ func TestRunWebhookSetNilOutputDefaultsToStdout(t *testing.T) {
 	createCLIWebhookOwner(t, databasePath, "owner@example.com")
 
 	fencePath := webhookTestFence(t, databasePath)
-	service, fence, cleanup, err := openWebhookCLIService(sqliteConfig(databasePath), testWebhookSecretKey, fencePath)
+	service, fence, cleanup, err := openWebhookCLIService(sqliteConfig(databasePath), testWebhookSecretKey, fencePath, permissiveWebhookPolicy())
 	if err != nil {
 		t.Fatalf("open service: %v", err)
 	}

@@ -404,7 +404,7 @@ func TestCycleDayReminderPayloadOmitsTheLabelWithoutTheOptIn(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
-	ntfyService, _, _ := newCycleDayNotifyService(cycleDayNotifyRecord(server.URL+"/topic?format=ntfy"), logs, []models.CycleDayReminder{rule}, NewWebhookDeliverer(false), cycleDayTestCopy)
+	ntfyService, _, _ := newCycleDayNotifyService(cycleDayNotifyRecord(server.URL+"/topic?format=ntfy"), logs, []models.CycleDayReminder{rule}, NewWebhookDeliverer(false, permissiveWebhookPolicy()), cycleDayTestCopy)
 	ntfyReport, err := ntfyService.RunCycleDayOnce(context.Background(), now, time.UTC, false)
 	if err != nil {
 		t.Fatalf("RunCycleDayOnce (ntfy): %v", err)

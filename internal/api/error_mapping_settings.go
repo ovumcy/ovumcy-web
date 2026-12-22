@@ -231,6 +231,12 @@ func mapSettingsWebhookSaveError(err error) APIErrorSpec {
 	if errors.Is(err, services.ErrWebhookURLInvalid) {
 		return settingsWebhookInvalidURLErrorSpec()
 	}
+	if errors.Is(err, services.ErrWebhookURLSchemeNotAllowed) {
+		return settingsFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "webhook url scheme not allowed")
+	}
+	if errors.Is(err, services.ErrWebhookURLPortNotAllowed) {
+		return settingsFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "webhook url port not allowed")
+	}
 	if errors.Is(err, services.ErrWebhookURLUnreadable) {
 		return settingsWebhookUnreadableURLErrorSpec()
 	}

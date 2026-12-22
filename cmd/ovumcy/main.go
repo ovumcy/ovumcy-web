@@ -103,6 +103,10 @@ func main() {
 	schedulerDone := startReminderScheduler(sigCtx, config, repositories, i18nManager)
 
 	logStartup(config)
+	webhookCheckCtx, cancelWebhookCheck := bootPassContext()
+	logPolicyRefusedWebhooks(webhookCheckCtx, repositories.Users,
+		services.NewWebhookSettingsService(repositories.Users, []byte(config.SecretKey)).WithURLPolicy(config.WebhookURLPolicy))
+	cancelWebhookCheck()
 	network, address := listenTarget(config.ListenAddress, config.Port)
 	err = runServer(app, network, address)
 	close(served)
@@ -174,7 +178,7 @@ func startReminderScheduler(sigCtx context.Context, config runtimeConfig, reposi
 		return closed
 	}
 
-	notifyService := bootstrap.BuildNotifyService(repositories, []byte(config.SecretKey), i18nManager, config.WebhookBlockPrivate)
+	notifyService := bootstrap.BuildNotifyService(repositories, []byte(config.SecretKey), i18nManager, config.WebhookBlockPrivate, config.WebhookURLPolicy)
 	scheduler := reminders.New(notifyService, repositories.AppState, reminders.Config{
 		Hour:     config.ReminderScheduler.Hour,
 		Location: config.Location,
@@ -741,5 +745,6 @@ func bootstrapOptions(config runtimeConfig) bootstrap.Options {
 		OutboundDeliveryEnabled:      config.ReminderScheduler.Enabled,
 		CalendarFeedEnabled:          config.CalendarFeedServed,
 		WebhookBlockPrivateAddresses: config.WebhookBlockPrivate,
+		WebhookURLPolicy:             config.WebhookURLPolicy,
 	}
 }

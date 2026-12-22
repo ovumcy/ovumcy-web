@@ -246,7 +246,7 @@ func TestWebhookSetJournalsTheOptionNamesButNeverTheEndpointOrAddress(t *testing
 		{"show", "journal-hook@example.com"},
 		{"set", "journal-hook@example.com", "--enabled=true", "--notify-period=false", "--url-stdin", "--dry-run"},
 	} {
-		if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, fencePath, args, strings.NewReader(testWebhookURLWithToken+"\n"), &bytes.Buffer{}); err != nil {
+		if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, fencePath, permissiveWebhookPolicy(), args, strings.NewReader(testWebhookURLWithToken+"\n"), &bytes.Buffer{}); err != nil {
 			t.Fatalf("webhook %v: %v", args, err)
 		}
 	}
@@ -254,7 +254,7 @@ func TestWebhookSetJournalsTheOptionNamesButNeverTheEndpointOrAddress(t *testing
 		t.Fatalf("a read-only or dry-run webhook command journaled %+v", rows)
 	}
 
-	err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, fencePath,
+	err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, fencePath, permissiveWebhookPolicy(),
 		[]string{"set", "journal-hook@example.com", "--enabled=true", "--reminder-lead-days=5", "--url-stdin"},
 		strings.NewReader(testWebhookURLWithToken+"\n"), &bytes.Buffer{})
 	if err != nil {

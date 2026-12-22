@@ -45,7 +45,7 @@ func TestWebhookHostRefusedByAddressPolicyAgreesWithTheDeliverer(t *testing.T) {
 		}
 		target := "http://" + net.JoinHostPort(testCase.host, "9") + "/hook"
 		output := captureLogOutput(t, func() {
-			_ = newWebhookDelivererWithResolver(true, fakeResolver{}).Deliver(context.Background(), target, samplePayload())
+			_ = newWebhookDelivererWithResolver(true, permissiveWebhookPolicy(), fakeResolver{}).Deliver(context.Background(), target, samplePayload())
 		})
 		if !strings.Contains(output, "webhook delivery skipped: reason=private_address_blocked") {
 			t.Errorf("host %q: page says refused, deliverer logged %q", testCase.host, output)

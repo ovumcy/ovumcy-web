@@ -65,12 +65,12 @@ func TestWebhookSetRefusesWithoutAConfirmedFence(t *testing.T) {
 				databasePath := createCLIWebhookDatabase(t)
 				owner := createCLIWebhookOwner(t, databasePath, "owner@example.com")
 				armed := webhookTestFence(t, databasePath)
-				if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, armed,
+				if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, armed, permissiveWebhookPolicy(),
 					[]string{"set", owner.Email, "--enabled=true", "--url-stdin"}, strings.NewReader(testWebhookURLWithToken+"\n"), &bytes.Buffer{}); err != nil {
 					t.Fatalf("arm the webhook through a confirmed fence: %v", err)
 				}
 				if flag.startDisabled {
-					if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, armed,
+					if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, armed, permissiveWebhookPolicy(),
 						[]string{"set", owner.Email, "--enabled=false"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
 						t.Fatalf("disable the webhook through a confirmed fence: %v", err)
 					}
@@ -79,7 +79,7 @@ func TestWebhookSetRefusesWithoutAConfirmedFence(t *testing.T) {
 				before := loadWebhookRow(t, databasePath, owner.ID)
 				halvesBefore := readFenceHalves(t, databasePath, fencePath)
 
-				err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, fencePath,
+				err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, fencePath, permissiveWebhookPolicy(),
 					[]string{"set", owner.Email, flag.flag}, strings.NewReader(flag.stdin), &bytes.Buffer{})
 				if err == nil || !strings.Contains(err.Error(), "Nothing was changed") {
 					t.Fatalf("%s must refuse at the gate, got %v", flag.flag, err)
@@ -105,7 +105,7 @@ func TestWebhookSetRefusesWithoutAConfirmedFence(t *testing.T) {
 
 		databasePath := createCLIWebhookDatabase(t)
 		owner := createCLIWebhookOwner(t, databasePath, "owner@example.com")
-		if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, "",
+		if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, "", permissiveWebhookPolicy(),
 			[]string{"set", owner.Email, "--clear-url", "--dry-run"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
 			t.Fatalf("a dry run writes nothing and needs no fence, got %v", err)
 		}
@@ -122,14 +122,14 @@ func TestWebhookSetAdvancesTheServersFenceBeforeTheWithdrawal(t *testing.T) {
 	databasePath := createCLIWebhookDatabase(t)
 	owner := createCLIWebhookOwner(t, databasePath, "owner@example.com")
 	fencePath := webhookTestFence(t, databasePath)
-	if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, fencePath,
+	if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, fencePath, permissiveWebhookPolicy(),
 		[]string{"set", owner.Email, "--enabled=true", "--url-stdin"}, strings.NewReader(testWebhookURLWithToken+"\n"), &bytes.Buffer{}); err != nil {
 		t.Fatalf("arm the webhook: %v", err)
 	}
 	tokenBefore := readFenceFileForTest(t, fencePath)
 
 	var output bytes.Buffer
-	if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, fencePath,
+	if err := runWebhookCommandWithFence(sqliteConfig(databasePath), testWebhookSecretKey, fencePath, permissiveWebhookPolicy(),
 		[]string{"set", owner.Email, "--clear-url"}, strings.NewReader(""), &output); err != nil {
 		t.Fatalf("clear with a confirmed fence: %v", err)
 	}

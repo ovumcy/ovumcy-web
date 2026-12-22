@@ -187,7 +187,7 @@ func (service *WebhookSettingsCLIService) ApplyWebhookSettings(ctx context.Conte
 	// validation itself; for dry-run we invoke the shared validator directly and
 	// skip persistence.
 	if dryRun {
-		if err := validateWebhookUpdateForDryRun(update); err != nil {
+		if err := service.settings.validateWebhookUpdateForDryRun(update, currentURL, current.Enabled); err != nil {
 			return WebhookSettingsView{}, err
 		}
 	} else if err := service.settings.SaveWebhookSettings(ctx, owner.ID, update); err != nil {
@@ -269,18 +269,19 @@ func (service *WebhookSettingsCLIService) resolveOwner(ctx context.Context, emai
 	return owner, view, plaintextURL, nil
 }
 
-// validateWebhookUpdateForDryRun applies the same URL scheme/shape guard
+// validateWebhookUpdateForDryRun applies the same shape and URL-policy checks
 // SaveWebhookSettings enforces, without persisting. It mirrors the enabled/
 // disabled+URL cases so a dry-run rejects exactly what a real save would.
-func validateWebhookUpdateForDryRun(update WebhookSettingsUpdate) error {
+func (service *WebhookSettingsService) validateWebhookUpdateForDryRun(update WebhookSettingsUpdate, stored string, storedEnabled bool) error {
 	trimmedURL := strings.TrimSpace(update.URL)
 	if !update.Enabled && trimmedURL == "" {
 		return nil
 	}
-	if _, err := ValidateWebhookURL(trimmedURL); err != nil {
+	validated, err := ValidateWebhookURL(trimmedURL)
+	if err != nil {
 		return err
 	}
-	return nil
+	return service.urlPolicy.checkSave(validated, update.Enabled, stored, storedEnabled)
 }
 
 // viewFromUpdate projects the merged update into a host-only status view. It

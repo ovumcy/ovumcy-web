@@ -2499,7 +2499,7 @@ func TestTryRunCLICommandWithHandlersDispatchesNotify(t *testing.T) {
 		receivedLangNonEmpty bool
 	)
 	handled, err := tryRunCLICommandWithHandlers([]string{"notify", "--dry-run"}, cliCommandHandlers{
-		runNotify: func(_ db.Config, secretKey string, defaultLanguage string, location *time.Location, blockPrivateAddresses bool, fenceOptOut bool, args []string) error {
+		runNotify: func(_ db.Config, secretKey string, defaultLanguage string, location *time.Location, blockPrivateAddresses bool, _ services.WebhookURLPolicy, fenceOptOut bool, args []string) error {
 			receivedArgs = args
 			receivedBlock = blockPrivateAddresses
 			receivedOptOut = fenceOptOut
@@ -2551,7 +2551,7 @@ func TestTryRunCLICommandWithHandlersNotifyReportsInvalidSecretKey(t *testing.T)
 	t.Setenv("SECRET_KEY_FILE", "")
 
 	handled, err := tryRunCLICommandWithHandlers([]string{"notify"}, cliCommandHandlers{
-		runNotify: func(db.Config, string, string, *time.Location, bool, bool, []string) error {
+		runNotify: func(db.Config, string, string, *time.Location, bool, services.WebhookURLPolicy, bool, []string) error {
 			t.Fatal("did not expect the notify handler to be called without a SECRET_KEY")
 			return nil
 		},
@@ -2570,7 +2570,7 @@ func TestTryRunCLICommandWithHandlersNotifyReportsInvalidDatabaseConfig(t *testi
 	t.Setenv("DB_DRIVER", "mysql")
 
 	handled, err := tryRunCLICommandWithHandlers([]string{"notify"}, cliCommandHandlers{
-		runNotify: func(db.Config, string, string, *time.Location, bool, bool, []string) error {
+		runNotify: func(db.Config, string, string, *time.Location, bool, services.WebhookURLPolicy, bool, []string) error {
 			t.Fatal("did not expect the notify handler to be called with an invalid DB config")
 			return nil
 		},
@@ -2617,7 +2617,7 @@ func TestTryRunCLICommandWithHandlersNotifyParsesWebhookBlockPrivateAddresses(t 
 
 			var receivedBlock bool
 			handled, err := tryRunCLICommandWithHandlers([]string{"notify"}, cliCommandHandlers{
-				runNotify: func(_ db.Config, _ string, _ string, _ *time.Location, blockPrivateAddresses bool, _ bool, _ []string) error {
+				runNotify: func(_ db.Config, _ string, _ string, _ *time.Location, blockPrivateAddresses bool, _ services.WebhookURLPolicy, _ bool, _ []string) error {
 					receivedBlock = blockPrivateAddresses
 					return nil
 				},
@@ -2645,7 +2645,7 @@ func TestTryRunCLICommandWithHandlersNotifyRefusesUnknownRegistrationMode(t *tes
 
 	called := false
 	handled, err := tryRunCLICommandWithHandlers([]string{"notify"}, cliCommandHandlers{
-		runNotify: func(db.Config, string, string, *time.Location, bool, bool, []string) error {
+		runNotify: func(db.Config, string, string, *time.Location, bool, services.WebhookURLPolicy, bool, []string) error {
 			called = true
 			return nil
 		},
@@ -2671,7 +2671,7 @@ func TestTryRunCLICommandWithHandlersDispatchesWebhook(t *testing.T) {
 		receivedSecretNonNil bool
 	)
 	handled, err := tryRunCLICommandWithHandlers([]string{"webhook", "show", "owner@example.com"}, cliCommandHandlers{
-		runWebhook: func(_ db.Config, secretKey string, args []string) error {
+		runWebhook: func(_ db.Config, secretKey string, _ services.WebhookURLPolicy, args []string) error {
 			receivedArgs = args
 			receivedSecretNonNil = secretKey != ""
 			return nil
@@ -2791,7 +2791,7 @@ func TestTryRunCLICommandWithHandlersWebhookReportsInvalidDatabaseConfig(t *test
 	t.Setenv("DB_DRIVER", "mysql")
 
 	handled, err := tryRunCLICommandWithHandlers([]string{"webhook", "show", "owner@example.com"}, cliCommandHandlers{
-		runWebhook: func(db.Config, string, []string) error {
+		runWebhook: func(db.Config, string, services.WebhookURLPolicy, []string) error {
 			t.Fatal("did not expect the webhook handler to be called with an invalid DB config")
 			return nil
 		},
@@ -2812,7 +2812,7 @@ func TestTryRunCLICommandWithHandlersWebhookReportsInvalidSecretKey(t *testing.T
 	t.Setenv("SECRET_KEY_FILE", "")
 
 	handled, err := tryRunCLICommandWithHandlers([]string{"webhook", "show", "owner@example.com"}, cliCommandHandlers{
-		runWebhook: func(db.Config, string, []string) error {
+		runWebhook: func(db.Config, string, services.WebhookURLPolicy, []string) error {
 			t.Fatal("did not expect the webhook handler to be called without a SECRET_KEY")
 			return nil
 		},

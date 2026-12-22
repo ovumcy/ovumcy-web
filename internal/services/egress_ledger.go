@@ -57,6 +57,11 @@ const (
 	// the operator CLI applies the same guard: a cron-driven pass would refuse
 	// it too.
 	EgressWebhookRefusedAddress EgressWebhookState = "refused_address"
+	// EgressWebhookRefusedScheme and EgressWebhookRefusedPort — the URL policy
+	// refuses the stored address. Judged where refused_address is, and ahead of
+	// it, the order the deliverer applies.
+	EgressWebhookRefusedScheme EgressWebhookState = "refused_scheme"
+	EgressWebhookRefusedPort   EgressWebhookState = "refused_port"
 	// EgressWebhookOutboundDisabled — the endpoint is readable but this instance
 	// runs no delivery pass, so nothing will leave by this path whatever the
 	// row says. REMINDER_SCHEDULER_ENABLED ships off, so this is the default
@@ -81,6 +86,8 @@ var EgressWebhookStates = []EgressWebhookState{
 	EgressWebhookNotConfigured,
 	EgressWebhookUnreadable,
 	EgressWebhookUnusable,
+	EgressWebhookRefusedScheme,
+	EgressWebhookRefusedPort,
 	EgressWebhookRefusedAddress,
 	EgressWebhookOutboundDisabled,
 	EgressWebhookStoredOff,
@@ -435,7 +442,8 @@ func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row E
 			LastFailedAt:      lastFailedAt,
 			LastFailureReason: lastFailureReason,
 			PrivateAddressesRefused: service.blockPrivateAddresses && row.WebhookEnabled &&
-				host != "" && net.ParseIP(host) == nil && webhookState != EgressWebhookRefusedAddress,
+				host != "" && net.ParseIP(host) == nil && webhookState != EgressWebhookRefusedAddress &&
+				webhookState != EgressWebhookRefusedScheme && webhookState != EgressWebhookRefusedPort,
 			PayloadFields: WebhookPayloadFields(),
 		},
 		Feed: EgressFeedLedger{
@@ -471,6 +479,10 @@ func resolveIntrinsicWebhookState(row EgressLedgerInput, display WebhookURLDispl
 		return EgressWebhookUnusable
 	case !row.WebhookEnabled:
 		return EgressWebhookStoredOff
+	case display.Refusal == WebhookURLRefusedScheme:
+		return EgressWebhookRefusedScheme
+	case display.Refusal == WebhookURLRefusedPort:
+		return EgressWebhookRefusedPort
 	case WebhookHostRefusedByAddressPolicy(display.Host, blockPrivateAddresses):
 		return EgressWebhookRefusedAddress
 	case !row.NotifyPeriod && !row.NotifyOvulation:
@@ -538,7 +550,8 @@ func resolveFeedState(status CalendarFeedStatus) EgressFeedState {
 // the owner switched off, which on that instance wears the same rendered state.
 func resolveEgressSectionState(webhook EgressWebhookState, feed EgressFeedState) EgressSectionState {
 	switch webhook {
-	case EgressWebhookUnreadable, EgressWebhookUnusable, EgressWebhookRefusedAddress:
+	case EgressWebhookUnreadable, EgressWebhookUnusable, EgressWebhookRefusedScheme,
+		EgressWebhookRefusedPort, EgressWebhookRefusedAddress:
 		return EgressSectionNeedsAttention
 	}
 	switch feed {

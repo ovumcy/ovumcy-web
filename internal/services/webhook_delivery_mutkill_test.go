@@ -23,7 +23,7 @@ func TestWebhookDeliveryTreats300AsFailure(t *testing.T) {
 	}))
 	defer server.Close()
 
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	err := deliverer.Deliver(context.Background(), server.URL, samplePayload())
 	if err == nil {
 		t.Fatal("a 300 (Multiple Choices) response must be treated as a delivery failure, got nil error")

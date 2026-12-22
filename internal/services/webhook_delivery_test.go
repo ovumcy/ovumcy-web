@@ -105,7 +105,7 @@ func TestWebhookDeliverySucceedsOn2xx(t *testing.T) {
 	}))
 	defer server.Close()
 
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	if err := deliverer.Deliver(context.Background(), server.URL, samplePayload()); err != nil {
 		t.Fatalf("expected success on 2xx, got %v", err)
 	}
@@ -128,7 +128,7 @@ func TestWebhookDeliveryFailsOnNon2xx(t *testing.T) {
 	}))
 	defer server.Close()
 
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	err := deliverer.Deliver(context.Background(), server.URL, samplePayload())
 	if err == nil {
 		t.Fatal("expected error on 500, got nil")
@@ -151,7 +151,7 @@ func TestWebhookDeliveryRefusesRedirect(t *testing.T) {
 	}))
 	defer redirector.Close()
 
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	err := deliverer.Deliver(context.Background(), redirector.URL, samplePayload())
 	if err == nil {
 		t.Fatal("expected a redirect to be refused, got nil error")
@@ -169,7 +169,7 @@ func TestWebhookDeliveryRefusesRedirect(t *testing.T) {
 // TestWebhookDeliveryRejectsNonHTTPScheme proves non-http(s) schemes are refused
 // at delivery time (defence in depth over slice-1 save-time validation).
 func TestWebhookDeliveryRejectsNonHTTPScheme(t *testing.T) {
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	for _, target := range []string{
 		"ftp://example.test/hook",
 		"file:///etc/passwd",
@@ -197,7 +197,7 @@ func TestWebhookDeliveryRejectsNonHTTPScheme(t *testing.T) {
 // The gate is deliberately OFF here: with it on the guarded resolver refuses an
 // empty hostname anyway, which would hide whether this check does anything.
 func TestWebhookDeliveryRejectsHostlessAuthority(t *testing.T) {
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	for _, target := range []string{
 		"http://:8080/hook",
 		"http://:0/hook",
@@ -228,7 +228,7 @@ func TestWebhookDeliveryRefusesOversizedResponseHeaders(t *testing.T) {
 	}))
 	defer oversized.Close()
 
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	if err := deliverer.Deliver(context.Background(), oversized.URL, samplePayload()); err == nil {
 		t.Fatal("expected an oversized response header block to fail delivery")
 	}
@@ -255,7 +255,7 @@ func TestWebhookDeliveryHandlesOversizedBody(t *testing.T) {
 	}))
 	defer server.Close()
 
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	if err := deliverer.Deliver(context.Background(), server.URL, samplePayload()); err != nil {
 		t.Fatalf("expected success on 2xx with oversized body, got %v", err)
 	}
@@ -325,6 +325,7 @@ func TestWebhookDeliveryResponseBodyReadIsCappedAtTheConstant(t *testing.T) {
 	var bytesRead int64
 	client := &webhookDeliveryClient{
 		denied: isMetadataIP,
+		policy: permissiveWebhookPolicy(),
 		httpClient: &http.Client{
 			Timeout:       webhookDeliveryTimeout,
 			Transport:     &bodyCountingTransport{base: http.DefaultTransport, read: &bytesRead},
@@ -379,6 +380,7 @@ func TestWebhookDeliveryReleasedByCallerContextCancellationNotClientTimeout(t *t
 	}
 	client := &webhookDeliveryClient{
 		denied: isMetadataIP,
+		policy: permissiveWebhookPolicy(),
 		httpClient: &http.Client{
 			Timeout:       time.Hour, // far larger than this test's own deadline: irrelevant to the result
 			Transport:     transport,
@@ -452,6 +454,7 @@ func deliverWithClientTimeout(t *testing.T, ctx context.Context, target string) 
 	t.Helper()
 	client := &webhookDeliveryClient{
 		denied: isMetadataIP,
+		policy: permissiveWebhookPolicy(),
 		httpClient: &http.Client{
 			Timeout: 200 * time.Millisecond,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
@@ -482,7 +485,7 @@ func TestWebhookDeliveryLogsHostOnly(t *testing.T) {
 	secretURL := parsed.String()
 	host := parsed.Hostname()
 
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	output := captureLogOutput(t, func() {
 		_ = deliverer.Deliver(context.Background(), secretURL, samplePayload())
 	})
@@ -511,7 +514,7 @@ func TestWebhookDeliveryBlocksPrivateWhenGated(t *testing.T) {
 	defer server.Close()
 
 	// Gate ON: 127.0.0.1 is private/loopback → refused, no request made.
-	gated := NewWebhookDeliverer(true)
+	gated := NewWebhookDeliverer(true, permissiveWebhookPolicy())
 	if err := gated.Deliver(context.Background(), server.URL, samplePayload()); err == nil {
 		t.Fatal("expected private-address delivery to be refused when gated on")
 	}
@@ -520,7 +523,7 @@ func TestWebhookDeliveryBlocksPrivateWhenGated(t *testing.T) {
 	}
 
 	// Gate OFF (default): the same loopback target is allowed.
-	open := NewWebhookDeliverer(false)
+	open := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	if err := open.Deliver(context.Background(), server.URL, samplePayload()); err != nil {
 		t.Fatalf("expected loopback delivery to succeed when gate is off, got %v", err)
 	}
@@ -620,7 +623,7 @@ func TestWebhookDeliveryBlocksHostnameResolvingToPrivate(t *testing.T) {
 	target := hostnameTargetFor(t, server.URL, hostname)
 	// The hostname resolves to the loopback server IP — the trivial bypass the gate
 	// must now catch even though the target is expressed as a name.
-	deliverer := newWebhookDelivererWithResolver(true, resolverFor(hostname, "127.0.0.1"))
+	deliverer := newWebhookDelivererWithResolver(true, permissiveWebhookPolicy(), resolverFor(hostname, "127.0.0.1"))
 
 	output := captureLogOutput(t, func() {
 		if err := deliverer.Deliver(context.Background(), target, samplePayload()); err == nil {
@@ -652,7 +655,7 @@ func TestWebhookDeliveryBlocksHostnameResolvingToPrivate(t *testing.T) {
 // target too — this assertion used to be unable to fail.
 func TestWebhookDeliveryAllowsHostnameResolvingToPublic(t *testing.T) {
 	const hostname = "ntfy.example.io"
-	deliverer := newWebhookDelivererWithResolver(true, resolverFor(hostname, webhookExternalSentinelIP))
+	deliverer := newWebhookDelivererWithResolver(true, permissiveWebhookPolicy(), resolverFor(hostname, webhookExternalSentinelIP))
 	target := "http://" + hostname + "/hook"
 
 	// A short deadline so the dial to the unanswered sentinel aborts quickly
@@ -685,7 +688,7 @@ func TestWebhookDeliveryBlocksMixedPublicPrivateAnswer(t *testing.T) {
 	target := hostnameTargetFor(t, server.URL, hostname)
 	// Public first, then the loopback server IP: the guard must reject on the private
 	// record regardless of order and never reach the server.
-	deliverer := newWebhookDelivererWithResolver(true, resolverFor(hostname, webhookExternalSentinelIP, "127.0.0.1"))
+	deliverer := newWebhookDelivererWithResolver(true, permissiveWebhookPolicy(), resolverFor(hostname, webhookExternalSentinelIP, "127.0.0.1"))
 
 	err := deliverer.Deliver(context.Background(), target, samplePayload())
 	if err == nil {
@@ -715,7 +718,7 @@ func TestWebhookDeliveryBlocksHostnameResolvingToCarrierRanges(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			const hostname = "carrier.example"
 			target := "http://" + hostname + "/hook"
-			deliverer := newWebhookDelivererWithResolver(true, resolverFor(hostname, resolvedIP))
+			deliverer := newWebhookDelivererWithResolver(true, permissiveWebhookPolicy(), resolverFor(hostname, resolvedIP))
 
 			// A short deadline bounds the regression path only: a classifier that
 			// missed the range would fall through to a real dial of the unroutable
@@ -762,7 +765,7 @@ func TestWebhookDeliveryBlocksHostnameResolvingToSpecialPurposeRanges(t *testing
 		t.Run(name, func(t *testing.T) {
 			const hostname = "special.example"
 			target := "http://" + hostname + "/hook"
-			deliverer := newWebhookDelivererWithResolver(true, resolverFor(hostname, resolvedIP))
+			deliverer := newWebhookDelivererWithResolver(true, permissiveWebhookPolicy(), resolverFor(hostname, resolvedIP))
 
 			// A short deadline bounds the regression path only: a classifier missing
 			// the range would fall through to a real dial. The fixed one never dials.
@@ -1080,7 +1083,7 @@ func TestWebhookDeliveryGateOffGuardsHostnameForMetadataOnly(t *testing.T) {
 	defer server.Close()
 
 	const lanHost = "lan.example"
-	deliverer := newWebhookDelivererWithResolver(false, resolverFor(lanHost, "127.0.0.1"))
+	deliverer := newWebhookDelivererWithResolver(false, permissiveWebhookPolicy(), resolverFor(lanHost, "127.0.0.1"))
 	if err := deliverer.Deliver(context.Background(), hostnameTargetFor(t, server.URL, lanHost), samplePayload()); err != nil {
 		t.Fatalf("gate-off delivery to a LAN hostname must succeed, got %v", err)
 	}
@@ -1089,7 +1092,7 @@ func TestWebhookDeliveryGateOffGuardsHostnameForMetadataOnly(t *testing.T) {
 	}
 
 	const metadataHost = "metadata.example"
-	rebinding := newWebhookDelivererWithResolver(false, resolverFor(metadataHost, webhookExternalSentinelIP, "169.254.169.254"))
+	rebinding := newWebhookDelivererWithResolver(false, permissiveWebhookPolicy(), resolverFor(metadataHost, webhookExternalSentinelIP, "169.254.169.254"))
 	output := captureLogOutput(t, func() {
 		if err := rebinding.Deliver(context.Background(), hostnameTargetFor(t, server.URL, metadataHost), samplePayload()); err == nil {
 			t.Fatal("gate-off delivery to a hostname with a metadata record must be refused")
@@ -1119,7 +1122,7 @@ func TestWebhookDeliveryRefusesAzureWireServerInEveryMode(t *testing.T) {
 
 	const wireServerHost = "wireserver.example"
 	for _, gate := range []bool{true, false} {
-		deliverer := newWebhookDelivererWithResolver(gate, resolverFor(wireServerHost, "168.63.129.16"))
+		deliverer := newWebhookDelivererWithResolver(gate, permissiveWebhookPolicy(), resolverFor(wireServerHost, "168.63.129.16"))
 		output := captureLogOutput(t, func() {
 			if err := deliverer.Deliver(context.Background(), hostnameTargetFor(t, server.URL, wireServerHost), samplePayload()); err == nil {
 				t.Fatalf("gate=%v: delivery to a hostname resolving to Azure WireServer must be refused", gate)
@@ -1140,7 +1143,7 @@ func TestWebhookDeliveryRefusesAzureWireServerInEveryMode(t *testing.T) {
 // TestWebhookDeliveryURLParseFailure covers the unparseable-URL branch: a control
 // character in the URL makes url.Parse fail, and the error must not echo the URL.
 func TestWebhookDeliveryURLParseFailure(t *testing.T) {
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	output := captureLogOutput(t, func() {
 		if err := deliverer.Deliver(context.Background(), "http://exa\x7fmple.test/\x00secret", samplePayload()); err == nil {
 			t.Fatal("expected parse failure, got nil")
@@ -1183,7 +1186,7 @@ func TestWebhookDeliveryNtfyFormatSendsNativeEnvelope(t *testing.T) {
 	}))
 	defer server.Close()
 
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	if err := deliverer.Deliver(context.Background(), server.URL+"/ovumcy?auth=tok&format=ntfy", payload); err != nil {
 		t.Fatalf("ntfy-format delivery must succeed on 2xx, got %v", err)
 	}
@@ -1221,7 +1224,7 @@ func TestWebhookDeliveryNtfyFormatEncodesNonASCIITitle(t *testing.T) {
 	}))
 	defer server.Close()
 
-	if err := NewWebhookDeliverer(false).Deliver(context.Background(), server.URL+"/t?format=ntfy", payload); err != nil {
+	if err := NewWebhookDeliverer(false, permissiveWebhookPolicy()).Deliver(context.Background(), server.URL+"/t?format=ntfy", payload); err != nil {
 		t.Fatalf("ntfy-format delivery must succeed on 2xx, got %v", err)
 	}
 	for index := range len(rawTitle) {
@@ -1279,7 +1282,7 @@ func TestWebhookDeliveryUnrelatedQueryParamsKeepJSONEnvelope(t *testing.T) {
 			gotBody, _ = io.ReadAll(request.Body)
 			writer.WriteHeader(http.StatusOK)
 		}))
-		deliverer := NewWebhookDeliverer(false)
+		deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 		if err := deliverer.Deliver(context.Background(), server.URL+target, samplePayload()); err != nil {
 			t.Fatalf("default-format delivery to %q must succeed, got %v", target, err)
 		}
@@ -1315,7 +1318,7 @@ func TestWebhookDeliveryNtfyFormatSkipsUnsafeTitleHeader(t *testing.T) {
 	}))
 	defer server.Close()
 
-	deliverer := NewWebhookDeliverer(false)
+	deliverer := NewWebhookDeliverer(false, permissiveWebhookPolicy())
 	if err := deliverer.Deliver(context.Background(), server.URL+"/t?format=ntfy", payload); err != nil {
 		t.Fatalf("delivery must succeed without the unsafe title header, got %v", err)
 	}

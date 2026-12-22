@@ -51,8 +51,8 @@ type cliCommandHandlers struct {
 	runUsers            func(databaseConfig db.Config, localSignInEnabled func() (bool, error), args []string) error
 	runHealthcheck      func(listenAddress string, port string, timeout time.Duration) error
 	runReadycheck       func(listenAddress string, port string, timeout time.Duration) error
-	runNotify           func(databaseConfig db.Config, secretKey string, defaultLanguage string, location *time.Location, blockPrivateAddresses bool, fenceOptOut bool, args []string) error
-	runWebhook          func(databaseConfig db.Config, secretKey string, args []string) error
+	runNotify           func(databaseConfig db.Config, secretKey string, defaultLanguage string, location *time.Location, blockPrivateAddresses bool, urlPolicy services.WebhookURLPolicy, fenceOptOut bool, args []string) error
+	runWebhook          func(databaseConfig db.Config, secretKey string, urlPolicy services.WebhookURLPolicy, args []string) error
 	runRepair           func(databaseConfig db.Config, args []string) error
 	runLinkOIDCIdentity func(databaseConfig db.Config, oidcConfig security.OIDCConfig, args []string) error
 }
@@ -211,13 +211,17 @@ func handleNotifyCommand(args []string, handlers cliCommandHandlers) (bool, erro
 	if err != nil {
 		return true, err
 	}
+	urlPolicy, err := resolveWebhookURLPolicy()
+	if err != nil {
+		return true, err
+	}
 	// Strict for the same reason: a typo must not turn a refused delivery into
 	// an accepted residual.
 	fenceOptOut, err := getEnvBoolStrict(calendarFeedFenceOptOutEnv, false)
 	if err != nil {
 		return true, err
 	}
-	return true, handlers.runNotify(databaseConfig, secretKey, defaultLanguage, location, blockPrivateAddresses, fenceOptOut, args[1:])
+	return true, handlers.runNotify(databaseConfig, secretKey, defaultLanguage, location, blockPrivateAddresses, urlPolicy, fenceOptOut, args[1:])
 }
 
 // handleRepairCommand is deliberately the only subcommand that takes no secret
@@ -280,5 +284,9 @@ func handleWebhookCommand(args []string, handlers cliCommandHandlers) (bool, err
 	if err != nil {
 		return true, fmt.Errorf("invalid SECRET_KEY: %w", err)
 	}
-	return true, handlers.runWebhook(databaseConfig, secretKey, args[1:])
+	urlPolicy, err := resolveWebhookURLPolicy()
+	if err != nil {
+		return true, err
+	}
+	return true, handlers.runWebhook(databaseConfig, secretKey, urlPolicy, args[1:])
 }

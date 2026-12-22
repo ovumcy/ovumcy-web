@@ -34,12 +34,12 @@ func TestRealDelivererFailuresClassifyToTheirReason(t *testing.T) {
 		url       string
 		want      WebhookFailureReason
 	}{
-		{"non-2xx", NewWebhookDeliverer(false), rejecting.URL, WebhookFailureRejected},
-		{"redirect", NewWebhookDeliverer(false), redirecting.URL, WebhookFailureRedirectRefused},
-		{"nothing listening", NewWebhookDeliverer(false), closedURL, WebhookFailureUnreachable},
-		{"literal refused before the dial", NewWebhookDeliverer(true), rejecting.URL, WebhookFailureAddressRefused},
-		{"hostname refused by the dialer", newWebhookDelivererWithResolver(true, resolverFor(hostname, "127.0.0.1")), hostnameTargetFor(t, rejecting.URL, hostname), WebhookFailureAddressRefused},
-		{"scheme", NewWebhookDeliverer(false), "ftp://example.com/hook", WebhookFailureInvalidURL},
+		{"non-2xx", NewWebhookDeliverer(false, permissiveWebhookPolicy()), rejecting.URL, WebhookFailureRejected},
+		{"redirect", NewWebhookDeliverer(false, permissiveWebhookPolicy()), redirecting.URL, WebhookFailureRedirectRefused},
+		{"nothing listening", NewWebhookDeliverer(false, permissiveWebhookPolicy()), closedURL, WebhookFailureUnreachable},
+		{"literal refused before the dial", NewWebhookDeliverer(true, permissiveWebhookPolicy()), rejecting.URL, WebhookFailureAddressRefused},
+		{"hostname refused by the dialer", newWebhookDelivererWithResolver(true, permissiveWebhookPolicy(), resolverFor(hostname, "127.0.0.1")), hostnameTargetFor(t, rejecting.URL, hostname), WebhookFailureAddressRefused},
+		{"scheme", NewWebhookDeliverer(false, permissiveWebhookPolicy()), "ftp://example.com/hook", WebhookFailureInvalidURL},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

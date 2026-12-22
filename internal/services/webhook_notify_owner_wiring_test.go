@@ -290,7 +290,7 @@ func TestWebhookNotifyCrossOwnerWiringHoldsAcrossBothDeliveryFormats(t *testing.
 	}}
 	// The REAL hardened deliverer, not stubDeliverer: this is the point of
 	// the test — the wire format is produced by webhook_delivery.go itself.
-	service := NewWebhookNotifyService(repo, logs, stubDecryptor{}, NewWebhookDeliverer(false), stubDisclaimer{text: "Predictions are estimates, not medical advice or a method of contraception."})
+	service := NewWebhookNotifyService(repo, logs, stubDecryptor{}, NewWebhookDeliverer(false, permissiveWebhookPolicy()), stubDisclaimer{text: "Predictions are estimates, not medical advice or a method of contraception."})
 
 	report, err := service.RunOnce(context.Background(), now, time.UTC, false)
 	if err != nil {

@@ -18,6 +18,10 @@ const (
 	// authority check the deliverer re-runs before dialing. It is a property of
 	// the owner's own URL and says nothing about the network.
 	WebhookFailureInvalidURL WebhookFailureReason = "invalid_url"
+	// The URL policy refused the stored endpoint before any dial. Like
+	// invalid_url, these describe the owner's own URL.
+	WebhookFailureSchemeNotAllowed WebhookFailureReason = "scheme_not_allowed"
+	WebhookFailurePortNotAllowed   WebhookFailureReason = "port_not_allowed"
 	// The network-side reasons, shown as such only where private addresses are
 	// allowed (the operator trusts every account on the instance).
 	WebhookFailureAddressRefused  WebhookFailureReason = "address_refused"
@@ -32,6 +36,8 @@ func WebhookFailureReasons() []WebhookFailureReason {
 	return []WebhookFailureReason{
 		WebhookFailureNotDelivered,
 		WebhookFailureInvalidURL,
+		WebhookFailureSchemeNotAllowed,
+		WebhookFailurePortNotAllowed,
 		WebhookFailureAddressRefused,
 		WebhookFailureUnreachable,
 		WebhookFailureRedirectRefused,
@@ -44,9 +50,12 @@ func WebhookFailureReasons() []WebhookFailureReason {
 type webhookDeliveryError struct {
 	reason  WebhookFailureReason
 	message string
+	cause   error
 }
 
 func (err *webhookDeliveryError) Error() string { return err.message }
+
+func (err *webhookDeliveryError) Unwrap() error { return err.cause }
 
 // PublicWebhookFailureReason maps a reason to what an owner on this instance may
 // see. Every network-side reason merges into WebhookFailureNotDelivered, with
@@ -59,7 +68,8 @@ func (err *webhookDeliveryError) Error() string { return err.message }
 // never surfaces. The gate argument is kept so callers need not change; it no
 // longer selects anything.
 func PublicWebhookFailureReason(reason WebhookFailureReason, _ bool) WebhookFailureReason {
-	if reason == WebhookFailureInvalidURL {
+	switch reason {
+	case WebhookFailureInvalidURL, WebhookFailureSchemeNotAllowed, WebhookFailurePortNotAllowed:
 		return reason
 	}
 	return WebhookFailureNotDelivered
