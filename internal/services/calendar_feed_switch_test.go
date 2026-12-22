@@ -10,6 +10,7 @@ import (
 
 type feedSwitchStore struct {
 	values   map[string]string
+	fenced   int
 	armed    bool
 	getErr   error
 	setErr   error
@@ -21,11 +22,12 @@ func (store *feedSwitchStore) Get(_ context.Context, key string) (string, bool, 
 	return value, found, store.getErr
 }
 
-func (store *feedSwitchStore) Set(_ context.Context, key string, value string) error {
+func (store *feedSwitchStore) SetFenced(_ context.Context, key string, value string) error {
 	if store.setErr != nil {
 		return store.setErr
 	}
 	store.values[key] = value
+	store.fenced++
 	return nil
 }
 
@@ -45,27 +47,36 @@ func (store *feedSwitchStore) HasArmedCalendarFeed(context.Context) (bool, error
 }
 
 // ASVS V14.2.1: with no operator choice the feed is on only where the record, or
-// on the first start a stored link, says the server already used it.
+// on the first start a stored link, says the server already used it. Ending that
+// record is a revocation, so it goes through the restore fence.
 func TestASVS_V14_2_1_CalendarFeedSwitchDecision(t *testing.T) {
 	on, off := true, false
+	carried := CalendarFeedSwitchOutcome{Enabled: true, CarriedOver: true}
+	endedByRestore := CalendarFeedSwitchOutcome{EndedByRestore: true}
 	for _, testCase := range []struct {
 		name       string
 		stored     string
 		armed      bool
+		restored   bool
 		choice     *bool
 		want       CalendarFeedSwitchOutcome
 		wantRecord string
+		wantFenced int
 	}{
-		{name: "new server", want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
-		{name: "upgrade with a link", armed: true, want: CalendarFeedSwitchOutcome{Enabled: true, CarriedOver: true}, wantRecord: calendarFeedPriorUseYes},
-		{name: "recorded use outlives the link", stored: calendarFeedPriorUseYes, want: CalendarFeedSwitchOutcome{Enabled: true, CarriedOver: true}, wantRecord: calendarFeedPriorUseYes},
-		{name: "a link minted by choice does not become prior use", stored: calendarFeedPriorUseNo, armed: true, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
-		{name: "unreadable record stays off", stored: "yes", armed: true, want: CalendarFeedSwitchOutcome{}, wantRecord: "yes"},
+		{name: "new server", wantRecord: calendarFeedPriorUseNo},
+		{name: "upgrade with a link", armed: true, want: carried, wantRecord: calendarFeedPriorUseYes},
+		{name: "recorded use outlives the link", stored: calendarFeedPriorUseYes, want: carried, wantRecord: calendarFeedPriorUseYes},
+		{name: "a link minted by choice does not become prior use", stored: calendarFeedPriorUseNo, armed: true, wantRecord: calendarFeedPriorUseNo},
+		{name: "unreadable record stays off", stored: "yes", armed: true, wantRecord: "yes"},
 		{name: "operator turns it on", choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseNo},
-		{name: "operator turns it off on the first start", armed: true, choice: &off, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
-		{name: "operator turns off a carried-over feed", stored: calendarFeedPriorUseYes, armed: true, choice: &off, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
-		{name: "operator turns off a new server", choice: &off, want: CalendarFeedSwitchOutcome{}, wantRecord: calendarFeedPriorUseNo},
+		{name: "operator turns it off on the first start", armed: true, choice: &off, wantRecord: calendarFeedPriorUseNo, wantFenced: 1},
+		{name: "operator turns off a carried-over feed", stored: calendarFeedPriorUseYes, armed: true, choice: &off, wantRecord: calendarFeedPriorUseNo, wantFenced: 1},
+		{name: "operator turns off a new server", choice: &off, wantRecord: calendarFeedPriorUseNo},
 		{name: "operator confirms a carried-over feed", armed: true, choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseYes},
+		{name: "restored record", stored: calendarFeedPriorUseYes, restored: true, want: endedByRestore, wantRecord: calendarFeedPriorUseNo, wantFenced: 1},
+		{name: "restored links from before the switch", armed: true, restored: true, want: endedByRestore, wantRecord: calendarFeedPriorUseNo, wantFenced: 1},
+		{name: "restored database of a server that never used it", restored: true, wantRecord: calendarFeedPriorUseNo},
+		{name: "restore with the feed on by choice", stored: calendarFeedPriorUseYes, restored: true, choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseNo, wantFenced: 1},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			store := &feedSwitchStore{values: map[string]string{}, armed: testCase.armed}
@@ -81,12 +92,15 @@ func TestASVS_V14_2_1_CalendarFeedSwitchDecision(t *testing.T) {
 			if len(store.values) != before {
 				t.Fatal("ReadPriorUse wrote: a boot the restore fence refuses must write nothing")
 			}
-			got, err := feedSwitch.Resolve(context.Background(), prior, testCase.choice)
+			got, err := feedSwitch.Resolve(context.Background(), prior, testCase.restored, testCase.choice)
 			if err != nil || got != testCase.want {
 				t.Fatalf("Resolve = %+v, %v; want %+v", got, err, testCase.want)
 			}
 			if record := store.values[models.AppStateKeyCalendarFeedPriorUse]; record != testCase.wantRecord {
 				t.Fatalf("record = %q, want %q", record, testCase.wantRecord)
+			}
+			if store.fenced != testCase.wantFenced {
+				t.Fatalf("fenced writes = %d, want %d", store.fenced, testCase.wantFenced)
 			}
 		})
 	}
@@ -103,9 +117,9 @@ func TestCalendarFeedSwitchReportsStoreFailures(t *testing.T) {
 		}
 	}
 	off := false
-	for name, choice := range map[string]*bool{"first record": nil, "withdrawn record": &off} {
+	for name, choice := range map[string]*bool{"first record": nil, "ended record": &off} {
 		store := &feedSwitchStore{values: map[string]string{}, armed: true, setErr: fault}
-		outcome, err := NewCalendarFeedSwitch(store, store).Resolve(context.Background(), CalendarFeedPriorUse{InUse: true}, choice)
+		outcome, err := NewCalendarFeedSwitch(store, store).Resolve(context.Background(), CalendarFeedPriorUse{InUse: true}, false, choice)
 		if !errors.Is(err, fault) || outcome.Enabled {
 			t.Errorf("%s: Resolve = %+v, %v; want the store's error and a feed that is off", name, outcome, err)
 		}

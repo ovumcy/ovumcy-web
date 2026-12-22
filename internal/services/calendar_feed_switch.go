@@ -15,8 +15,10 @@ const (
 
 type calendarFeedSwitchAppState interface {
 	Get(ctx context.Context, key string) (string, bool, error)
-	Set(ctx context.Context, key string, value string) error
 	SetIfAbsent(ctx context.Context, key string, value string) (bool, error)
+	// SetFenced also moves the restore fence, so a backup taken before the write
+	// is read as a restore.
+	SetFenced(ctx context.Context, key string, value string) error
 }
 
 type calendarFeedSwitchUserStore interface {
@@ -29,7 +31,7 @@ type calendarFeedSwitchUserStore interface {
 // already had a feed link on its first start with this switch keeps the feed:
 // that fact is recorded and outlives the link, so a routine rotation,
 // revocation or password reset does not turn the feature off later. Only the
-// operator's explicit "off" withdraws it.
+// operator's explicit "off" and a restored database end it.
 type CalendarFeedSwitch struct {
 	appState calendarFeedSwitchAppState
 	users    calendarFeedSwitchUserStore
@@ -46,10 +48,12 @@ type CalendarFeedPriorUse struct {
 }
 
 // CalendarFeedSwitchOutcome is the resolved answer. CarriedOver says the feed is
-// on because of the record alone, with no choice by the operator.
+// on because of the record alone, with no choice by the operator; EndedByRestore
+// says it is off because that record came from a restored database.
 type CalendarFeedSwitchOutcome struct {
-	Enabled     bool
-	CarriedOver bool
+	Enabled        bool
+	CarriedOver    bool
+	EndedByRestore bool
 }
 
 // ReadPriorUse only reads. It must run before the restore fence and the key
@@ -71,17 +75,22 @@ func (feedSwitch *CalendarFeedSwitch) ReadPriorUse(ctx context.Context) (Calenda
 }
 
 // Resolve records a first answer and applies the operator's choice over it.
-// choice is nil when CALENDAR_FEED_ENABLED is unset. An explicit "off" also ends
-// the carry-over: a variable lost later must not bring stored links back.
-func (feedSwitch *CalendarFeedSwitch) Resolve(ctx context.Context, prior CalendarFeedPriorUse, choice *bool) (CalendarFeedSwitchOutcome, error) {
-	switch turnedOff := choice != nil && !*choice; {
-	case turnedOff && prior.InUse:
-		if err := feedSwitch.appState.Set(ctx, models.AppStateKeyCalendarFeedPriorUse, calendarFeedPriorUseNo); err != nil {
+// choice is nil when CALENDAR_FEED_ENABLED is unset. An explicit "off" ends the
+// carry-over, so a variable lost later does not bring stored links back; the
+// write moves the restore fence, so neither does an older backup. restored says
+// the fence broke continuity on this boot: the record and the links may then
+// predate an "off", so they carry nothing over.
+func (feedSwitch *CalendarFeedSwitch) Resolve(ctx context.Context, prior CalendarFeedPriorUse, restored bool, choice *bool) (CalendarFeedSwitchOutcome, error) {
+	turnedOff := choice != nil && !*choice
+	carried := prior.InUse && !turnedOff && !restored
+	switch {
+	case prior.InUse && !carried:
+		if err := feedSwitch.appState.SetFenced(ctx, models.AppStateKeyCalendarFeedPriorUse, calendarFeedPriorUseNo); err != nil {
 			return CalendarFeedSwitchOutcome{}, err
 		}
 	case !prior.recorded:
 		value := calendarFeedPriorUseNo
-		if prior.InUse {
+		if carried {
 			value = calendarFeedPriorUseYes
 		}
 		if _, err := feedSwitch.appState.SetIfAbsent(ctx, models.AppStateKeyCalendarFeedPriorUse, value); err != nil {
@@ -91,5 +100,5 @@ func (feedSwitch *CalendarFeedSwitch) Resolve(ctx context.Context, prior Calenda
 	if choice != nil {
 		return CalendarFeedSwitchOutcome{Enabled: *choice}, nil
 	}
-	return CalendarFeedSwitchOutcome{Enabled: prior.InUse, CarriedOver: prior.InUse}, nil
+	return CalendarFeedSwitchOutcome{Enabled: carried, CarriedOver: carried, EndedByRestore: prior.InUse && !carried}, nil
 }

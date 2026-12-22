@@ -237,10 +237,11 @@ func TestRestoreBootLineCountsTheLinksAndEnrollmentsItRemoved(t *testing.T) {
 	if err := os.WriteFile(fencePath, []byte("a-different-generation\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
-	line, err := enforceCalendarFeedRestoreFence(ctx, fence, false)
+	outcome, err := enforceCalendarFeedRestoreFence(ctx, fence, false)
 	if err != nil {
 		t.Fatalf("restore boot: %v", err)
 	}
+	line := calendarFeedRestoreFenceStartupMessage(outcome)
 	for _, want := range []string{"2 OIDC identity link(s) were deleted", "1 second-factor enrollment(s) were cleared", "reset-password <email> --full", "confirm the subject with the identity provider", "hint only"} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("the restore line must contain %q, got %q", want, line)

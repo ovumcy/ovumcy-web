@@ -39,12 +39,15 @@ func readCalendarFeedSwitch(ctx context.Context, repositories *db.Repositories) 
 	return calendarFeedSwitchBoot{feedSwitch: feedSwitch, prior: prior}, err
 }
 
-func (boot calendarFeedSwitchBoot) settle(ctx context.Context, choice *bool) (services.CalendarFeedSwitchOutcome, error) {
-	return boot.feedSwitch.Resolve(ctx, boot.prior, choice)
+// settle takes the fence's outcome: a boot that broke continuity carries no
+// feed over, whatever the database it was handed says.
+func (boot calendarFeedSwitchBoot) settle(ctx context.Context, fence services.CalendarFeedRestoreFenceOutcome, choice *bool) (services.CalendarFeedSwitchOutcome, error) {
+	return boot.feedSwitch.Resolve(ctx, boot.prior, fence.ContinuityBroken, choice)
 }
 
 // calendarFeedSwitchStartupMessage is the warning an enabled feed prints on
-// every start. A feed that is off says nothing.
+// every start. A feed that is off says nothing, except on the one start that
+// ended a carried-over feed without the operator asking.
 func calendarFeedSwitchStartupMessage(outcome services.CalendarFeedSwitchOutcome) string {
 	const risk = "Each subscribe link carries its secret in the URL, so calendar apps, their servers and proxy logs hold it, and anyone with the link reads that owner's estimated days."
 	switch {
@@ -52,6 +55,8 @@ func calendarFeedSwitchStartupMessage(outcome services.CalendarFeedSwitchOutcome
 		return "WARNING: the calendar feed is on because this server already had a feed link when it was upgraded. " + risk + " Set CALENDAR_FEED_ENABLED=true to keep it by choice, or false to turn it off."
 	case outcome.Enabled:
 		return "WARNING: CALENDAR_FEED_ENABLED=true — the calendar feed is on. " + risk + " Set it to false to turn the feed off."
+	case outcome.EndedByRestore:
+		return "the calendar feed is now off: this server had it on only because it used the feed before the upgrade, and the restore fence did not recognise this database. Set CALENDAR_FEED_ENABLED=true to turn the feed on."
 	default:
 		return ""
 	}

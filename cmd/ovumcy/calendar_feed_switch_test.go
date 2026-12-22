@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
@@ -69,7 +72,7 @@ func TestASVS_V14_2_1_CalendarFeedSwitchAcrossBoots(t *testing.T) {
 		if between != nil {
 			between()
 		}
-		outcome, err := pass.settle(ctx, choice)
+		outcome, err := pass.settle(ctx, services.CalendarFeedRestoreFenceOutcome{}, choice)
 		if err != nil {
 			t.Fatalf("settle switch: %v", err)
 		}
@@ -137,6 +140,101 @@ func TestASVS_V14_2_1_EnabledCalendarFeedWarnsAtBoot(t *testing.T) {
 	}
 	if message := calendarFeedSwitchStartupMessage(services.CalendarFeedSwitchOutcome{}); message != "" {
 		t.Errorf("a feed that is off prints %q", message)
+	}
+	if message := calendarFeedSwitchStartupMessage(services.CalendarFeedSwitchOutcome{EndedByRestore: true}); !strings.Contains(message, "now off") || !strings.Contains(message, calendarFeedEnabledEnv+"=true") {
+		t.Errorf("a feed the restore ended does not say so: %q", message)
+	}
+}
+
+// ASVS V14.2.1: a backup from before the operator turned the feed off must not
+// turn it back on once the variable is lost. Nothing else happens between the
+// backup and the "off", so only the off itself can move the restore fence.
+func TestASVS_V14_2_1_RestoredBackupDoesNotTurnTheFeedBackOn(t *testing.T) {
+	ctx := context.Background()
+	off := false
+	for name, backupBeforeFirstSwitchStart := range map[string]bool{
+		"backup holds the record":            false,
+		"backup from before the switch came": true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "feed-switch-restore.db")
+			fencePath := filepath.Join(t.TempDir(), "calendar-feed.fence")
+			session := func(run func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence)) {
+				t.Helper()
+				database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: dbPath})
+				if err != nil {
+					t.Fatalf("OpenDatabase: %v", err)
+				}
+				defer closeDatabase(database)
+				run(bootstrap.BuildRepositories(database, fencePath))
+			}
+			start := func(choice *bool) (outcome services.CalendarFeedSwitchOutcome, armed bool) {
+				t.Helper()
+				session(func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence) {
+					pass, err := readCalendarFeedSwitch(ctx, repositories)
+					if err != nil {
+						t.Fatalf("read switch: %v", err)
+					}
+					fenceOutcome, err := enforceCalendarFeedRestoreFence(ctx, fence, false)
+					if err != nil {
+						t.Fatalf("restore fence: %v", err)
+					}
+					if outcome, err = pass.settle(ctx, fenceOutcome, choice); err != nil {
+						t.Fatalf("settle switch: %v", err)
+					}
+					if armed, err = repositories.Users.HasArmedCalendarFeed(ctx); err != nil {
+						t.Fatalf("read links: %v", err)
+					}
+				})
+				return outcome, armed
+			}
+			var backup []byte
+			takeBackup := func() {
+				t.Helper()
+				content, err := os.ReadFile(dbPath)
+				if err != nil {
+					t.Fatalf("take backup: %v", err)
+				}
+				backup = content
+			}
+
+			session(func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence) {
+				if _, err := enforceCalendarFeedRestoreFence(ctx, fence, false); err != nil {
+					t.Fatalf("arm the fence: %v", err)
+				}
+				owner := seedOwner(t, repositories, "feed-switch-restore@example.com", 1)
+				if err := repositories.Users.SaveCalendarFeedToken(ctx, owner.ID, models.CalendarFeedTokenColumns{Selector: "selector", VerifierHash: "hash", VerifierMAC: "mac"}); err != nil {
+					t.Fatalf("arm feed: %v", err)
+				}
+			})
+			if backupBeforeFirstSwitchStart {
+				takeBackup()
+			}
+			if got, armed := start(nil); !got.CarriedOver || !armed {
+				t.Fatalf("upgrade start = %+v, armed=%v; want the feed carried over with its link", got, armed)
+			}
+			if !backupBeforeFirstSwitchStart {
+				takeBackup()
+			}
+			if got, armed := start(&off); got.Enabled || !armed {
+				t.Fatalf("switched-off start = %+v, armed=%v; want it off with the link kept", got, armed)
+			}
+
+			for _, suffix := range []string{"-wal", "-shm"} {
+				if err := os.Remove(dbPath + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("clear %s: %v", suffix, err)
+				}
+			}
+			if err := os.WriteFile(dbPath, backup, 0o600); err != nil {
+				t.Fatalf("restore backup: %v", err)
+			}
+			if got, armed := start(nil); got.Enabled || !got.EndedByRestore || armed {
+				t.Fatalf("start over the restored backup = %+v, armed=%v; want the feed off and no link", got, armed)
+			}
+			if got, _ := start(nil); got != (services.CalendarFeedSwitchOutcome{}) {
+				t.Fatalf("the start after that = %+v, want a feed that is simply off", got)
+			}
+		})
 	}
 }
 

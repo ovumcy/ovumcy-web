@@ -112,7 +112,8 @@ func fenceMountBoot(t *testing.T, requireMount string, verdict error) (runtimeCo
 	t.Cleanup(func() { closeDatabase(database) })
 	repositories, fence := bootstrap.BuildRepositories(database, config.CalendarFeedFencePath, calendarFeedFenceOptions(config)...)
 	enforce := func() (string, error) {
-		return enforceCalendarFeedRestoreFence(context.Background(), fence, config.CalendarFeedFenceOptOut)
+		outcome, err := enforceCalendarFeedRestoreFence(context.Background(), fence, config.CalendarFeedFenceOptOut)
+		return calendarFeedRestoreFenceStartupMessage(outcome), err
 	}
 	return config, repositories, fenceDir, &calls, enforce
 }
