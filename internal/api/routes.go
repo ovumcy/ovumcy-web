@@ -133,7 +133,7 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 	sessions := v1.Group("/sessions")
 	sessions.Post("", handler.Login)
 	sessions.Post("/2fa-challenge", handler.VerifyTOTPLogin)
-	sessions.Delete("/current", handler.AuthRequired, handler.OwnerOnly, handler.Logout)
+	sessions.Delete("/current", signOutRequest, handler.AuthRequired, handler.OwnerOnly, handler.Logout)
 
 	passwordResets := v1.Group("/password-resets")
 	passwordResets.Post("", handler.ForgotPassword)
@@ -203,7 +203,7 @@ func registerPageRoutes(app *fiber.App, handler *Handler) {
 	// session cookie (SameSite=Lax) is delivered to, guarded by the sealed
 	// single-use continuation the callback minted.
 	app.Get(oidcCallbackContinuePath, handler.refuseHEADOnShownOnceSurface, requireFirstPartyRequest(handler.refuseOIDCStepupContinueRequest), handler.ContinueOIDCStepup)
-	app.Post("/logout", handler.AuthRequired, handler.OwnerOnly, handler.Logout)
+	app.Post("/logout", signOutRequest, handler.AuthRequired, handler.OwnerOnly, handler.Logout)
 	app.Get("/privacy", handler.ShowPrivacyPage)
 	app.Get("/onboarding", handler.AuthRequired, handler.ShowOnboarding)
 	app.Get("/", handler.AuthRequired, handler.RefuseBoundDashboardReadFromAnotherAccount, handler.ShowDashboard)

@@ -80,7 +80,7 @@ func IssuedAuthSession(userID uint, sessionID string, sessionVersion int, issued
 // and one the registry has not met yet (a cookie issued before the registry
 // existed) is registered as active now. A token without a
 // session id carries nothing to look up and is left to the version check.
-func (service *AuthService) checkAuthSessionRegistry(ctx context.Context, claims *AuthSessionClaims, now time.Time) error {
+func (service *AuthService) checkAuthSessionRegistry(ctx context.Context, limits models.AuthSessionIdleLimits, claims *AuthSessionClaims, now time.Time) error {
 	if service.sessions == nil || strings.TrimSpace(claims.SessionID) == "" {
 		return nil
 	}
@@ -97,7 +97,7 @@ func (service *AuthService) checkAuthSessionRegistry(ctx context.Context, claims
 	if claims.ExpiresAt != nil {
 		seed.ExpiresAt = claims.ExpiresAt.Time
 	}
-	revoked, err := service.sessions.ResolveAuthSessionRecord(ctx, service.sessionIdleLimits, seed, now)
+	revoked, err := service.sessions.ResolveAuthSessionRecord(ctx, limits, seed, now)
 	if errors.Is(err, models.ErrAuthSessionIdle) {
 		return ErrAuthSessionIdleTimeout
 	}
@@ -190,7 +190,7 @@ func (service *AuthService) RevokePriorAuthSession(ctx context.Context, secretKe
 	}
 	// A cookie the registry has not met yet needs its row before it can be
 	// ended: without one the next request that carries it would register it live.
-	if err := service.checkAuthSessionRegistry(ctx, claims, now); err != nil {
+	if err := service.checkAuthSessionRegistry(ctx, service.sessionIdleLimits, claims, now); err != nil {
 		return
 	}
 	_, _ = service.sessions.RevokePriorAuthSession(ctx, claims.UserID, AuthSessionIDHash(claims.SessionID), now)

@@ -36,6 +36,11 @@ var ErrAuthSessionIdle = errors.New("auth session idle past its limit")
 type AuthSessionIdleLimits struct {
 	Ordinary   time.Duration
 	Remembered time.Duration
+	// ForSignOut marks a request that only ends the session: past the limit it is
+	// let through. Its row is not ended first, which would refuse the sign-out's
+	// own write, and not recorded as used, which would revive the session if that
+	// write fails.
+	ForSignOut bool
 }
 
 // Exceeded judges a session by its recorded activity. A time as far ahead of now

@@ -17,6 +17,13 @@ func (handler *Handler) respondSessionFault(c fiber.Ctx) error {
 	return handler.respondGlobalMappedError(c, transportErrorSpecForStatus(fiber.StatusInternalServerError))
 }
 
+// signOutRequest goes before AuthRequired on the routes that only end the
+// session, and nowhere else: it lets a session past its idle limit through.
+func signOutRequest(c fiber.Ctx) error {
+	c.Locals(contextSignOutRequestKey, true)
+	return c.Next()
+}
+
 func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
 	rawToken := handler.requestSealedCookie(c, authCookieSpec)
 	if rawToken == "" {
@@ -36,7 +43,11 @@ func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
 		return nil, errors.New("invalid token")
 	}
 
-	user, claims, err := handler.authService.ResolveAuthSession(c.Context(), handler.secretKey, tokenValue, time.Now())
+	resolve := handler.authService.ResolveAuthSession
+	if signOut, _ := c.Locals(contextSignOutRequestKey).(bool); signOut {
+		resolve = handler.authService.ResolveAuthSessionForSignOut
+	}
+	user, claims, err := resolve(c.Context(), handler.secretKey, tokenValue, time.Now())
 	if err != nil {
 		if errors.Is(err, services.ErrAuthUnsupportedRole) {
 			handler.clearAuthRelatedCookies(c)

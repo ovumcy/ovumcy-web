@@ -47,6 +47,7 @@ const (
 	contextLanguageKey               = "current_language"
 	contextMessagesKey               = "current_messages"
 	contextLocationKey               = "current_location"
+	contextSignOutRequestKey         = "sign_out_request"
 )
 
 func currentUser(c fiber.Ctx) (*models.User, bool) {
