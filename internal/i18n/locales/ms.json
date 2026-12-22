@@ -1116,6 +1116,8 @@
   "settings.2fa.disabled_recovery_code_used_status": "Pengesahan dua faktor dimatikan. Kod pemulihan yang anda gunakan tidak lagi berfungsi: cipta kod baharu dalam tetapan akaun.",
   "settings.2fa.local_password_required": "Pengesahan dua faktor disahkan dengan kata laluan akaun anda, dan akaun ini belum mempunyainya. Tetapkan kata laluan setempat dahulu, kemudian kembali ke sini.",
   "settings.2fa.required_notice": "Pelayan ini mewajibkan pengesahan dua faktor. Sediakannya untuk meneruskan.",
+  "settings.2fa.setup_pending": "Persediaan pengesahan dua faktor sudah dibuka pada halaman lain. Selesaikannya di sana, atau mulakan semula dengan kod QR baharu.",
+  "settings.2fa.setup_restart": "Mula semula",
   "settings.2fa.recovery_pointer": "Seterusnya, semak kod pemulihan anda dalam tetapan akaun:",
   "error.totp_already_enabled": "Pengesahan dua faktor sudah dihidupkan untuk akaun ini.",
   "error.totp_setup_replaced": "Halaman persediaan ini telah digantikan oleh yang lebih baharu. Muat semula dan imbas kod QR baharu.",

@@ -71,8 +71,10 @@ func (handler *Handler) AuthRequired(c fiber.Ctx) error {
 	wirePath := httpx.RoutingNormalizedPath(string(c.Request().URI().PathOriginal()))
 	if handler.totpSetupRequired(user) {
 		if services.ShouldEnforceTOTPSetupAccess(c.Method(), wirePath, path) {
+			spec := totpSetupRequiredErrorSpec()
+			handler.logSecurityError(c, "access.two_factor_setup", spec)
 			if strings.HasPrefix(path, "/api/") || acceptsJSON(c) {
-				return handler.respondGlobalMappedError(c, totpSetupRequiredErrorSpec())
+				return handler.respondGlobalMappedError(c, spec)
 			}
 			return redirectToPath(c, totpSetupPagePath)
 		}

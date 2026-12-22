@@ -1152,6 +1152,8 @@
   "settings.2fa.disabled_recovery_code_used_status": "Totrinsbekræftelse er slået fra. Den gendannelseskode, du brugte, virker ikke længere: opret en ny i kontoindstillingerne.",
   "settings.2fa.local_password_required": "Totrinsbekræftelse skal bekræftes med en adgangskode, og du har ikke valgt en endnu. Vælg en lokal adgangskode, og kom så tilbage.",
   "settings.2fa.required_notice": "Denne server kræver totrinsbekræftelse. Slå den til for at fortsætte.",
+  "settings.2fa.setup_pending": "Opsætningen af totrinsbekræftelse er allerede åben på en anden side. Gør den færdig der, eller start forfra med en ny QR-kode.",
+  "settings.2fa.setup_restart": "Start forfra",
   "settings.2fa.recovery_pointer": "Tjek derefter din gendannelseskode i kontoindstillingerne:",
   "error.totp_already_enabled": "Totrinsbekræftelse er allerede slået til.",
   "error.totp_setup_replaced": "Denne opsætningsside er blevet erstattet af en nyere. Genindlæs den, og scan den nye QR-kode.",

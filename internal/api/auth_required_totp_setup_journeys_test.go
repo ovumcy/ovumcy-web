@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -142,6 +144,110 @@ func TestASVS_V6_3_3_ASecondTabDoesNotLockTheAccountOutOfSetup(t *testing.T) {
 
 	if finished, body := submit(cookie, secondSecret, secondID, "StrongPass1!"); finished.StatusCode != http.StatusSeeOther || responseCookieValue(finished.Cookies(), authCookieName) == "" {
 		t.Fatalf("setup from the newer page: %d %q, want it to finish", finished.StatusCode, body)
+	}
+}
+
+// SameSite=Lax sends the session with a link followed from another site, so
+// the setup page must not replace a key the owner may have scanned already.
+func TestASVS_V6_3_3_ALinkFromAnotherSiteKeepsThePendingSetup(t *testing.T) {
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	var output bytes.Buffer
+	log.SetOutput(&output)
+
+	var handler *Handler
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+		auditLogEnabled: true,
+		onHandler:       func(built *Handler) { handler = built },
+	})
+	user := createOnboardingTestUser(t, database, "totp-gate-link@example.com", "StrongPass1!", true)
+	session := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1!")
+	handler.SetRequireTOTP(true)
+
+	visit := func(site, cookie string) (string, string) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, totpSetupPagePath, nil)
+		request.Header.Set("Cookie", cookie)
+		request.Header.Set("Sec-Fetch-Site", site)
+		request.Header.Set("Sec-Fetch-Dest", "document")
+		response := mustAppResponse(t, app, request)
+		body := mustReadBodyString(t, response.Body)
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("setup page (%s): %d", site, response.StatusCode)
+		}
+		if setup := responseCookie(response.Cookies(), totpSetupCookieName); setup != nil {
+			return totpSetupCookieName + "=" + setup.Value, body
+		}
+		return "", body
+	}
+
+	// Nothing is pending yet, so an inbound link opens setup as usual.
+	pending, body := visit("cross-site", session)
+	if pending == "" {
+		t.Fatal("a link from another site cannot start setup")
+	}
+	secret := totpSecretFromSetupPage(t, body)
+
+	for _, site := range []string{"cross-site", "same-site"} {
+		output.Reset()
+		replaced, notice := visit(site, session+"; "+pending)
+		if replaced != "" || strings.Contains(notice, "data-totp-manual-secret") {
+			t.Fatalf("a %s link replaced the pending key", site)
+		}
+		if !strings.Contains(notice, "data-settings-2fa-setup-pending") || !strings.Contains(notice, `href="/settings/2fa"`) || !strings.Contains(notice, `action="/logout"`) {
+			t.Fatalf("the %s visit offers no way on", site)
+		}
+		if line := securityEventLine(t, output.String(), "settings.2fa.setup", "denied"); !strings.Contains(line, `reason="off_origin_initiator"`) {
+			t.Fatalf("the refusal does not say why: %q", line)
+		}
+	}
+
+	if restarted, fresh := visit("same-origin", session+"; "+pending); restarted == "" || totpSecretFromSetupPage(t, fresh) == secret {
+		t.Fatal("starting over from the page itself minted no new key")
+	}
+
+	code, err := totp.GenerateCode(secret, time.Now())
+	if err != nil {
+		t.Fatalf("GenerateCode: %v", err)
+	}
+	finished, finishedBody := totpGateRequest(t, app, http.MethodPost, "/api/v1/users/current/2fa", session+"; "+pending,
+		url.Values{"_method": {"PUT"}, "code": {code}, "password": {"StrongPass1!"}})
+	if finished.StatusCode != http.StatusSeeOther || responseCookieValue(finished.Cookies(), authCookieName) == "" {
+		t.Fatalf("the pending setup did not finish: %d %q", finished.StatusCode, finishedBody)
+	}
+}
+
+// ASVS V16.3.2: a request the setup requirement refuses leaves one line, a
+// redirected page as well as an API answer.
+func TestASVS_V16_3_2_ARefusalForMissingTwoFactorIsASecurityEvent(t *testing.T) {
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	var output bytes.Buffer
+	log.SetOutput(&output)
+
+	var handler *Handler
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{
+		auditLogEnabled: true,
+		onHandler:       func(built *Handler) { handler = built },
+	})
+	user := createOnboardingTestUser(t, database, "totp-gate-event@example.com", "StrongPass1!", true)
+	session := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1!")
+	handler.SetRequireTOTP(true)
+
+	for _, path := range []string{"/dashboard", "/api/v1/users/current"} {
+		output.Reset()
+		totpGateRequest(t, app, http.MethodGet, path, session, nil)
+		line := securityEventLine(t, output.String(), "access.two_factor_setup", "denied")
+		if !strings.Contains(line, `reason="two-factor setup required"`) {
+			t.Fatalf("%s: the event does not say why: %q", path, line)
+		}
+		assertSecurityEventNamesActor(t, output.String(), "access.two_factor_setup", "denied", user.ID)
+	}
+
+	output.Reset()
+	totpGateRequest(t, app, http.MethodGet, totpSetupPagePath, session, nil)
+	if strings.Contains(output.String(), "access.two_factor_setup") {
+		t.Fatal("the setup page itself was recorded as a refusal")
 	}
 }
 

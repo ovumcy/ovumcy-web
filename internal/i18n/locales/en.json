@@ -1155,6 +1155,8 @@
   "settings.2fa.disabled_recovery_code_used_status": "Two-factor authentication disabled. The recovery code you used no longer works: create a new one in your account settings.",
   "settings.2fa.local_password_required": "Two-factor authentication is confirmed with your account password, and this account has none yet. Set a local password first, then come back here.",
   "settings.2fa.required_notice": "This server requires two-factor sign-in. Set it up to continue.",
+  "settings.2fa.setup_pending": "Two-factor setup is already open on another page. Finish it there, or start again with a new QR code.",
+  "settings.2fa.setup_restart": "Start again",
   "settings.2fa.recovery_pointer": "Next, check your recovery code in the account settings:",
   "error.totp_already_enabled": "Two-factor authentication is already on for this account.",
   "error.totp_setup_replaced": "This setup page was replaced by a newer one. Reload it and scan the new QR code.",
