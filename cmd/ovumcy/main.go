@@ -238,7 +238,9 @@ func mustVerifySchemaInvariants(repositories *db.Repositories) {
 }
 
 func mustRefuseWeakKeyOnNewServer(repositories *db.Repositories, config runtimeConfig) {
-	if err := refuseWeakKeyOnNewServer(repositories, config.SecretKey, config.SecretKeyAllowWeak); err != nil {
+	ctx, cancel := bootPassContext()
+	defer cancel()
+	if err := refuseWeakKeyOnNewServer(ctx, repositories, config.SecretKey, config.SecretKeyAllowWeak); err != nil {
 		log.Fatal(logsafe.BootError(err)) // codecov:ignore -- log.Fatal exits the process; the refusal is tested through refuseWeakKeyOnNewServer
 	}
 }

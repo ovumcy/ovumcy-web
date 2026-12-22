@@ -42,7 +42,7 @@ func TestASVS_V11_2_3_OnlyANewServerRefusesAWeakKey(t *testing.T) {
 		for name, secret := range map[string]string{"repeated block": weakTestKey, "one character": strings.Repeat("a", 40), "short UTF-16 text": shortUTF16} {
 			// Twice: the refusal itself must not turn the server into an existing one.
 			for range 2 {
-				err := refuseWeakKeyOnNewServer(repositories, secret, false)
+				err := refuseWeakKeyOnNewServer(ctx, repositories, secret, false)
 				if err == nil {
 					t.Fatalf("%s: a new server accepted the key", name)
 				}
@@ -55,11 +55,11 @@ func TestASVS_V11_2_3_OnlyANewServerRefusesAWeakKey(t *testing.T) {
 					t.Fatalf("%s: the refusal leaks the key", name)
 				}
 			}
-			if err := refuseWeakKeyOnNewServer(repositories, secret, true); err != nil {
+			if err := refuseWeakKeyOnNewServer(ctx, repositories, secret, true); err != nil {
 				t.Fatalf("%s: SECRET_KEY_ALLOW_WEAK=true must start the server: %v", name, err)
 			}
 		}
-		if err := refuseWeakKeyOnNewServer(repositories, strongTestKey, false); err != nil {
+		if err := refuseWeakKeyOnNewServer(ctx, repositories, strongTestKey, false); err != nil {
 			t.Fatalf("a random key was refused: %v", err)
 		}
 	})
@@ -70,7 +70,7 @@ func TestASVS_V11_2_3_OnlyANewServerRefusesAWeakKey(t *testing.T) {
 		if err := repositories.Users.Create(ctx, &owner); err != nil {
 			t.Fatalf("create user: %v", err)
 		}
-		if err := refuseWeakKeyOnNewServer(repositories, weakTestKey, false); err != nil {
+		if err := refuseWeakKeyOnNewServer(ctx, repositories, weakTestKey, false); err != nil {
 			t.Fatalf("an existing server was refused: %v", err)
 		}
 	})
@@ -78,7 +78,7 @@ func TestASVS_V11_2_3_OnlyANewServerRefusesAWeakKey(t *testing.T) {
 	t.Run("a server that ran and has no account", func(t *testing.T) {
 		repositories := open(t)
 		mustEnforceCalendarFeedKeyRotation(repositories, []byte(weakTestKey))
-		if err := refuseWeakKeyOnNewServer(repositories, weakTestKey, false); err != nil {
+		if err := refuseWeakKeyOnNewServer(ctx, repositories, weakTestKey, false); err != nil {
 			t.Fatalf("a server that already ran was refused: %v", err)
 		}
 	})
@@ -90,7 +90,7 @@ func TestASVS_V11_2_3_OnlyANewServerRefusesAWeakKey(t *testing.T) {
 		}
 		repositories := db.NewRepositories(database)
 		closeDatabase(database)
-		if err := refuseWeakKeyOnNewServer(repositories, weakTestKey, false); err == nil || !strings.Contains(err.Error(), "whether this server is new") {
+		if err := refuseWeakKeyOnNewServer(ctx, repositories, weakTestKey, false); err == nil || !strings.Contains(err.Error(), "whether this server is new") {
 			t.Fatalf("a failed check must stop the start, got %v", err)
 		}
 	})

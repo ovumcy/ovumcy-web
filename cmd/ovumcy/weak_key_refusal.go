@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
@@ -24,13 +25,11 @@ func weakKeyRefusal(secret string, allowWeak bool) error {
 // refuseWeakKeyOnNewServer applies weakKeyRefusal when the database is new
 // (bootstrap.IsNewServer). It must run before the first boot pass that writes
 // app_state, or that pass would make a refused server an existing one.
-func refuseWeakKeyOnNewServer(repositories *db.Repositories, secret string, allowWeak bool) error {
+func refuseWeakKeyOnNewServer(ctx context.Context, repositories *db.Repositories, secret string, allowWeak bool) error {
 	refusal := weakKeyRefusal(secret, allowWeak)
 	if refusal == nil {
 		return nil
 	}
-	ctx, cancel := bootPassContext()
-	defer cancel()
 	isNew, err := bootstrap.IsNewServer(ctx, repositories)
 	if err != nil {
 		return fmt.Errorf("check whether this server is new: %w", err)
