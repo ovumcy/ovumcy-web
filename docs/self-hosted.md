@@ -183,7 +183,7 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stdout and s
 ### Transport and cookies
 
 **V3.3.1, V3.3.3, V12.2.1 — HTTPS only, Secure and `__Host-` cookies**
-- *You:* terminate TLS in front of the app, keep the app port off the network (no published host port in the proxy stacks; `LISTEN_ADDRESS` or `HOST_BIND_ADDRESS` on a direct run), and set `COOKIE_SECURE=true`.
+- *You:* terminate TLS in front of the app, keep the app port off the network (no published host port in the proxy stacks; `LISTEN_ADDRESS` or `HOST_BIND_ADDRESS` on a direct run), and do not set `COOKIE_SECURE=false`.
 - *Verify:* `curl -sI https://HOST/login` shows `Set-Cookie` lines for `__Host-ovumcy_csrf` with `Secure`, and `curl -sI http://HOST:8080/` from outside the host fails to connect. At boot the log has no `WARNING: COOKIE_SECURE=false` line.
 - *App:* `COOKIE_SECURE` is on unless you turn it off. Every cookie then carries `Secure` and a prefix (`__Host-` for the auth, CSRF and preference cookies, `__Secure-` for the path-scoped OIDC logout-bridge cookie, which cannot take `__Host-`). The app sends HSTS when `COOKIE_SECURE=true` or `HSTS_ENABLED=true` is written; the unset default does not turn it on. With `COOKIE_SECURE=false` cookies carry no `Secure` attribute and no prefix, and every boot logs that warning. The app itself listens on plain HTTP on every IPv4 interface unless `LISTEN_ADDRESS` says otherwise.
 
@@ -228,7 +228,7 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stdout and s
 **V7.4.5 — ending sessions as an administrator**
 - *You:* there is no in-app administrator. Use the operator CLI from shell access to the host or container.
 - *Verify:* after the command, the account's old cookie gets the sign-in page, not the app.
-- *App:* `ovumcy reset-password <email>` and `ovumcy users set-email <old> <new>` end that account's sessions in the same database write; `ovumcy users delete` removes the account. Rotating `SECRET_KEY` ends every session of every account, with the consequences listed under [Secret Handling and Rotation](#secret-handling-and-rotation). There is no command that ends only the sessions of one account without changing its credentials or login identity.
+- *App:* `ovumcy reset-password <email>` and `ovumcy users set-email <old> <new>` end that account's sessions in the same database write; `ovumcy users delete` removes the account. Rotating `SECRET_KEY` ends every session of every account, with the consequences listed under [Secret Handling and Rotation](#secret-handling-and-rotation). There is no command that ends only the sessions of one account without changing its credentials or login identity; the owner can end any device's session under *Signed-in devices* in Settings.
 
 ### Communications, secrets and credentials
 
