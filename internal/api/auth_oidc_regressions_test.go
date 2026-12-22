@@ -96,6 +96,12 @@ type stubOIDCWorkflowService struct {
 
 	lastIdentityLinkSessionVersion int
 
+	// identityLinkWrite, when set, stands in for the version bump of a link
+	// that is written: it stores the version ConfirmAndLinkIdentity then
+	// reports. Unset, the stub answers like an identity the account already
+	// holds, which writes nothing and re-issues no session.
+	identityLinkWrite func(userID uint, sessionVersion int)
+
 	// afterIdentityLinkConfirm, when set, runs once ConfirmAndLinkIdentity's
 	// stand-in has recorded the call and right before the stub returns — the
 	// same point the real service method hands control back to
@@ -293,19 +299,24 @@ func (stub *stubOIDCWorkflowService) VerifyIdentityLinkReauth(_ context.Context,
 	return stub.identityLinkClaims, nil
 }
 
-// ConfirmAndLinkIdentity records the link and writes nothing, so the session
-// version it reports is the one it was asked to write from.
+// ConfirmAndLinkIdentity records the link. It reports the session version it
+// was asked to write from, or the next one when identityLinkWrite stored it.
 func (stub *stubOIDCWorkflowService) ConfirmAndLinkIdentity(_ context.Context, targetUserID uint, expectedSessionVersion int, claims security.OIDCClaims, _ time.Time) (int, error) {
 	stub.lastIdentityLinkSessionVersion = expectedSessionVersion
 	stub.lastConfirmLinkUserID = targetUserID
 	stub.lastConfirmLinkClaims = claims
+	version := services.NormalizeAuthSessionVersion(expectedSessionVersion)
+	if stub.identityLinkWrite != nil && stub.confirmLinkErr == nil {
+		version++
+		stub.identityLinkWrite(targetUserID, version)
+	}
 	if stub.afterIdentityLinkConfirm != nil {
 		stub.afterIdentityLinkConfirm()
 	}
 	if stub.confirmLinkErr != nil {
 		return 0, stub.confirmLinkErr
 	}
-	return services.NormalizeAuthSessionVersion(expectedSessionVersion), nil
+	return version, nil
 }
 
 func TestLoginPageWithOIDCEnabledShowsSSOButton(t *testing.T) {

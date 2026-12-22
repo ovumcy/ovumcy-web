@@ -192,6 +192,19 @@ func postOIDCIdentityLinkStepupStartWithPassword(t *testing.T, fixture *oidcStep
 	return mustAppResponse(t, fixture.app, request)
 }
 
+// linkMovesSessionVersion has the fixture's stub answer a confirm as a link that
+// was written: the account moves to the next session version, so this device
+// needs a re-issued session.
+func linkMovesSessionVersion(t *testing.T, fixture *oidcStepupFixture) {
+	t.Helper()
+	fixture.oidcStub.identityLinkWrite = func(userID uint, sessionVersion int) {
+		if err := fixture.database.Model(&models.User{}).Where("id = ?", userID).
+			UpdateColumn("auth_session_version", sessionVersion).Error; err != nil {
+			t.Errorf("move the session version with the link: %v", err)
+		}
+	}
+}
+
 // readOIDCLinkPendingCookie returns the "name=value" pair of the pending link
 // a step-up callback parked.
 func readOIDCLinkPendingCookie(t *testing.T, response *http.Response) string {
@@ -663,6 +676,7 @@ func TestOIDCIdentityLinkStepupCompletesAndCreatesTheBinding(t *testing.T) {
 		Issuer:  "https://id.example.com",
 		Subject: "settings-linked-subject",
 	}
+	linkMovesSessionVersion(t, fixture)
 
 	confirmResponse := confirmOIDCIdentityLinkThroughStepup(t, fixture)
 
@@ -1319,6 +1333,7 @@ func TestOIDCIdentityLinkStepupReissueFailureIsReportedAsARefusal(t *testing.T) 
 		Issuer:  "https://id.example.com",
 		Subject: "reissue-failure-subject",
 	}
+	linkMovesSessionVersion(t, fixture)
 	fixture.oidcStub.afterIdentityLinkConfirm = func() {
 		if err := fixture.database.Model(&models.User{}).Where("id = ?", fixture.user.ID).Update("role", "partner").Error; err != nil {
 			t.Fatalf("flip the fixture role to provoke a refused reissue: %v", err)
@@ -1329,7 +1344,7 @@ func TestOIDCIdentityLinkStepupReissueFailureIsReportedAsARefusal(t *testing.T) 
 
 	// Anti-vacuity: the link itself completed before the reissue ran, so a
 	// refusal below can only have come from the reissue and not from
-	// ConfirmAndLinkIdentity never being asked. The stub writes nothing, so
+	// ConfirmAndLinkIdentity never being asked. The stub writes no identity, so
 	// this is "the identity row is present after the link" for a fake service.
 	if fixture.oidcStub.lastConfirmLinkUserID != fixture.user.ID {
 		t.Fatalf("expected the link to have been confirmed before the reissue ran, got user id %d", fixture.oidcStub.lastConfirmLinkUserID)
@@ -1374,6 +1389,7 @@ func TestOIDCIdentityLinkStepupVersionRaceDuringReissueIsReportedAsARefusal(t *t
 		Issuer:  "https://id.example.com",
 		Subject: "version-race-subject",
 	}
+	linkMovesSessionVersion(t, fixture)
 	fixture.oidcStub.afterIdentityLinkConfirm = func() {
 		// A concurrent write (another device signing out everywhere, a second
 		// posture change) bumps the version again right after the link

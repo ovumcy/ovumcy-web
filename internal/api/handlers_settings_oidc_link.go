@@ -256,12 +256,16 @@ func (handler *Handler) ConfirmOIDCIdentityLink(c fiber.Ctx) error {
 	}
 
 	handler.logSecurityEvent(c, oidcIdentityLinkConfirmAction, "linked")
-	// The link bumped AuthSessionVersion in the same write, revoking every
-	// earlier session; this device keeps signing in on a re-issued one.
-	// Every refusal reissueSessionAfterIdentityChange returns has already
-	// cleared the auth cookie.
-	if spec, ok := handler.reissueSessionAfterIdentityChange(c, user.ID, linkedSessionVersion, oidcIdentityLinkConfirmAction, "link"); !ok {
-		return handler.respondSignedOutRefusal(c, spec)
+	// A link bumps AuthSessionVersion in the same write, revoking every earlier
+	// session; this device keeps signing in on a re-issued one. An identity the
+	// account already held writes nothing and revokes nothing, so the session
+	// the request came with stands: a new one would sign a device ended since
+	// back in. Every refusal reissueSessionAfterIdentityChange returns has
+	// already cleared the auth cookie.
+	if !services.AuthSessionVersionsMatch(linkedSessionVersion, pending.SessionVersion) {
+		if spec, ok := handler.reissueSessionAfterIdentityChange(c, user.ID, linkedSessionVersion, oidcIdentityLinkConfirmAction, "link"); !ok {
+			return handler.respondSignedOutRefusal(c, spec)
+		}
 	}
 	if acceptsJSON(c) {
 		return c.JSON(fiber.Map{"ok": true})
@@ -341,9 +345,8 @@ func (handler *Handler) UnlinkOIDCIdentity(c fiber.Ctx) error {
 
 // reissueSessionAfterIdentityChange reloads the account after a link or unlink
 // bumped its AuthSessionVersion and re-issues this device's session at the new
-// version. It reloads rather than incrementing in memory: an already-linked
-// pair is a no-op that bumps nothing, and the stored version is the only one a
-// session can be checked against.
+// version. It reloads rather than incrementing in memory: the stored version is
+// the only one a session can be checked against.
 //
 // changedSessionVersion is the version the link or unlink left the account at.
 // The session is re-issued only while the reload still shows it: a revocation

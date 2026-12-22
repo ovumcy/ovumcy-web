@@ -767,10 +767,9 @@ func assertRevokedMidwayRefusal(t *testing.T, run revokingWriteRun, response *ht
 }
 
 // assertIdentityChangeAppliedRefusal is assertMappedRefusal's counterpart for
-// reissueSessionAfterIdentityChange's OTHER refusal: the link or unlink (or
-// its no-op already-linked confirmation) has already gone through by the time
-// a separate revocation's version wins the reload, so "failed to create
-// session" would be false.
+// reissueSessionAfterIdentityChange's OTHER refusal: the link or unlink has
+// already gone through by the time a separate revocation's version wins the
+// reload, so "failed to create session" would be false.
 func assertIdentityChangeAppliedRefusal(t *testing.T, run revokingWriteRun, response *http.Response) {
 	t.Helper()
 	assertMappedRefusal(t, run, response, authIdentityChangeAppliedSignInAgainErrorSpec())
@@ -867,7 +866,9 @@ func (service *realIdentityOIDCWorkflowService) UnlinkIdentity(ctx context.Conte
 // write refuses it; one committed after the write but before the re-read lets
 // the change stand and signs this device out, because a session re-issued at
 // the version the re-read shows would outlive that sign-out. An
-// already-linked pair writes nothing, so the re-read's check alone refuses it.
+// already-linked pair writes nothing: a sign-out before its check refuses it,
+// and past the check no session is issued, so a sign-out that lands there still
+// ends this device.
 // The negative control has the write take whatever version is stored and the
 // change goes through a revocation it never saw; the positive control shows
 // an undisturbed change re-issues a session the next request accepts, while
@@ -886,14 +887,11 @@ func TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNot
 		wantRefused       bool
 		// wantChangeApplied marks a refusal that comes from
 		// reissueSessionAfterIdentityChange's post-commit version-mismatch arm
-		// rather than the write's own compare-and-set: the link or unlink (or its
-		// no-op already-linked confirmation) has already gone through by the
-		// time the race is observed, so the refusal answers
-		// authIdentityChangeAppliedSignInAgainErrorSpec instead of
-		// authSessionCreateErrorSpec. "sign-out before the write" (without
-		// alreadyLinked) still fails the write's own CAS and keeps the old
-		// refusal; only a write that already committed (revokeAfter) or never
-		// needed to (alreadyLinked) reaches the new one.
+		// rather than the write's own compare-and-set: the link or unlink has
+		// already gone through by the time the race is observed, so the refusal
+		// answers authIdentityChangeAppliedSignInAgainErrorSpec instead of
+		// authSessionCreateErrorSpec. A sign-out before the write, or before an
+		// already-linked pair's session check, keeps the latter.
 		wantChangeApplied bool
 		// htmx sends the unlink as the settings page's HTMX request instead of
 		// JSON, so the signed-out refusal has a page to redirect.
@@ -908,7 +906,9 @@ func TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNot
 		{name: "unlink (fetch): sign-out after the write", unlink: true, fetch: true, revokeAfter: true, wantRefused: true, wantChangeApplied: true},
 		{name: "link: sign-out before the write", revokeBefore: true, wantRefused: true},
 		{name: "link: sign-out after the write", revokeAfter: true, wantRefused: true, wantChangeApplied: true},
-		{name: "link: sign-out before an already-linked confirmation", alreadyLinked: true, revokeBefore: true, wantRefused: true, wantChangeApplied: true},
+		{name: "link: sign-out before an already-linked confirmation", alreadyLinked: true, revokeBefore: true, wantRefused: true},
+		{name: "link: sign-out after an already-linked confirmation", alreadyLinked: true, revokeAfter: true},
+		{name: "link: already-linked confirmation, no concurrent write", alreadyLinked: true},
 		{name: "link: negative control: write from the stored version", revokeBefore: true, fromStoredVersion: true},
 		{name: "link: positive control: no concurrent write"},
 		{name: "unlink: sign-out before the write", unlink: true, revokeBefore: true, wantRefused: true},
@@ -1045,6 +1045,22 @@ func TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNot
 				if flashCookie == nil || decodeFlashCookieForTest(t, flashCookie.Value).SettingsSuccess != "oidc_identity_linked" {
 					t.Fatal("expected the oidc_identity_linked flash")
 				}
+			}
+			if tc.alreadyLinked {
+				if issued := responseCookie(response.Cookies(), wireNameFor(t, authCookieName, fixture.cookieSecure)); issued != nil {
+					t.Fatalf("a confirmation that linked nothing must not touch the session cookie, got %+v", issued)
+				}
+				if tc.revokeAfter {
+					assertPreRequestSessionRevoked(t, fixture.app, fixture.authCookie)
+					return
+				}
+				request := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
+				request.Header.Set("Accept-Language", "en")
+				request.Header.Set("Cookie", fixture.authCookie)
+				if status := mustAppResponse(t, fixture.app, request).StatusCode; status != http.StatusOK {
+					t.Fatalf("expected the session the request came with to stay signed in, got %d", status)
+				}
+				return
 			}
 			if !linkConfirmSessionOpensDashboard(t, fixture.app, response, fixture.cookieSecure) {
 				t.Fatal("expected the re-issued session to open /dashboard")
