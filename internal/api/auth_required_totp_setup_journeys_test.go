@@ -164,12 +164,13 @@ func TestASVS_V6_3_3_ALinkFromAnotherSiteKeepsThePendingSetup(t *testing.T) {
 	session := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1!")
 	handler.SetRequireTOTP(true)
 
-	visit := func(site, cookie string) (string, string) {
+	visit := func(site, dest, purpose, cookie string) (string, string) {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodGet, totpSetupPagePath, nil)
 		request.Header.Set("Cookie", cookie)
 		request.Header.Set("Sec-Fetch-Site", site)
-		request.Header.Set("Sec-Fetch-Dest", "document")
+		request.Header.Set("Sec-Fetch-Dest", dest)
+		request.Header.Set("Sec-Purpose", purpose)
 		response := mustAppResponse(t, app, request)
 		body := mustReadBodyString(t, response.Body)
 		if response.StatusCode != http.StatusOK {
@@ -182,27 +183,33 @@ func TestASVS_V6_3_3_ALinkFromAnotherSiteKeepsThePendingSetup(t *testing.T) {
 	}
 
 	// Nothing is pending yet, so an inbound link opens setup as usual.
-	pending, body := visit("cross-site", session)
+	pending, body := visit("cross-site", "document", "", session)
 	if pending == "" {
 		t.Fatal("a link from another site cannot start setup")
 	}
 	secret := totpSecretFromSetupPage(t, body)
 
-	for _, site := range []string{"cross-site", "same-site"} {
+	for _, refused := range []struct{ site, dest, purpose, reason string }{
+		{"cross-site", "document", "", "off_origin_initiator"},
+		{"same-site", "document", "", "off_origin_initiator"},
+		{"same-origin", "iframe", "", "unsupported_destination"},
+		{"same-origin", "document", "prefetch", "speculative_load"},
+	} {
+		site := refused.site + " " + refused.dest + " " + refused.purpose
 		output.Reset()
-		replaced, notice := visit(site, session+"; "+pending)
+		replaced, notice := visit(refused.site, refused.dest, refused.purpose, session+"; "+pending)
 		if replaced != "" || strings.Contains(notice, "data-totp-manual-secret") {
-			t.Fatalf("a %s link replaced the pending key", site)
+			t.Fatalf("a %s visit replaced the pending key", site)
 		}
 		if !strings.Contains(notice, "data-settings-2fa-setup-pending") || !strings.Contains(notice, `href="/settings/2fa"`) || !strings.Contains(notice, `action="/logout"`) {
 			t.Fatalf("the %s visit offers no way on", site)
 		}
-		if line := securityEventLine(t, output.String(), "settings.2fa.setup", "denied"); !strings.Contains(line, `reason="off_origin_initiator"`) {
+		if line := securityEventLine(t, output.String(), "settings.2fa.setup", "denied"); !strings.Contains(line, `reason="`+refused.reason+`"`) {
 			t.Fatalf("the refusal does not say why: %q", line)
 		}
 	}
 
-	if restarted, fresh := visit("same-origin", session+"; "+pending); restarted == "" || totpSecretFromSetupPage(t, fresh) == secret {
+	if restarted, fresh := visit("same-origin", "document", "", session+"; "+pending); restarted == "" || totpSecretFromSetupPage(t, fresh) == secret {
 		t.Fatal("starting over from the page itself minted no new key")
 	}
 
