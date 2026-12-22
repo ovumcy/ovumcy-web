@@ -40,6 +40,8 @@ func TestASVS_V2_1_3_ValidationReferenceStatesTheEnforcedLimits(t *testing.T) {
 		fmt.Sprintf("| Request | Day records in one restore | %s |", entries),
 		fmt.Sprintf("| Account | Custom symptoms, hidden ones included | %d |", MaxCustomSymptomsPerOwner),
 		fmt.Sprintf("| Account | Cycle-day reminders | %d |", models.CycleDayReminderMaxPerOwner),
+		fmt.Sprintf("| Session | Time without use | %.0f minutes, or %.0f days with \"Remember me\", by default;",
+			DefaultSessionIdleTimeout.Minutes(), DefaultRememberedSessionIdleTimeout.Hours()/24),
 	} {
 		if !strings.Contains(document, want) {
 			t.Errorf("the validation reference does not state %q", want)

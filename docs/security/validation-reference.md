@@ -66,6 +66,7 @@ A restored file is read more leniently in some places and more strictly in other
 | Account | Calendar feed links | 1 |
 | Account | Webhook addresses | 1 |
 | Account | Webhook test messages | 5 per hour |
+| Session | Time without use | 30 minutes, or 7 days with "Remember me", by default; see [Auth sessions](known-disclosures.md#auth-sessions-idle-limits-and-a-long-absolute-lifetime-accepted-design-decision) |
 | Account and address | Sign-in, recovery, two-factor and re-authentication attempts | [Rate limits](auth-policy-and-rate-limits.md#rate-limits) |
 | Instance | Accounts | One by default (`REGISTRATION_MODE=first-owner`); no fixed number when sign-up is open |
 
@@ -88,7 +89,7 @@ files, text that a spreadsheet could run as a formula gets a leading `'`.
 | Sign-in, sign-up, recovery, re-authentication | Password hashing is slow by design | Attempt limits per address and per account |
 | Restore | Parses a large file and writes many rows in one transaction | 16 MiB, 20 000 records, 200 custom symptoms |
 | Export and statistics | Read the account's whole history | One entry per day; the range can be narrowed for an export |
-| Calendar feed | Can be polled without signing in | 20 requests per minute per address by default |
+| Calendar feed | Can be polled without signing in | Off unless the operator turns it on; then 20 requests per minute per address by default |
 | Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each |
 
 Shared limits stand behind these. An address gets 300 requests per minute to `/api/` by default. Every
