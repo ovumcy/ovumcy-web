@@ -32,6 +32,7 @@ const (
 	firstPartyRefusedOffOriginInitiator = "off_origin_initiator"
 	firstPartyRefusedUnsupportedDest    = "unsupported_destination"
 	firstPartyRefusedSpeculativeLoad    = "speculative_load"
+	pageStartRefusedNoInitiator         = "no_initiator"
 )
 
 // requireFirstPartyRequest guards a GET route that consumes something
@@ -124,4 +125,16 @@ func firstPartyRequestRefusal(c fiber.Ctx) (string, bool) {
 		return firstPartyRefusedSpeculativeLoad, false
 	}
 	return "", true
+}
+
+// ownPageRequestRefusal is the stricter rule for a GET that would replace a flow
+// in progress. "none" passes the check above as a typed URL, but a link opened
+// from a mail or chat application states the same, so here it does not count as
+// the owner's own click.
+func ownPageRequestRefusal(c fiber.Ctx) (string, bool) {
+	reason, ownPage := firstPartyRequestRefusal(c)
+	if ownPage && strings.EqualFold(strings.TrimSpace(c.Get(headerSecFetchSite)), secFetchSiteNone) {
+		return pageStartRefusedNoInitiator, false
+	}
+	return reason, ownPage
 }
