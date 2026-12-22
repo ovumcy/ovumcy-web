@@ -42,12 +42,12 @@ func newDatabaseLogger(output io.Writer) gormlogger.Interface {
 	}
 
 	return gormlogger.New(
-		redactingWriter{out: log.New(logstamp.Writer{Out: output}, "", 0)},
+		redactingWriter{out: log.New(logstamp.Writer{Out: output, Stream: logstamp.StreamDB}, "", 0)},
 		gormlogger.Config{
 			SlowThreshold:             time.Second,
 			LogLevel:                  gormlogger.Warn,
 			IgnoreRecordNotFoundError: true,
-			Colorful:                  true,
+			Colorful:                  !logstamp.JSON(), // no ANSI codes in a JSON field
 			ParameterizedQueries:      true,
 		},
 	)
