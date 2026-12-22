@@ -215,7 +215,11 @@ components:
         `owner access required`. An owner who has not finished onboarding gets
         `onboarding required` on every route except `/api/v1/onboarding/*` and sign-out. A
         CSRF validation failure is the same status and category under the key
-        `csrf_refused`.
+        `csrf_refused`. On a server running with `REQUIRE_TOTP=true`, an account
+        without two-factor sign-in gets `two-factor setup required` on every
+        session-bound route except `PUT /api/v1/users/current/2fa`,
+        `POST /api/v1/users/current/password/step-up` and sign-out; this check
+        comes before the onboarding one.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }

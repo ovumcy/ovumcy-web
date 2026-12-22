@@ -27,7 +27,8 @@ _Part of the [Ovumcy security policy](../../SECURITY.md)._
 
 **TOTP 2FA:**
 
-- RFC 6238 with a 30-second step.
+- RFC 6238 with a 30-second step. A code is accepted for the current step and the one before it; `TOTP_ACCEPT_NEXT_CODE=true` also accepts the next one.
+- `REQUIRE_TOTP=true` (off by default) holds a signed-in account without two-factor sign-in at its setup page.
 - Secrets are AES-256-GCM encrypted at rest with per-row AAD binding (see *Field-Level Encryption* in [docs/security/cryptography.md](cryptography.md#field-level-encryption)).
 - Replay protection: `users.totp_last_used_step` carries the RFC 6238 step index of the last successfully consumed code. `ClaimTOTPStep` performs an atomic `UPDATE … WHERE totp_last_used_step < ?`,
   so the same code cannot be consumed twice and concurrent submissions of the same step collapse to a single winner. The code that confirms an enrollment counts as consumed too: the write that
