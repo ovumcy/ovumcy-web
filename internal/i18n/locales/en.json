@@ -413,7 +413,7 @@
   "settings.symptoms.error.invalid_characters": "Use plain text only. Tags and angle brackets are not allowed.",
   "settings.symptoms.error.invalid_color": "Choose a valid symptom color.",
   "settings.symptoms.error.duplicate_name": "That symptom name already exists in your list.",
-  "settings.symptoms.error.limit": "You can keep up to 200 custom symptoms, hidden ones included. Rename one you no longer use.",
+  "settings.symptoms.error.limit": "You can keep up to 200 custom symptoms, hidden ones included. This one was not added.",
   "settings.symptoms.error.not_found": "That symptom could not be found.",
   "settings.symptoms.error.builtin_edit_forbidden": "Built-in symptoms cannot be edited.",
   "settings.symptoms.error.builtin_hide_forbidden": "Built-in symptoms cannot be hidden.",

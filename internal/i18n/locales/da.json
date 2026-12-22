@@ -413,7 +413,7 @@
   "settings.symptoms.error.invalid_characters": "Brug kun almindelig tekst. Tegnene < og > er ikke tilladt.",
   "settings.symptoms.error.invalid_color": "Vælg en gyldig farve til symptomet.",
   "settings.symptoms.error.duplicate_name": "Du har allerede et symptom med det navn.",
-  "settings.symptoms.error.limit": "Du kan højst have 200 egne symptomer, også skjulte. Omdøb et, du ikke længere bruger.",
+  "settings.symptoms.error.limit": "Du kan højst have 200 egne symptomer, også skjulte. Symptomet blev ikke tilføjet.",
   "settings.symptoms.error.not_found": "Symptomet blev ikke fundet.",
   "settings.symptoms.error.builtin_edit_forbidden": "Indbyggede symptomer kan ikke redigeres.",
   "settings.symptoms.error.builtin_hide_forbidden": "Indbyggede symptomer kan ikke skjules.",

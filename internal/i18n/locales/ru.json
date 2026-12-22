@@ -415,7 +415,7 @@
   "settings.symptoms.error.invalid_characters": "Допустим только обычный текст без тегов и угловых скобок.",
   "settings.symptoms.error.invalid_color": "Выберите корректный цвет симптома.",
   "settings.symptoms.error.duplicate_name": "Такое название симптома уже есть в Вашем списке.",
-  "settings.symptoms.error.limit": "Можно хранить не больше 200 своих симптомов, включая скрытые. Переименуйте тот, который больше не нужен.",
+  "settings.symptoms.error.limit": "Можно хранить не больше 200 своих симптомов, включая скрытые. Этот симптом не добавлен.",
   "settings.symptoms.error.not_found": "Этот симптом не найден.",
   "settings.symptoms.error.builtin_edit_forbidden": "Встроенные симптомы нельзя редактировать.",
   "settings.symptoms.error.builtin_hide_forbidden": "Встроенные симптомы нельзя скрывать.",
