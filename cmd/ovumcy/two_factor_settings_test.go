@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -56,6 +58,17 @@ func TestASVS_V6_5_5_EachChangedTwoFactorSettingIsNamedAtBoot(t *testing.T) {
 	required := twoFactorNotices(runtimeConfig{RequireTOTP: true})
 	if len(required) != 1 || !strings.Contains(required[0], "REQUIRE_TOTP=true") {
 		t.Fatalf("requirement: %q", required)
+	}
+
+	var logged bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	defer log.SetOutput(previous)
+	logStartup(runtimeConfig{Location: time.UTC, Port: "8080", TOTPAcceptNextCode: true, RequireTOTP: true})
+	for _, notice := range []string{widened[0], required[0]} {
+		if !strings.Contains(logged.String(), notice) {
+			t.Errorf("the start does not print %q", notice)
+		}
 	}
 }
 

@@ -129,6 +129,17 @@ func TestASVS_V6_3_3_TurningTwoFactorOffHoldsTheAccountUntilItIsSetUpAgain(t *te
 	}
 	session = authCookieName + "=" + renewed
 
+	// /settings is closed again, so the setup page is where the confirmation
+	// has to appear.
+	if got := disabled.Header.Get("Location"); disabled.StatusCode != http.StatusSeeOther || got != totpSetupPagePath {
+		t.Fatalf("disable: %d Location %q, want 303 to the setup page", disabled.StatusCode, got)
+	}
+	flash := responseCookieValue(disabled.Cookies(), flashCookieName)
+	_, setupPage := totpGateRequest(t, app, http.MethodGet, totpSetupPagePath, session+"; "+flashCookieName+"="+flash, nil)
+	if flash == "" || !strings.Contains(setupPage, `data-flash-key="settings.2fa.disabled_status" data-flash-status="success"`) {
+		t.Fatal("the setup page does not confirm that two-factor sign-in was turned off")
+	}
+
 	if held, _ := totpGateRequest(t, app, http.MethodGet, "/dashboard", session, nil); held.Header.Get("Location") != totpSetupPagePath {
 		t.Fatalf("after turning two-factor off: %d Location %q, want the setup page", held.StatusCode, held.Header.Get("Location"))
 	}
