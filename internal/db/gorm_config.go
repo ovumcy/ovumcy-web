@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 	"github.com/ovumcy/ovumcy-web/internal/logstamp"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
@@ -18,13 +19,30 @@ func newGORMConfig(output io.Writer) *gorm.Config {
 	}
 }
 
+// redactingWriter passes every error value gorm prints (a failed query, a
+// failed initialization) through the log redactor. The other arguments are
+// gorm's own: the call site, the duration, the row count and the SQL text,
+// whose parameters ParameterizedQueries already withholds.
+type redactingWriter struct{ out *log.Logger }
+
+func (w redactingWriter) Printf(format string, args ...any) {
+	redacted := make([]any, len(args))
+	for index, arg := range args {
+		if failure, ok := arg.(error); ok {
+			arg = logsafe.Error(failure)
+		}
+		redacted[index] = arg
+	}
+	w.out.Printf(format, redacted...)
+}
+
 func newDatabaseLogger(output io.Writer) gormlogger.Interface {
 	if output == nil {
 		output = os.Stdout
 	}
 
 	return gormlogger.New(
-		log.New(logstamp.Writer{Out: output}, "", 0),
+		redactingWriter{out: log.New(logstamp.Writer{Out: output}, "", 0)},
 		gormlogger.Config{
 			SlowThreshold:             time.Second,
 			LogLevel:                  gormlogger.Warn,
