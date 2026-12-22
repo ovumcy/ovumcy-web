@@ -88,6 +88,39 @@ func TestASVS_V7_3_1_AUsedSessionOutlivesTheIdleLimit(t *testing.T) {
 	}
 }
 
+// ASVS V7.3.1: a server clock set back leaves recorded use in the future. A small
+// step is corrected on the next request, so the limit counts from there; a step
+// as long as the limit ends the session.
+func TestASVS_V7_3_1_AClockSetBackDoesNotStretchTheIdleLimit(t *testing.T) {
+	repo := NewUserRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/idle-clock.db"))
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	owner := createUserForTimezoneTest(t, repo, "idle-clock@example.com")
+	register := func(hash string, ahead time.Duration) models.AuthSession {
+		session := authSessionFixture(owner.ID, hash, now.Add(ahead))
+		if err := repo.RegisterAuthSession(ctx, session); err != nil {
+			t.Fatal(err)
+		}
+		return session
+	}
+
+	small := register("hash-small-step", 20*time.Minute)
+	if gone, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, small, now); err != nil || gone {
+		t.Fatalf("a 20-minute step: gone=%v err=%v, want the session kept", gone, err)
+	}
+	if _, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, small, now.Add(30*time.Minute)); !errors.Is(err, models.ErrAuthSessionIdle) {
+		t.Fatalf("30 minutes unused after the step: err=%v, want ErrAuthSessionIdle", err)
+	}
+
+	large := register("hash-large-step", 72*time.Hour)
+	if _, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, large, now); !errors.Is(err, models.ErrAuthSessionIdle) {
+		t.Fatalf("a three-day step: err=%v, want ErrAuthSessionIdle", err)
+	}
+	if gone, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{}, large, now); err != nil || !gone {
+		t.Fatalf("after the refusal: gone=%v err=%v, want it ended", gone, err)
+	}
+}
+
 // ASVS V7.3.1: a database that takes no write cannot switch the limit off. The
 // session is refused by its last recorded activity, on every request.
 func TestASVS_V7_3_1_AnIdleSessionIsRefusedWhenNothingCanBeWritten(t *testing.T) {
