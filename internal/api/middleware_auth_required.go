@@ -6,8 +6,37 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/httpx"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
+
+const totpSetupPagePath = "/settings/2fa"
+
+// SetRequireTOTP makes every account set up two-factor sign-in before it can
+// use anything else.
+func (handler *Handler) SetRequireTOTP(require bool) {
+	handler.requireTOTP = require
+}
+
+// totpSetupRequired reports whether user is held at two-factor setup. It reads
+// the user row of this request, so it covers every way a session was issued and
+// every session already open.
+func (handler *Handler) totpSetupRequired(user *models.User) bool {
+	return handler.requireTOTP && user != nil && !user.TOTPEnabled
+}
+
+// refuseStepupForTOTPSetup answers a provider step-up that would complete a
+// sensitive action for an account held at two-factor setup. These completions
+// resolve the session themselves, outside AuthRequired.
+func (handler *Handler) refuseStepupForTOTPSetup(c fiber.Ctx, action string) error {
+	handler.logSecurityError(c, action, totpSetupRequiredErrorSpec())
+	return c.Redirect().Status(fiber.StatusSeeOther).To(totpSetupPagePath)
+}
+
+// SetAcceptNextTOTPCode also accepts the code of the step after the current one.
+func (handler *Handler) SetAcceptNextTOTPCode(accept bool) {
+	handler.totpService.SetAcceptNextCode(accept)
+}
 
 // AuthRequired decides "is this an API request" on the routing-normalized
 // path, not the raw one: the router is case-insensitive and ignores a trailing
@@ -42,6 +71,20 @@ func (handler *Handler) AuthRequired(c fiber.Ctx) error {
 	}
 
 	c.Locals(contextUserKey, user)
+	if handler.totpSetupRequired(user) {
+		path := httpx.RoutingNormalizedPath(c.Path())
+		wirePath := httpx.RoutingNormalizedPath(string(c.Request().URI().PathOriginal()))
+		if services.ShouldEnforceTOTPSetupAccess(c.Method(), wirePath, path) {
+			if strings.HasPrefix(path, "/api/") || acceptsJSON(c) {
+				return handler.respondGlobalMappedError(c, totpSetupRequiredErrorSpec())
+			}
+			return redirectToPath(c, totpSetupPagePath)
+		}
+		// An exempt request skips the onboarding gate too: a new account sets up
+		// two-factor sign-in first, and the two gates would otherwise redirect
+		// to each other.
+		return c.Next()
+	}
 	if services.RequiresOnboarding(user) {
 		// The gate decides on the path the router dispatches on, and is handed
 		// the path the request arrived with so it can refuse a request the

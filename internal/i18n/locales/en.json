@@ -1154,6 +1154,7 @@
   "settings.2fa.disable_code_hint": "No access to the app? Enter your recovery code instead. A recovery code stops working once it is used.",
   "settings.2fa.disabled_recovery_code_used_status": "Two-factor authentication disabled. The recovery code you used no longer works: create a new one in your account settings.",
   "settings.2fa.local_password_required": "Two-factor authentication is confirmed with your account password, and this account has none yet. Set a local password first, then come back here.",
+  "settings.2fa.required_notice": "This server requires two-factor sign-in. Set it up to continue.",
   "settings.2fa.recovery_pointer": "Next, check your recovery code in the account settings:",
   "error.totp_already_enabled": "Two-factor authentication is already on for this account.",
 

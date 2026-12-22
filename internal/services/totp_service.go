@@ -112,6 +112,14 @@ type TOTPService struct {
 	secretKey           []byte
 	attemptPolicy       *AuthAttemptPolicy
 	enrollAttemptPolicy *AuthAttemptPolicy
+	acceptNextCode      bool
+}
+
+// SetAcceptNextCode also accepts the code of the step after the current one,
+// for a server whose authenticators run ahead of its clock. Set it once, before
+// the server takes requests.
+func (service *TOTPService) SetAcceptNextCode(accept bool) {
+	service.acceptNextCode = accept
 }
 
 // NewTOTPService creates a TOTPService. secretKey is used to encrypt TOTP secrets
@@ -185,7 +193,7 @@ type TOTPEnrollmentStep struct {
 }
 
 // ValidateCode decrypts the stored TOTP secret, finds which RFC 6238 step the
-// code belongs to (allowing ±1 step of clock skew), and atomically claims that
+// code belongs to (see findValidatedTOTPStep), and atomically claims that
 // step in the database. A replayed or concurrently-consumed step returns
 // ErrTOTPReplayed so the caller can surface it separately in security logs.
 // Used during the 2FA login challenge.
@@ -199,7 +207,7 @@ func (service *TOTPService) ValidateCode(ctx context.Context, userID uint, encry
 	if err != nil {
 		return false, fmt.Errorf("%w: %v", ErrTOTPSecretDecrypt, err)
 	}
-	step, found := findValidatedTOTPStep(rawSecret, code, time.Now())
+	step, found := findValidatedTOTPStep(rawSecret, code, time.Now(), service.acceptNextCode)
 	if !found {
 		return false, nil
 	}
@@ -214,16 +222,21 @@ func (service *TOTPService) ValidateCode(ctx context.Context, userID uint, encry
 }
 
 // findValidatedTOTPStep returns the RFC 6238 time step whose generated code
-// matches the supplied code (within ±1 step of skew), and a boolean indicating
-// whether a match was found. Comparison is constant-time to avoid leaking which
-// step matched through timing.
-func findValidatedTOTPStep(rawSecret, code string, now time.Time) (int64, bool) {
+// matches the supplied code, and a boolean indicating whether a match was found.
+// The current step and the one before it are tried; the next one only with
+// acceptNext. Comparison is constant-time to avoid leaking which step matched
+// through timing.
+func findValidatedTOTPStep(rawSecret, code string, now time.Time, acceptNext bool) (int64, bool) {
 	trimmed := strings.TrimSpace(code)
 	if len(trimmed) == 0 {
 		return 0, false
 	}
 	currentStep := now.Unix() / totpStepSeconds
-	for _, delta := range []int64{0, -1, +1} {
+	deltas := []int64{0, -1}
+	if acceptNext {
+		deltas = append(deltas, 1)
+	}
+	for _, delta := range deltas {
 		step := currentStep + delta
 		candidate, err := totp.GenerateCode(rawSecret, time.Unix(step*totpStepSeconds, 0))
 		if err != nil {

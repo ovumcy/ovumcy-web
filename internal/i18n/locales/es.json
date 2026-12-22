@@ -1154,6 +1154,7 @@
   "settings.2fa.disable_code_hint": "¿No tienes acceso a la app? Introduce tu código de recuperación. Un código de recuperación deja de funcionar una vez usado.",
   "settings.2fa.disabled_recovery_code_used_status": "Autenticación en dos pasos desactivada. El código de recuperación que usaste ya no funciona: crea uno nuevo en los ajustes de la cuenta.",
   "settings.2fa.local_password_required": "La verificación en dos pasos se confirma con la contraseña de tu cuenta, y esta cuenta aún no tiene ninguna. Establece primero una contraseña local y luego vuelve aquí.",
+  "settings.2fa.required_notice": "Este servidor exige la verificación en dos pasos. Actívala para continuar.",
   "settings.2fa.recovery_pointer": "A continuación, revisa tu código de recuperación en los ajustes de la cuenta:",
   "error.totp_already_enabled": "La autenticación de dos factores ya está activada en esta cuenta.",
 

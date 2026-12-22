@@ -5,10 +5,28 @@
     <p class="journal-muted mt-1 text-sm">{{t .Messages "settings.2fa.description"}}</p>
   </div>
 
+  {{- if .SuccessKey}}
+  <div class="status-ok" role="status" aria-live="polite" data-flash-key="{{.SuccessKey}}" data-flash-status="success">
+    <span class="toast-message-wrap">
+      <span class="toast-icon" aria-hidden="true"></span>
+      <span class="toast-message">{{t .Messages .SuccessKey}}</span>
+    </span>
+  </div>
+  {{- end}}
+  {{- if .ErrorKey}}
+  <div class="status-error flex items-center gap-2" role="alert" data-flash-key="{{.ErrorKey}}" data-flash-status="error">
+    <span aria-hidden="true">{{template "icon" "alert"}}</span>
+    <span>{{t .Messages .ErrorKey}}</span>
+  </div>
+  {{- end}}
+
   {{template "settings_2fa_panel_block" .}}
+
+  {{- if not .TOTPRequired}}
 
   <div class="mt-2">
     <a href="/settings" class="inline-link text-sm"><span aria-hidden="true">←</span> {{t .Messages "common.back_to_settings"}}</a>
   </div>
+  {{- end}}
 </section>
 {{end}}

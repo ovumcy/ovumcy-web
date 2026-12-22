@@ -7,11 +7,19 @@
        committed write moves focus to the new state through
        data-focus-after-swap. */}}
   <div id="settings-2fa-panel" class="space-y-6" data-status-island-host data-focus-scroll-anchor>
+  {{if .TOTPRequired}}
+  <p class="journal-muted text-sm font-medium" data-settings-2fa-required>{{t .Messages "settings.2fa.required_notice"}}</p>
+  {{end}}
   {{if .LocalPasswordRequired}}
 
   <div class="card p-5 sm:p-6 space-y-4" data-settings-2fa-local-password-required>
     <p class="journal-muted text-sm">{{t .Messages "settings.2fa.local_password_required"}}</p>
+    {{if .TOTPRequired}}
+    {{/* /settings is closed until setup is done, so the form is offered here. */}}
+    {{template "settings_local_password_form" .}}
+    {{else}}
     <a href="/settings#settings-account" class="btn-secondary">{{t .Messages "settings.local_password.title"}}</a>
+    {{end}}
   </div>
 
   {{else if .TOTPEnabled}}
@@ -86,7 +94,7 @@
       <h2 class="journal-subtitle">{{t .Messages "settings.2fa.status_disabled_label"}}</h2>
     </div>
     <div id="settings-2fa-status" class="save-status text-sm" aria-live="polite">{{if .PanelStatus}}{{.PanelStatus}}{{end}}</div>
-    {{if eq .PanelOutcome "disabled_recovery_code_used"}}
+    {{if and (eq .PanelOutcome "disabled_recovery_code_used") (not .TOTPRequired)}}
     <a href="/settings#settings-recovery-code" class="inline-link text-sm" data-settings-2fa-recovery-code-spent>{{t .Messages "settings.recovery_code.title"}}</a>
     {{end}}
     <a href="/settings/2fa" class="btn-secondary" data-focus-after-swap>{{t .Messages "settings.2fa.setup_title"}}</a>
@@ -169,6 +177,12 @@
     {{end}}
   </div>
 
+  {{end}}
+  {{if .TOTPRequired}}
+  <form action="/logout" method="post" data-settings-sign-out data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="btn-secondary">{{t .Messages "nav.logout"}}</button>
+  </form>
   {{end}}
   </div>
 {{end}}

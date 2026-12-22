@@ -67,14 +67,14 @@ func (service *TOTPService) EnrollCodeBudget(secretKey []byte) ReauthBudget {
 // committed.
 //
 // A code that verifies returns the step it matched, found the way the sign-in
-// challenge finds it (findValidatedTOTPStep, ±1 step of skew); the caller hands
-// it to EnableTOTP, which records it as consumed.
+// challenge finds it (findValidatedTOTPStep, over the same steps); the caller
+// hands it to EnableTOTP, which records it as consumed.
 func (service *TOTPService) VerifyEnrollmentCode(budget ReauthBudget, attempt ReauthAttempt, rawSecret string, code string) (TOTPEnrollmentStep, error) {
 	reservation, admitted := budget.reserve(attempt)
 	if !admitted {
 		return TOTPEnrollmentStep{}, budget.limited
 	}
-	step, found := findValidatedTOTPStep(rawSecret, code, time.Now())
+	step, found := findValidatedTOTPStep(rawSecret, code, time.Now(), service.acceptNextCode)
 	if !found {
 		return TOTPEnrollmentStep{}, ErrTOTPEnrollCodeInvalid
 	}
