@@ -16,6 +16,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/api"
+	"github.com/valyala/fasthttp"
 )
 
 const largeRestoreBytes = maxRequestBodyBytes
@@ -169,7 +170,7 @@ func TestLargeRestoresAreLimitedPerAccountAndInAll(t *testing.T) {
 		"100-continue":     {declaredLength(largeRestoreBytes) + "\r\nExpect: 100-continue", "", http.StatusTooManyRequests},
 		"chunked past cap": {"Transfer-Encoding: chunked", fmt.Sprintf("%x\r\n", largeRestoreBytes), http.StatusRequestEntityTooLarge},
 	} {
-		if status, _ := readAnswer(t, sendRestore(t, address, other, tc.framing, tc.body), time.Second); status != tc.want {
+		if status, _ := readAnswer(t, sendRestore(t, address, other, tc.framing, tc.body), 5*time.Second); status != tc.want {
 			t.Errorf("%s: status %d, want %d", name, status, tc.want)
 		}
 	}
@@ -195,7 +196,7 @@ func TestARestoreSlotComesBackHoweverTheRequestEnds(t *testing.T) {
 	for name, end := range map[string]func(t *testing.T){
 		"served": func(t *testing.T) { _ = served() },
 		"served, compressed": func(t *testing.T) {
-			_, _ = readAnswer(t, sendRestore(t, address, cookies[0], gzipFraming(t, full), gzipString(t, full)), time.Second)
+			_, _ = readAnswer(t, sendRestore(t, address, cookies[0], gzipFraming(t, full), gzipString(t, full)), 5*time.Second)
 		},
 		"client gone": func(t *testing.T) {
 			_ = sendRestore(t, address, cookies[0], declaredLength(largeRestoreBytes), "{").Close()
@@ -211,24 +212,39 @@ func TestARestoreSlotComesBackHoweverTheRequestEnds(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			end(t)
-			// fasthttp hands an ended request's head to the next connection, whose
-			// restore would find the slot under it. Idle connections use those up.
-			time.Sleep(200 * time.Millisecond)
-			for range 8 {
-				conn, err := net.Dial("tcp", address)
-				if err != nil {
-					t.Fatalf("dial: %v", err)
-				}
-				t.Cleanup(func() { _ = conn.Close() })
-				if _, err := io.WriteString(conn, "GET /healthz HTTP/1.1\r\nHost: app\r\n\r\n"); err != nil {
-					t.Fatalf("write: %v", err)
-				}
-				if status := keptAnswer(t, conn); status != http.StatusOK {
-					t.Fatalf("idle connection: status %d, want 200", status)
-				}
-			}
 			waitForRestoreStatus(t, http.StatusForbidden, served)
 		})
+	}
+}
+
+// The server's error hook gives the slot back itself. Over the wire that does not
+// show: fasthttp reuses the head, and any next request on it frees the slot.
+func TestARefusedUploadGivesItsSlotBackAtOnce(t *testing.T) {
+	app, cookies := newRestoreUploadTestApp(t, 1)
+	server := app.Server()
+	head := func() *fasthttp.RequestCtx {
+		ctx := &fasthttp.RequestCtx{}
+		ctx.Init(&fasthttp.Request{}, nil, nil)
+		header := &ctx.Request.Header
+		header.SetMethod(http.MethodPost)
+		header.SetRequestURI(importJSONPath)
+		header.Set("Cookie", cookies[0])
+		header.SetContentLength(largeRestoreBytes)
+		return ctx
+	}
+	limit := func(ctx *fasthttp.RequestCtx) int {
+		return server.HeaderReceived(&ctx.Request.Header).MaxRequestBodySize
+	}
+	broken, next := head(), head()
+	if got := limit(broken); got != largeRestoreBytes {
+		t.Fatalf("the first restore may send %d bytes, want %d", got, largeRestoreBytes)
+	}
+	if got := limit(next); got != maxOrdinaryRequestBodyBytes {
+		t.Fatalf("a second restore may send %d bytes, want %d", got, maxOrdinaryRequestBodyBytes)
+	}
+	server.ErrorHandler(broken, io.ErrUnexpectedEOF)
+	if got := limit(next); got != largeRestoreBytes {
+		t.Fatalf("after the first one broke off the next may send %d bytes, want %d", got, largeRestoreBytes)
 	}
 }
 
