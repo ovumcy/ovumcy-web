@@ -16,6 +16,16 @@ import (
 const oidcExternalRequestTimeout = 10 * time.Second
 
 func (handler *Handler) StartOIDCLogin(c fiber.Ctx) error {
+	// Any site can navigate the owner here, and a new state would replace the
+	// one a sign-in in progress is waiting for. The state cookie is scoped to
+	// the callback path and never reaches this route; the binder does, and it
+	// outlives every flow minted with it. /login offers the start as a click.
+	reason, firstParty := firstPartyRequestRefusal(c)
+	if !firstParty && handler.requestOIDCBinder(c, time.Now()) != "" {
+		handler.logSecurityEvent(c, "auth.oidc_start", "denied", securityEventField("reason", reason))
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+	}
+
 	state, err := newOIDCAuthState(time.Now())
 	if err != nil {
 		// codecov:ignore:start -- defensive: newOIDCAuthState fails only on a crypto/rand error
@@ -51,7 +61,7 @@ func (handler *Handler) StartOIDCLogin(c fiber.Ctx) error {
 	// clearing on that request would let a stranger cancel the step-up the
 	// callback refuses to let it cancel. A step-up the owner abandoned still
 	// lapses on its own ten-minute bound.
-	if _, firstParty := firstPartyRequestRefusal(c); firstParty {
+	if firstParty {
 		handler.clearOIDCStepupCookie(c)
 		handler.clearOIDCStepupContinuationCookie(c)
 	}

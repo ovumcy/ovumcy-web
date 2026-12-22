@@ -674,8 +674,8 @@ func TestSSOSignInStartDropsAnAbandonedStepupContinuation(t *testing.T) {
 // retractions above (WEB-395 L2). GET /auth/oidc/start is a safe method the
 // CSRF middleware never validates, so any site can navigate the owner to it;
 // were a cross-site start allowed to drop the step-up, it would undo the
-// callback's refusal to let a stranger cancel one in progress. Only a
-// first-party start retracts; the sign-in itself still starts.
+// callback's refusal to let a stranger cancel one in progress. Such a start is
+// sent to /login and writes no cookie at all.
 func TestCrossSiteSSOSignInStartLeavesAStepupInFlight(t *testing.T) {
 	t.Parallel()
 
@@ -692,15 +692,72 @@ func TestCrossSiteSSOSignInStartLeavesAStepupInFlight(t *testing.T) {
 	request.Header.Set(headerSecFetchDest, secFetchDestDocument)
 	signInStart := mustAppResponse(t, fixture.app, request)
 	defer func() { _ = signInStart.Body.Close() }()
-	assertStatusCode(t, signInStart, http.StatusTemporaryRedirect)
+	assertRedirectsToLoginWithoutOIDCCookies(t, signInStart)
+}
 
-	for _, name := range []string{secureWireName(t, oidcStepupCookieName), secureWireName(t, oidcStepupContinuationCookieName)} {
-		if written := responseCookie(signInStart.Cookies(), name); written != nil {
-			t.Fatalf("a cross-site sign-in start must not touch %s, got Set-Cookie %q", name, written.String())
+func assertRedirectsToLoginWithoutOIDCCookies(t *testing.T, response *http.Response) {
+	t.Helper()
+
+	assertStatusCode(t, response, http.StatusSeeOther)
+	if location := response.Header.Get("Location"); location != "/login" {
+		t.Fatalf("expected a redirect to /login, got %q", location)
+	}
+	for _, name := range []string{oidcStateCookieName, oidcStepupCookieName, oidcStepupContinuationCookieName, oidcBinderCookieName} {
+		if written := responseCookie(response.Cookies(), secureWireName(t, name)); written != nil {
+			t.Fatalf("a start that is not first-party must not touch %s, got Set-Cookie for it", name)
 		}
 	}
-	if stateCookie := responseCookie(signInStart.Cookies(), secureWireName(t, oidcStateCookieName)); stateCookie == nil || strings.TrimSpace(stateCookie.Value) == "" {
-		t.Fatal("expected the cross-site sign-in start to still mint a state cookie")
+}
+
+// TestNonFirstPartySSOSignInStartKeepsTheSignInInProgress covers the state
+// cookie itself. It is scoped to the callback path, so the start never receives
+// it: the requests below carry what a browser would send there, the binder.
+func TestNonFirstPartySSOSignInStartKeepsTheSignInInProgress(t *testing.T) {
+	t.Parallel()
+
+	stub := newStubOIDCWorkflowService(true)
+	stub.authURL = "https://id.example.com/authorize"
+	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{cookieSecure: true, oidcService: stub})
+
+	start := func(site, dest, purpose, cookie string) *http.Response {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
+		request.Header.Set("Cookie", cookie)
+		request.Header.Set(headerSecFetchSite, site)
+		request.Header.Set(headerSecFetchDest, dest)
+		request.Header.Set(headerSecPurpose, purpose)
+		response := mustAppResponse(t, app, request)
+		t.Cleanup(func() { _ = response.Body.Close() })
+		return response
+	}
+
+	// With nothing in progress a link from another site still starts a sign-in.
+	first := start("cross-site", "document", "", "")
+	assertStatusCode(t, first, http.StatusTemporaryRedirect)
+	if state := responseCookie(first.Cookies(), secureWireName(t, oidcStateCookieName)); state == nil || state.Value == "" {
+		t.Fatal("a link from another site cannot start a sign-in")
+	}
+	binder := strings.TrimPrefix(withOIDCBinder(t, first, ""), "; ")
+	inProgress := stub.lastStartState
+
+	for _, refused := range []struct{ site, dest, purpose string }{
+		{"cross-site", "document", ""},
+		{"same-site", "document", ""},
+		{"cross-site", "image", ""},
+		{"same-origin", "iframe", ""},
+		{"same-origin", "document", "prefetch"},
+	} {
+		assertRedirectsToLoginWithoutOIDCCookies(t, start(refused.site, refused.dest, refused.purpose, binder))
+		if stub.lastStartState != inProgress {
+			t.Fatalf("a %s %s %s start reached the provider handshake", refused.site, refused.dest, refused.purpose)
+		}
+	}
+
+	// The owner's own click starts over.
+	restarted := start("same-origin", "document", "", binder)
+	assertStatusCode(t, restarted, http.StatusTemporaryRedirect)
+	if stub.lastStartState == inProgress {
+		t.Fatal("the owner's own start did not begin a new sign-in")
 	}
 }
 

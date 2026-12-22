@@ -187,6 +187,9 @@ func TestASVS_V6_3_3_ALinkFromAnotherSiteKeepsThePendingSetup(t *testing.T) {
 	if pending == "" {
 		t.Fatal("a link from another site cannot start setup")
 	}
+	if typed, _ := visit("none", "document", "", session); typed == "" {
+		t.Fatal("a typed address cannot start setup")
+	}
 	secret := totpSecretFromSetupPage(t, body)
 
 	for _, refused := range []struct{ site, dest, purpose, reason string }{
@@ -194,6 +197,7 @@ func TestASVS_V6_3_3_ALinkFromAnotherSiteKeepsThePendingSetup(t *testing.T) {
 		{"same-site", "document", "", "off_origin_initiator"},
 		{"same-origin", "iframe", "", "unsupported_destination"},
 		{"same-origin", "document", "prefetch", "speculative_load"},
+		{"none", "document", "", "no_initiator"},
 	} {
 		site := refused.site + " " + refused.dest + " " + refused.purpose
 		output.Reset()

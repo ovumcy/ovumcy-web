@@ -62,7 +62,13 @@ func (handler *Handler) ShowTOTPSetupPage(c fiber.Ctx) error {
 	// SameSite=Lax sends the session along with a link followed from another
 	// site, so without this any site could replace the key an owner has just
 	// scanned. The pending setup stays; starting over is a click on this page.
-	if reason, firstParty := firstPartyRequestRefusal(c); !firstParty {
+	// "none" passes the shared check as a typed URL, but a link opened from a
+	// mail or chat application states the same, so it does not start over either.
+	reason, firstParty := firstPartyRequestRefusal(c)
+	if firstParty && strings.EqualFold(strings.TrimSpace(c.Get(headerSecFetchSite)), secFetchSiteNone) {
+		reason, firstParty = "no_initiator", false
+	}
+	if !firstParty {
 		if _, err := handler.parseTOTPSetupCookie(c, user.ID); err == nil {
 			handler.logSecurityEvent(c, "settings.2fa.setup", "denied", securityEventField("reason", reason))
 			data["TOTPSetupPending"] = true
