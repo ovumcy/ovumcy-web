@@ -51,6 +51,13 @@ type totpChallengeInput struct {
 	Code string `json:"code" form:"code"`
 }
 
+// totpEnrollmentInput carries, beside the code, the id of the setup page it
+// was typed into; a client that does not read the page leaves SetupID empty.
+type totpEnrollmentInput struct {
+	Code    string `json:"code" form:"code"`
+	SetupID string `json:"setup_id" form:"setup_id"`
+}
+
 // forgotPasswordInput carries both step-1 (email only) and step-2 (email +
 // recovery code + the account's CURRENT password) submissions of
 // POST /api/v1/password-resets. Password is the account's existing password,

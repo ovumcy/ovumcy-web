@@ -34,6 +34,12 @@ func totpAlreadyEnabledErrorSpec() APIErrorSpec {
 	return authFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "totp already enabled")
 }
 
+// totpSetupReplacedErrorSpec answers an enrollment submit from a setup page
+// that a later visit replaced: its code belongs to a secret that is gone.
+func totpSetupReplacedErrorSpec() APIErrorSpec {
+	return authFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "totp setup replaced")
+}
+
 func totpInternalErrorSpec() APIErrorSpec {
 	return authFormErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "totp internal error")
 }

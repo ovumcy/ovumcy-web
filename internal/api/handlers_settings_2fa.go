@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"html/template"
@@ -79,11 +80,13 @@ func (handler *Handler) ShowTOTPSetupPage(c fiber.Ctx) error {
 
 	// Persist the raw secret in a short-lived sealed cookie so it survives the
 	// form submission without touching the database before the user confirms.
-	if err := handler.setTOTPSetupCookie(c, user.ID, key.Secret()); err != nil {
+	setupID := rand.Text()
+	if err := handler.setTOTPSetupCookie(c, user.ID, key.Secret(), setupID); err != nil {
 		handler.logSecurityEvent(c, "settings.2fa.setup", "cookie_failed")
 		return handler.respondMappedError(c, settingsLoadErrorSpec())
 	}
 
+	data["TOTPSetupID"] = setupID
 	data["QRDataURL"] = template.URL(qrDataURL) // #nosec G203 -- server-built data: URI from a server-rendered PNG, no user input
 	data["TOTPSecret"] = groupTOTPSecret(key.Secret())
 	return handler.render(c, "settings_2fa", data)
@@ -135,7 +138,7 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 		handler.clearTOTPSetupCookie(c)
 		return handler.respondMappedError(c, totpAlreadyEnabledErrorSpec())
 	}
-	rawSecret, err := handler.parseTOTPSetupCookie(c, user.ID)
+	pending, err := handler.parseTOTPSetupCookie(c, user.ID)
 	if err != nil {
 		return handler.respondMappedError(c, totpSessionExpiredErrorSpec())
 	}
@@ -144,10 +147,21 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 	// one, and its code is never used: a decoder may have filled the field
 	// before it stopped, and a code taken from half a body is not one the
 	// client sent.
-	input := totpChallengeInput{}
+	input := totpEnrollmentInput{}
 	if err := bindRequestBody(c, &input); err != nil {
 		return handler.respondMappedError(c, totpInvalidCodeErrorSpec())
 	}
+	// Every visit to the setup page replaces the pending secret, and under
+	// REQUIRE_TOTP every closed page leads there, so a second tab is enough to
+	// strand the first. Its codes cannot verify and are not guesses at the
+	// current secret: refused before the budget, uncounted, or five of them
+	// would lock a held account out of setup. The cookie stays, because it
+	// belongs to the newer page.
+	if input.SetupID != "" && input.SetupID != pending.SetupID {
+		handler.logSecurityError(c, "settings.2fa.verify", totpSetupReplacedErrorSpec())
+		return handler.respondMappedError(c, totpSetupReplacedErrorSpec())
+	}
+	rawSecret := pending.RawSecret
 	// A missing or wrong-length code is the caller's own input, refused before
 	// any budget is read and uncounted, like the disable route's blank password.
 	code := strings.TrimSpace(input.Code)

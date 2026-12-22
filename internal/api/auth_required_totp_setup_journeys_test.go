@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +80,57 @@ func TestASVS_V6_3_3_StepupCompletionsChangeNothingForAHeldAccount(t *testing.T)
 			t.Fatalf("the other device = %d, want 200", got)
 		}
 	})
+}
+
+// Every closed page leads to the setup page, which mints a new secret on each
+// visit, so a second tab strands the first one. Codes from the first must not
+// spend the budget that would then shut the account out of setup altogether.
+func TestASVS_V6_3_3_ASecondTabDoesNotLockTheAccountOutOfSetup(t *testing.T) {
+	app, database, handler := newOnboardingTestAppWithHandler(t)
+	user := createOnboardingTestUser(t, database, "totp-gate-tabs@example.com", "StrongPass1!", true)
+	session := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1!")
+	handler.SetRequireTOTP(true)
+
+	setupIDField := regexp.MustCompile(`name="setup_id" value="([A-Z2-7]{26})"`)
+	openSetup := func() (cookie, secret, setupID string) {
+		t.Helper()
+		page, body := totpGateRequest(t, app, http.MethodGet, totpSetupPagePath, session, nil)
+		match := setupIDField.FindStringSubmatch(body)
+		if match == nil {
+			t.Fatal("the setup form names no setup")
+		}
+		return totpSetupCookieName + "=" + responseCookieValue(page.Cookies(), totpSetupCookieName), totpSecretFromSetupPage(t, body), match[1]
+	}
+	submit := func(cookie, secret, setupID string) (*http.Response, string) {
+		t.Helper()
+		code, err := totp.GenerateCode(secret, time.Now())
+		if err != nil {
+			t.Fatalf("GenerateCode: %v", err)
+		}
+		return totpGateRequest(t, app, http.MethodPost, "/api/v1/users/current/2fa", session+"; "+cookie,
+			url.Values{"_method": {"PUT"}, "code": {code}, "password": {"StrongPass1!"}, "setup_id": {setupID}})
+	}
+
+	_, firstSecret, firstID := openSetup()
+	if closed, _ := totpGateRequest(t, app, http.MethodGet, "/dashboard", session, nil); closed.Header.Get("Location") != totpSetupPagePath {
+		t.Fatalf("second tab: %d Location %q, want the setup page", closed.StatusCode, closed.Header.Get("Location"))
+	}
+	cookie, secondSecret, secondID := openSetup()
+
+	// One more than the enrollment-code budget allows.
+	for attempt := range 6 {
+		refused, body := submit(cookie, firstSecret, firstID)
+		if refused.StatusCode != http.StatusConflict || !strings.Contains(body, "This setup page was replaced by a newer one.") {
+			t.Fatalf("attempt %d from the replaced page: %d %q, want 409 naming the newer page", attempt+1, refused.StatusCode, body)
+		}
+		if responseCookie(refused.Cookies(), totpSetupCookieName) != nil {
+			t.Fatal("the refusal touched the newer page's setup cookie")
+		}
+	}
+
+	if finished, body := submit(cookie, secondSecret, secondID); finished.StatusCode != http.StatusSeeOther || responseCookieValue(finished.Cookies(), authCookieName) == "" {
+		t.Fatalf("setup from the newer page: %d %q, want it to finish", finished.StatusCode, body)
+	}
 }
 
 // waitForEarlyTOTPStep keeps a test that depends on which step a code belongs

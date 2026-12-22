@@ -140,6 +140,7 @@
       class="space-y-4">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="_method" value="PUT">
+      <input type="hidden" name="setup_id" value="{{.TOTPSetupID}}">
       {{template "password_username_context_field" (dict "Value" .CurrentUser.Email)}}
 
       <div class="space-y-2">

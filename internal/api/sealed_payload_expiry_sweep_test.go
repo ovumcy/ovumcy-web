@@ -229,11 +229,11 @@ var sealedCookieExpiryProbes = map[string]sealedCookieExpiryProbe{
 	},
 	totpSetupCookieName: {
 		mint: func(handler *Handler, c fiber.Ctx) error {
-			return handler.setTOTPSetupCookie(c, sealedExpirySweepUserID, "JBSWY3DPEHPK3PXP")
+			return handler.setTOTPSetupCookie(c, sealedExpirySweepUserID, "JBSWY3DPEHPK3PXP", "sweep-setup")
 		},
 		honours: func(handler *Handler, c fiber.Ctx) bool {
-			secret, err := handler.parseTOTPSetupCookie(c, sealedExpirySweepUserID)
-			return err == nil && strings.TrimSpace(secret) != ""
+			pending, err := handler.parseTOTPSetupCookie(c, sealedExpirySweepUserID)
+			return err == nil && strings.TrimSpace(pending.RawSecret) != ""
 		},
 	},
 	oidcLinkPendingCookieName: {

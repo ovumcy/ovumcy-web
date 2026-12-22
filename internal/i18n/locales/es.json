@@ -1157,6 +1157,7 @@
   "settings.2fa.required_notice": "Este servidor exige la verificación en dos pasos. Actívala para continuar.",
   "settings.2fa.recovery_pointer": "A continuación, revisa tu código de recuperación en los ajustes de la cuenta:",
   "error.totp_already_enabled": "La autenticación de dos factores ya está activada en esta cuenta.",
+  "error.totp_setup_replaced": "Esta página de configuración se ha sustituido por una más reciente. Recárgala y escanea el nuevo código QR.",
 
   "error.totp_invalid_code": "Código de autenticación no válido. Inténtalo de nuevo.",
   "error.totp_session_expired": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
