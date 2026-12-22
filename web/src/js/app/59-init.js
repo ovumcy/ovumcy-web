@@ -39,6 +39,7 @@
     bindDayEditorForms();
     bindCalendarViews();
     bindOnboardingFlows();
+    completeCalendarFeedLink();
     bindRecoveryCodeTools();
     bindRecoveryCodeConfirmForms();
     consumeFocusAfterReload();

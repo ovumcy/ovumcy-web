@@ -929,6 +929,7 @@
   "settings.calendar_feed.reveal.title_rotated": "Il tuo nuovo link del feed del calendario",
   "settings.calendar_feed.reveal.subtitle": "Aggiungi questo link alla tua app di calendario per iscriverti ai tuoi giorni stimati.",
   "settings.calendar_feed.reveal.shown_once_warning": "Questo link viene mostrato solo una volta. Copialo ora: non potrai vederlo di nuovo. Se lo perdi, ruota il link dalle impostazioni.",
+  "settings.calendar_feed.reveal.add_host": "Scrivi l'indirizzo del tuo server davanti a questo link, ad esempio https://ovumcy.example.com.",
   "settings.calendar_feed.reveal.copy": "Copia link",
   "settings.calendar_feed.reveal.copied": "Link copiato.",
   "settings.calendar_feed.reveal.copy_failed": "Impossibile copiare il link. Copialo manualmente.",

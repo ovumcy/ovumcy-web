@@ -928,6 +928,7 @@
   "settings.calendar_feed.reveal.title_rotated": "Dit nye link til kalenderfeedet",
   "settings.calendar_feed.reveal.subtitle": "Tilføj linket i din kalenderapp for at abonnere på dine forventede dage.",
   "settings.calendar_feed.reveal.shown_once_warning": "Linket bliver kun vist denne ene gang, så kopiér det nu. Hvis du mister det, kan du lave et nyt under Indstillinger.",
+  "settings.calendar_feed.reveal.add_host": "Skriv din servers adresse foran linket, for eksempel https://ovumcy.example.com.",
   "settings.calendar_feed.reveal.copy": "Kopiér link",
   "settings.calendar_feed.reveal.copied": "Linket er kopieret.",
   "settings.calendar_feed.reveal.copy_failed": "Linket kunne ikke kopieres. Kopiér det selv.",

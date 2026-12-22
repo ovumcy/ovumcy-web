@@ -77,9 +77,9 @@ func (handler *Handler) RotateCalendarFeed(c fiber.Ctx) error {
 }
 
 // issueCalendarFeedToken is the shared generate/rotate body: mint + persist the
-// token via the service, build the absolute subscribe URL from the request base
-// URL, seal it into the one-time reveal cookie, and redirect to the reveal page.
-// rotated selects the reveal-page heading and the JSON status.
+// token via the service, build the subscribe URL, seal it into the one-time
+// reveal cookie, and redirect to the reveal page. rotated selects the
+// reveal-page heading and the JSON status.
 func (handler *Handler) issueCalendarFeedToken(c fiber.Ctx, mutation healthMutationKind, rotated bool) error {
 	user, ok := currentUser(c)
 	if !ok {
@@ -99,7 +99,7 @@ func (handler *Handler) issueCalendarFeedToken(c fiber.Ctx, mutation healthMutat
 	// The cookie names the minted selector, so it opens only the link it was
 	// sealed for.
 	_, err := handler.calendarFeedSettings.GenerateFeedToken(c.Context(), user.ID, options, func(token, selector string) error {
-		return handler.setCalendarFeedRevealCookie(c, user.ID, selector, handler.calendarFeedSubscribeURL(c, token), rotated)
+		return handler.setCalendarFeedRevealCookie(c, user.ID, selector, handler.calendarFeedSubscribeURL(token), rotated)
 	})
 	if err != nil {
 		// A save that failed after the seal queued a cookie naming a selector
@@ -204,6 +204,7 @@ func (handler *Handler) ShowCalendarFeedRevealPage(c fiber.Ctx) error {
 	return handler.render(c, "calendar_feed_reveal", fiber.Map{
 		"Title":               localizedPageTitle(currentMessages(c), "meta.title.calendar_feed", "Ovumcy | Calendar feed"),
 		"CalendarFeedURL":     state.FeedURL,
+		"CalendarFeedNoHost":  strings.HasPrefix(state.FeedURL, "/"),
 		"CalendarFeedRotated": state.Rotated,
 		"HideNavigation":      true,
 	})
@@ -232,17 +233,12 @@ func (handler *Handler) refuseCalendarFeedRevealRequest(c fiber.Ctx, reason stri
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }
 
-// calendarFeedSubscribeURL builds the absolute subscribe URL for a freshly
-// minted token. With PUBLIC_BASE_URL set it is built from that origin, so no
-// request header can choose the host the bearer URL is shown under. Unset, it
-// falls back to the request's own base URL (scheme + host — the forwarded host
-// when the peer is a trusted proxy), so an instance without the setting keeps
-// revealing a URL that works from the owner's network. The token comes straight
-// from GenerateCalendarFeedToken, so it is URL-path-safe.
-func (handler *Handler) calendarFeedSubscribeURL(c fiber.Ctx, token string) string {
-	base := handler.publicBaseURL
-	if base == "" {
-		base = strings.TrimRight(c.BaseURL(), "/")
-	}
-	return base + CalendarFeedRateLimitPrefix + "/" + token + calendarFeedRouteSuffix
+// calendarFeedSubscribeURL builds the subscribe URL for a freshly minted token
+// on the PUBLIC_BASE_URL origin. Unset, it is the path alone: a Host or
+// forwarded-host header is the caller's claim, and the bearer URL must never be
+// shown under a host the operator did not name. The reveal page then completes
+// the path in the browser from the address the owner opened. The token comes
+// straight from GenerateCalendarFeedToken, so it is URL-path-safe.
+func (handler *Handler) calendarFeedSubscribeURL(token string) string {
+	return handler.publicBaseURL + CalendarFeedRateLimitPrefix + "/" + token + calendarFeedRouteSuffix
 }

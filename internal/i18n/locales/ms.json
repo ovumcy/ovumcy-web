@@ -895,6 +895,7 @@
   "settings.calendar_feed.reveal.title_rotated": "Pautan suapan kalendar baharu anda",
   "settings.calendar_feed.reveal.subtitle": "Tambahkan pautan ini pada aplikasi kalendar anda untuk melanggan hari anggaran anda.",
   "settings.calendar_feed.reveal.shown_once_warning": "Pautan ini dipaparkan sekali sahaja. Salin sekarang - anda tidak dapat melihatnya lagi. Jika anda kehilangannya, putar pautan dari tetapan.",
+  "settings.calendar_feed.reveal.add_host": "Letakkan alamat pelayan anda di hadapan pautan ini, contohnya https://ovumcy.example.com.",
   "settings.calendar_feed.reveal.copy": "Salin pautan",
   "settings.calendar_feed.reveal.copied": "Pautan disalin.",
   "settings.calendar_feed.reveal.copy_failed": "Tidak dapat menyalin pautan. Salin secara manual.",

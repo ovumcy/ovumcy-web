@@ -517,6 +517,7 @@
   "settings.calendar_feed.reveal.title_rotated": "Votre nouveau lien de flux de calendrier",
   "settings.calendar_feed.reveal.subtitle": "Ajoutez ce lien à votre application de calendrier pour vous abonner à vos jours estimés.",
   "settings.calendar_feed.reveal.shown_once_warning": "Ce lien ne s'affiche qu'une seule fois. Copiez-le maintenant : vous ne pourrez plus le revoir. Si vous le perdez, renouvelez le lien depuis les paramètres.",
+  "settings.calendar_feed.reveal.add_host": "Ajoutez l'adresse de votre serveur devant ce lien, par exemple https://ovumcy.example.com.",
   "settings.calendar_feed.reveal.copy": "Copier le lien",
   "settings.calendar_feed.reveal.copied": "Lien copié.",
   "settings.calendar_feed.reveal.copy_failed": "Impossible de copier le lien. Copiez-le manuellement.",

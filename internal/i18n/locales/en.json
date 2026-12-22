@@ -929,6 +929,7 @@
   "settings.calendar_feed.reveal.title_rotated": "Your new calendar feed link",
   "settings.calendar_feed.reveal.subtitle": "Add this link to your calendar app to subscribe to your estimated days.",
   "settings.calendar_feed.reveal.shown_once_warning": "This link is shown only once. Copy it now — you cannot see it again. If you lose it, rotate the link from settings.",
+  "settings.calendar_feed.reveal.add_host": "Put your server's address in front of this link, for example https://ovumcy.example.com.",
   "settings.calendar_feed.reveal.copy": "Copy link",
   "settings.calendar_feed.reveal.copied": "Link copied.",
   "settings.calendar_feed.reveal.copy_failed": "Could not copy the link. Copy it manually.",

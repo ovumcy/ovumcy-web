@@ -46,8 +46,8 @@ type runtimeConfig struct {
 	// lasts. A set value that is not a day count in range refuses the boot.
 	RememberMeTTLDays int
 	// PublicBaseURL is PUBLIC_BASE_URL, validated by api.ParsePublicBaseURL:
-	// the origin the calendar-feed subscribe URL is built from. Empty keeps the
-	// request-derived URL. A malformed value refuses the boot.
+	// the origin the calendar-feed subscribe URL is built from. Empty reveals
+	// the path without a host. A malformed value refuses the boot.
 	PublicBaseURL string
 	// CalendarFeedFencePath is CALENDAR_FEED_FENCE_PATH: the file the boot-time
 	// restore fence keeps its non-rollbackable half in. It has to live OUTSIDE
