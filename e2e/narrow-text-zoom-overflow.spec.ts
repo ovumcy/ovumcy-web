@@ -137,7 +137,8 @@ async function frequenciesBelowTheirName(page: Page): Promise<{ rows: number; dr
 
 /** Every collapsible section open too: the settings toggle rows only overflow expanded. */
 async function zoomTextTo200(page: Page): Promise<void> {
-  // E2E_ZOOM_FONT=Verdana (or Arial) forces the body face, per css-text-zoom.md.
+  // E2E_ZOOM_FONT=Verdana (or Arial) forces the body face: the stack resolves to a different
+  // face on Linux CI than on Windows, and a wider one overflows at 320px.
   await page.evaluate((face) => {
     if (face) document.body.style.fontFamily = face;
     document.documentElement.style.fontSize = '32px';
