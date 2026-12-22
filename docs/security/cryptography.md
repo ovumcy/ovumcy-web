@@ -69,7 +69,7 @@ Every primitive the application itself applies. TLS is not in the list: the app 
 
 ## Key Management
 
-This policy follows the key life cycle of NIST SP 800-57 Part 1. Ovumcy has one long-lived key, `SECRET_KEY`; every other key it uses is derived from it in memory and never stored.
+This policy follows the key life cycle of NIST SP 800-57 Part 1. Ovumcy has one long-lived key, `SECRET_KEY`. Every other key it uses is derived from it in memory and never stored, with one exception: the rate-limit identity digest is an HMAC under `SECRET_KEY` itself, kept apart from the other uses by a fixed prefix on its input.
 
 | Stage | Rule |
 | --- | --- |
@@ -77,7 +77,7 @@ This policy follows the key life cycle of NIST SP 800-57 Part 1. Ovumcy has one 
 | Distribution | One instance, one key. Do not reuse it on another instance, and do not give it to the owners of accounts. |
 | Storage | A file readable only by the app's user, passed through `SECRET_KEY_FILE`. The app warns at start when other local users can read or change it. |
 | Access | The server process and the operator. |
-| Use | Only the purposes in the [SECRET_KEY Usage Map](#secret_key-usage-map), each under its own derived key. Never use it to encrypt backups, for TLS, or as a password. |
+| Use | Only the purposes in the [SECRET_KEY Usage Map](#secret_key-usage-map), each separated from the others as that map states. Never use it to encrypt backups, for TLS, or as a password. |
 | Backup | Keep one copy apart from the database backups: together they open every encrypted column. |
 | Rotation | Rotate when the key may have been exposed, when someone who could read it no longer should, or when its backup is lost track of. There is no fixed interval. |
 | Retirement | Destroy the old key once no backup that you may still restore depends on it. |
@@ -85,14 +85,14 @@ This policy follows the key life cycle of NIST SP 800-57 Part 1. Ovumcy has one 
 
 **Why there is no fixed interval.** The app holds one key at a time and has no tool to re-encrypt stored values. A rotation ends every session, stops two-factor sign-in for accounts that use it, and disconnects calendar feeds and webhooks. For a small self-hosted instance that cost outweighs a scheduled rotation, so the triggers above replace it. An operator whose own policy sets an interval can rotate on it, following [Secret Handling and Rotation](../self-hosted.md#secret-handling-and-rotation).
 
-What the derived keys may protect:
+What the keys may protect:
 
 | Key purpose | Protects | Must not protect |
 | --- | --- | --- |
 | Field encryption | Authenticator secrets, webhook addresses, the stored OIDC logout hint | Day records and notes, which are stored unencrypted (see [Protection Levels](data-handling.md#protection-levels)) |
-| Sealed cookies | Short-lived sign-in, recovery and enrollment state in the browser | Anything that must outlive the cookie |
+| Sealed cookies | The session cookie, and short-lived sign-in, recovery and enrollment state in the browser | Anything that must outlive the cookie |
 | Token signing | Session and password-reset tokens | Data that must stay secret: signing does not hide it |
-| Keyed identifiers | Calendar-feed verification, rate-limit keys, log pseudonyms | Passwords |
+| Keyed identifiers | Calendar-feed verification, key epoch and event ids, the day form's account binding, rate-limit keys, log pseudonyms | Passwords |
 
 Keys and secrets that Ovumcy uses but does not generate:
 
