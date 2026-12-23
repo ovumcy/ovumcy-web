@@ -142,13 +142,15 @@ func TestADownloadIsAuditedOnceWhenItEnds(t *testing.T) {
 		parts           int
 		err             error
 		leave           bool
+		method          string
 		outcome, reason string
 	}{
 		"sent whole":        {parts: 2, outcome: "success"},
 		"sent in parts":     {parts: 9, outcome: "success"},
 		"the session ended": {parts: 9, err: errAnswerSessionEnded, outcome: "denied", reason: "session ended during download"},
 		"a read failed":     {parts: 9, err: errors.New("read failed"), outcome: "failure", reason: "download broken off"},
-		"the client left":   {parts: 9, leave: true, outcome: "failure", reason: "client left before the end"},
+		"the client left":   {parts: 9, leave: true, outcome: "failure", reason: "client did not read to the end"},
+		"HEAD, never read":  {parts: 9, method: http.MethodHead, outcome: "success"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var output bytes.Buffer
@@ -171,7 +173,7 @@ func TestADownloadIsAuditedOnceWhenItEnds(t *testing.T) {
 					return make([]byte, 100<<10), nil
 				}, handler.egressEnd(c, exportCSVEgress))
 				if stream := c.Response().BodyStream(); stream != nil {
-					if strings.Contains(output.String(), dataExportAction) {
+					if testCase.method == "" && strings.Contains(output.String(), dataExportAction) {
 						t.Error("audited before the download ended")
 					}
 					if testCase.leave {
@@ -180,7 +182,7 @@ func TestADownloadIsAuditedOnceWhenItEnds(t *testing.T) {
 				}
 				return err
 			})
-			response, err := app.Test(httptest.NewRequest(http.MethodGet, "/", nil), fiber.TestConfig{Timeout: 10 * time.Second})
+			response, err := app.Test(httptest.NewRequest(testCase.method, "/", nil), fiber.TestConfig{Timeout: 10 * time.Second})
 			if err == nil {
 				_, err = io.ReadAll(response.Body)
 				_ = response.Body.Close()

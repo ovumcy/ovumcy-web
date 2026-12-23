@@ -294,7 +294,7 @@ func (handler *Handler) egressEnd(c fiber.Ctx, kind healthEgressKind) func(error
 	}
 	sent := line("success")
 	signedOut := line("denied", securityEventField("reason", "session ended during download"))
-	clientLeft := line("failure", securityEventField("reason", "client left before the end"))
+	clientLeft := line("failure", securityEventField("reason", "client did not read to the end"))
 	failed := line("failure", securityEventField("reason", "download broken off"))
 	return func(err error) {
 		switch {
