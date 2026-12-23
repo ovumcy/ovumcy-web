@@ -461,6 +461,67 @@ func TestSettingsSignOutOfADeviceOnAnOIDCAccountNeedsAFreshStepup(t *testing.T) 
 	}
 }
 
+// ASVS V7.5.2: a step-up one owner started ends nothing when it comes back under
+// another owner's session, neither that owner's devices nor the starter's. The
+// provider check behind the account check is told to pass, so only the account
+// check can refuse.
+func TestASVS_V7_5_2_ADeviceStepupRefusesAnotherOwnersSession(t *testing.T) {
+	t.Parallel()
+	for name, others := range map[string]bool{"one device": false, "every other device": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fixture := newOIDCStepupFixture(t, "sessions-stepup-starter@example.com")
+			fixture.oidcStub.reauthErr = nil
+			second := models.User{
+				Email: "sessions-stepup-second@example.com", Role: models.RoleOwner, OnboardingCompleted: true,
+				AuthSessionVersion: 1, CycleLength: 28, PeriodLength: 5, CreatedAt: time.Now().UTC(),
+			}
+			if err := fixture.database.Create(&second).Error; err != nil {
+				t.Fatalf("create the second owner: %v", err)
+			}
+			cookieName := secureWireName(t, authCookieName)
+			foreign := *fixture
+			foreign.authCookie = issueAuthCookieForUserNamed(t, second, cookieName)
+			devices := map[string]string{
+				"the starter's own":    fixture.authCookie,
+				"the starter's second": issueAuthCookieForUserNamed(t, fixture.user, cookieName),
+				"the other owner's":    foreign.authCookie,
+				"the other's second":   issueAuthCookieForUserNamed(t, second, cookieName),
+			}
+			assertAllOpen := func(when string) {
+				t.Helper()
+				for device, cookie := range devices {
+					if got := stepupFixtureDashboardStatus(t, fixture, cookie); got != http.StatusOK {
+						t.Errorf("%s: %s device = %d, want 200", when, device, got)
+					}
+				}
+			}
+			assertAllOpen("before")
+
+			target := oidcStepupSessionTargetOthers
+			if !others {
+				// The other owner's second device: the one its own session could end.
+				hashes := settingsPageSessionHashesFor(t, &foreign, foreign.authCookie)
+				if len(hashes) != 1 {
+					t.Fatalf("settings lists %d other devices, want 1", len(hashes))
+				}
+				target = hashes[0]
+			}
+			start := startSessionRevokeStepup(t, fixture, target)
+			callback := postOIDCStepupCallback(t, &foreign, readStepupCookie(t, start), extractStepupCallbackState(t, fixture), "callback-code")
+			assertAllOpen("after")
+
+			flash := responseCookie(callback.Cookies(), secureWireName(t, flashCookieName))
+			if flash == nil {
+				t.Fatalf("the callback answered %d with no flash cookie", callback.StatusCode)
+			}
+			if got, want := decodeFlashCookieForTest(t, flash.Value).SettingsError, settingsOIDCReauthMismatchErrorSpec().Key; got != want {
+				t.Fatalf("refusal = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // ASVS V7.5.2: the step-up refuses an account that holds a local password (its
 // gate stays the password) and a request that names no target.
 func TestSettingsSessionRevokeStepupRefusesAPasswordAccountAndAnEmptyTarget(t *testing.T) {
