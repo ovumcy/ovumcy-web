@@ -184,4 +184,8 @@ func TestUpgradeTOTPSecretCiphertextCASFailsClosedWhenTheUpdateErrors(t *testing
 	if applied {
 		t.Fatal("an upgrade that errored must never read as applied")
 	}
+
+	if applied, err := repo.ReencryptWebhookURLCiphertextCAS(context.Background(), user.ID, "stored", "resealed"); err == nil || applied {
+		t.Fatalf("re-encrypting an address on a closed database = %t, %v, want an error and nothing applied", applied, err)
+	}
 }

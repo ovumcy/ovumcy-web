@@ -80,7 +80,7 @@ func EncryptField(plaintext string, secretKey []byte, aad []byte) (string, error
 	}
 	payload, err := sealFieldCiphertext(plaintext, secretKey, aad)
 	if err != nil {
-		return "", err
+		return "", err // codecov:ignore -- the key was checked above, so only a crypto/rand error is left
 	}
 	return fieldCiphertextMarker + keyID + "." + payload, nil
 }

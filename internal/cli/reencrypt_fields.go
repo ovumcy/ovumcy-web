@@ -66,26 +66,19 @@ func runReencryptFieldsCommand(databaseConfig db.Config, fencePath string, secre
 		if runErr != nil {
 			return markOperatorWriteFailed(runErr)
 		}
-		if err := reportPreviousKeyNeed(ctx, repositories, []byte(secretKey), []byte(previousSecretKey), unopened, output); err != nil {
-			return failedAfter(rewritten, err)
+		failure := reportPreviousKeyNeed(ctx, repositories, []byte(secretKey), []byte(previousSecretKey), unopened, output)
+		if failure == nil && pending > 0 {
+			failure = fmt.Errorf("%d stored field(s) could not be rewritten; run this again, and see \"Secret Handling and Rotation\" in docs/self-hosted.md", pending)
 		}
-		if pending > 0 {
-			return failedAfter(rewritten, fmt.Errorf("%d stored field(s) could not be rewritten; run this again, and see \"Secret Handling and Rotation\" in docs/self-hosted.md", pending))
+		// Once a field was rewritten, the journal must say "failed", not "refused".
+		if failure != nil && rewritten > 0 {
+			return markOperatorWriteFailed(failure)
 		}
-		if rewritten == 0 {
+		if rewritten == 0 && failure == nil {
 			markOperatorUnchanged(action.unchanged)
 		}
-		return nil
+		return failure
 	})
-}
-
-// failedAfter makes the journal say "failed", not "refused", once a field was
-// rewritten.
-func failedAfter(rewritten int, err error) error {
-	if rewritten > 0 {
-		return markOperatorWriteFailed(err)
-	}
-	return err
 }
 
 // confirmServerStartedWithKey refuses a run before the server has started with
