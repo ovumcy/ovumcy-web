@@ -18,6 +18,14 @@ const AppStateKeyLastReminderRunDate = "last_reminder_run_date"
 // through its key-independent bcrypt hash.
 const AppStateKeyCalendarFeedKeyEpoch = "calendar_feed_key_epoch"
 
+// AppStateKeyFieldCiphertextFormat is the app_state key under which every start
+// records the stored-field form it reads and the id of its key
+// (security.FieldFormatMarker). `ovumcy reencrypt-fields` requires the value of
+// its own release and key, so a newer image cannot rewrite the fields of a
+// server that could not read them. An older release neither writes nor removes
+// it, so a downgrade that keeps the key leaves it standing.
+const AppStateKeyFieldCiphertextFormat = "field_ciphertext_format"
+
 // AppStateKeyCalendarFeedRestoreFence is the app_state key under which the
 // boot-time restore fence records the token identifying the run of this
 // instance that last wrote this database. Its twin lives OUTSIDE the database

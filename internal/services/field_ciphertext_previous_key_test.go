@@ -55,8 +55,9 @@ func requireUnderCurrentKey(t *testing.T, stored string, key []byte, aad []byte,
 	requireBound(t, key, stored, aad, want)
 }
 
-// A row the previous key sealed is an ordinary bound row to the boot pass, and
-// an unbound one it sealed is converted under the current key.
+// A row the previous key sealed is an ordinary bound row to the boot pass. An
+// unbound one it sealed is left as it is, and converted under the current key
+// only by the pass `ovumcy reencrypt-fields` runs.
 func TestASVS_V11_2_2_BootPassReadsRowsUnderThePreviousKey(t *testing.T) {
 	database := newTwoOwnerIntegrationDatabase(t, "rebind-previous")
 	fixture := loadUpgradeFixture(t)
@@ -107,7 +108,7 @@ func TestASVS_V11_2_2_BootPassReadsRowsUnderThePreviousKey(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	for column, want := range map[string]FieldRebindOutcome{
-		models.FieldColumnTOTPSecret:            {Rewritten: 1, AlreadyBound: 2},
+		models.FieldColumnTOTPSecret:            {AwaitingReencrypt: 1, AlreadyBound: 2},
 		models.FieldColumnWebhookURL:            {AlreadyBound: 2},
 		models.FieldColumnOIDCLogoutIDTokenHint: {AlreadyBound: 1},
 	} {
@@ -116,11 +117,27 @@ func TestASVS_V11_2_2_BootPassReadsRowsUnderThePreviousKey(t *testing.T) {
 			t.Fatalf("%s: got %+v, want %+v", column, got, want)
 		}
 	}
-	// The one conversion logs itself; a refusal says NOT converted.
-	if strings.Contains(logged.String(), "NOT converted") || strings.Count(logged.String(), "field rebind:") != 1 {
+	if logged.Len() != 0 {
 		t.Fatalf("a row under the previous key was reported: %q", logged.String())
 	}
+	if readUserCiphertext(t, database, 1, "totp_secret") != legacies[0] {
+		t.Fatal("the boot pass rewrote an unbound value only the previous key opens")
+	}
+	if needing, err := rebinder.CountNeedingPreviousKey(context.Background()); err != nil || needing != 6 {
+		t.Fatalf("count after the boot pass = %d, %v; want 6", needing, err)
+	}
 
+	outcomes, err = newRebinder(database, current).WithPreviousSecretKey(previous).ConvertPreviousKeyValues().Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run, converting: %v", err)
+	}
+	if got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret); got != (FieldRebindOutcome{Column: models.FieldColumnTOTPSecret, Rewritten: 1, AlreadyBound: 2}) {
+		t.Fatalf("converting pass = %+v", got)
+	}
+	// The one conversion logs itself; a refusal says NOT converted.
+	if strings.Contains(logged.String(), "NOT converted") || strings.Count(logged.String(), "field rebind:") != 1 {
+		t.Fatalf("log of the converting pass: %q", logged.String())
+	}
 	requireUnderCurrentKey(t, readUserCiphertext(t, database, 1, "totp_secret"), current, aadForTOTPSecret(1), plaintexts[0])
 	for name, pair := range map[string][2]string{
 		"named totp":    {readUserCiphertext(t, database, 2, "totp_secret"), named["totp"]},
@@ -136,6 +153,40 @@ func TestASVS_V11_2_2_BootPassReadsRowsUnderThePreviousKey(t *testing.T) {
 	if needing, err := rebinder.CountNeedingPreviousKey(context.Background()); err != nil || needing != 5 {
 		t.Fatalf("count after the pass = %d, %v; want 5", needing, err)
 	}
+}
+
+// A start with a mistyped SECRET_KEY and the right previous key must not take
+// the unbound rows over: once the typo is corrected and forgotten, nothing
+// would open them. A row the current key opens is still converted at boot, with
+// or without a previous key set.
+func TestASVS_V11_2_2_AStartWithAMistypedKeyLeavesUnboundRowsRecoverable(t *testing.T) {
+	database := newTwoOwnerIntegrationDatabase(t, "rebind-mistyped")
+	fixture := loadUpgradeFixture(t)
+	legacies, plaintexts := fixture.legacyCiphertexts(t, models.FieldColumnTOTPSecret)
+	user := createTwoOwnerUser(t, database, "mistyped-key@example.com", nil)
+	setUserCiphertext(t, database, user.ID, "totp_secret", legacies[0])
+	run := func(rebinder *FieldCiphertextRebinder) FieldRebindOutcome {
+		t.Helper()
+		outcomes, err := rebinder.Run(context.Background())
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		return outcomeFor(t, outcomes, models.FieldColumnTOTPSecret)
+	}
+
+	got := run(newRebinder(database, []byte(neverSet)).WithPreviousSecretKey(fixture.key()))
+	if got.AwaitingReencrypt != 1 || got.Rewritten != 0 || got.Pending() != 0 {
+		t.Fatalf("mistyped key: %+v, want the row left for the command", got)
+	}
+	if readUserCiphertext(t, database, user.ID, "totp_secret") != legacies[0] {
+		t.Fatal("a start under a mistyped key rewrote the row")
+	}
+
+	got = run(newRebinder(database, fixture.key()).WithPreviousSecretKey([]byte(neverSet)))
+	if got.Rewritten != 1 || got.AwaitingReencrypt != 0 {
+		t.Fatalf("the key that sealed the row: %+v, want it converted at boot", got)
+	}
+	requireUnderCurrentKey(t, readUserCiphertext(t, database, user.ID, "totp_secret"), fixture.key(), aadForTOTPSecret(user.ID), plaintexts[0])
 }
 
 // The count the start-up warning shows also holds an unbound value the previous
@@ -190,16 +241,21 @@ func TestASVS_V11_2_2_ADuplicatedValueIsRefusedUnderEitherKey(t *testing.T) {
 			setUserCiphertext(t, database, holder.ID, "totp_secret", held)
 			setUserCiphertext(t, database, copied.ID, "totp_secret", legacy)
 
-			outcomes, err := newRebinder(database, testCase.current).WithPreviousSecretKey(testCase.previous).Run(context.Background())
-			if err != nil {
-				t.Fatalf("Run: %v", err)
-			}
-			got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret)
-			if got.Duplicated != 1 || got.Rewritten != 0 || got.AlreadyBound != 1 {
-				t.Fatalf("outcome %+v, want the copy refused as duplicated", got)
-			}
-			if readUserCiphertext(t, database, copied.ID, "totp_secret") != legacy || readUserCiphertext(t, database, holder.ID, "totp_secret") != held {
-				t.Fatal("a duplicated value was rewritten")
+			for pass, rebinder := range map[string]*FieldCiphertextRebinder{
+				"boot":    newRebinder(database, testCase.current).WithPreviousSecretKey(testCase.previous),
+				"command": newRebinder(database, testCase.current).WithPreviousSecretKey(testCase.previous).ConvertPreviousKeyValues(),
+			} {
+				outcomes, err := rebinder.Run(context.Background())
+				if err != nil {
+					t.Fatalf("%s: Run: %v", pass, err)
+				}
+				got := outcomeFor(t, outcomes, models.FieldColumnTOTPSecret)
+				if got.Duplicated != 1 || got.Rewritten != 0 || got.AlreadyBound != 1 {
+					t.Fatalf("%s: outcome %+v, want the copy refused as duplicated", pass, got)
+				}
+				if readUserCiphertext(t, database, copied.ID, "totp_secret") != legacy || readUserCiphertext(t, database, holder.ID, "totp_secret") != held {
+					t.Fatalf("%s: a duplicated value was rewritten", pass)
+				}
 			}
 		})
 	}

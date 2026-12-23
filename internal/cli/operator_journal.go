@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -64,6 +65,10 @@ type operatorAction struct {
 	// found nothing to change. A no-op is not an operator action, so no row is
 	// written, the same suppression the notify pass applies to an empty pass.
 	unchanged *bool
+	// openRow, for a command that writes row by row, holds the id of the
+	// "failed" row openOperatorAction wrote before its first write. The row gets
+	// the real outcome at the end, and stays "failed" when the run is killed.
+	openRow *uint
 }
 
 // markOperatorUnchanged tells runJournaled the command changed nothing. A nil
@@ -94,6 +99,11 @@ func operatorOutcomeForError(err error) string {
 // case both are reported.
 func runJournaled(repo *db.OperatorActionRepository, action operatorAction, run func() error) error {
 	runErr := run()
+	if action.openRow != nil && *action.openRow != 0 {
+		ctx, cancel := bootstrap.PassContext()
+		defer cancel()
+		return joinJournalError(runErr, repo.Settle(ctx, *action.openRow, operatorOutcomeForError(runErr), time.Now()))
+	}
 	if runErr == nil && action.unchanged != nil && *action.unchanged {
 		return nil
 	}
@@ -106,6 +116,22 @@ func runJournaled(repo *db.OperatorActionRepository, action operatorAction, run 
 		target = 0
 	}
 	return joinJournalError(runErr, recordOperatorAction(repo, action, target, outcome))
+}
+
+// openOperatorAction writes the row of a command that is about to make its first
+// write. An error must stop the command before that write.
+func openOperatorAction(ctx context.Context, repo *db.OperatorActionRepository, action operatorAction) error {
+	id, err := repo.Open(ctx, models.OperatorAction{
+		OccurredAt: time.Now(),
+		Command:    action.command,
+		Outcome:    models.OperatorActionOutcomeFailed,
+		Flags:      strings.Join(action.flags, " "),
+	})
+	if err != nil {
+		return fmt.Errorf("the operator journal could not be written: %w", err)
+	}
+	*action.openRow = id
+	return nil
 }
 
 // recordOperatorAction appends the row. The time is the moment of the record,

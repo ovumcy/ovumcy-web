@@ -18,6 +18,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
 	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 	"github.com/ovumcy/ovumcy-web/internal/logstamp"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/reminders"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
@@ -84,6 +85,7 @@ func main() {
 	mustEnforceCalendarFeedKeyRotation(repositories, []byte(config.SecretKey))
 	mustRenormalizeAuthEmails(repositories)
 	mustRebindFieldCiphertexts(repositories, []byte(config.SecretKey), []byte(config.SecretKeyPrevious))
+	mustRecordFieldFormat(repositories, []byte(config.SecretKey))
 	recomputeDerivedLutealPhases(repositories, location)
 	// The session epoch is loaded AFTER the restore fence: a boot that saw a
 	// restore has already replaced it inside the revocation's transaction, so
@@ -472,8 +474,10 @@ func mustRenormalizeAuthEmails(repositories *db.Repositories) {
 // the boot: that account's second factor or webhook is then refused, exactly as
 // an undecryptable field is refused elsewhere.
 //
-// With a previous key set, every start then says in one warning how many stored
-// values still need it.
+// A legacy value only the previous key opens is left for
+// `ovumcy reencrypt-fields`: a mistyped SECRET_KEY must not take it over. With a
+// previous key set, every start then says in one warning how many stored values
+// still need it.
 func mustRebindFieldCiphertexts(repositories *db.Repositories, secretKey []byte, previous ...[]byte) {
 	ctx, cancel := bootPassContext()
 	defer cancel()
@@ -503,6 +507,20 @@ func mustRebindFieldCiphertexts(repositories *db.Repositories, secretKey []byte,
 	log.Print(previousKeyStartupWarning(needing, unopened, previousSecretKeySetting()))
 }
 
+// mustRecordFieldFormat records which stored-field form this server reads, and
+// under which key, for `ovumcy reencrypt-fields` to check before it writes.
+func mustRecordFieldFormat(repositories *db.Repositories, secretKey []byte) {
+	ctx, cancel := bootPassContext()
+	defer cancel()
+	marker, err := security.FieldFormatMarker(secretKey)
+	if err == nil {
+		err = repositories.AppState.Set(ctx, models.AppStateKeyFieldCiphertextFormat, marker)
+	}
+	if err != nil {
+		log.Fatalf("recording the field format failed: %s", logsafe.BootError(err)) // codecov:ignore -- reachable only when the DB fails between migration and this pass
+	}
+}
+
 // previousKeyStartupWarning is the one line a start with a previous key prints.
 // setting is the variable that supplied it. unopened counts the values left
 // untouched: with none that needs the key, they point at a mistyped one, which
@@ -527,7 +545,7 @@ func fieldCiphertextRebindStartupMessages(outcomes []services.FieldRebindOutcome
 	}
 	messages := make([]string, 0, len(outcomes))
 	for _, outcome := range outcomes {
-		if outcome.Rewritten == 0 && outcome.Pending() == 0 {
+		if outcome.Rewritten == 0 && outcome.Pending() == 0 && outcome.AwaitingReencrypt == 0 {
 			continue
 		}
 		message := fmt.Sprintf("field encryption: %s: %d row(s) rebound to their account", outcome.Column, outcome.Rewritten)
@@ -537,6 +555,9 @@ func fieldCiphertextRebindStartupMessages(outcomes []services.FieldRebindOutcome
 			// This column never opens the unbound format, so a value sealed
 			// under another key is counted as refused, never as unreadable.
 			message += fmt.Sprintf(", %d row(s) NOT converted and left untouched (%d changed during the pass, %d not bound to this column and account: moved here, damaged, or sealed with another SECRET_KEY, %d bound to another account or column (possible transplant)) — see docs/self-hosted.md, Upgrade notes", outcome.Pending(), outcome.Raced, outcome.Refused, outcome.Transplanted)
+		}
+		if outcome.AwaitingReencrypt > 0 {
+			message += fmt.Sprintf("; %d row(s) in the oldest format, sealed with the previous key, wait for `ovumcy reencrypt-fields`: two-factor sign-in is refused for their accounts until it has run", outcome.AwaitingReencrypt)
 		}
 		if outcome.ProbesExhausted > 0 {
 			message += fmt.Sprintf("; %d unclassified row(s) were not fully searched for another account's binding (probe budget spent), so a transplant among them may be unreported", outcome.ProbesExhausted)

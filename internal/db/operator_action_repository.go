@@ -28,13 +28,32 @@ func NewOperatorActionRepository(database *gorm.DB) *OperatorActionRepository {
 // model documents: the repository stamps nothing and trims nothing, so what is
 // stored is exactly what the command named.
 func (repo *OperatorActionRepository) Record(ctx context.Context, action models.OperatorAction) error {
+	_, err := repo.Open(ctx, action)
+	return err
+}
+
+// Open is Record for a row Settle will finish: it returns the row's id.
+func (repo *OperatorActionRepository) Open(ctx context.Context, action models.OperatorAction) (uint, error) {
 	if action.Command == "" {
-		return errors.New("operator action command is required")
+		return 0, errors.New("operator action command is required")
 	}
 	action.ID = 0
 	action.ReportedAt = nil
 	action.OccurredAt = action.OccurredAt.UTC()
-	return repo.database.WithContext(ctx).Create(&action).Error
+	err := repo.database.WithContext(ctx).Create(&action).Error
+	return action.ID, err
+}
+
+// Settle gives the row Open wrote its final outcome and time. It clears
+// reported_at, so a row a server start printed while the command still ran is
+// printed again with the result.
+func (repo *OperatorActionRepository) Settle(ctx context.Context, id uint, outcome string, occurredAt time.Time) error {
+	result := repo.database.WithContext(ctx).Model(&models.OperatorAction{}).Where("id = ?", id).
+		Updates(map[string]any{"outcome": outcome, "occurred_at": occurredAt.UTC(), "reported_at": nil})
+	if result.Error == nil && result.RowsAffected == 0 {
+		return errors.New("operator action row is gone")
+	}
+	return result.Error
 }
 
 // ListUnreported returns the rows no server start has printed yet, up to and
