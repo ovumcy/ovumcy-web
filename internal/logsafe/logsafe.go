@@ -36,7 +36,8 @@ var (
 	// submatch is the first three groups, the second whatever could be the
 	// remaining four. The match also takes in the token characters glued to
 	// either end, so it never leaves the opaque rule a run cut below its floor.
-	// A code with a space inside a group of four is not recognised.
+	// A code with a space inside a group of four is not recognised, and the last
+	// of seven groups stays readable when a letter or digit is glued to it.
 	spacedRecoveryCodePattern = regexp.MustCompile(`(?i)[a-z0-9_-]*OVUM((?:[\s-]*[a-z0-9]{4}){3})((?:[\s-]*(?:[a-z0-9]{4}){1,4}\b){0,4})[a-z0-9_-]*`)
 	// submittedCodePattern masks a submitted one-time code: a standalone run
 	// of exactly six digits, the length this app pins TOTP codes to (the
