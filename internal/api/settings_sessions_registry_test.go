@@ -280,10 +280,12 @@ func TestDeviceSignOutRefusesAPageFromAnotherAccount(t *testing.T) {
 	}
 	assertAuthCookieOpensDashboard(t, ctx, second, "second device after the refused sign-outs")
 
-	if response := submit(one, ownBinding); response.StatusCode != http.StatusSeeOther {
-		t.Fatalf("sign-out with the account's own binding = %d, want 303", response.StatusCode)
+	accepted := submit(one, ownBinding)
+	if accepted.StatusCode != http.StatusSeeOther {
+		t.Fatalf("sign-out with the account's own binding = %d, want 303", accepted.StatusCode)
 	}
 	assertAuthCookieIsRevoked(t, ctx, second, "second device")
+	ctx.authCookie = reissuedAuthCookie(t, accepted, authCookieName)
 	if response := submit(others, ownBinding); response.StatusCode != http.StatusSeeOther {
 		t.Fatalf("sign-out of the others with the account's own binding = %d, want 303", response.StatusCode)
 	}

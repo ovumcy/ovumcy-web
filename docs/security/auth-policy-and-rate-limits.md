@@ -52,8 +52,8 @@ asks for a second one, and none is weaker than the others.
 | Reset forced by the operator: `POST /api/v1/password-resets/redeem` | Password or single sign-on | An authenticator code or the unused recovery code, before the reset cookie is issued | Login or OIDC limit, then the TOTP budget |
 | First sign-in after sign-up: `GET /register/welcome` | The one-time sealed cookie from the sign-up, valid for 5 minutes | Refused: the owner signs in | One use |
 
-These routes replace the session of a device that is already signed in, after a change that ends the
-account's other sessions. Each needs that session and a fresh proof of identity: the current password, a
+These routes replace the session of a device that is already signed in, after a change that ends
+other sessions of the account. Each needs that session and a fresh proof of identity: the current password, a
 new sign-in at the provider, or, for `POST /api/v1/users/current/password/step-up`, the second factor.
 
 - `PUT /api/v1/users/current/password`
@@ -63,6 +63,7 @@ new sign-in at the provider, or, for `POST /api/v1/users/current/password/step-u
 - `POST /api/v1/users/current/data-wipe`
 - `POST /api/v1/users/current/oidc/link/confirm`, `DELETE /api/v1/users/current/oidc/identities/:id`
 - `DELETE /api/v1/users/current/sessions`
+- `DELETE /api/v1/users/current/sessions/:id`, which ends one other session and leaves the rest
 - `GET /auth/oidc/callback/continue`, which finishes a new sign-in at the provider
 
 Nothing else opens an account. The operator's commands set or clear credentials but never open a session.

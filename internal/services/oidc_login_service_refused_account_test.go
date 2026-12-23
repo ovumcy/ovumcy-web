@@ -21,7 +21,9 @@ func TestASVS_V16_2_1_ARefusedProviderSignInNamesTheAccountItResolved(t *testing
 	foreignRole := models.User{ID: 8, Email: stored, Role: "operator"}
 	enrolled := owner
 	enrolled.TOTPEnabled = true
-	linked := &stubOIDCIdentityStore{found: true, identity: models.OIDCIdentity{ID: 9, UserID: 8, Issuer: "https://id.example.com", Subject: "subject"}}
+	linked := func() *stubOIDCIdentityStore {
+		return &stubOIDCIdentityStore{found: true, identity: models.OIDCIdentity{ID: 9, UserID: 8, Issuer: "https://id.example.com", Subject: "subject"}}
+	}
 
 	cases := map[string]struct {
 		identities  *stubOIDCIdentityStore
@@ -30,8 +32,8 @@ func TestASVS_V16_2_1_ARefusedProviderSignInNamesTheAccountItResolved(t *testing
 		wantErr     error
 		want        string
 	}{
-		"linked, role refused":           {identities: linked, users: &stubOIDCUserStore{byID: foreignRole}, wantErr: ErrOIDCAccountUnavailable, want: stored},
-		"linked, second factor unusable": {identities: linked, users: &stubOIDCUserStore{byID: enrolled}, wantErr: ErrAuthSecondFactorUnavailable, want: stored},
+		"linked, role refused":           {identities: linked(), users: &stubOIDCUserStore{byID: foreignRole}, wantErr: ErrOIDCAccountUnavailable, want: stored},
+		"linked, second factor unusable": {identities: linked(), users: &stubOIDCUserStore{byID: enrolled}, wantErr: ErrAuthSecondFactorUnavailable, want: stored},
 		"by address, role refused":       {users: &stubOIDCUserStore{byEmailFound: true, byEmail: foreignRole}, wantErr: ErrOIDCAccountUnavailable, want: stored},
 		"by address, not linked":         {users: &stubOIDCUserStore{byEmailFound: true, byEmail: owner}, wantErr: ErrOIDCLinkRequiresConfirmation, want: stored},
 		"created, link not written":      {identities: &stubOIDCIdentityStore{createErr: errors.New("injected")}, users: &stubOIDCUserStore{}, provisioner: &stubOIDCAutoProvisioner{user: owner}, wantErr: ErrOIDCLinkFailed, want: stored},
