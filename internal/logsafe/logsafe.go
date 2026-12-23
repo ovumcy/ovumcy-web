@@ -106,8 +106,10 @@ func EscapeControl(value string) string {
 			builder.WriteRune(char)
 		case char <= unicode.MaxLatin1:
 			fmt.Fprintf(&builder, "\\x%02x", char)
-		default:
+		case char <= 0xffff:
 			fmt.Fprintf(&builder, "\\u%04x", char)
+		default:
+			fmt.Fprintf(&builder, "\\U%08x", char)
 		}
 		value = value[size:]
 	}

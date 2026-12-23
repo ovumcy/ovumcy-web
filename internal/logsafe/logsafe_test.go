@@ -31,7 +31,8 @@ func TestASVS_V16_4_1_EscapeControlLeavesNothingInvisible(t *testing.T) {
 		"a\u2028b\u2029c":               `a\u2028b\u2029c`,
 		"a\u0085b\u009bc":               `a\x85b\x9bc`,
 		"a\u202eb\u200bc":               `a\u202eb\u200bc`,
-		"a\xffb\u2028":                  `a\xffb\u2028`,
+		"a\xffb":                        `a\xffb`,
+		"a\U000e0001b":                  `a\U000e0001b`,
 		"\u00c9t\u00e9 \u2116 \ufffd 5": "\u00c9t\u00e9 \u2116 \ufffd 5",
 	} {
 		if got := EscapeControl(value); got != want {

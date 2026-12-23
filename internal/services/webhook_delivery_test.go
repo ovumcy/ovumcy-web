@@ -517,6 +517,19 @@ func TestASVS_V16_4_1_WebhookHostCannotAddToItsLogLine(t *testing.T) {
 			t.Errorf("%s logged %q, want %q", target, output, line)
 		}
 	}
+
+	httpsOnly := newWebhookDelivererWithResolver(false, WebhookURLPolicy{}, fakeResolver{})
+	for target, want := range map[string]string{
+		"http://a%C2%85b/":     "webhook delivery skipped: reason=scheme_not_allowed host=\"a\\u0085b\"\n",
+		"https://a%E2%80%A8b/": "webhook delivery failed: reason=transport_error host=\"a\\u2028b\"\n",
+	} {
+		output := captureLogOutput(t, func() {
+			_ = httpsOnly.Deliver(context.Background(), target, samplePayload())
+		})
+		if output != want {
+			t.Errorf("%s logged %q, want %q", target, output, want)
+		}
+	}
 }
 
 // ASVS V16.3.4: a delivery that stops at the TLS handshake says so in the log,
