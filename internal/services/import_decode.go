@@ -14,12 +14,28 @@ import (
 // body of them, a few KiB when compressed, used to take most of a small
 // server's memory before the entry count was looked at.
 
-// importPayloadEnvelope is what the file carries besides its entries.
 type importPayloadEnvelope struct {
+	Entries importEntryList `json:"entries"`
 	// LastPeriodStart is the export's additive, optional onboarding start. It is
 	// kept raw so a file from an older release (field absent) and a malformed
 	// value both leave the restore of the days untouched.
-	LastPeriodStart json.RawMessage
+	LastPeriodStart json.RawMessage `json:"last_period_start"`
+}
+
+// importEntryList decodes the list where it stands in the file, without a copy
+// of it. err is why its entries are refused; it is kept, not returned, because
+// of a repeated key only the last value counts.
+type importEntryList struct {
+	entries []importEntry
+	err     error
+}
+
+func (list *importEntryList) UnmarshalJSON(raw []byte) error {
+	if raw[0] != '[' && raw[0] != 'n' {
+		return errImportNotList
+	}
+	list.entries, list.err = decodeImportEntries(raw)
+	return nil
 }
 
 // importEntry is one exported day whose two lists decode in bounded memory. The
@@ -83,7 +99,10 @@ func (names importSymptomNames) each(visit func(name string) bool) {
 	}
 }
 
-var errImportNotStringList = errors.New("import value is not a list of strings")
+var (
+	errImportNotList       = errors.New("import value is not a list")
+	errImportNotStringList = errors.New("import value is not a list of strings")
+)
 
 // walkImportStrings reads a JSON list of strings value by value. As in a plain
 // decode into []string, null stands for an empty list and for an empty string.
@@ -115,54 +134,26 @@ func walkImportStrings(raw []byte, visit func(string) bool) error {
 	return nil
 }
 
-// decodeImportPayload reads the file's entries and its onboarding start. An
-// over-cap file is refused at entry MaxImportEntries+1, before the rest of the
-// list is read.
-func decodeImportPayload(raw []byte) (importPayloadEnvelope, []importEntry, error) {
-	// Settles the syntax of the whole document, so an error below can only be a
-	// value of the wrong type.
-	if !json.Valid(raw) {
-		return importPayloadEnvelope{}, nil, ErrImportMalformed
-	}
-
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	opening, err := decoder.Token()
-	if err != nil || (opening != nil && opening != json.Delim('{')) {
-		return importPayloadEnvelope{}, nil, ErrImportMalformed
-	}
-
+// decodeImportPayload returns the file's onboarding start, still raw, and its
+// entries.
+func decodeImportPayload(raw []byte) (json.RawMessage, []importEntry, error) {
 	var envelope importPayloadEnvelope
-	var entries []importEntry
-	for opening != nil && decoder.More() {
-		token, err := decoder.Token()
-		if err != nil {
-			return importPayloadEnvelope{}, nil, ErrImportMalformed
-		}
-		// Keys match without case, as they do in a decode into a struct.
-		name, _ := token.(string)
-		if strings.EqualFold(name, "entries") {
-			if entries, err = decodeImportEntries(decoder); err != nil {
-				return importPayloadEnvelope{}, nil, err
-			}
-			continue
-		}
-		var value json.RawMessage
-		if err := decoder.Decode(&value); err != nil {
-			return importPayloadEnvelope{}, nil, ErrImportMalformed
-		}
-		if strings.EqualFold(name, "last_period_start") {
-			envelope.LastPeriodStart = value
-		}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return nil, nil, ErrImportMalformed
 	}
-	return envelope, entries, nil
+	if envelope.Entries.err != nil {
+		return nil, nil, envelope.Entries.err
+	}
+	return envelope.LastPeriodStart, envelope.Entries.entries, nil
 }
 
-// decodeImportEntries reads the list the decoder stands at. An entry of the
-// wrong shape does not stop the count, so an over-cap file is told it is too
-// large whatever its entries hold.
-func decodeImportEntries(decoder *json.Decoder) ([]importEntry, error) {
+// decodeImportEntries refuses an over-cap list at entry MaxImportEntries+1,
+// before the rest of it is read. An entry of the wrong shape does not stop the
+// count, so an over-cap file is told it is too large whatever its entries hold.
+func decodeImportEntries(list []byte) ([]importEntry, error) {
+	decoder := json.NewDecoder(bytes.NewReader(list))
 	opening, err := decoder.Token()
-	if err != nil || (opening != nil && opening != json.Delim('[')) {
+	if err != nil {
 		return nil, ErrImportMalformed
 	}
 	if opening == nil {

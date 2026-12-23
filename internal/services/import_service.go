@@ -223,7 +223,7 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 		location = time.UTC
 	}
 
-	envelope, entries, err := decodeImportPayload(raw)
+	rawStart, entries, err := decodeImportPayload(raw)
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -242,7 +242,7 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 		}
 	}
 
-	onboardingStart, err := service.plannedOnboardingStart(ctx, userID, envelope.LastPeriodStart, now, location)
+	onboardingStart, err := service.plannedOnboardingStart(ctx, userID, rawStart, now, location)
 	if err != nil {
 		return ImportResult{}, err
 	}
