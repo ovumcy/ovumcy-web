@@ -660,6 +660,9 @@ func (service *AuthService) resolveAuthSession(ctx context.Context, limits model
 	if err := ValidateSupportedWebUser(&user); err != nil {
 		return nil, nil, err
 	}
+	if limits.ForSignOut {
+		limits.PastLimit = &claims.PastIdleLimit
+	}
 	// Per-device revocation: a session its owner ended is refused even though
 	// the account version still matches it.
 	if err := service.checkAuthSessionRegistry(ctx, limits, claims, now); err != nil {

@@ -31,6 +31,13 @@ var (
 	// code that is glued to a preceding word over-masks, which is the safe
 	// direction, while an anchor would let that same input through verbatim.
 	recoveryCodePattern = regexp.MustCompile(`(?i)OVUM-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}`)
+	// spacedRecoveryCodePattern finds a code of either length whose groups are
+	// typed with spaces, which the input normalizer accepts too. The first
+	// submatch is the first three groups, the second whatever could be the
+	// remaining four. The match also takes in the token characters glued to
+	// either end, so it never leaves the opaque rule a run cut below its floor.
+	// A code with a space inside a group of four is not recognised.
+	spacedRecoveryCodePattern = regexp.MustCompile(`(?i)[a-z0-9_-]*OVUM((?:[\s-]*[a-z0-9]{4}){3})((?:[\s-]*(?:[a-z0-9]{4}){1,4}\b){0,4})[a-z0-9_-]*`)
 	// submittedCodePattern masks a submitted one-time code: a standalone run
 	// of exactly six digits, the length this app pins TOTP codes to (the
 	// challenge field declares pattern="[0-9]{6}" and validation uses the RFC
@@ -44,6 +51,23 @@ var (
 // MaskOpaqueTokens replaces every long random-looking run with ":token".
 func MaskOpaqueTokens(value string) string {
 	return opaqueTokenPattern.ReplaceAllString(value, ":token")
+}
+
+// maskSpacedRecoveryCodes replaces a recovery code typed with spaces by
+// ":code". A match with no space in its first three groups is a whole code
+// followed by ordinary words, which the later rules mask without the words,
+// unless enough symbols follow to make it a seven-group code.
+func maskSpacedRecoveryCodes(value string) string {
+	return spacedRecoveryCodePattern.ReplaceAllStringFunc(value, func(match string) string {
+		groups := spacedRecoveryCodePattern.FindStringSubmatch(match)
+		first, rest := groups[1], groups[2]
+		spaced := strings.ContainsFunc(first, unicode.IsSpace)
+		sevenGroups := len(strings.Join(strings.Fields(rest), "")) >= 16 && strings.ContainsFunc(rest, unicode.IsSpace)
+		if !spaced && !sevenGroups {
+			return match
+		}
+		return ":code"
+	})
 }
 
 // EscapeControl renders every control character as a visible escape, so a
@@ -87,15 +111,17 @@ func BootError(err error) string {
 // that match into fragments which no longer meet the long rule's own length
 // floor — and those fragments would then be written out verbatim. Masking the
 // long shapes first makes them unconditional, and every placeholder written by
-// an earlier rule is inert for the rules that follow. The control-character
-// escape runs last, over the interior of the message: the trim above only
-// reaches its ends.
+// an earlier rule is inert for the rules that follow. The spaced-code rule runs
+// before them all: the opaque rule would take the unspaced part of a code and
+// leave the rest. The control-character escape runs last, over the interior of
+// the message: the trim above only reaches its ends.
 func Error(err error) string {
 	if err == nil {
 		return ""
 	}
 	msg := strings.TrimSpace(err.Error())
 	msg = emailPattern.ReplaceAllString(msg, ":email")
+	msg = maskSpacedRecoveryCodes(msg)
 	msg = opaqueTokenPattern.ReplaceAllString(msg, ":token")
 	msg = recoveryCodePattern.ReplaceAllString(msg, ":code")
 	msg = submittedCodePattern.ReplaceAllString(msg, ":code")

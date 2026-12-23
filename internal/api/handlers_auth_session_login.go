@@ -173,6 +173,10 @@ func (handler *Handler) Logout(c fiber.Ctx) error {
 		return handler.respondMappedError(c, spec)
 	}
 	sessionClaims, hasSession := currentAuthSession(c)
+	var idle []SecurityEventField
+	if hasSession && sessionClaims != nil && sessionClaims.PastIdleLimit {
+		idle = []SecurityEventField{securityEventField("idle", "true")}
+	}
 	// The revoke comes first and the budget check second: a sign-out the owner
 	// asked for must end the session even when the budget is spent, or an
 	// exhausted budget would keep a session alive on a device the owner is
@@ -188,7 +192,7 @@ func (handler *Handler) Logout(c fiber.Ctx) error {
 	// revoke and this browser is signed out as it asked.
 	if err := handler.authService.RevokeAuthSessions(c.Context(), user.ID); err != nil && !errors.Is(err, services.ErrAuthSessionVersionChanged) {
 		spec := authSessionRevokeErrorSpec()
-		handler.logSecurityError(c, "auth.logout", spec)
+		handler.logSecurityError(c, "auth.logout", spec, idle...)
 		if acceptsJSON(c) || isHTMX(c) {
 			return handler.respondMappedError(c, spec)
 		}
@@ -201,7 +205,7 @@ func (handler *Handler) Logout(c fiber.Ctx) error {
 	// The session has ended by this line on every branch below, so the audit
 	// record of it is written here rather than on the success answer alone: a
 	// refused sign-out still terminated a session and must not read as a bare 429.
-	handler.logSecurityEvent(c, "auth.logout", "success")
+	handler.logSecurityEvent(c, "auth.logout", "success", idle...)
 	if handler.authService.CheckAndRecordLogoutAttempt(
 		handler.secretKey,
 		requestClientKey(c),

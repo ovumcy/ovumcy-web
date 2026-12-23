@@ -64,6 +64,9 @@ type AuthSessionClaims struct {
 	// (models.AppStateKeyAuthSessionEpoch). ResolveAuthSession refuses a token
 	// whose epoch is absent, empty or not the one in force.
 	Epoch string `json:"ep"`
+	// PastIdleLimit is set by ResolveAuthSessionForSignOut for a session it let
+	// through past its idle limit. It is never part of the token.
+	PastIdleLimit bool `json:"-"`
 	jwt.RegisteredClaims
 }
 
