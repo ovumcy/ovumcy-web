@@ -20,7 +20,9 @@ import (
 // service's re-check under the lock answers ErrOnboardingCompletionNotNeeded.
 // Every route that completes onboarding (step 2's «Finish» and /complete) must
 // land the owner on the dashboard in the no-JS, HTMX and JSON shapes — never
-// the finish error and its failure audit — and must not complete twice.
+// the finish error and its failure audit — and must not complete twice. Step 2's
+// own columns roll back with the completion that was not needed, so no route
+// owes a success line for a write nobody kept.
 func TestOnboardingDoubleSubmitLandsOnTheDashboardInEveryFormat(t *testing.T) {
 	start := time.Date(2026, time.March, 2, 0, 0, 0, 0, time.UTC)
 
@@ -29,11 +31,9 @@ func TestOnboardingDoubleSubmitLandsOnTheDashboardInEveryFormat(t *testing.T) {
 		path    string
 		body    string
 		handler func(*Handler) fiber.Handler
-		// audited is the success line a route that wrote its own columns owes.
-		audited string
 	}{
-		{"step 2", "/api/v1/onboarding/steps/2", "cycle_length=28&period_length=5", func(h *Handler) fiber.Handler { return h.OnboardingStep2 }, "onboarding.cycle_update"},
-		{"complete", "/api/v1/onboarding/complete", "", func(h *Handler) fiber.Handler { return h.OnboardingComplete }, ""},
+		{"step 2", "/api/v1/onboarding/steps/2", "cycle_length=28&period_length=5", func(h *Handler) fiber.Handler { return h.OnboardingStep2 }},
+		{"complete", "/api/v1/onboarding/complete", "", func(h *Handler) fiber.Handler { return h.OnboardingComplete }},
 	}
 	formats := []struct {
 		name    string
@@ -98,11 +98,8 @@ func TestOnboardingDoubleSubmitLandsOnTheDashboardInEveryFormat(t *testing.T) {
 				if completed {
 					t.Fatal("expected the second completion to write nothing")
 				}
-				if strings.Contains(output.String(), `outcome="failure"`) {
-					t.Fatalf("expected no failure audit, got %q", output.String())
-				}
-				if route.audited != "" {
-					assertHealthDataMutationAudited(t, output.String(), route.audited, "success", "cycle_settings")
+				if strings.Contains(output.String(), `outcome="`) {
+					t.Fatalf("expected no audit line for a submit that kept nothing, got %q", output.String())
 				}
 			})
 		}
