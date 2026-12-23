@@ -544,7 +544,9 @@ Operator-relevant summary (the full, test-backed claim list lives in
   and the built-in scheduler. The server also logs a startup warning when
   `REGISTRATION_MODE=open` is combined with an explicit
   `WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false`, surfacing exactly this
-  multi-owner / publicly-reachable exposure at boot.
+  multi-owner / publicly-reachable exposure at boot. `ovumcy notify` reads its
+  own environment, so each run that has the block off logs one warning, whatever
+  the registration mode.
 - **Cloud deployments: keep the block on.** Delivery only sends a fixed body
   (JSON, or ntfy plain text) and discards the (size-capped) response, so there
   is no response-body exfiltration path; with the block off the residual risk is

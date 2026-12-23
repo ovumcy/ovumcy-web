@@ -228,6 +228,11 @@ var claimAnchors = []claimAnchor{
 		why:  "an operator advisory in the boot log; the mirror states the gate's default and that an explicit value wins, not the log line beside it",
 	},
 	{
+		name: "a notify run with the block off says so",
+		row:  "own environment lets it send to private addresses",
+		why:  "an operator advisory in the command's log, like the startup warning above",
+	},
+	{
 		name:   "a cycle-day reminder label leaves only on its opt-in",
 		row:    "label leaves the instance only for a rule whose owner opted in",
 		mirror: []string{"label leaves the instance only for a rule whose owner opted in"},
