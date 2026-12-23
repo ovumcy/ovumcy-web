@@ -61,9 +61,11 @@ func (repo *DailyLogRepository) ListByUser(ctx context.Context, userID uint) ([]
 	return repo.ListByUserRange(ctx, userID, nil, nil)
 }
 
-// noteBlanks is the white space strings.TrimSpace removes that a note can hold,
-// so the database and DayHasData agree on which notes are empty.
-const noteBlanks = " \t\n\v\f\r\u0085\u00a0"
+// noteBlanks is every character strings.TrimSpace removes, so the database and
+// DayHasData agree on which notes are empty.
+const noteBlanks = " \t\n\v\f\r\u0085\u00a0\u1680" +
+	"\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a" +
+	"\u2028\u2029\u202f\u205f\u3000"
 
 // markNotesLeftOut sets NoteLeftOut on the loaded days that have a note. scope
 // is the read's own owner and date filter.
