@@ -37,8 +37,8 @@ func isLanguageSwitchPageNavigation(c fiber.Ctx) bool {
 //
 // A refusal is the arm a cross-site post reaches (it carries no CSRF token), so
 // the page does not reflect what such a post names: the query keeps only the
-// current-path allowlist, and a path outside the plain page-path shape falls
-// back to "/".
+// current-path allowlist, and a path outside the plain page-path shape, or one
+// that would start a provider sign-in, falls back to "/".
 //
 // A refusal can run ahead of requestBodyLimitGuard (the edge limiter) or answer
 // its 413, so `next` is read only from the plain urlencoded body the /lang form
@@ -51,7 +51,7 @@ func languageSwitchBackPath(c fiber.Ctx) string {
 	}
 	back := services.SanitizeCurrentPathQuery(services.SanitizeRedirectPath(string(request.PostArgs().Peek("next")), "/"))
 	path, _, _ := strings.Cut(back, "?")
-	if !isPlainPagePath(path) {
+	if !isPlainPagePath(path) || services.IsProviderSignInPath(path) {
 		return "/"
 	}
 	return back

@@ -149,11 +149,11 @@ func isLocalRoutePathShape(path string) bool {
 	return true
 }
 
-// isProviderSignInPath reports whether a browser following localPath would reach
+// IsProviderSignInPath reports whether a browser following localPath would reach
 // a route of the provider sign-in, which acts on a plain GET. The path is judged
 // as the browser and the router read it: dot segments resolved, case ignored.
 // The rest of /auth/ holds a page (/auth/2fa) an owner does return to.
-func isProviderSignInPath(localPath string) bool {
+func IsProviderSignInPath(localPath string) bool {
 	resolved := strings.ToLower(path.Clean(localPath)) + "/"
 	return strings.HasPrefix(resolved, "/auth/oidc/")
 }
@@ -303,7 +303,7 @@ func SanitizeBackNavigationValue(value string) (string, bool) {
 		return "", false
 	}
 	nestedPath, _, _ := strings.Cut(nested, "?")
-	if !isLocalRoutePathShape(nestedPath) || isProviderSignInPath(nestedPath) {
+	if !isLocalRoutePathShape(nestedPath) || IsProviderSignInPath(nestedPath) {
 		return "", false
 	}
 	return nested, true
