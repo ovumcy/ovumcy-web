@@ -31,12 +31,11 @@ func (handler *Handler) ExportCSV(c fiber.Ctx) error {
 	if err != nil {
 		return handler.failEgress(c, exportCSVEgress, exportFetchLogsErrorSpec())
 	}
-	if err := handler.sendInParts(c, user.ID, days.Count(), exportCSVParts(days), handler.egressBrokenOff(c, exportCSVEgress)); err != nil {
+	if err := handler.sendInParts(c, user.ID, days.Count(), exportCSVParts(days), handler.egressEnd(c, exportCSVEgress)); err != nil {
 		return handler.failEgress(c, exportCSVEgress, unsentAnswerSpec(err, exportFetchLogsErrorSpec()))
 	}
 
 	setExportAttachmentHeaders(c, "text/csv", buildExportFilename(now, "csv"))
-	handler.logEgressSuccess(c, exportCSVEgress)
 	return nil
 }
 

@@ -281,25 +281,32 @@ func (handler *Handler) logEgressOutcome(c fiber.Ctx, kind healthEgressKind, out
 	handler.logAuditDomainEvent(c, healthEgressDomain, kind.action, outcome, kind.target, fields...)
 }
 
-// egressBrokenOff returns the audit of a download that ended early. Its success
-// is logged when its first bytes go out, so this is a second line. The request
-// is gone by then, so both lines it may need are written now.
-func (handler *Handler) egressBrokenOff(c fiber.Ctx, kind healthEgressKind) func(error) {
+// egressEnd returns the audit of a download sent in parts, to be called with how
+// it ended (sendInParts). The request is gone by then, so every line it may need
+// is written now.
+func (handler *Handler) egressEnd(c fiber.Ctx, kind healthEgressKind) func(error) {
 	if !handler.auditLogEnabled {
 		return func(error) {}
 	}
-	line := func(outcome string, reason string) string {
-		fields := append(kind.detailFields(), securityEventField("reason", reason))
+	line := func(outcome string, extra ...SecurityEventField) string {
+		fields := append(kind.detailFields(), extra...)
 		return formatSecurityEvent(c, kind.action, outcome, auditDomainFields(healthEgressDomain, kind.target, fields...)...)
 	}
-	ended := line("denied", "session ended during download")
-	failed := line("failure", "download broken off")
+	sent := line("success")
+	signedOut := line("denied", securityEventField("reason", "session ended during download"))
+	clientLeft := line("failure", securityEventField("reason", "client left before the end"))
+	failed := line("failure", securityEventField("reason", "download broken off"))
 	return func(err error) {
-		if errors.Is(err, errAnswerSessionEnded) {
-			log.Print(ended)
-			return
+		switch {
+		case err == nil:
+			log.Print(sent)
+		case errors.Is(err, errAnswerSessionEnded):
+			log.Print(signedOut)
+		case errors.Is(err, errAnswerClientLeft):
+			log.Print(clientLeft)
+		default:
+			log.Print(failed)
 		}
-		log.Print(failed)
 	}
 }
 

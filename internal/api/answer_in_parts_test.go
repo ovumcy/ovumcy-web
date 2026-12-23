@@ -37,7 +37,7 @@ func partsApp(handler *Handler, days int, count int, size int, onPart func(part 
 				return nil, err
 			}
 			return []byte(strings.Repeat("x", size)), nil
-		}, handler.egressBrokenOff(c, exportCSVEgress))
+		}, handler.egressEnd(c, exportCSVEgress))
 		if err != nil {
 			return c.SendStatus(http.StatusInternalServerError)
 		}
@@ -135,15 +135,20 @@ func TestSendInPartsRefusesARequestWithoutASession(t *testing.T) {
 	}
 }
 
-// A download that ends early leaves an audit line saying so beside the success
-// logged when it began.
-func TestABrokenOffDownloadIsAudited(t *testing.T) {
+// A download leaves one audit line, written when it ends and saying how: a cut
+// one never reads as a success. The line names the account.
+func TestADownloadIsAuditedOnceWhenItEnds(t *testing.T) {
 	for name, testCase := range map[string]struct {
+		parts           int
 		err             error
+		leave           bool
 		outcome, reason string
 	}{
-		"the session ended": {errAnswerSessionEnded, "denied", "session ended during download"},
-		"a read failed":     {errors.New("read failed"), "failure", "download broken off"},
+		"sent whole":        {parts: 2, outcome: "success"},
+		"sent in parts":     {parts: 9, outcome: "success"},
+		"the session ended": {parts: 9, err: errAnswerSessionEnded, outcome: "denied", reason: "session ended during download"},
+		"a read failed":     {parts: 9, err: errors.New("read failed"), outcome: "failure", reason: "download broken off"},
+		"the client left":   {parts: 9, leave: true, outcome: "failure", reason: "client left before the end"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var output bytes.Buffer
@@ -152,19 +157,51 @@ func TestABrokenOffDownloadIsAudited(t *testing.T) {
 			defer log.SetOutput(original)
 
 			handler := &Handler{longAnswers: historygate.New(concurrentLongAnswers), auditLogEnabled: true}
-			app := partsApp(handler, longAnswerDays+1, 9, 100<<10, failAt(6, func() error { return testCase.err }))
+			app := fiber.New()
+			app.Get("/", func(c fiber.Ctx) error {
+				c.Locals(contextUserKey, &models.User{ID: 41, Role: models.RoleOwner})
+				sent := 0
+				err := handler.sendParts(c, 41, longAnswerDays+1, func(context.Context) ([]byte, error) {
+					if sent++; sent > testCase.parts {
+						return nil, io.EOF
+					}
+					if sent == 6 && testCase.err != nil {
+						return nil, testCase.err
+					}
+					return make([]byte, 100<<10), nil
+				}, handler.egressEnd(c, exportCSVEgress))
+				if stream := c.Response().BodyStream(); stream != nil {
+					if strings.Contains(output.String(), dataExportAction) {
+						t.Error("audited before the download ended")
+					}
+					if testCase.leave {
+						return c.Response().CloseBodyStream()
+					}
+				}
+				return err
+			})
 			response, err := app.Test(httptest.NewRequest(http.MethodGet, "/", nil), fiber.TestConfig{Timeout: 10 * time.Second})
 			if err == nil {
 				_, err = io.ReadAll(response.Body)
 				_ = response.Body.Close()
 			}
-			if err == nil {
-				t.Fatal("a cut answer ended cleanly")
+			if (err != nil) != (testCase.err != nil) {
+				t.Fatalf("the answer ended with %v", err)
 			}
-			assertLongAnswerTurnIsFree(t, handler)
+			if release, err := handler.longAnswers.Acquire(t.Context(), 41); err != nil {
+				t.Fatal(err)
+			} else {
+				release()
+			}
 			log.SetOutput(original)
-			assertHealthEgressAudited(t, output.String(), dataExportAction, testCase.outcome, exportEgressTarget,
-				securityEventField("export_format", "csv"), securityEventField("reason", testCase.reason))
+			if lines := strings.Count(output.String(), fmt.Sprintf("action=%q", dataExportAction)); lines != 1 {
+				t.Fatalf("%d audit lines, want 1:\n%s", lines, output.String())
+			}
+			fields := []SecurityEventField{securityEventField("export_format", "csv"), securityEventField("user_id", "41")}
+			if testCase.reason != "" {
+				fields = append(fields, securityEventField("reason", testCase.reason))
+			}
+			assertHealthEgressAudited(t, output.String(), dataExportAction, testCase.outcome, exportEgressTarget, fields...)
 		})
 	}
 }
@@ -200,31 +237,36 @@ func TestAShortAnswerThatGrewTakesATurn(t *testing.T) {
 }
 
 // A reader that asks again after the end gets the same end and starts no read.
-// Only an end that is not the client's own is reported.
+// Its first end is the one told, once, whatever the close after it.
 func TestPartStreamStaysEnded(t *testing.T) {
 	left, leave := context.WithCancel(t.Context())
 	leave()
+	failure := errors.New("read failed")
 	for _, testCase := range []struct {
-		ctx      context.Context
-		end      error
-		reported int
+		ctx       context.Context
+		end, told error
 	}{
-		{t.Context(), io.EOF, 0}, {t.Context(), errors.New("read failed"), 1}, {left, errors.New("read failed"), 0},
+		{t.Context(), io.EOF, nil}, {t.Context(), failure, failure}, {left, failure, errAnswerClientLeft},
 	} {
-		end, reads, finished, reported := testCase.end, 0, 0, 0
+		end, reads, finished := testCase.end, 0, 0
+		var told []error
 		stream := &partStream{
-			ctx:       testCase.ctx,
-			next:      func(context.Context) ([]byte, error) { reads++; return nil, end },
-			finish:    func() { finished++ },
-			brokenOff: func(error) { reported++ },
+			ctx:    testCase.ctx,
+			next:   func(context.Context) ([]byte, error) { reads++; return nil, end },
+			finish: func() { finished++ },
+			onEnd:  func(err error) { told = append(told, err) },
 		}
 		for range 2 {
 			if count, err := stream.Read(make([]byte, 8)); count != 0 || !errors.Is(err, end) {
 				t.Fatalf("Read = %d, %v; want 0, %v", count, err, end)
 			}
 		}
-		if reads != 1 || finished != 1 || reported != testCase.reported {
-			t.Fatalf("%d reads, %d finishes and %d reports, want 1, 1 and %d", reads, finished, reported, testCase.reported)
+		if reads != 1 || finished != 1 {
+			t.Fatalf("%d reads and %d finishes, want 1 and 1", reads, finished)
+		}
+		_ = stream.Close()
+		if len(told) != 1 || told[0] != testCase.told {
+			t.Fatalf("told %v, want one end: %v", told, testCase.told)
 		}
 	}
 }

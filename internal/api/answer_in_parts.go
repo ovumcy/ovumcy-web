@@ -40,6 +40,9 @@ type answerPart func(ctx context.Context) ([]byte, error)
 // with no longer stands.
 var errAnswerSessionEnded = errors.New("the session ended while its answer was on the way")
 
+// errAnswerClientLeft is the end of an answer whose client stopped reading it.
+var errAnswerClientLeft = errors.New("the client left while its answer was on the way")
+
 // historyReadTurns gives every request a turn it takes with its first
 // whole-history read and holds until it is answered.
 func historyReadTurns(gate *historygate.Gate) fiber.Handler {
@@ -54,16 +57,17 @@ func historyReadTurns(gate *historygate.Gate) fiber.Handler {
 // sendInParts answers with the parts next yields. days is how many days the
 // answer covers. An error it returns means nothing was sent. One that comes
 // later breaks the download off, so a client cannot take a cut file for a whole
-// one, and is given to brokenOff. A session that was signed out, or whose
-// account was cleared or deleted, gets no further part.
-func (handler *Handler) sendInParts(c fiber.Ctx, owner uint, days int, next answerPart, brokenOff func(error)) error {
+// one. A session that was signed out, or whose account was cleared or deleted,
+// gets no further part. Unless sendInParts returns an error, onEnd is called
+// once when the answer ends: with nil after the last part, else with the reason.
+func (handler *Handler) sendInParts(c fiber.Ctx, owner uint, days int, next answerPart, onEnd func(error)) error {
 	checkSession := handler.sessionCheck(c)
 	return handler.sendParts(c, owner, days, func(ctx context.Context) ([]byte, error) {
 		if err := checkSession(ctx); err != nil {
 			return nil, err
 		}
 		return next(ctx)
-	}, brokenOff)
+	}, onEnd)
 }
 
 // sessionCheck returns the check authenticateRequest made of this request's
@@ -91,7 +95,7 @@ func unsentAnswerSpec(err error, failedRead APIErrorSpec) APIErrorSpec {
 	return failedRead
 }
 
-func (handler *Handler) sendParts(c fiber.Ctx, owner uint, days int, next answerPart, brokenOff func(error)) error {
+func (handler *Handler) sendParts(c fiber.Ctx, owner uint, days int, next answerPart, onEnd func(error)) error {
 	var release func()
 	streaming := false
 	defer func() {
@@ -114,6 +118,7 @@ func (handler *Handler) sendParts(c fiber.Ctx, owner uint, days int, next answer
 	for len(built) < wholeAnswerBytes {
 		part, err := next(c.Context())
 		if errors.Is(err, io.EOF) {
+			onEnd(nil)
 			return c.Send(built)
 		}
 		if err != nil {
@@ -137,7 +142,7 @@ func (handler *Handler) sendParts(c fiber.Ctx, owner uint, days int, next answer
 	})
 	context.AfterFunc(ctx, finish)
 	streaming = true
-	return c.SendStream(&partStream{ctx: ctx, next: next, built: built, finish: finish, brokenOff: brokenOff})
+	return c.SendStream(&partStream{ctx: ctx, next: next, built: built, finish: finish, onEnd: onEnd})
 }
 
 // partStream is the body of a long answer.
@@ -147,8 +152,8 @@ type partStream struct {
 	built  []byte
 	ended  error
 	finish func()
-	// brokenOff is told why an answer ended early, unless its client left.
-	brokenOff func(error)
+	onEnd  func(error)
+	told   sync.Once
 }
 
 // Read runs after the handler has returned, outside the recover middleware, so
@@ -177,13 +182,16 @@ func (stream *partStream) Read(into []byte) (count int, err error) {
 func (stream *partStream) end(err error) error {
 	clientLeft := errors.Is(stream.ctx.Err(), context.Canceled)
 	switch {
-	case errors.Is(err, io.EOF) || clientLeft:
+	case errors.Is(err, io.EOF):
+		stream.tell(nil)
+	case clientLeft:
+		stream.tell(errAnswerClientLeft)
 	case errors.Is(err, errAnswerSessionEnded):
 		log.Print("answer broken off: its session ended")
-		stream.brokenOff(err)
+		stream.tell(err)
 	default:
 		log.Print("answer broken off: a later part could not be read")
-		stream.brokenOff(err)
+		stream.tell(err)
 	}
 	stream.ended = err
 	stream.finish()
@@ -192,8 +200,14 @@ func (stream *partStream) end(err error) error {
 
 // Close is called by the server when the body was sent or is no longer wanted.
 func (stream *partStream) Close() error {
+	stream.tell(errAnswerClientLeft)
 	stream.finish()
 	return nil
+}
+
+// tell passes on the first end of the answer; a later one changes nothing.
+func (stream *partStream) tell(err error) {
+	stream.told.Do(func() { stream.onEnd(err) })
 }
 
 // jsonArray is a JSON document split around the one array in it that is written
