@@ -265,17 +265,32 @@ func TestALongAnswerStopsWhenItsSessionEnds(t *testing.T) {
 			for _, path := range []string{"/api/v1/exports/json", "/api/v1/exports/csv", daysPath} {
 				var reads atomic.Int32
 				var ended error
-				history.onPartRead(func(*gorm.DB) {
-					if reads.Add(1) == 6 {
-						ended = end(history)
+				endAtPart := func(part int32) func(*gorm.DB) {
+					return func(*gorm.DB) {
+						if reads.Add(1) == part {
+							ended = end(history)
+						}
 					}
-				})
-				_, _, err := history.get(path, "identity")
-				if ended != nil {
-					t.Fatalf("end the session: %v", ended)
 				}
-				if err == nil || reads.Load() != 6 {
-					t.Fatalf("GET %s: err %v after %d parts, want it broken off after the 6th", path, err, reads.Load())
+				for _, encoding := range []string{"identity", "gzip"} {
+					reads.Store(0)
+					history.onPartRead(endAtPart(6))
+					_, _, err := history.get(path, encoding)
+					if err == nil || ended != nil || reads.Load() != 6 {
+						t.Fatalf("GET %s (%s): err %v after %d parts (end the session: %v), want it broken off after the 6th", path, encoding, err, reads.Load(), ended)
+					}
+					history.restoreSession(t)
+				}
+
+				// Ended before the first part: a refusal, not a server fault.
+				reads.Store(0)
+				history.onPartRead(func(*gorm.DB) { t.Error("a part was read for an ended session") })
+				beforeParts := endAtPart(1)
+				history.historyRead.Store(&beforeParts)
+				response, _, err := history.get(path, "identity")
+				history.historyRead.Store(nil)
+				if err != nil || ended != nil || response.StatusCode != http.StatusUnauthorized {
+					t.Fatalf("GET %s, its session ended before the first part: %v, %v (end the session: %v), want a 401", path, response, err, ended)
 				}
 				history.restoreSession(t)
 			}
@@ -379,8 +394,9 @@ func TestPagesOfOneAccountTakeTurnsReadingItsHistory(t *testing.T) {
 }
 
 // longHistoryMemoryLimit is what one account's parallel requests may add to the
-// live heap. The example deployments give the app 512 MiB.
-const longHistoryMemoryLimit = 160 << 20
+// live heap. They add about 30 MiB, and several times that once a history read
+// carries the notes or takes no turn.
+const longHistoryMemoryLimit = 80 << 20
 
 // An account full of the longest notes opens every page and export several
 // times at once. Before the reads were bounded, six dashboards of 20 000 such

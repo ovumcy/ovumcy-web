@@ -55,7 +55,7 @@ func (handler *Handler) ExportJSON(c fiber.Ctx) error {
 		return handler.failEgress(c, exportJSONEgress, exportBuildErrorSpec()) // codecov:ignore -- unreachable: the export payload is always marshalable
 	}
 	if err := handler.sendInParts(c, user.ID, days.Count(), jsonArrayParts(exportJSONDocument(serialized), days.NextJSONEntries, encodeExportJSONEntry), handler.egressBrokenOff(c, exportJSONEgress)); err != nil {
-		return handler.failEgress(c, exportJSONEgress, exportFetchLogsErrorSpec())
+		return handler.failEgress(c, exportJSONEgress, unsentAnswerSpec(err, exportFetchLogsErrorSpec()))
 	}
 
 	setExportAttachmentHeaders(c, fiber.MIMEApplicationJSON, buildExportFilename(now, "json"))
