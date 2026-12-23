@@ -155,6 +155,10 @@ type OIDCLoginResult struct {
 	// only two ways to complete the link are the authenticated Settings
 	// step-up and the operator CLI.
 	PendingLinkClaims *security.OIDCClaims
+	// RefusedAccountEmail is the login email of the account a refused sign-in
+	// resolved to, "" where it resolved to none or to an address two accounts
+	// share. It feeds the audit line's account reference and grants nothing.
+	RefusedAccountEmail string
 }
 
 type OIDCLoginService struct {
@@ -405,7 +409,7 @@ func (service *OIDCLoginService) Authenticate(ctx context.Context, code string, 
 		return result, err
 	}
 	if err != nil {
-		return OIDCLoginResult{}, err
+		return OIDCLoginResult{RefusedAccountEmail: result.RefusedAccountEmail}, err
 	}
 	// Session issuance parity (docs/security/oidc-and-sessions.md): a linked
 	// identity re-authenticating here must clear the same second factor the
@@ -413,7 +417,7 @@ func (service *OIDCLoginService) Authenticate(ctx context.Context, code string, 
 	// (SECRET_KEY rotation) is refused, because OIDC alone is one factor
 	// (WEB-621).
 	if secondFactorUnavailable(result.User, service.totp) {
-		return OIDCLoginResult{}, ErrAuthSecondFactorUnavailable
+		return OIDCLoginResult{RefusedAccountEmail: result.User.Email}, ErrAuthSecondFactorUnavailable
 	}
 	result.ResetCause = service.resetCause(result.User)
 	result.RequiresPasswordReset = result.ResetCause != ""
@@ -437,7 +441,7 @@ func (service *OIDCLoginService) authenticateExchange(ctx context.Context, excha
 
 	user, autoProvisioned, err := service.resolveUserForClaims(ctx, claims, loginTime)
 	if err != nil {
-		return OIDCLoginResult{}, err
+		return OIDCLoginResult{RefusedAccountEmail: user.Email}, err
 	}
 
 	// Defence against malicious / sloppy upstream IdP asserting an email that
@@ -448,13 +452,14 @@ func (service *OIDCLoginService) authenticateExchange(ctx context.Context, excha
 	// users are unaffected — by definition no other party holds that email.
 	if !autoProvisioned {
 		return OIDCLoginResult{
-			User:              user,
-			PendingLinkClaims: &claims,
+			User:                user,
+			PendingLinkClaims:   &claims,
+			RefusedAccountEmail: user.Email,
 		}, ErrOIDCLinkRequiresConfirmation
 	}
 
 	if err := service.linkIdentity(ctx, user.ID, claims, loginTime); err != nil {
-		return OIDCLoginResult{}, err
+		return OIDCLoginResult{RefusedAccountEmail: user.Email}, err
 	}
 
 	return OIDCLoginResult{
@@ -744,7 +749,7 @@ func (service *OIDCLoginService) authenticateLinkedIdentity(ctx context.Context,
 		return OIDCLoginResult{}, true, ErrOIDCIdentityResolveFailed
 	}
 	if err := ValidateSupportedWebUser(&user); err != nil {
-		return OIDCLoginResult{}, true, ErrOIDCAccountUnavailable
+		return OIDCLoginResult{RefusedAccountEmail: user.Email}, true, ErrOIDCAccountUnavailable
 	}
 	_ = service.identities.TouchLastUsed(ctx, identity.ID, identity.UserID, loginTime)
 	return OIDCLoginResult{User: user}, true, nil
@@ -801,6 +806,8 @@ func (service *OIDCLoginService) findUserByEmail(ctx context.Context, normalized
 	return user, found, nil
 }
 
+// findOrProvisionUser answers an account whose role it refuses with that
+// account beside the error, so the refusal can be logged against it.
 func (service *OIDCLoginService) findOrProvisionUser(ctx context.Context, normalizedEmail string, loginTime time.Time) (models.User, bool, error) {
 	user, found, err := service.findUserByEmail(ctx, normalizedEmail)
 	if err != nil {
@@ -808,7 +815,7 @@ func (service *OIDCLoginService) findOrProvisionUser(ctx context.Context, normal
 	}
 	if found {
 		if err := ValidateSupportedWebUser(&user); err != nil {
-			return models.User{}, false, ErrOIDCAccountUnavailable
+			return user, false, ErrOIDCAccountUnavailable
 		}
 		return user, false, nil
 	}
@@ -842,7 +849,7 @@ func (service *OIDCLoginService) autoProvisionOrLookupUser(ctx context.Context, 
 		return models.User{}, false, ErrOIDCProvisionFailed
 	}
 	if err := ValidateSupportedWebUser(&user); err != nil {
-		return models.User{}, false, ErrOIDCAccountUnavailable
+		return user, false, ErrOIDCAccountUnavailable
 	}
 	return user, false, nil
 }

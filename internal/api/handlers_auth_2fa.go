@@ -79,6 +79,9 @@ func (handler *Handler) VerifyTOTPLogin(c fiber.Ctx) error {
 		handler.logSecurityError(c, "auth.2fa", spec)
 		return handler.respondMappedError(c, spec)
 	}
+	// The refusals below include some that never load the account, so it is
+	// noted here for all of them.
+	handler.noteAuditAccountByID(c, userID)
 	if purpose := grant.forcedResetPurpose(); purpose != "" {
 		return handler.completeForcedReset(c, grant, purpose)
 	}
