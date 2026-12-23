@@ -142,7 +142,7 @@ func TestTableFromReportRefusesAnUnmatchedOverride(t *testing.T) {
 // must embed the version go.mod requires, so bumping an overridden module
 // refuses until a human re-reads its license files.
 func TestVerifyOverridePinsCatchesABumpedModule(t *testing.T) {
-	current := "module example\n\nrequire (\n\tmodernc.org/mathutil v1.7.1 // indirect\n\tmodernc.org/libc v1.73.4 // indirect\n\tmodernc.org/memory v1.11.0 // indirect\n)\n"
+	current := "module example\n\nrequire (\n\tmodernc.org/mathutil v1.7.1 // indirect\n\tmodernc.org/libc v1.80.1 // indirect\n\tmodernc.org/memory v1.12.1 // indirect\n)\n"
 	if err := verifyOverridePins(current); err != nil {
 		t.Fatalf("expected the pinned versions to verify, got %v", err)
 	}
