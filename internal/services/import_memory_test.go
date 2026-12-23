@@ -62,24 +62,33 @@ func peakHeapDuring(work func()) uint64 {
 // values as fit where the file format allows a list, or one value that grows
 // when it is decoded.
 func TestASVS_V15_2_2_ARestoreTakesMemoryInProportionToItsSize(t *testing.T) {
-	const (
-		day            = `{"entries":[{"date":"2026-01-01","period":true,`
-		ofInvalidBytes = " of invalid bytes"
-	)
+	const day = `{"entries":[{"date":"2026-01-01","period":true,`
 	oneLongValue := func(open, element, closing string) func() []byte {
 		return func() []byte {
 			room := hostileImportBytes - len(day) - len(open) - len(closing)
 			return []byte(day + open + strings.Repeat(element, room/len(element)) + closing)
 		}
 	}
-	distinctNames := func() []byte {
-		var body strings.Builder
-		body.WriteString(day + `"other_symptoms":["name"`)
-		for i := 0; body.Len() < hostileImportBytes-16; i++ {
-			fmt.Fprintf(&body, `,"%x"`, i)
+	distinctNames := func(first string) func() []byte {
+		return func() []byte {
+			var body strings.Builder
+			body.WriteString(day + `"other_symptoms":["name"`)
+			for i := 0; body.Len() < hostileImportBytes-17; i++ {
+				fmt.Fprintf(&body, `,"%s%x"`, first, i)
+			}
+			body.WriteString(`]}]}`)
+			return []byte(body.String())
 		}
-		body.WriteString(`]}]}`)
-		return []byte(body.String())
+	}
+	notesOfInvalidBytes := func() []byte {
+		var body strings.Builder
+		body.WriteString(`{"entries":[`)
+		note, day := strings.Repeat("\xff", 780), time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
+		for range MaxImportEntries {
+			fmt.Fprintf(&body, `{"date":"%s","period":true,"notes":"%s"},`, CalendarDayKey(day), note)
+			day = day.AddDate(0, 0, 1)
+		}
+		return []byte(strings.TrimSuffix(body.String(), ",") + `]}`)
 	}
 
 	for _, attack := range []struct {
@@ -91,13 +100,15 @@ func TestASVS_V15_2_2_ARestoreTakesMemoryInProportionToItsSize(t *testing.T) {
 		{"empty entries", func() []byte { return repeatedImportJSON(`{"entries":[`, `{}`, `]}`) }, ErrImportTooLarge},
 		{"blank symptom names", func() []byte { return repeatedImportJSON(day+`"other_symptoms":[`, `""`, `]}]}`) }, nil},
 		{"one symptom name over and over", func() []byte { return repeatedImportJSON(day+`"other_symptoms":[`, `"a"`, `]}]}`) }, nil},
-		{"distinct symptom names", distinctNames, ErrImportTooManyCustomSymptoms},
+		{"distinct symptom names", distinctNames(""), ErrImportTooManyCustomSymptoms},
+		{"distinct symptom names of a refused spelling", distinctNames("<"), nil},
 		{"blank cycle factors", func() []byte { return repeatedImportJSON(day+`"cycle_factors":[`, `""`, `]}]}`) }, nil},
 		{"unknown cycle factors", func() []byte { return repeatedImportJSON(day+`"cycle_factors":[`, `"a"`, `]}]}`) }, nil},
 		{"a symptom name of many words", oneLongValue(`"other_symptoms":["é`, " a", `"]}]}`), nil},
-		{"a symptom name" + ofInvalidBytes, oneLongValue(`"other_symptoms":["`, "\xff", `"]}]}`), nil},
-		{"a cycle factor" + ofInvalidBytes, oneLongValue(`"cycle_factors":["`, "\xff", `"]}]}`), nil},
-		{"a note" + ofInvalidBytes, oneLongValue(`"notes":"`, "\xff", `"}]}`), nil},
+		{"a symptom name of invalid bytes", oneLongValue(`"other_symptoms":["`, "\xff", `"]}]}`), nil},
+		{"a cycle factor of invalid bytes", oneLongValue(`"cycle_factors":["`, "\xff", `"]}]}`), nil},
+		{"a note of invalid bytes", oneLongValue(`"notes":"`, "\xff", `"}]}`), nil},
+		{"a note of invalid bytes every day", notesOfInvalidBytes, nil},
 		{"a list outside the format", func() []byte { return repeatedImportJSON(`{"entries":[],"extra":[`, `0`, `]}`) }, nil},
 	} {
 		t.Run(attack.name, func(t *testing.T) {
@@ -118,14 +129,52 @@ func TestASVS_V15_2_2_ARestoreTakesMemoryInProportionToItsSize(t *testing.T) {
 			if !errors.Is(err, attack.want) {
 				t.Errorf("answer %v, want %v", err, attack.want)
 			}
-			// Every invalid byte is read as the three of U+FFFD, and the decoder
-			// holds the grown copy beside its own buffer.
-			limit := uint64(4 * hostileImportBytes)
-			if strings.HasSuffix(attack.name, ofInvalidBytes) {
-				limit = 11 * hostileImportBytes
-			}
+			// The most a stored value grows is an invalid byte read as the three
+			// of U+FFFD.
+			const limit = 6 * hostileImportBytes
 			if held > limit {
 				t.Errorf("the restore held %d MiB for a %d MiB body, want at most %d", held>>20, len(raw)>>20, limit>>20)
+			}
+		})
+	}
+}
+
+// A string past maxImportStringBytes is cut before it is decoded; the day must
+// come out as it would from the whole string.
+func TestARestoreReadsAnOverlongStringAsTooLong(t *testing.T) {
+	long := strings.Repeat("a", 2*maxImportStringBytes)
+	padding := strings.Repeat(" ", 2*maxImportStringBytes)
+	for _, test := range []struct {
+		name, fields string
+		want         ImportResult
+		notes        string
+		symptoms     int
+	}{
+		{"a note", `"notes":"` + long + `"`, ImportResult{Added: 1, Adjusted: 1}, long[:MaxDayNotesLength], 0},
+		{"a note of escapes", `"notes":"` + strings.Repeat(`\ud83d\ude00`, maxImportStringBytes/12+9) + `"`, ImportResult{Added: 1, Adjusted: 1}, strings.Repeat("😀", MaxDayNotesLength), 0},
+		{"a symptom name beside a good one", `"other_symptoms":["` + long + `","Ache"]`, ImportResult{Added: 1, Adjusted: 1}, "", 1},
+		{"a symptom name of two far words", `"other_symptoms":["Ache` + padding + `today"]`, ImportResult{Added: 1, Adjusted: 1}, "", 0},
+		{"a cycle factor", `"cycle_factors":["` + long + `"]`, ImportResult{Rejected: 1}, "", 0},
+		{"space around words", `"cycle_factors":["` + padding + `stress"],"other_symptoms":["Ache` + padding + `"],"flow":"` + padding + `"`, ImportResult{Added: 1}, "", 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, database := newDayServiceIntegration(t)
+			user := createDayServiceTestUser(t, database, "import-overlong@example.com")
+			repositories := db.NewRepositories(database)
+			service := newImportServiceIntegration(t, database, NewSymptomService(repositories.Symptoms))
+
+			got, err := service.ImportJSON(ownerCtx(user.ID), user.ID, []byte(`{"entries":[{"date":"2026-01-01",`+test.fields+`}]}`), time.UTC)
+			if err != nil || got != test.want {
+				t.Fatalf("restore gave %+v, %v; want %+v", got, err, test.want)
+			}
+			days, err := repositories.DailyLogs.ListByUser(ownerCtx(user.ID), user.ID)
+			if err != nil || len(days) != test.want.Added {
+				t.Fatalf("%d days stored, %v; want %d", len(days), err, test.want.Added)
+			}
+			for _, day := range days {
+				if day.Notes != test.notes || len(day.SymptomIDs) != test.symptoms {
+					t.Errorf("stored a note of %d bytes and %d symptoms, want %d and %d", len(day.Notes), len(day.SymptomIDs), len(test.notes), test.symptoms)
+				}
 			}
 		})
 	}
