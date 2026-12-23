@@ -38,7 +38,7 @@ func TestImportMut_ResolveImportSymptomIDsSortedAscending(t *testing.T) {
 	}
 	flags := ExportSymptomFlags{Cramps: true, Headache: true, Nausea: true}
 
-	ids := resolveImportSymptomIDs(flags, nil, builtins, map[string]uint{})
+	ids := resolveImportSymptomIDs(flags, importSymptomNames{}, builtins, map[string]uint{})
 
 	want := []uint{2, 5, 9}
 	if len(ids) != len(want) {

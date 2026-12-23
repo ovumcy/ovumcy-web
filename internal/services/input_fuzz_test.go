@@ -57,6 +57,9 @@ func FuzzImportPayload(f *testing.F) {
 		`{"entries":[1],"entries":[{"date":"2026-02-17"}]}`,
 		`{"entries":[{"date":"2026-02-17"}],"entries":null}`,
 		`{"entries":"x","entries":[{"date":"2026-02-17"}]}`,
+		` { "entries" : [ { "date" : "2026-02-17" , "other_symptoms" : [ "a]" , "b\"," , "c  d" , "c d" ] } , null ] } `,
+		`{"entries":[{"date":"2026-02-17","other_symptoms":["\\","\"x\"",{"a":[1,2]}],"cycle_factors":[ ]}]}`,
+		"{\"entries\":[{\"date\":\"2026-02-17\",\"other_symptoms\":[\"a\xffb\"],\"notes\":\"\xff\"}]}",
 	} {
 		f.Add([]byte(seed))
 	}
@@ -135,11 +138,19 @@ func requireSameAsWholeFileDecode(t *testing.T, raw []byte, start json.RawMessag
 		if gotValid != wantValid || (wantValid && !slices.Equal(gotFactors, wantFactors)) {
 			t.Fatalf("%q: cycle factors %v (valid %v), want %v (valid %v)", raw, gotFactors, gotValid, wantFactors, wantValid)
 		}
-		isBlank := func(name string) bool { return strings.TrimSpace(name) == "" }
-		var gotNames []string
+		var gotNames, wantNames []string
 		entries[i].OtherSymptoms.each(func(name string) bool { gotNames = append(gotNames, name); return true })
-		if gotNames, wantNames := slices.DeleteFunc(gotNames, isBlank), slices.DeleteFunc(want[i].OtherSymptoms, isBlank); !slices.Equal(gotNames, wantNames) {
-			t.Fatalf("%q: symptom names %q, want %q", raw, gotNames, wantNames)
+		wantRefused := false
+		for _, name := range want[i].OtherSymptoms {
+			name = strings.Join(strings.Fields(name), " ")
+			if len(name) > maxNormalizedSymptomBytes {
+				wantRefused = true
+			} else if name != "" && !slices.Contains(wantNames, name) {
+				wantNames = append(wantNames, name)
+			}
+		}
+		if refused := entries[i].OtherSymptoms.refused; refused != wantRefused || !slices.Equal(gotNames, wantNames) {
+			t.Fatalf("%q: symptom names %q (refused %v), want %q (refused %v)", raw, gotNames, refused, wantNames, wantRefused)
 		}
 		got.CycleFactors, got.OtherSymptoms = nil, nil
 		want[i].CycleFactors, want[i].OtherSymptoms = nil, nil

@@ -714,12 +714,10 @@ func existingDayKeys(ctx context.Context, txLogs DayLogRepository, userID uint, 
 // importCustomSymptomDropped reports whether a day names a custom symptom that
 // reconcileSymptoms refused, so the day is written without that link.
 func importCustomSymptomDropped(otherNames importSymptomNames, catalogByKey map[string]uint) bool {
-	dropped := false
+	dropped := otherNames.refused
 	otherNames.each(func(name string) bool {
-		if key := normalizeSymptomNameKey(name); key != "" {
-			_, known := catalogByKey[key]
-			dropped = !known
-		}
+		_, known := catalogByKey[normalizeSymptomNameKey(name)]
+		dropped = dropped || !known
 		return !dropped
 	})
 	return dropped

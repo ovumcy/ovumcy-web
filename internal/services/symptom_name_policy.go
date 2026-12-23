@@ -49,7 +49,7 @@ func normalizeSymptomSpacing(raw string) string {
 		if spaced.Len() > 0 {
 			spaced.WriteByte(' ')
 		}
-		spaced.WriteString(word[:min(len(word), maxNormalizedSymptomBytes+1)])
+		spaced.WriteString(strings.ToValidUTF8(word[:min(len(word), maxNormalizedSymptomBytes+utf8.UTFMax)], ""))
 		if spaced.Len() > maxNormalizedSymptomBytes {
 			break
 		}
