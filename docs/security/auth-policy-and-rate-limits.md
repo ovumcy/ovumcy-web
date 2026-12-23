@@ -79,7 +79,7 @@ Per-IP HTTP rate limits enforced by Fiber's limiter middleware. Defaults are tun
 | `POST /api/v1/password-resets` | 8 requests / 1 hour | `RATE_LIMIT_FORGOT_PASSWORD_MAX`, `RATE_LIMIT_FORGOT_PASSWORD_WINDOW` |
 | `POST /api/v1/sessions/2fa-challenge` | 8 requests / 15 minutes | `RATE_LIMIT_TOTP_CHALLENGE_MAX`, `RATE_LIMIT_TOTP_CHALLENGE_WINDOW` |
 | `POST /api/v1/password-resets/redeem` | 8 requests / 15 minutes | `RATE_LIMIT_PASSWORD_RESET_REDEEM_MAX`, `RATE_LIMIT_PASSWORD_RESET_REDEEM_WINDOW` |
-| `/auth/oidc/*` (OIDC sign-in) | 8 requests / 15 minutes | shares `RATE_LIMIT_LOGIN_MAX`, `RATE_LIMIT_LOGIN_WINDOW` |
+| `/auth/oidc/*` (OIDC sign-in) | 8 requests / 15 minutes, and 8 more for starts from outside the app's own pages | shares `RATE_LIMIT_LOGIN_MAX`, `RATE_LIMIT_LOGIN_WINDOW` |
 | `DELETE /api/v1/sessions/current` | 60 requests / 15 minutes | `RATE_LIMIT_LOGOUT_MAX`, `RATE_LIMIT_LOGOUT_WINDOW` |
 | `POST /lang` (language switch) | 300 requests / 1 minute | shares `RATE_LIMIT_API_MAX`, `RATE_LIMIT_API_WINDOW` |
 | `/api/*` (catch-all) | 300 requests / 1 minute | `RATE_LIMIT_API_MAX`, `RATE_LIMIT_API_WINDOW` |
@@ -108,6 +108,8 @@ bcrypt cost itself (12) is the load-bearing limit and is not lowered to compensa
 challenge and the password-reset redeem carry the same ceiling as defence-in-depth against
 credential guessing (TOTP codes; reset tokens) even though neither pays that CPU cost on every
 request.
+
+The OIDC row separates what the owner does from what another page can make the owner's browser do, because both arrive from the owner's address. An embed, a background fetch or a prefetch of an `/auth/oidc/*` route is sent to `/login` before anything counts it: it starts no flow and writes no cookie. A start that is a page load, but not a click on the app's own page (a link from elsewhere, a bookmark), may start a flow and draws on a second budget of the same size. The owner's own starts, the provider's return and requests without Fetch Metadata headers draw on the first. An address can therefore begin at most twice the configured number of flows in a window.
 
 A single-endpoint row above is matched the way the router matches, not by raw path bytes: routing is case-insensitive and ignores trailing slashes, so `POST /LANG` and `POST /lang/` reach the same handler as `POST /lang` and draw on the same budget. The match stays exact rather than prefix-wide — `POST /api/v1/sessions/2fa-challenge` does not spend the sign-in row's budget; it draws on its own row above (WEB-70) and on its own per-account TOTP budget below; it checks a TOTP code and pays no bcrypt, except on a challenge before a forced reset (reached by password or through SSO), where a recovery-shaped code is compared against the stored recovery-code hash after the per-account TOTP budget has booked the attempt. `POST /api/v1/password-resets/redeem` likewise draws on its own row above rather than the `/api` catch-all — it first runs `ResolveUserByResetToken` (an HMAC JWT parse plus fingerprint and session-version checks) and only a request carrying a valid token reaches `ResetPasswordAndRotateRecoveryCodeCAS`, where the new password is hashed; a request with no valid token pays no bcrypt at all. The redeem route has no service-level attempt budget behind it, so the edge ceiling is the only bound on guessing reset tokens against it.
 

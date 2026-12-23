@@ -20,6 +20,8 @@ func (handler *Handler) StartOIDCLogin(c fiber.Ctx) error {
 	// one a sign-in in progress is waiting for. The state cookie is scoped to
 	// the callback path and never reaches this route; the binder does, and it
 	// outlives every flow minted with it. /login offers the start as a click.
+	// An embed never gets here: RefuseEmbeddedSSORequests answers it the same
+	// way with and without a binder.
 	reason, ownPage := ownPageRequestRefusal(c)
 	if !ownPage && handler.requestOIDCBinder(c, time.Now()) != "" {
 		handler.logSecurityEvent(c, "auth.oidc_start", "denied", securityEventField("reason", reason))
