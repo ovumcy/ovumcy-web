@@ -95,6 +95,15 @@ func requireFirstPartyRequest(refuse func(fiber.Ctx, string) error) fiber.Handle
 	}
 }
 
+// isWebSocketHandshake reports the one embed that states no Fetch Metadata:
+// Chromium sends none on a WebSocket handshake, which any page may open and
+// which carries cookies. The key is a header page script cannot set or remove,
+// and a proxy that drops the hop-by-hop Upgrade still passes it on. The app
+// serves no WebSocket.
+func isWebSocketHandshake(c fiber.Ctx) bool {
+	return c.Get(fiber.HeaderSecWebSocketKey) != ""
+}
+
 // firstPartyRequestRefusal is the predicate the middleware above applies, split
 // out because not every one-time claim can be guarded at the route. The
 // recovery-code reveal is claimed from ShowRegisterPage and ShowRecoveryCodePage,
@@ -102,6 +111,9 @@ func requireFirstPartyRequest(refuse func(fiber.Ctx, string) error) fiber.Handle
 // ordinary way to arrive, so the route must stay open while the CLAIM inside it
 // does not. Same rule, applied where the value is actually spent.
 func firstPartyRequestRefusal(c fiber.Ctx) (string, bool) {
+	if isWebSocketHandshake(c) {
+		return firstPartyRefusedUnsupportedDest, false
+	}
 	// "none" is a load with no initiator document: a typed URL, a bookmark, a
 	// restored tab. "same-site" is refused along with "cross-site" — the CSRF
 	// middleware compares scheme+host exactly, so a sibling subdomain is another
