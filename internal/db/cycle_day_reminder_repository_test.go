@@ -209,8 +209,11 @@ func TestCycleDayReminderClaimSendIsACompareAndSet(t *testing.T) {
 		t.Fatalf("a second claim against the same previous must lose, won=%t err=%v", again, err)
 	}
 
-	// ReleaseSend restores previous (NULL here), so the claim can be taken again.
-	if err := rules.ReleaseSend(ctx, user.ID, rule.ID, day, nil); err != nil {
+	// ReleaseSend restores previous (NULL here), so the claim can be taken again,
+	// under the cancelled context of a stopping server too.
+	stopped, stop := context.WithCancel(ctx)
+	stop()
+	if err := rules.ReleaseSend(stopped, user.ID, rule.ID, day, nil); err != nil {
 		t.Fatalf("ReleaseSend: %v", err)
 	}
 	listed, _ := rules.ListByUser(ctx, user.ID)

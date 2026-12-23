@@ -575,7 +575,10 @@ func TestReleaseWebhookWatermarkRestoresOnlyItsOwnClaim(t *testing.T) {
 	if _, err := repo.ClaimWebhookWatermark(context.Background(), user.ID, models.WebhookReminderTypePeriod, anchor, nil, epoch); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
-	if err := repo.ReleaseWebhookWatermark(context.Background(), user.ID, models.WebhookReminderTypePeriod, anchor, nil); err != nil {
+	// The context of a stopping server must not keep the claim standing.
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	if err := repo.ReleaseWebhookWatermark(stopped, user.ID, models.WebhookReminderTypePeriod, anchor, nil); err != nil {
 		t.Fatalf("release to NULL: %v", err)
 	}
 	after := reloadUserForWebhook(t, repo, user.ID)
