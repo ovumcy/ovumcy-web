@@ -78,6 +78,45 @@ func TestExportDaysReadsEveryDayOnceInBoundedParts(t *testing.T) {
 	}
 }
 
+// Days that a restore adds between the planned ones come along, and no part
+// grows past its dates.
+func TestExportDaysKeepsPartsBoundedWhenDaysAreAddedMeanwhile(t *testing.T) {
+	first := time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
+	const stored, apart = 12, 100
+	reader := &stubExportDayReader{}
+	for index := range stored {
+		reader.logs = append(reader.logs, models.DailyLog{Date: first.AddDate(0, 0, index*apart)})
+	}
+	user := &models.User{ID: 42, Role: models.RoleOwner}
+	days := openExportDays(t, NewExportService(reader, &stubExportSymptomReader{}), user, first)
+
+	reader.logs = nil
+	for index := range stored * apart {
+		reader.logs = append(reader.logs, models.DailyLog{Date: first.AddDate(0, 0, index)})
+	}
+	seen := make(map[string]bool)
+	for {
+		entries, err := days.NextJSONEntries(t.Context())
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) > datesPerPart {
+			t.Fatalf("a part holds %d days, want at most %d", len(entries), datesPerPart)
+		}
+		for _, entry := range entries {
+			seen[entry.Date] = true
+		}
+	}
+	for index := range stored {
+		if date := first.AddDate(0, 0, index*apart).Format(exportDateLayout); !seen[date] {
+			t.Errorf("the planned day %s is missing", date)
+		}
+	}
+}
+
 // The onboarding start gets exactly one row wherever it falls among the parts:
 // before the first day, on a stored day, in a gap inside a part, between two
 // parts, after the last day, and in an export without a day.

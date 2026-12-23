@@ -247,6 +247,54 @@ func TestALongAnswerThatFailsMidwayIsBrokenOff(t *testing.T) {
 	history.mustGet(t, "/api/v1/exports/json", "identity")
 }
 
+// An answer on its way stops at the next part once its session was signed out or
+// its account's sessions were all ended, as a clear-data does.
+func TestALongAnswerStopsWhenItsSessionEnds(t *testing.T) {
+	for name, end := range map[string]func(history *longHistoryApp) error{
+		"this device signed out": func(history *longHistoryApp) error {
+			return history.database.Model(&models.AuthSession{}).Where("user_id = ?", history.owner.ID).Update("revoked_at", time.Now().UTC()).Error
+		},
+		"all sessions ended": func(history *longHistoryApp) error {
+			return history.database.Model(&models.User{}).Where("id = ?", history.owner.ID).
+				Update("auth_session_version", gorm.Expr("auth_session_version + 1")).Error
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			history := newLongHistoryApp(t, "ended-session@example.com")
+			history.seed(t, 750, strings.Repeat("n", 700))
+			for _, path := range []string{"/api/v1/exports/json", "/api/v1/exports/csv", daysPath} {
+				var reads atomic.Int32
+				var ended error
+				history.onPartRead(func(*gorm.DB) {
+					if reads.Add(1) == 6 {
+						ended = end(history)
+					}
+				})
+				_, _, err := history.get(path, "identity")
+				if ended != nil {
+					t.Fatalf("end the session: %v", ended)
+				}
+				if err == nil || reads.Load() != 6 {
+					t.Fatalf("GET %s: err %v after %d parts, want it broken off after the 6th", path, err, reads.Load())
+				}
+				history.restoreSession(t)
+			}
+		})
+	}
+}
+
+// restoreSession makes the owner's cookie stand again for the next answer.
+func (history *longHistoryApp) restoreSession(t *testing.T) {
+	t.Helper()
+	if err := history.database.Model(&models.AuthSession{}).Where("user_id = ?", history.owner.ID).Update("revoked_at", nil).Error; err != nil {
+		t.Fatalf("restore the session: %v", err)
+	}
+	if err := history.database.Model(&models.User{}).Where("id = ?", history.owner.ID).
+		Update("auth_session_version", history.owner.AuthSessionVersion).Error; err != nil {
+		t.Fatalf("restore the session version: %v", err)
+	}
+}
+
 // While an export is on its way the account's pages, its short reads and its
 // saves work; a second export waits for the first.
 func TestPagesWorkWhileALongExportIsOnItsWay(t *testing.T) {
