@@ -26,6 +26,9 @@ import (
 // it. Each setting and each user of it has tests of its own; a value dropped or
 // swapped between the two leaves all of those green.
 
+// bootTestClient gives up on a server that accepts a connection and never answers.
+var bootTestClient = &http.Client{Timeout: 10 * time.Second}
+
 // startServerBinary runs the built server until it answers /healthz. The
 // returned stop ends the process and gives back what it logged.
 func startServerBinary(t *testing.T, binary string, env map[string]string) (string, func() string) {
@@ -74,7 +77,7 @@ func startServerBinary(t *testing.T, binary string, env map[string]string) (stri
 			t.Fatalf("the server exited:\n%s", stop())
 		default:
 		}
-		if response, err := http.Get(base + "/healthz"); err == nil {
+		if response, err := bootTestClient.Get(base + "/healthz"); err == nil {
 			_ = response.Body.Close()
 			if response.StatusCode == http.StatusOK {
 				return base, stop
@@ -140,7 +143,7 @@ func TestServerStartHandsItsSettingsOn(t *testing.T) {
 		want   int
 	}{{"true", http.StatusOK}, {"false", http.StatusNotFound}} {
 		base, stop := start(map[string]string{"CALENDAR_FEED_ENABLED": step.choice})
-		response, err := http.Get(base + api.CalendarFeedRateLimitPrefix + "/" + token + ".ics")
+		response, err := bootTestClient.Get(base + api.CalendarFeedRateLimitPrefix + "/" + token + ".ics")
 		if err != nil {
 			t.Fatalf("GET the feed: %v", err)
 		}
