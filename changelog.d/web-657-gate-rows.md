@@ -1,6 +1,6 @@
 ### Changed
 
-- **The upgrade guide covers every visible change of this release.** "Upgrading to 3.1.0" now also
+- **The upgrade guide says more about this release.** "Upgrading to 3.1.0" now also
   explains the sign-out after a time without use, provider tiles, the calendar feed switch and the
   stricter restore, and "Downgrade Caveats" covers longer recovery codes and stored fields that name
   their key.
