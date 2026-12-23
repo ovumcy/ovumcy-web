@@ -139,7 +139,7 @@ Operational rules:
 
 ## Records of Processing (Art. 30)
 
-Per-action audit logs are **off by default** (`AUDIT_LOG_ENABLED=false`). When you enable them via `AUDIT_LOG_ENABLED=true`, the runtime emits per-action lines to stderr containing the action name, outcome, sanitized request path, response format, and (for authenticated requests) `user_id` and role. Sign-in, sign-up and recovery-start lines carry `account_ref` instead, a keyed hash of the submitted email: a pseudonym, not anonymous data, and it stays in the logs after the account is deleted. The full schema is documented in [`Logging Policy`](security/logging.md#logging-policy).
+Per-action audit logs are **off by default** (`AUDIT_LOG_ENABLED=false`). When you enable them via `AUDIT_LOG_ENABLED=true`, the runtime emits per-action lines to stderr containing the action name, outcome, sanitized request path, response format, and (for authenticated requests) `user_id` and role. Sign-in (its second-factor and provider steps included), sign-up and recovery-start lines carry `account_ref` instead, a keyed hash of the login email: a pseudonym, not anonymous data, and it stays in the logs after the account is deleted. The full schema is documented in [`Logging Policy`](security/logging.md#logging-policy).
 
 Enable them before you need them: the stream starts at the restart that turns it on and cannot cover earlier requests, so an investigation that begins after an incident has no audit lines for it.
 

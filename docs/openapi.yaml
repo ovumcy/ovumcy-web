@@ -5169,8 +5169,9 @@ paths:
         signed-in-devices list on `/settings` carries, a SHA-256 of the session id and never the
         id itself, and is always combined with the session's account: another owner's id, an
         unknown one, one already ended and this device's own all answer `404`. A request the ended
-        device has in flight can no longer change the account. An htmx request is answered with
-        `HX-Redirect: /settings`.
+        device has in flight can no longer change the account. The originating device is re-issued
+        a session: the one the request arrived with stops working. An htmx request is answered
+        with `HX-Redirect: /settings`.
       parameters:
         - name: id
           in: path
