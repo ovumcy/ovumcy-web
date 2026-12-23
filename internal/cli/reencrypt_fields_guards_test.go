@@ -2,9 +2,11 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"gorm.io/gorm"
@@ -51,6 +53,51 @@ func TestASVS_V11_2_2_ReencryptFieldsWaitsForAServerOfThisRelease(t *testing.T) 
 	recordServerStart(t, fixture.databasePath, rotatedCLIValue)
 	if _, err := fixture.run(rotatedCLIValue, testWebhookSecretKey); err != nil {
 		t.Fatalf("after a start of this release: %v", err)
+	}
+}
+
+// A server on an older release refuses to restart on a newer schema, so the
+// refusal must come before the command migrates anything.
+func TestASVS_V11_2_2_ReencryptFieldsLeavesAnOlderSchemaAlone(t *testing.T) {
+	t.Parallel()
+
+	fixture := seedRotationFixture(t, testWebhookSecretKey)
+	recordServerStart(t, fixture.databasePath, rotatedCLIValue)
+	unmigrated := func(use func(database *gorm.DB)) {
+		t.Helper()
+		database, err := db.OpenDatabaseWithoutMigrations(sqliteConfig(fixture.databasePath))
+		if err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		sqlDB, err := database.DB()
+		if err != nil {
+			t.Fatalf("open sql db: %v", err)
+		}
+		defer func() { _ = sqlDB.Close() }()
+		use(database)
+	}
+	versions := func() (applied []string) {
+		t.Helper()
+		unmigrated(func(database *gorm.DB) {
+			if err := database.Raw("SELECT version FROM schema_migrations ORDER BY version").Scan(&applied).Error; err != nil {
+				t.Fatalf("read the ledger: %v", err)
+			}
+		})
+		return applied
+	}
+	unmigrated(func(database *gorm.DB) {
+		if err := database.Exec("DELETE FROM schema_migrations WHERE version = '055'").Error; err != nil {
+			t.Fatalf("forget a migration: %v", err)
+		}
+	})
+	before := versions()
+
+	output, err := fixture.run(rotatedCLIValue, testWebhookSecretKey)
+	if err == nil || !strings.Contains(err.Error(), "nothing was changed: the database still has the schema of an older release") {
+		t.Fatalf("run = %v, want the refusal", err)
+	}
+	if after := versions(); output != "" || !slices.Equal(before, after) {
+		t.Fatalf("the refused run reported %q or migrated: %d versions, then %d", output, len(before), len(after))
 	}
 }
 
