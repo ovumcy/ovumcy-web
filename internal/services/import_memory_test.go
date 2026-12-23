@@ -168,14 +168,14 @@ func TestARestoreReadsAnOverlongStringAsTooLong(t *testing.T) {
 			if err != nil || got != test.want {
 				t.Fatalf("restore gave %+v, %v; want %+v", got, err, test.want)
 			}
-			days, err := repositories.DailyLogs.ListByUser(ownerCtx(user.ID), user.ID)
-			if err != nil || len(days) != test.want.Added {
-				t.Fatalf("%d days stored, %v; want %d", len(days), err, test.want.Added)
+			// The read of one day: a read of the history leaves the notes out.
+			date := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			day, found, err := repositories.DailyLogs.FindByUserAndDayRange(ownerCtx(user.ID), user.ID, date, date.AddDate(0, 0, 1))
+			if err != nil || found != (test.want.Added == 1) {
+				t.Fatalf("the day is stored: %t, %v; want %d added", found, err, test.want.Added)
 			}
-			for _, day := range days {
-				if day.Notes != test.notes || len(day.SymptomIDs) != test.symptoms {
-					t.Errorf("stored a note of %d bytes and %d symptoms, want %d and %d", len(day.Notes), len(day.SymptomIDs), len(test.notes), test.symptoms)
-				}
+			if day.Notes != test.notes || len(day.SymptomIDs) != test.symptoms {
+				t.Errorf("stored a note of %d bytes and %d symptoms, want %d and %d", len(day.Notes), len(day.SymptomIDs), len(test.notes), test.symptoms)
 			}
 		})
 	}
