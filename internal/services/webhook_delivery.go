@@ -352,9 +352,9 @@ func webhookDialAttemptTimeout(remaining int) time.Duration {
 }
 
 // webhookLogHost is the host for a log line's host= field. The owner chose it,
-// and a URL may spell a space or a line break inside it, so a host that holds
-// anything but visible ASCII, or a quote, is written quoted: it cannot add a
-// field or a line of its own.
+// and a URL may carry a space or a Unicode line separator inside it, so a host
+// that holds anything but visible ASCII, or a quote, is written quoted: it
+// cannot add a field or a line of its own.
 func webhookLogHost(parsed *url.URL) string {
 	host := parsed.Hostname()
 	if strings.ContainsFunc(host, func(char rune) bool { return char <= ' ' || char > '~' || char == '"' }) {

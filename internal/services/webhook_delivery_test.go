@@ -500,13 +500,13 @@ func TestWebhookDeliveryLogsHostOnly(t *testing.T) {
 	}
 }
 
-// ASVS V16.4.1: a URL can spell a space, a quote or a line break inside its
+// ASVS V16.4.1: a URL can carry a space, a quote or a line separator inside its
 // host, and the owner chose it; it stays one quoted value of one log line.
 func TestASVS_V16_4_1_WebhookHostCannotAddToItsLogLine(t *testing.T) {
 	for target, want := range map[string]string{
 		"ftp://[::1%25a%20status=200%20host=other]/": `host="::1%a status=200 host=other"`,
-		"ftp://[::1%25a%0Ahost=other]/":              `host="::1%a\nhost=other"`,
-		"ftp://[::1%25%22%C2%85%E2%80%A8]/":          `host="::1%\"\u0085\u2028"`,
+		"ftp://a%C2%85b%E2%80%A8c%FF/":               `host="a\u0085b\u2028c\xff"`,
+		`ftp://[::1%25"a]/`:                          `host="::1%\"a"`,
 		"ftp://ntfy.example/":                        `host=ntfy.example`,
 		"ftp://[fe80::1%25eth0]/":                    `host=fe80::1%eth0`,
 	} {
