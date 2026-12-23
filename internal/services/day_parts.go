@@ -12,8 +12,14 @@ import (
 // up to 2000 characters, so a part holds at most about 800 KB of them.
 const daysPerPart = 100
 
-// dayParts cuts an owner's stored days into ranges of at most daysPerPart, so an
-// answer that carries the notes of a whole history never holds them all.
+// datesPerPart is how many calendar days a part may span. An account has one
+// row a date, so a part planned over few days stays bounded when a restore
+// fills the gaps between them before it is read.
+const datesPerPart = 366
+
+// dayParts cuts an owner's stored days into ranges of at most daysPerPart days
+// over at most datesPerPart dates, so an answer that carries the notes of a
+// whole history never holds them all.
 //
 // The parts are separate reads, not one snapshot: a day changed while the
 // answer is on its way comes as it is when its part is read.
@@ -25,12 +31,18 @@ type dayParts struct {
 // newDayParts plans the parts over logs, which are in date order.
 func newDayParts(logs []models.DailyLog, location *time.Location) dayParts {
 	parts := dayParts{days: len(logs)}
-	for start := 0; start < len(logs); start += daysPerPart {
-		end := min(start+daysPerPart, len(logs))
-		parts.bounds = append(parts.bounds, [2]time.Time{
-			CalendarDay(logs[start].Date, location),
-			CalendarDay(logs[end-1].Date, location),
-		})
+	for start := 0; start < len(logs); {
+		first := CalendarDay(logs[start].Date, location)
+		last, end := first, start+1
+		for ; end < min(start+daysPerPart, len(logs)); end++ {
+			day := CalendarDay(logs[end].Date, location)
+			if CalendarDaysBetween(first, day) >= datesPerPart {
+				break
+			}
+			last = day
+		}
+		parts.bounds = append(parts.bounds, [2]time.Time{first, last})
+		start = end
 	}
 	return parts
 }

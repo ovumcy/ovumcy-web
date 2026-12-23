@@ -23,7 +23,7 @@ func (handler *Handler) GetDays(c fiber.Ctx) error {
 	if err != nil {
 		return handler.respondMappedError(c, dayLogsFetchErrorSpec())
 	}
-	if err := handler.sendInParts(c, user.ID, days.Count(), jsonArrayParts(jsonArray{}, days.Next, encodeDay)); err != nil {
+	if err := handler.sendInParts(c, user.ID, days.Count(), jsonArrayParts(jsonArray{}, days.Next, encodeDay), func(error) {}); err != nil {
 		return handler.respondMappedError(c, dayLogsFetchErrorSpec())
 	}
 	c.Set(fiber.HeaderContentType, fiber.MIMEApplicationJSONCharsetUTF8)

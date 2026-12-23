@@ -8,9 +8,11 @@ import (
 	"io"
 	"log"
 	"sync"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/historygate"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 // An answer that carries every stored day with its note can be larger than the
@@ -34,6 +36,10 @@ const (
 // answerPart returns the next bytes of an answer, or io.EOF after the last ones.
 type answerPart func(ctx context.Context) ([]byte, error)
 
+// errAnswerSessionEnded breaks an answer off because the session it was asked
+// with no longer stands.
+var errAnswerSessionEnded = errors.New("the session ended while its answer was on the way")
+
 // historyReadTurns gives every request a turn it takes with its first
 // whole-history read and holds until it is answered.
 func historyReadTurns(gate *historygate.Gate) fiber.Handler {
@@ -48,25 +54,55 @@ func historyReadTurns(gate *historygate.Gate) fiber.Handler {
 // sendInParts answers with the parts next yields. days is how many days the
 // answer covers. An error it returns means nothing was sent. One that comes
 // later breaks the download off, so a client cannot take a cut file for a whole
-// one.
-func (handler *Handler) sendInParts(c fiber.Ctx, owner uint, days int, next answerPart) error {
-	release := func() {}
-	long := days > longAnswerDays
-	if long {
-		var err error
-		if release, err = handler.longAnswers.Acquire(c.Context(), owner); err != nil {
-			return err
+// one, and is given to brokenOff. A session that was signed out, or whose
+// account was cleared or deleted, gets no further part.
+func (handler *Handler) sendInParts(c fiber.Ctx, owner uint, days int, next answerPart, brokenOff func(error)) error {
+	checkSession := handler.sessionCheck(c)
+	return handler.sendParts(c, owner, days, func(ctx context.Context) ([]byte, error) {
+		if err := checkSession(ctx); err != nil {
+			return nil, err
 		}
+		return next(ctx)
+	}, brokenOff)
+}
+
+// sessionCheck returns the check authenticateRequest made of this request's
+// session, to be made again after the handler has returned.
+func (handler *Handler) sessionCheck(c fiber.Ctx) func(context.Context) error {
+	token, tokenErr := handler.decodeSealedAuthCookieToken(handler.requestSealedCookie(c, authCookieSpec))
+	return func(ctx context.Context) error {
+		if tokenErr != nil {
+			return errAnswerSessionEnded
+		}
+		_, _, err := handler.authService.ResolveAuthSession(ctx, handler.secretKey, token, time.Now())
+		if err != nil && !errors.Is(err, services.ErrAuthSessionLookupFailed) {
+			return errAnswerSessionEnded
+		}
+		return err
 	}
+}
+
+func (handler *Handler) sendParts(c fiber.Ctx, owner uint, days int, next answerPart, brokenOff func(error)) error {
+	var release func()
 	streaming := false
 	defer func() {
-		if !streaming {
+		if !streaming && release != nil {
 			release()
 		}
 	}()
+	takeTurn := func() (err error) {
+		release, err = handler.longAnswers.Acquire(c.Context(), owner)
+		return err
+	}
+	long := days > longAnswerDays
+	if long {
+		if err := takeTurn(); err != nil {
+			return err
+		}
+	}
 
 	var built []byte
-	for !long || len(built) < wholeAnswerBytes {
+	for len(built) < wholeAnswerBytes {
 		part, err := next(c.Context())
 		if errors.Is(err, io.EOF) {
 			return c.Send(built)
@@ -75,6 +111,12 @@ func (handler *Handler) sendInParts(c fiber.Ctx, owner uint, days int, next answ
 			return err
 		}
 		built = append(built, part...)
+	}
+	// Days added since the answer was planned can make a short one long.
+	if !long {
+		if err := takeTurn(); err != nil {
+			return err
+		}
 	}
 
 	// The request's own context ends with the handler, before the body is
@@ -86,7 +128,7 @@ func (handler *Handler) sendInParts(c fiber.Ctx, owner uint, days int, next answ
 	})
 	context.AfterFunc(ctx, finish)
 	streaming = true
-	return c.SendStream(&partStream{ctx: ctx, next: next, built: built, finish: finish})
+	return c.SendStream(&partStream{ctx: ctx, next: next, built: built, finish: finish, brokenOff: brokenOff})
 }
 
 // partStream is the body of a long answer.
@@ -96,6 +138,8 @@ type partStream struct {
 	built  []byte
 	ended  error
 	finish func()
+	// brokenOff is told why an answer ended early, unless its client left.
+	brokenOff func(error)
 }
 
 // Read runs after the handler has returned, outside the recover middleware, so
@@ -122,8 +166,15 @@ func (stream *partStream) Read(into []byte) (count int, err error) {
 }
 
 func (stream *partStream) end(err error) error {
-	if !errors.Is(err, io.EOF) {
+	clientLeft := errors.Is(stream.ctx.Err(), context.Canceled)
+	switch {
+	case errors.Is(err, io.EOF) || clientLeft:
+	case errors.Is(err, errAnswerSessionEnded):
+		log.Print("answer broken off: its session ended")
+		stream.brokenOff(err)
+	default:
 		log.Print("answer broken off: a later part could not be read")
+		stream.brokenOff(err)
 	}
 	stream.ended = err
 	stream.finish()

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -38,7 +39,10 @@ func emitSecurityEvent(c fiber.Ctx, action string, outcome string, fields ...Sec
 	if c == nil {
 		return
 	}
+	log.Print(formatSecurityEvent(c, action, outcome, fields...))
+}
 
+func formatSecurityEvent(c fiber.Ctx, action string, outcome string, fields ...SecurityEventField) string {
 	extraFields := make([]SecurityEventField, 0, len(fields))
 	for _, field := range fields {
 		key := normalizeSecurityEventKey(field.Key)
@@ -75,7 +79,7 @@ func emitSecurityEvent(c fiber.Ctx, action string, outcome string, fields ...Sec
 		parts = append(parts, fmt.Sprintf("%s=%q", field.Key, field.Value))
 	}
 
-	log.Printf("security event: %s", strings.Join(parts, " "))
+	return "security event: " + strings.Join(parts, " ")
 }
 
 func normalizeSecurityEventKey(key string) string {
@@ -275,6 +279,28 @@ func (handler *Handler) logEgressFailure(c fiber.Ctx, kind healthEgressKind, rea
 func (handler *Handler) logEgressOutcome(c fiber.Ctx, kind healthEgressKind, outcome string, reason string) {
 	fields := append(kind.detailFields(), securityEventField("reason", reason))
 	handler.logAuditDomainEvent(c, healthEgressDomain, kind.action, outcome, kind.target, fields...)
+}
+
+// egressBrokenOff returns the audit of a download that ended early. Its success
+// is logged when its first bytes go out, so this is a second line. The request
+// is gone by then, so both lines it may need are written now.
+func (handler *Handler) egressBrokenOff(c fiber.Ctx, kind healthEgressKind) func(error) {
+	if !handler.auditLogEnabled {
+		return func(error) {}
+	}
+	line := func(outcome string, reason string) string {
+		fields := append(kind.detailFields(), securityEventField("reason", reason))
+		return formatSecurityEvent(c, kind.action, outcome, auditDomainFields(healthEgressDomain, kind.target, fields...)...)
+	}
+	ended := line("denied", "session ended during download")
+	failed := line("failure", "download broken off")
+	return func(err error) {
+		if errors.Is(err, errAnswerSessionEnded) {
+			log.Print(ended)
+			return
+		}
+		log.Print(failed)
+	}
 }
 
 // failEgress is the common tail of egress handlers: log the denied/failed audit

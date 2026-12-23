@@ -46,6 +46,8 @@ Ovumcy does **not** emit per-action audit logs by default. The `AUDIT_LOG_ENABLE
 
   This is a third distinct value rather than a modifier on `health_data`, for the same reason `account` is one: each domain answers a different question, and a domain that answers two answers neither precisely. `domain="health_data"` answers *was tracked data changed or destroyed?* and keeps selecting exactly the actions it selected before this split — an erasure review must not start collecting every routine CSV download. `domain="health_egress"` answers *did any tracked data leave, from which account, and in what form?*. A review that wants both health classes at once matches the shared prefix in one clause (`domain="health_`).
 
+  A long export is sent in parts, and its `success` line is written when the first bytes go out. If it then ends early, a second `data.export` line follows: `outcome="failure" reason="download broken off"` when a later part could not be read, `outcome="denied" reason="session ended during download"` when the session was signed out or the account cleared meanwhile. A client that leaves writes no second line.
+
   Three actions are tagged as egress today:
 
   | Action | `target` | Emitted when |

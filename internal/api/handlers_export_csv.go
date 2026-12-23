@@ -31,7 +31,7 @@ func (handler *Handler) ExportCSV(c fiber.Ctx) error {
 	if err != nil {
 		return handler.failEgress(c, exportCSVEgress, exportFetchLogsErrorSpec())
 	}
-	if err := handler.sendInParts(c, user.ID, days.Count(), exportCSVParts(days)); err != nil {
+	if err := handler.sendInParts(c, user.ID, days.Count(), exportCSVParts(days), handler.egressBrokenOff(c, exportCSVEgress)); err != nil {
 		return handler.failEgress(c, exportCSVEgress, exportFetchLogsErrorSpec())
 	}
 
