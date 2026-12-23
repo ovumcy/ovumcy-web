@@ -48,7 +48,8 @@ func TestSQLiteBackupRestorePreservesHealthData(t *testing.T) {
 		t.Fatalf("restored user mismatch: email=%q role=%q", restoredUser.Email, restoredUser.Role)
 	}
 
-	restoredLogs, err := restoredRepos.DailyLogs.ListByUser(context.Background(), user.ID)
+	restoredLogs, err := restoredRepos.DailyLogs.ListByUserDayRange(context.Background(), user.ID,
+		backupRestoreDay(t, "2000-01-01"), backupRestoreDay(t, "2100-01-01"))
 	if err != nil {
 		t.Fatalf("list restored logs: %v", err)
 	}

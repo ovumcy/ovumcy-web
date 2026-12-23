@@ -201,11 +201,13 @@ func TestDaySaveKeepsAskingWhenItsFeedbackCannotBeRead(t *testing.T) {
 	_ = database.Callback().Query().Remove("period-off:count")
 
 	// The feedback's last read is the saved day's own entry; the effect is
-	// recomputed by one more list.
+	// recomputed by one more list, which is two queries: the days without
+	// their note text, then which of them have a note.
+	const listReads = 2
 	reads = failDayLogReads(t, database, "period-off:entry", total, total)
 	answer := savePeriodOffDay(t, app, authCookie, userID, "2026-08-10", true)
-	if reads.Load() != total+1 {
-		t.Fatalf("reads = %d, want the failed feedback read and the effect read (%d)", reads.Load(), total+1)
+	if reads.Load() != total+listReads {
+		t.Fatalf("reads = %d, want the failed feedback read and the effect's list (%d)", reads.Load(), total+listReads)
 	}
 	if !answer.carried || answer.key != "dashboard.period_off_confirm.moves_start_and_clears" || answer.question == "" {
 		t.Fatalf("feedback unreadable: %+v, want the question recomputed", answer)

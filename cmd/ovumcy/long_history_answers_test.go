@@ -153,6 +153,9 @@ func TestLongAnswersAreWholeDocuments(t *testing.T) {
 		dates := make([]string, 0, len(file.Entries))
 		for _, entry := range file.Entries {
 			dates = append(dates, entry.Date)
+			if len(entry.Notes) != 700 {
+				t.Fatalf("GET %s: the note of %s has %d bytes, want 700", path, entry.Date, len(entry.Notes))
+			}
 		}
 		if !slices.Equal(dates, wantDates) {
 			t.Fatalf("GET %s holds %d days, want the %d stored ones in order", path, len(dates), len(wantDates))
