@@ -58,3 +58,22 @@ func TestASVS_V11_2_3_UsersCreateDoesNotPassAWeakKeyForANewServer(t *testing.T) 
 		t.Fatalf("got %d accounts, want 2", got)
 	}
 }
+
+func TestUsersCreateStopsWhenItCannotTellWhetherTheServerIsNew(t *testing.T) {
+	t.Parallel()
+
+	database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: createCLIUsersDatabase(t)})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if err := refuseCreateOnNewServer(db.NewRepositories(database), strongKey); err == nil || !strings.Contains(err.Error(), "whether this server is new") {
+		t.Fatalf("a failed check must stop the command, got %v", err)
+	}
+}
