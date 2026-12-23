@@ -13,6 +13,7 @@ import (
 const (
 	headerSecFetchSite = "Sec-Fetch-Site"
 	headerSecFetchDest = "Sec-Fetch-Dest"
+	headerSecFetchMode = "Sec-Fetch-Mode"
 	headerSecPurpose   = "Sec-Purpose"
 
 	secFetchSiteSameOrigin = "same-origin"
@@ -20,6 +21,7 @@ const (
 	secFetchSiteNone       = "none"
 	secFetchDestDocument   = "document"
 	secFetchDestEmpty      = "empty"
+	secFetchModeNavigate   = "navigate"
 	secPurposePrefetch     = "prefetch"
 )
 
