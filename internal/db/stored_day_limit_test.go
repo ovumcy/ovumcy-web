@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	"gorm.io/gorm"
 
@@ -207,7 +208,13 @@ func assertHistoryReadsLeaveNotesOut(t *testing.T, database *gorm.DB) {
 	repo := NewRepositories(database).DailyLogs
 	userID := createDailyLogTestUser(t, database, "slim-history@example.com")
 	first := time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC)
-	notes := []string{"text", "", " \t\r\n\v\f\u0085\u00a0", " x "}
+	var blanks strings.Builder
+	for character := range unicode.MaxRune {
+		if unicode.IsSpace(character) {
+			blanks.WriteRune(character)
+		}
+	}
+	notes := []string{"text", "", blanks.String(), "\u3000x\u3000"}
 	for index, note := range notes {
 		if err := repo.Create(ctx, &models.DailyLog{UserID: userID, Date: first.AddDate(0, 0, index), Mood: 3, Notes: note}); err != nil {
 			t.Fatalf("create day %d: %v", index, err)
