@@ -67,20 +67,25 @@ func runReencryptFieldsCommand(databaseConfig db.Config, fencePath string, secre
 			return markOperatorWriteFailed(runErr)
 		}
 		if err := reportPreviousKeyNeed(ctx, repositories, []byte(secretKey), []byte(previousSecretKey), unopened, output); err != nil {
-			return err
+			return failedAfter(rewritten, err)
 		}
 		if pending > 0 {
-			err := fmt.Errorf("%d stored field(s) could not be rewritten; run this again, and see \"Secret Handling and Rotation\" in docs/self-hosted.md", pending)
-			if rewritten > 0 {
-				return markOperatorWriteFailed(err)
-			}
-			return err
+			return failedAfter(rewritten, fmt.Errorf("%d stored field(s) could not be rewritten; run this again, and see \"Secret Handling and Rotation\" in docs/self-hosted.md", pending))
 		}
 		if rewritten == 0 {
 			markOperatorUnchanged(action.unchanged)
 		}
 		return nil
 	})
+}
+
+// failedAfter makes the journal say "failed", not "refused", once a field was
+// rewritten.
+func failedAfter(rewritten int, err error) error {
+	if rewritten > 0 {
+		return markOperatorWriteFailed(err)
+	}
+	return err
 }
 
 // confirmServerStartedWithKey refuses a run before the server has started with
@@ -117,11 +122,11 @@ func reportPreviousKeyNeed(ctx context.Context, repositories *db.Repositories, s
 		return err
 	}
 	if needing > 0 {
-		_, _ = fmt.Fprintf(output, "Keep the previous key: %d stored field(s) still need it.\n", needing)
+		_, _ = fmt.Fprintf(output, "Keep the previous key: %d stored field(s) still need it. If running this again does not change that, the server refused to convert them at its start: its log says why and names the account of a copied or moved value, and `ovumcy reset-password --full <email>` clears it.\n", needing)
 		return nil
 	}
 	if unopened > 0 {
-		_, _ = fmt.Fprintf(output, "%d stored field(s) open under neither key. If two-factor sign-in or reminders stopped at the rotation, the previous key is not the one that sealed them: correct it, restart the server and run this again. Otherwise the previous key can be removed.\n", unopened)
+		_, _ = fmt.Fprintf(output, "%d stored field(s) open under neither key. If two-factor sign-in or reminders stopped at the rotation, the previous key is not the one that sealed them: correct it (a key that was read from a file has to come from that same file, through SECRET_KEY_PREVIOUS_FILE), restart the server and run this again. Otherwise the previous key can be removed.\n", unopened)
 		return nil
 	}
 	_, _ = fmt.Fprintln(output, "It is safe to remove the previous key: unset SECRET_KEY_PREVIOUS / SECRET_KEY_PREVIOUS_FILE and restart the server. Keep a copy of that key as long as you keep backups made before this run.")

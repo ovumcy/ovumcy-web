@@ -817,7 +817,7 @@ func resolveSecretFromEnvOrFile(envVar, fileEnvVar string, maxBytes int64) (stri
 	if bytes.HasPrefix(content, utf16LEBOM) || bytes.HasPrefix(content, utf16BEBOM) {
 		switch envVar {
 		case "SECRET_KEY":
-			log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes, not as text. Re-saving it as UTF-8 without a mark changes %s, which invalidates sessions, sealed cookies, encrypted fields and calendar feed links: plan it as a key rotation (docs/self-hosted.md, Secret Handling and Rotation)", fileEnvVar, envVar)
+			log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes, not as text. Re-saving it as UTF-8 without a mark changes %s, which invalidates sessions, sealed cookies, encrypted fields and calendar feed links: plan it as a key rotation, with this file kept unchanged and named in SECRET_KEY_PREVIOUS_FILE (docs/self-hosted.md, Secret Handling and Rotation)", fileEnvVar, envVar)
 		case previousSecretKeyEnv:
 			log.Printf("config: WARNING %s starts with a UTF-16 byte-order mark; the file is read as raw bytes. That is right only if the old key was read from this same file: do not re-save it", fileEnvVar)
 		default:
