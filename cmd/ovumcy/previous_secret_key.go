@@ -16,7 +16,7 @@ import (
 // The key being rotated away from. It only reads stored fields: nothing is
 // sealed with it, and it reaches no cookie, session, token or feed.
 const (
-	previousSecretKeyEnv     = "SECRET_KEY_PREVIOUS"
+	previousSecretKeyEnv     = "SECRET_KEY_PREVIOUS"      // #nosec G101 -- a variable name, not a credential.
 	previousSecretKeyFileEnv = "SECRET_KEY_PREVIOUS_FILE" // #nosec G101 -- a variable name, not a credential.
 )
 
