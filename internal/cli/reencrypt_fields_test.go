@@ -332,6 +332,23 @@ func TestReencryptFieldsJournalsAStorageFailureAsFailed(t *testing.T) {
 	requireOutcomes(t, fixture.journalOutcomes(t), models.OperatorActionOutcomeFailed)
 }
 
+// A count that fails must not read as "safe to remove".
+func TestReencryptFieldsReportsACountItCouldNotMake(t *testing.T) {
+	t.Parallel()
+
+	fixture := seedRotationFixture(t, testWebhookSecretKey)
+	var closed *db.Repositories
+	withDatabase(t, fixture.databasePath, func(database *gorm.DB) { closed = db.NewRepositories(database) })
+
+	var output bytes.Buffer
+	if err := reportPreviousKeyNeed(context.Background(), closed, []byte(rotatedCLIValue), []byte(testWebhookSecretKey), 0, &output); err == nil {
+		t.Fatal("a closed database must surface an error")
+	}
+	if output.Len() != 0 {
+		t.Fatalf("a failed count still advised: %q", output.String())
+	}
+}
+
 type epochStore struct{ err error }
 
 func (store epochStore) Get(context.Context, string) (string, bool, error) {
