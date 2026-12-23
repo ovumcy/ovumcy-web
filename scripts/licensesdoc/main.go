@@ -66,15 +66,15 @@ var overrides = map[string]struct{ reportedURL, reportedLicense, url, license st
 	// module MIT; the module's own root LICENSE is the standard BSD-3-Clause
 	// text ("The Libc Authors").
 	"modernc.org/libc": {
-		reportedURL: "https://gitlab.com/cznic/libc/blob/v1.73.4/LICENSE-3RD-PARTY.md", reportedLicense: "MIT",
-		url: "https://gitlab.com/cznic/libc/-/blob/v1.73.4/LICENSE", license: "BSD-3-Clause",
+		reportedURL: "https://gitlab.com/cznic/libc/blob/v1.80.1/LICENSE-3RD-PARTY.md", reportedLicense: "MIT",
+		url: "https://gitlab.com/cznic/libc/-/blob/v1.80.1/LICENSE", license: "BSD-3-Clause",
 	},
 	// Same shape with a coincidentally matching name: go-licenses links
 	// LICENSE-GO (the Go project's license, carried for stdlib-derived code)
 	// while the module's own grant is the root LICENSE ("The Memory Authors").
 	"modernc.org/memory": {
-		reportedURL: "https://gitlab.com/cznic/memory/blob/v1.11.0/LICENSE-GO", reportedLicense: "BSD-3-Clause",
-		url: "https://gitlab.com/cznic/memory/-/blob/v1.11.0/LICENSE", license: "BSD-3-Clause",
+		reportedURL: "https://gitlab.com/cznic/memory/blob/v1.12.1/LICENSE-GO", reportedLicense: "BSD-3-Clause",
+		url: "https://gitlab.com/cznic/memory/-/blob/v1.12.1/LICENSE", license: "BSD-3-Clause",
 	},
 }
 

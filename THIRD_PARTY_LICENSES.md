@@ -26,8 +26,8 @@ file, so a row can name a subpackage (`golang.org/x/net/idna`) or appear beside 
 | --- | --- | --- |
 | `github.com/boombuler/barcode` | MIT | [license text](https://github.com/boombuler/barcode/blob/6c824513bacc/LICENSE) |
 | `github.com/coreos/go-oidc/v3/oidc` | Apache-2.0 | [license text](https://github.com/coreos/go-oidc/blob/v3.22.0/LICENSE) |
-| `github.com/dustin/go-humanize` | MIT | [license text](https://github.com/dustin/go-humanize/blob/v1.0.1/LICENSE) |
-| `github.com/glebarez/go-sqlite` | BSD-3-Clause | [license text](https://github.com/glebarez/go-sqlite/blob/v1.21.2/LICENSE) |
+| `github.com/dustin/go-humanize` | MIT | [license text](https://github.com/dustin/go-humanize/blob/v1.1.0/LICENSE) |
+| `github.com/glebarez/go-sqlite` | BSD-3-Clause | [license text](https://github.com/glebarez/go-sqlite/blob/v1.23.0/LICENSE) |
 | `github.com/glebarez/sqlite` | MIT | [license text](https://github.com/glebarez/sqlite/blob/v1.11.0/License) |
 | `github.com/go-jose/go-jose/v4/json` | BSD-3-Clause | [license text](https://github.com/go-jose/go-jose/blob/v4.1.8/json/LICENSE) |
 | `github.com/go-jose/go-jose/v4` | Apache-2.0 | [license text](https://github.com/go-jose/go-jose/blob/v4.1.8/LICENSE) |
@@ -64,10 +64,10 @@ file, so a row can name a subpackage (`golang.org/x/net/idna`) or appear beside 
 | `golang.org/x/text` | BSD-3-Clause | [license text](https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE) |
 | `gorm.io/driver/postgres` | MIT | [license text](https://github.com/go-gorm/postgres/blob/v1.6.3/License) |
 | `gorm.io/gorm` | MIT | [license text](https://github.com/go-gorm/gorm/blob/v1.31.2/LICENSE) |
-| `modernc.org/libc` | BSD-3-Clause | [license text](https://gitlab.com/cznic/libc/-/blob/v1.73.4/LICENSE) |
+| `modernc.org/libc` | BSD-3-Clause | [license text](https://gitlab.com/cznic/libc/-/blob/v1.80.1/LICENSE) |
 | `modernc.org/mathutil` | BSD-3-Clause | [license text](https://gitlab.com/cznic/mathutil/-/blob/v1.7.1/LICENSE) |
-| `modernc.org/memory` | BSD-3-Clause | [license text](https://gitlab.com/cznic/memory/-/blob/v1.11.0/LICENSE) |
-| `modernc.org/sqlite/lib` | BSD-3-Clause | [license text](https://gitlab.com/cznic/sqlite/blob/v1.53.0/LICENSE) |
+| `modernc.org/memory` | BSD-3-Clause | [license text](https://gitlab.com/cznic/memory/-/blob/v1.12.1/LICENSE) |
+| `modernc.org/sqlite/lib` | BSD-3-Clause | [license text](https://gitlab.com/cznic/sqlite/blob/v1.64.0/LICENSE) |
 <!-- END GO MODULE LICENSES -->
 
 ## htmx
