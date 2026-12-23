@@ -31,7 +31,9 @@ import (
 //   - Hard total timeout via context.WithTimeout plus a matching client Timeout,
 //     so a slow or hung endpoint cannot stall the notify pass; underneath it each
 //     phase — dial, TLS handshake, response headers — carries its own smaller
-//     budget so none can eat the whole of it.
+//     budget so none can eat the whole of it. The connection itself carries the
+//     same deadline: net/http hands a 101 answer's connection over to the caller
+//     and from then on neither of the two ends a read on it.
 //   - DisableKeepAlives: each delivery is a one-shot connection; we never pool to
 //     an owner-controlled host.
 //   - ZERO redirects: CheckRedirect always returns an error, so a 3xx response
@@ -51,7 +53,8 @@ import (
 const (
 	// webhookDeliveryTimeout is the hard total budget for one delivery: DNS +
 	// connect + TLS + request + reading the (capped) response. It bounds how long
-	// a single unresponsive owner endpoint can hold up the notify pass.
+	// a single unresponsive owner endpoint can hold one place of the notify pass
+	// (notifyPassConcurrency).
 	webhookDeliveryTimeout = 10 * time.Second
 	// webhookResponseReadLimit caps how many bytes of the response body we read.
 	// We only need the status code; anything beyond this is drained-and-ignored so
@@ -321,7 +324,11 @@ func guardedDialContext(dial dialFunc, resolver ipResolver, denied deniedAddress
 			conn, err := dial(attemptCtx, network, net.JoinHostPort(ip.String(), port))
 			cancel()
 			if err == nil {
-				return conn, nil
+				// The context net/http dials with carries no deadline of its own.
+				if err = conn.SetDeadline(time.Now().Add(webhookDeliveryTimeout)); err == nil {
+					return conn, nil
+				}
+				_ = conn.Close()
 			}
 			lastErr = err
 		}
@@ -490,8 +497,11 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 	}
 	defer func() {
 		// Drain (bounded) and close so the connection can be reused/released; the
-		// LimitReader guarantees we never read an unbounded hostile body.
-		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, webhookResponseReadLimit))
+		// LimitReader guarantees we never read an unbounded hostile body. A 101
+		// has no body: reading it would wait on the raw connection.
+		if response.StatusCode != http.StatusSwitchingProtocols {
+			_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, webhookResponseReadLimit))
+		}
 		_ = response.Body.Close()
 	}()
 

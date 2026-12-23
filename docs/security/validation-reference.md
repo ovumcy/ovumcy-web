@@ -94,7 +94,7 @@ files, text that a spreadsheet could run as a formula gets a leading `'`.
 | Restore | Parses a large file and writes many rows in one transaction | 16 MiB, 20 000 records, 200 custom symptoms |
 | Export and statistics | Read the account's whole history | One entry per day; the range can be narrowed for an export |
 | Calendar feed | Can be polled without signing in | Off unless the operator turns it on; then 20 requests per minute per address by default |
-| Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each |
+| Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each; a reminder pass sends to up to eight accounts at a time |
 | An upload that stalls | The server sets memory aside for the declared body as soon as the request's headers are in, before any rate limit | 256 KiB for each request, 1000 open connections; 16 MiB for a restore by a signed-in owner, one at a time per account and two on the server |
 
 Shared limits stand behind these. An address gets 300 requests per minute to `/api/` by default. Every
