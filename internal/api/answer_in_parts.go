@@ -82,6 +82,15 @@ func (handler *Handler) sessionCheck(c fiber.Ctx) func(context.Context) error {
 	}
 }
 
+// unsentAnswerSpec maps an error sendInParts returned: a session that ended
+// before the first byte is a refusal, anything else is the given failed read.
+func unsentAnswerSpec(err error, failedRead APIErrorSpec) APIErrorSpec {
+	if errors.Is(err, errAnswerSessionEnded) {
+		return unauthorizedErrorSpec()
+	}
+	return failedRead
+}
+
 func (handler *Handler) sendParts(c fiber.Ctx, owner uint, days int, next answerPart, brokenOff func(error)) error {
 	var release func()
 	streaming := false
