@@ -585,6 +585,47 @@ func TestASVS_V7_4_2_DeletingAnAccountEndsEverySession(t *testing.T) {
 	}
 }
 
+// ASVS V6.5.1: a recovery code completes one password reset. Until then it can
+// open the reset page again, but once one reset is done neither the code nor any
+// other page it opened changes the password.
+func TestASVS_V6_5_1_ARecoveryCodeCompletesOnePasswordReset(t *testing.T) {
+	app, database := newOnboardingTestApp(t)
+	user := createOnboardingTestUser(t, database, "recovery-once@example.com", authPathsPassword, true)
+	code := mustSetRecoveryCodeForUser(t, database, user.ID)
+
+	first := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, code, authPathsPassword)
+	second := requestResetCookieByRecoveryCode(t, app, resetPasswordCookieName, user.Email, code, authPathsPassword)
+
+	const chosen = "EvenStronger2"
+	if response := redeemResetCookie(t, app, resetPasswordCookieName, first, chosen); response.StatusCode != http.StatusOK {
+		t.Fatalf("the first reset answers %d", response.StatusCode)
+	}
+	stored := func() models.User {
+		t.Helper()
+		var row models.User
+		if err := database.First(&row, user.ID).Error; err != nil {
+			t.Fatalf("read the account: %v", err)
+		}
+		return row
+	}
+	done := stored()
+
+	if response := redeemResetCookie(t, app, resetPasswordCookieName, second, "AnotherStrong3"); response.StatusCode < http.StatusBadRequest {
+		t.Errorf("a second page opened by the same code answers %d", response.StatusCode)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/password-resets", strings.NewReader(url.Values{
+		"email": {user.Email}, "recovery_code": {code}, "password": {chosen},
+	}.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := mustAppResponse(t, app, request)
+	if cookie := responseCookie(response.Cookies(), resetPasswordCookieName); cookie != nil && cookie.Value != "" {
+		t.Error("the used code opened another reset")
+	}
+	if after := stored(); after.PasswordHash != done.PasswordHash || after.AuthSessionVersion != done.AuthSessionVersion {
+		t.Error("the used code changed the account again")
+	}
+}
+
 func authPathsResetCookie(t *testing.T, user models.User) string {
 	t.Helper()
 	token, err := services.BuildPasswordResetToken([]byte(testAppSecretKey), user.ID, user.PasswordHash, user.AuthSessionVersion, testAuthSessionEpoch, services.PasswordResetTokenPurposeRecovery, resetTokenTTL, time.Now())

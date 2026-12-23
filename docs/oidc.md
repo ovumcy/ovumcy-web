@@ -10,7 +10,7 @@ Use this page together with [README.md](../README.md) and [docs/self-hosted.md](
 
 ## Contents
 
-- **Understand it first:** [Current Contract](#current-contract) · [How Sign-In Works](#how-sign-in-works) · [Response mode](#response-mode) · [How Auto-Provision Works](#how-auto-provision-works) · [How Logout Works](#how-logout-works) · [Accepted Signing Algorithms](#accepted-signing-algorithms)
+- **Understand it first:** [Current Contract](#current-contract) · [How Sign-In Works](#how-sign-in-works) · [Response mode](#response-mode) · [How Auto-Provision Works](#how-auto-provision-works) · [Two Separate Sessions](#two-separate-sessions) · [How Logout Works](#how-logout-works) · [Accepted Signing Algorithms](#accepted-signing-algorithms)
 - **Configure it:** [Required Environment](#required-environment) · [Provider Recipes](#provider-recipes) · [Rollout Checklist](#rollout-checklist)
 - **Pick your provider:** [Compatibility Matrix](#provider-compatibility-matrix) — [Keycloak](#keycloak), [Authentik](#authentik), [Authelia](#authelia), [Pocket ID](#pocket-id), [ZITADEL](#zitadel), [query-only providers](#query-only-providers-dex-better-auth-older-pocket-id) ([Dex](#dex), [better-auth](#better-auth))
 - **Fix it:** [Troubleshooting](#troubleshooting)
@@ -184,9 +184,9 @@ An account that **has** a local password is refused both endpoints with `400 inv
 
 ### Provider requirement for step-up: `auth_time`
 
-All three step-ups — erasure, enrolling a local password, and linking an identity from `Settings` — accept the provider's answer only if its ID token carries an `auth_time` claim from the last five minutes. `iat` is never used in its place: it dates the token, not the sign-in, so a provider that answers `prompt=login` from a cached session would mint a fresh `iat` over a stale authentication. OpenID Connect Core makes `auth_time` required whenever `max_age` is requested, and Ovumcy always sends `max_age=0` on a step-up, so a conformant provider is unaffected. There is no setting to relax this.
+Every step-up — erasure, enrolling a local password, signing out another device without one, and linking an identity from `Settings` — accepts the provider's answer only if its ID token carries an `auth_time` claim from the last five minutes. `iat` is never used in its place: it dates the token, not the sign-in, so a provider that answers `prompt=login` from a cached session would mint a fresh `iat` over a stale authentication. OpenID Connect Core makes `auth_time` required whenever `max_age` is requested, and Ovumcy always sends `max_age=0` on a step-up, so a conformant provider is unaffected. There is no setting to relax this.
 
-Consequence: **a provider that omits `auth_time` under `max_age=0` cannot complete any of the three step-ups.** On such a provider an OIDC-only account cannot clear its data, delete itself or enrol a local password, and no account — with a local password or without — can link another identity from `Settings`; every attempt returns to `Settings` and changes nothing. That refusal is its own message — it says the provider did not report when the sign-in happened and that retrying cannot help — and it is distinct from the "too old, sign in again" refusal a provider that *does* send `auth_time` produces. The audit stream separates them the same way: the same `denied` outcome on the step-up's action, with `reason="oidc reauth auth_time missing"` for this case and `reason="oidc reauth stale"` for a sign-in that simply took too long, so a non-conforming provider is visible in the log without asking the owner what she saw. Ordinary SSO sign-in is unaffected — it never checks `auth_time`. None of the rows in the [compatibility matrix](#provider-compatibility-matrix) has been verified against this requirement; check your provider by decoding an ID token it issues for a `max_age=0` request. The operator commands need no step-up: `ovumcy link-oidc-identity` links an identity, and `ovumcy users delete` erases an account on its owner's behalf (see [GDPR](gdpr.md)).
+Consequence: **a provider that omits `auth_time` under `max_age=0` cannot complete any step-up.** On such a provider an OIDC-only account cannot clear its data, delete itself, sign out another device or enrol a local password, and no account — with a local password or without — can link another identity from `Settings`; every attempt returns to `Settings` and changes nothing. That refusal is its own message — it says the provider did not report when the sign-in happened and that retrying cannot help — and it is distinct from the "too old, sign in again" refusal a provider that *does* send `auth_time` produces. The audit stream separates them the same way: the same `denied` outcome on the step-up's action, with `reason="oidc reauth auth_time missing"` for this case and `reason="oidc reauth stale"` for a sign-in that simply took too long, so a non-conforming provider is visible in the log without asking the owner what she saw. Ordinary SSO sign-in is unaffected — it never checks `auth_time`. None of the rows in the [compatibility matrix](#provider-compatibility-matrix) has been verified against this requirement; check your provider by decoding an ID token it issues for a `max_age=0` request. The operator commands need no step-up: `ovumcy link-oidc-identity` links an identity, and `ovumcy users delete` erases an account on its owner's behalf (see [GDPR](gdpr.md)).
 
 ### Provider requirement: an ID token issued to Ovumcy alone
 
@@ -195,6 +195,30 @@ Ovumcy accepts an ID token only when its `aud` claim names the Ovumcy client ID 
 Most providers issue a single-audience ID token by default. If yours adds further audiences (typically through an audience mapper, a client shared between apps, or an API resource attached to the client), **register a dedicated client for Ovumcy** that adds no other audience, and point `OIDC_CLIENT_ID` at it. Until then every SSO sign-in returns to `/login` with the generic error, and the audit stream records `action="auth.oidc_callback"` with `cause="foreign_audience"`.
 
 A provider that always adds an audience no client setting removes needs `OIDC_ALLOWED_EXTRA_AUDIENCES`: list exactly the values it adds, and nothing else. ZITADEL is the known case, because its ID token always carries the project ID beside the client ID (see [ZITADEL](#zitadel)). A token with an extra audience is accepted only when its `azp` names the Ovumcy client. Each listed audience is a party that could replay the token at Ovumcy, so list only an audience you control and trust as much as the provider itself; with ZITADEL, keep Ovumcy alone in its project, so the project ID names no other application.
+
+## Two Separate Sessions
+
+A single sign-on leaves two sessions, and neither one's end reaches the other by itself:
+
+| | The provider's session | The Ovumcy session |
+| --- | --- | --- |
+| Who creates and ends it | The provider, by its own rules | Ovumcy, once the ID token has been verified |
+| How long it lasts | The provider's setting | As after a password sign-in without *Remember me*: 30 minutes without use, 7 days in any case. The ID token's expiry does not shorten or extend it |
+| What signing out of it does | The Ovumcy session stays open until its own limits, a sign-out in Ovumcy or a change that ends every session | Depends on `OIDC_LOGOUT_MODE`, see [How Logout Works](#how-logout-works) |
+| What disabling the person there does | No new sign-in through the provider. An open Ovumcy session, a local password and a calendar-feed address keep working | - |
+
+Ovumcy does not support OpenID Connect back-channel or front-channel logout, so it learns nothing from the provider after the sign-in.
+To shut a person out at once, disable them at the provider **and** end the access in Ovumcy: `ovumcy reset-password <email>` replaces
+the password and ends the account's sessions and calendar-feed address, and `ovumcy users delete` removes the account.
+
+A new sign-in at the provider is required when the Ovumcy session has reached one of its limits, and, inside an open session, for the
+[step-ups](#provider-requirement-for-step-up-auth_time) (erasing data, a first local password, signing out another device without one, linking an identity). A step-up asks the provider for a fresh sign-in
+and accepts only an `auth_time` from the last five minutes. After an Ovumcy session ends, the provider may answer the next sign-in from
+its own open session without asking for anything; its session lifetime decides that.
+
+**How strong the sign-in at the provider was is not something Ovumcy relies on.** It does not read `acr` or `amr`, and counts any sign-in
+through the provider as one factor, as if only a password had been asked for. An account with Ovumcy's two-factor sign-in on is still asked
+for its code. To require more at the provider, set it there; to require a second factor in Ovumcy, use `REQUIRE_TOTP`.
 
 ## How Logout Works
 
