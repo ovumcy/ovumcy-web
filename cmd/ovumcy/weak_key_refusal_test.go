@@ -73,6 +73,8 @@ func TestASVS_V11_2_3_OnlyANewServerRefusesAWeakKey(t *testing.T) {
 		if err := refuseWeakKeyOnNewServer(ctx, repositories, weakTestKey, false); err != nil {
 			t.Fatalf("an existing server was refused: %v", err)
 		}
+		// The call main makes: a refusal here would end the test binary.
+		mustRefuseWeakKeyOnNewServer(repositories, runtimeConfig{SecretKey: weakTestKey})
 	})
 
 	t.Run("a server that ran and has no account", func(t *testing.T) {
