@@ -555,7 +555,7 @@ func (repo *UserRepository) createUserWithSymptoms(ctx context.Context, user *mo
 			return err
 		}
 		if pickup != nil {
-			if err := NewRegisterPickupTokenRepository(tx).Issue(ctx, pickup.Nonce, user.ID, pickup.ExpiresAt); err != nil {
+			if err := issueRegisterPickupTokenTx(tx, pickup.Nonce, user.ID, pickup.ExpiresAt); err != nil {
 				return &RegisterPickupIssueError{Err: err}
 			}
 		}

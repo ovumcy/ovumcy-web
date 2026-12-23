@@ -37,9 +37,9 @@ type OnboardingService struct {
 	// check (BindOwnerSessionTx).
 	runInTx DayLogTxRunner
 	txUsers func(DayLogRepository) OnboardingUserRepository
-	// inOwnerTx marks a service already bound to a checked transaction, so its
-	// writes join that transaction instead of opening one each.
-	inOwnerTx bool
+	// inCheckedTx: this service is the one withinOwnerSession hands fn, already
+	// inside the checked transaction, so its writes join it.
+	inCheckedTx bool
 }
 
 func NewOnboardingService(users OnboardingUserRepository) *OnboardingService {
@@ -62,12 +62,11 @@ func (service *OnboardingService) BindOwnerSessionTx(runInTx DayLogTxRunner, txU
 // session (refuseUnboundOwnerSession) and runs fn on this service as it is
 // only for a context with none: a unit test.
 func (service *OnboardingService) withinOwnerSession(ctx context.Context, userID uint, fn func(*OnboardingService) error) error {
-	if service.inOwnerTx {
-		return fn(service)
-	}
 	if service.runInTx == nil {
-		if err := refuseUnboundOwnerSession(ctx); err != nil {
-			return err
+		if !service.inCheckedTx {
+			if err := refuseUnboundOwnerSession(ctx); err != nil {
+				return err
+			}
 		}
 		return fn(service)
 	}
@@ -79,7 +78,7 @@ func (service *OnboardingService) withinOwnerSession(ctx context.Context, userID
 		if users == nil {
 			return errOwnerTxHandleUnsupported
 		}
-		return fn(&OnboardingService{users: users, inOwnerTx: true})
+		return fn(&OnboardingService{users: users, inCheckedTx: true})
 	})
 }
 

@@ -29,9 +29,16 @@ func NewRegisterPickupTokenRepository(database *gorm.DB) *RegisterPickupTokenRep
 // table bounded without a background job: consumed and expired rows survive
 // at most until the next registration issues a token. The nonce must be
 // unique; callers should source it from a 16-byte CSPRNG draw. ExpiresAt is
-// treated as the hard cap for the matching cookie's TTL. A sign-up issues it on
-// the handle of the transaction that creates the account.
+// treated as the hard cap for the matching cookie's TTL. A sign-up does not call
+// it: its token is issued by issueRegisterPickupTokenTx beside the account.
 func (repo *RegisterPickupTokenRepository) Issue(ctx context.Context, nonce string, userID uint, expiresAt time.Time) error {
+	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return issueRegisterPickupTokenTx(tx, nonce, userID, expiresAt)
+	})
+}
+
+// issueRegisterPickupTokenTx is Issue on the caller's transaction.
+func issueRegisterPickupTokenTx(tx *gorm.DB, nonce string, userID uint, expiresAt time.Time) error {
 	trimmed := strings.TrimSpace(nonce)
 	if trimmed == "" {
 		return errors.New("register_pickup_tokens: nonce is required")
@@ -49,12 +56,10 @@ func (repo *RegisterPickupTokenRepository) Issue(ctx context.Context, nonce stri
 		ExpiresAt: expiresAt.UTC(),
 		CreatedAt: time.Now().UTC(),
 	}
-	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("expires_at <= ?", row.CreatedAt).Delete(&models.RegisterPickupToken{}).Error; err != nil {
-			return err
-		}
-		return tx.Create(row).Error
-	})
+	if err := tx.Where("expires_at <= ?", row.CreatedAt).Delete(&models.RegisterPickupToken{}).Error; err != nil {
+		return err
+	}
+	return tx.Create(row).Error
 }
 
 // Peek reports the user_id a live, unconsumed, unexpired token identified by

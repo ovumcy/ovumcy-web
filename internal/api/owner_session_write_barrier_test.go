@@ -174,6 +174,7 @@ var ownerSessionUncheckedWrites = map[string]string{
 	"(*services.TOTPService).ValidateCode -> (*db.UserRepository).ClaimTOTPStep":                                                           "sign-in replay guard; clear-data keeps TOTP state",
 	"(*services.RegistrationService).createAccount -> (*db.UserRepository).CreateUserWithSymptoms":                                         "sign-up and first OIDC sign-in create a new account; no wipe can precede it",
 	"(*services.RegistrationService).createAccount -> (*db.UserRepository).CreateFirstUserWithSymptoms":                                    "first-owner sign-up creates the only account; no wipe can precede it",
+	"(*services.RegistrationService).createAccount -> (*db.UserRepository).CreateUserWithSymptomsAndPickup":                                "web sign-up creates a new account and its pickup; no wipe can precede it",
 	// Columns clear-data deliberately keeps.
 	"(*services.SettingsService).UpdateDisplayName -> (*db.UserRepository).UpdateDisplayName":                      "clear-data keeps the display name",
 	"(*services.SettingsService).SaveInterfaceLanguage -> (*db.UserRepository).UpdateInterfaceLanguage":            "clear-data keeps interface_language (TestClearAllDataPreservesInterfaceLanguage)",
@@ -682,8 +683,9 @@ var ownerSessionGatedWrites = map[string]bool{
 // ownerSessionUngatedBranches are writes a guard runs with no check of its own,
 // keyed by guard and call, with the reason.
 var ownerSessionUngatedBranches = map[string]string{
-	"(*" + servicesPkg + ".SymptomService).withinOwnerSession fn(service)":  "inCheckedTx: OnCheckedTransaction's caller already holds the checked transaction",
-	"(*" + servicesPkg + ".SettingsService).withinOwnerSession fn(service)": "inCheckedTx: the service withinOwnerSession built inside its checked transaction",
+	"(*" + servicesPkg + ".SymptomService).withinOwnerSession fn(service)":    "inCheckedTx: OnCheckedTransaction's caller already holds the checked transaction",
+	"(*" + servicesPkg + ".SettingsService).withinOwnerSession fn(service)":   "inCheckedTx: the service withinOwnerSession built inside its checked transaction",
+	"(*" + servicesPkg + ".OnboardingService).withinOwnerSession fn(service)": "inCheckedTx: the service withinOwnerSession built inside its checked transaction",
 }
 
 // pinnedCheck is one pinned call and the block its statement sits in.
