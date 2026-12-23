@@ -1,8 +1,12 @@
 package services
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"net/url"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,12 +37,30 @@ func FuzzImportPayload(f *testing.F) {
 		`{"entries":[1]}`,
 		`[]`,
 		``,
+		`null`,
+		`{}`,
+		`{"entries":null}`,
+		`{"entries":"x"}`,
+		`{"entries":[null]}`,
+		`{"entries":[]} trailing`,
+		`{"entries":[{"date":"2026-02-17"}],"ENTRIES":[{"Date":"2026-02-18"}]}`,
+		`{"ſchema":{"entries":[1]},"entrieſ":[{"date":"2026-02-17"}],"LAST_period_start":7}`,
+		`{"entries":[{"date":"2026-02-17","cycle_factors":["stress"," STRESS ","",null,"travel"],"other_symptoms":[null,"","a\u0062"]}]}`,
+		`{"entries":[{"date":"2026-02-17","cycle_factors":["stress","?","??"]}]}`,
+		`{"entries":[{"date":"2026-02-17","other_symptoms":["x"],"Other_Symptoms":["y"]}]}`,
+		`{"entries":[{"date":"2026-02-17","other_symptoms":["x"],"other_symptoms":null,"cycle_factors":null}]}`,
+		`{"entries":[{"date":"2026-02-17","other_symptoms":["x",1]}]}`,
+		`{"entries":[{"date":"2026-02-17","other_symptoms":[["x"]]}]}`,
+		`{"entries":[{"date":"2026-02-17","other_symptoms":"x"}]}`,
+		`{"entries":[{"date":"2026-02-17","cycle_factors":{"stress":true}}]}`,
+		`{"entries":[{"date":"2026-02-17","cycle_factors":["?",{}]}]}`,
 	} {
 		f.Add([]byte(seed))
 	}
 	service := &ImportService{}
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		_, entries, err := decodeImportPayload(raw)
+		envelope, entries, err := decodeImportPayload(raw)
+		requireSameAsWholeFileDecode(t, raw, envelope, entries, err)
 		if err != nil {
 			if !errors.Is(err, ErrImportMalformed) && !errors.Is(err, ErrImportTooLarge) {
 				t.Fatalf("decodeImportPayload returned an unexpected error %v", err)
@@ -73,6 +95,55 @@ func FuzzImportPayload(f *testing.F) {
 			}
 		}
 	})
+}
+
+// requireSameAsWholeFileDecode holds the entry-by-entry decode to a plain
+// decode of the whole file: the same files are refused, and an accepted one
+// gives the same days, words and symptom names.
+func requireSameAsWholeFileDecode(t *testing.T, raw []byte, envelope importPayloadEnvelope, entries []importEntry, err error) {
+	t.Helper()
+	if errors.Is(err, ErrImportTooLarge) {
+		return
+	}
+	var whole struct {
+		Entries         []json.RawMessage `json:"entries"`
+		LastPeriodStart json.RawMessage   `json:"last_period_start"`
+	}
+	wholeErr := json.Unmarshal(raw, &whole)
+	want := make([]ExportJSONEntry, len(whole.Entries))
+	for i, entry := range whole.Entries {
+		if entryErr := json.Unmarshal(entry, &want[i]); entryErr != nil {
+			wholeErr = entryErr
+		}
+	}
+	if (err != nil) != (wholeErr != nil) {
+		t.Fatalf("%q: decode error %v, a whole-file decode gives %v", raw, err, wholeErr)
+	}
+	if err != nil {
+		return
+	}
+	if len(entries) != len(want) || !bytes.Equal(envelope.LastPeriodStart, whole.LastPeriodStart) {
+		t.Fatalf("%q: %d entries and start %q, want %d and %q", raw, len(entries), envelope.LastPeriodStart, len(want), whole.LastPeriodStart)
+	}
+	for i := range want {
+		got := entries[i].ExportJSONEntry
+		gotFactors, gotValid := NormalizeDayCycleFactorKeys(got.CycleFactors)
+		wantFactors, wantValid := NormalizeDayCycleFactorKeys(want[i].CycleFactors)
+		if gotValid != wantValid || (wantValid && !slices.Equal(gotFactors, wantFactors)) {
+			t.Fatalf("%q: cycle factors %v (valid %v), want %v (valid %v)", raw, gotFactors, gotValid, wantFactors, wantValid)
+		}
+		isBlank := func(name string) bool { return strings.TrimSpace(name) == "" }
+		var gotNames []string
+		entries[i].OtherSymptoms.each(func(name string) bool { gotNames = append(gotNames, name); return true })
+		if gotNames, wantNames := slices.DeleteFunc(gotNames, isBlank), slices.DeleteFunc(want[i].OtherSymptoms, isBlank); !slices.Equal(gotNames, wantNames) {
+			t.Fatalf("%q: symptom names %q, want %q", raw, gotNames, wantNames)
+		}
+		got.CycleFactors, got.OtherSymptoms = nil, nil
+		want[i].CycleFactors, want[i].OtherSymptoms = nil, nil
+		if !reflect.DeepEqual(got, want[i]) {
+			t.Fatalf("%q: entry %+v, want %+v", raw, got, want[i])
+		}
+	}
 }
 
 func FuzzSanitizeRedirectPath(f *testing.F) {
