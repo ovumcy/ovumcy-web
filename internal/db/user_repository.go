@@ -1208,6 +1208,9 @@ func (repo *UserRepository) ClaimWebhookWatermark(ctx context.Context, userID ui
 // suppress the reminder for good on a configuration the owner may re-arm. Where
 // the revocation was a clear-data wipe the watermark is already NULL, so the
 // "column = anchor" predicate matches nothing and the wipe stands untouched.
+//
+// It runs under a cancelled ctx too: a stopping server cancels the pass, which
+// is what failed the delivery, and the claim must not outlast it.
 func (repo *UserRepository) ReleaseWebhookWatermark(ctx context.Context, userID uint, reminderType string, cycleAnchor time.Time, previous *time.Time) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
@@ -1221,7 +1224,7 @@ func (repo *UserRepository) ReleaseWebhookWatermark(ctx context.Context, userID 
 	if previous != nil && !previous.IsZero() {
 		restored = *previous
 	}
-	return repo.database.WithContext(ctx).Model(&models.User{}).
+	return repo.database.WithContext(context.WithoutCancel(ctx)).Model(&models.User{}).
 		Where("id = ? AND "+columns.watermark+" = ?", userID, anchorUTC).
 		Updates(map[string]any{columns.watermark: restored}).Error
 }

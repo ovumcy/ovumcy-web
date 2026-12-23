@@ -237,6 +237,21 @@ func TestNotifyPassCutOffByAStopLeavesTheReminderForTheNext(t *testing.T) {
 	}
 }
 
+func TestNotifyPassStartsNoOwnerAfterAStop(t *testing.T) {
+	now := time.Date(2026, 4, 5, 9, 0, 0, 0, time.UTC)
+	addresses := make([]string, 3*notifyPassConcurrency)
+	for i := range addresses {
+		addresses[i] = fmt.Sprintf("https://owner-%d.example/hook", i+1)
+	}
+	repo, logs := slowEndpointFixture(now, addresses)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	report, err := newTestNotifyService(repo, logs, stubDecryptor{}, stoppingDeliverer{stop: stop}).RunOnce(ctx, now, time.UTC, false)
+	if err != nil || report.OwnersScanned == 0 || report.OwnersScanned > notifyPassConcurrency {
+		t.Errorf("the stopped pass went through %d of %d owners (%v), want at most %d", report.OwnersScanned, len(addresses), err, notifyPassConcurrency)
+	}
+}
+
 type panickingDeliverer struct{}
 
 func (panickingDeliverer) Deliver(context.Context, string, WebhookPayload) error {

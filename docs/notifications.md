@@ -242,7 +242,8 @@ Notes:
   re-sends a reminder an earlier attempt already delivered.
 - On graceful shutdown (`SIGINT`/`SIGTERM`), the server waits briefly for an
   in-flight pass to finish before closing the database. A reminder whose request
-  the stop cuts off is sent again by the next pass.
+  the stop cuts off is sent again by the next pass, so an address that had
+  already taken it receives it twice.
 - It reuses the exact same delivery path, idempotency watermark, and security
   hardening as the `ovumcy notify` CLI (below) — running both is unnecessary
   but not harmful.
@@ -334,7 +335,9 @@ through the same webhook, only while webhook reminders are on.
   - A reminder already delivered this cycle is not sent again.
   - A reminder whose delivery *returned* an error is retried automatically on
     the next pass, with no separate retry mechanism to configure — the schedule
-    itself **is** the retry loop.
+    itself **is** the retry loop. A request that ran out of time counts as
+    failed, so an address that took the reminder but answered too late receives
+    it again.
   - The one exception: because the claim is taken before the request, a pass that
     is **killed outright** between the two — the host reboots, the container is
     evicted or OOM-killed, an interactive `ovumcy notify` is interrupted — leaves
