@@ -237,9 +237,11 @@ func TestALongAnswerThatFailsMidwayIsBrokenOff(t *testing.T) {
 	}
 
 	history.onPartRead(func(tx *gorm.DB) { _ = tx.AddError(errors.New("disk gone")) })
-	response, _, err := history.get("/api/v1/exports/json", "identity")
-	if err != nil || response.StatusCode != http.StatusInternalServerError {
-		t.Fatalf("a read that fails before the first byte: %v, %v, want a 500", response, err)
+	for _, path := range []string{"/api/v1/exports/json", "/api/v1/exports/csv", daysPath} {
+		response, _, err := history.get(path, "identity")
+		if err != nil || response.StatusCode != http.StatusInternalServerError {
+			t.Fatalf("GET %s, whose read fails before the first byte: %v, %v, want a 500", path, response, err)
+		}
 	}
 	history.onPartRead(func(*gorm.DB) {})
 	history.mustGet(t, "/api/v1/exports/json", "identity")

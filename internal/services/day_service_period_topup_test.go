@@ -81,6 +81,18 @@ func TestTopUpFillsAGapWithNoRows(t *testing.T) {
 	users.assertUserRepositoryCallsTargetOwner(t, topUpOwnerID)
 }
 
+// At the account's day limit the owner's own day is kept and the gap stays open.
+func TestTopUpStopsQuietlyAtTheStoredDayLimit(t *testing.T) {
+	service, logs, _ := newTopUpService(true, 5)
+	seedTopUpRow(logs, 10, models.DailyLog{IsPeriod: true, Flow: models.FlowMedium})
+	logs.createErrByDay[topUpKey(11)] = ErrStoredDayLimit
+
+	markTopUpPeriodDay(t, service, 13, 13)
+
+	requireTopUpPeriodRow(t, logs, 13)
+	requireTopUpNoRow(t, logs, 11, 12)
+}
+
 func TestTopUpFillsFromTheOnboardingStartThatHasNoRow(t *testing.T) {
 	service, logs, users := newTopUpService(true, 5)
 	start := topUpDay(10)

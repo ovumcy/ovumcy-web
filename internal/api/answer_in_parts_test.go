@@ -106,6 +106,26 @@ func TestSendInPartsGivesTheTurnBackHoweverTheAnswerEnds(t *testing.T) {
 	}
 }
 
+// A reader that asks again after the end gets the same end and starts no read.
+func TestPartStreamStaysEnded(t *testing.T) {
+	for _, end := range []error{io.EOF, errors.New("read failed")} {
+		reads, finished := 0, 0
+		stream := &partStream{
+			ctx:    t.Context(),
+			next:   func(context.Context) ([]byte, error) { reads++; return nil, end },
+			finish: func() { finished++ },
+		}
+		for range 2 {
+			if count, err := stream.Read(make([]byte, 8)); count != 0 || !errors.Is(err, end) {
+				t.Fatalf("Read = %d, %v; want 0, %v", count, err, end)
+			}
+		}
+		if reads != 1 || finished != 1 {
+			t.Fatalf("%d reads and %d finishes, want one of each", reads, finished)
+		}
+	}
+}
+
 func failAt(target int, fail func() error) func(int) error {
 	return func(part int) error {
 		if part == target {
