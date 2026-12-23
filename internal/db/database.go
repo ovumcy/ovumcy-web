@@ -84,23 +84,22 @@ func OpenDatabaseWithoutMigrations(config Config) (*gorm.DB, error) {
 // MigrationsPending reports whether OpenDatabase would apply a migration, and
 // applies none. A command that must not touch the database of a server on an
 // older release asks it first: that server refuses to restart on a schema newer
-// than its own.
+// than its own. A database without a readable ledger is an error, not a pending
+// migration: it is an empty file under a mistyped path more often than an old
+// database.
 func MigrationsPending(config Config) (bool, error) {
 	database, err := openDatabase(config, false, nil)
 	if err != nil {
 		return false, err
 	}
 	defer closeOpenedPool(database)
-	if !database.Migrator().HasTable("schema_migrations") {
-		return true, nil
-	}
 	migrations, err := loadEmbeddedMigrations(config.normalized().Driver)
 	if err != nil {
 		return false, err // codecov:ignore -- the embedded migrations load or every test of this package fails
 	}
 	applied, err := loadAppliedMigrationVersions(database)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("this may not be the Ovumcy database, check its path or URL: %w", err)
 	}
 	for _, migration := range migrations {
 		if _, done := applied[migration.Version]; !done {
