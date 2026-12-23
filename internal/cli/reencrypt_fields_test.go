@@ -254,6 +254,9 @@ func TestASVS_V11_2_2_ReencryptFieldsFailsWhenARowStaysUnreadable(t *testing.T) 
 		if !strings.Contains(output, models.FieldColumnTOTPSecret+": 0 rewritten, 0 already under the current key, 1 left untouched") {
 			t.Fatalf("output: %q", output)
 		}
+		if !strings.Contains(output, "1 stored field(s) open under neither key") || strings.Contains(output, "safe to remove") {
+			t.Fatalf("a field no key opens must not read as a finished rotation: %q", output)
+		}
 		requireNoValues(t, output+err.Error(), elsewhere, stray, rotationCLISeed)
 		if fixture.stored(t)[0] != stray {
 			t.Fatal("the unreadable row was changed")
