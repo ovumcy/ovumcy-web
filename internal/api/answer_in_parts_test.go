@@ -109,6 +109,32 @@ func TestSendInPartsGivesTheTurnBackHoweverTheAnswerEnds(t *testing.T) {
 	}
 }
 
+// A request without a readable session cookie gets no part at all.
+func TestSendInPartsRefusesARequestWithoutASession(t *testing.T) {
+	handler := &Handler{longAnswers: historygate.New(concurrentLongAnswers), secretKey: []byte("0123456789abcdef0123456789abcdef")}
+	app := fiber.New()
+	app.Get("/", func(c fiber.Ctx) error {
+		err := handler.sendInParts(c, 1, longAnswerDays+1, func(context.Context) ([]byte, error) {
+			t.Error("a part was read without a session")
+			return nil, io.EOF
+		}, func(error) {})
+		return c.SendStatus(unsentAnswerSpec(err, exportFetchLogsErrorSpec()).Status)
+	})
+	for _, cookie := range []string{"", authCookieName + "=not-a-sealed-value"} {
+		request := httptest.NewRequest(http.MethodGet, "/", nil)
+		request.Header.Set("Cookie", cookie)
+		response, err := app.Test(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusUnauthorized {
+			t.Errorf("cookie %q: status %d, want 401", cookie, response.StatusCode)
+		}
+		assertLongAnswerTurnIsFree(t, handler)
+	}
+}
+
 // A download that ends early leaves an audit line saying so beside the success
 // logged when it began.
 func TestABrokenOffDownloadIsAudited(t *testing.T) {
