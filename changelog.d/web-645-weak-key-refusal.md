@@ -7,4 +7,4 @@
   they start under their present key and are warned.
 - The warning about a key file that other users can read is now the last start-up line and gives the
   commands that fix it. It never stops the start. See
-  [Key file permissions](docs/self-hosted.md#key-file-permissions).
+  [Key file permissions](https://github.com/ovumcy/ovumcy-web/blob/main/docs/self-hosted.md#key-file-permissions).

@@ -15,14 +15,26 @@ Two settings decide how much you can learn afterwards, and neither helps once th
 
 Decide what happened and how far it reaches before you change anything: every lever below is visible to the attacker, and several of them destroy evidence. Read the container log (`docker compose logs --timestamps ovumcy`) and the reverse-proxy's access log for the period in question.
 
+The fragments below are written as the default text format prints them. **With `LOG_FORMAT=json` the audit fragments look different**, and a search or an alert that keeps the text spelling finds nothing:
+
+| On this page | With `LOG_FORMAT=json` |
+| --- | --- |
+| `security event:` | `"stream":"audit"` |
+| `action="auth.login"`, `outcome="denied"`, any other `key="value"` | `"action":"auth.login"`, `"outcome":"denied"`. The keys stand in alphabetical order, so match each one by itself, not two side by side |
+| a status such as `401` | `"status":401` on a line with `"stream":"access"` |
+| an always-on fragment such as `rate limit reached:` | the same text, inside `"message"` |
+
+[Format](security/logging.md#format) has an example of each line.
+
 Lines that are **always on**, whatever `AUDIT_LOG_ENABLED` says. Search for the literal fragment:
 
 | Fragment | What it tells you |
 | --- | --- |
-| a run of `401` on the sign-in route, then `rate limit reached: method=POST` | Password guessing or credential stuffing. No account appears in the request log, so guessing against one account and spraying across many look the same; the source address comes from your reverse-proxy's log. |
+| a run of `POST` on `/api/v1/sessions` with `303` or `401`, then `rate limit reached: method=POST path=/api/v1/sessions` or `auth budget refused: scope=login` | Password guessing or credential stuffing. **The status alone does not show it:** a wrong password sent from the sign-in form is answered with `303`, exactly like a successful sign-in; a client that asks for JSON gets `401`. The two limit lines are the sign to alert on. No account appears in the request log, so guessing against one account and spraying across many look the same; the source address comes from your reverse-proxy's log. |
 | `rate limit reached:` (with `retry_after=`) | A limiter refused a request. Count by time and by the source your proxy logs; the line names no account. |
 | repeated `404` on `/calendar/feed/` ending in `429` | Guessing of calendar-feed tokens. The token itself is never printed. |
 | `auth budget refused: scope=` | A per-account or per-client attempt budget refused a sign-in, code or password check; `gate=` says which. The line names no account and no address. |
+| `auth budget refused: scope=totp gate=` | Repeated wrong second-factor codes at sign-in. **Somebody already holds the first factor:** codes count only after the right password or a provider sign-in. Unless the owner was mistyping, treat the password as known and go to [Contain one account](#contain-one-account). To find the account, look in the audit stream for the `action="auth.login"` line with `outcome="totp_required"` just before it: it carries the `account_ref`. A run of `POST` on `/api/v1/sessions/2fa-challenge` below the limit is a weaker sign, because a request with no sign-in behind it is logged the same way. |
 | `request rejected: 431`, `request rejected before routing:` | A request whose head did not fit the read buffer: oversized cookies, identity headers added by a forward-auth proxy, or a crafted header. Ordinary for one browser with a bloated cookie jar or right after such a proxy was set up ([troubleshooting](self-hosted.md#431-request-header-fields-too-large)); many different sources otherwise is not. |
 | `connections refused:` | The server was at its limit of open connections. On a small instance that is a flood, not visitors: find the source in your reverse-proxy's log and block it there ([Open connections](self-hosted.md#open-connections)). |
 | `this database is not the one this instance last wrote` | The restore fence read the start as a restore (or a recreated fence volume) and revoked sessions, local passwords, OIDC identity links, TOTP enrollments and webhook endpoints. If you did not restore a backup or lose the fence volume, someone replaced the database or the fence file. |
@@ -42,8 +54,12 @@ Lines that exist **only with the audit stream on** (`security event:`). Filter o
 | `action="auth.session" outcome="denied"` with `reason="revoked session"` or `reason="invalid token"` | A cookie that was revoked or forged being presented. |
 | `action="auth.reset_password"`, `action="auth.recovery_start"`, `action="auth.register"`, `action="auth.register_pickup"` | Recovery, reset and sign-up flows, including replays. |
 | `action="auth.oidc_callback"` | Provider sign-ins and their refusals. |
+| `action="settings.session_revoke"`, `action="settings.session_revoke_others"` | One device, or every device but the one in use, was signed out under *Signed-in devices*. If the owner did not do it, an intruder is keeping them out. |
+| `action="data.import"` | An export file was restored into the account; `added=` counts the days it wrote. A restore adds days and never changes one that is already there. |
+| `action="rate_limit" outcome="blocked"` | The same refusal as `rate limit reached:`, with the part of the app in `scope=`. `scope="restore_uploads"` has no `rate limit reached:` line: it counts large restores refused because too many were already under way. |
+| `action="csrf" outcome="denied"` | A request that changes something came without a valid token or from another site. One now and then is a page left open for too long; a run of them is a script or a hostile page. |
 | `action="data.export"`, `action="settings.calendar_feed_reveal"`, `action="auth.recovery_code_reveal"` | Health data or a secret leaving the instance (`domain="health_egress"`). |
-| `action="settings.webhook_update"`, `action="settings.webhook_remove"`, `action="settings.calendar_feed_generate"`, `action="settings.oidc_identity_link.confirm"`, `action="settings.oidc_identity_unlink"`, `action="settings.calendar_feed_rotate"`, `action="settings.2fa.setup"` (started), `action="settings.2fa.verify"` (turned on), `action="settings.2fa.disable"`, `action="auth.password_change"`, `action="auth.recovery_code_regenerate"`, `action="auth.local_password_setup.callback"` | Changes to where data goes and to how an account signs in. |
+| `action="settings.webhook_update"`, `action="settings.webhook_remove"`, `action="settings.calendar_feed_generate"`, `action="settings.oidc_identity_link.confirm"`, `action="settings.oidc_identity_unlink"`, `action="settings.calendar_feed_rotate"`, `action="settings.calendar_feed_revoke"`, `action="settings.2fa.setup"` (started), `action="settings.2fa.verify"` (turned on), `action="settings.2fa.disable"`, `action="auth.password_change"`, `action="auth.recovery_code_regenerate"`, `action="auth.local_password_setup.callback"` | Changes to where data goes and to how an account signs in. |
 | `action="settings.clear_data"`, `action="settings.delete_account"` | Erasures. |
 | `action="access.owner_only"` with `outcome="denied"` | A signed-in request refused for its role. |
 | `action="access.two_factor_setup"` with `outcome="denied"` | A signed-in request refused under `REQUIRE_TOTP=true` because the account has not set up two-factor sign-in. |
@@ -72,7 +88,9 @@ If the database itself may be evidence, stop the app and archive the data volume
 
 ## Contain one account
 
-Use this when one owner's account is the suspect. Run the command where the instance's restore fence is visible ([Calendar Feed Restore Fence](self-hosted.md#calendar-feed-restore-fence)); through `docker compose exec` on the bundled stacks it is.
+**If only a session was taken** (a lost phone, a browser left signed in) and nobody else knows the password, the owner can end it alone: Settings → *Signed-in devices*, then *Sign out* on that device or *Sign out all other devices*, confirmed with the current password or, on an account without one, with the identity provider. If someone else may know the password, the owner changes it instead, which signs out every other device too. Neither step removes a second factor, a linked identity, a webhook or a calendar-feed URL that the intruder may have added: have the owner check those in Settings, or use the reset below.
+
+Otherwise, when one owner's account is the suspect, reset it from the command line. Run the command where the instance's restore fence is visible ([Calendar Feed Restore Fence](self-hosted.md#calendar-feed-restore-fence)); through `docker compose exec` on the bundled stacks it is.
 
 ```bash
 docker compose exec ovumcy /app/ovumcy reset-password owner@example.com
@@ -95,9 +113,17 @@ docker compose exec ovumcy /app/ovumcy reset-password --full owner@example.com
 
 Neither form touches the other accounts, the secrets, or the database credentials.
 
+## Stop a hostile owner
+
+On a server shared by several people the account itself may be the problem: its owner loads the server on purpose, or points the reminder webhook where it should not go. An owner cannot read another owner's records, but memory, disk and bandwidth are shared.
+
+1. **Shut the account, keep its data.** Run `reset-password --full` as above and do not hand the temporary password over. It ends every session at once and removes the linked identities, the recovery code, the webhook endpoint and the calendar feed. Without that password the owner cannot sign in or use `/forgot-password`, and a provider sign-in with the same email does not open the account.
+2. **Close the way back in.** With `REGISTRATION_MODE=open` the same person can sign up again under another address, and with `OIDC_AUTO_PROVISION=true` a provider sign-in can create a new account. Set `REGISTRATION_MODE=first-owner`, which refuses sign-up once any account exists, set `OIDC_AUTO_PROVISION=false`, and restart. `closed` refuses sign-up as well, but it also turns off the default block on webhooks to private addresses: with it, set `WEBHOOK_BLOCK_PRIVATE_ADDRESSES=true`.
+3. **Delete the account, if that is what you decide:** `docker compose exec ovumcy /app/ovumcy users delete owner@example.com`. It asks you to type `DELETE`, then erases the account and all of its health data for good. The data belongs to that person, so consider giving them a copy first. A backup made earlier still holds the account, and restoring it brings the account back.
+
 ## Contain all
 
-Use this when you cannot say which accounts are affected: a leaked database copy, a lost backup, a compromised host, a leaked `SECRET_KEY`. The lever is the restore fence, removed on purpose, which makes the next start behave as the start after a restore.
+Use this when you cannot say which accounts are affected: a leaked database copy, a lost backup, a compromised host, or a leaked `SECRET_KEY` that may have been used or may have left together with a copy of the database. **If the key alone leaked and nothing suggests that it was used**, skip this section and rotate it with the old value set, as step 1 of [Rotate](#rotate) describes: nobody loses a password or a second factor. The lever is the restore fence, removed on purpose, which makes the next start behave as the start after a restore.
 
 1. Stop the app (`docker compose stop ovumcy`) and take the archive described under [Preserve logs](#preserve-logs).
 2. Remove the fence file from the volume mounted at `/app/fence`, exactly as step 3 of [Restoring a backup taken online](self-hosted.md#restoring-a-backup-taken-online) shows, using the real volume name on your stack.
@@ -105,13 +131,15 @@ Use this when you cannot say which accounts are affected: a leaked database copy
 
 **Revoked:** every armed calendar feed, every session of every account, every stored webhook endpoint, and every local password and recovery code (the account's local sign-in is switched off until you set a new password). **Kept:** the accounts and all health data. Every second-factor enrolment and every linked OIDC identity is revoked too, so no owner can sign in by themselves: run `ovumcy reset-password <email> --full` for each, and under `OIDC_LOGIN_MODE=oidc_only` also `ovumcy link-oidc-identity <email> --issuer <issuer> --subject <subject>` (take the pair from the identity provider and confirm the subject there; a copy of the `oidc_identities` table is a hint only). Have the owners told first ([Tell the owner](#tell-the-owner)).
 
+If `CALENDAR_FEED_ENABLED` is unset, the calendar feed is off for the whole server after this start, and owners cannot create a new link. Set it to `true` if they use the feed.
+
 This is also what an accidentally lost or recreated fence volume does, so do not reach for it for anything smaller than the situation above.
 
 ## Rotate
 
 Contain first, then rotate, then restart once: a rotation that leaves a compromised account in place does nothing about that account, and `SECRET_KEY` rotation in particular **revokes no password, no recovery code and no OIDC link**. The order below follows what each secret lets its holder do without any owner's cooperation, most first. Make every change while the app is stopped, then start it once and read the log.
 
-1. **`SECRET_KEY`.** The keys that seal the cookies and sign the auth and password-reset tokens are derived from it, so a leaked copy is a leak of the app's own trust anchor. Generate a new value, write it where the stack reads it (`./secrets/ovumcy_secret_key` for `SECRET_KEY_FILE`, created with `umask 077`; see [Reverse Proxy Examples](self-hosted.md#reverse-proxy-examples) for the commands), and keep the old value only as long as you need to restore a backup made under it. **If a copy of the database may have leaked too, stop there:** whoever has both can read every two-factor secret, and a rotation without the old value is what ends them. If only the key leaked, you can keep the stored fields: set the old value in `SECRET_KEY_PREVIOUS` for this restart, run `ovumcy reencrypt-fields` at once and remove it again ([steps](self-hosted.md#rotating-the-key-without-losing-stored-fields)). While it is accepted, whoever holds it and can write to the database can still plant a value. Plan the consequences with the owners ([Secret Handling and Rotation](self-hosted.md#secret-handling-and-rotation); per-subsystem table in [cryptography](security/cryptography.md#secret_key-usage-map)):
+1. **`SECRET_KEY`.** The keys that seal the cookies and sign the auth and password-reset tokens are derived from it, so a leaked copy is a leak of the app's own trust anchor. Generate a new value, write it where the stack reads it (`./secrets/ovumcy_secret_key` for `SECRET_KEY_FILE`, created with `umask 077`; see [Reverse Proxy Examples](self-hosted.md#reverse-proxy-examples) for the commands), and keep the old value only as long as you need to restore a backup made under it. **If a copy of the database may have leaked too, stop there:** whoever has both can read every two-factor secret, and a rotation without the old value is what ends them. The same holds after [Contain all](#contain-all), which has already removed those secrets: leave `SECRET_KEY_PREVIOUS` unset. If only the key leaked and nothing suggests that it was used, you can keep the stored fields: set the old value in `SECRET_KEY_PREVIOUS` for this restart, run `ovumcy reencrypt-fields` at once and remove it again ([steps](self-hosted.md#rotating-the-key-without-losing-stored-fields)). While it is accepted, whoever holds it and can write to the database can still plant a value. Plan the consequences with the owners ([Secret Handling and Rotation](self-hosted.md#secret-handling-and-rotation); per-subsystem table in [cryptography](security/cryptography.md#secret_key-usage-map)):
    - every sealed cookie and session ends;
    - without the old value, every account with two-factor sign-in on is refused at its next sign-in with `two-factor unavailable`, because its secret no longer decrypts: the owner recovers through `/forgot-password` with the password and the recovery code, then turns two-factor off in Settings with the password and the new recovery code that reset showed (and on again if wanted), or you run `reset-password --full`, the only way under `OIDC_LOGIN_MODE=oidc_only`;
    - without it, stored webhook endpoints no longer decrypt either, so reminders stop until each owner re-enters theirs;

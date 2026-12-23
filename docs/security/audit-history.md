@@ -10,6 +10,23 @@ Every round below was internal and AI-assisted. None was an independent professi
 external party has verified the results, and the full audit package is not published. A figure
 belongs to the commit it was measured on.
 
+## v3.1.0 (in preparation)
+
+Checks made on `main` before the release. They are not the final state: the release commit gets its
+own pass, and the OWASP ASVS coverage is counted again on it. Until that count is published here, the
+figures under v3.0.0 are the last ones.
+
+| Date | Scope | Type | Result |
+| --- | --- | --- | --- |
+| 2026-12-23 | `main` `eb5102ef`, changes since v3.0.1 | Adversarial review, internal and AI-assisted: code reading, with throwaway tests for the main findings | Two availability defects that a signed-in account can cause; both must be fixed before the release. The other findings, medium and low, do not block it |
+| 2026-12-23 | `main` `b322c304` | Release gate, internal and AI-assisted: evidence behind the ASVS rows, tests, changelog, upgrade notes | No new blocking defect in the code. Some ASVS rows had been counted as met without meeting the full text; upgrade notes and tests of the start-up wiring were missing |
+| 2026-12-23 | `main` `24c6fa5f`, changes since v3.0.1 | Detection and recovery review, internal and AI-assisted | One more availability defect that must be fixed before the release. The rollback notes and the incident runbook had errors and gaps |
+
+Not covered: cross-account access to days and exports, stored XSS and ID token checks were not read
+again as subjects of their own; no real identity provider was used; no container was run out of
+memory; a rollback from 3.1 to 3.0.1 was not run live, and the last restore drill ran on an earlier
+commit (`0ff42ad4`).
+
 ## v3.0.1 (2026-12-21)
 
 No audit round was run for v3.0.1, and the v3.0.0 checks below were not repeated on it.

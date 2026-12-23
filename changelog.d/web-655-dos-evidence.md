@@ -5,4 +5,4 @@
   example stacks give the app, and the server was stopped for lack of memory. Past the cap a new connection
   gets `503`, the open ones are served, and the log says so. A household does not come near the cap.
   Operators can set it with `MAX_OPEN_CONNECTIONS`, from 100 to 100000; an unusable value refuses the boot.
-  See [Open connections](docs/self-hosted.md#open-connections).
+  See [Open connections](https://github.com/ovumcy/ovumcy-web/blob/main/docs/self-hosted.md#open-connections).

@@ -293,7 +293,7 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stdout and s
 - *App:* writes no log file of its own, so protection and immutability are those of your runtime and host.
 
 **V16.4.3 — logs to a separate system**
-- *You:* this is an operator task; the app ships nothing off the host. Use a Docker logging driver (journald with persistent storage, syslog, a collector) pointing at a system outside the host, and alert on the lines [Incident Response](incident-response.md#triage) names.
+- *You:* this is an operator task; the app ships nothing off the host. Use a Docker logging driver (journald with persistent storage, syslog, a collector) pointing at a system outside the host, and alert on the lines [Incident Response](incident-response.md#triage) names. With `LOG_FORMAT=json` use the JSON spelling given there, because the audit fragments of the text format match nothing. Do not alert on `401` alone: a wrong password from the sign-in form is logged as `303`.
 - *Verify:* restart the container and find its `Ovumcy listening on` banner line on the receiving system.
 - *App:* emits to stdout and stderr only. None of the shipped compose files configures a forwarder.
 
@@ -648,9 +648,9 @@ The database holds three kinds of encrypted field: two-factor secrets, webhook a
 
 Keep a copy of the old key, away from the server, for as long as you keep backups made before step 4: a restored one needs it in `SECRET_KEY_PREVIOUS` again.
 
-**After a leak of the key alone**, do steps 2 to 5 at once. While the old key is accepted, someone who holds it and can write to the database can still plant a value that the server reads.
+**After a leak of the key alone**, with nothing in the logs to suggest that it was used, do steps 2 to 5 at once. While the old key is accepted, someone who holds it and can write to the database can still plant a value that the server reads.
 
-**When a copy of the database may have leaked too, do not set the old key.** Whoever has both can read every two-factor secret and webhook address, and re-encrypting them would keep them in use. Rotate without `SECRET_KEY_PREVIOUS`: the old secrets stop working at once, and owners set up two-factor sign-in and reminders again as described under [What a rotation breaks](#what-a-rotation-breaks).
+**When a copy of the database may have leaked too, or the key may have been used, do not set the old key.** Revoke every account's access first, then rotate: [Incident Response → Contain all](incident-response.md#contain-all). Whoever has both can read every two-factor secret and webhook address, and re-encrypting them would keep them in use. Rotate without `SECRET_KEY_PREVIOUS`: the old secrets stop working at once, and owners set up two-factor sign-in and reminders again as described under [What a rotation breaks](#what-a-rotation-breaks).
 
 The old key is only read with. Nothing new is sealed under it, and it opens no cookie, session, reset link or calendar feed. The command also works without a rotation: it adds the key's name to fields written by an older release. Run it from the same release as the server: an older server cannot read what it writes, so the command stops when no server of its own release has started with this key. It cannot see a later downgrade that kept the key.
 
@@ -970,7 +970,7 @@ Use this sequence for routine upgrades:
 4. Pull the new image and restart the service.
 5. Wait for the container healthcheck to report healthy.
 6. Confirm `/healthz` through the correct deployment-mode health check and open the main UI once to confirm the app is responding.
-7. If the new version fails to start cleanly, roll back to the previous image tag and restore from backup if needed. Going back from v3.0.0 has extra mandatory steps: [Downgrading from v3.0.0 to v2.5.0](#downgrading-from-v300-to-v250). Confirm such a restore through [Post-Restore Verification](#post-restore-verification) rather than by repeating steps 5-6: the container healthcheck and the main UI stay green on an empty database, so they say the rollback booted, not that the data is back.
+7. If the new version fails to start cleanly, roll back to the previous image tag and restore from backup if needed. **First read the upgrade notes of the new version below:** some symptoms need a setting, not a rollback. After an upgrade to 3.1.0, for example, a server opened over `http://` where nobody can sign in needs `COOKIE_SECURE=false`. **A rollback can lock every owner out** until you set each of them a new password; read [What a rollback does to sign-ins](#what-a-rollback-does-to-sign-ins) before you start. Going back from v3.0.0 has extra mandatory steps: [Downgrading from v3.0.0 to v2.5.0](#downgrading-from-v300-to-v250). Confirm such a restore through [Post-Restore Verification](#post-restore-verification) rather than by repeating steps 5-6: the container healthcheck and the main UI stay green on an empty database, so they say the rollback booted, not that the data is back.
 
 Migrations apply automatically on every boot: there is no `-migrate` flag or manual step to run (unlike tools such as Miniflux). Starting the new binary or image runs any pending embedded migrations against the database before the server accepts traffic, in order, forward-only, with no down-migration path — this is why step 2 (backup before restart) is mandatory rather than optional.
 
@@ -1076,6 +1076,16 @@ Migrations are forward-only. There is no `down.sql` and no automated rollback pa
 
 An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `CREATE TABLE IF NOT EXISTS ...`) is otherwise harmless in itself: an older binary ignores columns and tables it does not know. The cases that warrant operator attention are below; entries for migrations that shipped before v3.0.0 (up to `052`) are in [upgrade-history.md](upgrade-history.md#downgrading-past-a-migration-older-than-053).
 
+#### What a rollback does to sign-ins
+
+A rollback restores the backup you took before the upgrade, and v3.0.x compares a restored database with its [restore fence](#calendar-feed-restore-fence), as later releases do. If something the fence records has changed since that backup, the start logs `this database is not the one this instance last wrote` and removes **every** owner's password, recovery code, provider link, two-factor sign-in, webhook address and calendar feed link. The health data stays.
+
+One change on one account is enough: a sign-up, a sign-out, a changed or reset password, a new recovery code, two-factor sign-in turned on or off, a provider linked or unlinked, a changed email, a device signed out in Settings, a webhook saved or removed, a feed link created or withdrawn, an erasure. So is a start with `CALENDAR_FEED_ENABLED=false` that turned off a feed in use.
+
+Plan for it: tell the owners, and after the start run `ovumcy reset-password --id <id> --full` for each account that `ovumcy users list` names. Under `OIDC_LOGIN_MODE=oidc_only` also link the identity again ([Post-Restore Verification](#post-restore-verification), step 9). If the log line is missing, nothing was removed, and owners sign in with what they had when the backup was made. Going back to v2.5.0 is different: follow [its own steps](#downgrading-from-v300-to-v250).
+
+#### By migration and stored format
+
 - **Migration `053_webhook_last_failure.sql` (v3.0.0) is additive.** Its two columns record the
   last failed webhook delivery and its coarse reason, shown in Settings. v2.5.0 refuses a database
   this release has migrated, so a downgrade means restoring the pre-upgrade backup, which has no
@@ -1099,21 +1109,24 @@ An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `C
 - **v3.0.x and older cannot check a password longer than 72 bytes** (72 Latin letters, 36 Cyrillic
   ones). Later releases accept up to 128 characters and store such a password in a form older ones
   refuse as a wrong password. A downgrade is the pre-upgrade backup like the entries above, and
-  that backup holds the passwords as they were before the upgrade, so every owner signs in with the
-  password they had then. If an older binary does run against a newer database, only the owners of
+  that backup holds the passwords as they were before the upgrade. They work only if the start did
+  not remove them ([What a rollback does to sign-ins](#what-a-rollback-does-to-sign-ins)). If an older binary does run against a newer database, only the owners of
   such long passwords are locked out, and `/forgot-password` does not help them because it asks for
   the password too: run `ovumcy reset-password --id <id>`. Shorter passwords are stored as before.
 - **v3.0.x and older cannot read a stored field that names its key.** Later releases write two-factor
   secrets, webhook addresses and provider logout hints in a form that names the key: each one when it
   is next saved, and all of them after `ovumcy reencrypt-fields`. A downgrade is the pre-upgrade
-  backup like the entries above, and that backup holds the older form. If `SECRET_KEY` was rotated
+  backup like the entries above, and that backup holds the older form, which is of use only if the
+  start did not remove those fields
+  ([What a rollback does to sign-ins](#what-a-rollback-does-to-sign-ins)). If `SECRET_KEY` was rotated
   since, start the older release with the key that belongs to the backup. If an older binary does run
   against a newer database, an owner with such a two-factor secret is refused at sign-in and a webhook
   stored that way gets no reminders: run `ovumcy reset-password --id <id> --full` for that owner, who
   then sets up two-factor sign-in and the webhook again.
 - **v3.0.x and older refuse a recovery code of the longer form** (`OVUM-` plus seven groups of four) as
   malformed. The pre-upgrade backup holds the codes as they were before the upgrade, so each owner
-  needs the code they had then, not a newer one. If an older binary does run against a newer database,
+  needs the code they had then, not a newer one, and none works if the start removed them
+  ([What a rollback does to sign-ins](#what-a-rollback-does-to-sign-ins)). If an older binary does run against a newer database,
   an owner who can sign in creates a new code in Settings; for one who cannot, run
   `ovumcy reset-password --id <id> --full`.
 - **A restore under v2.5.0 keeps OIDC links and TOTP enrollments (v3.0.0 removes them).** The

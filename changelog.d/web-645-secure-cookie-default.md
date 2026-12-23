@@ -7,4 +7,4 @@
   server with the variable unset signs every browser out once. Servers that already set `true` or
   `false` are not affected. The unset default does not send `Strict-Transport-Security`;
   `COOKIE_SECURE=true` does. See
-  [Upgrading to 3.1.0](docs/self-hosted.md#upgrading-to-310).
+  [Upgrading to 3.1.0](https://github.com/ovumcy/ovumcy-web/blob/main/docs/self-hosted.md#upgrading-to-310).
