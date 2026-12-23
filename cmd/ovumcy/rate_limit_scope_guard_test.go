@@ -541,17 +541,20 @@ func TestCalendarFeedLimiterSpendsNoBudgetOnPathsThatReachNoFeed(t *testing.T) {
 	}
 }
 
-// The two Next predicates a limiter may carry, each covered by a sweep in this
-// file: rateLimitOnlyFor by TestScopedRateLimitersCoverEveryRoutableSpellingOfTheirPath,
-// which reads its arguments out of the source, and the feed's route-shape
-// predicate by the two tests above, which drive it. A limiter with no Next at all
-// is outside that half of the guard's subject — it is mounted prefix-wide on
-// purpose (the /api and /auth/oidc catch-alls), and fiber normalizes a prefix
-// mount itself. Its key generator is not: every limiter, scoped or prefix-wide,
-// has to key per client.
+// The three Next predicates a limiter may carry, each covered by a sweep:
+// rateLimitOnlyFor by TestScopedRateLimitersCoverEveryRoutableSpellingOfTheirPath,
+// which reads its arguments out of the source, the feed's route-shape predicate
+// by the two tests above, which drive it, and the predicate that splits the
+// prefix-wide /auth/oidc mount between two budgets by
+// TestSSOStartsFromElsewhereAreSplitOffInEverySpelling. A limiter with no Next at
+// all is outside that half of the guard's subject — it is mounted prefix-wide on
+// purpose (the /api catch-all), and fiber normalizes a prefix mount itself. Its
+// key generator is not: every limiter, scoped or prefix-wide, has to key per
+// client.
 const (
 	scopedPathPredicateForm = "rateLimitOnlyFor(method, path)"
 	routeShapePredicateForm = "api.IsCalendarFeedRequest(c.Method(), c.Path())"
+	ssoSplitPredicateForm   = "api.IsForeignSSOStart(c) != foreignStart"
 )
 
 // limiterConfigFloor guards against a vacuous pass, the way scopedLimiterFloor
@@ -713,8 +716,31 @@ func asksTheFeedPredicateAboutItsOwnRequest(literal *ast.FuncLit) bool {
 	return asked
 }
 
-// limiterScopePredicateForm names which of the two swept forms expr is, or ""
-// for a third kind no sweep here drives.
+// splitsSSOStartsOnItsOwnRequest reports whether the func literal is exactly
+// `return api.IsForeignSSOStart(c) != name` about its own context.
+func splitsSSOStartsOnItsOwnRequest(literal *ast.FuncLit) bool {
+	params := literal.Type.Params
+	if params == nil || len(params.List) != 1 || len(params.List[0].Names) != 1 || len(literal.Body.List) != 1 {
+		return false
+	}
+	answer, ok := literal.Body.List[0].(*ast.ReturnStmt)
+	if !ok || len(answer.Results) != 1 {
+		return false
+	}
+	compared, ok := answer.Results[0].(*ast.BinaryExpr)
+	if !ok || compared.Op != token.NEQ {
+		return false
+	}
+	call, ok := compared.X.(*ast.CallExpr)
+	if !ok || !isQualified(call.Fun, "api", "IsForeignSSOStart") || len(call.Args) != 1 {
+		return false
+	}
+	asked, ok := call.Args[0].(*ast.Ident)
+	return ok && asked.Name == params.List[0].Names[0].Name
+}
+
+// limiterScopePredicateForm names which of the swept forms expr is, or "" for a
+// kind no sweep here drives.
 func limiterScopePredicateForm(expr ast.Expr) string {
 	if call, ok := expr.(*ast.CallExpr); ok {
 		if callee, isIdent := call.Fun.(*ast.Ident); isIdent && callee.Name == "rateLimitOnlyFor" {
@@ -724,6 +750,9 @@ func limiterScopePredicateForm(expr ast.Expr) string {
 	}
 	if literal, ok := expr.(*ast.FuncLit); ok && asksTheFeedPredicateAboutItsOwnRequest(literal) {
 		return routeShapePredicateForm
+	}
+	if literal, ok := expr.(*ast.FuncLit); ok && splitsSSOStartsOnItsOwnRequest(literal) {
+		return ssoSplitPredicateForm
 	}
 	return ""
 }
@@ -811,7 +840,7 @@ func TestEveryLimiterScopePredicateIsOneTheSweepsCover(t *testing.T) {
 	if limiters < limiterConfigFloor {
 		t.Fatalf("found %d limiter(s), expected at least %d — either the walk broke or a limiter was removed; both need a conscious review, not a green run", limiters, limiterConfigFloor)
 	}
-	for _, form := range []string{scopedPathPredicateForm, routeShapePredicateForm} {
+	for _, form := range []string{scopedPathPredicateForm, routeShapePredicateForm, ssoSplitPredicateForm} {
 		if wired[form] == 0 {
 			t.Errorf("no limiter is scoped by %s any more; the sweep written for it now measures a wiring that is gone", form)
 		}

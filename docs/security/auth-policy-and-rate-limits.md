@@ -79,7 +79,7 @@ Per-IP HTTP rate limits enforced by Fiber's limiter middleware. Defaults are tun
 | `POST /api/v1/password-resets` | 8 requests / 1 hour | `RATE_LIMIT_FORGOT_PASSWORD_MAX`, `RATE_LIMIT_FORGOT_PASSWORD_WINDOW` |
 | `POST /api/v1/sessions/2fa-challenge` | 8 requests / 15 minutes | `RATE_LIMIT_TOTP_CHALLENGE_MAX`, `RATE_LIMIT_TOTP_CHALLENGE_WINDOW` |
 | `POST /api/v1/password-resets/redeem` | 8 requests / 15 minutes | `RATE_LIMIT_PASSWORD_RESET_REDEEM_MAX`, `RATE_LIMIT_PASSWORD_RESET_REDEEM_WINDOW` |
-| `/auth/oidc/*` (OIDC sign-in) | 8 requests / 15 minutes, and 8 more for starts from outside the app's own pages | shares `RATE_LIMIT_LOGIN_MAX`, `RATE_LIMIT_LOGIN_WINDOW` |
+| `/auth/oidc/*` (OIDC sign-in; starts from outside the app's own pages have a second budget of the same size) | 8 requests / 15 minutes | shares `RATE_LIMIT_LOGIN_MAX`, `RATE_LIMIT_LOGIN_WINDOW` |
 | `DELETE /api/v1/sessions/current` | 60 requests / 15 minutes | `RATE_LIMIT_LOGOUT_MAX`, `RATE_LIMIT_LOGOUT_WINDOW` |
 | `POST /lang` (language switch) | 300 requests / 1 minute | shares `RATE_LIMIT_API_MAX`, `RATE_LIMIT_API_WINDOW` |
 | `/api/*` (catch-all) | 300 requests / 1 minute | `RATE_LIMIT_API_MAX`, `RATE_LIMIT_API_WINDOW` |
