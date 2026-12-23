@@ -92,7 +92,13 @@ func plainHTTPOriginRefusal(c fiber.Ctx) error {
 		}
 		return csrf.ErrRefererNotFound
 	}
-	parsed, err := url.Parse(strings.TrimSpace(string(referers[0])))
+	return refererOriginRefusal(c, string(referers[0]))
+}
+
+// refererOriginRefusal refuses a Referer that does not name the origin this
+// request was sent to.
+func refererOriginRefusal(c fiber.Ctx, referer string) error {
+	parsed, err := url.Parse(strings.TrimSpace(referer))
 	if err != nil {
 		return csrf.ErrRefererInvalid
 	}

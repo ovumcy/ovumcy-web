@@ -126,7 +126,7 @@ func TestOIDCLinkNeverBindsAForeignSubjectWithoutAFreshStepUp(t *testing.T) {
 	// is the step-up cookie.
 	callbackWith := func(t *testing.T, fixture *oidcStepupFixture, stepup string) *http.Response {
 		t.Helper()
-		start := mustAppResponse(t, fixture.app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+		start := mustAppResponse(t, fixture.app, newOwnPageSSOStart(http.MethodGet))
 		defer func() { _ = start.Body.Close() }()
 		stateCookie := responseCookie(start.Cookies(), secureWireName(t, oidcStateCookieName))
 		if stateCookie == nil || fixture.oidcStub.lastStartState == "" {

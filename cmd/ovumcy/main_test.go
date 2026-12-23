@@ -3151,6 +3151,7 @@ func TestConfigureFiberMiddlewareRateLimitsOIDCStart(t *testing.T) {
 	})
 
 	request := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	request.RemoteAddr = "203.0.113.10:43123"
 	first := mustRateLimitedResponse(t, app, request)
 	if first.StatusCode != http.StatusNoContent {
@@ -3158,6 +3159,7 @@ func TestConfigureFiberMiddlewareRateLimitsOIDCStart(t *testing.T) {
 	}
 
 	secondRequest := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
+	secondRequest.Header.Set("Sec-Fetch-Site", "same-origin")
 	secondRequest.RemoteAddr = "203.0.113.10:43123"
 	second := mustRateLimitedResponse(t, app, secondRequest)
 	if second.StatusCode != http.StatusSeeOther {

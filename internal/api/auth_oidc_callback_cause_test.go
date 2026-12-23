@@ -107,7 +107,7 @@ func TestOIDCCallbackAuditsEachPreExchangeRefusalUnderItsOwnCause(t *testing.T) 
 		stub := newStubOIDCWorkflowService(true)
 		stub.authURL = "https://id.example.com/authorize"
 		app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{cookieSecure: true, oidcService: stub, auditLogEnabled: true})
-		startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+		startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 		stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 		if stateCookie == nil {
 			t.Fatal("expected OIDC state cookie from start flow")

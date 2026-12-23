@@ -77,7 +77,7 @@ func TestOIDCCallbackRefusesAStateCookiePlantedFromAnotherBrowser(t *testing.T) 
 
 			victimCookies := ""
 			if victimHasBinder {
-				victimStart := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+				victimStart := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 				defer func() { _ = victimStart.Body.Close() }()
 				victimBinder := responseCookie(victimStart.Cookies(), secureWireName(t, oidcBinderCookieName))
 				if victimBinder == nil {
@@ -86,7 +86,7 @@ func TestOIDCCallbackRefusesAStateCookiePlantedFromAnotherBrowser(t *testing.T) 
 				victimCookies = "; " + victimBinder.Name + "=" + victimBinder.Value
 			}
 
-			attackerStart := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+			attackerStart := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 			defer func() { _ = attackerStart.Body.Close() }()
 			attackerState := responseCookie(attackerStart.Cookies(), secureWireName(t, oidcStateCookieName))
 			if attackerState == nil {

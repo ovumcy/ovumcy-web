@@ -47,7 +47,7 @@ func startQueryModeOIDC(t *testing.T) (app *fiber.App, stub *stubOIDCWorkflowSer
 	})
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	startResponse := mustAppResponse(t, builtApp, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, builtApp, newOwnPageSSOStart(http.MethodGet))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
 	cookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if cookie == nil {
@@ -218,7 +218,7 @@ func TestOIDCCallbackFormPostModeIgnoresQuery(t *testing.T) {
 		oidcService:  stub,
 	})
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")

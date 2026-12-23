@@ -617,7 +617,7 @@ func TestHeadOnOIDCStartDoesNotMintStateCookieOrStartTheHandshake(t *testing.T) 
 	stub.authURL = "https://id.example.com/authorize"
 	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{oidcService: stub})
 
-	response := mustAppResponse(t, app, httptest.NewRequest(http.MethodHead, "/auth/oidc/start", nil))
+	response := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodHead))
 	assertStatusCode(t, response, http.StatusNotFound)
 	if stub.lastStartState != "" {
 		t.Fatalf("expected HEAD /auth/oidc/start to never reach the provider handshake, got state %q", stub.lastStartState)

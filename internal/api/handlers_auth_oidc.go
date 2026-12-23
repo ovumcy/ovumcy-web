@@ -16,16 +16,10 @@ import (
 const oidcExternalRequestTimeout = 10 * time.Second
 
 func (handler *Handler) StartOIDCLogin(c fiber.Ctx) error {
-	// Any site can navigate the owner here, and a new state would replace the
-	// one a sign-in in progress is waiting for. The state cookie is scoped to
-	// the callback path and never reaches this route; the binder does, and it
-	// outlives every flow minted with it. /login offers the start as a click.
-	// An embed never gets here: RefuseEmbeddedSSORequests answers it the same
-	// way with and without a binder.
-	reason, ownPage := ownPageRequestRefusal(c)
-	if !ownPage && handler.requestOIDCBinder(c, time.Now()) != "" {
-		handler.logSecurityEvent(c, "auth.oidc_start", "denied", securityEventField("reason", reason))
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+	// RefuseUnclickedSSORequests asks the same ahead of the rate limiter; the
+	// rule is repeated here so the route does not depend on how it is mounted.
+	if reason, ownPage := ssoStartRefusal(c); !ownPage {
+		return handler.refuseSSORequest(c, "auth.oidc_start", reason)
 	}
 
 	state, err := newOIDCAuthState(time.Now())
@@ -58,15 +52,11 @@ func (handler *Handler) StartOIDCLogin(c fiber.Ctx) error {
 	// this, signing in again is enough to finish a step-up the previous session
 	// abandoned.
 	//
-	// Only a start from the app's own page may drop them. This GET is a safe
-	// method the CSRF middleware never validates, so any site can navigate the
-	// owner here; clearing on that request would let a stranger cancel the
-	// step-up the callback refuses to let it cancel. A step-up the owner
-	// abandoned still lapses on its own ten-minute bound.
-	if ownPage {
-		handler.clearOIDCStepupCookie(c)
-		handler.clearOIDCStepupContinuationCookie(c)
-	}
+	// Only a start from the app's own page gets this far. Any site can navigate
+	// the owner to this GET, so clearing ahead of that check would let a
+	// stranger cancel the step-up the callback refuses to let it cancel.
+	handler.clearOIDCStepupCookie(c)
+	handler.clearOIDCStepupContinuationCookie(c)
 
 	ctx, cancel := oidcRequestContext(c)
 	defer cancel()

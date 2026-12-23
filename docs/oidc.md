@@ -88,6 +88,8 @@ Notes:
 ## How Sign-In Works
 
 1. The login page shows a `Log in with SSO` button when `OIDC_ENABLED=true`.
+   Only that button starts a sign-in. A bookmark of `/auth/oidc/start`, a link on another site or an application tile at the provider that
+   points there opens the login page instead, and nothing begins until the button is clicked. Point such links at `/login`.
 2. Ovumcy starts a server-side Authorization Code flow with PKCE and writes a sealed one-time state cookie containing the OIDC `state`, `nonce`, PKCE verifier, and expiry timestamp.
 3. The identity provider authenticates the user and returns the browser to `/auth/oidc/callback` — an auto-POST of the `code` and `state` in the request body (`form_post`, the default) or a `GET` redirect carrying them in the URL query (`query`). Ovumcy reads the callback from exactly one source keyed by the mode; it never reads both.
 4. Ovumcy validates the sealed state, exchanges the authorization code for tokens, and verifies the ID token plus `nonce`.
@@ -146,7 +148,7 @@ What this means in practice:
 
 The hop is chosen from the `Sec-Fetch-Site` request header, which the browser sets and page script cannot forge. A proxy in front of Ovumcy that strips `Sec-` headers therefore hides a cross-site return: the step-up then refuses with "that re-authentication does not match the account signed in here". If step-ups fail that way against a cross-site provider, check that the proxy passes `Sec-Fetch-Site` through.
 
-A browser that never sends the header reaches the same dead end for the same reason — anything older than Chrome 76, Firefox 90 or Safari 16.4. An absent header is read as *nothing stated*, never as *cross-site*, which is the rule Ovumcy applies to Fetch Metadata everywhere: a missing header may not be the thing that decides, because a proxy forwarding part of the family and dropping the rest would otherwise change how requests are handled rather than merely how they are labelled. The consequence is worth stating plainly: on such a browser, a step-up against a provider on another site cannot complete. Signing in is unaffected, and so is every step-up against a provider on Ovumcy's own site.
+A browser that never sends the header reaches the same dead end for the same reason — anything older than Chrome 76, Firefox 90 or Safari 16.4. An absent header is read as *nothing stated*, never as *cross-site*, which is the rule Ovumcy applies to Fetch Metadata everywhere: a missing header may not be the thing that decides, because a proxy forwarding part of the family and dropping the rest would otherwise change how requests are handled rather than merely how they are labelled. The consequence is worth stating plainly: on such a browser, a step-up against a provider on another site cannot complete. Signing in still works, and so does every step-up against a provider on Ovumcy's own site: without `Sec-Fetch-Site` the sign-in button is recognised by the `Referer` header. If a proxy or a browser extension removes both headers, the button returns to `/login` with no message and the audit line reads `action="auth.oidc_start" outcome="denied" reason="no_initiator"`; let one of the two through.
 
 ## How Auto-Provision Works
 

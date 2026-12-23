@@ -488,22 +488,17 @@ func configureFiberMiddleware(app *fiber.App, config runtimeConfig, handler *api
 		}),
 	}))
 	// Another page can make the owner's browser send SSO requests, and they come
-	// from the owner's address. An embed is refused uncounted, because it starts
-	// nothing; a start that is a page load but not the owner's own click may
-	// start a flow, so it is counted, on a budget apart from the one the
-	// owner's own start and the provider's return draw on.
-	app.Use(api.SSORoutePrefix, api.RefuseEmbeddedSSORequests(handler))
-	for _, foreignStart := range []bool{true, false} {
-		app.Use(api.SSORoutePrefix, limiter.New(limiter.Config{
-			Next:         func(c fiber.Ctx) bool { return api.IsForeignSSOStart(c) != foreignStart },
-			Max:          config.RateLimits.LoginMax,
-			Expiration:   config.RateLimits.LoginWindow,
-			KeyGenerator: keyGen,
-			LimitReached: newAuthRateLimitHandler(handler, authRateLimitConfig{
-				ErrorCode: "too_many_sso_attempts",
-			}),
-		}))
-	}
+	// from the owner's address. What the owner did not click for on the app's own
+	// page starts nothing, so it is refused before it is counted.
+	app.Use(api.SSORoutePrefix, api.RefuseUnclickedSSORequests(handler))
+	app.Use(api.SSORoutePrefix, limiter.New(limiter.Config{
+		Max:          config.RateLimits.LoginMax,
+		Expiration:   config.RateLimits.LoginWindow,
+		KeyGenerator: keyGen,
+		LimitReached: newAuthRateLimitHandler(handler, authRateLimitConfig{
+			ErrorCode: "too_many_sso_attempts",
+		}),
+	}))
 	// POST /lang is the one unauthenticated route outside /api that reads a
 	// request body, so the /api budget above does not reach it. CSRF keeps a
 	// browser-origin attacker out, but it is not a volume control, and a body
