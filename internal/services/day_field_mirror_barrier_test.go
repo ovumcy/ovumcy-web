@@ -67,6 +67,7 @@ var dayManualSignalFixtures = map[string]models.DailyLog{
 	"CycleFactorKeys": {CycleFactorKeys: []string{models.CycleFactorStress}},
 	"SymptomIDs":      {SymptomIDs: []uint{1}},
 	"Notes":           {Notes: "spotty"},
+	"NoteLeftOut":     {NoteLeftOut: true},
 }
 
 // TestDayDataAndAutoFillPredicatesReadTheSameFields fails when one predicate

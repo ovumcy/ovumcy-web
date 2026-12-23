@@ -105,41 +105,6 @@ func TestExportCyclesLeaveOutACycleWhoseNextStartIsAhead(t *testing.T) {
 	}
 }
 
-// failingSecondReadDayReader serves the first read and fails every later one,
-// the cycle read that follows the range read.
-type failingSecondReadDayReader struct {
-	logs  []models.DailyLog
-	reads int
-}
-
-func (reader *failingSecondReadDayReader) FetchLogsForOptionalRange(context.Context, uint, *time.Time, *time.Time, *time.Location) ([]models.DailyLog, error) {
-	reader.reads++
-	if reader.reads > 1 {
-		return nil, context.DeadlineExceeded
-	}
-	return reader.logs, nil
-}
-
-func TestExportBuildsInCyclesFailWhenTheCycleReadFails(t *testing.T) {
-	user := &models.User{ID: 42}
-	today := time.Now().UTC()
-	service := NewExportService(&failingSecondReadDayReader{}, &stubExportSymptomReader{})
-	if _, _, err := service.BuildJSONEntriesInCycles(context.Background(), user, nil, nil, today, time.UTC); err == nil {
-		t.Fatal("expected the JSON build to fail with the cycle read")
-	}
-	service = NewExportService(&failingSecondReadDayReader{}, &stubExportSymptomReader{})
-	if _, err := service.BuildCSVRowsInCycles(context.Background(), user, nil, nil, today, time.UTC); err == nil {
-		t.Fatal("expected the CSV build to fail with the cycle read")
-	}
-	service = NewExportService(&stubExportDayReader{err: context.Canceled}, &stubExportSymptomReader{})
-	if _, _, err := service.BuildJSONEntriesInCycles(context.Background(), user, nil, nil, today, time.UTC); err == nil {
-		t.Fatal("expected the JSON build to fail with the range read")
-	}
-	if _, err := service.BuildCSVRowsInCycles(context.Background(), user, nil, nil, today, time.UTC); err == nil {
-		t.Fatal("expected the CSV build to fail with the range read")
-	}
-}
-
 func TestExportCycleCSVLabelsNameEveryVerdictAndRule(t *testing.T) {
 	for value, want := range map[string]string{
 		CycleHistoryShiftConfirmed:     "Confirmed",

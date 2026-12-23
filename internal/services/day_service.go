@@ -22,6 +22,9 @@ var (
 	ErrDayAutoFillApplyFailed = errors.New("apply day autofill failed")
 	ErrDeleteDayFailed        = errors.New("delete day failed")
 	ErrManualCycleStartFailed = errors.New("manual cycle start failed")
+	// ErrStoredDayLimit refuses a new day of an account that already stores
+	// models.MaxStoredDaysPerOwner. Days it already has stay editable.
+	ErrStoredDayLimit = models.ErrStoredDayLimit
 )
 
 type DayEntryInput struct {
@@ -149,26 +152,36 @@ func (service *DayService) withinTransaction(ctx context.Context, userID uint, f
 	return fn(service.logs)
 }
 
+// FetchLogsForUser returns the days of a range without the text of their notes
+// (models.DailyLog.NoteLeftOut).
 func (service *DayService) FetchLogsForUser(ctx context.Context, userID uint, from time.Time, to time.Time, location *time.Location) ([]models.DailyLog, error) {
 	fromStart, _ := DayRange(from, location)
 	_, toEnd := DayRange(to, location)
 	return service.logs.ListByUserRange(ctx, userID, &fromStart, &toEnd)
 }
 
+// FetchLogsForOptionalRange returns the days of a range, oldest first, notes
+// included. It is for a range the caller has bounded (dayParts): a whole
+// history with its notes can outgrow the server's memory.
 func (service *DayService) FetchLogsForOptionalRange(ctx context.Context, userID uint, from *time.Time, to *time.Time, location *time.Location) ([]models.DailyLog, error) {
-	var fromStart *time.Time
-	var toEnd *time.Time
+	start := time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(9999, time.December, 31, 0, 0, 0, 0, time.UTC)
 	if from != nil {
-		start, _ := DayRange(*from, location)
-		fromStart = &start
+		start, _ = DayRange(*from, location)
 	}
 	if to != nil {
-		_, end := DayRange(*to, location)
-		toEnd = &end
+		_, end = DayRange(*to, location)
 	}
-	return service.logs.ListByUserRange(ctx, userID, fromStart, toEnd)
+	logs, err := service.logs.ListByUserDayRange(ctx, userID, start, end)
+	if err != nil {
+		return nil, err
+	}
+	slices.Reverse(logs)
+	return logs, nil
 }
 
+// FetchAllLogsForUser returns the whole history without the text of the notes
+// (models.DailyLog.NoteLeftOut).
 func (service *DayService) FetchAllLogsForUser(ctx context.Context, userID uint) ([]models.DailyLog, error) {
 	return service.logs.ListByUser(ctx, userID)
 }
@@ -342,6 +355,9 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 		var uniqueErr interface{ UniqueConstraint() string }
 		if errors.As(err, &uniqueErr) {
 			return models.DailyLog{}, priorDayState{}, errDayEntryCreatedConcurrently
+		}
+		if errors.Is(err, ErrStoredDayLimit) {
+			return models.DailyLog{}, priorDayState{}, ErrStoredDayLimit
 		}
 		return models.DailyLog{}, priorDayState{}, ErrDayEntryCreateFailed
 	}
@@ -1296,7 +1312,13 @@ func (service *DayService) autoFillFollowingPeriodDaysThrough(ctx context.Contex
 		}
 
 		newEntry := newAutoFilledPeriodEntry(userID, targetDay, flow)
-		if err := service.logs.Create(ctx, &newEntry); err != nil {
+		err = service.logs.Create(ctx, &newEntry)
+		if errors.Is(err, ErrStoredDayLimit) {
+			// The fill is a convenience behind the owner's own write, which may
+			// edit a day the account already has: it stops, and the write stays.
+			break
+		}
+		if err != nil {
 			return err
 		}
 	}

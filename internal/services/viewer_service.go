@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/historygate"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
@@ -19,6 +20,7 @@ var ErrViewerUserRequired = errors.New("viewer read requires a resolved user")
 type ViewerDayReader interface {
 	FetchLogByDate(ctx context.Context, userID uint, day time.Time, location *time.Location) (models.DailyLog, error)
 	FetchLogsForUser(ctx context.Context, userID uint, from time.Time, to time.Time, location *time.Location) ([]models.DailyLog, error)
+	FetchLogsForOptionalRange(ctx context.Context, userID uint, from *time.Time, to *time.Time, location *time.Location) ([]models.DailyLog, error)
 }
 
 type ViewerSymptomReader interface {
@@ -49,11 +51,18 @@ func (service *ViewerService) FetchSymptomsForViewer(ctx context.Context, user *
 	return service.symptoms.FetchPickerSymptoms(ctx, user.ID, selectedIDs)
 }
 
-func (service *ViewerService) FetchLogsForViewer(ctx context.Context, user *models.User, from time.Time, to time.Time, location *time.Location) ([]models.DailyLog, error) {
+// OpenDaysForViewer opens a range of the owner's days for reading in parts.
+func (service *ViewerService) OpenDaysForViewer(ctx context.Context, user *models.User, from time.Time, to time.Time, location *time.Location) (*ViewerDays, error) {
 	if user == nil {
 		return nil, ErrViewerUserRequired
 	}
-	return service.days.FetchLogsForUser(ctx, user.ID, from, to, location)
+	logs, err := service.days.FetchLogsForUser(ctx, user.ID, from, to, location)
+	if err != nil {
+		return nil, err
+	}
+	viewed := &ViewerDays{days: service.days, userID: user.ID, location: location, parts: newDayParts(logs, location)}
+	historygate.Release(ctx)
+	return viewed, nil
 }
 
 func (service *ViewerService) FetchLogByDateForViewer(ctx context.Context, user *models.User, day time.Time, location *time.Location) (models.DailyLog, error) {

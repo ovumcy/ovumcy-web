@@ -37,11 +37,12 @@ func (handler *Handler) ExportCyclesCSV(c fiber.Ctx) error {
 		return handler.failEgress(c, exportCyclesCSVEgress, exportFetchLogsErrorSpec())
 	}
 
-	records := make([][]string, 0, len(cycles.Summaries))
+	records := make([][]string, 0, len(cycles.Summaries)+1)
+	records = append(records, services.ExportCycleCSVHeaders())
 	for _, summary := range cycles.Summaries {
 		records = append(records, summary.Columns())
 	}
-	output, err := encodeExportCSV(services.ExportCycleCSVHeaders(), records)
+	output, err := encodeExportCSV(records)
 	if err != nil {
 		return handler.failEgress(c, exportCyclesCSVEgress, exportBuildErrorSpec()) // codecov:ignore -- unreachable: bytes.Buffer writes cannot fail
 	}

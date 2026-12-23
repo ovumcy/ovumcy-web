@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/historygate"
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
 )
 
@@ -49,6 +50,7 @@ func NewHandler(secret string, location *time.Location, i18nManager *i18n.Manage
 		partials:      partials,
 		components:    components,
 		rememberMeTTL: rememberAuthTokenTTL,
+		longAnswers:   historygate.New(concurrentLongAnswers),
 	}
 	return handler.withDependencies(dependencies), nil
 }

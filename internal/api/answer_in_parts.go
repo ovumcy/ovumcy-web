@@ -1,0 +1,188 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"sync"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/historygate"
+)
+
+// An answer that carries every stored day with its note can be larger than the
+// server's memory, so it is read and written part by part.
+const (
+	// concurrentHistoryReads is how many requests at once hold a whole history
+	// in memory, one per account; the others wait their turn (historygate).
+	concurrentHistoryReads = 4
+	// concurrentLongAnswers is how many long answers are on their way at once,
+	// one per account. Each holds one part.
+	concurrentLongAnswers = 16
+	// longAnswerDays is how many days an answer may hold without a turn: a
+	// calendar month, which one part covers.
+	longAnswerDays = 31
+	// wholeAnswerBytes is how much of a long answer is built before the first
+	// byte goes out. An answer that ends within it is sent whole, with its
+	// length, and an error within it still gets a mapped error response.
+	wholeAnswerBytes = 256 << 10
+)
+
+// answerPart returns the next bytes of an answer, or io.EOF after the last ones.
+type answerPart func(ctx context.Context) ([]byte, error)
+
+// historyReadTurns gives every request a turn it takes with its first
+// whole-history read and holds until it is answered.
+func historyReadTurns(gate *historygate.Gate) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		ctx, end := gate.Bind(c.Context())
+		defer end()
+		c.SetContext(ctx)
+		return c.Next()
+	}
+}
+
+// sendInParts answers with the parts next yields. days is how many days the
+// answer covers. An error it returns means nothing was sent. One that comes
+// later breaks the download off, so a client cannot take a cut file for a whole
+// one.
+func (handler *Handler) sendInParts(c fiber.Ctx, owner uint, days int, next answerPart) error {
+	release := func() {}
+	long := days > longAnswerDays
+	if long {
+		var err error
+		if release, err = handler.longAnswers.Acquire(c.Context(), owner); err != nil {
+			return err
+		}
+	}
+	streaming := false
+	defer func() {
+		if !streaming {
+			release()
+		}
+	}()
+
+	var built []byte
+	for !long || len(built) < wholeAnswerBytes {
+		part, err := next(c.Context())
+		if errors.Is(err, io.EOF) {
+			return c.Send(built)
+		}
+		if err != nil {
+			return err
+		}
+		built = append(built, part...)
+	}
+
+	// The request's own context ends with the handler, before the body is
+	// written, so the stream gets the same budget of its own.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Context()), RequestBudget)
+	finish := sync.OnceFunc(func() {
+		cancel()
+		release()
+	})
+	context.AfterFunc(ctx, finish)
+	streaming = true
+	return c.SendStream(&partStream{ctx: ctx, next: next, built: built, finish: finish})
+}
+
+// partStream is the body of a long answer.
+type partStream struct {
+	ctx    context.Context
+	next   answerPart
+	built  []byte
+	ended  error
+	finish func()
+}
+
+// Read runs after the handler has returned, outside the recover middleware, so
+// it answers a panic itself: one here would otherwise end the process.
+func (stream *partStream) Read(into []byte) (count int, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			count, err = 0, stream.end(fmt.Errorf("panic while building an answer: %v", recovered))
+		}
+	}()
+	for len(stream.built) == 0 {
+		if stream.ended != nil {
+			return 0, stream.ended
+		}
+		part, err := stream.next(stream.ctx)
+		if err != nil {
+			return 0, stream.end(err)
+		}
+		stream.built = part
+	}
+	count = copy(into, stream.built)
+	stream.built = stream.built[count:]
+	return count, nil
+}
+
+func (stream *partStream) end(err error) error {
+	if !errors.Is(err, io.EOF) {
+		log.Print("answer broken off: a later part could not be read")
+	}
+	stream.ended = err
+	stream.finish()
+	return err
+}
+
+// Close is called by the server when the body was sent or is no longer wanted.
+func (stream *partStream) Close() error {
+	stream.finish()
+	return nil
+}
+
+// jsonArray is a JSON document split around the one array in it that is written
+// in parts.
+type jsonArray struct {
+	head, tail []byte
+	// itemIndent goes before every item and endIndent before the closing
+	// bracket of a non-empty array.
+	itemIndent, endIndent string
+}
+
+// jsonArrayParts writes the document with the items next yields.
+func jsonArrayParts[Item any](document jsonArray, next func(ctx context.Context) ([]Item, error), encode func(Item) ([]byte, error)) answerPart {
+	opened, filled, closed := false, false, false
+	return func(ctx context.Context) ([]byte, error) {
+		if closed {
+			return nil, io.EOF
+		}
+		items, err := next(ctx)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, err
+		}
+		var part bytes.Buffer
+		if !opened {
+			opened = true
+			part.Write(document.head)
+			part.WriteByte('[')
+		}
+		if err != nil {
+			closed = true
+			if filled {
+				part.WriteString(document.endIndent)
+			}
+			part.WriteByte(']')
+			part.Write(document.tail)
+			return part.Bytes(), nil
+		}
+		for _, item := range items {
+			encoded, err := encode(item)
+			if err != nil {
+				return nil, err // codecov:ignore -- unreachable: the day DTOs always marshal
+			}
+			if filled {
+				part.WriteByte(',')
+			}
+			filled = true
+			part.WriteString(document.itemIndent)
+			part.Write(encoded)
+		}
+		return part.Bytes(), nil
+	}
+}

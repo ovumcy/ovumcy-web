@@ -42,6 +42,11 @@ func (stub *stubViewerDayReader) FetchLogsForUser(_ context.Context, userID uint
 	return result, nil
 }
 
+func (stub *stubViewerDayReader) FetchLogsForOptionalRange(ctx context.Context, userID uint, from *time.Time, to *time.Time, location *time.Location) ([]models.DailyLog, error) {
+	logs, err := stub.FetchLogsForUser(ctx, userID, *from, *to, location)
+	return exportLogsInRange(logs, from, to, location), err
+}
+
 type stubViewerSymptomReader struct {
 	symptoms        []models.SymptomType
 	lastSelectedIDs []uint
@@ -90,8 +95,8 @@ func TestViewerServiceRefusesANilUser(t *testing.T) {
 			_, err := service.FetchSymptomsForViewer(context.Background(), nil, []uint{4})
 			return err
 		}},
-		{"FetchLogsForViewer", func() error {
-			_, err := service.FetchLogsForViewer(context.Background(), nil, moment, moment, time.UTC)
+		{"OpenDaysForViewer", func() error {
+			_, err := service.OpenDaysForViewer(context.Background(), nil, moment, moment, time.UTC)
 			return err
 		}},
 		{"FetchLogByDateForViewer", func() error {
@@ -138,21 +143,31 @@ func TestViewerServiceFetchSymptomsForViewerLoadsOwnerSymptoms(t *testing.T) {
 	}
 }
 
-func TestViewerServiceFetchLogsForViewerReturnsOwnerLogs(t *testing.T) {
-	dayReader := &stubViewerDayReader{logs: []models.DailyLog{{Notes: "n1"}, {Notes: "n2"}}}
+func TestViewerServiceReadsOwnerDaysInParts(t *testing.T) {
+	first := time.Date(2024, time.March, 1, 0, 0, 0, 0, time.UTC)
+	logs := make([]models.DailyLog, daysPerPart+1)
+	for index := range logs {
+		logs[index] = models.DailyLog{Date: first.AddDate(0, 0, index), Notes: "note"}
+	}
+	dayReader := &stubViewerDayReader{logs: logs}
 	service := NewViewerService(dayReader, &stubViewerSymptomReader{})
 
 	owner := &models.User{ID: 10, Role: models.RoleOwner}
-	logs, err := service.FetchLogsForViewer(context.Background(), owner, time.Now().UTC(), time.Now().UTC(), time.UTC)
+	days, err := service.OpenDaysForViewer(context.Background(), owner, first, first.AddDate(1, 0, 0), time.UTC)
 	if err != nil {
-		t.Fatalf("FetchLogsForViewer(owner) unexpected error: %v", err)
-	}
-	if len(logs) != 2 {
-		t.Fatalf("expected two owner logs, got %#v", logs)
+		t.Fatalf("OpenDaysForViewer(owner) unexpected error: %v", err)
 	}
 	// The range read must be scoped to the acting owner's id.
 	if dayReader.forUserUserID != owner.ID {
 		t.Fatalf("expected logs read scoped to owner id %d, got %d", owner.ID, dayReader.forUserUserID)
+	}
+	dayReader.forUserUserID = 0
+	read, parts := collectParts(t, days.Next)
+	if len(read) != len(logs) || parts != 2 || days.Count() != len(logs) {
+		t.Fatalf("read %d days in %d parts (count %d), want %d in 2", len(read), parts, days.Count(), len(logs))
+	}
+	if dayReader.forUserUserID != owner.ID {
+		t.Fatalf("expected part reads scoped to owner id %d, got %d", owner.ID, dayReader.forUserUserID)
 	}
 }
 

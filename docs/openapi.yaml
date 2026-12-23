@@ -3118,6 +3118,8 @@ paths:
         A write that turns a period on, or records a pregnancy-test result, more
         than 2 days after today is refused with 400 `invalid cycle start day` or
         `invalid pregnancy test day`.
+        A new day of an account that already stores 20 000 is refused with 400
+        `stored day limit reached`; its stored days stay editable.
         Hidden-field preservation is a property of the form body the browser day
         editor posts, which this operation does not describe.
 
@@ -3343,7 +3345,8 @@ paths:
             `invalid cycle start day`: the date is more than 2 days after today.
             `cycle start mark on the day`: a future day cannot replace the start the period
             already carries. `cycle start confirmation required`: the mark closes a short gap
-            and was sent without `mark_uncertain=true`.
+            and was sent without `mark_uncertain=true`. `stored day limit reached`: the day is
+            new and the account already stores 20 000.
 
             A caller that sends no `Accept` header, or one naming `application/json`, gets
             the JSON envelope below. An HTMX request (`HX-Request: true`), and a browser form
@@ -3657,7 +3660,8 @@ paths:
             restored: `invalid import file` for a malformed file, `import file records a
             future day` for an observation past the day-entry bound, and `import file names
             too many new symptoms` for a file that would take the account past 200
-            custom symptoms, hidden ones included.
+            custom symptoms, hidden ones included, and `import file exceeds the day limit`
+            for one that would take it past 20 000 stored days.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
@@ -3672,6 +3676,11 @@ paths:
                   value:
                     error: "import file names too many new symptoms"
                     error_detail: { key: "import file names too many new symptoms", category: "validation", target: "global" }
+                tooManyDays:
+                  summary: Past 20 000 stored days
+                  value:
+                    error: "import file exceeds the day limit"
+                    error_detail: { key: "import file exceeds the day limit", category: "validation", target: "global" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '413':

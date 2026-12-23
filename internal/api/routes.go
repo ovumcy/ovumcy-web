@@ -1,6 +1,9 @@
 package api
 
-import "github.com/gofiber/fiber/v3"
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/historygate"
+)
 
 func RegisterRoutes(app *fiber.App, handler *Handler) {
 	// Registered here, alongside the routes it protects, rather than in the
@@ -22,6 +25,8 @@ func RegisterRoutes(app *fiber.App, handler *Handler) {
 	// which observes the context at the repository, not at the handler.
 	app.Use(RequestDeadlineGuard(RequestBudget, handler))
 	app.Use(requestBodyLimitGuard(handler))
+	// Behind the deadline guard: a request waiting for its turn gives up there.
+	app.Use(historyReadTurns(historygate.New(concurrentHistoryReads)))
 	registerPageRoutes(app, handler)
 	registerV1APIRoutes(app, handler)
 	registerHEADTwins(app)

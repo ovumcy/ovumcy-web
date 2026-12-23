@@ -261,7 +261,7 @@ func DayHasData(entry models.DailyLog) bool {
 	if len(entry.SymptomIDs) > 0 {
 		return true
 	}
-	if strings.TrimSpace(entry.Notes) != "" {
+	if strings.TrimSpace(entry.Notes) != "" || entry.NoteLeftOut {
 		return true
 	}
 	flow := comparableDayFlow(entry.Flow)
@@ -333,5 +333,5 @@ func IsAutoFilledPeriodCandidate(entry models.DailyLog, propagatedFlow string) b
 	if len(entry.SymptomIDs) > 0 {
 		return false
 	}
-	return strings.TrimSpace(entry.Notes) == ""
+	return strings.TrimSpace(entry.Notes) == "" && !entry.NoteLeftOut
 }

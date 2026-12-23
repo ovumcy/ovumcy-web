@@ -58,6 +58,10 @@ var (
 	// outlives that revocation.
 	ErrAuthSessionVersionChanged = errors.New("auth session version changed since it was read")
 
+	// ErrStoredDayLimit reports that a new day would take the account past
+	// MaxStoredDaysPerOwner. Nothing was written.
+	ErrStoredDayLimit = errors.New("stored day limit reached")
+
 	// ErrWebhookConfigVersionChanged reports that a webhook-settings save found
 	// the row at a revocation epoch other than the one its caller read: another
 	// delivery-configuration write (a removal, a save from another device or the

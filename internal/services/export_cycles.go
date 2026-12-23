@@ -2,10 +2,13 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/historygate"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
@@ -50,10 +53,14 @@ func ExportCycleCSVHeaders() []string {
 // BuildCycles reads the whole history, because whether a period day opens a
 // cycle depends on the days around it, and keeps what falls inside the range.
 func (service *ExportService) BuildCycles(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, location *time.Location) (ExportCycles, error) {
-	logs, err := service.days.FetchLogsForOptionalRange(ctx, user.ID, nil, nil, location)
+	logs, err := service.days.FetchAllLogsForUser(ctx, user.ID)
 	if err != nil {
 		return ExportCycles{}, err
 	}
+	return cyclesInRange(ctx, logs, user, from, to, today, location)
+}
+
+func cyclesInRange(ctx context.Context, logs []models.DailyLog, user *models.User, from *time.Time, to *time.Time, today time.Time, location *time.Location) (ExportCycles, error) {
 	boundaryCtx := BoundaryContextFor(user, today)
 
 	cycles := ExportCycles{}
@@ -110,39 +117,98 @@ func (cycles ExportCycles) Position(date string) (int, int) {
 	return count, CalendarDaysBetween(cycles.starts[count-1], day) + 1
 }
 
-// BuildJSONEntriesInCycles is BuildJSONEntries with each entry placed in its
-// cycle; the cycles come back for the opt-in section.
-func (service *ExportService) BuildJSONEntriesInCycles(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, location *time.Location) ([]ExportJSONEntry, ExportCycles, error) {
-	entries, err := service.BuildJSONEntries(ctx, user.ID, from, to, location)
-	if err != nil {
-		return nil, ExportCycles{}, err
-	}
-	cycles, err := service.BuildCycles(ctx, user, from, to, today, location)
-	if err != nil {
-		return nil, ExportCycles{}, err
-	}
-	for index := range entries {
-		entries[index].CycleNumber, entries[index].CycleDay = cycles.Position(entries[index].Date)
-	}
-	return entries, cycles, nil
+// ExportDays is an export's days, read part by part and placed in their cycles.
+type ExportDays struct {
+	Cycles   ExportCycles
+	service  *ExportService
+	userID   uint
+	location *time.Location
+	parts    dayParts
+	// pendingStart is the onboarding start until its CSV row is written.
+	pendingStart string
 }
 
-// BuildCSVRowsInCycles is BuildCSVRows with the onboarding start's row
-// (WithOnboardingStartRow) and each row placed in its cycle.
-func (service *ExportService) BuildCSVRowsInCycles(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, location *time.Location) ([]ExportCSVRow, error) {
-	rows, err := service.BuildCSVRows(ctx, user.ID, from, to, location)
+// OpenDays opens the days of a range for a file. It reads the whole history
+// once, without the notes, for the cycles and for the parts to read later.
+func (service *ExportService) OpenDays(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, location *time.Location) (*ExportDays, error) {
+	logs, err := service.days.FetchAllLogsForUser(ctx, user.ID)
 	if err != nil {
 		return nil, err
 	}
-	cycles, err := service.BuildCycles(ctx, user, from, to, today, location)
+	cycles, err := cyclesInRange(ctx, logs, user, from, to, today, location)
 	if err != nil {
 		return nil, err
 	}
-	rows = WithOnboardingStartRow(rows, ExportOnboardingStart(user, from, to))
+	opened := &ExportDays{
+		Cycles:       cycles,
+		service:      service,
+		userID:       user.ID,
+		location:     location,
+		parts:        newDayParts(exportLogsInRange(logs, from, to, location), location),
+		pendingStart: ExportOnboardingStart(user, from, to),
+	}
+	historygate.Release(ctx)
+	return opened, nil
+}
+
+// Count is how many days the export held when it was opened.
+func (opened *ExportDays) Count() int {
+	return opened.parts.days
+}
+
+// NextJSONEntries returns the next days, oldest first, or io.EOF after the last
+// ones.
+func (opened *ExportDays) NextJSONEntries(ctx context.Context) ([]ExportJSONEntry, error) {
+	from, to, err := opened.parts.next()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := opened.service.BuildJSONEntries(ctx, opened.userID, &from, &to, opened.location)
+	if err != nil {
+		return nil, err
+	}
+	for index := range entries {
+		entries[index].CycleNumber, entries[index].CycleDay = opened.Cycles.Position(entries[index].Date)
+	}
+	return entries, nil
+}
+
+// NextCSVRows is NextJSONEntries for the CSV file, with the onboarding start's
+// row (WithOnboardingStartRow) in its place among the days.
+func (opened *ExportDays) NextCSVRows(ctx context.Context) ([]ExportCSVRow, error) {
+	var rows []ExportCSVRow
+	from, to, err := opened.parts.next()
+	atEnd := errors.Is(err, io.EOF)
+	if atEnd && opened.pendingStart == "" {
+		return nil, io.EOF
+	}
+	if !atEnd {
+		rows, err = opened.service.BuildCSVRows(ctx, opened.userID, &from, &to, opened.location)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if atEnd || (len(rows) > 0 && rows[len(rows)-1].Date >= opened.pendingStart) {
+		rows = WithOnboardingStartRow(rows, opened.pendingStart)
+		opened.pendingStart = ""
+	}
 	for index := range rows {
-		rows[index].CycleNumber, rows[index].CycleDay = cycles.Position(rows[index].Date)
+		rows[index].CycleNumber, rows[index].CycleDay = opened.Cycles.Position(rows[index].Date)
 	}
 	return rows, nil
+}
+
+func exportLogsInRange(logs []models.DailyLog, from *time.Time, to *time.Time, location *time.Location) []models.DailyLog {
+	if from == nil && to == nil {
+		return logs
+	}
+	kept := make([]models.DailyLog, 0, len(logs))
+	for _, entry := range logs {
+		if exportRangeHoldsDay(from, to, CalendarDay(entry.Date, location)) {
+			kept = append(kept, entry)
+		}
+	}
+	return kept
 }
 
 func (summary ExportCycleSummary) Columns() []string {

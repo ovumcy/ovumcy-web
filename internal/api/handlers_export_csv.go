@@ -2,7 +2,10 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
+	"errors"
+	"io"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/services"
@@ -24,34 +27,43 @@ func (handler *Handler) ExportCSV(c fiber.Ctx) error {
 	}
 	location := handler.requestLocation(c)
 	now := handler.clockNow().In(location)
-	rows, err := handler.exportService.BuildCSVRowsInCycles(c.Context(), user, from, to, services.DateAtLocation(now, location), location)
+	days, err := handler.exportService.OpenDays(c.Context(), user, from, to, services.DateAtLocation(now, location), location)
 	if err != nil {
 		return handler.failEgress(c, exportCSVEgress, exportFetchLogsErrorSpec())
 	}
-
-	records := make([][]string, 0, len(rows))
-	for _, row := range rows {
-		records = append(records, row.Columns())
-	}
-	output, err := encodeExportCSV(services.ExportCSVHeaders(), records)
-	if err != nil {
-		return handler.failEgress(c, exportCSVEgress, exportBuildErrorSpec()) // codecov:ignore -- unreachable: bytes.Buffer writes cannot fail
+	if err := handler.sendInParts(c, user.ID, days.Count(), exportCSVParts(days)); err != nil {
+		return handler.failEgress(c, exportCSVEgress, exportFetchLogsErrorSpec())
 	}
 
 	setExportAttachmentHeaders(c, "text/csv", buildExportFilename(now, "csv"))
 	handler.logEgressSuccess(c, exportCSVEgress)
-	return c.Send(output)
+	return nil
+}
+
+func exportCSVParts(days *services.ExportDays) answerPart {
+	records := [][]string{services.ExportCSVHeaders()}
+	return func(ctx context.Context) ([]byte, error) {
+		rows, err := days.NextCSVRows(ctx)
+		if err != nil && records == nil {
+			return nil, err
+		}
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, err
+		}
+		for _, row := range rows {
+			records = append(records, row.Columns())
+		}
+		output, err := encodeExportCSV(records)
+		records = nil
+		return output, err
+	}
 }
 
 // encodeExportCSV writes into a bytes.Buffer, whose Write never returns an
 // error, so its error branch is defensive.
-func encodeExportCSV(headers []string, records [][]string) ([]byte, error) {
+func encodeExportCSV(records [][]string) ([]byte, error) {
 	var output bytes.Buffer
-	writer := csv.NewWriter(&output)
-	if err := writer.Write(headers); err != nil {
-		return nil, err // codecov:ignore -- unreachable: bytes.Buffer writes cannot fail
-	}
-	if err := writer.WriteAll(records); err != nil {
+	if err := csv.NewWriter(&output).WriteAll(records); err != nil {
 		return nil, err // codecov:ignore -- unreachable: bytes.Buffer writes cannot fail
 	}
 	return output.Bytes(), nil

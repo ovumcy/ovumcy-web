@@ -32,7 +32,7 @@ func exportBenchLogs(readings int, cycleLength int) ([]models.DailyLog, time.Tim
 	return logs, start.AddDate(0, 0, readings+30)
 }
 
-// go test ./internal/services -run '^$' -bench 'BenchmarkExport(BuildCycles|CSVRowsInCycles)' -benchmem
+// go test ./internal/services -run '^$' -bench 'BenchmarkExport(BuildCycles|CSVRows)' -benchmem
 func BenchmarkExportBuildCycles(b *testing.B) {
 	for _, readings := range []int{100, 400, 1600} {
 		b.Run(fmt.Sprintf("28_day_cycles/readings=%d", readings), func(b *testing.B) {
@@ -49,7 +49,7 @@ func BenchmarkExportBuildCycles(b *testing.B) {
 	}
 }
 
-func BenchmarkExportCSVRowsInCycles(b *testing.B) {
+func BenchmarkExportCSVRows(b *testing.B) {
 	for _, readings := range []int{100, 400, 1600} {
 		b.Run(fmt.Sprintf("readings=%d", readings), func(b *testing.B) {
 			logs, today := exportBenchLogs(readings, 28)
@@ -57,9 +57,7 @@ func BenchmarkExportCSVRowsInCycles(b *testing.B) {
 			user := &models.User{ID: 42, Role: models.RoleOwner}
 			b.ResetTimer()
 			for range b.N {
-				if _, err := service.BuildCSVRowsInCycles(context.Background(), user, nil, nil, today, time.UTC); err != nil {
-					b.Fatal(err)
-				}
+				collectParts(b, openExportDays(b, service, user, today).NextCSVRows)
 			}
 		})
 	}

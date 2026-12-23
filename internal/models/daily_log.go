@@ -86,7 +86,17 @@ type DailyLog struct {
 	// cycle-boundary rule reads the flag to tell a spotting-only day from a
 	// bleeding day without a catalog lookup of its own.
 	HasSpottingSymptom bool `gorm:"-"`
+
+	// NoteLeftOut is read-time context, never persisted: the day has a note, and
+	// the history read that loaded it left the text out, so Notes is empty. Such
+	// a value is for reading only; DailyLogRepository.Save refuses it.
+	NoteLeftOut bool `gorm:"-"`
 }
+
+// MaxStoredDaysPerOwner bounds the days one account stores: about 54 years of
+// daily entries. Pages read an account's whole history at once, so without a
+// bound one account could take the server's memory.
+const MaxStoredDaysPerOwner = 20000
 
 func (logEntry *DailyLog) BeforeSave(*gorm.DB) error {
 	if logEntry.CycleFactorKeys == nil {

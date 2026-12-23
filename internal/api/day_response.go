@@ -71,17 +71,6 @@ func newDayResponse(entry models.DailyLog) dayResponse {
 	}
 }
 
-// newDayResponses maps a slice of day models to their transport DTOs, preserving
-// order. A nil input yields an empty (non-nil) slice so the list endpoint always
-// serializes a JSON array.
-func newDayResponses(entries []models.DailyLog) []dayResponse {
-	out := make([]dayResponse, 0, len(entries))
-	for _, entry := range entries {
-		out = append(out, newDayResponse(entry))
-	}
-	return out
-}
-
 // symptomResponse is the transport DTO for a symptom type on the public
 // /api/v1/symptoms surface. It mirrors the `Symptom` schema in
 // docs/openapi.yaml (snake_case keys, nullable RFC3339 archived_at).
