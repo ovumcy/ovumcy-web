@@ -93,6 +93,7 @@ func TestCalendarFeedGenerateRevealsURLOnceAndNeverAgain(t *testing.T) {
 	if revealResp.StatusCode != http.StatusOK {
 		t.Fatalf("expected reveal page 200, got %d", revealResp.StatusCode)
 	}
+	assertPageSignOut(t, "calendar feed reveal", revealBody, "data-footer-sign-out")
 	document := mustParseHTMLDocument(t, revealBody)
 	urlNode := htmlElementByID(document, "calendar-feed-url")
 	if urlNode == nil {

@@ -182,6 +182,7 @@ func (handler *Handler) ShowRecoveryCodePage(c fiber.Ctx) error {
 
 	return handler.render(c, "recovery_code", fiber.Map{
 		"Title":          localizedPageTitle(currentMessages(c), "meta.title.recovery_code", "Ovumcy | Recovery Code"),
+		"CurrentUser":    user,
 		"RecoveryCode":   recoveryState.RecoveryCode,
 		"ContinuePath":   recoveryState.ContinuePath,
 		"ContinueTarget": recoveryState.ContinueTarget,

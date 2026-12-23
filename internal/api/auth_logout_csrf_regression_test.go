@@ -296,7 +296,7 @@ func TestLogoutBeforeOnboardingEndsTheSession(t *testing.T) {
 	assertStatusCode(t, pageResponse, http.StatusOK)
 	page := mustReadBodyString(t, pageResponse.Body)
 	assertBodyContainsAll(t, page,
-		bodyStringMatch{fragment: "data-onboarding-logout", message: "expected the onboarding page to carry its own sign-out control"},
+		bodyStringMatch{fragment: "data-footer-sign-out", message: "expected the onboarding page to carry its own sign-out control"},
 		bodyStringMatch{fragment: `action="/logout"`, message: "expected the onboarding sign-out control to post to /logout"},
 	)
 	csrfToken := extractCSRFTokenFromHTML(t, page)

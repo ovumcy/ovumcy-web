@@ -154,6 +154,7 @@ func TestRegenerateRecoveryCodeRedirectsToDedicatedRecoveryPage(t *testing.T) {
 	recoveryPageResponse := mustAppResponse(t, ctx.app, recoveryPageRequest)
 	assertStatusCode(t, recoveryPageResponse, http.StatusOK)
 	recoveryPage := mustReadBodyString(t, recoveryPageResponse.Body)
+	assertPageSignOut(t, "/recovery-code", recoveryPage, "data-footer-sign-out")
 
 	assertRecoveryCodeSurface(t, recoveryPage, recoveryCodeSurfaceExpectations{
 		expectedAction: "/settings",
@@ -225,6 +226,7 @@ func TestRegisterInlineRecoveryStepConsumesCookieAfterFirstView(t *testing.T) {
 	firstViewResponse := mustAppResponse(t, app, firstViewRequest)
 	assertStatusCode(t, firstViewResponse, http.StatusOK)
 	body := mustReadBodyString(t, firstViewResponse.Body)
+	assertPageSignOut(t, "/register recovery step", body, "data-footer-sign-out")
 	assertBodyContainsAll(t, body,
 		bodyStringMatch{fragment: `data-auth-inline-recovery`, message: "expected inline recovery block on first view"},
 		bodyStringMatch{fragment: `id="recovery-code"`, message: "expected recovery code on first view"},

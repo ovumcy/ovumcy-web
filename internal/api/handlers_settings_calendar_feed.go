@@ -206,6 +206,7 @@ func (handler *Handler) ShowCalendarFeedRevealPage(c fiber.Ctx) error {
 
 	return handler.render(c, "calendar_feed_reveal", fiber.Map{
 		"Title":               localizedPageTitle(currentMessages(c), "meta.title.calendar_feed", "Ovumcy | Calendar feed"),
+		"CurrentUser":         user,
 		"CalendarFeedURL":     state.FeedURL,
 		"CalendarFeedNoHost":  strings.HasPrefix(state.FeedURL, "/"),
 		"CalendarFeedRotated": state.Rotated,

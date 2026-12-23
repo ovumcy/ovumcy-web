@@ -593,8 +593,8 @@
 }
 
 /* The header's settings gear: the same round button as the theme switch beside
-   it. A phone reaches settings through the tab bar, so the header keeps logo and
-   theme only there. */
+   it. A phone reaches settings through the tab bar, so the gear is not drawn
+   there. */
 @utility header-settings-link {
   display: none;
   align-items: center;
@@ -630,6 +630,41 @@
     border-color: var(--chip-selected-border);
     background: var(--selection-surface);
     color: var(--accent-strong);
+  }
+}
+
+/* Sign-out ends the header at every width: the same round button as the theme
+   switch, bare on a phone. */
+@utility header-sign-out-form {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+@utility header-sign-out {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 auto;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--btn-surface-border);
+  background: var(--btn-surface);
+  color: var(--text-primary);
+  font-size: var(--text-lg);
+
+  &:hover {
+    background: var(--selection-surface);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 640px) {
+    border-color: transparent;
+    background: transparent;
   }
 }
 
