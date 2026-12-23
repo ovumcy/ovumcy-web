@@ -13,6 +13,7 @@
     initForgotPasswordValidation();
     initRegisterValidation();
     initSettingsPasswordValidation();
+    initDeviceSignOutForms();
     initResetPasswordValidation();
     initLoginErrorFocus();
     initConfirmModal();
