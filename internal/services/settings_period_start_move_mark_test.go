@@ -91,9 +91,10 @@ func TestSettingsStartMoveKeepsTheNoteOnTheOldStart(t *testing.T) {
 	startMoveSaveCycleStart(t, repositories, userID, startMoveDay(time.September, 6))
 
 	logs := startMoveListLogs(t, repositories, userID)
-	kept, found := startMoveRowOn(logs, "2026-09-14")
-	if !found || kept.Notes != "felt unwell" || !kept.IsPeriod {
-		t.Fatalf("the old start's note was not kept: %+v (found=%v)", kept, found)
+	// The list leaves the note text out, so the row is read on its own.
+	kept, found, err := repositories.DailyLogs.FindByUserAndDayRange(context.Background(), userID, day, day.AddDate(0, 0, 1))
+	if err != nil || !found || kept.Notes != "felt unwell" || !kept.IsPeriod {
+		t.Fatalf("the old start's note was not kept: %+v (found=%v err=%v)", kept, found, err)
 	}
 	if kept.CycleStart || kept.IsUncertain {
 		t.Fatalf("the old start kept its mark: %+v", kept)
