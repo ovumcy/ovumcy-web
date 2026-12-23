@@ -17,7 +17,7 @@ import (
 type ssoRequest struct {
 	method, path           string
 	site, mode, dest, hint string
-	cookie                 string
+	cookie, webSocketKey   string
 }
 
 type ssoLimitFixture struct {
@@ -49,7 +49,7 @@ func (fixture *ssoLimitFixture) send(t *testing.T, sent ssoRequest) *http.Respon
 	request.RemoteAddr = "203.0.113.10:43123"
 	for name, value := range map[string]string{
 		"Sec-Fetch-Site": sent.site, "Sec-Fetch-Mode": sent.mode, "Sec-Fetch-Dest": sent.dest,
-		"Sec-Purpose": sent.hint, "Cookie": sent.cookie,
+		"Sec-Purpose": sent.hint, "Cookie": sent.cookie, "Sec-WebSocket-Key": sent.webSocketKey,
 	} {
 		if value != "" {
 			request.Header.Set(name, value)
@@ -100,7 +100,10 @@ func TestEmbeddedSSORequestsSpendNoSignInAttempt(t *testing.T) {
 		"own frame of the start":   {method: http.MethodGet, path: "/auth/oidc/start", site: "same-origin", mode: "navigate", dest: "iframe"},
 		"image of the callback":    {method: http.MethodGet, path: security.OIDCCallbackPath, site: "cross-site", mode: "no-cors", dest: "image"},
 		"post to the callback":     {method: http.MethodPost, path: security.OIDCCallbackPath, site: "cross-site", mode: "no-cors", dest: "empty"},
-		"image of the logout":      {method: http.MethodGet, path: "/auth/oidc/logout", site: "cross-site", mode: "no-cors", dest: "image"},
+		// Chromium states no Fetch Metadata on a handshake.
+		"websocket to the start":    {method: http.MethodGet, path: "/auth/oidc/start", webSocketKey: "AAAAAAAAAAAAAAAAAAAAAA=="},
+		"websocket to the callback": {method: http.MethodGet, path: security.OIDCCallbackPath, webSocketKey: "AAAAAAAAAAAAAAAAAAAAAA=="},
+		"image of the logout":       {method: http.MethodGet, path: "/auth/oidc/logout", site: "cross-site", mode: "no-cors", dest: "image"},
 	} {
 		for range 4 {
 			response := fixture.requireSentToLogin(t, name, embed)

@@ -23,9 +23,12 @@ type secFetchHeaders struct {
 	mode    string
 	dest    string
 	purpose string
+	// webSocketKey is all a Chromium WebSocket handshake states: no family.
+	webSocketKey string
 }
 
 var (
+	webSocketHandshake   = secFetchHeaders{webSocketKey: "AAAAAAAAAAAAAAAAAAAAAA=="}
 	sameOriginNavigation = secFetchHeaders{site: "same-origin", mode: "navigate", dest: "document"}
 	crossSiteNavigation  = secFetchHeaders{site: "cross-site", mode: "navigate", dest: "document"}
 	sameOriginFetch      = secFetchHeaders{site: "same-origin", mode: "cors", dest: "empty"}
@@ -53,6 +56,9 @@ func (headers secFetchHeaders) applyTo(request *http.Request) {
 	}
 	if headers.purpose != "" {
 		request.Header.Set(headerSecPurpose, headers.purpose)
+	}
+	if headers.webSocketKey != "" {
+		request.Header.Set(fiber.HeaderSecWebSocketKey, headers.webSocketKey)
 	}
 }
 
@@ -106,6 +112,7 @@ func TestRegisterPickupRefusesAForeignRequestWithoutSpendingTheNonce(t *testing.
 		{name: "same-site navigation", headers: sameSiteNavigation},
 		{name: "same-origin embed", headers: sameOriginImage},
 		{name: "same-origin prefetch", headers: sameOriginPrefetch},
+		{name: "websocket handshake", headers: webSocketHandshake},
 		{name: "embed with the site header stripped", headers: strippedSiteEmbed},
 		{name: "prefetch with the site header stripped", headers: strippedSitePrefetch},
 	} {
@@ -235,6 +242,7 @@ func TestRecoveryCodeRevealRefusesAForeignRequestWithoutSpendingTheMark(t *testi
 		{name: "same-site navigation", headers: sameSiteNavigation},
 		{name: "same-origin embed", headers: sameOriginImage},
 		{name: "same-origin prefetch", headers: sameOriginPrefetch},
+		{name: "websocket handshake", headers: webSocketHandshake},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			app, database := newOnboardingTestApp(t)

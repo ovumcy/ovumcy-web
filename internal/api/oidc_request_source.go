@@ -57,6 +57,9 @@ func isSSOStartRequest(c fiber.Ctx) bool {
 // than a page load. A same-origin fetch is not one. An absent header decides
 // nothing, as in firstPartyRequestRefusal.
 func embeddedRequestReason(c fiber.Ctx) (string, bool) {
+	if isWebSocketHandshake(c) {
+		return firstPartyRefusedUnsupportedDest, true
+	}
 	site := strings.TrimSpace(c.Get(headerSecFetchSite))
 	offOrigin := site != "" && !strings.EqualFold(site, secFetchSiteSameOrigin) && !strings.EqualFold(site, secFetchSiteNone)
 	dest := strings.TrimSpace(c.Get(headerSecFetchDest))
