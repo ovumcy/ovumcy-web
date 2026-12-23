@@ -148,23 +148,6 @@ type importPayload struct {
 	Entries []ExportJSONEntry `json:"entries"`
 }
 
-// importPayloadEnvelope mirrors importPayload but keeps each entry as raw JSON
-// instead of decoding it into ExportJSONEntry. ImportJSON uses it to count
-// entries — and refuse an over-cap payload with ErrImportTooLarge — from the
-// cheap top-level split alone, before paying for the per-entry typed decode
-// (one ExportJSONEntry, with its nested slices and struct, per entry) that
-// materialisation is. The body is already bounded to maxRequestBodyBytes
-// (cmd/ovumcy/server.go, 16 MiB) before this ever runs, but a crafted file of
-// many minimal entries can still pack far more than MaxImportEntries into that
-// ceiling, so the count still has to be checked before the expensive decode.
-type importPayloadEnvelope struct {
-	Entries []json.RawMessage `json:"entries"`
-	// LastPeriodStart is the export's additive, optional onboarding start. It is
-	// kept raw so a file from an older release (field absent) and a malformed
-	// value both leave the restore of the days untouched.
-	LastPeriodStart json.RawMessage `json:"last_period_start"`
-}
-
 // plannedOnboardingStart reads the exported onboarding start the restore puts
 // back as the account's last_period_start, or nil when there is none to put
 // back. Like the day restore it only fills a gap: an account that already
@@ -220,7 +203,7 @@ type plannedImportDay struct {
 	isUncertain bool
 	adjusted    bool
 	flags       ExportSymptomFlags
-	otherNames  []string
+	otherNames  importSymptomNames
 }
 
 // ImportJSON parses a prior JSON export and creates every day it does not
@@ -274,26 +257,6 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 	return written, nil
 }
 
-// decodeImportPayload splits the file into entries, refuses an over-cap count
-// before the per-entry typed decode, then decodes each entry.
-func decodeImportPayload(raw []byte) (importPayloadEnvelope, []ExportJSONEntry, error) {
-	var envelope importPayloadEnvelope
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		return importPayloadEnvelope{}, nil, ErrImportMalformed
-	}
-	if len(envelope.Entries) > MaxImportEntries {
-		return importPayloadEnvelope{}, nil, ErrImportTooLarge
-	}
-
-	entries := make([]ExportJSONEntry, len(envelope.Entries))
-	for i, rawEntry := range envelope.Entries {
-		if err := json.Unmarshal(rawEntry, &entries[i]); err != nil {
-			return importPayloadEnvelope{}, nil, ErrImportMalformed
-		}
-	}
-	return envelope, entries, nil
-}
-
 // planEntries validates every incoming record: it parses and canonicalizes the
 // date, rejects a record naming a word outside a field's vocabulary
 // (importEntryVocabularyValid), rejects duplicate calendar days within the
@@ -304,7 +267,7 @@ func decodeImportPayload(raw []byte) (importPayloadEnvelope, []ExportJSONEntry, 
 // reading is refused by a save, while a restore has no one to ask and drops it
 // to "not recorded", keeping the rest of the day. Pinned by
 // TestImportServiceSanitizesGarbageValues.
-func (service *ImportService) planEntries(entries []ExportJSONEntry, location *time.Location) ([]plannedImportDay, int) {
+func (service *ImportService) planEntries(entries []importEntry, location *time.Location) ([]plannedImportDay, int) {
 	planned := make([]plannedImportDay, 0, len(entries))
 	seen := make(map[string]struct{}, len(entries))
 	rejected := 0
@@ -315,7 +278,7 @@ func (service *ImportService) planEntries(entries []ExportJSONEntry, location *t
 			rejected++
 			continue
 		}
-		if !importEntryVocabularyValid(entry) {
+		if !importEntryVocabularyValid(entry.ExportJSONEntry) {
 			rejected++
 			continue
 		}
@@ -330,7 +293,7 @@ func (service *ImportService) planEntries(entries []ExportJSONEntry, location *t
 		}
 
 		seen[dayKey] = struct{}{}
-		input := normalizeImportEntryInput(entry)
+		input := normalizeImportEntryInput(entry.ExportJSONEntry)
 
 		// cycle_start / is_uncertain only make sense on a period day; drop them
 		// otherwise so a crafted file cannot persist an inconsistent anchor.
@@ -339,7 +302,7 @@ func (service *ImportService) planEntries(entries []ExportJSONEntry, location *t
 			input:       input,
 			cycleStart:  entry.CycleStart && input.IsPeriod,
 			isUncertain: entry.IsUncertain && input.IsPeriod,
-			adjusted:    importEntryAdjusted(entry, input),
+			adjusted:    importEntryAdjusted(entry.ExportJSONEntry, input),
 			flags:       entry.Symptoms,
 			otherNames:  entry.OtherSymptoms,
 		})
@@ -368,26 +331,36 @@ func validateNewDayObservations(planned []plannedImportDay, existing map[string]
 	return nil
 }
 
-// customSymptomNamesOfNewDays collects the first-seen spelling of each custom
-// symptom name, keyed by its normalized form, over the planned days that are
-// not already stored.
-func customSymptomNamesOfNewDays(planned []plannedImportDay, existing map[string]struct{}) map[string]string {
+// newCustomSymptomNames collects the first-seen spelling of each custom symptom
+// the restore has to create, keyed by its normalized form: named by a planned
+// day that is not already stored, absent from the catalogue, and accepted by the
+// symptom name rules. One name more than an account may hold can only end in
+// ErrImportTooManyCustomSymptoms, so the collection stops there instead of
+// holding every name the file carries.
+func newCustomSymptomNames(planned []plannedImportDay, existing map[string]struct{}, catalogByKey map[string]uint) (map[string]string, error) {
 	originals := make(map[string]string)
 	for _, day := range planned {
 		if _, found := existing[CalendarDayKey(day.dayStart)]; found {
 			continue
 		}
-		for _, name := range day.otherNames {
+		day.otherNames.each(func(name string) bool {
 			key := normalizeSymptomNameKey(name)
-			if key == "" {
-				continue
+			if _, known := catalogByKey[key]; known {
+				return true
 			}
-			if _, ok := originals[key]; !ok {
+			if _, collected := originals[key]; collected {
+				return true
+			}
+			if _, err := normalizeSymptomNameInput(name); err == nil {
 				originals[key] = strings.TrimSpace(name)
 			}
+			return len(originals) <= MaxCustomSymptomsPerOwner
+		})
+		if len(originals) > MaxCustomSymptomsPerOwner {
+			return nil, ErrImportTooManyCustomSymptoms
 		}
 	}
-	return originals
+	return originals, nil
 }
 
 // importEntryVocabularyValid reports whether every field of the record that
@@ -496,7 +469,7 @@ func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
 // symptoms is the reconciler on the day-write transaction (symptomsOn), so a
 // symptom is created only by an import whose owner-session check passed, and
 // the rollback either refusal causes takes back every row created before it.
-func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, otherOriginals map[string]string) (map[string]uint, []models.SymptomType, error) {
+func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, planned []plannedImportDay, existing map[string]struct{}) (map[string]uint, []models.SymptomType, error) {
 	catalog, err := symptoms.FetchSymptoms(ctx, userID)
 	if err != nil {
 		return nil, nil, err
@@ -516,6 +489,10 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 		}
 	}
 
+	otherOriginals, err := newCustomSymptomNames(planned, existing, catalogByKey)
+	if err != nil {
+		return nil, nil, err
+	}
 	keys := make([]string, 0, len(otherOriginals))
 	for key := range otherOriginals {
 		keys = append(keys, key)
@@ -523,9 +500,6 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 	sort.Strings(keys)
 
 	for _, key := range keys {
-		if _, ok := catalogByKey[key]; ok {
-			continue
-		}
 		created, err := symptoms.CreateSymptomForUser(ctx, userID, otherOriginals[key], "", "")
 		if isSymptomValidationError(err) {
 			continue
@@ -584,7 +558,7 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 		if err != nil {
 			return ErrImportWriteFailed
 		}
-		catalogByKey, builtins, err := reconcileSymptoms(ctx, symptoms, userID, customSymptomNamesOfNewDays(planned, existing))
+		catalogByKey, builtins, err := reconcileSymptoms(ctx, symptoms, userID, planned, existing)
 		if err != nil {
 			return err
 		}
@@ -746,20 +720,19 @@ func existingDayKeys(ctx context.Context, txLogs DayLogRepository, userID uint, 
 // catalog, so no cross-account reference is possible.
 // importCustomSymptomDropped reports whether a day names a custom symptom that
 // reconcileSymptoms refused, so the day is written without that link.
-func importCustomSymptomDropped(otherNames []string, catalogByKey map[string]uint) bool {
-	for _, name := range otherNames {
-		key := normalizeSymptomNameKey(name)
-		if key == "" {
-			continue
+func importCustomSymptomDropped(otherNames importSymptomNames, catalogByKey map[string]uint) bool {
+	dropped := false
+	otherNames.each(func(name string) bool {
+		if key := normalizeSymptomNameKey(name); key != "" {
+			_, known := catalogByKey[key]
+			dropped = !known
 		}
-		if _, ok := catalogByKey[key]; !ok {
-			return true
-		}
-	}
-	return false
+		return !dropped
+	})
+	return dropped
 }
 
-func resolveImportSymptomIDs(flags ExportSymptomFlags, otherNames []string, builtins []models.SymptomType, catalogByKey map[string]uint) []uint {
+func resolveImportSymptomIDs(flags ExportSymptomFlags, otherNames importSymptomNames, builtins []models.SymptomType, catalogByKey map[string]uint) []uint {
 	set := make(map[uint]struct{})
 
 	for _, symptom := range builtins {
@@ -772,15 +745,12 @@ func resolveImportSymptomIDs(flags ExportSymptomFlags, otherNames []string, buil
 		}
 	}
 
-	for _, name := range otherNames {
-		key := normalizeSymptomNameKey(name)
-		if key == "" {
-			continue
-		}
-		if id, ok := catalogByKey[key]; ok {
+	otherNames.each(func(name string) bool {
+		if id, ok := catalogByKey[normalizeSymptomNameKey(name)]; ok {
 			set[id] = struct{}{}
 		}
-	}
+		return true
+	})
 
 	if len(set) == 0 {
 		return []uint{}

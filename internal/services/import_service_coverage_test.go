@@ -16,13 +16,9 @@ import (
 func TestImportPlanEntriesRejectsADateOutsideTheAcceptedRange(t *testing.T) {
 	t.Parallel()
 
-	entries := []ExportJSONEntry{
-		{Date: "0001-01-01", Period: true},
-		{Date: "1899-12-31", Period: true},
-		{Date: "1900-01-01", Period: true},
-		{Date: "2026-01-10", Period: true},
-		{Date: "9999-12-30", Period: true},
-		{Date: "9999-12-31", Period: true},
+	var entries []importEntry
+	for _, date := range []string{"0001-01-01", "1899-12-31", "1900-01-01", "2026-01-10", "9999-12-30", "9999-12-31"} {
+		entries = append(entries, importEntry{ExportJSONEntry: ExportJSONEntry{Date: date, Period: true}})
 	}
 
 	for _, zone := range []string{"UTC", "Asia/Tokyo", "Pacific/Pago_Pago"} {

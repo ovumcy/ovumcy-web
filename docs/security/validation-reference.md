@@ -91,7 +91,7 @@ files, text that a spreadsheet could run as a formula gets a leading `'`.
 | Operation | Why it is costly | What bounds it |
 | --- | --- | --- |
 | Sign-in, sign-up, recovery, re-authentication | Password hashing is slow by design | Attempt limits per address and per account |
-| Restore | Parses a large file and writes many rows in one transaction | 16 MiB, 20 000 records, 200 custom symptoms |
+| Restore | Parses a large file and writes many rows in one transaction | 16 MiB, 20 000 records, 200 custom symptoms; the file is read record by record, so the memory it takes follows its size |
 | Export and statistics | Read the account's whole history | One entry per day; the range can be narrowed for an export |
 | Calendar feed | Can be polled without signing in | Off unless the operator turns it on; then 20 requests per minute per address by default |
 | Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each; a reminder pass sends to up to eight accounts at a time |

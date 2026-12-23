@@ -123,6 +123,47 @@ func TestASVS_V15_2_2_StalledRestoresCannotFillTheMemory(t *testing.T) {
 	}
 }
 
+// ASVS V15.2.2: a few KiB sent compressed can spell 16 MiB of list values, so
+// what one restore makes the server hold is measured from the socket on. The
+// service's own cases are in internal/services/import_memory_test.go.
+func TestASVS_V15_2_2_ASmallCompressedRestoreCannotFillTheMemory(t *testing.T) {
+	app, cookies := newRestoreUploadTestApp(t, 1)
+	token, csrfCookie := issueCSRFFormCredentials(t, app)
+	address := listenRawTestApp(t, app)
+	body := `{"entries":[0` + strings.Repeat(",0", (largeRestoreBytes-16)/2) + `]}`
+	framing := gzipFraming(t, body) + "\r\nX-CSRF-Token: " + token
+	packed := gzipString(t, body)
+
+	var before runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	stop, peak := make(chan struct{}), make(chan uint64)
+	go func() {
+		top := before.HeapInuse
+		for {
+			var sample runtime.MemStats
+			runtime.ReadMemStats(&sample)
+			top = max(top, sample.HeapInuse)
+			select {
+			case <-stop:
+				peak <- top - before.HeapInuse
+				return
+			case <-time.After(2 * time.Millisecond):
+			}
+		}
+	}()
+	status, _ := readAnswer(t, sendRestore(t, address, cookies[0]+"; "+csrfCookie, framing, packed), 30*time.Second)
+	close(stop)
+	held := <-peak
+	t.Logf("%d KiB sent, answer %d, %d MiB held at most", len(packed)>>10, status, held>>20)
+	if status != http.StatusRequestEntityTooLarge {
+		t.Errorf("answer %d, want %d for a file past the entry limit", status, http.StatusRequestEntityTooLarge)
+	}
+	if held > 8*largeRestoreBytes {
+		t.Errorf("a %d KiB upload made the server hold %d MiB", len(packed)>>10, held>>20)
+	}
+}
+
 func TestLargeRestoresAreLimitedPerAccountAndInAll(t *testing.T) {
 	app, cookies := newRestoreUploadTestApp(t, api.MaxConcurrentLargeRestores+1)
 	address := listenRawTestApp(t, app)
