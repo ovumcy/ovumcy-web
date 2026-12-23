@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"runtime"
 	"runtime/debug"
+	"runtime/metrics"
 	"strings"
 	"testing"
 	"time"
@@ -22,27 +23,30 @@ func repeatedImportJSON(open, element, closing string) []byte {
 	return []byte(open + strings.Repeat(element+",", count-1) + element + closing)
 }
 
-// peakHeapDuring runs work and returns the most heap it held above what was
-// held before it, sampled every millisecond. A frequent collection keeps the
-// samples near what is live, and the memory limit makes the collector work
-// before the machine running the test is short of memory.
+// peakHeapDuring runs work and returns the most live heap it held above what was
+// live before it. The collector runs at every tenth of growth and each of its
+// cycles counts what is live, so garbage not yet collected, which depends on the
+// machine, is left out. The memory limit makes it work before the machine
+// running the test is short of memory.
 func peakHeapDuring(work func()) uint64 {
 	defer debug.SetGCPercent(debug.SetGCPercent(10))
 	defer debug.SetMemoryLimit(debug.SetMemoryLimit(1 << 30))
+	live := func() uint64 {
+		sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+		metrics.Read(sample)
+		return sample[0].Value.Uint64()
+	}
 	runtime.GC()
-	var before runtime.MemStats
-	runtime.ReadMemStats(&before)
+	before := live()
 
 	stop, peak := make(chan struct{}), make(chan uint64)
 	go func() {
-		top := before.HeapAlloc
+		top := before
 		for {
-			var sample runtime.MemStats
-			runtime.ReadMemStats(&sample)
-			top = max(top, sample.HeapAlloc)
+			top = max(top, live())
 			select {
 			case <-stop:
-				peak <- top - before.HeapAlloc
+				peak <- top - before
 				return
 			case <-time.After(time.Millisecond):
 			}
@@ -58,7 +62,16 @@ func peakHeapDuring(work func()) uint64 {
 // values as fit where the file format allows a list, or one value that grows
 // when it is decoded.
 func TestASVS_V15_2_2_ARestoreTakesMemoryInProportionToItsSize(t *testing.T) {
-	const day = `{"entries":[{"date":"2026-01-01","period":true,`
+	const (
+		day            = `{"entries":[{"date":"2026-01-01","period":true,`
+		ofInvalidBytes = " of invalid bytes"
+	)
+	oneLongValue := func(open, element, closing string) func() []byte {
+		return func() []byte {
+			room := hostileImportBytes - len(day) - len(open) - len(closing)
+			return []byte(day + open + strings.Repeat(element, room/len(element)) + closing)
+		}
+	}
 	distinctNames := func() []byte {
 		var body strings.Builder
 		body.WriteString(day + `"other_symptoms":["name"`)
@@ -81,10 +94,10 @@ func TestASVS_V15_2_2_ARestoreTakesMemoryInProportionToItsSize(t *testing.T) {
 		{"distinct symptom names", distinctNames, ErrImportTooManyCustomSymptoms},
 		{"blank cycle factors", func() []byte { return repeatedImportJSON(day+`"cycle_factors":[`, `""`, `]}]}`) }, nil},
 		{"unknown cycle factors", func() []byte { return repeatedImportJSON(day+`"cycle_factors":[`, `"a"`, `]}]}`) }, nil},
-		{"a note of invalid bytes", func() []byte {
-			const closing = `"}]}`
-			return []byte(day + `"notes":"` + strings.Repeat("\xff", hostileImportBytes-len(day)-len(closing)-9) + closing)
-		}, nil},
+		{"a symptom name of many words", oneLongValue(`"other_symptoms":["é`, " a", `"]}]}`), nil},
+		{"a symptom name" + ofInvalidBytes, oneLongValue(`"other_symptoms":["`, "\xff", `"]}]}`), nil},
+		{"a cycle factor" + ofInvalidBytes, oneLongValue(`"cycle_factors":["`, "\xff", `"]}]}`), nil},
+		{"a note" + ofInvalidBytes, oneLongValue(`"notes":"`, "\xff", `"}]}`), nil},
 		{"a list outside the format", func() []byte { return repeatedImportJSON(`{"entries":[],"extra":[`, `0`, `]}`) }, nil},
 	} {
 		t.Run(attack.name, func(t *testing.T) {
@@ -105,10 +118,10 @@ func TestASVS_V15_2_2_ARestoreTakesMemoryInProportionToItsSize(t *testing.T) {
 			if !errors.Is(err, attack.want) {
 				t.Errorf("answer %v, want %v", err, attack.want)
 			}
-			// Every invalid byte of a note is stored as the three of U+FFFD, and
-			// the decoder holds the grown copy beside its own buffer.
+			// Every invalid byte is read as the three of U+FFFD, and the decoder
+			// holds the grown copy beside its own buffer.
 			limit := uint64(4 * hostileImportBytes)
-			if attack.name == "a note of invalid bytes" {
+			if strings.HasSuffix(attack.name, ofInvalidBytes) {
 				limit = 11 * hostileImportBytes
 			}
 			if held > limit {

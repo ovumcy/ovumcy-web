@@ -54,13 +54,16 @@ func FuzzImportPayload(f *testing.F) {
 		`{"entries":[{"date":"2026-02-17","other_symptoms":"x"}]}`,
 		`{"entries":[{"date":"2026-02-17","cycle_factors":{"stress":true}}]}`,
 		`{"entries":[{"date":"2026-02-17","cycle_factors":["?",{}]}]}`,
+		`{"entries":[1],"entries":[{"date":"2026-02-17"}]}`,
+		`{"entries":[{"date":"2026-02-17"}],"entries":null}`,
+		`{"entries":"x","entries":[{"date":"2026-02-17"}]}`,
 	} {
 		f.Add([]byte(seed))
 	}
 	service := &ImportService{}
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		envelope, entries, err := decodeImportPayload(raw)
-		requireSameAsWholeFileDecode(t, raw, envelope, entries, err)
+		start, entries, err := decodeImportPayload(raw)
+		requireSameAsWholeFileDecode(t, raw, start, entries, err)
 		if err != nil {
 			if !errors.Is(err, ErrImportMalformed) && !errors.Is(err, ErrImportTooLarge) {
 				t.Fatalf("decodeImportPayload returned an unexpected error %v", err)
@@ -100,7 +103,7 @@ func FuzzImportPayload(f *testing.F) {
 // requireSameAsWholeFileDecode holds the entry-by-entry decode to a plain
 // decode of the whole file: the same files are refused, and an accepted one
 // gives the same days, words and symptom names.
-func requireSameAsWholeFileDecode(t *testing.T, raw []byte, envelope importPayloadEnvelope, entries []importEntry, err error) {
+func requireSameAsWholeFileDecode(t *testing.T, raw []byte, start json.RawMessage, entries []importEntry, err error) {
 	t.Helper()
 	if errors.Is(err, ErrImportTooLarge) {
 		return
@@ -122,8 +125,8 @@ func requireSameAsWholeFileDecode(t *testing.T, raw []byte, envelope importPaylo
 	if err != nil {
 		return
 	}
-	if len(entries) != len(want) || !bytes.Equal(envelope.LastPeriodStart, whole.LastPeriodStart) {
-		t.Fatalf("%q: %d entries and start %q, want %d and %q", raw, len(entries), envelope.LastPeriodStart, len(want), whole.LastPeriodStart)
+	if len(entries) != len(want) || !bytes.Equal(start, whole.LastPeriodStart) {
+		t.Fatalf("%q: %d entries and start %q, want %d and %q", raw, len(entries), start, len(want), whole.LastPeriodStart)
 	}
 	for i := range want {
 		got := entries[i].ExportJSONEntry

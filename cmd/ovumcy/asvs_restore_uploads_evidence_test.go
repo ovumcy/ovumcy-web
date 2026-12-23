@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
 	"strings"
 	"testing"
 	"time"
@@ -134,21 +136,26 @@ func TestASVS_V15_2_2_ASmallCompressedRestoreCannotFillTheMemory(t *testing.T) {
 	framing := gzipFraming(t, body) + "\r\nX-CSRF-Token: " + token
 	packed := gzipString(t, body)
 
-	var before runtime.MemStats
+	// Live heap, counted by each cycle of a collector that runs often: garbage
+	// not yet collected depends on the machine.
+	defer debug.SetGCPercent(debug.SetGCPercent(10))
+	live := func() uint64 {
+		sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+		metrics.Read(sample)
+		return sample[0].Value.Uint64()
+	}
 	runtime.GC()
-	runtime.ReadMemStats(&before)
+	before := live()
 	stop, peak := make(chan struct{}), make(chan uint64)
 	go func() {
-		top := before.HeapInuse
+		top := before
 		for {
-			var sample runtime.MemStats
-			runtime.ReadMemStats(&sample)
-			top = max(top, sample.HeapInuse)
+			top = max(top, live())
 			select {
 			case <-stop:
-				peak <- top - before.HeapInuse
+				peak <- top - before
 				return
-			case <-time.After(2 * time.Millisecond):
+			case <-time.After(time.Millisecond):
 			}
 		}
 	}()

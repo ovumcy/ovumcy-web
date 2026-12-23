@@ -35,9 +35,26 @@ func normalizeSymptomNameKey(raw string) string {
 	return strings.ToLower(normalizeSymptomSpacing(raw))
 }
 
+// maxNormalizedSymptomBytes is past every name the length rule accepts now or
+// accepted in an earlier release (80 characters).
+const maxNormalizedSymptomBytes = 1024
+
+// normalizeSymptomSpacing goes word by word and stops past
+// maxNormalizedSymptomBytes: a restore passes names of any length here, and a
+// list of the words of a long one takes many times its size. What is left of
+// such a name is still too long for the length rule.
 func normalizeSymptomSpacing(raw string) string {
-	fields := strings.Fields(strings.ToValidUTF8(raw, ""))
-	return strings.TrimSpace(strings.Join(fields, " "))
+	var spaced strings.Builder
+	for word := range strings.FieldsSeq(strings.ToValidUTF8(raw, "")) {
+		if spaced.Len() > 0 {
+			spaced.WriteByte(' ')
+		}
+		spaced.WriteString(word[:min(len(word), maxNormalizedSymptomBytes+1)])
+		if spaced.Len() > maxNormalizedSymptomBytes {
+			break
+		}
+	}
+	return spaced.String()
 }
 
 // normalizeSymptomIconInput trims and validates a custom symptom icon. Empty
