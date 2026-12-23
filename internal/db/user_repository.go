@@ -1182,6 +1182,15 @@ func (repo *UserRepository) ClaimWebhookWatermark(ctx context.Context, userID ui
 	return result.RowsAffected > 0, nil
 }
 
+// claimReleaseBudget bounds the write that gives a send claim back. It outlasts
+// SQLite's five-second busy wait, so a busy database still answers for itself.
+const claimReleaseBudget = 6 * time.Second
+
+// claimReleaseContext outlives a cancelled ctx, for claimReleaseBudget at most.
+func claimReleaseContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), claimReleaseBudget)
+}
+
 // ReleaseWebhookWatermark gives a claim back after the delivery it covered
 // failed, restoring the watermark to the value the claiming pass found, scoped
 // strictly to userID. It is what keeps a retryable failure retryable: without it
@@ -1210,7 +1219,8 @@ func (repo *UserRepository) ClaimWebhookWatermark(ctx context.Context, userID ui
 // "column = anchor" predicate matches nothing and the wipe stands untouched.
 //
 // It runs under a cancelled ctx too: a stopping server cancels the pass, which
-// is what failed the delivery, and the claim must not outlast it.
+// is what failed the delivery, and the claim must not outlast it. The pass holds
+// its lock meanwhile, so the write has claimReleaseBudget instead.
 func (repo *UserRepository) ReleaseWebhookWatermark(ctx context.Context, userID uint, reminderType string, cycleAnchor time.Time, previous *time.Time) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
@@ -1224,7 +1234,9 @@ func (repo *UserRepository) ReleaseWebhookWatermark(ctx context.Context, userID 
 	if previous != nil && !previous.IsZero() {
 		restored = *previous
 	}
-	return repo.database.WithContext(context.WithoutCancel(ctx)).Model(&models.User{}).
+	releaseCtx, cancel := claimReleaseContext(ctx)
+	defer cancel()
+	return repo.database.WithContext(releaseCtx).Model(&models.User{}).
 		Where("id = ? AND "+columns.watermark+" = ?", userID, anchorUTC).
 		Updates(map[string]any{columns.watermark: restored}).Error
 }

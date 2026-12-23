@@ -3,11 +3,14 @@ package db
 import (
 	"context"
 	"errors"
+	"log"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
+	"github.com/ovumcy/ovumcy-web/internal/logstamp"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"gorm.io/gorm"
 )
@@ -339,9 +342,10 @@ CREATE TABLE symptom_types (
 		if err == nil || !strings.Contains(err.Error(), "load duplicate symptom name group") {
 			t.Fatalf("expected the group read to be named, got %v", err)
 		}
-		if !strings.Contains(err.Error(), "cramps") {
-			t.Fatalf("the failure must name the group it was reading, got %v", err)
+		if want := "group 1 of 1 (account " + uintText(owner) + ")"; !strings.Contains(err.Error(), want) {
+			t.Fatalf("the failure must say %q, got %v", want, err)
 		}
+		requireNotPrinted(t, err, "cramps")
 	})
 }
 
@@ -464,6 +468,24 @@ func TestAMergeNamesTheWriteThatFailedAndKeepsNothing(t *testing.T) {
 		if remaining != 2 {
 			t.Fatalf("a failed rewrite must stop the plan before any removal, found %d rows instead of 2", remaining)
 		}
+	})
+
+	t.Run("a day log holds text instead of ids", func(t *testing.T) {
+		database := openRepairFixtureDatabase(t, "daylog-text.db")
+		owner := createDailyLogTestUser(t, database, "daylog-text@example.com")
+		survivor := insertRepairSymptom(t, database, owner, "Cramps")
+		absorbed := insertRepairSymptom(t, database, owner, "cramps")
+		day := insertRepairDayLog(t, database, owner, "2026-03-09", `["migraine"]`)
+
+		_, err := NewSymptomDuplicateRepository(database).MergeDuplicateSymptoms(context.Background(), []models.SymptomMerge{{
+			UserID:   owner,
+			Survivor: models.SymptomType{ID: survivor, UserID: owner},
+			Absorbed: []models.SymptomType{{ID: absorbed, UserID: owner}},
+		}})
+		if err == nil || !strings.Contains(err.Error(), "read symptom references of day log "+uintText(day)) {
+			t.Fatalf("expected the day log to be named by its id, got %v", err)
+		}
+		requireNotPrinted(t, err, "migraine")
 	})
 
 	t.Run("the duplicate row cannot be removed", func(t *testing.T) {
@@ -606,4 +628,26 @@ func readRepairSymptomIDs(t *testing.T, database *gorm.DB, dayLogID uint) string
 
 func uintText(value uint) string {
 	return strconv.FormatUint(uint64(value), 10)
+}
+
+// requireNotPrinted writes err the way the repair command ends on it, as text
+// and as JSON, and fails when either line carries the owner's word.
+func requireNotPrinted(t *testing.T, err error, word string) {
+	t.Helper()
+
+	t.Cleanup(func() { logstamp.SetJSON(false) })
+	for _, format := range []struct {
+		name string
+		json bool
+	}{{"text", false}, {"json", true}} {
+		logstamp.SetJSON(format.json)
+		var line strings.Builder
+		log.New(logstamp.Writer{Out: &line}, "", 0).Print(logsafe.BootError(err))
+		if line.Len() == 0 || strings.HasPrefix(line.String(), "{") != format.json {
+			t.Fatalf("the %s line was not written in its format: %q", format.name, line.String())
+		}
+		if strings.Contains(strings.ToLower(line.String()), word) {
+			t.Fatalf("the %s line carries %q: %s", format.name, word, line.String())
+		}
+	}
 }

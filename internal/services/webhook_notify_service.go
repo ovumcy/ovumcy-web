@@ -342,6 +342,11 @@ func (service *WebhookNotifyService) run(ctx context.Context, now time.Time, loc
 // place and the owners after it are served from the others.
 const notifyPassConcurrency = 8
 
+// deliveryMarkBudget bounds the write that records a delivery's outcome. The pass
+// holds its lock meanwhile, and a lost mark costs only the last-delivery line on
+// the settings page. It outlasts SQLite's five-second busy wait.
+const deliveryMarkBudget = 6 * time.Second
+
 // notifyPass is one pass over the owners. Only the requests overlap: every
 // decision, claim, mark and report entry is made under mu, which deliver gives
 // up while its request is out, so the pass puts no more load on the database
@@ -626,7 +631,9 @@ func (service *WebhookNotifyService) deliverOne(
 	// reminder counts as sent and the report is left alone; the cost is one
 	// missing ledger entry. Counting it as failed would be the expensive
 	// mistake, because nothing would then stop the next pass re-sending it.
-	if err := service.users.MarkWebhookDelivered(ctx, target.record.ID, now, target.record.WebhookConfigVersion); err != nil {
+	markCtx, cancel := context.WithTimeout(ctx, deliveryMarkBudget)
+	defer cancel()
+	if err := service.users.MarkWebhookDelivered(markCtx, target.record.ID, now, target.record.WebhookConfigVersion); err != nil {
 		log.Printf("webhook notify: delivery mark write failed after an accepted delivery, owner id=%d", target.record.ID)
 	}
 	report.Sent++
@@ -640,7 +647,9 @@ func (service *WebhookNotifyService) recordFailedDelivery(ctx context.Context, r
 		return
 	}
 	reason := WebhookFailureReasonFor(deliveryErr, !service.showNetworkFailureReasons)
-	if err := service.users.MarkWebhookFailed(ctx, record.ID, now, string(reason), record.WebhookConfigVersion); err != nil {
+	markCtx, cancel := context.WithTimeout(ctx, deliveryMarkBudget)
+	defer cancel()
+	if err := service.users.MarkWebhookFailed(markCtx, record.ID, now, string(reason), record.WebhookConfigVersion); err != nil {
 		log.Printf("webhook notify: failure mark write failed after a failed delivery, owner id=%d", record.ID)
 	}
 }

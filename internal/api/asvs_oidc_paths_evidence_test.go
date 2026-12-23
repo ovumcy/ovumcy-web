@@ -314,10 +314,6 @@ func TestASVS_V7_6_1_ASingleSignOnSessionEndsByOvumcysLimits(t *testing.T) {
 func TestASVS_V6_8_4_ErasureNeedsARecentProviderSignIn(t *testing.T) {
 	browser := newSSOBrowser(t)
 	browser.signIn()
-	if err := browser.database.Model(&models.User{}).Where("id = ?", browser.owner().ID).Update("onboarding_completed", true).Error; err != nil {
-		t.Fatalf("finish onboarding: %v", err)
-	}
-	untouched := browser.owner().AuthSessionVersion
 	binding, err := security.DayFormAccountBinding([]byte(testAppSecretKey), browser.owner().ID)
 	if err != nil {
 		t.Fatalf("bind the form to the account: %v", err)
@@ -330,9 +326,14 @@ func TestASVS_V6_8_4_ErasureNeedsARecentProviderSignIn(t *testing.T) {
 	}{
 		{"signed in 6 minutes ago", time.Now().Add(-6 * time.Minute), false},
 		{"no auth_time", time.Time{}, false},
-		{"auth_time in the future", time.Now().Add(10 * time.Minute), false},
+		{"auth_time two minutes ahead", time.Now().Add(2 * time.Minute), false},
 		{"signed in a minute ago", time.Now().Add(-time.Minute), true},
+		{"auth_time ahead by less than the minute allowed for clocks", time.Now().Add(30 * time.Second), true},
 	} {
+		if err := browser.database.Model(&models.User{}).Where("id = ?", browser.owner().ID).Update("onboarding_completed", true).Error; err != nil {
+			t.Fatalf("finish onboarding: %v", err)
+		}
+		untouched := browser.owner().AuthSessionVersion
 		browser.provider.claims.AuthTime = tc.signedIn
 		browser.provider.claims.IssuedAt = time.Now()
 		if status, _ := browser.send(http.MethodPost, "/api/v1/users/current/data-wipe/step-up", url.Values{dayFormAccountField: {binding}}); status != http.StatusOK {
