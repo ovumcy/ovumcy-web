@@ -342,6 +342,7 @@
   "settings.import_empty": "Vælg en fil, der skal gendannes.",
   "settings.import_failed": "Gendannelsen mislykkedes. Prøv igen.",
   "settings.import_invalid_file": "Filen er ikke en gyldig Ovumcy-eksport.",
+  "settings.import_wrong_extension": "Vælg en JSON-eksport fra Ovumcy. Filens navn slutter på .json. Hvis du har omdøbt filen, skal du ændre endelsen tilbage til .json.",
   "settings.import_too_large": "Filen er for stor til at kunne importeres.",
   "settings.import_too_many_days": "Med denne fil ville din konto få mere end 20.000 dage. Derfor er intet blevet gendannet.",
   "settings.import_too_many_symptoms":"Med denne fil ville din konto få mere end 200 egne symptomer. Derfor er intet blevet gendannet.",

@@ -79,8 +79,9 @@ A restored file is read more leniently in some places and more strictly in other
 
 ## File Upload and Download
 
-Restoring an export is the only upload. The file picker offers `.json` files; the server ignores the file
-name and accepts only a body declared as `application/json`.
+Restoring an export is the only upload. The page refuses a file whose name does not end in `.json`, before
+it reads or sends it. The request carries the file's text and no name, so the server has none to check: it
+accepts only a body declared as `application/json` and checks what is in it.
 
 The file is parsed in memory and never stored, executed or served back. There is no antivirus scan. A file
 that is not valid JSON, is too large, or would pass an account limit is refused whole. An unusable day

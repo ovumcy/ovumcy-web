@@ -342,6 +342,7 @@
   "settings.import_empty": "Choose a file to restore.",
   "settings.import_failed": "Restore failed. Please try again.",
   "settings.import_invalid_file": "This file isn't a valid Ovumcy export.",
+  "settings.import_wrong_extension": "Choose a JSON export from Ovumcy: its name ends in .json. If you renamed the file, change the ending back to .json.",
   "settings.import_too_large": "That file is too large to import.",
   "settings.import_too_many_days": "This file would take your account past 20,000 days, so nothing was restored.",
   "settings.import_too_many_symptoms":"This file would take your account past 200 custom symptoms, so nothing was restored.",

@@ -341,6 +341,7 @@
   "settings.import_empty": "Pilih fail untuk dipulihkan.",
   "settings.import_failed": "Pemulihan gagal. Cuba lagi.",
   "settings.import_invalid_file": "Fail ini bukan eksport Ovumcy yang sah.",
+  "settings.import_wrong_extension": "Pilih eksport JSON Ovumcy: namanya berakhir dengan .json. Jika anda telah menamakan semula fail itu, tukar akhirannya kembali kepada .json.",
   "settings.import_too_large": "Fail itu terlalu besar untuk diimport.",
   "settings.import_too_many_days": "Fail ini akan menjadikan akaun anda melebihi 20,000 hari, jadi tiada apa-apa dipulihkan.",
   "settings.import_too_many_symptoms":"Fail ini akan menjadikan akaun anda melebihi 200 simptom tersuai, jadi tiada apa-apa dipulihkan.",
