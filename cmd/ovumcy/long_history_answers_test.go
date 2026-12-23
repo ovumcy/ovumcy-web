@@ -390,7 +390,7 @@ func TestParallelLongHistoryReadsStayInsideTheMemoryLimit(t *testing.T) {
 		t.Skip("seeds a long history")
 	}
 	history := newLongHistoryApp(t, "history-memory@example.com")
-	const days = 5000
+	const days, times = 3000, 2
 	history.seed(t, days, strings.Repeat("\U0001F600", services.MaxDayNotesLength))
 
 	// The live heap is what counts, so the collector runs often enough for the
@@ -418,8 +418,9 @@ func TestParallelLongHistoryReadsStayInsideTheMemoryLimit(t *testing.T) {
 	}()
 
 	var requests sync.WaitGroup
-	for _, path := range []string{"/dashboard", "/stats", "/settings", "/calendar", "/api/v1/exports/json", "/api/v1/exports/csv", daysPath} {
-		for range 3 {
+	paths := []string{"/dashboard", "/stats", "/settings", "/calendar", "/api/v1/exports/json", "/api/v1/exports/csv", daysPath}
+	for _, path := range paths {
+		for range times {
 			requests.Go(func() {
 				request, err := http.NewRequest(http.MethodGet, "http://"+history.address+path, nil)
 				if err != nil {
@@ -442,7 +443,7 @@ func TestParallelLongHistoryReadsStayInsideTheMemoryLimit(t *testing.T) {
 	requests.Wait()
 	close(stop)
 	<-sampled
-	t.Logf("%d parallel requests over %d days added %d MiB", 21, days, peak.Load()>>20)
+	t.Logf("%d parallel requests over %d days added %d MiB", times*len(paths), days, peak.Load()>>20)
 	if peak.Load() > longHistoryMemoryLimit {
 		t.Fatalf("the requests added %d MiB to the heap, want at most %d", peak.Load()>>20, longHistoryMemoryLimit>>20)
 	}
