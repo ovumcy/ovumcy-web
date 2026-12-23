@@ -509,7 +509,7 @@ func mustRebindFieldCiphertexts(repositories *db.Repositories, secretKey []byte,
 // must not read as a finished rotation.
 func previousKeyStartupWarning(needing int, unopened int, setting string) string {
 	if needing == 0 && unopened > 0 {
-		return fmt.Sprintf("WARNING: %s is set, but it opens no stored field, and %d stored field(s) could not be read. If two-factor sign-in or reminders stopped at the rotation, this is not the key that sealed them: correct it and restart. Otherwise remove it.", setting, unopened)
+		return fmt.Sprintf("WARNING: %s is set, but it opens no stored field, and %d stored field(s) could not be read. If two-factor sign-in or reminders stopped at the rotation, this is not the key that sealed them: correct it (a key that was read from a file has to come from that same file, through SECRET_KEY_PREVIOUS_FILE) and restart. Otherwise remove it.", setting, unopened)
 	}
 	if needing == 0 {
 		return fmt.Sprintf("WARNING: %s is set and no stored field needs it: remove it now and restart. Keep a copy of that key as long as you keep backups made before the fields were re-encrypted.", setting)
