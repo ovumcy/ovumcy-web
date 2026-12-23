@@ -293,9 +293,9 @@ func repointSymptomIDList(stored string, absorbedIntoSurvivor map[uint]uint) (st
 
 	ids := make([]uint, 0)
 	if err := json.Unmarshal([]byte(stored), &ids); err != nil {
-		// The stored value stays out: the error is printed, and what the column
-		// holds here can be any text.
-		return "", false, fmt.Errorf("symptom_ids is not a JSON array of ids: %w", err)
+		// The stored value stays out, and so does the decoder's error, which
+		// quotes from it: this error is printed, and the column can hold any text.
+		return "", false, errors.New("symptom_ids is not a JSON array of ids")
 	}
 
 	// The remap alone decides whether this day is written at all. A day the

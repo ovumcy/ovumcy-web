@@ -6,5 +6,5 @@
 
 ### Fixed
 
-- **A database that stops answering no longer holds the reminder pass after a send.** Giving back an unsent
-  reminder and recording the outcome of a delivery now end after 6 seconds; before, they had no limit.
+- **A PostgreSQL server that stops answering no longer holds the reminder pass after a send.** Giving back an
+  unsent reminder and recording the outcome of a delivery now end after 6 seconds; before, they had no limit.
