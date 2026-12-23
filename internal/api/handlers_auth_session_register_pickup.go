@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"log"
 	"strings"
 	"time"
@@ -20,25 +19,20 @@ const registerPickupNextPath = "/register/welcome"
 // written. Build errors are extremely rare (rand.Reader failures) but are
 // surfaced consistently between branches.
 //
-// `userID` is set only on the real-pickup branch. respondRegisterPickup uses
-// it to persist a server-side single-use row in register_pickup_tokens
-// before the sealed cookie is set, so a captured cookie cannot be replayed
-// to mint a second auth session inside the 5-minute TTL (Finding #3 fix).
-// Decoy pickups deliberately skip the DB row: their nonce never resolves on
-// consume, which is observationally identical to a real pickup that has
-// already been consumed or expired.
+// A real pickup's nonce names a server-side single-use row in
+// register_pickup_tokens, stored in the transaction that created the account,
+// so a captured cookie cannot be replayed to mint a second auth session inside
+// the 5-minute TTL. A decoy has no row: its nonce never resolves on consume,
+// which is observationally identical to a real pickup that has already been
+// consumed or expired.
 type registerPickupOutcome struct {
 	payload registerPickupPayload
-	userID  uint
 	err     error
 }
 
-func registerPickupOutcomeReal(now time.Time, userID uint, recoveryCode string, authSessionVersion int) registerPickupOutcome {
-	if userID == 0 {
-		return registerPickupOutcome{err: errors.New("pickup outcome requires user id")}
-	}
-	payload, err := newRegisterPickupPayload(now, recoveryCode, authSessionVersion)
-	return registerPickupOutcome{payload: payload, userID: userID, err: err}
+func registerPickupOutcomeReal(now time.Time, nonce string, recoveryCode string, authSessionVersion int) registerPickupOutcome {
+	payload, err := newRegisterPickupPayload(now, nonce, recoveryCode, authSessionVersion)
+	return registerPickupOutcome{payload: payload, err: err}
 }
 
 func registerPickupOutcomeDecoy(now time.Time) registerPickupOutcome {
@@ -51,20 +45,6 @@ func (handler *Handler) respondRegisterPickup(c fiber.Ctx, outcome registerPicku
 		spec := registerPickupCookieErrorSpec()
 		handler.logSecurityError(c, "auth.register", spec)
 		return handler.respondMappedError(c, spec)
-	}
-
-	// Real pickups get a server-side single-use row so the welcome handler
-	// can atomically consume the nonce. Decoy pickups (userID == 0) skip the
-	// insert; their nonce never resolves and falls through to the same
-	// /login redirect as a stale or already-consumed pickup. This is the
-	// server-side guarantee that closes the cookie-replay window.
-	if outcome.userID != 0 {
-		expiresAt := time.Now().UTC().Add(registerPickupCookieTTL)
-		if err := handler.registerPickupTokens.Issue(c.Context(), outcome.payload.Nonce, outcome.userID, expiresAt); err != nil {
-			spec := registerPickupCookieErrorSpec()
-			handler.logSecurityError(c, "auth.register", spec)
-			return handler.respondMappedError(c, spec)
-		}
 	}
 
 	if err := handler.setRegisterPickupCookie(c, outcome.payload); err != nil {

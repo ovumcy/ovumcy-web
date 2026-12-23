@@ -261,7 +261,7 @@ func TestRegisterPickupDecoyPayloadHasTheShapeOfTheRealOne(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate recovery code: %v", err)
 	}
-	realPayload, err := newRegisterPickupPayload(now, recoveryCode, 1)
+	realPayload, err := newRegisterPickupPayload(now, newTestPickupNonce(t), recoveryCode, 1)
 	if err != nil {
 		t.Fatalf("build real payload: %v", err)
 	}

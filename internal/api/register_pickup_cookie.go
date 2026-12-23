@@ -51,7 +51,10 @@ type registerPickupPayload struct {
 	V string `json:"v"`
 }
 
-func newRegisterPickupPayload(now time.Time, recoveryCode string, authSessionVersion int) (registerPickupPayload, error) {
+func newRegisterPickupPayload(now time.Time, nonce string, recoveryCode string, authSessionVersion int) (registerPickupPayload, error) {
+	if nonce == "" {
+		return registerPickupPayload{}, errors.New("pickup payload requires a nonce")
+	}
 	rc := strings.TrimSpace(recoveryCode)
 	if !validPickupRecoveryCodeShape(rc) {
 		return registerPickupPayload{}, errors.New("pickup payload requires a well-formed recovery code")
@@ -61,10 +64,6 @@ func newRegisterPickupPayload(now time.Time, recoveryCode string, authSessionVer
 	}
 	if now.IsZero() {
 		now = time.Now().UTC()
-	}
-	nonce, err := generatePickupNonce()
-	if err != nil {
-		return registerPickupPayload{}, err
 	}
 	expiresHex, err := encodePickupExpiryHex(now.UTC().Add(registerPickupCookieTTL))
 	if err != nil {

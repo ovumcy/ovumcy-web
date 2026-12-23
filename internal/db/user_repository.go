@@ -505,7 +505,7 @@ func (AccountsExistError) Error() string              { return "an account alrea
 func (AccountsExistError) AccountsAlreadyExist() bool { return true }
 
 func (repo *UserRepository) CreateUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error {
-	return repo.createUserWithSymptoms(ctx, user, symptoms, false)
+	return repo.createUserWithSymptoms(ctx, user, symptoms, nil, false)
 }
 
 // CreateFirstUserWithSymptoms is CreateUserWithSymptoms on an empty instance
@@ -513,7 +513,17 @@ func (repo *UserRepository) CreateUserWithSymptoms(ctx context.Context, user *mo
 // transactions open with BEGIN IMMEDIATE, and on Postgres a self-conflicting
 // table lock serializes two racing first sign-ups, so only one can land.
 func (repo *UserRepository) CreateFirstUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error {
-	return repo.createUserWithSymptoms(ctx, user, symptoms, true)
+	return repo.createUserWithSymptoms(ctx, user, symptoms, nil, true)
+}
+
+// CreateUserWithSymptomsAndPickup creates the account of a web sign-up together
+// with the register-pickup grant that will show its recovery code: an account
+// whose grant could not be stored would exist with a code nobody has seen, so
+// neither is written without the other. pickup names the nonce and the expiry;
+// the owner is the account created here. firstOnly is
+// CreateFirstUserWithSymptoms's rule.
+func (repo *UserRepository) CreateUserWithSymptomsAndPickup(ctx context.Context, user *models.User, symptoms []models.SymptomType, pickup models.RegisterPickupToken, firstOnly bool) error {
+	return repo.createUserWithSymptoms(ctx, user, symptoms, &pickup, firstOnly)
 }
 
 func requireNoAccountsTx(tx *gorm.DB) error {
@@ -531,7 +541,7 @@ func requireNoAccountsTx(tx *gorm.DB) error {
 	return nil
 }
 
-func (repo *UserRepository) createUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType, firstOnly bool) error {
+func (repo *UserRepository) createUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType, pickup *models.RegisterPickupToken, firstOnly bool) error {
 	if err := requireOwnerRole(user); err != nil {
 		return err
 	}
@@ -543,6 +553,11 @@ func (repo *UserRepository) createUserWithSymptoms(ctx context.Context, user *mo
 		}
 		if err := classifyUserCreateError(tx.Create(user).Error); err != nil {
 			return err
+		}
+		if pickup != nil {
+			if err := NewRegisterPickupTokenRepository(tx).Issue(ctx, pickup.Nonce, user.ID, pickup.ExpiresAt); err != nil {
+				return &RegisterPickupIssueError{Err: err}
+			}
 		}
 		if len(symptoms) == 0 {
 			return nil

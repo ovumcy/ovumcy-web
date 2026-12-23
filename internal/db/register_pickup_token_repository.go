@@ -29,7 +29,8 @@ func NewRegisterPickupTokenRepository(database *gorm.DB) *RegisterPickupTokenRep
 // table bounded without a background job: consumed and expired rows survive
 // at most until the next registration issues a token. The nonce must be
 // unique; callers should source it from a 16-byte CSPRNG draw. ExpiresAt is
-// treated as the hard cap for the matching cookie's TTL.
+// treated as the hard cap for the matching cookie's TTL. A sign-up issues it on
+// the handle of the transaction that creates the account.
 func (repo *RegisterPickupTokenRepository) Issue(ctx context.Context, nonce string, userID uint, expiresAt time.Time) error {
 	trimmed := strings.TrimSpace(nonce)
 	if trimmed == "" {

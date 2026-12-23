@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,9 @@ import (
 var (
 	ErrOnboardingStepsRequired       = errors.New("complete onboarding steps first")
 	ErrOnboardingCompletionNotNeeded = errors.New("onboarding completion not required")
+	// ErrOnboardingCompletionFailed marks a SaveStep2AndComplete error the
+	// completion raised, not the step-2 write; neither was kept.
+	ErrOnboardingCompletionFailed    = errors.New("onboarding completion failed")
 	ErrOnboardingStartDateRequired   = errors.New("onboarding start date is required")
 	ErrOnboardingStartDateOutOfRange = errors.New("onboarding start date out of range")
 	ErrOnboardingStartDateInvalid    = errors.New("onboarding start date invalid")
@@ -33,6 +37,9 @@ type OnboardingService struct {
 	// check (BindOwnerSessionTx).
 	runInTx DayLogTxRunner
 	txUsers func(DayLogRepository) OnboardingUserRepository
+	// inOwnerTx marks a service already bound to a checked transaction, so its
+	// writes join that transaction instead of opening one each.
+	inOwnerTx bool
 }
 
 func NewOnboardingService(users OnboardingUserRepository) *OnboardingService {
@@ -55,6 +62,9 @@ func (service *OnboardingService) BindOwnerSessionTx(runInTx DayLogTxRunner, txU
 // session (refuseUnboundOwnerSession) and runs fn on this service as it is
 // only for a context with none: a unit test.
 func (service *OnboardingService) withinOwnerSession(ctx context.Context, userID uint, fn func(*OnboardingService) error) error {
+	if service.inOwnerTx {
+		return fn(service)
+	}
 	if service.runInTx == nil {
 		if err := refuseUnboundOwnerSession(ctx); err != nil {
 			return err
@@ -69,7 +79,7 @@ func (service *OnboardingService) withinOwnerSession(ctx context.Context, userID
 		if users == nil {
 			return errOwnerTxHandleUnsupported
 		}
-		return fn(&OnboardingService{users: users})
+		return fn(&OnboardingService{users: users, inOwnerTx: true})
 	})
 }
 
@@ -161,6 +171,44 @@ func (service *OnboardingService) SaveStep2(ctx context.Context, userID uint, cy
 		return 0, 0, err
 	}
 	return safeCycleLength, safePeriodLength, nil
+}
+
+// OnboardingStep2Answers are the step-2 answers as ParseAndNormalizeStep2Input
+// returned them.
+type OnboardingStep2Answers struct {
+	CycleLength    int
+	PeriodLength   int
+	AutoPeriodFill bool
+	IrregularCycle bool
+	UsageGoal      string
+}
+
+// SaveStep2AndComplete stores the step-2 answers and completes onboarding in one
+// transaction, so a completion that fails leaves none of the answers behind.
+// skippedStart selects CompleteOnboardingSkippingStart over
+// CompleteOnboardingForUser. ErrOnboardingStepsRequired is not such a failure:
+// the owner is sent back to step 1 with the answers kept.
+func (service *OnboardingService) SaveStep2AndComplete(ctx context.Context, userID uint, answers OnboardingStep2Answers, now time.Time, location *time.Location, language string, skippedStart bool) error {
+	stepsRequired := false
+	err := service.withinOwnerSession(ctx, userID, func(tx *OnboardingService) error {
+		if _, _, err := tx.SaveStep2(ctx, userID, answers.CycleLength, answers.PeriodLength, answers.AutoPeriodFill, answers.IrregularCycle, answers.UsageGoal); err != nil {
+			return err
+		}
+		complete := tx.CompleteOnboardingForUser
+		if skippedStart {
+			complete = tx.CompleteOnboardingSkippingStart
+		}
+		_, err := complete(ctx, userID, now, location, language)
+		stepsRequired = errors.Is(err, ErrOnboardingStepsRequired)
+		if err == nil || stepsRequired {
+			return nil
+		}
+		return fmt.Errorf("%w: %w", ErrOnboardingCompletionFailed, err)
+	})
+	if err == nil && stepsRequired {
+		return ErrOnboardingStepsRequired
+	}
+	return err
 }
 
 // ParseAndNormalizeStep2Input normalizes the raw step-2 submission. An unset or

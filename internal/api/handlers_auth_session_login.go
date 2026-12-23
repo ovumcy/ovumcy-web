@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
@@ -39,6 +40,14 @@ func (handler *Handler) Register(c fiber.Ctx) error {
 	// the inline recovery surface (real pickup) or /login (decoy / expired).
 	// See SECURITY.md "Register enumeration" for the residual two-step oracle.
 	now := time.Now().In(handler.location)
+	nonce, err := generatePickupNonce()
+	if err != nil {
+		// codecov:ignore:start -- defensive: crypto/rand failure, which a test cannot induce
+		spec := registerPickupCookieErrorSpec()
+		handler.logSecurityError(c, "auth.register", spec)
+		return handler.respondMappedError(c, spec)
+		// codecov:ignore:end
+	}
 	user, recoveryCode, err := handler.registrationService.RegisterOwnerAccount(
 		c.Context(),
 		credentials.Email,
@@ -46,6 +55,7 @@ func (handler *Handler) Register(c fiber.Ctx) error {
 		credentials.ConfirmPassword,
 		now,
 		handler.onboardingAccountLanguage(c),
+		models.RegisterPickupToken{Nonce: nonce, ExpiresAt: now.Add(registerPickupCookieTTL)},
 	)
 	if err != nil {
 		if errors.Is(err, services.ErrAuthEmailExists) {
@@ -58,7 +68,7 @@ func (handler *Handler) Register(c fiber.Ctx) error {
 	}
 
 	handler.logSecurityEvent(c, "auth.register", "success")
-	return handler.respondRegisterPickup(c, registerPickupOutcomeReal(now, user.ID, recoveryCode, user.AuthSessionVersion))
+	return handler.respondRegisterPickup(c, registerPickupOutcomeReal(now, nonce, recoveryCode, user.AuthSessionVersion))
 }
 
 func (handler *Handler) Login(c fiber.Ctx) error {

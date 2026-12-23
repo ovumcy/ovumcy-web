@@ -18,7 +18,7 @@ import (
 )
 
 type RegistrationWorkflowService interface {
-	RegisterOwnerAccount(ctx context.Context, email string, rawPassword string, confirmPassword string, createdAt time.Time, language string) (models.User, string, error)
+	RegisterOwnerAccount(ctx context.Context, email string, rawPassword string, confirmPassword string, createdAt time.Time, language string, pickup models.RegisterPickupToken) (models.User, string, error)
 	RegistrationOpen(ctx context.Context) bool
 }
 
@@ -29,11 +29,11 @@ type LoginWorkflowService interface {
 	ResetAttempts(clientKey string)
 }
 
-// RegisterPickupTokenStore persists and atomically consumes the nonces that
-// back the sealed `ovumcy_register_pickup` cookie. The interface lets tests
+// RegisterPickupTokenStore reads and atomically consumes the nonces that back
+// the sealed `ovumcy_register_pickup` cookie; a nonce is stored together with
+// the account it belongs to (RegisterOwnerAccount). The interface lets tests
 // substitute an in-memory implementation without spinning up a database.
 type RegisterPickupTokenStore interface {
-	Issue(ctx context.Context, nonce string, userID uint, expiresAt time.Time) error
 	// Peek resolves a live token's user_id without spending it, so a caller
 	// can seal what it must hand over before the single-use grant is spent
 	// (WEB-64, the WEB-58 shape).
