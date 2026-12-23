@@ -124,6 +124,24 @@ At the second-factor challenge of an operator-forced reset (reached through loca
 
 Under the default `REGISTRATION_MODE` (first-owner) the sign-up page is open exactly while the instance holds no account, and that is read from the live account count (`RegistrationService.RegistrationOpen`). Deleting the only account — from settings or with `ovumcy users delete` — therefore reopens sign-up: the next visitor who reaches the page becomes the new first owner. An operator who empties an instance that is reachable by others sets `REGISTRATION_MODE=closed` first. Pinned by `TestDeletingTheLastAccountReopensFirstOwnerSignUp` in [internal/db/user_repository_last_account_reopen_test.go](../../internal/db/user_repository_last_account_reopen_test.go).
 
+### A password with a space at either end also signs in without it (accepted design decision)
+
+A password is stored exactly as it is typed. When one that begins or ends with a space is entered, the app compares it as typed and then without the spaces at the ends (`internal/services/auth_password_candidates.go`). So `" pw "` opens an account whose password is `pw`; the opposite does not hold. Accounts whose password was set before v3.0.0 may hold one that was cut this way, and nothing in the database tells such a hash from a newer one, so the second comparison is made for every account.
+
+It costs little: whoever sends the padded form knows the password already, a request spends one attempt whichever form it sends, and case and inner spaces always count. ASVS V6.2.8 asks for the password to be checked exactly as received, so that requirement is met only in part. Meeting it means marking the hashes written since the change and ending the second comparison for them.
+
+### An open page keeps its content when the session ends by itself (accepted design decision)
+
+After a sign-out, Back does not bring an account page back in that tab. A session that ends in another way, because it went unused for too long, was ended from another device or was signed out in another tab, leaves an open page as it is: what is on the screen stays until the page is reloaded or used. The server refuses every request from it.
+
+There is a reason not to clear it. A day entry that could not be saved because the session was gone stays in the form, so the owner can sign in again in a new tab and save it; clearing the page would lose what they typed. ASVS V14.3.1 asks for the page to be cleared whenever a session ends, so that requirement is met only in part. On a shared device, sign out and close every tab of the app. A page that clears itself at the idle limit, but keeps an entry that is not saved yet, would close most of this.
+
+### Provider sign-in cookies carry `__Secure-` instead of `__Host-` (accepted design decision)
+
+Under `COOKIE_SECURE` every cookie at `Path=/` is named `__Host-…`, which no other host can set. Four short-lived cookies of the provider sign-in (its state, the settings step-up, the step-up hand-off and the logout bridge) are sent only to the routes that read them. The `__Host-` prefix requires `Path=/`, so these are named `__Secure-…`, although they are not meant to be shared with other hosts. ASVS V3.3.3 accepts another name only for a cookie that is, so the requirement is met only in part.
+
+An application on a sibling subdomain can therefore set a cookie under one of these names. It gains nothing by it: each value is sealed under the server's key and holds the hash of a second cookie, `__Host-ovumcy_oidc_binder`, which the sibling cannot set, and a value that does not match is refused (see [Auth cookie scoping](auth-cookie-scoping.md)). Moving the four to `Path=/` would meet the requirement at the price of sending them with every request.
+
 ### Content-Security-Policy has no reporting directive, and HSTS carries no preload token (accepted)
 
 Both were reviewed in the internal security audit and accepted as they are. The Content-Security-Policy names no `report-to` / `report-uri`: a report address is a new inbound channel the operator would have to run and protect, so an operator who wants violation reports adds the directive at their reverse proxy. The `Strict-Transport-Security` header carries no `preload` token: preloading is a multi-year commitment about a whole domain, which belongs to the domain's owner and not to the application, so an operator who decides to submit their domain adds the token at the proxy. Neither is test-enforced; both are reviewed as design decisions.

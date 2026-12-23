@@ -160,10 +160,11 @@ Ovumcy uses. It stops when a release containing the fix is published.
 | Known to be exploited, or critical | 7 days |
 | High | 30 days |
 | Medium or low | 90 days |
-| No known vulnerability | Adopted with regular releases |
+| No known vulnerability | 90 days after the new version is published |
 
 Direct Go and npm dependencies and the base image are checked for updates every week; the Alpine packages
-are updated together with the base image.
+are updated together with the base image. A new version that does not work with Ovumcy yet is held back,
+and the reason is recorded.
 
 Severity is the advisory's own rating. It is lowered only when the vulnerable code cannot be reached in
 Ovumcy, and the reason is recorded with the decision. When no fixed version exists, the component is
