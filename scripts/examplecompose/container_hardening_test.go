@@ -31,6 +31,7 @@ var (
 	subnetLine       = regexp.MustCompile(`(?m)^\s+-\s*subnet:\s*(\S+)\s*$`)
 	ipRangeLine      = regexp.MustCompile(`(?m)^\s+ip_range:\s*(\S+)\s*$`)
 	serverTokensOff  = regexp.MustCompile(`(?m)^\s*server_tokens\s+off;`)
+	forwardedHostSet = regexp.MustCompile(`(?m)^\s*proxy_set_header\s+X-Forwarded-Host\s+\$host;`)
 	privilegedKey    = regexp.MustCompile(`(?m)^\s+["']?privileged["']?\s*:\s*(.*?)\s*$`)
 	namespaceKey     = regexp.MustCompile(`(?m)^\s+["']?(network_mode|pid|ipc|uts|userns_mode|cgroup)["']?\s*:\s*(.*?)\s*$`)
 	mergeKey         = regexp.MustCompile(`(?m)^\s+["']?<<["']?\s*:`)
@@ -276,6 +277,11 @@ func judgeHardening(in hardeningInput) (problems []string) {
 	if in.proxy == "nginx" && !serverTokensOff.MatchString(in.nginxConf) {
 		fail("nginx.conf lost `server_tokens off;`")
 	}
+	// ASVS V4.1.3: nginx passes a visitor's own X-Forwarded-Host on unless told
+	// otherwise. Caddy and Traefik replace it by themselves.
+	if in.proxy == "nginx" && !forwardedHostSet.MatchString(in.nginxConf) {
+		fail("nginx.conf does not overwrite X-Forwarded-Host")
+	}
 	return problems
 }
 
@@ -393,6 +399,7 @@ func TestContainerHardeningJudgeRefusesEachRegression(t *testing.T) {
 		{"security_opt in flow form", "      - no-new-privileges:true\n", "      - no-new-privileges:true\n    security_opt: [apparmor:unconfined]\n", false, "cannot read security_opt"},
 		{"service header with a comment", "  nginx:\n", "  nginx: # proxy\n", false, "two-space indentation"},
 		{"server_tokens turned on", "server_tokens off;", "server_tokens on;", true, "server_tokens"},
+		{"visitor's forwarded host passed on", "        proxy_set_header X-Forwarded-Host $host;\n", "", true, "X-Forwarded-Host"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

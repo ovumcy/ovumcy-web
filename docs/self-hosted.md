@@ -993,6 +993,8 @@ Keep `OVUMCY_IMAGE` on a concrete release tag and update it intentionally during
 
 Read this before the first start of v3.1.0. From a release older than v3.0.0, read [Upgrading to 3.0.0](#upgrading-to-300) as well.
 
+Leave `SECRET_KEY` as it is for the upgrade. If you want a new key, rotate it afterwards, as a step of its own ([steps](#rotating-the-key-without-losing-stored-fields)).
+
 - **`COOKIE_SECURE` is on when it is unset.** Up to v3.0.1 it was off. Nothing changes if your `.env` or compose file sets it to `true` or `false`; the example proxy stacks set `true`, and the root `.env.example` sets `false`. If it is unset or empty:
   - **Opened over plain `http://`** (a home server on a LAN address): the login page opens, but signing in brings you back to it or answers `Forbidden`, because the browser drops the cookies. Set `COOKIE_SECURE=false` and restart to keep the old behaviour. The data is not affected.
   - **`PUBLIC_BASE_URL` starts with `http://`**: the server refuses to start and names both settings. Set `COOKIE_SECURE=false`, or change the address to `https://`.
@@ -1004,7 +1006,16 @@ Read this before the first start of v3.1.0. From a release older than v3.0.0, re
   - For every address that worked before, set `WEBHOOK_ALLOW_HTTP=true` and `WEBHOOK_ALLOWED_PORTS=any`.
 
   Give the same values to a scheduled `ovumcy notify`. Both settings log a warning on every start.
+- **A sign-in ends after a time without use**: 30 minutes for an ordinary one, 7 days for one made with "Remember me". Up to v3.0.1 only the full lifetime counted (7 days, and 30 days with "Remember me"); it still applies as well. Owners sign in again and continue. Tell those who are used to staying signed in to tick "Remember me". `SESSION_IDLE_TIMEOUT` and `REMEMBER_ME_IDLE_TIMEOUT` change the limits, and `0` turns one off ([Advanced knobs](#advanced-knobs)); a limit that is off or longer than its default logs a warning on every start. If you raised `REMEMBER_ME_TTL_DAYS` for owners who come by rarely, raise `REMEMBER_ME_IDLE_TIMEOUT` too.
+- **A provider tile or a bookmark no longer signs in by itself.** A link to `/auth/oidc/start` in your provider's application list, on another site or in a bookmark now opens the sign-in page, and the sign-in starts with the button there. You have nothing to configure.
+- **The calendar feed has a switch, and it may be off after the upgrade.** With `CALENDAR_FEED_ENABLED` unset, the first start looks for a feed link:
+  - **Some account has one:** the feed stays on, and every start logs a warning until you choose. Set `true` to keep the feed, or `false` to turn it off for everyone.
+  - **No account has one:** the feed is off, and owners cannot create a link until you set `CALENDAR_FEED_ENABLED=true`.
+
+  A server that kept its feed only this way loses it on the first start that recognises a restored backup; from then on only `true` turns it on. If owners use the feed, set `true` now. A restore clears the links as well, so owners create new ones after it.
+- **Restoring an export is stricter.** A day that names a word Ovumcy does not know, such as `"flow": "extreme"`, is left out and counted as ignored; up to v3.0.1 it was saved without that word. Correct the word and restore the file again to add the day. A script that calls `POST /api/v1/imports/json` must send `Content-Type: application/json`, or it gets `415` ([Import](export.md#import-restore)).
 - **The next step's two-factor code is no longer accepted.** Owners have nothing to do when the clocks are right. An authenticator whose clock runs ahead of the server's is told the code is invalid for the first seconds of each code, as many as it is ahead; the same code works once the server reaches its step. Set both clocks automatically, or set `TOTP_ACCEPT_NEXT_CODE=true` ([Advanced knobs](#advanced-knobs)).
+- **Your own nginx in front of the app:** add `proxy_set_header X-Forwarded-Host $host;` beside the other `proxy_set_header` lines, as the example stacks now do. Without it a visitor can choose the host name that their own sign-in and privacy pages show. Caddy and Traefik need no change.
 - **`REQUIRE_TOTP=true`** can now require two-factor sign-in of every account ([Advanced knobs](#advanced-knobs)). It is off by default.
 - **New recovery codes are longer**: `OVUM-` plus seven groups of four instead of three. A code you already hold keeps working until it is used or regenerated. An older release refuses a new code as malformed, so after a downgrade, regenerate it in Settings (signed in with the password), or run `ovumcy reset-password <email> --full` for an owner who cannot sign in.
 - **A weak key stops a new server, not yours.** A server that has already run starts under its present key whatever it is, with a warning when the key is weak. A script that creates new servers under a repetitive test key needs a random key, or `SECRET_KEY_ALLOW_WEAK=true` ([Advanced knobs](#advanced-knobs)).
@@ -1092,6 +1103,19 @@ An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `C
   password they had then. If an older binary does run against a newer database, only the owners of
   such long passwords are locked out, and `/forgot-password` does not help them because it asks for
   the password too: run `ovumcy reset-password --id <id>`. Shorter passwords are stored as before.
+- **v3.0.x and older cannot read a stored field that names its key.** Later releases write two-factor
+  secrets, webhook addresses and provider logout hints in a form that names the key: each one when it
+  is next saved, and all of them after `ovumcy reencrypt-fields`. A downgrade is the pre-upgrade
+  backup like the entries above, and that backup holds the older form. If `SECRET_KEY` was rotated
+  since, start the older release with the key that belongs to the backup. If an older binary does run
+  against a newer database, an owner with such a two-factor secret is refused at sign-in and a webhook
+  stored that way gets no reminders: run `ovumcy reset-password --id <id> --full` for that owner, who
+  then sets up two-factor sign-in and the webhook again.
+- **v3.0.x and older refuse a recovery code of the longer form** (`OVUM-` plus seven groups of four) as
+  malformed. The pre-upgrade backup holds the codes as they were before the upgrade, so each owner
+  needs the code they had then, not a newer one. If an older binary does run against a newer database,
+  an owner who can sign in creates a new code in Settings; for one who cannot, run
+  `ovumcy reset-password --id <id> --full`.
 - **A restore under v2.5.0 keeps OIDC links and TOTP enrollments (v3.0.0 removes them).** The
   v3.0.0 restore fence deletes every OIDC identity link and clears every TOTP enrollment on the
   start that detects a restore; v2.5.0's fence revokes sessions, local passwords, recovery codes
