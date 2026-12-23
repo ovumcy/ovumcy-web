@@ -293,6 +293,18 @@ func TestALongAnswerStopsWhenItsSessionEnds(t *testing.T) {
 					t.Fatalf("GET %s, its session ended before the first part: %v, %v (end the session: %v), want a 401", path, response, err, ended)
 				}
 				history.restoreSession(t)
+
+				// Ended with parts read but none sent: a refusal without them.
+				reads.Store(0)
+				history.onPartRead(endAtPart(2))
+				response, body, err := history.get(path, "identity")
+				if err != nil || ended != nil || reads.Load() != 2 || response.StatusCode != http.StatusUnauthorized {
+					t.Fatalf("GET %s, its session ended after %d unsent parts: %v, %v (end the session: %v), want a 401 after the 2nd", path, reads.Load(), response, err, ended)
+				}
+				if strings.Contains(string(body), "nnn") || response.Header.Get("Content-Disposition") != "" {
+					t.Fatalf("GET %s: the refusal has %d bytes and Content-Disposition %q, want neither days nor a file", path, len(body), response.Header.Get("Content-Disposition"))
+				}
+				history.restoreSession(t)
 			}
 		})
 	}
