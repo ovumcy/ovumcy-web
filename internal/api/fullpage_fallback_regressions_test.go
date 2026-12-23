@@ -435,8 +435,12 @@ func TestFullPageFallbackOIDCStartWithoutSecureCookiesRedirects(t *testing.T) {
 	stub := &stubOIDCWorkflowService{enabled: true, localPublicAuthEnabled: true, authURL: "https://provider.example.com/authorize"}
 	app, _, _ := newFullPageFallbackApp(t, onboardingTestAppOptions{oidcService: stub})
 
-	response := fullPageRequest(t, app, http.MethodGet, "/auth/oidc/start", nil, "")
+	response := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	assertSeeOther(t, response, "/login")
+	// A refused start answers the same address without a message.
+	if flash := responseCookie(response.Cookies(), exemptFlashCookieName); flash == nil || flash.Value == "" {
+		t.Fatal("the start did not reach its fallback")
+	}
 }
 
 func TestCSRFFailureReasonMapsAllSentinels(t *testing.T) {

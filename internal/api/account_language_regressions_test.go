@@ -323,7 +323,7 @@ func TestOIDCCallbackIssuesTheLanguageCookieFromTheStoredPreference(t *testing.T
 	})
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
@@ -383,7 +383,7 @@ func TestOIDCCallbackTeardownRetractsTheLanguageCookieItJustIssued(t *testing.T)
 	}
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {

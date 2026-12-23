@@ -329,7 +329,9 @@ func TestASVS_V16_5_2_AnUnreachableIdentityProviderLeavesPasswordSignIn(t *testi
 	}
 	app := newFiberApp(config, handler)
 
-	response, err := app.Test(httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil), testConfigNoTimeout)
+	start := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
+	start.Header.Set("Sec-Fetch-Site", "same-origin")
+	response, err := app.Test(start, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("start the provider sign-in: %v", err)
 	}

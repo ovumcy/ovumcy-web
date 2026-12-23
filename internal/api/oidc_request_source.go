@@ -13,40 +13,58 @@ const SSORoutePrefix = "/auth/oidc"
 
 const ssoStartPath = SSORoutePrefix + "/start"
 
-// RefuseEmbeddedSSORequests sends an embed, a background fetch or a prefetch of
-// an SSO route to /login before the SSO rate limiter counts it. Those routes
-// are navigations only, and the limiter is keyed on the address: counted, a few
-// images on any page the owner visits would spend their sign-in attempts and
-// refuse the provider's own return. The refusal starts no flow, writes no
-// cookie and reads none, so the page cannot tell from it whether this browser
-// signed in recently.
+// RefuseUnclickedSSORequests answers, before the SSO rate limiter counts it, an
+// SSO request nobody clicked for on the app's own page: a sign-in start from
+// anywhere else, and an embed, a background fetch or a prefetch of any other
+// SSO route. The limiter is keyed on the address: counted, a few images on any
+// page the owner visits would spend their sign-in attempts and refuse the
+// provider's own return. The refusal starts no flow, writes no cookie and reads
+// none, so the page cannot tell from it whether this browser signed in recently.
 //
-// It must be mounted ahead of the SSO limiters.
-func RefuseEmbeddedSSORequests(handler *Handler) fiber.Handler {
+// It must be mounted ahead of the SSO limiter.
+func RefuseUnclickedSSORequests(handler *Handler) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		reason, embedded := embeddedRequestReason(c)
-		if !embedded {
+		if isSSOStartRequest(c) {
+			if reason, ownPage := ssoStartRefusal(c); !ownPage {
+				return handler.refuseSSORequest(c, "auth.oidc_start", reason)
+			}
 			return c.Next()
 		}
-		action := "auth.oidc_callback"
-		if isSSOStartRequest(c) {
-			action = "auth.oidc_start"
+		if reason, embedded := embeddedRequestReason(c); embedded {
+			return handler.refuseSSORequest(c, "auth.oidc_callback", reason)
 		}
-		handler.logSecurityEvent(c, action, "denied", securityEventField("reason", reason))
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		return c.Next()
 	}
 }
 
-// IsForeignSSOStart reports a sign-in start the browser does not state as a
-// click on the app's own page: a link from another site or application, a
-// bookmark. It may start a flow, but draws on a budget of its own, so another
-// page can spend that one only.
-func IsForeignSSOStart(c fiber.Ctx) bool {
-	if !isSSOStartRequest(c) {
-		return false
+func (handler *Handler) refuseSSORequest(c fiber.Ctx, action string, reason string) error {
+	handler.logSecurityEvent(c, action, "denied", securityEventField("reason", reason))
+	return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+}
+
+// ssoStartRefusal admits a sign-in start only from the app's own page. A
+// provider with an open session answers without asking, so a start from
+// anywhere else would sign the visitor in with no action of theirs.
+//
+// An absent Sec-Fetch-Site (an older browser, a proxy that strips it, plain
+// HTTP) does not refuse by itself: the Referer decides there. The app's
+// Referrer-Policy: same-origin sends it with a click on /login, and another
+// page can leave it out but cannot state this origin in it.
+func ssoStartRefusal(c fiber.Ctx) (string, bool) {
+	if reason, ownPage := ownPageRequestRefusal(c); !ownPage {
+		return reason, false
 	}
-	_, ownPage := ownPageRequestRefusal(c)
-	return !ownPage
+	if strings.TrimSpace(c.Get(headerSecFetchSite)) != "" {
+		return "", true
+	}
+	referers := c.Request().Header.PeekAll(fiber.HeaderReferer)
+	if len(referers) == 0 {
+		return pageStartRefusedNoInitiator, false
+	}
+	if len(referers) > 1 || refererOriginRefusal(c, string(referers[0])) != nil {
+		return firstPartyRefusedOffOriginInitiator, false
+	}
+	return "", true
 }
 
 func isSSOStartRequest(c fiber.Ctx) bool {

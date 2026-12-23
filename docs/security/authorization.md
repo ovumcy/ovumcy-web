@@ -40,7 +40,7 @@ No session is needed. What guards each route is in the second column.
 | `GET /recovery-code` | Shows a new recovery code once: sealed cookie |
 | `GET /forgot-password`, `POST /api/v1/password-resets` | Starts a reset: email, recovery code and password |
 | `GET /reset-password`, `POST /api/v1/password-resets/redeem` | Finishes a reset: sealed reset cookie |
-| `GET /auth/oidc/start` | Starts a sign-in at the identity provider |
+| `GET /auth/oidc/start` | Starts a sign-in at the identity provider, from the app's own page only; anywhere else it answers with `/login` |
 | `POST /auth/oidc/callback`, `GET /auth/oidc/callback` | The provider's answer: one-time sealed state cookie. The `GET` exists only with `OIDC_RESPONSE_MODE=query` |
 | `GET /auth/oidc/callback/continue` | Finishes a re-authentication at the provider: one-time sealed cookie, same-site request, and the session it was started from |
 | `GET /auth/oidc/logout`, `GET /auth/oidc/logout/redirect` | Sign-out at the provider: sealed one-time state tied to the session and account it was made for |

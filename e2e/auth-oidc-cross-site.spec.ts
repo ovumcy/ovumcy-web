@@ -65,6 +65,39 @@ test.describe('Auth: OIDC cross-site callback', () => {
   test.use({ ignoreHTTPSErrors: true });
   test.skip(!oidcEnabled || !localOIDCProvider || !crossSiteLane, 'Requires the cross-site local OIDC lane');
 
+  // ASVS V7.6.2. The browser decides what each start states about its origin,
+  // so only a real one shows that the button is recognised and a link is not.
+  test('a link on another site or a typed address opens /login; only the button starts a sign-in', async ({
+    page,
+  }) => {
+    expectIssuerIsCrossSite();
+
+    const foreignPage = `${new URL(providerIssuer).origin}/foreign-page`;
+    const start = new URL('/auth/oidc/start', appBaseURL).href;
+    await page.route(foreignPage, (route) =>
+      route.fulfill({ contentType: 'text/html', body: `<a id="start" href="${start}">Sign in</a>` }),
+    );
+    const providerRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().startsWith(new URL(providerIssuer).origin) && request.url() !== foreignPage) {
+        providerRequests.push(request.url());
+      }
+    });
+
+    await page.goto(foreignPage);
+    await page.locator('#start').click();
+    await expect(page).toHaveURL(new URL('/login', appBaseURL).href);
+
+    await page.goto(start);
+    await expect(page).toHaveURL(new URL('/login', appBaseURL).href);
+    expect(providerRequests.filter((url) => !url.endsWith('/favicon.ico'))).toEqual([]);
+
+    await Promise.all([
+      page.waitForRequest((request) => request.url().startsWith(new URL(providerIssuer).origin)),
+      page.locator('[data-auth-sso-cta]').click(),
+    ]);
+  });
+
   test('hybrid: identity link step-up completes over a cross-site form_post callback', async ({
     page,
   }) => {

@@ -261,6 +261,7 @@ func spendBudgetAndProbe(t *testing.T, app *fiber.App, database *gorm.DB, surfac
 	for attempt := 1; attempt <= 2; attempt++ {
 		request := httptest.NewRequest(surface.method, surface.path, strings.NewReader(""))
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Sec-Fetch-Site", "same-origin")
 		for name, value := range headers {
 			request.Header.Set(name, value)
 		}
@@ -283,6 +284,7 @@ func sendRateLimitProbe(t *testing.T, app *fiber.App, surface rateLimitSurface, 
 
 	request := httptest.NewRequest(surface.method, surface.path, strings.NewReader(""))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	for name, value := range headers {
 		request.Header.Set(name, value)
 	}

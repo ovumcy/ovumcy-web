@@ -18,6 +18,7 @@ type ssoRequest struct {
 	method, path           string
 	site, mode, dest, hint string
 	cookie, webSocketKey   string
+	referer                string
 }
 
 type ssoLimitFixture struct {
@@ -50,6 +51,7 @@ func (fixture *ssoLimitFixture) send(t *testing.T, sent ssoRequest) *http.Respon
 	for name, value := range map[string]string{
 		"Sec-Fetch-Site": sent.site, "Sec-Fetch-Mode": sent.mode, "Sec-Fetch-Dest": sent.dest,
 		"Sec-Purpose": sent.hint, "Cookie": sent.cookie, "Sec-WebSocket-Key": sent.webSocketKey,
+		"Referer": sent.referer,
 	} {
 		if value != "" {
 			request.Header.Set(name, value)
@@ -119,46 +121,31 @@ func TestEmbeddedSSORequestsSpendNoSignInAttempt(t *testing.T) {
 	fixture.requireSentToLogin(t, "own start past the budget", ownSSOStart)
 }
 
-// A start from elsewhere that is a page load may start a flow, so it is
-// counted: apart from the owner's own budget, and up to the same number.
-func TestSSOStartsFromElsewhereHaveABudgetOfTheirOwn(t *testing.T) {
-	fixture := newSSOLimitFixture(t, 2)
-	bookmark := linkedSSOStart
-	bookmark.site = "none"
-	fixture.requireReached(t, "link", linkedSSOStart)
-	fixture.requireReached(t, "bookmark", bookmark)
-	for range 3 {
-		fixture.requireSentToLogin(t, "link past the budget", linkedSSOStart)
-		fixture.requireSentToLogin(t, "bookmark past the budget", bookmark)
-	}
-
-	fixture.requireReached(t, "own start", ownSSOStart)
-	fixture.requireReached(t, "provider form post", providerFormPost)
-	fixture.requireSentToLogin(t, "own start past the budget", ownSSOStart)
-}
-
-// The router folds case and trailing slashes, so a link in another spelling
-// reaches the start and must draw on the same separate budget.
-func TestSSOStartsFromElsewhereAreSplitOffInEverySpelling(t *testing.T) {
+// ASVS V7.6.2: a start from elsewhere is refused before it is counted, so it
+// takes nothing from the owner's attempts. The router folds case and trailing
+// slashes, so every spelling that reaches the start must be refused alike.
+func TestASVS_V7_6_2_SSOStartsFromElsewhereSpendNoSignInAttempt(t *testing.T) {
 	for _, path := range append([]string{linkedSSOStart.path}, routableSpellings(linkedSSOStart.path)...) {
-		for _, site := range []string{"cross-site", "same-site", "none"} {
-			fixture := newSSOLimitFixture(t, 1)
-			foreign, own := linkedSSOStart, ownSSOStart
-			foreign.path, foreign.site, own.path = path, site, path
-			name := site + " " + path
-			fixture.requireReached(t, name, foreign)
-			fixture.requireSentToLogin(t, name+" past the budget", foreign)
-			fixture.requireSentToLogin(t, "canonical spelling after "+name, linkedSSOStart)
-			fixture.requireReached(t, "own start after "+name, own)
-			fixture.requireSentToLogin(t, "own start past the budget, "+path, ownSSOStart)
+		fixture := newSSOLimitFixture(t, 1)
+		for _, site := range []string{"cross-site", "same-site", "none", ""} {
+			foreign := linkedSSOStart
+			foreign.path, foreign.site = path, site
+			for range 2 {
+				fixture.requireSentToLogin(t, "start from "+site+" "+path, foreign)
+			}
 		}
+		own := ownSSOStart
+		own.path = path
+		fixture.requireReached(t, "own start after them, "+path, own)
+		fixture.requireSentToLogin(t, "own start past the budget, "+path, ownSSOStart)
 	}
 }
 
-// A browser without Fetch Metadata is counted on the owner's budget, as before.
+// Without Fetch Metadata the Referer names the app's own page, and its start is
+// counted as any other.
 func TestSSORequestsWithoutFetchMetadataAreCounted(t *testing.T) {
 	fixture := newSSOLimitFixture(t, 1)
-	bare := ssoRequest{method: http.MethodGet, path: "/auth/oidc/start"}
+	bare := ssoRequest{method: http.MethodGet, path: "/auth/oidc/start", referer: "http://example.com/login"}
 	fixture.requireReached(t, "bare start", bare)
 	fixture.requireSentToLogin(t, "second bare start", bare)
 	fixture.requireSentToLogin(t, "own start after it", ownSSOStart)

@@ -353,7 +353,7 @@ func TestOIDCStartRedirectSetsSealedStateCookie(t *testing.T) {
 	})
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	response := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	response := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	assertStatusCode(t, response, http.StatusTemporaryRedirect)
 	if location := response.Header.Get("Location"); location != stub.authURL {
 		t.Fatalf("expected provider redirect %q, got %q", stub.authURL, location)
@@ -395,7 +395,7 @@ func TestOIDCStartFailureClearsStateCookieAndFlashesLoginError(t *testing.T) {
 	})
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	response := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	response := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	assertStatusCode(t, response, http.StatusSeeOther)
 	if location := response.Header.Get("Location"); location != "/login" {
 		t.Fatalf("expected redirect to /login, got %q", location)
@@ -466,7 +466,7 @@ func TestOIDCCallbackSuccessIssuesLocalAuthCookie(t *testing.T) {
 	})
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
@@ -538,7 +538,7 @@ func TestOIDCCallbackMismatchingStateLeavesTheStateCookieForTheRealReturn(t *tes
 	})
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	assertStatusCode(t, startResponse, http.StatusTemporaryRedirect)
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
@@ -602,7 +602,7 @@ func TestSSOSignInStartDropsAnAbandonedStepup(t *testing.T) {
 
 	// The owner leaves the provider without finishing, and later starts an
 	// ordinary sign-in with that cookie still riding.
-	request := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
+	request := newOwnPageSSOStart(http.MethodGet)
 	request.Header.Set("Cookie", stepupCookie)
 	signInStart := mustAppResponse(t, fixture.app, request)
 	defer func() { _ = signInStart.Body.Close() }()
@@ -660,7 +660,7 @@ func TestSSOSignInStartDropsAnAbandonedStepupContinuation(t *testing.T) {
 	// The owner never follows the hand-off document. The tab sits there, the
 	// session lapses, and the next thing the browser does is start a sign-in
 	// with the continuation still riding.
-	request := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
+	request := newOwnPageSSOStart(http.MethodGet)
 	request.Header.Set("Cookie", cookiePair(continuation))
 	signInStart := mustAppResponse(t, fixture.app, request)
 	defer func() { _ = signInStart.Body.Close() }()
@@ -690,7 +690,7 @@ func TestCrossSiteSSOSignInStartLeavesAStepupInFlight(t *testing.T) {
 
 	// "none" is what a link opened from a mail or chat application states.
 	for _, site := range []string{secFetchSiteCrossSite, secFetchSiteNone} {
-		request := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
+		request := newOwnPageSSOStart(http.MethodGet)
 		request.Header.Set("Cookie", stepupCookie)
 		request.Header.Set(headerSecFetchSite, site)
 		request.Header.Set(headerSecFetchDest, secFetchDestDocument)
@@ -714,10 +714,18 @@ func assertRedirectsToLoginWithoutOIDCCookies(t *testing.T, response *http.Respo
 	}
 }
 
-// TestNonFirstPartySSOSignInStartKeepsTheSignInInProgress covers the state
-// cookie itself. It is scoped to the callback path, so the start never receives
-// it: the requests below carry what a browser would send there, the binder.
-func TestNonFirstPartySSOSignInStartKeepsTheSignInInProgress(t *testing.T) {
+// newOwnPageSSOStart is the request a click on /login sends.
+func newOwnPageSSOStart(method string) *http.Request {
+	request := httptest.NewRequest(method, "/auth/oidc/start", nil)
+	request.Header.Set(headerSecFetchSite, secFetchSiteSameOrigin)
+	return request
+}
+
+// ASVS V7.6.2: only a click on the app's own page starts a sign-in. A provider
+// with an open session answers without asking, so any other start would open a
+// session with no action of the visitor's. The binder is what a browser with a
+// sign-in in progress sends here, and the answer does not depend on it.
+func TestASVS_V7_6_2_OnlyTheAppsOwnPageStartsAnSSOSignIn(t *testing.T) {
 	originalWriter := log.Writer()
 	defer log.SetOutput(originalWriter)
 	var output bytes.Buffer
@@ -727,50 +735,73 @@ func TestNonFirstPartySSOSignInStartKeepsTheSignInInProgress(t *testing.T) {
 	stub.authURL = "https://id.example.com/authorize"
 	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{cookieSecure: true, oidcService: stub, auditLogEnabled: true})
 
-	start := func(site, dest, purpose, cookie string) *http.Response {
+	type headers map[string]string
+	start := func(sent headers, cookie string) *http.Response {
 		t.Helper()
-		request := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
-		request.Header.Set("Cookie", cookie)
-		request.Header.Set(headerSecFetchSite, site)
-		request.Header.Set(headerSecFetchDest, dest)
-		request.Header.Set(headerSecPurpose, purpose)
+		request := newOwnPageSSOStart(http.MethodGet)
+		request.Header.Del(headerSecFetchSite)
+		for name, value := range sent {
+			request.Header.Set(name, value)
+		}
+		if cookie != "" {
+			request.Header.Set("Cookie", cookie)
+		}
 		response := mustAppResponse(t, app, request)
 		t.Cleanup(func() { _ = response.Body.Close() })
 		return response
 	}
 
-	// With nothing in progress a link from another site still starts a sign-in.
-	first := start("cross-site", "document", "", "")
-	assertStatusCode(t, first, http.StatusTemporaryRedirect)
-	if state := responseCookie(first.Cookies(), secureWireName(t, oidcStateCookieName)); state == nil || state.Value == "" {
-		t.Fatal("a link from another site cannot start a sign-in")
-	}
-	binder := strings.TrimPrefix(withOIDCBinder(t, first, ""), "; ")
-	inProgress := stub.lastStartState
-
-	for _, refused := range []struct{ site, dest, purpose, reason string }{
-		{"cross-site", "document", "", "off_origin_initiator"},
-		{"same-site", "document", "", "off_origin_initiator"},
-		{"cross-site", "image", "", "off_origin_initiator"},
-		{"same-origin", "iframe", "", "unsupported_destination"},
-		{"same-origin", "document", "prefetch", "speculative_load"},
-		{"none", "document", "", "no_initiator"},
+	// httptest sends every request to http://example.com.
+	binder := ""
+	for name, own := range map[string]headers{
+		"own page":                       {headerSecFetchSite: "same-origin", headerSecFetchDest: "document"},
+		"own page, no Fetch Metadata":    {"Referer": "http://example.com/login"},
+		"own page, default port written": {"Referer": "http://EXAMPLE.com:80/login"},
 	} {
-		output.Reset()
-		assertRedirectsToLoginWithoutOIDCCookies(t, start(refused.site, refused.dest, refused.purpose, binder))
-		if line := securityEventLine(t, output.String(), "auth.oidc_start", "denied"); !strings.Contains(line, `reason="`+refused.reason+`"`) {
-			t.Fatalf("a %s %s %s start: want reason %q, got %q", refused.site, refused.dest, refused.purpose, refused.reason, line)
-		}
-		if stub.lastStartState != inProgress {
-			t.Fatalf("a %s %s %s start reached the provider handshake", refused.site, refused.dest, refused.purpose)
+		// The second start carries the binder of the first: a click starts over.
+		for range 2 {
+			stub.lastStartState = ""
+			response := start(own, binder)
+			assertStatusCode(t, response, http.StatusTemporaryRedirect)
+			state := responseCookie(response.Cookies(), secureWireName(t, oidcStateCookieName))
+			if state == nil || state.Value == "" || stub.lastStartState == "" {
+				t.Fatalf("%s: no sign-in began", name)
+			}
+			if binder == "" {
+				binder = strings.TrimPrefix(withOIDCBinder(t, response, ""), "; ")
+			}
 		}
 	}
 
-	// The owner's own click starts over.
-	restarted := start("same-origin", "document", "", binder)
-	assertStatusCode(t, restarted, http.StatusTemporaryRedirect)
-	if stub.lastStartState == inProgress {
-		t.Fatal("the owner's own start did not begin a new sign-in")
+	stub.lastStartState = ""
+	for name, refused := range map[string]struct {
+		sent   headers
+		reason string
+	}{
+		"link on another site":      {headers{headerSecFetchSite: "cross-site", headerSecFetchDest: "document"}, "off_origin_initiator"},
+		"link on a sibling host":    {headers{headerSecFetchSite: "same-site", headerSecFetchDest: "document"}, "off_origin_initiator"},
+		"direct address":            {headers{headerSecFetchSite: "none", headerSecFetchDest: "document"}, "no_initiator"},
+		"foreign with own Referer":  {headers{headerSecFetchSite: "cross-site", "Referer": "http://example.com/login"}, "off_origin_initiator"},
+		"image on another site":     {headers{headerSecFetchSite: "cross-site", headerSecFetchDest: "image"}, "off_origin_initiator"},
+		"own frame":                 {headers{headerSecFetchSite: "same-origin", headerSecFetchDest: "iframe"}, "unsupported_destination"},
+		"own prefetch":              {headers{headerSecFetchSite: "same-origin", headerSecPurpose: "prefetch"}, "speculative_load"},
+		"no headers":                {nil, "no_initiator"},
+		"foreign Referer":           {headers{"Referer": "http://example.org/login"}, "off_origin_initiator"},
+		"Referer of another port":   {headers{"Referer": "http://example.com:8080/login"}, "off_origin_initiator"},
+		"Referer of another scheme": {headers{"Referer": "https://example.com/login"}, "off_origin_initiator"},
+		"Referer with user info":    {headers{"Referer": "http://example.com@example.org/"}, "off_origin_initiator"},
+		"Referer that is no URL":    {headers{"Referer": "http://%zz/"}, "off_origin_initiator"},
+	} {
+		for _, cookie := range []string{"", binder} {
+			output.Reset()
+			assertRedirectsToLoginWithoutOIDCCookies(t, start(refused.sent, cookie))
+			if line := securityEventLine(t, output.String(), "auth.oidc_start", "denied"); !strings.Contains(line, `reason="`+refused.reason+`"`) {
+				t.Fatalf("%s: want reason %q, got %q", name, refused.reason, line)
+			}
+			if stub.lastStartState != "" {
+				t.Fatalf("%s: the start reached the provider handshake", name)
+			}
+		}
 	}
 }
 
@@ -785,7 +816,7 @@ func TestOIDCCallbackProviderErrorRedirectsToLoginWithoutLeakingProviderError(t 
 	})
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
@@ -832,7 +863,7 @@ func TestOIDCCallbackAccountUnavailableRedirectsToLogin(t *testing.T) {
 	})
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
@@ -887,7 +918,7 @@ func TestOIDCCallbackResetRequiredRedirectsToResetPassword(t *testing.T) {
 	})
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
@@ -965,7 +996,7 @@ func TestOIDCCallbackForLinkedTOTPAccountGatesOnTheSecondFactor(t *testing.T) {
 		},
 	}
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
@@ -1092,7 +1123,7 @@ func TestOIDCCallbackForLinkedTOTPAccountWithNoLogoutStateCompletesChallengeClea
 		Logout:       nil,
 	}
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
@@ -1234,7 +1265,7 @@ func TestOIDCCallbackPersistsProviderLogoutStateOnSuccessfulLogin(t *testing.T) 
 		t.Fatalf("insert owner row: %v", err)
 	}
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
@@ -1352,7 +1383,7 @@ func TestOIDCCallbackPendingLinkNeverMintsPendingCookieAndRedirectsToLogin(t *te
 	})
 	seedStubSignInAccount(t, database, stub.result.User)
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")
@@ -1509,7 +1540,7 @@ func (f *forcedOIDCResetChallenge) storedUser(t *testing.T) models.User {
 // service derives for an account with both flags.
 func (f *forcedOIDCResetChallenge) callback(t *testing.T) *http.Response {
 	t.Helper()
-	startResponse := mustAppResponse(t, f.app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, f.app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")

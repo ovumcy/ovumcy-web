@@ -384,7 +384,7 @@ func forcedLocalResetCookieFromLogin(t *testing.T, app *fiber.App, resetCookieNa
 func forcedOIDCResetCookieFromCallback(t *testing.T, app *fiber.App, stateCookieName string, resetCookieName string, stub *stubOIDCWorkflowService, user models.User) string {
 	t.Helper()
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), stateCookieName)
 	if stateCookie == nil {
 		t.Fatal("expected OIDC state cookie from start flow")

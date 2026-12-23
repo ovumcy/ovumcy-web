@@ -428,7 +428,7 @@ type cellCallbackReply struct {
 func runCellOIDCCallback(t *testing.T, app *fiber.App, provider *cellOIDCProvider) cellCallbackReply {
 	t.Helper()
 
-	startResponse := mustAppResponse(t, app, httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil))
+	startResponse := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
 	stateCookie := responseCookie(startResponse.Cookies(), secureWireName(t, oidcStateCookieName))
 	if stateCookie == nil || provider.lastState == "" {
 		return cellCallbackReply{response: startResponse}
