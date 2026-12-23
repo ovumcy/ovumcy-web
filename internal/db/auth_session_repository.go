@@ -196,15 +196,14 @@ func replaceRequestSessionTx(ctx context.Context, tx *gorm.DB, userID uint, now 
 	if pending == nil || pending.Row == nil {
 		return nil
 	}
-	if pending.Row.UserID != userID {
+	// With no request session there is none to replace: registering the new one
+	// alone would leave two live.
+	request, bound := models.RequestAuthSessionFrom(ctx)
+	if !bound || pending.Row.UserID != userID {
 		return ErrAuthSessionUnattributed
 	}
 	if err := insertAuthSession(tx, *pending.Row); err != nil {
 		return err
-	}
-	request, bound := models.RequestAuthSessionFrom(ctx)
-	if !bound {
-		return nil
 	}
 	return tx.Model(&models.AuthSession{}).
 		Where("sid_hash = ? AND user_id = ? AND revoked_at IS NULL", request.SIDHash, userID).

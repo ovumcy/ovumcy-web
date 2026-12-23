@@ -37,6 +37,11 @@ func TestASVS_V7_2_4_EndingADeviceReplacesTheRequestersSessionInTheSameWrite(t *
 		if ended, err := repo.RevokeAuthSession(carrying(stranger.ID, "hash-new"), owner.ID, 1, "hash-target", now); !errors.Is(err, ErrAuthSessionUnattributed) || ended {
 			t.Fatalf("carrying another owner's session = %v, %v; want the refusal", ended, err)
 		}
+		row := authSessionFixture(owner.ID, "hash-new", now)
+		unbound := models.WithPendingAuthSession(context.Background(), &models.PendingAuthSession{Row: &row})
+		if ended, err := repo.RevokeAuthSession(unbound, owner.ID, 1, "hash-target", now); !errors.Is(err, ErrAuthSessionUnattributed) || ended {
+			t.Fatalf("a replacement with no request session = %v, %v; want the refusal", ended, err)
+		}
 		if registered("hash-new") != 0 || authSessionRevokedAt(t, repo, "hash-me") != nil || authSessionRevokedAt(t, repo, "hash-target") != nil {
 			t.Fatal("a sign-out that ended nothing still replaced or ended a session")
 		}
