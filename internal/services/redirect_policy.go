@@ -2,6 +2,7 @@ package services
 
 import (
 	"net/url"
+	"path"
 	"strings"
 	"time"
 )
@@ -148,6 +149,15 @@ func isLocalRoutePathShape(path string) bool {
 	return true
 }
 
+// isProviderSignInPath reports whether a browser following localPath would reach
+// a route of the provider sign-in, which acts on a plain GET. The path is judged
+// as the browser and the router read it: dot segments resolved, case ignored.
+// The rest of /auth/ holds a page (/auth/2fa) an owner does return to.
+func isProviderSignInPath(localPath string) bool {
+	resolved := strings.ToLower(path.Clean(localPath)) + "/"
+	return strings.HasPrefix(resolved, "/auth/oidc/")
+}
+
 // SanitizeCurrentPathQuery filters a raw request URI down to what may safely be
 // rendered back into the page it describes: the fragment is dropped, and the
 // query is reduced to currentPathQueryAllowlist — allowed names carrying values
@@ -278,7 +288,8 @@ func sanitizeNestedBackValues(parameterValues []string) ([]string, bool) {
 // The value is fragment-stripped, its own query filtered by the same allowlist
 // one level down, and the result must be both a redirect-safe local path
 // (SanitizeRedirectPath's structural rules) and built from the characters this
-// app's routes actually use.
+// app's routes actually use, and may not name a provider sign-in route: a link
+// that says "back" must not begin one.
 func SanitizeBackNavigationValue(value string) (string, bool) {
 	nested, ok := sanitizeCurrentPathQuery(value, false)
 	if !ok {
@@ -292,7 +303,7 @@ func SanitizeBackNavigationValue(value string) (string, bool) {
 		return "", false
 	}
 	nestedPath, _, _ := strings.Cut(nested, "?")
-	if !isLocalRoutePathShape(nestedPath) {
+	if !isLocalRoutePathShape(nestedPath) || isProviderSignInPath(nestedPath) {
 		return "", false
 	}
 	return nested, true
