@@ -552,8 +552,8 @@ test.describe('Bug regressions', () => {
       await openSettingsSection(page, 'settings-account');
       await expect(page).toHaveURL(/\/settings(#[\w-]+)?$/);
 
-      // The header names no account: its right edge is the theme switch and the
-      // settings gear, whatever the profile holds.
+      // The header names no account: its right edge is the theme switch, the
+      // settings gear and sign-out, whatever the profile holds.
       const header = page.locator('header').first();
       await expect(page.locator('[data-header-settings-link]')).toBeVisible();
 

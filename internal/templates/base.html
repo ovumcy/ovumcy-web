@@ -117,8 +117,7 @@
           {{end}}
 
           {{/* The header's only route to settings above a phone; on a phone the tab bar's
-               settings tab is, so this hides there and the header keeps logo and theme.
-               Sign-out lives in the settings account card. */}}
+               settings tab is, so this hides there. */}}
           {{if and .CurrentUser (not .HideNavigation)}}
           <a
             href="/settings"
@@ -127,6 +126,12 @@
             aria-label="{{t .Messages "nav.settings"}}"
             title="{{t .Messages "nav.settings"}}"
             {{if $settingsActive}}aria-current="page"{{end}}><span aria-hidden="true">{{template "icon" "settings"}}</span></a>
+          {{/* On every page with navigation, at every width (ASVS V7.4.4). A plain form
+               POST, so data-confirm (not hx-confirm) is what stops a slip. */}}
+          <form action="/logout" method="post" class="header-sign-out-form" data-header-sign-out data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button type="submit" class="header-sign-out" aria-label="{{t .Messages "nav.logout"}}" title="{{t .Messages "nav.logout"}}"><span aria-hidden="true">{{template "icon" "sign-out"}}</span></button>
+          </form>
           {{end}}
         </div>
       </div>
@@ -177,6 +182,15 @@
       <nav class="flex items-center justify-center" aria-label="{{t .Messages "a11y.nav.footer"}}">
         <a href="/privacy?back={{urlquery .CurrentPath}}" class="nav-link footer-link text-sm">{{t .Messages "nav.privacy"}}</a>
       </nav>
+      {{/* A signed-in page without navigation (onboarding, required two-factor setup,
+           a one-time reveal) has no header sign-out, and a session on a shared
+           device must be endable from it too. */}}
+      {{if and .CurrentUser .HideNavigation}}
+      <form action="/logout" method="post" class="mt-2 text-center text-sm" data-footer-sign-out data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="inline-link">{{t .Messages "nav.logout"}}</button>
+      </form>
+      {{end}}
     </footer>
     {{end}}
   </div>

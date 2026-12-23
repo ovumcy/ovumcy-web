@@ -191,11 +191,5 @@
   </div>
 
   {{end}}
-  {{if .TOTPRequired}}
-  <form action="/logout" method="post" data-settings-sign-out data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
-    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <button type="submit" class="btn-secondary">{{t .Messages "nav.logout"}}</button>
-  </form>
-  {{end}}
   </div>
 {{end}}

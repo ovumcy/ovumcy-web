@@ -632,6 +632,7 @@ func TestOIDCIdentityLinkConfirmPageShowsTheSubjectWithoutAVerifiedEmail(t *test
 			bodyStringMatch{fragment: "data-oidc-link-confirm-subject", message: name + ": expected the subject line"},
 			bodyStringMatch{fragment: "subject-without-email", message: name + ": expected the provider-side subject on the page"},
 		)
+		assertPageSignOut(t, "link confirmation", body, "data-header-sign-out")
 		if strings.Contains(body, "data-oidc-link-confirm-email") {
 			t.Fatalf("%s: the page must not name an unverified email", name)
 		}

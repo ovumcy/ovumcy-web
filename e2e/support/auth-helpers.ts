@@ -1,6 +1,5 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { isoToday, shiftISODate } from './iso-date-helpers';
-import { openSettingsSection, revealSettingsSection } from './settings-section-helpers';
 import { onboardingStepOneSubmit, selectOnboardingStartDate } from './onboarding-helpers';
 
 export type Credentials = {
@@ -200,16 +199,11 @@ export function apiOriginHeader(page: Page): Record<string, string> {
 }
 
 /**
- * Sign-out lives in the settings account card; the header carries none. Opens
- * settings when needed, unfolds the account card where a phone folds it, and
- * clicks the button — the confirm dialog is left to the caller.
+ * Clicks the header's sign-out, which every page with navigation carries — the
+ * confirm dialog is left to the caller.
  */
 export async function clickSignOut(page: Page): Promise<Locator> {
-  const card =
-    new URL(page.url()).pathname === '/settings'
-      ? await revealSettingsSection(page, 'settings-account')
-      : await openSettingsSection(page, 'settings-account');
-  const button = card.locator('[data-settings-sign-out] button[type="submit"]');
+  const button = page.locator('[data-header-sign-out] button[type="submit"]');
   await button.click();
   return button;
 }

@@ -14,65 +14,77 @@ import (
 	"golang.org/x/net/html"
 )
 
-// TestSignOutLivesInTheSettingsAccountCardOnly pins where sign-out went when the
-// header was reduced to the theme and settings icons: the section pages carry no
-// sign-out form, and the settings account card carries exactly one — still a
-// confirmed, CSRF-carrying plain POST to /logout, never the raw API route.
-func TestSignOutLivesInTheSettingsAccountCardOnly(t *testing.T) {
-	app, database := newOnboardingTestApp(t)
-	user := createOnboardingTestUser(t, database, "logout-confirm@example.com", "StrongPass1", true)
-	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+// assertPageSignOut holds a signed-in page to one sign-out form under hook, and
+// to its shape: a confirmed plain POST to /logout with the CSRF field and a
+// named button, never the raw API route.
+func assertPageSignOut(t *testing.T, page, body, hook string) {
+	t.Helper()
 
-	isLogoutForm := func(node *html.Node) bool {
-		return node.Type == html.ElementNode && node.Data == "form" && htmlAttr(node, "action") == "/logout"
+	if strings.Contains(body, `action="/api/v1/sessions/current"`) {
+		t.Errorf("%s: sign-out must not post to the raw API route", page)
 	}
-
-	for _, path := range []string{"/dashboard", "/calendar", "/stats"} {
-		document := mustParseHTMLDocument(t, fetchPageBody(t, app, path, authCookie))
-		if forms := htmlFindElements(document, isLogoutForm); len(forms) != 0 {
-			t.Errorf("%s: expected no sign-out form outside settings, got %d", path, len(forms))
-		}
-	}
-
-	rendered := fetchPageBody(t, app, "/settings", authCookie)
-	if strings.Contains(rendered, `action="/api/v1/sessions/current"`) {
-		t.Fatalf("did not expect settings to post to the raw API logout route")
-	}
-	document := mustParseHTMLDocument(t, rendered)
-	forms := htmlFindElements(document, isLogoutForm)
+	forms := htmlFindElements(mustParseHTMLDocument(t, body), func(node *html.Node) bool {
+		return node.Type == html.ElementNode && node.Data == "form" && htmlHasAttr(node, hook)
+	})
 	if len(forms) != 1 {
-		t.Fatalf("expected exactly one sign-out form on settings, got %d", len(forms))
+		t.Errorf("%s: expected one %s sign-out form, got %d", page, hook, len(forms))
+		return
 	}
 	form := forms[0]
-	account := htmlElementByID(document, "settings-account")
-	if account == nil || htmlFindElement(account, isLogoutForm) != form {
-		t.Fatalf("expected the sign-out form inside the #settings-account card")
-	}
-	if got := htmlAttr(form, "method"); got != "post" {
-		t.Errorf("expected the sign-out form to POST, got method=%q", got)
-	}
-	if !htmlHasAttr(form, "data-settings-sign-out") {
-		t.Errorf("expected the sign-out form to carry its data-settings-sign-out hook")
+	if action, method := htmlAttr(form, "action"), htmlAttr(form, "method"); action != "/logout" || method != "post" {
+		t.Errorf("%s: expected sign-out to POST to /logout, got %q %q", page, method, action)
 	}
 	if strings.TrimSpace(htmlAttr(form, "data-confirm")) == "" || strings.TrimSpace(htmlAttr(form, "data-confirm-accept")) == "" {
-		t.Errorf("expected the sign-out form to keep its confirmation and accept label")
+		t.Errorf("%s: expected sign-out to ask for confirmation with its own accept label", page)
 	}
 	if htmlHasAttr(form, "hx-post") || htmlHasAttr(form, "hx-confirm") {
-		t.Errorf("expected sign-out to stay a plain form POST")
+		t.Errorf("%s: expected sign-out to stay a plain form POST", page)
 	}
 	token := htmlFindElement(form, func(node *html.Node) bool {
 		return node.Type == html.ElementNode && node.Data == "input" && htmlAttr(node, "name") == "csrf_token"
 	})
-	// The value is the per-request token, which this harness leaves empty; the
-	// field's presence is what the CSRF middleware reads.
 	if token == nil || htmlAttr(token, "type") != "hidden" {
-		t.Errorf("expected the sign-out form to carry a hidden csrf_token field")
+		t.Errorf("%s: expected sign-out to carry a hidden csrf_token field", page)
 	}
 	button := htmlFindElement(form, func(node *html.Node) bool {
 		return node.Type == html.ElementNode && node.Data == "button" && htmlAttr(node, "type") == "submit"
 	})
-	if button == nil || strings.TrimSpace(htmlNodeText(button)) == "" {
-		t.Errorf("expected the sign-out form to submit through a named button")
+	if button == nil || strings.TrimSpace(htmlAttr(button, "aria-label")+htmlNodeText(button)) == "" {
+		t.Errorf("%s: expected sign-out to submit through a named button", page)
+	}
+}
+
+// TestASVS_V7_4_4_EverySignedInPageCarriesSignOut covers the pages a session
+// opens at will: the header carries sign-out wherever navigation is drawn, the
+// footer where it is not. The one-time pages are held to the same shape where
+// their own tests open them.
+func TestASVS_V7_4_4_EverySignedInPageCarriesSignOut(t *testing.T) {
+	app, database, handler := newOnboardingTestAppWithHandler(t)
+	user := createOnboardingTestUser(t, database, "sign-out-everywhere@example.com", "StrongPass1", true)
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+
+	for _, path := range []string{"/", "/dashboard", "/calendar", "/stats", "/settings", "/settings/2fa", "/privacy"} {
+		assertPageSignOut(t, path, fetchPageBody(t, app, path, authCookie), "data-header-sign-out")
+	}
+	assertPageSignOut(t, "/settings account card", fetchPageBody(t, app, "/settings", authCookie), "data-settings-sign-out")
+
+	missing := httptest.NewRequest(http.MethodGet, "/no-such-page", nil)
+	missing.Header.Set("Accept", "text/html")
+	missing.Header.Set("Cookie", authCookie)
+	notFound := mustAppResponse(t, app, missing)
+	assertStatusCode(t, notFound, http.StatusNotFound)
+	assertPageSignOut(t, "404", mustReadBodyString(t, notFound.Body), "data-header-sign-out")
+
+	newcomer := createOnboardingTestUser(t, database, "sign-out-onboarding@example.com", "StrongPass1", false)
+	newcomerCookie := loginAndExtractAuthCookie(t, app, newcomer.Email, "StrongPass1")
+	assertPageSignOut(t, "/onboarding", fetchPageBody(t, app, "/onboarding", newcomerCookie), "data-footer-sign-out")
+
+	handler.SetRequireTOTP(true)
+	assertPageSignOut(t, "required /settings/2fa", fetchPageBody(t, app, "/settings/2fa", authCookie), "data-footer-sign-out")
+
+	guest := fetchPageBody(t, app, "/privacy", "")
+	if strings.Contains(guest, `action="/logout"`) {
+		t.Error("a signed-out page must offer no sign-out")
 	}
 }
 
@@ -193,7 +205,7 @@ func desktopPrimaryNavigation(root *html.Node) *html.Node {
 }
 
 // pageHeader returns the page's banner: the brand, the section links and the
-// header tools (theme switch and the settings gear).
+// header tools (theme switch, settings gear and sign-out).
 func pageHeader(root *html.Node) *html.Node {
 	return htmlFindElement(root, func(node *html.Node) bool {
 		return node.Type == html.ElementNode && node.Data == "header"
@@ -220,8 +232,8 @@ func settingsHrefTargets(root *html.Node) []string {
 }
 
 // TestDesktopHeaderOffersASingleSettingsEntry pins the one-entry contract for
-// the header: its right edge is two round icon buttons, the theme switch and a
-// settings gear, and the gear is the header's only route to settings. A glyph-only
+// the header: beside the theme switch and sign-out stands a settings gear, and
+// the gear is the header's only route to settings. A glyph-only
 // link needs an accessible name of its own; the glyph stays out of the tree.
 func TestDesktopHeaderOffersASingleSettingsEntry(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
