@@ -55,9 +55,10 @@ func runReencryptFieldsCommand(databaseConfig db.Config, fencePath string, secre
 		reencryptor := services.NewFieldCiphertextReencryptor(repositories.FieldCiphertexts, []byte(secretKey)).
 			WithPreviousSecretKey([]byte(previousSecretKey))
 		outcomes, runErr := reencryptor.Run(ctx)
-		rewritten, pending := 0, 0
+		rewritten, unopened, pending := 0, 0, 0
 		for _, outcome := range outcomes {
 			rewritten += outcome.Rewritten
+			unopened += outcome.Unopened
 			pending += outcome.Pending()
 			_, _ = fmt.Fprintf(output, "%s: %d rewritten, %d already under the current key, %d left untouched (no configured key opens them), %d changed during the run\n",
 				outcome.Column, outcome.Rewritten, outcome.AlreadyCurrent, outcome.Unopened, outcome.Raced)
@@ -65,7 +66,7 @@ func runReencryptFieldsCommand(databaseConfig db.Config, fencePath string, secre
 		if runErr != nil {
 			return markOperatorWriteFailed(runErr)
 		}
-		if err := reportPreviousKeyNeed(ctx, repositories, []byte(secretKey), []byte(previousSecretKey), output); err != nil {
+		if err := reportPreviousKeyNeed(ctx, repositories, []byte(secretKey), []byte(previousSecretKey), unopened, output); err != nil {
 			return err
 		}
 		if pending > 0 {
@@ -102,8 +103,10 @@ func confirmServerStartedWithKey(ctx context.Context, appState interface {
 	return nil
 }
 
-// reportPreviousKeyNeed says whether the previous key can be removed.
-func reportPreviousKeyNeed(ctx context.Context, repositories *db.Repositories, secretKey []byte, previousSecretKey []byte, output io.Writer) error {
+// reportPreviousKeyNeed says whether the previous key can be removed. unopened
+// is the number of fields that open under neither key: a mistyped previous key
+// leaves them so, and must not read as a finished rotation.
+func reportPreviousKeyNeed(ctx context.Context, repositories *db.Repositories, secretKey []byte, previousSecretKey []byte, unopened int, output io.Writer) error {
 	if len(previousSecretKey) == 0 {
 		_, _ = fmt.Fprintln(output, "No previous key is set. A field left untouched may belong to an old key: set it in SECRET_KEY_PREVIOUS, restart the server and run this again.")
 		return nil
@@ -115,6 +118,10 @@ func reportPreviousKeyNeed(ctx context.Context, repositories *db.Repositories, s
 	}
 	if needing > 0 {
 		_, _ = fmt.Fprintf(output, "Keep the previous key: %d stored field(s) still need it.\n", needing)
+		return nil
+	}
+	if unopened > 0 {
+		_, _ = fmt.Fprintf(output, "%d stored field(s) open under neither key. If two-factor sign-in or reminders stopped at the rotation, the previous key is not the one that sealed them: correct it, restart the server and run this again. Otherwise the previous key can be removed.\n", unopened)
 		return nil
 	}
 	_, _ = fmt.Fprintln(output, "It is safe to remove the previous key: unset SECRET_KEY_PREVIOUS / SECRET_KEY_PREVIOUS_FILE and restart the server. Keep a copy of that key as long as you keep backups made before this run.")

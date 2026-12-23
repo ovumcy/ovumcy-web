@@ -197,6 +197,12 @@ func TestASVS_V11_2_2_EveryStartSaysWhatStillNeedsThePreviousKey(t *testing.T) {
 				t.Fatal("the warning holds a key or a stored value")
 			}
 		}
+		// A mistyped previous key opens nothing: that is no reason to remove it.
+		storeSealedTOTP(t, database, owner.ID, weakTestKey)
+		line = start()
+		if !strings.Contains(line, "WARNING: "+setting+" is set, but it opens no stored field, and 1 stored field(s) could not be read") || strings.Contains(line, "remove it now") {
+			t.Fatalf("mistyped key: %q", line)
+		}
 	}
 
 	// Without a previous key the start says nothing about one.

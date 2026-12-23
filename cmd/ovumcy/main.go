@@ -496,12 +496,21 @@ func mustRebindFieldCiphertexts(repositories *db.Repositories, secretKey []byte,
 	if err != nil {
 		log.Fatalf("field ciphertext check failed: %s", logsafe.BootError(err)) // codecov:ignore -- reachable only when the DB fails right after the pass above
 	}
-	log.Print(previousKeyStartupWarning(needing, previousSecretKeySetting()))
+	unopened := 0
+	for _, outcome := range outcomes {
+		unopened += outcome.Pending()
+	}
+	log.Print(previousKeyStartupWarning(needing, unopened, previousSecretKeySetting()))
 }
 
 // previousKeyStartupWarning is the one line a start with a previous key prints.
-// setting is the variable that supplied it.
-func previousKeyStartupWarning(needing int, setting string) string {
+// setting is the variable that supplied it. unopened counts the values left
+// untouched: with none that needs the key, they point at a mistyped one, which
+// must not read as a finished rotation.
+func previousKeyStartupWarning(needing int, unopened int, setting string) string {
+	if needing == 0 && unopened > 0 {
+		return fmt.Sprintf("WARNING: %s is set, but it opens no stored field, and %d stored field(s) could not be read. If two-factor sign-in or reminders stopped at the rotation, this is not the key that sealed them: correct it and restart. Otherwise remove it.", setting, unopened)
+	}
 	if needing == 0 {
 		return fmt.Sprintf("WARNING: %s is set and no stored field needs it: remove it now and restart. Keep a copy of that key as long as you keep backups made before the fields were re-encrypted.", setting)
 	}
