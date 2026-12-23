@@ -57,18 +57,34 @@ func MaskOpaqueTokens(value string) string {
 // maskSpacedRecoveryCodes replaces a recovery code typed with spaces by
 // ":code". A match with no space in its first three groups is a whole code
 // followed by ordinary words, which the later rules mask without the words,
-// unless enough symbols follow to make it a seven-group code.
+// unless enough symbols follow to make it a seven-group code with a space
+// inside it.
 func maskSpacedRecoveryCodes(value string) string {
 	return spacedRecoveryCodePattern.ReplaceAllStringFunc(value, func(match string) string {
 		groups := spacedRecoveryCodePattern.FindStringSubmatch(match)
-		first, rest := groups[1], groups[2]
-		spaced := strings.ContainsFunc(first, unicode.IsSpace)
-		sevenGroups := len(strings.Join(strings.Fields(rest), "")) >= 16 && strings.ContainsFunc(rest, unicode.IsSpace)
-		if !spaced && !sevenGroups {
-			return match
+		if strings.ContainsFunc(groups[1], unicode.IsSpace) || spaceInsideLastFourGroups(groups[2]) {
+			return ":code"
 		}
-		return ":code"
+		return match
 	})
+}
+
+// spaceInsideLastFourGroups reports whether rest holds the 16 symbols that end
+// a seven-group code, with a space before the last of them.
+func spaceInsideLastFourGroups(rest string) bool {
+	symbols, spaced := 0, false
+	for _, char := range rest {
+		switch {
+		case unicode.IsSpace(char):
+			spaced = true
+		case char != '-':
+			symbols++
+		}
+		if symbols == 16 {
+			return spaced
+		}
+	}
+	return false
 }
 
 // EscapeControl renders every control character as a visible escape, so a
