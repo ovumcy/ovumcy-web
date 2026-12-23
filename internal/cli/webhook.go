@@ -288,7 +288,7 @@ func webhookEndpointStatus(view services.WebhookSettingsView) string {
 		return "configured, no host"
 	}
 	// codecov:ignore:end
-	return fmt.Sprintf("configured (host %s)", host)
+	return fmt.Sprintf("configured (host %s)", services.WebhookHostInALine(host))
 }
 
 // buildWebhookPatch turns the parsed set options into a service patch, reading

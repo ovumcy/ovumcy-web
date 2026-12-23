@@ -351,12 +351,15 @@ func webhookDialAttemptTimeout(remaining int) time.Duration {
 	return share
 }
 
-// webhookLogHost is the host for a log line's host= field. The owner chose it,
-// and a URL may carry a space or a Unicode line separator inside it, so a host
-// that holds anything but visible ASCII, or a quote, is written quoted: it
-// cannot add a field or a line of its own.
 func webhookLogHost(parsed *url.URL) string {
-	host := parsed.Hostname()
+	return WebhookHostInALine(parsed.Hostname())
+}
+
+// WebhookHostInALine is a webhook host as a log line or an operator command
+// prints it. An owner chose it, and a URL may carry a space or a Unicode line
+// separator inside it, so a host that holds anything but visible ASCII, or a
+// quote, is written quoted: it cannot add a field or a line of its own.
+func WebhookHostInALine(host string) string {
 	if strings.ContainsFunc(host, func(char rune) bool { return char <= ' ' || char > '~' || char == '"' }) {
 		return strconv.QuoteToASCII(host)
 	}
@@ -450,10 +453,11 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 
 	request, err := http.NewRequestWithContext(requestCtx, http.MethodPost, parsed.String(), bytes.NewReader(body))
 	if err != nil {
-		// codecov:ignore -- unreachable in practice: method is constant and the URL
-		// already parsed above, so NewRequestWithContext does not fail here.
+		// codecov:ignore:start -- unreachable in practice: method is constant and the
+		// URL already parsed above, so NewRequestWithContext does not fail here.
 		log.Printf("webhook delivery skipped: reason=build_request_failed host=%s", webhookLogHost(parsed))
 		return fmt.Errorf("build webhook request: %w", err)
+		// codecov:ignore:end
 	}
 	request.Header.Set("Content-Type", contentType)
 	request.Header.Set("User-Agent", webhookUserAgent)

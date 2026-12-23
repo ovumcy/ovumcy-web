@@ -228,14 +228,14 @@ func printNotifyDryRunPreview(output io.Writer, preview []services.NotifyPreview
 	if showHealthDetails {
 		_, _ = fmt.Fprintln(output, "  would send (health details shown on request):")
 		for _, line := range preview {
-			_, _ = fmt.Fprintf(output, "    owner %d: %s on %s -> host %s\n", line.OwnerID, line.Type, line.EventDate, line.Host)
+			_, _ = fmt.Fprintf(output, "    owner %d: %s on %s -> host %s\n", line.OwnerID, line.Type, line.EventDate, services.WebhookHostInALine(line.Host))
 		}
 		return
 	}
 
 	_, _ = fmt.Fprintln(output, "  would send:")
 	for _, entry := range summarizeNotifyPreview(preview) {
-		_, _ = fmt.Fprintf(output, "    owner %d: %d due -> host %s\n", entry.ownerID, entry.count, entry.host)
+		_, _ = fmt.Fprintf(output, "    owner %d: %d due -> host %s\n", entry.ownerID, entry.count, services.WebhookHostInALine(entry.host))
 	}
 	_, _ = fmt.Fprintln(output, "  (reminder types and estimated dates omitted; pass --show-health-details to include them)")
 }

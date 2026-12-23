@@ -32,6 +32,24 @@ func (stub *stubNotifyRunner) RunOnce(_ context.Context, _ time.Time, _ *time.Lo
 	return report, stub.err
 }
 
+// ASVS V16.4.1: an owner chose the host an operator's command prints, and it
+// adds no text and no control character to the line.
+func TestASVS_V16_4_1_OperatorOutputQuotesAForeignHost(t *testing.T) {
+	const host = "::1%a owner 9: 3 due\u009b"
+	const quoted = `host "::1%a owner 9: 3 due\u009b"`
+	for _, showHealthDetails := range []bool{false, true} {
+		var output bytes.Buffer
+		printNotifyDryRunPreview(&output, []services.NotifyPreviewLine{{OwnerID: 1, Host: host}}, showHealthDetails)
+		if !strings.Contains(output.String(), quoted+"\n") {
+			t.Errorf("the preview printed %q, want %s", output.String(), quoted)
+		}
+	}
+	status := webhookEndpointStatus(services.WebhookSettingsView{Readability: services.WebhookURLReadable, Host: host})
+	if !strings.Contains(status, quoted) {
+		t.Errorf("the status printed %q, want %s", status, quoted)
+	}
+}
+
 func TestParseNotifyArgs(t *testing.T) {
 	cases := []struct {
 		name    string
