@@ -304,9 +304,11 @@ func TestDisableTOTP2FAAcceptsAPasswordWithSurroundingWhitespace(t *testing.T) {
 
 // The disable also needs a second factor (OVW-047): the password alone, a
 // wrong code or a malformed one leaves 2FA on; a current authenticator code
-// turns it off.
+// turns it off. ASVS V6.4.4.
 func TestDisableTOTP2FARequiresASecondFactorBesideThePassword(t *testing.T) {
 	ctx := newTOTPSettingsContext(t, "totp-disable-second-factor@example.com")
+	// Without a stored code every recovery code is refused before the compare.
+	mustSetRecoveryCodeForUser(t, ctx.database, ctx.user.ID)
 	enableTOTPForSettingsTest(t, &ctx)
 
 	cases := []struct {

@@ -17,7 +17,8 @@ import (
 //
 // Before the fix the route accepted (email, recovery code) alone, so one secret
 // replaced both factors and bought a password rewrite plus a live session.
-// Invariant: docs/SECURITY_INVARIANTS.md → Password recovery.
+// Invariant: docs/SECURITY_INVARIANTS.md → Password recovery. ASVS V6.4.4: losing
+// the authenticator leaves an account two factors to show, as it did on setup.
 func TestRecoveryResetRefusesWithoutTheAccountPassword(t *testing.T) {
 	testCases := []struct {
 		name     string
