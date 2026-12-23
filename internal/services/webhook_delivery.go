@@ -15,6 +15,7 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -350,6 +351,18 @@ func webhookDialAttemptTimeout(remaining int) time.Duration {
 	return share
 }
 
+// webhookLogHost is the host for a log line's host= field. The owner chose it,
+// and a URL may spell a space or a line break inside it, so a host that holds
+// anything but visible ASCII, or a quote, is written quoted: it cannot add a
+// field or a line of its own.
+func webhookLogHost(parsed *url.URL) string {
+	host := parsed.Hostname()
+	if strings.ContainsFunc(host, func(char rune) bool { return char <= ' ' || char > '~' || char == '"' }) {
+		return strconv.QuoteToASCII(host)
+	}
+	return host
+}
+
 // Deliver POSTs the payload to decryptedURL under the hardened envelope, in
 // one of two body formats chosen by the URL itself: the default generic JSON
 // envelope, or — when the URL carries ?format=ntfy — an ntfy-native plain-text
@@ -367,7 +380,7 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 	}
 	scheme := strings.ToLower(parsed.Scheme)
 	if scheme != "http" && scheme != "https" {
-		log.Printf("webhook delivery skipped: reason=scheme_not_allowed host=%s", parsed.Hostname())
+		log.Printf("webhook delivery skipped: reason=scheme_not_allowed host=%s", webhookLogHost(parsed))
 		return ErrWebhookDeliveryURLScheme
 	}
 
@@ -378,7 +391,7 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 	// gives it a non-empty Host, and Go then reads the empty hostname as the
 	// unspecified address and connects to the local machine.
 	if err := validateWebhookAuthority(parsed); err != nil {
-		log.Printf("webhook delivery skipped: reason=authority_invalid host=%s", parsed.Hostname())
+		log.Printf("webhook delivery skipped: reason=authority_invalid host=%s", webhookLogHost(parsed))
 		return ErrWebhookDeliveryURLScheme
 	}
 
@@ -389,12 +402,12 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 		if errors.Is(err, ErrWebhookURLPortNotAllowed) {
 			reason = WebhookFailurePortNotAllowed
 		}
-		log.Printf("webhook delivery skipped: reason=%s host=%s", reason, parsed.Hostname())
+		log.Printf("webhook delivery skipped: reason=%s host=%s", reason, webhookLogHost(parsed))
 		return &webhookDeliveryError{reason: reason, message: "webhook delivery refused by the url policy", cause: err}
 	}
 
 	if ip := net.ParseIP(parsed.Hostname()); ip != nil && client.denied(ip) {
-		log.Printf("webhook delivery skipped: reason=private_address_blocked host=%s", parsed.Hostname())
+		log.Printf("webhook delivery skipped: reason=private_address_blocked host=%s", webhookLogHost(parsed))
 		return &webhookDeliveryError{reason: WebhookFailureAddressRefused, message: "webhook delivery to private address refused"}
 	}
 
@@ -425,7 +438,7 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 			// codecov:ignore:start -- unreachable: WebhookPayload is all JSON-safe scalar
 			// fields, so json.Marshal cannot fail here. Kept as a fail-safe so a
 			// future unmarshalable field never delivers a malformed body.
-			log.Printf("webhook delivery skipped: reason=payload_marshal_failed host=%s", parsed.Hostname())
+			log.Printf("webhook delivery skipped: reason=payload_marshal_failed host=%s", webhookLogHost(parsed))
 			return fmt.Errorf("marshal webhook payload: %w", marshalErr)
 			// codecov:ignore:end
 		}
@@ -439,7 +452,7 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 	if err != nil {
 		// codecov:ignore -- unreachable in practice: method is constant and the URL
 		// already parsed above, so NewRequestWithContext does not fail here.
-		log.Printf("webhook delivery skipped: reason=build_request_failed host=%s", parsed.Hostname())
+		log.Printf("webhook delivery skipped: reason=build_request_failed host=%s", webhookLogHost(parsed))
 		return fmt.Errorf("build webhook request: %w", err)
 	}
 	request.Header.Set("Content-Type", contentType)
@@ -488,7 +501,7 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 			// For the operator's log only: the owner still reads "unreachable".
 			reason = "tls_failed"
 		}
-		log.Printf("webhook delivery failed: reason=%s host=%s", reason, parsed.Hostname())
+		log.Printf("webhook delivery failed: reason=%s host=%s", reason, webhookLogHost(parsed))
 		// Return a HOST-ONLY error: the transport error (*url.Error) embeds the full
 		// request URL — which may carry an ntfy token in its userinfo/query — in its
 		// message, so it must never be wrapped (%w) into a returned error a future
@@ -506,7 +519,7 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 	}()
 
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		log.Printf("webhook delivery failed: reason=non_2xx host=%s status=%d", parsed.Hostname(), response.StatusCode)
+		log.Printf("webhook delivery failed: reason=non_2xx host=%s status=%d", webhookLogHost(parsed), response.StatusCode)
 		return &webhookDeliveryError{reason: WebhookFailureRejected, message: fmt.Sprintf("webhook delivery to host %q returned status %d", parsed.Hostname(), response.StatusCode)}
 	}
 	return nil

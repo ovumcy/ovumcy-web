@@ -24,6 +24,22 @@ func TestASVS_V16_4_1_ErrorEscapesInteriorLineBreaks(t *testing.T) {
 	}
 }
 
+// ASVS V16.4.1: the line and paragraph separators break a line in some viewers,
+// and an invisible character or a broken byte makes one read as something else.
+func TestASVS_V16_4_1_EscapeControlLeavesNothingInvisible(t *testing.T) {
+	for value, want := range map[string]string{
+		"a\u2028b\u2029c":               `a\u2028b\u2029c`,
+		"a\u0085b\u009bc":               `a\x85b\x9bc`,
+		"a\u202eb\u200bc":               `a\u202eb\u200bc`,
+		"a\xffb\u2028":                  `a\xffb\u2028`,
+		"\u00c9t\u00e9 \u2116 \ufffd 5": "\u00c9t\u00e9 \u2116 \ufffd 5",
+	} {
+		if got := EscapeControl(value); got != want {
+			t.Errorf("EscapeControl(%q) = %q, want %q", value, got, want)
+		}
+	}
+}
+
 // ASVS V16.2.5: the redaction rules still run with the escape in place.
 func TestASVS_V16_2_5_ErrorStillMasksSecretShapesAndKeepsEnds(t *testing.T) {
 	if got := Error(nil); got != "" {

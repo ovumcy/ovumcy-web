@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 var (
@@ -87,23 +88,33 @@ func spaceInsideLastFourGroups(rest string) bool {
 	return false
 }
 
-// EscapeControl renders every control character as a visible escape, so a
-// value printed with %s stays on one line.
+// EscapeControl renders everything that has no visible form of its own as an
+// escape, so a value printed with %s stays on one line and reads as it is:
+// control characters, the line and paragraph separators some viewers break a
+// line at, invisible format characters, and bytes that are not UTF-8.
 func EscapeControl(value string) string {
-	if !strings.ContainsFunc(value, unicode.IsControl) {
+	if utf8.ValidString(value) && !strings.ContainsFunc(value, invisible) {
 		return value
 	}
 	var builder strings.Builder
-	for _, char := range value {
-		// unicode.IsControl holds only below U+0100, so two hex digits suffice.
-		if unicode.IsControl(char) {
+	for len(value) > 0 {
+		char, size := utf8.DecodeRuneInString(value)
+		switch {
+		case char == utf8.RuneError && size == 1:
+			fmt.Fprintf(&builder, "\\x%02x", value[0])
+		case !invisible(char):
+			builder.WriteRune(char)
+		case char <= unicode.MaxLatin1:
 			fmt.Fprintf(&builder, "\\x%02x", char)
-			continue
+		default:
+			fmt.Fprintf(&builder, "\\u%04x", char)
 		}
-		builder.WriteRune(char)
+		value = value[size:]
 	}
 	return builder.String()
 }
+
+func invisible(char rune) bool { return !unicode.IsGraphic(char) }
 
 // BootError renders the error of a fatal boot or CLI line: trimmed, emails
 // masked, control characters escaped. It applies none of the opaque-token,

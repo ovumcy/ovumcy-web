@@ -500,6 +500,25 @@ func TestWebhookDeliveryLogsHostOnly(t *testing.T) {
 	}
 }
 
+// ASVS V16.4.1: a URL can spell a space, a quote or a line break inside its
+// host, and the owner chose it; it stays one quoted value of one log line.
+func TestASVS_V16_4_1_WebhookHostCannotAddToItsLogLine(t *testing.T) {
+	for target, want := range map[string]string{
+		"ftp://[::1%25a%20status=200%20host=other]/": `host="::1%a status=200 host=other"`,
+		"ftp://[::1%25a%0Ahost=other]/":              `host="::1%a\nhost=other"`,
+		"ftp://[::1%25%22%C2%85%E2%80%A8]/":          `host="::1%\"\u0085\u2028"`,
+		"ftp://ntfy.example/":                        `host=ntfy.example`,
+		"ftp://[fe80::1%25eth0]/":                    `host=fe80::1%eth0`,
+	} {
+		output := captureLogOutput(t, func() {
+			_ = NewWebhookDeliverer(false, permissiveWebhookPolicy()).Deliver(context.Background(), target, samplePayload())
+		})
+		if line := "webhook delivery skipped: reason=scheme_not_allowed " + want + "\n"; output != line {
+			t.Errorf("%s logged %q, want %q", target, output, line)
+		}
+	}
+}
+
 // ASVS V16.3.4: a delivery that stops at the TLS handshake says so in the log,
 // apart from a target nobody listens on. The owner reads "unreachable" for both.
 func TestASVS_V16_3_4_WebhookDeliveryNamesATLSFailure(t *testing.T) {
