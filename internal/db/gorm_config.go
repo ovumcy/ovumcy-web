@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"io"
 	"log"
 	"os"
@@ -12,6 +13,15 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
+// Scan runs its query under gorm's own recorder, which asks this hook and not
+// the configured logger, and by default keeps the values: a failed Scan would
+// print a symptom name in its SQL text.
+func init() {
+	gormlogger.RecorderParamsFilter = func(_ context.Context, sql string, _ ...any) (string, []any) {
+		return sql, nil
+	}
+}
+
 func newGORMConfig(output io.Writer) *gorm.Config {
 	return &gorm.Config{
 		Logger:         newDatabaseLogger(output),
@@ -22,7 +32,7 @@ func newGORMConfig(output io.Writer) *gorm.Config {
 // redactingWriter passes every error value gorm prints (a failed query, a
 // failed initialization) through the log redactor. The other arguments are
 // gorm's own: the call site, the duration, the row count and the SQL text,
-// whose parameters ParameterizedQueries already withholds.
+// whose parameters ParameterizedQueries and the recorder hook above withhold.
 type redactingWriter struct{ out *log.Logger }
 
 func (w redactingWriter) Printf(format string, args ...any) {
