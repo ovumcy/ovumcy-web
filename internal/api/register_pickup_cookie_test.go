@@ -17,11 +17,28 @@ func newPickupTestHandler(t *testing.T) *Handler {
 	}
 }
 
+func newTestPickupNonce(t *testing.T) string {
+	t.Helper()
+	nonce, err := generatePickupNonce()
+	if err != nil {
+		t.Fatalf("generatePickupNonce: %v", err)
+	}
+	return nonce
+}
+
+func TestNewRegisterPickupPayloadRefusesAMissingNonce(t *testing.T) {
+	t.Parallel()
+
+	if _, err := newRegisterPickupPayload(time.Now(), "", "OVUM-AAAA-BBBB-CCCC", 1); err == nil {
+		t.Fatal("a real pickup without a nonce names no stored grant and must be refused")
+	}
+}
+
 func TestNewRegisterPickupPayloadShape(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
-	payload, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC", 1)
+	payload, err := newRegisterPickupPayload(now, newTestPickupNonce(t), "OVUM-AAAA-BBBB-CCCC", 1)
 	if err != nil {
 		t.Fatalf("newRegisterPickupPayload: %v", err)
 	}
@@ -42,19 +59,11 @@ func TestNewRegisterPickupPayloadShape(t *testing.T) {
 	}
 }
 
-func TestNewRegisterPickupPayloadDrawsFreshNonce(t *testing.T) {
+func TestGeneratePickupNonceDrawsAFreshOne(t *testing.T) {
 	t.Parallel()
 
-	first, err := newRegisterPickupPayload(time.Now(), "OVUM-AAAA-BBBB-CCCC", 1)
-	if err != nil {
-		t.Fatalf("first payload: %v", err)
-	}
-	second, err := newRegisterPickupPayload(time.Now(), "OVUM-AAAA-BBBB-CCCC", 1)
-	if err != nil {
-		t.Fatalf("second payload: %v", err)
-	}
-	if first.Nonce == second.Nonce {
-		t.Fatalf("expected unique nonces per pickup, got the same %q twice", first.Nonce)
+	if first, second := newTestPickupNonce(t), newTestPickupNonce(t); first == second || !validPickupNonceShape(first) {
+		t.Fatalf("expected unique well-formed nonces per pickup, got %q and %q", first, second)
 	}
 }
 
@@ -67,7 +76,7 @@ func TestNewRegisterPickupPayloadRejectsBadRecoveryCode(t *testing.T) {
 		"NOT-AAAA-BBBB-CCCC",
 		"OVUM-XXXXX-BBBB-CCCC",
 	} {
-		if _, err := newRegisterPickupPayload(time.Now(), badCode, 1); err == nil {
+		if _, err := newRegisterPickupPayload(time.Now(), newTestPickupNonce(t), badCode, 1); err == nil {
 			t.Fatalf("expected error for recovery code %q", badCode)
 		}
 	}
@@ -80,11 +89,11 @@ func TestRegisterPickupPayloadRefusesAnAbsentOrZeroSessionVersion(t *testing.T) 
 	t.Parallel()
 
 	for _, version := range []int{0, -1} {
-		if _, err := newRegisterPickupPayload(time.Now(), "OVUM-AAAA-BBBB-CCCC", version); err == nil {
+		if _, err := newRegisterPickupPayload(time.Now(), newTestPickupNonce(t), "OVUM-AAAA-BBBB-CCCC", version); err == nil {
 			t.Fatalf("expected error for session version %d", version)
 		}
 	}
-	payload, err := newRegisterPickupPayload(time.Now(), "OVUM-AAAA-BBBB-CCCC", 3)
+	payload, err := newRegisterPickupPayload(time.Now(), newTestPickupNonce(t), "OVUM-AAAA-BBBB-CCCC", 3)
 	if err != nil {
 		t.Fatalf("payload: %v", err)
 	}
@@ -113,11 +122,11 @@ func TestRegisterPickupRealAndDecoyMatchInLength(t *testing.T) {
 
 	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
 
-	realA, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG", 1)
+	realA, err := newRegisterPickupPayload(now, newTestPickupNonce(t), "OVUM-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG", 1)
 	if err != nil {
 		t.Fatalf("real payload A: %v", err)
 	}
-	realB, err := newRegisterPickupPayload(now, "OVUM-1234-5678-9ABC-DEFG-HJKL-MNPQ-RSTU", 1)
+	realB, err := newRegisterPickupPayload(now, newTestPickupNonce(t), "OVUM-1234-5678-9ABC-DEFG-HJKL-MNPQ-RSTU", 1)
 	if err != nil {
 		t.Fatalf("real payload B: %v", err)
 	}
@@ -152,7 +161,7 @@ func TestSetAndPopRegisterPickupCookieRoundTrip(t *testing.T) {
 
 	handler := newPickupTestHandler(t)
 	now := time.Now().UTC()
-	original, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC", 1)
+	original, err := newRegisterPickupPayload(now, newTestPickupNonce(t), "OVUM-AAAA-BBBB-CCCC", 1)
 	if err != nil {
 		t.Fatalf("build payload: %v", err)
 	}
@@ -224,7 +233,7 @@ func TestPopRegisterPickupCookieWrongKeyReturnsEmpty(t *testing.T) {
 	}
 
 	now := time.Now().UTC()
-	payload, err := newRegisterPickupPayload(now, "OVUM-AAAA-BBBB-CCCC", 1)
+	payload, err := newRegisterPickupPayload(now, newTestPickupNonce(t), "OVUM-AAAA-BBBB-CCCC", 1)
 	if err != nil {
 		t.Fatalf("build payload: %v", err)
 	}

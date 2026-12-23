@@ -99,6 +99,24 @@ func (err *SymptomSeedError) SymptomSeedFailure() bool {
 	return true
 }
 
+// RegisterPickupIssueError is a sign-up undone because its register-pickup row
+// could not be stored.
+type RegisterPickupIssueError struct {
+	Err error
+}
+
+func (err *RegisterPickupIssueError) Error() string {
+	return "register pickup write failed"
+}
+
+func (err *RegisterPickupIssueError) Unwrap() error {
+	return err.Err
+}
+
+func (err *RegisterPickupIssueError) RegisterPickupIssueFailure() bool {
+	return true
+}
+
 func classifyUserCreateError(err error) error {
 	return classifyUniqueConstraintError(err, "users.email")
 }

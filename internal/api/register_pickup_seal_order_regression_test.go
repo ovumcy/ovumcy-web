@@ -234,7 +234,7 @@ func TestRegisterPickupRecoveryCodeRevealSealFailureLeavesTheTokenRedeemable(t *
 }
 
 // registerPickupConsumeFaultStore wraps the real RegisterPickupTokenStore the
-// composition root builds, delegating Issue and Peek unchanged (embedding),
+// composition root builds, delegating Peek unchanged (embedding),
 // and overrides Consume to force one of the two lost-race outcomes
 // PickupRegister's post-Peek Consume call can hit: a store error, or a
 // concurrent redeem that already won (consumed=false). Both outcomes are hit

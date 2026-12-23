@@ -132,6 +132,8 @@ func mapAuthRegisterError(err error) APIErrorSpec {
 		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid input")
 	case errors.Is(err, services.ErrRegistrationSeedSymptoms):
 		return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to seed symptoms")
+	case errors.Is(err, services.ErrRegistrationPickup):
+		return registerPickupCookieErrorSpec()
 	// services.ErrAuthRegisterFailed and an unrecognized error share the
 	// default: registration reports one internal outcome, and narrowing it
 	// further would tell an unauthenticated caller where the flow stopped.

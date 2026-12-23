@@ -74,7 +74,7 @@ func (handler *Handler) OnboardingStep2(c fiber.Ctx) error {
 		return redirectOrJSON(c, "/dashboard")
 	}
 
-	// Resolved before the refusals below, not at the CompleteOnboardingForUser
+	// Resolved before the refusals below, not at the SaveStep2AndComplete
 	// call site: requestLocationFromOnboardingForm also writes the ovumcy_tz
 	// cookie, and the client that submitted client_timezone keeps it even when
 	// the step is refused. Resolving once also keeps the urlencoded path from
@@ -86,30 +86,20 @@ func (handler *Handler) OnboardingStep2(c fiber.Ctx) error {
 	if validationError != "" {
 		return handler.failMutation(c, onboardingCycleMutation, onboardingValidationErrorSpec(validationError))
 	}
-	_, _, err := handler.onboardingSvc.SaveStep2(
+	err := handler.onboardingSvc.SaveStep2AndComplete(
 		c.Context(),
 		user.ID,
-		values.CycleLength,
-		values.PeriodLength,
-		values.AutoPeriodFill,
-		values.IrregularCycle,
-		values.UsageGoal,
+		services.OnboardingStep2Answers(values),
+		handler.clockNow(),
+		location,
+		handler.onboardingAccountLanguage(c),
+		onboardingSkipRequested(c),
 	)
 	if errors.Is(err, services.ErrOnboardingCompletionNotNeeded) {
 		// As in step 1: a completion won the race, so this step wrote nothing.
 		return redirectOrJSON(c, "/dashboard")
 	}
 	if err != nil {
-		return handler.failMutation(c, onboardingCycleMutation, ownerSessionRefusalOrSpec(err, onboardingSaveStepErrorSpec()))
-	}
-	completeOnboarding := handler.onboardingSvc.CompleteOnboardingForUser
-	if onboardingSkipRequested(c) {
-		completeOnboarding = handler.onboardingSvc.CompleteOnboardingSkippingStart
-	}
-	// ErrOnboardingCompletionNotNeeded: a completion committed after the
-	// RequiresOnboarding check above (a double submit), so the owner is done and
-	// takes the success path, as OnboardingComplete does.
-	if _, err := completeOnboarding(c.Context(), user.ID, handler.clockNow(), location, handler.onboardingAccountLanguage(c)); err != nil && !errors.Is(err, services.ErrOnboardingCompletionNotNeeded) {
 		if errors.Is(err, services.ErrOnboardingStepsRequired) {
 			// The step-2 columns are persisted at this point; only the completion
 			// (which seeds the first period's day entries) did not run, so the
@@ -123,7 +113,11 @@ func (handler *Handler) OnboardingStep2(c fiber.Ctx) error {
 			}
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/onboarding?step=1")
 		}
-		return handler.failMutation(c, onboardingCycleMutation, ownerSessionRefusalOrSpec(err, onboardingFinishErrorSpec()))
+		spec := onboardingSaveStepErrorSpec()
+		if errors.Is(err, services.ErrOnboardingCompletionFailed) {
+			spec = onboardingFinishErrorSpec()
+		}
+		return handler.failMutation(c, onboardingCycleMutation, ownerSessionRefusalOrSpec(err, spec))
 	}
 	handler.logMutationSuccess(c, onboardingCycleMutation)
 	if isHTMX(c) {

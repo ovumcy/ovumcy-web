@@ -306,7 +306,7 @@ var sealedCookieExpiryProbes = map[string]sealedCookieExpiryProbe{
 	},
 	registerPickupCookieName: {
 		mint: func(handler *Handler, c fiber.Ctx) error {
-			payload, err := newRegisterPickupPayload(time.Now(), "OVUM-A1B2-C3D4-E5F6", 1)
+			payload, err := newRegisterPickupPayload(time.Now(), strings.Repeat("a1", registerPickupNonceBytes), "OVUM-A1B2-C3D4-E5F6", 1)
 			if err != nil {
 				return err
 			}
