@@ -54,8 +54,8 @@ Lines that exist **only with the audit stream on** (`security event:`). Filter o
 | `action="auth.session" outcome="denied"` with `reason="revoked session"` or `reason="invalid token"` | A cookie that was revoked or forged being presented. |
 | `action="auth.reset_password"`, `action="auth.recovery_start"`, `action="auth.register"`, `action="auth.register_pickup"` | Recovery, reset and sign-up flows, including replays. |
 | `action="auth.oidc_callback"` | Provider sign-ins and their refusals. |
-| `action="settings.session_revoke"`, `action="settings.session_revoke_others"` | One device, or every device but the one in use, was signed out under *Signed-in devices*. If the owner did not do it, an intruder is keeping them out. |
-| `action="data.import"` | An export file was restored into the account; `added=` counts the days it wrote. A restore adds days and never changes one that is already there. |
+| `action="settings.session_revoke"`, `action="settings.session_revoke_others"` | With `outcome="success"`: one device, or every device but the one in use, was signed out under *Signed-in devices*. If the owner did not do it, an intruder is keeping them out. Any other outcome is an attempt that ended nothing, a wrong password for example. |
+| `action="data.import"` | With `outcome="success"`: an export file was restored into the account; `added=` counts the days it wrote. A restore adds days and never changes one that is already there. |
 | `action="rate_limit" outcome="blocked"` | The same refusal as `rate limit reached:`, with the part of the app in `scope=`. `scope="restore_uploads"` has no `rate limit reached:` line: it counts large restores refused because too many were already under way. |
 | `action="csrf" outcome="denied"` | A request that changes something came without a valid token or from another site. One now and then is a page left open for too long; a run of them is a script or a hostile page. |
 | `action="data.export"`, `action="settings.calendar_feed_reveal"`, `action="auth.recovery_code_reveal"` | Health data or a secret leaving the instance (`domain="health_egress"`). |

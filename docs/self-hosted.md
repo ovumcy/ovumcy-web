@@ -1110,7 +1110,8 @@ Plan for it: tell the owners, and after the start run `ovumcy reset-password --i
   ones). Later releases accept up to 128 characters and store such a password in a form older ones
   refuse as a wrong password. A downgrade is the pre-upgrade backup like the entries above, and
   that backup holds the passwords as they were before the upgrade. They work only if the start did
-  not remove them ([What a rollback does to sign-ins](#what-a-rollback-does-to-sign-ins)). If an older binary does run against a newer database, only the owners of
+  not remove them ([What a rollback does to sign-ins](#what-a-rollback-does-to-sign-ins)). If an
+  older binary does run against a newer database, only the owners of
   such long passwords are locked out, and `/forgot-password` does not help them because it asks for
   the password too: run `ovumcy reset-password --id <id>`. Shorter passwords are stored as before.
 - **v3.0.x and older cannot read a stored field that names its key.** Later releases write two-factor
@@ -1126,7 +1127,8 @@ Plan for it: tell the owners, and after the start run `ovumcy reset-password --i
 - **v3.0.x and older refuse a recovery code of the longer form** (`OVUM-` plus seven groups of four) as
   malformed. The pre-upgrade backup holds the codes as they were before the upgrade, so each owner
   needs the code they had then, not a newer one, and none works if the start removed them
-  ([What a rollback does to sign-ins](#what-a-rollback-does-to-sign-ins)). If an older binary does run against a newer database,
+  ([What a rollback does to sign-ins](#what-a-rollback-does-to-sign-ins)). If an older binary does
+  run against a newer database,
   an owner who can sign in creates a new code in Settings; for one who cannot, run
   `ovumcy reset-password --id <id> --full`.
 - **A restore under v2.5.0 keeps OIDC links and TOTP enrollments (v3.0.0 removes them).** The
