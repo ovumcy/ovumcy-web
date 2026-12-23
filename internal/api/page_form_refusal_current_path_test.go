@@ -28,17 +28,21 @@ func TestIsPlainPagePathRefusesEmptyRelativeAndOverlongPaths(t *testing.T) {
 
 // TestLanguageSwitchRefusalBackLinkReflectsOnlyAPlainPagePath: the refusal is
 // what a cross-site post reaches, so its back link keeps a plain page path and
-// the allowlisted query only; any other `next` sends the browser to "/".
+// the allowlisted query only; any other `next`, a provider sign-in route among
+// them, sends the browser to "/".
 func TestLanguageSwitchRefusalBackLinkReflectsOnlyAPlainPagePath(t *testing.T) {
 	t.Parallel()
 
 	ctx := newRefusalPageContext(t, "lang-refusal-back-link@example.com")
 	for next, want := range map[string]string{
 		"/calendar?month=2026-01&error=leak-probe": "/calendar?month=2026-01",
-		"/Leak-Probe":                    "/",
-		"/static/leak-probe.js":          "/",
-		"/settings/%3Cleak-probe%3E":     "/",
-		"https://example.com/leak-probe": "/",
+		"/Leak-Probe":                     "/",
+		"/static/leak-probe.js":           "/",
+		"/settings/%3Cleak-probe%3E":      "/",
+		"https://example.com/leak-probe":  "/",
+		"/auth/oidc/start":                "/",
+		"/auth/oidc/start/?month=2026-01": "/",
+		"/auth/2fa":                       "/auth/2fa",
 	} {
 		request := languageSwitchRequest("ru", next, "")
 		request.Header.Set("Accept", noJSBrowserAccept)
