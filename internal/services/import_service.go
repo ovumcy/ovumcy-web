@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/historygate"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
@@ -35,6 +36,10 @@ var (
 	// written without its symptoms would be skipped by every later restore of
 	// the same file and stay incomplete.
 	ErrImportTooManyCustomSymptoms = errors.New("import payload names too many new custom symptoms")
+	// ErrImportTooManyDays marks a payload whose new days would take the account
+	// past models.MaxStoredDaysPerOwner. It is refused whole: a restore that
+	// kept only some of the days would look complete.
+	ErrImportTooManyDays = errors.New("import payload takes the account past its stored day limit")
 )
 
 // importSymptomFlagGetters mirrors exportSymptomFlagSetters in reverse: given a
@@ -240,6 +245,9 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 		if err := validateNewDayObservations(planned, existing, now, location); err != nil {
 			return ImportResult{}, err
 		}
+		// Only the day keys are kept, so the owner's pages need not wait for
+		// the write.
+		historygate.Release(ctx)
 	}
 
 	onboardingStart, err := service.plannedOnboardingStart(ctx, userID, rawStart, now, location)
@@ -600,7 +608,11 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 			return ErrImportWriteFailed
 		}
 
-		if err := txLogs.CreateBatch(ctx, newEntries); err != nil {
+		err = txLogs.CreateBatch(ctx, newEntries)
+		if errors.Is(err, ErrStoredDayLimit) {
+			return ErrImportTooManyDays
+		}
+		if err != nil {
 			return ErrImportWriteFailed
 		}
 
@@ -691,7 +703,10 @@ func existingDayKeys(ctx context.Context, txLogs DayLogRepository, userID uint, 
 		}
 	}
 
-	rows, err := txLogs.ListByUserDayRange(ctx, userID, minDay, maxDay.AddDate(0, 0, 1))
+	// The planned dates can span the whole history, so this is the read that
+	// leaves the notes out.
+	end := maxDay.AddDate(0, 0, 1)
+	rows, err := txLogs.ListByUserRange(ctx, userID, &minDay, &end)
 	if err != nil {
 		return nil, err
 	}

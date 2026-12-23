@@ -69,7 +69,7 @@ type vanishingStoredDayLogs struct {
 	batched bool
 }
 
-func (s *vanishingStoredDayLogs) ListByUserDayRange(context.Context, uint, time.Time, time.Time) ([]models.DailyLog, error) {
+func (s *vanishingStoredDayLogs) ListByUserRange(context.Context, uint, *time.Time, *time.Time) ([]models.DailyLog, error) {
 	s.reads++
 	if s.reads == 1 {
 		return []models.DailyLog{s.stored}, nil

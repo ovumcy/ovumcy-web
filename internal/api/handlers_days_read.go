@@ -1,7 +1,10 @@
 package api
 
 import (
+	"encoding/json"
+
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
@@ -16,12 +19,19 @@ func (handler *Handler) GetDays(c fiber.Ctx) error {
 	if err != nil {
 		return handler.respondMappedError(c, mapDayRangeError(err))
 	}
-	logs, err := handler.viewerService.FetchLogsForViewer(c.Context(), user, from, to, location)
+	days, err := handler.viewerService.OpenDaysForViewer(c.Context(), user, from, to, location)
 	if err != nil {
 		return handler.respondMappedError(c, dayLogsFetchErrorSpec())
 	}
+	if err := handler.sendInParts(c, user.ID, days.Count(), jsonArrayParts(jsonArray{}, days.Next, encodeDay)); err != nil {
+		return handler.respondMappedError(c, dayLogsFetchErrorSpec())
+	}
+	c.Set(fiber.HeaderContentType, fiber.MIMEApplicationJSONCharsetUTF8)
+	return nil
+}
 
-	return c.JSON(newDayResponses(logs))
+func encodeDay(entry models.DailyLog) ([]byte, error) {
+	return json.Marshal(newDayResponse(entry))
 }
 
 func (handler *Handler) GetDay(c fiber.Ctx) error {

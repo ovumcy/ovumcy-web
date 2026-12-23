@@ -76,10 +76,10 @@ func (s *importStubLogs) ListByUser(context.Context, uint) ([]models.DailyLog, e
 	return nil, s.listErr
 }
 func (s *importStubLogs) ListByUserRange(context.Context, uint, *time.Time, *time.Time) ([]models.DailyLog, error) {
-	return nil, nil
+	return nil, s.dayRangeErr
 }
 func (s *importStubLogs) ListByUserDayRange(context.Context, uint, time.Time, time.Time) ([]models.DailyLog, error) {
-	return nil, s.dayRangeErr
+	return nil, nil
 }
 func (s *importStubLogs) Save(context.Context, *models.DailyLog) error { return nil }
 func (s *importStubLogs) DeleteByUserAndDayRange(context.Context, uint, time.Time, time.Time) error {

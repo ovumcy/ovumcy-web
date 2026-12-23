@@ -18,14 +18,18 @@ type stubExportDayReader struct {
 	ownerIDs []uint
 }
 
-func (stub *stubExportDayReader) FetchLogsForOptionalRange(_ context.Context, userID uint, _ *time.Time, _ *time.Time, _ *time.Location) ([]models.DailyLog, error) {
+func (stub *stubExportDayReader) FetchAllLogsForUser(ctx context.Context, userID uint) ([]models.DailyLog, error) {
+	return stub.FetchLogsForOptionalRange(ctx, userID, nil, nil, time.UTC)
+}
+
+// FetchLogsForOptionalRange keeps the production contract: the days of the
+// range, oldest first.
+func (stub *stubExportDayReader) FetchLogsForOptionalRange(_ context.Context, userID uint, from *time.Time, to *time.Time, location *time.Location) ([]models.DailyLog, error) {
 	stub.ownerIDs = append(stub.ownerIDs, userID)
 	if stub.err != nil {
 		return nil, stub.err
 	}
-	result := make([]models.DailyLog, len(stub.logs))
-	copy(result, stub.logs)
-	return result, nil
+	return slices.Clone(exportLogsInRange(sortDailyLogs(stub.logs), from, to, location)), nil
 }
 
 type stubExportSymptomReader struct {

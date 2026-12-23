@@ -79,6 +79,8 @@
         return context.futureDayMessage;
       case "import file names too many new symptoms":
         return context.tooManySymptomsMessage;
+      case "import file exceeds the day limit":
+        return context.tooManyDaysMessage;
       case "settings form account changed":
         return context.accountChangedMessage;
       default:
@@ -271,6 +273,11 @@
       section,
       "data-import-too-many-symptoms",
       "This file would take your account past 200 custom symptoms, so nothing was restored."
+    ),
+    tooManyDaysMessage: readTextAttribute(
+      section,
+      "data-import-too-many-days",
+      "This file would take your account past 20,000 days, so nothing was restored."
     ),
     accountChangedMessage: readTextAttribute(
       section,

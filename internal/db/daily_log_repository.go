@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/historygate"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -18,6 +19,9 @@ import (
 // ordinarily just match zero rows and return nil, a silent no-op that looks
 // exactly like a successful write of an entry nobody asked to persist.
 var ErrDailyLogOwnerRequired = errors.New("daily log entry owner is required")
+
+// errNoteLeftOut refuses a full-row write of a day read without its note.
+var errNoteLeftOut = errors.New("daily log entry was read without its note")
 
 // busyRetryAttempts / busyRetryBackoff bound the application-level retry on
 // SQLITE_BUSY. `_txlock=immediate` (see sqlite.go) removes the
@@ -43,21 +47,42 @@ func isSQLiteBusy(err error) bool {
 
 type DailyLogRepository struct {
 	database *gorm.DB
+	// inTransaction marks a handle WithinTransaction made.
+	inTransaction bool
 }
 
 func NewDailyLogRepository(database *gorm.DB) *DailyLogRepository {
 	return &DailyLogRepository{database: database}
 }
 
+// ListByUser returns the owner's whole history, oldest first, without the text
+// of the notes (ListByUserRange).
 func (repo *DailyLogRepository) ListByUser(ctx context.Context, userID uint) ([]models.DailyLog, error) {
-	if userID == 0 {
-		return nil, ErrDailyLogOwnerRequired
+	return repo.ListByUserRange(ctx, userID, nil, nil)
+}
+
+// noteBlanks is the white space strings.TrimSpace removes that a note can hold,
+// so the database and DayHasData agree on which notes are empty.
+const noteBlanks = " \t\n\v\f\r\u0085\u00a0"
+
+// markNotesLeftOut sets NoteLeftOut on the loaded days that have a note. scope
+// is the read's own owner and date filter.
+func markNotesLeftOut(scope *gorm.DB, logs []models.DailyLog) error {
+	if len(logs) == 0 {
+		return nil
 	}
-	logs := make([]models.DailyLog, 0)
-	if err := repo.database.WithContext(ctx).Where("user_id = ?", userID).Order("date ASC, id ASC").Find(&logs).Error; err != nil {
-		return nil, err
+	var ids []uint
+	if err := scope.Where("TRIM(notes, ?) <> ''", noteBlanks).Pluck("id", &ids).Error; err != nil {
+		return err
 	}
-	return logs, repo.markSpottingSymptom(ctx, userID, logs)
+	noted := make(map[uint]struct{}, len(ids))
+	for _, id := range ids {
+		noted[id] = struct{}{}
+	}
+	for index := range logs {
+		_, logs[index].NoteLeftOut = noted[logs[index].ID]
+	}
+	return nil
 }
 
 // EarliestDateByUser returns the owner's oldest stored day; found is false when
@@ -124,20 +149,40 @@ func (repo *DailyLogRepository) markSpottingSymptom(ctx context.Context, userID 
 	return nil
 }
 
+// ListByUserRange returns the owner's days from fromStart up to toEnd, oldest
+// first; a nil bound is open. The range may span the whole history, so a day
+// comes without the text of its note, which can take most of the memory: Notes
+// is empty and NoteLeftOut says there is one. ListByUserDayRange and
+// FindByUserAndDayRange read the text.
+//
+// Outside a transaction the read waits for the request's turn (historygate).
+// Inside one it does not: the transaction holds locks the turn's holder may be
+// waiting for, and its owner-row lock already admits one per account.
 func (repo *DailyLogRepository) ListByUserRange(ctx context.Context, userID uint, fromStart *time.Time, toEnd *time.Time) ([]models.DailyLog, error) {
 	if userID == 0 {
 		return nil, ErrDailyLogOwnerRequired
 	}
-	query := repo.database.WithContext(ctx).Model(&models.DailyLog{}).Where("user_id = ?", userID)
-	if fromStart != nil {
-		query = query.Where("date >= ?", *fromStart)
+	if !repo.inTransaction {
+		if err := historygate.Hold(ctx, userID); err != nil {
+			return nil, err
+		}
 	}
-	if toEnd != nil {
-		query = query.Where("date < ?", *toEnd)
+	scope := func() *gorm.DB {
+		query := repo.database.WithContext(ctx).Model(&models.DailyLog{}).Where("user_id = ?", userID)
+		if fromStart != nil {
+			query = query.Where("date >= ?", *fromStart)
+		}
+		if toEnd != nil {
+			query = query.Where("date < ?", *toEnd)
+		}
+		return query
 	}
 
 	logs := make([]models.DailyLog, 0)
-	if err := query.Order("date ASC, id ASC").Find(&logs).Error; err != nil {
+	if err := scope().Omit("notes").Order("date ASC, id ASC").Find(&logs).Error; err != nil {
+		return nil, err
+	}
+	if err := markNotesLeftOut(scope(), logs); err != nil {
 		return nil, err
 	}
 	if err := repo.markSpottingSymptom(ctx, userID, logs); err != nil {
@@ -238,9 +283,13 @@ func findDailyLogInDayRange(query *gorm.DB, userID uint, dayStart time.Time, day
 // concurrent write after this one read it as absent — is a
 // UniqueConstraintError, so a merging writer can tell it from a failed write
 // and retry onto the row that exists now.
+//
+// At the account's day limit it refuses with models.ErrStoredDayLimit. The
+// limit holds against concurrent writes only inside a transaction, where every
+// day write runs.
 func (repo *DailyLogRepository) Create(ctx context.Context, entry *models.DailyLog) error {
-	if entry.UserID == 0 {
-		return ErrDailyLogOwnerRequired
+	if err := requireRoomForDays(repo.database.WithContext(ctx), entry.UserID, 1); err != nil {
+		return err
 	}
 	return classifyUniqueConstraintError(repo.database.WithContext(ctx).Create(entry).Error, "daily_logs(user_id, date)")
 }
@@ -258,14 +307,22 @@ const importDayInsertBatchSize = 500
 // so stored dates are normalized to UTC-midnight exactly as with single Create.
 // CreateBatch refuses the whole batch when any entry carries a zero UserID,
 // for the same reason as Create: a zero-owner row would be unreachable by
-// every owner-scoped read and by account erasure.
+// every owner-scoped read and by account erasure. A batch that would take an
+// account past the day limit is refused whole too (see Create).
 func (repo *DailyLogRepository) CreateBatch(ctx context.Context, entries []models.DailyLog) error {
 	if len(entries) == 0 {
 		return nil
 	}
+	adding := make(map[uint]int, 1)
 	for _, entry := range entries {
 		if entry.UserID == 0 {
 			return ErrDailyLogOwnerRequired
+		}
+		adding[entry.UserID]++
+	}
+	for userID, days := range adding {
+		if err := requireRoomForDays(repo.database.WithContext(ctx), userID, days); err != nil {
+			return err
 		}
 	}
 	return repo.database.WithContext(ctx).CreateInBatches(&entries, importDayInsertBatchSize).Error
@@ -283,9 +340,15 @@ func (repo *DailyLogRepository) CreateBatch(ctx context.Context, entries []model
 // upsert-on-zero-rows-affected fallback: under the guard a cross-owner attempt
 // matches zero rows, and that fallback would otherwise re-create/overwrite the
 // row by primary key and defeat the scope.
+//
+// An entry whose note text was left out by a history read is refused: writing
+// it back would erase the note.
 func (repo *DailyLogRepository) Save(ctx context.Context, entry *models.DailyLog) error {
 	if entry.UserID == 0 {
 		return ErrDailyLogOwnerRequired
+	}
+	if entry.NoteLeftOut {
+		return errNoteLeftOut
 	}
 	return repo.database.WithContext(ctx).
 		Model(entry).
@@ -472,7 +535,7 @@ func (repo *DailyLogRepository) WithinTransaction(ctx context.Context, fn func(*
 	var err error
 	for attempt := range busyRetryAttempts {
 		err = repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			return fn(&DailyLogRepository{database: tx})
+			return fn(&DailyLogRepository{database: tx, inTransaction: true})
 		})
 		if !isSQLiteBusy(err) {
 			return err

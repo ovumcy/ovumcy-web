@@ -7,6 +7,8 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,10 +80,7 @@ func TestExportCyclesOrganicOutputIsGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildCycles() unexpected error: %v", err)
 	}
-	rows, err := service.BuildCSVRowsInCycles(context.Background(), user, nil, nil, today, time.UTC)
-	if err != nil {
-		t.Fatalf("BuildCSVRowsInCycles() unexpected error: %v", err)
-	}
+	rows, _ := collectParts(t, openExportDays(t, service, user, today).NextCSVRows)
 	got := exportCyclesGolden{Summaries: cycles.Summaries}
 	for _, row := range rows {
 		got.Rows = append(got.Rows, [3]any{row.Date, row.CycleNumber, row.CycleDay})
@@ -120,6 +119,11 @@ func TestExportCyclesOrganicOutputIsGolden(t *testing.T) {
 	if err := json.Unmarshal(want, &wantRoundTrip); err != nil {
 		t.Fatal(err)
 	}
+	// The golden rows were recorded in the shuffled order of organicCycleLogs;
+	// the export is in date order.
+	slices.SortFunc(wantRoundTrip.Rows, func(a, b [3]any) int {
+		return strings.Compare(a[0].(string), b[0].(string))
+	})
 	gotJSON, _ := json.Marshal(gotRoundTrip)
 	wantJSON, _ := json.Marshal(wantRoundTrip)
 	if string(gotJSON) != string(wantJSON) {

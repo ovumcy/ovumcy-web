@@ -64,6 +64,7 @@ A restored file is read more leniently in some places and more strictly in other
 | Instance | The same restores, all accounts together | 2 |
 | Request | Day records in one restore | 20 000 |
 | Account | Entries for one calendar day | 1 |
+| Account | Days with an entry | 20 000 |
 | Account | Custom symptoms, hidden ones included | 200 |
 | Account | Cycle-day reminders | 10 |
 | Account | Calendar feed links | 1 |
@@ -71,6 +72,8 @@ A restored file is read more leniently in some places and more strictly in other
 | Account | Webhook test messages | 5 per hour |
 | Session | Time without use | 30 minutes, or 7 days with "Remember me", by default; see [Auth sessions](known-disclosures.md#auth-sessions-idle-limits-and-a-long-absolute-lifetime-accepted-design-decision) |
 | Account and address | Sign-in, recovery, two-factor and re-authentication attempts | [Rate limits](auth-policy-and-rate-limits.md#rate-limits) |
+| Account | Requests reading the whole history at once; further ones wait | 1, and 1 long export |
+| Instance | The same, all accounts together | 4, and 16 long exports |
 | Instance | Open connections | 1000 by default (`MAX_OPEN_CONNECTIONS`) |
 | Instance | Accounts | One by default (`REGISTRATION_MODE=first-owner`); no fixed number when sign-up is open |
 
@@ -91,8 +94,8 @@ files, text that a spreadsheet could run as a formula gets a leading `'`.
 | Operation | Why it is costly | What bounds it |
 | --- | --- | --- |
 | Sign-in, sign-up, recovery, re-authentication | Password hashing is slow by design | Attempt limits per address and per account |
-| Restore | Parses a large file and writes many rows in one transaction | 16 MiB, 20 000 records, 200 custom symptoms; the file is read record by record, so the memory it takes follows its size |
-| Export and statistics | Read the account's whole history | One entry per day; the range can be narrowed for an export |
+| Restore | Parses a large file and writes many rows in one transaction | 16 MiB, 20 000 records, 20 000 days and 200 custom symptoms in the account; the file is read record by record, so the memory it takes follows its size |
+| Pages, statistics and export | Read the account's whole history | 20 000 days; one such read at a time per account and four on the server, without the text of the notes; an export with notes is read and sent 100 days at a time |
 | Calendar feed | Can be polled without signing in | Off unless the operator turns it on; then 20 requests per minute per address by default |
 | Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each; a reminder pass sends to up to eight accounts at a time |
 | An upload that stalls | The server sets memory aside for the declared body as soon as the request's headers are in, before any rate limit | 256 KiB for each request, 1000 open connections; 16 MiB for a restore by a signed-in owner, one at a time per account and two on the server |

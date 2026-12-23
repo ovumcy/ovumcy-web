@@ -139,6 +139,7 @@ var exportSymptomFlagSetters = map[string]func(*ExportSymptomFlags){
 }
 
 type ExportDayReader interface {
+	FetchAllLogsForUser(ctx context.Context, userID uint) ([]models.DailyLog, error)
 	FetchLogsForOptionalRange(ctx context.Context, userID uint, from *time.Time, to *time.Time, location *time.Location) ([]models.DailyLog, error)
 }
 
@@ -256,11 +257,11 @@ func (service *ExportService) LoadDataForRange(ctx context.Context, userID uint,
 }
 
 func (service *ExportService) BuildSummary(ctx context.Context, userID uint, from *time.Time, to *time.Time, location *time.Location) (ExportSummary, error) {
-	logs, err := service.days.FetchLogsForOptionalRange(ctx, userID, from, to, location)
+	logs, err := service.days.FetchAllLogsForUser(ctx, userID)
 	if err != nil {
 		return ExportSummary{}, err
 	}
-	return summarizeExportLogs(logs), nil
+	return summarizeExportLogs(exportLogsInRange(logs, from, to, location)), nil
 }
 
 // BuildSummaryHistoryAndWindow returns two aggregates over ONE read of the
@@ -271,8 +272,8 @@ func (service *ExportService) BuildSummary(ctx context.Context, userID uint, fro
 // materialized every daily_logs row twice on every settings render, on a page
 // that displays neither figure until the panel is opened. The narrowing is
 // applied here, over rows already in hand, instead of as a second query.
-func (service *ExportService) BuildSummaryHistoryAndWindow(ctx context.Context, userID uint, through time.Time, location *time.Location) (ExportSummary, ExportSummary, error) {
-	logs, err := service.days.FetchLogsForOptionalRange(ctx, userID, nil, nil, location)
+func (service *ExportService) BuildSummaryHistoryAndWindow(ctx context.Context, userID uint, through time.Time, _ *time.Location) (ExportSummary, ExportSummary, error) {
+	logs, err := service.days.FetchAllLogsForUser(ctx, userID)
 	if err != nil {
 		return ExportSummary{}, ExportSummary{}, err
 	}

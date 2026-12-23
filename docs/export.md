@@ -205,12 +205,13 @@ Response `200`:
 
 ### Size limits
 
-Two independent caps bound a restore, and they surface as **two different 413 keys** — a client keying on the error string needs both:
+The caps below bound a restore. The first two surface as **two different 413 keys** — a client keying on the error string needs both:
 
 | Cap | Value | Error |
 | --- | --- | --- |
 | Request body | **16 MiB** | `413 request_too_large`, enforced at the transport layer before the handler runs — the import service never sees the bytes. The restore is the only route with this cap; every other request body is capped at 256 KiB. Applies to the body as the server reads it, decompressed size included; see below. |
 | Entries per file | **20 000** | `413 import file too large`. Enforced by the import service on the parsed payload. |
+| Stored days per account | **20 000** | `400 import file exceeds the day limit`. Counts the days the account already holds plus the days the restore would add. The same limit holds for a day added by hand (`400 stored day limit reached`). The whole file is refused and nothing is restored. An account that already holds more keeps every day and can edit, delete and export them; only new days are refused until it is under the limit again. |
 | Custom symptoms per account | **200** | `400 import file names too many new symptoms`. Counts the custom symptoms the account already holds, hidden ones included, plus the distinct `other_symptoms` names of the days the restore would add that it does not have yet. The same limit holds for a symptom added in Settings. The whole file is refused and nothing is restored — a day is never restored without the symptoms its record names. |
 
 Which cap a file meets first depends on its layout. Ovumcy's own export is indented and takes roughly 1 KB per day before notes, so a very long history can reach the body limit before the entry cap. Re-serializing the file without indentation brings it back under.
@@ -219,7 +220,7 @@ Which cap a file meets first depends on its layout. Ovumcy's own export is inden
 
 **Compressed requests (`Content-Encoding: gzip`/`deflate`/`br`/`zstd`) are bounded by the same 16 MiB, applied twice.** The raw bytes on the wire are capped regardless of encoding, so a compressed body that is itself over 16 MiB is refused while the request is read. A well-compressed body can stay under that on the wire and still expand past 16 MiB, so the cap is applied a second time to the **decompressed** stream, and a body that crosses it is refused there too. Either way the answer is the same `413 request_too_large` and the restore never starts: the import service is never handed a partial or substituted payload, so an oversized upload is never reported as a malformed file. Uncompressed requests only ever meet the first check — their wire size and parsed size are the same number. Every other route holds a compressed body to its own 256 KiB the same two ways, and so does a restore sent without a valid session (a cookie that merely carries the session cookie's name, or an expired one, does not count), so a small compressed upload cannot expand to the restore's 16 MiB anywhere else.
 
-Error responses use stable, PII-free keys: `415 unsupported_media_type`, `400 invalid import file` (not valid JSON, or a field of the wrong JSON type; nothing is restored), `400 import file records a future day`, `400 import file names too many new symptoms`, the two 413s above, `429 too many requests`, and `500 failed to import data` — which a storage failure while creating a custom symptom also answers, with the whole restore rolled back.
+Error responses use stable, PII-free keys: `415 unsupported_media_type`, `400 invalid import file` (not valid JSON, or a field of the wrong JSON type; nothing is restored), `400 import file records a future day`, `400 import file names too many new symptoms`, `400 import file exceeds the day limit`, the two 413s above, `429 too many requests`, and `500 failed to import data` — which a storage failure while creating a custom symptom also answers, with the whole restore rolled back.
 
 **The server takes two large restores at a time, one per account.** Large means past 256 KiB, compressed, or sent without a declared length. A further one is answered `429` (`too many requests`, `Retry-After: 30`) before its body is read, and nothing is restored; send it again once the other has finished. One sent in chunks with no length gets `413 request_too_large` instead, because the server drops the request's headers when it refuses the body. One that breaks off between two chunks may keep its place for up to two minutes. A smaller file sent as it is never waits.
 

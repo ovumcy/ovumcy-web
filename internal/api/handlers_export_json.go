@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"time"
 
@@ -23,14 +24,14 @@ func (handler *Handler) ExportJSON(c fiber.Ctx) error {
 	}
 	location := handler.requestLocation(c)
 	now := handler.clockNow().In(location)
-	entries, cycles, err := handler.exportService.BuildJSONEntriesInCycles(c.Context(), user, from, to, services.DateAtLocation(now, location), location)
+	days, err := handler.exportService.OpenDays(c.Context(), user, from, to, services.DateAtLocation(now, location), location)
 	if err != nil {
 		return handler.failEgress(c, exportJSONEgress, exportFetchLogsErrorSpec())
 	}
 
 	payload := fiber.Map{
 		"exported_at": now.Format(time.RFC3339),
-		"entries":     entries,
+		"entries":     []services.ExportJSONEntry{},
 	}
 	// Additive and optional: the owner's onboarding start, a cycle boundary of its
 	// own that no logged day carries. Absent when the account has none.
@@ -40,7 +41,7 @@ func (handler *Handler) ExportJSON(c fiber.Ctx) error {
 	// Additive and opt-in: the completed cycles' summaries (GH #1394). Restore
 	// reads entries only, so a file carrying them restores as one without.
 	if exportCyclesRequested(c) {
-		summaries := cycles.Summaries
+		summaries := days.Cycles.Summaries
 		if summaries == nil {
 			summaries = []services.ExportCycleSummary{}
 		}
@@ -53,8 +54,24 @@ func (handler *Handler) ExportJSON(c fiber.Ctx) error {
 		// carry a channel, a func, or a cyclic reference, so marshalling cannot fail.
 		return handler.failEgress(c, exportJSONEgress, exportBuildErrorSpec()) // codecov:ignore -- unreachable: the export payload is always marshalable
 	}
+	if err := handler.sendInParts(c, user.ID, days.Count(), jsonArrayParts(exportJSONDocument(serialized), days.NextJSONEntries, encodeExportJSONEntry)); err != nil {
+		return handler.failEgress(c, exportJSONEgress, exportFetchLogsErrorSpec())
+	}
 
 	setExportAttachmentHeaders(c, fiber.MIMEApplicationJSON, buildExportFilename(now, "json"))
 	handler.logEgressSuccess(c, exportJSONEgress)
-	return c.Send(serialized)
+	return nil
+}
+
+// exportJSONDocument splits the file, serialized without its days, around its
+// entries array. The parts then add up to what json.MarshalIndent would write
+// for the whole of it.
+func exportJSONDocument(serialized []byte) jsonArray {
+	const entriesKey = `"entries": `
+	head, tail, _ := bytes.Cut(serialized, []byte(entriesKey+"[]"))
+	return jsonArray{head: append(head[:len(head):len(head)], entriesKey...), tail: tail, itemIndent: "\n    ", endIndent: "\n  "}
+}
+
+func encodeExportJSONEntry(entry services.ExportJSONEntry) ([]byte, error) {
+	return json.MarshalIndent(entry, "    ", "  ")
 }

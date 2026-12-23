@@ -74,6 +74,11 @@ func TestMapDayUpsertError(t *testing.T) {
 			want: globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid cycle start day"),
 		},
 		{
+			name: "new day past the stored day limit",
+			err:  services.ErrStoredDayLimit,
+			want: globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "stored day limit reached"),
+		},
+		{
 			name: "period recorded past the cycle-start bound",
 			err:  services.ErrDayPeriodDateInvalid,
 			want: globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "invalid cycle start day"),

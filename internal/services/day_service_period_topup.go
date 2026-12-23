@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -86,7 +87,11 @@ func (service *DayService) fillRunningPeriodGap(ctx context.Context, userID uint
 			continue
 		}
 		newEntry := newAutoFilledPeriodEntry(userID, targetDay, flow)
-		if err := service.logs.Create(ctx, &newEntry); err != nil {
+		err = service.logs.Create(ctx, &newEntry)
+		if errors.Is(err, ErrStoredDayLimit) {
+			return nil
+		}
+		if err != nil {
 			return fmt.Errorf("%w: %v", ErrDayAutoFillApplyFailed, err)
 		}
 	}

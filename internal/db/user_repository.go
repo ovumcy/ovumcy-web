@@ -2283,7 +2283,7 @@ func (repo *UserRepository) UpdateCycleSettingsMovingPeriodStart(ctx context.Con
 				continue
 			}
 			entry := bareOnboardingPeriodDay(userID, day, stamp)
-			if err := tx.Create(&entry).Error; err != nil {
+			if err := createPeriodDayIfRoom(tx, &entry); err != nil {
 				return err
 			}
 		}
@@ -2352,7 +2352,7 @@ func markNewPeriodStart(tx *gorm.DB, userID uint, day time.Time) error {
 		entry.CycleStart = true
 		manual := false
 		entry.AutoFilled = &manual
-		return tx.Create(&entry).Error
+		return createPeriodDayIfRoom(tx, &entry)
 	}
 	if err := tx.Model(&models.DailyLog{}).
 		Where("user_id = ? AND date >= ? AND date < ? AND is_period = ?", userID, day, dayEnd, false).
@@ -2406,7 +2406,7 @@ func recordOnboardingCycleStart(tx *gorm.DB, userID uint, startDay time.Time, au
 			manual := false
 			entry.AutoFilled = &manual
 		}
-		return tx.Create(&entry).Error
+		return createPeriodDayIfRoom(tx, &entry)
 	}
 	if result.Error != nil {
 		return result.Error
@@ -2909,7 +2909,7 @@ func (repo *UserRepository) CompleteOnboarding(ctx context.Context, userID uint,
 					First(&entry)
 				if errors.Is(result.Error, gorm.ErrRecordNotFound) {
 					entry = bareOnboardingPeriodDay(userID, dayStart, stamp)
-					if err := tx.Create(&entry).Error; err != nil {
+					if err := createPeriodDayIfRoom(tx, &entry); err != nil {
 						return err
 					}
 					continue

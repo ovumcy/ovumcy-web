@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/apideps"
+	"github.com/ovumcy/ovumcy-web/internal/historygate"
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
@@ -62,6 +63,7 @@ type Handler struct {
 	auditLogEnabled      bool
 	assetVersion         string
 	restoreUploads       restoreUploadSlots
+	longAnswers          *historygate.Gate
 	rememberMeTTL        time.Duration
 	// requireTOTP is REQUIRE_TOTP; see totpSetupRequired.
 	requireTOTP bool
