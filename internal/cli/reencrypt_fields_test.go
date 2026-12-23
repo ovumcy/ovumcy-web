@@ -68,8 +68,24 @@ func storeTOTP(t *testing.T, databasePath string, userID uint, value string) {
 	})
 }
 
-// recordServerStart is what a server start under key records.
+// recordServerStart is what a start of this release records under key.
 func recordServerStart(t *testing.T, databasePath string, key string) {
+	t.Helper()
+	recordOlderServerStart(t, databasePath, key)
+	marker, err := security.FieldFormatMarker([]byte(key))
+	if err != nil {
+		t.Fatalf("field format: %v", err)
+	}
+	withDatabase(t, databasePath, func(database *gorm.DB) {
+		if err := db.NewRepositories(database).AppState.Set(context.Background(), models.AppStateKeyFieldCiphertextFormat, marker); err != nil {
+			t.Fatalf("record the field format: %v", err)
+		}
+	})
+}
+
+// recordOlderServerStart is what a start of a release without field key ids
+// records under key.
+func recordOlderServerStart(t *testing.T, databasePath string, key string) {
 	t.Helper()
 	withDatabase(t, databasePath, func(database *gorm.DB) {
 		repositories := db.NewRepositories(database)
@@ -265,11 +281,10 @@ func TestASVS_V11_2_2_ReencryptFieldsFailsWhenARowStaysUnreadable(t *testing.T) 
 	requireOutcomes(t, fixture.journalOutcomes(t), models.OperatorActionOutcomeFailed, models.OperatorActionOutcomeRefused)
 }
 
-// An unbound value the previous key sealed is the boot pass's to convert, so a
-// run that meets one tells the operator to keep that key.
-func TestASVS_V11_2_2_ReencryptFieldsSaysToKeepAKeyStillNeeded(t *testing.T) {
-	t.Parallel()
-
+// unboundCLIValue is a two-factor secret as an early release stored it, with
+// the key it was stored under.
+func unboundCLIValue(t *testing.T) (value string, key string) {
+	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "services", "testdata", "field_ciphertext_v2_5_0.json"))
 	if err != nil {
 		t.Fatalf("read the v2.5.0 fixture: %v", err)
@@ -294,16 +309,56 @@ func TestASVS_V11_2_2_ReencryptFieldsSaysToKeepAKeyStillNeeded(t *testing.T) {
 	if legacy == "" {
 		t.Fatal("the fixture holds no legacy two-factor value")
 	}
-	fixture := seedRotationFixture(t, release.SecretKey)
+	return legacy, release.SecretKey
+}
+
+// The start leaves an unbound value of the previous key; the command converts
+// it, behind the check that the server runs with the new key.
+func TestASVS_V11_2_2_ReencryptFieldsConvertsAnUnboundValueOfThePreviousKey(t *testing.T) {
+	t.Parallel()
+
+	legacy, oldKey := unboundCLIValue(t)
+	fixture := seedRotationFixture(t, oldKey)
 	storeTOTP(t, fixture.databasePath, fixture.owner.ID, legacy)
+
+	if _, err := fixture.run(rotatedCLIValue, oldKey); err == nil || fixture.stored(t)[0] != legacy {
+		t.Fatalf("before the server start: run = %v, want a refusal that writes nothing", err)
+	}
+	recordServerStart(t, fixture.databasePath, rotatedCLIValue)
+	output, err := fixture.run(rotatedCLIValue, oldKey)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if !strings.Contains(output, models.FieldColumnTOTPSecret+": 1 converted from the oldest format\n") || !strings.Contains(output, "safe to remove") {
+		t.Fatalf("output: %q", output)
+	}
+	if !security.FieldOpensUnder(fixture.stored(t)[0], []byte(rotatedCLIValue), fmt.Appendf(nil, "ovumcy.field.totp_secret:%d", fixture.owner.ID)) {
+		t.Fatal("the value does not open under the new key for its owner")
+	}
+	requireOutcomes(t, fixture.journalOutcomes(t), models.OperatorActionOutcomeRefused, models.OperatorActionOutcomeOK)
+}
+
+// An unbound value two accounts hold is refused, so the run tells the operator
+// to keep the key.
+func TestASVS_V11_2_2_ReencryptFieldsSaysToKeepAKeyStillNeeded(t *testing.T) {
+	t.Parallel()
+
+	legacy, oldKey := unboundCLIValue(t)
+	fixture := seedRotationFixture(t, oldKey)
+	other := createCLIWebhookOwner(t, fixture.databasePath, "copy@example.com")
+	storeTOTP(t, fixture.databasePath, fixture.owner.ID, legacy)
+	storeTOTP(t, fixture.databasePath, other.ID, legacy)
 	recordServerStart(t, fixture.databasePath, rotatedCLIValue)
 
-	output, err := fixture.run(rotatedCLIValue, release.SecretKey)
+	output, err := fixture.run(rotatedCLIValue, oldKey)
 	if err == nil {
 		t.Fatal("a value left unconverted must end the run with an error")
 	}
-	if !strings.Contains(output, "Keep the previous key: 1 stored field(s) still need it.") || strings.Contains(output, "safe to remove") {
+	if !strings.Contains(output, "Keep the previous key: 2 stored field(s) still need it.") || strings.Contains(output, "safe to remove") {
 		t.Fatalf("output: %q", output)
+	}
+	if fixture.stored(t)[0] != legacy {
+		t.Fatal("a copied value was converted")
 	}
 }
 
@@ -349,9 +404,16 @@ func TestReencryptFieldsReportsACountItCouldNotMake(t *testing.T) {
 	}
 }
 
-type epochStore struct{ err error }
+type epochStore struct {
+	err   error
+	epoch string
+}
 
-func (store epochStore) Get(context.Context, string) (string, bool, error) {
+// Get answers with epoch, when it is set, and with err for every other key.
+func (store epochStore) Get(_ context.Context, key string) (string, bool, error) {
+	if store.epoch != "" && key == models.AppStateKeyCalendarFeedKeyEpoch {
+		return store.epoch, true, nil
+	}
 	return "", false, store.err
 }
 
@@ -371,6 +433,13 @@ func TestReencryptFieldsRefusesWhatItCannotRun(t *testing.T) {
 	broken := errors.New("unreadable")
 	if err := confirmServerStartedWithKey(context.Background(), epochStore{err: broken}, []byte(rotatedCLIValue)); !errors.Is(err, broken) {
 		t.Fatalf("a failed epoch read = %v", err)
+	}
+	epoch, err := security.CalendarFeedKeyEpoch([]byte(rotatedCLIValue))
+	if err != nil {
+		t.Fatalf("epoch: %v", err)
+	}
+	if err := confirmServerStartedWithKey(context.Background(), epochStore{err: broken, epoch: epoch}, []byte(rotatedCLIValue)); !errors.Is(err, broken) {
+		t.Fatalf("a failed format read = %v", err)
 	}
 	if err := confirmServerStartedWithKey(context.Background(), epochStore{}, nil); err == nil {
 		t.Fatal("an empty key has no epoch to compare")

@@ -38,6 +38,18 @@ func FieldKeyID(secretKey []byte) (string, error) {
 	return hex.EncodeToString(id), nil
 }
 
+// FieldFormatMarker names the stored-field form this release writes and the key
+// it writes it under. A server start records it (app_state), so that
+// `ovumcy reencrypt-fields` can tell a server that reads this form under this
+// key from an older one. Like the key id, it is not a secret.
+func FieldFormatMarker(secretKey []byte) (string, error) {
+	id, err := FieldKeyID(secretKey)
+	if err != nil {
+		return "", err
+	}
+	return fieldCiphertextMarker + id, nil
+}
+
 // FieldSealedUnder reports whether encoded is in the current form and names
 // secretKey. It does not open the value.
 func FieldSealedUnder(encoded string, secretKey []byte) bool {
@@ -100,7 +112,8 @@ func DecryptField(encoded string, secretKey []byte, aad []byte) (string, error) 
 // There is deliberately NO fallback to the unbound (no-aad) format that early
 // releases wrote: such a value opens for any row under the same key, so
 // accepting it here would let a ciphertext be moved between fields or
-// accounts. Rows still in that format are converted at boot by the field
+// accounts. Rows still in that format are converted at boot (or, when only the
+// previous key opens them, by `ovumcy reencrypt-fields`) by the field
 // ciphertext rebinder (services.FieldCiphertextRebinder), the only caller of
 // the legacy opener in field_crypto_legacy.go; until then, and for any value
 // that stays unconverted, this function refuses them like any tampered value.

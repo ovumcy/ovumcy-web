@@ -50,6 +50,41 @@ func TestOperatorActionRepositoryRefusesAnEmptyCommand(t *testing.T) {
 	}
 }
 
+// A row a start printed while its command still ran is printed again once the
+// command has given it a result.
+func TestOperatorActionRepositorySettlesAnOpenRow(t *testing.T) {
+	forEachMigrationReplayStore(t, func(t *testing.T, store migrationReplayStore) {
+		repo := NewOperatorActionRepository(store.open(t))
+		ctx := context.Background()
+		began := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+		id, err := repo.Open(ctx, models.OperatorAction{OccurredAt: began, Command: "reencrypt-fields", Outcome: models.OperatorActionOutcomeFailed})
+		if err != nil || id == 0 {
+			t.Fatalf("open: id=%d err=%v", id, err)
+		}
+		if err := repo.Record(ctx, models.OperatorAction{OccurredAt: began, Command: "users create", Outcome: models.OperatorActionOutcomeRefused}); err != nil {
+			t.Fatalf("record: %v", err)
+		}
+		if err := repo.MarkReported(ctx, []uint{id, id + 1}, began); err != nil {
+			t.Fatalf("mark reported: %v", err)
+		}
+
+		ended := began.Add(time.Minute)
+		if err := repo.Settle(ctx, id, models.OperatorActionOutcomeOK, ended); err != nil {
+			t.Fatalf("settle: %v", err)
+		}
+		rows, total, err := repo.ListUnreported(ctx, 1<<20, 10)
+		if err != nil || total != 1 || len(rows) != 1 {
+			t.Fatalf("unreported after settling: total=%d rows=%+v err=%v", total, rows, err)
+		}
+		if rows[0].ID != id || rows[0].Outcome != models.OperatorActionOutcomeOK || !rows[0].OccurredAt.Equal(ended) {
+			t.Fatalf("settled row = %+v", rows[0])
+		}
+		if err := repo.Settle(ctx, id+100, models.OperatorActionOutcomeOK, ended); err == nil {
+			t.Fatal("settling a row that does not exist must fail")
+		}
+	})
+}
+
 func TestOperatorActionRepositoryReportsEachRowOnceAndKeepsALaterOne(t *testing.T) {
 	repo := NewOperatorActionRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/journal-report.db"))
 	ctx := context.Background()

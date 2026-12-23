@@ -31,8 +31,11 @@ import (
 // is left byte for byte as it was.
 //
 // With a previous key (WithPreviousSecretKey), a row bound under it is already
-// bound, the duplicate count and the transplant search see it, and a legacy
-// value it sealed is converted and sealed under the current key.
+// bound, and the duplicate count and the transplant search see it. A legacy
+// value only the previous key opens is counted and left: nothing at boot shows
+// that the current key is not mistyped, and such a value must not end up under
+// a key nobody keeps. `ovumcy reencrypt-fields` converts it with
+// ConvertPreviousKeyValues, once the server has started with that key.
 //
 // Limit, stated plainly: the unbound format carries no account, so a legacy
 // ciphertext that was MOVED (not copied) from one account's row into another's
@@ -50,7 +53,10 @@ type FieldCiphertextRebinder struct {
 	store             FieldCiphertextStore
 	secretKey         []byte
 	previousSecretKey []byte
-	batchSize         int
+	// convertPrevious lets the pass convert a legacy value that only the
+	// previous key opens.
+	convertPrevious bool
+	batchSize       int
 	// probeBudget caps the opens one column spends naming the account a
 	// stray ciphertext is bound to.
 	probeBudget int
@@ -65,23 +71,32 @@ func (rebinder *FieldCiphertextRebinder) WithPreviousSecretKey(previousSecretKey
 	return rebinder
 }
 
+// ConvertPreviousKeyValues also converts the legacy values only the previous
+// key opens. The boot pass must not use it.
+func (rebinder *FieldCiphertextRebinder) ConvertPreviousKeyValues() *FieldCiphertextRebinder {
+	rebinder.convertPrevious = true
+	return rebinder
+}
+
 // open reads a bound value under the current key, or the previous one.
 func (rebinder *FieldCiphertextRebinder) open(value string, aad []byte) (string, error) {
 	return security.DecryptFieldWithPrevious(value, rebinder.secretKey, rebinder.previousSecretKey, aad)
 }
 
 // openLegacy reads an unbound value under the current key, or the previous one.
-func (rebinder *FieldCiphertextRebinder) openLegacy(value string) (string, error) {
-	plaintext, err := security.OpenLegacyUnboundField(value, rebinder.secretKey)
+// underPrevious says that only the previous key opened it.
+func (rebinder *FieldCiphertextRebinder) openLegacy(value string) (plaintext string, underPrevious bool, err error) {
+	plaintext, err = security.OpenLegacyUnboundField(value, rebinder.secretKey)
 	if err != nil && len(rebinder.previousSecretKey) > 0 {
-		return security.OpenLegacyUnboundField(value, rebinder.previousSecretKey)
+		plaintext, err = security.OpenLegacyUnboundField(value, rebinder.previousSecretKey)
+		return plaintext, err == nil, err
 	}
-	return plaintext, err
+	return plaintext, false, err
 }
 
 // CountNeedingPreviousKey is the number of stored values that open under the
 // previous key and not under the current one: what still needs that key. An
-// unbound value the pass refused to convert counts too. It writes nothing.
+// unbound value the pass left or refused counts too. It writes nothing.
 func (rebinder *FieldCiphertextRebinder) CountNeedingPreviousKey(ctx context.Context) (int, error) {
 	if len(rebinder.previousSecretKey) == 0 {
 		return 0, nil
@@ -119,11 +134,8 @@ func (rebinder *FieldCiphertextRebinder) needsPreviousKey(column FieldCiphertext
 	if column.LegacyPlaintext == nil {
 		return false
 	}
-	if _, err := security.OpenLegacyUnboundField(row.Value, rebinder.secretKey); err == nil {
-		return false
-	}
-	_, err := rebinder.openLegacy(row.Value)
-	return err == nil
+	_, underPrevious, _ := rebinder.openLegacy(row.Value)
+	return underPrevious
 }
 
 // FieldCiphertextStore is the storage side of the rebinder.
@@ -201,13 +213,18 @@ type FieldRebindOutcome struct {
 	// in from another account, and the unbound format cannot say which. Left
 	// untouched.
 	Duplicated int
+	// AwaitingReencrypt rows hold a legacy value that only the previous key
+	// opens. The boot pass leaves them for `ovumcy reencrypt-fields`, and the
+	// reader refuses them until then.
+	AwaitingReencrypt int
 	// ProbesExhausted counts unclassified rows whose search for a foreign
 	// binding stopped at the probe budget: they are in Unreadable or Refused,
 	// and a transplant among them may have gone unnoticed.
 	ProbesExhausted int
 }
 
-// Pending is the number of rows this pass could not leave bound.
+// Pending is the number of rows this pass could not leave bound, without the
+// ones it leaves for `ovumcy reencrypt-fields`.
 func (outcome FieldRebindOutcome) Pending() int {
 	return outcome.Unreadable + outcome.Raced + outcome.Refused + outcome.Transplanted + outcome.Duplicated
 }
@@ -322,7 +339,7 @@ func (rebinder *FieldCiphertextRebinder) scanColumn(ctx context.Context, column 
 				scan.plaintextCount[rebinder.digestOf(plaintext)]++
 				continue
 			}
-			if plaintext, err := rebinder.openLegacy(row.Value); err == nil {
+			if plaintext, _, err := rebinder.openLegacy(row.Value); err == nil {
 				scan.plaintextCount[rebinder.digestOf(plaintext)]++
 			}
 		}
@@ -417,7 +434,7 @@ func (rebinder *FieldCiphertextRebinder) rebindRow(ctx context.Context, column F
 		outcome.Refused++
 		return nil
 	}
-	plaintext, err := rebinder.openLegacy(row.Value)
+	plaintext, underPrevious, err := rebinder.openLegacy(row.Value)
 	if err != nil || row.OwnerID == 0 {
 		if rebinder.noteIfTransplanted(column, row, scan, outcome) {
 			return nil
@@ -437,6 +454,10 @@ func (rebinder *FieldCiphertextRebinder) rebindRow(ctx context.Context, column F
 	if scan.plaintextCount[rebinder.digestOf(plaintext)] > 1 {
 		outcome.Duplicated++
 		log.Printf("field rebind: %s NOT converted, legacy value shared by several accounts, owner id=%d", column.Name, row.OwnerID)
+		return nil
+	}
+	if underPrevious && !rebinder.convertPrevious {
+		outcome.AwaitingReencrypt++
 		return nil
 	}
 	bound, err := security.EncryptField(plaintext, rebinder.secretKey, aad)

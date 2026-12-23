@@ -94,6 +94,44 @@ func TestMustRebindFieldCiphertextsConvertsAV250DatabaseOnStart(t *testing.T) {
 	if output.Len() != 0 {
 		t.Fatalf("a second start with nothing to convert must stay silent, got %q", output.String())
 	}
+
+	// The same row, sealed by the key now given as the previous one: left, and
+	// said.
+	if err := database.Model(&models.User{}).Where("id = ?", owner.ID).Update("totp_secret", legacy).Error; err != nil {
+		t.Fatalf("seed legacy secret: %v", err)
+	}
+	mustRebindFieldCiphertexts(repositories, []byte(strongTestKey), key)
+	stored, err = repositories.Users.FindByID(context.Background(), owner.ID)
+	if err != nil || stored.TOTPSecret != legacy {
+		t.Fatalf("a start rewrote a value only the previous key opens (err=%v)", err)
+	}
+	for _, want := range []string{"1 row(s) in the oldest format, sealed with the previous key, wait for `ovumcy reencrypt-fields`", "1 stored field(s) still need it"} {
+		if !strings.Contains(output.String(), want) {
+			t.Fatalf("the start lacks %q: %q", want, output.String())
+		}
+	}
+}
+
+// Every start records the form and key it reads, over what an earlier one
+// recorded.
+func TestASVS_V11_2_2_AStartRecordsTheFieldFormatItReads(t *testing.T) {
+	database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "field-format.db")})
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	t.Cleanup(func() { closeDatabase(database) })
+	repositories := db.NewRepositories(database)
+	for _, key := range []string{leftBehind, strongTestKey} {
+		mustRecordFieldFormat(repositories, []byte(key))
+		want, err := security.FieldFormatMarker([]byte(key))
+		if err != nil {
+			t.Fatalf("marker: %v", err)
+		}
+		got, found, err := repositories.AppState.Get(context.Background(), models.AppStateKeyFieldCiphertextFormat)
+		if err != nil || !found || got != want {
+			t.Fatalf("recorded %q (found=%t, err=%v), want %q", got, found, err, want)
+		}
+	}
 }
 
 // TestFieldCiphertextRebindStartupMessages pins the operator-facing lines:

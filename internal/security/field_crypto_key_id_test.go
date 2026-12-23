@@ -51,6 +51,12 @@ func TestASVS_V11_2_2_StoredFieldNamesItsKey(t *testing.T) {
 	if FieldSealedUnder(goldenFieldCiphertextAAD, key) || FieldSealedUnder(sealed, nil) {
 		t.Fatal("FieldSealedUnder accepted a value without an id, or no key")
 	}
+	if marker, err := FieldFormatMarker(key); err != nil || marker != "v2."+goldenFieldKeyID {
+		t.Fatalf("FieldFormatMarker = %q, %v", marker, err)
+	}
+	if _, err := FieldFormatMarker(nil); err == nil {
+		t.Fatal("an empty key has no format marker")
+	}
 	if _, err := FieldKeyID(nil); err == nil {
 		t.Fatal("an empty key has no key id")
 	}

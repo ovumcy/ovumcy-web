@@ -15,7 +15,7 @@ import (
 // compare-and-set on the exact value read. It is keyed on the data, so an
 // interrupted run is continued by running it again and a finished one writes
 // nothing. A value that opens under neither key is left byte for byte. It never
-// opens the unbound format: the boot rebinder is the one place that does.
+// opens the unbound format: the rebinder is the one place that does.
 type FieldCiphertextReencryptor struct {
 	store             FieldCiphertextStore
 	secretKey         []byte

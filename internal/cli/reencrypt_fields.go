@@ -26,6 +26,24 @@ func previousKeyBytes(previous []PreviousSecretKey) []byte {
 	return []byte(previous[0])
 }
 
+// journaledFieldStore opens the journal row before the first rewrite, so that a
+// run killed half way leaves a "failed" row.
+type journaledFieldStore struct {
+	services.FieldCiphertextStore
+	openRow func(ctx context.Context) error
+	opened  bool
+}
+
+func (store *journaledFieldStore) ReplaceFieldCiphertextCAS(ctx context.Context, column string, row models.FieldCiphertextRow, newValue string) (bool, error) {
+	if !store.opened {
+		if err := store.openRow(ctx); err != nil {
+			return false, err
+		}
+		store.opened = true
+	}
+	return store.FieldCiphertextStore.ReplaceFieldCiphertextCAS(ctx, column, row, newValue)
+}
+
 const reencryptFieldsUsage = "usage: ovumcy reencrypt-fields"
 
 // RunReencryptFieldsCommand is `ovumcy reencrypt-fields`: it seals every stored
@@ -47,15 +65,22 @@ func runReencryptFieldsCommand(databaseConfig db.Config, fencePath string, secre
 
 	ctx, cancel := bootstrap.PassContext()
 	defer cancel()
-	action := operatorAction{command: "reencrypt-fields", unchanged: new(bool)}
+	action := operatorAction{command: "reencrypt-fields", unchanged: new(bool), openRow: new(uint)}
 	return runJournaled(repositories.OperatorActions, action, func() error {
 		if err := confirmServerStartedWithKey(ctx, repositories.AppState, []byte(secretKey)); err != nil {
 			return err
 		}
-		reencryptor := services.NewFieldCiphertextReencryptor(repositories.FieldCiphertexts, []byte(secretKey)).
+		store := &journaledFieldStore{FieldCiphertextStore: repositories.FieldCiphertexts, openRow: func(ctx context.Context) error {
+			return openOperatorAction(ctx, repositories.OperatorActions, action)
+		}}
+		rewritten, err := convertUnboundPreviousKeyValues(ctx, store, []byte(secretKey), []byte(previousSecretKey), output)
+		if err != nil {
+			return markOperatorWriteFailed(err)
+		}
+		reencryptor := services.NewFieldCiphertextReencryptor(store, []byte(secretKey)).
 			WithPreviousSecretKey([]byte(previousSecretKey))
 		outcomes, runErr := reencryptor.Run(ctx)
-		rewritten, unopened, pending := 0, 0, 0
+		unopened, pending := 0, 0
 		for _, outcome := range outcomes {
 			rewritten += outcome.Rewritten
 			unopened += outcome.Unopened
@@ -81,9 +106,31 @@ func runReencryptFieldsCommand(databaseConfig db.Config, fencePath string, secre
 	})
 }
 
-// confirmServerStartedWithKey refuses a run before the server has started with
-// this SECRET_KEY: a server still on the old key could not read what the run
-// writes. The evidence is the key epoch the server records at boot.
+// convertUnboundPreviousKeyValues converts the two-factor secrets in the oldest
+// format that only the previous key opens, which a start leaves alone. It
+// applies the start's own checks for copied and moved values, over the whole
+// instance, and returns how many it converted.
+func convertUnboundPreviousKeyValues(ctx context.Context, store services.FieldCiphertextStore, secretKey []byte, previousSecretKey []byte, output io.Writer) (int, error) {
+	if len(previousSecretKey) == 0 {
+		return 0, nil
+	}
+	outcomes, err := services.NewFieldCiphertextRebinder(store, secretKey).
+		WithPreviousSecretKey(previousSecretKey).ConvertPreviousKeyValues().Run(ctx)
+	converted := 0
+	for _, outcome := range outcomes {
+		if outcome.Rewritten > 0 {
+			converted += outcome.Rewritten
+			_, _ = fmt.Fprintf(output, "%s: %d converted from the oldest format\n", outcome.Column, outcome.Rewritten)
+		}
+	}
+	return converted, err
+}
+
+// confirmServerStartedWithKey refuses a run before a server of this release has
+// started with this SECRET_KEY: one still on the old key, or on an older
+// release, could not read what the run writes. The evidence is what a start
+// records: the key epoch, which every release writes, and the field format,
+// which an older one does not.
 func confirmServerStartedWithKey(ctx context.Context, appState interface {
 	Get(ctx context.Context, key string) (string, bool, error)
 }, secretKey []byte) error {
@@ -97,6 +144,17 @@ func confirmServerStartedWithKey(ctx context.Context, appState interface {
 	}
 	if !found || stored != epoch {
 		return errors.New("nothing was changed: the server has not started with this SECRET_KEY. Restart the server with the new key first (and the old one in SECRET_KEY_PREVIOUS), then run this command again")
+	}
+	format, err := security.FieldFormatMarker(secretKey)
+	if err != nil {
+		return err // codecov:ignore -- the epoch above already refused an empty key
+	}
+	stored, found, err = appState.Get(ctx, models.AppStateKeyFieldCiphertextFormat)
+	if err != nil {
+		return fmt.Errorf("read the server's field format: %w", err)
+	}
+	if !found || stored != format {
+		return errors.New("nothing was changed: no server of this release has started with this SECRET_KEY, and an older one cannot read what this command writes. Update the server to this release, start it, then run this command again")
 	}
 	return nil
 }
@@ -115,13 +173,13 @@ func reportPreviousKeyNeed(ctx context.Context, repositories *db.Repositories, s
 		return err
 	}
 	if needing > 0 {
-		_, _ = fmt.Fprintf(output, "Keep the previous key: %d stored field(s) still need it. If running this again does not change that, the server refused to convert them at its start: its log says why and names the account of a copied or moved value, and `ovumcy reset-password --full <email>` clears it.\n", needing)
+		_, _ = fmt.Fprintf(output, "Keep the previous key: %d stored field(s) still need it. If running this again does not change that, they were refused as copied values: the \"field rebind\" lines of this run name the accounts, and `ovumcy reset-password --id <id> --full` clears them.\n", needing)
 		return nil
 	}
 	if unopened > 0 {
 		_, _ = fmt.Fprintf(output, "%d stored field(s) open under neither key. If two-factor sign-in or reminders stopped at the rotation, the previous key is not the one that sealed them: correct it (a key that was read from a file has to come from that same file, through SECRET_KEY_PREVIOUS_FILE), restart the server and run this again. Otherwise the previous key can be removed.\n", unopened)
 		return nil
 	}
-	_, _ = fmt.Fprintln(output, "It is safe to remove the previous key: unset SECRET_KEY_PREVIOUS / SECRET_KEY_PREVIOUS_FILE and restart the server. Keep a copy of that key as long as you keep backups made before this run.")
+	_, _ = fmt.Fprintln(output, "It is safe to remove the previous key, once no other server or scheduled command still runs with it as its SECRET_KEY (what such a process saves needs that key; stop it and run this again): unset SECRET_KEY_PREVIOUS / SECRET_KEY_PREVIOUS_FILE and restart the server. Keep a copy of that key as long as you keep backups made before this run.")
 	return nil
 }
