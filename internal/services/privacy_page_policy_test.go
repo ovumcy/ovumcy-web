@@ -133,6 +133,15 @@ func TestBuildPrivacyBackNavigationAppliesTheWholeBackValuePolicy(t *testing.T) 
 		{name: "absolute url", raw: "https://evil.example/path", want: fallback},
 		{name: "protocol relative", raw: "//evil.example", want: fallback},
 		{name: "empty falls back", raw: "", want: fallback},
+		// The back link says "back", so it may not start a provider sign-in, in
+		// any spelling the browser and the router resolve to that route.
+		{name: "sign-in start", raw: "/auth/oidc/start", want: fallback},
+		{name: "sign-in start in another case", raw: "/Auth/OIDC/start", want: fallback},
+		{name: "sign-in start with a trailing slash", raw: "/auth/oidc/start/", want: fallback},
+		{name: "sign-in start behind dot segments", raw: "/calendar/../auth/./oidc/start", want: fallback},
+		{name: "sign-in start with a query", raw: "/auth/oidc/start?month=2026-08", want: fallback},
+		{name: "provider sign-out", raw: "/auth/oidc/logout/redirect", want: fallback},
+		{name: "the code page is one to return to", raw: "/auth/2fa", want: "/auth/2fa"},
 		// Positive controls: real navigation must still work.
 		{name: "a real month survives", raw: "/calendar?month=2026-08", want: "/calendar?month=2026-08"},
 		{name: "a plain path survives", raw: "/settings", want: "/settings"},
