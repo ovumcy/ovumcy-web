@@ -40,7 +40,8 @@ type answerPart func(ctx context.Context) ([]byte, error)
 // with no longer stands.
 var errAnswerSessionEnded = errors.New("the session ended while its answer was on the way")
 
-// errAnswerClientLeft is the end of an answer whose client stopped reading it.
+// errAnswerClientLeft is the end of an answer whose client left, or read it more
+// slowly than the server's write timeout allows.
 var errAnswerClientLeft = errors.New("the client left while its answer was on the way")
 
 // historyReadTurns gives every request a turn it takes with its first
@@ -142,7 +143,12 @@ func (handler *Handler) sendParts(c fiber.Ctx, owner uint, days int, next answer
 	})
 	context.AfterFunc(ctx, finish)
 	streaming = true
-	return c.SendStream(&partStream{ctx: ctx, next: next, built: built, finish: finish, onEnd: onEnd})
+	stream := &partStream{ctx: ctx, next: next, built: built, finish: finish, onEnd: onEnd}
+	// The server closes the body of a HEAD unread, which is not a client leaving.
+	if c.Method() == fiber.MethodHead {
+		stream.tell(nil)
+	}
+	return c.SendStream(stream)
 }
 
 // partStream is the body of a long answer.
