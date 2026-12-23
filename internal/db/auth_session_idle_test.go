@@ -150,6 +150,44 @@ func TestASVS_V7_3_1_AClockSetBackDoesNotStretchTheIdleLimit(t *testing.T) {
 	}
 }
 
+// ASVS V7.4.1: a server clock that runs days ahead sweeps rows whose tokens are
+// still valid once it is set right. An ended session must stay ended after that,
+// and its row still goes in the end. Control: a session that was never ended is
+// swept as soon as it expires.
+func TestASVS_V7_4_1_AClockRunAheadAndBackDoesNotReviveAnEndedSession(t *testing.T) {
+	repo := NewUserRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/sweep-clock.db"))
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	owner := createUserForTimezoneTest(t, repo, "sweep-clock@example.com")
+	ended := authSessionFixture(owner.ID, "hash-ended", now)
+	live := authSessionFixture(owner.ID, "hash-live", now)
+	for _, session := range []models.AuthSession{ended, live} {
+		if err := repo.RegisterAuthSession(ctx, session); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if done, err := repo.RevokePriorAuthSession(ctx, owner.ID, ended.SIDHash, now); err != nil || !done {
+		t.Fatalf("end the session: done=%v err=%v", done, err)
+	}
+
+	if err := repo.sweepExpiredAuthSessions(ctx, now.Add(10*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := repo.findAuthSession(ctx, owner.ID, live.SIDHash); err != nil || found {
+		t.Fatalf("control: the sweep kept a session that expired without being ended: found=%v err=%v", found, err)
+	}
+	if gone, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, ended, now); err != nil || !gone {
+		t.Fatalf("with the clock set right: gone=%v err=%v, want the ended session refused", gone, err)
+	}
+
+	if err := repo.sweepExpiredAuthSessions(ctx, now.Add(32*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := repo.findAuthSession(ctx, owner.ID, ended.SIDHash); err != nil || found {
+		t.Fatalf("the ended row was never swept: found=%v err=%v", found, err)
+	}
+}
+
 // ASVS V7.3.1: a database that takes no write cannot switch the limit off. The
 // session is refused by its last recorded activity, on every request.
 func TestASVS_V7_3_1_AnIdleSessionIsRefusedWhenNothingCanBeWritten(t *testing.T) {

@@ -41,6 +41,9 @@ type AuthSessionIdleLimits struct {
 	// own write, and not recorded as used, which would revive the session if that
 	// write fails.
 	ForSignOut bool
+	// PastLimit, when set, is told that ForSignOut let a session past its limit
+	// through, so the sign-out can be recorded as such.
+	PastLimit *bool
 }
 
 // Exceeded judges a session by its recorded activity. A time as far ahead of now

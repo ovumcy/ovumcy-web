@@ -27,10 +27,23 @@ func (repo *UserRepository) RegisterAuthSession(ctx context.Context, session mod
 	if err := insertAuthSession(repo.database.WithContext(ctx), session); err != nil {
 		return err
 	}
-	// Housekeeping, never part of the registration: an expired row names a token
-	// no request can present any more.
-	_ = repo.database.WithContext(ctx).Where("expires_at <= ?", time.Now().UTC()).Delete(&models.AuthSession{}).Error
+	// Housekeeping, never part of the registration.
+	_ = repo.sweepExpiredAuthSessions(ctx, time.Now())
 	return nil
+}
+
+// endedAuthSessionGrace is how long the row of an ended session outlives its
+// token. A server clock that ran ahead makes a valid token look expired, and
+// without its row ResolveAuthSessionRecord would register the ended session as
+// live once the clock is set right.
+const endedAuthSessionGrace = 30 * 24 * time.Hour
+
+// sweepExpiredAuthSessions deletes rows whose token no request can present any
+// more.
+func (repo *UserRepository) sweepExpiredAuthSessions(ctx context.Context, now time.Time) error {
+	return repo.database.WithContext(ctx).
+		Where("(revoked_at IS NULL AND expires_at <= ?) OR expires_at <= ?", now.UTC(), now.UTC().Add(-endedAuthSessionGrace)).
+		Delete(&models.AuthSession{}).Error
 }
 
 // insertAuthSession writes one registry row on the handle it is given, which is
@@ -81,6 +94,9 @@ func (repo *UserRepository) ResolveAuthSessionRecord(ctx context.Context, limits
 	}
 	if limits.Exceeded(row, now) {
 		if limits.ForSignOut {
+			if limits.PastLimit != nil {
+				*limits.PastLimit = true
+			}
 			return false, nil
 		}
 		// The tombstone keeps the session ended if the limit is raised later. This

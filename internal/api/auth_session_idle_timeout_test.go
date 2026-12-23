@@ -160,6 +160,46 @@ func TestASVS_V7_4_1_SignOutPastTheIdleLimitIsAWholeSignOut(t *testing.T) {
 	})
 }
 
+// ASVS V16.2.1: the audit line of a sign-out says when the session was already
+// past its idle limit, on the success and on a refused write alike. Control: a
+// sign-out inside the limit carries no such field.
+func TestASVS_V16_2_1_ASignOutPastTheIdleLimitIsMarkedInTheAuditStream(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		unused     time.Duration
+		failWrite  bool
+		wantStatus string
+		wantIdle   bool
+	}{
+		{name: "inside the limit", unused: 5 * time.Minute, wantStatus: "success"},
+		{name: "past the limit", unused: 31 * time.Minute, wantStatus: "success", wantIdle: true},
+		{name: "past the limit, write refused", unused: 31 * time.Minute, failWrite: true, wantStatus: "failure", wantIdle: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{auditLogEnabled: true, enableCSRF: true})
+			user := createOnboardingTestUser(t, database, "idle-audit@example.com", "StrongPass1", true)
+			authCookie := loginAndExtractAuthCookieWithCSRF(t, app, user.Email, "StrongPass1")
+			csrfCookie, csrfToken := mustCSRFPairForAuthCookie(t, app, authCookie)
+			ageAuthSessions(t, database, user.ID, tc.unused)
+			if tc.failWrite {
+				if err := database.Exec(`CREATE TRIGGER fail_signout BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'injected'); END`).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			request := httptest.NewRequest(http.MethodPost, "/logout", strings.NewReader(url.Values{"csrf_token": {csrfToken}}.Encode()))
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			request.Header.Set("Cookie", joinCookieHeader(authCookie, cookiePair(csrfCookie)))
+			_, logged := captureAuditedRequest(t, app, request)
+
+			line := securityEventLine(t, logged, "auth.logout", tc.wantStatus)
+			if got := strings.Contains(line, `idle="true"`); got != tc.wantIdle {
+				t.Fatalf("idle mark = %v, want %v in %q", got, tc.wantIdle, line)
+			}
+		})
+	}
+}
+
 func storedSessionVersion(t *testing.T, database *gorm.DB, userID uint) int {
 	t.Helper()
 	var user models.User

@@ -47,7 +47,7 @@ What the idle limits do not cover:
 - Any request with the cookie counts as use. A dashboard left open reloads itself once when the day changes, so a remembered session on it stays in use until its absolute TTL.
 - A session issued by a release older than the signed-in-devices registry has no recorded activity. It counts as used on its first request after the upgrade.
 - The operator can turn either limit off or make it longer (`SESSION_IDLE_TIMEOUT`, `REMEMBER_ME_IDLE_TIMEOUT`). The server then prints a warning on every start.
-- A cookie past its idle limit can still sign the account out, as long as no other request has presented it since. Whoever holds it can therefore end every session of the account and, when provider logout applies, receives the provider's sign-out address with the ID token in it. It opens nothing else.
+- A cookie past its idle limit can still sign the account out, as long as no other request has presented it since. Whoever holds it can therefore end every session of the account and, when provider logout applies, receives the provider's sign-out address with the ID token in it. It opens nothing else. With `AUDIT_LOG_ENABLED=true` the `auth.logout` line of such a sign-out carries `idle="true"`.
 - An idle refusal ends the session here, not at the identity provider. While the provider's own session lives, an SSO account signs in again with one click and proves nothing at the provider; only Ovumcy's own second factor, where it is on, is asked again. The provider's session lifetime decides how long that lasts (see [OIDC](../oidc.md#how-logout-works)).
 
 The limits are test-enforced; see `SECURITY.md`. The choice of values is a design decision, revisited if the deployment model changes (see [Threat Model](threat-model.md)).

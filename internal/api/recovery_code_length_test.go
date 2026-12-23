@@ -76,6 +76,48 @@ func TestASVS_V11_5_1_AThreeGroupCodeStillRedeemsAndIsSpent(t *testing.T) {
 	})
 }
 
+// ASVS V16.2.5, V11.5.1: neither length reaches a log line when its groups are
+// typed with spaces, whole or in part, and ordinary text around it survives.
+func TestASVS_V16_2_5_ARecoveryCodeTypedWithSpacesIsRedactedFromLogs(t *testing.T) {
+	minted, err := services.GenerateRecoveryCode()
+	if err != nil {
+		t.Fatalf("GenerateRecoveryCode: %v", err)
+	}
+	for _, code := range []string{minted, threeGroupRecoveryCode} {
+		body := strings.TrimPrefix(code, "OVUM-")
+		half := strings.LastIndex(body[:len(body)/2+1], "-")
+		for name, spelling := range map[string]string{
+			"spaces":                 strings.ReplaceAll(code, "-", " "),
+			"lowercase":              strings.ToLower(strings.ReplaceAll(code, "-", " ")),
+			"space on each side":     strings.ReplaceAll(code, "-", " - "),
+			"two spaces and a tab":   strings.ReplaceAll(code, "-", "  \t"),
+			"space after the prefix": "OVUM " + body,
+			"prefix, then unbroken":  "OVUM " + strings.ReplaceAll(body, "-", ""),
+			"one space inside":       "OVUM-" + body[:half] + " " + body[half+1:],
+			"one space at the end":   code[:len(code)-5] + " " + code[len(code)-4:],
+			"glued to a word":        "code=xOVUM " + body,
+		} {
+			got := SafeLogError(errors.New("rejected value " + spelling + " / refused"))
+			for _, group := range strings.Split(body, "-") {
+				if strings.Contains(strings.ToUpper(got), group) {
+					t.Errorf("%s: SafeLogError left %q of %q in %q", name, group, spelling, got)
+				}
+			}
+			if !strings.HasPrefix(got, "rejected value ") || !strings.HasSuffix(got, " / refused") {
+				t.Errorf("%s: SafeLogError took the text around the code: %q", name, got)
+			}
+		}
+	}
+	for _, message := range []string{
+		"ovum release estimate unavailable",
+		"no ovum row for 2026-07-26, status 503",
+	} {
+		if got := SafeLogError(errors.New(message)); got != message {
+			t.Errorf("SafeLogError(%q) = %q, want it unchanged", message, got)
+		}
+	}
+}
+
 // ASVS V11.5.1: neither length reaches a log line, in any spelling the input
 // normalizer accepts without spaces.
 func TestASVS_V11_5_1_BothRecoveryCodeLengthsAreRedactedFromLogs(t *testing.T) {
