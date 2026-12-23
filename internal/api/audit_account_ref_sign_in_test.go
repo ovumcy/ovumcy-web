@@ -30,7 +30,7 @@ func wantAuditAccountRef(t *testing.T, email string) string {
 
 // ASVS V16.2.1: every second-factor line says whose account it is, a refusal
 // that never loads the account included, and says "unknown" when the request
-// carries no grant to name one.
+// carries no grant to name one, or one whose account is gone.
 func TestASVS_V16_2_1_SecondFactorEventsNameTheAccount(t *testing.T) {
 	originalWriter := log.Writer()
 	defer log.SetOutput(originalWriter)
@@ -54,11 +54,12 @@ func TestASVS_V16_2_1_SecondFactorEventsNameTheAccount(t *testing.T) {
 	submit(pending, "not-a-code")
 	submit(pending, code)
 	submit("", code)
+	submit(sealTOTPPendingCookieForTest(t, []byte(testAppSecretKey), user.ID+1000, false), code)
 	log.SetOutput(originalWriter)
 
 	securityEventLine(t, out.String(), "auth.2fa", "success")
 	ref := wantAuditAccountRef(t, user.Email)
-	if got, want := auditLineRefs(out.String(), "auth.2fa"), []string{ref, ref, auditAccountUnknown}; !slices.Equal(got, want) {
+	if got, want := auditLineRefs(out.String(), "auth.2fa"), []string{ref, ref, auditAccountUnknown, auditAccountUnknown}; !slices.Equal(got, want) {
 		t.Fatalf("auth.2fa account_ref = %v, want %v\n%s", got, want, out.String())
 	}
 	if strings.Contains(out.String(), user.Email) {
