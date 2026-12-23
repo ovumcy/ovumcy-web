@@ -241,7 +241,8 @@ Notes:
   catches the day up, and the idempotency watermark below means a retry never
   re-sends a reminder an earlier attempt already delivered.
 - On graceful shutdown (`SIGINT`/`SIGTERM`), the server waits briefly for an
-  in-flight pass to finish before closing the database.
+  in-flight pass to finish before closing the database. A reminder whose request
+  the stop cuts off is sent again by the next pass.
 - It reuses the exact same delivery path, idempotency watermark, and security
   hardening as the `ovumcy notify` CLI (below) — running both is unnecessary
   but not harmful.

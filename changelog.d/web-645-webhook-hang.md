@@ -10,3 +10,8 @@
 
 - **Reminders to a slow address no longer delay the others.** The pass sends to up to eight accounts at a
   time instead of one, so an address that takes its full 10 seconds holds one place, not the whole pass.
+
+### Fixed
+
+- **Stopping the server no longer loses a reminder that was on its way out.** A request the stop cut off
+  counted as sent, so that reminder never came. The next pass now sends it.

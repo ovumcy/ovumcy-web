@@ -208,6 +208,35 @@ func TestNotifyPassEndsAndRunsAgainPastAnEndpointThatHoldsItsConnection(t *testi
 	}
 }
 
+// stoppingDeliverer stops the server while its request is on the wire.
+type stoppingDeliverer struct{ stop context.CancelFunc }
+
+func (deliverer stoppingDeliverer) Deliver(ctx context.Context, _ string, _ WebhookPayload) error {
+	deliverer.stop()
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// The claim is taken before the request, so a stop that cut the request off and
+// kept the claim would lose the reminder for the whole cycle.
+func TestNotifyPassCutOffByAStopLeavesTheReminderForTheNext(t *testing.T) {
+	fixture := newWebhookRevocationFixture(t, "notify-cut-off-by-a-stop")
+	logs := stubLogReader{byUser: map[uint][]models.DailyLog{fixture.ownerID: fixture.logs}}
+	disclaimer := stubDisclaimer{text: "not medical advice"}
+
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	report, err := NewWebhookNotifyService(fixture.repo, logs, stubDecryptor{}, stoppingDeliverer{stop: stop}, disclaimer).RunOnce(ctx, fixture.now, time.UTC, false)
+	if err != nil || report.Due != 1 || report.Failed != 1 {
+		t.Fatalf("the pass the stop cut off: %+v, %v; want its one reminder failed", report, err)
+	}
+
+	report, deliverer := fixture.runPass(t, nil)
+	if report.Sent != 1 || len(deliverer.deliveries()) != 1 {
+		t.Errorf("the next pass: %+v with %d requests, want the reminder sent", report, len(deliverer.deliveries()))
+	}
+}
+
 type panickingDeliverer struct{}
 
 func (panickingDeliverer) Deliver(context.Context, string, WebhookPayload) error {
