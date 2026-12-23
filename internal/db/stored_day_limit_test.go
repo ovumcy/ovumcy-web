@@ -13,6 +13,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/ovumcy/ovumcy-web/internal/historygate"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
@@ -191,6 +192,66 @@ func assertStoredDayLimitHolds(t *testing.T, database *gorm.DB) {
 		}
 	}
 	assertStored(limit)
+}
+
+// A failed check writes nothing, and a history read that lost a query or its
+// turn is an error, never a shorter history.
+func TestStoredDayChecksAndHistoryReadsSurfaceTheirFailures(t *testing.T) {
+	database := openStoredDayLimitSQLite(t)
+	repo := NewRepositories(database).DailyLogs
+	userID := createDailyLogTestUser(t, database, "failed-checks@example.com")
+	first := time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC)
+	seedStoredDays(t, database, userID, first, 1)
+
+	queryFailed := errors.New("query failed")
+	var failOn int
+	var queries int
+	if err := database.Callback().Query().Before("gorm:query").Register("test:fail_nth", func(tx *gorm.DB) {
+		if queries++; queries == failOn {
+			_ = tx.AddError(queryFailed)
+		}
+	}); err != nil {
+		t.Fatalf("register the failing query: %v", err)
+	}
+	fails := func(name string, query int, call func() error) {
+		t.Helper()
+		queries, failOn = 0, query
+		err := call()
+		failOn = 0
+		if !errors.Is(err, queryFailed) {
+			t.Errorf("%s with query %d failed: err = %v, want the failure", name, query, err)
+		}
+	}
+	entry := func() *models.DailyLog {
+		return &models.DailyLog{UserID: userID, Date: first.AddDate(0, 0, 1), Mood: 3}
+	}
+	for query := 1; query <= 2; query++ { // the owner's row, then the count
+		fails("Create", query, func() error { return repo.Create(context.Background(), entry()) })
+		fails("createPeriodDayIfRoom", query, func() error { return createPeriodDayIfRoom(database, entry()) })
+	}
+	for query := 1; query <= 2; query++ { // the days, then which have a note
+		fails("ListByUser", query, func() error {
+			_, err := repo.ListByUser(context.Background(), userID)
+			return err
+		})
+	}
+	if got := storedDays(t, database, userID); got != 1 {
+		t.Fatalf("the failed writes left %d days, want 1", got)
+	}
+
+	gate := historygate.New(1)
+	release, err := gate.Acquire(t.Context(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	expired, cancel := context.WithCancel(t.Context())
+	cancel()
+	waiting, end := gate.Bind(expired)
+	defer end()
+	if logs, err := repo.ListByUser(waiting, userID); !errors.Is(err, context.Canceled) || logs != nil {
+		t.Fatalf("a read whose turn never came = %d days, %v", len(logs), err)
+	}
 }
 
 // A history read leaves the text of the notes out, says which days have one,
