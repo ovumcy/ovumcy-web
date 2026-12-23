@@ -6,8 +6,10 @@ import (
 	"log"
 	"maps"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -310,21 +312,22 @@ type notifyScope struct {
 }
 
 func (service *WebhookNotifyService) run(ctx context.Context, now time.Time, location *time.Location, dryRun bool, scope notifyScope) (NotifyReport, error) {
-	report := NotifyReport{DryRun: dryRun}
+	pass := &notifyPass{report: NotifyReport{DryRun: dryRun}}
 
 	records, err := service.users.ListAllForNotify(ctx)
 	if err != nil {
-		return report, fmt.Errorf("list owners for notify: %w", err)
+		return pass.report, fmt.Errorf("list owners for notify: %w", err)
 	}
 
 	withheldOwnersByLocale := map[string]int{}
-	for i := range records {
-		record := records[i]
-		report.OwnersScanned++
-		if service.processOwner(ctx, record, now, location, dryRun, scope, &report) {
+	pass.eachOwner(records, func(record models.WebhookNotifyRecord) {
+		pass.report.OwnersScanned++
+		if service.processOwner(ctx, record, now, location, dryRun, scope, pass) {
 			withheldOwnersByLocale[record.InterfaceLanguage]++
 		}
-	}
+	})
+	report := pass.report
+	slices.Sort(report.OwnerIDsFailed)
 	// One line per locale per pass: a missing copy key withholds every owner on
 	// that locale, and a line per owner would repeat one cause. It names the
 	// locale and a count only.
@@ -332,6 +335,58 @@ func (service *WebhookNotifyService) run(ctx context.Context, now time.Time, loc
 		log.Printf("webhook notify withheld: reason=disclaimer_blank locale=%q owners=%d", locale, withheldOwnersByLocale[locale])
 	}
 	return report, nil
+}
+
+// notifyPassConcurrency is how many owners' requests one pass keeps on the wire
+// at a time, so an endpoint that takes its whole webhookDeliveryTimeout holds one
+// place and the owners after it are served from the others.
+const notifyPassConcurrency = 8
+
+// notifyPass is one pass over the owners. Only the requests overlap: every
+// decision, claim, mark and report entry is made under mu, which deliver gives
+// up while its request is out, so the pass puts no more load on the database
+// than one owner at a time does.
+type notifyPass struct {
+	mu     sync.Mutex
+	report NotifyReport
+}
+
+// eachOwner calls visit for every record, in order, holding mu; a visit that
+// waits in deliver lets the next owner start. A panic in a visit stops the pass
+// and is raised again here, on the caller's goroutine, where the scheduler
+// recovers it: on a worker's own it would end the process.
+func (pass *notifyPass) eachOwner(records []models.WebhookNotifyRecord, visit func(models.WebhookNotifyRecord)) {
+	var workers sync.WaitGroup
+	var panicked any
+	next := 0
+	for range min(notifyPassConcurrency, len(records)) {
+		workers.Go(func() {
+			pass.mu.Lock()
+			defer pass.mu.Unlock()
+			defer func() {
+				if r := recover(); r != nil {
+					panicked = r
+					log.Printf("webhook notify: pass panicked; stack:\n%s", debug.Stack())
+				}
+			}()
+			for next < len(records) && panicked == nil {
+				record := records[next]
+				next++
+				visit(record)
+			}
+		})
+	}
+	workers.Wait()
+	if panicked != nil {
+		panic(panicked)
+	}
+}
+
+// deliver sends one request with mu given up, so the other owners go on.
+func (pass *notifyPass) deliver(ctx context.Context, deliverer WebhookDeliverer, target string, payload WebhookPayload) error {
+	pass.mu.Unlock()
+	defer pass.mu.Lock()
+	return deliverer.Deliver(ctx, target, payload)
 }
 
 // processOwner runs the decision-and-delivery for a single owner, mutating the
@@ -345,8 +400,9 @@ func (service *WebhookNotifyService) processOwner(
 	location *time.Location,
 	dryRun bool,
 	scope notifyScope,
-	report *NotifyReport,
+	pass *notifyPass,
 ) bool {
+	report := &pass.report
 	if !record.WebhookEnabled {
 		return false
 	}
@@ -427,7 +483,7 @@ func (service *WebhookNotifyService) processOwner(
 
 	for _, reminder := range due {
 		previousWatermark := watermarkForReminderType(settings, reminder.Type)
-		service.deliverOne(ctx, target, now, report, service.buildPayload(reminder, record.InterfaceLanguage, disclaimer),
+		service.deliverOne(ctx, target, now, pass, service.buildPayload(reminder, record.InterfaceLanguage, disclaimer),
 			func() (bool, error) {
 				return service.users.ClaimWebhookWatermark(ctx, record.ID, reminder.Type, reminder.CycleAnchor, previousWatermark, record.WebhookConfigVersion)
 			},
@@ -437,7 +493,7 @@ func (service *WebhookNotifyService) processOwner(
 	}
 	for _, reminder := range cycleDay.Due {
 		previousSent := reminder.Rule.LastSentOn
-		service.deliverOne(ctx, target, now, report, service.buildCycleDayPayload(reminder, record.InterfaceLanguage, disclaimer),
+		service.deliverOne(ctx, target, now, pass, service.buildCycleDayPayload(reminder, record.InterfaceLanguage, disclaimer),
 			func() (bool, error) {
 				return service.cycleDayRules.ClaimSend(ctx, record.ID, reminder.Rule, reminder.Day, previousSent, record.WebhookConfigVersion)
 			},
@@ -447,7 +503,7 @@ func (service *WebhookNotifyService) processOwner(
 	}
 	if hold := cycleDay.Hold; hold != nil {
 		previousHold := record.WebhookCycleDayHoldSentStart
-		service.deliverOne(ctx, target, now, report, service.buildCycleDayHoldPayload(*hold, record.InterfaceLanguage, disclaimer),
+		service.deliverOne(ctx, target, now, pass, service.buildCycleDayHoldPayload(*hold, record.InterfaceLanguage, disclaimer),
 			func() (bool, error) {
 				return service.users.ClaimWebhookWatermark(ctx, record.ID, DueReminderTypeCycleDayHeld, hold.CycleStart, previousHold, record.WebhookConfigVersion)
 			},
@@ -472,11 +528,12 @@ func (service *WebhookNotifyService) deliverOne(
 	ctx context.Context,
 	target notifyTarget,
 	now time.Time,
-	report *NotifyReport,
+	pass *notifyPass,
 	payload WebhookPayload,
 	claim func() (bool, error),
 	release func() error,
 ) {
+	report := &pass.report
 	report.Due++
 
 	if target.dryRun {
@@ -529,7 +586,7 @@ func (service *WebhookNotifyService) deliverOne(
 		return
 	}
 
-	if err := service.deliverer.Deliver(ctx, target.url, payload); err != nil {
+	if err := pass.deliver(ctx, service.deliverer, target.url, payload); err != nil {
 		// Delivery already logged host-only inside Deliver. Give the claim back so
 		// the watermark is left where this pass found it and the next pass retries;
 		// a claim kept after a failed POST would read exactly like a successful send
