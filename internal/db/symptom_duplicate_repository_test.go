@@ -475,17 +475,23 @@ func TestAMergeNamesTheWriteThatFailedAndKeepsNothing(t *testing.T) {
 		owner := createDailyLogTestUser(t, database, "daylog-text@example.com")
 		survivor := insertRepairSymptom(t, database, owner, "Cramps")
 		absorbed := insertRepairSymptom(t, database, owner, "cramps")
-		day := insertRepairDayLog(t, database, owner, "2026-03-09", `["migraine"]`)
+		day := insertRepairDayLog(t, database, owner, "2026-03-09", "[]")
 
-		_, err := NewSymptomDuplicateRepository(database).MergeDuplicateSymptoms(context.Background(), []models.SymptomMerge{{
-			UserID:   owner,
-			Survivor: models.SymptomType{ID: survivor, UserID: owner},
-			Absorbed: []models.SymptomType{{ID: absorbed, UserID: owner}},
-		}})
-		if err == nil || !strings.Contains(err.Error(), "read symptom references of day log "+uintText(day)) {
-			t.Fatalf("expected the day log to be named by its id, got %v", err)
+		// The decoder's own error would quote the number whole.
+		for stored, word := range map[string]string{`["migraine"]`: "migraine", `[77777777777777777777777]`: "7777777"} {
+			if err := database.Exec("UPDATE daily_logs SET symptom_ids = ? WHERE id = ?", stored, day).Error; err != nil {
+				t.Fatalf("store %s: %v", stored, err)
+			}
+			_, err := NewSymptomDuplicateRepository(database).MergeDuplicateSymptoms(context.Background(), []models.SymptomMerge{{
+				UserID:   owner,
+				Survivor: models.SymptomType{ID: survivor, UserID: owner},
+				Absorbed: []models.SymptomType{{ID: absorbed, UserID: owner}},
+			}})
+			if err == nil || !strings.Contains(err.Error(), "read symptom references of day log "+uintText(day)) {
+				t.Fatalf("expected the day log to be named by its id, got %v", err)
+			}
+			requireNotPrinted(t, err, word)
 		}
-		requireNotPrinted(t, err, "migraine")
 	})
 
 	t.Run("the duplicate row cannot be removed", func(t *testing.T) {
