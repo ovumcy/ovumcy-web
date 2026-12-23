@@ -48,7 +48,9 @@ const reencryptFieldsUsage = "usage: ovumcy reencrypt-fields"
 
 // RunReencryptFieldsCommand is `ovumcy reencrypt-fields`: it seals every stored
 // field (two-factor secrets, webhook addresses, provider-logout hints) under
-// the current key. Its report holds counts only.
+// the current key. Its report holds counts only; the rebinder, which it runs
+// when a previous key is set, also logs the owner id of a value it converts or
+// refuses as copied or moved.
 func RunReencryptFieldsCommand(databaseConfig db.Config, secretKey string, previousSecretKey string, args []string) error {
 	return runReencryptFieldsCommand(databaseConfig, calendarFeedFencePath(), secretKey, previousSecretKey, args, os.Stdout)
 }
