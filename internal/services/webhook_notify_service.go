@@ -487,7 +487,7 @@ func (service *WebhookNotifyService) processOwner(
 			func() (bool, error) {
 				return service.users.ClaimWebhookWatermark(ctx, record.ID, reminder.Type, reminder.CycleAnchor, previousWatermark, record.WebhookConfigVersion)
 			},
-			func() error {
+			func(ctx context.Context) error {
 				return service.users.ReleaseWebhookWatermark(ctx, record.ID, reminder.Type, reminder.CycleAnchor, previousWatermark)
 			})
 	}
@@ -497,7 +497,7 @@ func (service *WebhookNotifyService) processOwner(
 			func() (bool, error) {
 				return service.cycleDayRules.ClaimSend(ctx, record.ID, reminder.Rule, reminder.Day, previousSent, record.WebhookConfigVersion)
 			},
-			func() error {
+			func(ctx context.Context) error {
 				return service.cycleDayRules.ReleaseSend(ctx, record.ID, reminder.Rule.ID, reminder.Day, previousSent)
 			})
 	}
@@ -507,7 +507,7 @@ func (service *WebhookNotifyService) processOwner(
 			func() (bool, error) {
 				return service.users.ClaimWebhookWatermark(ctx, record.ID, DueReminderTypeCycleDayHeld, hold.CycleStart, previousHold, record.WebhookConfigVersion)
 			},
-			func() error {
+			func(ctx context.Context) error {
 				return service.users.ReleaseWebhookWatermark(ctx, record.ID, DueReminderTypeCycleDayHeld, hold.CycleStart, previousHold)
 			})
 	}
@@ -531,7 +531,7 @@ func (service *WebhookNotifyService) deliverOne(
 	pass *notifyPass,
 	payload WebhookPayload,
 	claim func() (bool, error),
-	release func() error,
+	release func(context.Context) error,
 ) {
 	report := &pass.report
 	report.Due++
@@ -593,7 +593,9 @@ func (service *WebhookNotifyService) deliverOne(
 		// and suppress the reminder for good.
 		report.Failed++
 		report.OwnerIDsFailed = appendUniqueID(report.OwnerIDsFailed, target.record.ID)
-		if releaseErr := release(); releaseErr != nil {
+		// A server that stops cancels ctx, which fails every request on the wire;
+		// their claims are given back all the same.
+		if releaseErr := release(context.WithoutCancel(ctx)); releaseErr != nil {
 			log.Printf("webhook notify: watermark release failed after a failed delivery, owner id=%d", target.record.ID)
 		}
 		service.recordFailedDelivery(ctx, target.record, now, err)
