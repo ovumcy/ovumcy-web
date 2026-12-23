@@ -24,14 +24,19 @@ const ssoStartPath = SSORoutePrefix + "/start"
 // It must be mounted ahead of the SSO limiter.
 func RefuseUnclickedSSORequests(handler *Handler) fiber.Handler {
 	return func(c fiber.Ctx) error {
+		reason, refused := embeddedRequestReason(c)
+		action := "auth.oidc_callback"
 		if isSSOStartRequest(c) {
-			if reason, ownPage := ssoStartRefusal(c); !ownPage {
-				return handler.refuseSSORequest(c, "auth.oidc_start", reason)
+			action = "auth.oidc_start"
+			// A HEAD is no navigation and starts nothing: the route answers 404.
+			if !refused && c.Method() != fiber.MethodHead {
+				var ownPage bool
+				reason, ownPage = ssoStartRefusal(c)
+				refused = !ownPage
 			}
-			return c.Next()
 		}
-		if reason, embedded := embeddedRequestReason(c); embedded {
-			return handler.refuseSSORequest(c, "auth.oidc_callback", reason)
+		if refused {
+			return handler.refuseSSORequest(c, action, reason)
 		}
 		return c.Next()
 	}

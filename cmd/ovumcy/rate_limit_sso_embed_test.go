@@ -134,6 +134,9 @@ func TestASVS_V7_6_2_SSOStartsFromElsewhereSpendNoSignInAttempt(t *testing.T) {
 				fixture.requireSentToLogin(t, "start from "+site+" "+path, foreign)
 			}
 		}
+		form := linkedSSOStart
+		form.method, form.path = http.MethodPost, path
+		fixture.requireSentToLogin(t, "form on another site, "+path, form)
 		own := ownSSOStart
 		own.path = path
 		fixture.requireReached(t, "own start after them, "+path, own)
