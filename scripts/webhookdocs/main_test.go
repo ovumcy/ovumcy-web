@@ -142,7 +142,12 @@ var claimAnchors = []claimAnchor{
 	{
 		name:   "bounded timeout and capped body read",
 		row:    "cannot stall the pass",
-		mirror: []string{"bounded timeout", "size-capped response read"},
+		mirror: []string{"bounded timeout", "101 Switching Protocols", "size-capped response read"},
+	},
+	{
+		name:   "one slow endpoint does not delay the other owners",
+		row:    "does not delay the other owners' reminders",
+		mirror: []string{"up to eight owners on the wire"},
 	},
 	{
 		name:   "capped response header block",

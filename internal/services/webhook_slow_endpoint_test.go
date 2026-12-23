@@ -57,8 +57,9 @@ func TestWebhookDeliveryIsNotHeldByASwitchingProtocolsAnswer(t *testing.T) {
 
 	select {
 	case err := <-result:
-		if reason := WebhookFailureReasonFor(err, false); reason != WebhookFailureRejected {
-			t.Errorf("a 101 answer reads as %q, want %q", reason, WebhookFailureRejected)
+		var failure *webhookDeliveryError
+		if !errors.As(err, &failure) || failure.reason != WebhookFailureRejected {
+			t.Errorf("a 101 answer ends the delivery with %v, want it rejected", err)
 		}
 	case <-time.After(webhookDeliveryTimeout / 2):
 		t.Fatalf("the delivery is still waiting %s after a complete 101 answer", webhookDeliveryTimeout/2)
