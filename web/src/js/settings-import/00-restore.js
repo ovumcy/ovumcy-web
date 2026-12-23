@@ -149,6 +149,13 @@
     }
   }
 
+  // The name is judged here because the server never receives one: the request
+  // is the file's text alone. An export is ovumcy-export-<date>.json, and the
+  // " (1)" a browser adds to a second copy goes before the ending.
+  function hasExportExtension(file) {
+    return /\.json$/i.test(String(file.name || ""));
+  }
+
   function createImportHandler(context) {
     return async function handleImport(event) {
       event.preventDefault();
@@ -158,6 +165,12 @@
       if (!file) {
         if (typeof window.showToast === "function") {
           window.showToast(context.emptyMessage, "error");
+        }
+        return;
+      }
+      if (!hasExportExtension(file)) {
+        if (typeof window.showToast === "function") {
+          window.showToast(context.wrongExtensionMessage, "error");
         }
         return;
       }
@@ -261,6 +274,11 @@
     emptyMessage: readTextAttribute(section, "data-import-empty", "Choose a file to restore."),
     failedMessage: readTextAttribute(section, "data-import-failed", "Restore failed. Please try again."),
     invalidFileMessage: readTextAttribute(section, "data-import-invalid-file", "This file isn't a valid Ovumcy export."),
+    wrongExtensionMessage: readTextAttribute(
+      section,
+      "data-import-wrong-extension",
+      "Choose a JSON export from Ovumcy: its name ends in .json. If you renamed the file, change the ending back to .json."
+    ),
     tooLargeMessage: readTextAttribute(section, "data-import-too-large", "That file is too large to import."),
     futureDayMessage: readTextAttribute(
       section,

@@ -342,6 +342,7 @@
   "settings.import_empty": "Scegli un file da ripristinare.",
   "settings.import_failed": "Ripristino fallito. Riprova.",
   "settings.import_invalid_file": "Questo file non è un'esportazione Ovumcy valida.",
+  "settings.import_wrong_extension": "Scegli un'esportazione JSON di Ovumcy: il suo nome termina con .json. Se hai rinominato il file, rimetti .json alla fine.",
   "settings.import_too_large": "Quel file è troppo grande per l'importazione.",
   "settings.import_too_many_symptoms": "Con questo file il tuo account supererebbe i 200 sintomi personalizzati, quindi non è stato ripristinato nulla.",
   "settings.import_future_day.one": "Questo file registra un ciclo o un test di gravidanza a più di %d giorno nel futuro, quindi non è stato ripristinato nulla.",
