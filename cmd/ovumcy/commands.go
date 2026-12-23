@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strings"
 	"time"
@@ -237,6 +238,11 @@ func handleNotifyCommand(args []string, handlers cliCommandHandlers) (bool, erro
 	blockPrivateAddresses, err := resolveWebhookBlockPrivate(registrationMode)
 	if err != nil {
 		return true, err
+	}
+	if !blockPrivateAddresses {
+		// Under every registration mode, unlike at server boot: this command
+		// reads its own environment, which may be wider than the server's.
+		log.Printf("WARNING: this run may send reminders to private, loopback and link-local addresses, because its own environment has WEBHOOK_BLOCK_PRIVATE_ADDRESSES=false, or leaves it unset with REGISTRATION_MODE=closed. If no webhook goes to your own network, set WEBHOOK_BLOCK_PRIVATE_ADDRESSES=true for this command.")
 	}
 	urlPolicy, err := resolveWebhookURLPolicy()
 	if err != nil {
