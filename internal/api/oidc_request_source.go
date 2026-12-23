@@ -28,8 +28,7 @@ func RefuseUnclickedSSORequests(handler *Handler) fiber.Handler {
 		action := "auth.oidc_callback"
 		if isSSOStartRequest(c) {
 			action = "auth.oidc_start"
-			// A HEAD is no navigation and starts nothing: the route answers 404.
-			if !refused && c.Method() != fiber.MethodHead {
+			if !refused {
 				var ownPage bool
 				reason, ownPage = ssoStartRefusal(c)
 				refused = !ownPage

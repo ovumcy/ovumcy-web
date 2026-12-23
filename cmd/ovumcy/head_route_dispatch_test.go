@@ -237,6 +237,8 @@ func headDispatchResponse(t *testing.T, app *fiber.App, method string, path stri
 	t.Helper()
 
 	request := httptest.NewRequest(method, path, nil)
+	// The provider sign-in start answers only the app's own page.
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
 	if accept != "" {
 		request.Header.Set("Accept", accept)
 	}
