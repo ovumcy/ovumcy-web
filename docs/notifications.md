@@ -330,7 +330,8 @@ through the same webhook, only while webhook reminders are on.
   taken by a conditional write that only one of them can win, so the pass that
   loses it skips the reminder instead of sending a second copy.
 - **A slow address does not hold up the others.** One delivery gets 10 seconds
-  in all, and a pass sends to up to eight accounts at a time.
+  in all, and a pass sends to up to eight accounts at a time. Only when eight
+  or more addresses are silent at once do the others wait for them.
 - Consequence: re-running the pass is always safe.
   - A reminder already delivered this cycle is not sent again.
   - A reminder whose delivery *returned* an error is retried automatically on

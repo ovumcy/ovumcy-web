@@ -205,6 +205,7 @@ var claimAnchors = []claimAnchor{
 		mirror: []string{
 			"revocation epoch",
 			"no new request begins under a revoked configuration",
+			"gives its claim back and is sent again by the next pass",
 		},
 	},
 	{
