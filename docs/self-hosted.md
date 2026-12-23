@@ -215,7 +215,7 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stdout and s
 - *App:* does not manage certificates. For OIDC it verifies the provider against the system roots, or against `OIDC_CA_FILE` when you name one.
 
 **V12.3.3 — the proxy-to-app hop**
-- *You:* keep it on loopback or a private Docker network that only the proxy and the app share.
+- *You:* keep it on loopback or a private Docker network that only the proxy and the app share. If the proxy runs on another host, carry the hop inside an encrypted tunnel between the two (WireGuard, or an encrypted overlay network).
 - *Verify:* `docker compose ps` shows no host port published for the `ovumcy` service in a proxy stack, and `docker network inspect <network>` lists only the containers you expect.
 - *App:* the hop is plain HTTP by design; the examples terminate TLS only at the proxy.
 
@@ -249,9 +249,9 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stdout and s
 - *App:* the default install (SQLite, no OIDC, no webhook) opens no outbound connection. The only place a user chooses an external location is the reminder webhook.
 
 **V13.2.1, V13.2.3 — database credentials**
-- *You:* the SQLite default has no inter-component channel to authenticate. With Postgres, give the app its own database role and a long random password (`openssl rand -hex 24`), and rotate it when staff or hosts change. The bundled stacks refuse to start while `POSTGRES_PASSWORD` is empty, and the templates ship no default value; do not paste an example password from any tutorial.
+- *You:* the SQLite default has no inter-component channel to authenticate. With Postgres, give the app its own database role and a long random password (`openssl rand -hex 24`), and rotate it when staff or hosts change. To use a client certificate instead of a password, require one for that role in `pg_hba.conf` (`hostssl <db> <role> all cert`) and add `sslcert` and `sslkey` to the TLS URL from [TLS between the app and Postgres](#tls-between-the-app-and-postgres), with both files mounted read-only and readable by uid `10001`. The bundled stacks refuse to start while `POSTGRES_PASSWORD` is empty, and the templates ship no default value; do not paste an example password from any tutorial.
 - *Verify:* `docker compose config` exits non-zero while `POSTGRES_PASSWORD` is empty; `docker compose exec postgres psql -U <user> -d <db> -c '\du'` lists the roles that exist.
-- *App:* has no built-in credential. The database password and the OIDC client secret are static values the app reads once at boot; neither is short-lived or certificate-based.
+- *App:* has no built-in credential. The database URL and the OIDC client secret are static values the app reads once at boot: a replaced password needs a restart, and the app requests no short-lived credential itself.
 
 **V13.2.2 — least privilege of the database role**
 - *You:* on an external database, create a dedicated role that owns only the application's database; it needs no superuser and no rights on other databases. In the bundled stacks the role named by `POSTGRES_USER` is the image's bootstrap superuser of that private instance, so share that Postgres with nothing else.
@@ -264,7 +264,7 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stdout and s
 - *App:* the OIDC endpoints are pinned to the configured issuer origin. A webhook may go only to `https` on port 443 or 8443, unless `WEBHOOK_ALLOW_HTTP` or `WEBHOOK_ALLOWED_PORTS` widens that, but there is no allowlist of hosts: any public host an owner enters can be reached. The app works with no route out at all.
 
 **V13.3.1 — secrets management**
-- *You:* keep secrets in files, not the environment: `SECRET_KEY_FILE`, `DATABASE_URL_FILE`, `OIDC_CLIENT_SECRET_FILE`, mounted read-only and readable by uid `10001` ([Reverse Proxy Examples](#reverse-proxy-examples)). The app supports no vault or key-management service. A secret passed as an environment variable is shown by `docker inspect`; the bundled Postgres stacks build `DATABASE_URL` that way, so their database password is visible to anyone with access to the Docker daemon.
+- *You:* keep secrets in files, not the environment: `SECRET_KEY_FILE`, `DATABASE_URL_FILE`, `OIDC_CLIENT_SECRET_FILE`, mounted read-only and readable by uid `10001` ([Reverse Proxy Examples](#reverse-proxy-examples)). The app supports no vault or key-management service; an agent of your vault can write these files, and the app reads a new value at its next start. A secret passed as an environment variable is shown by `docker inspect`; the bundled Postgres stacks build `DATABASE_URL` that way, so their database password is visible to anyone with access to the Docker daemon.
 - *Verify:* `docker inspect <ovumcy> --format '{{json .Config.Env}}'` contains no `SECRET_KEY=` entry and no key value; `ls -l secrets/` shows mode `600` in a `700` directory.
 - *App:* the image contains no secret, and a key shorter than 32 bytes or a known placeholder refuses the boot.
 
