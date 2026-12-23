@@ -152,6 +152,7 @@ func TestARestoreReadsAnOverlongStringAsTooLong(t *testing.T) {
 	}{
 		{"a note", `"notes":"` + long + `"`, ImportResult{Added: 1, Adjusted: 1}, long[:MaxDayNotesLength], 0},
 		{"a note of escapes", `"notes":"` + strings.Repeat(`\ud83d\ude00`, maxImportStringBytes/12+9) + `"`, ImportResult{Added: 1, Adjusted: 1}, strings.Repeat("😀", MaxDayNotesLength), 0},
+		{"a note of quotes", `"notes":"a` + strings.Repeat(`\"`, maxImportStringBytes) + `"`, ImportResult{Added: 1, Adjusted: 1}, "a" + strings.Repeat(`"`, MaxDayNotesLength-1), 0},
 		{"a symptom name beside a good one", `"other_symptoms":["` + long + `","Ache"]`, ImportResult{Added: 1, Adjusted: 1}, "", 1},
 		{"a symptom name of two far words", `"other_symptoms":["Ache` + padding + `today"]`, ImportResult{Added: 1, Adjusted: 1}, "", 0},
 		{"a cycle factor", `"cycle_factors":["` + long + `"]`, ImportResult{Rejected: 1}, "", 0},
