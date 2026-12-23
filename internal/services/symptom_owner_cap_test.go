@@ -74,6 +74,39 @@ func TestASVS_V2_3_2_CustomSymptomsPerOwnerAreCapped(t *testing.T) {
 	}
 }
 
+// A name the restore skips takes no place, so a file that fills the account and
+// also names a reserved or a malformed symptom still restores; one more name
+// that could be created refuses it whole.
+func TestARestoreCountsOnlyTheSymptomsItCreatesTowardTheLimit(t *testing.T) {
+	_, database := newDayServiceIntegration(t)
+	symptomService := NewSymptomService(db.NewRepositories(database).Symptoms, "Усталость")
+	importService := newImportServiceIntegration(t, database, symptomService)
+	restore := func(owner uint, names []string) (ImportResult, error) {
+		raw, err := json.Marshal(importPayload{Entries: []ExportJSONEntry{{Date: "2026-08-01", OtherSymptoms: names}}})
+		if err != nil {
+			t.Fatalf("marshal payload: %v", err)
+		}
+		return importService.ImportJSON(ownerCtx(owner), owner, raw, time.UTC)
+	}
+	full := append([]string{"Усталость", "усталость", "<b>"}, customSymptomNames("file", MaxCustomSymptomsPerOwner)...)
+
+	fits := createDayServiceTestUser(t, database, "restore-cap-fits@example.com")
+	if result, err := restore(fits.ID, full); err != nil || result.Added != 1 || result.Adjusted != 1 {
+		t.Errorf("restore of a full set and two skipped names = %+v, %v; want one day, counted as adjusted", result, err)
+	}
+	if held := customSymptomCount(t, symptomService, fits.ID); held != MaxCustomSymptomsPerOwner {
+		t.Errorf("the account holds %d custom symptoms, want %d", held, MaxCustomSymptomsPerOwner)
+	}
+
+	over := createDayServiceTestUser(t, database, "restore-cap-over@example.com")
+	if _, err := restore(over.ID, append(full, "one too many")); !errors.Is(err, ErrImportTooManyCustomSymptoms) {
+		t.Errorf("restore past the limit = %v, want ErrImportTooManyCustomSymptoms", err)
+	}
+	if held := customSymptomCount(t, symptomService, over.ID); held != 0 {
+		t.Errorf("a refused restore left %d custom symptoms", held)
+	}
+}
+
 // countFailingSymptomRepo answers the name check's read of the catalogue and
 // fails the limit's read after it.
 type countFailingSymptomRepo struct {

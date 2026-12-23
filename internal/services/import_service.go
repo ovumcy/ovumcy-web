@@ -331,38 +331,6 @@ func validateNewDayObservations(planned []plannedImportDay, existing map[string]
 	return nil
 }
 
-// newCustomSymptomNames collects the first-seen spelling of each custom symptom
-// the restore has to create, keyed by its normalized form: named by a planned
-// day that is not already stored, absent from the catalogue, and accepted by the
-// symptom name rules. One name more than an account may hold can only end in
-// ErrImportTooManyCustomSymptoms, so the collection stops there instead of
-// holding every name the file carries.
-func newCustomSymptomNames(planned []plannedImportDay, existing map[string]struct{}, catalogByKey map[string]uint) (map[string]string, error) {
-	originals := make(map[string]string)
-	for _, day := range planned {
-		if _, found := existing[CalendarDayKey(day.dayStart)]; found {
-			continue
-		}
-		day.otherNames.each(func(name string) bool {
-			key := normalizeSymptomNameKey(name)
-			if _, known := catalogByKey[key]; known {
-				return true
-			}
-			if _, collected := originals[key]; collected {
-				return true
-			}
-			if _, err := normalizeSymptomNameInput(name); err == nil {
-				originals[key] = strings.TrimSpace(name)
-			}
-			return len(originals) <= MaxCustomSymptomsPerOwner
-		})
-		if len(originals) > MaxCustomSymptomsPerOwner {
-			return nil, ErrImportTooManyCustomSymptoms
-		}
-	}
-	return originals, nil
-}
-
 // importEntryVocabularyValid reports whether every field of the record that
 // takes one of a fixed set of words holds one of them. Case and surrounding
 // space are ignored, and an absent value is valid, so a minimal file passes.
@@ -489,31 +457,56 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 		}
 	}
 
-	otherOriginals, err := newCustomSymptomNames(planned, existing, catalogByKey)
-	if err != nil {
+	if err := createNewCustomSymptoms(ctx, symptoms, userID, planned, existing, catalogByKey); err != nil {
 		return nil, nil, err
 	}
-	keys := make([]string, 0, len(otherOriginals))
-	for key := range otherOriginals {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
+	return catalogByKey, builtins, nil
+}
 
-	for _, key := range keys {
-		created, err := symptoms.CreateSymptomForUser(ctx, userID, otherOriginals[key], "", "")
-		if isSymptomValidationError(err) {
+// createNewCustomSymptoms creates, in file order and under its first-seen
+// spelling, each custom symptom that a day not already stored names and
+// catalogByKey lacks, and adds it there. Each is created as it is read, so the
+// limit on an account's symptoms ends the reading of a file that names millions.
+// Only the create knows which names are reserved, so counting names beforehand
+// would refuse a file whose reserved ones it skips.
+func createNewCustomSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, planned []plannedImportDay, existing map[string]struct{}, catalogByKey map[string]uint) error {
+	// Bounded by the created and the reserved names: a name the rules refuse for
+	// its spelling is not kept.
+	tried := make(map[string]struct{})
+	for _, day := range planned {
+		if _, found := existing[CalendarDayKey(day.dayStart)]; found {
 			continue
 		}
-		if errors.Is(err, ErrCustomSymptomLimit) {
-			return nil, nil, ErrImportTooManyCustomSymptoms
+		var failure error
+		day.otherNames.each(func(name string) bool {
+			key := normalizeSymptomNameKey(name)
+			if _, known := catalogByKey[key]; known {
+				return true
+			}
+			if _, done := tried[key]; done {
+				return true
+			}
+			if _, err := normalizeSymptomNameInput(name); err != nil {
+				return true
+			}
+			tried[key] = struct{}{}
+			created, err := symptoms.CreateSymptomForUser(ctx, userID, strings.TrimSpace(name), "", "")
+			switch {
+			case err == nil:
+				catalogByKey[normalizeSymptomNameKey(created.Name)] = created.ID
+			case isSymptomValidationError(err):
+			case errors.Is(err, ErrCustomSymptomLimit):
+				failure = ErrImportTooManyCustomSymptoms
+			default:
+				failure = ErrImportWriteFailed
+			}
+			return failure == nil
+		})
+		if failure != nil {
+			return failure
 		}
-		if err != nil {
-			return nil, nil, ErrImportWriteFailed
-		}
-		catalogByKey[normalizeSymptomNameKey(created.Name)] = created.ID
 	}
-
-	return catalogByKey, builtins, nil
+	return nil
 }
 
 // writeDays creates the missing days atomically. Existing days are counted as
