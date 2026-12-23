@@ -86,7 +86,7 @@ This is the opposite keying choice from the settings re-auth budget, and deliber
 
 An embed of an `/auth/oidc/*` route is refused uncounted and always gets the same answer. A full page load cannot be refused the same way, because the provider's own return is one. Two things follow:
 
-- A page that opens a window, or takes the tab with it, can load `/auth/oidc/callback` again and again and so spend the SSO budget of the visitor's address. Sign-in through the provider then waits for the window to end; signed-in sessions and password sign-in are not affected. The visitor sees it happen, and each load costs the page a visible navigation.
+- A page that opens a window, or takes the tab with it, can load `/auth/oidc/callback` again and again and so spend the SSO budget of the visitor's address. Sign-in through the provider then waits for the window to end; signed-in sessions and password sign-in are not affected. Each load needs a navigation of a window or tab, which the visitor may or may not notice: a page can begin one and stop it, or reuse a window it opened before. A browser that sends no Fetch Metadata headers, which includes every browser on a plain-HTTP address other than localhost, is not covered by the refusal at all, so there an image is enough.
 - `GET /auth/oidc/start` as a page load goes on to the provider when the browser has no provider sign-in in progress, and to `/login` when it has. A page that can observe where its own navigation went can tell the two apart, and so learn that this browser began or finished a provider sign-in here within the last 30 minutes. It learns nothing about the account.
 
 ### Login and recovery rate limiting: past the account budget, guessing is bounded per address only (accepted design decision)

@@ -137,6 +137,24 @@ func TestSSOStartsFromElsewhereHaveABudgetOfTheirOwn(t *testing.T) {
 	fixture.requireSentToLogin(t, "own start past the budget", ownSSOStart)
 }
 
+// The router folds case and trailing slashes, so a link in another spelling
+// reaches the start and must draw on the same separate budget.
+func TestSSOStartsFromElsewhereAreSplitOffInEverySpelling(t *testing.T) {
+	for _, path := range append([]string{linkedSSOStart.path}, routableSpellings(linkedSSOStart.path)...) {
+		for _, site := range []string{"cross-site", "same-site", "none"} {
+			fixture := newSSOLimitFixture(t, 1)
+			foreign, own := linkedSSOStart, ownSSOStart
+			foreign.path, foreign.site, own.path = path, site, path
+			name := site + " " + path
+			fixture.requireReached(t, name, foreign)
+			fixture.requireSentToLogin(t, name+" past the budget", foreign)
+			fixture.requireSentToLogin(t, "canonical spelling after "+name, linkedSSOStart)
+			fixture.requireReached(t, "own start after "+name, own)
+			fixture.requireSentToLogin(t, "own start past the budget, "+path, ownSSOStart)
+		}
+	}
+}
+
 // A browser without Fetch Metadata is counted on the owner's budget, as before.
 func TestSSORequestsWithoutFetchMetadataAreCounted(t *testing.T) {
 	fixture := newSSOLimitFixture(t, 1)
