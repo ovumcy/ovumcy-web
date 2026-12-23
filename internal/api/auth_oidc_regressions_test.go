@@ -190,12 +190,12 @@ func (stub *stubOIDCWorkflowService) Authenticate(ctx context.Context, code stri
 		// The real OIDC service returns both the populated result and the
 		// ErrOIDCLinkRequiresConfirmation error so the handler can hand off
 		// to the password-confirmation step with the pending-link payload.
-		// Mirror that contract here; for every other error the result stays
-		// zero.
+		// Mirror that contract here; for every other error the result carries
+		// nothing but the refused account's address.
 		if errors.Is(stub.authErr, services.ErrOIDCLinkRequiresConfirmation) {
 			return stub.result, stub.authErr
 		}
-		return services.OIDCLoginResult{}, stub.authErr
+		return services.OIDCLoginResult{RefusedAccountEmail: stub.result.RefusedAccountEmail}, stub.authErr
 	}
 	return stub.result, nil
 }

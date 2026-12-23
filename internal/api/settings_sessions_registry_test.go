@@ -73,6 +73,8 @@ func TestSettingsSignedInDevicesListAndSignOutOneDevice(t *testing.T) {
 		t.Fatalf("sign-out with the password = %d, want 200", ok.StatusCode)
 	}
 	assertAuthCookieIsRevoked(t, ctx, otherDevice, "other device after sign-out")
+	assertAuthCookieIsRevoked(t, ctx, ctx.authCookie, "the session this device arrived with")
+	ctx.authCookie = reissuedAuthCookie(t, ok, authCookieName)
 	assertAuthCookieOpensDashboard(t, ctx, ctx.authCookie, "this device after signing the other out")
 
 	again := settingsFormRequestWithCSRF(t, ctx, http.MethodDelete, "/api/v1/users/current/sessions/"+hashes[0], url.Values{"password": {"StrongPass1"}}, map[string]string{"Accept": "application/json"})
@@ -456,8 +458,13 @@ func TestSettingsSignOutOfADeviceOnAnOIDCAccountNeedsAFreshStepup(t *testing.T) 
 	if got := stepupFixtureDashboardStatus(t, fixture, secondDevice); got != http.StatusSeeOther {
 		t.Fatalf("second device after the step-up = %d, want 303 to /login", got)
 	}
-	if got := stepupFixtureDashboardStatus(t, fixture, fixture.authCookie); got != http.StatusOK {
+	// ASVS V7.2.4: the provider's proof replaces this device's session as the
+	// password does.
+	if got := stepupFixtureDashboardStatus(t, fixture, reissuedAuthCookie(t, callback, secureWireName(t, authCookieName))); got != http.StatusOK {
 		t.Fatalf("this device after the step-up = %d, want 200", got)
+	}
+	if got := stepupFixtureDashboardStatus(t, fixture, fixture.authCookie); got != http.StatusSeeOther {
+		t.Fatalf("the session this device arrived with = %d, want 303 to /login", got)
 	}
 }
 

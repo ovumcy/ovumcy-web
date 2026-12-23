@@ -84,12 +84,21 @@ func (handler *Handler) revokeSessionsWithPassword(c fiber.Ctx, kind accountMuta
 // re-authentication verified it: the write is refused once it, or the session
 // the request is made from, was signed out since. The same holds for
 // endOtherDevices.
+//
+// This device's own session is replaced too (ASVS V7.2.4). The replacement is
+// sealed before the write and entered into the registry by it, so a sign-out
+// that cannot replace the session ends nothing.
 func (handler *Handler) endOneDevice(c fiber.Ctx, user *models.User, target string) (APIErrorSpec, sessionRevokeOutcome) {
 	currentSessionID := ""
 	if current, ok := currentAuthSession(c); ok && current != nil {
 		currentSessionID = current.SessionID
 	}
-	err := handler.authService.RevokeAuthSession(c.Context(), user.ID, user.AuthSessionVersion, target, currentSessionID, time.Now())
+	pending := &models.PendingAuthSession{}
+	session, err := handler.prepareRotationAuthCookie(user, sessionWasRemembered(c), pending)
+	if err != nil {
+		return handler.refuseSessionRevoke(c, sessionRevokeMutation, err) // codecov:ignore -- defensive: minting fails only on an AEAD seal or crypto/rand error, the account's role having admitted this request
+	}
+	err = handler.authService.RevokeAuthSession(models.WithPendingAuthSession(c.Context(), pending), user.ID, user.AuthSessionVersion, target, currentSessionID, time.Now())
 	if errors.Is(err, services.ErrAuthSessionNotFound) {
 		spec := notFoundErrorSpec()
 		handler.logAccountMutationError(c, sessionRevokeMutation, spec)
@@ -99,6 +108,7 @@ func (handler *Handler) endOneDevice(c fiber.Ctx, user *models.User, target stri
 		return handler.refuseSessionRevoke(c, sessionRevokeMutation, err)
 	}
 	handler.logAccountMutationSuccess(c, sessionRevokeMutation)
+	handler.installRefreshedSession(c, user, session, sessionRevokeMutation.action)
 	return APIErrorSpec{}, sessionRevokeApplied
 }
 

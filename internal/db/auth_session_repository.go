@@ -151,7 +151,9 @@ func (repo *UserRepository) ListActiveAuthSessions(ctx context.Context, userID u
 // not been ended (requireLiveRequestSessionTx); otherwise it is
 // models.ErrAuthSessionVersionChanged and nothing is written. It reports false
 // when the owner has no live session with that hash, which is also what another
-// owner's hash answers.
+// owner's hash answers. A session ctx carries for the requester
+// (models.WithPendingAuthSession) replaces the requester's own in the same
+// transaction.
 func (repo *UserRepository) RevokeAuthSession(ctx context.Context, userID uint, sessionVersion int, sidHash string, now time.Time) (bool, error) {
 	if userID == 0 || strings.TrimSpace(sidHash) == "" {
 		return false, ErrAuthSessionUnattributed
@@ -174,12 +176,39 @@ func (repo *UserRepository) RevokeAuthSession(ctx context.Context, userID uint, 
 			Where("sid_hash = ? AND user_id = ? AND session_version = ? AND revoked_at IS NULL", sidHash, userID, sessionVersion).
 			Update("revoked_at", now.UTC())
 		affected = result.RowsAffected
-		return result.Error
+		if result.Error != nil || affected == 0 {
+			return result.Error
+		}
+		return replaceRequestSessionTx(ctx, tx, userID, now)
 	})
 	if err != nil {
 		return false, err
 	}
 	return affected > 0, nil
+}
+
+// replaceRequestSessionTx registers the session ctx carries for the requester
+// and tombstones the one the request was authenticated with. Both happen under
+// the owner row lock the caller holds: between two transactions, a sign-out of
+// this device from another one would end the old session and miss the new.
+func replaceRequestSessionTx(ctx context.Context, tx *gorm.DB, userID uint, now time.Time) error {
+	pending := models.PendingAuthSessionFrom(ctx)
+	if pending == nil || pending.Row == nil {
+		return nil
+	}
+	if pending.Row.UserID != userID {
+		return ErrAuthSessionUnattributed
+	}
+	if err := insertAuthSession(tx, *pending.Row); err != nil {
+		return err
+	}
+	request, bound := models.RequestAuthSessionFrom(ctx)
+	if !bound {
+		return nil
+	}
+	return tx.Model(&models.AuthSession{}).
+		Where("sid_hash = ? AND user_id = ? AND revoked_at IS NULL", request.SIDHash, userID).
+		Update("revoked_at", now.UTC()).Error
 }
 
 // RevokePriorAuthSession is the sign-in hygiene form of RevokeAuthSession: it

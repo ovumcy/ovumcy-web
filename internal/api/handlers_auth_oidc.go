@@ -144,6 +144,11 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 	defer cancel()
 
 	result, err := handler.oidcService.Authenticate(ctx, code, oidcState.CodeVerifier, oidcState.Nonce, time.Now())
+	accountEmail := result.User.Email
+	if err != nil {
+		accountEmail = result.RefusedAccountEmail
+	}
+	handler.noteAuditAccount(c, services.NormalizeAuthEmail(accountEmail))
 	if errors.Is(err, services.ErrOIDCLinkRequiresConfirmation) {
 		// The service resolved a fresh (issuer, subject) to a pre-existing local
 		// user by email but the pair has never been linked. Auto-linking here
