@@ -27,6 +27,7 @@ import (
 // The row is written after the command's own work, in its own statement, not in
 // that work's transaction: the work runs through service methods that open their
 // own transactions, and a refused or failed command has no transaction to join.
+// reencrypt-fields, which writes row by row, opens its row first (openRow).
 // A journal write that fails is returned to the operator after the command has
 // reported what it did, never swallowed and never allowed to hide that result.
 

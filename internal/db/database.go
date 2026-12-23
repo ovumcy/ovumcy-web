@@ -81,6 +81,35 @@ func OpenDatabaseWithoutMigrations(config Config) (*gorm.DB, error) {
 	return openDatabase(config, false, nil)
 }
 
+// MigrationsPending reports whether OpenDatabase would apply a migration, and
+// applies none. A command that must not touch the database of a server on an
+// older release asks it first: that server refuses to restart on a schema newer
+// than its own.
+func MigrationsPending(config Config) (bool, error) {
+	database, err := openDatabase(config, false, nil)
+	if err != nil {
+		return false, err
+	}
+	defer closeOpenedPool(database)
+	if !database.Migrator().HasTable("schema_migrations") {
+		return true, nil
+	}
+	migrations, err := loadEmbeddedMigrations(config.normalized().Driver)
+	if err != nil {
+		return false, err // codecov:ignore -- the embedded migrations load or every test of this package fails
+	}
+	applied, err := loadAppliedMigrationVersions(database)
+	if err != nil {
+		return false, err
+	}
+	for _, migration := range migrations {
+		if _, done := applied[migration.Version]; !done {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func openDatabase(config Config, applyMigrations bool, report *MigrationReport) (*gorm.DB, error) {
 	normalized := config.normalized()
 	if err := normalized.Validate(); err != nil {

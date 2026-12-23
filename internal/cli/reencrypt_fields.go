@@ -59,6 +59,15 @@ func runReencryptFieldsCommand(databaseConfig db.Config, fencePath string, secre
 	if len(args) != 0 {
 		return errors.New(reencryptFieldsUsage)
 	}
+	// Asked before the open below, which migrates. This refusal leaves no journal
+	// row: the older schema may have no journal.
+	pending, err := db.MigrationsPending(databaseConfig)
+	if err != nil {
+		return fmt.Errorf("database init failed: %w", err)
+	}
+	if pending {
+		return errors.New("nothing was changed: the database still has the schema of an older release, so no server of this release has started on it. Update the server to this release, start it, then run this command again")
+	}
 	repositories, _, closeDatabase, err := openOperatorRepositories(databaseConfig, fencePath)
 	if err != nil {
 		return err
