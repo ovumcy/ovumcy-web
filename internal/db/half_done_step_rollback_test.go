@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -64,8 +65,10 @@ func assertSignUpAndPickupLandTogether(t *testing.T, database *gorm.DB) {
 
 	for _, firstOnly := range []bool{true, false} {
 		allow := refuseInsertsInto(t, database, "register_pickup_tokens")
-		if err := repos.Users.CreateUserWithSymptomsAndPickup(ctx, firstOwnerTestUser(1), symptoms, pickup, firstOnly); err == nil {
-			t.Fatalf("firstOnly=%t: a sign-up whose pickup was refused reported success", firstOnly)
+		err := repos.Users.CreateUserWithSymptomsAndPickup(ctx, firstOwnerTestUser(1), symptoms, pickup, firstOnly)
+		var refused *RegisterPickupIssueError
+		if !errors.As(err, &refused) || !refused.RegisterPickupIssueFailure() || refused.Unwrap() == nil || refused.Error() != "register pickup write failed" {
+			t.Fatalf("firstOnly=%t: a sign-up whose pickup was refused = %v, want the pickup failure", firstOnly, err)
 		}
 		if users, seeded := countRows(t, database, &models.User{}), countRows(t, database, &models.SymptomType{}); users != 0 || seeded != 0 {
 			t.Fatalf("firstOnly=%t: the refused sign-up left %d accounts and %d symptoms", firstOnly, users, seeded)
