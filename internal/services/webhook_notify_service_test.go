@@ -182,6 +182,9 @@ type stubNotifyRepo struct {
 	marked          map[uint]time.Time
 	failureMarks    []failureMark
 	failureMarkErr  error
+	// markBounded says, per mark call of either kind, whether its context had a
+	// deadline.
+	markBounded []bool
 }
 
 // failureMark records one MarkWebhookFailed call.
@@ -192,9 +195,11 @@ type failureMark struct {
 	configVersion int
 }
 
-func (stub *stubNotifyRepo) MarkWebhookFailed(_ context.Context, userID uint, failedAt time.Time, reason string, configVersion int) error {
+func (stub *stubNotifyRepo) MarkWebhookFailed(ctx context.Context, userID uint, failedAt time.Time, reason string, configVersion int) error {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
+	_, bounded := ctx.Deadline()
+	stub.markBounded = append(stub.markBounded, bounded)
 	stub.failureMarks = append(stub.failureMarks, failureMark{userID: userID, at: failedAt, reason: reason, configVersion: configVersion})
 	return stub.failureMarkErr
 }
@@ -243,9 +248,11 @@ func (stub *stubNotifyRepo) ReleaseWebhookWatermark(_ context.Context, userID ui
 	return stub.releaseErr
 }
 
-func (stub *stubNotifyRepo) MarkWebhookDelivered(_ context.Context, userID uint, deliveredAt time.Time, configVersion int) error {
+func (stub *stubNotifyRepo) MarkWebhookDelivered(ctx context.Context, userID uint, deliveredAt time.Time, configVersion int) error {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
+	_, bounded := ctx.Deadline()
+	stub.markBounded = append(stub.markBounded, bounded)
 	stub.deliveryMarks = append(stub.deliveryMarks, deliveryMark{userID: userID, at: deliveredAt, configVersion: configVersion})
 	if stub.markErr != nil {
 		return stub.markErr

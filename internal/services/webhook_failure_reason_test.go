@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -203,5 +204,30 @@ func TestEgressLedgerShowsTheLastFailureMergedForTheAddressPolicy(t *testing.T) 
 	}
 	if got := build(false, WebhookURLUnreadable, "unreachable"); got.LastFailedAt != nil || got.LastFailureReason != "" {
 		t.Fatal("an unreadable endpoint must not carry a failure it cannot vouch for")
+	}
+}
+
+// The pass writes both marks holding its lock, so neither may wait for the
+// database without a limit.
+func TestNotifyPassMarksADeliveryUnderADeadline(t *testing.T) {
+	now := time.Date(2026, 4, 10, 9, 0, 0, 0, time.UTC)
+	for _, testCase := range []struct {
+		name      string
+		deliverer WebhookDeliverer
+	}{
+		{"accepted", readingDeliverer{}},
+		{"failed", failingDeliverer{err: errors.New("refused")}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			repo := &stubNotifyRepo{records: []models.WebhookNotifyRecord{dueRecord(1, "url-1", now, 26)}}
+			logs := stubLogReader{byUser: map[uint][]models.DailyLog{1: completedCycleStartLogs(1, now.AddDate(0, 0, -26))}}
+			service := newTestNotifyService(repo, logs, stubDecryptor{}, testCase.deliverer)
+			if _, err := service.RunOnce(context.Background(), now, time.UTC, false); err != nil {
+				t.Fatalf("RunOnce: %v", err)
+			}
+			if len(repo.markBounded) == 0 || slices.Contains(repo.markBounded, false) {
+				t.Fatalf("marks written under a deadline: %v, want all and at least one", repo.markBounded)
+			}
+		})
 	}
 }

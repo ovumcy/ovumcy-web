@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"gorm.io/gorm"
 )
 
 func openWebhookRepoForTest(t *testing.T) *UserRepository {
@@ -632,5 +633,48 @@ func TestReleaseWebhookWatermarkRejectsUnknownType(t *testing.T) {
 	after := reloadUserForWebhook(t, repo, user.ID)
 	if after.WebhookPeriodLastSentCycleStart != nil || after.WebhookOvulationLastSentCycleStart != nil {
 		t.Fatal("a rejected type must not write any watermark column")
+	}
+}
+
+// TestAClaimIsGivenBackUnderItsOwnDeadline: the pass holds its lock over this
+// write, and a cancelled pass must not cut it off, so the write has a live
+// context that ends by itself.
+func TestAClaimIsGivenBackUnderItsOwnDeadline(t *testing.T) {
+	users, rules := openCycleDayReminderReposForTest(t)
+	user := createUserForTimezoneTest(t, users, "release-deadline@example.com")
+	day := time.Date(2026, time.March, 26, 0, 0, 0, 0, time.UTC)
+
+	var seen []context.Context
+	if err := users.database.Callback().Update().Before("gorm:update").Register("test:release_context", func(tx *gorm.DB) {
+		seen = append(seen, tx.Statement.Context)
+		if err := tx.Statement.Context.Err(); err != nil {
+			t.Errorf("the release runs under an ended context: %v", err)
+		}
+	}); err != nil {
+		t.Fatalf("register the probe: %v", err)
+	}
+
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	for name, release := range map[string]func() error{
+		"watermark": func() error {
+			return users.ReleaseWebhookWatermark(stopped, user.ID, models.WebhookReminderTypePeriod, day, nil)
+		},
+		"cycle-day rule": func() error { return rules.ReleaseSend(stopped, user.ID, 1, day, nil) },
+	} {
+		seen = nil
+		if err := release(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(seen) != 1 {
+			t.Fatalf("%s: %d updates ran, want 1", name, len(seen))
+		}
+		deadline, bounded := seen[0].Deadline()
+		if !bounded {
+			t.Fatalf("%s: the release has no deadline", name)
+		}
+		if left := time.Until(deadline); left > claimReleaseBudget {
+			t.Fatalf("%s: the release may run for %s, want at most %s", name, left, claimReleaseBudget)
+		}
 	}
 }

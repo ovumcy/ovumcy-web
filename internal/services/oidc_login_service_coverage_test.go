@@ -75,24 +75,15 @@ func TestOIDCLoginServiceReauthClaimsFreshPositiveMaxAuthAgeReturnsTrue(t *testi
 // reauthFreshnessVerdict: 1-minute clock-skew tolerance boundary
 //
 // Surviving mutant: change the tolerance constant (e.g. 1m → 0 or 2m).
-// Tests pin the exact boundary: reference exactly 1 minute into the future
-// must be REJECTED; reference exactly at now must be ACCEPTED.
+// Tests pin the exact boundary: a reference exactly 1 minute into the future is
+// ACCEPTED, one nanosecond more is REJECTED.
 // ---------------------------------------------------------------------------
 
-func TestOIDCLoginServiceReauthClaimsFreshExactlyOneMinuteInFutureIsRejected(t *testing.T) {
+func TestOIDCLoginServiceReauthClaimsFreshBeyondOneMinuteInFutureIsRejected(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
-	// reference is exactly now + 1m — the check is reference.After(now.Add(1m)),
-	// which is false when reference == now+1m (After is strict), so the code
-	// should NOT return false here, but the next check (elapsed <= maxAuthAge)
-	// will catch it only if elapsed would be negative.  Let's confirm the
-	// function returns false because elapsed = now - (now+1m) = -1m < 0 but
-	// <= maxAuthAge=5m, meaning it would pass without the forward-skew guard.
-	// With the skew guard: now+1m is NOT After now+1m (strict), so the guard
-	// does not trigger; but elapsed = -1m, which is <= 5m so it returns true.
-	// The real guard fires at > 1m.  Provide reference = now + 61s.
-	reference := now.Add(61 * time.Second)
+	reference := now.Add(time.Minute + time.Nanosecond)
 	claims := security.OIDCClaims{AuthTime: reference}
 
 	if reauthFreshnessVerdict(claims, 5*time.Minute, now) == nil {
@@ -104,12 +95,10 @@ func TestOIDCLoginServiceReauthClaimsFreshWithinSkewToleranceIsAccepted(t *testi
 	t.Parallel()
 
 	now := time.Date(2026, 5, 13, 10, 0, 0, 0, time.UTC)
-	// reference 59 seconds in the future — within the 1-minute tolerance.
-	// The forward-skew guard must NOT reject this.
-	reference := now.Add(59 * time.Second)
+	// The last instant of the 1-minute tolerance, which is inclusive.
+	reference := now.Add(time.Minute)
 	claims := security.OIDCClaims{AuthTime: reference}
 
-	// elapsed = now - (now+59s) = -59s, which is <= maxAuthAge=5m, so fresh.
 	if err := reauthFreshnessVerdict(claims, 5*time.Minute, now); err != nil {
 		t.Fatalf("reauthFreshnessVerdict must accept a reference within the 1-minute clock-skew tolerance, got %v", err)
 	}

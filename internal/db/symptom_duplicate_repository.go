@@ -129,14 +129,16 @@ ORDER BY user_id, lower(name)`).Scan(&keys).Error; err != nil {
 	}
 
 	groups := make([]models.SymptomDuplicateGroup, 0, len(keys))
-	for _, key := range keys {
+	for index, key := range keys {
 		symptoms := make([]models.SymptomType, 0, 2)
 		if err := database.Raw(`
 SELECT id, user_id, name, icon, color, is_builtin, archived_at
 FROM symptom_types
 WHERE user_id = ? AND lower(name) = ?
 ORDER BY id`, key.UserID, key.ConflictKey).Scan(&symptoms).Error; err != nil {
-			return nil, fmt.Errorf("load duplicate symptom name group %q: %w", key.ConflictKey, err)
+			// By account and position, never by name: this error is printed, and
+			// a symptom name is health data.
+			return nil, fmt.Errorf("load duplicate symptom name group %d of %d (account %d): %w", index+1, len(keys), key.UserID, err)
 		}
 		groups = append(groups, models.SymptomDuplicateGroup{
 			UserID:      key.UserID,
@@ -291,7 +293,9 @@ func repointSymptomIDList(stored string, absorbedIntoSurvivor map[uint]uint) (st
 
 	ids := make([]uint, 0)
 	if err := json.Unmarshal([]byte(stored), &ids); err != nil {
-		return "", false, fmt.Errorf("symptom_ids is not a JSON array of ids (%q): %w", stored, err)
+		// The stored value stays out: the error is printed, and what the column
+		// holds here can be any text.
+		return "", false, fmt.Errorf("symptom_ids is not a JSON array of ids: %w", err)
 	}
 
 	// The remap alone decides whether this day is written at all. A day the
