@@ -46,7 +46,7 @@ Operations that rotate a long-lived credential bump `users.auth_session_version`
 
 - Linking an OIDC identity from Settings, or unlinking one (`DELETE /api/v1/users/current/oidc/identities/{id}`).
 - Sign-out (`DELETE /api/v1/sessions/current`), which ends every session of the account.
-- Signing out every other device from `Settings → Account` (`DELETE /api/v1/users/current/sessions`); the originating device is re-issued a cookie. Signing out one device does not bump the version: that session's registry row is ended instead, and both the session check and the version-checked writes below refuse it.
+- Signing out every other device from `Settings → Account` (`DELETE /api/v1/users/current/sessions`); the originating device is re-issued a cookie. Signing out one device does not bump the version: that session's registry row is ended instead, and both the session check and the version-checked writes below refuse it. The originating device is re-issued a cookie here too, in the same write.
 - Password change (`PUT /api/v1/users/current/password`).
 - Password reset via recovery code (`POST /api/v1/password-resets/redeem`).
 - Recovery-code regeneration (`POST /api/v1/users/current/recovery-code`) — every other device is signed out; the current request is re-issued a cookie at the new version so the originating session stays alive, or is signed out too when a revocation committed after it was authenticated refused the regeneration (see below).
