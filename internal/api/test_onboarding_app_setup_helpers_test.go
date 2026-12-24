@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -129,7 +130,8 @@ type onboardingTestAppOptions struct {
 	// onHandler receives the built handler, for a test that changes a setting
 	// while the app is serving.
 	onHandler func(*Handler)
-	// postgres runs the app on a disposable Postgres instead of SQLite.
+	// postgres runs the app on a disposable Postgres instead of SQLite. The
+	// test's own name must say Postgres: CI's Postgres lane selects by it.
 	postgres bool
 }
 
@@ -140,6 +142,9 @@ func newOnboardingTestAppWithOptions(t *testing.T, options onboardingTestAppOpti
 
 	databaseConfig := db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath}
 	if options.postgres {
+		if name, _, _ := strings.Cut(t.Name(), "/"); !strings.Contains(name, "Postgres") {
+			t.Fatalf("%s runs on Postgres without Postgres in its name: test-go-rest would skip it", name)
+		}
 		databaseConfig = db.Config{Driver: db.DriverPostgres, PostgresURL: testdb.StartPostgresDSN(t, "ovumcy_api")}
 	}
 	database, err := db.OpenDatabase(databaseConfig)
