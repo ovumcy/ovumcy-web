@@ -367,6 +367,14 @@ func settingsDevicesSignedOutSignInAgainErrorSpec() APIErrorSpec {
 	return settingsFormErrorSpec(fiber.StatusUnauthorized, APIErrorCategoryUnauthorized, "devices signed out sign in again")
 }
 
+// settingsSessionChangedErrorSpec answers a request that changed nothing because
+// the session it was sent with was replaced or ended while it ran, most often by
+// the same browser in another tab. It is a page rather than a redirect: a
+// navigation started now could still carry the old cookie.
+func settingsSessionChangedErrorSpec() APIErrorSpec {
+	return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "session changed nothing done")
+}
+
 func settingsValidatePasswordErrorSpec() APIErrorSpec {
 	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to validate password")
 }

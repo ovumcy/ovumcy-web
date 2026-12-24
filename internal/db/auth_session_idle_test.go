@@ -117,6 +117,42 @@ func TestASVS_V7_3_1_ASignOutPastTheLimitNeitherEndsNorRevivesTheSession(t *test
 	}
 }
 
+// An ended session is refused at every age; only one ended under
+// EndedAuthSessionCookieGrace ago is also reported as just ended, on both engines.
+func TestAnEndedSessionIsReportedJustEndedOnlyWithinTheGrace(t *testing.T) {
+	forEachMigrationReplayStore(t, func(t *testing.T, store migrationReplayStore) {
+		repo := NewUserRepository(store.open(t))
+		ctx := context.Background()
+		ended := time.Now().UTC().Truncate(time.Second)
+		owner := createUserForTimezoneTest(t, repo, "just-ended@example.com")
+		session := authSessionFixture(owner.ID, "hash-just-ended", ended)
+		if err := repo.RegisterAuthSession(ctx, session); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.RevokePriorAuthSession(ctx, owner.ID, session.SIDHash, ended); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			age  time.Duration
+			want bool
+		}{
+			{age: 0, want: true},
+			{age: models.EndedAuthSessionCookieGrace - time.Second, want: true},
+			{age: models.EndedAuthSessionCookieGrace, want: false},
+			{age: -models.EndedAuthSessionCookieGrace, want: false},
+		} {
+			justEnded := !tc.want
+			gone, err := repo.ResolveAuthSessionRecord(ctx, models.AuthSessionIdleLimits{JustEnded: &justEnded}, session, ended.Add(tc.age))
+			if err != nil || !gone {
+				t.Fatalf("age %v: gone=%v err=%v, want it refused", tc.age, gone, err)
+			}
+			if justEnded != tc.want {
+				t.Errorf("age %v: just ended=%v, want %v", tc.age, justEnded, tc.want)
+			}
+		}
+	})
+}
+
 // ASVS V7.3.1: a server clock set back leaves recorded use in the future. A small
 // step is corrected on the next request, so the limit counts from there; a step
 // as long as the limit ends the session.

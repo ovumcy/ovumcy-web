@@ -118,6 +118,14 @@ func (repository *revokingWriteUserRepository) DeleteAccountFromAuthSessionVersi
 	return repository.UserRepository.DeleteAccountFromAuthSessionVersion(ctx, userID, repository.hooks.enter(expectedSessionVersion))
 }
 
+func (repository *revokingWriteUserRepository) RevokeAuthSession(ctx context.Context, userID uint, sessionVersion int, sidHash string, now time.Time) (bool, error) {
+	return repository.UserRepository.RevokeAuthSession(ctx, userID, repository.hooks.enter(sessionVersion), sidHash, now)
+}
+
+func (repository *revokingWriteUserRepository) RevokeOtherAuthSessions(ctx context.Context, userID uint, expectedSessionVersion int) (int, error) {
+	return repository.UserRepository.RevokeOtherAuthSessions(ctx, userID, repository.hooks.enter(expectedSessionVersion))
+}
+
 // The OIDC step-up deletion answers the same refusal through its own exit:
 // the callback, not a settings form, so the signed-out redirect rather than
 // the mapped error.
@@ -156,9 +164,7 @@ func TestDeleteAccountStepupRefusesASessionARevocationCommittedMidwayWouldNotRea
 	if got := response.Header.Get(headerClearSiteData); got != "" {
 		t.Fatalf("a refused deletion must not send Clear-Site-Data, got %q", got)
 	}
-	if cleared := responseCookie(response.Cookies(), wireNameFor(t, authCookieName, fixture.cookieSecure)); cleared == nil || strings.TrimSpace(cleared.Value) != "" {
-		t.Fatalf("expected the refusal to clear the auth cookie, got %#v", cleared)
-	}
+	assertAuthCookieLeftAlone(t, revokingWriteRun{app: fixture.app, cookieSecure: fixture.cookieSecure, authCookie: fixture.authCookie}, response)
 }
 
 // Account deletion is an erasure gated on a fresh re-auth, so a revocation
@@ -737,11 +743,30 @@ func TestSettingsPostureReissueFailureAnswersSignedOut(t *testing.T) {
 	}
 }
 
-// assertMappedRefusal pins the refusal a signed-out-mid-request answers with:
-// the given spec, and a cleared auth cookie that opens nothing. A page-bound
-// answer lands on /login on the auth channel — the cleared cookie would bounce
-// /settings there anyway and drop a settings flash on the way.
+// assertMappedRefusal pins the refusal of a change that committed and could not
+// re-issue this device's session: the given spec, and a cleared auth cookie that
+// opens nothing.
 func assertMappedRefusal(t *testing.T, run revokingWriteRun, response *http.Response, spec APIErrorSpec) {
+	t.Helper()
+	assertRefusalAnswer(t, run, response, spec)
+	assertAuthCookieCleared(t, run.app, response, run.cookieSecure)
+}
+
+// assertAuthCookieLeftAlone pins the cookie half of a refusal raised by another
+// write: this browser may already hold the session that write issued, so the
+// answer names no auth cookie, and the session the request came with is refused.
+func assertAuthCookieLeftAlone(t *testing.T, run revokingWriteRun, response *http.Response) {
+	t.Helper()
+	if cookie := responseCookie(response.Cookies(), wireNameFor(t, authCookieName, run.cookieSecure)); cookie != nil {
+		t.Fatalf("expected the auth cookie left alone, got %+v", cookie)
+	}
+	assertPreRequestSessionRevoked(t, run.app, run.authCookie)
+}
+
+// assertRefusalAnswer pins what a refused request is told. A page-bound answer
+// lands on /login on the auth channel: without a session /settings would bounce
+// there anyway and drop a settings flash on the way.
+func assertRefusalAnswer(t *testing.T, run revokingWriteRun, response *http.Response, spec APIErrorSpec) {
 	t.Helper()
 	if run.flash || run.htmx {
 		assertSignedOutRefusal(t, response, spec.Key, run.htmx, run.cookieSecure)
@@ -754,25 +779,25 @@ func assertMappedRefusal(t *testing.T, run revokingWriteRun, response *http.Resp
 			t.Fatalf("expected the JSON envelope, got Content-Type %q", contentType)
 		}
 	}
-	assertAuthCookieCleared(t, run.app, response, run.cookieSecure)
 }
 
-// assertRevokedMidwayRefusal is assertMappedRefusal pinned to
-// authSessionCreateErrorSpec, for the sites whose write itself was refused by
+// assertRevokedMidwayRefusal is for the sites whose write itself was refused by
 // a revocation that raced it (nothing committed, unlike the reissue-only
 // failures above).
 func assertRevokedMidwayRefusal(t *testing.T, run revokingWriteRun, response *http.Response) {
 	t.Helper()
-	assertMappedRefusal(t, run, response, authSessionCreateErrorSpec())
+	assertRefusalAnswer(t, run, response, authSessionCreateErrorSpec())
+	assertAuthCookieLeftAlone(t, run, response)
 }
 
-// assertIdentityChangeAppliedRefusal is assertMappedRefusal's counterpart for
-// reissueSessionAfterIdentityChange's OTHER refusal: the link or unlink has
+// assertIdentityChangeAppliedRefusal is assertRevokedMidwayRefusal's counterpart
+// for reissueSessionAfterIdentityChange's OTHER refusal: the link or unlink has
 // already gone through by the time a separate revocation's version wins the
 // reload, so "failed to create session" would be false.
 func assertIdentityChangeAppliedRefusal(t *testing.T, run revokingWriteRun, response *http.Response) {
 	t.Helper()
-	assertMappedRefusal(t, run, response, authIdentityChangeAppliedSignInAgainErrorSpec())
+	assertRefusalAnswer(t, run, response, authIdentityChangeAppliedSignInAgainErrorSpec())
+	assertAuthCookieLeftAlone(t, run, response)
 }
 
 func assertAuthCookieCleared(t *testing.T, app *fiber.App, response *http.Response, cookieSecure bool) {
@@ -1028,7 +1053,7 @@ func TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNot
 				}
 			}
 
-			run := revokingWriteRun{app: fixture.app, cookieSecure: fixture.cookieSecure, flash: !tc.unlink && !tc.fetch, htmx: tc.htmx}
+			run := revokingWriteRun{app: fixture.app, cookieSecure: fixture.cookieSecure, authCookie: fixture.authCookie, flash: !tc.unlink && !tc.fetch, htmx: tc.htmx}
 			if tc.wantRefused {
 				if tc.wantChangeApplied {
 					assertIdentityChangeAppliedRefusal(t, run, response)

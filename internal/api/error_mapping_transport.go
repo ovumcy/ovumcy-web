@@ -514,15 +514,17 @@ func (handler *Handler) redirectSettingsRefusalForRequestOrigin(c fiber.Ctx, spe
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }
 
-// redirectSignedOutRefusal answers a refusal raised after this device's auth
-// cookie was already cleared: a revocation raced the change, or the change
-// committed and no session could be re-issued past it. Neither
+// redirectSignedOutRefusal answers a refusal raised once the session the request
+// came with is over: a revocation raced the change, or the change committed and
+// no session could be re-issued past it. Neither
 // redirectSettingsRefusal nor respondSettingsError's plain-HTML arm can carry
-// it — /settings needs the cookie that is gone, so AuthRequired bounces the
+// it — /settings needs a session, so AuthRequired bounces the
 // browser to /login and the SettingsError flash is read by nothing there. The
 // refusal rides flash.AuthError, the channel the sign-in page reads, and the
 // browser is sent to /login directly (HX-Redirect for HTMX, whose swapped
-// fragment would sit on a page that no longer has a session). Like
+// fragment would sit on a page that no longer has a session). A browser that
+// another tab has signed in again since is passed on to /settings
+// (carryReplacedSessionRefusal). Like
 // redirectSettingsRefusal it ignores Accept: a step-up callback is a navigation
 // back from the provider, and a page is the only answer it can show.
 func (handler *Handler) redirectSignedOutRefusal(c fiber.Ctx, spec APIErrorSpec) error {

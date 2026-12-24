@@ -511,11 +511,15 @@ func keptSessionTTL(expiresAt *time.Time, now time.Time, ceiling time.Duration) 
 // re-enrollment, a sign-out everywhere) moved the account's session version
 // after the request was authenticated, so the change was refused — or, for an
 // identity link or unlink, went in but can no longer be carried into a session
-// that would outlive that revocation. The session is cleared rather than
-// re-issued, the event is recorded as session_revoked_during_<action>, and the
-// returned spec is answered on whichever channel the caller uses.
+// that would outlive that revocation. No session is re-issued, the event is
+// recorded as session_revoked_during_<action>, and the returned spec is answered
+// on whichever channel the caller uses.
+//
+// The auth cookie is left alone: the other write may have come from another tab
+// of this browser, which then already holds the replacement, and a retraction
+// arriving after it would sign the person out. The revoked session is refused
+// everywhere, and the next request that still carries its cookie retracts it.
 func (handler *Handler) refuseSessionRevokedDuring(c fiber.Ctx, scope string, action string) APIErrorSpec {
-	handler.clearAuthCookie(c)
 	handler.logSecurityEvent(c, scope, "session_revoked_during_"+action)
 	spec := authSessionCreateErrorSpec()
 	handler.logSecurityError(c, scope, spec)

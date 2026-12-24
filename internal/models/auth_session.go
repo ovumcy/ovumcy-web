@@ -44,7 +44,16 @@ type AuthSessionIdleLimits struct {
 	// PastLimit, when set, is told that ForSignOut let a session past its limit
 	// through, so the sign-out can be recorded as such.
 	PastLimit *bool
+	// JustEnded, when set, is told that the refused session was ended less than
+	// EndedAuthSessionCookieGrace ago.
+	JustEnded *bool
 }
+
+// EndedAuthSessionCookieGrace is how long after a session was ended a refusal of
+// it leaves the browser's auth cookie alone. The browser may hold the session
+// that replaced it by the time the refusal arrives, and a retraction names the
+// cookie, not the value it was sent for. The ended session is refused either way.
+const EndedAuthSessionCookieGrace = time.Minute
 
 // Exceeded judges a session by its recorded activity. A time as far ahead of now
 // as the limit is long was written before the clock was set back: it says nothing

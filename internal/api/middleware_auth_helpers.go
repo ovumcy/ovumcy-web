@@ -56,6 +56,10 @@ func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
 		}
 		if errors.Is(err, services.ErrAuthSessionTokenRevoked) {
 			handler.clearRejectedSessionCookies(c)
+			if errors.Is(err, services.ErrAuthSessionJustEnded) {
+				// The browser may already hold the session that replaced this one.
+				handler.withdrawSealedCookie(c, authCookieSpec)
+			}
 			handler.logSecurityEvent(c, "auth.session", "denied", securityEventField("reason", "revoked session"))
 			return nil, errors.New("invalid token")
 		}

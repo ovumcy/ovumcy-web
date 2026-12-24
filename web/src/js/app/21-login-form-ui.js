@@ -454,9 +454,8 @@
   }
 
   // Ending one device replaces this browser's own session, so a second submit
-  // would arrive on the session the first one ended and sign the person out. The
-  // lock is the whole section's: the form of another device carries the same
-  // session.
+  // would arrive on the session the first one ended and be refused. The lock is
+  // the whole section's: the form of another device carries the same session.
   function initDeviceSignOutForms() {
     var section = document.querySelector("[data-settings-sessions]");
     if (section) {

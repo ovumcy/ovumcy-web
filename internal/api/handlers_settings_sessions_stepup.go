@@ -135,7 +135,7 @@ func (handler *Handler) completeSessionRevokeStepup(c fiber.Ctx, state oidcStepu
 		spec, outcome = handler.endOneDevice(c, user, state.SessionTarget)
 	}
 	switch outcome {
-	case sessionRevokeRefusedSignedOut, sessionRevokeAppliedSignedOut:
+	case sessionRevokeRefusedSessionOver, sessionRevokeAppliedSignedOut:
 		return handler.redirectSignedOutRefusal(c, spec)
 	case sessionRevokeRefused:
 		return handler.redirectSettingsRefusal(c, spec)

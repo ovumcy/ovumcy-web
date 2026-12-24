@@ -99,4 +99,76 @@ test.describe('Auth session rotation', () => {
       await otherContext.close();
     }
   });
+
+  // Both tabs hold one cookie and ending a device replaces it, so whichever
+  // request is refused, its answer must not take the replacement away. The
+  // interleaving is the server's to choose; what is asserted holds in each.
+  test('ending two devices from two tabs at once keeps the browser signed in', async ({
+    browser,
+    browserErrors,
+    context,
+    page,
+  }) => {
+    // One registration and two more sign-ins, each a deliberate password hash.
+    test.slow();
+    const state = await registerOwnerAndOpenSettings(page, 'two-tabs-sign-out');
+    const otherContexts = [await browser.newContext(), await browser.newContext()];
+    try {
+      for (const otherContext of otherContexts) {
+        browserErrors.watch(otherContext);
+        const otherPage = await otherContext.newPage();
+        await loginViaUI(otherPage, { email: state.email, password: state.password });
+        await expect(otherPage).toHaveURL(/\/dashboard(?:\?.*)?$/);
+      }
+
+      const signOutForms = 'form[data-settings-session-signout]';
+      const tabs = [page, await context.newPage()];
+      const showDevices = async (tab: Page): Promise<void> => {
+        await tab.goto('/settings#settings-sessions');
+        await tab.reload();
+        await expect(tab).toHaveURL(/\/settings(?:#[\w-]+)?$/);
+        await revealSettingsSection(tab, 'settings-account');
+      };
+      for (const tab of tabs) {
+        await showDevices(tab);
+        await expect(tab.locator(signOutForms)).toHaveCount(2);
+      }
+
+      const actions = await page
+        .locator(signOutForms)
+        .evaluateAll((forms) => forms.map((form) => form.getAttribute('action') ?? ''));
+      const submissions = tabs.map((tab, index) => {
+        const action = actions[index] ?? '';
+        return { tab, action, form: tab.locator(`${signOutForms}[action="${action}"]`) };
+      });
+      for (const { form } of submissions) {
+        await form.locator('input[name="password"]').fill(state.password);
+      }
+
+      const statuses = await Promise.all(
+        submissions.map(async ({ tab, action, form }) => {
+          const answer = tab.waitForResponse(
+            (response) => response.request().method() === 'POST' && response.url().endsWith(action)
+          );
+          await form.locator('button[type="submit"]').click();
+          return (await answer).status();
+        })
+      );
+      const applied = statuses.filter((status) => status === 303).length;
+      const refused = statuses.filter((status) => status === 409).length;
+      expect(applied, `answers: ${statuses.join(', ')}`).toBeGreaterThanOrEqual(1);
+      expect(applied + refused, `answers: ${statuses.join(', ')}`).toBe(2);
+
+      for (const tab of tabs) {
+        await tab.waitForLoadState('load');
+        await showDevices(tab);
+        // A refusal ended nothing, and every accepted sign-out ended its device.
+        await expect(tab.locator(signOutForms)).toHaveCount(2 - applied);
+      }
+    } finally {
+      for (const otherContext of otherContexts) {
+        await otherContext.close();
+      }
+    }
+  });
 });

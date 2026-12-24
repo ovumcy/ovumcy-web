@@ -373,7 +373,7 @@ func (handler *Handler) reissueSessionAfterIdentityChange(c fiber.Ctx, userID ui
 		// The link or unlink committed at changedSessionVersion, but a later
 		// write moved the version again before this reload could see it, so the
 		// pre-existing sign-out-everywhere event has to win. refuseSessionRevokedDuring
-		// still clears the cookie and logs session_revoked_during_<action> exactly
+		// logs session_revoked_during_<action> exactly
 		// as it does for every other caller; only the spec answered to THIS
 		// caller differs, because unlike a refused password change or 2FA
 		// toggle, the identity change here already committed — "failed to
