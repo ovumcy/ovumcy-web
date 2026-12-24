@@ -131,7 +131,7 @@ func manualStartKeepsTheEarlierStart(t *testing.T, setup func(*testing.T) (*DayS
 					manualStartEntry("2026-03-01", true), manualStartEntry("2026-03-02", false), manualStartEntry("2026-03-03", false),
 					manualStartEntry("2026-03-04", false), manualStartEntry("2026-03-05", false))
 
-				conflict := CalendarDayKey(fixture.policy(t, owner, date).ConflictDate)
+				conflict := CycleStartReplaceDates(fixture.policy(t, owner, date).Replaces)
 				err := fixture.mark(t, owner, date, ManualCycleStartOptions{MarkUncertain: true})
 				if target > 10 {
 					if conflict != "" || err != nil {
@@ -172,7 +172,7 @@ func manualStartAsksAboutASkippedDate(t *testing.T, setup func(*testing.T) (*Day
 		t.Run(target, func(t *testing.T) {
 			owner := fixture.restoredOwner(t, false, "2011-12-30", manualStartEntry("2011-12-30", true))
 
-			if conflict := CalendarDayKey(fixture.policy(t, owner, target).ConflictDate); conflict != "2011-12-30" {
+			if conflict := CycleStartReplaceDates(fixture.policy(t, owner, target).Replaces); conflict != "2011-12-30" {
 				t.Errorf("conflict = %q, want 2011-12-30", conflict)
 			}
 			if err := fixture.mark(t, owner, target, ManualCycleStartOptions{MarkUncertain: true}); !errors.Is(err, ErrManualCycleStartReplaceRequired) {
@@ -192,6 +192,64 @@ func manualStartAsksAboutASkippedDate(t *testing.T, setup func(*testing.T) (*Day
 		if policy.ShortGapDays != 14 || CalendarDayKey(policy.PreviousStart) != "2011-12-30" {
 			t.Fatalf("gap = %d from %v, want 14 from 2011-12-30", policy.ShortGapDays, policy.PreviousStart)
 		}
+	})
+}
+
+func TestAReplaceNeedsConsentToEveryStartItClears(t *testing.T) {
+	replaceNeedsConsentToEveryStart(t, newDayServiceIntegration)
+}
+
+func TestAReplaceNeedsConsentToEveryStartItClearsPostgres(t *testing.T) {
+	replaceNeedsConsentToEveryStart(t, newDayServicePostgresIntegration)
+}
+
+// A period with several starts: the question lists all of them, and only an
+// answer to that list clears them. A start of the next period is never touched.
+func replaceNeedsConsentToEveryStart(t *testing.T, setup func(*testing.T) (*DayService, *gorm.DB)) {
+	fixture := newManualStartFixture(t, setup)
+	uncertain := manualStartEntry("2026-03-07", true)
+	uncertain.IsUncertain = true
+	for name, second := range map[string]ExportJSONEntry{"two certain": manualStartEntry("2026-03-07", true), "one uncertain": uncertain} {
+		for _, zone := range []string{"UTC", "America/New_York", "Pacific/Kiritimati"} {
+			t.Run(name+"/"+zone, func(t *testing.T) {
+				fixture.inZone(t, zone)
+				owner := fixture.restoredOwner(t, false, "2026-03-07",
+					manualStartEntry("2026-03-01", true), manualStartEntry("2026-03-04", false), second, manualStartEntry("2026-03-15", true))
+
+				want := []ReplacedCycleStart{
+					{Date: time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC)},
+					{Date: time.Date(2026, time.March, 7, 0, 0, 0, 0, time.UTC), Uncertain: second.IsUncertain},
+				}
+				if replaces := fixture.policy(t, owner, "2026-03-03").Replaces; !slices.Equal(replaces, want) {
+					t.Fatalf("the question names %v, want %v", replaces, want)
+				}
+				for _, dates := range []string{"", "2026-03-01", "2026-03-07", "2026-03-01,2026-03-07,2026-03-15"} {
+					err := fixture.mark(t, owner, "2026-03-03", ManualCycleStartOptions{ReplaceExisting: true, ReplaceDates: dates, MarkUncertain: true})
+					if !errors.Is(err, ErrManualCycleStartReplaceRequired) {
+						t.Errorf("consent to %q = %v, want ErrManualCycleStartReplaceRequired", dates, err)
+					}
+					fixture.assertStarts(t, owner, "2026-03-07", "2026-03-01", "2026-03-07", "2026-03-15")
+				}
+				if err := fixture.mark(t, owner, "2026-03-03", ManualCycleStartOptions{ReplaceExisting: true, ReplaceDates: "2026-03-01,2026-03-07", MarkUncertain: true}); err != nil {
+					t.Fatalf("consent to both: %v", err)
+				}
+				fixture.assertStarts(t, owner, "2026-03-03", "2026-03-03", "2026-03-15")
+			})
+		}
+	}
+
+	// The stored start may be any start of the list, not only the first: a
+	// future day never takes its place, whatever the owner agrees to.
+	t.Run("future day", func(t *testing.T) {
+		fixture.inZone(t, "UTC")
+		fixture.now = time.Date(2026, time.March, 9, 12, 0, 0, 0, time.UTC)
+		owner := fixture.restoredOwner(t, false, "2026-03-07",
+			manualStartEntry("2026-03-01", true), manualStartEntry("2026-03-04", false), uncertain)
+		err := fixture.mark(t, owner, "2026-03-10", ManualCycleStartOptions{ReplaceExisting: true, ReplaceDates: "2026-03-01,2026-03-07", MarkUncertain: true})
+		if !errors.Is(err, ErrManualCycleStartMarkOnTheDay) {
+			t.Errorf("mark = %v, want ErrManualCycleStartMarkOnTheDay", err)
+		}
+		fixture.assertStarts(t, owner, "2026-03-07", "2026-03-01", "2026-03-07")
 	})
 }
 

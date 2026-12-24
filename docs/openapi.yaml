@@ -3345,6 +3345,13 @@ paths:
               type: object
               properties:
                 replace_existing: { type: string, enum: ["true", "false"] }
+                replace_dates:
+                  type: string
+                  example: "2026-03-01,2026-03-07"
+                  description: |
+                    The days `replace_existing=true` agrees to clear: every other day of the same
+                    period that carries a cycle start, uncertain ones included, as `YYYY-MM-DD`
+                    separated by commas. Without it `replace_existing=true` covers a single start.
                 mark_uncertain: { type: string, enum: ["true", "false"] }
                 ack_period_tip: { type: string, enum: ["true", "false"] }
       responses:
@@ -3376,9 +3383,16 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
           description: |
-            Another day of the same period already carries a cycle start. Resend with
-            `replace_existing=true` to move it. A mark accepted without this answer leaves
-            every other cycle start as it is.
+            Another day of the same period already carries a cycle start, and the request does
+            not agree to exactly the starts the mark would clear. Nothing is written. Read the
+            days again and resend with `replace_existing=true`, and with `replace_dates` naming
+            every such start when there is more than one. The same answer refuses a
+            `replace_dates` that is out of date: a start was added to the period, moved or
+            removed since. A mark accepted without this answer leaves every other cycle start
+            as it is.
+
+            An HTMX request also gets `HX-Refresh: true`, and the reason in `X-Ovumcy-Notice`,
+            so the page asks again with the current dates.
 
             The carrier follows the same rule as the `400` above: an HTMX request or a
             `text/html` browser form submission gets the localized fragment with its link

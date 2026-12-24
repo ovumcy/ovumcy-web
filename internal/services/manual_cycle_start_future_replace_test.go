@@ -98,15 +98,18 @@ func TestManualCycleStartOnAFutureDayOverAnotherStartStillReplaces(t *testing.T)
 	}
 }
 
-// TestStoredStartCompetesNeedsAStoredStart: with no stored start there is
+// TestStoredStartReplacedNeedsAStoredStart: with no stored start there is
 // nothing for a future mark to replace, so no refusal.
-func TestStoredStartCompetesNeedsAStoredStart(t *testing.T) {
-	_, selected, all := competingStartFixture()
-	if storedStartCompetes(nil, all, selected.Date) {
-		t.Fatal("a nil owner reported a competing stored start")
+func TestStoredStartReplacedNeedsAStoredStart(t *testing.T) {
+	earlier, _, replaces := competingStartFixture()
+	if storedStartReplaced(nil, replaces) {
+		t.Fatal("a nil owner reported a replaced stored start")
 	}
-	if storedStartCompetes(&models.User{}, all, selected.Date) {
-		t.Fatal("an owner with no stored start reported a competing stored start")
+	if storedStartReplaced(&models.User{}, replaces) {
+		t.Fatal("an owner with no stored start reported a replaced stored start")
+	}
+	if !storedStartReplaced(&models.User{LastPeriodStart: &earlier.Date}, replaces) {
+		t.Fatal("control: a stored start among the replaced days was not reported")
 	}
 }
 

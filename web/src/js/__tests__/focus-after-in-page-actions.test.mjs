@@ -176,6 +176,42 @@ test("a reload from a control with no focus target, or an answer without HX-Refr
   }
 });
 
+const REFUSAL_KEY = "ovumcy:refusal-after-reload";
+
+test("a refusal that reloads the page is shown by the page that follows, once", async () => {
+  const answer = (status) => ({
+    status,
+    getResponseHeader: (name) => ({ "HX-Refresh": "true", "X-Ovumcy-Notice": "Nothing+was+changed." })[name] || null,
+  });
+  const first = await loadDOMWithScript(APP_BUNDLE, { html: RELOAD_FORM_PAGE });
+  let remembered;
+  try {
+    const { window } = first;
+    const form = window.document.getElementById("goal");
+    htmxEvent(window, "htmx:before:response", form, { xhr: answer(204) });
+    assert.equal(window.sessionStorage.getItem(REFUSAL_KEY), null, "a saved answer's notice stays off the next page");
+    htmxEvent(window, "htmx:before:response", form, { xhr: answer(409) });
+    remembered = window.sessionStorage.getItem(REFUSAL_KEY);
+    assert.match(remembered, /^\d+\|Nothing was changed\.$/);
+  } finally {
+    first.window.close();
+  }
+
+  for (const [stored, shown] of [[remembered, "Nothing was changed."], [`${Date.now() - 60000}|Nothing was changed.`, ""]]) {
+    const next = await loadDOMWithScript(APP_BUNDLE, {
+      html: RELOAD_FORM_PAGE,
+      beforeRun: (window) => window.sessionStorage.setItem(REFUSAL_KEY, stored),
+    });
+    try {
+      const { window } = next;
+      assert.equal(window.document.querySelector(".toast-stack .status-error")?.querySelector(".toast-body")?.firstChild.textContent.trim() || "", shown);
+      assert.equal(window.sessionStorage.getItem(REFUSAL_KEY), null);
+    } finally {
+      next.window.close();
+    }
+  }
+});
+
 test("the reloaded page focuses the remembered target once and forgets it", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, {
     html: `<!doctype html><html><head></head><body><details><summary data-usage-goal-chip>Health</summary></details></body></html>`,

@@ -778,6 +778,8 @@
   "dashboard.error.invalid_cycle_start_date.one": "Un début de cycle ne peut être marqué que pour les jours passés et au maximum %d jour à l'avance.",
   "dashboard.error.invalid_cycle_start_date.other": "Un début de cycle ne peut être marqué que pour les jours passés et au maximum %d jours à l'avance.",
   "dashboard.cycle_start_replace_message": "Vous avez déjà marqué un début de cycle le %s. Remplacer par le %s ?",
+  "dashboard.cycle_start_replace_all_message": "Vous avez déjà marqué plusieurs débuts de cycle : %s. Les remplacer tous par le %s ?",
+  "dashboard.cycle_start_uncertain": "incertain",
   "dashboard.cycle_start_replace_accept": "Remplacer",
   "dashboard.cycle_start_short_gap_message": "Seulement %s jours se sont écoulés depuis le cycle précédent. Ce n'est peut-être pas un nouveau cycle. Date précédente : %s.",
   "dashboard.cycle_start_short_gap_accept": "Marquer quand même",
@@ -1141,7 +1143,7 @@
   "warning.future_date": "Cette date est dans le futur. Les données peuvent être inexactes.",
   "warning.future_cycle_start": "Les prédictions seront recalculées à l'arrivée de ce jour.",
 
-  "cycle start replace required": "Confirmez le remplacement du début de cycle déjà marqué.",
+  "cycle start replace required": "Rien n'a été modifié. Vérifiez quels débuts de cycle sont marqués à présent, puis marquez à nouveau ce jour.",
   "cycle start mark on the day": "Ce jour ne pourra remplacer votre début de cycle enregistré qu'une fois arrivé. Marquez-le le jour même.",
   "cycle start confirmation required": "Confirmez le marquage d'un début de cycle avec un écart court.",
 

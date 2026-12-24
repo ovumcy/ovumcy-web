@@ -26,6 +26,8 @@ const SESSION_STORAGE: Record<string, RegExp> = {
   ovumcy_tz_synced: /^([\w-]+ )?[\w+/-]+$/,
   'ovumcy.settings.return-section': /^settings-[\w-]+$/,
   'ovumcy:focus-after-reload': /^\d+\|[^|]+$/,
+  // A fixed sentence of the server, dropped by the page that shows it.
+  'ovumcy:refusal-after-reload': /^\d+\|[^|]+$/,
 };
 const SCRIPT_READABLE_COOKIES: Record<string, RegExp> = {
   ovumcy_tz: /^[\w+/%-]+$/,

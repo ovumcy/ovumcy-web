@@ -19,14 +19,21 @@
        TargetDate  — the same day as a date value, for the localized dialog copy.
        Active      — whether the control paints as the primary action; the
                      empty-day branch passes false rather than the day's flag.
-       Conflict, ConflictDate, ShortGap, PreviousDate, Implantation — the
-                     manual cycle-start policy this day was evaluated under.
+       Replaces    — the marked days a replace would clear, empty when nothing
+                     is asked. The question names every one of them and the form
+                     sends the same list back in replace_dates: the server
+                     refuses a replace whose list has changed since.
+       ShortGap, PreviousDate, Implantation — the rest of the manual
+                     cycle-start policy this day was evaluated under.
        MarkOnTheDay — a future day whose mark would replace the stored start;
                      the server refuses it, so the notice stands in for the form. */}}
 {{define "cycle_start_form"}}
 {{- if .MarkOnTheDay}}
 <p class="journal-muted text-sm" data-cycle-start-on-the-day data-notice-key="cycle start mark on the day">{{t .Messages "cycle start mark on the day"}}</p>
 {{- else}}
+{{- $replaced := cycleStartReplaceList .Messages .Lang .Replaces}}
+{{- $question := "dashboard.cycle_start_replace_message"}}
+{{- if gt (len .Replaces) 1}}{{$question = "dashboard.cycle_start_replace_all_message"}}{{end}}
 <form
   action="{{.Endpoint}}"
   method="post"
@@ -53,8 +60,9 @@
   {{/* The confirm dialog needs JavaScript; without it these boxes are the
        confirmation. Scripts drop them. Each precedes its hidden twin because
        the server reads the first value of a repeated field. */}}
-  {{- if .Conflict}}
-  <label class="journal-muted text-sm" data-nojs-only><input type="checkbox" name="replace_existing" value="true" required> {{t .Messages "cycle start replace required"}}</label>
+  {{- if .Replaces}}
+  <input type="hidden" name="replace_dates" value="{{cycleStartReplaceDates .Replaces}}">
+  <label class="journal-muted text-sm" data-nojs-only><input type="checkbox" name="replace_existing" value="true" required> {{printf (t .Messages $question) $replaced (formatLocalizedDate .Lang .TargetDate "display")}}</label>
   {{- end}}
   {{- if gt .ShortGap 0}}
   <label class="journal-muted text-sm" data-nojs-only><input type="checkbox" name="mark_uncertain" value="true" required> {{t .Messages "cycle start confirmation required"}}</label>
@@ -66,13 +74,13 @@
 <div
   hidden
   data-cycle-start-policy
-  data-cycle-start-conflict="{{if .Conflict}}true{{else}}false{{end}}"
-  data-cycle-start-conflict-date="{{if .Conflict}}{{formatLocalizedDate .Lang .ConflictDate "display"}}{{end}}"
+  data-cycle-start-conflict="{{if .Replaces}}true{{else}}false{{end}}"
+  data-cycle-start-conflict-date="{{$replaced}}"
   data-cycle-start-target-date="{{formatLocalizedDate .Lang .TargetDate "display"}}"
   data-cycle-start-short-gap="{{.ShortGap}}"
   data-cycle-start-previous-date="{{if gt .ShortGap 0}}{{formatLocalizedDate .Lang .PreviousDate "display"}}{{end}}"
   data-cycle-start-implantation="{{if .Implantation}}true{{else}}false{{end}}"
-  data-cycle-start-replace-message="{{t .Messages "dashboard.cycle_start_replace_message"}}"
+  data-cycle-start-replace-message="{{t .Messages $question}}"
   data-cycle-start-replace-accept="{{t .Messages "dashboard.cycle_start_replace_accept"}}"
   data-cycle-start-short-gap-message="{{t .Messages "dashboard.cycle_start_short_gap_message"}}"
   data-cycle-start-short-gap-accept="{{t .Messages "dashboard.cycle_start_short_gap_accept"}}"></div>

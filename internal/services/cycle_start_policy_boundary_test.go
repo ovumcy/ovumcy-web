@@ -209,8 +209,8 @@ func TestResolveManualCycleStartPolicy_CompetingStartCrossTimezone(t *testing.T)
 			targetDay := time.Date(2026, 3, 3, 0, 0, 0, 0, tc.location)
 
 			policy := ResolveManualCycleStartPolicy(&models.User{}, logs, targetDay, targetDay, tc.location)
-			if got := CalendarDayKey(policy.ConflictDate); got != tc.competing {
-				t.Fatalf("ResolveManualCycleStartPolicy conflict date = %q, want %q", got, tc.competing)
+			if got := CycleStartReplaceDates(policy.Replaces); got != tc.competing {
+				t.Fatalf("ResolveManualCycleStartPolicy replaces %q, want %q", got, tc.competing)
 			}
 		})
 	}
@@ -277,8 +277,8 @@ func TestResolveManualCycleStartPolicy_ZeroDayIsRefusedInEveryLocation(t *testin
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			policy := ResolveManualCycleStartPolicy(&models.User{}, logs, time.Time{}, now, tc.location)
-			if !policy.ConflictDate.IsZero() {
-				t.Fatalf("zero day yielded a conflict date %s", CalendarDayKey(policy.ConflictDate))
+			if len(policy.Replaces) != 0 {
+				t.Fatalf("zero day yielded starts to replace: %v", policy.Replaces)
 			}
 			if !policy.PreviousStart.IsZero() || policy.ShortGapDays != 0 {
 				t.Fatalf("zero day yielded a previous start %s / short gap %d",

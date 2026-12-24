@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -29,10 +30,18 @@ var (
 	ErrManualCycleStartMarkOnTheDay = errors.New("manual cycle start mark on the day")
 )
 
-// ManualCycleStartPolicy is the verdict on marking one day. ConflictDate and
-// PreviousStart are calendar dates in the stored form, UTC midnight.
+// ReplacedCycleStart is one marked day a confirmed replace takes the mark off.
+type ReplacedCycleStart struct {
+	Date      time.Time
+	Uncertain bool
+}
+
+// ManualCycleStartPolicy is the verdict on marking one day. The dates in
+// Replaces and PreviousStart are calendar dates in the stored form, UTC midnight.
 type ManualCycleStartPolicy struct {
-	ConflictDate time.Time
+	// Replaces is what the owner is asked to agree to, and exactly what the
+	// write then clears (cycleStartsReplacedBy). Empty when nothing is asked.
+	Replaces []ReplacedCycleStart
 	// MarkOnTheDay is set when the mark is on a future day and would replace
 	// the stored start; the mark is refused, whatever the options say.
 	MarkOnTheDay          bool
@@ -133,10 +142,10 @@ func ResolveManualCycleStartPolicy(user *models.User, logs []models.DailyLog, da
 
 	targetDay := requestedCalendarDate(day, location)
 	policy := ManualCycleStartPolicy{
-		ConflictDate: findCompetingCycleStart(logs, targetDay),
+		Replaces: cycleStartsReplacedBy(logs, targetDay),
 	}
-	if !policy.ConflictDate.IsZero() && targetDay.After(requestedCalendarDate(now, location)) {
-		policy.MarkOnTheDay = storedStartCompetes(user, logs, targetDay)
+	if targetDay.After(requestedCalendarDate(now, location)) {
+		policy.MarkOnTheDay = storedStartReplaced(user, policy.Replaces)
 	}
 
 	previousStart := LatestCycleStartAnchorBeforeOrOn(user, logs, targetDay.AddDate(0, 0, -1), time.UTC)
@@ -244,7 +253,7 @@ func ShouldAskCycleStartQuestion(user *models.User, logs []models.DailyLog, logE
 	if !cycleStartGapSuggestsNewCycle(user, logs, logEntry, day, now, location) {
 		return false
 	}
-	return findCompetingCycleStart(logs, requestedCalendarDate(day, location)).IsZero()
+	return len(cycleStartsReplacedBy(logs, requestedCalendarDate(day, location))) == 0
 }
 
 // cycleStartGapSuggestsNewCycle is the shared core: this day may be marked as a
@@ -265,52 +274,76 @@ func cycleStartGapSuggestsNewCycle(user *models.User, logs []models.DailyLog, lo
 	return gapDays >= manualCycleStartSuggestionGapDays
 }
 
-// storedStartCompetes reports whether the stored start is a marked day the
-// mark on day would clear: the replace whose stored-start move is gated on today.
-func storedStartCompetes(user *models.User, logs []models.DailyLog, day time.Time) bool {
+// storedStartReplaced reports whether the stored start is one of the marked days
+// a replace clears: the replace whose stored-start move is gated on today.
+func storedStartReplaced(user *models.User, replaces []ReplacedCycleStart) bool {
 	if user == nil || user.LastPeriodStart == nil || user.LastPeriodStart.IsZero() {
 		return false
 	}
-	stored := dateOnly(*user.LastPeriodStart)
-	// Only reached with a ConflictDate set, which the same bounds produced.
-	clusterStart, clusterEnd, _ := manualCycleStartClusterBounds(logs, day)
-	if sameDay(stored, day) || !withinPeriodCluster(stored, clusterStart, clusterEnd) {
-		return false
-	}
-	return slices.ContainsFunc(logs, func(logEntry models.DailyLog) bool {
-		return logEntry.CycleStart && sameDay(logEntry.Date, stored)
+	return slices.ContainsFunc(replaces, func(replaced ReplacedCycleStart) bool {
+		return sameDay(replaced.Date, dateOnly(*user.LastPeriodStart))
 	})
 }
 
-// findCompetingCycleStart is the earliest date in day's period that carries a
-// start a mark on day would have to replace, zero when there is none.
-func findCompetingCycleStart(logs []models.DailyLog, day time.Time) time.Time {
+// cycleStartsReplacedBy lists, in date order, every other marked day of day's
+// period: the starts a mark on day takes the place of. The replace question, the
+// owner's consent and the write all read this one list, so none covers a day the
+// others do not.
+//
+// It is empty unless one of them is a mark the boundary rule reads. A mark on a
+// non-period, spotting or uncertain day opens no cycle, so on its own it is
+// nothing to replace: no question is asked and it stays.
+func cycleStartsReplacedBy(logs []models.DailyLog, day time.Time) []ReplacedCycleStart {
 	clusterStart, clusterEnd, ok := manualCycleStartClusterBounds(logs, day)
 	if !ok {
-		return time.Time{}
+		return nil
 	}
 
-	conflict := time.Time{}
+	competes := false
+	var replaced []ReplacedCycleStart
 	for _, logEntry := range logs {
-		// Only a mark the boundary rule reads competes: a mark on a non-period,
-		// spotting or uncertain day opens no cycle, so it is nothing to replace.
-		if !logEntry.CycleStart || !logEntry.IsPeriod || logEntry.IsUncertain || isSpottingDay(logEntry) {
-			continue
-		}
-
 		logDay := dateOnly(logEntry.Date)
-		if sameDay(logDay, day) {
+		if !logEntry.CycleStart || sameDay(logDay, day) || !withinPeriodCluster(logDay, clusterStart, clusterEnd) {
 			continue
 		}
-		if !withinPeriodCluster(logDay, clusterStart, clusterEnd) {
-			continue
-		}
-		if conflict.IsZero() || logDay.Before(conflict) {
-			conflict = logDay
-		}
+		competes = competes || (logEntry.IsPeriod && !logEntry.IsUncertain && !isSpottingDay(logEntry))
+		replaced = append(replaced, ReplacedCycleStart{Date: logDay, Uncertain: logEntry.IsUncertain})
 	}
+	if !competes {
+		return nil
+	}
+	slices.SortFunc(replaced, func(a, b ReplacedCycleStart) int { return a.Date.Compare(b.Date) })
+	return replaced
+}
 
-	return conflict
+// CycleStartReplaceDates spells the dates of a replace as the form sends them
+// back: calendar dates in date order, separated by commas.
+func CycleStartReplaceDates(replaces []ReplacedCycleStart) string {
+	keys := make([]string, 0, len(replaces))
+	for _, replaced := range replaces {
+		keys = append(keys, CalendarDayKey(replaced.Date))
+	}
+	return strings.Join(keys, ",")
+}
+
+// replaceAgreed reports whether the owner's answer covers replaces. An answer
+// that names dates covers those and no others, so a set that changed since the
+// question, by a start more or a start less, is not covered. One that names none
+// comes from a caller or a page that knows a single conflicting start, and covers
+// at most one.
+func replaceAgreed(replaces []ReplacedCycleStart, options ManualCycleStartOptions) bool {
+	if !options.ReplaceExisting {
+		return len(replaces) == 0
+	}
+	if options.ReplaceDates == "" {
+		return len(replaces) <= 1
+	}
+	agreed := strings.Split(options.ReplaceDates, ",")
+	for index := range agreed {
+		agreed[index] = strings.TrimSpace(agreed[index])
+	}
+	slices.Sort(agreed)
+	return strings.Join(agreed, ",") == CycleStartReplaceDates(replaces)
 }
 
 // manualCycleStartClusterBounds is the period day belongs to once it is a period

@@ -46,7 +46,8 @@ A restored file is read more leniently in some places and more strictly in other
 - **Temperature details.** Time, site, "new thermometer" and "leave out of the check" are kept only
   beside a reading.
 - **Two cycle starts.** Marking a start that competes with one already recorded needs an explicit
-  confirmation.
+  confirmation. It covers exactly the starts the question named: if they have changed since, nothing
+  is written and the question is asked again.
 - **Reminder label.** A cycle-day reminder can send its label only when it has one.
 - **Webhook.** Reminders cannot be switched on without a valid address.
 - **Export range.** The end cannot come before the start.
