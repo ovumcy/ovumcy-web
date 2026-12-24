@@ -209,13 +209,9 @@ func buildResolvedSettingsUser(user *models.User, persisted models.User, today t
 	resolvedUser.LastPeriodStart = persisted.LastPeriodStart
 
 	lastPeriodStart := ""
-	if persisted.LastPeriodStart != nil {
-		sanitizedStart := CalendarDay(*persisted.LastPeriodStart, location)
-		if sanitizedStart.After(today) {
-			sanitizedStart = today
-		}
-		resolvedUser.LastPeriodStart = &sanitizedStart
-		lastPeriodStart = sanitizedStart.Format("2006-01-02")
+	if shown := shownPeriodStart(persisted.LastPeriodStart, today, location); shown != nil {
+		resolvedUser.LastPeriodStart = shown
+		lastPeriodStart = CalendarDayKey(*shown)
 	}
 
 	return resolvedUser, lastPeriodStart

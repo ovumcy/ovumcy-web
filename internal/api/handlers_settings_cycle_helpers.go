@@ -27,6 +27,8 @@ type cycleSettingsPatchProbe struct {
 	AgeGroup           *string `json:"age_group"`
 	UsageGoal          *string `json:"usage_goal"`
 	LastPeriodStart    *string `json:"last_period_start"`
+	// Not a value to save but a condition on last_period_start.
+	LastPeriodStartShown *string `json:"last_period_start_shown"`
 }
 
 // cycleSettingsMemberNames are those wire names, derived rather than retyped.
@@ -59,7 +61,8 @@ func patchCarriesOnlyUsageGoal(patch services.CycleSettingsPatch) bool {
 		patch.IrregularCycle == nil &&
 		patch.UnpredictableCycle == nil &&
 		patch.AgeGroup == nil &&
-		patch.LastPeriodStart == nil
+		patch.LastPeriodStart == nil &&
+		patch.LastPeriodStartShown == nil
 }
 
 // goalOnlyCycleSettingsRequest reports whether the request body carries the
@@ -141,6 +144,11 @@ func (handler *Handler) parseCycleSettingsInput(c fiber.Ctx, user *models.User) 
 	if err != nil {
 		return services.CycleSettingsUpdate{}, "invalid settings input"
 	}
+	var periodStartShown *string
+	if c.Request().PostArgs().Has("last_period_start_shown") {
+		shown := formBodyValue(c, "last_period_start_shown")
+		periodStartShown = &shown
+	}
 	update, err := handler.settingsService.ValidateCycleSettings(services.CycleSettingsValidationInput{
 		CycleLength:        cycleLength,
 		PeriodLength:       periodLength,
@@ -151,6 +159,8 @@ func (handler *Handler) parseCycleSettingsInput(c fiber.Ctx, user *models.User) 
 		UsageGoal:          strings.TrimSpace(formBodyValue(c, "usage_goal")),
 		LastPeriodStartRaw: strings.TrimSpace(formBodyValue(c, "last_period_start")),
 		LastPeriodStartSet: c.Request().PostArgs().Has("last_period_start"),
+
+		LastPeriodStartShown: periodStartShown,
 		// A form body is a full snapshot by construction, so every member is
 		// present and every column is the form's to write.
 		Present: services.AllCycleSettingsMembers(),

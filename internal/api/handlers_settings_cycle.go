@@ -25,7 +25,7 @@ func (handler *Handler) UpdateCycleSettings(c fiber.Ctx) error {
 		return handler.failMutation(c, cycleSettingsMutation, settingsValidationErrorSpec(parseError))
 	}
 	if err := handler.settingsService.SaveCycleSettings(c.Context(), user.ID, input); err != nil {
-		return handler.failMutation(c, cycleSettingsMutation, ownerSessionRefusalOrSpec(err, settingsCycleUpdateErrorSpec()))
+		return handler.failMutation(c, cycleSettingsMutation, mapCycleSettingsSaveError(err))
 	}
 
 	handler.settingsService.ApplyCycleSettings(user, input)

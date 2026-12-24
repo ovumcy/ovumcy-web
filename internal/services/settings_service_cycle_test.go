@@ -77,6 +77,30 @@ func TestValidateCycleSettingsLastPeriodStartRules(t *testing.T) {
 	}
 }
 
+// A start the person did not touch is not theirs to save, even one the form
+// would no longer accept; an edited one carries what they were shown. No zone
+// reads as UTC.
+func TestValidateCycleSettingsLeavesAnUntouchedStartAlone(t *testing.T) {
+	service := NewSettingsService(nil)
+	now := time.Date(2026, time.February, 15, 12, 0, 0, 0, time.UTC)
+	shown := "2024-12-31"
+	for date, set := range map[string]bool{shown: false, "2026-02-10": true, "": true} {
+		update, err := service.ValidateCycleSettings(CycleSettingsValidationInput{
+			CycleLength:          28,
+			PeriodLength:         5,
+			LastPeriodStartSet:   true,
+			LastPeriodStartRaw:   date,
+			LastPeriodStartShown: &shown,
+		}, now, nil)
+		if err != nil || update.LastPeriodStartSet != set {
+			t.Errorf("start %q: set = %v, err = %v, want set = %v", date, update.LastPeriodStartSet, err, set)
+		}
+		if set && (update.LastPeriodStartShown == nil || *update.LastPeriodStartShown != shown) {
+			t.Errorf("start %q does not carry the shown one", date)
+		}
+	}
+}
+
 func TestValidateCycleSettingsBuildsUpdate(t *testing.T) {
 	service := NewSettingsService(nil)
 	now := time.Date(2026, time.February, 15, 12, 0, 0, 0, time.UTC)
