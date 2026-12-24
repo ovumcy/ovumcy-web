@@ -87,9 +87,14 @@
   }
 
   // Written as "<ms>|<value>": a value left by a reload that never came (a
-  // blocked unload, a navigation elsewhere) must not fire on a later page.
+  // blocked unload, a navigation elsewhere) must not fire on a later page. The
+  // page that is being reloaded takes nothing: it still runs this on a swap that
+  // lands before it is gone.
   function takeAfterReload(key) {
     var stored;
+    if (responseReloadStarted) {
+      return "";
+    }
     try {
       stored = String(window.sessionStorage.getItem(key) || "");
       window.sessionStorage.removeItem(key);

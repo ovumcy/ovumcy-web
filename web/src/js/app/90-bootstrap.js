@@ -19,6 +19,7 @@
     initConfirmModal();
     initClearDataPasswordConfirmation();
     bindCycleStartConfirmForms();
+    bindGoalSwitchKeepsDayEdits();
     bindPeriodOffConfirm();
     initToastAPI();
     initHTMXHooks();
