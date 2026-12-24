@@ -43,7 +43,7 @@ func (names *exportSymptomNames) add(symptom models.SymptomType) {
 func (names *exportSymptomNames) addNamedBy(ctx context.Context, symptoms ExportSymptomReader, userID uint, logs []models.DailyLog) error {
 	missing := make(map[uint]struct{})
 	for _, entry := range logs {
-		for _, id := range entry.SymptomIDs {
+		for _, id := range uniqueSymptomIDs(entry.SymptomIDs) {
 			if _, known := names.byID[id]; !known {
 				missing[id] = struct{}{}
 			}
