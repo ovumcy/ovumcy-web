@@ -10,11 +10,11 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
-// TestImportKeepsOneCycleStartPerPeriodEpisode: a restore holds the rule a day
-// save holds. A file's start inside an episode that already has a stored start
-// is dropped, two file starts in one new episode keep only the earliest, and a
-// start in an episode of its own keeps its mark.
-func TestImportKeepsOneCycleStartPerPeriodEpisode(t *testing.T) {
+// TestImportKeepsTheStoredStartOfAPeriod: a file's start inside a period that
+// already has a stored start is dropped with its uncertain mark, and its day
+// counts as adjusted, once, whatever else it lost. Starts of the file in periods
+// without a stored one all keep their marks, two in one period included.
+func TestImportKeepsTheStoredStartOfAPeriod(t *testing.T) {
 	_, database := newDayServiceIntegration(t)
 	repositories := db.NewRepositories(database)
 	service := newImportServiceIntegration(t, database, NewSymptomService(repositories.Symptoms))
@@ -31,7 +31,8 @@ func TestImportKeepsOneCycleStartPerPeriodEpisode(t *testing.T) {
 
 	payload := []byte(`{"entries":[
 		{"date":"2026-03-02","period":true,"flow":"medium","cycle_start":true,"is_uncertain":true,"cycle_factors":[]},
-		{"date":"2026-03-31","period":true,"flow":"medium","cycle_start":true,"cycle_factors":[]},
+		{"date":"2026-03-04","period":true,"flow":"medium","cycle_start":true,"mood_rating":99,"cycle_factors":[]},
+		{"date":"2026-03-31","period":true,"flow":"medium","cycle_start":true,"is_uncertain":true,"cycle_factors":[]},
 		{"date":"2026-03-30","period":true,"flow":"medium","cycle_start":true,"cycle_factors":[]},
 		{"date":"2026-04-28","period":true,"flow":"medium","cycle_start":true,"cycle_factors":[]}
 	]}`)
@@ -39,22 +40,23 @@ func TestImportKeepsOneCycleStartPerPeriodEpisode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportJSON: %v", err)
 	}
-	if result.Added != 4 {
-		t.Fatalf("added %d days, want 4", result.Added)
+	if result != (ImportResult{Added: 5, Adjusted: 2}) {
+		t.Fatalf("result = %+v, want 5 added, 2 of them adjusted", result)
 	}
 
 	logs, err := repositories.DailyLogs.ListByUser(context.Background(), owner.ID)
 	if err != nil {
 		t.Fatalf("list days: %v", err)
 	}
-	want := map[string]bool{"2026-03-01": true, "2026-03-02": false, "2026-03-30": true, "2026-03-31": false, "2026-04-28": true}
+	type marks struct{ start, uncertain bool }
+	want := map[string]marks{
+		"2026-03-01": {start: true}, "2026-03-02": {}, "2026-03-04": {},
+		"2026-03-30": {start: true}, "2026-03-31": {start: true, uncertain: true}, "2026-04-28": {start: true},
+	}
 	for _, entry := range logs {
 		key := entry.Date.Format("2006-01-02")
-		if entry.CycleStart != want[key] {
-			t.Fatalf("%s cycle_start = %v, want %v", key, entry.CycleStart, want[key])
-		}
-		if key == "2026-03-02" && entry.IsUncertain {
-			t.Fatalf("%s kept is_uncertain after its start was dropped", key)
+		if got := (marks{entry.CycleStart, entry.IsUncertain}); got != want[key] {
+			t.Errorf("%s marks = %+v, want %+v", key, got, want[key])
 		}
 	}
 	if len(logs) != len(want) {
@@ -91,10 +93,11 @@ func TestDropCompetingImportedCycleStartsIgnoresDaysOutsideAnyEpisode(t *testing
 		{Date: day(20), CycleStart: true},
 		{Date: day(13), IsPeriod: true, CycleStart: true},
 	}
-	if err := dropCompetingImportedCycleStarts(context.Background(), logs, 1, entries); err != nil {
+	dropped, err := dropCompetingImportedCycleStarts(context.Background(), logs, 1, entries)
+	if err != nil {
 		t.Fatalf("drop: %v", err)
 	}
-	if !entries[0].CycleStart || !entries[1].CycleStart {
+	if len(dropped) != 0 || !entries[0].CycleStart || !entries[1].CycleStart {
 		t.Fatalf("marks = %v, %v; want both kept", entries[0].CycleStart, entries[1].CycleStart)
 	}
 }

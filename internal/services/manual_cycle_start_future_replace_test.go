@@ -102,10 +102,10 @@ func TestManualCycleStartOnAFutureDayOverAnotherStartStillReplaces(t *testing.T)
 // nothing for a future mark to replace, so no refusal.
 func TestStoredStartCompetesNeedsAStoredStart(t *testing.T) {
 	_, selected, all := competingStartFixture()
-	if storedStartCompetes(nil, all, selected.Date, time.UTC) {
+	if storedStartCompetes(nil, all, selected.Date) {
 		t.Fatal("a nil owner reported a competing stored start")
 	}
-	if storedStartCompetes(&models.User{}, all, selected.Date, time.UTC) {
+	if storedStartCompetes(&models.User{}, all, selected.Date) {
 		t.Fatal("an owner with no stored start reported a competing stored start")
 	}
 }

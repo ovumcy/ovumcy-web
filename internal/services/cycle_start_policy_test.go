@@ -39,12 +39,12 @@ func TestFindCompetingCycleStartIgnoresMarksTheRuleIgnores(t *testing.T) {
 		"uncertain":        {Date: marked, IsPeriod: true, CycleStart: true, IsUncertain: true, Flow: models.FlowMedium},
 		"not a period day": {Date: marked, IsPeriod: false, CycleStart: true},
 	} {
-		if conflict := findCompetingCycleStart(append([]models.DailyLog{mark}, run...), target, time.UTC); !conflict.IsZero() {
+		if conflict := findCompetingCycleStart(append([]models.DailyLog{mark}, run...), target); !conflict.IsZero() {
 			t.Errorf("%s mark reported as a competing start on %s", name, conflict.Format("2006-01-02"))
 		}
 	}
 	counted := models.DailyLog{Date: marked, IsPeriod: true, CycleStart: true, Flow: models.FlowLight}
-	if conflict := findCompetingCycleStart(append([]models.DailyLog{counted}, run...), target, time.UTC); conflict.Format("2006-01-02") != "2026-09-03" {
+	if conflict := findCompetingCycleStart(append([]models.DailyLog{counted}, run...), target); conflict.Format("2006-01-02") != "2026-09-03" {
 		t.Fatalf("control: a counted mark must compete, got %v", conflict)
 	}
 }
