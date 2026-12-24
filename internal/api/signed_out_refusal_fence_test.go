@@ -29,6 +29,7 @@ var signedOutRefusalFenceCallers = map[string]string{
 	"ConfirmOIDCIdentityLink":       "TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNotReach/link (fetch)*",
 	"UnlinkOIDCIdentity":            "TestSettingsIdentityChangesRefuseASessionARevocationCommittedMidwayWouldNotReach/unlink (fetch)*",
 	"revokeSessionsWithPassword":    "TestSettingsSignOutAllOtherDevicesReissueFailureAnswersSignedOut/fetch",
+	"AuthRequired":                  "TestALateSignOutWithAReplacedCookieIsNotPassedOverInSilence (the POST /logout with Accept */*)",
 }
 
 // signedOutRedirectDirectCallers may call redirectSignedOutRefusal past the

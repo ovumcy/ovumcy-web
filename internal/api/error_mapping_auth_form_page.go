@@ -24,7 +24,8 @@ import (
 // answer the mapped envelope today for a plain browser Accept, and WEB-84
 // leaves that unchanged — logout's own answer (it is not a page a refusal can
 // re-render: DELETE has no <form>, and POST /logout replaces the page the
-// owner was already looking at) is a decision for its own issue.
+// owner was already looking at) is a decision for its own issue. Its handler's
+// 409 is a page all the same (respondSignOutOfReplacedSession).
 var plainAuthFormPagePaths = map[string]struct{}{
 	"/api/v1/users":                  {},
 	"/api/v1/sessions":               {},
