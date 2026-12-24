@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -112,7 +114,7 @@ func TestEndingTwoDevicesFromTwoTabsKeepsTheBrowserSignedIn(t *testing.T) {
 	}{{name: "sqlite"}, {name: "postgres", postgres: true}} {
 		t.Run(engine.name, func(t *testing.T) {
 			hooks := &revokingWriteHooks{}
-			app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{enableCSRF: true, revokingWrites: hooks, postgres: engine.postgres})
+			app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{enableCSRF: true, auditLogEnabled: true, revokingWrites: hooks, postgres: engine.postgres})
 			for index, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
 					ctx := settingsSecurityTestContext{app: app, database: database}
@@ -131,7 +133,15 @@ func TestEndingTwoDevicesFromTwoTabsKeepsTheBrowserSignedIn(t *testing.T) {
 					if tc.others {
 						path = ""
 					}
+					var audit bytes.Buffer
+					logWriter := log.Writer()
+					log.SetOutput(&audit)
+					defer log.SetOutput(logWriter)
 					refused := signOutFromTab(t, ctx, path, tc.accept)
+					log.SetOutput(logWriter)
+					if lines := audit.String(); strings.Count(lines, `reason="session changed nothing done"`) != 1 || strings.Contains(lines, "failed to create session") {
+						t.Fatalf("want the audit stream to name the refusal that was answered, got:\n%s", lines)
+					}
 					if winner == nil || winner.StatusCode != http.StatusSeeOther {
 						t.Fatalf("anchor: the first tab's sign-out did not go through: %+v", winner)
 					}
