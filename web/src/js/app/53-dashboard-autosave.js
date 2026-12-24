@@ -196,18 +196,20 @@
     }, 2200);
   }
 
+  // Returns whether the answer carried a notice.
   function notifyAutosaveNotice(response) {
     var notice;
     if (!response || typeof response.headers.get !== "function" || typeof window.showToast !== "function") {
-      return;
+      return false;
     }
     notice = typeof window.__ovumcyDecodeResponseNoticeHeader === "function"
       ? window.__ovumcyDecodeResponseNoticeHeader(response.headers.get("X-Ovumcy-Notice"))
       : String(response.headers.get("X-Ovumcy-Notice") || "").trim();
     if (!notice) {
-      return;
+      return false;
     }
     window.showToast(notice, "error");
+    return true;
   }
 
   // A day save answers with the server's own sentence about the day: "Saved.",
@@ -891,6 +893,7 @@
     // body or an older one, and which fields it is writing.
     form.__ovumcyAutosaveInFlightVersion = requestVersion;
     form.__ovumcyAutosaveInFlightState = sentState;
+    form.__ovumcyAutosaveNoticeShown = false;
     // Every save rides a keepalive request, not only the unload flush: a save
     // the debounce already put on the wire is one the owner has seen start, and
     // a reload or a closed tab must not cancel it. One request carries the
@@ -916,7 +919,7 @@
           return false;
         });
       }
-      notifyAutosaveNotice(response);
+      form.__ovumcyAutosaveNoticeShown = notifyAutosaveNotice(response);
       if ((form.__ovumcyAutosaveVersion || 0) === requestVersion) {
         delete form.dataset.autosaveDirty;
       }

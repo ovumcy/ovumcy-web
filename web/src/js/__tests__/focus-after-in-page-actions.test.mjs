@@ -193,6 +193,11 @@ test("a refusal that reloads the page is shown by the page that follows, once", 
     htmxEvent(window, "htmx:before:response", form, { xhr: answer(409) });
     remembered = window.sessionStorage.getItem(REFUSAL_KEY);
     assert.match(remembered, /^\d+\|Nothing was changed\.$/);
+    // A swap that lands before the page is gone (the grid refresh of the save
+    // that went out ahead of the mark) leaves both notes for the next page.
+    htmxEvent(window, "htmx:after:swap", window.document.body, { target: window.document.body });
+    assert.equal(window.sessionStorage.getItem(REFUSAL_KEY), remembered);
+    assert.ok(window.sessionStorage.getItem("ovumcy:focus-after-reload"));
   } finally {
     first.window.close();
   }
