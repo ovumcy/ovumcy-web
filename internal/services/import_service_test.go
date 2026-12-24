@@ -254,13 +254,12 @@ func TestImportServiceRejectsDuplicateDatesWithinFile(t *testing.T) {
 	}
 }
 
-// TestImportServiceRejectsADateTheRequestZoneNeverHad keeps a row naming a
-// calendar day the request zone skipped entirely (Pacific/Apia crossed the date
-// line and never had 2011-12-30) on the same per-row path as any other invalid
-// row: counted as rejected and skipped, never silently written onto the previous
-// day. The neighbouring valid row still imports, so one bad row does not refuse
-// the file.
-func TestImportServiceRejectsADateTheRequestZoneNeverHad(t *testing.T) {
+// TestImportServiceKeepsADateTheRequestZoneNeverHad: a backup gives back every
+// day it holds. Pacific/Apia crossed the date line and never had 2011-12-30; a
+// day saved under that date is restored as the 30th, never onto the 29th, and
+// so is the onboarding start. A date no calendar has is still refused, and the
+// other rows import beside it.
+func TestImportServiceKeepsADateTheRequestZoneNeverHad(t *testing.T) {
 	apia, err := time.LoadLocation("Pacific/Apia")
 	if err != nil {
 		t.Fatalf("load Pacific/Apia: %v", err)
@@ -271,30 +270,69 @@ func TestImportServiceRejectsADateTheRequestZoneNeverHad(t *testing.T) {
 	symptomService := NewSymptomService(repositories.Symptoms)
 	user := createDayServiceTestUser(t, database, "import-nonexistent-day@example.com")
 
-	payload := importPayload{Entries: []ExportJSONEntry{
-		{Date: "2011-12-30", Period: true, Flow: models.FlowMedium, CycleFactors: []string{}},
-		{Date: "2011-12-28", Period: true, Flow: models.FlowMedium, CycleFactors: []string{}},
-	}}
-	raw, _ := json.Marshal(payload)
+	raw, _ := json.Marshal(map[string]any{
+		"last_period_start": "2011-12-30",
+		"entries": []ExportJSONEntry{
+			{Date: "2011-12-30", Period: true, Flow: models.FlowMedium, CycleFactors: []string{}},
+			{Date: "2011-12-28", Period: true, Flow: models.FlowMedium, CycleFactors: []string{}},
+			{Date: "2012-02-30", Period: true, Flow: models.FlowMedium, CycleFactors: []string{}},
+		},
+	})
 
 	importService := newImportServiceIntegration(t, database, symptomService)
 	result, err := importService.ImportJSON(ownerCtx(user.ID), user.ID, raw, apia)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	if result.Added != 1 || result.Rejected != 1 {
-		t.Fatalf("expected 1 added / 1 rejected, got %+v", result)
+	if result != (ImportResult{Added: 2, Rejected: 1}) {
+		t.Fatalf("expected 2 added / 1 rejected, got %+v", result)
 	}
 
 	var stored []models.DailyLog
-	if err := database.Where("user_id = ?", user.ID).Find(&stored).Error; err != nil {
+	if err := database.Where("user_id = ?", user.ID).Order("date").Find(&stored).Error; err != nil {
 		t.Fatalf("load days: %v", err)
 	}
-	if len(stored) != 1 {
-		t.Fatalf("expected exactly one imported day, got %d", len(stored))
+	if len(stored) != 2 || CalendarDayKey(stored[0].Date) != "2011-12-28" || CalendarDayKey(stored[1].Date) != "2011-12-30" {
+		t.Fatalf("stored %+v, want 2011-12-28 and 2011-12-30 under their own dates", stored)
 	}
-	if key := CalendarDayKey(stored[0].Date); key != "2011-12-28" {
-		t.Fatalf("expected only 2011-12-28 imported, got %s — the rejected row landed on a day the file never named", key)
+	restored, err := repositories.Users.LoadSettingsByID(context.Background(), user.ID)
+	if err != nil {
+		t.Fatalf("load settings: %v", err)
+	}
+	if restored.LastPeriodStart == nil || CalendarDayKey(*restored.LastPeriodStart) != "2011-12-30" {
+		t.Fatalf("last_period_start = %v, want 2011-12-30", restored.LastPeriodStart)
+	}
+}
+
+// The bound on future days is still the owner's own today: the same instant is
+// one date in Pacific/Apia (UTC+14 in January 2012) and the one before in UTC.
+func TestImportServiceHoldsFutureDaysToTheOwnersToday(t *testing.T) {
+	apia, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Fatalf("load Pacific/Apia: %v", err)
+	}
+	now := time.Date(2012, time.January, 10, 12, 0, 0, 0, time.UTC) // the 11th in Apia
+	lastAllowed := time.Date(2012, time.January, 11+manualCycleStartFutureDays, 0, 0, 0, 0, time.UTC)
+
+	for _, testCase := range []struct {
+		name     string
+		location *time.Location
+		day      time.Time
+		want     error
+	}{
+		{"the last allowed day in Apia", apia, lastAllowed, nil},
+		{"a day past it in Apia", apia, lastAllowed.AddDate(0, 0, 1), ErrImportFutureObservation},
+		{"the same last day in UTC", time.UTC, lastAllowed, ErrImportFutureObservation},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			raw, _ := json.Marshal(importPayload{Entries: []ExportJSONEntry{
+				{Date: CalendarDayKey(testCase.day), Period: true, Flow: models.FlowMedium, CycleFactors: []string{}},
+			}})
+			_, err := NewImportService(&importStubLogs{}, importStubUsers{}, &importStubReconciler{}, nil).importAt(context.Background(), 1, raw, now, testCase.location)
+			if !errors.Is(err, testCase.want) {
+				t.Fatalf("import error = %v, want %v", err, testCase.want)
+			}
+		})
 	}
 }
 

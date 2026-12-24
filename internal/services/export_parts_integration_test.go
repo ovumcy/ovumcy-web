@@ -182,7 +182,7 @@ func assertEveryStoredDayLeavesOnceInEveryZone(t *testing.T, setup func(*testing
 				}
 				assertEachStoredDayOnce(t, "day list", got, dates)
 
-				restored := fixture.restore(t, entries, time.UTC)
+				restored := fixture.restore(t, entries, location)
 				again, err := fixture.exports.OpenDays(ctx, &restored, nil, nil, today, location)
 				if err != nil {
 					t.Fatalf("open the restored account: %v", err)

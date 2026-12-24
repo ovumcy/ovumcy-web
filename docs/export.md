@@ -77,7 +77,7 @@ Field semantics:
 | `exported_at` | RFC 3339 string | Server time at export, in the user's timezone. |
 | `entries` | array | One entry per stored day. |
 | `last_period_start` | `YYYY-MM-DD` string, optional | The owner's stored start. An account that finished setup on this release or later also carries that day as a period entry in `entries` with the cycle-start mark; an account set up earlier may have a start no logged day carries. Present only when the account has one and the requested range includes it. Restore sets it only on an account that holds none. |
-| `date` | `YYYY-MM-DD` string | Calendar day in the user's timezone. |
+| `date` | `YYYY-MM-DD` string | The calendar date the day was saved under. A later change of timezone does not move it. |
 | `period` | boolean | Whether the day is marked as a period day. |
 | `flow` | string | One of `none`, `spotting`, `light`, `medium`, `heavy`. |
 | `mood_rating` | integer | User-selected mood scale. Zero means unset. |
@@ -132,7 +132,7 @@ New thermometer, Mucus sensation, Mucus appearance, Cycle number, Cycle day
 
 Cell semantics:
 
-- `Date` is `YYYY-MM-DD` in the user's timezone.
+- `Date` is `YYYY-MM-DD`, the calendar date the day was saved under.
 - `Period`, and the 16 symptom columns, are `Yes`/`No`.
 - `Swelling` was appended after `Constipation` (the last symptom column at the time) rather than at the very end of the file; every column at or after `Cycle factors` therefore shifted one position to the right for files generated after this change. Downstream consumers reading columns by position (not by header name) must account for the shift.
 - `Flow`, `Sex activity`, `Cervical mucus`, `Pregnancy test` are human-readable, capitalized labels (e.g. `Spotting`, `Protected`, `Egg white`, `Negative`), not the same lowercase enum strings used by the JSON export.
@@ -190,7 +190,7 @@ Request: `Content-Type: application/json`, body = the raw export file; any other
 
 The restore form in Settings takes only a file whose name ends in `.json`, in any letter case, and refuses any other before sending it. The names the exports above are saved under pass, a browser's `(1)` for a second copy included. The request carries no file name, so the endpoint has none to check.
 
-The restore is **additive**: each entry creates its day only if the account does not already have that calendar day. Existing days are never overwritten or deleted, so no re-authentication is required at all (contrast clear-data / delete-account, which always cost one), and re-importing the same file is safe and idempotent.
+The restore is **additive**: each entry creates its day only if the account does not already have that calendar day. Existing days are never overwritten or deleted, so no re-authentication is required at all (contrast clear-data / delete-account, which always cost one), and re-importing the same file is safe and idempotent. A `date` is read as a plain calendar date, whatever the account's time zone: a day saved under a date that zone skipped (`Pacific/Apia` had no 2011-12-30) comes back under that date, although such a day cannot be entered by hand.
 
 Every field is re-validated and sanitized server-side (the file is untrusted input): a record naming a word outside a field's vocabulary (`flow`, `sex_activity`, `cervical_mucus`, `mucus_sensation`, `mucus_appearance`, `pregnancy_test`, `lh_test`, `bbt_site`, `cycle_factors`) is rejected as a whole, so its day can still be restored from a corrected file (`cervical_mucus` is judged only where it is read, in a record without `mucus_sensation` and `mucus_appearance`); an out-of-range mood or temperature is dropped from its day, `notes` is length-capped, and `cycle_start`/`is_uncertain` are cleared on non-period days. Only one `cycle_start` is kept per period; extra marks are dropped. Built-in symptom flags map back to the owner's own catalog; names in `other_symptoms` are matched to existing symptoms or created as custom symptoms. A name the custom-symptom rules refuse (too long, invalid characters, a built-in name) is dropped from its day; any other failure to create one fails the whole restore. All writes are scoped to the session owner.
 

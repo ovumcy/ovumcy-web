@@ -73,7 +73,7 @@ func FuzzImportPayload(f *testing.F) {
 			}
 			return
 		}
-		planned, rejected := service.planEntries(entries, time.UTC)
+		planned, rejected := service.planEntries(entries)
 		if len(planned)+rejected != len(entries) {
 			t.Fatalf("planned %d + rejected %d != %d entries", len(planned), rejected, len(entries))
 		}

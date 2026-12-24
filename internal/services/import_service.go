@@ -164,7 +164,7 @@ func (service *ImportService) plannedOnboardingStart(ctx context.Context, userID
 	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
 		return nil, nil
 	}
-	parsed, err := ParseDayDate(strings.TrimSpace(value), location)
+	day, err := parseImportDate(strings.TrimSpace(value))
 	if err != nil || service.users == nil {
 		return nil, nil
 	}
@@ -175,7 +175,6 @@ func (service *ImportService) plannedOnboardingStart(ctx context.Context, userID
 	if owner.LastPeriodStart != nil && !owner.LastPeriodStart.IsZero() {
 		return nil, nil
 	}
-	day := CalendarDay(parsed, time.UTC)
 	if CalendarDaysBetween(DateAtLocation(now, resolveOwnerLocation(owner.Timezone, location)), day) > 0 {
 		return nil, nil
 	}
@@ -214,8 +213,9 @@ type plannedImportDay struct {
 // ImportJSON parses a prior JSON export and creates every day it does not
 // already have, in a single transaction. Malformed or duplicate day records
 // are counted as rejected and skipped without aborting the restore. Days that
-// already exist are left untouched (skipped). location canonicalizes the
-// calendar day; the stored Date is UTC-midnight, matching the export shape.
+// already exist are left untouched (skipped). location is the owner's zone, for
+// what counts as a future day; the file's dates are read without it
+// (parseImportDate).
 func (service *ImportService) ImportJSON(ctx context.Context, userID uint, raw []byte, location *time.Location) (ImportResult, error) {
 	// A restore carries no instant of its own; the observation bound and the
 	// derived column are both held at the owner's today, so the clock is read
@@ -233,7 +233,7 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 		return ImportResult{}, err
 	}
 
-	planned, rejected := service.planEntries(entries, location)
+	planned, rejected := service.planEntries(entries)
 
 	// A file holding a future day is refused before the transaction opens; the
 	// transaction re-reads the stored days and checks again before writing.
@@ -265,8 +265,14 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 	return written, nil
 }
 
-// planEntries validates every incoming record: it parses and canonicalizes the
-// date, rejects a record naming a word outside a field's vocabulary
+// parseImportDate reads a date of the file as the stored calendar date, UTC
+// midnight. A backup gives back every day it holds, so the owner's zone has no
+// say: one saved under a date that zone skipped keeps that date.
+func parseImportDate(raw string) (time.Time, error) {
+	return ParseDayDate(raw, time.UTC)
+}
+
+// planEntries validates every incoming record: it parses the date, rejects a record naming a word outside a field's vocabulary
 // (importEntryVocabularyValid), rejects duplicate calendar days within the
 // file, and normalizes every field through normalizeImportEntryInput. A
 // rejected record writes nothing, so a corrected file still restores its day:
@@ -275,13 +281,13 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 // reading is refused by a save, while a restore has no one to ask and drops it
 // to "not recorded", keeping the rest of the day. Pinned by
 // TestImportServiceSanitizesGarbageValues.
-func (service *ImportService) planEntries(entries []importEntry, location *time.Location) ([]plannedImportDay, int) {
+func (service *ImportService) planEntries(entries []importEntry) ([]plannedImportDay, int) {
 	planned := make([]plannedImportDay, 0, len(entries))
 	seen := make(map[string]struct{}, len(entries))
 	rejected := 0
 
 	for _, entry := range entries {
-		parsed, err := ParseDayDate(entry.Date, location)
+		dayStart, err := parseImportDate(entry.Date)
 		if err != nil {
 			rejected++
 			continue
@@ -290,10 +296,6 @@ func (service *ImportService) planEntries(entries []importEntry, location *time.
 			rejected++
 			continue
 		}
-		// Date-only stored value: canonicalize to UTC-midnight from the parsed
-		// calendar components WITHOUT In(location), or negative-offset zones
-		// shift the day backward (day_utils.go / issue #48).
-		dayStart := CalendarDay(parsed, time.UTC)
 		dayKey := CalendarDayKey(dayStart)
 		if _, dup := seen[dayKey]; dup {
 			rejected++

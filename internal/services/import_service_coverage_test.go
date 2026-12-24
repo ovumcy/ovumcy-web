@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 
 // TestImportPlanEntriesRejectsADateOutsideTheAcceptedRange pins that a row dated
 // outside DayDateMin..DayDateMax is counted as rejected while every other row in
-// the file is still planned, in zones on both sides of UTC.
+// the file is still planned. The plan takes no zone, so none can move a date.
 func TestImportPlanEntriesRejectsADateOutsideTheAcceptedRange(t *testing.T) {
 	t.Parallel()
 
@@ -21,31 +22,16 @@ func TestImportPlanEntriesRejectsADateOutsideTheAcceptedRange(t *testing.T) {
 		entries = append(entries, importEntry{ExportJSONEntry: ExportJSONEntry{Date: date, Period: true}})
 	}
 
-	for _, zone := range []string{"UTC", "Asia/Tokyo", "Pacific/Pago_Pago"} {
-		location, err := time.LoadLocation(zone)
-		if err != nil {
-			t.Fatalf("load %s: %v", zone, err)
-		}
-
-		planned, rejected := (&ImportService{}).planEntries(entries, location)
-		if rejected != 3 {
-			t.Errorf("%s: rejected = %d, want the 3 out-of-range rows", zone, rejected)
-		}
-		var got []string
-		for _, day := range planned {
-			got = append(got, CalendarDayKey(day.dayStart))
-		}
-		want := []string{"1900-01-01", "2026-01-10", "9999-12-30"}
-		if len(got) != len(want) {
-			t.Errorf("%s: planned %v, want %v", zone, got, want)
-			continue
-		}
-		for i := range want {
-			if got[i] != want[i] {
-				t.Errorf("%s: planned %v, want %v", zone, got, want)
-				break
-			}
-		}
+	planned, rejected := (&ImportService{}).planEntries(entries)
+	if rejected != 3 {
+		t.Errorf("rejected = %d, want the 3 out-of-range rows", rejected)
+	}
+	var got []string
+	for _, day := range planned {
+		got = append(got, CalendarDayKey(day.dayStart))
+	}
+	if want := []string{"1900-01-01", "2026-01-10", "9999-12-30"}; !slices.Equal(got, want) {
+		t.Errorf("planned %v, want %v", got, want)
 	}
 }
 
