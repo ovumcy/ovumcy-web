@@ -294,10 +294,9 @@ func storedStartReplaced(user *models.User, replaces []ReplacedCycleStart) bool 
 // non-period, spotting or uncertain day opens no cycle, so on its own it is
 // nothing to replace: no question is asked and it stays.
 func cycleStartsReplacedBy(logs []models.DailyLog, day time.Time) []ReplacedCycleStart {
-	clusterStart, clusterEnd, ok := manualCycleStartClusterBounds(logs, day)
-	if !ok {
-		return nil
-	}
+	// The bounds count day as a period day, so they always exist; without any,
+	// they would be zero dates, which no logged day lies within.
+	clusterStart, clusterEnd, _ := manualCycleStartClusterBounds(logs, day)
 
 	competes := false
 	var replaced []ReplacedCycleStart
