@@ -148,10 +148,10 @@ func (repo *endedDeviceLogoutAuthRepo) BumpAuthSessionVersion(context.Context, u
 	return models.ErrAuthSessionVersionChanged
 }
 
-// TestLogoutOfADeviceEndedMeanwhileIsAlreadySignedOut (WEB-647): that sign-out
-// revokes nothing more, and the browser still ends up signed out as it asked
-// rather than being sent to retry from a session it no longer has.
-func TestLogoutOfADeviceEndedMeanwhileIsAlreadySignedOut(t *testing.T) {
+// TestLogoutOfADeviceEndedMeanwhileClaimsNoSignOut: that sign-out ended nothing.
+// The refusal does not say whether the session was ended or replaced by a live
+// one in this browser, so the answer is the refusal and the cookie stays.
+func TestLogoutOfADeviceEndedMeanwhileClaimsNoSignOut(t *testing.T) {
 	handler := &Handler{
 		location:           time.UTC,
 		secretKey:          []byte("test-secret-key"),
@@ -166,8 +166,8 @@ func TestLogoutOfADeviceEndedMeanwhileIsAlreadySignedOut(t *testing.T) {
 	app.Delete("/api/v1/sessions/current", handler.Logout)
 
 	response := doLogout(t, app)
-	if response.StatusCode != http.StatusOK || !authCookieIsCleared(response) {
-		t.Fatalf("sign-out of an ended device: status %d, cookie cleared %t; want 200 and a cleared cookie", response.StatusCode, authCookieIsCleared(response))
+	if response.StatusCode != http.StatusConflict || responseCookie(response.Cookies(), authCookieName) != nil {
+		t.Fatalf("sign-out of an ended device: status %d, cookies %v; want 409 and no auth cookie", response.StatusCode, response.Cookies())
 	}
 }
 

@@ -2077,8 +2077,9 @@ func (repo *UserRepository) UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS(c
 // Under a request's session (models.WithRequestAuthSession) the bump is a
 // compare-and-set from the version that session was authenticated at. A
 // requester signed out meanwhile, alone or with every other device, is refused
-// with models.ErrAuthSessionVersionChanged: it has no session left to sign out,
-// and must not sign out the device that ended it.
+// with models.ErrAuthSessionVersionChanged: it must not sign out the device that
+// ended it. Nothing is ended then, and the session may have been replaced in the
+// same browser, so the caller must not report a sign-out.
 func (repo *UserRepository) BumpAuthSessionVersion(ctx context.Context, userID uint) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err

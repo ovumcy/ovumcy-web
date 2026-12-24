@@ -45,7 +45,7 @@ Policy decisions that follow from the identity being the `(issuer, subject)` pai
 Operations that rotate a long-lived credential bump `users.auth_session_version` in the same database update, immediately invalidating every active `ovumcy_auth` cookie for that account. This applies to:
 
 - Linking an OIDC identity from Settings, or unlinking one (`DELETE /api/v1/users/current/oidc/identities/{id}`).
-- Sign-out (`DELETE /api/v1/sessions/current`), which ends every session of the account.
+- Sign-out (`DELETE /api/v1/sessions/current`), which ends every session of the account. A sign-out whose own session was replaced or ended while it ran, for example from another tab, ends nothing and answers `409`; it has to be repeated.
 - Signing out every other device from `Settings → Account` (`DELETE /api/v1/users/current/sessions`); the originating device is re-issued a cookie. Signing out one device does not bump the version: that session's registry row is ended instead, and both the session check and the version-checked writes below refuse it. The originating device is re-issued a cookie here too, in the same write.
 - Password change (`PUT /api/v1/users/current/password`).
 - Password reset via recovery code (`POST /api/v1/password-resets/redeem`).
