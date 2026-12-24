@@ -295,6 +295,14 @@ func TestALateSignOutWithAReplacedCookieIsNotPassedOverInSilence(t *testing.T) {
 		"a device ended": func(t *testing.T, ctx settingsSecurityTestContext) *http.Response {
 			return signOutFromTab(t, ctx, "/"+seedNamedDevice(t, ctx, "late-target"), twoTabsBrowserAccept)
 		},
+		"recovery code replaced": func(t *testing.T, ctx settingsSecurityTestContext) *http.Response {
+			winner := settingsFormRequestWithCSRF(t, ctx, http.MethodPost, "/api/v1/users/current/recovery-code",
+				url.Values{"password": {"StrongPass1"}}, map[string]string{"Accept": twoTabsBrowserAccept, "Accept-Language": "en"})
+			if responseCookie(winner.Cookies(), recoveryCodeCookieName) == nil {
+				t.Fatal("anchor: the new recovery code is not handed over in a cookie")
+			}
+			return winner
+		},
 		"all other devices ended": func(t *testing.T, ctx settingsSecurityTestContext) *http.Response {
 			return signOutFromTab(t, ctx, "", twoTabsBrowserAccept)
 		},
@@ -325,8 +333,10 @@ func TestALateSignOutWithAReplacedCookieIsNotPassedOverInSilence(t *testing.T) {
 				answers = append(answers, answer)
 			}
 			for _, response := range answers {
-				if cookie := responseCookie(response.Cookies(), authCookieName); cookie != nil {
-					t.Fatalf("a late sign-out touched the auth cookie: %+v", cookie)
+				for _, name := range []string{authCookieName, recoveryCodeCookieName, totpSetupCookieName, calendarFeedRevealCookieName, oidcLinkPendingCookieName} {
+					if cookie := responseCookie(response.Cookies(), name); cookie != nil {
+						t.Fatalf("a late sign-out touched %s: %+v", name, cookie)
+					}
 				}
 			}
 

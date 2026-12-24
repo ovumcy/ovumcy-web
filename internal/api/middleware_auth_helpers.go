@@ -61,12 +61,13 @@ func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
 			return nil, err
 		}
 		if errors.Is(err, services.ErrAuthSessionTokenRevoked) {
-			handler.clearRejectedSessionCookies(c)
-			if signOut || errors.Is(err, services.ErrAuthSessionJustEnded) {
-				// The browser may already hold the session that replaced this one.
-				// For a sign-out that is so at any age of the end: dropping the
-				// newer cookie would look like the sign-out that did not happen.
-				handler.withdrawSealedCookie(c, authCookieSpec)
+			// The browser may already hold the session that replaced this one,
+			// and a one-time page (a new recovery code) handed over with it: a
+			// session that just ended retracts nothing. A sign-out never does,
+			// whenever the session ended: dropping the newer cookie would look
+			// like the sign-out that did not happen.
+			if !signOut && !errors.Is(err, services.ErrAuthSessionJustEnded) {
+				handler.clearRejectedSessionCookies(c)
 			}
 			handler.logSecurityEvent(c, "auth.session", "denied", securityEventField("reason", "revoked session"))
 			return nil, err
