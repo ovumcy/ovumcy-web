@@ -44,7 +44,7 @@ func (stub *stubViewerDayReader) FetchLogsForUser(_ context.Context, userID uint
 
 func (stub *stubViewerDayReader) FetchLogsForOptionalRange(ctx context.Context, userID uint, from *time.Time, to *time.Time, location *time.Location) ([]models.DailyLog, error) {
 	logs, err := stub.FetchLogsForUser(ctx, userID, *from, *to, location)
-	return exportLogsInRange(logs, from, to, location), err
+	return exportLogsInRange(logs, from, to), err
 }
 
 type stubViewerSymptomReader struct {

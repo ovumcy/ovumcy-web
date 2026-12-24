@@ -60,7 +60,7 @@ func (service *ViewerService) OpenDaysForViewer(ctx context.Context, user *model
 	if err != nil {
 		return nil, err
 	}
-	viewed := &ViewerDays{days: service.days, userID: user.ID, location: location, parts: newDayParts(logs, location)}
+	viewed := &ViewerDays{days: service.days, userID: user.ID, parts: newDayParts(logs)}
 	historygate.Release(ctx)
 	return viewed, nil
 }

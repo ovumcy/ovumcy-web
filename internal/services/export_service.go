@@ -150,6 +150,9 @@ type ExportSymptomReader interface {
 type ExportService struct {
 	days     ExportDayReader
 	symptoms ExportSymptomReader
+	// names are the symptom names one file keeps, set for the service that reads
+	// its parts (OpenDays). Nil reads the catalogue anew for every build.
+	names *exportSymptomNames
 }
 
 type ExportSummary struct {
@@ -243,25 +246,25 @@ func (service *ExportService) LoadDataForRange(ctx context.Context, userID uint,
 		return nil, nil, err
 	}
 
-	symptoms, err := service.symptoms.FetchSymptoms(ctx, userID)
+	names := service.names
+	if names == nil {
+		names, err = readExportSymptomNames(ctx, service.symptoms, userID)
+	} else {
+		err = names.addNamedBy(ctx, service.symptoms, userID, logs)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
 
-	symptomNames := make(map[uint]string, len(symptoms))
-	for _, symptom := range symptoms {
-		symptomNames[symptom.ID] = symptom.Name
-	}
-
-	return logs, symptomNames, nil
+	return logs, names.byID, nil
 }
 
-func (service *ExportService) BuildSummary(ctx context.Context, userID uint, from *time.Time, to *time.Time, location *time.Location) (ExportSummary, error) {
+func (service *ExportService) BuildSummary(ctx context.Context, userID uint, from *time.Time, to *time.Time, _ *time.Location) (ExportSummary, error) {
 	logs, err := service.days.FetchAllLogsForUser(ctx, userID)
 	if err != nil {
 		return ExportSummary{}, err
 	}
-	return summarizeExportLogs(exportLogsInRange(logs, from, to, location)), nil
+	return summarizeExportLogs(exportLogsInRange(logs, from, to)), nil
 }
 
 // BuildSummaryHistoryAndWindow returns two aggregates over ONE read of the
@@ -333,7 +336,7 @@ func (service *ExportService) BuildJSONEntries(ctx context.Context, userID uint,
 	for _, logEntry := range logs {
 		flags, other := buildExportSymptomFlags(logEntry.SymptomIDs, symptomNames)
 		entries = append(entries, ExportJSONEntry{
-			Date:          CalendarDay(logEntry.Date, location).Format(exportDateLayout),
+			Date:          CalendarDayKey(logEntry.Date),
 			Period:        logEntry.IsPeriod,
 			CycleStart:    logEntry.CycleStart,
 			IsUncertain:   logEntry.IsUncertain,
@@ -369,7 +372,7 @@ func (service *ExportService) BuildCSVRows(ctx context.Context, userID uint, fro
 	for _, logEntry := range logs {
 		flags, other := buildExportSymptomFlags(logEntry.SymptomIDs, symptomNames)
 		rows = append(rows, ExportCSVRow{
-			Date:          CalendarDay(logEntry.Date, location).Format(exportDateLayout),
+			Date:          CalendarDayKey(logEntry.Date),
 			Period:        logEntry.IsPeriod,
 			CycleStart:    logEntry.CycleStart,
 			IsUncertain:   logEntry.IsUncertain,
