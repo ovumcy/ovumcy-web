@@ -97,6 +97,15 @@ func deviceIsLive(t *testing.T, ctx settingsSecurityTestContext, hash string) bo
 // the second is refused, ends nothing and says so; and the browser stays signed
 // in on the new session whichever answer arrives last.
 func TestEndingTwoDevicesFromTwoTabsKeepsTheBrowserSignedIn(t *testing.T) {
+	runEndingTwoDevicesFromTwoTabs(t, false)
+}
+
+func TestEndingTwoDevicesFromTwoTabsKeepsTheBrowserSignedInOnPostgres(t *testing.T) {
+	runEndingTwoDevicesFromTwoTabs(t, true)
+}
+
+func runEndingTwoDevicesFromTwoTabs(t *testing.T, postgres bool) {
+	t.Helper()
 	cases := []struct {
 		name        string
 		refusalLast bool
@@ -108,64 +117,57 @@ func TestEndingTwoDevicesFromTwoTabsKeepsTheBrowserSignedIn(t *testing.T) {
 		{name: "refusal arrives last to a script", refusalLast: true, accept: "application/json"},
 		{name: "second tab ends all others", refusalLast: true, others: true, accept: twoTabsBrowserAccept},
 	}
-	for _, engine := range []struct {
-		name     string
-		postgres bool
-	}{{name: "sqlite"}, {name: "postgres", postgres: true}} {
-		t.Run(engine.name, func(t *testing.T) {
-			hooks := &revokingWriteHooks{}
-			app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{enableCSRF: true, auditLogEnabled: true, revokingWrites: hooks, postgres: engine.postgres})
-			for index, tc := range cases {
-				t.Run(tc.name, func(t *testing.T) {
-					ctx := settingsSecurityTestContext{app: app, database: database}
-					ctx.user = createOnboardingTestUser(t, database, fmt.Sprintf("two-tabs-%d@example.com", index), "StrongPass1", true)
-					ctx.authCookie = loginAndExtractAuthCookieWithCSRF(t, app, ctx.user.Email, "StrongPass1")
-					ctx.csrfCookie, ctx.csrfToken = loadSettingsCSRFContext(t, app, ctx.authCookie)
-					firstTarget := seedNamedDevice(t, ctx, fmt.Sprintf("first-target-%d", index))
-					secondTarget := seedNamedDevice(t, ctx, fmt.Sprintf("second-target-%d", index))
+	hooks := &revokingWriteHooks{}
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{enableCSRF: true, auditLogEnabled: true, revokingWrites: hooks, postgres: postgres})
+	for index, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := settingsSecurityTestContext{app: app, database: database}
+			ctx.user = createOnboardingTestUser(t, database, fmt.Sprintf("two-tabs-%d@example.com", index), "StrongPass1", true)
+			ctx.authCookie = loginAndExtractAuthCookieWithCSRF(t, app, ctx.user.Email, "StrongPass1")
+			ctx.csrfCookie, ctx.csrfToken = loadSettingsCSRFContext(t, app, ctx.authCookie)
+			firstTarget := seedNamedDevice(t, ctx, fmt.Sprintf("first-target-%d", index))
+			secondTarget := seedNamedDevice(t, ctx, fmt.Sprintf("second-target-%d", index))
 
-					var winner *http.Response
-					hooks.beforeWrite = func() {
-						hooks.beforeWrite = nil
-						winner = signOutFromTab(t, ctx, "/"+firstTarget, twoTabsBrowserAccept)
-					}
-					path := "/" + secondTarget
-					if tc.others {
-						path = ""
-					}
-					var audit bytes.Buffer
-					logWriter := log.Writer()
-					log.SetOutput(&audit)
-					defer log.SetOutput(logWriter)
-					refused := signOutFromTab(t, ctx, path, tc.accept)
-					log.SetOutput(logWriter)
-					if lines := audit.String(); strings.Count(lines, `reason="session changed nothing done"`) != 1 || strings.Contains(lines, "failed to create session") {
-						t.Fatalf("want the audit stream to name the refusal that was answered, got:\n%s", lines)
-					}
-					if winner == nil || winner.StatusCode != http.StatusSeeOther {
-						t.Fatalf("anchor: the first tab's sign-out did not go through: %+v", winner)
-					}
-					if deviceIsLive(t, ctx, firstTarget) || !deviceIsLive(t, ctx, secondTarget) {
-						t.Fatal("want the first tab's device ended and the second tab's untouched")
-					}
+			var winner *http.Response
+			hooks.beforeWrite = func() {
+				hooks.beforeWrite = nil
+				winner = signOutFromTab(t, ctx, "/"+firstTarget, twoTabsBrowserAccept)
+			}
+			path := "/" + secondTarget
+			if tc.others {
+				path = ""
+			}
+			var audit bytes.Buffer
+			logWriter := log.Writer()
+			log.SetOutput(&audit)
+			defer log.SetOutput(logWriter)
+			refused := signOutFromTab(t, ctx, path, tc.accept)
+			log.SetOutput(logWriter)
+			if lines := audit.String(); strings.Count(lines, `reason="session changed nothing done"`) != 1 || strings.Contains(lines, "failed to create session") {
+				t.Fatalf("want the audit stream to name the refusal that was answered, got:\n%s", lines)
+			}
+			if winner == nil || winner.StatusCode != http.StatusSeeOther {
+				t.Fatalf("anchor: the first tab's sign-out did not go through: %+v", winner)
+			}
+			if deviceIsLive(t, ctx, firstTarget) || !deviceIsLive(t, ctx, secondTarget) {
+				t.Fatal("want the first tab's device ended and the second tab's untouched")
+			}
 
-					browser := newTwoTabsBrowser(ctx)
-					if tc.refusalLast {
-						browser.receive(winner, refused)
-					} else {
-						browser.receive(refused, winner)
-					}
-					browser.requireSignedIn(t)
-					assertAuthCookieIsRevoked(t, ctx, ctx.authCookie, "the session both tabs started with")
+			browser := newTwoTabsBrowser(ctx)
+			if tc.refusalLast {
+				browser.receive(winner, refused)
+			} else {
+				browser.receive(refused, winner)
+			}
+			browser.requireSignedIn(t)
+			assertAuthCookieIsRevoked(t, ctx, ctx.authCookie, "the session both tabs started with")
 
-					spec, want := settingsSessionChangedErrorSpec(), refusedByAnotherTabMessage
-					if tc.accept == "application/json" {
-						want = spec.Key
-					}
-					if body := mustReadBodyString(t, refused.Body); refused.StatusCode != spec.Status || !strings.Contains(body, want) {
-						t.Fatalf("the second tab = %d %q, want %d %q", refused.StatusCode, body, spec.Status, want)
-					}
-				})
+			spec, want := settingsSessionChangedErrorSpec(), refusedByAnotherTabMessage
+			if tc.accept == "application/json" {
+				want = spec.Key
+			}
+			if body := mustReadBodyString(t, refused.Body); refused.StatusCode != spec.Status || !strings.Contains(body, want) {
+				t.Fatalf("the second tab = %d %q, want %d %q", refused.StatusCode, body, spec.Status, want)
 			}
 		})
 	}

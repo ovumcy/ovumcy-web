@@ -177,7 +177,8 @@ jobs:
 
     # This is the only lane that runs the Postgres integration suite —
     # internal/db, internal/services and scripts/backuprestoredoc all reach it
-    # through internal/testdb, and internal/api (test-go-shard) has none of it.
+    # through internal/testdb. internal/api has a few such tests, named
+    # *Postgres*; test-go-shard runs them too, and may skip them there.
     # Those tests start a throwaway container, and without this variable a host
     # that cannot start one SKIPS them; a skipped test is a lane reporting
     # success for a suite that never ran, and no job asserted the suite ran.
@@ -290,7 +291,10 @@ jobs:
         # stay as they are, and this pass adds no profile. The package list is
         # derived from the import graph, never written out, and a list without
         # internal/db (the migrations and repositories) fails the step rather
-        # than passing on whatever is left.
+        # than passing on whatever is left. internal/api is the exception: its
+        # whole suite is the sharded one and does not fit this step's timeout,
+        # so only its tests named *Postgres* run here; the package's test setup
+        # refuses a Postgres test named otherwise.
         shell: bash
         env:
           OVUMCY_TEST_POSTGRES_IMAGE: ${{ env.OVUMCY_EXAMPLE_POSTGRES_IMAGE }}
@@ -307,7 +311,18 @@ jobs:
               ;;
           esac
           echo "testing ${#pg_packages[@]} package(s) on $OVUMCY_TEST_POSTGRES_IMAGE: ${pg_packages[*]}"
-          go test "${pg_packages[@]}" -timeout 20m
+          api=github.com/ovumcy/ovumcy-web/internal/api
+          whole=()
+          for package in "${pg_packages[@]}"; do
+            [ "$package" = "$api" ] || whole+=("$package")
+          done
+          go test "${whole[@]}" -timeout 20m
+          api_output="$(go test "$api" -run Postgres -timeout 20m 2>&1)" || { echo "$api_output"; exit 1; }
+          echo "$api_output"
+          if grep -q 'no tests to run' <<< "$api_output"; then
+            echo "::error::internal/api has no test named *Postgres*; its Postgres tests did not run"
+            exit 1
+          fi
 
       - name: Upload the whole-package coverage profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
