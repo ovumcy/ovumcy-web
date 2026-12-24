@@ -406,6 +406,7 @@
   "settings.error.clear_data_failed": "Ihre Daten konnten nicht gelöscht werden. Bitte versuchen Sie es erneut.",
   "settings.error.data_cleared_sign_in_again": "Ihre Daten wurden gelöscht. Bitte melden Sie sich erneut an, um fortzufahren.",
   "settings.error.devices_signed_out_sign_in_again": "Sie wurden auf allen Geräten abgemeldet. Bitte melden Sie sich erneut an.",
+  "settings.error.session_changed_nothing_done": "Diese Anfrage hat nichts geändert und kein Gerät abgemeldet: Ihre eigene Anmeldung wurde im selben Moment erneuert oder beendet, zum Beispiel in einem anderen Tab. Bitte versuchen Sie es erneut.",
   "settings.error.delete_account_failed": "Das Konto konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.",
   "settings.error.password_secure_failed": "Das neue Passwort konnte nicht gesichert werden. Es wurde nichts geändert. Bitte versuchen Sie es erneut.",
   "settings.error.password_update_failed": "Das neue Passwort konnte nicht gespeichert werden. Es wurde nichts geändert. Bitte versuchen Sie es erneut.",

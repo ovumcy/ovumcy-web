@@ -41,7 +41,8 @@ func signOutBeforeVersionBump(t *testing.T, database *gorm.DB, userID uint) *ato
 }
 
 // ASVS V7.5.2 (WEB-647): a device signed out after its password was verified
-// does not get to sign the others out, and loses its own cookie.
+// does not get to sign the others out, and its cookie is left for a later
+// refusal to retract.
 func TestSignOutOfTheOthersRefusesADeviceSignedOutAfterItsPasswordCheck(t *testing.T) {
 	ctx := newSettingsSecurityTestContext(t, "sessions-midway@example.com")
 	before := storedAuthSessionVersion(t, ctx.database, ctx.user.ID)
@@ -51,11 +52,13 @@ func TestSignOutOfTheOthersRefusesADeviceSignedOutAfterItsPasswordCheck(t *testi
 	if !fired.Load() {
 		t.Fatal("anchor: the request never reached the version bump")
 	}
-	spec := authSessionCreateErrorSpec()
+	spec := settingsSessionChangedErrorSpec()
 	if body := mustReadBodyString(t, response.Body); response.StatusCode != spec.Status || !strings.Contains(body, spec.Key) {
 		t.Fatalf("sign-out from a signed-out device = %d %q, want %d %s", response.StatusCode, body, spec.Status, spec.Key)
 	}
-	assertAuthCookieCleared(t, ctx.app, response, false)
+	if cookie := responseCookie(response.Cookies(), authCookieName); cookie != nil {
+		t.Fatalf("the refused sign-out touched the auth cookie: %v", cookie)
+	}
 	if after := storedAuthSessionVersion(t, ctx.database, ctx.user.ID); after != before {
 		t.Fatalf("the refused sign-out moved the version from %d to %d", before, after)
 	}
@@ -214,7 +217,7 @@ func TestSessionRevokeStepupCallbackRefusalsEndNothing(t *testing.T) {
 		},
 		"signed out meanwhile": {
 			target: oidcStepupSessionTargetOthers, form: url.Values{"code": {"callback-code"}}, signedOut: true,
-			wantLocation: "/login", wantKey: authSessionCreateErrorSpec().Key,
+			wantLocation: "/login", wantKey: settingsSessionChangedErrorSpec().Key,
 		},
 	}
 	for name, c := range cases {

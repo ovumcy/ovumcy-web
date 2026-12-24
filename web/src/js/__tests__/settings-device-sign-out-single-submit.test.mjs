@@ -1,7 +1,7 @@
 // Ending one device replaces this browser's own session (ASVS V7.2.4). A second
 // native submit, from the same form or another device's, would arrive on the
-// session the first one ended and sign the person out, so the shipped bundle
-// lets one through until the page is shown again.
+// session the first one ended and be refused, so the shipped bundle lets one
+// through until the page is shown again.
 
 import test from "node:test";
 import assert from "node:assert/strict";

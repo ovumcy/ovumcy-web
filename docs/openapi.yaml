@@ -5137,8 +5137,7 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401':
           description: |
-            The password is wrong, there is no session, or this device was signed out while the
-            request was in flight and nothing was ended. `devices signed out sign in again`: every
+            The password is wrong or there is no session. `devices signed out sign in again`: every
             device was signed out, this one included, because its session could not be re-issued.
           content:
             application/json:
@@ -5157,7 +5156,9 @@ paths:
         '409':
           description: |
             `settings form account changed`: the page that sent the form was rendered for another
-            account. Nothing was signed out.
+            account. `session changed nothing done`: the session the request was sent with was
+            replaced or ended while it ran, for example from another tab; repeat it. Nothing was
+            signed out either way. A form submit gets a page with a link back to `/settings`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
@@ -5213,7 +5214,9 @@ paths:
         '409':
           description: |
             `settings form account changed`: the page that sent the form was rendered for another
-            account. Nothing was signed out.
+            account. `session changed nothing done`: the session the request was sent with was
+            replaced or ended while it ran, for example from another tab; repeat it. Nothing was
+            signed out either way. A form submit gets a page with a link back to `/settings`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }

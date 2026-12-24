@@ -79,12 +79,30 @@ func (handler *Handler) claimRecoveryCodeReveal(c fiber.Ctx, userID uint) bool {
 	return true
 }
 
+// carryReplacedSessionRefusal keeps a refusal from going unseen when the browser
+// sent here with it is still signed in: another tab replaced the session the
+// refused request was sent with. The settings page shows it instead. Any other
+// pending flash stays for the page it was written for.
+func (handler *Handler) carryReplacedSessionRefusal(c fiber.Ctx) bool {
+	switch handler.popFlashCookie(c).AuthError {
+	case authSessionCreateErrorSpec().Key, unauthorizedErrorKey, settingsSessionChangedErrorSpec().Key:
+		handler.setFlashCookie(c, FlashPayload{SettingsError: settingsSessionChangedErrorSpec().Key})
+		return true
+	}
+	handler.withdrawSealedCookie(c, flashCookieSpec)
+	handler.withdrawSealedCookie(c, exemptFlashCookieSpec)
+	return false
+}
+
 func (handler *Handler) ShowLoginPage(c fiber.Ctx) error {
 	redirected, err := handler.redirectAuthenticatedUserIfPresent(c)
 	if err != nil {
 		return err
 	}
 	if redirected {
+		if handler.carryReplacedSessionRefusal(c) {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
+		}
 		return nil
 	}
 	needsSetup, err := handler.setupService.RequiresInitialSetup(c.Context())

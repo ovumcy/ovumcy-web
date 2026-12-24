@@ -97,12 +97,17 @@ func (service *AuthService) checkAuthSessionRegistry(ctx context.Context, limits
 	if claims.ExpiresAt != nil {
 		seed.ExpiresAt = claims.ExpiresAt.Time
 	}
+	justEnded := false
+	limits.JustEnded = &justEnded
 	revoked, err := service.sessions.ResolveAuthSessionRecord(ctx, limits, seed, now)
 	if errors.Is(err, models.ErrAuthSessionIdle) {
 		return ErrAuthSessionIdleTimeout
 	}
 	if err != nil {
 		return errors.Join(ErrAuthSessionLookupFailed, err)
+	}
+	if revoked && justEnded {
+		return ErrAuthSessionJustEnded
 	}
 	if revoked {
 		return ErrAuthSessionTokenRevoked

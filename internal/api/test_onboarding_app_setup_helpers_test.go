@@ -14,6 +14,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
+	"github.com/ovumcy/ovumcy-web/internal/testdb"
 	"gorm.io/gorm"
 )
 
@@ -128,6 +129,8 @@ type onboardingTestAppOptions struct {
 	// onHandler receives the built handler, for a test that changes a setting
 	// while the app is serving.
 	onHandler func(*Handler)
+	// postgres runs the app on a disposable Postgres instead of SQLite.
+	postgres bool
 }
 
 func newOnboardingTestAppWithOptions(t *testing.T, options onboardingTestAppOptions) (*fiber.App, *gorm.DB) {
@@ -135,9 +138,13 @@ func newOnboardingTestAppWithOptions(t *testing.T, options onboardingTestAppOpti
 
 	databasePath := filepath.Join(t.TempDir(), "ovumcy-onboarding-test.db")
 
-	database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath})
+	databaseConfig := db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath}
+	if options.postgres {
+		databaseConfig = db.Config{Driver: db.DriverPostgres, PostgresURL: testdb.StartPostgresDSN(t, "ovumcy_api")}
+	}
+	database, err := db.OpenDatabase(databaseConfig)
 	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
+		t.Fatalf("open %s: %v", databaseConfig.Driver, err)
 	}
 	sqlDB, err := database.DB()
 	if err != nil {

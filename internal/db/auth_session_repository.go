@@ -90,6 +90,9 @@ func (repo *UserRepository) ResolveAuthSessionRecord(ctx context.Context, limits
 		}
 	}
 	if row.RevokedAt != nil {
+		if limits.JustEnded != nil {
+			*limits.JustEnded = now.Sub(*row.RevokedAt).Abs() < models.EndedAuthSessionCookieGrace
+		}
 		return true, nil
 	}
 	if limits.Exceeded(row, now) {

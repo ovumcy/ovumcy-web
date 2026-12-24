@@ -244,6 +244,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"identity change applied sign in again": "auth.error.identity_change_applied_sign_in_again",
 	"data cleared sign in again":            "settings.error.data_cleared_sign_in_again",
 	"devices signed out sign in again":      "settings.error.devices_signed_out_sign_in_again",
+	"session changed nothing done":          "settings.error.session_changed_nothing_done",
 	// The password-change and TOTP enable/disable counterparts of the two keys
 	// above (WEB-85): a password change or a TOTP toggle bumped
 	// AuthSessionVersion and committed, but the follow-up re-mint of this

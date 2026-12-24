@@ -27,11 +27,12 @@ type sessionRevokeOutcome int
 
 const (
 	sessionRevokeApplied sessionRevokeOutcome = iota
-	// sessionRevokeRefused: nothing was ended and this device's session is intact.
+	// sessionRevokeRefused: the request ended nothing and touched no cookie.
 	sessionRevokeRefused
-	// sessionRevokeRefusedSignedOut: this device was itself signed out while the
-	// request was in flight; nothing was ended and its cookie is cleared.
-	sessionRevokeRefusedSignedOut
+	// sessionRevokeRefusedSessionOver: the same, because the session the request
+	// came with was replaced or ended while it ran. The provider callback goes to
+	// the sign-in page with it, which knows whether the browser holds a newer one.
+	sessionRevokeRefusedSessionOver
 	// sessionRevokeAppliedSignedOut: every other session was ended but this
 	// device's could not be re-issued, so its cookie is cleared too.
 	sessionRevokeAppliedSignedOut
@@ -65,11 +66,8 @@ func (handler *Handler) revokeSessionsWithPassword(c fiber.Ctx, kind accountMuta
 		return handler.respondMappedError(c, spec)
 	}
 	spec, outcome := end(reauth.user)
-	switch outcome {
-	case sessionRevokeRefused:
+	if outcome == sessionRevokeRefused || outcome == sessionRevokeRefusedSessionOver {
 		return handler.respondMappedError(c, spec)
-	case sessionRevokeRefusedSignedOut:
-		return handler.respondSignedOutRefusal(c, spec)
 	}
 	// Only a revocation that committed clears the budget.
 	reauth.resetBudget()
@@ -132,7 +130,8 @@ func (handler *Handler) endOtherDevices(c fiber.Ctx, user *models.User) (APIErro
 // refuseSessionRevoke answers a sign-out that wrote nothing.
 func (handler *Handler) refuseSessionRevoke(c fiber.Ctx, kind accountMutationKind, err error) (APIErrorSpec, sessionRevokeOutcome) {
 	if errors.Is(err, services.ErrAuthSessionVersionChanged) {
-		return handler.refuseSessionRevokedDuring(c, kind.action, "session_revoke"), sessionRevokeRefusedSignedOut
+		handler.refuseSessionRevokedDuring(c, kind.action, "session_revoke")
+		return settingsSessionChangedErrorSpec(), sessionRevokeRefusedSessionOver
 	}
 	log.Printf("signed-in devices: ending a session failed: %s", SafeLogError(err))
 	spec := settingsSessionFaultErrorSpec()

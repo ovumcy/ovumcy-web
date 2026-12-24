@@ -406,6 +406,7 @@
   "settings.error.clear_data_failed": "Could not clear your data. Please try again.",
   "settings.error.data_cleared_sign_in_again": "Your data was cleared. Please sign in again to continue.",
   "settings.error.devices_signed_out_sign_in_again": "You are signed out on every device. Please sign in again.",
+  "settings.error.session_changed_nothing_done": "This request changed nothing and signed out no device: your own sign-in was renewed or ended at the same moment, for example in another tab. Please try again.",
   "settings.error.delete_account_failed": "Could not delete the account. Please try again.",
   "settings.error.password_secure_failed": "Could not secure your new password. Nothing was changed. Please try again.",
   "settings.error.password_update_failed": "Could not save your new password. Nothing was changed. Please try again.",

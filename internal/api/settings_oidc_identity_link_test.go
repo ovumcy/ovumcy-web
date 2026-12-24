@@ -803,9 +803,7 @@ func TestOIDCIdentityLinkConfirmFromAnEarlierSessionVersionAnswersStale(t *testi
 		t.Fatalf("expected the page to clear the stale pending link, got %v", spent)
 	}
 
-	// Sent anyway (an interstitial left open in another tab). The auth cookie
-	// staying untouched also rules out refuseSessionRevokedDuring, which clears
-	// it in the same call that logs session_revoked_during_link.
+	// Sent anyway (an interstitial left open in another tab).
 	response := postOIDCIdentityLinkConfirm(t, fixture, reissuedAuthCookie, pendingCookie, true)
 	defer func() { _ = response.Body.Close() }()
 
@@ -835,8 +833,8 @@ func TestOIDCIdentityLinkConfirmFromAnEarlierSessionVersionAnswersStale(t *testi
 
 // TestOIDCIdentityLinkConfirmSignsOutOnARevocationAfterTheVersionCheck pins
 // the second line behind the version check: a revocation that lands between
-// it and the write fails the write's compare-and-set, and that one still signs
-// this device out.
+// it and the write fails the write's compare-and-set, and that one still sends
+// the browser to sign in.
 func TestOIDCIdentityLinkConfirmSignsOutOnARevocationAfterTheVersionCheck(t *testing.T) {
 	t.Parallel()
 
@@ -851,8 +849,8 @@ func TestOIDCIdentityLinkConfirmSignsOutOnARevocationAfterTheVersionCheck(t *tes
 	if response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/login" {
 		t.Fatalf("expected a 303 to /login, got %d to %q", response.StatusCode, response.Header.Get("Location"))
 	}
-	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie == nil || strings.TrimSpace(authCookie.Value) != "" {
-		t.Fatalf("expected the auth cookie to be cleared, got %v", authCookie)
+	if authCookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); authCookie != nil {
+		t.Fatalf("expected no session issued or retracted, got %v", authCookie)
 	}
 	flashCookie := responseCookie(response.Cookies(), secureWireName(t, flashCookieName))
 	if flashCookie == nil || decodeFlashCookieForTest(t, flashCookie.Value).AuthError != authSessionCreateErrorSpec().Key {
@@ -1425,13 +1423,12 @@ func TestOIDCIdentityLinkStepupVersionRaceDuringReissueIsReportedAsARefusal(t *t
 	if payload.AuthError != wantKey {
 		t.Fatalf("expected the refused-reissue key %q on the auth flash channel, got AuthError=%q SettingsError=%q", wantKey, payload.AuthError, payload.SettingsError)
 	}
-	// The session must not survive the race: this device's own cookie was
-	// cleared by refuseSessionRevokedDuring, exactly as for every other
-	// sign-out-everywhere event it answers.
-	authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName))
-	if authCookie == nil || strings.TrimSpace(authCookie.Value) != "" {
-		t.Fatalf("expected the auth cookie to be cleared after the version race, got %v", authCookie)
+	// The session must not survive the race: none is re-issued, and the one the
+	// request came with is refused.
+	if authCookie := responseCookie(callbackResponse.Cookies(), secureWireName(t, authCookieName)); authCookie != nil {
+		t.Fatalf("expected the auth cookie left alone after the version race, got %v", authCookie)
 	}
+	assertPreRequestSessionRevoked(t, fixture.app, fixture.authCookie)
 }
 
 // TestSettingsPageRefusesWhenListingLinkedIdentitiesFails pins

@@ -276,8 +276,8 @@ func TestDisableTOTP2FARefusedWriteDoesNotResetTheReauthBudget(t *testing.T) {
 		t.Fatal("a disable whose compare-and-set failed still turned 2FA off")
 	}
 
-	// The refusal cleared the auth cookie; sign the same owner back in at the
-	// version it kept, from the same client address.
+	// Sign the same owner back in at the version it kept, from the same client
+	// address.
 	ctx.refreshAuthCookie(t)
 
 	// One failure short of the limit was spent before the refused write. If that

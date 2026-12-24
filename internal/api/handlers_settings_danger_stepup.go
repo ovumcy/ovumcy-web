@@ -35,8 +35,8 @@ const (
 	clearDataApplied clearDataOutcome = iota
 	// clearDataRefused: nothing was erased and this device's session is intact.
 	clearDataRefused
-	// clearDataRefusedSignedOut: a revocation refused the wipe and this device's
-	// auth cookie is already cleared, so the refusal leaves through
+	// clearDataRefusedSignedOut: a revocation refused the wipe and ended the
+	// session the request came with, so the refusal leaves through
 	// redirectSignedOutRefusal.
 	clearDataRefusedSignedOut
 	// clearDataAppliedSignedOut: the wipe committed but no session could be
@@ -55,7 +55,7 @@ const (
 	// intact.
 	deleteAccountRefused
 	// deleteAccountRefusedSignedOut: a revocation that committed after the
-	// re-auth refused the erasure and this device's auth cookie is cleared.
+	// re-auth refused the erasure and ended the session the request came with.
 	deleteAccountRefusedSignedOut
 )
 
@@ -264,8 +264,7 @@ func (handler *Handler) applyClearData(c fiber.Ctx, user *models.User) (APIError
 	if err := handler.settingsService.ClearAllData(c.Context(), user.ID, user.AuthSessionVersion); err != nil {
 		if errors.Is(err, services.ErrAuthSessionVersionChanged) {
 			// Nothing was erased: the session that passed the erasure re-auth
-			// was revoked in between, so the wipe is refused with it — and
-			// refuseSessionRevokedDuring clears this device's cookie.
+			// was revoked in between, so the wipe is refused with it.
 			return handler.refuseSessionRevokedDuring(c, clearDataMutation.action, "clear_data"), clearDataRefusedSignedOut
 		}
 		spec := settingsClearDataErrorSpec()

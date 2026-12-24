@@ -406,6 +406,7 @@
   "settings.error.clear_data_failed": "No se pudieron borrar tus datos. Inténtalo de nuevo.",
   "settings.error.data_cleared_sign_in_again": "Tus datos fueron borrados. Inicia sesión de nuevo para continuar.",
   "settings.error.devices_signed_out_sign_in_again": "Se ha cerrado la sesión en todos los dispositivos. Inicia sesión de nuevo.",
+  "settings.error.session_changed_nothing_done": "Esta solicitud no cambió nada ni cerró la sesión en ningún dispositivo: tu propia sesión se renovó o terminó en ese mismo momento, por ejemplo en otra pestaña. Inténtalo de nuevo.",
   "settings.error.delete_account_failed": "No se pudo eliminar la cuenta. Inténtalo de nuevo.",
   "settings.error.password_secure_failed": "No se pudo proteger tu nueva contraseña. No se cambió nada. Inténtalo de nuevo.",
   "settings.error.password_update_failed": "No se pudo guardar tu nueva contraseña. No se cambió nada. Inténtalo de nuevo.",

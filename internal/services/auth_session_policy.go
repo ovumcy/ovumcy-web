@@ -18,6 +18,10 @@ var (
 	ErrAuthSessionTokenExpired       = errors.New("auth session token expired")
 	ErrAuthSessionTokenInvalidUserID = errors.New("auth session token invalid user id")
 	ErrAuthSessionTokenRevoked       = errors.New("auth session token revoked")
+	// ErrAuthSessionJustEnded is a session whose registry row was ended within
+	// models.EndedAuthSessionCookieGrace. It is refused like any revoked one, so
+	// errors.Is matches both; only the browser's cookie is treated differently.
+	ErrAuthSessionJustEnded = fmt.Errorf("%w: just ended", ErrAuthSessionTokenRevoked)
 	// ErrAuthSessionLookupFailed is a storage fault while resolving a well-formed
 	// token: it says nothing about the session, so the caller must not treat it
 	// as a refusal that ends one.
