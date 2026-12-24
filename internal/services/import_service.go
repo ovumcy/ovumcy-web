@@ -213,8 +213,8 @@ type plannedImportDay struct {
 // ImportJSON parses a prior JSON export and creates every day it does not
 // already have, in a single transaction. Malformed or duplicate day records
 // are counted as rejected and skipped without aborting the restore. Days that
-// already exist are left untouched (skipped). location is the owner's zone, for
-// what counts as a future day; the file's dates are read without it
+// already exist are left untouched (skipped). location is the request's zone,
+// for what counts as a future day; the file's dates are read without it
 // (parseImportDate).
 func (service *ImportService) ImportJSON(ctx context.Context, userID uint, raw []byte, location *time.Location) (ImportResult, error) {
 	// A restore carries no instant of its own; the observation bound and the
@@ -272,9 +272,10 @@ func parseImportDate(raw string) (time.Time, error) {
 	return ParseDayDate(raw, time.UTC)
 }
 
-// planEntries validates every incoming record: it parses the date, rejects a record naming a word outside a field's vocabulary
-// (importEntryVocabularyValid), rejects duplicate calendar days within the
-// file, and normalizes every field through normalizeImportEntryInput. A
+// planEntries validates every incoming record: it parses the date, rejects a
+// record naming a word outside a field's vocabulary (importEntryVocabularyValid),
+// rejects duplicate calendar days within the file, and normalizes every field
+// through normalizeImportEntryInput. A
 // rejected record writes nothing, so a corrected file still restores its day:
 // a day stored with the word dropped would be skipped by every later restore.
 // That normalization stays LENIENT where a day save is strict: an out-of-range

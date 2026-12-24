@@ -426,7 +426,7 @@ func TestExportSummaryRejectsInvalidDateRange(t *testing.T) {
 	}
 }
 
-func TestExportSummaryUsesRequestTimezoneForRangeParsing(t *testing.T) {
+func TestExportSummaryRangeIsTheStoredDateInAZoneAheadOfUTC(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "export-summary-timezone@example.com", "StrongPass1", true)
 
