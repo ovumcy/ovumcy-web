@@ -568,15 +568,15 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 		}
 
 		newEntries := make([]models.DailyLog, 0, len(planned))
-		localSkipped, localAdjusted := 0, 0
+		// One flag per new entry: a day counts once however much it lost.
+		adjusted := make([]bool, 0, len(planned))
+		localSkipped := 0
 		for _, day := range planned {
 			if _, found := existing[CalendarDayKey(day.dayStart)]; found {
 				localSkipped++
 				continue
 			}
-			if day.adjusted || importCustomSymptomDropped(day.otherNames, catalogByKey) {
-				localAdjusted++
-			}
+			adjusted = append(adjusted, day.adjusted || importCustomSymptomDropped(day.otherNames, catalogByKey))
 
 			symptomIDs := resolveImportSymptomIDs(day.flags, day.otherNames, builtins, catalogByKey)
 			newEntries = append(newEntries, models.DailyLog{
@@ -607,8 +607,18 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 			})
 		}
 
-		if err := dropCompetingImportedCycleStarts(ctx, txLogs, userID, newEntries); err != nil {
+		dropped, err := dropCompetingImportedCycleStarts(ctx, txLogs, userID, newEntries)
+		if err != nil {
 			return ErrImportWriteFailed
+		}
+		for _, index := range dropped {
+			adjusted[index] = true
+		}
+		localAdjusted := 0
+		for _, dayAdjusted := range adjusted {
+			if dayAdjusted {
+				localAdjusted++
+			}
 		}
 
 		err = txLogs.CreateBatch(ctx, newEntries)
@@ -629,12 +639,13 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 	return written, nil
 }
 
-// dropCompetingImportedCycleStarts holds the file's cycle-start marks to the
-// rule a day save holds: one start per period episode. An episode that already
-// holds a stored start keeps it and loses the file's marks; otherwise the
-// earliest marked day of the file keeps its mark. A dropped mark clears the
-// day's uncertainty flag with it, as a replaced start does on a save.
-func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogRepository, userID uint, newEntries []models.DailyLog) error {
+// dropCompetingImportedCycleStarts drops the file's cycle-start marks that fall
+// in a period where the account already holds a start: the stored one stays. The
+// marks of the file never compete with each other, because a day save can leave
+// two starts in one period and a restore gives back what the backup holds. A
+// dropped mark clears the day's uncertainty flag with it, as a replaced start
+// does on a save. It returns the indexes of the entries it changed.
+func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogRepository, userID uint, newEntries []models.DailyLog) ([]int, error) {
 	marked := make([]int, 0)
 	for index := range newEntries {
 		if newEntries[index].CycleStart {
@@ -642,11 +653,14 @@ func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogReposito
 		}
 	}
 	if len(marked) == 0 {
-		return nil
+		return nil, nil
 	}
 	stored, err := txLogs.ListByUser(ctx, userID)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	if len(stored) == 0 {
+		return nil, nil
 	}
 
 	combined := make([]models.DailyLog, 0, len(stored)+len(newEntries))
@@ -671,22 +685,16 @@ func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogReposito
 		}
 	}
 
-	sort.SliceStable(marked, func(i, j int) bool {
-		return newEntries[marked[i]].Date.Before(newEntries[marked[j]].Date)
-	})
+	dropped := make([]int, 0)
 	for _, index := range marked {
-		cluster := clusterOf(newEntries[index].Date)
-		if cluster < 0 {
+		if _, held := taken[clusterOf(newEntries[index].Date)]; !held {
 			continue
 		}
-		if _, held := taken[cluster]; held {
-			newEntries[index].CycleStart = false
-			newEntries[index].IsUncertain = false
-			continue
-		}
-		taken[cluster] = struct{}{}
+		newEntries[index].CycleStart = false
+		newEntries[index].IsUncertain = false
+		dropped = append(dropped, index)
 	}
-	return nil
+	return dropped, nil
 }
 
 // existingDayKeys returns the set of calendar-day keys the owner already has

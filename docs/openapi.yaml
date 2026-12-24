@@ -716,9 +716,11 @@ components:
           description: |
             Days among `added` written with a value left out or cut: an
             out-of-range field, a temperature detail with
-            no reading kept, a period-only mark on a non-period day, notes
-            over the length cap, or a custom symptom name the symptom rules
-            refuse (the day keeps its other symptoms). Never more than `added`.
+            no reading kept, a period-only mark on a non-period day, a cycle
+            start in a period where the account already has one (the stored
+            start stays), notes over the length cap, or a custom symptom name
+            the symptom rules refuse (the day keeps its other symptoms). A day
+            counts once. Never more than `added`.
       additionalProperties: false
 
     NextStepResponse:
@@ -3375,7 +3377,8 @@ paths:
         '409':
           description: |
             Another day of the same period already carries a cycle start. Resend with
-            `replace_existing=true` to move it.
+            `replace_existing=true` to move it. A mark accepted without this answer leaves
+            every other cycle start as it is.
 
             The carrier follows the same rule as the `400` above: an HTMX request or a
             `text/html` browser form submission gets the localized fragment with its link

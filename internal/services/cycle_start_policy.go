@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -28,6 +29,8 @@ var (
 	ErrManualCycleStartMarkOnTheDay = errors.New("manual cycle start mark on the day")
 )
 
+// ManualCycleStartPolicy is the verdict on marking one day. ConflictDate and
+// PreviousStart are calendar dates in the stored form, UTC midnight.
 type ManualCycleStartPolicy struct {
 	ConflictDate time.Time
 	// MarkOnTheDay is set when the mark is on a future day and would replace
@@ -45,6 +48,15 @@ func manualCycleStartMaxDate(now time.Time, location *time.Location) time.Time {
 	}
 	today := DateAtLocation(now.In(location), location)
 	return AddCalendarDays(today, manualCycleStartFutureDays, location)
+}
+
+// requestedCalendarDate is the calendar date an instant (a requested day, now)
+// has in location, in the UTC-midnight form of the stored dates. The cycle-start
+// policy compares only such dates: a stored date read in a zone names the day
+// before west of UTC, and in a zone that skipped it. Never pass a stored date
+// here; dateOnly takes those.
+func requestedCalendarDate(instant time.Time, location *time.Location) time.Time {
+	return dateOnly(DateAtLocation(instant, location))
 }
 
 func IsAllowedManualCycleStartDate(day time.Time, now time.Time, location *time.Location) bool {
@@ -119,15 +131,15 @@ func ResolveManualCycleStartPolicy(user *models.User, logs []models.DailyLog, da
 		return ManualCycleStartPolicy{}
 	}
 
-	targetDay := DateAtLocation(day, location)
+	targetDay := requestedCalendarDate(day, location)
 	policy := ManualCycleStartPolicy{
-		ConflictDate: findCompetingCycleStart(logs, targetDay, location),
+		ConflictDate: findCompetingCycleStart(logs, targetDay),
 	}
-	if !policy.ConflictDate.IsZero() && targetDay.After(DateAtLocation(now, location)) {
-		policy.MarkOnTheDay = storedStartCompetes(user, logs, targetDay, location)
+	if !policy.ConflictDate.IsZero() && targetDay.After(requestedCalendarDate(now, location)) {
+		policy.MarkOnTheDay = storedStartCompetes(user, logs, targetDay)
 	}
 
-	previousStart := LatestCycleStartAnchorBeforeOrOn(user, logs, AddCalendarDays(targetDay, -1, location), location)
+	previousStart := LatestCycleStartAnchorBeforeOrOn(user, logs, targetDay.AddDate(0, 0, -1), time.UTC)
 	if previousStart.IsZero() {
 		return policy
 	}
@@ -203,11 +215,6 @@ func potentialImplantationGapDays(user *models.User, logs []models.DailyLog, tar
 		return 0, false
 	}
 
-	// window.OvulationDate is a UTC-midnight date-only value from
-	// PredictCycleWindow while targetDay is a location-midnight working value;
-	// compare calendar days instead of instants. DateAtLocation on the
-	// UTC-midnight value would shift the day backward in UTC-minus locales
-	// (issue #48 class).
 	gapDays := CalendarDaysBetween(window.OvulationDate, targetDay)
 	if gapDays >= 6 && gapDays <= 12 {
 		return gapDays, true
@@ -237,7 +244,7 @@ func ShouldAskCycleStartQuestion(user *models.User, logs []models.DailyLog, logE
 	if !cycleStartGapSuggestsNewCycle(user, logs, logEntry, day, now, location) {
 		return false
 	}
-	return findCompetingCycleStart(logs, DateAtLocation(day.In(location), location), location).IsZero()
+	return findCompetingCycleStart(logs, requestedCalendarDate(day, location)).IsZero()
 }
 
 // cycleStartGapSuggestsNewCycle is the shared core: this day may be marked as a
@@ -248,39 +255,37 @@ func cycleStartGapSuggestsNewCycle(user *models.User, logs []models.DailyLog, lo
 		return false
 	}
 
-	anchor := LatestCycleStartAnchorBeforeOrOn(user, logs, AddCalendarDays(day, -1, location), location)
+	targetDay := requestedCalendarDate(day, location)
+	anchor := LatestCycleStartAnchorBeforeOrOn(user, logs, targetDay.AddDate(0, 0, -1), time.UTC)
 	if anchor.IsZero() {
 		return false
 	}
 
-	targetDay := DateAtLocation(day.In(location), location)
 	gapDays := CalendarDaysBetween(anchor, targetDay)
 	return gapDays >= manualCycleStartSuggestionGapDays
 }
 
 // storedStartCompetes reports whether the stored start is a marked day the
 // mark on day would clear: the replace whose stored-start move is gated on today.
-func storedStartCompetes(user *models.User, logs []models.DailyLog, day time.Time, location *time.Location) bool {
+func storedStartCompetes(user *models.User, logs []models.DailyLog, day time.Time) bool {
 	if user == nil || user.LastPeriodStart == nil || user.LastPeriodStart.IsZero() {
 		return false
 	}
 	stored := dateOnly(*user.LastPeriodStart)
 	// Only reached with a ConflictDate set, which the same bounds produced.
-	clusterStart, clusterEnd, _ := manualCycleStartClusterBounds(logs, day, location)
-	for _, logEntry := range logs {
-		if !logEntry.CycleStart || !dateOnly(logEntry.Date).Equal(stored) {
-			continue
-		}
-		logDay := CalendarDay(logEntry.Date, location)
-		if !sameCalendarDay(logDay, day) && withinPeriodCluster(logDay, clusterStart, clusterEnd) {
-			return true
-		}
+	clusterStart, clusterEnd, _ := manualCycleStartClusterBounds(logs, day)
+	if sameDay(stored, day) || !withinPeriodCluster(stored, clusterStart, clusterEnd) {
+		return false
 	}
-	return false
+	return slices.ContainsFunc(logs, func(logEntry models.DailyLog) bool {
+		return logEntry.CycleStart && sameDay(logEntry.Date, stored)
+	})
 }
 
-func findCompetingCycleStart(logs []models.DailyLog, day time.Time, location *time.Location) time.Time {
-	clusterStart, clusterEnd, ok := manualCycleStartClusterBounds(logs, day, location)
+// findCompetingCycleStart is the earliest date in day's period that carries a
+// start a mark on day would have to replace, zero when there is none.
+func findCompetingCycleStart(logs []models.DailyLog, day time.Time) time.Time {
+	clusterStart, clusterEnd, ok := manualCycleStartClusterBounds(logs, day)
 	if !ok {
 		return time.Time{}
 	}
@@ -293,8 +298,8 @@ func findCompetingCycleStart(logs []models.DailyLog, day time.Time, location *ti
 			continue
 		}
 
-		logDay := CalendarDay(logEntry.Date, location)
-		if sameCalendarDay(logDay, day) {
+		logDay := dateOnly(logEntry.Date)
+		if sameDay(logDay, day) {
 			continue
 		}
 		if !withinPeriodCluster(logDay, clusterStart, clusterEnd) {
@@ -308,8 +313,12 @@ func findCompetingCycleStart(logs []models.DailyLog, day time.Time, location *ti
 	return conflict
 }
 
-func manualCycleStartClusterBounds(logs []models.DailyLog, day time.Time, location *time.Location) (time.Time, time.Time, bool) {
-	targetDay := DateAtLocation(day, location)
+// manualCycleStartClusterBounds is the period day belongs to once it is a period
+// day. day is a calendar date, a stored one or requestedCalendarDate's answer. It
+// takes no zone, so the replace question and the write behind it cannot read one
+// date as two days.
+func manualCycleStartClusterBounds(logs []models.DailyLog, day time.Time) (time.Time, time.Time, bool) {
+	targetDay := dateOnly(day)
 	hypotheticalLogs := logsWithSyntheticPeriodDay(logs, targetDay)
 	clusters := buildPeriodClusters(hypotheticalLogs)
 	for _, cluster := range clusters {
@@ -321,9 +330,8 @@ func manualCycleStartClusterBounds(logs []models.DailyLog, day time.Time, locati
 }
 
 // withinPeriodCluster reports whether a calendar day falls inside the bounds
-// buildPeriodClusters produced. Those bounds are UTC-midnight values (dateOnly)
-// while the days compared against them are location-midnight working values, so
-// the day is re-anchored to UTC-midnight first. Comparing the two midnights
+// buildPeriodClusters produced. Those bounds are UTC-midnight values (dateOnly),
+// so the day is re-anchored to UTC-midnight first: a location midnight compared
 // directly is an instant comparison under a non-zero UTC offset, which places a
 // day on the edge of its own cluster outside it — ahead of UTC the first day,
 // behind UTC the last one (issue #48 class).
@@ -337,7 +345,7 @@ func logsWithSyntheticPeriodDay(logs []models.DailyLog, day time.Time) []models.
 	syntheticLogs = append(syntheticLogs, logs...)
 
 	for _, logEntry := range logs {
-		if !sameCalendarDay(dateOnly(logEntry.Date), day) {
+		if !sameDay(logEntry.Date, day) {
 			continue
 		}
 		if logEntry.IsPeriod {
