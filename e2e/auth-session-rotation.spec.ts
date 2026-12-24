@@ -145,19 +145,21 @@ test.describe('Auth session rotation', () => {
         await form.locator('input[name="password"]').fill(state.password);
       }
 
-      const statuses = await Promise.all(
+      const answers = await Promise.all(
         submissions.map(async ({ tab, action, form }) => {
           const answer = tab.waitForResponse(
             (response) => response.request().method() === 'POST' && response.url().endsWith(action)
           );
           await form.locator('button[type="submit"]').click();
-          return (await answer).status();
+          const response = await answer;
+          return `${response.status()} ${(await response.headerValue('location')) ?? ''}`.trim();
         })
       );
-      const applied = statuses.filter((status) => status === 303).length;
-      const refused = statuses.filter((status) => status === 409).length;
-      expect(applied, `answers: ${statuses.join(', ')}`).toBeGreaterThanOrEqual(1);
-      expect(applied + refused, `answers: ${statuses.join(', ')}`).toBe(2);
+      // Refused in flight, or at the gate when it was let in after the other.
+      const refused = answers.filter((answer) => answer === '409' || answer === '303 /login');
+      const applied = answers.filter((answer) => answer === '303 /settings').length;
+      expect(applied, `answers: ${answers.join(', ')}`).toBeGreaterThanOrEqual(1);
+      expect(applied + refused.length, `answers: ${answers.join(', ')}`).toBe(2);
 
       for (const tab of tabs) {
         await tab.waitForLoadState('load');

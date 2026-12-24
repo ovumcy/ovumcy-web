@@ -263,6 +263,7 @@ var inlineStepupSessionHelperSpecs = map[string]func() APIErrorSpec{
 	"settingsDataClearedSignInAgainErrorSpec":       settingsDataClearedSignInAgainErrorSpec,
 	"authIdentityChangeAppliedSignInAgainErrorSpec": authIdentityChangeAppliedSignInAgainErrorSpec,
 	"settingsDevicesSignedOutSignInAgainErrorSpec":  settingsDevicesSignedOutSignInAgainErrorSpec,
+	"settingsSessionChangedErrorSpec":               settingsSessionChangedErrorSpec,
 	"settingsSessionFaultErrorSpec":                 settingsSessionFaultErrorSpec,
 	"notFoundErrorSpec":                             notFoundErrorSpec,
 }
