@@ -1427,6 +1427,30 @@
     sendKeepaliveOnPageHide(pending);
   }
 
+  // Whether the calendar's day form holds something its Save has not stored.
+  // The cycle-start answer is not a day field, but it is typed in all the same.
+  function dayEditorFormHoldsEdits(form) {
+    var current = dashboardFormEntries(form);
+    var base = dayFormBaseEntries(form);
+    return form.classList.contains("htmx-request") ||
+      changedDayFieldNames(current, base).length > 0 ||
+      !sameDayValues(groupDayEntries(current).values.cycle_start, groupDayEntries(base).values.cycle_start);
+  }
+
+  function dayEditorFormsWithEdits() {
+    return Array.prototype.filter.call(document.querySelectorAll("[data-day-editor-form]"), dayEditorFormHoldsEdits);
+  }
+
+  // The owner agreed to leave without saving: the browser's prompt does not ask
+  // again, and a save that failed earlier is not sent behind that answer. One
+  // still on the wire was pressed, so it keeps its resend.
+  function agreeToLeaveDayForm(form) {
+    form.__ovumcyLeaveAgreed = true;
+    if (!form.classList.contains("htmx-request")) {
+      form.__ovumcyDaySaveInFlight = null;
+    }
+  }
+
   // Every day-save form gets exactly one unload writer. The dashboard form
   // matches the selector too (it carries hx-put), but its own pagehide flush
   // owns it — it sends the newer of the htmx body and the form — so this guard
@@ -1788,7 +1812,10 @@
     window.addEventListener("beforeunload", function (event) {
       var forms = daySaveFormsOwnedByUnloadGuard();
       for (var index = 0; index < forms.length; index++) {
-        if (forms[index].__ovumcyDaySaveInFlight) {
+        var agreed = forms[index].__ovumcyLeaveAgreed;
+        // Good for one leave: a page that stays after all asks again.
+        forms[index].__ovumcyLeaveAgreed = false;
+        if (!agreed && (forms[index].__ovumcyDaySaveInFlight || dayEditorFormHoldsEdits(forms[index]))) {
           warnBeforeLeavingDuringSave(event);
           return;
         }
@@ -1948,5 +1975,8 @@
     }
 
     bindDaySaveUnloadGuard();
+    if (forms.length > 0) {
+      bindSettingsDraftLeaveGuard();
+    }
   }
 

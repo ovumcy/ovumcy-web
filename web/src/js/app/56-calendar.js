@@ -134,8 +134,43 @@
     heading.focus({ preventScroll: true });
   }
 
+  // Opening a day replaces the form of the one being edited. The question comes
+  // before the click reaches htmx or the selection below, so staying leaves the
+  // grid, the address and the panel as they are.
+  function bindCalendarDayLeaveGuard() {
+    var agreed = false;
+    if (document.body.dataset.calendarDayLeaveGuardBound === "1") {
+      return;
+    }
+    document.body.dataset.calendarDayLeaveGuardBound = "1";
+
+    document.addEventListener("click", function (event) {
+      var button = closestFromEvent(event, "[data-calendar-view] button[data-day]");
+      var forms = button && !agreed && isPrimaryClick(event) ? dayEditorFormsWithEdits() : [];
+      var date;
+      if (!forms.length) {
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      date = String(button.getAttribute("data-day") || "");
+      confirmSettingsDraftDiscard(forms[0], function () {
+        // A save answered meanwhile has redrawn the grid with new buttons.
+        var target = calendarDayButton(document, date);
+        if (target) {
+          agreed = true;
+          target.click();
+          agreed = false;
+        }
+      });
+    }, true);
+  }
+
   function bindCalendarViews() {
     var roots = document.querySelectorAll("[data-calendar-view]");
+    if (roots.length > 0) {
+      bindCalendarDayLeaveGuard();
+    }
     for (var index = 0; index < roots.length; index++) {
       var root = roots[index];
       if (root.dataset.calendarViewBound !== "1") {

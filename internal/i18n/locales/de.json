@@ -672,6 +672,7 @@
   "calendar.delete_entry": "Eintrag löschen",
   "calendar.no_entry": "Es wurde kein Eintrag erfasst.",
   "calendar.select_day": "Wählen Sie einen Tag in diesem Monat aus, um ihn zu bearbeiten.",
+  "calendar.unsaved_prompt": "Dieser Tag enthält ungespeicherte Änderungen. Ohne Speichern verlassen?",
   "calendar.legend.period_recorded": "Periode (erfasst)",
   "calendar.legend.predicted_period": "Vorhergesagte Periodentage",
   "calendar.legend.start_window": "Vorhergesagtes Startfenster",

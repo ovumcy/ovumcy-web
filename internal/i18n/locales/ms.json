@@ -658,6 +658,7 @@
   "calendar.delete_entry": "Padam entri",
   "calendar.no_entry": "Tiada rekod disimpan.",
   "calendar.select_day": "Pilih hari dalam bulan ini untuk diedit.",
+  "calendar.unsaved_prompt": "Hari yang dibuka mempunyai perubahan yang belum disimpan. Keluar tanpa menyimpan?",
   "calendar.legend.period_recorded": "Haid (direkodkan)",
   "calendar.legend.predicted_period": "Hari haid dijangka",
   "calendar.legend.start_window": "Julat permulaan dijangka",

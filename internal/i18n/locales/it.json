@@ -672,6 +672,7 @@
   "calendar.delete_entry": "Elimina voce",
   "calendar.no_entry": "Nessun record registrato.",
   "calendar.select_day": "Seleziona un giorno di questo mese da modificare.",
+  "calendar.unsaved_prompt": "Questo giorno ha modifiche non salvate. Uscire senza salvare?",
   "calendar.legend.period_recorded": "Periodo (registrato)",
   "calendar.legend.predicted_period": "Giorni di periodo previsti",
   "calendar.legend.start_window": "Finestra di inizio prevista",

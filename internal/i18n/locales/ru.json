@@ -686,6 +686,7 @@
   "calendar.delete_entry": "Удалить запись",
   "calendar.no_entry": "Запись не велась.",
   "calendar.select_day": "Выберите день в этом месяце для редактирования.",
+  "calendar.unsaved_prompt": "В этом дне есть несохранённые изменения. Уйти без сохранения?",
   "calendar.legend.period_recorded": "Месячные (записано)",
   "calendar.legend.predicted_period": "Прогноз: дни месячных",
   "calendar.legend.start_window": "Прогноз: окно начала",
