@@ -161,7 +161,7 @@ Some lines in the default log stream concern one account and do not say which on
 - `refreshDerivedCycleSettings: luteal_phase not refreshed` and the `flash cookie:` lines.
 - `auth budget refused` and `rate limit reached`, which are written about a request, often before anyone has signed in, and leave the account and the address out on purpose.
 
-An operator who looks into one of these lines sees when it was written and what failed, but not whose request or reminder it was. For a failed reminder the account is recorded elsewhere: `ovumcy notify` ends its report with the ids of the owners with failures, and the owner sees the last failed delivery in the settings. ASVS V16.2.1 asks every log entry to carry what an investigation needs, "who" included, so that requirement is met only in part. Naming the account in more of these lines is planned; it also puts more account ids into the log that is always on. What each line holds is in [Logging](logging.md).
+An operator who looks into one of these lines sees when it was written and what failed, but not whose request or reminder it was. A failed reminder leaves a trace elsewhere: `ovumcy notify` ends its report with the ids of the owners with failures, and the owner sees the last failed delivery in the settings. The built-in scheduler prints no such report. ASVS V16.2.1 asks every log entry to carry what an investigation needs, "who" included, so that requirement is met only in part. Naming the account in more of these lines is planned; it also puts more account ids into the log that is always on. What each line holds is in [Logging](logging.md).
 
 ### Content-Security-Policy has no reporting directive, and HSTS carries no preload token (accepted)
 
