@@ -1064,6 +1064,7 @@
     }
 
     var sentSequence = nextDaySaveSequence(form);
+    form.__ovumcyAutosaveNoticeShown = false;
     setDashboardAutosaveIndicator(form, "saving");
     form.__ovumcyAutosaveInFlight = window.fetch(url, {
       method: "DELETE",
