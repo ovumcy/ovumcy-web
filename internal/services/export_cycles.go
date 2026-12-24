@@ -52,42 +52,43 @@ func ExportCycleCSVHeaders() []string {
 
 // BuildCycles reads the whole history, because whether a period day opens a
 // cycle depends on the days around it, and keeps what falls inside the range.
-func (service *ExportService) BuildCycles(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, location *time.Location) (ExportCycles, error) {
+func (service *ExportService) BuildCycles(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, _ *time.Location) (ExportCycles, error) {
 	logs, err := service.days.FetchAllLogsForUser(ctx, user.ID)
 	if err != nil {
 		return ExportCycles{}, err
 	}
-	return cyclesInRange(ctx, logs, user, from, to, today, location)
+	return cyclesInRange(ctx, logs, user, from, to, today)
 }
 
-func cyclesInRange(ctx context.Context, logs []models.DailyLog, user *models.User, from *time.Time, to *time.Time, today time.Time, location *time.Location) (ExportCycles, error) {
+// cyclesInRange counts over the stored calendar dates, so it runs in UTC: every
+// date exists there, and a file's dates are the stored ones (newDayParts).
+func cyclesInRange(ctx context.Context, logs []models.DailyLog, user *models.User, from *time.Time, to *time.Time, today time.Time) (ExportCycles, error) {
 	boundaryCtx := BoundaryContextFor(user, today)
 
 	cycles := ExportCycles{}
 	numbers := make(map[string]int)
 	for _, boundary := range CycleBoundaries(logs, boundaryCtx) {
-		start := CalendarDay(boundary, location)
+		start := dateOnly(boundary)
 		if !exportRangeHoldsDay(from, to, start) {
 			continue
 		}
-		key := start.Format(exportDateLayout)
-		cycles.starts = append(cycles.starts, time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC))
-		numbers[key] = len(cycles.starts)
+		cycles.starts = append(cycles.starts, start)
+		numbers[start.Format(exportDateLayout)] = len(cycles.starts)
 	}
 
 	sorted := sortDailyLogs(logs)
-	for _, span := range buildCompletedCycleSpans(logs, location, boundaryCtx) {
+	for _, span := range buildCompletedCycleSpans(logs, time.UTC, boundaryCtx) {
 		if err := ctx.Err(); err != nil {
 			return ExportCycles{}, err
 		}
 		number, ok := numbers[span.Start.Format(exportDateLayout)]
-		lastDay := AddCalendarDays(span.NextStart, -1, location)
+		lastDay := AddCalendarDays(span.NextStart, -1, time.UTC)
 		if !ok || CalendarDaysBetween(span.NextStart, today) < 0 || !exportRangeHoldsDay(from, to, lastDay) {
 			continue
 		}
 		spanLogs := completedCycleSpanLogs(sorted, span)
 		row := StatsCycleHistoryRow{Start: span.Start, CycleLength: span.CycleLength}
-		describeCycleHistoryTemperatures(&row, spanLogs, span, location, StatsCycleHistory{ShowBBT: true, ShowDetails: true})
+		describeCycleHistoryTemperatures(&row, spanLogs, span, time.UTC, StatsCycleHistory{ShowBBT: true, ShowDetails: true})
 		cycles.Summaries = append(cycles.Summaries, ExportCycleSummary{
 			Cycle:                  number,
 			Start:                  span.Start.Format(exportDateLayout),
@@ -97,7 +98,7 @@ func cyclesInRange(ctx context.Context, logs []models.DailyLog, user *models.Use
 			FirstHighCycleDay:      row.FirstHighDay,
 			ExcludedReadings:       row.ExcludedReadings,
 			NewThermometerCycleDay: row.NewThermometerDay,
-			LastPeakMucusCycleDay:  lastPeakMucusCycleDay(spanLogs, span, location),
+			LastPeakMucusCycleDay:  lastPeakMucusCycleDay(spanLogs, span),
 		})
 	}
 	return cycles, nil
@@ -119,32 +120,36 @@ func (cycles ExportCycles) Position(date string) (int, int) {
 
 // ExportDays is an export's days, read part by part and placed in their cycles.
 type ExportDays struct {
-	Cycles   ExportCycles
-	service  *ExportService
-	userID   uint
-	location *time.Location
-	parts    dayParts
+	Cycles ExportCycles
+	// service names the symptoms the same way in every part (exportSymptomNames).
+	service *ExportService
+	userID  uint
+	parts   dayParts
 	// pendingStart is the onboarding start until its CSV row is written.
 	pendingStart string
 }
 
-// OpenDays opens the days of a range for a file. It reads the whole history
-// once, without the notes, for the cycles and for the parts to read later.
-func (service *ExportService) OpenDays(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, location *time.Location) (*ExportDays, error) {
+// OpenDays opens the days of a range for a file. It reads the symptom names and
+// the whole history once, without the notes, for the cycles and for the parts to
+// read later.
+func (service *ExportService) OpenDays(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, _ *time.Location) (*ExportDays, error) {
+	names, err := readExportSymptomNames(ctx, service.symptoms, user.ID)
+	if err != nil {
+		return nil, err
+	}
 	logs, err := service.days.FetchAllLogsForUser(ctx, user.ID)
 	if err != nil {
 		return nil, err
 	}
-	cycles, err := cyclesInRange(ctx, logs, user, from, to, today, location)
+	cycles, err := cyclesInRange(ctx, logs, user, from, to, today)
 	if err != nil {
 		return nil, err
 	}
 	opened := &ExportDays{
 		Cycles:       cycles,
-		service:      service,
+		service:      &ExportService{days: service.days, symptoms: service.symptoms, names: names},
 		userID:       user.ID,
-		location:     location,
-		parts:        newDayParts(exportLogsInRange(logs, from, to, location), location),
+		parts:        newDayParts(exportLogsInRange(logs, from, to)),
 		pendingStart: ExportOnboardingStart(user, from, to),
 	}
 	historygate.Release(ctx)
@@ -163,7 +168,7 @@ func (opened *ExportDays) NextJSONEntries(ctx context.Context) ([]ExportJSONEntr
 	if err != nil {
 		return nil, err
 	}
-	entries, err := opened.service.BuildJSONEntries(ctx, opened.userID, &from, &to, opened.location)
+	entries, err := opened.service.BuildJSONEntries(ctx, opened.userID, &from, &to, time.UTC)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +188,7 @@ func (opened *ExportDays) NextCSVRows(ctx context.Context) ([]ExportCSVRow, erro
 		return nil, io.EOF
 	}
 	if !atEnd {
-		rows, err = opened.service.BuildCSVRows(ctx, opened.userID, &from, &to, opened.location)
+		rows, err = opened.service.BuildCSVRows(ctx, opened.userID, &from, &to, time.UTC)
 		if err != nil {
 			return nil, err
 		}
@@ -198,13 +203,13 @@ func (opened *ExportDays) NextCSVRows(ctx context.Context) ([]ExportCSVRow, erro
 	return rows, nil
 }
 
-func exportLogsInRange(logs []models.DailyLog, from *time.Time, to *time.Time, location *time.Location) []models.DailyLog {
+func exportLogsInRange(logs []models.DailyLog, from *time.Time, to *time.Time) []models.DailyLog {
 	if from == nil && to == nil {
 		return logs
 	}
 	kept := make([]models.DailyLog, 0, len(logs))
 	for _, entry := range logs {
-		if exportRangeHoldsDay(from, to, CalendarDay(entry.Date, location)) {
+		if exportRangeHoldsDay(from, to, entry.Date) {
 			kept = append(kept, entry)
 		}
 	}
@@ -225,10 +230,10 @@ func (summary ExportCycleSummary) Columns() []string {
 	}
 }
 
-func lastPeakMucusCycleDay(logs []models.DailyLog, span completedCycleSpan, location *time.Location) int {
+func lastPeakMucusCycleDay(logs []models.DailyLog, span completedCycleSpan) int {
 	last := 0
 	for _, entry := range logs {
-		day := CalendarDay(entry.Date, location)
+		day := dateOnly(entry.Date)
 		if day.Before(span.Start) || !day.Before(span.NextStart) || !DayHasPeakMucus(entry) {
 			continue
 		}

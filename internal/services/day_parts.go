@@ -28,14 +28,17 @@ type dayParts struct {
 	days   int
 }
 
-// newDayParts plans the parts over logs, which are in date order.
-func newDayParts(logs []models.DailyLog, location *time.Location) dayParts {
+// newDayParts plans the parts over logs, which are in date order. The bounds are
+// the stored calendar dates at UTC midnight and are read back in UTC: a date the
+// owner's zone skipped does not exist there, so a bound in that zone would name
+// the day before.
+func newDayParts(logs []models.DailyLog) dayParts {
 	parts := dayParts{days: len(logs)}
 	for start := 0; start < len(logs); {
-		first := CalendarDay(logs[start].Date, location)
+		first := dateOnly(logs[start].Date)
 		last, end := first, start+1
 		for ; end < min(start+daysPerPart, len(logs)); end++ {
-			day := CalendarDay(logs[end].Date, location)
+			day := dateOnly(logs[end].Date)
 			if CalendarDaysBetween(first, day) >= datesPerPart {
 				break
 			}
@@ -59,10 +62,9 @@ func (parts *dayParts) next() (from time.Time, to time.Time, err error) {
 
 // ViewerDays is a range of the owner's days, read part by part.
 type ViewerDays struct {
-	days     ViewerDayReader
-	userID   uint
-	location *time.Location
-	parts    dayParts
+	days   ViewerDayReader
+	userID uint
+	parts  dayParts
 }
 
 // Count is how many days the range held when it was opened.
@@ -76,5 +78,5 @@ func (viewed *ViewerDays) Next(ctx context.Context) ([]models.DailyLog, error) {
 	if err != nil {
 		return nil, err
 	}
-	return viewed.days.FetchLogsForOptionalRange(ctx, viewed.userID, &from, &to, viewed.location)
+	return viewed.days.FetchLogsForOptionalRange(ctx, viewed.userID, &from, &to, time.UTC)
 }
