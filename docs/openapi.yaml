@@ -164,7 +164,7 @@ components:
       in: query
       required: false
       description: |
-        Range start (inclusive), `YYYY-MM-DD` in the user's timezone, from `1900-01-01`
+        Range start (inclusive), `YYYY-MM-DD`, a calendar date as the days are stored, from `1900-01-01`
         through `9999-12-30`; a date outside that range is refused with `400`.
       schema:
         type: string
@@ -174,7 +174,7 @@ components:
       in: query
       required: false
       description: |
-        Range end (inclusive), `YYYY-MM-DD` in the user's timezone, from `1900-01-01`
+        Range end (inclusive), `YYYY-MM-DD`, a calendar date as the days are stored, from `1900-01-01`
         through `9999-12-30`; a date outside that range is refused with `400`.
       schema:
         type: string

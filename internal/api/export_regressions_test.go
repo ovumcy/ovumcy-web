@@ -478,3 +478,42 @@ func TestExportSummaryUsesRequestTimezoneForRangeParsing(t *testing.T) {
 		t.Fatalf("expected request-local summary day 2026-03-13, got %#v", payload)
 	}
 }
+
+// A day can be stored under a date the owner's zone skipped (a restore, or a
+// later change of zone), and the settings form offers the oldest stored date as
+// `from`. So every export takes such a date as a bound, and the panel names it
+// like any other.
+func TestEveryExportRouteTakesABoundTheRequestZoneNeverHad(t *testing.T) {
+	const zone, date = "Pacific/Apia", "2011-12-30"
+	testenv.RequireTimeZone(t, zone)
+
+	app, database := newOnboardingTestApp(t)
+	user := createOnboardingTestUser(t, database, "export-skipped-bound@example.com", "StrongPass1", true)
+	day := time.Date(2011, time.December, 30, 0, 0, 0, 0, time.UTC)
+	if err := database.Create(&models.DailyLog{UserID: user.ID, Date: day, Flow: models.FlowLight}).Error; err != nil {
+		t.Fatalf("create the day: %v", err)
+	}
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+
+	get := func(target string) string {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, target, nil)
+		request.Header.Set("Accept-Language", "en")
+		request.Header.Set("Cookie", authCookie)
+		sendRequestTimezoneForTest(request, zone)
+		response := mustAppResponse(t, app, request)
+		assertStatusCode(t, response, http.StatusOK)
+		return mustReadBodyString(t, response.Body)
+	}
+
+	for _, path := range []string{"json", "csv", "summary"} {
+		if body := get("/api/v1/exports/" + path + "?from=" + date + "&to=" + date); !strings.Contains(body, date) {
+			t.Errorf("the %s export lacks the day %s: %s", path, date, body)
+		}
+	}
+	get("/api/v1/exports/cycles?from=" + date + "&to=" + date)
+
+	if display := services.LocalizedDateDisplay("en", day); !strings.Contains(get("/settings"), display) {
+		t.Errorf("the export panel does not show the oldest day as %q", display)
+	}
+}
