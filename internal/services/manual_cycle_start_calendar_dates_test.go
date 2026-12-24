@@ -211,6 +211,21 @@ func TestAManualStartKeepsAStartItsPeriodFillReaches(t *testing.T) {
 	fixture.assertStarts(t, owner, "2026-03-09", "2026-03-01", "2026-03-09")
 }
 
+// A mark whose history cannot be read is not judged, so it writes nothing.
+func TestAManualStartWritesNothingWithoutTheHistory(t *testing.T) {
+	logs := newDayLogRepositoryStub()
+	logs.listErr = errors.New("history unavailable")
+	day := time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC)
+
+	err := NewDayService(logs, &dayUserRepositoryStub{}).MarkCycleStartManually(t.Context(), 10, day, day, time.UTC, ManualCycleStartOptions{})
+	if !errors.Is(err, ErrDayEntryLoadFailed) {
+		t.Fatalf("mark = %v, want ErrDayEntryLoadFailed", err)
+	}
+	if len(logs.entries) != 0 {
+		t.Fatalf("stored days = %v, want none", logs.entries)
+	}
+}
+
 // An uncertain start opens no cycle, so it raises no question; a mark beside it
 // therefore leaves it as it is.
 func TestAManualStartKeepsAnUncertainStartNobodyAskedAbout(t *testing.T) {
