@@ -305,7 +305,7 @@ func (service *SettingsViewService) buildOwnerExportViewData(ctx context.Context
 		return SettingsExportViewData{HasSummaryForOwner: true}, nil
 	}
 
-	defaultFrom, defaultTo, selectableMin, selectableMax := resolveOwnerExportDateBounds(availableSummary, today)
+	defaultFrom, defaultTo, selectableMin, selectableMax := resolveOwnerExportDateBounds(availableSummary, today, location)
 
 	return SettingsExportViewData{
 		SummaryTotalEntries:    defaultSummary.TotalEntries,
@@ -323,17 +323,28 @@ func (service *SettingsViewService) buildOwnerExportViewData(ctx context.Context
 	}, nil
 }
 
-func resolveOwnerExportDateBounds(availableSummary ExportSummary, today time.Time) (string, string, string, string) {
+func resolveOwnerExportDateBounds(availableSummary ExportSummary, today time.Time, location *time.Location) (string, string, string, string) {
 	todayISO := today.Format(exportDateLayout)
 	selectableMin := todayISO
 	if compareISODate(availableSummary.DateFrom, selectableMin) < 0 {
-		selectableMin = availableSummary.DateFrom
+		selectableMin = exportFormLowerBound(availableSummary.DateFrom, location)
 	}
 	selectableMax := todayISO
 	if compareISODate(availableSummary.DateTo, selectableMax) > 0 {
 		selectableMax = availableSummary.DateTo
 	}
 	return selectableMin, todayISO, selectableMin, selectableMax
+}
+
+// exportFormLowerBound is the oldest stored date as the export form can take it.
+// A browser cannot build a date its zone skipped, and the form is dead without
+// its bounds, so such a date gives way to the one before, which still covers it.
+func exportFormLowerBound(dateFrom string, location *time.Location) string {
+	day, err := ParseDayDate(dateFrom, time.UTC)
+	if err != nil {
+		return dateFrom
+	}
+	return CalendarDayKey(CalendarDay(day, location))
 }
 
 func localizedExportSummaryDate(language string, raw string) string {
