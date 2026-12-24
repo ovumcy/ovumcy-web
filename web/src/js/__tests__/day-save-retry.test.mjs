@@ -477,6 +477,8 @@ test("a calendar save still on the wire is re-sent with keepalive only once the 
     assert.equal(calls.length, 1, "the same save is not sent twice");
 
     fireOnForm(dom.window, "htmx:finally:request", { successful: true });
+    assert.equal(leave(), true, "the edit typed after Save is still unsaved");
+    form.querySelector("#calendar-notes").value = form.querySelector("#calendar-notes").defaultValue;
     assert.equal(leave(), false, "a finished save leaves nothing to re-send or warn about");
     assert.equal(calls.length, 1);
   } finally {

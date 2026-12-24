@@ -672,6 +672,7 @@
   "calendar.delete_entry": "Eliminar entrada",
   "calendar.no_entry": "No se llevó registro.",
   "calendar.select_day": "Selecciona un día de este mes para editarlo.",
+  "calendar.unsaved_prompt": "Este día tiene cambios sin guardar. ¿Salir sin guardar?",
   "calendar.legend.period_recorded": "Periodo (registrado)",
   "calendar.legend.predicted_period": "Días de periodo previstos",
   "calendar.legend.start_window": "Ventana de inicio prevista",

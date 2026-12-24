@@ -356,6 +356,10 @@
     var currentForms = forms || dirtySettingsDraftForms();
     for (var index = 0; index < currentForms.length; index++) {
       var form = currentForms[index];
+      if (form && form.matches && form.matches("[data-day-editor-form]")) {
+        agreeToLeaveDayForm(form);
+        continue;
+      }
       if (form && typeof form.__ovumcySettingsDraftReset === "function") {
         form.__ovumcySettingsDraftReset();
         continue;
@@ -406,6 +410,12 @@
   //
   // Pinned by `web/src/js/__tests__/settings-unsaved-leave.test.mjs`, which
   // asserts that no request leaves through any channel while the page unwinds.
+  //
+  // The calendar's open day has a Save button too, so its links and the sign-out
+  // go through the same question. Its text is kept rather than reset on the way
+  // out: a sign-out can still be called off at its own confirmation. The day
+  // buttons ask in `bindCalendarDayLeaveGuard`; a close, a reload and the back
+  // button in `bindDaySaveUnloadGuard`.
   function bindSettingsDraftLeaveGuard() {
     if (document.body.dataset.settingsDraftLeaveGuardBound === "1") {
       return;
@@ -427,7 +437,7 @@
     });
 
     document.addEventListener("click", function (event) {
-      var dirtyForms = dirtySettingsDraftForms();
+      var dirtyForms = dirtySettingsDraftForms().concat(dayEditorFormsWithEdits());
       var dirtyForm = dirtyForms.length ? dirtyForms[0] : null;
       var link;
       if (!dirtyForm) {
@@ -451,9 +461,26 @@
 
     document.addEventListener("submit", function (event) {
       var dirtyForms = dirtySettingsDraftForms();
-      var dirtyForm = dirtyForms.length ? dirtyForms[0] : null;
       var targetForm = event.target;
-      if (!dirtyForm || !targetForm || !targetForm.matches || !targetForm.matches("form")) {
+      var dayForms;
+      var dirtyForm;
+      if (!targetForm || !targetForm.matches || !targetForm.matches("form")) {
+        return;
+      }
+      // The forms of the day panel save the day, mark it or delete it; none of
+      // them leaves it.
+      dayForms = targetForm.closest("#day-editor") ? [] : dayEditorFormsWithEdits();
+      if (targetForm.__ovumcyLeaveAgreed || targetForm.dataset.confirmBypass === "1") {
+        // Asked already. A form with a confirmation of its own leaves only once
+        // that one is accepted too.
+        if (!targetForm.matches("form[data-confirm]") || targetForm.dataset.confirmBypass === "1") {
+          dayForms.forEach(agreeToLeaveDayForm);
+        }
+        dayForms = [];
+      }
+      dirtyForms = dirtyForms.concat(dayForms);
+      dirtyForm = dirtyForms.length ? dirtyForms[0] : null;
+      if (!dirtyForm) {
         return;
       }
       if (targetForm.matches("form[data-settings-draft-form]")) {
@@ -473,11 +500,16 @@
       // The request must not start while the prompt is open.
       event.stopImmediatePropagation();
       confirmSettingsDraftDiscard(dirtyForm, function () {
-        resetDirtySettingsDraftForms(dirtyForms);
+        resetDirtySettingsDraftForms(dirtyForms.filter(function (candidate) {
+          return dayForms.indexOf(candidate) === -1;
+        }));
         if (typeof targetForm.requestSubmit === "function") {
+          targetForm.__ovumcyLeaveAgreed = true;
           targetForm.requestSubmit();
+          targetForm.__ovumcyLeaveAgreed = false;
           return;
         }
+        dayForms.forEach(agreeToLeaveDayForm);
         targetForm.submit();
       });
     }, true);

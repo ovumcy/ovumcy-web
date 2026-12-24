@@ -888,6 +888,7 @@
   "calendar.delete_entry": "Supprimer l'entrée",
   "calendar.no_entry": "Aucun enregistrement conservé.",
   "calendar.select_day": "Sélectionnez un jour de ce mois pour le modifier.",
+  "calendar.unsaved_prompt": "Ce jour contient des modifications non enregistrées. Quitter sans enregistrer ?",
   "calendar.legend.period_recorded": "Règles (enregistrées)",
   "calendar.legend.predicted_period": "Jours de règles prédits",
   "calendar.legend.start_window": "Fenêtre de début prédite",

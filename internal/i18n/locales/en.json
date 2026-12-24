@@ -672,6 +672,7 @@
   "calendar.delete_entry": "Delete entry",
   "calendar.no_entry": "No record was kept.",
   "calendar.select_day": "Select a day in this month to edit.",
+  "calendar.unsaved_prompt": "This day has unsaved changes. Leave without saving?",
   "calendar.legend.period_recorded": "Period (recorded)",
   "calendar.legend.predicted_period": "Predicted period days",
   "calendar.legend.start_window": "Predicted start window",

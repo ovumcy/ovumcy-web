@@ -672,6 +672,7 @@
   "calendar.delete_entry": "Slet registrering",
   "calendar.no_entry": "Intet registreret.",
   "calendar.select_day": "Vælg den dag i måneden, du vil redigere.",
+  "calendar.unsaved_prompt": "Denne dag har ændringer, der ikke er gemt. Vil du gå uden at gemme?",
   "calendar.legend.period_recorded": "Menstruation (registreret)",
   "calendar.legend.predicted_period": "Forventede menstruationsdage",
   "calendar.legend.start_window": "Forventet startvindue",
