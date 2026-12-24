@@ -21,7 +21,7 @@ Ovumcy does **not** emit per-action audit logs by default. The `AUDIT_LOG_ENABLE
 
   `settings.webhook_update` adds `endpoint_change` to its success line, naming what the save did to the stored endpoint: `set` (a first endpoint), `replace` (a new one over a stored one), `remove` (a withdrawal) or `unchanged` (the toggles only). Whether an endpoint was stored is read from the ciphertext's presence; the URL and its host never reach the line. The save validates the URL's shape only and does not classify the host, so an address in a metadata or link-local range saves as `set`/`replace` like any other — the delivery guard refuses it when a reminder is sent (`webhook delivery skipped: reason=…`, always on).
 
-  `auth.logout` adds `idle="true"` when the session was already past its idle limit: such a cookie opens nothing any more but can still sign the account out, so the field tells an owner who came back to an open page, or someone else holding an old cookie, from an ordinary sign-out. It is absent otherwise.
+  `auth.logout` adds `idle="true"` when the session was already past its idle limit: such a cookie opens nothing any more but can still sign the account out, so the field tells an owner who came back to an open page, or someone else holding an old cookie, from an ordinary sign-out. It is absent otherwise. The outcome is `denied` with `reason="session changed nothing done"` when the session was replaced or ended while the sign-out ran, for example from another tab: no session was ended by that request.
 
   `settings.webhook_test` takes its outcome from the delivery: `success` when the endpoint took the test message, `failure` with a fixed `reason` (`not_delivered` or `invalid_url`) when it did not.
 

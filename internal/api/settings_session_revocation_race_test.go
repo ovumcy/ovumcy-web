@@ -122,6 +122,12 @@ func (repository *revokingWriteUserRepository) RevokeAuthSession(ctx context.Con
 	return repository.UserRepository.RevokeAuthSession(ctx, userID, repository.hooks.enter(sessionVersion), sidHash, now)
 }
 
+// The sign-out takes its version from the request's session, not from a caller.
+func (repository *revokingWriteUserRepository) BumpAuthSessionVersion(ctx context.Context, userID uint) error {
+	repository.hooks.enter(0)
+	return repository.UserRepository.BumpAuthSessionVersion(ctx, userID)
+}
+
 func (repository *revokingWriteUserRepository) RevokeOtherAuthSessions(ctx context.Context, userID uint, expectedSessionVersion int) (int, error) {
 	return repository.UserRepository.RevokeOtherAuthSessions(ctx, userID, repository.hooks.enter(expectedSessionVersion))
 }

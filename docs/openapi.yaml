@@ -2654,7 +2654,7 @@ paths:
         Per-IP rate limit: default 60 / 15 min, on top of the per-account
         limit: default 20 / 15 min. A per-account `429` (`too many logout attempts`)
         arrives after the session has already ended; `500 failed to revoke session`
-        leaves it valid.
+        leaves it valid, and `409` ended nothing: repeat it.
       responses:
         '200':
           description: Logged out.
@@ -2670,6 +2670,17 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: |
+            The session the request was sent with was replaced or ended while it ran, for example
+            from another tab. No session was ended and no cookie cleared. A browser form gets a page
+            with a link back to `/settings`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "session changed nothing done"
+                error_detail: { key: "session changed nothing done", category: "conflict", target: "global" }
         '429':
           $ref: '#/components/responses/RateLimited'
 

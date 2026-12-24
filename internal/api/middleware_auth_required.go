@@ -59,6 +59,10 @@ func (handler *Handler) AuthRequired(c fiber.Ctx) error {
 		if strings.HasPrefix(httpx.RoutingNormalizedPath(c.Path()), "/api/") || acceptsJSON(c) {
 			return handler.respondGlobalMappedError(c, unauthorizedErrorSpec())
 		}
+		// A bare sign-in page is also what a sign-out that worked shows.
+		if isSignOutRequest(c) && errors.Is(err, services.ErrAuthSessionTokenRevoked) {
+			return handler.redirectSignedOutRefusal(c, unauthorizedErrorSpec())
+		}
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 	}
 

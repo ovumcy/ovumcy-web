@@ -175,6 +175,18 @@ func (handler *Handler) Login(c fiber.Ctx) error {
 	return redirectOrJSON(c, services.PostLoginRedirectPath(&user))
 }
 
+// respondSignOutOfReplacedSession answers a sign-out that ended nothing. No
+// cookie rides on it: the browser may already hold the newer session, which the
+// next press signs out. A browser gets a page and not a redirect, because a
+// navigation started now could still carry the old cookie.
+func (handler *Handler) respondSignOutOfReplacedSession(c fiber.Ctx, spec APIErrorSpec) error {
+	if acceptsJSON(c) || isHTMX(c) || !acceptsHTMLPage(c) {
+		return handler.respondMappedError(c, spec)
+	}
+	handler.ensureRequestMessages(c)
+	return handler.sendPageFormRefusalPage(c, spec, "/settings")
+}
+
 func (handler *Handler) Logout(c fiber.Ctx) error {
 	user, ok := currentUser(c)
 	if !ok {
@@ -197,10 +209,17 @@ func (handler *Handler) Logout(c fiber.Ctx) error {
 	// while the session itself stays valid everywhere else, and leave the owner
 	// no session to retry the sign-out from. A browser is still signed in, so
 	// it lands on settings with a retry banner rather than on a JSON body.
-	// ErrAuthSessionVersionChanged is not one of those: another device ended
-	// this session while the request was in flight, so there is nothing left to
-	// revoke and this browser is signed out as it asked.
-	if err := handler.authService.RevokeAuthSessions(c.Context(), user.ID); err != nil && !errors.Is(err, services.ErrAuthSessionVersionChanged) {
+	// ErrAuthSessionVersionChanged ended nothing either: this session was replaced
+	// or ended while the request was in flight. It does not say which, and a
+	// replacement made from another tab is live in this very browser, so the
+	// answer claims no sign-out (respondSignOutOfReplacedSession).
+	err := handler.authService.RevokeAuthSessions(c.Context(), user.ID)
+	if errors.Is(err, services.ErrAuthSessionVersionChanged) {
+		spec := settingsSessionChangedErrorSpec()
+		handler.logSecurityError(c, "auth.logout", spec, idle...)
+		return handler.respondSignOutOfReplacedSession(c, spec)
+	}
+	if err != nil {
 		spec := authSessionRevokeErrorSpec()
 		handler.logSecurityError(c, "auth.logout", spec, idle...)
 		if acceptsJSON(c) || isHTMX(c) {

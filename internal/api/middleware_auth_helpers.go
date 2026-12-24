@@ -24,6 +24,11 @@ func signOutRequest(c fiber.Ctx) error {
 	return c.Next()
 }
 
+func isSignOutRequest(c fiber.Ctx) bool {
+	signOut, _ := c.Locals(contextSignOutRequestKey).(bool)
+	return signOut
+}
+
 func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
 	rawToken := handler.requestSealedCookie(c, authCookieSpec)
 	if rawToken == "" {
@@ -44,7 +49,8 @@ func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
 	}
 
 	resolve := handler.authService.ResolveAuthSession
-	if signOut, _ := c.Locals(contextSignOutRequestKey).(bool); signOut {
+	signOut := isSignOutRequest(c)
+	if signOut {
 		resolve = handler.authService.ResolveAuthSessionForSignOut
 	}
 	user, claims, err := resolve(c.Context(), handler.secretKey, tokenValue, time.Now())
@@ -56,12 +62,14 @@ func (handler *Handler) authenticateRequest(c fiber.Ctx) (*models.User, error) {
 		}
 		if errors.Is(err, services.ErrAuthSessionTokenRevoked) {
 			handler.clearRejectedSessionCookies(c)
-			if errors.Is(err, services.ErrAuthSessionJustEnded) {
+			if signOut || errors.Is(err, services.ErrAuthSessionJustEnded) {
 				// The browser may already hold the session that replaced this one.
+				// For a sign-out that is so at any age of the end: dropping the
+				// newer cookie would look like the sign-out that did not happen.
 				handler.withdrawSealedCookie(c, authCookieSpec)
 			}
 			handler.logSecurityEvent(c, "auth.session", "denied", securityEventField("reason", "revoked session"))
-			return nil, errors.New("invalid token")
+			return nil, err
 		}
 		switch {
 		// codecov:ignore:start -- unreachable from this call site: decodeSealedAuthCookieToken
