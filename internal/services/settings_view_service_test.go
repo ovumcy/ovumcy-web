@@ -156,6 +156,26 @@ func TestCompareISODateComparesTheSameOperandsInBothArms(t *testing.T) {
 	}
 }
 
+func TestExportFormLowerBoundIsADateTheZoneHas(t *testing.T) {
+	apia, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Fatalf("load Pacific/Apia: %v", err)
+	}
+	for _, testCase := range []struct {
+		name string
+		from string
+		want string
+	}{
+		{name: "a date the zone has", from: "2011-12-31", want: "2011-12-31"},
+		{name: "the date the zone skipped", from: "2011-12-30", want: "2011-12-29"},
+		{name: "text that is no date", from: "not-a-date", want: "not-a-date"},
+	} {
+		if got := exportFormLowerBound(testCase.from, apia); got != testCase.want {
+			t.Errorf("%s: exportFormLowerBound(%q) = %q, want %q", testCase.name, testCase.from, got, testCase.want)
+		}
+	}
+}
+
 func TestBuildSettingsPageViewDataReadsTheOwnersEntriesOnce(t *testing.T) {
 	days := &stubExportDayReader{logs: []models.DailyLog{
 		{Date: mustParseSettingsViewDay(t, "2026-02-01"), Notes: "first"},
