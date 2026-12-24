@@ -26,11 +26,11 @@ const calendarPage = ({ editorDay = DAY } = {}) => `<!doctype html><html><body>
     </form>
   </div></body></html>`;
 
-const dashboardPage = `<!doctype html><html><body>
+const dashboardPage = ({ entryExists = true } = {}) => `<!doctype html><html><body>
   <form id="goal" data-usage-goal-quick-switch-form><button type="submit">Goal</button></form>
   <div data-dashboard-editor>
     <form id="day" hx-put="/api/v1/days/${DAY}" hx-target="#save-status" data-save-feedback data-dashboard-save-form
-      data-today-entry-exists="true">
+      data-today-entry-exists="${entryExists}" data-autosave-undo="Undo" data-autosave-clear-url="/api/v1/days/${DAY}?source=dashboard">
       <input type="hidden" name="csrf_token" value="t">
       <input type="text" name="notes" value="">
       <div id="save-status" class="save-status"></div>
@@ -204,7 +204,8 @@ function answerSaves(page, answers = []) {
       return { ok: false, status: 503, headers: { get: () => null }, text: async () => "" };
     }
     saves.push(`${init.method} ${url}`);
-    const { ok = true, get = () => null } = answers.shift() ?? {};
+    const { ok = true, get = () => null, after = null } = answers.shift() ?? {};
+    await after;
     return { ok, status: ok ? 200 : 500, headers: { get }, text: async () => "" };
   };
   return saves;
@@ -212,7 +213,7 @@ function answerSaves(page, answers = []) {
 
 for (const control of ["mark", "goal"]) {
   test(`the dashboard saves its journal before the ${control} request`, async () => {
-    const page = await open(dashboardPage);
+    const page = await open(dashboardPage());
     const saves = answerSaves(page);
     type(page, "typed");
     page.press(control);
@@ -224,7 +225,7 @@ for (const control of ["mark", "goal"]) {
   });
 
   test(`a failed journal save, or one with a warning, holds the ${control} request`, async () => {
-    const page = await open(dashboardPage);
+    const page = await open(dashboardPage());
     const saves = answerSaves(page, [{ ok: false }, { get: withNotice }]);
     type(page, "typed");
     page.press(control);
@@ -240,10 +241,32 @@ for (const control of ["mark", "goal"]) {
   });
 
   test(`an untouched dashboard sends the ${control} request alone`, async () => {
-    const page = await open(dashboardPage);
+    const page = await open(dashboardPage());
     const saves = answerSaves(page);
     page.press(control);
     assert.deepEqual(page.sent, [control]);
     assert.deepEqual(saves, []);
   });
 }
+
+test("a warning from an earlier save does not hold a mark pressed during an undo", async () => {
+  const page = await open(dashboardPage({ entryExists: false }));
+  let answerUndo;
+  const undone = new Promise((resolve) => {
+    answerUndo = resolve;
+  });
+  const saves = answerSaves(page, [{ get: withNotice }, { after: undone }]);
+  type(page, "typed");
+  page.press("mark");
+  await settle();
+  assert.deepEqual(page.sent, [], "the first save comes back with a warning");
+
+  page.day.querySelector("[data-dashboard-autosave-undo]").click();
+  page.press("mark");
+  await settle();
+  assert.match(saves.at(-1), /^DELETE /);
+  assert.deepEqual(page.sent, [], "the mark waits for the undo");
+  answerUndo();
+  await settle();
+  assert.deepEqual(page.sent, ["mark"]);
+});
