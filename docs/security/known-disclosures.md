@@ -152,13 +152,16 @@ Refusing a request without the headers would keep owners in these setups from ev
 
 ### Some log lines about one account do not name it (accepted for 3.1)
 
-Three kinds of lines in the default log stream concern one account and do not say which one:
+Some lines in the default log stream concern one account and do not say which one:
 
 - `answer broken off: its session ended` and `answer broken off: a later part could not be read`, for a long export or a long list of days that stopped part-way. For an export, the audit stream has a `data.export` line with the account; it is written only under `AUDIT_LOG_ENABLED=true`. For a list of days there is no second line.
 - `webhook delivery skipped` and `webhook delivery failed`, which name the reason and, where the address could be read, its host.
-- `refreshDerivedCycleSettings: luteal_phase not refreshed`.
+- `signed-in devices: ending a session failed` and `register pickup: session registration deferred`. For the first, the audit stream has a line with the account, only under `AUDIT_LOG_ENABLED=true`.
+- `calendar feed withheld`, which names the owner's language.
+- `refreshDerivedCycleSettings: luteal_phase not refreshed` and the `flash cookie:` lines.
+- `auth budget refused` and `rate limit reached`, which are written about a request, often before anyone has signed in, and leave the account and the address out on purpose.
 
-An operator who looks into one of these events sees when it happened and what failed, but not whose request or reminder it was. ASVS V16.2.1 asks every log entry to carry what an investigation needs, "who" included, so that requirement is met only in part. Naming the account in more of these lines is planned; it also puts more account ids into the log that is always on. What each line holds is in [Logging](logging.md).
+An operator who looks into one of these lines sees when it was written and what failed, but not whose request or reminder it was. For a failed reminder the account is recorded elsewhere: `ovumcy notify` ends its report with the ids of the owners with failures, and the owner sees the last failed delivery in the settings. ASVS V16.2.1 asks every log entry to carry what an investigation needs, "who" included, so that requirement is met only in part. Naming the account in more of these lines is planned; it also puts more account ids into the log that is always on. What each line holds is in [Logging](logging.md).
 
 ### Content-Security-Policy has no reporting directive, and HSTS carries no preload token (accepted)
 
