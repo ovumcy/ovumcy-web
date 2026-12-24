@@ -104,6 +104,9 @@ type CycleSettingsUpdate struct {
 	UsageGoal          string
 	LastPeriodStartSet bool
 	LastPeriodStart    *time.Time
+	// LastPeriodStartShown, when set, is the start ("YYYY-MM-DD", "" for none)
+	// that has to be the stored one still (periodStartMovedSinceShown).
+	LastPeriodStartShown *string
 	// now and location are the request clock and the owner's time zone the start
 	// date was validated against (ValidateCycleSettings sets both). A start
 	// move's fill stops at the owner's local today taken from them, on the bound
@@ -409,10 +412,18 @@ func (service *SettingsService) saveCycleSettings(ctx context.Context, userID ui
 		// question rather than a domain one.
 		return nil
 	}
-	if settings.LastPeriodStartSet && settings.LastPeriodStart != nil {
+	if settings.LastPeriodStartSet && (settings.LastPeriodStart != nil || settings.LastPeriodStartShown != nil) {
+		// The owner-session check already holds the owner row in this
+		// transaction, so no other write moves the start after this read.
 		stored, err := service.users.LoadSettingsByID(ctx, userID)
 		if err != nil {
 			return err
+		}
+		if periodStartMovedSinceShown(stored.LastPeriodStart, settings) {
+			return ErrSettingsPeriodStartMoved
+		}
+		if settings.LastPeriodStart == nil {
+			return service.users.UpdateByID(ctx, userID, updates)
 		}
 		clearOld, err := service.oldStartFillIsClearable(ctx, userID, stored, *settings.LastPeriodStart)
 		if err != nil {

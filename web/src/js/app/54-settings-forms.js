@@ -99,6 +99,10 @@
           setSettingsDraftTransition(form, true);
         });
 
+        root.addEventListener(HTMX_EVENT.beforeRequest, function (event) {
+          sendCurrentShownPeriodStart(htmxDetail(event));
+        });
+
         root.addEventListener(HTMX_EVENT.requestDone, function (event) {
           var detail = htmxDetail(event);
           var source = detail.elt || event.target;
@@ -109,6 +113,7 @@
           }
 
           if (detail.successful) {
+            rememberSavedPeriodStart(form, detail);
             commitSettingsDraftDefaults(form);
           } else {
             setSettingsDraftTransition(form, false);
@@ -205,6 +210,36 @@
 
       control.defaultValue = String(control.value || "");
     }
+  }
+
+  // The form also sends the start it was shown with, and a saved page is not
+  // re-rendered: the start that request saved is the one shown from here on.
+  // Read from the request, since the field may have been edited while it ran.
+  function rememberSavedPeriodStart(form, detail) {
+    var shown = form.querySelector('input[name="last_period_start_shown"]');
+    var body = settingsRequestBody(detail);
+    if (shown && body && body.has("last_period_start")) {
+      shown.value = String(body.get("last_period_start") || "");
+    }
+  }
+
+  // A save pressed while another is running waits with the body it was built
+  // with; by the time it goes out, the first one may have saved a new start.
+  function sendCurrentShownPeriodStart(detail) {
+    var form = detail.elt;
+    var body = settingsRequestBody(detail);
+    var shown = form && form.matches && form.matches('form[data-settings-draft-form="cycle"]')
+      ? form.querySelector('input[name="last_period_start_shown"]')
+      : null;
+    if (shown && body) {
+      body.set("last_period_start_shown", shown.value);
+    }
+  }
+
+  function settingsRequestBody(detail) {
+    var request = detail.ctx && detail.ctx.request ? detail.ctx.request : null;
+    var body = request ? request.body : null;
+    return body && typeof body.get === "function" ? body : null;
   }
 
   function syncSettingsDraftDateFields(scope) {

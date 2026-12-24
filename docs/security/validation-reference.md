@@ -41,6 +41,9 @@ A restored file is read more leniently in some places and more strictly in other
 - **Cycle and period length.** The period must be at least 10 days shorter than the cycle.
 - **Last period start.** It cannot be in the future. Settings accepts the last 365 days, onboarding the
   last 60.
+- **Last period start changed elsewhere.** The Settings form also sends the start it was opened with. An
+  untouched start is not saved again. An edited one is refused, with everything else in the form, when the
+  stored start has changed since the page was opened.
 - **Flow and period.** A day that is not a period day has no flow and cannot start a cycle.
 - **Period and pregnancy test.** Neither can be newly recorded more than 2 days ahead.
 - **Temperature details.** Time, site, "new thermometer" and "leave out of the check" are kept only

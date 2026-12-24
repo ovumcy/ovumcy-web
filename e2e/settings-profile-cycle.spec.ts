@@ -301,6 +301,52 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page.locator('#settings-cycle-status .status-error')).toBeVisible();
   });
 
+  test('an old settings page keeps a period start moved since and refuses to edit it', async ({
+    page,
+    context,
+  }) => {
+    await registerOwnerAndOpenSettings(page, 'settings-old-page');
+    await page.goto('/settings');
+    const other = await context.newPage();
+    await other.goto('/settings');
+
+    // Two saves in a row from one page: the second compares with the first.
+    for (const date of [isoDaysAgo(20), isoDaysAgo(19)]) {
+      await fillDateField(other.locator('#settings-last-period-start'), date);
+      const saved = other.waitForResponse((response) => response.url().endsWith('/users/current/cycle'));
+      await other.locator('#settings-cycle [data-settings-cycle-save]').click();
+      expect((await saved).status()).toBe(200);
+      await expect(other.locator('input[name="last_period_start_shown"]')).toHaveValue(date);
+    }
+
+    // A save pressed twice is not an old page either.
+    await fillDateField(other.locator('#settings-last-period-start'), isoDaysAgo(18));
+    const statuses: number[] = [];
+    other.on('response', (response) => {
+      if (response.url().endsWith('/users/current/cycle')) {
+        statuses.push(response.status());
+      }
+    });
+    await other.locator('#settings-cycle form[data-settings-draft-form="cycle"]').evaluate((form: HTMLFormElement) => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    await expect.poll(() => statuses).toEqual([200, 200]);
+
+    await setRangeValue(page.locator('#settings-cycle-length'), 35);
+    await page.locator('#settings-cycle [data-settings-cycle-save]').click();
+    await expect(page.locator('#settings-cycle-status .status-ok')).toBeVisible();
+    await other.reload();
+    await expect(other.locator('#settings-last-period-start')).toHaveValue(isoDaysAgo(18));
+    await expect(other.locator('#settings-cycle-length')).toHaveValue('35');
+
+    await fillDateField(page.locator('#settings-last-period-start'), isoDaysAgo(10));
+    await page.locator('#settings-cycle [data-settings-cycle-save]').click();
+    await expect(page.locator('#settings-cycle-status .status-error')).toBeVisible();
+    await other.reload();
+    await expect(other.locator('#settings-last-period-start')).toHaveValue(isoDaysAgo(18));
+  });
+
   test('irregular cycle toggle switches dashboard prediction to a pending-cycles estimate', async ({ page }) => {
     await registerOwnerAndOpenSettings(page, 'settings-irregular-cycle');
 

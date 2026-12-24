@@ -1834,6 +1834,21 @@ components:
         last_period_start:
           type: string
           format: date
+          description: >-
+            The start of the last period. Sent without
+            `last_period_start_shown` it is written over whatever start is
+            stored. An empty string leaves the stored start alone.
+        last_period_start_shown:
+          type: string
+          description: >-
+            Optional: the start (`YYYY-MM-DD`, or an empty string for none) the
+            person was looking at when they made this change. Read only beside
+            `last_period_start`. When the two are the same date, the stored
+            start is left alone, whatever it is now. When they differ and the
+            stored start is no longer the shown one, the whole request is
+            refused with 409 `period start changed elsewhere` and nothing is
+            written. A stored start later than today counts as today, as the
+            settings page shows it. The bundled settings form always sends it.
 
     ReminderSettings:
       type: object
@@ -4615,6 +4630,8 @@ paths:
         included. Validation refusals: `cycle length must be between 15 and 90`,
         `period length must be between 1 and 14`, `period length is incompatible
         with cycle length`, `invalid cycle start date`, `invalid settings input`.
+        A request that also sends `last_period_start_shown` is refused with 409
+        when it changes a start that has moved since.
       requestBody:
         required: true
         content:
@@ -4647,6 +4664,17 @@ paths:
               example:
                 error: "csrf_refused"
                 error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
+        '409':
+          description: |
+            `period start changed elsewhere`: the request changes `last_period_start`, and the
+            stored start is no longer the one named in `last_period_start_shown`. Nothing of the
+            request was written; read the current start and send the change again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "period start changed elsewhere"
+                error_detail: { key: "period start changed elsewhere", category: "conflict", target: "settings_form" }
         '400': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
 

@@ -20,6 +20,10 @@
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="_method" value="PATCH">
       <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
+      {{/* The start this page shows, so a save can tell an edited start from one
+           that moved after the page was opened. autocomplete="off" keeps a
+           reload from restoring an older value. */}}
+      <input type="hidden" name="last_period_start_shown" value="{{.LastPeriodStart}}" autocomplete="off">
 
       {{/* The three values that describe one cycle share one surface: they are
            read and adjusted together, and separate blocks for each turned a

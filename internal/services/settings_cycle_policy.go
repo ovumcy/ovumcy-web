@@ -13,6 +13,9 @@ var (
 	ErrSettingsPeriodLengthOutOfRange   = errors.New("settings period length out of range")
 	ErrSettingsPeriodLengthIncompatible = errors.New("settings period length incompatible with cycle length")
 	ErrSettingsCycleStartDateInvalid    = errors.New("settings cycle start date invalid")
+	// ErrSettingsPeriodStartMoved refuses a save that changes a start other than
+	// the one the person was shown. Nothing of that save is written.
+	ErrSettingsPeriodStartMoved = errors.New("settings period start moved since it was shown")
 )
 
 // CycleSettingsMembers records which cycle columns a save may write. A save
@@ -58,6 +61,10 @@ type CycleSettingsValidationInput struct {
 	UsageGoal          string
 	LastPeriodStartRaw string
 	LastPeriodStartSet bool
+	// LastPeriodStartShown is the start the person was shown when they made the
+	// change ("" for none); nil when the caller does not say. It is a condition
+	// on the start, never a value to write.
+	LastPeriodStartShown *string
 	// Present names the members this input actually carries. The zero value
 	// writes nothing, so a caller building this by hand states its answer.
 	Present CycleSettingsMembers
@@ -81,7 +88,8 @@ type CycleSettingsPatch struct {
 	// this change is not the place to give an existing spelling a destructive
 	// new reading. Clearing the anchor stays a form-surface operation, which
 	// says it with a present-but-empty field.
-	LastPeriodStart *string
+	LastPeriodStart      *string
+	LastPeriodStartShown *string
 }
 
 // ResolveCycleSettingsPatch answers what a partial cycle save means: every
@@ -141,6 +149,7 @@ func (service *SettingsService) ResolveCycleSettingsPatch(current *models.User, 
 	if patch.LastPeriodStart != nil && strings.TrimSpace(*patch.LastPeriodStart) != "" {
 		resolved.LastPeriodStartRaw = *patch.LastPeriodStart
 		resolved.LastPeriodStartSet = true
+		resolved.LastPeriodStartShown = patch.LastPeriodStartShown
 	}
 	return resolved
 }
@@ -173,15 +182,32 @@ func (service *SettingsService) ValidateCycleSettings(input CycleSettingsValidat
 		return update, nil
 	}
 
+	if location == nil {
+		location = time.UTC
+	}
+	update.now = now
+	update.location = location
+
 	rawDate := strings.TrimSpace(input.LastPeriodStartRaw)
+	if input.LastPeriodStartShown != nil {
+		shown, err := canonicalShownPeriodStart(*input.LastPeriodStartShown, location)
+		if err != nil {
+			return CycleSettingsUpdate{}, ErrSettingsCycleStartDateInvalid
+		}
+		if rawDate == shown {
+			// The person did not touch the start, so this save has no say over
+			// it: not over a start moved since, nor over one that has left the
+			// window the form accepts.
+			update.LastPeriodStartSet = false
+			return update, nil
+		}
+		update.LastPeriodStartShown = &shown
+	}
 	if rawDate == "" {
 		update.LastPeriodStart = nil
 		return update, nil
 	}
 
-	if location == nil {
-		location = time.UTC
-	}
 	parsedDay, err := ParseDayDate(rawDate, location)
 	if err != nil {
 		return CycleSettingsUpdate{}, ErrSettingsCycleStartDateInvalid
@@ -196,11 +222,47 @@ func (service *SettingsService) ValidateCycleSettings(input CycleSettingsValidat
 	// calendar day (see day_utils.go on the two shapes).
 	canonical := CalendarDay(parsedDay, time.UTC)
 	update.LastPeriodStart = &canonical
-	// The start move's fill is bounded by the same today the date was just
-	// checked against.
-	update.now = now
-	update.location = location
 	return update, nil
+}
+
+func canonicalShownPeriodStart(raw string, location *time.Location) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	day, err := ParseDayDate(raw, location)
+	if err != nil {
+		return "", err
+	}
+	return CalendarDayKey(day), nil
+}
+
+// shownPeriodStart is the stored start as the Settings form shows it, nil for
+// none: a start later than today appears as today. The page and the check of a
+// save against what the page showed both read it here.
+func shownPeriodStart(stored *time.Time, today time.Time, location *time.Location) *time.Time {
+	if stored == nil {
+		return nil
+	}
+	shown := CalendarDay(*stored, location)
+	if shown.After(today) {
+		shown = today
+	}
+	return &shown
+}
+
+// periodStartMovedSinceShown reports whether the stored start is no longer the
+// one the person was shown.
+func periodStartMovedSinceShown(stored *time.Time, settings CycleSettingsUpdate) bool {
+	if settings.LastPeriodStartShown == nil {
+		return false
+	}
+	_, today := SettingsCycleStartDateBounds(settings.now, settings.location)
+	current := ""
+	if shown := shownPeriodStart(stored, today, settings.location); shown != nil {
+		current = CalendarDayKey(*shown)
+	}
+	return current != *settings.LastPeriodStartShown
 }
 
 func (service *SettingsService) ApplyCycleSettings(user *models.User, update CycleSettingsUpdate) {

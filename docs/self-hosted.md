@@ -1017,6 +1017,9 @@ Leave `SECRET_KEY` as it is for the upgrade. If you want a new key, rotate it af
 - **A restore gives back every cycle start of the file, and a new start no longer removes one unasked.** Up to v3.0.1 a restore kept one start per period and did not say that it dropped the others, and west of UTC marking a new start could remove the one before it without a question. The upgrade does not bring back a start lost that way: mark it again, or restore a backup that still holds it into an empty account.
   - The question now names every start the new one would replace, uncertain ones included, and is asked again if they change before you answer.
   - A script that marks starts with `replace_existing=true` gets `409` when more than one would be replaced. It must name them in `replace_dates` ([openapi.yaml](openapi.yaml)).
+- **An old Settings page no longer puts the previous period start back.** Up to v3.0.1, saving anything in the cycle form from a page opened before the start was changed elsewhere restored the old start, and could remove the newer one from the calendar.
+  - The page must be reloaded once after the upgrade: one that stayed open since before it still saves the old way.
+  - A script that sends `last_period_start` works as before. It can also send `last_period_start_shown`, the start it last read, and gets `409` when the stored one has changed since ([openapi.yaml](openapi.yaml)).
 - **New passwords follow other rules.** The rules apply when a password is set; every existing one keeps working.
   - An uppercase letter, a lowercase letter and a digit are no longer required. The minimum is still 8 characters.
   - A common password, or one that contains the product name, a part of the account's email or the host of `PUBLIC_BASE_URL`, is refused.
