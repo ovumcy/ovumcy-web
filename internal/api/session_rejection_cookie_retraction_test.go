@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 	"gorm.io/gorm"
 )
@@ -19,8 +20,9 @@ import (
 // sign-in racing the lapsed cookie, so they stay.
 func TestSessionRejectionRetractsSessionOnlyHandoffsButKeepsPreSessionOnes(t *testing.T) {
 	tests := []struct {
-		name       string
-		authCookie func(t *testing.T, database *gorm.DB) string
+		name            string
+		authCookie      func(t *testing.T, database *gorm.DB) string
+		keepsAuthCookie bool
 	}{
 		{
 			name: "invalid token",
@@ -69,6 +71,25 @@ func TestSessionRejectionRetractsSessionOnlyHandoffsButKeepsPreSessionOnes(t *te
 				return cookie
 			},
 		},
+		{
+			// The browser may already hold the replacement, so only the auth
+			// cookie waits for a later refusal; the handoffs still go at once.
+			name: "session ended on its own a moment ago",
+			authCookie: func(t *testing.T, database *gorm.DB) string {
+				t.Helper()
+				user := createOnboardingTestUser(t, database, "reject-retract-ended@example.com", "StrongPass1", true)
+				cookie := issueAuthCookieForUser(t, user)
+				now := time.Now().UTC()
+				if err := database.Create(&models.AuthSession{
+					UserID: user.ID, SIDHash: services.AuthSessionIDHash(mustExtractAuthSessionIDFromCookieHeader(t, cookie)),
+					SessionVersion: user.AuthSessionVersion, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour), RevokedAt: &now,
+				}).Error; err != nil {
+					t.Fatalf("seed the ended session: %v", err)
+				}
+				return cookie
+			},
+			keepsAuthCookie: true,
+		},
 	}
 
 	retracted := []string{recoveryCodeCookieName, totpSetupCookieName, calendarFeedRevealCookieName, oidcLinkPendingCookieName}
@@ -88,7 +109,14 @@ func TestSessionRejectionRetractsSessionOnlyHandoffsButKeepsPreSessionOnes(t *te
 			response := mustAppResponse(t, app, request)
 			assertStatusCode(t, response, http.StatusSeeOther)
 
-			for _, name := range append([]string{authCookieName}, retracted...) {
+			gone := append([]string{authCookieName}, retracted...)
+			if testCase.keepsAuthCookie {
+				gone = retracted
+				if cookie := responseCookie(response.Cookies(), authCookieName); cookie != nil {
+					t.Fatalf("the refusal of a just-ended session touched the auth cookie: %#v", cookie)
+				}
+			}
+			for _, name := range gone {
 				cleared := responseCookie(response.Cookies(), name)
 				if cleared == nil || strings.TrimSpace(cleared.Value) != "" {
 					t.Fatalf("expected the rejected session to retract %s, got %#v", name, cleared)
