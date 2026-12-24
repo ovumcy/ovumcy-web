@@ -7,7 +7,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -95,24 +95,20 @@ func newRateLimitTestHandlerAndDBWith(t *testing.T, location *time.Location, coo
 func newRateLimitTestHandlerAndDBWithAttempts(t *testing.T, location *time.Location, cookieSecure bool, attempts int) (*api.Handler, *gorm.DB) {
 	t.Helper()
 
-	tempDB, err := os.CreateTemp("", "ovumcy-rate-limit-*.db")
-	if err != nil {
-		t.Fatalf("create rate-limit test database path: %v", err)
-	}
-	if err := tempDB.Close(); err != nil {
-		t.Fatalf("close temp database file: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = os.Remove(tempDB.Name())
-	})
-
 	database, err := db.OpenDatabase(db.Config{
 		Driver:     db.DriverSQLite,
-		SQLitePath: tempDB.Name(),
+		SQLitePath: filepath.Join(t.TempDir(), "rate-limit.db"),
 	})
 	if err != nil {
 		t.Fatalf("open rate-limit test database: %v", err)
 	}
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatalf("resolve rate-limit test database connection: %v", err)
+	}
+	// Windows refuses to delete an open file, so the pool closes before
+	// t.TempDir removes the database and its -wal and -shm files.
+	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	i18nManager := newRateLimitTestI18nManager(t)
 
