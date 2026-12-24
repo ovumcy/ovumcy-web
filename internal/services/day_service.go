@@ -73,7 +73,10 @@ type DayEntryInput struct {
 
 type ManualCycleStartOptions struct {
 	ReplaceExisting bool
-	MarkUncertain   bool
+	// ReplaceDates is the list the replace question named, as
+	// CycleStartReplaceDates spells it; empty from a caller that names none.
+	ReplaceDates  string
+	MarkUncertain bool
 }
 
 type DayLogRepository interface {
@@ -1124,7 +1127,7 @@ func (service *DayService) MarkCycleStartManually(ctx context.Context, userID ui
 		}
 		// The policy judges the history and the stored start this transaction
 		// holds, not a read taken before it.
-		policy, history, err := txService.loadManualCycleStartPolicy(ctx, userID, day, now, location)
+		policy, err := txService.loadManualCycleStartPolicy(ctx, userID, day, now, location)
 		if err != nil {
 			return ErrDayEntryLoadFailed
 		}
@@ -1146,13 +1149,13 @@ func (service *DayService) MarkCycleStartManually(ctx context.Context, userID ui
 		if err != nil {
 			return err
 		}
-		// Without a conflict nobody was asked, so no other start is touched. A
-		// confirmed replace covers the period the question was asked about, read
-		// off the same history: the fill above may have joined it to another one.
-		if policy.ConflictDate.IsZero() {
+		// The list the owner agreed to, not one read again: the fill above may
+		// have joined this period to another one. Without a conflict nobody was
+		// asked, so no other start is touched.
+		if len(policy.Replaces) == 0 {
 			return nil
 		}
-		if err := txService.clearCompetingCycleStarts(ctx, userID, history, entry, now, location); err != nil {
+		if err := txService.clearCompetingCycleStarts(ctx, userID, policy.Replaces, entry, now, location); err != nil {
 			return wrapManualCycleStartFailure(err)
 		}
 		return nil
@@ -1164,27 +1167,26 @@ func (service *DayService) MarkCycleStartManually(ctx context.Context, userID ui
 	return nil
 }
 
-// loadManualCycleStartPolicy also returns the history the policy was read off.
-func (service *DayService) loadManualCycleStartPolicy(ctx context.Context, userID uint, day time.Time, now time.Time, location *time.Location) (ManualCycleStartPolicy, []models.DailyLog, error) {
+func (service *DayService) loadManualCycleStartPolicy(ctx context.Context, userID uint, day time.Time, now time.Time, location *time.Location) (ManualCycleStartPolicy, error) {
 	logs, err := service.logs.ListByUser(ctx, userID)
 	if err != nil {
-		return ManualCycleStartPolicy{}, nil, err
+		return ManualCycleStartPolicy{}, err
 	}
 	userSettings, err := service.users.LoadSettingsByID(ctx, userID)
 	if err != nil {
-		return ManualCycleStartPolicy{}, nil, err
+		return ManualCycleStartPolicy{}, err
 	}
 	if service.lockedStart.held {
 		userSettings.LastPeriodStart = service.lockedStart.start
 	}
-	return ResolveManualCycleStartPolicy(&userSettings, logs, day, now, location), logs, nil
+	return ResolveManualCycleStartPolicy(&userSettings, logs, day, now, location), nil
 }
 
 func validateManualCycleStartOptions(policy ManualCycleStartPolicy, options ManualCycleStartOptions) error {
 	if policy.MarkOnTheDay {
 		return ErrManualCycleStartMarkOnTheDay
 	}
-	if !policy.ConflictDate.IsZero() && !options.ReplaceExisting {
+	if !replaceAgreed(policy.Replaces, options) {
 		return ErrManualCycleStartReplaceRequired
 	}
 	if policy.ShortGapDays > 0 && !options.MarkUncertain {
@@ -1357,15 +1359,11 @@ func (service *DayService) hasPeriodInRecentDays(ctx context.Context, userID uin
 	return false, nil
 }
 
-// clearCompetingCycleStarts is the write half of a confirmed replace: every
-// other start in selectedEntry's period loses its mark. logs is the history the
-// replace question was asked over; location only says which day is today.
-func (service *DayService) clearCompetingCycleStarts(ctx context.Context, userID uint, logs []models.DailyLog, selectedEntry models.DailyLog, now time.Time, location *time.Location) error {
+// clearCompetingCycleStarts is the write half of a confirmed replace: the days
+// the owner agreed to, and no others, lose their mark. location only says which
+// day is today.
+func (service *DayService) clearCompetingCycleStarts(ctx context.Context, userID uint, replaces []ReplacedCycleStart, selectedEntry models.DailyLog, now time.Time, location *time.Location) error {
 	selectedDay := dateOnly(selectedEntry.Date)
-	clusterStart, clusterEnd, ok := manualCycleStartClusterBounds(logs, selectedDay)
-	if !ok {
-		return nil
-	}
 
 	// Onboarding, Settings and import never store a future start and the cycle
 	// anchor ignores one, so a future mark leaves the stored start in place;
@@ -1375,23 +1373,11 @@ func (service *DayService) clearCompetingCycleStarts(ctx context.Context, userID
 	if err != nil {
 		return err
 	}
-	for _, logEntry := range logs {
-		if logEntry.UserID != userID || !logEntry.CycleStart {
-			continue
-		}
-
-		dayStart := dateOnly(logEntry.Date)
-		if !withinPeriodCluster(dayStart, clusterStart, clusterEnd) {
-			continue
-		}
-		if dayStart.Equal(selectedDay) && logEntry.ID == selectedEntry.ID {
-			continue
-		}
-
+	for _, replaced := range replaces {
 		// The save writes back every column of the row, so it writes the row
 		// the locking read returns, not the list's copy: a concurrent write of
 		// that day committed since the list was read is kept, not reverted.
-		competing, found, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayStart.AddDate(0, 0, 1))
+		competing, found, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, replaced.Date, replaced.Date.AddDate(0, 0, 1))
 		if err != nil {
 			return err
 		}

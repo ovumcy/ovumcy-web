@@ -1,6 +1,7 @@
 package services
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -39,13 +40,46 @@ func TestFindCompetingCycleStartIgnoresMarksTheRuleIgnores(t *testing.T) {
 		"uncertain":        {Date: marked, IsPeriod: true, CycleStart: true, IsUncertain: true, Flow: models.FlowMedium},
 		"not a period day": {Date: marked, IsPeriod: false, CycleStart: true},
 	} {
-		if conflict := findCompetingCycleStart(append([]models.DailyLog{mark}, run...), target); !conflict.IsZero() {
-			t.Errorf("%s mark reported as a competing start on %s", name, conflict.Format("2006-01-02"))
+		if replaced := cycleStartsReplacedBy(append([]models.DailyLog{mark}, run...), target); len(replaced) != 0 {
+			t.Errorf("%s mark alone raises the replace question: %v", name, replaced)
+		}
+
+		// Beside a counted mark the replace clears it too, so it is named.
+		counted := models.DailyLog{Date: mustParseCycleStartPolicyDay(t, "2026-09-05"), IsPeriod: true, CycleStart: true, Flow: models.FlowLight}
+		replaced := cycleStartsReplacedBy(append([]models.DailyLog{counted, mark}, run...), target)
+		want := []ReplacedCycleStart{{Date: marked, Uncertain: mark.IsUncertain}, {Date: counted.Date}}
+		if !slices.Equal(replaced, want) {
+			t.Errorf("%s mark beside a counted one: replaced = %v, want %v", name, replaced, want)
 		}
 	}
-	counted := models.DailyLog{Date: marked, IsPeriod: true, CycleStart: true, Flow: models.FlowLight}
-	if conflict := findCompetingCycleStart(append([]models.DailyLog{counted}, run...), target); conflict.Format("2006-01-02") != "2026-09-03" {
-		t.Fatalf("control: a counted mark must compete, got %v", conflict)
+}
+
+// The answer covers the list it names, in any order, and nothing else; an answer
+// that names no list covers one start at most.
+func TestReplaceAgreedCoversExactlyTheNamedStarts(t *testing.T) {
+	first := ReplacedCycleStart{Date: mustParseCycleStartPolicyDay(t, "2026-09-03")}
+	second := ReplacedCycleStart{Date: mustParseCycleStartPolicyDay(t, "2026-09-07"), Uncertain: true}
+	for _, tc := range []struct {
+		name     string
+		replaces []ReplacedCycleStart
+		options  ManualCycleStartOptions
+		want     bool
+	}{
+		{"nothing to replace, nothing agreed", nil, ManualCycleStartOptions{}, true},
+		{"nothing to replace, agreed blindly", nil, ManualCycleStartOptions{ReplaceExisting: true}, true},
+		{"nothing left of the named start", nil, ManualCycleStartOptions{ReplaceExisting: true, ReplaceDates: "2026-09-03"}, false},
+		{"one, not agreed", []ReplacedCycleStart{first}, ManualCycleStartOptions{ReplaceDates: "2026-09-03"}, false},
+		{"one, agreed blindly", []ReplacedCycleStart{first}, ManualCycleStartOptions{ReplaceExisting: true}, true},
+		{"one, another named", []ReplacedCycleStart{first}, ManualCycleStartOptions{ReplaceExisting: true, ReplaceDates: "2026-09-07"}, false},
+		{"two, agreed blindly", []ReplacedCycleStart{first, second}, ManualCycleStartOptions{ReplaceExisting: true}, false},
+		{"two, one named", []ReplacedCycleStart{first, second}, ManualCycleStartOptions{ReplaceExisting: true, ReplaceDates: "2026-09-03"}, false},
+		{"two, one named twice", []ReplacedCycleStart{first, second}, ManualCycleStartOptions{ReplaceExisting: true, ReplaceDates: "2026-09-03,2026-09-03"}, false},
+		{"two, both named", []ReplacedCycleStart{first, second}, ManualCycleStartOptions{ReplaceExisting: true, ReplaceDates: "2026-09-03,2026-09-07"}, true},
+		{"two, both named the other way round", []ReplacedCycleStart{first, second}, ManualCycleStartOptions{ReplaceExisting: true, ReplaceDates: "2026-09-07, 2026-09-03"}, true},
+	} {
+		if got := replaceAgreed(tc.replaces, tc.options); got != tc.want {
+			t.Errorf("%s: agreed = %t, want %t", tc.name, got, tc.want)
+		}
 	}
 }
 

@@ -86,19 +86,52 @@
     }
   }
 
-  function consumeFocusAfterReload() {
+  // Written as "<ms>|<value>": a value left by a reload that never came (a
+  // blocked unload, a navigation elsewhere) must not fire on a later page.
+  function takeAfterReload(key) {
     var stored;
     try {
-      stored = String(window.sessionStorage.getItem(FOCUS_AFTER_RELOAD_KEY) || "");
-      window.sessionStorage.removeItem(FOCUS_AFTER_RELOAD_KEY);
+      stored = String(window.sessionStorage.getItem(key) || "");
+      window.sessionStorage.removeItem(key);
     } catch {
+      return "";
+    }
+    var split = stored.indexOf("|");
+    if (split <= 0 || Date.now() - Number(stored.slice(0, split)) > FOCUS_AFTER_RELOAD_TTL_MS) {
+      return "";
+    }
+    return stored.slice(split + 1);
+  }
+
+  // A refusal that reloads the page (a replace question gone stale) gives its
+  // reason in X-Ovumcy-Notice; the reloaded page shows it. The text is the
+  // server's own sentence, never anything the owner typed.
+  var REFUSAL_AFTER_RELOAD_KEY = "ovumcy:refusal-after-reload";
+
+  function rememberRefusalAfterReload(xhr) {
+    var message = xhr.status >= 400
+      ? decodeResponseNoticeHeader(xhr.getResponseHeader("X-Ovumcy-Notice"))
+      : "";
+    if (!message) {
       return;
     }
-    // Written as "<ms>|<selector>": a name left by a reload that never came
-    // (a blocked unload, a navigation elsewhere) must not fire on a later page.
-    var split = stored.indexOf("|");
-    var selector = split > 0 ? stored.slice(split + 1) : "";
-    if (!selector || Date.now() - Number(stored.slice(0, split)) > FOCUS_AFTER_RELOAD_TTL_MS) {
+    try {
+      window.sessionStorage.setItem(REFUSAL_AFTER_RELOAD_KEY, Date.now() + "|" + message);
+    } catch {
+      // Storage refused: the page reloads without saying why.
+    }
+  }
+
+  function showRefusalAfterReload() {
+    var message = takeAfterReload(REFUSAL_AFTER_RELOAD_KEY);
+    if (message && typeof window.showToast === "function") {
+      window.showToast(message, "error");
+    }
+  }
+
+  function consumeFocusAfterReload() {
+    var selector = takeAfterReload(FOCUS_AFTER_RELOAD_KEY);
+    if (!selector) {
       return;
     }
     // The target may arrive with a fragment the page loads on its own (the

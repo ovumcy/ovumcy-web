@@ -46,6 +46,16 @@ func newCycleStartJourneys(t *testing.T, postgres bool) func(t *testing.T, email
 
 func (journey cycleStartJourney) send(t *testing.T, method string, path string, contentType string, body string) string {
 	t.Helper()
+	status, _, raw := journey.answer(t, method, path, contentType, body, nil)
+	if status != http.StatusOK {
+		t.Fatalf("%s %s = %d: %s", method, path, status, raw)
+	}
+	return raw
+}
+
+// answer sends one request; headers replace the JSON client's own.
+func (journey cycleStartJourney) answer(t *testing.T, method string, path string, contentType string, body string, headers map[string]string) (int, http.Header, string) {
+	t.Helper()
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	if contentType != "" {
 		request.Header.Set("Content-Type", contentType)
@@ -54,16 +64,16 @@ func (journey cycleStartJourney) send(t *testing.T, method string, path string, 
 	request.Header.Set("Cookie", settingsCookieHeader(journey.authCookie, journey.csrfCookie))
 	request.Header.Set("X-CSRF-Token", journey.csrfToken)
 	sendRequestTimezoneForTest(request, journey.zone)
+	for name, value := range headers {
+		request.Header.Set(name, value)
+	}
 	response := mustAppResponse(t, journey.app, request)
 	defer func() { _ = response.Body.Close() }()
 	raw, err := io.ReadAll(response.Body)
 	if err != nil {
 		t.Fatalf("read %s %s: %v", method, path, err)
 	}
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("%s %s = %d: %s", method, path, response.StatusCode, raw)
-	}
-	return string(raw)
+	return response.StatusCode, response.Header, string(raw)
 }
 
 func (journey cycleStartJourney) recordTwoStartsInOnePeriod(t *testing.T) {
@@ -157,8 +167,8 @@ func restoreGivesBackEveryCycleStart(t *testing.T, postgres bool) {
 				target.send(t, http.MethodGet, page, "", "")
 			}
 			form := target.send(t, http.MethodGet, "/calendar/day/2026-03-04", "", "")
-			if !strings.Contains(form, `data-cycle-start-conflict-date="Mar 1, 2026"`) {
-				t.Errorf("the day form between the starts does not name March 1 as the start to replace")
+			if !strings.Contains(form, `data-cycle-start-conflict-date="Mar 1, 2026; Mar 7, 2026 (uncertain)"`) {
+				t.Errorf("the day form between the starts does not name both as the starts to replace")
 			}
 		})
 	}

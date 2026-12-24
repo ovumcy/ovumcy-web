@@ -28,12 +28,12 @@ func (stub *movingStartDayLogs) MoveLastPeriodStartOn(_ context.Context, _ uint,
 // the stored start moves it.
 var competingStartNow = time.Date(2026, time.March, 20, 12, 0, 0, 0, time.UTC)
 
-func competingStartFixture() (earlier models.DailyLog, selected models.DailyLog, all []models.DailyLog) {
+func competingStartFixture() (earlier models.DailyLog, selected models.DailyLog, all []ReplacedCycleStart) {
 	earlierDay := time.Date(2026, time.March, 8, 0, 0, 0, 0, time.UTC)
 	targetDay := time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC)
 	earlier = models.DailyLog{ID: 1, UserID: 10, Date: earlierDay, IsPeriod: true, CycleStart: true}
 	selected = models.DailyLog{ID: 2, UserID: 10, Date: targetDay, IsPeriod: true, CycleStart: true}
-	return earlier, selected, []models.DailyLog{earlier, selected}
+	return earlier, selected, []ReplacedCycleStart{{Date: earlierDay}}
 }
 
 func TestCompetingCycleStartReplaceFailsWhenTheStoredStartCannotBeRead(t *testing.T) {

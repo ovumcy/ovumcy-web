@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -334,10 +336,18 @@ func (handler *Handler) MarkCycleStart(c fiber.Ctx) error {
 		location,
 		services.ManualCycleStartOptions{
 			ReplaceExisting: services.ParseBoolLike(formBodyValue(c, "replace_existing")),
+			ReplaceDates:    strings.TrimSpace(formBodyValue(c, "replace_dates")),
 			MarkUncertain:   services.ParseBoolLike(formBodyValue(c, "mark_uncertain")),
 		},
 	); err != nil {
-		return handler.failMutation(c, cycleStartMarkMutation, mapDayUpsertError(err))
+		spec := mapDayUpsertError(err)
+		if isHTMX(c) && errors.Is(err, services.ErrManualCycleStartReplaceRequired) {
+			// The page's question names starts that are no longer the ones a
+			// replace would clear, so it is loaded again with the current ones.
+			c.Set("HX-Refresh", "true")
+			setEncodedResponseNotice(c, spec.Key, translateMessage(currentMessages(c), spec.Key))
+		}
+		return handler.failMutation(c, cycleStartMarkMutation, spec)
 	}
 	if !user.ShownPeriodTip && services.ParseBoolLike(formBodyValue(c, "ack_period_tip")) {
 		if err := handler.dayService.AcknowledgePeriodTip(c.Context(), user.ID); err == nil { // codecov:ignore -- best-effort period-tip ack; error intentionally swallowed, happy path in e2e

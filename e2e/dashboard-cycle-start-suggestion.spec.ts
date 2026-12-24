@@ -1,6 +1,10 @@
 import { test, expect, type Page } from './support/fixtures';
 import { apiOriginHeader } from './support/auth-helpers';
-import { cancelConfirmDialog, mutatingRequestsDuring } from './support/confirm-dialog-helpers';
+import {
+  acceptCycleStartConfirms,
+  cancelConfirmDialog,
+  mutatingRequestsDuring,
+} from './support/confirm-dialog-helpers';
 import { localeText } from './support/locale-helpers';
 import {
   expectNoHtmxRequestInFlight,
@@ -53,8 +57,8 @@ import {
  *
  * Why the competing start sits on the cluster's FIRST day: that position is the
  * one the flow used to lose, so it is where the browser lane is worth spending.
- * `findCompetingCycleStart` rebuilds each candidate at location midnight while
- * the cluster bounds come from `dateOnly` (UTC midnight); those are different
+ * The search used to rebuild each candidate at location midnight while the
+ * cluster bounds come from `dateOnly` (UTC midnight); those are different
  * instants under a non-zero UTC offset, so a start on the cluster's first day
  * read as sitting *before* the cluster ahead of UTC — no conflict reported, and
  * the confirmed replacement left it in place. `withinPeriodCluster`
@@ -93,7 +97,11 @@ async function savePeriodDay(page: Page, isoDate: string): Promise<void> {
   expect(response.status(), `save period day on ${isoDate}`).toBeLessThan(400);
 }
 
-async function markCycleStartViaAPI(page: Page, isoDate: string): Promise<void> {
+async function markCycleStartViaAPI(
+  page: Page,
+  isoDate: string,
+  markUncertain = false
+): Promise<void> {
   // Local on purpose, unlike the other seeding helpers: `replace_existing=false`
   // is what makes this seed day conflict-free, so a rejected replace surfaces as
   // a broken precondition instead of being papered over — `stats-helpers`'
@@ -105,7 +113,7 @@ async function markCycleStartViaAPI(page: Page, isoDate: string): Promise<void> 
       'X-CSRF-Token': await csrfToken(page),
       'Content-Type': 'application/x-www-form-urlencoded',
     },
-    form: { replace_existing: 'false' },
+    form: { replace_existing: 'false', mark_uncertain: String(markUncertain) },
   });
   expect(response.status(), `mark cycle start on ${isoDate}`).toBeLessThan(400);
 }
@@ -254,5 +262,79 @@ test.describe('Dashboard: cycle-start suggestion', () => {
     await expect(page.locator('[data-dashboard-cycle-start-button]')).toBeVisible();
     await expect(page.locator('[data-cycle-start-suggestion]')).toHaveCount(0);
     await expect(page.locator('[data-cycle-start-question]')).toHaveCount(0);
+  });
+
+  // The period carries two starts, -16 and an uncertain one on -4. One of them
+  // goes in another tab while the question is open.
+  test('the replace question names every start, and an answer to an outdated one changes nothing and asks again', async ({
+    page,
+  }) => {
+    test.slow();
+
+    await registerAndOnboardWithStartDaysAgo(page, 'dashboard-cycle-start-stale-replace', 40);
+    const today = await todayISOFromDashboard(page);
+    const firstISO = shiftISODate(today, -ANCHOR_DAYS_BACK);
+    const secondISO = shiftISODate(today, -4);
+    // Both are marked while they are still separate periods, so neither
+    // competes with the other; the days between join them afterwards.
+    await markCycleStartViaAPI(page, firstISO);
+    await markCycleStartViaAPI(page, secondISO, true);
+    for (const daysBack of [12, 8, 6, 2, 0]) {
+      await savePeriodDay(page, shiftISODate(today, -daysBack));
+    }
+    const second = await fetchDay(page, secondISO);
+    expect(second.cycle_start, 'seed: the second start').toBe(true);
+    expect(second.is_uncertain, 'seed: the second start is uncertain').toBe(true);
+
+    await page.goto('/dashboard');
+    const policy = page.locator('#dashboard-cycle-start [data-cycle-start-policy]');
+    const button = page.locator('[data-dashboard-cycle-start-button]');
+    const message = page.locator('#confirm-modal-message');
+    const dates = ((await policy.getAttribute('data-cycle-start-conflict-date')) ?? '').trim();
+    const targetDate = ((await policy.getAttribute('data-cycle-start-target-date')) ?? '').trim();
+    const [firstDate = '', secondDate = '', ...rest] = dates.split('; ');
+    expect(rest, 'the question names two starts').toEqual([]);
+    expect(secondDate).toContain(`(${localeText('en', 'dashboard.cycle_start_uncertain')})`);
+    await expect(page.locator('#dashboard-cycle-start input[name="replace_dates"]')).toHaveValue(
+      `${firstISO},${secondISO}`
+    );
+
+    await button.click();
+    await expect(message).toHaveText(
+      localeText('en', 'dashboard.cycle_start_replace_all_message')
+        .replace('%s', dates)
+        .replace('%s', targetDate)
+    );
+
+    const removed = await page.request.delete(`/api/v1/days/${secondISO}`, {
+      headers: { ...apiOriginHeader(page), 'X-CSRF-Token': await csrfToken(page) },
+    });
+    expect(removed.status(), 'the other tab removes the second start').toBeLessThan(400);
+
+    const isMark = (url: string) => url.includes(`/api/v1/days/${today}/cycle-start`);
+    const reloaded = page.waitForEvent('load');
+    const refused = page.waitForResponse((response) => isMark(response.url()));
+    await acceptCycleStartConfirms(page);
+    expect((await refused).status(), 'the outdated answer is refused').toBe(409);
+    await reloaded;
+    await expect(
+      page.getByText(localeText('en', 'cycle start replace required'), { exact: true })
+    ).toBeVisible();
+    expect((await fetchDay(page, firstISO)).cycle_start, 'the first start is kept').toBe(true);
+    expect((await fetchDay(page, today)).cycle_start, 'today is not marked').toBe(false);
+
+    const reloadedAgain = page.waitForEvent('load');
+    const accepted = page.waitForResponse((response) => isMark(response.url()));
+    await button.click();
+    await expect(message).toHaveText(
+      localeText('en', 'dashboard.cycle_start_replace_message')
+        .replace('%s', firstDate)
+        .replace('%s', targetDate)
+    );
+    await acceptCycleStartConfirms(page);
+    expect((await accepted).ok(), 'the current answer is accepted').toBeTruthy();
+    await reloadedAgain;
+    expect((await fetchDay(page, firstISO)).cycle_start, 'the first start is replaced').toBe(false);
+    expect((await fetchDay(page, today)).cycle_start, 'today is the cycle start').toBe(true);
   });
 });

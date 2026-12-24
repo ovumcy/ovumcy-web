@@ -2,6 +2,7 @@ package api
 
 import (
 	"html/template"
+	"strings"
 
 	"github.com/ovumcy/ovumcy-web/internal/httpx"
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
@@ -10,6 +11,18 @@ import (
 
 func newTemplateFuncMap() template.FuncMap {
 	return template.FuncMap{
+		"cycleStartReplaceDates": services.CycleStartReplaceDates,
+		"cycleStartReplaceList": func(messages map[string]string, language string, replaces []services.ReplacedCycleStart) string {
+			dates := make([]string, 0, len(replaces))
+			for _, replaced := range replaces {
+				date := services.LocalizedDateDisplay(language, replaced.Date)
+				if replaced.Uncertain {
+					date += " (" + translateMessage(messages, "dashboard.cycle_start_uncertain") + ")"
+				}
+				dates = append(dates, date)
+			}
+			return strings.Join(dates, "; ")
+		},
 		"formatLocalizedDate": formatTemplateLocalizedDate,
 		"formatFloat":         formatTemplateFloat,
 		"formatNumber":        formatTemplateNumber,

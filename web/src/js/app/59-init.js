@@ -43,4 +43,5 @@
     bindRecoveryCodeTools();
     bindRecoveryCodeConfirmForms();
     consumeFocusAfterReload();
+    showRefusalAfterReload();
   }
