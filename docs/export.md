@@ -7,7 +7,7 @@ Ovumcy supports four export endpoints under `Settings → Export`:
 - `GET /api/v1/exports/summary` — small JSON summary used by the Settings UI.
 - `GET /api/v1/exports/cycles` — completed-cycle summaries as CSV.
 
-All four accept an optional date range via query parameters `from` and `to` (`YYYY-MM-DD`, in the user's timezone). Omitting them exports everything.
+All four accept an optional date range via query parameters `from` and `to` (`YYYY-MM-DD`, the calendar dates the days were saved under). Omitting them exports everything.
 
 Each export endpoint requires the `owner` role and a valid auth session. CSRF is not required — these are GET reads and the auth cookie alone is sufficient. The examples use the cookie's name with `COOKIE_SECURE=false`; with `COOKIE_SECURE=true` it is `__Host-ovumcy_auth`.
 

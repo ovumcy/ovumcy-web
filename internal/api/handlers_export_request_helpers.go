@@ -20,9 +20,12 @@ const dataExportAction = "data.export"
 // value follows an owner's tracked data across both health audit domains.
 const exportEgressTarget = "account_data"
 
+// parseExportRange reads the bounds as plain calendar dates, like the stored days
+// they are held against: a date the owner's zone skipped can hold a day, and the
+// settings form offers the oldest stored date as `from`.
 func (handler *Handler) parseExportRange(c fiber.Ctx) (*time.Time, *time.Time, error) {
 	fromRaw, toRaw := exportRangeInputValues(c)
-	from, to, err := services.ParseExportRange(fromRaw, toRaw, handler.requestLocation(c))
+	from, to, err := services.ParseExportRange(fromRaw, toRaw, time.UTC)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -313,8 +313,8 @@ func (service *SettingsViewService) buildOwnerExportViewData(ctx context.Context
 		SummaryHasData:         defaultSummary.HasData,
 		SummaryDateFrom:        defaultSummary.DateFrom,
 		SummaryDateTo:          defaultSummary.DateTo,
-		SummaryDateFromDisplay: localizedExportSummaryDate(language, defaultSummary.DateFrom, location),
-		SummaryDateToDisplay:   localizedExportSummaryDate(language, defaultSummary.DateTo, location),
+		SummaryDateFromDisplay: localizedExportSummaryDate(language, defaultSummary.DateFrom),
+		SummaryDateToDisplay:   localizedExportSummaryDate(language, defaultSummary.DateTo),
 		DefaultDateFrom:        defaultFrom,
 		DefaultDateTo:          defaultTo,
 		SelectableDateMin:      selectableMin,
@@ -336,13 +336,13 @@ func resolveOwnerExportDateBounds(availableSummary ExportSummary, today time.Tim
 	return selectableMin, todayISO, selectableMin, selectableMax
 }
 
-func localizedExportSummaryDate(language string, raw string, location *time.Location) string {
+func localizedExportSummaryDate(language string, raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return ""
 	}
 
-	parsed, err := ParseDayDate(trimmed, location)
+	parsed, err := ParseDayDate(trimmed, time.UTC)
 	if err != nil {
 		return trimmed
 	}
