@@ -21,8 +21,7 @@ const dataExportAction = "data.export"
 const exportEgressTarget = "account_data"
 
 // parseExportRange reads the bounds as plain calendar dates, like the stored days
-// they are held against: a date the owner's zone skipped can hold a day, and the
-// settings form offers the oldest stored date as `from`.
+// they are held against: a date the owner's zone skipped can hold a day.
 func (handler *Handler) parseExportRange(c fiber.Ctx) (*time.Time, *time.Time, error) {
 	fromRaw, toRaw := exportRangeInputValues(c)
 	from, to, err := services.ParseExportRange(fromRaw, toRaw, time.UTC)

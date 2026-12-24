@@ -480,9 +480,9 @@ func TestExportSummaryRangeIsTheStoredDateInAZoneAheadOfUTC(t *testing.T) {
 }
 
 // A day can be stored under a date the owner's zone skipped (a restore, or a
-// later change of zone), and the settings form offers the oldest stored date as
-// `from`. So every export takes such a date as a bound, and the panel names it
-// like any other.
+// later change of zone). Every export takes such a date as a bound, and the
+// panel names it like any other. A browser in that zone cannot build the date,
+// so the form starts from the one before, and that range still holds the day.
 func TestEveryExportRouteTakesABoundTheRequestZoneNeverHad(t *testing.T) {
 	const zone, date = "Pacific/Apia", "2011-12-30"
 	testenv.RequireTimeZone(t, zone)
@@ -513,7 +513,15 @@ func TestEveryExportRouteTakesABoundTheRequestZoneNeverHad(t *testing.T) {
 	}
 	get("/api/v1/exports/cycles?from=" + date + "&to=" + date)
 
-	if display := services.LocalizedDateDisplay("en", day); !strings.Contains(get("/settings"), display) {
+	settings := get("/settings")
+	if display := services.LocalizedDateDisplay("en", day); !strings.Contains(settings, display) {
 		t.Errorf("the export panel does not show the oldest day as %q", display)
+	}
+	const formFrom = "2011-12-29"
+	if !strings.Contains(settings, `data-export-min="`+formFrom+`"`) {
+		t.Errorf("the export form does not start from %s", formFrom)
+	}
+	if body := get("/api/v1/exports/json?from=" + formFrom); !strings.Contains(body, date) {
+		t.Errorf("the form's range lacks the day %s: %s", date, body)
 	}
 }
