@@ -303,7 +303,10 @@ func TestALateSignOutWithAReplacedCookieIsNotPassedOverInSilence(t *testing.T) {
 			ctx := newSettingsSecurityTestContext(t, "sign-out-late@example.com")
 			browser := newTwoTabsBrowser(ctx)
 			late := pageSignOut(browser)
-			script := signOutRequestFromTab(browser, http.MethodDelete, "/api/v1/sessions/current", map[string]string{"Accept": "application/json"})
+			scripts := []*http.Request{
+				signOutRequestFromTab(browser, http.MethodDelete, "/api/v1/sessions/current", map[string]string{"Accept": "application/json"}),
+				signOutRequestFromTab(browser, http.MethodPost, "/logout", map[string]string{"Accept": "*/*"}),
+			}
 			winner := replace(t, ctx)
 			if winner.StatusCode != http.StatusSeeOther || responseCookie(winner.Cookies(), authCookieName) == nil {
 				t.Fatalf("anchor: the other tab's request replaced no session: %+v", winner)
@@ -313,11 +316,15 @@ func TestALateSignOutWithAReplacedCookieIsNotPassedOverInSilence(t *testing.T) {
 			if location := refused.Header.Get("Location"); refused.StatusCode != http.StatusSeeOther || location != "/login" {
 				t.Fatalf("a late sign-out = %d %q, want 303 /login", refused.StatusCode, location)
 			}
-			answer := mustAppResponse(t, ctx.app, script)
-			if answer.StatusCode != http.StatusUnauthorized {
-				t.Fatalf("a late sign-out by a script = %d, want 401", answer.StatusCode)
+			answers := []*http.Response{refused}
+			for _, script := range scripts {
+				answer := mustAppResponse(t, ctx.app, script)
+				if answer.StatusCode != http.StatusUnauthorized {
+					t.Fatalf("a late %s %s by a script = %d, want 401", script.Method, script.URL.Path, answer.StatusCode)
+				}
+				answers = append(answers, answer)
 			}
-			for _, response := range []*http.Response{refused, answer} {
+			for _, response := range answers {
 				if cookie := responseCookie(response.Cookies(), authCookieName); cookie != nil {
 					t.Fatalf("a late sign-out touched the auth cookie: %+v", cookie)
 				}
@@ -331,7 +338,8 @@ func TestALateSignOutWithAReplacedCookieIsNotPassedOverInSilence(t *testing.T) {
 				t.Fatalf("/login after a late sign-out = %d, want 200 with the notice", login.StatusCode)
 			}
 
-			browser.receive(winner, refused, answer)
+			browser.receive(winner)
+			browser.receive(answers...)
 			requireRefusalShownAfterLogin(t, browser)
 		})
 	}

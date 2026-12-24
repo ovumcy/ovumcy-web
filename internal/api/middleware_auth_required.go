@@ -61,7 +61,7 @@ func (handler *Handler) AuthRequired(c fiber.Ctx) error {
 		}
 		// A bare sign-in page is also what a sign-out that worked shows.
 		if isSignOutRequest(c) && errors.Is(err, services.ErrAuthSessionTokenRevoked) {
-			return handler.redirectSignedOutRefusal(c, unauthorizedErrorSpec())
+			return handler.respondSignedOutRefusal(c, unauthorizedErrorSpec())
 		}
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 	}
