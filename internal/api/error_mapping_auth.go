@@ -254,9 +254,9 @@ func authSessionCreateErrorSpec() APIErrorSpec {
 // itself failed. Unlike authSessionCreateErrorSpec, this tells the owner the
 // change went through rather than leaving them to guess whether anything
 // happened: "failed to create session" describes a write that never landed,
-// which is false here. 401 rather than 500: the account's cookie has already
-// been cleared by the caller, so the correct next step is signing in again,
-// not retrying a request that already succeeded.
+// which is false here. 401 rather than 500: the session the request came with
+// is over, so the correct next step is signing in again, not retrying a
+// request that already succeeded.
 func authIdentityChangeAppliedSignInAgainErrorSpec() APIErrorSpec {
 	return authFormErrorSpec(fiber.StatusUnauthorized, APIErrorCategoryUnauthorized, "identity change applied sign in again")
 }

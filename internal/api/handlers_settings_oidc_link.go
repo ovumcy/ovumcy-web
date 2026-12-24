@@ -265,8 +265,8 @@ func (handler *Handler) ConfirmOIDCIdentityLink(c fiber.Ctx) error {
 	// session; this device keeps signing in on a re-issued one. An identity the
 	// account already held writes nothing and revokes nothing, so the session
 	// the request came with stands: a new one would sign a device ended since
-	// back in. Every refusal reissueSessionAfterIdentityChange returns has
-	// already cleared the auth cookie.
+	// back in. Every refusal reissueSessionAfterIdentityChange returns means the
+	// session the request came with is over.
 	if !services.AuthSessionVersionsMatch(linkedSessionVersion, pending.SessionVersion) {
 		if spec, ok := handler.reissueSessionAfterIdentityChange(c, user.ID, linkedSessionVersion, oidcIdentityLinkConfirmAction, "link"); !ok {
 			return handler.respondSignedOutRefusal(c, spec)

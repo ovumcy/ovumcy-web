@@ -130,8 +130,11 @@ func (handler *Handler) endOtherDevices(c fiber.Ctx, user *models.User) (APIErro
 // refuseSessionRevoke answers a sign-out that wrote nothing.
 func (handler *Handler) refuseSessionRevoke(c fiber.Ctx, kind accountMutationKind, err error) (APIErrorSpec, sessionRevokeOutcome) {
 	if errors.Is(err, services.ErrAuthSessionVersionChanged) {
-		handler.refuseSessionRevokedDuring(c, kind.action, "session_revoke")
-		return settingsSessionChangedErrorSpec(), sessionRevokeRefusedSessionOver
+		// refuseSessionRevokedDuring with the refusal this action answers.
+		handler.logSecurityEvent(c, kind.action, "session_revoked_during_session_revoke")
+		spec := settingsSessionChangedErrorSpec()
+		handler.logAccountMutationError(c, kind, spec)
+		return spec, sessionRevokeRefusedSessionOver
 	}
 	log.Printf("signed-in devices: ending a session failed: %s", SafeLogError(err))
 	spec := settingsSessionFaultErrorSpec()

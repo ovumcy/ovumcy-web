@@ -518,7 +518,7 @@ func keptSessionTTL(expiresAt *time.Time, now time.Time, ceiling time.Duration) 
 // The auth cookie is left alone: the other write may have come from another tab
 // of this browser, which then already holds the replacement, and a retraction
 // arriving after it would sign the person out. The revoked session is refused
-// everywhere, and the next request that still carries its cookie retracts it.
+// everywhere, and authenticateRequest retracts its cookie on a later request.
 func (handler *Handler) refuseSessionRevokedDuring(c fiber.Ctx, scope string, action string) APIErrorSpec {
 	handler.logSecurityEvent(c, scope, "session_revoked_during_"+action)
 	spec := authSessionCreateErrorSpec()
