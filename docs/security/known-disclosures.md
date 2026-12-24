@@ -150,6 +150,16 @@ In such a setup a link on another site, or an embed in a page of a sibling subdo
 
 Refusing a request without the headers would keep owners in these setups from ever seeing their recovery code. Moving the step to `POST` would meet the requirement, but it changes responses that `docs/openapi.yaml` publishes. Serve Ovumcy over HTTPS and let the proxy pass the `Sec-Fetch-*` headers on. How the check works is in [Security invariants](../SECURITY_INVARIANTS.md).
 
+### Some log lines about one account do not name it (accepted for 3.1)
+
+Three kinds of lines in the default log stream concern one account and do not say which one:
+
+- `answer broken off: its session ended` and `answer broken off: a later part could not be read`, for a long export or a long list of days that stopped part-way. For an export, the audit stream has a `data.export` line with the account; it is written only under `AUDIT_LOG_ENABLED=true`. For a list of days there is no second line.
+- `webhook delivery skipped` and `webhook delivery failed`, which name the reason and, where the address could be read, its host.
+- `refreshDerivedCycleSettings: luteal_phase not refreshed`.
+
+An operator who looks into one of these events sees when it happened and what failed, but not whose request or reminder it was. ASVS V16.2.1 asks every log entry to carry what an investigation needs, "who" included, so that requirement is met only in part. Naming the account in more of these lines is planned; it also puts more account ids into the log that is always on. What each line holds is in [Logging](logging.md).
+
 ### Content-Security-Policy has no reporting directive, and HSTS carries no preload token (accepted)
 
 Both were reviewed in the internal security audit and accepted as they are. The Content-Security-Policy names no `report-to` / `report-uri`: a report address is a new inbound channel the operator would have to run and protect, so an operator who wants violation reports adds the directive at their reverse proxy. The `Strict-Transport-Security` header carries no `preload` token: preloading is a multi-year commitment about a whole domain, which belongs to the domain's owner and not to the application, so an operator who decides to submit their domain adds the token at the proxy. Neither is test-enforced; both are reviewed as design decisions.
