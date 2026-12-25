@@ -82,7 +82,6 @@ var domAttrConsumerResidual = map[string]string{
 	"data-stats-factor-patterns":   "stats factor-pattern grid container",
 
 	// Control hooks nothing drives.
-	"data-day-editor-cancel":           "calendar day-editor cancel button",
 	"data-dashboard-more-toggle":       "journal More disclosure summary; the details element carries data-dashboard-more",
 	"data-settings-cycle-submit":       "cycle settings submit button",
 	"data-settings-reminder-lead-days": "reminder lead-days field",
