@@ -217,6 +217,18 @@ func assertDoubtfulRowKept(t *testing.T, postgres bool) {
 		})
 	}
 
+	// The ticked day had a row of its own before another tick's fill ran.
+	t.Run("filled after the row but before the tick", func(t *testing.T) {
+		page := newTickPage(t, postgres, "doubt-older-row@example.com")
+		page.send(t, http.MethodPatch, 0, url.Values{"notes": {"first"}})
+		page.seed(t, -2, true, -time.Millisecond)
+		page.seed(t, -1, true, -time.Millisecond)
+		time.Sleep(20 * time.Millisecond)
+		page.tick(t, 0)
+		page.untick(t, 0)
+		page.requireRows(t, "-3 -2 -1 0")
+	})
+
 	// A day an earlier tick filled stays when a later hand tick is taken back.
 	t.Run("filled before this tick", func(t *testing.T) {
 		page := newTickPage(t, postgres, "doubt-earlier-fill@example.com")
