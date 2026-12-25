@@ -1024,6 +1024,7 @@
   "settings.cycle_day_reminders.label_hint": "Helps you remember what the reminder is for. Stored unencrypted on this server and shown in your settings; it is sent to your webhook only if you tick the box below.",
   "settings.cycle_day_reminders.send_label": "Include the label in the notification",
   "settings.cycle_day_reminders.send_label_warning": "If ticked, the label leaves this server with the notification and reaches your webhook destination.",
+  "settings.cycle_day_reminders.send_label_reset": "The notification address changed, so the label is no longer ticked. Tick it again to send it to the new address.",
   "settings.cycle_day_reminders.add": "Add reminder",
   "settings.cycle_day_reminders.save": "Save reminder",
   "settings.cycle_day_reminders.remove": "Remove reminder",

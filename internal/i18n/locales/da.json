@@ -1023,6 +1023,7 @@
   "settings.cycle_day_reminders.label_hint": "Hjælper dig med at huske, hvad påmindelsen er til. Gemmes ukrypteret på denne server og vises i dine indstillinger; den sendes kun til din webhook, hvis du sætter flueben herunder.",
   "settings.cycle_day_reminders.send_label": "Medtag mærkaten i beskeden",
   "settings.cycle_day_reminders.send_label_warning": "Sætter du flueben her, bliver beskrivelsen sendt med i påmindelsen til din webhook.",
+  "settings.cycle_day_reminders.send_label_reset": "Adressen til påmindelser er ændret, så fluebenet ved beskrivelsen er fjernet. Sæt det igen for at sende den til den nye adresse.",
   "settings.cycle_day_reminders.add": "Tilføj påmindelse",
   "settings.cycle_day_reminders.save": "Gem påmindelse",
   "settings.cycle_day_reminders.remove": "Fjern påmindelse",

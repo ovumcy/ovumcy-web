@@ -114,5 +114,6 @@
     {{t .Messages "settings.cycle_day_reminders.send_label"}}
   </label>
   <p id="{{.ID}}-send-label-warning" class="journal-muted text-sm">{{t .Messages "settings.cycle_day_reminders.send_label_warning"}}{{if .View.LabelHost}} {{t .Messages "settings.egress.host_label"}} <span data-egress-cycle-day-label-host>{{.View.LabelHost}}</span>{{end}}</p>
+  <p class="journal-muted text-sm" data-egress-send-label-reset role="status" hidden>{{t .Messages "settings.cycle_day_reminders.send_label_reset"}}</p>
 </div>
 {{end}}
