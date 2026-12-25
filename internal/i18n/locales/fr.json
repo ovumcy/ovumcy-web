@@ -601,6 +601,7 @@
   "settings.cycle_day_reminders.label_hint": "Vous aide à vous rappeler à quoi sert ce rappel. Il est stocké non chiffré sur ce serveur et affiché dans vos réglages ; il n'est envoyé à votre webhook que si vous cochez la case ci-dessous.",
   "settings.cycle_day_reminders.send_label": "Inclure le libellé dans la notification",
   "settings.cycle_day_reminders.send_label_warning": "Si cette case est cochée, le libellé quitte ce serveur avec la notification et parvient à la destination de votre webhook.",
+  "settings.cycle_day_reminders.send_label_reset": "L’adresse de notification a changé, la case du libellé n’est donc plus cochée. Cochez-la de nouveau pour l’envoyer à la nouvelle adresse.",
   "settings.cycle_day_reminders.add": "Ajouter un rappel",
   "settings.cycle_day_reminders.save": "Enregistrer le rappel",
   "settings.cycle_day_reminders.remove": "Supprimer le rappel",

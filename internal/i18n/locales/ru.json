@@ -1057,6 +1057,7 @@
   "settings.cycle_day_reminders.label_hint": "Помогает вспомнить, для чего это напоминание. Хранится на сервере без шифрования и показывается в Ваших настройках; на вебхук уходит, только если отметить флажок ниже.",
   "settings.cycle_day_reminders.send_label": "Включать подпись в уведомление",
   "settings.cycle_day_reminders.send_label_warning": "Если отмечено, подпись покидает этот сервер вместе с уведомлением и попадает на адрес вебхука.",
+  "settings.cycle_day_reminders.send_label_reset": "Адрес уведомлений изменился, поэтому отметка о подписи снята. Отметьте снова, чтобы отправлять подпись на новый адрес.",
   "settings.cycle_day_reminders.add": "Добавить напоминание",
   "settings.cycle_day_reminders.save": "Сохранить напоминание",
   "settings.cycle_day_reminders.remove": "Удалить напоминание",

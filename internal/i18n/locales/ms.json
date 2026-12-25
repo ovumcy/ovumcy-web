@@ -990,6 +990,7 @@
   "settings.cycle_day_reminders.label_hint": "Membantu anda mengingati tujuan peringatan itu. Disimpan tanpa penyulitan pada pelayan ini dan dipaparkan dalam tetapan anda; ia dihantar ke webhook anda hanya jika anda menanda kotak di bawah.",
   "settings.cycle_day_reminders.send_label": "Sertakan label dalam pemberitahuan",
   "settings.cycle_day_reminders.send_label_warning": "Jika ditanda, label akan keluar dari pelayan ini bersama pemberitahuan dan sampai ke destinasi webhook anda.",
+  "settings.cycle_day_reminders.send_label_reset": "Alamat pemberitahuan telah berubah, jadi label tidak lagi ditanda. Tanda semula untuk menghantarnya ke alamat baharu.",
   "settings.cycle_day_reminders.add": "Tambah peringatan",
   "settings.cycle_day_reminders.save": "Simpan peringatan",
   "settings.cycle_day_reminders.remove": "Buang peringatan",

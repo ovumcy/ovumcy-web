@@ -41,6 +41,12 @@
     return field ? field.value : "";
   }
 
+  // The destination a reminder form's send_label warning named when it was drawn.
+  function shownAddress(form) {
+    var field = form.elements.namedItem("shown_webhook_address");
+    return field ? field.value : "";
+  }
+
   function controlDiffersFromSent(control, body) {
     if (control.type === "checkbox") {
       return control.checked !== body.has(control.name);
@@ -73,6 +79,7 @@
           name: control.name,
           value: control.value,
           checked: control.checked,
+          address: shownAddress(form),
           // The answer has taken what its own form sent, unless it refused it.
           answered: form === detail.elt && !(body && controlDiffersFromSent(control, body)),
           focused: control === document.activeElement
@@ -94,7 +101,14 @@
         field.value = kept.value;
       }
     });
-    if (control.type === "checkbox") {
+    // A label allowed for one address is not allowed for another: the redrawn
+    // box stays as the server drew it, and says so.
+    if (control.name === "send_label" && noted.checked && noted.address !== shownAddress(control.form)) {
+      var reset = control.form.querySelector("[data-egress-send-label-reset]");
+      if (reset) {
+        reset.hidden = control.checked;
+      }
+    } else if (control.type === "checkbox") {
       control.checked = noted.checked;
     } else {
       control.value = noted.value;

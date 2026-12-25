@@ -1024,6 +1024,7 @@
   "settings.cycle_day_reminders.label_hint": "Erinnert Sie daran, wofür die Erinnerung gedacht ist. Sie wird unverschlüsselt auf diesem Server gespeichert und in Ihren Einstellungen angezeigt; an Ihren Webhook geht sie nur, wenn Sie das Kästchen unten aktivieren.",
   "settings.cycle_day_reminders.send_label": "Bezeichnung in die Benachrichtigung aufnehmen",
   "settings.cycle_day_reminders.send_label_warning": "Wenn aktiviert, verlässt die Bezeichnung diesen Server mit der Benachrichtigung und erreicht Ihr Webhook-Ziel.",
+  "settings.cycle_day_reminders.send_label_reset": "Die Benachrichtigungsadresse hat sich geändert, deshalb ist das Häkchen für die Bezeichnung entfernt. Setzen Sie es erneut, um die Bezeichnung an die neue Adresse zu senden.",
   "settings.cycle_day_reminders.add": "Erinnerung hinzufügen",
   "settings.cycle_day_reminders.save": "Erinnerung speichern",
   "settings.cycle_day_reminders.remove": "Erinnerung entfernen",

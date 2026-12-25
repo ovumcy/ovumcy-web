@@ -1024,6 +1024,7 @@
   "settings.cycle_day_reminders.label_hint": "Te ayuda a recordar para qué es el recordatorio. Se guarda sin cifrar en este servidor y se muestra en tus ajustes; solo se envía a tu webhook si marcas la casilla de abajo.",
   "settings.cycle_day_reminders.send_label": "Incluir la etiqueta en la notificación",
   "settings.cycle_day_reminders.send_label_warning": "Si lo marcas, la etiqueta sale de este servidor con la notificación y llega al destino de tu webhook.",
+  "settings.cycle_day_reminders.send_label_reset": "La dirección de notificación ha cambiado, así que la casilla de la etiqueta ya no está marcada. Vuelve a marcarla para enviarla a la nueva dirección.",
   "settings.cycle_day_reminders.add": "Añadir recordatorio",
   "settings.cycle_day_reminders.save": "Guardar recordatorio",
   "settings.cycle_day_reminders.remove": "Eliminar recordatorio",
