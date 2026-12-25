@@ -414,6 +414,7 @@
   "settings.symptoms.error.invalid_characters": "Gunakan teks biasa sahaja. Tag dan kurungan bersudut tidak dibenarkan.",
   "settings.symptoms.error.invalid_color": "Pilih warna simptom yang sah.",
   "settings.symptoms.error.duplicate_name": "Nama simptom itu sudah ada dalam senarai anda.",
+  "settings.symptoms.error.changed_elsewhere": "Simptom ini telah diubah di tempat lain, jadi tiada apa-apa disimpan. Nama dan ikon semasanya ditunjukkan di atas; simpan sekali lagi untuk menggantikannya dengan milik anda.",
   "settings.symptoms.error.limit": "Anda boleh menyimpan sehingga 200 simptom tersuai, termasuk yang disembunyikan. Simptom ini tidak ditambah.",
   "settings.symptoms.error.not_found": "Simptom itu tidak dapat dijumpai.",
   "settings.symptoms.error.builtin_edit_forbidden": "Simptom terbina dalam tidak boleh diedit.",

@@ -31,8 +31,8 @@
   <div class="settings-symptom-header">
     <div class="min-w-0 space-y-1">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="text-sm" aria-hidden="true">{{.FormIcon}}</span>
-        <p class="field-label wrap-break-word" data-symptom-card-title>{{.FormName}}</p>
+        <span class="text-sm" aria-hidden="true">{{.CardIcon}}</span>
+        <p class="field-label wrap-break-word" data-symptom-card-title>{{.CardName}}</p>
       </div>
       <p class="journal-muted text-xs">{{.Heading}}</p>
     </div>
@@ -56,6 +56,8 @@
     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
     <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
     <input type="hidden" name="_method" value="PATCH">
+    <input type="hidden" name="base_name" value="{{.BaseName}}">
+    <input type="hidden" name="base_icon" value="{{.BaseIcon}}">
 
     <div class="settings-symptom-grid">
       <div class="settings-symptom-field settings-symptom-name-field">
@@ -200,6 +202,10 @@
           "CSRFToken" $.CSRFToken
           "DayFormAccount" $.DayFormAccount
           "Symptom" .Symptom
+          "CardName" .CardName
+          "CardIcon" .CardIcon
+          "BaseName" .BaseName
+          "BaseIcon" .BaseIcon
           "FormName" .FormName
           "FormIcon" .FormIcon
           "IconOptions" .IconOptions
@@ -233,6 +239,10 @@
           "CSRFToken" $.CSRFToken
           "DayFormAccount" $.DayFormAccount
           "Symptom" .Symptom
+          "CardName" .CardName
+          "CardIcon" .CardIcon
+          "BaseName" .BaseName
+          "BaseIcon" .BaseIcon
           "FormName" .FormName
           "FormIcon" .FormIcon
           "IconOptions" .IconOptions

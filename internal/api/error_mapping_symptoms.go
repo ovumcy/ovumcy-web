@@ -54,6 +54,8 @@ func mapSymptomUpdateError(err error) APIErrorSpec {
 	switch {
 	case errors.Is(err, services.ErrSymptomNotFound):
 		return settingsFormErrorSpec(fiber.StatusNotFound, APIErrorCategoryNotFound, "symptom not found")
+	case errors.Is(err, services.ErrSymptomChangedElsewhere):
+		return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "symptom changed elsewhere")
 	case errors.Is(err, services.ErrBuiltinSymptomEditForbidden):
 		return settingsFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "built-in symptom cannot be edited")
 	// services.ErrUpdateSymptomFailed and an unrecognized error share the

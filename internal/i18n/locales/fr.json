@@ -447,6 +447,7 @@
   "settings.symptoms.error.invalid_characters": "Utilisez uniquement du texte brut. Les balises et les chevrons ne sont pas autorisés.",
   "settings.symptoms.error.invalid_color": "Choisissez une couleur de symptôme valide.",
   "settings.symptoms.error.duplicate_name": "Ce nom de symptôme existe déjà dans votre liste.",
+  "settings.symptoms.error.changed_elsewhere": "Ce symptôme a été modifié ailleurs, rien n’a donc été enregistré. Son nom et son icône actuels sont affichés ci-dessus ; enregistrez de nouveau pour les remplacer par les vôtres.",
   "settings.symptoms.error.limit": "Vous pouvez conserver jusqu'à 200 symptômes personnalisés, y compris ceux qui sont masqués. Celui-ci n'a pas été ajouté.",
   "settings.symptoms.error.not_found": "Ce symptôme est introuvable.",
   "settings.symptoms.error.builtin_edit_forbidden": "Les symptômes intégrés ne peuvent pas être modifiés.",

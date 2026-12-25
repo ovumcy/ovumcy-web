@@ -416,6 +416,7 @@
   "settings.symptoms.error.invalid_characters": "Verwenden Sie nur Klartext. Tags und spitze Klammern sind nicht erlaubt.",
   "settings.symptoms.error.invalid_color": "Wählen Sie eine gültige Symptomfarbe aus.",
   "settings.symptoms.error.duplicate_name": "Dieser Symptomname existiert bereits in Ihrer Liste.",
+  "settings.symptoms.error.changed_elsewhere": "Dieses Symptom wurde an anderer Stelle geändert, daher wurde nichts gespeichert. Der aktuelle Name und das Symbol stehen oben; speichern Sie erneut, um sie durch Ihre Eingaben zu ersetzen.",
   "settings.symptoms.error.limit": "Sie können bis zu 200 eigene Symptome anlegen, ausgeblendete eingeschlossen. Das Symptom wurde nicht hinzugefügt.",
   "settings.symptoms.error.not_found": "Dieses Symptom konnte nicht gefunden werden.",
   "settings.symptoms.error.builtin_edit_forbidden": "Eingebaute Symptome können nicht bearbeitet werden.",

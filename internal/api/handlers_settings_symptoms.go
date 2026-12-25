@@ -1,6 +1,7 @@
 package api
 
 import (
+	"maps"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -76,6 +77,25 @@ func (handler *Handler) respondSymptomMutationError(c fiber.Ctx, user *models.Us
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 	}
 	return handler.respondMappedError(c, spec)
+}
+
+// renderSettingsWithRefusedSymptom answers with the whole settings page, under
+// the refusal's status, its symptom card carrying the refused row.
+func (handler *Handler) renderSettingsWithRefusedSymptom(c fiber.Ctx, user *models.User, spec APIErrorSpec, state settingsSymptomSectionState) error {
+	handler.logValidationRefusal(c, spec)
+	data, err := handler.buildSettingsPageData(c, user)
+	if err != nil {
+		return handler.respondMappedError(c, settingsLoadErrorSpec())
+	}
+	state.Row.ErrorMessage = spec.Key
+	section, err := handler.buildSettingsSymptomsSectionData(c, user, state)
+	if err != nil {
+		return handler.respondMappedError(c, settingsLoadErrorSpec())
+	}
+	maps.Copy(data, section)
+	data["InstanceHost"] = c.Host()
+	c.Status(spec.Status)
+	return handler.render(c, "settings", data)
 }
 
 func (handler *Handler) respondSymptomMutationSuccess(c fiber.Ctx, user *models.User, statusCode int, successStatus string, state settingsSymptomSectionState) error {

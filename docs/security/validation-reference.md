@@ -49,6 +49,9 @@ A restored file is read more leniently in some places and more strictly in other
   JavaScript, would replace a day that has changed since; when un-ticking the period would now do something
   other than what the page showed; or when clearing a temperature would drop details added since. A request
   without the field, as an API client sends, is not checked this way.
+- **Symptom changed elsewhere.** A symptom's edit form also sends the name and icon it showed (`base_name`,
+  `base_icon`). A field left as shown is not written. An edited one is refused, with everything else in the
+  form, when the stored value has changed since. A field sent without its base value is written as sent.
 - **Flow and period.** A day that is not a period day has no flow and cannot start a cycle.
 - **Period and pregnancy test.** Neither can be newly recorded more than 2 days ahead.
 - **Temperature details.** Time, site, "new thermometer" and "leave out of the check" are kept only

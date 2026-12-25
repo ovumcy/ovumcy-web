@@ -1208,6 +1208,16 @@ components:
           type: string
           pattern: "^#[0-9A-Fa-f]{6}$"
           description: Hex color for the symptom chip background.
+        base_name:
+          type: string
+          description: >-
+            Update only, ignored on create. The name the edit form showed; see
+            `PATCH /api/v1/symptoms/{id}`.
+        base_icon:
+          type: string
+          description: >-
+            Update only, ignored on create. The icon the edit form showed; see
+            `PATCH /api/v1/symptoms/{id}`.
       additionalProperties: false
 
     Symptom:
@@ -3529,6 +3539,12 @@ paths:
       tags: [symptoms]
       summary: Update a symptom (owner only).
       description: |
+        `base_name` and `base_icon` are optional: the values the edit form showed. A field sent
+        equal to its base value was not edited and is not written, so a newer stored value stays.
+        A field that differs from its base value, whose stored value has also changed since and
+        differs from the one sent, refuses the whole write with 409 `symptom changed elsewhere`.
+        A field sent without its base value is written as before.
+
         A refusal raised before the handler runs (a stale CSRF token, a rate limit) answers a
         browser form submission without JavaScript — `Accept` names `text/html`, the form's
         hidden `_method` field makes it arrive as PATCH — with the shared localized status

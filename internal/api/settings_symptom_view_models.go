@@ -13,9 +13,15 @@ type settingsSymptomIconOption struct {
 }
 
 type settingsSymptomRowView struct {
-	Symptom        models.SymptomType
-	FormName       string
-	FormIcon       string
+	Symptom  models.SymptomType
+	CardName string
+	CardIcon string
+	FormName string
+	FormIcon string
+	// BaseName and BaseIcon go back with the form: the values it counts as
+	// shown, against which an untouched field is told from an edited one.
+	BaseName       string
+	BaseIcon       string
 	IconOptions    []settingsSymptomIconOption
 	ErrorMessage   string
 	SuccessMessage string
@@ -27,6 +33,24 @@ type settingsSymptomRowState struct {
 	ErrorMessage   string
 	Draft          symptomPayload
 	UseDraftValues bool
+	// ChangedElsewhere: the refusal showed the current values, so a touched
+	// field is judged against those from now on.
+	ChangedElsewhere bool
+}
+
+// draftSymptomField is a redrawn field's value and base. An untouched one
+// shows what is stored now. A touched one keeps what was typed, on the base it
+// was typed against until a conflict has shown the newer value.
+func draftSymptomField(shown *string, draft string, stored string, changedElsewhere bool) (value string, base string) {
+	switch {
+	case shown == nil:
+		return draft, stored
+	case draft == *shown:
+		return stored, stored
+	case changedElsewhere:
+		return draft, stored
+	}
+	return draft, sanitizeDraftName(*shown)
 }
 
 type settingsSymptomSectionState struct {
@@ -51,17 +75,27 @@ func buildSettingsSymptomRows(symptoms []models.SymptomType, rowState settingsSy
 	rows := make([]settingsSymptomRowView, 0, len(symptoms))
 	for _, symptom := range symptoms {
 		useDraft := rowState.SymptomID != 0 && rowState.SymptomID == symptom.ID && rowState.UseDraftValues
-		formName := symptom.Name
-		formIcon := symptom.Icon
+		formName, baseName := symptom.Name, symptom.Name
+		formIcon, baseIcon := symptom.Icon, symptom.Icon
 		if useDraft {
-			formName = sanitizeDraftName(rowState.Draft.Name)
-			formIcon = defaultSymptomDraftIcon(rowState.Draft.Icon)
+			formName, baseName = draftSymptomField(rowState.Draft.BaseName, sanitizeDraftName(rowState.Draft.Name), symptom.Name, rowState.ChangedElsewhere)
+			formIcon, baseIcon = draftSymptomField(rowState.Draft.BaseIcon, defaultSymptomDraftIcon(rowState.Draft.Icon), symptom.Icon, rowState.ChangedElsewhere)
+		}
+		// The card's header shows the typed draft, except after a conflict,
+		// where it is what says the current values.
+		cardName, cardIcon := formName, formIcon
+		if useDraft && rowState.ChangedElsewhere {
+			cardName, cardIcon = symptom.Name, symptom.Icon
 		}
 
 		row := settingsSymptomRowView{
 			Symptom:     symptom,
+			CardName:    cardName,
+			CardIcon:    cardIcon,
 			FormName:    formName,
 			FormIcon:    formIcon,
+			BaseName:    baseName,
+			BaseIcon:    baseIcon,
 			IconOptions: buildSettingsSymptomIconOptions(formIcon),
 		}
 
