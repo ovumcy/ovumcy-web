@@ -348,13 +348,15 @@ func (handler *Handler) MarkCycleStart(c fiber.Ctx) error {
 		services.ManualCycleStartOptions{
 			ReplaceExisting: services.ParseBoolLike(formBodyValue(c, "replace_existing")),
 			ReplaceDates:    strings.TrimSpace(formBodyValue(c, "replace_dates")),
+			ReplaceShown:    strings.TrimSpace(formBodyValue(c, "replace_shown")),
 			MarkUncertain:   services.ParseBoolLike(formBodyValue(c, "mark_uncertain")),
 		},
 	); err != nil {
 		spec := mapDayUpsertError(err)
-		if isHTMX(c) && errors.Is(err, services.ErrManualCycleStartReplaceRequired) {
+		if isHTMX(c) && (errors.Is(err, services.ErrManualCycleStartReplaceRequired) || errors.Is(err, services.ErrManualCycleStartMarkOnTheDay)) {
 			// The page's question names starts that are no longer the ones a
-			// replace would clear, so it is loaded again with the current ones.
+			// replace would clear, or the page offers a mark on a future day the
+			// stored start has since ruled out. It is loaded again as it stands.
 			c.Set("HX-Refresh", "true")
 			setEncodedResponseNotice(c, spec.Key, translateMessage(currentMessages(c), spec.Key))
 		}

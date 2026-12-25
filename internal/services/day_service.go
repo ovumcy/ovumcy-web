@@ -75,7 +75,10 @@ type ManualCycleStartOptions struct {
 	ReplaceExisting bool
 	// ReplaceDates is the list the replace question named, as
 	// CycleStartReplaceDates spells it; empty from a caller that names none.
-	ReplaceDates  string
+	ReplaceDates string
+	// ReplaceShown is CycleStartReplaceShown of the list the question named;
+	// empty from a caller that rendered no page.
+	ReplaceShown  string
 	MarkUncertain bool
 }
 

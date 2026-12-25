@@ -1857,8 +1857,19 @@ components:
             start is left alone, whatever it is now. When they differ and the
             stored start is no longer the shown one, the whole request is
             refused with 409 `period start changed elsewhere` and nothing is
-            written. A stored start later than today counts as today, as the
-            settings page shows it. The bundled settings form always sends it.
+            written. Without `last_period_start_stored`, a stored start later
+            than today counts as today, as the settings page shows it. The
+            bundled settings form always sends it.
+        last_period_start_stored:
+          type: string
+          description: >-
+            Optional: the start (`YYYY-MM-DD`, or an empty string for none) that
+            was stored when the person's page was rendered. Read only beside
+            `last_period_start_shown`, and only when that differs from
+            `last_period_start`. It then decides alone whether the start moved:
+            a different stored date is refused with the same 409, including one
+            later than today that the page showed as today. The bundled settings
+            form always sends it.
 
     ReminderSettings:
       type: object
@@ -3431,6 +3442,13 @@ paths:
                     The days `replace_existing=true` agrees to clear: every other day of the same
                     period that carries a cycle start, uncertain ones included, as `YYYY-MM-DD`
                     separated by commas. Without it `replace_existing=true` covers a single start.
+                replace_shown:
+                  type: string
+                  description: |
+                    Optional, opaque: the bundled page's fingerprint of what its replace question
+                    said about those starts, including which are uncertain. With it, an answer is
+                    refused with `409` when a start turned certain or uncertain since. A caller
+                    that renders no page leaves it out and is judged on the dates alone.
                 mark_uncertain: { type: string, enum: ["true", "false"] }
                 ack_period_tip: { type: string, enum: ["true", "false"] }
       responses:
@@ -3452,7 +3470,9 @@ paths:
             submission whose `Accept` names `text/html`, get the localized status fragment
             as `text/html` instead. For the browser that fragment is the whole page, so it
             ends with a link back to the calendar day when `source=calendar`, and to
-            `/dashboard` otherwise.
+            `/dashboard` otherwise. An HTMX request refused with `cycle start mark on the day`
+            also gets `HX-Refresh: true`, and the reason in `X-Ovumcy-Notice`: the page offered a
+            mark the stored start no longer allows.
           content:
             text/html:
               schema: { type: string }

@@ -107,6 +107,9 @@ type CycleSettingsUpdate struct {
 	// LastPeriodStartShown, when set, is the start ("YYYY-MM-DD", "" for none)
 	// that has to be the stored one still (periodStartMovedSinceShown).
 	LastPeriodStartShown *string
+	// LastPeriodStartStored, when set, is the date stored when the page was
+	// rendered; beside LastPeriodStartShown it decides whether the start moved.
+	LastPeriodStartStored *string
 	// now and location are the request clock and the owner's time zone the start
 	// date was validated against (ValidateCycleSettings sets both). A start
 	// move's fill stops at the owner's local today taken from them, on the bound

@@ -43,7 +43,8 @@ A restored file is read more leniently in some places and more strictly in other
   last 60.
 - **Last period start changed elsewhere.** The Settings form also sends the start it was opened with. An
   untouched start is not saved again. An edited one is refused, with everything else in the form, when the
-  stored start has changed since the page was opened.
+  stored start has changed since the page was opened. The form sends the stored date too, so a start later
+  than the page's today, which the page shows as today, is compared by its real date.
 - **Day changed since the page was opened.** A day form also sends a fingerprint of the day as the page
   showed it (`shown_day`). Nothing is written when a delete from that page, or a full save without
   JavaScript, would replace a day that has changed since; when un-ticking the period would now do something
@@ -57,8 +58,10 @@ A restored file is read more leniently in some places and more strictly in other
 - **Temperature details.** Time, site, "new thermometer" and "leave out of the check" are kept only
   beside a reading.
 - **Two cycle starts.** Marking a start that competes with one already recorded needs an explicit
-  confirmation. It covers exactly the starts the question named: if they have changed since, nothing
-  is written and the question is asked again.
+  confirmation. It covers exactly what the question said about the starts, their dates and whether each
+  is uncertain: if that has changed since, nothing is written and the question is asked again. An API
+  request that sends the dates without the page's `replace_shown` field is judged on the dates alone. A
+  future day cannot replace the stored start; a page that still offers it is reloaded.
 - **Reminder label.** A cycle-day reminder can send its label only when it has one.
 - **Webhook.** Reminders cannot be switched on without a valid address.
 - **Export range.** The end cannot come before the start.
