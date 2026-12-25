@@ -235,6 +235,8 @@
           }
           window.showToast(successMessage, "ok");
         }
+        // The export card's figures on this page are older than these days.
+        document.dispatchEvent(new CustomEvent("ovumcy:days-restored"));
 
         if (context.form && typeof context.form.reset === "function") {
           context.form.reset();

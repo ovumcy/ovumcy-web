@@ -164,10 +164,10 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 	stats.Get("/overview", handler.OwnerOnly, handler.GetStatsOverview)
 
 	exports := v1.Group("/exports", handler.AuthRequired, handler.OwnerOnly)
-	exports.Get("/summary", handler.ExportSummary)
-	exports.Get("/csv", handler.ExportCSV)
-	exports.Get("/json", handler.ExportJSON)
-	exports.Get("/cycles", handler.ExportCyclesCSV)
+	exports.Get("/summary", handler.RefuseBoundExportFromAnotherAccount(exportSummaryEgress), handler.ExportSummary)
+	exports.Get("/csv", handler.RefuseBoundExportFromAnotherAccount(exportCSVEgress), handler.ExportCSV)
+	exports.Get("/json", handler.RefuseBoundExportFromAnotherAccount(exportJSONEgress), handler.ExportJSON)
+	exports.Get("/cycles", handler.RefuseBoundExportFromAnotherAccount(exportCyclesCSVEgress), handler.ExportCyclesCSV)
 
 	imports := v1.Group("/imports", handler.AuthRequired)
 	imports.Post("/json", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(dayImportMutation), handler.ImportJSON)

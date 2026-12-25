@@ -256,6 +256,29 @@ func (handler *Handler) RefuseBoundDashboardReadFromAnotherAccount(c fiber.Ctx) 
 	return handler.RefuseDayFormPageFromAnotherAccount(c)
 }
 
+// exportAccountChangedErrorSpec is the refusal of an export read a page of
+// another account makes: nothing is saved and nothing is downloaded.
+func exportAccountChangedErrorSpec() APIErrorSpec {
+	return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "export account changed")
+}
+
+// RefuseBoundExportFromAnotherAccount guards the export summary and downloads
+// the settings page fetches: a page rendered for one account is not handed the
+// days of another signed in since. As on the dashboard, only a request that
+// carries the binding is judged; a script sends none and is served.
+func (handler *Handler) RefuseBoundExportFromAnotherAccount(kind healthEgressKind) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		user, ok := currentUser(c)
+		presented := c.Request().Header.PeekAll(dayFormAccountHeader)
+		if !ok || len(presented) == 0 || !dayFormBindingRefused(handler.dayFormBinder(), user, presented, true) {
+			return c.Next()
+		}
+		spec := exportAccountChangedErrorSpec()
+		handler.logEgressError(c, kind, spec)
+		return handler.respondMappedError(c, spec)
+	}
+}
+
 // dayFormBindingRefused is the one rule both guards apply: a request from a
 // rendered page must carry a binding, and every binding presented must name
 // user. A request that did not come from a rendered page may carry none.
