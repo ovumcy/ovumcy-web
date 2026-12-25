@@ -901,6 +901,8 @@
   "settings.tracking.save": "Guardar seguimiento",
   "settings.success.webhook_updated": "Ajustes del webhook actualizados.",
   "settings.success.webhook_removed": "Endpoint del webhook retirado.",
+  "settings.success.webhook_removed_labels_off": "Endpoint del webhook retirado. Las etiquetas de los recordatorios ya no se envían; vuelve a activarlo en cada recordatorio.",
+  "settings.success.webhook_updated_labels_off": "Ajustes del webhook actualizados. El host ha cambiado, así que las etiquetas de los recordatorios ya no se envían; vuelve a activarlo en cada recordatorio.",
   "settings.error.invalid_webhook_url": "Introduce una URL de webhook válida con http:// o https://.",
   "settings.error.webhook_url_unreadable": "Esta instancia ya no puede leer el endpoint almacenado, así que dejar el campo en blanco no conserva nada. Introduce un endpoint nuevo o retira el almacenado.",
   "settings.error.period_start_changed": "La fecha de inicio del periodo se cambió después de cargar esta página. No se ha guardado nada. Recarga la página y vuelve a hacer el cambio.",

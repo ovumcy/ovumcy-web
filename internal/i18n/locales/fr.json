@@ -478,6 +478,8 @@
   "settings.tracking.save": "Enregistrer le suivi",
   "settings.success.webhook_updated": "Paramètres du webhook mis à jour.",
   "settings.success.webhook_removed": "Point de terminaison du webhook retiré.",
+  "settings.success.webhook_removed_labels_off": "Point de terminaison du webhook retiré. Les libellés des rappels ne sont plus envoyés ; réactivez cette option pour chaque rappel.",
+  "settings.success.webhook_updated_labels_off": "Paramètres du webhook mis à jour. L'hôte a changé, les libellés des rappels ne sont donc plus envoyés ; réactivez cette option pour chaque rappel.",
   "settings.error.invalid_webhook_url": "Saisissez une URL de webhook valide en http:// ou https://.",
   "settings.error.webhook_url_unreadable": "Cette instance ne peut plus lire le point de terminaison stocké, donc laisser le champ vide ne conserve rien. Saisissez un nouveau point de terminaison, ou retirez celui qui est stocké.",
   "settings.error.period_start_changed": "La date de début des règles a été modifiée après le chargement de cette page. Rien n'a été enregistré. Rechargez la page et refaites votre modification.",

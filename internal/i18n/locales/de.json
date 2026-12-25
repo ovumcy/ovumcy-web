@@ -901,6 +901,8 @@
   "settings.tracking.save": "Tracking speichern",
   "settings.success.webhook_updated": "Webhook-Einstellungen aktualisiert.",
   "settings.success.webhook_removed": "Webhook-Endpunkt entfernt.",
+  "settings.success.webhook_removed_labels_off": "Webhook-Endpunkt entfernt. Die Namen der Erinnerungen werden nicht mehr mitgesendet; aktivieren Sie das bei Bedarf für jede Erinnerung neu.",
+  "settings.success.webhook_updated_labels_off": "Webhook-Einstellungen aktualisiert. Der Host hat sich geändert, daher werden die Namen der Erinnerungen nicht mehr mitgesendet; aktivieren Sie das bei Bedarf für jede Erinnerung neu.",
   "settings.error.invalid_webhook_url": "Geben Sie eine gültige Webhook-URL mit http:// oder https:// ein.",
   "settings.error.webhook_url_unreadable": "Diese Instanz kann den gespeicherten Endpunkt nicht mehr lesen, weshalb ein leeres Feld nichts zu behalten hätte. Geben Sie einen neuen Endpunkt ein oder entfernen Sie den gespeicherten.",
   "settings.error.period_start_changed": "Der Beginn der Periode wurde geändert, nachdem diese Seite geladen wurde. Es wurde nichts gespeichert. Laden Sie die Seite neu und nehmen Sie die Änderung noch einmal vor.",
