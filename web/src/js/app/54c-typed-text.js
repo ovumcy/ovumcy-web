@@ -14,16 +14,17 @@
   var typedTextByTarget = new WeakMap();
   // The fingerprints of what a form was shown, kept like a base value. The
   // address one is not among them: the redrawn card names the current address.
-  var SHOWN_FIELDS = ["shown_rule", "shown_webhook"];
+  var SHOWN_FIELDS = ["shown_rule", "shown_webhook", "shown_feed"];
 
-  // Empty when the form takes the server's: it was sent itself, or the endpoint
-  // was removed from this very page, which is no change made elsewhere.
+  // A form takes the server's when it was sent itself. The endpoint's own one is
+  // taken after a removal from this very page, which is no change made elsewhere.
   function keptShownFields(form, sent) {
-    if (form === sent || (sent && sent.hasAttribute("data-settings-webhook-remove"))) {
+    var removed = !!sent && sent.hasAttribute("data-settings-webhook-remove");
+    if (form === sent) {
       return [];
     }
     return SHOWN_FIELDS.filter(function (name) {
-      return !!form.elements.namedItem(name);
+      return !!form.elements.namedItem(name) && !(removed && name === "shown_webhook");
     }).map(function (name) {
       return { name: name, value: form.elements.namedItem(name).value };
     });
