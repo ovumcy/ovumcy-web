@@ -1118,6 +1118,46 @@
 
   window.__ovumcyRetryDashboardAutosave = retryDashboardAutosave;
 
+  // "Clear today" sits outside the form. Once it is sent, what the form still
+  // waited to save belongs to the day being removed: the pending autosave is
+  // called off and the form as it stands becomes the base, so that only a later
+  // edit is written. A refused clear puts all of it back.
+  function holdDashboardEditsForClear(event) {
+    var detail = htmxDetail(event);
+    var button = detail.elt;
+    var date;
+    if (!detail.ctx || !button || !button.matches || !button.matches("[data-dashboard-clear-button]")) {
+      return;
+    }
+    date = button.getAttribute("data-dashboard-date");
+    Array.prototype.forEach.call(document.querySelectorAll("[data-dashboard-save-form]"), function (form) {
+      if (form.getAttribute("data-dashboard-date") !== date) {
+        return;
+      }
+      captureDashboardPersistedState(form);
+      detail.ctx.ovumcyHeldDay = {
+        form: form,
+        base: form.__ovumcyPersistedState,
+        dirty: form.dataset.autosaveDirty === "true"
+      };
+      clearDashboardAutosaveTimers(form);
+      delete form.dataset.autosaveDirty;
+      form.__ovumcyPersistedState = dashboardFormState(form, true);
+    });
+  }
+
+  function releaseDashboardEditsAfterClear(event) {
+    var detail = htmxDetail(event);
+    var held = detail.ctx ? detail.ctx.ovumcyHeldDay : null;
+    if (!held || !detail.finished || detail.successful) {
+      return;
+    }
+    held.form.__ovumcyPersistedState = held.base;
+    if (held.dirty) {
+      markDashboardAutosaveDirty(held.form);
+    }
+  }
+
   // Undoing the first save of a day that was empty cannot be expressed as
   // another upsert: an empty entry is an absent entry, so the undo issues the
   // same DELETE the "clear today" action does.
@@ -2017,6 +2057,8 @@
     }
     document.body.dataset.daySaveUnloadGuardBound = "1";
 
+    document.addEventListener(HTMX_EVENT.beforeRequest, holdDashboardEditsForClear);
+    document.addEventListener(HTMX_EVENT.requestDone, releaseDashboardEditsAfterClear);
     document.addEventListener(HTMX_EVENT.configRequest, convertDaySaveToPatch);
     document.addEventListener(HTMX_EVENT.beforeRequest, rememberDaySaveInFlight);
     document.addEventListener(HTMX_EVENT.requestDone, promoteDaySaveBase);
