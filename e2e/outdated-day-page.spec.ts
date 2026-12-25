@@ -102,7 +102,7 @@ test.describe('an outdated day page', () => {
       await expect(moodInput(page, choice === 'mine' ? '5' : '2')).toBeChecked();
       await expect(page.locator(`${FORM} textarea[name="notes"]`)).toHaveValue(NOTE_ELSEWHERE);
 
-      // The page now shows the stored day, so its own "Undo" or next save is accepted.
+      // "Keep mine" sends a save of its own; "take theirs" has nothing left to send.
       if (choice === 'mine') {
         await expectSaved(page);
       }
