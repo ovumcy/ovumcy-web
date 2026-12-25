@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 	"gorm.io/gorm"
 )
 
@@ -165,5 +168,17 @@ func TestOnboardingShownStartIsTheStoredDateInAZoneThatSkippedIt(t *testing.T) {
 	}
 	if got := page.shown(t, "Pacific/Apia"); got != "2011-12-30" {
 		t.Fatalf("shown_start = %q, want the stored date", got)
+	}
+}
+
+// A step-1 write that failed for any other reason stays the save failure.
+func TestMapOnboardingStep1SaveError(t *testing.T) {
+	changed := mapOnboardingStep1SaveError(fmt.Errorf("step 1: %w", services.ErrOnboardingStartChanged))
+	if changed.Status != fiber.StatusConflict || changed.Key != "onboarding start changed elsewhere" {
+		t.Errorf("changed start: %d %q", changed.Status, changed.Key)
+	}
+	fault := mapOnboardingStep1SaveError(errors.New("database is locked"))
+	if fault.Status != fiber.StatusInternalServerError || fault.Key != "failed to save onboarding step" {
+		t.Errorf("storage fault: %d %q", fault.Status, fault.Key)
 	}
 }
