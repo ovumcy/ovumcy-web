@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
@@ -36,7 +38,11 @@ func (handler *Handler) RemoveWebhookDestination(c fiber.Ctx) error {
 	}
 
 	if err := handler.webhookSettingsSvc.RemoveWebhookDestination(c.Context(), user.ID, formBodyValue(c, "shown_webhook")); err != nil {
-		return handler.failEgressMutation(c, webhookRemoveMutation, user, mapSettingsWebhookSaveError(err), egressResultWebhook, "")
+		spec := settingsWebhookUpdateErrorSpec()
+		if errors.Is(err, services.ErrWebhookConfigVersionChanged) {
+			spec = settingsWebhookConflictErrorSpec()
+		}
+		return handler.failEgressMutation(c, webhookRemoveMutation, user, spec, egressResultWebhook, "")
 	}
 
 	handler.logMutationSuccess(c, webhookRemoveMutation)

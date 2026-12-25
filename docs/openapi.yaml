@@ -4240,6 +4240,14 @@ paths:
               example:
                 error: "csrf_refused"
                 error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
+        '409':
+          description: |
+            `webhook settings changed elsewhere` (see `shown_webhook`) or
+            `settings form account changed` (the page that sent the form was rendered for another
+            account). Nothing was removed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
         '500':
           description: Persistence failed. Carries no endpoint.
           content:

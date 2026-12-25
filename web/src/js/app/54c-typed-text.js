@@ -12,6 +12,22 @@
     "form[data-settings-calendar-feed-rotate]"
   ].join(", ");
   var typedTextByTarget = new WeakMap();
+  // The fingerprints of what a form was shown, kept like a base value. The
+  // address one is not among them: the redrawn card names the current address.
+  var SHOWN_FIELDS = ["shown_rule", "shown_webhook"];
+
+  // Empty when the form takes the server's: it was sent itself, or the endpoint
+  // was removed from this very page, which is no change made elsewhere.
+  function keptShownFields(form, sent) {
+    if (form === sent || (sent && sent.hasAttribute("data-settings-webhook-remove"))) {
+      return [];
+    }
+    return SHOWN_FIELDS.filter(function (name) {
+      return !!form.elements.namedItem(name);
+    }).map(function (name) {
+      return { name: name, value: form.elements.namedItem(name).value };
+    });
+  }
 
   function typedFormKey(form) {
     return ["hx-post", "hx-patch"].map(function (name) {
@@ -50,6 +66,7 @@
           // so a value changed since is still refused when it is saved. The
           // answer's own form takes the base the server drew.
           base: base && form !== detail.elt ? base.value : null,
+          shown: keptShownFields(form, detail.elt),
           form: typedFormKey(form),
           account: typedFormAccount(form),
           name: control.name,
@@ -70,6 +87,12 @@
     if (base) {
       base.value = noted.base;
     }
+    noted.shown.forEach(function (kept) {
+      var field = control.form.elements.namedItem(kept.name);
+      if (field) {
+        field.value = kept.value;
+      }
+    });
     if (control.type === "checkbox") {
       control.checked = noted.checked;
     } else {

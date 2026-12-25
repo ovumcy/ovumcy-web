@@ -53,6 +53,11 @@ A restored file is read more leniently in some places and more strictly in other
 - **Symptom changed elsewhere.** A symptom's edit form also sends the name and icon it showed (`base_name`,
   `base_icon`). A field left as shown is not written. An edited one is refused, with everything else in the
   form, when the stored value has changed since. A field sent without its base value is written as sent.
+- **Notification settings changed elsewhere.** The webhook Save and Remove forms send a fingerprint of the
+  address and switches they showed (`shown_webhook`), a reminder's edit and remove forms one of the rule
+  (`shown_rule`), and a reminder form that sends its label one of the address its warning named
+  (`shown_webhook_address`). Nothing is written when what was shown has changed since. A request without a
+  field is not checked against it.
 - **Flow and period.** A day that is not a period day has no flow and cannot start a cycle.
 - **Period and pregnancy test.** Neither can be newly recorded more than 2 days ahead.
 - **Temperature details.** Time, site, "new thermometer" and "leave out of the check" are kept only
