@@ -233,7 +233,7 @@ Run it as an unprivileged user that owns both directories. Leave `CALENDAR_FEED_
 <a id="manual" name="manual"></a>
 ### From source
 
-A binary started this way listens on `PORT` (default `8080`) on every IPv4 interface. Set `LISTEN_ADDRESS` to one IP address, such as `127.0.0.1` or `::1`, to listen on that address alone, or to `::` to listen on every IPv4 and IPv6 interface; filter IPv6 in the host firewall before you do. `HOST_BIND_ADDRESS` has no effect outside compose.
+The examples below listen on `127.0.0.1` alone, on `PORT` (default `8080`). With `LISTEN_ADDRESS` unset the binary listens on every IPv4 interface. Set it to one IP address, such as `127.0.0.1` or `::1`, to listen on that address alone, or to `::` to listen on every IPv4 and IPv6 interface; filter IPv6 in the host firewall before you do. `HOST_BIND_ADDRESS` has no effect outside compose.
 
 Requirements:
 
