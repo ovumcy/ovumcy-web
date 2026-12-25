@@ -35,15 +35,14 @@ func (handler *Handler) setRefusedDayWriteHeaders(c fiber.Ctx, request upsertDay
 	}
 }
 
-// setCurrentPeriodOffHeaders sends the question the stored day's period toggle
-// asks now. When it cannot be read no header goes out, and the form keeps the
-// question it has.
+// setCurrentPeriodOffHeaders sends the question the day's period toggle asks
+// now. Only the un-tick of a ticked day is refused this way, and the stored
+// start can tick a day that has no row, so the day is not read again. When the
+// effect cannot be resolved no header goes out, and the form keeps the question
+// it has.
 func (handler *Handler) setCurrentPeriodOffHeaders(c fiber.Ctx, user *models.User, day time.Time, location *time.Location) {
-	entry, err := handler.dayService.FetchLogByDate(c.Context(), user.ID, day, location)
-	if err != nil {
-		return // codecov:ignore -- the refused write read this row a moment ago
-	}
-	if effect, err := handler.dayService.ResolvePeriodOff(c.Context(), user, entry, day, handler.clockNow().In(location), location); err == nil {
+	ticked := models.DailyLog{IsPeriod: true}
+	if effect, err := handler.dayService.ResolvePeriodOff(c.Context(), user, ticked, day, handler.clockNow().In(location), location); err == nil {
 		handler.setPeriodOffConfirmHeader(c, effect)
 	}
 }
