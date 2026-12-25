@@ -243,3 +243,27 @@ func TestMapLocalPasswordSetupReauthError(t *testing.T) {
 		})
 	}
 }
+
+// A body the binder cannot decode starts no provider round trip.
+func TestOIDCStartLocalPasswordSetupRefusesABodyItCannotDecode(t *testing.T) {
+	t.Parallel()
+
+	fixture := newOIDCStepupFixture(t, "stepup-start-broken-body@example.com")
+	csrfCookie, csrfToken := fixture.settingsCSRF(t)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/users/current/password/step-up", strings.NewReader(`{"new_password":`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("X-CSRF-Token", csrfToken)
+	request.Header.Set("Cookie", settingsCookieHeader(fixture.authCookie, csrfCookie))
+	response := mustAppResponse(t, fixture.app, request)
+
+	assertStatusCode(t, response, http.StatusBadRequest)
+	if got := readAPIError(t, response.Body); got != "invalid settings input" {
+		t.Fatalf("error = %q, want %q", got, "invalid settings input")
+	}
+	for _, cookie := range response.Cookies() {
+		if cookie.Name == secureWireName(t, oidcStepupCookieName) && cookie.Value != "" {
+			t.Fatal("a body that could not be decoded started a step-up")
+		}
+	}
+}

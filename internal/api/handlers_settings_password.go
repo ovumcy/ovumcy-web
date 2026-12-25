@@ -88,9 +88,11 @@ const localPasswordSetupStartAction = "auth.local_password_setup.start" // #nose
 func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	user, ok := currentUser(c)
 	if !ok {
+		// codecov:ignore:start -- mounted on the usersCurrent group behind AuthRequired.
 		spec := unauthorizedErrorSpec()
 		handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 		return handler.respondMappedError(c, spec)
+		// codecov:ignore:end
 	}
 	if user.LocalAuthEnabled {
 		spec := settingsInvalidInputErrorSpec()
