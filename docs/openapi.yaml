@@ -3336,7 +3336,7 @@ paths:
         mark, the stored onboarding start, the following days it would clear,
         whether cycle boundaries move — is no longer what the page showed
         (`day period change needs review`), or when it clears a temperature
-        whose measurement details changed since (`day changed elsewhere`). An
+        whose measurement details or exclusion changed since (`day changed elsewhere`). An
         accepted HTMX save over the day the page showed answers the next
         value in `X-Ovumcy-Day-Shown`; a refused un-tick answers it beside the
         current question in `X-Ovumcy-Period-Off-Confirm`. `PUT` reads the same

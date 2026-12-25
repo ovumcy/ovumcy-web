@@ -32,7 +32,13 @@ type dayShownPage struct {
 
 func newDayShownPage(t *testing.T, email string, row models.DailyLog) dayShownPage {
 	t.Helper()
-	app, database := newOnboardingTestApp(t)
+	return newDayShownPageOn(t, false, email, row)
+}
+
+// newDayShownPageOn is newDayShownPage on either engine.
+func newDayShownPageOn(t *testing.T, postgres bool, email string, row models.DailyLog) dayShownPage {
+	t.Helper()
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{postgres: postgres})
 	user := createOnboardingTestUser(t, database, email, "StrongPass1", true)
 	day := time.Now().UTC().AddDate(0, 0, -60).Truncate(24 * time.Hour)
 	row.UserID, row.Date = user.ID, day
