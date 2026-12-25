@@ -23,17 +23,22 @@
       carried.value = field.value;
     });
 
-    // A page brought back from the back-forward cache still holds the address,
-    // for whoever pressed Back. It is loaded anew instead.
+    // Back must not show the address to whoever pressed it. A page brought back
+    // from the back-forward cache still holds it and is loaded anew; on a page
+    // fetched again the browser refills what was typed, which is undone.
     window.addEventListener("pageshow", function (event) {
-      if (!event.persisted) {
+      var entry = window.performance.getEntriesByType("navigation")[0];
+      if (event.persisted) {
+        Array.prototype.forEach.call(document.querySelectorAll("[data-signed-out-email], [data-language-switch-form] input[name='email']"), function (input) {
+          input.value = "";
+          input.setAttribute("value", "");
+        });
+        window.location.reload();
         return;
       }
-      Array.prototype.forEach.call(document.querySelectorAll("[data-signed-out-email], [data-language-switch-form] input[name='email']"), function (input) {
-        input.value = "";
-        input.setAttribute("value", "");
-      });
-      window.location.reload();
+      if (entry && entry.type === "back_forward") {
+        field.value = field.defaultValue;
+      }
     });
   }
 
