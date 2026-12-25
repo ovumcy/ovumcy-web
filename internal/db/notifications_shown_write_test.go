@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"gorm.io/gorm"
 )
 
 // The writes behind the outdated notification forms (WEB-657): a pinned removal
@@ -85,5 +86,64 @@ func assertOutdatedNotificationWritesRefused(t *testing.T, users *UserRepository
 	}
 	if err := rules.Delete(ctx, user.ID, rule.ID, pass); err != nil {
 		t.Fatalf("delete the guard allows: %v", err)
+	}
+}
+
+// A read or a write the store cannot finish surfaces as itself, never as "changed
+// elsewhere", and leaves the rows alone.
+func TestGuardedNotificationWritesSurfaceAStoreFailure(t *testing.T) {
+	ctx := context.Background()
+	users := openWebhookRepoForTest(t)
+	rules := NewCycleDayReminderRepository(users.database)
+	user := createUserForTimezoneTest(t, users, "shown-faults@example.com")
+	if err := users.SaveWebhookSettings(ctx, user.ID, models.WebhookSettingsColumns{Enabled: true, EncryptedURL: "sealed", ExpectedConfigVersion: reloadUserForWebhook(t, users, user.ID).WebhookConfigVersion}); err != nil {
+		t.Fatalf("save webhook: %v", err)
+	}
+	rule := createCycleDayRuleForTest(t, rules, user.ID, 5, 9)
+	pass := func(models.CycleDayReminder, string) error { return nil }
+
+	if err := rules.Delete(ctx, user.ID+1000, rule.ID, pass); !errors.Is(err, ErrUserOwnerRequired) {
+		t.Fatalf("guarded delete for a missing owner: got %v", err)
+	}
+
+	injected := errors.New("injected")
+	failTable := ""
+	if err := users.database.Callback().Query().Before("gorm:query").Register("test:fail_guard_read", func(tx *gorm.DB) {
+		if failTable != "" && tx.Statement.Table == failTable {
+			_ = tx.AddError(injected)
+		}
+	}); err != nil {
+		t.Fatalf("register read fault: %v", err)
+	}
+	for _, table := range []string{"users", "cycle_day_reminders"} {
+		failTable = table
+		if err := rules.Delete(ctx, user.ID, rule.ID, pass); !errors.Is(err, injected) {
+			t.Fatalf("guarded delete with %s unreadable: got %v", table, err)
+		}
+	}
+	failTable = ""
+
+	failRemoval := true
+	if err := users.database.Callback().Update().Before("gorm:update").Register("test:fail_removal", func(tx *gorm.DB) {
+		columns, ok := tx.Statement.Dest.(map[string]any)
+		if _, removes := columns["webhook_url"]; ok && removes && failRemoval {
+			_ = tx.AddError(injected)
+		}
+	}); err != nil {
+		t.Fatalf("register write fault: %v", err)
+	}
+	before := reloadUserForWebhook(t, users, user.ID)
+	if err := users.RemoveWebhookDestination(ctx, user.ID, before.WebhookConfigVersion); !errors.Is(err, injected) {
+		t.Fatalf("removal with a failing write: got %v", err)
+	}
+	failRemoval = false
+
+	after := reloadUserForWebhook(t, users, user.ID)
+	if after.WebhookURL != "sealed" || after.WebhookConfigVersion != before.WebhookConfigVersion {
+		t.Fatal("a failed removal changed the row")
+	}
+	stored, err := rules.ListByUser(ctx, user.ID)
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("a failed delete changed the rules: %d, %v", len(stored), err)
 	}
 }

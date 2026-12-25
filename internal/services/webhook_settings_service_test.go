@@ -603,6 +603,17 @@ func TestSaveWebhookSettingsFromFormLoadErrorPropagates(t *testing.T) {
 	}
 }
 
+// A removal that says what its page showed reads the row first; when that read
+// fails, the failure surfaces as itself and not as a page conflict.
+func TestRemoveWebhookDestinationLoadErrorPropagates(t *testing.T) {
+	svc, repo := newWebhookServiceForTest()
+	repo.loadErr = errors.New("load boom")
+
+	if err := svc.RemoveWebhookDestination(context.Background(), 25, "shown"); !errors.Is(err, repo.loadErr) {
+		t.Fatalf("expected the load error, got %v", err)
+	}
+}
+
 // TestBuildWebhookURLDisplay covers the render-safe readability/host projection:
 // it exposes the hostname only (never the path/query/userinfo secret), reports
 // absent for an empty value, and reports UNREADABLE — not merely hostless — for
