@@ -1083,7 +1083,18 @@
   // failure is reported by the save-status swap instead. The finalizer only
   // stands the row down.
   function finalizeDashboardManualSave(form) {
+    var sentVersion;
     if (!form) {
+      return;
+    }
+    sentVersion = form.__ovumcyDayPatchSentVersion;
+    delete form.__ovumcyDayPatchSentVersion;
+    // An edit made after the request left is not in it: its mark and its
+    // pending autosave stay.
+    if (sentVersion !== undefined && (form.__ovumcyAutosaveVersion || 0) !== sentVersion) {
+      if (!form.__ovumcyAutosaveInFlight) {
+        setDashboardAutosaveIndicator(form, "idle");
+      }
       return;
     }
     clearDashboardAutosaveTimers(form);
@@ -1787,6 +1798,7 @@
       return entry[0] !== "csrf_token";
     });
     form.__ovumcyDayPatchSentSequence = nextDaySaveSequence(form);
+    form.__ovumcyDayPatchSentVersion = form.__ovumcyAutosaveVersion || 0;
   }
 
   // An accepted save is the new base: the next edit is based on what it left —
