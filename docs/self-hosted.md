@@ -1018,8 +1018,11 @@ Leave `SECRET_KEY` as it is for the upgrade. If you want a new key, rotate it af
   - The question now names every start the new one would replace, uncertain ones included, and is asked again if they change before you answer.
   - A script that marks starts with `replace_existing=true` gets `409` when more than one would be replaced. It must name them in `replace_dates` ([openapi.yaml](openapi.yaml)).
 - **An old Settings page no longer puts the previous period start back.** Up to v3.0.1, saving anything in the cycle form from a page opened before the start was changed elsewhere restored the old start, and could remove the newer one from the calendar.
-  - The page must be reloaded once after the upgrade: one that stayed open since before it still saves the old way.
   - A script that sends `last_period_start` works as before. It can also send `last_period_start_shown`, the start it last read, and gets `409` when the stored one has changed since ([openapi.yaml](openapi.yaml)).
+- **Reload every Ovumcy page that stayed open during the upgrade.** From 3.1.0 a page says what it showed, and a save is refused when that has changed elsewhere since: days, cycle starts, symptoms, reminders, webhooks and the calendar link. Nothing is written then, and the message asks to check the current state or to reload.
+  - A page opened before the upgrade does not say it, so until it is reloaded it still saves the old way.
+  - Its settings forms that ask for the password are refused until it is reloaded, and so are the ones that link or unlink a sign-in provider.
+  - A script that sends JSON and names none of the new fields works as before ([openapi.yaml](openapi.yaml)).
 - **New passwords follow other rules.** The rules apply when a password is set; every existing one keeps working.
   - An uppercase letter, a lowercase letter and a digit are no longer required. The minimum is still 8 characters.
   - A common password, or one that contains the product name, a part of the account's email or the host of `PUBLIC_BASE_URL`, is refused.
