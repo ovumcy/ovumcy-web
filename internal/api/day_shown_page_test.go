@@ -243,3 +243,25 @@ func TestAnOutdatedPageCannotUntickOverAWiderReach(t *testing.T) {
 		})
 	}
 }
+
+// A day can be ticked by the stored start alone, with no row. The refusal of
+// its un-tick still has to carry the question, or the next one passes unasked.
+func TestARefusedUntickOfAStoredStartStillAsks(t *testing.T) {
+	page := newDayShownPage(t, "shown-start@example.com", models.DailyLog{IsPeriod: true, Flow: models.FlowLight})
+	shown := page.shown(t)
+
+	// Elsewhere the day is deleted, then named the period start in Settings.
+	if err := page.db.Where("user_id = ?", page.user.ID).Delete(&models.DailyLog{}).Error; err != nil {
+		t.Fatalf("delete the day elsewhere: %v", err)
+	}
+	if err := page.db.Model(&models.User{}).Where("id = ?", page.user.ID).Update("last_period_start", page.day).Error; err != nil {
+		t.Fatalf("store the start: %v", err)
+	}
+	response := page.send(t, http.MethodPatch, url.Values{"is_period": {"false"}, "base_is_period": {"true"}, "shown_day": {shown}})
+	if response.StatusCode != http.StatusConflict {
+		t.Fatalf("un-tick from the outdated page: status %d, want 409", response.StatusCode)
+	}
+	if response.Header.Get(periodOffConfirmHeader) == "" {
+		t.Fatal("the refusal carries no question for the next un-tick")
+	}
+}
