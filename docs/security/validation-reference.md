@@ -44,6 +44,11 @@ A restored file is read more leniently in some places and more strictly in other
 - **Last period start changed elsewhere.** The Settings form also sends the start it was opened with. An
   untouched start is not saved again. An edited one is refused, with everything else in the form, when the
   stored start has changed since the page was opened.
+- **Day changed since the page was opened.** A day form also sends a fingerprint of the day as the page
+  showed it (`shown_day`). Nothing is written when a delete from that page, or a full save without
+  JavaScript, would replace a day that has changed since; when un-ticking the period would now do something
+  other than what the page showed; or when clearing a temperature would drop details added since. A request
+  without the field, as an API client sends, is not checked this way.
 - **Flow and period.** A day that is not a period day has no flow and cannot start a cycle.
 - **Period and pregnancy test.** Neither can be newly recorded more than 2 days ahead.
 - **Temperature details.** Time, site, "new thermometer" and "leave out of the check" are kept only
