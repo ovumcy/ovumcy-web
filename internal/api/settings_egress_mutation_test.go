@@ -588,7 +588,7 @@ func (failingWebhookRepo) LoadSettingsByID(context.Context, uint) (models.User, 
 	return models.User{}, errors.New("load not expected on this path")
 }
 
-func (failingWebhookRepo) RemoveWebhookDestination(context.Context, uint) error {
+func (failingWebhookRepo) RemoveWebhookDestination(context.Context, uint, ...int) error {
 	return errors.New("remove failed")
 }
 

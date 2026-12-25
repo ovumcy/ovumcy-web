@@ -125,6 +125,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"webhook url port not allowed":                    "settings.error.webhook_url_port_not_allowed",
 	"webhook url unreadable":                          "settings.error.webhook_url_unreadable",
 	"webhook settings changed elsewhere":              "settings.error.webhook_save_conflict",
+	"cycle day reminder changed elsewhere":            "settings.error.cycle_day_reminder_changed",
 	"period start changed elsewhere":                  "settings.error.period_start_changed",
 	"failed to update webhook settings":               "settings.error.webhook_update_failed",
 	"webhook test unavailable":                        "settings.error.webhook_test_unavailable",

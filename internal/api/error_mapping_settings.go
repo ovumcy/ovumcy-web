@@ -300,6 +300,9 @@ func settingsWebhookConflictErrorSpec() APIErrorSpec {
 // mapCycleDayReminderDeleteError maps a removal, which reads no body: only
 // not-found or an internal failure can come back.
 func mapCycleDayReminderDeleteError(err error) APIErrorSpec {
+	if errors.Is(err, services.ErrCycleDayReminderChanged) {
+		return settingsCycleDayReminderConflictErrorSpec()
+	}
 	if errors.Is(err, services.ErrCycleDayReminderNotFound) {
 		return settingsFormErrorSpec(fiber.StatusNotFound, APIErrorCategoryNotFound, "cycle day reminder not found")
 	}
@@ -311,6 +314,8 @@ func mapCycleDayReminderError(err error) APIErrorSpec {
 		return spec
 	}
 	switch {
+	case errors.Is(err, services.ErrCycleDayReminderChanged):
+		return settingsCycleDayReminderConflictErrorSpec()
 	case errors.Is(err, errCycleDayReminderMalformedBody):
 		return settingsInvalidInputErrorSpec()
 	case errors.Is(err, services.ErrCycleDayReminderInvalidDay):
@@ -327,6 +332,12 @@ func mapCycleDayReminderError(err error) APIErrorSpec {
 		return settingsFormErrorSpec(fiber.StatusNotFound, APIErrorCategoryNotFound, "cycle day reminder not found")
 	}
 	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to update cycle day reminders")
+}
+
+// settingsCycleDayReminderConflictErrorSpec refuses a reminder write from a page
+// that showed a rule or a label destination changed since.
+func settingsCycleDayReminderConflictErrorSpec() APIErrorSpec {
+	return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "cycle day reminder changed elsewhere")
 }
 
 // settingsCalendarFeedUpdateErrorSpec is the internal-failure spec for the .ics

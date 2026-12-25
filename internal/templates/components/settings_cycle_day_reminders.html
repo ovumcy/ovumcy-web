@@ -30,6 +30,8 @@
       <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
       <input type="hidden" name="_method" value="PATCH">
       <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
+      <input type="hidden" name="shown_rule" value="{{.Shown}}">
+      <input type="hidden" name="shown_webhook_address" value="{{$.Egress.CycleDay.AddressShown}}">
       {{template "settings_cycle_day_reminder_fields" (dict "Messages" $.Messages "ID" (printf "cycle-day-reminder-%d" .ID) "View" $.Egress.CycleDay "CycleDay" .CycleDay "Hour" .RemindAtHour "Label" .Label "SendLabel" .SendLabel)}}
       <div class="settings-form-actions">
         <button type="submit" class="btn-secondary">{{t $.Messages "settings.cycle_day_reminders.save"}}</button>
@@ -47,6 +49,7 @@
       <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
       <input type="hidden" name="_method" value="DELETE">
       <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
+      <input type="hidden" name="shown_rule" value="{{.Shown}}">
       <button type="submit" class="btn-secondary">{{t $.Messages "settings.cycle_day_reminders.remove"}}</button>
     </form>
   </div>
@@ -68,6 +71,7 @@
       data-settings-unsaved-cancel="{{t .Messages "settings.draft.stay"}}">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
+      <input type="hidden" name="shown_webhook_address" value="{{.Egress.CycleDay.AddressShown}}">
       {{template "settings_cycle_day_reminder_fields" (dict "Messages" .Messages "ID" "cycle-day-reminder-new" "View" .Egress.CycleDay "CycleDay" "" "Hour" 9 "Label" "" "SendLabel" false)}}
       <div class="settings-form-actions">
         <button

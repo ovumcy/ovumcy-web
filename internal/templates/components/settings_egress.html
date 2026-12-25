@@ -72,6 +72,7 @@
         data-save-feedback>
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
+        <input type="hidden" name="shown_webhook" value="{{.Egress.WebhookShown}}">
 
         <div class="space-y-2" data-focus-scroll-anchor>
           <label class="field-label" for="settings-webhook-url">{{t .Messages "settings.webhook.url_label"}}</label>
@@ -171,12 +172,11 @@
           data-settings-webhook-remove>
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
           <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
-          {{/* Without JavaScript this form POSTs to its action, which is the
-               SAVE endpoint - the DELETE verb is htmx's alone. The flag makes
-               that fallback perform the removal it is labelled with, instead of
-               an empty save that would merely switch delivery off and leave the
-               endpoint stored. */}}
-          <input type="hidden" name="webhook_remove_url" value="true">
+          {{/* Without JavaScript the form POSTs, and the override makes it the
+               same DELETE htmx sends: the save route would rewrite both
+               notification types from a form that carries neither. */}}
+          <input type="hidden" name="_method" value="DELETE">
+          <input type="hidden" name="shown_webhook" value="{{.Egress.WebhookShown}}">
           <button type="submit" class="btn-secondary">{{t .Messages "settings.egress.webhook.remove"}}</button>
         </form>
       </div>

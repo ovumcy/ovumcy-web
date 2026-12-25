@@ -82,12 +82,12 @@ func (store *fakeCycleDayReminderStore) ListByUser(_ context.Context, userID uin
 	return store.rules, store.err
 }
 
-func (store *fakeCycleDayReminderStore) Create(_ context.Context, userID uint, input models.CycleDayReminderInput) error {
+func (store *fakeCycleDayReminderStore) Create(_ context.Context, userID uint, input models.CycleDayReminderInput, _ ...models.CycleDayReminderGuard) error {
 	store.calls = append(store.calls, fakeCycleDayReminderStoreCall{op: "create", userID: userID, input: input})
 	return store.err
 }
 
-func (store *fakeCycleDayReminderStore) UpdateReportingLabelCleared(_ context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) (bool, error) {
+func (store *fakeCycleDayReminderStore) UpdateReportingLabelCleared(_ context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput, _ ...models.CycleDayReminderGuard) (bool, error) {
 	store.calls = append(store.calls, fakeCycleDayReminderStoreCall{op: "update", userID: userID, ruleID: ruleID, input: input})
 	if store.err != nil {
 		return false, store.err
@@ -100,7 +100,7 @@ func (store *fakeCycleDayReminderStore) UpdateReportingLabelCleared(_ context.Co
 	return false, nil
 }
 
-func (store *fakeCycleDayReminderStore) Delete(_ context.Context, userID uint, ruleID uint) error {
+func (store *fakeCycleDayReminderStore) Delete(_ context.Context, userID uint, ruleID uint, _ ...models.CycleDayReminderGuard) error {
 	store.calls = append(store.calls, fakeCycleDayReminderStoreCall{op: "delete", userID: userID, ruleID: ruleID})
 	return store.err
 }
@@ -300,6 +300,6 @@ type updateFailingReminderStore struct {
 	*fakeCycleDayReminderStore
 }
 
-func (store *updateFailingReminderStore) UpdateReportingLabelCleared(context.Context, uint, uint, models.CycleDayReminderInput) (bool, error) {
+func (store *updateFailingReminderStore) UpdateReportingLabelCleared(context.Context, uint, uint, models.CycleDayReminderInput, ...models.CycleDayReminderGuard) (bool, error) {
 	return false, ErrCycleDayReminderNotFound
 }

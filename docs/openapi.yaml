@@ -679,6 +679,18 @@ components:
         send_label:
           type: boolean
           description: Opt-in to include the label in the webhook payload.
+        shown_rule:
+          type: string
+          description: |
+            Optional, posted back by a rendered edit form: an opaque fingerprint of the rule the
+            page showed. When sent and the stored rule has changed since, the edit is refused with
+            `409 cycle day reminder changed elsewhere` and nothing is written. Ignored on the add.
+        shown_webhook_address:
+          type: string
+          description: |
+            Optional, posted back by a rendered form: an opaque fingerprint of the webhook
+            address the label warning named. When sent with `send_label` true and the address has
+            been saved since, the write is refused the same way.
 
     CalendarFeedRevoked:
       type: object
@@ -2008,6 +2020,12 @@ components:
         webhook_remove_url:
           type: boolean
           description: When true, clears the stored endpoint and forces delivery off. Takes precedence over webhook_url.
+        shown_webhook:
+          type: string
+          description: |
+            Optional, posted back by the rendered Save and Remove forms: an opaque fingerprint of
+            the stored address and switches the page showed. When sent and they have been written
+            since, nothing is written and the answer is `409 webhook settings changed elsewhere`.
       additionalProperties: false
 
     CalendarFeedIssueForm:
@@ -4191,6 +4209,12 @@ paths:
         It never decrypts the stored ciphertext, which is what makes an endpoint
         this instance can no longer read (after a `SECRET_KEY` rotation) still
         withdrawable. Idempotent. Does NOT bump `auth_session_version`.
+
+        The rendered Remove form also sends `shown_webhook`, an optional
+        form-encoded body field (see `WebhookSettings`): when the settings have
+        been written since that page, nothing is removed and the answer is
+        `409 webhook settings changed elsewhere`. Without JavaScript the form
+        arrives as `POST` with `_method=DELETE`.
       responses:
         '200':
           description: Endpoint withdrawn.
@@ -4463,8 +4487,9 @@ paths:
         '409':
           description: |
             `duplicate cycle day reminder` (another of the owner's rules already holds this day and
-            hour) or `settings form account changed` (the page that sent the form was rendered for
-            another account). Nothing was written.
+            hour), `cycle day reminder changed elsewhere` (see `shown_rule` and
+            `shown_webhook_address`) or `settings form account changed` (the page that sent the
+            form was rendered for another account). Nothing was written.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
@@ -4492,6 +4517,10 @@ paths:
 
         Answers like `POST /api/v1/users/current/cycle-day-reminders`. A browser form submitted
         without JavaScript arrives as DELETE through the form's hidden `_method` field.
+
+        The rendered form also sends `shown_rule`, an optional form-encoded body field: when the
+        rule has changed since that page, it is kept and the answer is
+        `409 cycle day reminder changed elsewhere`.
       responses:
         '200':
           description: Rule removed.
@@ -4531,7 +4560,7 @@ paths:
         '409':
           description: |
             `settings form account changed`: the page that sent the form was rendered for another
-            account. Nothing was removed.
+            account. `cycle day reminder changed elsewhere`: see `shown_rule`. Nothing was removed.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }

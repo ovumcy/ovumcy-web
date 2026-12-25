@@ -125,6 +125,8 @@ type webhookSettingsInput struct {
 	NotifyPeriod    bool   `json:"webhook_notify_period" form:"webhook_notify_period"`
 	NotifyOvulation bool   `json:"webhook_notify_ovulation" form:"webhook_notify_ovulation"`
 	RemoveURL       bool   `json:"webhook_remove_url" form:"webhook_remove_url"`
+	// Shown is the fingerprint the rendered form posts back; optional.
+	Shown string `json:"shown_webhook" form:"shown_webhook"`
 }
 
 type passwordProtectedSettingsInput struct {

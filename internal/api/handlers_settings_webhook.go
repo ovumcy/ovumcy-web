@@ -48,6 +48,7 @@ func (handler *Handler) UpdateWebhookSettings(c fiber.Ctx) error {
 		// "keep" field, never a replacement that stores no endpoint.
 		URLProvided: strings.TrimSpace(input.URL) != "",
 		RemoveURL:   input.RemoveURL,
+		Shown:       input.Shown,
 	}
 	if err := handler.webhookSettingsSvc.SaveWebhookSettingsFromForm(c.Context(), user.ID, form); err != nil {
 		// The typed URL is handed back only when the service refused it as a URL,
@@ -130,5 +131,6 @@ func parseWebhookSettingsInput(c fiber.Ctx) (webhookSettingsInput, error) {
 		NotifyPeriod:    services.ParseBoolLike(formBodyValue(c, "webhook_notify_period")),
 		NotifyOvulation: services.ParseBoolLike(formBodyValue(c, "webhook_notify_ovulation")),
 		RemoveURL:       services.ParseBoolLike(formBodyValue(c, "webhook_remove_url")),
+		Shown:           formBodyValue(c, "shown_webhook"),
 	}, nil
 }

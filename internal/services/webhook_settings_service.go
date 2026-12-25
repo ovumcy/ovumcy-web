@@ -97,6 +97,10 @@ type WebhookSettingsFormUpdate struct {
 	// RemoveURL is the explicit "remove endpoint" affordance: it clears the
 	// stored URL and forces delivery off, taking precedence over URLProvided.
 	RemoveURL bool
+	// Shown is the fingerprint of what the page's form showed (webhookShown).
+	// A save from a page the row has moved on from is refused; empty is a caller
+	// that rendered no page.
+	Shown string
 }
 
 // WebhookSettingsRepository is the narrow persistence surface the webhook
@@ -113,7 +117,7 @@ type WebhookSettingsRepository interface {
 	// RemoveWebhookDestination withdraws the endpoint WITHOUT touching the
 	// per-kind opt-ins or the shared lead window, which SaveWebhookSettings
 	// cannot express: it writes all three unconditionally.
-	RemoveWebhookDestination(ctx context.Context, userID uint) error
+	RemoveWebhookDestination(ctx context.Context, userID uint, expectedVersion ...int) error
 }
 
 // WebhookSettingsService owns the business logic for persisting an owner's
@@ -435,6 +439,10 @@ func (service *WebhookSettingsService) SaveWebhookSettingsFromForm(ctx context.C
 	// all, since it re-stores the endpoint the read returned -- so the write is
 	// pinned to it and a removal landing in between wins.
 	update.ConfigVersion = current.WebhookConfigVersion
+	// Compared over the same read the write is pinned to.
+	if !ShownHolds(form.Shown, webhookShown(current.WebhookURL, current.WebhookEnabled, current.WebhookNotifyPeriod, current.WebhookNotifyOvulation)) {
+		return ErrWebhookConfigVersionChanged
+	}
 
 	switch {
 	case form.RemoveURL:
@@ -560,6 +568,19 @@ func (service *WebhookSettingsService) BuildWebhookURLDisplay(userID uint, encry
 // destination" on its own -- SaveWebhookSettings always writes the kinds and the
 // lead window too, so a thin caller reaching for it would silently narrow the
 // window to zero.
-func (service *WebhookSettingsService) RemoveWebhookDestination(ctx context.Context, userID uint) error {
-	return service.users.RemoveWebhookDestination(ctx, userID)
+//
+// shown is the fingerprint of what the Remove form showed; a page the row has
+// moved on from is refused with ErrWebhookConfigVersionChanged.
+func (service *WebhookSettingsService) RemoveWebhookDestination(ctx context.Context, userID uint, shown ...string) error {
+	if len(shown) == 0 || shown[0] == "" {
+		return service.users.RemoveWebhookDestination(ctx, userID)
+	}
+	current, err := service.users.LoadSettingsByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !ShownHolds(shown[0], webhookShown(current.WebhookURL, current.WebhookEnabled, current.WebhookNotifyPeriod, current.WebhookNotifyOvulation)) {
+		return ErrWebhookConfigVersionChanged
+	}
+	return service.users.RemoveWebhookDestination(ctx, userID, current.WebhookConfigVersion)
 }
