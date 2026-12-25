@@ -76,3 +76,24 @@ test("a failed manual save leaves the journal clean and the indicator idle", asy
     "the indicator row reports save state, not save outcome: the failure notice is the save-status swap's job",
   );
 });
+
+// Enter in a journal field sends the form through htmx. Whatever changes after
+// the request left is not in it, so its answer leaves that edit marked.
+for (const successful of [true, false]) {
+  test(`an edit made while a manual save is open stays to be saved (successful: ${successful})`, async () => {
+    const dom = await loadDOMWithScript(APP_BUNDLE, { html: dashboardPage() });
+    const { window } = dom;
+    const form = window.document.querySelector("[data-dashboard-save-form]");
+    const mood = form.querySelector("[name=mood]");
+    const fire = (name, detail) => form.dispatchEvent(new window.CustomEvent(name, { bubbles: true, detail }));
+
+    fire("htmx:config:request", htmx4Detail({ elt: form, request: { method: "PUT", body: new window.FormData(form) } }));
+    mood.checked = true;
+    mood.dispatchEvent(new window.Event("change", { bubbles: true }));
+    fire("htmx:finally:request", htmx4Detail({ elt: form, successful }));
+
+    assert.equal(form.dataset.autosaveDirty, "true");
+    assert.ok(form.__ovumcyAutosaveTimer, "the pending autosave stays armed");
+    window.close();
+  });
+}
