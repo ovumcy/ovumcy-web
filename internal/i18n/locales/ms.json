@@ -181,6 +181,7 @@
   "onboarding.error.period_length_range": "Tempoh haid mesti antara 1 dan 14 hari.",
   "onboarding.error.incomplete": "Lengkapkan langkah persediaan sebelumnya dahulu.",
   "onboarding.error.generic": "Gagal menyimpan data persediaan. Cuba lagi.",
+  "onboarding.error.start_changed": "Tarikh mula haid telah diubah selepas halaman ini dimuatkan. Tiada apa-apa disimpan. Muat semula halaman dan jawab sekali lagi.",
   "onboarding.error.age_group_removed": "Persediaan tidak lagi meminta kumpulan umur. Tetapkannya dalam Tetapan.",
   "settings.title": "Tetapan",
   "settings.cycle.subtitle": "Panjang kitaran dan haid, haid terakhir, matlamat dan peringatan.",

@@ -192,6 +192,7 @@
   "onboarding.error.period_length_range": "La durée des règles doit être comprise entre 1 et 14 jours.",
   "onboarding.error.incomplete": "Veuillez d'abord compléter les étapes précédentes de configuration.",
   "onboarding.error.generic": "Échec de la sauvegarde des données de configuration. Veuillez réessayer.",
+  "onboarding.error.start_changed": "La date de début des règles a été modifiée après le chargement de cette page. Rien n'a été enregistré. Rechargez la page et répondez de nouveau.",
   "onboarding.error.age_group_removed": "La configuration initiale ne demande plus la tranche d'âge. Définissez-la dans les Paramètres.",
 
   "settings.title": "Paramètres",

@@ -4,10 +4,18 @@ import "time"
 
 type onboardingStep1Input struct {
 	LastPeriodStart string `json:"last_period_start" form:"last_period_start"`
+	// ShownStart is read from a JSON body only; a form is asked for the field
+	// by presence (onboardingShownStart).
+	ShownStart *string `json:"shown_start" form:"-"`
 }
+
+// onboardingShownStartFieldName carries the stored start a step-1 page showed.
+const onboardingShownStartFieldName = "shown_start"
 
 type onboardingStep1Values struct {
 	Start time.Time
+	// ShownStart is empty when the request sent no shown_start, else its one value.
+	ShownStart []string
 	// Skip is set when the owner skipped the date; Start is then the zero time
 	// and must not be read.
 	Skip bool

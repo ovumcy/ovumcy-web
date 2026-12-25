@@ -2259,6 +2259,14 @@ components:
           description: >-
             When true the date is not asked for and `last_period_start` is ignored; the
             account is left with no last period start, as after clear-data.
+        shown_start:
+          type: string
+          description: >-
+            Optional. The stored last period start the sending page showed, `YYYY-MM-DD`, or
+            empty when it showed none. When present and the stored start has changed since, the
+            step is refused with `409` and nothing is written, unless the stored start already
+            equals what this request would leave. A value that is not a date is refused the
+            same way. An absent field is not checked.
 
     OnboardingStep2Request:
       type: object
@@ -3036,6 +3044,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/v1/onboarding/steps/2:

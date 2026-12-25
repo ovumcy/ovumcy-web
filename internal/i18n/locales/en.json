@@ -182,6 +182,7 @@
   "onboarding.error.period_length_range": "Period length must be between 1 and 14 days.",
   "onboarding.error.incomplete": "Complete previous onboarding steps first.",
   "onboarding.error.generic": "Failed to save onboarding data. Please try again.",
+  "onboarding.error.start_changed": "The period start date was changed after this page loaded. Nothing was saved. Reload the page and answer again.",
   "onboarding.error.age_group_removed": "Onboarding no longer asks for an age group. Set it in Settings instead.",
   "settings.title": "Settings",
   "settings.cycle.subtitle": "Cycle and period length, your last period, goal and reminders.",

@@ -45,6 +45,7 @@
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
       <input type="hidden" name="client_timezone" value="" data-onboarding-timezone-field>
+      <input type="hidden" name="shown_start" value="{{.ShownStart}}" data-onboarding-shown-start>
 
         <p class="sr-only" id="last-period-start-label">{{t .Messages "onboarding.step1.field"}}</p>
         <div

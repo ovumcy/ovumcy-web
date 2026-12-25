@@ -21,6 +21,7 @@ var (
 	ErrOnboardingStartDateOutOfRange = errors.New("onboarding start date out of range")
 	ErrOnboardingStartDateInvalid    = errors.New("onboarding start date invalid")
 	ErrOnboardingStep2InputInvalid   = errors.New("onboarding step2 input invalid")
+	ErrOnboardingStartChanged        = errors.New("onboarding start changed elsewhere")
 )
 
 type OnboardingUserRepository interface {
@@ -82,10 +83,62 @@ func (service *OnboardingService) withinOwnerSession(ctx context.Context, userID
 	})
 }
 
-func (service *OnboardingService) SaveStep1(ctx context.Context, userID uint, valuesStart time.Time) error {
+// SaveStep1 stores the step-1 start. shownStart is at most one value: the
+// stored start the submitting page showed (see refuseChangedStart).
+func (service *OnboardingService) SaveStep1(ctx context.Context, userID uint, valuesStart time.Time, shownStart ...string) error {
 	return service.withinOwnerSession(ctx, userID, func(tx *OnboardingService) error {
+		if err := tx.refuseChangedStart(ctx, userID, onboardingStartKey(&valuesStart), shownStart); err != nil {
+			return err
+		}
 		return tx.completedOrStepError(ctx, userID, tx.users.SaveOnboardingStep1(ctx, userID, valuesStart))
 	})
+}
+
+// onboardingStartKey is the stored start as a step-1 page carries it: its own
+// UTC calendar date, or "" for none. No account zone takes part, since a zone
+// that skipped a day would give two dates one name.
+func onboardingStartKey(start *time.Time) string {
+	if start == nil {
+		return ""
+	}
+	return start.UTC().Format(time.DateOnly)
+}
+
+// OnboardingShownStart is the value a step-1 page sends back for user.
+func OnboardingShownStart(user *models.User) string {
+	if user == nil {
+		return ""
+	}
+	return onboardingStartKey(user.LastPeriodStart)
+}
+
+// refuseChangedStart refuses a step-1 write from a page whose stored start has
+// changed since it was rendered, so an outdated tab cannot replace or withdraw
+// the date another one saved. A write that sent no value is not checked. A
+// stored start that already equals what this write leaves (want) is a repeat of
+// it and passes. A completed account is left to the write's own refusal.
+func (service *OnboardingService) refuseChangedStart(ctx context.Context, userID uint, want string, shownStart []string) error {
+	if len(shownStart) == 0 {
+		return nil
+	}
+	current, err := service.users.FindByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if current.OnboardingCompleted {
+		return nil
+	}
+	shown := shownStart[0]
+	if shown != "" {
+		if _, err := time.Parse(time.DateOnly, shown); err != nil {
+			return ErrOnboardingStartChanged
+		}
+	}
+	stored := onboardingStartKey(current.LastPeriodStart)
+	if shown != stored && want != stored {
+		return ErrOnboardingStartChanged
+	}
+	return nil
 }
 
 // completedOrStepError reads a refused onboarding write, a step or the
@@ -112,8 +165,11 @@ func (service *OnboardingService) completedOrStepError(ctx context.Context, user
 // so every surface already knows how to render it. The answer itself is not
 // stored: the caller carries it to the completion (see
 // CompleteOnboardingSkippingStart), because the schema has no column for it.
-func (service *OnboardingService) SkipStep1(ctx context.Context, userID uint) error {
+func (service *OnboardingService) SkipStep1(ctx context.Context, userID uint, shownStart ...string) error {
 	return service.withinOwnerSession(ctx, userID, func(tx *OnboardingService) error {
+		if err := tx.refuseChangedStart(ctx, userID, "", shownStart); err != nil {
+			return err
+		}
 		return tx.completedOrStepError(ctx, userID, tx.users.ClearOnboardingStart(ctx, userID))
 	})
 }

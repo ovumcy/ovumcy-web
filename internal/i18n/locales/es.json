@@ -182,6 +182,7 @@
   "onboarding.error.period_length_range": "La duración del periodo debe estar entre 1 y 14 días.",
   "onboarding.error.incomplete": "Completa antes los pasos anteriores de la configuración inicial.",
   "onboarding.error.generic": "No se pudieron guardar los datos iniciales. Inténtalo de nuevo.",
+  "onboarding.error.start_changed": "La fecha de inicio del periodo se cambió después de cargar esta página. No se ha guardado nada. Recarga la página y vuelve a responder.",
   "onboarding.error.age_group_removed": "La configuración inicial ya no pregunta el grupo de edad. Puedes indicarlo en Configuración.",
   "settings.title": "Configuración",
   "settings.cycle.subtitle": "Duración del ciclo y del periodo, último periodo, objetivo y recordatorios.",

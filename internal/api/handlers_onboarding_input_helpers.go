@@ -67,8 +67,9 @@ func (handler *Handler) parseOnboardingStep1Values(c fiber.Ctx, today time.Time,
 	if err := c.Bind().Body(&input); err != nil {
 		return onboardingStep1Values{}, "invalid input"
 	}
+	shownStart := onboardingShownStart(c, input)
 	if onboardingSkipRequested(c) {
-		return onboardingStep1Values{Skip: true}, ""
+		return onboardingStep1Values{Skip: true, ShownStart: shownStart}, ""
 	}
 	parsedDay, err := handler.onboardingSvc.ValidateAndParseStep1StartDate(input.LastPeriodStart, today, location)
 	if err != nil {
@@ -86,8 +87,24 @@ func (handler *Handler) parseOnboardingStep1Values(c fiber.Ctx, today time.Time,
 	}
 
 	return onboardingStep1Values{
-		Start: parsedDay,
+		Start:      parsedDay,
+		ShownStart: shownStart,
 	}, ""
+}
+
+// onboardingShownStart is the request's shown_start: empty when it sent none,
+// one value otherwise, "" included (the page showed no stored start).
+func onboardingShownStart(c fiber.Ctx, input onboardingStep1Input) []string {
+	if hasJSONBody(c) {
+		if input.ShownStart == nil {
+			return nil
+		}
+		return []string{*input.ShownStart}
+	}
+	if !onboardingNonJSONBodyHasField(c, onboardingShownStartFieldName) {
+		return nil
+	}
+	return []string{formBodyValue(c, onboardingShownStartFieldName)}
 }
 
 // onboardingStep2CarriesRemovedAgeGroup reports whether the step-2 request

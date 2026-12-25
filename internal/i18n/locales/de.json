@@ -182,6 +182,7 @@
   "onboarding.error.period_length_range": "Die Periodendauer muss zwischen 1 und 14 Tagen liegen.",
   "onboarding.error.incomplete": "Schließen Sie zuerst die vorherigen Einrichtungsschritte ab.",
   "onboarding.error.generic": "Die Einrichtungsdaten konnten nicht gespeichert werden. Bitte versuchen Sie es erneut.",
+  "onboarding.error.start_changed": "Der Beginn der Periode wurde geändert, nachdem diese Seite geladen wurde. Es wurde nichts gespeichert. Laden Sie die Seite neu und antworten Sie noch einmal.",
   "onboarding.error.age_group_removed": "Die Einrichtung fragt die Altersgruppe nicht mehr ab. Legen Sie sie in den Einstellungen fest.",
   "settings.title": "Einstellungen",
   "settings.cycle.subtitle": "Zyklus- und Periodenlänge, letzte Periode, Ziel und Erinnerungen.",

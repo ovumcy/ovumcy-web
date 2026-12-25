@@ -195,6 +195,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"period length is incompatible with cycle length": "settings.cycle.error_incompatible",
 	"complete onboarding steps first":                 "onboarding.error.incomplete",
 	"failed to save onboarding step":                  "onboarding.error.generic",
+	"onboarding start changed elsewhere":              "onboarding.error.start_changed",
 	"failed to finish onboarding":                     "onboarding.error.generic",
 	"onboarding does not accept an age group":         "onboarding.error.age_group_removed",
 
