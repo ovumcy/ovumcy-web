@@ -173,6 +173,8 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"day form grid account changed":                   "daylog.grid_account_changed",
 	"settings form account changed":                   "settings.error.account_changed",
 	"day changed elsewhere":                           "daylog.save_conflict",
+	"day changed before delete":                       "daylog.delete_changed",
+	"day period change needs review":                  "daylog.period_off_changed",
 	"stored day limit reached":                        "dashboard.error.day_limit",
 	"failed to load day":                              "common.error.internal_error",
 	"failed to create day":                            "common.error.internal_error",

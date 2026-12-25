@@ -55,3 +55,49 @@
   }
 
   window.__ovumcyApplyPeriodOffConfirmHeader = applyPeriodOffConfirmHeader;
+
+  // shown_day is what the server knows the page was shown (X-Ovumcy-Day-Shown):
+  // the day form and the delete control of the same day carry it, so a write
+  // made after this page's own save is not taken for one from an outdated page.
+  // An answer without it leaves what they carry.
+  function applyDayShownHeader(form, stamp) {
+    var date;
+    var targets;
+    var clear;
+    var values;
+    if (!form || !form.querySelector || !stamp) {
+      return;
+    }
+    date = form.getAttribute("data-day-editor-date") || form.getAttribute("data-dashboard-date") || "";
+    targets = [form.querySelector('input[name="shown_day"]')];
+    if (form.hasAttribute("data-day-editor-form")) {
+      targets.push(document.querySelector('[data-day-delete-form][data-day-delete-date="' + date + '"] input[name="shown_day"]'));
+    }
+    targets.forEach(function (input) {
+      if (input) {
+        input.value = stamp;
+      }
+    });
+    clear = form.hasAttribute("data-dashboard-save-form") ? document.querySelector('[data-dashboard-clear-button][data-dashboard-date="' + date + '"]') : null;
+    if (clear && clear.getAttribute("hx-vals")) {
+      values = JSON.parse(clear.getAttribute("hx-vals"));
+      values.shown_day = stamp;
+      clear.setAttribute("hx-vals", JSON.stringify(values));
+    }
+  }
+
+  window.__ovumcyApplyDayShownHeader = applyDayShownHeader;
+
+  // A refused un-tick is not saved: the box goes back to ticked, so the next
+  // un-tick asks the question the answer carried instead of passing unasked.
+  function revertRefusedPeriodOff(form, stamp, question, key) {
+    var toggle = form && form.querySelector ? form.querySelector("input[data-period-toggle]") : null;
+    applyDayShownHeader(form, stamp);
+    applyPeriodOffConfirmHeader(form, question, key);
+    if (toggle && !toggle.checked) {
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
+  window.__ovumcyRevertRefusedPeriodOff = revertRefusedPeriodOff;

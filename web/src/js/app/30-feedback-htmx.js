@@ -519,6 +519,14 @@
       return true;
     }
 
+    if (messageKey === DAY_DELETE_CHANGED_NOTICE_KEY) {
+      // A save's retry button would not delete anything; the way out is the
+      // reload the message asks for.
+      target.replaceChildren(notice);
+      revealDaySaveNotice(notice);
+      return true;
+    }
+
     if (isAccountChangedNoticeKey(messageKey)) {
       // The form was rendered for another account than the one now signed in:
       // no retry can land it, so the notice offers none, and no sign-in link
@@ -730,6 +738,9 @@
   // A day save refused (409) because a field it changes was changed on another
   // device since this page read it.
   var DAY_SAVE_CONFLICT_NOTICE_KEY = "daylog.save_conflict";
+  // A delete refused (409) because the day holds something this page never
+  // showed.
+  var DAY_DELETE_CHANGED_NOTICE_KEY = "daylog.delete_changed";
 
   function daySaveConflictChoice(form, choice, labelAttribute, fallback) {
     var button = document.createElement("button");
@@ -810,7 +821,8 @@
       !refusal ||
       (refusal.key !== OPEN_ACCOUNT_CHANGED_NOTICE_KEY &&
         refusal.key !== GRID_ACCOUNT_CHANGED_NOTICE_KEY &&
-        refusal.key !== ACCOUNT_CHANGED_NOTICE_KEY)
+        refusal.key !== ACCOUNT_CHANGED_NOTICE_KEY &&
+        refusal.key !== DAY_DELETE_CHANGED_NOTICE_KEY)
     ) {
       return false;
     }
@@ -1069,6 +1081,9 @@
       showResponseNotice(xhr);
       if (form && xhr && detail.successful && typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
         window.__ovumcyApplyPeriodOffConfirmHeader(form, xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm"), xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm-Key"));
+        if (typeof window.__ovumcyApplyDayShownHeader === "function" && !form.__ovumcyDayPatchAnswerStale) {
+          window.__ovumcyApplyDayShownHeader(form, xhr.getResponseHeader("X-Ovumcy-Day-Shown"));
+        }
       }
       // A stale refusal leaves the indicator to the newer save that answered.
       if (!ignored && form && form.matches && form.matches("[data-dashboard-save-form]") && typeof window.__ovumcyFinalizeDashboardManualSave === "function") {
@@ -1161,6 +1176,15 @@
       if (dayForm && daySaveRefusalIgnored(dayForm, xhr ? xhr.responseText : "")) {
         return;
       }
+      // The dashboard's delete button has no status area of its own.
+      if (!dayForm && serverError && serverError.key === DAY_DELETE_CHANGED_NOTICE_KEY &&
+        renderDaySaveFailure(document.querySelector("[data-dashboard-save-form]"), serverError.text, "rejected", serverError.key)) {
+        return;
+      }
+      if (dayForm && xhr && xhr.getResponseHeader && xhr.getResponseHeader("X-Ovumcy-Day-Shown")) {
+        window.__ovumcyRevertRefusedPeriodOff(dayForm, xhr.getResponseHeader("X-Ovumcy-Day-Shown"), xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm"), xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm-Key"));
+      }
+
       if (dayForm) {
         // The server answered, but not with a save. Keep its own message when
         // it sent one — it is more specific than any generic copy — and fall

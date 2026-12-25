@@ -3199,6 +3199,23 @@ paths:
           content:
             text/html:
               schema: { type: string }
+        '409':
+          description: |
+            The form body carried `shown_day` (see `PATCH`) and the write would
+            replace, or un-tick the period of, a day other than the one the page
+            showed: the error key is `day changed elsewhere` or
+            `day period change needs review` (category `conflict`). Nothing is
+            written. A request from a rendered day form whose account binding
+            names another account is refused with the same status and the key
+            `day form account changed`.
+          content:
+            text/html:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "day changed elsewhere"
+                error_detail: { key: "day changed elsewhere", category: "conflict", target: "global" }
         '429': { $ref: '#/components/responses/RateLimited' }
     patch:
       tags: [days]
@@ -3228,6 +3245,21 @@ paths:
         with the same keys, naming only the fields the owner changed, each
         with its base, and `is_period=false` explicitly when the period is
         turned off: a form body cannot clear a field by leaving it out.
+
+        A rendered day form also posts `shown_day`, an optional form field with
+        an opaque fingerprint of the day as the page showed it. It is read from
+        a form body only; a caller that sends none is judged by the bases
+        alone. With it, the write is refused with `409`, nothing written, when
+        it turns the period off and what that would do — the day's cycle-start
+        mark, the stored onboarding start, the following days it would clear,
+        whether cycle boundaries move — is no longer what the page showed
+        (`day period change needs review`), or when it clears a temperature
+        whose measurement details changed since (`day changed elsewhere`). An
+        accepted HTMX save over the day the page showed answers the next
+        value in `X-Ovumcy-Day-Shown`; a refused un-tick answers it beside the
+        current question in `X-Ovumcy-Period-Off-Confirm`. `PUT` reads the same
+        field: a full write from a form showing an outdated day is refused
+        with `409` unless it writes exactly what is stored.
       requestBody:
         required: true
         content:
@@ -3297,6 +3329,11 @@ paths:
         The optional `source` query parameter (`dashboard` or `calendar`)
         selects the HTMX response shape used by the browser UI; programmatic
         clients can omit it and receive `204 No Content`.
+
+        The delete controls of a rendered page also send `shown_day` in the
+        form body (see `PATCH`). With it, a day holding anything the page did
+        not show is kept and the delete refused with `409`; without it the day
+        is deleted unconditionally.
       parameters:
         - in: query
           name: source
@@ -3304,6 +3341,23 @@ paths:
           schema: { type: string, enum: [dashboard, calendar] }
           description: HTMX response selector (browser UI only).
       responses:
+        '409':
+          description: |
+            The request carried `shown_day` and the day was written since that
+            page was rendered. Nothing is deleted; the error key is
+            `day changed before delete` (category `conflict`), and an HTMX
+            caller gets the localized status fragment keyed
+            `daylog.delete_changed`. A request from a rendered page whose
+            account binding names another account is refused with the same
+            status and the key `day form account changed`.
+          content:
+            text/html:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "day changed before delete"
+                error_detail: { key: "day changed before delete", category: "conflict", target: "global" }
         '204':
           description: Deleted (programmatic client).
         '200':

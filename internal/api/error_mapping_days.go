@@ -69,6 +69,8 @@ func mapDayUpsertError(err error) APIErrorSpec {
 		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "cycle start confirmation required")
 	case errors.Is(err, services.ErrDayEntryConflict):
 		return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "day changed elsewhere")
+	case errors.Is(err, services.ErrDayPeriodOffChanged):
+		return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "day period change needs review")
 	case errors.Is(err, services.ErrStoredDayLimit):
 		return globalErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "stored day limit reached")
 	case errors.Is(err, services.ErrInvalidDayFlow):
@@ -106,13 +108,16 @@ func mapDayUpsertError(err error) APIErrorSpec {
 	}
 }
 
-// mapDayDeleteError: apart from the owner-session refusal,
-// services.ErrDeleteDayFailed is the only failure the delete path reports, and
-// an unrecognized error is answered the same way rather than by status
-// granularity a client cannot use.
+// mapDayDeleteError: apart from the owner-session refusal and the refusal of a
+// delete from an outdated page, services.ErrDeleteDayFailed is the only failure
+// the delete path reports, and an unrecognized error is answered the same way
+// rather than by status granularity a client cannot use.
 func mapDayDeleteError(err error) APIErrorSpec {
 	if spec, refused := dayWriteOwnerSessionRefusalSpec(err); refused {
 		return spec
+	}
+	if errors.Is(err, services.ErrDayDeleteChanged) {
+		return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "day changed before delete")
 	}
 	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to delete day")
 }

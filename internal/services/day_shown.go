@@ -1,0 +1,133 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ovumcy/ovumcy-web/internal/models"
+)
+
+var (
+	// ErrDayPeriodOffChanged refuses an un-tick of the period whose reach, or
+	// whose day's cycle-start mark, is no longer what the page showed: the
+	// owner answered another question, or none. Nothing is written.
+	ErrDayPeriodOffChanged = errors.New("what un-ticking the period does changed")
+	// ErrDayDeleteChanged refuses a delete of a day holding something the page
+	// that asked for it did not show. Nothing is deleted.
+	ErrDayDeleteChanged = errors.New("day changed before delete")
+)
+
+// DayShown is the fingerprint of one day as a form showed it, in three parts,
+// each judged by the writes that would lose what it covers.
+type DayShown struct {
+	// Content covers everything a delete or a full write replaces: every field
+	// of the row, its cycle-start mark, and whether the stored onboarding start
+	// is on this date.
+	Content string
+	// PeriodOff covers what un-ticking the period would do: the question the
+	// form asks (PeriodOffEffect), the day's mark and the stored start.
+	PeriodOff string
+	// Details covers the temperature's measurement details, which clearing the
+	// reading drops.
+	Details string
+}
+
+const dayShownSeparator = "."
+
+// String is the form the pages carry.
+func (shown DayShown) String() string {
+	return shown.Content + dayShownSeparator + shown.PeriodOff + dayShownSeparator + shown.Details
+}
+
+// parseDayShown reads a sent fingerprint. A value that is not three parts is
+// kept as a content that matches nothing, so a damaged field refuses rather
+// than switching the check off.
+func parseDayShown(sent string) DayShown {
+	parts := strings.Split(sent, dayShownSeparator)
+	if len(parts) != 3 {
+		return DayShown{Content: sent, PeriodOff: sent, Details: sent}
+	}
+	return DayShown{Content: parts[0], PeriodOff: parts[1], Details: parts[2]}
+}
+
+// DayShownFor fingerprints day as a form rendered over logs shows it. The
+// render and the write that checks it both call this, so they cannot disagree
+// about what was shown. user supplies the stored start and the auto-fill
+// settings; day is the owner's calendar day. entry is that day's own row, read
+// with its note: the history in logs comes without note text.
+func DayShownFor(user *models.User, logs []models.DailyLog, entry models.DailyLog, day time.Time, now time.Time, location *time.Location) DayShown {
+	if location == nil {
+		location = time.UTC
+	}
+	dayKey := CalendarDayKey(day)
+	// A day with no row may arrive with the form's own tick on it.
+	if entry.ID == 0 {
+		entry = models.DailyLog{}
+	}
+	startOnDay := user != nil && user.LastPeriodStart != nil && !user.LastPeriodStart.IsZero() &&
+		CalendarDayKey(dateOnly(*user.LastPeriodStart)) == dayKey
+	effect := periodOffEffectFor(user, logs, day, now, location)
+
+	return DayShown{
+		Content: ShownDigest(struct {
+			Fields      DayEntryInput
+			CycleStart  bool
+			IsUncertain bool
+			StartOnDay  bool
+		}{dayShownFields(normalizedStoredDayEntry(entry)), entry.CycleStart, entry.IsUncertain, startOnDay}),
+		PeriodOff: ShownDigest(struct {
+			CycleStart      bool
+			IsUncertain     bool
+			StartOnDay      bool
+			ClearedDays     int
+			MovesCycleStart bool
+		}{entry.CycleStart, entry.IsUncertain, startOnDay, effect.ClearedDays, effect.MovesCycleStart}),
+		Details: ShownDigest(storedDayBBTDetails(entry)),
+	}
+}
+
+// dayShownFields puts a day's fields into one spelling: a symptom selection is
+// a set, and a mood-less empty list is the same as a missing one.
+func dayShownFields(fields DayEntryInput) DayEntryInput {
+	fields.SymptomIDs = append([]uint{}, fields.SymptomIDs...)
+	slices.Sort(fields.SymptomIDs)
+	fields.CycleFactorKeys = append([]string{}, fields.CycleFactorKeys...)
+	return fields
+}
+
+// PageDayShown is the fingerprint one day write or delete carries, and what the
+// page should hold afterwards.
+type PageDayShown struct {
+	// Sent is what the request carried, empty when it carried none.
+	Sent string
+	// Next is set by the write: the fingerprint the page holds from now on.
+	// Empty when the page keeps the one it has, because it did not show the day
+	// this write replaced, or the request sent none.
+	Next string
+}
+
+// dayShownNow fingerprints the day as this transaction holds it.
+func (service *DayService) dayShownNow(ctx context.Context, userID uint, day time.Time, now time.Time, location *time.Location) (DayShown, error) {
+	settings, err := service.users.LoadSettingsByID(ctx, userID)
+	if err != nil {
+		return DayShown{}, ErrDayEntryLoadFailed
+	}
+	start, err := service.storedStart(ctx, userID)
+	if err != nil {
+		return DayShown{}, ErrDayEntryLoadFailed
+	}
+	settings.LastPeriodStart = start
+	logs, err := service.logs.ListByUser(ctx, userID)
+	if err != nil {
+		return DayShown{}, ErrDayEntryLoadFailed
+	}
+	dayStart, dayEnd := DayRange(day, location)
+	entry, _, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
+	if err != nil {
+		return DayShown{}, ErrDayEntryLoadFailed
+	}
+	return DayShownFor(&settings, logs, entry, CalendarDay(day, location), now, location), nil
+}

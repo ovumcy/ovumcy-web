@@ -657,6 +657,8 @@
   "daylog.grid_account_changed": "This calendar is out of date: you're now signed in to a different account. Reload the page.",
   "settings.error.account_changed": "You're now signed in to a different account. This change was not saved. Reload the page.",
   "daylog.save_conflict": "This day was changed on another device. Your change was not saved.",
+  "daylog.delete_changed": "This day was changed after this page was opened, so it was not deleted. Reload the page to see what it holds now.",
+  "daylog.period_off_changed": "This day has changed since this page was opened, so the period was not turned off and nothing was saved. Turn it off again to see what that changes now.",
   "daylog.conflict_keep_mine": "Keep mine",
   "daylog.conflict_take_theirs": "Take theirs",
   "calendar.title": "Calendar",
