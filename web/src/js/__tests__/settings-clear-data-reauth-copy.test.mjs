@@ -16,6 +16,7 @@ const COPY = {
   invalidPassword: "COPY-invalid-password",
   requestFailed: "COPY-request-failed",
   tooMany: "COPY-too-many-requests",
+  accountChanged: "COPY-account-changed",
 };
 
 function dangerZonePage() {
@@ -32,6 +33,7 @@ function dangerZonePage() {
     data-clear-data-confirm-accept="Clear"
     data-clear-data-invalid-password="${COPY.invalidPassword}"
     data-clear-data-request-failed="${COPY.requestFailed}"
+    data-clear-data-account-changed="${COPY.accountChanged}"
     data-clear-data-too-many="${COPY.tooMany}">
     <input type="password" id="settings-clear-data-password" name="password" value="wrong">
     <button type="submit">Clear all data</button>
@@ -93,4 +95,9 @@ test("a wrong password keeps its own copy", async () => {
 test("any other refusal falls back to the generic request-failed copy", async () => {
   const text = await precheckRefusedWith(500, envelope("internal_error", "internal"));
   assert.equal(text, COPY.requestFailed);
+});
+
+test("a page of another account says so, not the generic failure", async () => {
+  const text = await precheckRefusedWith(409, envelope("settings form account changed", "conflict"));
+  assert.equal(text, COPY.accountChanged);
 });

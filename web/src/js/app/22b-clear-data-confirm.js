@@ -65,6 +65,8 @@
               message = messages.tooManyRequests;
             } else if (errorCode === "invalid password") {
               message = messages.invalidPassword;
+            } else if (errorCode === "settings form account changed") {
+              message = messages.accountChanged;
             }
             if (statusTarget) {
               renderErrorStatus(statusTarget, message);
@@ -80,12 +82,13 @@
       });
   }
 
-  function passwordPrecheckMessages(form, invalidAttr, failedAttr, tooManyAttr) {
+  function passwordPrecheckMessages(form, invalidAttr, failedAttr, tooManyAttr, accountChangedAttr) {
     var requestFailed = String(form.getAttribute(failedAttr) || "Request failed. Please try again.");
     return {
       invalidPassword: String(form.getAttribute(invalidAttr) || "Invalid password."),
       requestFailed: requestFailed,
-      tooManyRequests: String(form.getAttribute(tooManyAttr) || requestFailed)
+      tooManyRequests: String(form.getAttribute(tooManyAttr) || requestFailed),
+      accountChanged: String(form.getAttribute(accountChangedAttr) || requestFailed)
     };
   }
 
@@ -130,7 +133,7 @@
       }
 
       event.preventDefault();
-      validateSettingsPassword(form, validateAction, clearDataStatusTarget(form), passwordPrecheckMessages(form, "data-clear-data-invalid-password", "data-clear-data-request-failed", "data-clear-data-too-many"))
+      validateSettingsPassword(form, validateAction, clearDataStatusTarget(form), passwordPrecheckMessages(form, "data-clear-data-invalid-password", "data-clear-data-request-failed", "data-clear-data-too-many", "data-clear-data-account-changed"))
         .then(function (validated) {
           if (!validated) {
             return;
@@ -177,7 +180,7 @@
         return;
       }
       source.dataset.passwordPrecheckPending = "1";
-      validateSettingsPassword(source, validateAction, passwordPrecheckStatusTarget(source), passwordPrecheckMessages(source, "data-password-precheck-invalid-password", "data-password-precheck-request-failed", "data-password-precheck-too-many"))
+      validateSettingsPassword(source, validateAction, passwordPrecheckStatusTarget(source), passwordPrecheckMessages(source, "data-password-precheck-invalid-password", "data-password-precheck-request-failed", "data-password-precheck-too-many", "data-password-precheck-account-changed"))
         .then(function (validated) {
           if (!validated) {
             return false;

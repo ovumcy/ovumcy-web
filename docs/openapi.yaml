@@ -147,6 +147,15 @@ components:
         [CSRF middleware configuration](../cmd/ovumcy/server.go).
 
   parameters:
+    DayFormAccountHeader:
+      name: X-Ovumcy-Day-Form-Account
+      in: header
+      required: false
+      description: |
+        The account binding of the rendered page that sends the write; a form carries the same
+        value in its `day_form_account` field. A JSON API client may omit both. A value that
+        names another account than the signed-in one is refused with `409`.
+      schema: { type: string }
     DateParam:
       name: date
       in: path
@@ -201,6 +210,20 @@ components:
         minimum: 1
 
   responses:
+    SettingsFormAccountChanged:
+      description: |
+        `settings form account changed`: the request carries an account binding (the
+        `day_form_account` form field or the `X-Ovumcy-Day-Form-Account` header) of another
+        account than the signed-in one, or it came from a rendered page (HTMX, or a form post
+        that accepts `text/html`) with none. A current password does not replace the binding.
+        Refused before the password is read: nothing is written, no re-authentication attempt
+        is counted and no session changes.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example:
+            error: "settings form account changed"
+            error_detail: { key: "settings form account changed", category: "conflict", target: "global" }
     Unauthorized:
       description: Missing or invalid session cookie.
       content:
@@ -3903,12 +3926,15 @@ paths:
         Requires the current password. Deletes daily_logs, all symptoms for the
         user (including built-ins), the users row, and cascade-deletes
         `oidc_identities`. See [SECURITY.md "Retention and Deletion"](../SECURITY.md#retention-and-deletion).
+      parameters:
+        - { $ref: '#/components/parameters/DayFormAccountHeader' }
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/PasswordOnlyRequest' }
       responses:
+        '409': { $ref: '#/components/responses/SettingsFormAccountChanged' }
         '200':
           description: Account deleted. Auth cookies cleared.
           content:
@@ -4869,12 +4895,15 @@ paths:
         the account-state refusal a local-password-not-set condition would
         otherwise produce past this gate (WEB-54) — the two are never
         distinguishable to the caller. Bumps `auth_session_version` on success.
+      parameters:
+        - { $ref: '#/components/parameters/DayFormAccountHeader' }
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
       responses:
+        '409': { $ref: '#/components/responses/SettingsFormAccountChanged' }
         '200':
           description: Password changed.
           content:
@@ -5111,12 +5140,15 @@ paths:
         and `email_verified` claims are not consulted — the binding is keyed on
         `(issuer, subject)` alone and authorized by the password plus the fresh
         provider sign-in.
+      parameters:
+        - { $ref: '#/components/parameters/DayFormAccountHeader' }
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/PasswordOnlyRequest' }
       responses:
+        '409': { $ref: '#/components/responses/SettingsFormAccountChanged' }
         '200':
           description: OIDC redirect URL emitted.
           content:
@@ -5274,6 +5306,7 @@ paths:
         identity minted — is signed out; the originating device is re-issued a
         session. An htmx request is answered with `HX-Redirect: /settings`.
       parameters:
+        - { $ref: '#/components/parameters/DayFormAccountHeader' }
         - name: id
           in: path
           required: true
@@ -5284,6 +5317,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/PasswordOnlyRequest' }
       responses:
+        '409': { $ref: '#/components/responses/SettingsFormAccountChanged' }
         '200':
           description: Identity unlinked.
           content:
@@ -5521,12 +5555,15 @@ paths:
         Under `OIDC_LOGIN_MODE=oidc_only` nothing can redeem a recovery code,
         so the route answers `403 recovery code unavailable` (target
         `settings_form`) before the password is read, and writes nothing.
+      parameters:
+        - { $ref: '#/components/parameters/DayFormAccountHeader' }
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/RecoveryCodeRegenerateRequest' }
       responses:
+        '409': { $ref: '#/components/responses/SettingsFormAccountChanged' }
         '200':
           description: |
             The body above is sent when `Accept: application/json` is set. The
@@ -5723,6 +5760,8 @@ paths:
         budget. A blank or malformed code is not counted. Once either budget is
         spent the request is refused `429` before that credential is checked,
         even when it is correct; only a disable that commits clears them.
+      parameters:
+        - { $ref: '#/components/parameters/DayFormAccountHeader' }
       requestBody:
         required: true
         content:
@@ -5731,6 +5770,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/TOTPDisableRequest' }
       responses:
+        '409': { $ref: '#/components/responses/SettingsFormAccountChanged' }
         '200':
           description: 2FA disabled.
           content:
@@ -5779,12 +5819,15 @@ paths:
     post:
       tags: [settings]
       summary: Validate current password before showing the data-wipe confirmation (owner only).
+      parameters:
+        - { $ref: '#/components/parameters/DayFormAccountHeader' }
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/PasswordOnlyRequest' }
       responses:
+        '409': { $ref: '#/components/responses/SettingsFormAccountChanged' }
         '200':
           description: Password OK, the client may proceed to the wipe endpoint.
           content:
@@ -5807,12 +5850,15 @@ paths:
         and atomically bumps `auth_session_version` so other sessions are
         revoked. The originating device is refreshed inline.
         See [SECURITY.md "Retention and Deletion"](../SECURITY.md#retention-and-deletion).
+      parameters:
+        - { $ref: '#/components/parameters/DayFormAccountHeader' }
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/PasswordOnlyRequest' }
       responses:
+        '409': { $ref: '#/components/responses/SettingsFormAccountChanged' }
         '200':
           description: Data wiped.
           content:

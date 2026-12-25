@@ -139,6 +139,18 @@ func (handler *Handler) RefuseUnauditedSettingsFormFromAnotherAccount() fiber.Ha
 	})
 }
 
+// RefuseSecurityFormFromAnotherAccount is the same guard for a settings write
+// whose handler records a plain security event under action, outside both audit
+// domains: the credential changes, the erasure password pre-check and the
+// identity link and unlink. A current password is no substitute for the binding:
+// two accounts in one browser may share it.
+func (handler *Handler) RefuseSecurityFormFromAnotherAccount(action string) fiber.Handler {
+	return handler.refuseFormFromAnotherAccount(settingsFormAccountChangedErrorSpec(), func(c fiber.Ctx, spec APIErrorSpec) error {
+		handler.logSecurityError(c, action, spec)
+		return handler.respondMappedError(c, spec)
+	})
+}
+
 // renderedAccountBinding is the binding a page or fragment rendered now carries
 // for the account it is rendered for: the CurrentUser the page names, or else
 // the session's own account (a settings fragment names none). Empty when no

@@ -75,6 +75,7 @@
           data-weak-password-message="{{t .Messages "auth.password_requirements"}}"
           data-save-feedback>
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
           <input type="hidden" name="_method" value="PUT">
           {{template "password_username_context_field" (dict "Value" .CurrentUser.Email)}}
 
@@ -165,6 +166,7 @@
           {{if .CurrentUser.LocalAuthEnabled}}
           <form action="/api/v1/users/current/oidc/link/step-up" method="post" class="space-y-2" data-oidc-link-form>
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
             {{template "password_username_context_field" (dict "Value" .CurrentUser.Email)}}
             {{template "password_toggle_field" (dict
               "Messages" .Messages
@@ -207,6 +209,7 @@
                 class="space-y-2"
                 data-oidc-unlink-form>
                 <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
                 <input type="hidden" name="_method" value="DELETE">
                 {{template "password_username_context_field" (dict "Value" $.CurrentUser.Email)}}
                 <div class="settings-form-actions">
@@ -283,6 +286,7 @@
           class="space-y-4"
           data-confirm-accept="{{t .Messages "settings.recovery_code.submit"}}">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
           {{template "password_username_context_field" (dict "Value" .CurrentUser.Email)}}
           {{template "password_toggle_field" (dict
             "Messages" .Messages
