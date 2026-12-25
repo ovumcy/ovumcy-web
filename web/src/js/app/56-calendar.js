@@ -187,9 +187,10 @@
 
   // Day buttons, the editor's own controls and its delete all answer into the
   // panel, in any order. Only the newest request's answer is put there, and not
-  // over text typed since that request left unless the owner agrees; the day is
+  // over text typed since it was asked for unless the owner agrees; the day is
   // then asked for again.
   function bindDayPanelAnswerGuard() {
+    var asked = 0;
     var newest = 0;
     if (document.body.dataset.calendarDayAnswerGuardBound === "1") {
       return;
@@ -204,9 +205,19 @@
     document.addEventListener(HTMX_EVENT.configRequest, function (event) {
       var detail = panelRequest(event);
       if (detail) {
-        newest += 1;
-        detail.ctx.ovumcyDayPanelRequest = newest;
+        asked += 1;
+        detail.ctx.ovumcyDayPanelRequest = asked;
         detail.ctx.ovumcyDayPanelDraft = dayPanelDraft();
+      }
+    });
+
+    // htmx holds, drops or declines a request after config:request, so only
+    // one that goes out counts. It keeps the place it was asked in: a held one
+    // sent late does not outrank a day clicked after it.
+    document.addEventListener(HTMX_EVENT.beforeRequest, function (event) {
+      var detail = panelRequest(event);
+      if (detail && !event.defaultPrevented && detail.ctx.ovumcyDayPanelRequest > newest) {
+        newest = detail.ctx.ovumcyDayPanelRequest;
       }
     });
 
