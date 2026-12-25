@@ -90,6 +90,9 @@ type onboardingTestAppOptions struct {
 	// webhookTestDeliverer, when set, replaces the real deliverer behind the
 	// webhook test message, so no test reaches a socket.
 	webhookTestDeliverer services.WebhookDeliverer
+	// requestBudget, when set, is the production request deadline: a request
+	// that waits for something it cannot have answers instead of hanging.
+	requestBudget time.Duration
 	// sessionIssuanceFault is installed as the handler's seam of the same name:
 	// while it returns an error, minting a session fails the way no request can
 	// make it fail. Tests arm it after signing in, so the sign-in itself works.
@@ -209,6 +212,9 @@ func newOnboardingTestAppWithOptions(t *testing.T, options onboardingTestAppOpti
 	app.Use(handler.LanguageMiddleware)
 	if options.enableCSRF {
 		app.Use(csrf.New(testCSRFMiddlewareConfig(options.cookieSecure, handler)))
+	}
+	if options.requestBudget > 0 {
+		app.Use(RequestDeadlineGuard(options.requestBudget, handler))
 	}
 	RegisterRoutes(app, handler)
 	app.Use(handler.NotFound)

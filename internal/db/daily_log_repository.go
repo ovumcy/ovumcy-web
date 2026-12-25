@@ -416,6 +416,13 @@ func (repo *DailyLogRepository) LoadLastPeriodStartForUpdate(ctx context.Context
 	return user.LastPeriodStart, nil
 }
 
+// LoadSettingsByID is UserRepository.LoadSettingsByID on this repository's
+// handle: inside WithinTransaction it reads on the transaction's own connection,
+// never a second one from the pool.
+func (repo *DailyLogRepository) LoadSettingsByID(ctx context.Context, userID uint) (models.User, error) {
+	return (&UserRepository{database: repo.database}).LoadSettingsByID(ctx, userID)
+}
+
 // RequireOwnerSessionVersionForUpdate locks the owner row on this repository's
 // handle and refuses with models.ErrAuthSessionVersionChanged unless its
 // auth_session_version is sessionVersion, the version the request's session

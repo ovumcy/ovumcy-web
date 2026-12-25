@@ -980,6 +980,25 @@ type heldStoredStart struct {
 	held  bool
 }
 
+// txSettingsReader is the day-log repository's settings read on its own handle.
+// Inside a transaction every read takes this one: a read through the pool asks
+// for a second connection while the transaction holds one and, on SQLite, the
+// write lock, and the writers queued on that lock hold the rest of the pool.
+// The production repository implements it (pinned by a compile-time assertion
+// in the day service's integration test).
+type txSettingsReader interface {
+	LoadSettingsByID(ctx context.Context, userID uint) (models.User, error)
+}
+
+// txDayUsers is the users a transaction-bound DayService holds: the settings
+// read on the transaction's handle, and no write (a users column a day write
+// changes goes through the handle's own methods).
+type txDayUsers struct{ txSettingsReader }
+
+func (txDayUsers) UpdateByID(context.Context, uint, map[string]any) error {
+	return errOwnerTxHandleUnsupported
+}
+
 // lockedTxService opens a day-write transaction's work: it takes the owner's
 // stored-start lock first (the lock order above) and returns the service bound
 // to the transaction, carrying the start it read. A repository without the
@@ -987,6 +1006,9 @@ type heldStoredStart struct {
 // locked there and the start is read from the settings projection on demand.
 func (service *DayService) lockedTxService(ctx context.Context, txLogs DayLogRepository, userID uint) (*DayService, error) {
 	txService := &DayService{logs: txLogs, users: service.users}
+	if settings, ok := txLogs.(txSettingsReader); ok {
+		txService.users = txDayUsers{txSettingsReader: settings}
+	}
 	reader, ok := txLogs.(lastPeriodStartReader)
 	if !ok {
 		return txService, nil
