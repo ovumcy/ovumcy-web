@@ -1089,7 +1089,7 @@
       // Started is started: like every autosave, the undo outlives the page.
       keepalive: true,
       headers: dashboardRequestHeaders(form),
-      body: new URLSearchParams(shown ? { shown_day: shown.value } : {}).toString()
+      body: shown ? new URLSearchParams({ shown_day: shown.value }).toString() : undefined
     }).then(function (response) {
       reloadOnRefreshHeader(response);
       if (!response.ok) {
