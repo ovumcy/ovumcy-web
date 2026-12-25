@@ -1113,6 +1113,8 @@
     }
 
     var sentSequence = nextDaySaveSequence(form);
+    var sentVersion = form.__ovumcyAutosaveVersion || 0;
+    var reloadAfterSave = null;
     var shown = form.querySelector('input[name="shown_day"]');
     form.__ovumcyAutosaveNoticeShown = false;
     setDashboardAutosaveIndicator(form, "saving");
@@ -1139,13 +1141,19 @@
           return false;
         });
       }
-      delete form.dataset.autosaveDirty;
       if (acceptDaySaveSequence(form, sentSequence)) {
         form.__ovumcyPersistedState = undoState;
       }
       form.__ovumcyAutosaveFailed = false;
       form.__ovumcySaveRefused = false;
       setDashboardAutosaveIndicator(form, "saved");
+      // Something typed while the delete was on its way is still on the page
+      // only: it is saved on the now empty day before the page reloads.
+      if ((form.__ovumcyAutosaveVersion || 0) !== sentVersion) {
+        reloadAfterSave = response;
+        return true;
+      }
+      delete form.dataset.autosaveDirty;
       // The day is gone server-side, and the page around the journal (cycle
       // day, warnings, the clear action itself) was rendered against it. The
       // clear endpoint asks for the dashboard back; honor it.
@@ -1161,7 +1169,17 @@
       form.__ovumcyAutosaveInFlight = null;
     });
 
-    return form.__ovumcyAutosaveInFlight;
+    return form.__ovumcyAutosaveInFlight.then(function (cleared) {
+      if (!reloadAfterSave) {
+        return cleared;
+      }
+      return runDashboardAutosave(form).then(function (saved) {
+        if (saved && form.dataset.autosaveDirty !== "true") {
+          reloadDashboardAfterUndo(reloadAfterSave);
+        }
+        return saved;
+      });
+    });
   }
 
   function reloadDashboardAfterUndo(response) {
