@@ -36,7 +36,6 @@ func TestSettingsStepupRefusalsLandOnSettings(t *testing.T) {
 		path        string
 		password    bool
 		newPassword bool
-		bound       bool
 		disabled    bool
 		reauthStart error
 		unlinkErr   error
@@ -50,10 +49,10 @@ func TestSettingsStepupRefusalsLandOnSettings(t *testing.T) {
 		"link start, unmapped provider error": {method: http.MethodPost, path: linkStart, password: true, reauthStart: unmapped, want: "sso authentication failed"},
 		"unlink, oidc disabled":               {method: http.MethodDelete, path: unlink, password: true, disabled: true, want: "sso temporarily unavailable"},
 		"unlink, unmapped service failure":    {method: http.MethodDelete, path: unlink, password: true, unlinkErr: unmapped, want: "sso temporarily unavailable"},
-		"data wipe start, oidc disabled":      {method: http.MethodPost, path: wipeStart, bound: true, disabled: true, want: "sso temporarily unavailable"},
-		"data wipe start, provider failure":   {method: http.MethodPost, path: wipeStart, bound: true, reauthStart: services.ErrOIDCUnavailable, want: "sso temporarily unavailable"},
-		"deletion start, oidc disabled":       {method: http.MethodPost, path: deleteStart, bound: true, disabled: true, want: "sso temporarily unavailable"},
-		"deletion start, unmapped failure":    {method: http.MethodPost, path: deleteStart, bound: true, reauthStart: unmapped, want: "sso authentication failed"},
+		"data wipe start, oidc disabled":      {method: http.MethodPost, path: wipeStart, disabled: true, want: "sso temporarily unavailable"},
+		"data wipe start, provider failure":   {method: http.MethodPost, path: wipeStart, reauthStart: services.ErrOIDCUnavailable, want: "sso temporarily unavailable"},
+		"deletion start, oidc disabled":       {method: http.MethodPost, path: deleteStart, disabled: true, want: "sso temporarily unavailable"},
+		"deletion start, unmapped failure":    {method: http.MethodPost, path: deleteStart, reauthStart: unmapped, want: "sso authentication failed"},
 	}
 	for name, tc := range refusals {
 		t.Run(name, func(t *testing.T) {
@@ -72,11 +71,9 @@ func TestSettingsStepupRefusalsLandOnSettings(t *testing.T) {
 				form.Set("new_password", "FreshStrong2")
 				form.Set("confirm_password", "FreshStrong2")
 			}
-			if tc.bound {
-				// The erasure starts refuse a rendered-page form that does not
-				// carry the account binding before the handler runs.
-				form.Set(dayFormAccountField, renderedDayFormAccount(t, fixture.app, fixture.authCookie, "/settings"))
-			}
+			// Every start refuses a rendered-page form that does not carry the
+			// account binding before the handler runs.
+			form.Set(dayFormAccountField, renderedDayFormAccount(t, fixture.app, fixture.authCookie, "/settings"))
 			fixture.oidcStub.enabled = !tc.disabled
 			fixture.oidcStub.reauthStartErr = tc.reauthStart
 			fixture.oidcStub.unlinkErr = tc.unlinkErr

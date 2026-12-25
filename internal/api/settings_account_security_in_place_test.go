@@ -197,6 +197,7 @@ func TestTOTPEnableForHTMXAnswersWithTheRebuiltPanel(t *testing.T) {
 	request.Header.Set("Accept-Language", "en")
 	request.Header.Set("HX-Request", "true")
 	request.Header.Set("Cookie", joinCookieHeader(ctx.authCookie, cookiePair(ctx.csrfCookie), setupCookie))
+	bindDayWriteForTest(t, request, ctx.user.ID)
 	response, err := ctx.app.Test(request, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("PUT 2fa: %v", err)

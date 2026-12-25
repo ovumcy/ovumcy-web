@@ -521,17 +521,14 @@ func TestOnboardingWriteRoutesLetOnlyAClientWithoutAPageOmitTheBinding(t *testin
 
 // unguardedMutationReasons names every state-changing /api/v1 route behind a
 // session that does NOT mount the account binding, with the reason it does not
-// need it. Each one either demands a code bound to the account's own sealed
-// setup cookie, so a page of another account cannot send it for the account
-// now signed in (a current password is no such check: two accounts may share
-// one); or it writes only after a fresh provider sign-in as the
-// session account's own identity; or it changes no setting and no data. A
+// need it. Each one writes only what an owner-bound sealed cookie holds, so a
+// page of another account cannot send it for the account now signed in (a
+// current password is no such check: two accounts may share one), or it changes
+// no setting and no data. A
 // reason names the check that refuses the cross-account case, never what the
 // route does not do: "stores nothing on the account" was false for every
 // step-up start, each of which writes the sealed step-up cookie.
 var unguardedMutationReasons = map[string]string{
-	"POST /api/v1/users/current/password/step-up":  "seals a password for the session account; it is written only after a fresh provider sign-in as that account's own identity",
-	"PUT /api/v1/users/current/2fa":                "verifies a code against the owner-bound sealed enrollment cookie",
 	"POST /api/v1/users/current/oidc/link/confirm": "links only the identity in the owner-bound sealed pending-link cookie",
 	"POST /api/v1/users/current/oidc/link/cancel":  "clears this browser's pending-link cookie; changes no setting and no data",
 	"DELETE /api/v1/sessions/current":              "signs out; changes no setting and no data",
@@ -556,6 +553,8 @@ var boundRoutesDrivenElsewhere = map[string]string{
 	"POST /api/v1/users/current/recovery-code":         passwordFormBindingTest,
 	"DELETE /api/v1/users/current/2fa":                 passwordFormBindingTest,
 	"POST /api/v1/users/current/data-wipe/validate":    passwordFormBindingTest,
+	"POST /api/v1/users/current/password/step-up":      passwordFormBindingTest,
+	"PUT /api/v1/users/current/2fa":                    passwordFormBindingTest,
 	"POST /api/v1/users/current/data-wipe":             passwordFormBindingTest,
 	"POST /api/v1/users/current/oidc/link/step-up":     passwordFormBindingTest,
 	"DELETE /api/v1/users/current/oidc/identities/:id": passwordFormBindingTest,
@@ -819,7 +818,9 @@ func TestEveryRenderedSettingsWriteCarriesTheAccountBinding(t *testing.T) {
 	}
 	stepup.oidcStub.linkedIdentities = []services.LinkedOIDCIdentity{{ID: stepup.identity.ID, Issuer: stepup.identity.Issuer}}
 	assertRenderedBindings(t, stepup.app, "/settings", stepup.authCookie, renderedDayFormAccount(t, stepup.app, stepup.authCookie, "/settings"), patterns, found)
-	// The second-factor page renders the disable form while 2FA is on.
+	// The second-factor page renders the enrolment form while 2FA is off and
+	// the disable form while it is on.
+	assertRenderedBindings(t, fixture.app, "/settings/2fa", fixture.firstCookie, fixture.firstBinding, patterns, found)
 	if err := fixture.database.Model(&models.User{}).Where("id = ?", fixture.first.ID).Update("totp_enabled", true).Error; err != nil {
 		t.Fatalf("turn 2FA on: %v", err)
 	}

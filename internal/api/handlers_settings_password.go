@@ -75,6 +75,9 @@ func (handler *Handler) ChangePassword(c fiber.Ctx) error {
 	return handler.respondPasswordChanged(c)
 }
 
+// localPasswordSetupStartAction is the audit action of a local-password setup start.
+const localPasswordSetupStartAction = "auth.local_password_setup.start"
+
 // StartLocalPasswordSetupReauth begins the OIDC step-up flow that lets an
 // OIDC-only account enroll a local password. It validates the new password
 // pair, prepares the bcrypt hash, stashes it in a sealed step-up cookie, and
@@ -86,24 +89,24 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	user, ok := currentUser(c)
 	if !ok {
 		spec := unauthorizedErrorSpec()
-		handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+		handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 		return handler.respondMappedError(c, spec)
 	}
 	if user.LocalAuthEnabled {
 		spec := settingsInvalidInputErrorSpec()
-		handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+		handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 		return handler.respondMappedError(c, spec)
 	}
 	if handler.oidcService == nil || !handler.oidcService.Enabled() {
 		spec := settingsOIDCUnavailableErrorSpec()
-		handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+		handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 		return handler.respondMappedError(c, spec)
 	}
 
 	input, err := parseChangePasswordInput(c)
 	if err != nil {
 		spec := settingsInvalidInputErrorSpec()
-		handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+		handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 		return handler.respondMappedError(c, spec)
 	}
 
@@ -146,7 +149,7 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 		if err != nil {
 			spec := recoveryCodeSecondFactorErrorSpec(err)
 			if !errors.Is(err, services.ErrTOTPDisableCodeMalformed) {
-				handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+				handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 			}
 			return handler.respondMappedError(c, spec)
 		}
@@ -158,7 +161,7 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	if err != nil {
 		// codecov:ignore:start -- defensive: state minting fails only on a crypto/rand error
 		spec := settingsOIDCUnavailableErrorSpec()
-		handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+		handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 		return handler.respondMappedError(c, spec)
 		// codecov:ignore:end
 	}
@@ -169,7 +172,7 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	authURL, err := handler.oidcService.StartReauth(ctx, state.State, state.Nonce, state.CodeVerifier)
 	if err != nil {
 		spec := mapSettingsOIDCError(err)
-		handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+		handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 		return handler.respondMappedError(c, spec)
 	}
 
@@ -179,27 +182,27 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 		keptTTL, live := handler.currentSessionKeptTTL(c)
 		if !live {
 			handler.clearAuthCookie(c)
-			handler.logSecurityEvent(c, "auth.local_password_setup.start", "session_expired_before_recovery_code_spend")
+			handler.logSecurityEvent(c, localPasswordSetupStartAction, "session_expired_before_recovery_code_spend")
 			spec := authSessionCreateErrorSpec()
-			handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+			handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 			return handler.respondSignedOutRefusal(c, spec)
 		}
 		spentVersion, err := handler.totpService.SpendRecoveryCodeForForcedReset(c.Context(), user.ID, boundVersion, proof)
 		if err != nil {
 			if errors.Is(err, services.ErrAuthSessionVersionChanged) {
-				return handler.respondSignedOutRefusal(c, handler.refuseSessionRevokedDuring(c, "auth.local_password_setup.start", "local_password_setup"))
+				return handler.respondSignedOutRefusal(c, handler.refuseSessionRevokedDuring(c, localPasswordSetupStartAction, "local_password_setup"))
 			}
 			spec := totpInternalErrorSpec()
-			handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+			handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 			return handler.respondMappedError(c, spec)
 		}
 		// Logged before the reissue attempt: the spend has committed either way.
-		handler.logSecurityEvent(c, "auth.local_password_setup.start", "recovery_code_consumed")
+		handler.logSecurityEvent(c, localPasswordSetupStartAction, "recovery_code_consumed")
 		state.SessionVersion = spentVersion
 		user.AuthSessionVersion = spentVersion
 		user.RecoveryCodeHash = ""
 		user.RecoveryCodeRevealedAt = nil
-		if _, ok := handler.refreshCurrentSessionKeepingExpiry(c, user, "auth.local_password_setup.start", keptTTL); !ok {
+		if _, ok := handler.refreshCurrentSessionKeepingExpiry(c, user, localPasswordSetupStartAction, keptTTL); !ok {
 			// The spend has committed: the device is signed out with the code
 			// spent (TestLocalPasswordSetupStartReissueFailureSignsTheDeviceOut).
 			return handler.respondSignedOutRefusal(c, settingsOIDCReauthStaleErrorSpec())
@@ -212,7 +215,7 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 		// COOKIE_SECURE=true, so an instance that can reach this line cannot be
 		// configured to fail it.
 		spec := settingsOIDCUnavailableErrorSpec()
-		handler.logSecurityError(c, "auth.local_password_setup.start", spec)
+		handler.logSecurityError(c, localPasswordSetupStartAction, spec)
 		return handler.respondMappedError(c, spec)
 		// codecov:ignore:end
 	}
@@ -221,7 +224,7 @@ func (handler *Handler) StartLocalPasswordSetupReauth(c fiber.Ctx) error {
 	// are an indicator of confusion at best and CSRF at worst.
 	handler.clearOIDCStateCookie(c)
 
-	handler.logSecurityEvent(c, "auth.local_password_setup.start", "redirect_issued")
+	handler.logSecurityEvent(c, localPasswordSetupStartAction, "redirect_issued")
 	if acceptsJSON(c) {
 		return c.JSON(fiber.Map{"ok": true, "redirect_url": authURL})
 	}

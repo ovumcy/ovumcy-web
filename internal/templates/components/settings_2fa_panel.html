@@ -150,6 +150,7 @@
       hx-swap="innerHTML"
       class="space-y-4">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
       <input type="hidden" name="_method" value="PUT">
       {{/* autocomplete=off: Firefox restores field values on reload, and the
            previous page's id would be refused beside the new secret. */}}

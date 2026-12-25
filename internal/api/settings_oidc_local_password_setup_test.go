@@ -243,6 +243,7 @@ func TestOIDCStartLocalPasswordSetupBrowserPathReturnsSameOriginInterstitial(t *
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.Header.Set("Accept", "text/html,application/xhtml+xml")
 	request.Header.Set("Cookie", settingsCookieHeader(fixture.authCookie, csrfCookie))
+	bindDayWriteForTest(t, request, fixture.user.ID)
 	response := mustAppResponse(t, fixture.app, request)
 	defer func() { _ = response.Body.Close() }()
 
