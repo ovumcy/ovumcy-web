@@ -985,6 +985,7 @@
           form.__ovumcyAutosaveUndoAfter = sentState.entries;
         }
         form.__ovumcyPersistedState = sentState;
+        noteSaveAcceptedDuringClear(form, previousState.entries, sentState.entries);
         if (typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
           window.__ovumcyApplyPeriodOffConfirmHeader(form, response.headers.get("X-Ovumcy-Period-Off-Confirm"), response.headers.get("X-Ovumcy-Period-Off-Confirm-Key"));
         }
@@ -1118,6 +1119,35 @@
 
   window.__ovumcyRetryDashboardAutosave = retryDashboardAutosave;
 
+  // A save accepted while a clear is out wrote what differed from its base. A
+  // refused clear must not take those fields back to what it held before them.
+  function noteSaveAcceptedDuringClear(form, before, sent) {
+    var held = form.__ovumcyHeldDay;
+    var written;
+    var order;
+    function wrote(entry) {
+      return written.indexOf(entry[0]) !== -1;
+    }
+    if (!held) {
+      return;
+    }
+    written = dashboardStepFields(before, sent).filter(function (name) {
+      return DAY_PATCH_PASSTHROUGH.indexOf(name) === -1;
+    });
+    // The page's own field order: states are compared entry by entry.
+    order = Array.prototype.map.call(form.elements, function (control) {
+      return control.name;
+    });
+    held.base = {
+      empty: held.base.empty && !written.length,
+      entries: held.base.entries.filter(function (entry) {
+        return !wrote(entry);
+      }).concat(sent.filter(wrote)).sort(function (left, right) {
+        return order.indexOf(left[0]) - order.indexOf(right[0]);
+      })
+    };
+  }
+
   // "Clear today" sits outside the form. Once it is sent, what the form still
   // waited to save belongs to the day being removed: the pending autosave is
   // called off and the form as it stands becomes the base, so that only a later
@@ -1135,7 +1165,7 @@
         return;
       }
       captureDashboardPersistedState(form);
-      detail.ctx.ovumcyHeldDay = {
+      form.__ovumcyHeldDay = detail.ctx.ovumcyHeldDay = {
         form: form,
         base: form.__ovumcyPersistedState,
         dirty: form.dataset.autosaveDirty === "true"
@@ -1149,7 +1179,11 @@
   function releaseDashboardEditsAfterClear(event) {
     var detail = htmxDetail(event);
     var held = detail.ctx ? detail.ctx.ovumcyHeldDay : null;
-    if (!held || !detail.finished || detail.successful) {
+    if (!held || !detail.finished) {
+      return;
+    }
+    held.form.__ovumcyHeldDay = null;
+    if (detail.successful) {
       return;
     }
     held.form.__ovumcyPersistedState = held.base;
@@ -1158,9 +1192,6 @@
     }
   }
 
-  // Undoing the first save of a day that was empty cannot be expressed as
-  // another upsert: an empty entry is an absent entry, so the undo issues the
-  // same DELETE the "clear today" action does.
   // The fields one save changed: what an undo of it may write.
   function dashboardStepFields(before, after) {
     var was = groupDayEntries(before);
@@ -1180,6 +1211,9 @@
     }));
   }
 
+  // Undoing the first save of a day that was empty cannot be expressed as
+  // another upsert: an empty entry is an absent entry, so the undo issues the
+  // same DELETE the "clear today" action does.
   // typed is what the form held before the undo restored its stepFields.
   function runDashboardUndoClear(form, undoState, typed, stepFields) {
     var url = String(form.getAttribute("data-autosave-clear-url") || "").trim();
@@ -1896,6 +1930,9 @@
     if (detail.successful && acceptDaySaveSequence(form, form.__ovumcyDayPatchSentSequence)) {
       previousState = isDashboardSaveForm(form) ? form.__ovumcyPersistedState : null;
       setDayFormBase(form, form.__ovumcyDayPatchSentEntries, false);
+      if (previousState) {
+        noteSaveAcceptedDuringClear(form, previousState.entries, form.__ovumcyDayPatchSentEntries);
+      }
       refreshDashboardStatusHeaderIfMoved(previousState, form.__ovumcyPersistedState);
     }
     form.__ovumcyDayPatchSentEntries = null;
