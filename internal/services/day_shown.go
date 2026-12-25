@@ -30,8 +30,8 @@ type DayShown struct {
 	// PeriodOff covers what un-ticking the period would do: the question the
 	// form asks (PeriodOffEffect), the day's mark and the stored start.
 	PeriodOff string
-	// Details covers the temperature's measurement details, which clearing the
-	// reading drops.
+	// Details covers the temperature's measurement details and the owner's
+	// exclusion of the reading, which clearing it drops.
 	Details string
 }
 
@@ -85,7 +85,10 @@ func DayShownFor(user *models.User, logs []models.DailyLog, entry models.DailyLo
 			ClearedDays     int
 			MovesCycleStart bool
 		}{entry.CycleStart, entry.IsUncertain, startOnDay, effect.ClearedDays, effect.MovesCycleStart}),
-		Details: ShownDigest(storedDayBBTDetails(entry)),
+		Details: ShownDigest(struct {
+			Details  dayBBTDetails
+			Excluded bool
+		}{storedDayBBTDetails(entry), entry.BBTExcluded}),
 	}
 }
 

@@ -48,7 +48,7 @@ A restored file is read more leniently in some places and more strictly in other
 - **Day changed since the page was opened.** A day form also sends a fingerprint of the day as the page
   showed it (`shown_day`). Nothing is written when a delete from that page, or a full save without
   JavaScript, would replace a day that has changed since; when un-ticking the period would now do something
-  other than what the page showed; or when clearing a temperature would drop details added since. A request
+  other than what the page showed; or when clearing a temperature would drop details or an exclusion added since. A request
   without the field, as an API client sends, is not checked this way.
 - **Symptom changed elsewhere.** A symptom's edit form also sends the name and icon it showed (`base_name`,
   `base_icon`). A field left as shown is not written. An edited one is refused, with everything else in the
