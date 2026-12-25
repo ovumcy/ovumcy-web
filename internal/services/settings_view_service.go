@@ -145,7 +145,7 @@ func (service *SettingsViewService) BuildSettingsPageViewData(ctx context.Contex
 	minCycleStart, _ := SettingsCycleStartDateBounds(now, location)
 	resolvedUser, lastPeriodStart := buildResolvedSettingsUser(user, persisted, today, location)
 	viewData := buildSettingsPageBaseViewData(resolvedUser, lastPeriodStart, today, minCycleStart, statusKeys)
-	viewData.LastPeriodStartStored = storedPeriodStartKey(persisted.LastPeriodStart, location)
+	viewData.LastPeriodStartStored = storedPeriodStartKey(persisted.LastPeriodStart)
 
 	if !IsOwnerUser(&resolvedUser) {
 		return viewData, nil
