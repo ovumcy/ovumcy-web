@@ -228,7 +228,7 @@ func TestEgressLedgerCycleDayRulesAreReadableOnlyWhenLoaded(t *testing.T) {
 	sentOn := models.CycleDayReminder{ID: 4, UserID: 7, CycleDay: 12, RemindAtHour: 20, Label: "iron", SendLabel: true}
 	loaded := newService().WithCycleDayReminders(stubEgressCycleDayReader{rules: []models.CycleDayReminder{sentOn}})
 	ledger := loaded.BuildEgressLedger(ctx, input)
-	want := EgressCycleDayRule{ID: 4, CycleDay: 12, RemindAtHour: 20, Label: "iron", SendLabel: true}
+	want := EgressCycleDayRule{ID: 4, CycleDay: 12, RemindAtHour: 20, Label: "iron", SendLabel: true, Shown: cycleDayReminderShown(12, 20, "iron", true)}
 	if !ledger.CycleDay.Readable || len(ledger.CycleDay.Rules) != 1 || ledger.CycleDay.Rules[0] != want {
 		t.Fatalf("a loaded rule must be listed as the card shows it, got %+v", ledger.CycleDay)
 	}
