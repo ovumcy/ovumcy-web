@@ -5126,11 +5126,11 @@ paths:
         from the sealed pending-link cookie the step-up callback set for this
         account (5-minute lifetime), never from the request; the body carries
         the CSRF token and, from the confirm form, the optional
-        `shown_identity` fingerprint of the identity that page named. A value
-        that is not the pending identity's (a second link flow has replaced
-        it) links nothing, drops the pending link and answers `409`
-        `oidc link identity changed`. A request without the field is not
-        checked. The callback is CSRF-exempt, so this confirm is
+        `shown_identity`, the random id of the pending link that page showed.
+        A value that is not the current pending link's (a second link flow has
+        replaced it) links nothing, tells the browser to drop the pending link
+        and answers `409` `oidc link identity changed`. A request without the
+        field is not checked. The callback is CSRF-exempt, so this confirm is
         the step that keeps an identity posted into the browser from another
         site from being linked unseen. On success the link bumps
         `auth_session_version`, every other session is signed out and this
@@ -5152,7 +5152,7 @@ paths:
                 csrf_token: { type: string }
                 shown_identity:
                   type: string
-                  description: Fingerprint of the identity the confirmation page showed; only compared.
+                  description: Id of the pending link the confirmation page showed; only compared.
       responses:
         '200':
           description: Identity linked (JSON callers).
@@ -5166,7 +5166,7 @@ paths:
           description: |
             The identity was linked to another account after the step-up returned it, and sign-in
             with it reaches that account; or (`oidc link identity changed`) the page that sent the
-            form showed another identity than the pending one. Nothing is linked either way.
+            form showed another pending link than the current one. Nothing is linked either way.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }

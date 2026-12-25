@@ -15,7 +15,7 @@
     {{if .OfferSignOut}}
     <form action="/logout" method="post" data-refusal-sign-out>
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
+      {{if .DayFormAccount}}<input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">{{end}}
       <button type="submit" class="btn-primary w-full justify-center">{{t .Messages "auth.sign_out_current_account"}}</button>
     </form>
     {{end}}

@@ -33,6 +33,9 @@ type oidcLinkPendingCookiePayload struct {
 	Subject   string    `json:"sub"`
 	Email     string    `json:"email,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// ID is random per parked link; the confirmation page sends it back to say
+	// which one it showed. Empty on a payload an earlier release sealed.
+	ID string `json:"id,omitempty"`
 }
 
 func (payload oidcLinkPendingCookiePayload) claims() security.OIDCClaims {
@@ -58,7 +61,15 @@ func (handler *Handler) setOIDCLinkPendingCookie(c fiber.Ctx, userID uint, sessi
 		handler.clearOIDCLinkPendingCookie(c)
 		return err
 	}
+	id, err := security.RandomString(32, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+	if err != nil {
+		// codecov:ignore:start -- RandomString fails only on a crypto/rand error
+		handler.clearOIDCLinkPendingCookie(c)
+		return err
+		// codecov:ignore:end
+	}
 	payload := oidcLinkPendingCookiePayload{
+		ID:             id,
 		UserID:         userID,
 		SessionVersion: services.NormalizeAuthSessionVersion(sessionVersion),
 		Epoch:          epoch,
