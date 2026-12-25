@@ -76,7 +76,7 @@ Field semantics:
 | --- | --- | --- |
 | `exported_at` | RFC 3339 string | Server time at export, in the user's timezone. |
 | `entries` | array | One entry per stored day. |
-| `last_period_start` | `YYYY-MM-DD` string, optional | The owner's stored start. An account that finished setup on this release or later also carries that day as a period entry in `entries` with the cycle-start mark; an account set up earlier may have a start no logged day carries. Present only when the account has one and the requested range includes it. Restore sets it only on an account that holds none. |
+| `last_period_start` | `YYYY-MM-DD` string, optional | The owner's stored start. An account that finished setup on this release or later also carries that day as a period entry in `entries` with the cycle-start mark; an account set up earlier may have a start no logged day carries. Present only when the account has one and the requested range includes it. Restore sets it only on an account that holds none, and not when the account already has that day without a period. |
 | `date` | `YYYY-MM-DD` string | The calendar date the day was saved under. A later change of timezone does not move it. |
 | `period` | boolean | Whether the day is marked as a period day. |
 | `flow` | string | One of `none`, `spotting`, `light`, `medium`, `heavy`. |

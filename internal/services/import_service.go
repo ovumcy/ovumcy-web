@@ -183,8 +183,18 @@ func (service *ImportService) plannedOnboardingStart(ctx context.Context, userID
 
 // restoreOnboardingStart writes the planned start on the write transaction's
 // handle, so it commits or rolls back with the days: an import never answers
-// with an error after its days have committed.
+// with an error after its days have committed. A stored day without a period on
+// that date wins over the file, start included: the owner took the start back,
+// and it would mark a period on a day the forms show without one.
 func (service *ImportService) restoreOnboardingStart(ctx context.Context, txLogs DayLogRepository, userID uint, day time.Time) error {
+	dayStart, dayEnd := DayRange(day, time.UTC)
+	stored, found, err := txLogs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
+	if err != nil {
+		return err
+	}
+	if found && !stored.IsPeriod {
+		return nil
+	}
 	if restorer, ok := txLogs.(lastPeriodStartRestorer); ok {
 		return restorer.RestoreLastPeriodStartIfUnset(ctx, userID, day)
 	}

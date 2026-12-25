@@ -235,12 +235,16 @@ func (users *onboardingImportUsers) UpdateByID(_ context.Context, _ uint, update
 
 func TestImportRestoreOfTheOnboardingStartReportsAStorageFailure(t *testing.T) {
 	now := time.Date(2026, time.October, 5, 12, 0, 0, 0, time.UTC)
-	for name, users := range map[string]*onboardingImportUsers{
-		"settings read fails": {loadErr: errors.New("settings read failed")},
-		"write fails":         {updateErr: errors.New("write failed")},
+	for name, storage := range map[string]struct {
+		users onboardingImportUsers
+		logs  importStubLogs
+	}{
+		"settings read fails": {users: onboardingImportUsers{loadErr: errors.New("settings read failed")}},
+		"day read fails":      {logs: importStubLogs{findErr: errors.New("day read failed")}},
+		"write fails":         {users: onboardingImportUsers{updateErr: errors.New("write failed")}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			service := &ImportService{users: users}
+			service := &ImportService{users: &storage.users, logs: &storage.logs}
 			_, err := service.importAt(context.Background(), 1, []byte(`{"entries":[],"last_period_start":"2026-09-14"}`), now, time.UTC)
 			if !errors.Is(err, ErrImportWriteFailed) {
 				t.Fatalf("err = %v, want ErrImportWriteFailed", err)
@@ -273,7 +277,7 @@ func TestImportRestoresTheOnboardingStartOnlyWhereTheAccountHasNone(t *testing.T
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			users := &onboardingImportUsers{user: testCase.user}
-			service := &ImportService{users: users}
+			service := &ImportService{users: users, logs: &importStubLogs{}}
 			payload := []byte(`{"entries":[]}`)
 			if testCase.raw != nil {
 				payload = []byte(`{"entries":[],"last_period_start":` + string(testCase.raw) + `}`)
