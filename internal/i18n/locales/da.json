@@ -329,6 +329,7 @@
   "settings.export_invalid_range": "Slutdatoen må ikke ligge før startdatoen.",
   "settings.export_success": "Data er eksporteret.",
   "settings.export_failed": "Data kunne ikke eksporteres.",
+  "settings.export_account_changed": "Du er nu logget ind på en anden konto, så intet blev hentet. Genindlæs siden.",
   "settings.export_summary_total": "Registreringer i alt: %d",
   "settings.export_summary_range": "Periode: %s til %s",
   "settings.export_summary_range_empty": "Periode: -",

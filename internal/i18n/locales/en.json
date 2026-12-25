@@ -329,6 +329,7 @@
   "settings.export_invalid_range": "End date must be on or after start date.",
   "settings.export_success": "Data exported successfully.",
   "settings.export_failed": "Failed to export data.",
+  "settings.export_account_changed": "You're now signed in to a different account. Nothing was downloaded. Reload the page.",
   "settings.export_summary_total": "Total entries: %d",
   "settings.export_summary_range": "Date range: %s to %s",
   "settings.export_summary_range_empty": "Date range: -",

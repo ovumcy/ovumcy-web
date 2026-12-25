@@ -8,7 +8,7 @@
     });
   }
 
-  function createExportHandler(context, rangeController) {
+  function createExportHandler(context, rangeController, summaryController) {
     return async function handleExport(event) {
       event.preventDefault();
       var action = event.currentTarget;
@@ -17,7 +17,7 @@
         return;
       }
 
-      if (!rangeController.validate("export")) {
+      if (rangeController.isChosen() && !rangeController.validate("export")) {
         var fromMessage = dateFieldValidationMessage(context.fromField, context.fromInput);
         var toMessage = dateFieldValidationMessage(context.toField, context.toInput);
         if (fromMessage) {
@@ -49,6 +49,7 @@
 
       action.classList.add("btn-loading");
       setButtonDisabled(action, true);
+      var failedMessage = context.failedMessage;
 
       try {
         var exportURL = baseEndpoint + (requestBody ? "?" + requestBody : "");
@@ -57,6 +58,9 @@
           credentials: "same-origin",
           headers: buildAcceptLanguageHeaders()
         });
+        if (response.status === 409) {
+          failedMessage = context.accountChangedMessage;
+        }
         if (!response.ok) {
           throw new Error("request_failed");
         }
@@ -86,9 +90,10 @@
         if (typeof window.showToast === "function") {
           window.showToast(context.successMessage, "success");
         }
+        summaryController.refreshNow();
       } catch {
         if (typeof window.showToast === "function") {
-          window.showToast(context.failedMessage, "error");
+          window.showToast(failedMessage, "error");
         }
       } finally {
         action.classList.remove("btn-loading");
@@ -113,6 +118,7 @@
 
   function onRangeChanged(side) {
     rangeController.validate(side);
+    rangeController.noteEdit();
     rangeController.updatePresetState();
     summaryController.scheduleRefresh();
   }
@@ -237,7 +243,12 @@
     context.calendarPanel.classList.add("hidden");
   }
 
-  var handleExport = createExportHandler(context, rangeController);
+  // The restore card on this page says it wrote days.
+  document.addEventListener("ovumcy:days-restored", function () {
+    summaryController.refreshNow();
+  });
+
+  var handleExport = createExportHandler(context, rangeController, summaryController);
   for (var actionIndex = 0; actionIndex < context.actions.length; actionIndex++) {
     context.actions[actionIndex].addEventListener("click", handleExport);
   }

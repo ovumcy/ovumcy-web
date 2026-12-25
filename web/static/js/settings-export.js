@@ -166,6 +166,12 @@
       headers["Accept-Language"] = currentLang;
     }
     headers["Content-Type"] = "application/x-www-form-urlencoded;charset=UTF-8";
+    // The account this page was rendered for: the server refuses the read
+    // when another one is signed in by now.
+    var accountBinding = (document.body.getAttribute("data-account-binding") || "").trim();
+    if (accountBinding) {
+      headers["X-Ovumcy-Day-Form-Account"] = accountBinding;
+    }
     return headers;
   }
 
@@ -375,6 +381,7 @@
       failedMessage: readTextAttribute(section, "data-export-failed", "Failed to export data"),
       invalidRangeMessage: readTextAttribute(section, "data-export-invalid-range", "End date must be on or after start date"),
       invalidDateMessage: readTextAttribute(section, "data-export-invalid-date", "Use a valid date"),
+      accountChangedMessage: readTextAttribute(section, "data-export-account-changed", "Another account is signed in. Reload the page."),
       jumpTitle: readTextAttribute(section, "data-export-jump-title", "Choose month and year"),
       summaryTotalTemplate: readTextAttribute(section, "data-export-summary-total-template", "Total entries: %d"),
       summaryRangeTemplate: readTextAttribute(section, "data-export-summary-range-template", "Date range: %s to %s"),
@@ -536,6 +543,23 @@
     }
 
     var lastAppliedPreset = "";
+    // Whether the owner picked a range. Until then, and again after "All time",
+    // no bound is sent: the ones on screen date from page load, and days added
+    // since would be left out.
+    var chosen = false;
+    var seenRange = "";
+
+    function shownRange() {
+      return dateFieldValue(context.fromField, context.fromInput) + "|" + dateFieldValue(context.toField, context.toInput);
+    }
+
+    function noteEdit() {
+      var range = shownRange();
+      if (range !== seenRange) {
+        chosen = true;
+        seenRange = range;
+      }
+    }
 
     function updatePresetState() {
       if (!context.presetButtons.length) {
@@ -583,6 +607,8 @@
       setDateFieldValue(context.toField, context.toInput, formatISODate(range.to));
       validate("to");
       updatePresetState();
+      chosen = lastAppliedPreset !== "all";
+      seenRange = shownRange();
       return true;
     }
 
@@ -599,6 +625,9 @@
       setDateFieldValue(context.fromField, context.fromInput, formatISODate(fromValue));
       setDateFieldValue(context.toField, context.toInput, formatISODate(toValue));
       validate("init");
+      seenRange = shownRange();
+      // A value the browser carried over a reload is a choice of its own.
+      chosen = seenRange !== formatISODate(bounds.minBound) + "|" + formatISODate(bounds.maxBound);
     }
 
     return {
@@ -607,7 +636,14 @@
       updatePresetState: updatePresetState,
       applyPreset: applyPreset,
       syncInitialRange: syncInitialRange,
+      noteEdit: noteEdit,
+      isChosen: function () {
+        return chosen;
+      },
       buildExportRequestBody: function () {
+        if (!chosen) {
+          return new URLSearchParams();
+        }
         return buildExportRequestBody(
           dateFieldValue(context.fromField, context.fromInput),
           dateFieldValue(context.toField, context.toInput)
@@ -618,11 +654,12 @@
   function createSummaryController(context, bounds, rangeController) {
     var summaryTimer = 0;
     var summaryRequestID = 0;
-    var lastSummaryBody = "";
+    // null: nothing asked yet. "" is the request for the whole history.
+    var lastSummaryBody = null;
     var summaryAbortController = null;
 
     // The range quoted is that of the entries counted, as the server renders
-    // it — not the selected window, whose end defaults to today.
+    // it — not the selected window.
     function updateSummaryText(totalEntries, hasData, dateFrom, dateTo) {
       if (context.summaryTotalNode) {
         context.summaryTotalNode.textContent = formatTemplate(context.summaryTotalTemplate, [Number(totalEntries) || 0]);
@@ -646,11 +683,8 @@
     }
 
     async function refresh() {
-      if (!bounds.hasBounds) {
-        return;
-      }
-      if (!rangeController.validate("summary")) {
-        lastSummaryBody = "";
+      if (rangeController.isChosen() && !rangeController.validate("summary")) {
+        lastSummaryBody = null;
         return;
       }
 
@@ -674,6 +708,9 @@
           headers: buildAcceptLanguageHeaders(),
           signal: summaryAbortController ? summaryAbortController.signal : undefined
         });
+        if (response.status === 409 && typeof window.showToast === "function") {
+          window.showToast(context.accountChangedMessage, "error");
+        }
         if (!response.ok) {
           throw new Error("summary_failed");
         }
@@ -712,8 +749,16 @@
       }, SUMMARY_REFRESH_DELAY_MS);
     }
 
+    // Reads the figures again although the range is the one already asked for:
+    // the days under it may have changed.
+    function refreshNow() {
+      lastSummaryBody = null;
+      return refresh();
+    }
+
     return {
-      scheduleRefresh: scheduleRefresh
+      scheduleRefresh: scheduleRefresh,
+      refreshNow: refreshNow
     };
   }
 
@@ -982,7 +1027,7 @@
     });
   }
 
-  function createExportHandler(context, rangeController) {
+  function createExportHandler(context, rangeController, summaryController) {
     return async function handleExport(event) {
       event.preventDefault();
       var action = event.currentTarget;
@@ -991,7 +1036,7 @@
         return;
       }
 
-      if (!rangeController.validate("export")) {
+      if (rangeController.isChosen() && !rangeController.validate("export")) {
         var fromMessage = dateFieldValidationMessage(context.fromField, context.fromInput);
         var toMessage = dateFieldValidationMessage(context.toField, context.toInput);
         if (fromMessage) {
@@ -1023,6 +1068,7 @@
 
       action.classList.add("btn-loading");
       setButtonDisabled(action, true);
+      var failedMessage = context.failedMessage;
 
       try {
         var exportURL = baseEndpoint + (requestBody ? "?" + requestBody : "");
@@ -1031,6 +1077,9 @@
           credentials: "same-origin",
           headers: buildAcceptLanguageHeaders()
         });
+        if (response.status === 409) {
+          failedMessage = context.accountChangedMessage;
+        }
         if (!response.ok) {
           throw new Error("request_failed");
         }
@@ -1060,9 +1109,10 @@
         if (typeof window.showToast === "function") {
           window.showToast(context.successMessage, "success");
         }
+        summaryController.refreshNow();
       } catch {
         if (typeof window.showToast === "function") {
-          window.showToast(context.failedMessage, "error");
+          window.showToast(failedMessage, "error");
         }
       } finally {
         action.classList.remove("btn-loading");
@@ -1087,6 +1137,7 @@
 
   function onRangeChanged(side) {
     rangeController.validate(side);
+    rangeController.noteEdit();
     rangeController.updatePresetState();
     summaryController.scheduleRefresh();
   }
@@ -1211,7 +1262,12 @@
     context.calendarPanel.classList.add("hidden");
   }
 
-  var handleExport = createExportHandler(context, rangeController);
+  // The restore card on this page says it wrote days.
+  document.addEventListener("ovumcy:days-restored", function () {
+    summaryController.refreshNow();
+  });
+
+  var handleExport = createExportHandler(context, rangeController, summaryController);
   for (var actionIndex = 0; actionIndex < context.actions.length; actionIndex++) {
     context.actions[actionIndex].addEventListener("click", handleExport);
   }

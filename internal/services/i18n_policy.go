@@ -175,6 +175,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"day form page account changed":                   "daylog.open_account_changed",
 	"day form grid account changed":                   "daylog.grid_account_changed",
 	"settings form account changed":                   "settings.error.account_changed",
+	"export account changed":                          "settings.export_account_changed",
 	"sign out form account changed":                   "auth.error.sign_out_account_changed",
 	"oidc link identity changed":                      "settings.error.oidc_link_identity_changed",
 	"day changed elsewhere":                           "daylog.save_conflict",

@@ -329,6 +329,7 @@
   "settings.export_invalid_range": "La fecha final debe ser igual o posterior a la fecha inicial.",
   "settings.export_success": "Datos exportados correctamente.",
   "settings.export_failed": "No se pudieron exportar los datos.",
+  "settings.export_account_changed": "Ahora has iniciado sesión con otra cuenta. No se ha descargado nada. Recarga la página.",
   "settings.export_summary_total": "Entradas totales: %d",
   "settings.export_summary_range": "Rango de fechas: %s a %s",
   "settings.export_summary_range_empty": "Rango de fechas: -",

@@ -329,6 +329,7 @@
   "settings.export_invalid_range": "La data di fine deve essere uguale o successiva alla data di inizio.",
   "settings.export_success": "Dati esportati con successo.",
   "settings.export_failed": "Esportazione dati fallita.",
+  "settings.export_account_changed": "Ora hai effettuato l'accesso con un altro account. Non è stato scaricato nulla. Ricarica la pagina.",
   "settings.export_summary_total": "Voci totali: %d",
   "settings.export_summary_range": "Intervallo date: da %s a %s",
   "settings.export_summary_range_empty": "Intervallo date: -",

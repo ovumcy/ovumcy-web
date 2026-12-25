@@ -328,6 +328,7 @@
   "settings.export_invalid_range": "Tarikh tamat mesti pada atau selepas tarikh mula.",
   "settings.export_success": "Data berjaya dieksport.",
   "settings.export_failed": "Gagal mengeksport data.",
+  "settings.export_account_changed": "Anda kini log masuk ke akaun lain. Tiada apa-apa dimuat turun. Muat semula halaman.",
   "settings.export_summary_total": "Jumlah entri: %d",
   "settings.export_summary_range": "Julat tarikh: %s hingga %s",
   "settings.export_summary_range_empty": "Julat tarikh: -",

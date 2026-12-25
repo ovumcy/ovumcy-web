@@ -156,6 +156,15 @@ components:
         value in its `day_form_account` field. A JSON API client may omit both. A value that
         names another account than the signed-in one is refused with `409`.
       schema: { type: string }
+    ExportAccountHeader:
+      name: X-Ovumcy-Day-Form-Account
+      in: header
+      required: false
+      description: |
+        The account binding of the rendered settings page that reads the export. A client that
+        omits it is served as before; a value that names another account than the signed-in one
+        is refused with `409`.
+      schema: { type: string }
     DateParam:
       name: date
       in: path
@@ -210,6 +219,15 @@ components:
         minimum: 1
 
   responses:
+    ExportAccountChanged:
+      description: |
+        `export account changed`: the request carries the `X-Ovumcy-Day-Form-Account` binding of
+        another account than the signed-in one. Nothing is read and no file is sent.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example:
+            error: "export account changed"
     SettingsFormAccountChanged:
       description: |
         `settings form account changed`: the request carries an account binding (the
@@ -3730,6 +3748,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/FromQuery'
         - $ref: '#/components/parameters/ToQuery'
+        - $ref: '#/components/parameters/ExportAccountHeader'
       security:
         - sessionCookie: []
       responses:
@@ -3738,6 +3757,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ExportSummary' }
+        '409': { $ref: '#/components/responses/ExportAccountChanged' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -3750,6 +3770,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/FromQuery'
         - $ref: '#/components/parameters/ToQuery'
+        - $ref: '#/components/parameters/ExportAccountHeader'
       security:
         - sessionCookie: []
       responses:
@@ -3762,6 +3783,7 @@ paths:
           content:
             text/csv:
               schema: { type: string }
+        '409': { $ref: '#/components/responses/ExportAccountChanged' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -3774,6 +3796,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/FromQuery'
         - $ref: '#/components/parameters/ToQuery'
+        - $ref: '#/components/parameters/ExportAccountHeader'
       security:
         - sessionCookie: []
       responses:
@@ -3786,6 +3809,7 @@ paths:
           content:
             text/csv:
               schema: { type: string }
+        '409': { $ref: '#/components/responses/ExportAccountChanged' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -3798,6 +3822,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/FromQuery'
         - $ref: '#/components/parameters/ToQuery'
+        - $ref: '#/components/parameters/ExportAccountHeader'
         - name: cycles
           in: query
           required: false
@@ -3818,6 +3843,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ExportJSON' }
+        '409': { $ref: '#/components/responses/ExportAccountChanged' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/ValidationError' }

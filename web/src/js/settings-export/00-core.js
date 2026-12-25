@@ -166,6 +166,12 @@
       headers["Accept-Language"] = currentLang;
     }
     headers["Content-Type"] = "application/x-www-form-urlencoded;charset=UTF-8";
+    // The account this page was rendered for: the server refuses the read
+    // when another one is signed in by now.
+    var accountBinding = (document.body.getAttribute("data-account-binding") || "").trim();
+    if (accountBinding) {
+      headers["X-Ovumcy-Day-Form-Account"] = accountBinding;
+    }
     return headers;
   }
 

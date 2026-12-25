@@ -350,6 +350,7 @@
   "settings.export_invalid_range": "La date de fin doit être égale ou postérieure à la date de début.",
   "settings.export_success": "Données exportées avec succès.",
   "settings.export_failed": "Échec de l'exportation des données.",
+  "settings.export_account_changed": "Vous êtes maintenant connecté(e) à un autre compte. Rien n'a été téléchargé. Rechargez la page.",
   "settings.export_summary_total": "Total des entrées : %d",
   "settings.export_summary_range": "Plage de dates : du %s au %s",
   "settings.export_summary_range_empty": "Plage de dates : -",
