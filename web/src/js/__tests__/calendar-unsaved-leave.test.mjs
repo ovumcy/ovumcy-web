@@ -205,11 +205,10 @@ test("a saved day asks nothing, a refused one asks", async (t) => {
   assert.equal(page.asked(), "");
 });
 
-test("a reload the server asked for is not questioned", async (t) => {
+test("a reload the server asked for is not questioned about what the request carried", async (t) => {
   const page = await open(t);
   page.type("notes", "typed");
   const answer = sendDaySave(page);
-  page.type("notes", "typed, and more");
   answer({
     reload: true,
     xhr: { status: 200, responseText: "", getResponseHeader: (name) => (name === "HX-Refresh" ? "true" : null) },

@@ -979,6 +979,15 @@
       ctx.request.headers[PAGE_LANGUAGE_HEADER_NAME] = pageLanguage;
     });
 
+    // What the day form held when a request left: a reload its answer asks for
+    // takes along only what was typed after that.
+    document.addEventListener(HTMX_EVENT.configRequest, function (event) {
+      var ctx = htmxDetail(event).ctx;
+      if (ctx) {
+        ctx.ovumcyDayDraft = dayPanelDraft();
+      }
+    });
+
     // htmx reloads on HX-Refresh before htmx:finally:request clears a day save's
     // in-flight note, so the leave prompt would otherwise ask about a save
     // whose answer has already arrived.
@@ -986,7 +995,9 @@
       var detail = htmxDetail(event);
       var xhr = detail.xhr;
       if (xhr && typeof xhr.getResponseHeader === "function" && xhr.getResponseHeader("HX-Refresh") === "true") {
-        responseReloadStarted = true;
+        // Text typed since the request left keeps the leave question up.
+        responseReloadStarted = !detail.ctx || detail.ctx.ovumcyDayDraft === undefined ||
+          detail.ctx.ovumcyDayDraft === dayPanelDraft();
         rememberFocusAfterReload(detail.elt);
         rememberRefusalAfterReload(xhr);
         agreeToServerReload(detail);

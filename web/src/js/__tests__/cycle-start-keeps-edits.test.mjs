@@ -270,3 +270,26 @@ test("a warning from an earlier save does not hold a mark pressed during an undo
   await settle();
   assert.deepEqual(page.sent, ["mark"]);
 });
+
+// The answer that reloads the page is waved through without the leave question
+// only for what its request left with.
+for (const typedSince of [false, true]) {
+  test(`a reloading answer asks about text typed since its request left (typed: ${typedSince})`, async () => {
+    const page = await open(calendarPage());
+    const mark = page.window.document.getElementById("mark");
+    const xhr = { status: 204, responseText: "", getResponseHeader: (name) => (name === "HX-Refresh" ? "true" : null) };
+    const detail = htmx4Detail({ elt: mark });
+    const fire = (name) => mark.dispatchEvent(new page.window.CustomEvent(name, { detail, bubbles: true }));
+
+    fire("htmx:config:request");
+    if (typedSince) {
+      type(page, "typed while the mark ran");
+    }
+    Object.assign(detail.ctx, htmx4Detail({ elt: mark, xhr }).ctx, { request: detail.ctx.request, ovumcyDayDraft: detail.ctx.ovumcyDayDraft });
+    fire("htmx:before:response");
+
+    const leave = new page.window.Event("beforeunload", { cancelable: true });
+    page.window.dispatchEvent(leave);
+    assert.equal(leave.defaultPrevented, typedSince);
+  });
+}
