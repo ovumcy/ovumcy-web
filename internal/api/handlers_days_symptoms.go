@@ -1,9 +1,11 @@
 package api
 
 import (
+	"errors"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 func (handler *Handler) GetSymptoms(c fiber.Ctx) error {
@@ -83,7 +85,8 @@ func (handler *Handler) UpdateSymptom(c fiber.Ctx) error {
 		})
 	}
 
-	symptom, err := handler.symptomService.UpdateSymptomForUser(c.Context(), user.ID, id, payload.Name, payload.Icon, payload.Color)
+	symptom, err := handler.symptomService.UpdateSymptomFromPage(c.Context(), user.ID, id, payload.Name, payload.Icon, payload.Color,
+		services.SymptomShown{Name: payload.BaseName, Icon: payload.BaseIcon})
 	if err != nil {
 		useDraftValues := true
 		spec := mapSymptomUpdateError(err)
@@ -91,13 +94,20 @@ func (handler *Handler) UpdateSymptom(c fiber.Ctx) error {
 			useDraftValues = false
 		}
 		handler.logMutationError(c, symptomUpdateMutation, spec)
-		return handler.respondSymptomMutationError(c, user, spec, settingsSymptomSectionState{
+		state := settingsSymptomSectionState{
 			Row: settingsSymptomRowState{
-				SymptomID:      id,
-				Draft:          payload,
-				UseDraftValues: useDraftValues,
+				SymptomID:        id,
+				Draft:            payload,
+				UseDraftValues:   useDraftValues,
+				ChangedElsewhere: errors.Is(err, services.ErrSymptomChangedElsewhere),
 			},
-		})
+		}
+		// A form sent without JavaScript gets the page back in this answer, so
+		// what was typed stays on screen beside the current values.
+		if state.Row.ChangedElsewhere && !isHTMX(c) && !acceptsJSON(c) {
+			return handler.renderSettingsWithRefusedSymptom(c, user, spec, state)
+		}
+		return handler.respondSymptomMutationError(c, user, spec, state)
 	}
 
 	handler.logMutationSuccess(c, symptomUpdateMutation)

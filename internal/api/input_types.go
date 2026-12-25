@@ -45,6 +45,10 @@ type symptomPayload struct {
 	Name  string `json:"name" form:"name"`
 	Icon  string `json:"icon" form:"icon"`
 	Color string `json:"color" form:"color"`
+	// BaseName and BaseIcon are what an edit form showed; absent from a caller
+	// that rendered no page (services.SymptomShown). Create ignores them.
+	BaseName *string `json:"base_name" form:"base_name"`
+	BaseIcon *string `json:"base_icon" form:"base_icon"`
 }
 
 type totpChallengeInput struct {

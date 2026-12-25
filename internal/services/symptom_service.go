@@ -27,6 +27,7 @@ var (
 	ErrInvalidSymptomColor          = errors.New("invalid symptom color")
 	ErrSymptomNameAlreadyExists     = errors.New("symptom name already exists")
 	ErrSymptomNotFound              = errors.New("symptom not found")
+	ErrSymptomChangedElsewhere      = errors.New("symptom changed elsewhere")
 	ErrBuiltinSymptomEditForbidden  = errors.New("built-in symptom cannot be edited")
 	ErrBuiltinSymptomHideForbidden  = errors.New("built-in symptom cannot be hidden")
 	ErrBuiltinSymptomShowForbidden  = errors.New("built-in symptom cannot be restored")
@@ -201,10 +202,17 @@ func isSymptomNameConstraintViolation(err error) bool {
 }
 
 func (service *SymptomService) UpdateSymptomForUser(ctx context.Context, userID uint, symptomID uint, name string, icon string, color string) (models.SymptomType, error) {
+	return service.UpdateSymptomFromPage(ctx, userID, symptomID, name, icon, color, SymptomShown{})
+}
+
+// UpdateSymptomFromPage is UpdateSymptomForUser for a write that says what its
+// form showed (SymptomShown); the stored values are read and judged inside the
+// write's own transaction.
+func (service *SymptomService) UpdateSymptomFromPage(ctx context.Context, userID uint, symptomID uint, name string, icon string, color string, shown SymptomShown) (models.SymptomType, error) {
 	var symptom models.SymptomType
 	err := service.withinOwnerSession(ctx, userID, func(txService *SymptomService) error {
 		var err error
-		symptom, err = txService.updateSymptom(ctx, userID, symptomID, name, icon, color)
+		symptom, err = txService.updateSymptom(ctx, userID, symptomID, name, icon, color, shown)
 		return err
 	})
 	if err != nil {
@@ -213,7 +221,7 @@ func (service *SymptomService) UpdateSymptomForUser(ctx context.Context, userID 
 	return symptom, nil
 }
 
-func (service *SymptomService) updateSymptom(ctx context.Context, userID uint, symptomID uint, name string, icon string, color string) (models.SymptomType, error) {
+func (service *SymptomService) updateSymptom(ctx context.Context, userID uint, symptomID uint, name string, icon string, color string, shown SymptomShown) (models.SymptomType, error) {
 	symptom, err := service.symptoms.FindByIDForUser(ctx, symptomID, userID)
 	if err != nil {
 		return models.SymptomType{}, fmt.Errorf("%w: %v", ErrSymptomNotFound, err)
@@ -222,17 +230,19 @@ func (service *SymptomService) updateSymptom(ctx context.Context, userID uint, s
 		return models.SymptomType{}, ErrBuiltinSymptomEditForbidden
 	}
 
-	normalized, err := service.normalizeCustomSymptomInput(ctx, userID, symptom.ID, name, icon, color, symptom.Color)
+	nameEdit := newSymptomFieldEdit(shown.Name, name, symptom.Name)
+	iconEdit := newSymptomFieldEdit(shown.Icon, icon, symptom.Icon)
+	normalized, err := service.normalizeCustomSymptomInput(ctx, userID, symptom.ID, nameEdit.value, iconEdit.value, color, symptom.Color)
 	if err != nil {
 		if isSymptomValidationError(err) {
 			return models.SymptomType{}, err
 		}
 		return models.SymptomType{}, fmt.Errorf("%w: %v", ErrUpdateSymptomFailed, err)
 	}
+	if err := applySymptomEdit(&symptom, nameEdit, iconEdit, normalized); err != nil {
+		return models.SymptomType{}, err
+	}
 
-	symptom.Name = normalized.Name
-	symptom.Icon = normalized.Icon
-	symptom.Color = normalized.Color
 	if err := service.symptoms.Update(ctx, &symptom); err != nil {
 		if isSymptomNameConstraintViolation(err) {
 			return models.SymptomType{}, ErrSymptomNameAlreadyExists

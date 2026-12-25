@@ -416,6 +416,7 @@
   "settings.symptoms.error.invalid_characters": "Usa solo testo semplice. Tag e parentesi angolari non sono consentiti.",
   "settings.symptoms.error.invalid_color": "Scegli un colore valido per il sintomo.",
   "settings.symptoms.error.duplicate_name": "Quel nome di sintomo esiste già nella tua lista.",
+  "settings.symptoms.error.changed_elsewhere": "Questo sintomo è stato modificato altrove, quindi non è stato salvato nulla. Sopra sono mostrati il nome e l'icona attuali; salva di nuovo per sostituirli con i tuoi.",
   "settings.symptoms.error.limit": "Puoi avere fino a 200 sintomi personalizzati, compresi quelli nascosti. Questo non è stato aggiunto.",
   "settings.symptoms.error.not_found": "Quel sintomo non è stato trovato.",
   "settings.symptoms.error.builtin_edit_forbidden": "I sintomi integrati non possono essere modificati.",

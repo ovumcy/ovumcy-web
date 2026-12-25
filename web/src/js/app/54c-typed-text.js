@@ -44,7 +44,12 @@
         if (!shouldTrackSettingsDraftControl(control) || !settingsControlEdited(control)) {
           return;
         }
+        var base = form.elements.namedItem("base_" + control.name);
         noted.push({
+          // A form that was not sent keeps the base its text was typed against,
+          // so a value changed since is still refused when it is saved. The
+          // answer's own form takes the base the server drew.
+          base: base && form !== detail.elt ? base.value : null,
           form: typedFormKey(form),
           account: typedFormAccount(form),
           name: control.name,
@@ -61,6 +66,10 @@
 
   function restoreTypedControl(control, noted) {
     var icon = control.closest("[data-icon-control]");
+    var base = noted.base === null ? null : control.form.elements.namedItem("base_" + control.name);
+    if (base) {
+      base.value = noted.base;
+    }
     if (control.type === "checkbox") {
       control.checked = noted.checked;
     } else {
