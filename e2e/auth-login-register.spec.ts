@@ -345,7 +345,7 @@ test.describe('Auth: register, login, logout', () => {
     await expect(serverError).toHaveCount(0);
   });
 
-  test('login wrong password does not restore email or password from browser storage', async ({
+  test('login wrong password gives back the email and never the password', async ({
     page,
   }) => {
     const creds = createCredentials('auth-login-no-password-draft');
@@ -363,11 +363,11 @@ test.describe('Auth: register, login, logout', () => {
     await expect(page).toHaveURL(/\/login$/);
     expectNoSensitiveAuthParams(page.url());
     await expect(page.locator('[data-auth-server-error]')).toBeVisible();
-    // H-2: email PII no longer round-trips through the flash cookie, so the
-    // field is not repopulated after a failed login.
-    await expect(page.locator('#login-email')).toHaveValue('');
+    // The email comes back from the sealed one-view message, not from storage.
+    await expect(page.locator('#login-email')).toHaveValue(creds.email);
     await expect(page.locator('#login-password')).toHaveValue('');
     await expect(page.locator('#login-password')).toBeFocused();
+    await expectValueNotInWebStorage(page, creds.email);
     await expectValueNotInWebStorage(page, attemptedPassword);
   });
 
