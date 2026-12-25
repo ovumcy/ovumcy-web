@@ -375,8 +375,13 @@ const EDITS_DURING_A_SAVE = {
   interface: { save: "[data-settings-interface-save]", field: '[name="theme"][value="dark"]', first: true, second: "light" },
 };
 for (const [card, { save, field, first, second }] of Object.entries(EDITS_DURING_A_SAVE)) {
-  for (const editedMeanwhile of [true, false]) {
-    test(`${card}: a save leaves ${editedMeanwhile ? "an edit made meanwhile unsaved" : "nothing unsaved"}`, async () => {
+  for (const [name, editedMeanwhile, answer] of [
+    ["a save leaves an edit made meanwhile unsaved", true, ""],
+    ["a save leaves nothing unsaved", false, ""],
+    ["a refusal, which answers 200, leaves the edit unsaved", false, '<div class="status-error">No</div>'],
+  ]) {
+    const unsaved = editedMeanwhile || answer !== "";
+    test(`${card}: ${name}`, async () => {
       const { dom } = await loadSettings();
       try {
         const form = draftForm(dom.window, card);
@@ -394,7 +399,7 @@ for (const [card, { save, field, first, second }] of Object.entries(EDITS_DURING
         const detail = htmx4Detail({
           elt: form,
           request: { body: new dom.window.FormData(form) },
-          xhr: { status: 200, responseText: "" },
+          xhr: { status: 200, responseText: answer },
         });
         const send = (name) => form.dispatchEvent(new dom.window.CustomEvent(name, { detail, bubbles: true }));
         send("htmx:before:request");
@@ -403,8 +408,8 @@ for (const [card, { save, field, first, second }] of Object.entries(EDITS_DURING
         }
         send("htmx:finally:request");
         await settle();
-        assert.equal(form.querySelector(save).disabled, !editedMeanwhile, "Save follows what is unsaved");
-        assert.equal(unload(dom.window), editedMeanwhile);
+        assert.equal(form.querySelector(save).disabled, !unsaved, "Save follows what is unsaved");
+        assert.equal(unload(dom.window), unsaved);
       } finally {
         dom.window.close();
       }

@@ -141,6 +141,15 @@ test.describe('Settings keeps text typed beside another control', () => {
     await expect(name).toHaveValue('Typed name');
     await expect(page).toHaveURL(/\/settings/);
 
+    // A name the server refuses is not saved: the answer is a 200 with the error.
+    await name.fill('Typed <name');
+    await page.locator('form[data-settings-typed-form]', { has: name }).locator('button[type="submit"]').click();
+    await expect(page.locator('#settings-profile-status .status-error')).toBeVisible();
+    await insights(page).click();
+    await expect(dialog(page)).toContainText(localeText('en', 'settings.draft.unsaved_prompt'));
+    await cancelConfirmDialog(page);
+    await name.fill('Typed name');
+
     // Another control of the page is no way out.
     await openSettingsSection(page, 'settings-symptoms');
     await addSymptom(page, 'Beside');
