@@ -905,7 +905,7 @@
   "settings.error.period_start_changed": "La data di inizio del ciclo mestruale è stata modificata dopo il caricamento di questa pagina. Non è stato salvato nulla. Ricarica la pagina e ripeti la modifica.",
   "settings.error.webhook_save_conflict": "Le impostazioni del webhook sono state modificate altrove dopo il caricamento di questa pagina. Non è stato salvato nulla; controlla le impostazioni attuali e riprova.",
   "settings.error.cycle_day_reminder_changed": "Questo promemoria o l'indirizzo delle notifiche è stato modificato altrove dopo il caricamento di questa pagina. Non è stato salvato nulla; controlla le impostazioni attuali e riprova.",
-"settings.error.webhook_update_failed": "Impossibile salvare le impostazioni del webhook. Riprova.",
+  "settings.error.webhook_update_failed": "Impossibile salvare le impostazioni del webhook. Riprova.",
   "settings.webhook.title": "Promemoria via webhook",
   "settings.webhook.subtitle": "Invia promemoria di mestruazioni e ovulazione al tuo endpoint ntfy, Gotify o altro webhook.",
   "settings.webhook.url_label": "URL del webhook",
