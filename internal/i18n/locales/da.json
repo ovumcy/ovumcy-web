@@ -182,6 +182,7 @@
   "onboarding.error.period_length_range": "Menstruationens længde skal være mellem 1 og 14 dage.",
   "onboarding.error.incomplete": "Gør de foregående trin færdige først.",
   "onboarding.error.generic": "Opsætningen kunne ikke gemmes. Prøv igen.",
+  "onboarding.error.start_changed": "Startdatoen for menstruationen er blevet ændret, efter at denne side blev indlæst. Intet er gemt. Genindlæs siden, og svar igen.",
   "onboarding.error.age_group_removed": "Du bliver ikke længere spurgt om aldersgruppe her. Du kan angive den under Indstillinger.",
   "settings.title": "Indstillinger",
   "settings.cycle.subtitle": "Cyklus- og menstruationslængde, seneste menstruation, mål og påmindelser.",

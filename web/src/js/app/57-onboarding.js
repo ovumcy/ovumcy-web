@@ -700,6 +700,16 @@
           }
         });
 
+        // htmx reads a form when it is submitted, and a second submit waits for
+        // the first: the stored start it names is taken again as it leaves.
+        root.addEventListener(HTMX_EVENT.beforeRequest, function (event) {
+          var body = settingsRequestBody(htmxDetail(event));
+          var shown = this.querySelector("[data-onboarding-shown-start]");
+          if (body && shown && body.has("shown_start")) {
+            body.set("shown_start", shown.value);
+          }
+        });
+
         root.addEventListener(HTMX_EVENT.requestDone, function (event) {
           var detail = htmxDetail(event);
           var source = detail.elt || event.target;
@@ -713,6 +723,7 @@
               syncOnboardingSkipField(this, this.__ovumcyOnboardingState.skipStart === true);
               if (settingsSaveAccepted(detail)) {
                 noteOnboardingStepSent(this, "1");
+                noteOnboardingStoredStart(this, settingsRequestBody(detail));
               }
               goToOnboardingStep(this.__ovumcyOnboardingState, 2);
               break;
@@ -808,6 +819,25 @@
     root.__ovumcySubmittedAnswers = JSON.stringify(answers);
   }
 
+  // After an accepted first step the account holds what that request posted, so
+  // the page answers for that from now on: the date, or none for the skip.
+  function noteOnboardingStoredStart(root, body) {
+    var shown = root.querySelector("[data-onboarding-shown-start]");
+    if (shown && body) {
+      shown.value = body.has("skip_last_period") ? "" : String(body.get("last_period_start") || "");
+    }
+  }
+
+  // The page fetched in another language renders the start stored by now, which
+  // the owner of this one has not seen: the value it answers for stays.
+  function keepOnboardingShownStart(fresh, root) {
+    var from = root.querySelector("[data-onboarding-shown-start]");
+    var to = fresh.querySelector("[data-onboarding-shown-start]");
+    if (from && to) {
+      to.value = from.value;
+    }
+  }
+
   function showOnboardingPage(page, root) {
     var fresh = page.querySelector("[data-onboarding-flow]");
     var answers = onboardingAnswers(root);
@@ -833,6 +863,7 @@
     document.title = page.title;
 
     fillOnboardingAnswers(fresh, answers, root.__ovumcyOnboardingState.step);
+    keepOnboardingShownStart(fresh, root);
     root.replaceWith(fresh);
     initCSPFriendlyComponents();
     fresh.__ovumcyRenderedAnswers = rendered;

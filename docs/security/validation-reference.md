@@ -45,6 +45,9 @@ A restored file is read more leniently in some places and more strictly in other
   untouched start is not saved again. An edited one is refused, with everything else in the form, when the
   stored start has changed since the page was opened. The form sends the stored date too, so a start later
   than the page's today, which the page shows as today, is compared by its real date.
+- **Last period start changed during onboarding.** Step 1 and its "later" answer also send the stored start
+  the page showed (`shown_start`). Nothing is written when the stored start has changed since, unless it
+  already equals what the answer would leave. A request without the field is not checked.
 - **Day changed since the page was opened.** A day form also sends a fingerprint of the day as the page
   showed it (`shown_day`). Nothing is written when a delete from that page, or a full save without
   JavaScript, would replace a day that has changed since; when un-ticking the period would now do something

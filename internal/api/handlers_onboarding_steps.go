@@ -36,9 +36,9 @@ func (handler *Handler) OnboardingStep1(c fiber.Ctx) error {
 	}
 	var saveErr error
 	if values.Skip {
-		saveErr = handler.onboardingSvc.SkipStep1(c.Context(), user.ID)
+		saveErr = handler.onboardingSvc.SkipStep1(c.Context(), user.ID, values.ShownStart...)
 	} else {
-		saveErr = handler.onboardingSvc.SaveStep1(c.Context(), user.ID, values.Start)
+		saveErr = handler.onboardingSvc.SaveStep1(c.Context(), user.ID, values.Start, values.ShownStart...)
 	}
 	if errors.Is(saveErr, services.ErrOnboardingCompletionNotNeeded) {
 		// A completion committed after the RequiresOnboarding check above: the
@@ -46,7 +46,7 @@ func (handler *Handler) OnboardingStep1(c fiber.Ctx) error {
 		return redirectOrJSON(c, "/dashboard")
 	}
 	if saveErr != nil {
-		return handler.failMutation(c, onboardingCycleStartMutation, ownerSessionRefusalOrSpec(saveErr, onboardingSaveStepErrorSpec()))
+		return handler.failMutation(c, onboardingCycleStartMutation, mapOnboardingStep1SaveError(saveErr))
 	}
 
 	handler.logMutationSuccess(c, onboardingCycleStartMutation)
