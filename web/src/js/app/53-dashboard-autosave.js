@@ -1614,10 +1614,23 @@
     var current = groupDayEntries(currentEntries);
     var base = groupDayEntries(baseEntries);
     var changed = changedDayFieldNames(currentEntries, baseEntries);
+    var unbased = unbasedNames || [];
     var out = [];
 
+    // A field the open save is writing is named even when it was put back to
+    // the base since: left out, the open save's value would stay stored.
+    unbased.forEach(function (name) {
+      if (changed.indexOf(name) === -1) {
+        changed.push(name);
+      }
+    });
     current.order.forEach(function (name) {
       var sentWhenChanged = DAY_PATCH_SENT_WHEN_CHANGED.indexOf(name) !== -1;
+      // Beside an open save the page's shown_day is already behind: that save
+      // changes the day, and the server would refuse this one (409).
+      if (name === "shown_day" && unbased.length > 0) {
+        return;
+      }
       if (DAY_PATCH_PASSTHROUGH.indexOf(name) !== -1 ||
         (sentWhenChanged && !sameDayValues(current.values[name], base.values[name]))) {
         current.values[name].forEach(function (value) {
@@ -1627,7 +1640,7 @@
     });
     changed.forEach(function (name) {
       pushDayPatchField(out, name, name, current.values[name]);
-      if (!unbasedNames || unbasedNames.indexOf(name) === -1) {
+      if (unbased.indexOf(name) === -1) {
         pushDayPatchField(out, DAY_PATCH_BASE_PREFIX + name, name, base.values[name]);
       }
     });
