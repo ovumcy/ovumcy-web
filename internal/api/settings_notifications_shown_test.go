@@ -26,6 +26,12 @@ func shownFormRequest(t *testing.T, ctx settingsSecurityTestContext, method, pat
 	request.Header.Set("X-CSRF-Token", ctx.csrfToken)
 	if htmx {
 		request.Header.Set("HX-Request", "true")
+		// An HTMX write comes from a rendered page, which names its account.
+		binding := dayFormAccountInputPattern.FindStringSubmatch(shownPage(t, ctx))
+		if binding == nil {
+			t.Fatal("the page renders no account binding")
+		}
+		request.Header.Set(dayFormAccountHeader, binding[1])
 	}
 	response := mustAppResponse(t, ctx.app, request)
 	defer func() { _ = response.Body.Close() }()
@@ -104,9 +110,9 @@ func saveWebhookForm(shown, address string, enabled, period, ovulation bool) url
 
 func TestAnOutdatedWebhookFormWritesNothing(t *testing.T) {
 	ctx := newSettingsSecurityTestContext(t, "shown-webhook@example.com")
-	status, _ := shownFormRequest(t, ctx, http.MethodPost, shownWebhookPath, saveWebhookForm("", "https://old.example.test/a", true, true, true), true)
+	status, seedBody := shownFormRequest(t, ctx, http.MethodPost, shownWebhookPath, saveWebhookForm("", "https://old.example.test/a", true, true, true), true)
 	if status != http.StatusOK {
-		t.Fatalf("seed save: %d", status)
+		t.Fatalf("seed save: %d %s", status, seedBody)
 	}
 	old := shownValue(t, shownPage(t, ctx), "shown_webhook")
 
@@ -120,6 +126,32 @@ func TestAnOutdatedWebhookFormWritesNothing(t *testing.T) {
 
 	_, body = shownFormRequest(t, ctx, http.MethodPost, shownWebhookPath, saveWebhookForm(old, "", true, true, true), true)
 	requireShownRefusal(t, body, before, readNotifications(t, ctx))
+	if !strings.Contains(body, "new.example.test") {
+		t.Errorf("the refusal must show the current address")
+	}
+
+	// The card a save answers with, and one opened before a lead-days save, are
+	// both current.
+	current = shownValue(t, shownPage(t, ctx), "shown_webhook")
+	status, _ = shownFormRequest(t, ctx, http.MethodPatch, "/api/v1/users/current/reminders", url.Values{"reminder_lead_days": {"5"}}, true)
+	if status != http.StatusOK {
+		t.Fatalf("lead days save: %d", status)
+	}
+	_, body = shownFormRequest(t, ctx, http.MethodPost, shownWebhookPath, saveWebhookForm(current, "", false, false, true), true)
+	if strings.Contains(body, "status-error") {
+		t.Fatalf("a lead days save must not outdate the webhook form")
+	}
+	_, body = shownFormRequest(t, ctx, http.MethodPost, shownWebhookPath, saveWebhookForm(shownValue(t, body, "shown_webhook"), "", false, false, true), true)
+	if strings.Contains(body, "status-error") {
+		t.Fatalf("the card a save answered with must be current")
+	}
+
+	// A caller that rendered no page saves over whatever is stored.
+	status, body = shownFormRequest(t, ctx, http.MethodPost, shownWebhookPath, saveWebhookForm("", "https://new.example.test/b", false, false, true), true)
+	if status != http.StatusOK || strings.Contains(body, "status-error") {
+		t.Fatalf("a save without the field must be accepted, got %d", status)
+	}
+	before = readNotifications(t, ctx)
 
 	_, body = shownFormRequest(t, ctx, http.MethodDelete, shownWebhookPath, url.Values{"shown_webhook": {old}}, true)
 	requireShownRefusal(t, body, before, readNotifications(t, ctx))
@@ -212,6 +244,18 @@ func TestAnOutdatedReminderFormWritesNothing(t *testing.T) {
 		if after := readNotifications(t, ctx); len(after.Rules) != 1 || after.Rules[0].Label != "new label" || after.Rules[0].SendLabel {
 			t.Fatalf("an outdated %s without JavaScript wrote the rule", method)
 		}
+	}
+
+	// The refused card shows the stored rule.
+	_, body = shownFormRequest(t, ctx, http.MethodPatch, path, rule("old label", true, old), true)
+	if !strings.Contains(body, `value="new label"`) {
+		t.Errorf("the refusal must show the current rule")
+	}
+
+	// A caller that rendered no page edits over whatever is stored.
+	status, body := shownFormRequest(t, ctx, http.MethodPatch, path, rule("new label", false, nil), true)
+	if status != http.StatusOK || strings.Contains(body, "status-error") {
+		t.Fatalf("an edit without the fields must be accepted, got %d", status)
 	}
 
 	// The address changes: a label warning that named the old host sends nothing.

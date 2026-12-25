@@ -9,8 +9,9 @@ import { htmx4Detail, loadDOMWithScript, readAppBundle } from "./_helpers.mjs";
 const APP_BUNDLE = readAppBundle();
 const HOOK = "https://hooks.example.test/typed";
 
-const card = ({ account = "a", error = "" } = {}) => `<details id="settings-egress" open><summary>Card</summary>
+const card = ({ account = "a", error = "", shown = "old" } = {}) => `<details id="settings-egress" open><summary>Card</summary>
   <form id="hook" hx-post="/webhook" data-settings-typed-form>
+    <input type="hidden" name="shown_webhook" value="${shown}">
     <input type="hidden" name="day_form_account" value="${account}">
     <input type="url" name="webhook_url" value="">
     <input type="checkbox" name="webhook_enabled" value="true" checked>
@@ -105,3 +106,20 @@ test("an untouched card asks nothing on the way out, a typed one does", async (t
   page.field("add", "remind_at_hour").value = "8";
   assert.equal(asks(), true);
 });
+
+// A form that was not sent keeps the fingerprint its text was typed against, so
+// a settings change made elsewhere is still refused when it is saved.
+for (const [who, attribute, kept] of [
+  ["another form", "", "old"],
+  ["the endpoint removal", "data-settings-webhook-remove", "new"],
+]) {
+  test(`after ${who} is sent, typed text keeps the ${kept} fingerprint`, async (t) => {
+    const page = await open(t);
+    const shown = () => page.field("hook", "shown_webhook");
+    page.dom.window.document.getElementById("add").toggleAttribute(attribute || "data-other", true);
+    page.field("hook", "webhook_url").value = HOOK;
+    page.send()({ shown: "new" });
+    assert.equal(page.field("hook", "webhook_url").value, HOOK);
+    assert.equal(shown().value, kept);
+  });
+}
