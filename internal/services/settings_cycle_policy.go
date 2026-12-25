@@ -210,7 +210,9 @@ func (service *SettingsService) ValidateCycleSettings(input CycleSettingsValidat
 		update.LastPeriodStartShown = &shown
 	}
 	if input.LastPeriodStartStored != nil {
-		stored, err := canonicalShownPeriodStart(*input.LastPeriodStartStored, location)
+		// Read in UTC, as storedPeriodStartKey writes it: a zone that skipped
+		// a day would read its date as the next one.
+		stored, err := canonicalShownPeriodStart(*input.LastPeriodStartStored, time.UTC)
 		if err != nil {
 			return CycleSettingsUpdate{}, ErrSettingsCycleStartDateInvalid
 		}
@@ -264,12 +266,13 @@ func shownPeriodStart(stored *time.Time, today time.Time, location *time.Locatio
 	return &shown
 }
 
-// storedPeriodStartKey is the stored start's calendar date, "" for none.
-func storedPeriodStartKey(stored *time.Time, location *time.Location) string {
+// storedPeriodStartKey is the stored start's own calendar date, "" for none. No
+// zone is applied: one that skipped a day would give two dates one key.
+func storedPeriodStartKey(stored *time.Time) string {
 	if stored == nil {
 		return ""
 	}
-	return CalendarDayKey(CalendarDay(*stored, location))
+	return CalendarDayKey(stored.UTC())
 }
 
 // periodStartMovedSinceShown reports whether the stored start is no longer the
@@ -281,7 +284,7 @@ func periodStartMovedSinceShown(stored *time.Time, settings CycleSettingsUpdate)
 		return false
 	}
 	if settings.LastPeriodStartStored != nil {
-		return storedPeriodStartKey(stored, settings.location) != *settings.LastPeriodStartStored
+		return storedPeriodStartKey(stored) != *settings.LastPeriodStartStored
 	}
 	_, today := SettingsCycleStartDateBounds(settings.now, settings.location)
 	current := ""
