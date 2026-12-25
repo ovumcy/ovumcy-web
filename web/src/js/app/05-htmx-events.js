@@ -10,6 +10,8 @@
     configRequest: "htmx:config:request",
     beforeRequest: "htmx:before:request",
     beforeResponse: "htmx:before:response",
+    // The body is read and no response header has been acted on yet.
+    responseRead: "htmx:after:request",
     responseError: "htmx:response:error",
     beforeSwap: "htmx:before:swap",
     afterSwap: "htmx:after:swap",

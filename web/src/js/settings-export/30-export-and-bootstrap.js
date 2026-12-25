@@ -39,6 +39,8 @@
       }
 
       var requestBody = rangeController.buildExportRequestBody().toString();
+      var sentFrom = context.fromInput.value;
+      var sentTo = context.toInput.value;
       var type = (action.getAttribute("data-export-type") || "csv").toLowerCase();
       var cyclesToggle = context.section.querySelector("[data-export-cycles]");
       if (type === "json" && cyclesToggle && cyclesToggle.checked) {
@@ -74,6 +76,9 @@
         document.body.appendChild(downloadLink);
         downloadLink.click();
         downloadLink.remove();
+        // The dates have been used: leaving the page asks nothing about them.
+        context.fromInput.defaultValue = sentFrom;
+        context.toInput.defaultValue = sentTo;
         window.setTimeout(function () {
           URL.revokeObjectURL(objectURL);
         }, DOWNLOAD_REVOKE_DELAY_MS);

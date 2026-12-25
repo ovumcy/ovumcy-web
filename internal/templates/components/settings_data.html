@@ -21,7 +21,12 @@
     </summary>
     <p class="settings-section-lead">{{t .Messages "settings.data.storage_copy"}}</p>
     {{template "instance_data_notice" (dict "Messages" .Messages "Variant" "settings" "Host" .InstanceHost)}}
-    <div class="grid gap-3 sm:grid-cols-2">
+    <div
+      class="grid gap-3 sm:grid-cols-2"
+      data-settings-typed-form
+      data-settings-unsaved-prompt="{{t .Messages "settings.draft.unsaved_prompt"}}"
+      data-settings-unsaved-accept="{{t .Messages "settings.draft.leave"}}"
+      data-settings-unsaved-cancel="{{t .Messages "settings.draft.stay"}}">
       <div class="space-y-1">
         <label class="field-label" id="export-from-label" for="export-from">{{t .Messages "settings.export_from"}}</label>
         <div data-export-from-field>
