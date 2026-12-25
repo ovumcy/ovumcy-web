@@ -206,7 +206,7 @@ func (handler *Handler) ShowOIDCIdentityLinkConfirmPage(c fiber.Ctx) error {
 		"LinkIssuer":  pending.Issuer,
 		"LinkEmail":   pending.Email,
 		"LinkSubject": pending.Subject,
-		"LinkShown":   oidcLinkShown(pending),
+		"LinkShown":   pending.ID,
 	})
 }
 
@@ -246,9 +246,9 @@ func (handler *Handler) ConfirmOIDCIdentityLink(c fiber.Ctx) error {
 		handler.logSecurityError(c, oidcIdentityLinkConfirmAction, spec)
 		return handler.respondMappedError(c, spec)
 	}
-	// A second link flow replaces the pending identity, and a page still showing
-	// the first one must not link the second. The pending link is dropped, so
-	// nothing is left to be confirmed unseen.
+	// A second link flow replaces the pending link, and a page still showing the
+	// first one must not link the second. The browser is told to drop the
+	// pending link.
 	if !oidcLinkPageShows(c, pending) {
 		handler.clearOIDCLinkPendingCookie(c)
 		spec := settingsOIDCLinkIdentityChangedErrorSpec()
@@ -289,17 +289,14 @@ func (handler *Handler) ConfirmOIDCIdentityLink(c fiber.Ctx) error {
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }
 
-// oidcLinkShownField is the optional form field of the confirmation page: a
-// fingerprint of the identity it showed. It is only compared; the identity to
-// link still comes from the sealed cookie alone.
+// oidcLinkShownField is the optional form field of the confirmation page: the id
+// of the pending link it showed. It is only compared; the identity to link still
+// comes from the sealed cookie alone.
 const oidcLinkShownField = "shown_identity"
 
-func oidcLinkShown(pending oidcLinkPendingCookiePayload) string {
-	return services.ShownDigest([]string{pending.Issuer, pending.Subject})
-}
-
-// oidcLinkPageShows reports whether every fingerprint the request carries is the
-// pending identity's. A request carrying none passes.
+// oidcLinkPageShows reports whether every id the request carries is the pending
+// link's. A request carrying none passes; one carrying any is refused when the
+// pending link has no id.
 func oidcLinkPageShows(c fiber.Ctx, pending oidcLinkPendingCookiePayload) bool {
 	presented := c.RequestCtx().PostArgs().PeekMulti(oidcLinkShownField)
 	if form, err := c.MultipartForm(); err == nil && form != nil {
@@ -308,7 +305,7 @@ func oidcLinkPageShows(c fiber.Ctx, pending oidcLinkPendingCookiePayload) bool {
 		}
 	}
 	for _, value := range presented {
-		if !services.ShownHolds(string(value), oidcLinkShown(pending)) {
+		if pending.ID == "" || string(value) != pending.ID {
 			return false
 		}
 	}

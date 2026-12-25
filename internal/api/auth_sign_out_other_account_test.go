@@ -1,6 +1,7 @@
 package api
 
 import (
+	"html"
 	"io"
 	"io/fs"
 	"net/http"
@@ -8,16 +9,19 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 var (
 	signOutFormPattern  = regexp.MustCompile(`(?s)<form action="/logout".*?</form>`)
 	signOutBindingInput = regexp.MustCompile(`name="day_form_account" value="([^"]+)"`)
+	signOutCSRFInput    = regexp.MustCompile(`name="csrf_token" value="([^"]+)"`)
 )
 
 // Every page sign-out form names the account that rendered it: the set is read
@@ -116,9 +120,26 @@ func runSignOutFromAnotherAccountsPage(t *testing.T, postgres bool) {
 		{"a right copy beside a wrong one", http.MethodPost, "/logout", staleBinding, map[string]string{"Accept": twoTabsBrowserAccept, "X-Ovumcy-Day-Form-Account": currentBinding}},
 		{"page", http.MethodPost, "/logout", staleBinding, page},
 	}
+	lastSeen := func() []time.Time {
+		var rows []models.AuthSession
+		if err := database.Where("user_id = ?", second.user.ID).Order("sid_hash").Find(&rows).Error; err != nil || len(rows) == 0 {
+			t.Fatalf("read the sessions: %d rows, %v", len(rows), err)
+		}
+		seen := make([]time.Time, len(rows))
+		for i, row := range rows {
+			seen[i] = row.LastSeenAt
+		}
+		return seen
+	}
+	aged := lastSeen()
 	var refusalPage string
+	var refusal *http.Response
 	for _, attempt := range attempts {
 		refused, logged := signOut(second, attempt.method, attempt.path, attempt.binding, attempt.headers)
+		refusal = refused
+		if !strings.Contains(logged, `idle="true"`) || !slices.Equal(lastSeen(), aged) {
+			t.Errorf("%s: the idle session was revived or not named idle: %s", attempt.name, logged)
+		}
 		refusalPage = mustReadBodyString(t, refused.Body)
 		if refused.StatusCode != spec.Status {
 			t.Fatalf("%s: stale sign-out = %d %q, want %d", attempt.name, refused.StatusCode, refusalPage, spec.Status)
@@ -136,14 +157,21 @@ func runSignOutFromAnotherAccountsPage(t *testing.T, postgres bool) {
 	}
 
 	offered := signOutFormPattern.FindAllString(refusalPage, -1)
-	if len(offered) != 1 || !strings.Contains(offered[0], "data-refusal-sign-out") || !strings.Contains(offered[0], `name="csrf_token"`) {
+	if len(offered) != 1 || !strings.Contains(offered[0], "data-refusal-sign-out") {
 		t.Fatalf("the refusal page offers %d sign-outs:\n%s", len(offered), refusalPage)
 	}
-	if binding := signOutBindingInput.FindStringSubmatch(offered[0]); binding == nil || binding[1] != currentBinding {
-		t.Fatalf("the offered sign-out does not name the account signed in now:\n%s", offered[0])
+	offeredBinding, offeredToken := signOutBindingInput.FindStringSubmatch(offered[0]), signOutCSRFInput.FindStringSubmatch(offered[0])
+	if offeredBinding == nil || offeredBinding[1] != currentBinding || offeredToken == nil {
+		t.Fatalf("the offered sign-out carries no token or does not name the account signed in now:\n%s", offered[0])
 	}
 
-	done, _ := signOut(second, http.MethodPost, "/logout", currentBinding, page)
+	// Sent as the refusal page holds it: its own token, its own binding.
+	browser := newTwoTabsBrowser(second)
+	browser.receive(refusal)
+	offeredForm := url.Values{"csrf_token": {html.UnescapeString(offeredToken[1])}, "day_form_account": {offeredBinding[1]}}.Encode()
+	request := signOutRequestFromTab(browser, http.MethodPost, "/logout", page)
+	request.Body, request.ContentLength = io.NopCloser(strings.NewReader(offeredForm)), int64(len(offeredForm))
+	done := mustAppResponse(t, app, request)
 	if location := done.Header.Get("Location"); done.StatusCode != http.StatusSeeOther || location != oidcLogoutBridgePath {
 		t.Fatalf("the offered sign-out = %d %q, want 303 %s", done.StatusCode, location, oidcLogoutBridgePath)
 	}
