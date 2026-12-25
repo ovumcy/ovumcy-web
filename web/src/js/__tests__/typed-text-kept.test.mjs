@@ -22,6 +22,11 @@ const card = ({ account = "a", error = "", shown = "old" } = {}) => `<details id
     <select name="remind_at_hour"><option value="8">8</option><option value="9" selected>9</option></select>
     <input type="text" name="label" value="">
     <button type="submit">Add</button>
+  </form>
+  <form id="rotate" hx-post="/calendar-feed/rotate" data-settings-calendar-feed-rotate>
+    <input type="hidden" name="shown_feed" value="${shown}">
+    <input type="hidden" name="day_form_account" value="${account}">
+    <input type="checkbox" name="calendar_feed_period_span" value="true">
   </form>${error ? `<div class="status-error">${error}</div>` : ""}</details>`;
 
 async function open(t) {
@@ -118,8 +123,12 @@ for (const [who, attribute, kept] of [
     const shown = () => page.field("hook", "shown_webhook");
     page.dom.window.document.getElementById("add").toggleAttribute(attribute || "data-other", true);
     page.field("hook", "webhook_url").value = HOOK;
+    page.field("rotate", "calendar_feed_period_span").checked = true;
     page.send()({ shown: "new" });
     assert.equal(page.field("hook", "webhook_url").value, HOOK);
     assert.equal(shown().value, kept);
+    // The calendar link's choices were made against the link shown then.
+    assert.equal(page.field("rotate", "calendar_feed_period_span").checked, true);
+    assert.equal(page.field("rotate", "shown_feed").value, "old");
   });
 }
