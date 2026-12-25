@@ -275,7 +275,7 @@
           if (!source || source !== this || !detail.finished) {
             return;
           }
-          if (detail.successful) {
+          if (settingsSaveAccepted(detail)) {
             // The choices the request carried: one changed while it ran is unsaved.
             this.__ovumcySettingsInterfaceState.initial = this.__ovumcySettingsInterfaceState.sent || currentSettingsInterfaceSelection(this);
             this.__ovumcySettingsInterfaceState.languageUnsaved = false;

@@ -112,7 +112,7 @@
             return;
           }
 
-          if (detail.successful) {
+          if (settingsSaveAccepted(detail)) {
             rememberSavedPeriodStart(form, detail);
             commitSettingsDraftDefaults(form, settingsRequestBody(detail));
           }
@@ -237,6 +237,11 @@
     if (shown && body) {
       body.set("last_period_start_shown", shown.value);
     }
+  }
+
+  // The server refuses a Settings value with a 200 that carries the error text.
+  function settingsSaveAccepted(detail) {
+    return detail.successful && !parseServerStatusError(detail.xhr.responseText);
   }
 
   function settingsRequestBody(detail) {
@@ -495,7 +500,7 @@
 
     document.addEventListener(HTMX_EVENT.requestDone, function (event) {
       var detail = htmxDetail(event);
-      if (detail.successful && detail.elt && detail.elt.matches && detail.elt.matches("form[data-settings-typed-form]")) {
+      if (settingsSaveAccepted(detail) && detail.elt && detail.elt.matches && detail.elt.matches("form[data-settings-typed-form]")) {
         commitSettingsDraftDefaults(detail.elt, settingsRequestBody(detail));
       }
     });
@@ -685,7 +690,7 @@
             return;
           }
 
-          if (detail.successful) {
+          if (settingsSaveAccepted(detail)) {
             commitSettingsDraftDefaults(this, settingsRequestBody(detail));
           }
           setSettingsDraftTransition(this, false);
