@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -18,6 +19,16 @@ var _ lastPeriodStartClearer = (*db.DailyLogRepository)(nil)
 // own transaction; without this a row-less day's period tick would be derived
 // from a settings read taken beside that transaction.
 var _ lastPeriodStartReader = (*db.DailyLogRepository)(nil)
+
+// The production day-log repository reads the settings on the transaction's own
+// connection; without this a day write would take one more from the pool.
+var _ txSettingsReader = (*db.DailyLogRepository)(nil)
+
+func TestATransactionBoundDayServiceWritesNoUserColumnThroughItsSettingsReader(t *testing.T) {
+	if err := (txDayUsers{}).UpdateByID(context.Background(), 1, nil); !errors.Is(err, errOwnerTxHandleUnsupported) {
+		t.Fatalf("UpdateByID = %v, want the refusal", err)
+	}
+}
 
 // withdrawFixture onboards an owner on 2026-09-14 (period length 5) and returns
 // a day service wired the way the composition root wires it: every day write
