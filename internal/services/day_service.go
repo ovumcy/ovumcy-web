@@ -708,7 +708,7 @@ func (service *DayService) UpsertShownDayEntryAt(ctx context.Context, userID uin
 		if !found {
 			start, loadErr := txService.storedStart(ctx, userID)
 			if loadErr != nil {
-				return DayEntryInput{}, ErrDayEntryLoadFailed
+				return DayEntryInput{}, ErrDayEntryLoadFailed // codecov:ignore -- the transaction read and locked the stored start before this
 			}
 			existing = models.DailyLog{}
 			tickedFromStart = onboardingStartTicks(&models.User{LastPeriodStart: start}, dayStart, now, location)
@@ -720,7 +720,7 @@ func (service *DayService) UpsertShownDayEntryAt(ctx context.Context, userID uin
 		sent := parseDayShown(shown.Sent)
 		written, err := NormalizeDayEntryInput(mergePreservedDayEntryInput(existing, payload))
 		if err != nil {
-			return DayEntryInput{}, err
+			return DayEntryInput{}, err // codecov:ignore -- the payload normalized above, and a stored value merged into it was normalized when written
 		}
 		stored := dayShownFields(normalizedStoredDayEntry(existing))
 		wasPeriod := existing.IsPeriod || tickedFromStart
