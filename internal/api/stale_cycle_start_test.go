@@ -68,6 +68,13 @@ func startSavedFurtherEastRefusesAnOutdatedPage(t *testing.T, postgres bool) {
 	}
 	west.assertStart(t, "2026-03-16", "2026-03-16", 31)
 
+	// A stored date that is no date is refused, never read as "nothing moved".
+	unreadable := edited(west.openedCycleSettings(t), "last_period_start", "2026-03-14", "last_period_start_stored", "soon")
+	if status, raw := west.saveCycleSettings(t, unreadable); status < http.StatusBadRequest && !strings.Contains(raw, "status-error") {
+		t.Errorf("unreadable stored date = %d %s, want a refusal", status, raw)
+	}
+	west.assertStart(t, "2026-03-16", "2026-03-16", 31)
+
 	save(t, west, "last_period_start", "2026-03-14")
 	west.assertStart(t, "2026-03-14", "2026-03-14", 31)
 }
