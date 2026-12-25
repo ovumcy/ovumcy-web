@@ -116,6 +116,9 @@ func groupTOTPSecret(secret string) string {
 	return grouped.String()
 }
 
+// totpVerifyAction is the audit action of a second-factor enrolment.
+const totpVerifyAction = "settings.2fa.verify"
+
 // VerifyTOTP2FAEnrollment confirms TOTP enrollment by validating the user-supplied
 // code against the secret held in the setup cookie, then persists the encrypted
 // secret and marks TOTP as enabled.
@@ -127,7 +130,7 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 
 	reauth, spec, cause, valid := handler.validateSettingsActionPassword(c)
 	if !valid {
-		handler.logSecurityError(c, "settings.2fa.verify", spec, cause)
+		handler.logSecurityError(c, totpVerifyAction, spec, cause)
 		return handler.respondMappedError(c, spec)
 	}
 
@@ -169,7 +172,7 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 	// would lock a held account out of setup. The cookie stays, because it
 	// belongs to the newer page.
 	if input.SetupID != "" && input.SetupID != pending.SetupID {
-		handler.logSecurityError(c, "settings.2fa.verify", totpSetupReplacedErrorSpec())
+		handler.logSecurityError(c, totpVerifyAction, totpSetupReplacedErrorSpec())
 		return handler.respondMappedError(c, totpSetupReplacedErrorSpec())
 	}
 	rawSecret := pending.RawSecret
@@ -191,10 +194,10 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 	if err != nil {
 		if errors.Is(err, services.ErrTOTPEnrollRateLimited) {
 			spec := totpEnrollRateLimitedErrorSpec()
-			handler.logSecurityError(c, "settings.2fa.verify", spec)
+			handler.logSecurityError(c, totpVerifyAction, spec)
 			return handler.respondMappedError(c, spec)
 		}
-		handler.logSecurityError(c, "settings.2fa.verify", totpInvalidCodeErrorSpec())
+		handler.logSecurityError(c, totpVerifyAction, totpInvalidCodeErrorSpec())
 		return handler.respondMappedError(c, totpInvalidCodeErrorSpec())
 	}
 
@@ -203,15 +206,15 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 			// Nothing was enrolled and this session is revoked: the seed goes
 			// with it, and a fresh sign-in starts a fresh enrollment.
 			handler.clearTOTPSetupCookie(c)
-			return handler.respondSignedOutRefusal(c, handler.refuseSessionRevokedDuring(c, "settings.2fa.verify", "totp_enable"))
+			return handler.respondSignedOutRefusal(c, handler.refuseSessionRevokedDuring(c, totpVerifyAction, "totp_enable"))
 		}
 		// codecov:ignore:start -- defensive: VerifyEnrollmentCode's success path always yields a positive step
 		if errors.Is(err, services.ErrTOTPEnrollmentStepMissing) {
-			handler.logSecurityEvent(c, "settings.2fa.verify", "enrollment_step_missing")
+			handler.logSecurityEvent(c, totpVerifyAction, "enrollment_step_missing")
 			return handler.respondMappedError(c, totpInternalErrorSpec())
 			// codecov:ignore:end
 		}
-		handler.logSecurityError(c, "settings.2fa.verify", totpInternalErrorSpec())
+		handler.logSecurityError(c, totpVerifyAction, totpInternalErrorSpec())
 		return handler.respondMappedError(c, totpInternalErrorSpec())
 	}
 	// Only an enrollment that committed clears settings.reauth and totp.enroll: a
@@ -230,8 +233,8 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 	// already committed, so the event is true regardless of whether this
 	// device's session can be carried forward past it (precedent: "unlinked"
 	// before UnlinkOIDCIdentity's reissue).
-	handler.logSecurityEvent(c, "settings.2fa.verify", "enabled")
-	if _, ok := handler.refreshCurrentSession(c, user, "settings.2fa.verify"); !ok {
+	handler.logSecurityEvent(c, totpVerifyAction, "enabled")
+	if _, ok := handler.refreshCurrentSession(c, user, totpVerifyAction); !ok {
 		// The setup cookie is cleared HERE and not only in the success arm
 		// below. EnableTOTP has already persisted the encrypted secret, so the
 		// enrollment seed this sealed cookie carries is spent — and stopping at

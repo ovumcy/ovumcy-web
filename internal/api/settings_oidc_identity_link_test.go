@@ -363,6 +363,7 @@ func TestOIDCIdentityLinkStepupStartReturnsAnInterstitialForBrowsers(t *testing.
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.Header.Set("Accept", "text/html")
 	request.Header.Set("Cookie", settingsCookieHeader(fixture.authCookie, csrfCookie))
+	bindDayWriteForTest(t, request, fixture.user.ID)
 
 	response := mustAppResponse(t, fixture.app, request)
 	defer func() { _ = response.Body.Close() }()
@@ -1144,6 +1145,7 @@ func deleteOIDCIdentityWithFormat(t *testing.T, fixture *oidcStepupFixture, iden
 		request.Header.Set("HX-Request", "true")
 	}
 	request.Header.Set("Cookie", settingsCookieHeader(fixture.authCookie, csrfCookie))
+	bindDayWriteForTest(t, request, fixture.user.ID)
 	return mustAppResponse(t, fixture.app, request)
 }
 

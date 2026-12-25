@@ -28,12 +28,14 @@ const passwordFormSharedPassword = "StrongPass1"
 const passwordFormTOTPSecret = "JBSWY3DPEHPK3PXP"
 
 type passwordFormCase struct {
-	name        string
-	method      string
-	action      string // audit action the refusal is recorded under
-	oidc        bool
-	path        func(t *testing.T, database *gorm.DB, userID uint) string
-	prepare     func(t *testing.T, database *gorm.DB, user models.User)
+	name    string
+	method  string
+	action  string // audit action the refusal is recorded under
+	oidc    bool
+	path    func(t *testing.T, database *gorm.DB, userID uint) string
+	prepare func(t *testing.T, database *gorm.DB, user models.User)
+	// cookie is a further cookie the second account's browser holds.
+	cookie      func(t *testing.T, userID uint) string
 	form        func(t *testing.T, password string) url.Values
 	wantApplied func(t *testing.T, before, after string, stub *stubOIDCWorkflowService, response *http.Response)
 }
@@ -65,6 +67,13 @@ func wantStateChanged(t *testing.T, before, after string, _ *stubOIDCWorkflowSer
 	t.Helper()
 	if before == after {
 		t.Fatalf("the write must have been applied, state unchanged: %s", after)
+	}
+}
+
+func wantCookieSealed(t *testing.T, _, _ string, _ *stubOIDCWorkflowService, response *http.Response) {
+	t.Helper()
+	if len(response.Cookies()) == 0 {
+		t.Fatal("the step-up start must seal its cookie")
 	}
 }
 
@@ -131,14 +140,33 @@ func passwordFormCases() []passwordFormCase {
 			wantApplied: wantStateChanged,
 		},
 		{
-			name: "start identity link", method: http.MethodPost, action: oidcIdentityLinkStepupAction, oidc: true,
-			path: passwordFormPath("/api/v1/users/current/oidc/link/step-up"), form: passwordOnlyForm,
-			wantApplied: func(t *testing.T, _, _ string, _ *stubOIDCWorkflowService, response *http.Response) {
-				t.Helper()
-				if len(response.Cookies()) == 0 {
-					t.Fatal("the step-up start must seal its cookie")
+			name: "start local password setup", method: http.MethodPost, action: localPasswordSetupStartAction, oidc: true,
+			path: passwordFormPath("/api/v1/users/current/password/step-up"),
+			prepare: func(t *testing.T, database *gorm.DB, user models.User) {
+				if err := database.Model(&models.User{}).Where("id = ?", user.ID).Update("local_auth_enabled", false).Error; err != nil {
+					t.Fatalf("drop the local password: %v", err)
 				}
 			},
+			form: func(_ *testing.T, password string) url.Values {
+				return url.Values{"new_password": {password}, "confirm_password": {password}}
+			},
+			wantApplied: wantCookieSealed,
+		},
+		{
+			name: "enable 2FA", method: http.MethodPut, action: totpVerifyAction,
+			path: passwordFormPath("/api/v1/users/current/2fa"),
+			cookie: func(t *testing.T, userID uint) string {
+				return sealTOTPSetupCookieForTest(t, []byte("test-secret-key"), userID, passwordFormTOTPSecret)
+			},
+			form: func(t *testing.T, password string) url.Values {
+				return url.Values{"password": {password}, "code": {currentTOTPCode(t, passwordFormTOTPSecret)}}
+			},
+			wantApplied: wantStateChanged,
+		},
+		{
+			name: "start identity link", method: http.MethodPost, action: oidcIdentityLinkStepupAction, oidc: true,
+			path: passwordFormPath("/api/v1/users/current/oidc/link/step-up"), form: passwordOnlyForm,
+			wantApplied: wantCookieSealed,
 		},
 		{
 			name: "unlink identity", method: http.MethodDelete, action: oidcIdentityUnlinkAction, oidc: true,
@@ -180,6 +208,9 @@ func newPasswordFormFixture(t *testing.T, prefix string, tc passwordFormCase, po
 	}
 	if tc.prepare != nil {
 		tc.prepare(t, fixture.database, fixture.second)
+	}
+	if tc.cookie != nil {
+		fixture.secondCookie += "; " + tc.cookie(t, fixture.second.ID)
 	}
 	return fixture, stub
 }
@@ -225,7 +256,7 @@ func runPasswordFormStaleTab(t *testing.T, tc passwordFormCase, postgres bool) {
 	// More refusals than the re-auth budget holds, right and wrong password
 	// alike: each gets the same answer, and the positive control below still
 	// passes only if none of them was counted.
-	for attempt := range 12 {
+	for attempt := range 40 {
 		password := passwordFormSharedPassword
 		if attempt%2 == 1 {
 			password = "WrongPass9"
@@ -306,6 +337,31 @@ func TestPasswordConfirmedSettingsWritesFromAScriptClientNeedNoBinding(t *testin
 	}
 }
 
+// TestPasswordConfirmedSettingsFormWithoutScriptServesItsOwnPage is the no-script
+// transport with the binding of the account signed in: the form posts, naming
+// its verb in _method, and the write is applied.
+func TestPasswordConfirmedSettingsFormWithoutScriptServesItsOwnPage(t *testing.T) {
+	t.Parallel()
+	for _, tc := range passwordFormCases() {
+		if tc.action != totpVerifyAction {
+			continue
+		}
+		fixture, stub := newPasswordFormFixture(t, "password-native", tc, false)
+		path := tc.path(t, fixture.database, fixture.second.ID)
+		before := passwordFormState(t, fixture.database, fixture.second.ID)
+		form := tc.form(t, passwordFormSharedPassword)
+		form.Set(dayFormAccountWireName, fixture.secondBinding)
+		form.Set("_method", tc.method)
+		response := mustAppResponse(t, fixture.app, passwordFormRequest(http.MethodPost, path, form, fixture.secondCookie, map[string]string{"Accept": "text/html"}))
+		if response.StatusCode >= 400 {
+			t.Fatalf("got %d %q", response.StatusCode, mustReadBodyString(t, response.Body))
+		}
+		tc.wantApplied(t, before, passwordFormState(t, fixture.database, fixture.second.ID), stub, response)
+		return
+	}
+	t.Fatal("no enrolment case")
+}
+
 var (
 	templateFormPattern    = regexp.MustCompile(`(?s)<form\b.*?</form>`)
 	templateAddressPattern = regexp.MustCompile(`\s(action|hx-post|hx-put|hx-patch|hx-delete)="([^"]*)"`)
@@ -363,6 +419,8 @@ func TestEveryTemplateFormOfABoundRouteCarriesTheBindingField(t *testing.T) {
 		"PUT /api/v1/users/current/password",
 		"POST /api/v1/users/current/recovery-code",
 		"DELETE /api/v1/users/current/2fa",
+		"PUT /api/v1/users/current/2fa",
+		"POST /api/v1/users/current/password/step-up",
 		"POST /api/v1/users/current/data-wipe",
 		"POST /api/v1/users/current/oidc/link/step-up",
 		"DELETE /api/v1/users/current/oidc/identities/:id",

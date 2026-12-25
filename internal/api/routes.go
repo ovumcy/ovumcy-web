@@ -85,9 +85,9 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 	usersCurrent := users.Group("/current", handler.AuthRequired)
 	usersCurrent.Get("", handler.OwnerOnly, handler.GetCurrentUser)
 	usersCurrent.Delete("", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(deleteAccountMutation), handler.DeleteAccount)
-	// Every settings write below that is not gated on a credential the request
-	// itself carries (the password routes further down) refuses a page rendered
-	// for another account; see RefuseSettingsFormFromAnotherAccount.
+	// Every settings write a page hosts refuses a page rendered for another
+	// account, the password-confirmed ones included: two accounts in one browser
+	// may share a password. See RefuseSettingsFormFromAnotherAccount.
 	usersCurrent.Patch("/profile", handler.OwnerOnly, handler.RefuseAccountSettingsFormFromAnotherAccount(profileSettingsMutation), handler.UpdateProfile)
 	usersCurrent.Patch("/interface", handler.OwnerOnly, handler.RefuseUnauditedSettingsFormFromAnotherAccount(), handler.UpdateInterfaceSettings)
 	usersCurrent.Post("/once-tips", handler.OwnerOnly, handler.RefuseUnauditedSettingsFormFromAnotherAccount(), handler.MarkOnceTipShown)
@@ -105,9 +105,9 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 	usersCurrent.Patch("/cycle", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(cycleSettingsMutation), handler.UpdateCycleSettings)
 	usersCurrent.Patch("/reminders", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(reminderSettingsMutation), handler.UpdateReminderSettings)
 	usersCurrent.Put("/password", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount("auth.password_change"), handler.ChangePassword)
-	usersCurrent.Post("/password/step-up", handler.OwnerOnly, handler.StartLocalPasswordSetupReauth)
+	usersCurrent.Post("/password/step-up", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount(localPasswordSetupStartAction), handler.StartLocalPasswordSetupReauth)
 	usersCurrent.Post("/recovery-code", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount("auth.recovery_code_regenerate"), handler.RegenerateRecoveryCode)
-	usersCurrent.Put("/2fa", handler.OwnerOnly, handler.VerifyTOTP2FAEnrollment)
+	usersCurrent.Put("/2fa", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount(totpVerifyAction), handler.VerifyTOTP2FAEnrollment)
 	usersCurrent.Delete("/2fa", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount(totpDisableAction), handler.DisableTOTP2FA)
 	usersCurrent.Post("/data-wipe/validate", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount(clearDataValidateAction), handler.ValidateClearDataPassword)
 	usersCurrent.Post("/data-wipe", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(clearDataMutation), handler.ClearAllData)

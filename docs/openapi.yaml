@@ -4959,12 +4959,15 @@ paths:
         the JSON surface, and a refusal the handler raises on the browser one
         flashes onto `/settings` rather than carrying the status. A refusal
         before the handler is the `403` `text/html` page below.
+      parameters:
+        - { $ref: '#/components/parameters/DayFormAccountHeader' }
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/StartLocalPasswordSetupRequest' }
       responses:
+        '409': { $ref: '#/components/responses/SettingsFormAccountChanged' }
         '200':
           description: OIDC redirect URL emitted.
           content:
@@ -5644,6 +5647,8 @@ paths:
         either is spent the request is refused `429` before that credential is
         checked, even when it is correct; only an enrollment that commits
         clears them.
+      parameters:
+        - { $ref: '#/components/parameters/DayFormAccountHeader' }
       requestBody:
         required: true
         content:
@@ -5705,6 +5710,12 @@ paths:
                 error_detail: { key: "invalid password", category: "validation", target: "settings_form" }
         '409':
           description: |
+            `settings form account changed` (category `conflict`, target `global`): the request
+            carries the account binding of another account, or came from a rendered page with
+            none. Refused before the password is read; no attempt is counted.
+
+            Or:
+
             The account's second factor is already on (`totp already enabled`, category
             `conflict`), whatever setup cookie the request carries: an enrolled secret is never
             replaced by a new enrollment, so changing the authenticator means turning 2FA off

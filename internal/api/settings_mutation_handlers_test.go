@@ -134,6 +134,7 @@ func TestVerifyTOTP2FAEnrollment_ReissuedCookieStaysValidAndReturnsSuccess(t *te
 	req.Header.Set("HX-Request", "true")
 	req.Header.Set("Accept-Language", "en")
 	req.Header.Set("Cookie", joinCookieHeader(ctx.authCookie, cookiePair(ctx.csrfCookie), setupCookie))
+	bindDayWriteForTest(t, req, ctx.user.ID)
 	resp, err := ctx.app.Test(req, testConfigNoTimeout)
 	if err != nil {
 		t.Fatalf("verify enroll: %v", err)
