@@ -904,6 +904,7 @@
   "settings.error.webhook_url_unreadable": "Den gemte webhook-adresse kan ikke længere læses, så der er intet at beholde, hvis du lader feltet stå tomt. Skriv en ny adresse, eller fjern den gamle.",
   "settings.error.period_start_changed": "Startdatoen for menstruationen er blevet ændret, efter at denne side blev indlæst. Intet er gemt. Genindlæs siden, og foretag ændringen igen.",
   "settings.error.webhook_save_conflict": "Webhook-indstillingerne er blevet ændret et andet sted, mens du havde siden åben. Intet er gemt. Tjek indstillingerne, og prøv igen.",
+  "settings.error.cycle_day_reminder_changed": "Påmindelsen eller adressen til underretninger er blevet ændret et andet sted, mens du havde siden åben. Intet er gemt. Tjek indstillingerne, og prøv igen.",
   "settings.error.webhook_update_failed": "Webhook-indstillingerne kunne ikke gemmes. Prøv igen.",
   "settings.webhook.title": "Webhook-påmindelser",
   "settings.webhook.subtitle": "Få påmindelser om menstruation og ægløsning sendt til din egen ntfy, Gotify eller en anden webhook.",

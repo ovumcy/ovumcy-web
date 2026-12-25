@@ -45,12 +45,12 @@ func (store *recordingReminderStore) ListByUser(context.Context, uint) ([]models
 	return nil, nil
 }
 
-func (store *recordingReminderStore) Create(context.Context, uint, models.CycleDayReminderInput) error {
+func (store *recordingReminderStore) Create(context.Context, uint, models.CycleDayReminderInput, ...models.CycleDayReminderGuard) error {
 	store.writes++
 	return nil
 }
 
-func (store *recordingReminderStore) UpdateReportingLabelCleared(context.Context, uint, uint, models.CycleDayReminderInput) (bool, error) {
+func (store *recordingReminderStore) UpdateReportingLabelCleared(context.Context, uint, uint, models.CycleDayReminderInput, ...models.CycleDayReminderGuard) (bool, error) {
 	store.writes++
 	return false, nil
 }

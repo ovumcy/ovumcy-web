@@ -904,6 +904,7 @@
   "settings.error.webhook_url_unreadable": "Esta instancia ya no puede leer el endpoint almacenado, así que dejar el campo en blanco no conserva nada. Introduce un endpoint nuevo o retira el almacenado.",
   "settings.error.period_start_changed": "La fecha de inicio del periodo se cambió después de cargar esta página. No se ha guardado nada. Recarga la página y vuelve a hacer el cambio.",
   "settings.error.webhook_save_conflict": "La configuración del webhook se cambió en otro lugar después de cargar esta página. No se ha guardado nada; revisa la configuración actual e inténtalo de nuevo.",
+  "settings.error.cycle_day_reminder_changed": "Este recordatorio o la dirección de las notificaciones se cambió en otro lugar después de cargar esta página. No se ha guardado nada; revisa la configuración actual e inténtalo de nuevo.",
   "settings.error.webhook_update_failed": "No se pudieron guardar los ajustes del webhook. Inténtalo de nuevo.",
   "settings.webhook.title": "Recordatorios por webhook",
   "settings.webhook.subtitle": "Envía recordatorios de menstruación y ovulación a tu propio endpoint de ntfy, Gotify u otro webhook.",

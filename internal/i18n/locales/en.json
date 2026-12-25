@@ -904,6 +904,7 @@
   "settings.error.webhook_url_unreadable": "This instance can no longer read the stored endpoint, so leaving the field blank has nothing to keep. Enter a new endpoint, or withdraw the stored one.",
   "settings.error.period_start_changed": "The period start date was changed after this page loaded. Nothing was saved. Reload the page and make your change again.",
   "settings.error.webhook_save_conflict": "Webhook settings were changed elsewhere after this page loaded. Nothing was saved; check the current settings and try again.",
+  "settings.error.cycle_day_reminder_changed": "This reminder or the notification address was changed elsewhere after this page loaded. Nothing was saved; check the current settings and try again.",
   "settings.error.webhook_update_failed": "Could not save webhook settings. Please try again.",
   "settings.webhook.title": "Webhook reminders",
   "settings.webhook.subtitle": "Send period and ovulation reminders to your own ntfy, Gotify, or other webhook endpoint.",

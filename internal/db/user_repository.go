@@ -846,7 +846,11 @@ func (repo *UserRepository) SaveWebhookSettings(ctx context.Context, userID uint
 // set them: withdrawing an address is not a request to forget which reminders
 // they wanted. Regression: TestRemoveWebhookDestinationLeavesTheKindsAndLeadWindowAlone,
 // TestRemoveWebhookDestinationAdvancesTheRevocationEpoch.
-func (repo *UserRepository) RemoveWebhookDestination(ctx context.Context, userID uint) error {
+//
+// expectedVersion pins the removal to the epoch the caller read, as a save is
+// pinned: when another write moved the row on, it is refused with
+// ErrWebhookConfigVersionChanged and nothing is removed.
+func (repo *UserRepository) RemoveWebhookDestination(ctx context.Context, userID uint, expectedVersion ...int) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
@@ -855,14 +859,24 @@ func (repo *UserRepository) RemoveWebhookDestination(ctx context.Context, userID
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
 		}
-		return query.Updates(map[string]any{
+		if len(expectedVersion) > 0 {
+			query = query.Where("webhook_config_version = ?", expectedVersion[0])
+		}
+		result := query.Updates(map[string]any{
 			"webhook_enabled":             false,
 			"webhook_url":                 "",
 			"webhook_last_delivered_at":   nil,
 			"webhook_last_failed_at":      nil,
 			"webhook_last_failure_reason": nil,
 			"webhook_config_version":      gorm.Expr("webhook_config_version + 1"),
-		}).Error
+		})
+		if result.Error != nil {
+			return result.Error
+		}
+		if len(expectedVersion) > 0 && result.RowsAffected != 1 {
+			return models.ErrWebhookConfigVersionChanged
+		}
+		return nil
 	})
 }
 

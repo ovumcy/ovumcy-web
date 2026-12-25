@@ -40,7 +40,7 @@ func (s *stubWebhookRepo) LoadSettingsByID(_ context.Context, _ uint) (models.Us
 	return s.loadUser, s.loadErr
 }
 
-func (s *stubWebhookRepo) RemoveWebhookDestination(_ context.Context, userID uint) error {
+func (s *stubWebhookRepo) RemoveWebhookDestination(_ context.Context, userID uint, _ ...int) error {
 	s.removeCalls++
 	s.removedUserID = userID
 	return s.removeErr

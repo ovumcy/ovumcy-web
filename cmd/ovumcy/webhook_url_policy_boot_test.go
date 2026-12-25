@@ -76,7 +76,9 @@ func (repo *capturingWebhookRepo) LoadSettingsByID(context.Context, uint) (model
 	return models.User{}, nil
 }
 
-func (repo *capturingWebhookRepo) RemoveWebhookDestination(context.Context, uint) error { return nil }
+func (repo *capturingWebhookRepo) RemoveWebhookDestination(context.Context, uint, ...int) error {
+	return nil
+}
 
 type stubWebhookLister struct {
 	records []models.WebhookNotifyRecord

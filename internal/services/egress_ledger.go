@@ -241,7 +241,11 @@ type EgressWebhookLedger struct {
 	// private address is refused at send time, which the page can say but not
 	// predict without resolving the name.
 	PrivateAddressesRefused bool
-	PayloadFields           []EgressPayloadField
+	// Shown and AddressShown are the fingerprints the webhook and reminder forms
+	// post back (webhookShown, webhookAddressShown).
+	Shown         string
+	AddressShown  string
+	PayloadFields []EgressPayloadField
 }
 
 // EgressFeedLedger is the .ics path's rendered account.
@@ -297,6 +301,8 @@ type EgressCycleDayRule struct {
 	RemindAtHour int
 	Label        string
 	SendLabel    bool
+	// Shown is the fingerprint the rule's forms post back.
+	Shown string
 }
 
 // EgressLedgerCycleDayReader is the rules seam (*db.CycleDayReminderRepository).
@@ -327,6 +333,7 @@ func (service *EgressLedgerService) buildCycleDayLedger(ctx context.Context, use
 			RemindAtHour: rule.RemindAtHour,
 			Label:        rule.Label,
 			SendLabel:    rule.SendLabel,
+			Shown:        cycleDayReminderShown(rule.CycleDay, rule.RemindAtHour, rule.Label, rule.SendLabel),
 		})
 	}
 	return ledger
@@ -445,6 +452,8 @@ func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row E
 				host != "" && net.ParseIP(host) == nil && webhookState != EgressWebhookRefusedAddress &&
 				webhookState != EgressWebhookRefusedScheme && webhookState != EgressWebhookRefusedPort,
 			PayloadFields: WebhookPayloadFields(),
+			Shown:         webhookShown(row.EncryptedWebhookURL, row.WebhookEnabled, row.NotifyPeriod, row.NotifyOvulation),
+			AddressShown:  webhookAddressShown(row.EncryptedWebhookURL),
 		},
 		Feed: EgressFeedLedger{
 			State:          feedState,

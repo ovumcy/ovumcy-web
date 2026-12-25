@@ -42,3 +42,8 @@ type CycleDayReminderInput struct {
 	Label        string
 	SendLabel    bool
 }
+
+// CycleDayReminderGuard is a check the store runs inside a rule write's own
+// transaction, over the rule as stored (zero for a create) and the owner's
+// stored webhook address ciphertext. An error from it writes nothing.
+type CycleDayReminderGuard func(stored CycleDayReminder, encryptedWebhookURL string) error

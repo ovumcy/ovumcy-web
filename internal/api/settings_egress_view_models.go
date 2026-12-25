@@ -66,6 +66,8 @@ type settingsEgressView struct {
 	Enabled         bool
 	NotifyPeriod    bool
 	NotifyOvulation bool
+	// WebhookShown is what the Save and Remove forms post back.
+	WebhookShown string
 
 	Feed settingsEgressPathView
 	// FeedActionable is false while the row could not be read: offering "create a
@@ -113,6 +115,9 @@ type settingsEgressCycleDayView struct {
 	MaxDay    int
 	MaxLabel  int
 	LabelHost string
+	// AddressShown is what each reminder form posts back about the destination
+	// its warning named.
+	AddressShown string
 }
 
 func buildSettingsEgressCycleDayView(ledger services.EgressLedger) settingsEgressCycleDayView {
@@ -129,6 +134,8 @@ func buildSettingsEgressCycleDayView(ledger services.EgressLedger) settingsEgres
 		MaxDay:    models.CycleDayReminderMaxDay,
 		MaxLabel:  models.CycleDayReminderLabelMaxRunes,
 		LabelHost: ledger.Webhook.Host,
+
+		AddressShown: ledger.Webhook.AddressShown,
 	}
 }
 
@@ -196,6 +203,7 @@ func buildSettingsEgressView(c fiber.Ctx, ledger services.EgressLedger, location
 		Enabled:          ledger.Webhook.Enabled,
 		NotifyPeriod:     ledger.Webhook.NotifyPeriod,
 		NotifyOvulation:  ledger.Webhook.NotifyOvulation,
+		WebhookShown:     ledger.Webhook.Shown,
 
 		Feed: settingsEgressPathView{
 			State:        string(ledger.Feed.State),

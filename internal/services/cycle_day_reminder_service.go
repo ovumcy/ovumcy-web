@@ -18,6 +18,9 @@ var (
 	ErrCycleDayReminderInvalidLabel = errors.New("invalid cycle-day reminder label")
 	ErrCycleDayReminderDuplicate    = errors.New("duplicate cycle-day reminder")
 	ErrCycleDayReminderOwner        = errors.New("cycle-day reminder owner is required")
+	// ErrCycleDayReminderChanged refuses a write from a page that showed a rule,
+	// or a label destination, that has changed since.
+	ErrCycleDayReminderChanged = errors.New("cycle-day reminder changed elsewhere")
 )
 
 // The settings status keys a successful cycle-day reminder write reports.
@@ -30,11 +33,11 @@ const (
 // CycleDayReminderStore is the persistence seam (*db.CycleDayReminderRepository).
 type CycleDayReminderStore interface {
 	ListByUser(ctx context.Context, userID uint) ([]models.CycleDayReminder, error)
-	Create(ctx context.Context, userID uint, input models.CycleDayReminderInput) error
+	Create(ctx context.Context, userID uint, input models.CycleDayReminderInput, guards ...models.CycleDayReminderGuard) error
 	// UpdateReportingLabelCleared rewrites the rule and reports whether it blanked
 	// a stored label, read inside the write's own transaction.
-	UpdateReportingLabelCleared(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) (bool, error)
-	Delete(ctx context.Context, userID uint, ruleID uint) error
+	UpdateReportingLabelCleared(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput, guards ...models.CycleDayReminderGuard) (bool, error)
+	Delete(ctx context.Context, userID uint, ruleID uint, guards ...models.CycleDayReminderGuard) error
 }
 
 // CycleDayReminderService owns validation of the owner's cycle-day reminder
@@ -81,7 +84,7 @@ func (service *CycleDayReminderService) List(ctx context.Context, userID uint) (
 }
 
 // Create validates and stores a new rule.
-func (service *CycleDayReminderService) Create(ctx context.Context, userID uint, input models.CycleDayReminderInput) error {
+func (service *CycleDayReminderService) Create(ctx context.Context, userID uint, input models.CycleDayReminderInput, shown ...CycleDayReminderShown) error {
 	if userID == 0 {
 		return ErrCycleDayReminderOwner
 	}
@@ -90,12 +93,17 @@ func (service *CycleDayReminderService) Create(ctx context.Context, userID uint,
 		return err
 	}
 	return mapCycleDayReminderWriteError(service.withinOwnerSession(ctx, userID, func(store CycleDayReminderStore) error {
-		return store.Create(ctx, userID, normalized)
+		// A new rule has no stored one to compare with.
+		var page []CycleDayReminderShown
+		if len(shown) > 0 {
+			page = []CycleDayReminderShown{{Address: shown[0].Address}}
+		}
+		return store.Create(ctx, userID, normalized, cycleDayReminderGuards(page, normalized.SendLabel)...)
 	}))
 }
 
 // Update validates and rewrites one of the owner's rules.
-func (service *CycleDayReminderService) Update(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) error {
+func (service *CycleDayReminderService) Update(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput, shown ...CycleDayReminderShown) error {
 	if userID == 0 {
 		return ErrCycleDayReminderOwner
 	}
@@ -109,7 +117,7 @@ func (service *CycleDayReminderService) Update(ctx context.Context, userID uint,
 	labelCleared := false
 	err = mapCycleDayReminderWriteError(service.withinOwnerSession(ctx, userID, func(store CycleDayReminderStore) error {
 		var err error
-		labelCleared, err = store.UpdateReportingLabelCleared(ctx, userID, ruleID, normalized)
+		labelCleared, err = store.UpdateReportingLabelCleared(ctx, userID, ruleID, normalized, cycleDayReminderGuards(shown, normalized.SendLabel)...)
 		return err
 	}))
 	if err != nil {
@@ -123,14 +131,14 @@ func (service *CycleDayReminderService) Update(ctx context.Context, userID uint,
 }
 
 // Delete removes one of the owner's rules.
-func (service *CycleDayReminderService) Delete(ctx context.Context, userID uint, ruleID uint) error {
+func (service *CycleDayReminderService) Delete(ctx context.Context, userID uint, ruleID uint, shown ...CycleDayReminderShown) error {
 	if userID == 0 {
 		return ErrCycleDayReminderOwner
 	}
 	if ruleID == 0 {
 		return ErrCycleDayReminderNotFound
 	}
-	if err := service.store.Delete(ctx, userID, ruleID); err != nil {
+	if err := service.store.Delete(ctx, userID, ruleID, cycleDayReminderGuards(shown, false)...); err != nil {
 		return err
 	}
 	service.truncateJournalAfterErasure(ctx)

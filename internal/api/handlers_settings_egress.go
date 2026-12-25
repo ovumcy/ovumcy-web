@@ -35,8 +35,8 @@ func (handler *Handler) RemoveWebhookDestination(c fiber.Ctx) error {
 		return handler.failMutation(c, webhookRemoveMutation, unauthorizedErrorSpec())
 	}
 
-	if err := handler.webhookSettingsSvc.RemoveWebhookDestination(c.Context(), user.ID); err != nil {
-		return handler.failEgressMutation(c, webhookRemoveMutation, user, settingsWebhookUpdateErrorSpec(), egressResultWebhook, "")
+	if err := handler.webhookSettingsSvc.RemoveWebhookDestination(c.Context(), user.ID, formBodyValue(c, "shown_webhook")); err != nil {
+		return handler.failEgressMutation(c, webhookRemoveMutation, user, mapSettingsWebhookSaveError(err), egressResultWebhook, "")
 	}
 
 	handler.logMutationSuccess(c, webhookRemoveMutation)

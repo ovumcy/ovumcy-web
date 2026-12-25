@@ -74,7 +74,7 @@ func (repo *CycleDayReminderRepository) ListByUser(ctx context.Context, userID u
 }
 
 // Create inserts a rule for the owner, refusing past the per-owner cap.
-func (repo *CycleDayReminderRepository) Create(ctx context.Context, userID uint, input models.CycleDayReminderInput) error {
+func (repo *CycleDayReminderRepository) Create(ctx context.Context, userID uint, input models.CycleDayReminderInput, guards ...models.CycleDayReminderGuard) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
@@ -83,6 +83,9 @@ func (repo *CycleDayReminderRepository) Create(ctx context.Context, userID uint,
 			return err
 		}
 		if err := lockCycleDayReminderOwnerTx(tx, userID); err != nil {
+			return err
+		}
+		if err := runCycleDayReminderGuardsTx(tx, userID, 0, guards); err != nil {
 			return err
 		}
 		var count int64
@@ -122,6 +125,43 @@ func lockCycleDayReminderOwnerTx(tx *gorm.DB, userID uint) error {
 	return nil
 }
 
+// runCycleDayReminderGuardsTx runs guards over the rows as tx holds them: the
+// owner row, locked so no address save lands before the write that follows, and
+// for ruleID other than zero the rule itself. Without guards it reads nothing.
+func runCycleDayReminderGuardsTx(tx *gorm.DB, userID uint, ruleID uint, guards []models.CycleDayReminderGuard) error {
+	if len(guards) == 0 {
+		return nil
+	}
+	owner, err := scopedUserUpdateTx(tx, userID)
+	if err != nil { // codecov:ignore -- every caller's requireUserOwnerID already refused the one id scopedUserUpdateTx rejects
+		return err // codecov:ignore -- see above
+	}
+	var users []models.User
+	if err := owner.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).Select("id", "webhook_url").Find(&users).Error; err != nil {
+		return err
+	}
+	if len(users) == 0 {
+		return ErrUserOwnerRequired
+	}
+	var stored models.CycleDayReminder
+	if ruleID != 0 {
+		var rules []models.CycleDayReminder
+		if err := tx.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).Where("id = ? AND user_id = ?", ruleID, userID).Find(&rules).Error; err != nil {
+			return err
+		}
+		if len(rules) == 0 {
+			return ErrCycleDayReminderNotFound
+		}
+		stored = rules[0]
+	}
+	for _, guard := range guards {
+		if err := guard(stored, users[0].WebhookURL); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Update rewrites a rule's editable fields in place. last_sent_on is kept when
 // the cycle day is unchanged, so an edit made after today's send does not
 // re-arm the rule within the same cycle; a rule moved to another day is reset,
@@ -136,7 +176,7 @@ func (repo *CycleDayReminderRepository) Update(ctx context.Context, userID uint,
 // update's own transaction, so a concurrent edit of the same rule cannot slip
 // between the read and the write and hide the erasure from the caller, which
 // owes the WAL cut after it.
-func (repo *CycleDayReminderRepository) UpdateReportingLabelCleared(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) (bool, error) {
+func (repo *CycleDayReminderRepository) UpdateReportingLabelCleared(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput, guards ...models.CycleDayReminderGuard) (bool, error) {
 	if err := requireUserOwnerID(userID); err != nil {
 		return false, err
 	}
@@ -147,6 +187,9 @@ func (repo *CycleDayReminderRepository) UpdateReportingLabelCleared(ctx context.
 	err := repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		labelCleared = false
 		if err := repo.requireOwnerSession(ctx, tx, userID); err != nil {
+			return err
+		}
+		if err := runCycleDayReminderGuardsTx(tx, userID, ruleID, guards); err != nil {
 			return err
 		}
 		if input.Label == "" {
@@ -184,21 +227,26 @@ func (repo *CycleDayReminderRepository) UpdateReportingLabelCleared(ctx context.
 }
 
 // Delete removes one of the owner's rules.
-func (repo *CycleDayReminderRepository) Delete(ctx context.Context, userID uint, ruleID uint) error {
+func (repo *CycleDayReminderRepository) Delete(ctx context.Context, userID uint, ruleID uint, guards ...models.CycleDayReminderGuard) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
 	if ruleID == 0 {
 		return ErrCycleDayReminderNotFound
 	}
-	result := repo.database.WithContext(ctx).Where("id = ? AND user_id = ?", ruleID, userID).Delete(&models.CycleDayReminder{})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return ErrCycleDayReminderNotFound
-	}
-	return nil
+	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := runCycleDayReminderGuardsTx(tx, userID, ruleID, guards); err != nil {
+			return err
+		}
+		result := tx.Where("id = ? AND user_id = ?", ruleID, userID).Delete(&models.CycleDayReminder{})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrCycleDayReminderNotFound
+		}
+		return nil
+	})
 }
 
 // ClaimSend takes an exclusive claim on one rule's send for day (the owner-local
