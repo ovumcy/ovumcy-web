@@ -103,7 +103,7 @@
   }
 
   function bindTypedSettingsForms() {
-    if (document.body.dataset.typedSettingsFormsBound === "1" || !document.querySelector("form[data-settings-typed-form]")) {
+    if (document.body.dataset.typedSettingsFormsBound === "1" || !document.querySelector("[data-settings-typed-form]")) {
       return;
     }
     document.body.dataset.typedSettingsFormsBound = "1";

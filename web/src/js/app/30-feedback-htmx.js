@@ -977,6 +977,7 @@
         responseReloadStarted = true;
         rememberFocusAfterReload(detail.elt);
         rememberRefusalAfterReload(xhr);
+        agreeToServerReload(detail);
         // A redirect that also asks for a refresh (a language change sent back
         // to its card's #fragment) is followed and then reloaded, as htmx 2
         // did; htmx 4 would reload the current URL and lose the fragment.

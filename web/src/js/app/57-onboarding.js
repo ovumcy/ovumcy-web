@@ -679,6 +679,7 @@
             // The skip answers step 1 without a date, so it bypasses the date
             // check; the step-2 form is told afterwards, once the server took it.
             currentState.skipStart = !!(event.submitter && event.submitter.matches && event.submitter.matches("[data-onboarding-skip-start]"));
+            currentState.sentDate = currentState.selectedDate;
             return;
           }
 
@@ -710,8 +711,18 @@
           switch (form.getAttribute("data-onboarding-form-step")) {
             case "1":
               syncOnboardingSkipField(this, this.__ovumcyOnboardingState.skipStart === true);
+              if (settingsSaveAccepted(detail)) {
+                noteOnboardingStepSent(this, "1");
+              }
               goToOnboardingStep(this.__ovumcyOnboardingState, 2);
               break;
+          }
+        });
+
+        root.addEventListener(HTMX_EVENT.beforeResponse, function (event) {
+          var detail = htmxDetail(event);
+          if (detail.successful && detail.xhr.getResponseHeader("HX-Redirect")) {
+            noteOnboardingStepSent(this, "2");
           }
         });
       }
@@ -773,10 +784,35 @@
     return field ? field.value : "";
   }
 
+  // The page as long as it holds an answer no step has sent: what the leave
+  // question asks about.
+  function onboardingWithUnsentAnswers() {
+    var root = document.querySelector("[data-onboarding-flow]");
+    if (!root || !root.__ovumcySubmittedAnswers) {
+      return [];
+    }
+    return JSON.stringify(onboardingAnswers(root)) === root.__ovumcySubmittedAnswers ? [] : [root];
+  }
+
+  // The first step stores the date and the skip; the second finishes, and its
+  // redirect leaves nothing behind.
+  function noteOnboardingStepSent(root, step) {
+    var answers = onboardingAnswers(root);
+    var sent;
+    if (step === "1") {
+      sent = JSON.parse(root.__ovumcySubmittedAnswers);
+      sent.date = root.__ovumcyOnboardingState.sentDate;
+      sent.skipped = answers.skipped;
+      answers = sent;
+    }
+    root.__ovumcySubmittedAnswers = JSON.stringify(answers);
+  }
+
   function showOnboardingPage(page, root) {
     var fresh = page.querySelector("[data-onboarding-flow]");
     var answers = onboardingAnswers(root);
     var rendered = root.__ovumcyRenderedAnswers;
+    var submitted = root.__ovumcySubmittedAnswers;
     var summary;
 
     if (!fresh || onboardingAccount(page) !== onboardingAccount(document)) {
@@ -800,6 +836,7 @@
     root.replaceWith(fresh);
     initCSPFriendlyComponents();
     fresh.__ovumcyRenderedAnswers = rendered;
+    fresh.__ovumcySubmittedAnswers = submitted;
     window.htmx.process(fresh);
 
     summary = document.querySelector("[data-language-menu] > summary");
@@ -813,10 +850,12 @@
     var opened = document.querySelector("[data-onboarding-flow]");
     if (opened && !opened.__ovumcyRenderedAnswers) {
       opened.__ovumcyRenderedAnswers = JSON.stringify(onboardingAnswers(opened));
+      opened.__ovumcySubmittedAnswers = opened.__ovumcyRenderedAnswers;
     }
     if (!opened || document.body.dataset.onboardingLanguageBound === "1") {
       return;
     }
+    bindSettingsDraftLeaveGuard();
     document.body.dataset.onboardingLanguageBound = "1";
 
     document.addEventListener("submit", function (event) {
@@ -830,7 +869,8 @@
         event.preventDefault();
         return;
       }
-      if (JSON.stringify(onboardingAnswers(root)) === root.__ovumcyRenderedAnswers) {
+      var current = JSON.stringify(onboardingAnswers(root));
+      if (current === root.__ovumcyRenderedAnswers && current === root.__ovumcySubmittedAnswers) {
         return;
       }
       event.preventDefault();

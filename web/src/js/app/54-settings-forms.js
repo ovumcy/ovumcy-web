@@ -183,11 +183,12 @@
 
   function isSettingsDraftFormDirty(form) {
     var controls;
-    if (!form || !("elements" in form)) {
+    if (!form) {
       return false;
     }
 
-    controls = form.elements;
+    // The export dates are marked on their wrapper: they belong to no form.
+    controls = form.elements || form.querySelectorAll("input, select, textarea");
     for (var index = 0; index < controls.length; index++) {
       if (shouldTrackSettingsDraftControl(controls[index]) && settingsControlEdited(controls[index])) {
         return true;
@@ -362,11 +363,20 @@
 
   // Forms the leave question covers whose text stays in place after "Leave":
   // a sign-out can still be called off at its own confirmation.
-  var LEAVE_KEPT_FORM_SELECTOR = "[data-day-editor-form], [data-dashboard-save-form], [data-settings-typed-form]";
+  var LEAVE_KEPT_FORM_SELECTOR = "[data-day-editor-form], [data-dashboard-save-form], [data-settings-typed-form], [data-onboarding-flow]";
 
-  // Settings forms with a Save of their own and no draft card around them.
+  // Settings forms with a Save of their own and no draft card around them, and
+  // the export dates.
   function typedSettingsFormsWithEdits() {
-    return Array.prototype.filter.call(document.querySelectorAll("form[data-settings-typed-form]"), isSettingsDraftFormDirty);
+    return Array.prototype.filter.call(document.querySelectorAll("[data-settings-typed-form]"), isSettingsDraftFormDirty);
+  }
+
+  // Called before the reload the server asks for (the language was switched in
+  // another tab). What the owner already agreed to leave is not asked again.
+  function agreeToServerReload(detail) {
+    if (detail.elt) {
+      (detail.elt.__ovumcyLeavesForms || []).forEach(agreeToLeaveForm);
+    }
   }
 
   // Settings forms whose answer changes only their own part of the page. The
@@ -397,6 +407,10 @@
     }
     if (!submitKeepsSettingsPage(form)) {
       left = left.concat(typedSettingsFormsWithEdits());
+    }
+    // The onboarding steps send the answers, and the language form carries them.
+    if (!form.matches("[data-onboarding-form-step], [data-language-switch-form]")) {
+      left = left.concat(onboardingWithUnsentAnswers());
     }
     // The dashboard's own requests save the day before they reload the page.
     if (!form.matches("[hx-post], [hx-put], [hx-patch], [hx-delete]")) {
@@ -490,11 +504,27 @@
     });
 
     window.addEventListener("beforeunload", function (event) {
-      var asks = typedSettingsFormsWithEdits().filter(function (form) {
+      var notAgreed = function (form) {
         return !takeLeaveAgreement(form);
-      });
-      if (asks.length) {
+      };
+      // A reload the server asked for drops the Settings text its request did
+      // not carry, so it asks too. The onboarding steps carry what they ask for.
+      if (typedSettingsFormsWithEdits().filter(notAgreed).length) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+      if (onboardingWithUnsentAnswers().filter(notAgreed).length) {
         warnBeforeLeavingDuringSave(event);
+      }
+    });
+
+    // The answer is read and the reload not yet started: what this request
+    // stored is no longer unsaved.
+    document.addEventListener(HTMX_EVENT.responseRead, function (event) {
+      var detail = htmxDetail(event);
+      if (detail.xhr && detail.xhr.getResponseHeader("HX-Refresh") === "true" && settingsSaveAccepted(detail)
+          && detail.elt && detail.elt.matches && detail.elt.matches("form[data-settings-typed-form]")) {
+        commitSettingsDraftDefaults(detail.elt, settingsRequestBody(detail));
       }
     });
 
@@ -525,7 +555,12 @@
       if (!link || !shouldGuardSettingsDraftLink(link)) {
         return;
       }
-      dirtyForms = dirtySettingsDraftForms().concat(dayEditorFormsWithEdits(), typedSettingsFormsWithEdits(), dashboardFormsWithRefusedEdits());
+      dirtyForms = dirtySettingsDraftForms().concat(
+        dayEditorFormsWithEdits(),
+        typedSettingsFormsWithEdits(),
+        onboardingWithUnsentAnswers(),
+        dashboardFormsWithRefusedEdits()
+      );
       dirtyForm = dirtyForms.length ? dirtyForms[0] : null;
       if (!dirtyForm) {
         return;
