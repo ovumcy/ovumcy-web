@@ -197,3 +197,49 @@ func TestClearingATemperatureDoesNotDropDetailsAddedSince(t *testing.T) {
 		t.Fatalf("a refused clear wrote: bbt=%v new thermometer=%v", row.BBT, row.NewThermometer)
 	}
 }
+
+// The question an un-tick answered named what it would reach then. Days
+// auto-filled since, or the stored start moved onto the date, widen it.
+func TestAnOutdatedPageCannotUntickOverAWiderReach(t *testing.T) {
+	changes := map[string]func(t *testing.T, page dayShownPage){
+		"auto-filled days": func(t *testing.T, page dayShownPage) {
+			filled := true
+			for offset := 1; offset <= 2; offset++ {
+				row := models.DailyLog{UserID: page.user.ID, Date: page.day.AddDate(0, 0, offset), IsPeriod: true, Flow: models.FlowNone, AutoFilled: &filled}
+				if err := page.db.Create(&row).Error; err != nil {
+					t.Fatalf("fill a day elsewhere: %v", err)
+				}
+			}
+		},
+		"stored start": func(t *testing.T, page dayShownPage) {
+			if err := page.db.Model(&models.User{}).Where("id = ?", page.user.ID).Update("last_period_start", page.day).Error; err != nil {
+				t.Fatalf("move the stored start: %v", err)
+			}
+		},
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			page := newDayShownPage(t, "shown-reach-"+strings.ReplaceAll(name, " ", "-")+"@example.com", models.DailyLog{IsPeriod: true})
+			if err := page.db.Model(&models.User{}).Where("id = ?", page.user.ID).Updates(map[string]any{"auto_period_fill": true, "period_length": 5, "last_period_start": nil}).Error; err != nil {
+				t.Fatalf("enable auto-fill: %v", err)
+			}
+			untick := url.Values{"is_period": {"false"}, "base_is_period": {"true"}, "shown_day": {page.shown(t)}}
+			change(t, page)
+
+			response := page.send(t, http.MethodPatch, untick)
+			assertStatusCode(t, response, http.StatusConflict)
+			if row := page.stored(t); !row.IsPeriod {
+				t.Fatalf("a refused un-tick wrote")
+			}
+			var periodDays int64
+			if err := page.db.Model(&models.DailyLog{}).Where("user_id = ? AND is_period = ?", page.user.ID, true).Count(&periodDays).Error; err != nil {
+				t.Fatalf("count period days: %v", err)
+			}
+			if want := map[string]int64{"auto-filled days": 3, "stored start": 1}[name]; periodDays != want {
+				t.Fatalf("period days = %d, want %d", periodDays, want)
+			}
+			untick.Set("shown_day", response.Header.Get(dayShownHeader))
+			assertStatusCode(t, page.send(t, http.MethodPatch, untick), http.StatusOK)
+		})
+	}
+}
