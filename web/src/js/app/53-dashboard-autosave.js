@@ -1732,6 +1732,17 @@
     return shownDayValue(form).split(".")[1] || "";
   }
 
+  var DAY_READING_FIELDS = ["bbt", "bbt_excluded", "bbt_time", "bbt_site", "new_thermometer"];
+
+  // Clearing a reading drops its details, so it is refused when only they
+  // changed elsewhere (the last part of shown_day). The reading itself then
+  // looks untouched by the other side, and "take theirs" has to name it.
+  function readingClearedOverNewerDetails(form, freshForm, current, theirs) {
+    var mine = (current.values.bbt || []).join("");
+    var stored = (theirs.values.bbt || []).join("");
+    return !mine && !!stored && shownDayValue(form).split(".")[2] !== shownDayValue(freshForm).split(".")[2];
+  }
+
   // A form merged with the freshly read day has been shown that day: it takes
   // that page's shown_day and the question its period toggle asks.
   function adoptShownDay(form, freshForm) {
@@ -1761,6 +1772,7 @@
     var current = groupDayEntries(currentEntries);
     var theirs = groupDayEntries(freshEntries);
     var merged = [];
+    var takeReading = choice === "theirs" && readingClearedOverNewerDetails(form, freshForm, current, theirs);
 
     current.order.forEach(function (name) {
       if (!isDayFieldName(name)) {
@@ -1782,6 +1794,9 @@
       // An un-tick answered another question than the fresh page asks is not
       // carried over: the owner un-ticks again and is asked.
       if (name === "is_period" && !(picked || []).length && periodShownPart(form) !== periodShownPart(freshForm)) {
+        picked = theirs.values[name];
+      }
+      if (takeReading && DAY_READING_FIELDS.indexOf(name) !== -1) {
         picked = theirs.values[name];
       }
       (picked || []).forEach(function (value) {
