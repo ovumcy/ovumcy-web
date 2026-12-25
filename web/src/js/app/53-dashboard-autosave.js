@@ -1698,10 +1698,12 @@
     return grouped;
   }
 
-  // A checkbox group posts its members in markup order; the set is the value.
+  // A checkbox group posts its members in markup order; the set is the value. A
+  // field waiting for a reading is disabled, so it has no entry where a freshly
+  // read page lists it empty: both are no value.
   function sameDayValues(left, right) {
-    var a = (left || []).slice().sort();
-    var b = (right || []).slice().sort();
+    var a = (left || []).filter(Boolean).sort();
+    var b = (right || []).filter(Boolean).sort();
     if (a.length !== b.length) {
       return false;
     }

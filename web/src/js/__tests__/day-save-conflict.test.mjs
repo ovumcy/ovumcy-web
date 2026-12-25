@@ -87,6 +87,42 @@ async function editNotes(window, value) {
   await settle();
 }
 
+// A field that waits for a reading is disabled on this page, so it has no entry;
+// the freshly read page lists it empty. Neither side changed it.
+test("taking the stored day keeps a measurement time and site only this page added", async () => {
+  const details = (disabled, notes) =>
+    journalForm({ notes }).replace(
+      "<textarea",
+      `<fieldset><input name="bbt" value="" data-temperature-input data-temperature-min="34" data-temperature-max="43">
+      <div data-bbt-details><input type="time" name="bbt_time" ${disabled}><select name="bbt_site" ${disabled}><option value=""></option><option value="oral">o</option></select></div></fieldset><textarea`,
+    );
+  const dom = await loadDOMWithScript(APP_BUNDLE, {
+    html: `<!doctype html><html><body><div data-dashboard-editor>${details("disabled", "stored")}</div></body></html>`,
+    beforeRun: (window) => {
+      window.fetch = () =>
+        Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, text: () => Promise.resolve(details("", "theirs")) });
+    },
+  });
+  const { window } = dom;
+  const form = window.document.querySelector("form");
+  const field = (name) => form.querySelector(`[name=${name}]`);
+  const type = (name, value) => {
+    field(name).value = value;
+    field(name).dispatchEvent(new window.Event("input", { bubbles: true }));
+  };
+  type("bbt", "36.60");
+  type("bbt_time", "07:00");
+  type("bbt_site", "oral");
+  type("notes", "mine");
+
+  await window.__ovumcyResolveDaySaveConflict(form, "theirs");
+
+  assert.equal(field("notes").value, "theirs");
+  assert.equal(field("bbt_time").value, "07:00");
+  assert.equal(field("bbt_site").value, "oral");
+  window.close();
+});
+
 test("a save names only the changed fields, each with its base, and turns the period off explicitly", async () => {
   const { dom, calls } = await loadJournal({ formOptions: { period: true, mood: "3", notes: "kept elsewhere" } });
   try {
