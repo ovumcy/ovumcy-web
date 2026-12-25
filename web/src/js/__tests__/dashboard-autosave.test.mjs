@@ -509,13 +509,13 @@ test("the undo snapshot lives in memory only — never in client storage", async
 
 // The open save writes what the owner has since put back: the unload body has
 // to name it, or the day keeps the value that was taken away. It goes without
-// shown_day, which that same open save makes outdated.
+// the part of shown_day that same open save makes outdated.
 test("a field put back while its save is open is still named on unload", async () => {
   const recorder = { value: null };
   const dom = await loadDOMWithScript(APP_BUNDLE, {
     html: dashboardPage({ entryExists: true }).replace(
       `<textarea id="today-notes"`,
-      `<input type="hidden" name="shown_day" value="shown-before-the-save"><textarea id="today-notes"`
+      `<input type="hidden" name="shown_day" value="c.p.d"><textarea id="today-notes"`
     ),
     beforeRun: (window) => {
       recorder.value = installDeferredFetchRecorder(window);
@@ -533,7 +533,7 @@ test("a field put back while its save is open is still named on unload", async (
     await settle();
     assert.equal(calls.length, 1, "the ticks go out");
     const open = new URLSearchParams(bodyOf(calls[0]));
-    assert.equal(open.get("shown_day"), "shown-before-the-save", "the ordinary save says what the page showed");
+    assert.equal(open.get("shown_day"), "c.p.d", "the ordinary save says what the page showed");
 
     period.checked = false;
     symptom.checked = false;
@@ -548,7 +548,7 @@ test("a field put back while its save is open is still named on unload", async (
     assert.equal(flushed.get("symptom_ids"), "");
     assert.equal(flushed.has("base_is_period"), false);
     assert.equal(flushed.has("base_symptom_ids"), false);
-    assert.equal(flushed.has("shown_day"), false, "the open save changes the day, so the page's record is behind");
+    assert.equal(flushed.get("shown_day"), "c..d", "the open save writes the tick, so only what an un-tick reaches is behind");
     assert.equal(flushed.has("notes"), false, "a field neither save touched is not named");
 
     settleAll();

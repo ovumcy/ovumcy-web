@@ -287,15 +287,48 @@
   }
 
   // A save states only the fields that differ from what the server is known to
-  // hold, each beside that base (dayPatchEntries). unbasedNames are the fields
-  // an own save still on the wire is writing: their base is not known yet.
-  function buildDashboardAutosaveBody(form, unbasedNames) {
+  // hold, each beside that base (dayPatchEntries). openWrites are the fields an
+  // own save still on the wire is writing: their base is not known yet.
+  function buildDashboardAutosaveBody(form, openWrites) {
     var entries = [];
+    var writes = openWrites || [];
     captureDashboardPersistedState(form);
     new window.FormData(form).forEach(function (value, name) {
-      entries.push([name, String(value)]);
+      entries.push([name, name === "shown_day" ? shownDayBesideOpenSave(form, String(value), writes) : String(value)]);
     });
-    return new URLSearchParams(dayPatchEntries(entries, form.__ovumcyPersistedState.entries, unbasedNames));
+    return new URLSearchParams(dayPatchEntries(entries, form.__ovumcyPersistedState.entries, writes.filter(isDayFieldName)));
+  }
+
+  // What the un-tick of a period reaches is read from the day's own tick, its
+  // cycle-start mark and its flow.
+  var DAY_PERIOD_REACH_FIELDS = ["is_period", "cycle_start", "flow"];
+
+  // Beside an open save the page's shown_day is behind only in the parts that
+  // save changes: the middle one (what an un-tick would do) and the last one
+  // (the reading's details). A blank part is not checked; the others still are.
+  // A day ticked from the stored start has no row until a save creates one, and
+  // any save that does changes what the un-tick reaches.
+  function shownDayBesideOpenSave(form, shown, writes) {
+    var parts = shown.split(".");
+    var writesAny = function (fields) {
+      return writes.some(function (name) {
+        return fields.indexOf(name) !== -1;
+      });
+    };
+    var createsStartDay = writes.length > 0 &&
+      form.getAttribute("data-today-period-from-stored-start") === "true" &&
+      form.getAttribute("data-today-entry-exists") !== "true";
+
+    if (parts.length !== 3) {
+      return shown;
+    }
+    if (createsStartDay || writesAny(DAY_PERIOD_REACH_FIELDS)) {
+      parts[1] = "";
+    }
+    if (writesAny(DAY_READING_FIELDS)) {
+      parts[2] = "";
+    }
+    return parts.join(".");
   }
 
   function dashboardRequestHeaders(form) {
@@ -1212,14 +1245,21 @@
   // writing leaves here without a base: whichever lands first, this newer
   // value is the one owed, and the older request — whose base the newer write
   // no longer matches — is the one the server refuses.
-  function dashboardUnloadUnbasedNames(form, htmxSave) {
+  function dashboardOpenSaveWrites(form, htmxSave) {
     var base = form.__ovumcyPersistedState ? form.__ovumcyPersistedState.entries : [];
     var names = [];
+    var addWrites = function (sent) {
+      names = names.concat(changedDayFieldNames(sent, base));
+      // The cycle-start answer is not a day field, but the save writes it.
+      if (!sameDayValues(groupDayEntries(sent).values.cycle_start, groupDayEntries(base).values.cycle_start)) {
+        names.push("cycle_start");
+      }
+    };
     if (form.__ovumcyAutosaveInFlight && form.__ovumcyAutosaveInFlightState) {
-      names = names.concat(changedDayFieldNames(form.__ovumcyAutosaveInFlightState.entries, base));
+      addWrites(form.__ovumcyAutosaveInFlightState.entries);
     }
     if (htmxSave && form.__ovumcyDayPatchSentEntries) {
-      names = names.concat(changedDayFieldNames(form.__ovumcyDayPatchSentEntries, base));
+      addWrites(form.__ovumcyDayPatchSentEntries);
     }
     return names;
   }
@@ -1262,7 +1302,7 @@
         method: endpoint.method,
         url: endpoint.url,
         headers: dashboardRequestHeaders(form),
-        body: buildDashboardAutosaveBody(form, dashboardUnloadUnbasedNames(form, htmxSave)).toString()
+        body: buildDashboardAutosaveBody(form, dashboardOpenSaveWrites(form, htmxSave)).toString()
       };
     } else if (htmxSave) {
       request = htmxSave;
@@ -1626,11 +1666,6 @@
     });
     current.order.forEach(function (name) {
       var sentWhenChanged = DAY_PATCH_SENT_WHEN_CHANGED.indexOf(name) !== -1;
-      // Beside an open save the page's shown_day is already behind: that save
-      // changes the day, and the server would refuse this one (409).
-      if (name === "shown_day" && unbased.length > 0) {
-        return;
-      }
       if (DAY_PATCH_PASSTHROUGH.indexOf(name) !== -1 ||
         (sentWhenChanged && !sameDayValues(current.values[name], base.values[name]))) {
         current.values[name].forEach(function (value) {
