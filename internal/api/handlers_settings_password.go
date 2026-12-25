@@ -76,7 +76,7 @@ func (handler *Handler) ChangePassword(c fiber.Ctx) error {
 }
 
 // localPasswordSetupStartAction is the audit action of a local-password setup start.
-const localPasswordSetupStartAction = "auth.local_password_setup.start"
+const localPasswordSetupStartAction = "auth.local_password_setup.start" // #nosec G101 -- an audit action name, not a credential.
 
 // StartLocalPasswordSetupReauth begins the OIDC step-up flow that lets an
 // OIDC-only account enroll a local password. It validates the new password
