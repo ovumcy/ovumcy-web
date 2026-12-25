@@ -901,6 +901,8 @@
   "settings.tracking.save": "Salva tracciamento",
   "settings.success.webhook_updated": "Impostazioni del webhook aggiornate.",
   "settings.success.webhook_removed": "Endpoint del webhook ritirato.",
+  "settings.success.webhook_removed_labels_off": "Endpoint del webhook ritirato. Le etichette dei promemoria non vengono più inviate; riattiva l'opzione per ogni promemoria.",
+  "settings.success.webhook_updated_labels_off": "Impostazioni del webhook aggiornate. L'host è cambiato, quindi le etichette dei promemoria non vengono più inviate; riattiva l'opzione per ogni promemoria.",
   "settings.error.invalid_webhook_url": "Inserisci un URL del webhook valido con http:// o https://.",
   "settings.error.webhook_url_unreadable": "Questa istanza non riesce più a leggere l'endpoint memorizzato, quindi lasciare il campo vuoto non ha nulla da conservare. Inserisci un nuovo endpoint oppure ritira quello memorizzato.",
   "settings.error.period_start_changed": "La data di inizio del ciclo mestruale è stata modificata dopo il caricamento di questa pagina. Non è stato salvato nulla. Ricarica la pagina e ripeti la modifica.",

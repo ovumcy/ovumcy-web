@@ -901,6 +901,8 @@
   "settings.tracking.save": "Gem registrering",
   "settings.success.webhook_updated": "Webhook-indstillingerne er opdateret.",
   "settings.success.webhook_removed": "Webhook-endpointet er trukket tilbage.",
+  "settings.success.webhook_removed_labels_off": "Webhook-endpointet er trukket tilbage. Påmindelsesetiketter sendes ikke længere med; slå det til igen for hver påmindelse.",
+  "settings.success.webhook_updated_labels_off": "Webhook-indstillingerne er opdateret. Værten er ændret, så påmindelsesetiketter sendes ikke længere med; slå det til igen for hver påmindelse.",
   "settings.error.invalid_webhook_url": "Skriv en gyldig webhook-adresse, der starter med http:// eller https://.",
   "settings.error.webhook_url_unreadable": "Den gemte webhook-adresse kan ikke længere læses, så der er intet at beholde, hvis du lader feltet stå tomt. Skriv en ny adresse, eller fjern den gamle.",
   "settings.error.period_start_changed": "Startdatoen for menstruationen er blevet ændret, efter at denne side blev indlæst. Intet er gemt. Genindlæs siden, og foretag ændringen igen.",

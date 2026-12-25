@@ -43,6 +43,9 @@ type WebhookSettingsColumns struct {
 	// pinned by enumerating the writers of webhook_url rather than by this
 	// comment: TestEveryWebhookURLWriterDecidesTheDeliveryMark.
 	ClearLastDeliveredAt bool
+	// WithdrawReminderLabels asks the same transaction to take send_label off
+	// the owner's reminder rules: that opt-in was made for another host.
+	WithdrawReminderLabels bool
 	// KeepEncryptedURL asks the UPDATE to leave webhook_url alone entirely. It
 	// exists for one situation: the stored ciphertext no longer opens under this
 	// instance's key, so there is no plaintext to re-encrypt and no honest value

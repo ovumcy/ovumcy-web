@@ -50,6 +50,7 @@ func (handler *Handler) UpdateWebhookSettings(c fiber.Ctx) error {
 		RemoveURL:   input.RemoveURL,
 		Shown:       input.Shown,
 	}
+	sentLabels := handler.ownerSendsAReminderLabel(c, user)
 	if err := handler.webhookSettingsSvc.SaveWebhookSettingsFromForm(c.Context(), user.ID, form); err != nil {
 		// The typed URL is handed back only when the service refused it as a URL,
 		// so the owner can correct it in place; any other refusal says nothing
@@ -93,6 +94,9 @@ func (handler *Handler) UpdateWebhookSettings(c fiber.Ctx) error {
 	// alone would swap the whole section -- states, controls and payload lists --
 	// out of the page. Rebuilding from a read after the write is also what stops
 	// the freshly saved endpoint being described by the state it had before.
+	if sentLabels && !handler.ownerSendsAReminderLabel(c, user) {
+		status = services.SettingsWebhookUpdatedLabelsOffStatus
+	}
 	return handler.respondEgressMutationHTML(c, user, egressResultWebhook, status)
 }
 

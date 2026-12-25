@@ -819,8 +819,19 @@ func (repo *UserRepository) SaveWebhookSettings(ctx context.Context, userID uint
 		if result.RowsAffected != 1 {
 			return models.ErrWebhookConfigVersionChanged
 		}
+		if settings.WithdrawReminderLabels {
+			return withdrawReminderLabelsTx(tx, userID)
+		}
 		return nil
 	})
+}
+
+// withdrawReminderLabelsTx takes the label opt-in off every reminder rule of
+// userID, inside the transaction that moved or removed their webhook.
+func withdrawReminderLabelsTx(tx *gorm.DB, userID uint) error {
+	return tx.Model(&models.CycleDayReminder{}).
+		Where("user_id = ? AND send_label = ?", userID, true).
+		Update("send_label", false).Error
 }
 
 // RemoveWebhookDestination withdraws this owner's delivery endpoint and nothing
@@ -877,7 +888,7 @@ func (repo *UserRepository) RemoveWebhookDestination(ctx context.Context, userID
 		if len(expectedVersion) > 0 && result.RowsAffected != 1 {
 			return models.ErrWebhookConfigVersionChanged
 		}
-		return nil
+		return withdrawReminderLabelsTx(tx, userID)
 	})
 }
 

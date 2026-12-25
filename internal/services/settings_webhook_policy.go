@@ -6,6 +6,13 @@ package services
 // SettingsStatusTranslationKey maps to the localized banner copy.
 const SettingsWebhookUpdatedStatus = "webhook_updated"
 
+// The same two outcomes when the write also took the label opt-in off the
+// owner's reminder rules.
+const (
+	SettingsWebhookUpdatedLabelsOffStatus = "webhook_updated_labels_off"
+	SettingsWebhookRemovedLabelsOffStatus = "webhook_removed_labels_off"
+)
+
 // SettingsWebhookRemovedStatus is the outcome key for withdrawing the stored
 // endpoint. It is deliberately NOT SettingsWebhookUpdatedStatus: "saved" and
 // "withdrawn" are different events to the owner, and the ledger's whole subject

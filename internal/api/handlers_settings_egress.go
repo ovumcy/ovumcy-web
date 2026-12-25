@@ -37,6 +37,7 @@ func (handler *Handler) RemoveWebhookDestination(c fiber.Ctx) error {
 		return handler.failMutation(c, webhookRemoveMutation, unauthorizedErrorSpec())
 	}
 
+	sentLabels := handler.ownerSendsAReminderLabel(c, user)
 	if err := handler.webhookSettingsSvc.RemoveWebhookDestination(c.Context(), user.ID, formBodyValue(c, "shown_webhook")); err != nil {
 		spec := settingsWebhookUpdateErrorSpec()
 		if errors.Is(err, services.ErrWebhookConfigVersionChanged) {
@@ -46,7 +47,28 @@ func (handler *Handler) RemoveWebhookDestination(c fiber.Ctx) error {
 	}
 
 	handler.logMutationSuccess(c, webhookRemoveMutation)
-	return handler.respondEgressMutation(c, user, egressResultWebhook, services.SettingsWebhookRemovedStatus)
+	status := services.SettingsWebhookRemovedStatus
+	if sentLabels && !acceptsJSON(c) && !handler.ownerSendsAReminderLabel(c, user) {
+		status = services.SettingsWebhookRemovedLabelsOffStatus
+	}
+	return handler.respondEgressMutation(c, user, egressResultWebhook, status)
+}
+
+// ownerSendsAReminderLabel reports whether any of the owner's cycle-day rules
+// may put its label in a message. The card asks it before and after a webhook
+// write, to say that the write took the opt-in off. A failed read answers false:
+// the sentence is left out and the card's checkboxes still show the state.
+func (handler *Handler) ownerSendsAReminderLabel(c fiber.Ctx, user *models.User) bool {
+	ledger, err := handler.settingsViewService.BuildSettingsEgressViewData(c.Context(), user)
+	if err != nil {
+		return false
+	}
+	for _, rule := range ledger.CycleDay.Rules {
+		if rule.SendLabel {
+			return true
+		}
+	}
+	return false
 }
 
 // respondEgressMutation answers a completed egress mutation. For an HTMX caller

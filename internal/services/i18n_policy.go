@@ -278,6 +278,8 @@ var settingsStatusTranslationKeys = map[string]string{
 	"tracking_updated":           "settings.success.tracking_updated",
 	"webhook_updated":            "settings.success.webhook_updated",
 	"webhook_removed":            "settings.success.webhook_removed",
+	"webhook_updated_labels_off": "settings.success.webhook_updated_labels_off",
+	"webhook_removed_labels_off": "settings.success.webhook_removed_labels_off",
 	"webhook_test_delivered":     "settings.success.webhook_test_delivered",
 	"calendar_feed_generated":    "settings.success.calendar_feed_generated",
 	"calendar_feed_rotated":      "settings.success.calendar_feed_rotated",

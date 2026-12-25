@@ -328,6 +328,7 @@ func (service *WebhookSettingsService) saveWebhookSettings(ctx context.Context, 
 		}
 	}
 	columns.ClearLastDeliveredAt = service.destinationNotProvablyUnchanged(ctx, userID, destination)
+	columns.WithdrawReminderLabels = columns.ClearLastDeliveredAt && service.destinationHostChanged(ctx, userID, destination)
 
 	return users.SaveWebhookSettings(ctx, userID, columns)
 }
@@ -402,6 +403,21 @@ func (service *WebhookSettingsService) destinationNotProvablyUnchanged(ctx conte
 		return true
 	}
 	return stored != destination
+}
+
+// destinationHostChanged reports whether storing destination moves delivery off
+// the stored endpoint's host, which a first endpoint and a removal do too. A
+// stored endpoint that cannot be read counts as moved.
+func (service *WebhookSettingsService) destinationHostChanged(ctx context.Context, userID uint, destination string) bool {
+	current, err := service.users.LoadSettingsByID(ctx, userID)
+	if err != nil {
+		return true
+	}
+	stored, err := service.DecryptWebhookURL(userID, current.WebhookURL)
+	if err != nil {
+		return true
+	}
+	return !strings.EqualFold(hostOnly(stored), hostOnly(destination))
 }
 
 // SaveWebhookSettingsFromForm applies a write-only-field save from the settings
