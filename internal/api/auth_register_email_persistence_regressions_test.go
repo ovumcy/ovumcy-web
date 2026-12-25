@@ -10,7 +10,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-func TestRegisterPageDoesNotPersistEmailAfterPasswordValidationError(t *testing.T) {
+func TestRegisterPageShowsTheEmailOnceAfterPasswordValidationError(t *testing.T) {
 	app, _ := newOnboardingTestApp(t)
 	email := "persist-register@example.com"
 
@@ -39,9 +39,9 @@ func TestRegisterPageDoesNotPersistEmailAfterPasswordValidationError(t *testing.
 	if htmlAuthErrorByKey(mustParseHTMLDocument(t, rendered), "auth.error.weak_password") == nil {
 		t.Fatalf("expected weak-password auth error surfaced via data-error-key, got %q", rendered)
 	}
-	// Email PII must not round-trip through the flash cookie (H-2).
-	assertBodyNotContainsAll(t, rendered,
-		bodyStringMatch{fragment: `value="` + email + `"`, message: "did not expect register email to be restored from flash"},
+	// The typed address comes back into the form, once, out of the sealed flash.
+	assertBodyContainsAll(t, rendered,
+		bodyStringMatch{fragment: `value="` + email + `"`, message: "expected register email to be restored from flash"},
 	)
 
 	clean := renderCleanRegisterPage(t, app)

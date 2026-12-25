@@ -1,3 +1,42 @@
+  // The language form reloads a signed-out page, and the address typed there
+  // exists only in it. It is sent along with the switch, which hands it back to
+  // the next page once. It never reaches the browser's storage or a URL.
+  function initSignedOutEmail() {
+    var field = document.querySelector("[data-signed-out-email]");
+    if (!field) {
+      return;
+    }
+
+    document.addEventListener("submit", function (event) {
+      var form = event.target;
+      var carried;
+      if (!form.matches("[data-language-switch-form]")) {
+        return;
+      }
+      carried = form.querySelector("input[name='email']");
+      if (!carried) {
+        carried = document.createElement("input");
+        carried.type = "hidden";
+        carried.name = "email";
+        form.appendChild(carried);
+      }
+      carried.value = field.value;
+    });
+
+    // A page brought back from the back-forward cache still holds the address,
+    // for whoever pressed Back. It is loaded anew instead.
+    window.addEventListener("pageshow", function (event) {
+      if (!event.persisted) {
+        return;
+      }
+      Array.prototype.forEach.call(document.querySelectorAll("[data-signed-out-email], [data-language-switch-form] input[name='email']"), function (input) {
+        input.value = "";
+        input.setAttribute("value", "");
+      });
+      window.location.reload();
+    });
+  }
+
   function initAuthPanelTransitions() {
     var panel = document.querySelector("[data-auth-panel]");
     if (!panel) {

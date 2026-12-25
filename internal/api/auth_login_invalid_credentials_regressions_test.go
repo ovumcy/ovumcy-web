@@ -11,7 +11,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-func TestLoginInvalidCredentialsRedirectDoesNotPersistEmail(t *testing.T) {
+func TestLoginInvalidCredentialsRedirectShowsTheEmailOnce(t *testing.T) {
 	app, database := newOnboardingTestApp(t)
 	user := createOnboardingTestUser(t, database, "login-email@example.com", "StrongPass1", true)
 
@@ -35,10 +35,9 @@ func TestLoginInvalidCredentialsRedirectDoesNotPersistEmail(t *testing.T) {
 	if htmlAuthErrorByKey(mustParseHTMLDocument(t, rendered), "auth.error.invalid_credentials") == nil {
 		t.Fatalf("expected invalid-credentials auth error surfaced via data-error-key, got %q", rendered)
 	}
-	// Email PII must not round-trip through the flash cookie (H-2): the address
-	// is no longer echoed back into the form after a failed login.
-	assertBodyNotContainsAll(t, rendered,
-		bodyStringMatch{fragment: `value="login-email@example.com"`, message: "did not expect login email to be restored from flash"},
+	// The typed address comes back into the form, once, out of the sealed flash.
+	assertBodyContainsAll(t, rendered,
+		bodyStringMatch{fragment: `value="login-email@example.com"`, message: "expected login email to be restored from flash"},
 	)
 
 	cleanPage := loadCleanLoginPage(t, app)

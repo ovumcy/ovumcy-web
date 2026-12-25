@@ -126,12 +126,14 @@ type FlashPayload struct {
 	// page-top banner. normalizeFlashPayload keeps only the known values.
 	SettingsErrorTarget string `json:"settings_error_target,omitempty"`
 	// ForgotEmail carries the entered address across the two-step password
-	// recovery flow (email -> recovery code). It is the only email kept in the
-	// flash cookie: the cookie is AEAD-encrypted and the redirect-safe
-	// alternatives (URL query param) would expose the address in logs/history.
-	// Login/register error prefill deliberately does NOT round-trip the email
-	// to keep PII out of the cookie on the common failure paths.
+	// recovery flow (email -> recovery code); its presence selects the second
+	// step. The cookie is AEAD-encrypted, and the redirect-safe alternative (a
+	// URL query param) would expose the address in logs and history.
 	ForgotEmail string `json:"forgot_password_email,omitempty"`
+	// AuthEmail refills the email field of a signed-out page for one view: after
+	// a refused sign-in or sign-up, and after a language change. Only what the
+	// same request sent, and never a password or a code.
+	AuthEmail string `json:"auth_email,omitempty"`
 	// ExpiresAt is the server-side bound on the flash: setFlashCookie stamps
 	// it, popFlashCookie refuses a payload with none or one in the past. The
 	// cookie's own Expires is a browser hint; a client that kept the sealed

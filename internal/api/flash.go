@@ -206,13 +206,30 @@ func normalizeFlashPayload(payload FlashPayload) FlashPayload {
 	} else {
 		payload.SettingsErrorTarget = ""
 	}
-	payload.ForgotEmail = services.NormalizeAuthEmail(payload.ForgotEmail)
+	payload.ForgotEmail = flashEmail(payload.ForgotEmail)
+	payload.AuthEmail = flashEmail(payload.AuthEmail)
 	return payload
+}
+
+// flashEmailMaxBytes bounds the address a flash carries, so that no submitted
+// input can grow the cookie past what a browser keeps. A mail path tops out
+// below it.
+const flashEmailMaxBytes = 320
+
+// flashEmail is the form in which an address may enter or leave a flash: a
+// normalized, bounded one, or nothing.
+func flashEmail(raw string) string {
+	email := services.NormalizeAuthEmail(raw)
+	if len(email) > flashEmailMaxBytes {
+		return ""
+	}
+	return email
 }
 
 func flashPayloadEmpty(payload FlashPayload) bool {
 	return payload.AuthError == "" &&
 		payload.SettingsError == "" &&
 		payload.SettingsSuccess == "" &&
-		payload.ForgotEmail == ""
+		payload.ForgotEmail == "" &&
+		payload.AuthEmail == ""
 }

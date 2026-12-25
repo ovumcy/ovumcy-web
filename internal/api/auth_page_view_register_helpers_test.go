@@ -21,7 +21,7 @@ func TestBuildRegisterPageDataUsesOnlyFlashSources(t *testing.T) {
 		t.Fatalf("expected flash-based register error key, got %#v", payload["ErrorKey"])
 	}
 	if payload["Email"] != "" {
-		t.Fatalf("expected no prefilled email (PII no longer round-trips), got %#v", payload["Email"])
+		t.Fatalf("expected no prefilled email without one in the flash, got %#v", payload["Email"])
 	}
 	if payload["IsFirstLaunch"] != true {
 		t.Fatalf("expected IsFirstLaunch=true, got %#v", payload["IsFirstLaunch"])

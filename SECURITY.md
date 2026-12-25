@@ -774,6 +774,7 @@ The read-only `.ics` feed lets a calendar client subscribe to an owner's estimat
 | With the identity provider unreachable, a sign-in through it returns to the sign-in page without a session, and password sign-in still works | `TestASVS_V16_5_2_AnUnreachableIdentityProviderLeavesPasswordSignIn` in [cmd/ovumcy/asvs_failure_evidence_test.go](cmd/ovumcy/asvs_failure_evidence_test.go) |
 | A TLS failure towards a backend is named in the log: the start error for PostgreSQL, without the password, and `reason=tls_failed` for a webhook delivery, with the host alone | `TestASVS_V16_3_4_ADatabaseTLSFailureIsNamed` in [cmd/ovumcy/asvs_failure_evidence_test.go](cmd/ovumcy/asvs_failure_evidence_test.go); `TestASVS_V16_3_4_WebhookDeliveryNamesATLSFailure` in [internal/services/webhook_delivery_test.go](internal/services/webhook_delivery_test.go) |
 | A flash cookie that cannot be written is reported in the log without its payload | `TestFlashCookieWriteFailureIsReported` in [internal/api/flash_cookie_security_regressions_test.go](internal/api/flash_cookie_security_regressions_test.go) |
+| A refused sign-in, sign-up or recovery start answers an email with an account and one without alike, gives the typed email back once through the sealed flash, and takes no password, code, malformed or over-long value into it | `TestRefusedSignedOutFormsAnswerAKnownAndAnUnknownEmailAlike`, `TestRefusedSignInBoundsAndEscapesTheEchoedEmail` in [internal/api/signed_out_email_prefill_test.go](internal/api/signed_out_email_prefill_test.go) |
 
 ### Network Bind
 

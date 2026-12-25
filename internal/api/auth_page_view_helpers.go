@@ -14,7 +14,7 @@ func buildLoginPageData(messages map[string]string, flash FlashPayload, needsSet
 		"Title":                  localizedPageTitle(messages, "meta.title.login", "Ovumcy | Login"),
 		"ErrorKey":               errorKey,
 		"InvalidFields":          services.InvalidAuthFields(errorKey),
-		"Email":                  "",
+		"Email":                  services.ResolveAuthPageEmail(flash.AuthEmail),
 		"IsFirstLaunch":          needsSetup,
 		"RegistrationOpen":       registrationOpen,
 		"OIDCEnabled":            oidcEnabled,
@@ -32,7 +32,7 @@ func buildRegisterPageData(messages map[string]string, flash FlashPayload, needs
 		"Title":            localizedPageTitle(messages, "meta.title.register", "Ovumcy | Sign Up"),
 		"ErrorKey":         errorKey,
 		"InvalidFields":    services.InvalidAuthFields(errorKey),
-		"Email":            "",
+		"Email":            services.ResolveAuthPageEmail(flash.AuthEmail),
 		"IsFirstLaunch":    needsSetup,
 		"RegistrationOpen": registrationOpen,
 	}
@@ -41,13 +41,17 @@ func buildRegisterPageData(messages map[string]string, flash FlashPayload, needs
 func buildForgotPasswordPageData(messages map[string]string, flash FlashPayload) fiber.Map {
 	errorSource := services.ResolveAuthErrorSource(flash.AuthError)
 	email := services.ResolveAuthPageEmail(flash.ForgotEmail)
+	showRecoveryCodeStep := email != ""
+	if !showRecoveryCodeStep {
+		email = services.ResolveAuthPageEmail(flash.AuthEmail)
+	}
 	errorKey := services.AuthErrorTranslationKey(errorSource)
 	return fiber.Map{
 		"Title":                localizedPageTitle(messages, "meta.title.forgot_password", "Ovumcy | Recovery code sign-in"),
 		"ErrorKey":             errorKey,
 		"InvalidFields":        services.InvalidAuthFields(errorKey),
 		"Email":                email,
-		"ShowRecoveryCodeStep": email != "",
+		"ShowRecoveryCodeStep": showRecoveryCodeStep,
 	}
 }
 

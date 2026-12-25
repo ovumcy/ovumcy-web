@@ -7,6 +7,7 @@
     clearSignedOutClientState();
     initThemePreference();
     initAuthPanelTransitions();
+    initSignedOutEmail();
     initPasswordToggles();
     initRangeSteppers();
     initLoginValidation();

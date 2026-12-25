@@ -342,26 +342,30 @@ func (handler *Handler) respondAuthErrorCSRFExempt(c fiber.Ctx, spec APIErrorSpe
 
 // respondAuthErrorChannel is respondAuthError and respondAuthErrorCSRFExempt's
 // shared routing: which page a spec's path redirects to. writeFlash picks the
-// cookie (page slot or CSRF-exempt slot); includeForgotEmail is false only for
+// cookie (page slot or CSRF-exempt slot); includeRequestEmail is false only for
 // the limiter-originated caller, which must never carry a request-supplied
 // value into either slot.
-func (handler *Handler) respondAuthErrorChannel(c fiber.Ctx, spec APIErrorSpec, writeFlash func(fiber.Ctx, FlashPayload), includeForgotEmail bool) error {
+func (handler *Handler) respondAuthErrorChannel(c fiber.Ctx, spec APIErrorSpec, writeFlash func(fiber.Ctx, FlashPayload), includeRequestEmail bool) error {
 	path := httpx.RoutingNormalizedPath(c.Path())
 	if (isV1AuthFormPath(path) || strings.HasPrefix(path, "/auth/oidc")) && !acceptsJSON(c) && !isHTMX(c) {
 		flash := FlashPayload{AuthError: spec.Key}
+		// The address this request sent, whatever it was refused for: nothing
+		// here reads the account, so a known and an unknown one echo alike.
+		var submitted forgotPasswordInput
+		if includeRequestEmail {
+			_ = bindRequestBody(c, &submitted)
+		}
 		switch path {
 		case "/api/v1/users":
+			flash.AuthEmail = submitted.Email
 			writeFlash(c, flash)
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/register")
 		case "/api/v1/sessions":
+			flash.AuthEmail = submitted.Email
 			writeFlash(c, flash)
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		case "/api/v1/password-resets":
-			if includeForgotEmail {
-				input := forgotPasswordInput{}
-				_ = bindRequestBody(c, &input)
-				flash.ForgotEmail = services.NormalizeAuthEmail(input.Email)
-			}
+			flash.ForgotEmail = submitted.Email
 			writeFlash(c, flash)
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/forgot-password")
 		case "/auth/oidc", "/auth/oidc/start", "/auth/oidc/callback":

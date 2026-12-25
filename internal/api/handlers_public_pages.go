@@ -27,11 +27,28 @@ func (handler *Handler) SetLanguage(c fiber.Ctx) error {
 	handler.setLanguageCookie(c, language)
 
 	nextPath := services.SanitizeRedirectPath(formBodyValue(c, "next"), "/")
+	handler.carryEmailOverLanguageSwitch(c, nextPath)
 	if isHTMX(c) {
 		c.Set("HX-Redirect", nextPath)
 		return c.SendStatus(fiber.StatusOK)
 	}
 	return c.Redirect().Status(fiber.StatusSeeOther).To(nextPath)
+}
+
+// carryEmailOverLanguageSwitch keeps an address typed on a signed-out page
+// across the reload the language form causes. The page script sends it in the
+// optional email field; it travels in the sealed one-view flash, and only
+// towards a page that has an email field to put it back into.
+func (handler *Handler) carryEmailOverLanguageSwitch(c fiber.Ctx, nextPath string) {
+	path, _, _ := strings.Cut(nextPath, "?")
+	switch path {
+	case "/login", "/register", "/forgot-password":
+	default:
+		return
+	}
+	if email := flashEmail(formBodyValue(c, "email")); email != "" {
+		handler.setFlashCookie(c, FlashPayload{AuthEmail: email})
+	}
 }
 
 // persistSwitchedLanguage stores the switched language on the account when the
