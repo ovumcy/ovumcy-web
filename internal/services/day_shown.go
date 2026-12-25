@@ -124,10 +124,13 @@ func (service *DayService) dayShownNow(ctx context.Context, userID uint, day tim
 	if err != nil {
 		return DayShown{}, ErrDayEntryLoadFailed
 	}
+	// day is the write's key, a UTC midnight: read as an instant in a zone west
+	// of UTC it names the day before.
+	day = CalendarDay(day, location)
 	dayStart, dayEnd := DayRange(day, location)
 	entry, _, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
 	if err != nil {
 		return DayShown{}, ErrDayEntryLoadFailed
 	}
-	return DayShownFor(&settings, logs, entry, CalendarDay(day, location), now, location), nil
+	return DayShownFor(&settings, logs, entry, day, now, location), nil
 }
