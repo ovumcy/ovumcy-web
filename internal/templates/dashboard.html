@@ -658,7 +658,7 @@
           hx-delete="/api/v1/days/{{.Today}}?source=dashboard"
           hx-vals='{"day_form_account": "{{.DayFormAccount}}", "shown_day": "{{.TodayShown}}"}'
           hx-swap="none"
-          hx-confirm="{{t .Messages "confirm.delete_entry"}}"
+          hx-confirm="{{template "delete_day_confirm" (dict "Messages" .Messages "Lang" .Lang "Effect" .TodayPeriodOff)}}"
           data-confirm-accept="{{t .Messages "confirm.yes"}}"
           data-dashboard-clear-button
           data-dashboard-date="{{.Today}}"

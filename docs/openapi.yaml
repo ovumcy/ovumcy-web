@@ -3360,13 +3360,16 @@ paths:
         a form body only; a caller that sends none is judged by the bases
         alone. With it, the write is refused with `409`, nothing written, when
         it turns the period off and what that would do — the day's cycle-start
-        mark, the stored onboarding start, the following days it would clear,
-        whether cycle boundaries move — is no longer what the page showed
+        mark, the stored onboarding start, the following days it would clear, the
+        earlier filled days it would remove, whether cycle boundaries move — is no longer what the page showed
         (`day period change needs review`), or when it clears a temperature
         whose measurement details or exclusion changed since (`day changed elsewhere`). An
         accepted HTMX save over the day the page showed answers the next
         value in `X-Ovumcy-Day-Shown`; a refused un-tick answers it beside the
-        current question in `X-Ovumcy-Period-Off-Confirm`. `PUT` reads the same
+        current question in `X-Ovumcy-Period-Off-Confirm`. An accepted HTMX save
+        also answers the day's delete question in `X-Ovumcy-Delete-Confirm`.
+        Un-ticking or deleting a period day removes the earlier rows its own tick
+        had filled, as long as nothing was written on them since. `PUT` reads the same
         field: a full write from a form showing an outdated day is refused
         with `409` unless it writes exactly what is stored.
       requestBody:

@@ -1091,7 +1091,7 @@
       setSaveButtonState(form, false);
       showResponseNotice(xhr);
       if (form && xhr && detail.successful && typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
-        window.__ovumcyApplyPeriodOffConfirmHeader(form, xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm"), xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm-Key"));
+        window.__ovumcyApplyPeriodOffConfirmHeader(form, xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm"), xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm-Key"), xhr.getResponseHeader("X-Ovumcy-Delete-Confirm"));
         if (typeof window.__ovumcyApplyDayShownHeader === "function" && !form.__ovumcyDayPatchAnswerStale) {
           window.__ovumcyApplyDayShownHeader(form, xhr.getResponseHeader("X-Ovumcy-Day-Shown"));
         }

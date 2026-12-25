@@ -987,7 +987,7 @@
         form.__ovumcyPersistedState = sentState;
         noteSaveAcceptedDuringClear(form, previousState.entries, sentState.entries);
         if (typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
-          window.__ovumcyApplyPeriodOffConfirmHeader(form, response.headers.get("X-Ovumcy-Period-Off-Confirm"), response.headers.get("X-Ovumcy-Period-Off-Confirm-Key"));
+          window.__ovumcyApplyPeriodOffConfirmHeader(form, response.headers.get("X-Ovumcy-Period-Off-Confirm"), response.headers.get("X-Ovumcy-Period-Off-Confirm-Key"), response.headers.get("X-Ovumcy-Delete-Confirm"));
         }
         if (typeof window.__ovumcyApplyDayShownHeader === "function") {
           window.__ovumcyApplyDayShownHeader(form, response.headers.get("X-Ovumcy-Day-Shown"));

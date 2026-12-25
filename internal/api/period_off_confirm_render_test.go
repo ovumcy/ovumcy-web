@@ -128,8 +128,8 @@ func TestDayEditorNamesTheAutoFilledDaysAnUntickClears(t *testing.T) {
 	seedTwoPeriodOffCycles(t, database, userID)
 
 	for language, want := range map[string]string{
-		"en": "Un-marking this day moves the start of your cycle and clears the period from 4 following days.",
-		"ru": "а месячные будут сняты и с 4 следующих дней.",
+		"en": "Un-marking this day moves the start of your cycle and clears the period from 4 other days filled in with it.",
+		"ru": "а месячные будут сняты и с 4 других дней, заполненных вместе с ним.",
 	} {
 		if rendered := renderPeriodOffPage(t, app, "/calendar/day/2026-08-10?mode=edit", language, authCookie); !strings.Contains(rendered, want) {
 			t.Fatalf("%s: expected the question to name the four cleared days (%q)", language, want)

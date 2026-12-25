@@ -19,6 +19,7 @@ import (
 const (
 	periodOffConfirmHeader    = "X-Ovumcy-Period-Off-Confirm"
 	periodOffConfirmKeyHeader = "X-Ovumcy-Period-Off-Confirm-Key"
+	deleteDayConfirmHeader    = "X-Ovumcy-Delete-Confirm"
 )
 
 // setPeriodOffConfirmHeader sends neither header when the question cannot be
@@ -34,4 +35,11 @@ func (handler *Handler) setPeriodOffConfirmHeader(c fiber.Ctx, effect services.P
 	}
 	c.Set(periodOffConfirmHeader, question)
 	c.Set(periodOffConfirmKeyHeader, effect.MessageKey())
+	// The delete control of the day asks its own question, which goes stale
+	// with this one.
+	rendered, err := handler.renderComponentString("delete_day_confirm", fiber.Map{"Messages": currentMessages(c), "Lang": currentLanguage(c), "Effect": effect})
+	if err != nil {
+		return // codecov:ignore -- the components tree parses components/*.html at NewHandler
+	}
+	c.Set(deleteDayConfirmHeader, url.QueryEscape(strings.TrimSpace(rendered)))
 }
