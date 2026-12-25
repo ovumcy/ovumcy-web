@@ -12,6 +12,7 @@ import (
 func newTemplateFuncMap() template.FuncMap {
 	return template.FuncMap{
 		"cycleStartReplaceDates": services.CycleStartReplaceDates,
+		"cycleStartReplaceShown": services.CycleStartReplaceShown,
 		"cycleStartReplaceList": func(messages map[string]string, language string, replaces []services.ReplacedCycleStart) string {
 			dates := make([]string, 0, len(replaces))
 			for _, replaced := range replaces {

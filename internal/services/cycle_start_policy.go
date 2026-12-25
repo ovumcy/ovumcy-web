@@ -325,14 +325,24 @@ func CycleStartReplaceDates(replaces []ReplacedCycleStart) string {
 	return strings.Join(keys, ",")
 }
 
+// CycleStartReplaceShown fingerprints what the replace question said about the
+// starts: their dates and which of them are uncertain.
+func CycleStartReplaceShown(replaces []ReplacedCycleStart) string {
+	return ShownDigest(replaces)
+}
+
 // replaceAgreed reports whether the owner's answer covers replaces. An answer
 // that names dates covers those and no others, so a set that changed since the
 // question, by a start more or a start less, is not covered. One that names none
 // comes from a caller or a page that knows a single conflicting start, and covers
-// at most one.
+// at most one. An answer that carries the question's fingerprint is also refused
+// when a start turned certain or uncertain since.
 func replaceAgreed(replaces []ReplacedCycleStart, options ManualCycleStartOptions) bool {
 	if !options.ReplaceExisting {
 		return len(replaces) == 0
+	}
+	if !ShownHolds(options.ReplaceShown, CycleStartReplaceShown(replaces)) {
+		return false
 	}
 	if options.ReplaceDates == "" {
 		return len(replaces) <= 1

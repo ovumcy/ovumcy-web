@@ -219,11 +219,19 @@
   // The form also sends the start it was shown with, and a saved page is not
   // re-rendered: the start that request saved is the one shown from here on.
   // Read from the request, since the field may have been edited while it ran.
+  // The stored date follows only a start the request changed: an untouched one
+  // was not written, and may be later than the date shown.
   function rememberSavedPeriodStart(form, detail) {
     var shown = form.querySelector('input[name="last_period_start_shown"]');
+    var stored = form.querySelector('input[name="last_period_start_stored"]');
     var body = settingsRequestBody(detail);
+    var saved;
     if (shown && body && body.has("last_period_start")) {
-      shown.value = String(body.get("last_period_start") || "");
+      saved = String(body.get("last_period_start") || "");
+      if (stored && saved !== String(body.get("last_period_start_shown") || "")) {
+        stored.value = saved;
+      }
+      shown.value = saved;
     }
   }
 
@@ -232,12 +240,15 @@
   function sendCurrentShownPeriodStart(detail) {
     var form = detail.elt;
     var body = settingsRequestBody(detail);
-    var shown = form && form.matches && form.matches('form[data-settings-draft-form="cycle"]')
-      ? form.querySelector('input[name="last_period_start_shown"]')
-      : null;
-    if (shown && body) {
-      body.set("last_period_start_shown", shown.value);
+    if (!body || !form || !form.matches || !form.matches('form[data-settings-draft-form="cycle"]')) {
+      return;
     }
+    ["last_period_start_shown", "last_period_start_stored"].forEach(function (name) {
+      var field = form.querySelector('input[name="' + name + '"]');
+      if (field) {
+        body.set(name, field.value);
+      }
+    });
   }
 
   // The server refuses a Settings value with a 200 that carries the error text.

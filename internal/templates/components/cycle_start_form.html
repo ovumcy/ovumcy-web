@@ -62,6 +62,7 @@
        the server reads the first value of a repeated field. */}}
   {{- if .Replaces}}
   <input type="hidden" name="replace_dates" value="{{cycleStartReplaceDates .Replaces}}">
+  <input type="hidden" name="replace_shown" value="{{cycleStartReplaceShown .Replaces}}">
   <label class="journal-muted text-sm" data-nojs-only><input type="checkbox" name="replace_existing" value="true" required> {{printf (t .Messages $question) $replaced (formatLocalizedDate .Lang .TargetDate "display")}}</label>
   {{- end}}
   {{- if gt .ShortGap 0}}

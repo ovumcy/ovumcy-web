@@ -95,6 +95,7 @@ type SettingsPageViewData struct {
 	WeekStartsOn            string
 	ReminderLeadDays        int
 	LastPeriodStart         string
+	LastPeriodStartStored   string // the stored date; LastPeriodStart shows one past today as today
 	TodayISO                string
 	CycleStartMinISO        string
 	Export                  SettingsExportViewData
@@ -144,6 +145,7 @@ func (service *SettingsViewService) BuildSettingsPageViewData(ctx context.Contex
 	minCycleStart, _ := SettingsCycleStartDateBounds(now, location)
 	resolvedUser, lastPeriodStart := buildResolvedSettingsUser(user, persisted, today, location)
 	viewData := buildSettingsPageBaseViewData(resolvedUser, lastPeriodStart, today, minCycleStart, statusKeys)
+	viewData.LastPeriodStartStored = storedPeriodStartKey(persisted.LastPeriodStart, location)
 
 	if !IsOwnerUser(&resolvedUser) {
 		return viewData, nil

@@ -21,6 +21,8 @@ const cycleStartFormType = "application/x-www-form-urlencoded"
 
 var renderedReplaceDates = regexp.MustCompile(`name="replace_dates" value="([^"]*)"`)
 
+var renderedReplaceShown = regexp.MustCompile(`name="replace_shown" value="([^"]*)"`)
+
 func (journey cycleStartJourney) markStart(t *testing.T, date string, uncertain bool) {
 	t.Helper()
 	body := ""
@@ -47,7 +49,7 @@ func (journey cycleStartJourney) openedConsent(t *testing.T, date string) url.Va
 	t.Helper()
 	values := url.Values{"replace_existing": {"true"}, "mark_uncertain": {"true"}}
 	page := journey.send(t, http.MethodGet, "/calendar/day/"+date, "", "")
-	for name, field := range map[string]*regexp.Regexp{"replace_dates": renderedReplaceDates, "day_form_account": dayFormAccountInputPattern} {
+	for name, field := range map[string]*regexp.Regexp{"replace_dates": renderedReplaceDates, "day_form_account": dayFormAccountInputPattern, "replace_shown": renderedReplaceShown} {
 		if match := field.FindStringSubmatch(page); match != nil {
 			values.Set(name, match[1])
 		}
