@@ -84,13 +84,13 @@ func (handler *Handler) respondSymptomMutationError(c fiber.Ctx, user *models.Us
 func (handler *Handler) renderSettingsWithRefusedSymptom(c fiber.Ctx, user *models.User, spec APIErrorSpec, state settingsSymptomSectionState) error {
 	handler.logValidationRefusal(c, spec)
 	data, err := handler.buildSettingsPageData(c, user)
-	if err != nil {
-		return handler.respondMappedError(c, settingsLoadErrorSpec())
+	if err != nil { // codecov:ignore -- storage failing between the refused write and this read
+		return handler.respondMappedError(c, settingsLoadErrorSpec()) // codecov:ignore
 	}
 	state.Row.ErrorMessage = spec.Key
 	section, err := handler.buildSettingsSymptomsSectionData(c, user, state)
-	if err != nil {
-		return handler.respondMappedError(c, settingsLoadErrorSpec())
+	if err != nil { // codecov:ignore -- storage failing between the refused write and this read
+		return handler.respondMappedError(c, settingsLoadErrorSpec()) // codecov:ignore
 	}
 	maps.Copy(data, section)
 	data["InstanceHost"] = c.Host()
