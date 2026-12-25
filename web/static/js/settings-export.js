@@ -626,8 +626,10 @@
       setDateFieldValue(context.toField, context.toInput, formatISODate(toValue));
       validate("init");
       seenRange = shownRange();
-      // A value the browser carried over a reload is a choice of its own.
-      chosen = seenRange !== formatISODate(bounds.minBound) + "|" + formatISODate(bounds.maxBound);
+      // The opening range is the page's, not the owner's, also where it ends
+      // today and days are stored after it. The fields are autocomplete="off",
+      // so no choice is carried over a reload.
+      chosen = false;
     }
 
     return {

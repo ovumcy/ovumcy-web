@@ -6,8 +6,8 @@ import { readSettingsExportBundle, loadDOMWithScript } from "./_helpers.mjs";
 
 const SETTINGS_EXPORT_BUNDLE = readSettingsExportBundle();
 
-function page({ empty = false } = {}) {
-  const bounds = empty ? "" : 'data-export-min="2026-01-10" data-export-max="2026-05-05"';
+function page({ empty = false, last = "2026-05-05" } = {}) {
+  const bounds = empty ? "" : `data-export-min="2026-01-10" data-export-max="${last}"`;
   const from = empty ? "" : "2026-01-10";
   const to = empty ? "" : "2026-05-05";
   return `<!doctype html><html lang="en"><head></head><body data-account-binding="binding-of-a">
@@ -28,12 +28,12 @@ function page({ empty = false } = {}) {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 250));
 
-async function load({ empty = false, status = 200 } = {}) {
+async function load({ empty = false, last, status = 200 } = {}) {
   const requests = [];
   const toasts = [];
   let total = 1;
   const dom = await loadDOMWithScript(SETTINGS_EXPORT_BUNDLE, {
-    html: page({ empty }),
+    html: page({ empty, last }),
     beforeRun(window) {
       window.showToast = (message, kind) => toasts.push([message, kind]);
       window.URL.createObjectURL = () => "blob:x";
@@ -85,6 +85,12 @@ test("an untouched range and All time send neither from nor to", async () => {
   assert.match(downloadsOf(await view.download())[0], /\?from=2026-\d\d-\d\d&to=2026-\d\d-\d\d$/);
 
   await view.preset("all");
+  assert.deepEqual(downloadsOf(await view.download()), ["/api/v1/exports/csv"]);
+  view.dom.window.close();
+});
+
+test("an untouched range that ends before the last stored day asks for everything", async () => {
+  const view = await load({ last: "2026-05-07" });
   assert.deepEqual(downloadsOf(await view.download()), ["/api/v1/exports/csv"]);
   view.dom.window.close();
 });
