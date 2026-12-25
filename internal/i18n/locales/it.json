@@ -641,6 +641,8 @@
   "dashboard.autosave_saved": "Salvato",
   "dashboard.autosave_invalid": "Correggi gli errori del modulo per salvare",
   "dashboard.autosave_undo": "Annulla",
+  "dashboard.unsaved_prompt": "Non è stato possibile salvare l'ultima modifica. Uscire comunque?",
+  "dashboard.unsaved_leave": "Esci comunque",
   "dashboard.save_message_self_care": "Salvato. Prenditi cura di te oggi.",
   "dashboard.save_message_fertile": "Salvato. Questo giorno rientra probabilmente nella tua finestra fertile stimata.",
   "dashboard.save_message_neutral": "Salvato.",

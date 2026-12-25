@@ -26,8 +26,9 @@
     initCSPFriendlyComponents();
     syncClientTimezone();
 
-    document.addEventListener(HTMX_EVENT.afterSwap, function () {
+    document.addEventListener(HTMX_EVENT.afterSwap, function (event) {
       initCSPFriendlyComponents();
+      restoreTypedSectionText(event);
     });
   });
 })();

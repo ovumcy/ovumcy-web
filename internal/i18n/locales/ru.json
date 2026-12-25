@@ -655,6 +655,8 @@
   "dashboard.autosave_saved": "Сохранено",
   "dashboard.autosave_invalid": "Исправьте ошибки в форме для сохранения",
   "dashboard.autosave_undo": "Отменить",
+  "dashboard.unsaved_prompt": "Последнее изменение не удалось сохранить. Всё равно уйти?",
+  "dashboard.unsaved_leave": "Всё равно уйти",
   "dashboard.save_message_self_care": "Сохранено. Позаботьтесь о себе сегодня.",
   "dashboard.save_message_fertile": "Сохранено. Этот день, вероятно, попадает в Ваше ориентировочное фертильное окно.",
   "dashboard.save_message_neutral": "Сохранено.",

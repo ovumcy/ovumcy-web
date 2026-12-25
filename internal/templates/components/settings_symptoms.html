@@ -48,7 +48,11 @@
     hx-target="#settings-symptoms"
     hx-swap="outerHTML"
     class="settings-symptom-form"
-    data-symptom-edit-form>
+    data-symptom-edit-form
+    data-settings-typed-form
+    data-settings-unsaved-prompt="{{t $.Messages "settings.draft.unsaved_prompt"}}"
+    data-settings-unsaved-accept="{{t $.Messages "settings.draft.leave"}}"
+    data-settings-unsaved-cancel="{{t $.Messages "settings.draft.stay"}}">
     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
     <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
     <input type="hidden" name="_method" value="PATCH">
@@ -141,7 +145,11 @@
     hx-target="#settings-symptoms"
     hx-swap="outerHTML"
     class="settings-symptom-form"
-    data-symptom-create-form>
+    data-symptom-create-form
+    data-settings-typed-form
+    data-settings-unsaved-prompt="{{t .Messages "settings.draft.unsaved_prompt"}}"
+    data-settings-unsaved-accept="{{t .Messages "settings.draft.leave"}}"
+    data-settings-unsaved-cancel="{{t .Messages "settings.draft.stay"}}">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
 

@@ -430,6 +430,9 @@
         class="space-y-4"
         data-save-feedback
         data-dashboard-save-form
+        data-settings-unsaved-prompt="{{t .Messages "dashboard.unsaved_prompt"}}"
+        data-settings-unsaved-accept="{{t .Messages "dashboard.unsaved_leave"}}"
+        data-settings-unsaved-cancel="{{t .Messages "settings.draft.stay"}}"
         data-dashboard-date="{{.Today}}"
         data-today-entry-exists="{{if .TodayEntryExists}}true{{else}}false{{end}}"
         data-today-period-from-stored-start="{{if .TodayPeriodFromStoredStart}}true{{else}}false{{end}}"

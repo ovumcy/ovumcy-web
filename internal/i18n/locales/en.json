@@ -641,6 +641,8 @@
   "dashboard.autosave_saved": "Saved",
   "dashboard.autosave_invalid": "Fix the form errors to save",
   "dashboard.autosave_undo": "Undo",
+  "dashboard.unsaved_prompt": "The latest change could not be saved. Leave anyway?",
+  "dashboard.unsaved_leave": "Leave anyway",
   "dashboard.save_message_self_care": "Saved. Take care of yourself today.",
   "dashboard.save_message_fertile": "Saved. This day is likely inside your estimated fertile window.",
   "dashboard.save_message_neutral": "Saved.",

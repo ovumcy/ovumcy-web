@@ -16,6 +16,10 @@
           hx-target="#settings-profile-status"
           hx-swap="innerHTML"
           class="space-y-3"
+          data-settings-typed-form
+          data-settings-unsaved-prompt="{{t .Messages "settings.draft.unsaved_prompt"}}"
+          data-settings-unsaved-accept="{{t .Messages "settings.draft.leave"}}"
+          data-settings-unsaved-cancel="{{t .Messages "settings.draft.stay"}}"
           data-save-feedback>
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
           <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">

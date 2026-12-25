@@ -723,3 +723,136 @@
       syncOnboardingStepTwo(state);
     }
   }
+
+  // ---- Changing the language keeps the answers ------------------------------
+  //
+  // The language form reloads the page, and an answer not submitted yet exists
+  // only in it. A date of a period may not wait in the browser's storage or in
+  // an address, so the page in the new language is fetched and put in place of
+  // the old one with the answers carried over. Untouched steps take the plain
+  // form post.
+  function onboardingAnswers(root) {
+    var state = root.__ovumcyOnboardingState;
+    var goal = root.querySelector("input[name='usage_goal']:checked");
+    var skip = root.querySelector("[data-onboarding-skip-field]");
+    var ticked = Array.prototype.map.call(root.querySelectorAll("input[type='checkbox']:checked"), function (box) {
+      return box.name;
+    });
+    return {
+      date: state.selectedDate,
+      cycle: state.cycleInput ? state.cycleInput.value : "",
+      period: state.periodInput ? state.periodInput.value : "",
+      goal: goal ? goal.value : "",
+      skipped: !!(skip && !skip.disabled),
+      ticked: ticked
+    };
+  }
+
+  function fillOnboardingAnswers(root, answers, step) {
+    var cycle = root.querySelector("[data-onboarding-cycle-length]");
+    var period = root.querySelector("[data-onboarding-period-length]");
+    root.setAttribute("data-initial-step", String(step));
+    root.setAttribute("data-last-period-start", answers.date);
+    root.setAttribute("data-cycle-length", answers.cycle);
+    root.setAttribute("data-period-length", answers.period);
+    if (cycle && period) {
+      cycle.value = answers.cycle;
+      period.value = answers.period;
+    }
+    Array.prototype.forEach.call(root.querySelectorAll("input[name='usage_goal']"), function (choice) {
+      choice.checked = choice.value === answers.goal;
+    });
+    Array.prototype.forEach.call(root.querySelectorAll("input[type='checkbox']"), function (box) {
+      box.checked = answers.ticked.indexOf(box.name) !== -1;
+    });
+    syncOnboardingSkipField(root, answers.skipped);
+  }
+
+  function onboardingAccount(scope) {
+    var field = scope.querySelector("[data-onboarding-flow] input[name='day_form_account']");
+    return field ? field.value : "";
+  }
+
+  function showOnboardingPage(page, root) {
+    var fresh = page.querySelector("[data-onboarding-flow]");
+    var answers = onboardingAnswers(root);
+    var rendered = root.__ovumcyRenderedAnswers;
+    var summary;
+
+    if (!fresh || onboardingAccount(page) !== onboardingAccount(document)) {
+      throw new Error("not this account's onboarding page");
+    }
+    [".skip-link", ".paper-header", "[data-pwa-install-offer]", ".app-shell > footer"].forEach(function (selector) {
+      var current = document.querySelector(selector);
+      var next = page.querySelector(selector);
+      if (current && next) {
+        current.replaceWith(next);
+      }
+    });
+    Array.prototype.forEach.call(page.body.attributes, function (attribute) {
+      document.body.setAttribute(attribute.name, attribute.value);
+    });
+    document.querySelector('meta[name="csrf-token"]').setAttribute("content", page.querySelector('meta[name="csrf-token"]').getAttribute("content"));
+    document.documentElement.lang = page.documentElement.lang;
+    document.title = page.title;
+
+    fillOnboardingAnswers(fresh, answers, root.__ovumcyOnboardingState.step);
+    root.replaceWith(fresh);
+    initCSPFriendlyComponents();
+    fresh.__ovumcyRenderedAnswers = rendered;
+    window.htmx.process(fresh);
+
+    summary = document.querySelector("[data-language-menu] > summary");
+    if (summary) {
+      summary.focus({ preventScroll: true });
+    }
+  }
+
+  function bindOnboardingLanguageSwitch() {
+    var switching = false;
+    var opened = document.querySelector("[data-onboarding-flow]");
+    if (opened && !opened.__ovumcyRenderedAnswers) {
+      opened.__ovumcyRenderedAnswers = JSON.stringify(onboardingAnswers(opened));
+    }
+    if (!opened || document.body.dataset.onboardingLanguageBound === "1") {
+      return;
+    }
+    document.body.dataset.onboardingLanguageBound = "1";
+
+    document.addEventListener("submit", function (event) {
+      var form = event.target;
+      var root = document.querySelector("[data-onboarding-flow]");
+      var body;
+      if (!root || !form.matches("[data-language-switch-form]") || !event.submitter) {
+        return;
+      }
+      if (switching) {
+        event.preventDefault();
+        return;
+      }
+      if (JSON.stringify(onboardingAnswers(root)) === root.__ovumcyRenderedAnswers) {
+        return;
+      }
+      event.preventDefault();
+      switching = true;
+      body = new URLSearchParams(new FormData(form));
+      body.set(event.submitter.name, event.submitter.value);
+      window.fetch(form.getAttribute("action"), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { Accept: "text/html" },
+        body: body
+      }).then(function (response) {
+        if (!response.ok) {
+          throw new Error("language not switched");
+        }
+        return response.text();
+      }).then(function (text) {
+        showOnboardingPage(parseHTMLDocument(text), root);
+      }).catch(function () {
+        window.showToast(document.body.getAttribute("data-request-failed") || "", "error");
+      }).finally(function () {
+        switching = false;
+      });
+    });
+  }

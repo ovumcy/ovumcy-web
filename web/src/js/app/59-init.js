@@ -35,10 +35,12 @@
     bindSettingsSectionDisclosures();
     bindFocusAfterSwap();
     bindIconControls();
+    bindTypedSettingsForms();
     bindDashboardEditors();
     bindDayEditorForms();
     bindCalendarViews();
     bindOnboardingFlows();
+    bindOnboardingLanguageSwitch();
     completeCalendarFeedLink();
     bindRecoveryCodeTools();
     bindRecoveryCodeConfirmForms();

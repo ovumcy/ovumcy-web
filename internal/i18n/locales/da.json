@@ -641,6 +641,8 @@
   "dashboard.autosave_saved": "Gemt",
   "dashboard.autosave_invalid": "Ret fejlene, så kan der gemmes",
   "dashboard.autosave_undo": "Fortryd",
+  "dashboard.unsaved_prompt": "Den seneste ændring kunne ikke gemmes. Vil du gå alligevel?",
+  "dashboard.unsaved_leave": "Gå alligevel",
   "dashboard.save_message_self_care": "Gemt. Pas godt på dig selv i dag.",
   "dashboard.save_message_fertile": "Gemt. Denne dag ligger sandsynligvis i dit frugtbare vindue (estimat).",
   "dashboard.save_message_neutral": "Gemt.",

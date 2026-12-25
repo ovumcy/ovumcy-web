@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadDOMWithScript, readAppBundle } from "./_helpers.mjs";
+import { htmx4Detail, loadDOMWithScript, readAppBundle } from "./_helpers.mjs";
 
 const APP_BUNDLE = readAppBundle();
 
@@ -366,6 +366,51 @@ test("no destructive or security-relevant settings form joins the draft shell", 
     dom.window.close();
   }
 });
+
+// A save stores what its request carried. An edit made while it ran is not in
+// it: the card must stay dirty, savable and guarded once the answer is in.
+const EDITS_DURING_A_SAVE = {
+  cycle: { save: "[data-settings-cycle-save]", field: '[name="cycle_length"]', first: "30", second: "33" },
+  tracking: { save: "[data-settings-tracking-save]", field: '[name="track_bbt"]', first: true, second: false },
+  interface: { save: "[data-settings-interface-save]", field: '[name="theme"][value="dark"]', first: true, second: "light" },
+};
+for (const [card, { save, field, first, second }] of Object.entries(EDITS_DURING_A_SAVE)) {
+  for (const editedMeanwhile of [true, false]) {
+    test(`${card}: a save leaves ${editedMeanwhile ? "an edit made meanwhile unsaved" : "nothing unsaved"}`, async () => {
+      const { dom } = await loadSettings();
+      try {
+        const form = draftForm(dom.window, card);
+        const edit = (value) => {
+          const control = value === "light" ? form.querySelector('[name="theme"][value="light"]') : form.querySelector(field);
+          if (control.type === "range") {
+            control.value = value;
+          } else {
+            control.checked = value !== false;
+          }
+          fire(control, "input");
+          fire(control, "change");
+        };
+        edit(first);
+        const detail = htmx4Detail({
+          elt: form,
+          request: { body: new dom.window.FormData(form) },
+          xhr: { status: 200, responseText: "" },
+        });
+        const send = (name) => form.dispatchEvent(new dom.window.CustomEvent(name, { detail, bubbles: true }));
+        send("htmx:before:request");
+        if (editedMeanwhile) {
+          edit(second);
+        }
+        send("htmx:finally:request");
+        await settle();
+        assert.equal(form.querySelector(save).disabled, !editedMeanwhile, "Save follows what is unsaved");
+        assert.equal(unload(dom.window), editedMeanwhile);
+      } finally {
+        dom.window.close();
+      }
+    });
+  }
+}
 
 // A save already under way is the one moment the guard stands down (the form is
 // marked navigating for 1.5 s so the prompt does not fight htmx). Leaving in that
