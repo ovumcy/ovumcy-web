@@ -561,6 +561,9 @@ var ErrDayEntryConflict = errors.New("day entry changed concurrently")
 type DayEntryBase struct {
 	Values DayEntryInput
 	Fields DayEntryFields
+	// Shown is what the page was shown (DayShown), nil for a caller without
+	// one.
+	Shown *PageDayShown
 }
 
 // dayEntryPatchConflicts reports whether written — the normalized day the
@@ -675,7 +678,62 @@ func (service *DayService) UpsertDayEntryWithAutoFillAt(ctx context.Context, use
 	dayStart, _ := DayRange(day, location)
 	return service.writeDayEntryWithAutoFill(ctx, userID, dayStart, now, location, func(*DayService) (DayEntryInput, error) {
 		return normalized, nil
-	})
+	}, nil)
+}
+
+// UpsertShownDayEntryAt is UpsertDayEntryWithAutoFillAt for a full write made
+// from a rendered form, which carries what that form was shown. The form posts
+// the whole day, so over a day that changed since, it is refused with
+// ErrDayEntryConflict unless it writes exactly what is stored.
+func (service *DayService) UpsertShownDayEntryAt(ctx context.Context, userID uint, day time.Time, payload DayEntryInput, shown *PageDayShown, now time.Time, location *time.Location) (models.DailyLog, error) {
+	if shown == nil || shown.Sent == "" {
+		return service.UpsertDayEntryWithAutoFillAt(ctx, userID, day, payload, now, location)
+	}
+	if location == nil {
+		location = time.UTC
+	}
+
+	normalized, err := NormalizeDayEntryInput(payload)
+	if err != nil {
+		return models.DailyLog{}, err
+	}
+
+	dayStart, dayEnd := DayRange(day, location)
+	return service.writeDayEntryWithAutoFill(ctx, userID, dayStart, now, location, func(txService *DayService) (DayEntryInput, error) {
+		existing, found, err := txService.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
+		if err != nil {
+			return DayEntryInput{}, ErrDayEntryLoadFailed
+		}
+		tickedFromStart := false
+		if !found {
+			start, loadErr := txService.storedStart(ctx, userID)
+			if loadErr != nil {
+				return DayEntryInput{}, ErrDayEntryLoadFailed
+			}
+			existing = models.DailyLog{}
+			tickedFromStart = onboardingStartTicks(&models.User{LastPeriodStart: start}, dayStart, now, location)
+		}
+		before, err := txService.dayShownNow(ctx, userID, dayStart, now, location)
+		if err != nil {
+			return DayEntryInput{}, err
+		}
+		sent := parseDayShown(shown.Sent)
+		written, err := NormalizeDayEntryInput(mergePreservedDayEntryInput(existing, payload))
+		if err != nil {
+			return DayEntryInput{}, err
+		}
+		stored := dayShownFields(normalizedStoredDayEntry(existing))
+		wasPeriod := existing.IsPeriod || tickedFromStart
+		if !ShownHolds(sent.Content, before.Content) &&
+			ShownDigest(stored) != ShownDigest(dayShownFields(normalizedStoredDayEntry(dayLogFromEntryInput(written)))) {
+			return DayEntryInput{}, ErrDayEntryConflict
+		}
+		if wasPeriod && !written.IsPeriod && !ShownHolds(sent.PeriodOff, before.PeriodOff) {
+			shown.Next = DayShown{Content: sent.Content, PeriodOff: before.PeriodOff, Details: sent.Details}.String()
+			return DayEntryInput{}, ErrDayPeriodOffChanged
+		}
+		return normalized, nil
+	}, nil)
 }
 
 // PatchDayEntryWithAutoFillAt is the partial day write: only the fields named
@@ -696,6 +754,13 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 	}
 
 	dayStart, dayEnd := DayRange(day, location)
+	shown := base.Shown
+	if shown != nil && shown.Sent == "" {
+		shown = nil
+	}
+	// showedCurrent: the page showed the day this write replaces, so after it
+	// the page may hold the new fingerprint.
+	showedCurrent := false
 	resolve := func(txService *DayService) (DayEntryInput, error) {
 		// The locking read: a concurrent partial write of the same day waits
 		// for this transaction and then merges onto the row it leaves, rather
@@ -727,18 +792,49 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 		if dayEntryPatchConflicts(existing, written, fields, base) {
 			return DayEntryInput{}, ErrDayEntryConflict
 		}
+		if shown != nil {
+			before, err := txService.dayShownNow(ctx, userID, dayStart, now, location)
+			if err != nil {
+				return DayEntryInput{}, err
+			}
+			sent := parseDayShown(shown.Sent)
+			// The un-tick does only what its question named, and drops only the
+			// mark the page showed.
+			if existing.IsPeriod && !written.IsPeriod && !ShownHolds(sent.PeriodOff, before.PeriodOff) {
+				shown.Next = DayShown{Content: sent.Content, PeriodOff: before.PeriodOff, Details: sent.Details}.String()
+				return DayEntryInput{}, ErrDayPeriodOffChanged
+			}
+			// Clearing the reading drops its details with it.
+			if existing.BBT != nil && written.BBT == nil && !ShownHolds(sent.Details, before.Details) {
+				return DayEntryInput{}, ErrDayEntryConflict
+			}
+			showedCurrent = ShownHolds(sent.Content, before.Content)
+		}
 		if tickedFromStart && fields.IsPeriod && !written.IsPeriod {
 			written.PeriodFromStoredStart = true
 		}
 		return written, nil
 	}
-	entry, err := service.writeDayEntryWithAutoFill(ctx, userID, dayStart, now, location, resolve)
+	// Inside the transaction, after the write: the fingerprint of exactly what
+	// this write left.
+	after := func(txService *DayService) error {
+		if shown == nil || !showedCurrent {
+			return nil
+		}
+		next, err := txService.dayShownNow(ctx, userID, dayStart, now, location)
+		if err != nil {
+			return err
+		}
+		shown.Next = next.String()
+		return nil
+	}
+	entry, err := service.writeDayEntryWithAutoFill(ctx, userID, dayStart, now, location, resolve, after)
 	if errors.Is(err, errDayEntryCreatedConcurrently) {
 		// The day had no row to lock and a concurrent write created it first.
 		// One more transaction reads that row and merges onto it; the row now
 		// exists, so the retry updates rather than inserts, and a second
 		// refusal answers as the failed create it is.
-		entry, err = service.writeDayEntryWithAutoFill(ctx, userID, dayStart, now, location, resolve)
+		entry, err = service.writeDayEntryWithAutoFill(ctx, userID, dayStart, now, location, resolve, after)
 	}
 	return entry, err
 }
@@ -747,7 +843,7 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 // inline cycle-start answer in one transaction. resolve yields the normalized
 // full day to write; it runs inside that transaction against its repository,
 // so a write that depends on the stored row reads the row it replaces.
-func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID uint, dayStart time.Time, now time.Time, location *time.Location, resolve func(*DayService) (DayEntryInput, error)) (models.DailyLog, error) {
+func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID uint, dayStart time.Time, now time.Time, location *time.Location, resolve func(*DayService) (DayEntryInput, error), after func(*DayService) error) (models.DailyLog, error) {
 	var entry models.DailyLog
 	var previous priorDayState
 	if err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
@@ -763,11 +859,16 @@ func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID
 		if innerErr != nil {
 			return innerErr
 		}
-		if !normalized.ConfirmCycleStart {
+		if normalized.ConfirmCycleStart {
+			entry, innerErr = txService.applyConfirmedCycleStart(ctx, userID, entry, dayStart, now, location)
+			if innerErr != nil {
+				return innerErr
+			}
+		}
+		if after == nil {
 			return nil
 		}
-		entry, innerErr = txService.applyConfirmedCycleStart(ctx, userID, entry, dayStart, now, location)
-		return innerErr
+		return after(txService)
 	}); err != nil {
 		return models.DailyLog{}, err
 	}
@@ -1062,20 +1163,36 @@ func (service *DayService) ClearAutoFilledPeriodNeighbors(ctx context.Context, u
 // day is an un-mark like un-ticking its period, and a start left behind would
 // keep the calendar painting a period day the owner just removed.
 func (service *DayService) DeleteDayEntry(ctx context.Context, userID uint, day time.Time, location *time.Location) error {
+	return service.DeleteShownDayEntry(ctx, userID, day, "", time.Now(), location)
+}
+
+// DeleteShownDayEntry is DeleteDayEntry for a delete asked from a rendered
+// page, which carries what it was shown: a day that holds anything else is
+// kept and the delete refused with ErrDayDeleteChanged. Deleting a day that is
+// already gone, with no stored start on its date, loses nothing and succeeds.
+func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint, day time.Time, sent string, now time.Time, location *time.Location) error {
 	if location == nil {
 		location = time.UTC
 	}
-	dayStart, _ := DayRange(day, location)
+	dayStart, dayEnd := DayRange(day, location)
 	if err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
 		txService, err := service.lockedTxService(ctx, txLogs, userID)
 		if err != nil {
 			return ErrDayEntryLoadFailed
+		}
+		if sent != "" {
+			if err := txService.refuseDeleteOfUnseenDay(ctx, userID, dayStart, dayEnd, sent, now, location); err != nil {
+				return err
+			}
 		}
 		if err := txService.DeleteDailyLogByDate(ctx, userID, day, location); err != nil {
 			return err
 		}
 		return txService.withdrawOnboardingStartOn(ctx, userID, dayStart)
 	}); err != nil {
+		if errors.Is(err, ErrDayDeleteChanged) {
+			return ErrDayDeleteChanged
+		}
 		return ownerSessionRefusalOr(err, ErrDeleteDayFailed)
 	}
 	service.truncateJournalAfterErasure(ctx)
@@ -1085,6 +1202,28 @@ func (service *DayService) DeleteDayEntry(ctx context.Context, userID uint, day 
 	// the delete route for this one line.
 	service.refreshDerivedCycleSettings(ctx, userID, time.Now(), location)
 	return nil
+}
+
+func (service *DayService) refuseDeleteOfUnseenDay(ctx context.Context, userID uint, dayStart time.Time, dayEnd time.Time, sent string, now time.Time, location *time.Location) error {
+	before, err := service.dayShownNow(ctx, userID, dayStart, now, location)
+	if err != nil {
+		return err
+	}
+	if ShownHolds(parseDayShown(sent).Content, before.Content) {
+		return nil
+	}
+	_, found, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
+	if err != nil {
+		return ErrDayEntryLoadFailed
+	}
+	start, err := service.storedStart(ctx, userID)
+	if err != nil {
+		return ErrDayEntryLoadFailed
+	}
+	if !found && (start == nil || !dateOnly(*start).Equal(dateOnly(dayStart))) {
+		return nil
+	}
+	return ErrDayDeleteChanged
 }
 
 func (service *DayService) ResolveManualCycleStartPolicy(ctx context.Context, user *models.User, day time.Time, now time.Time, location *time.Location) (ManualCycleStartPolicy, error) {

@@ -643,6 +643,8 @@
   "daylog.grid_account_changed": "Kalendar ini sudah lapuk: anda kini log masuk ke akaun lain. Muat semula halaman.",
   "settings.error.account_changed": "Anda kini log masuk ke akaun lain. Perubahan ini tidak disimpan. Muat semula halaman.",
   "daylog.save_conflict": "Hari ini diubah pada peranti lain. Perubahan anda tidak disimpan.",
+  "daylog.delete_changed": "Hari ini diubah selepas halaman ini dibuka, jadi ia tidak dipadamkan. Muat semula halaman untuk melihat kandungannya sekarang.",
+  "daylog.period_off_changed": "Hari ini telah berubah sejak halaman ini dibuka, jadi tanda haid tidak dibuang dan tiada apa yang disimpan. Buang tanda sekali lagi untuk melihat apa yang berubah sekarang.",
   "daylog.conflict_keep_mine": "Kekalkan milik saya",
   "daylog.conflict_take_theirs": "Ambil milik mereka",
   "calendar.title": "Kalendar",

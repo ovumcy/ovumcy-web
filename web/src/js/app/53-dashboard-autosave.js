@@ -82,7 +82,9 @@
       return entries;
     }
     new window.FormData(form).forEach(function (value, name) {
-      if (name === "csrf_token") {
+      // shown_day is the server's record of the page, never an edit: it changes
+      // with each accepted save and must not read as a change of the day.
+      if (name === "csrf_token" || name === "shown_day") {
         return;
       }
       entries.push([name, String(value)]);
@@ -917,6 +919,13 @@
             return true;
           }
           failDashboardAutosave(form, text, response.status);
+          // Only a refused un-tick answers a refusal with a new shown_day.
+          if (response.headers.get("X-Ovumcy-Day-Shown")) {
+            window.__ovumcyRevertRefusedPeriodOff(form, response.headers.get("X-Ovumcy-Day-Shown"), response.headers.get("X-Ovumcy-Period-Off-Confirm"), response.headers.get("X-Ovumcy-Period-Off-Confirm-Key"));
+            // Ticking the box again must not send a save that clears the notice.
+            clearDashboardAutosaveTimers(form);
+            form.__ovumcyAutosaveFailed = true;
+          }
           return false;
         });
       }
@@ -939,6 +948,9 @@
         form.__ovumcyPersistedState = sentState;
         if (typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
           window.__ovumcyApplyPeriodOffConfirmHeader(form, response.headers.get("X-Ovumcy-Period-Off-Confirm"), response.headers.get("X-Ovumcy-Period-Off-Confirm-Key"));
+        }
+        if (typeof window.__ovumcyApplyDayShownHeader === "function") {
+          window.__ovumcyApplyDayShownHeader(form, response.headers.get("X-Ovumcy-Day-Shown"));
         }
       }
       form.__ovumcyAutosaveFailed = false;
@@ -1059,13 +1071,16 @@
   // Undoing the first save of a day that was empty cannot be expressed as
   // another upsert: an empty entry is an absent entry, so the undo issues the
   // same DELETE the "clear today" action does.
-  function runDashboardUndoClear(form, undoState) {
+  // typed is what the form held before the undo restored it: a refused delete
+  // puts it back, since the day on the server still holds it.
+  function runDashboardUndoClear(form, undoState, typed) {
     var url = String(form.getAttribute("data-autosave-clear-url") || "").trim();
     if (!url) {
       return Promise.resolve(false);
     }
 
     var sentSequence = nextDaySaveSequence(form);
+    var shown = form.querySelector('input[name="shown_day"]');
     form.__ovumcyAutosaveNoticeShown = false;
     setDashboardAutosaveIndicator(form, "saving");
     form.__ovumcyAutosaveInFlight = window.fetch(url, {
@@ -1073,7 +1088,8 @@
       credentials: "same-origin",
       // Started is started: like every autosave, the undo outlives the page.
       keepalive: true,
-      headers: dashboardRequestHeaders(form)
+      headers: dashboardRequestHeaders(form),
+      body: new URLSearchParams(shown ? { shown_day: shown.value } : {}).toString()
     }).then(function (response) {
       reloadOnRefreshHeader(response);
       if (!response.ok) {
@@ -1082,6 +1098,9 @@
         }).then(function (text) {
           if (staleDayRefusalIgnored(form, sentSequence, text)) {
             return true;
+          }
+          if (typed) {
+            restoreDashboardFormState(form, typed);
           }
           failDashboardAutosave(form, text, response.status);
           return false;
@@ -1132,10 +1151,11 @@
     clearDashboardSaveNotice(form);
     // Depth one: the step back is consumed by taking it.
     form.__ovumcyAutosaveUndo = null;
+    var typed = dashboardFormEntries(form);
     restoreDashboardFormState(form, undoState.entries);
 
     if (undoState.empty) {
-      return runDashboardUndoClear(form, undoState);
+      return runDashboardUndoClear(form, undoState, typed);
     }
 
     form.__ovumcyAutosaveVersion = (form.__ovumcyAutosaveVersion || 0) + 1;
@@ -1513,7 +1533,7 @@
   var DAY_PATCH_BASE_PREFIX = "base_";
   // Not day fields: they ride along on every save exactly as the form holds
   // them.
-  var DAY_PATCH_PASSTHROUGH = ["csrf_token", "day_form_account", "source", "ack_period_tip"];
+  var DAY_PATCH_PASSTHROUGH = ["csrf_token", "day_form_account", "source", "ack_period_tip", "shown_day"];
   // Not day fields either, but an answer: the inline cycle-start confirmation
   // goes out with the save that changed it and no other. Riding along on every
   // save, a yes given once was given again by each later edit of the day, and
@@ -1702,6 +1722,32 @@
     }
   }
 
+  function shownDayValue(form) {
+    var input = form.querySelector('input[name="shown_day"]');
+    return input ? input.value : "";
+  }
+
+  // The middle part of shown_day covers what an un-tick would do.
+  function periodShownPart(form) {
+    return shownDayValue(form).split(".")[1] || "";
+  }
+
+  // A form merged with the freshly read day has been shown that day: it takes
+  // that page's shown_day and the question its period toggle asks.
+  function adoptShownDay(form, freshForm) {
+    var toggle = freshForm.querySelector("input[data-period-toggle]");
+    if (typeof window.__ovumcyApplyDayShownHeader === "function") {
+      window.__ovumcyApplyDayShownHeader(form, shownDayValue(freshForm));
+    }
+    if (toggle && typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
+      window.__ovumcyApplyPeriodOffConfirmHeader(
+        form,
+        encodeURIComponent(toggle.getAttribute("data-period-off-confirm") || ""),
+        toggle.getAttribute("data-period-off-confirm-key")
+      );
+    }
+  }
+
   // The owner's answer to a refused save. The day is read again as the server
   // renders it now. A field this edit did not change takes the stored value; a
   // field both sides changed takes the owner's choice; a field only this edit
@@ -1733,11 +1779,17 @@
       mineChanged = !sameDayValues(current.values[name], base.values[name]);
       theirsChanged = !sameDayValues(theirs.values[name], base.values[name]);
       picked = !mineChanged || (theirsChanged && choice === "theirs") ? theirs.values[name] : current.values[name];
+      // An un-tick answered another question than the fresh page asks is not
+      // carried over: the owner un-ticks again and is asked.
+      if (name === "is_period" && !(picked || []).length && periodShownPart(form) !== periodShownPart(freshForm)) {
+        picked = theirs.values[name];
+      }
       (picked || []).forEach(function (value) {
         merged.push([name, value]);
       });
     });
 
+    adoptShownDay(form, freshForm);
     restoreDayFormEntries(form, merged);
     // What the server holds now outranks every answer still on its way.
     acceptDaySaveSequence(form, nextDaySaveSequence(form));

@@ -657,6 +657,8 @@
   "daylog.grid_account_changed": "Kalenderen er ikke opdateret, fordi du nu er logget ind på en anden konto. Genindlæs siden.",
   "settings.error.account_changed": "Du er nu logget ind på en anden konto, så ændringen blev ikke gemt. Genindlæs siden.",
   "daylog.save_conflict": "Dagen er blevet ændret på en anden enhed, så din ændring blev ikke gemt.",
+  "daylog.delete_changed": "Dagen er blevet ændret, efter at siden blev åbnet, så den blev ikke slettet. Genindlæs siden for at se, hvad den indeholder nu.",
+  "daylog.period_off_changed": "Dagen er ændret, siden siden blev åbnet, så menstruationen blev ikke slået fra, og intet blev gemt. Slå den fra igen for at se, hvad det ændrer nu.",
   "daylog.conflict_keep_mine": "Behold min",
   "daylog.conflict_take_theirs": "Brug den anden",
   "calendar.title": "Kalender",

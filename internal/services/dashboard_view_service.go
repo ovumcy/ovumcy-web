@@ -106,6 +106,7 @@ type DashboardViewData struct {
 	ShowCycleStartSuggestion          bool
 	ShowCycleStartQuestion            bool
 	TodayPeriodOff                    PeriodOffEffect
+	TodayShown                        string
 	ShowSpottingCycleWarning          bool
 	PredictionExplanationPrimaryKey   string
 	PredictionExplanationPrimaryCount int
@@ -149,6 +150,7 @@ type DayEditorViewData struct {
 	ShowCycleStartSuggestion   bool
 	ShowCycleStartQuestion     bool
 	PeriodOff                  PeriodOffEffect
+	Shown                      string
 	ShowSpottingCycleWarning   bool
 	IsOwner                    bool
 }
@@ -280,6 +282,7 @@ func (service *DashboardViewService) BuildDashboardViewData(ctx context.Context,
 		ShowCycleStartSuggestion:          cycleStart.ShowSuggestion,
 		ShowCycleStartQuestion:            cycleStart.AskQuestion,
 		TodayPeriodOff:                    cycleStart.PeriodOff,
+		TodayShown:                        cycleStart.Shown,
 		ShowSpottingCycleWarning:          showSpottingCycleWarning,
 		PredictionExplanationPrimaryKey:   predictionExplanation.PrimaryKey,
 		PredictionExplanationPrimaryCount: predictionExplanation.PrimaryCount,
@@ -534,6 +537,7 @@ func (service *DashboardViewService) BuildDayEditorViewData(ctx context.Context,
 		ShowCycleStartSuggestion:   cycleStart.ShowSuggestion,
 		ShowCycleStartQuestion:     cycleStart.AskQuestion,
 		PeriodOff:                  cycleStart.PeriodOff,
+		Shown:                      cycleStart.Shown,
 		ShowSpottingCycleWarning:   shouldShowSpottingCycleWarning(logs, logEntry, day, location),
 		IsOwner:                    IsOwnerUser(user),
 	}, nil
@@ -615,6 +619,8 @@ type dayFormCycleStartState struct {
 	ShowSuggestion bool
 	AskQuestion    bool
 	PeriodOff      PeriodOffEffect
+	// Shown is the fingerprint of the day the form renders (DayShownFor).
+	Shown string
 }
 
 func (service *DashboardViewService) buildPickerViewState(user *models.User, day time.Time, now time.Time, logEntry models.DailyLog, symptoms []models.SymptomType, logs []models.DailyLog, location *time.Location) (map[uint]bool, []models.SymptomType, []models.SymptomType, []models.SymptomType, dayFormCycleStartState, error) {
@@ -626,9 +632,10 @@ func (service *DashboardViewService) buildPickerViewState(user *models.User, day
 	if IsOwnerUser(user) {
 		periodOff = periodOffEffectFor(user, logs, day, now, location)
 	}
+	shown := DayShownFor(user, logs, logEntry, day, now, location).String()
 	if len(logs) == 0 {
 		primarySymptoms, extraSymptoms := SplitSymptomsForCollapsedPicker(rankedSymptoms, selectedSymptomID, 8)
-		return selectedSymptomID, rankedSymptoms, primarySymptoms, extraSymptoms, dayFormCycleStartState{PeriodOff: periodOff}, nil
+		return selectedSymptomID, rankedSymptoms, primarySymptoms, extraSymptoms, dayFormCycleStartState{PeriodOff: periodOff, Shown: shown}, nil
 	}
 	if len(symptoms) >= 2 && completedCycleCountFromLogs(logs, BoundaryContextFor(user, DateAtLocation(now, location))) >= 2 {
 		rankedSymptoms = RankSymptomsForEntryPicker(symptoms, logs)
@@ -638,6 +645,7 @@ func (service *DashboardViewService) buildPickerViewState(user *models.User, day
 	cycleStart := dayFormCycleStartState{
 		ShowSuggestion: ShouldSuggestManualCycleStart(user, logs, logEntry, day, now, location),
 		PeriodOff:      periodOff,
+		Shown:          shown,
 	}
 	if IsOwnerUser(user) {
 		cycleStart.Policy = ResolveManualCycleStartPolicy(user, logs, day, now, location)

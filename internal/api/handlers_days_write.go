@@ -24,6 +24,8 @@ type upsertDayRequest struct {
 	// base is what a partial write based its edit on, for the fields it sends
 	// a base for (parseDayPayloadBase); a full write has none.
 	base services.DayEntryBase
+	// shown is what the rendered form was shown, when it sent that.
+	shown *services.PageDayShown
 }
 
 // preservedDayFields names the day fields a request must leave to the value
@@ -94,15 +96,17 @@ func (handler *Handler) UpsertDay(c fiber.Ctx) error {
 
 	// The handler's clock, as MarkCycleStart reads it: a period or test the
 	// write records is held to the cycle-start bound at this instant.
-	entry, err := handler.dayService.UpsertDayEntryWithAutoFillAt(
+	entry, err := handler.dayService.UpsertShownDayEntryAt(
 		c.Context(),
 		request.user.ID,
 		request.day,
 		buildUpsertDayEntryInput(request.payload, request.cleanSymptomIDs, request.hidden),
+		request.shown,
 		handler.clockNow().In(request.location),
 		request.location,
 	)
 	if err != nil {
+		handler.setRefusedDayWriteHeaders(c, request, err)
 		return handler.failDayMutation(c, dayUpsertMutation, mapDayUpsertError(err))
 	}
 	return handler.completeDayWrite(c, request, entry)
@@ -132,6 +136,7 @@ func (handler *Handler) PatchDay(c fiber.Ctx) error {
 		request.location,
 	)
 	if err != nil {
+		handler.setRefusedDayWriteHeaders(c, request, err)
 		return handler.failDayMutation(c, dayUpsertMutation, mapDayUpsertError(err))
 	}
 	return handler.completeDayWrite(c, request, entry)
@@ -148,6 +153,9 @@ func (handler *Handler) completeDayWrite(c fiber.Ctx, request upsertDayRequest, 
 	// saved entry — not the request — decides whether one happened.
 	if request.payload.ConfirmCycleStart && entry.CycleStart {
 		handler.logMutationSuccess(c, cycleStartMarkMutation)
+	}
+	if isHTMX(c) {
+		setDayShownHeader(c, request.shown)
 	}
 	return handler.respondUpsertDaySuccess(c, request.day, entry, feedback, feedbackErr)
 }
@@ -175,6 +183,7 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 	// read.
 	var fields services.DayEntryFields
 	var base services.DayEntryBase
+	shown := &services.PageDayShown{Sent: formBodyValue(c, dayShownField)}
 	if partial {
 		fields, err = parseDayPayloadFields(c, formBody, hidden)
 		if err != nil {
@@ -190,6 +199,7 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 		base = services.DayEntryBase{
 			Values: buildUpsertDayEntryInput(basePayload, basePayload.SymptomIDs, preservedDayFields{}),
 			Fields: baseFields,
+			Shown:  shown,
 		}
 	}
 
@@ -207,6 +217,7 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 		hidden:          hidden,
 		fields:          fields,
 		base:            base,
+		shown:           shown,
 	}, APIErrorSpec{}, true
 }
 

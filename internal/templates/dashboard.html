@@ -457,6 +457,7 @@
         {{if .TodayPeriodFromStoredStart}}<input type="hidden" name="period_from_stored_start" value="true">{{end}}
         <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
         <input type="hidden" name="ack_period_tip" value="false" data-period-tip-ack>
+        <input type="hidden" name="shown_day" value="{{.TodayShown}}">
 
         {{/* Two one-line rows became one: the jump shortcuts and the period
              toggle are both single controls, and stacking them cost a row of
@@ -655,7 +656,7 @@
         <button
           type="button"
           hx-delete="/api/v1/days/{{.Today}}?source=dashboard"
-          hx-vals='{"day_form_account": "{{.DayFormAccount}}"}'
+          hx-vals='{"day_form_account": "{{.DayFormAccount}}", "shown_day": "{{.TodayShown}}"}'
           hx-swap="none"
           hx-confirm="{{t .Messages "confirm.delete_entry"}}"
           data-confirm-accept="{{t .Messages "confirm.yes"}}"
