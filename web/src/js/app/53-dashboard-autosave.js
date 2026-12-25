@@ -346,6 +346,7 @@
     var message = parsed ? String(parsed.text || "").trim() : "";
 
     form.__ovumcyAutosaveFailed = true;
+    form.__ovumcySaveRefused = true;
     setDashboardAutosaveIndicator(form, "error");
     if (message) {
       renderDaySaveFailure(form, message, "rejected", parsed.key);
@@ -941,6 +942,7 @@
         }
       }
       form.__ovumcyAutosaveFailed = false;
+      form.__ovumcySaveRefused = false;
       setDashboardAutosaveIndicator(form, "saved");
       refreshDashboardStatusHeaderIfMoved(previousState, sentState);
       return readDashboardSaveFeedback(response).then(function (text) {
@@ -1090,6 +1092,7 @@
         form.__ovumcyPersistedState = undoState;
       }
       form.__ovumcyAutosaveFailed = false;
+      form.__ovumcySaveRefused = false;
       setDashboardAutosaveIndicator(form, "saved");
       // The day is gone server-side, and the page around the journal (cycle
       // day, warnings, the clear action itself) was rendered against it. The
@@ -1346,7 +1349,8 @@
       var forms = document.querySelectorAll("[data-dashboard-save-form]");
       var saving = false;
       for (var index = 0; index < forms.length; index++) {
-        if (forms[index].__ovumcyAutosaveInFlight || forms[index].__ovumcyDaySaveInFlight) {
+        if (forms[index].__ovumcyAutosaveInFlight || forms[index].__ovumcyDaySaveInFlight ||
+          (!takeLeaveAgreement(forms[index]) && dashboardFormHoldsRefusedEdits(forms[index]))) {
           saving = true;
         }
       }
@@ -1444,11 +1448,42 @@
   // The owner agreed to leave without saving: the browser's prompt does not ask
   // again, and a save that failed earlier is not sent behind that answer. One
   // still on the wire was pressed, so it keeps its resend.
-  function agreeToLeaveDayForm(form) {
+  function agreeToLeaveForm(form) {
     form.__ovumcyLeaveAgreed = true;
-    if (!form.classList.contains("htmx-request")) {
+    if (form.matches("[data-day-editor-form]") && !form.classList.contains("htmx-request")) {
       form.__ovumcyDaySaveInFlight = null;
     }
+  }
+
+  // Good for one leave: a page that stays after all asks again.
+  function takeLeaveAgreement(form) {
+    var agreed = form.__ovumcyLeaveAgreed === true;
+    form.__ovumcyLeaveAgreed = false;
+    return agreed;
+  }
+
+  // The dashboard saves by itself, so it asks only about text that saving did
+  // not take: the last save was refused or never arrived, or the page holds the
+  // edit back because the temperature cannot be sent. Leaving still sends it
+  // once more, which is why the question does not say it will be dropped.
+  function dashboardFormHoldsRefusedEdits(form) {
+    return changedDayFieldNames(dashboardFormEntries(form), dayFormBaseEntries(form)).length > 0 &&
+      (form.__ovumcySaveRefused === true || !validateTemperatureInputs(form, false));
+  }
+
+  // A sign-out ends the session before the page goes, so the save of its
+  // pagehide would be refused: what is typed is sent when the button is pressed,
+  // while its confirmation is still open.
+  function saveDashboardEditsNow() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-dashboard-save-form]"), function (form) {
+      if (form.dataset.autosaveDirty === "true" && !form.__ovumcyAutosaveFailed) {
+        runDashboardAutosave(form);
+      }
+    });
+  }
+
+  function dashboardFormsWithRefusedEdits() {
+    return Array.prototype.filter.call(document.querySelectorAll("[data-dashboard-save-form]"), dashboardFormHoldsRefusedEdits);
   }
 
   // Every day-save form gets exactly one unload writer. The dashboard form
@@ -1648,6 +1683,9 @@
       return;
     }
     form.__ovumcyDayPatchAnswerStale = isStaleDaySaveAnswer(form, form.__ovumcyDayPatchSentSequence);
+    if (!form.__ovumcyDayPatchAnswerStale) {
+      form.__ovumcySaveRefused = !detail.successful;
+    }
     if (detail.successful && acceptDaySaveSequence(form, form.__ovumcyDayPatchSentSequence)) {
       previousState = isDashboardSaveForm(form) ? form.__ovumcyPersistedState : null;
       setDayFormBase(form, form.__ovumcyDayPatchSentEntries, false);
@@ -1812,10 +1850,7 @@
     window.addEventListener("beforeunload", function (event) {
       var forms = daySaveFormsOwnedByUnloadGuard();
       for (var index = 0; index < forms.length; index++) {
-        var agreed = forms[index].__ovumcyLeaveAgreed;
-        // Good for one leave: a page that stays after all asks again.
-        forms[index].__ovumcyLeaveAgreed = false;
-        if (!agreed && (forms[index].__ovumcyDaySaveInFlight || dayEditorFormHoldsEdits(forms[index]))) {
+        if (!takeLeaveAgreement(forms[index]) && (forms[index].__ovumcyDaySaveInFlight || dayEditorFormHoldsEdits(forms[index]))) {
           warnBeforeLeavingDuringSave(event);
           return;
         }
@@ -1930,6 +1965,9 @@
       bindDashboardDayRollover();
     }
     bindDashboardAutosaveBeforeUnload();
+    if (roots.length > 0) {
+      bindSettingsDraftLeaveGuard();
+    }
   }
 
   function syncDayEditorForm(form) {

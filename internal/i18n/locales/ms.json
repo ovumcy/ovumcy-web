@@ -627,6 +627,8 @@
   "dashboard.autosave_saved": "Disimpan",
   "dashboard.autosave_invalid": "Betulkan ralat borang untuk menyimpan",
   "dashboard.autosave_undo": "Buat asal",
+  "dashboard.unsaved_prompt": "Perubahan terakhir tidak dapat disimpan. Keluar juga?",
+  "dashboard.unsaved_leave": "Keluar juga",
   "dashboard.save_message_self_care": "Disimpan. Jaga diri anda hari ini.",
   "dashboard.save_message_fertile": "Disimpan. Hari ini mungkin dalam tempoh subur anggaran anda.",
   "dashboard.save_message_neutral": "Disimpan.",

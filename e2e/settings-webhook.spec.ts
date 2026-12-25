@@ -252,7 +252,10 @@ test.describe('Settings: webhook reminders (egress ledger)', () => {
     await expect(page.locator('#settings-egress-status .status-error')).toBeVisible();
     // The refused value comes back in its field, so a typo is fixed, not retyped.
     await expect(webhookURLField(page)).toHaveValue('ftp://hooks.example.com/ovumcy');
+    await expect(section.locator('input[name="webhook_enabled"]')).toBeChecked();
 
+    // What was stored shows only on a fresh page: the open one keeps the edit.
+    await page.reload();
     await reopenSettings(page);
     await expectWebhookState(page, 'not_configured');
     await expect(section.locator('input[name="webhook_enabled"]')).not.toBeChecked();

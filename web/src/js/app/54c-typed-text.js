@@ -1,0 +1,113 @@
+  // The symptoms and the notifications cards replace themselves with the
+  // server's answer to any button inside them, and that answer knows nothing of
+  // text typed into their other forms. It is carried over the swap here, in
+  // memory only: a notification address must never reach the browser's storage
+  // or a URL.
+  var TYPED_SECTION_SELECTOR = "#settings-symptoms, #settings-egress";
+  // The calendar link's choices are no typed text and ask no question on the way
+  // out, but they do not reset under the owner's hand either.
+  var CARRIED_FORM_SELECTOR = [
+    "form[data-settings-typed-form]",
+    "form[data-settings-calendar-feed-generate]",
+    "form[data-settings-calendar-feed-rotate]"
+  ].join(", ");
+  var typedTextByTarget = new WeakMap();
+
+  function typedFormKey(form) {
+    return ["hx-post", "hx-patch"].map(function (name) {
+      return form.getAttribute(name) || "";
+    }).join(" ");
+  }
+
+  function typedFormAccount(form) {
+    var field = form.querySelector('input[name="day_form_account"]');
+    return field ? field.value : "";
+  }
+
+  function controlDiffersFromSent(control, body) {
+    if (control.type === "checkbox") {
+      return control.checked !== body.has(control.name);
+    }
+    return control.value !== String(body.get(control.name) || "");
+  }
+
+  function noteTypedSectionText(event) {
+    var detail = htmxDetail(event);
+    var target = detail.requestTarget;
+    var body = settingsRequestBody(detail);
+    var noted = [];
+    if (!target || !detail.shouldSwap || !target.matches(TYPED_SECTION_SELECTOR)) {
+      return;
+    }
+    Array.prototype.forEach.call(target.querySelectorAll(CARRIED_FORM_SELECTOR), function (form) {
+      Array.prototype.forEach.call(form.elements, function (control) {
+        if (!shouldTrackSettingsDraftControl(control) || !settingsControlEdited(control)) {
+          return;
+        }
+        noted.push({
+          form: typedFormKey(form),
+          account: typedFormAccount(form),
+          name: control.name,
+          value: control.value,
+          checked: control.checked,
+          // The answer has taken what its own form sent, unless it refused it.
+          answered: form === detail.elt && !(body && controlDiffersFromSent(control, body)),
+          focused: control === document.activeElement
+        });
+      });
+    });
+    typedTextByTarget.set(target, noted);
+  }
+
+  function restoreTypedControl(control, noted) {
+    var icon = control.closest("[data-icon-control]");
+    if (control.type === "checkbox") {
+      control.checked = noted.checked;
+    } else {
+      control.value = noted.value;
+    }
+    if (icon) {
+      syncIconControl(icon, noted.value);
+      return;
+    }
+    // The counters and toggles beside a field follow its events.
+    control.dispatchEvent(new Event("input", { bubbles: true }));
+    control.dispatchEvent(new Event("change", { bubbles: true }));
+    if (noted.focused) {
+      control.focus({ preventScroll: true });
+    }
+  }
+
+  // Runs after the new section is bound, and after focus was given to its
+  // result: a field being typed in when the answer came keeps the focus.
+  function restoreTypedSectionText(event) {
+    var target = htmxDetail(event).requestTarget;
+    var noted = target ? typedTextByTarget.get(target) : null;
+    var section = noted && noted.length ? document.getElementById(target.id) : null;
+    var refused;
+    if (!section) {
+      return;
+    }
+    typedTextByTarget.delete(target);
+    refused = !!section.querySelector(".status-error");
+    Array.prototype.forEach.call(section.querySelectorAll(CARRIED_FORM_SELECTOR), function (form) {
+      noted.forEach(function (entry) {
+        var control = entry.form === typedFormKey(form) && entry.account === typedFormAccount(form)
+          ? form.elements.namedItem(entry.name)
+          : null;
+        if (control && (refused || !entry.answered)) {
+          restoreTypedControl(control, entry);
+        }
+      });
+    });
+  }
+
+  function bindTypedSettingsForms() {
+    if (document.body.dataset.typedSettingsFormsBound === "1" || !document.querySelector("form[data-settings-typed-form]")) {
+      return;
+    }
+    document.body.dataset.typedSettingsFormsBound = "1";
+    bindSettingsDraftLeaveGuard();
+    document.addEventListener(HTMX_EVENT.beforeSwap, noteTypedSectionText);
+  }
+

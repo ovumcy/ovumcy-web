@@ -263,6 +263,12 @@
         // An in-place save (same language) leaves the page as it is, so the
         // saved selection becomes the new baseline: the form is clean again and
         // the leave guard does not prompt for what was just saved.
+        root.addEventListener(HTMX_EVENT.beforeRequest, function (event) {
+          if (htmxDetail(event).elt === this) {
+            this.__ovumcySettingsInterfaceState.sent = currentSettingsInterfaceSelection(this);
+          }
+        });
+
         root.addEventListener(HTMX_EVENT.requestDone, function (event) {
           var detail = htmxDetail(event);
           var source = detail.elt || event.target;
@@ -270,7 +276,8 @@
             return;
           }
           if (detail.successful) {
-            this.__ovumcySettingsInterfaceState.initial = currentSettingsInterfaceSelection(this);
+            // The choices the request carried: one changed while it ran is unsaved.
+            this.__ovumcySettingsInterfaceState.initial = this.__ovumcySettingsInterfaceState.sent || currentSettingsInterfaceSelection(this);
             this.__ovumcySettingsInterfaceState.languageUnsaved = false;
             this.removeAttribute("data-settings-interface-language-unsaved");
             var unsavedHint = this.querySelector("[data-settings-interface-language-unsaved-hint]");
@@ -442,6 +449,10 @@
       }
 
       syncIconControl(root);
+      var valueInput = root.querySelector("[data-icon-value]");
+      if (valueInput && typeof valueInput.__ovumcyRenderedValue !== "string") {
+        valueInput.__ovumcyRenderedValue = valueInput.value;
+      }
     }
   }
 

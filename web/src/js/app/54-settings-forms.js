@@ -114,10 +114,9 @@
 
           if (detail.successful) {
             rememberSavedPeriodStart(form, detail);
-            commitSettingsDraftDefaults(form);
-          } else {
-            setSettingsDraftTransition(form, false);
+            commitSettingsDraftDefaults(form, settingsRequestBody(detail));
           }
+          setSettingsDraftTransition(form, false);
           window.setTimeout(function () {
             syncSettingsCycleForm(currentRoot);
             syncSettingsCycleDraftState(currentRoot);
@@ -156,30 +155,41 @@
     return type !== "submit" && type !== "button" && type !== "reset" && type !== "image" && type !== "file";
   }
 
+  // Whether the control holds something other than what the server rendered.
+  // A hidden field reports its value as its default, so the picked symptom icon
+  // is compared with the one noted when its control was bound.
+  function settingsControlEdited(control) {
+    var type = String(control.type || "").toLowerCase();
+    if (type === "checkbox" || type === "radio") {
+      return !!control.checked !== !!control.defaultChecked;
+    }
+    if (type === "select-one") {
+      return control.selectedIndex !== renderedSelectIndex(control);
+    }
+    if (type === "hidden") {
+      return typeof control.__ovumcyRenderedValue === "string" && control.value !== control.__ovumcyRenderedValue;
+    }
+    return String(control.value || "") !== String(control.defaultValue || "");
+  }
+
+  function renderedSelectIndex(select) {
+    for (var index = 0; index < select.options.length; index++) {
+      if (select.options[index].defaultSelected) {
+        return index;
+      }
+    }
+    return 0;
+  }
+
   function isSettingsDraftFormDirty(form) {
     var controls;
-    var control;
-    var type;
     if (!form || !("elements" in form)) {
       return false;
     }
 
     controls = form.elements;
     for (var index = 0; index < controls.length; index++) {
-      control = controls[index];
-      if (!shouldTrackSettingsDraftControl(control)) {
-        continue;
-      }
-
-      type = String(control.type || "").toLowerCase();
-      if (type === "checkbox" || type === "radio") {
-        if (!!control.checked !== !!control.defaultChecked) {
-          return true;
-        }
-        continue;
-      }
-
-      if (String(control.value || "") !== String(control.defaultValue || "")) {
+      if (shouldTrackSettingsDraftControl(controls[index]) && settingsControlEdited(controls[index])) {
         return true;
       }
     }
@@ -187,29 +197,22 @@
     return false;
   }
 
-  function commitSettingsDraftDefaults(form) {
-    var controls;
-    var control;
-    var type;
-    if (!form || !("elements" in form)) {
-      return;
-    }
-
-    controls = form.elements;
-    for (var index = 0; index < controls.length; index++) {
-      control = controls[index];
-      if (!shouldTrackSettingsDraftControl(control)) {
-        continue;
+  // What the save stored is the new default: the values its request carried, not
+  // the ones on screen, which may have been edited while it ran. A control the
+  // request could not carry (disabled then) keeps the value it shows.
+  function commitSettingsDraftDefaults(form, body) {
+    Array.prototype.forEach.call(form && form.elements ? form.elements : [], function (control) {
+      var sent;
+      if (!shouldTrackSettingsDraftControl(control) || control.type === "hidden") {
+        return;
       }
-
-      type = String(control.type || "").toLowerCase();
-      if (type === "checkbox" || type === "radio") {
-        control.defaultChecked = !!control.checked;
-        continue;
+      sent = body ? body.getAll(control.name).map(String) : null;
+      if (control.type === "checkbox" || control.type === "radio") {
+        control.defaultChecked = sent && !control.disabled ? sent.indexOf(control.value) !== -1 : control.checked;
+        return;
       }
-
-      control.defaultValue = String(control.value || "");
-    }
+      control.defaultValue = sent && sent.length ? sent[sent.length - 1] : String(control.value || "");
+    });
   }
 
   // The form also sends the start it was shown with, and a saved page is not
@@ -352,12 +355,57 @@
     return true;
   }
 
+  // Forms the leave question covers whose text stays in place after "Leave":
+  // a sign-out can still be called off at its own confirmation.
+  var LEAVE_KEPT_FORM_SELECTOR = "[data-day-editor-form], [data-dashboard-save-form], [data-settings-typed-form]";
+
+  // Settings forms with a Save of their own and no draft card around them.
+  function typedSettingsFormsWithEdits() {
+    return Array.prototype.filter.call(document.querySelectorAll("form[data-settings-typed-form]"), isSettingsDraftFormDirty);
+  }
+
+  // Settings forms whose answer changes only their own part of the page. The
+  // others end in a redirect or a reload, which would take the typed text along.
+  var SETTINGS_IN_PLACE_FORM_SELECTOR = [
+    'form[hx-target="#settings-symptoms"]',
+    'form[hx-target="#settings-egress"]:not([data-settings-calendar-feed-generate]):not([data-settings-calendar-feed-rotate])',
+    "form[data-settings-typed-form]",
+    'form[hx-target="#settings-change-password-status"]',
+    'form[data-settings-draft-form="cycle"]',
+    'form[data-settings-draft-form="tracking"]',
+    "form[data-import-form]"
+  ].join(", ");
+
+  function submitKeepsSettingsPage(form) {
+    var language = form.matches("[data-settings-interface-form]")
+      ? form.querySelector('input[name="language"]:checked')
+      : null;
+    return form.matches(SETTINGS_IN_PLACE_FORM_SELECTOR) || !!(language && language.defaultChecked);
+  }
+
+  // The forms a submit of `form` would take unsaved text from. The forms of the
+  // day panel save the day, mark it or delete it; none of them leaves it.
+  function keptFormsLeftBySubmit(form) {
+    var left = [];
+    if (!form.closest("#day-editor")) {
+      left = left.concat(dayEditorFormsWithEdits());
+    }
+    if (!submitKeepsSettingsPage(form)) {
+      left = left.concat(typedSettingsFormsWithEdits());
+    }
+    // The dashboard's own requests save the day before they reload the page.
+    if (!form.matches("[hx-post], [hx-put], [hx-patch], [hx-delete]")) {
+      left = left.concat(dashboardFormsWithRefusedEdits());
+    }
+    return left;
+  }
+
   function resetDirtySettingsDraftForms(forms) {
     var currentForms = forms || dirtySettingsDraftForms();
     for (var index = 0; index < currentForms.length; index++) {
       var form = currentForms[index];
-      if (form && form.matches && form.matches("[data-day-editor-form]")) {
-        agreeToLeaveDayForm(form);
+      if (form && form.matches && form.matches(LEAVE_KEPT_FORM_SELECTOR)) {
+        agreeToLeaveForm(form);
         continue;
       }
       if (form && typeof form.__ovumcySettingsDraftReset === "function") {
@@ -412,8 +460,8 @@
   // asserts that no request leaves through any channel while the page unwinds.
   //
   // The calendar's open day has a Save button too, so its links and the sign-out
-  // go through the same question. Its text is kept rather than reset on the way
-  // out: a sign-out can still be called off at its own confirmation. The day
+  // go through the same question, and so do the dashboard once the server has
+  // refused its save and the Settings forms outside the draft cards. The day
   // buttons ask in `bindCalendarDayLeaveGuard`; a close, a reload and the back
   // button in `bindDaySaveUnloadGuard`.
   function bindSettingsDraftLeaveGuard() {
@@ -436,19 +484,45 @@
       event.returnValue = "";
     });
 
-    document.addEventListener("click", function (event) {
-      var dirtyForms = dirtySettingsDraftForms().concat(dayEditorFormsWithEdits());
-      var dirtyForm = dirtyForms.length ? dirtyForms[0] : null;
-      var link;
-      if (!dirtyForm) {
-        return;
+    window.addEventListener("beforeunload", function (event) {
+      var asks = typedSettingsFormsWithEdits().filter(function (form) {
+        return !takeLeaveAgreement(form);
+      });
+      if (asks.length) {
+        warnBeforeLeavingDuringSave(event);
       }
+    });
+
+    document.addEventListener(HTMX_EVENT.requestDone, function (event) {
+      var detail = htmxDetail(event);
+      if (detail.successful && detail.elt && detail.elt.matches && detail.elt.matches("form[data-settings-typed-form]")) {
+        commitSettingsDraftDefaults(detail.elt, settingsRequestBody(detail));
+      }
+    });
+
+    // A redirect the owner agreed to when they pressed the button.
+    document.addEventListener(HTMX_EVENT.beforeResponse, function (event) {
+      var detail = htmxDetail(event);
+      if (detail.elt && detail.xhr && detail.xhr.getResponseHeader("HX-Redirect")) {
+        (detail.elt.__ovumcyLeavesForms || []).forEach(agreeToLeaveForm);
+      }
+    });
+
+    document.addEventListener("click", function (event) {
+      var dirtyForms;
+      var dirtyForm;
+      var link;
       if (event.defaultPrevented || !isPrimaryClick(event)) {
         return;
       }
 
       link = closestFromEvent(event, "a[href]");
       if (!link || !shouldGuardSettingsDraftLink(link)) {
+        return;
+      }
+      dirtyForms = dirtySettingsDraftForms().concat(dayEditorFormsWithEdits(), typedSettingsFormsWithEdits(), dashboardFormsWithRefusedEdits());
+      dirtyForm = dirtyForms.length ? dirtyForms[0] : null;
+      if (!dirtyForm) {
         return;
       }
 
@@ -462,23 +536,26 @@
     document.addEventListener("submit", function (event) {
       var dirtyForms = dirtySettingsDraftForms();
       var targetForm = event.target;
-      var dayForms;
+      var confirmed;
+      var keptForms;
       var dirtyForm;
       if (!targetForm || !targetForm.matches || !targetForm.matches("form")) {
         return;
       }
-      // The forms of the day panel save the day, mark it or delete it; none of
-      // them leaves it.
-      dayForms = targetForm.closest("#day-editor") ? [] : dayEditorFormsWithEdits();
-      if (targetForm.__ovumcyLeaveAgreed || targetForm.dataset.confirmBypass === "1") {
-        // Asked already. A form with a confirmation of its own leaves only once
-        // that one is accepted too.
-        if (!targetForm.matches("form[data-confirm]") || targetForm.dataset.confirmBypass === "1") {
-          dayForms.forEach(agreeToLeaveDayForm);
-        }
-        dayForms = [];
+      if (!targetForm.matches("[hx-post], [hx-put], [hx-patch], [hx-delete]")) {
+        saveDashboardEditsNow();
       }
-      dirtyForms = dirtyForms.concat(dayForms);
+      keptForms = keptFormsLeftBySubmit(targetForm);
+      confirmed = targetForm.dataset.confirmBypass === "1" || targetForm.dataset.clearDataConfirmBypass === "1";
+      if (targetForm.__ovumcyLeaveAgreed || confirmed) {
+        // Asked already. A form with a confirmation of its own leaves only once
+        // that one is accepted too, and an htmx one only when its answer does.
+        if (confirmed || !targetForm.matches("[hx-post], [hx-put], [hx-patch], [hx-delete], [data-confirm], [data-clear-data-verify-form]")) {
+          (targetForm.__ovumcyLeavesForms || []).forEach(agreeToLeaveForm);
+        }
+        keptForms = [];
+      }
+      dirtyForms = dirtyForms.concat(keptForms);
       dirtyForm = dirtyForms.length ? dirtyForms[0] : null;
       if (!dirtyForm) {
         return;
@@ -501,15 +578,16 @@
       event.stopImmediatePropagation();
       confirmSettingsDraftDiscard(dirtyForm, function () {
         resetDirtySettingsDraftForms(dirtyForms.filter(function (candidate) {
-          return dayForms.indexOf(candidate) === -1;
+          return keptForms.indexOf(candidate) === -1;
         }));
+        targetForm.__ovumcyLeavesForms = keptForms;
         if (typeof targetForm.requestSubmit === "function") {
           targetForm.__ovumcyLeaveAgreed = true;
           targetForm.requestSubmit();
           targetForm.__ovumcyLeaveAgreed = false;
           return;
         }
-        dayForms.forEach(agreeToLeaveDayForm);
+        keptForms.forEach(agreeToLeaveForm);
         targetForm.submit();
       });
     }, true);
@@ -608,10 +686,9 @@
           }
 
           if (detail.successful) {
-            commitSettingsDraftDefaults(this);
-          } else {
-            setSettingsDraftTransition(this, false);
+            commitSettingsDraftDefaults(this, settingsRequestBody(detail));
           }
+          setSettingsDraftTransition(this, false);
           window.setTimeout(function () {
             bindBinaryToggles(currentForm);
             syncSettingsTrackingDraftForm(currentForm);

@@ -305,6 +305,10 @@ test.describe('leaving the dashboard right after typing', () => {
       }
 
       await page.locator('[data-nav-link="calendar"]:visible').first().click();
+      if (failedFirst) {
+        // The last word of the server was a refusal, so leaving asks; it still sends the text once more.
+        await acceptConfirmDialog(page);
+      }
       await expect(page).toHaveURL(/\/calendar/);
       await expect.poll(() => storedNote(page, today)).toBe(NOTE);
       expect(prompts).toEqual([]);
