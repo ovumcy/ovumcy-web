@@ -767,3 +767,17 @@ func TestRegenerateRecoveryCodeRefusesACodeOfTheWrongJSONType(t *testing.T) {
 		t.Fatal("the recovery code was rotated on a code of the wrong type")
 	}
 }
+
+// A disable the store refuses answers an error and leaves 2FA on.
+func TestDisableTOTP2FASurfacesAStoreFailure(t *testing.T) {
+	ctx := newTOTPSettingsContext(t, "totp-disable-store-failure@example.com")
+	enableTOTPForSettingsTest(t, &ctx)
+	if err := ctx.database.Exec(`CREATE TRIGGER refuse_totp_disable BEFORE UPDATE OF totp_enabled ON users BEGIN SELECT RAISE(ABORT, 'injected'); END`).Error; err != nil {
+		t.Fatalf("create the refusing trigger: %v", err)
+	}
+
+	assertDisableTOTPRefused(t, sendDisableTOTP(t, ctx, "StrongPass1"), totpInternalErrorSpec().Status, totpInternalErrorSpec().Key, "a refused store write")
+	if !totpEnabledInDatabase(t, ctx) {
+		t.Fatal("2FA is off after a disable that failed")
+	}
+}
