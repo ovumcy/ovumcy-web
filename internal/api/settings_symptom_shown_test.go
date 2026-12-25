@@ -124,6 +124,10 @@ func TestSettingsSymptomOutdatedForm(t *testing.T) {
 	}
 	assertRow("conflict without JavaScript", body, "Beta", "Gamma", "Beta", "💧", "💧")
 	assertStored("conflict without JavaScript", "Beta", "💧")
+	// The page was answered on an API route; its way back must be a page.
+	if !strings.Contains(strings.ToLower(body), `href="/privacy?back=%2fsettings"`) {
+		t.Fatal("conflict without JavaScript: the privacy link does not lead back to the settings page")
+	}
 
 	// Another refusal keeps the base the text was typed against.
 	_, body = send(page("<", "💧", "Alpha", "💧"), map[string]string{"HX-Request": "true"})

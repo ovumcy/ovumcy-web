@@ -94,6 +94,8 @@ func (handler *Handler) renderSettingsWithRefusedSymptom(c fiber.Ctx, user *mode
 	}
 	maps.Copy(data, section)
 	data["InstanceHost"] = c.Host()
+	// Not the request's own path, an API route: the privacy link leads back to it.
+	data["CurrentPath"] = "/settings"
 	c.Status(spec.Status)
 	return handler.render(c, "settings", data)
 }
