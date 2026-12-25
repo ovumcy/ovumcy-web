@@ -1834,11 +1834,48 @@
     });
     request.method = "PATCH";
     request.body = formData;
-    form.__ovumcyDayPatchSentEntries = sent.filter(function (entry) {
-      return entry[0] !== "csrf_token";
-    });
+    // htmx holds a save made while another is open, or drops it: only the
+    // request that goes out may describe what is on the wire.
+    ctx.ovumcyDayPatch = {
+      sent: sent.filter(function (entry) {
+        return entry[0] !== "csrf_token";
+      }),
+      version: form.__ovumcyAutosaveVersion || 0,
+      held: !!form.__ovumcyDayPatchSentEntries
+    };
+    if (!ctx.ovumcyDayPatch.held) {
+      noteDayPatchSent(form, ctx.ovumcyDayPatch);
+    }
+  }
+
+  function noteDayPatchSent(form, patch) {
+    form.__ovumcyDayPatchSentEntries = patch.sent;
     form.__ovumcyDayPatchSentSequence = nextDaySaveSequence(form);
-    form.__ovumcyDayPatchSentVersion = form.__ovumcyAutosaveVersion || 0;
+    form.__ovumcyDayPatchSentVersion = patch.version;
+  }
+
+  // A held save's body was built before the open one was answered. What was
+  // pressed is compared again with what that answer left.
+  function issueHeldDayPatch(event) {
+    var ctx = htmxDetail(event).ctx;
+    var patch = ctx ? ctx.ovumcyDayPatch : null;
+    var form = ctx ? ctx.sourceElement : null;
+    var body;
+    var token;
+    if (!patch || !patch.held) {
+      return;
+    }
+    patch.held = false;
+    patch.sent = patch.sent.map(function (entry) {
+      return entry[0] === "shown_day" ? [entry[0], shownDayValue(form)] : entry;
+    });
+    body = new URLSearchParams(dayPatchEntries(patch.sent, dayFormBaseEntries(form)));
+    token = ctx.request.body && ctx.request.body.get("csrf_token");
+    if (token) {
+      body.set("csrf_token", token);
+    }
+    ctx.request.body = body;
+    noteDayPatchSent(form, patch);
   }
 
   // An accepted save is the new base: the next edit is based on what it left —
@@ -2060,6 +2097,7 @@
     document.addEventListener(HTMX_EVENT.beforeRequest, holdDashboardEditsForClear);
     document.addEventListener(HTMX_EVENT.requestDone, releaseDashboardEditsAfterClear);
     document.addEventListener(HTMX_EVENT.configRequest, convertDaySaveToPatch);
+    document.addEventListener(HTMX_EVENT.beforeRequest, issueHeldDayPatch);
     document.addEventListener(HTMX_EVENT.beforeRequest, rememberDaySaveInFlight);
     document.addEventListener(HTMX_EVENT.requestDone, promoteDaySaveBase);
     document.addEventListener(HTMX_EVENT.requestDone, forgetDaySaveInFlight);

@@ -97,3 +97,46 @@ for (const successful of [true, false]) {
     window.close();
   });
 }
+
+// htmx holds a second Enter until the first save is answered, or drops it.
+test("a second Enter leaves the first request's own body as the base", async () => {
+  const dom = await loadDOMWithScript(APP_BUNDLE, {
+    html: `<!doctype html><html><body>
+      <form hx-put="/api/v1/days/${TODAY}" data-save-feedback data-day-editor-form data-day-editor-date="${TODAY}">
+        <input type="hidden" name="shown_day" value="before">
+        <textarea name="notes">stored</textarea>
+      </form></body></html>`,
+  });
+  const { window } = dom;
+  const form = window.document.querySelector("form");
+  const notes = form.querySelector("[name=notes]");
+  const press = (text) => {
+    notes.value = text;
+    const detail = htmx4Detail({ elt: form, request: { method: "PUT", body: new window.FormData(form) } });
+    const fire = (name) => form.dispatchEvent(new window.CustomEvent(name, { bubbles: true, detail }));
+    fire("htmx:config:request");
+    return {
+      issue: () => fire("htmx:before:request"),
+      sent: () => new URLSearchParams(detail.ctx.request.body),
+      answer: () => {
+        Object.assign(detail.ctx, htmx4Detail({ elt: form, successful: true }).ctx, { request: detail.ctx.request, ovumcyDayPatch: detail.ctx.ovumcyDayPatch });
+        fire("htmx:finally:request");
+      },
+    };
+  };
+
+  const first = press("one");
+  first.issue();
+  const second = press("two");
+  form.querySelector("[name=shown_day]").value = "after";
+  first.answer();
+  const baseNote = () => new Map(form.__ovumcyDayBaseEntries).get("notes");
+  assert.equal(baseNote(), "one");
+
+  second.issue();
+  assert.equal(second.sent().get("base_notes"), "one", "the held request is diffed against what the first left");
+  assert.equal(second.sent().get("shown_day"), "after");
+  second.answer();
+  assert.equal(baseNote(), "two");
+  window.close();
+});
