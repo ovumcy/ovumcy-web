@@ -859,10 +859,11 @@ func (repo *UserRepository) RemoveWebhookDestination(ctx context.Context, userID
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
 		}
+		pinned := query
 		if len(expectedVersion) > 0 {
-			query = query.Where("webhook_config_version = ?", expectedVersion[0])
+			pinned = query.Where("webhook_config_version = ?", expectedVersion[0])
 		}
-		result := query.Updates(map[string]any{
+		result := pinned.Updates(map[string]any{
 			"webhook_enabled":             false,
 			"webhook_url":                 "",
 			"webhook_last_delivered_at":   nil,
