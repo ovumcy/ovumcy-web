@@ -39,6 +39,7 @@
       </form>
       <form action="/api/v1/users/current/oidc/link/confirm" method="post" data-oidc-link-confirm-form>
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="shown_identity" value="{{.LinkShown}}">
         <button type="submit" class="btn-primary">{{t .Messages "settings.oidc_link.confirm.submit"}}</button>
       </form>
     </div>

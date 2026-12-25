@@ -3,13 +3,22 @@
      stable key, and the one way back to the page hosting the form. Rendered with
      no CurrentUser whatever the session, so the layout around it shows the
      signed-out header and nothing of the account. The section carries no
-     sprite icon: a <use href> would count as a second way out of it. */}}
+     sprite icon: a <use href> would count as a second way out of it. A refused
+     sign-out from another account's page adds a sign-out of the account signed
+     in now. */}}
 <section class="auth-shell" data-page-form-refusal>
   <div class="card auth-card">
     <div class="auth-head">
       <h1 class="auth-title">{{t .Messages "form_refusal.title"}}</h1>
     </div>
     <div class="status-error" data-flash-key="{{.RefusalKey}}" data-flash-status="error">{{.RefusalMessage}}</div>
+    {{if .OfferSignOut}}
+    <form action="/logout" method="post" data-refusal-sign-out>
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
+      <button type="submit" class="btn-primary w-full justify-center">{{t .Messages "auth.sign_out_current_account"}}</button>
+    </form>
+    {{end}}
     <a href="{{.BackPath}}" class="btn-secondary w-full justify-center">{{t .Messages "common.back"}}</a>
   </div>
 </section>

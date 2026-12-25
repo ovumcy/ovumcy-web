@@ -2693,6 +2693,18 @@ paths:
         limit: default 20 / 15 min. A per-account `429` (`too many logout attempts`)
         arrives after the session has already ended; `500 failed to revoke session`
         leaves it valid, and `409` ended nothing: repeat it.
+
+        The sign-out forms of the pages (`POST /logout`) name the account that rendered them in
+        `day_form_account`; a client may send the same value in `X-Ovumcy-Day-Form-Account`.
+        A value that names another account than the signed-in one ends nothing and answers `409`
+        `sign out form account changed`; a browser form gets a page that offers to sign out the
+        account signed in now. A request carrying neither signs out.
+      parameters:
+        - in: header
+          name: X-Ovumcy-Day-Form-Account
+          required: false
+          schema: { type: string }
+          description: Optional account binding of the page asking for the sign-out.
       responses:
         '200':
           description: Logged out.
@@ -2712,7 +2724,7 @@ paths:
           description: |
             The session the request was sent with was replaced or ended while it ran, for example
             from another tab. No session was ended and no cookie cleared. A browser form gets a page
-            with a link back to `/settings`.
+            with a link back to `/settings`. Also `sign out form account changed`, described above.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
@@ -5113,7 +5125,12 @@ paths:
         The confirm form on `/settings/oidc/link`. The identity is read only
         from the sealed pending-link cookie the step-up callback set for this
         account (5-minute lifetime), never from the request; the body carries
-        only the CSRF token. The callback is CSRF-exempt, so this confirm is
+        the CSRF token and, from the confirm form, the optional
+        `shown_identity` fingerprint of the identity that page named. A value
+        that is not the pending identity's (a second link flow has replaced
+        it) links nothing, drops the pending link and answers `409`
+        `oidc link identity changed`. A request without the field is not
+        checked. The callback is CSRF-exempt, so this confirm is
         the step that keeps an identity posted into the browser from another
         site from being linked unseen. On success the link bumps
         `auth_session_version`, every other session is signed out and this
@@ -5125,6 +5142,17 @@ paths:
         account) nothing is linked and the refusal (`oidc reauth stale`) asks
         for a new step-up; a form submit gets it as a `/settings` flash. A
         revocation committed since the step-up signs this device out.
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                csrf_token: { type: string }
+                shown_identity:
+                  type: string
+                  description: Fingerprint of the identity the confirmation page showed; only compared.
       responses:
         '200':
           description: Identity linked (JSON callers).
@@ -5135,7 +5163,10 @@ paths:
           description: Form submit — redirect to `/settings` (linked, or refused with a settings flash) or to `/login` (this device was signed out).
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
-          description: The identity was linked to another account after the step-up returned it, and sign-in with it reaches that account.
+          description: |
+            The identity was linked to another account after the step-up returned it, and sign-in
+            with it reaches that account; or (`oidc link identity changed`) the page that sent the
+            form showed another identity than the pending one. Nothing is linked either way.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }

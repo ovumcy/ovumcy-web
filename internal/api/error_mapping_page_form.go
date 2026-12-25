@@ -96,6 +96,12 @@ const pageFormRefusalTemplate = "page_form_refusal"
 // Should the page fail to render, the bare fragment carries the same refusal
 // rather than a template error mapped back into this branch.
 func (handler *Handler) sendPageFormRefusalPage(c fiber.Ctx, spec APIErrorSpec, back string) error {
+	return handler.sendRefusalPage(c, spec, back, false)
+}
+
+// sendRefusalPage is sendPageFormRefusalPage with an optional sign-out of the
+// account now signed in, for the refusal of another account's sign-out.
+func (handler *Handler) sendRefusalPage(c fiber.Ctx, spec APIErrorSpec, back string, offerSignOut bool) error {
 	tmpl, ok := handler.templates[pageFormRefusalTemplate]
 	if !ok {
 		return sendStatusFragmentWithBackLink(c, spec, back)
@@ -107,6 +113,7 @@ func (handler *Handler) sendPageFormRefusalPage(c fiber.Ctx, spec APIErrorSpec, 
 		"RefusalMessage": message,
 		"RefusalKey":     flashKey,
 		"BackPath":       back,
+		"OfferSignOut":   offerSignOut,
 		// A refusal from the CSRF check or from a limiter running ahead of it
 		// carries no token, and a language switch posting none is refused
 		// again: the page offers the back link alone.

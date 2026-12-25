@@ -199,6 +199,12 @@ func (handler *Handler) Logout(c fiber.Ctx) error {
 	if hasSession && sessionClaims != nil && sessionClaims.PastIdleLimit {
 		idle = []SecurityEventField{securityEventField("idle", "true")}
 	}
+	// Before the revoke: a page of another account ends nothing here.
+	if handler.signOutNamesAnotherAccount(c) {
+		spec := signOutOtherAccountErrorSpec()
+		handler.logSecurityError(c, "auth.logout", spec, idle...)
+		return handler.respondSignOutOfAnotherAccount(c, spec)
+	}
 	// The revoke comes first and the budget check second: a sign-out the owner
 	// asked for must end the session even when the budget is spent, or an
 	// exhausted budget would keep a session alive on a device the owner is
