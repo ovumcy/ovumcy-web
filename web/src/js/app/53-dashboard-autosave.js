@@ -128,7 +128,9 @@
     }
   }
 
-  function restoreDashboardFormState(form, entries) {
+  // only, when given, names the fields to write; every other control is left as
+  // it is.
+  function restoreDashboardFormState(form, entries, only) {
     var selected = Object.create(null);
     var index;
     var control;
@@ -144,6 +146,9 @@
     for (index = 0; index < form.elements.length; index++) {
       control = form.elements[index];
       if (!control.name || control.name === "csrf_token" || control.type === "hidden") {
+        continue;
+      }
+      if (only && only.indexOf(control.name) === -1) {
         continue;
       }
 
@@ -977,6 +982,7 @@
           form.__ovumcyAutosaveUndo = null;
         } else if (previousState && dashboardStateKey(sentState) !== dashboardStateKey(previousState)) {
           form.__ovumcyAutosaveUndo = previousState;
+          form.__ovumcyAutosaveUndoAfter = sentState.entries;
         }
         form.__ovumcyPersistedState = sentState;
         if (typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
@@ -1104,9 +1110,27 @@
   // Undoing the first save of a day that was empty cannot be expressed as
   // another upsert: an empty entry is an absent entry, so the undo issues the
   // same DELETE the "clear today" action does.
-  // typed is what the form held before the undo restored it: a refused delete
-  // puts it back, since the day on the server still holds it.
-  function runDashboardUndoClear(form, undoState, typed) {
+  // The fields one save changed: what an undo of it may write.
+  function dashboardStepFields(before, after) {
+    var was = groupDayEntries(before);
+    var became = groupDayEntries(after);
+    return was.order.concat(became.order).filter(function (name, index, names) {
+      return names.indexOf(name) === index && !sameDayValues(was.values[name], became.values[name]);
+    });
+  }
+
+  // The delete did not happen, so the server still holds what the undo took
+  // off the form. A field edited again since keeps the newer value.
+  function putBackUndoneStep(form, undoState, typed, stepFields) {
+    var now = groupDayEntries(dashboardFormEntries(form));
+    var restored = groupDayEntries(undoState.entries);
+    restoreDashboardFormState(form, typed, stepFields.filter(function (name) {
+      return sameDayValues(now.values[name], restored.values[name]);
+    }));
+  }
+
+  // typed is what the form held before the undo restored its stepFields.
+  function runDashboardUndoClear(form, undoState, typed, stepFields) {
     var url = String(form.getAttribute("data-autosave-clear-url") || "").trim();
     if (!url) {
       return Promise.resolve(false);
@@ -1116,6 +1140,12 @@
     var sentVersion = form.__ovumcyAutosaveVersion || 0;
     var reloadAfterSave = null;
     var shown = form.querySelector('input[name="shown_day"]');
+    // Text the step did not write and no save has sent is a newer edit of the
+    // day being deleted: it is saved on the empty day, as if typed meanwhile.
+    if (dashboardStateKey(dashboardFormState(form)) !== dashboardStateKey(undoState)) {
+      form.__ovumcyAutosaveVersion = sentVersion + 1;
+      form.dataset.autosaveDirty = "true";
+    }
     form.__ovumcyAutosaveNoticeShown = false;
     setDashboardAutosaveIndicator(form, "saving");
     form.__ovumcyAutosaveInFlight = window.fetch(url, {
@@ -1134,9 +1164,7 @@
           if (staleDayRefusalIgnored(form, sentSequence, text)) {
             return true;
           }
-          if (typed) {
-            restoreDashboardFormState(form, typed);
-          }
+          putBackUndoneStep(form, undoState, typed, stepFields);
           failDashboardAutosave(form, text, response.status);
           return false;
         });
@@ -1163,6 +1191,7 @@
       if (staleDayRefusalIgnored(form, sentSequence, "")) {
         return true;
       }
+      putBackUndoneStep(form, undoState, typed, stepFields);
       failDashboardAutosave(form, "");
       return false;
     }).finally(function () {
@@ -1203,10 +1232,11 @@
     // Depth one: the step back is consumed by taking it.
     form.__ovumcyAutosaveUndo = null;
     var typed = dashboardFormEntries(form);
-    restoreDashboardFormState(form, undoState.entries);
+    var stepFields = dashboardStepFields(undoState.entries, form.__ovumcyAutosaveUndoAfter);
+    restoreDashboardFormState(form, undoState.entries, stepFields);
 
     if (undoState.empty) {
-      return runDashboardUndoClear(form, undoState, typed);
+      return runDashboardUndoClear(form, undoState, typed, stepFields);
     }
 
     form.__ovumcyAutosaveVersion = (form.__ovumcyAutosaveVersion || 0) + 1;
