@@ -57,6 +57,12 @@ func settingsOIDCReauthStaleErrorSpec() APIErrorSpec {
 	return settingsFormErrorSpec(fiber.StatusUnauthorized, APIErrorCategoryUnauthorized, "oidc reauth stale")
 }
 
+// settingsOIDCLinkIdentityChangedErrorSpec refuses a confirm from a page that
+// showed another identity than the one now waiting to be linked.
+func settingsOIDCLinkIdentityChangedErrorSpec() APIErrorSpec {
+	return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "oidc link identity changed")
+}
+
 // settingsOIDCReauthAuthTimeMissingErrorSpec is the refusal of a step-up whose
 // provider returned no auth_time at all, as distinct from one whose sign-in was
 // merely too old. Its own key is what makes the two tellable apart downstream:

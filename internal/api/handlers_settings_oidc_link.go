@@ -206,6 +206,7 @@ func (handler *Handler) ShowOIDCIdentityLinkConfirmPage(c fiber.Ctx) error {
 		"LinkIssuer":  pending.Issuer,
 		"LinkEmail":   pending.Email,
 		"LinkSubject": pending.Subject,
+		"LinkShown":   oidcLinkShown(pending),
 	})
 }
 
@@ -245,6 +246,15 @@ func (handler *Handler) ConfirmOIDCIdentityLink(c fiber.Ctx) error {
 		handler.logSecurityError(c, oidcIdentityLinkConfirmAction, spec)
 		return handler.respondMappedError(c, spec)
 	}
+	// A second link flow replaces the pending identity, and a page still showing
+	// the first one must not link the second. The pending link is dropped, so
+	// nothing is left to be confirmed unseen.
+	if !oidcLinkPageShows(c, pending) {
+		handler.clearOIDCLinkPendingCookie(c)
+		spec := settingsOIDCLinkIdentityChangedErrorSpec()
+		handler.logSecurityError(c, oidcIdentityLinkConfirmAction, spec)
+		return handler.respondMappedError(c, spec)
+	}
 	linkedSessionVersion, err := handler.oidcService.ConfirmAndLinkIdentity(c.Context(), user.ID, pending.SessionVersion, pending.claims(), time.Now())
 	// A storage fault leaves the confirmation in place for a retry; every
 	// other outcome spends it.
@@ -277,6 +287,32 @@ func (handler *Handler) ConfirmOIDCIdentityLink(c fiber.Ctx) error {
 	}
 	handler.setFlashCookie(c, FlashPayload{SettingsSuccess: "oidc_identity_linked"})
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
+}
+
+// oidcLinkShownField is the optional form field of the confirmation page: a
+// fingerprint of the identity it showed. It is only compared; the identity to
+// link still comes from the sealed cookie alone.
+const oidcLinkShownField = "shown_identity"
+
+func oidcLinkShown(pending oidcLinkPendingCookiePayload) string {
+	return services.ShownDigest([]string{pending.Issuer, pending.Subject})
+}
+
+// oidcLinkPageShows reports whether every fingerprint the request carries is the
+// pending identity's. A request carrying none passes.
+func oidcLinkPageShows(c fiber.Ctx, pending oidcLinkPendingCookiePayload) bool {
+	presented := c.RequestCtx().PostArgs().PeekMulti(oidcLinkShownField)
+	if form, err := c.MultipartForm(); err == nil && form != nil {
+		for _, value := range form.Value[oidcLinkShownField] {
+			presented = append(presented, []byte(value))
+		}
+	}
+	for _, value := range presented {
+		if !services.ShownHolds(string(value), oidcLinkShown(pending)) {
+			return false
+		}
+	}
+	return true
 }
 
 const oidcIdentityLinkCancelAction = "settings.oidc_identity_link.cancel"

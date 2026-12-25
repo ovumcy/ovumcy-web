@@ -245,6 +245,7 @@
            so data-confirm (not hx-confirm) is what stops a slip. */}}
       <form action="/logout" method="post" data-settings-sign-out data-confirm="{{t .Messages "auth.confirm_logout"}}" data-confirm-accept="{{t .Messages "nav.logout"}}">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        {{if .DayFormAccount}}<input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">{{end}}
         <button type="submit" class="btn-secondary">{{t .Messages "nav.logout"}}</button>
       </form>
     </div>
