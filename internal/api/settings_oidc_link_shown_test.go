@@ -66,7 +66,7 @@ func TestOIDCIdentityLinkConfirmLinksOnlyTheLinkThePageShowed(t *testing.T) {
 	_, ownShown := flow("shared-subject")
 	other := createOnboardingTestUser(t, fixture.database, "settings-oidc-link-other@example.com", "StrongPass1", true)
 	fixture.user = other
-	fixture.authCookie = loginAndExtractAuthCookieNamed(t, fixture.app, other.Email, "StrongPass1", secureWireName(t, authCookieName))
+	fixture.authCookie = issueAuthCookieForUserNamed(t, other, secureWireName(t, authCookieName))
 	otherPending, _ := flow("shared-subject")
 	requireRefused("the first account's page", confirm(otherPending, ownShown))
 
