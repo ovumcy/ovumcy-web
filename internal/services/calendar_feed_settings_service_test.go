@@ -191,6 +191,25 @@ func TestGenerateFeedTokenPropagatesPersistError(t *testing.T) {
 	}
 }
 
+// A stored link that cannot be read cannot be compared with what the page
+// showed: nothing is delivered and nothing is saved.
+func TestGenerateFeedTokenStopsWhenTheShownLinkCannotBeRead(t *testing.T) {
+	repo := &stubCalendarFeedSettingsRepo{findErr: errors.New("read failed")}
+	service := NewCalendarFeedSettingsService(repo, []byte(calendarFeedTestSecretKey))
+
+	delivered := false
+	token, err := service.GenerateFeedToken(context.Background(), 1, CalendarFeedLinkOptions{Shown: "shown"}, func(string, string) error {
+		delivered = true
+		return nil
+	})
+	if !errors.Is(err, ErrCalendarFeedTokenPersist) {
+		t.Fatalf("expected ErrCalendarFeedTokenPersist, got %v", err)
+	}
+	if token != "" || delivered || repo.saved != nil {
+		t.Fatalf("an unreadable stored link must stop the mint: token returned %t, delivered %t, saved %t", token != "", delivered, repo.saved != nil)
+	}
+}
+
 // TestGenerateFeedTokenFailsClosedWithoutSecretKey proves the mint refuses rather
 // than persisting a token with no keyed MAC. An empty MAC column is not a neutral
 // value — it is the marker for "minted before migration 032, verify via bcrypt" —
