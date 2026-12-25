@@ -250,6 +250,7 @@ npm run build
 export SECRET_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
 export CALENDAR_FEED_FENCE_PATH=/absolute/path/outside/backups/calendar-feed.fence
 export COOKIE_SECURE=false   # plain HTTP; set true behind HTTPS
+export LISTEN_ADDRESS=127.0.0.1   # this machine only; unset listens on every IPv4 interface
 go run ./cmd/ovumcy
 ```
 
@@ -259,6 +260,7 @@ Or keep the secret in a readable file and point `SECRET_KEY_FILE` at that path:
 export SECRET_KEY_FILE=/absolute/path/to/ovumcy-secret.txt
 export CALENDAR_FEED_FENCE_PATH=/absolute/path/outside/backups/calendar-feed.fence
 export COOKIE_SECURE=false   # plain HTTP; set true behind HTTPS
+export LISTEN_ADDRESS=127.0.0.1   # this machine only; unset listens on every IPv4 interface
 go run ./cmd/ovumcy
 ```
 
@@ -268,6 +270,7 @@ PowerShell:
 $env:SECRET_KEY = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 $env:CALENDAR_FEED_FENCE_PATH = "C:\\path\\outside\\backups\\calendar-feed.fence"
 $env:COOKIE_SECURE = "false"   # plain HTTP; set true behind HTTPS
+$env:LISTEN_ADDRESS = "127.0.0.1"   # this machine only; unset listens on every IPv4 interface
 go run ./cmd/ovumcy
 ```
 
@@ -275,6 +278,7 @@ go run ./cmd/ovumcy
 $env:SECRET_KEY_FILE = "C:\\path\\to\\ovumcy-secret.txt"
 $env:CALENDAR_FEED_FENCE_PATH = "C:\\path\\outside\\backups\\calendar-feed.fence"
 $env:COOKIE_SECURE = "false"   # plain HTTP; set true behind HTTPS
+$env:LISTEN_ADDRESS = "127.0.0.1"   # this machine only; unset listens on every IPv4 interface
 go run ./cmd/ovumcy
 ```
 
@@ -596,6 +600,7 @@ export CALENDAR_FEED_FENCE_PATH="$PWD/.tmp/fence/calendar-feed.fence"
 mkdir -p .tmp/fence
 # Plain HTTP on localhost; unset, the sign-in cookies need HTTPS
 export COOKIE_SECURE=false
+export LISTEN_ADDRESS=127.0.0.1   # this machine only; unset listens on every IPv4 interface
 go run ./cmd/ovumcy
 ```
 

@@ -709,6 +709,9 @@ async function main() {
     CALENDAR_FEED_ENABLED: process.env.CALENDAR_FEED_ENABLED ?? "true",
     DATABASE_URL: postgresRuntime?.dsn ?? "",
     PORT: String(appPort),
+    // Every client here dials 127.0.0.1. Unset, the server binds every IPv4
+    // interface, and Windows Firewall asks about each newly built executable.
+    LISTEN_ADDRESS: (process.env.LISTEN_ADDRESS ?? "").trim() || "127.0.0.1",
     TZ: process.env.TZ ?? "UTC",
     DEFAULT_LANGUAGE: process.env.DEFAULT_LANGUAGE ?? "en",
     // Specs register many owners on one instance; the unset mode (first-owner)

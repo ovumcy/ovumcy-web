@@ -66,12 +66,13 @@ export SECRET_KEY="$(openssl rand -hex 32)"
 mkdir -p .tmp/fence
 export CALENDAR_FEED_FENCE_PATH="$PWD/.tmp/fence/calendar-feed.fence"
 export COOKIE_SECURE=false   # plain HTTP on localhost
+export LISTEN_ADDRESS=127.0.0.1   # this machine only; unset listens on every IPv4 interface
 go run ./cmd/ovumcy
 ```
 
-It listens on `PORT` (default `8080`) on every IPv4 interface; set
-`LISTEN_ADDRESS=127.0.0.1` to keep it on loopback, or `LISTEN_ADDRESS=::` to
-add IPv6. `HOST_BIND_ADDRESS` applies to compose only.
+It listens on `PORT` (default `8080`) on loopback alone. With `LISTEN_ADDRESS`
+unset it listens on every IPv4 interface, and `LISTEN_ADDRESS=::` adds IPv6.
+`HOST_BIND_ADDRESS` applies to compose only.
 
 ## Reporting Bugs
 
