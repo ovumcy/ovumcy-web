@@ -932,6 +932,7 @@
   "settings.success.calendar_feed_revoked": "Kalenderfeedet er slået fra. Gamle links virker ikke længere.",
   "settings.error.calendar_feed_update_failed": "Kalenderfeedet kunne ikke opdateres. Prøv igen.",
   "settings.error.calendar_feed_switched_off": "Kalenderfeedet er slået fra på denne server. Bed serveroperatøren om at slå det til.",
+  "settings.error.calendar_feed_changed": "Kalenderlinket er blevet ændret et andet sted, efter at denne side blev indlæst. Intet er ændret. Tjek den aktuelle tilstand, og prøv igen.",
   "settings.calendar_feed.title": "Kalenderfeed",
   "settings.calendar_feed.subtitle": "Abonnér på dine forventede menstruations- og ægløsningsdage i din egen kalenderapp – og hvis du vil, også dit frugtbare vindue (estimat). Kalenderen er privat, og den kan kun læses.",
   "settings.calendar_feed.url_hint": "Linket indeholder en hemmelig nøgle og bliver kun vist én gang, lige når du har lavet det. Alle, der har linket, kan se dine forventede dage, så del det ikke. Lav et nyt link, hvis andre har fået fat i det.",

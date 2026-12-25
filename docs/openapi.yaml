@@ -2055,6 +2055,14 @@ components:
       type: object
       properties:
         csrf_token: { type: string }
+        shown_feed:
+          type: string
+          description: |
+            Optional. The fingerprint of the calendar link state the Settings card
+            showed, from its hidden field. When another link has been created, or
+            this one removed, since, nothing is minted and the answer is 409
+            `calendar feed changed elsewhere`. Omitted, the mint replaces whatever
+            is stored.
         calendar_feed_detailed_titles:
           type: string
           description: |
@@ -4663,7 +4671,12 @@ paths:
                 error: "csrf_refused"
                 error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
         '409':
-          description: The calendar feed is turned off on this server (`CALENDAR_FEED_ENABLED`). Nothing was minted, and a stored link is unchanged.
+          description: |
+            Nothing was minted, and a stored link is unchanged. Either the calendar feed is turned off
+            on this server (`CALENDAR_FEED_ENABLED`), or `shown_feed` named a link state that is no
+            longer stored (`calendar feed changed elsewhere`). In the second case a form posted without
+            JavaScript gets a `303` to `/settings` with the reason as a flash message, and an HTMX
+            caller gets `200` with the rebuilt card.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
@@ -4766,7 +4779,12 @@ paths:
                 error: "csrf_refused"
                 error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
         '409':
-          description: The calendar feed is turned off on this server (`CALENDAR_FEED_ENABLED`). Nothing was minted, and a stored link is unchanged.
+          description: |
+            Nothing was minted, and a stored link is unchanged. Either the calendar feed is turned off
+            on this server (`CALENDAR_FEED_ENABLED`), or `shown_feed` named a link state that is no
+            longer stored (`calendar feed changed elsewhere`). In the second case a form posted without
+            JavaScript gets a `303` to `/settings` with the reason as a flash message, and an HTMX
+            caller gets `200` with the rebuilt card.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }

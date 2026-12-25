@@ -933,6 +933,7 @@
   "settings.success.calendar_feed_revoked": "Feed de calendario desactivado. Cualquier enlace de suscripción existente ya no funciona.",
   "settings.error.calendar_feed_update_failed": "No se pudo actualizar el feed de calendario. Inténtalo de nuevo.",
   "settings.error.calendar_feed_switched_off": "El feed de calendario está desactivado en este servidor. Pide al operador del servidor que lo active.",
+  "settings.error.calendar_feed_changed": "El enlace del calendario se cambió en otro lugar después de cargar esta página. No se ha cambiado nada; revisa el estado actual e inténtalo de nuevo.",
   "settings.calendar_feed.title": "Feed de calendario",
   "settings.calendar_feed.subtitle": "Suscríbete a un feed .ics privado y de solo lectura con tus días estimados de periodo y ovulación, y opcionalmente tu ventana fértil estimada, en tu propia app de calendario.",
   "settings.calendar_feed.url_hint": "El enlace de suscripción contiene un token secreto y solo se muestra una vez, justo después de generarlo. Cualquiera con el enlace puede ver tus días estimados, así que mantenlo privado; rótalo si se filtra.",

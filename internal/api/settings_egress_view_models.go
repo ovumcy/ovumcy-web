@@ -87,6 +87,9 @@ type settingsEgressView struct {
 	// link is stored.
 	FeedPeriodSpan    bool
 	FeedFertileWindow bool
+	// FeedShown is the hidden field of both mint forms: the link state this
+	// card shows, so a mint from an outdated card is refused.
+	FeedShown string
 
 	// ResultPath names the control group the answer's result belongs beside:
 	// egressResultWebhook or egressResultFeed. Empty for a plain page load, where
@@ -222,6 +225,7 @@ func buildSettingsEgressView(c fiber.Ctx, ledger services.EgressLedger, location
 		FeedDetailedTitles: ledger.Feed.DetailedTitles,
 		FeedPeriodSpan:     ledger.Feed.PeriodSpan,
 		FeedFertileWindow:  ledger.Feed.FertileWindow,
+		FeedShown:          ledger.Feed.Shown,
 	}
 }
 

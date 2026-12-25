@@ -933,6 +933,7 @@
   "settings.success.calendar_feed_revoked": "Feed del calendario disattivato. Qualsiasi link di iscrizione esistente non funziona più.",
   "settings.error.calendar_feed_update_failed": "Impossibile aggiornare il feed del calendario. Riprova.",
   "settings.error.calendar_feed_switched_off": "Il feed del calendario è disattivato su questo server. Chiedi all'operatore del server di attivarlo.",
+  "settings.error.calendar_feed_changed": "Il link del calendario è stato modificato altrove dopo il caricamento di questa pagina. Non è stato modificato nulla; controlla lo stato attuale e riprova.",
   "settings.calendar_feed.title": "Feed del calendario",
   "settings.calendar_feed.subtitle": "Iscriviti a un feed .ics privato e di sola lettura con i tuoi giorni stimati di mestruazioni e ovulazione, e facoltativamente la finestra fertile stimata, nella tua app di calendario.",
   "settings.calendar_feed.url_hint": "Il link di iscrizione contiene un token segreto e viene mostrato solo una volta, subito dopo averlo generato. Chiunque abbia il link può vedere i tuoi giorni stimati, quindi tienilo privato; ruotalo se viene divulgato.",

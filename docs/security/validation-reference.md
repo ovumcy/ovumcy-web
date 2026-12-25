@@ -58,6 +58,9 @@ A restored file is read more leniently in some places and more strictly in other
   (`shown_rule`), and a reminder form that sends its label one of the address its warning named
   (`shown_webhook_address`). Nothing is written when what was shown has changed since. A request without a
   field is not checked against it.
+- **Calendar link changed since the page was opened.** The two forms that create a calendar link also send
+  a fingerprint of the link state the page showed (`shown_feed`). No link is created when another one was
+  created, or this one removed, since. A request without the field is not checked this way.
 - **Flow and period.** A day that is not a period day has no flow and cannot start a cycle.
 - **Period and pregnancy test.** Neither can be newly recorded more than 2 days ahead.
 - **Temperature details.** Time, site, "new thermometer" and "leave out of the check" are kept only

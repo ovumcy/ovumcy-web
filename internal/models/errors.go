@@ -58,6 +58,11 @@ var (
 	// outlives that revocation.
 	ErrAuthSessionVersionChanged = errors.New("auth session version changed since it was read")
 
+	// ErrCalendarFeedChanged reports that a mint named a calendar link state the
+	// account no longer has: another link was created, or this one removed,
+	// since the page that asked was rendered. Nothing was written.
+	ErrCalendarFeedChanged = errors.New("calendar feed changed since it was shown")
+
 	// ErrStoredDayLimit reports that a new day would take the account past
 	// MaxStoredDaysPerOwner. Nothing was written.
 	ErrStoredDayLimit = errors.New("stored day limit reached")

@@ -271,6 +271,8 @@ type EgressFeedLedger struct {
 	// clear them.
 	PeriodSpan    bool
 	FertileWindow bool
+	// Shown is the stored link state the card's mint forms send back.
+	Shown         string
 	PayloadFields []EgressPayloadField
 }
 
@@ -462,6 +464,7 @@ func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row E
 			DetailedTitles: feedStatus.Configured && feedStatus.DetailedTitles,
 			PeriodSpan:     feedStatus.Configured && feedStatus.PeriodSpan,
 			FertileWindow:  feedStatus.Configured && feedStatus.FertileWindow,
+			Shown:          feedStatus.Shown,
 			PayloadFields:  CalendarFeedPayloadFields(),
 		},
 		CycleDay: service.buildCycleDayLedger(ctx, row.UserID),

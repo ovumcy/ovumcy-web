@@ -92,6 +92,7 @@ func (handler *Handler) issueCalendarFeedToken(c fiber.Ctx, mutation healthMutat
 		DetailedTitles: services.ParseBoolLike(formBodyValue(c, "calendar_feed_detailed_titles")),
 		PeriodSpan:     services.ParseBoolLike(formBodyValue(c, "calendar_feed_period_span")),
 		FertileWindow:  services.ParseBoolLike(formBodyValue(c, "calendar_feed_fertile_window")),
+		Shown:          formBodyValue(c, "shown_feed"),
 	}
 	// The reveal cookie is sealed BEFORE the token is saved, inside the service's
 	// delivery hook: a seal that fails then stores nothing and the previous URL
@@ -110,6 +111,11 @@ func (handler *Handler) issueCalendarFeedToken(c fiber.Ctx, mutation healthMutat
 		// copy, which may hold the unseen reveal of the link that keeps serving.
 		if errors.Is(err, services.ErrCalendarFeedTokenPersist) {
 			handler.withdrawSealedCookie(c, calendarFeedRevealCookieSpec)
+		}
+		// The page was outdated: an HTMX caller gets the card rebuilt from the
+		// stored state, a plain form post goes back to Settings.
+		if errors.Is(err, services.ErrCalendarFeedChanged) {
+			return handler.failEgressMutation(c, mutation, user, settingsCalendarFeedChangedErrorSpec(), egressResultFeed, "")
 		}
 		return handler.failMutation(c, mutation, ownerSessionRefusalOrSpec(err, settingsCalendarFeedUpdateErrorSpec()))
 	}
