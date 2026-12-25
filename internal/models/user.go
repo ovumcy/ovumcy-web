@@ -377,4 +377,9 @@ type CalendarFeedTokenColumns struct {
 	// form, written in the same UPDATE (WEB-381).
 	PeriodSpan    bool
 	FertileWindow bool
+	// ReplacesSelector, when set, is the selector the mint expects to replace
+	// (empty for "no link"). The write compares it inside its transaction and
+	// refuses with ErrCalendarFeedChanged when another is stored. It is a
+	// precondition and is never persisted.
+	ReplacesSelector *string
 }

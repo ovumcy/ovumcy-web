@@ -510,6 +510,7 @@
   "settings.success.calendar_feed_revoked": "Flux de calendrier désactivé. Tout lien d'abonnement existant ne fonctionne plus.",
   "settings.error.calendar_feed_update_failed": "Impossible de mettre à jour le flux de calendrier. Veuillez réessayer.",
   "settings.error.calendar_feed_switched_off": "Le flux de calendrier est désactivé sur ce serveur. Demandez à l'opérateur du serveur de l'activer.",
+  "settings.error.calendar_feed_changed": "Le lien du calendrier a été modifié ailleurs après le chargement de cette page. Rien n'a été changé ; vérifiez l'état actuel et réessayez.",
   "settings.calendar_feed.title": "Flux de calendrier",
   "settings.calendar_feed.subtitle": "Abonnez-vous à un flux .ics privé et en lecture seule de vos jours de règles et d'ovulation estimés, et en option de votre fenêtre fertile estimée, dans votre propre application de calendrier.",
   "settings.calendar_feed.url_hint": "Le lien d'abonnement contient un jeton secret et ne s'affiche qu'une seule fois, juste après sa génération. Toute personne disposant du lien peut voir vos jours estimés ; gardez-le privé et renouvelez-le en cas de fuite.",

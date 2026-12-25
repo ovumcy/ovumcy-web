@@ -933,6 +933,7 @@
   "settings.success.calendar_feed_revoked": "Calendar feed turned off. Any existing subscribe link no longer works.",
   "settings.error.calendar_feed_update_failed": "Could not update the calendar feed. Please try again.",
   "settings.error.calendar_feed_switched_off": "The calendar feed is turned off on this server. Ask the server operator to turn it on.",
+  "settings.error.calendar_feed_changed": "The calendar link was changed elsewhere after this page loaded. Nothing was changed; check the current state and try again.",
   "settings.calendar_feed.title": "Calendar feed",
   "settings.calendar_feed.subtitle": "Subscribe to a private, read-only .ics feed of your estimated period and ovulation days, and optionally your estimated fertile window, in your own calendar app.",
   "settings.calendar_feed.url_hint": "The subscribe link contains a secret token and is shown only once, right after you generate it. Anyone with the link can read your estimated days, so keep it private; rotate it if it leaks.",

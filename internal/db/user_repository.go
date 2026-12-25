@@ -1319,7 +1319,13 @@ func (repo *UserRepository) SaveCalendarFeedToken(ctx context.Context, userID ui
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
 		}
-		return query.Updates(map[string]any{
+		// The comparison is part of the update itself, so no other mint or
+		// revoke lands between the two. A removed link reads as empty.
+		pinned := query
+		if columns.ReplacesSelector != nil {
+			pinned = query.Where("COALESCE(calendar_feed_selector, '') = ?", *columns.ReplacesSelector)
+		}
+		result := pinned.Updates(map[string]any{
 			"calendar_feed_selector":      columns.Selector,
 			"calendar_feed_verifier_hash": columns.VerifierHash,
 			"calendar_feed_verifier_mac":  columns.VerifierMAC,
@@ -1338,7 +1344,11 @@ func (repo *UserRepository) SaveCalendarFeedToken(ctx context.Context, userID ui
 			// The span opt-ins belong to this link the same way (WEB-381).
 			"calendar_feed_period_span":    columns.PeriodSpan,
 			"calendar_feed_fertile_window": columns.FertileWindow,
-		}).Error
+		})
+		if result.Error == nil && result.RowsAffected == 0 && columns.ReplacesSelector != nil {
+			return models.ErrCalendarFeedChanged
+		}
+		return result.Error
 	})
 }
 

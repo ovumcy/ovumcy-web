@@ -933,6 +933,7 @@
   "settings.success.calendar_feed_revoked": "Kalender-Feed deaktiviert. Ein vorhandener Abo-Link funktioniert nicht mehr.",
   "settings.error.calendar_feed_update_failed": "Kalender-Feed konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.",
   "settings.error.calendar_feed_switched_off": "Der Kalender-Feed ist auf diesem Server ausgeschaltet. Bitten Sie den Serverbetreiber, ihn einzuschalten.",
+  "settings.error.calendar_feed_changed": "Der Kalender-Link wurde anderswo geändert, nachdem diese Seite geladen wurde. Es wurde nichts geändert; prüfen Sie den aktuellen Stand und versuchen Sie es erneut.",
   "settings.calendar_feed.title": "Kalender-Feed",
   "settings.calendar_feed.subtitle": "Abonnieren Sie einen privaten, schreibgeschützten .ics-Feed Ihrer geschätzten Perioden- und Eisprungtage, auf Wunsch auch des geschätzten fruchtbaren Fensters, in Ihrer eigenen Kalender-App.",
   "settings.calendar_feed.url_hint": "Der Abo-Link enthält ein geheimes Token und wird nur einmal angezeigt — direkt nach dem Erzeugen. Jeder mit dem Link kann Ihre geschätzten Tage lesen, also halten Sie ihn privat; erneuern Sie ihn, falls er durchsickert.",

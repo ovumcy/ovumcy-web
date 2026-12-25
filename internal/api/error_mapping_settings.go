@@ -356,6 +356,12 @@ func settingsCalendarFeedSwitchedOffErrorSpec() APIErrorSpec {
 	return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "calendar feed switched off")
 }
 
+// settingsCalendarFeedChangedErrorSpec refuses a new or rotated link asked for
+// by a page that showed another link than the one stored now.
+func settingsCalendarFeedChangedErrorSpec() APIErrorSpec {
+	return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "calendar feed changed elsewhere")
+}
+
 // settingsInterfaceUpdateErrorSpec is the internal-failure spec for the
 // interface save's account-side half (users.interface_language). The save is
 // reported as failed rather than silently degraded to a cookie-only change:

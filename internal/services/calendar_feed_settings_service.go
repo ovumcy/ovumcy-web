@@ -49,6 +49,17 @@ var ErrCalendarFeedTokenPersist = errors.New("calendar feed token persist")
 // ErrCalendarFeedSwitchedOff refuses a mint while the server-wide switch is off.
 var ErrCalendarFeedSwitchedOff = errors.New("calendar feed switched off")
 
+// ErrCalendarFeedChanged refuses a mint from a page that showed another link
+// than the one stored now (CalendarFeedLinkOptions.Shown).
+var ErrCalendarFeedChanged = models.ErrCalendarFeedChanged
+
+// calendarFeedShown is the page fingerprint of the stored link. The selector is
+// the link's version (every mint replaces it, a removal empties it) and is not a
+// secret; the detail choices change only with a mint, so it covers them.
+func calendarFeedShown(selector string) string {
+	return ShownDigest(struct{ CalendarFeed string }{strings.TrimSpace(selector)})
+}
+
 // CalendarFeedSettingsRepository is the narrow persistence seam the feed
 // settings lifecycle needs. SaveCalendarFeedToken writes (creates or rotates)
 // the two feed-token columns; ClearCalendarFeedToken NULLs them (revoke).
@@ -150,6 +161,18 @@ func (service *CalendarFeedSettingsService) GenerateFeedToken(ctx context.Contex
 	columns.DetailedTitles = options.DetailedTitles
 	columns.PeriodSpan = options.PeriodSpan
 	columns.FertileWindow = options.FertileWindow
+	if options.Shown != "" {
+		// The page's fingerprint names a selector only if the stored one still
+		// matches it; the write then compares that selector in its transaction.
+		stored, err := service.users.LoadSettingsByID(ctx, userID)
+		if err != nil {
+			return "", fmt.Errorf("%w: %v", ErrCalendarFeedTokenPersist, err)
+		}
+		if !ShownHolds(options.Shown, calendarFeedShown(stored.CalendarFeedSelector)) {
+			return "", ErrCalendarFeedChanged
+		}
+		columns.ReplacesSelector = &stored.CalendarFeedSelector
+	}
 	if deliver != nil {
 		if err := deliver(fullToken, columns.Selector); err != nil {
 			return "", fmt.Errorf("%w: %v", ErrCalendarFeedTokenDeliver, err)
@@ -159,7 +182,7 @@ func (service *CalendarFeedSettingsService) GenerateFeedToken(ctx context.Contex
 		return users.SaveCalendarFeedToken(ctx, userID, columns)
 	}); err != nil {
 		// Kept whole: a half-advanced fence arrives joined to the refusal.
-		if errors.Is(err, ErrAuthSessionVersionChanged) {
+		if errors.Is(err, ErrAuthSessionVersionChanged) || errors.Is(err, ErrCalendarFeedChanged) {
 			return "", fmt.Errorf("%w: %w", ErrCalendarFeedTokenPersist, err)
 		}
 		return "", fmt.Errorf("%w: %v", ErrCalendarFeedTokenPersist, err)
@@ -251,6 +274,8 @@ type CalendarFeedStatus struct {
 	// under the same rule as DetailedTitles.
 	PeriodSpan    bool
 	FertileWindow bool
+	// Shown is the fingerprint a mint form sends back (calendarFeedShown).
+	Shown string
 }
 
 // CalendarFeedLinkOptions are the owner's per-link choices from the generate or
@@ -266,6 +291,9 @@ type CalendarFeedLinkOptions struct {
 	// FertileWindow adds the estimated fertile window the calendar grid shades
 	// (WEB-381).
 	FertileWindow bool
+	// Shown is the link state the asking page rendered (CalendarFeedStatus.Shown).
+	// Empty, the mint replaces whatever is stored, as for a caller with no page.
+	Shown string
 }
 
 // BuildFeedStatus derives the render-safe feed projection for an owner, scoped
@@ -301,5 +329,6 @@ func (service *CalendarFeedSettingsService) BuildFeedStatus(ctx context.Context,
 		DetailedTitles:  user.CalendarFeedDetailedTitles,
 		PeriodSpan:      user.CalendarFeedPeriodSpan,
 		FertileWindow:   user.CalendarFeedFertileWindow,
+		Shown:           calendarFeedShown(user.CalendarFeedSelector),
 	}
 }
