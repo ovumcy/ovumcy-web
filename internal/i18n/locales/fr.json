@@ -482,7 +482,7 @@
   "settings.error.period_start_changed": "La date de début des règles a été modifiée après le chargement de cette page. Rien n'a été enregistré. Rechargez la page et refaites votre modification.",
   "settings.error.webhook_save_conflict": "Les paramètres du webhook ont été modifiés ailleurs après le chargement de cette page. Rien n'a été enregistré ; vérifiez les paramètres actuels et réessayez.",
   "settings.error.cycle_day_reminder_changed": "Ce rappel ou l'adresse des notifications a été modifié ailleurs après le chargement de cette page. Rien n'a été enregistré ; vérifiez les paramètres actuels et réessayez.",
-"settings.error.webhook_update_failed": "Impossible d'enregistrer les paramètres du webhook. Veuillez réessayer.",
+  "settings.error.webhook_update_failed": "Impossible d'enregistrer les paramètres du webhook. Veuillez réessayer.",
   "settings.webhook.title": "Rappels par webhook",
   "settings.webhook.subtitle": "Envoyez des rappels de règles et d'ovulation vers votre propre point de terminaison ntfy, Gotify ou autre webhook.",
   "settings.webhook.url_label": "URL du webhook",

@@ -872,7 +872,7 @@
   "settings.error.period_start_changed": "Tarikh mula haid telah diubah selepas halaman ini dimuatkan. Tiada apa-apa disimpan. Muat semula halaman dan buat perubahan anda sekali lagi.",
   "settings.error.webhook_save_conflict": "Tetapan webhook diubah di tempat lain selepas halaman ini dimuatkan. Tiada apa-apa disimpan; semak tetapan semasa dan cuba lagi.",
   "settings.error.cycle_day_reminder_changed": "Peringatan ini atau alamat pemberitahuan telah diubah di tempat lain selepas halaman ini dimuatkan. Tiada apa-apa disimpan; semak tetapan semasa dan cuba lagi.",
-"settings.error.webhook_update_failed": "Tidak dapat menyimpan tetapan webhook. Cuba lagi.",
+  "settings.error.webhook_update_failed": "Tidak dapat menyimpan tetapan webhook. Cuba lagi.",
   "settings.webhook.title": "Peringatan webhook",
   "settings.webhook.subtitle": "Hantar peringatan haid dan ovulasi ke ntfy, Gotify atau titik akhir webhook anda sendiri.",
   "settings.webhook.url_label": "URL webhook",
