@@ -166,10 +166,101 @@
     }, true);
   }
 
+  function dayPanelDraft() {
+    return JSON.stringify(Array.prototype.map.call(document.querySelectorAll("[data-day-editor-form]"), dashboardFormEntries));
+  }
+
+  // The grid selection and the address are put back on the day whose form the
+  // panel still shows.
+  function selectDayPanelDay() {
+    var root = document.querySelector("[data-calendar-view]");
+    var form = document.querySelector("#day-editor [data-day-editor-form]");
+    var date = form ? String(form.getAttribute("data-day-editor-date") || "") : "";
+    if (!root || !date) {
+      return;
+    }
+    root.setAttribute("data-selected-date", date);
+    syncCalendarSelection(root);
+    syncCalendarURL(date);
+    syncCalendarMonthNav(date);
+  }
+
+  // Day buttons, the editor's own controls and its delete all answer into the
+  // panel, in any order. Only the newest request's answer is put there, and not
+  // over text typed since that request left unless the owner agrees; the day is
+  // then asked for again.
+  function bindDayPanelAnswerGuard() {
+    var newest = 0;
+    if (document.body.dataset.calendarDayAnswerGuardBound === "1") {
+      return;
+    }
+    document.body.dataset.calendarDayAnswerGuardBound = "1";
+
+    function panelRequest(event) {
+      var detail = htmxDetail(event);
+      return detail.ctx && detail.target && detail.target.id === "day-editor" ? detail : null;
+    }
+
+    document.addEventListener(HTMX_EVENT.configRequest, function (event) {
+      var detail = panelRequest(event);
+      if (detail) {
+        newest += 1;
+        detail.ctx.ovumcyDayPanelRequest = newest;
+        detail.ctx.ovumcyDayPanelDraft = dayPanelDraft();
+      }
+    });
+
+    document.addEventListener(HTMX_EVENT.beforeSwap, function (event) {
+      var detail = panelRequest(event);
+      var forms;
+      var request;
+      var date;
+      var url;
+      if (!detail || !detail.ctx.ovumcyDayPanelRequest) {
+        return;
+      }
+      if (detail.ctx.ovumcyDayPanelRequest !== newest) {
+        event.preventDefault();
+        return;
+      }
+      forms = dayEditorFormsWithEdits();
+      if (!forms.length || detail.ctx.ovumcyDayPanelDraft === dayPanelDraft()) {
+        return;
+      }
+      event.preventDefault();
+      request = detail.ctx.request;
+      date = detail.elt && detail.elt.getAttribute ? detail.elt.getAttribute("data-day-delete-date") : "";
+      url = String(request.method || "").toUpperCase() === "GET" ? request.action : date && "/calendar/day/" + date;
+      selectDayPanelDay();
+      confirmSettingsDraftDiscard(forms[0], function () {
+        var opened = url && /\/calendar\/day\/(\d{4}-\d{2}-\d{2})/.exec(url);
+        var button = opened && calendarDayButton(document, opened[1]);
+        var root = document.querySelector("[data-calendar-view]");
+        if (button && root) {
+          root.setAttribute("data-selected-date", opened[1]);
+          syncCalendarSelection(root);
+          syncCalendarURL(opened[1]);
+          syncCalendarMonthNav(opened[1]);
+        }
+        if (url) {
+          window.htmx.ajax("GET", url, { target: "#day-editor", swap: "innerHTML" });
+        }
+      });
+    });
+
+    document.addEventListener(HTMX_EVENT.requestDone, function (event) {
+      var detail = panelRequest(event);
+      if (detail && detail.finished && !detail.successful && detail.ctx.ovumcyDayPanelRequest === newest) {
+        selectDayPanelDay();
+      }
+    });
+  }
+
   function bindCalendarViews() {
     var roots = document.querySelectorAll("[data-calendar-view]");
     if (roots.length > 0) {
       bindCalendarDayLeaveGuard();
+      bindDayPanelAnswerGuard();
     }
     for (var index = 0; index < roots.length; index++) {
       var root = roots[index];
