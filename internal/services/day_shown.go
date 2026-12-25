@@ -83,8 +83,9 @@ func DayShownFor(user *models.User, logs []models.DailyLog, entry models.DailyLo
 			IsUncertain     bool
 			StartOnDay      bool
 			ClearedDays     int
+			TakenBackDays   int
 			MovesCycleStart bool
-		}{entry.CycleStart, entry.IsUncertain, startOnDay, effect.ClearedDays, effect.MovesCycleStart}),
+		}{entry.CycleStart, entry.IsUncertain, startOnDay, effect.ClearedDays, effect.TakenBackDays, effect.MovesCycleStart}),
 		Details: ShownDigest(struct {
 			Details  dayBBTDetails
 			Excluded bool

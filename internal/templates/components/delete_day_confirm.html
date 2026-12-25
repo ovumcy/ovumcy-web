@@ -1,0 +1,12 @@
+{{define "delete_day_confirm"}}
+{{- /* The question before a day is deleted. It names the earlier days the
+     delete removes too, the ones this day's tick filled
+     (services.PeriodOffEffect.TakenBackDays). A day save sends it again in
+     X-Ovumcy-Delete-Confirm, read by 23b-period-off-confirm.js.
+     Called with (dict "Messages" "Lang" "Effect"). */ -}}
+{{- if .Effect.TakenBackDays -}}
+{{printf (tn .Messages .Lang "confirm.delete_entry_takes_back" .Effect.TakenBackDays) .Effect.TakenBackDays}}
+{{- else -}}
+{{t .Messages "confirm.delete_entry"}}
+{{- end -}}
+{{end}}

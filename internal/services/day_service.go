@@ -305,7 +305,7 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 	}
 
 	if found {
-		previous := priorDayState{IsPeriod: entry.IsPeriod, Flow: entry.Flow, Found: true, Notes: entry.Notes}
+		previous := priorDayState{IsPeriod: entry.IsPeriod, Flow: entry.Flow, Found: true, Notes: entry.Notes, AutoFilled: entry.AutoFilled, CreatedAt: entry.CreatedAt}
 		payload = mergePreservedDayEntryInput(entry, payload)
 		entry.IsPeriod = payload.IsPeriod
 		if !payload.IsPeriod {
@@ -378,6 +378,16 @@ type priorDayState struct {
 	Flow     string
 	Found    bool
 	Notes    string
+	// AutoFilled and CreatedAt say whose the row was and when it appeared, what
+	// taking its tick back judges the days behind it by.
+	AutoFilled *bool
+	CreatedAt  time.Time
+}
+
+// periodRow is the day's row as it stood before the write, for the walk that
+// takes a tick back.
+func (previous priorDayState) periodRow() models.DailyLog {
+	return models.DailyLog{IsPeriod: previous.IsPeriod, Flow: previous.Flow, AutoFilled: previous.AutoFilled, CreatedAt: previous.CreatedAt}
 }
 
 // errDayEntryCreatedConcurrently is the create failure in which the day had no
@@ -901,7 +911,7 @@ func (service *DayService) applyDayWriteAndAutoFill(ctx context.Context, userID 
 			return models.DailyLog{}, priorDayState{}, err
 		}
 	}
-	if err := service.applyPeriodAutoFillSideEffects(ctx, userID, dayStart, normalized, previous, now, location); err != nil {
+	if err := service.applyPeriodAutoFillSideEffects(ctx, userID, dayStart, normalized, previous, entry.CreatedAt, now, location); err != nil {
 		return models.DailyLog{}, priorDayState{}, err
 	}
 	return entry, previous, nil
@@ -1076,7 +1086,7 @@ func (service *DayService) applyConfirmedCycleStart(ctx context.Context, userID 
 	return entry, nil
 }
 
-func (service *DayService) applyPeriodAutoFillSideEffects(ctx context.Context, userID uint, dayStart time.Time, normalized DayEntryInput, previous priorDayState, now time.Time, location *time.Location) error {
+func (service *DayService) applyPeriodAutoFillSideEffects(ctx context.Context, userID uint, dayStart time.Time, normalized DayEntryInput, previous priorDayState, writtenAt time.Time, now time.Time, location *time.Location) error {
 	wasPeriod := previous.IsPeriod
 	if !normalized.IsPeriod && !wasPeriod {
 		return nil
@@ -1088,15 +1098,23 @@ func (service *DayService) applyPeriodAutoFillSideEffects(ctx context.Context, u
 	}
 
 	if normalized.IsPeriod {
-		return service.autoFillNewPeriodAnchor(ctx, userID, dayStart, wasPeriod, autoPeriodFillEnabled, periodLength, normalized.Flow, now, location)
+		return service.autoFillNewPeriodAnchor(ctx, userID, dayStart, writtenAt, wasPeriod, autoPeriodFillEnabled, periodLength, normalized.Flow, now, location)
 	}
-	if !autoPeriodFillEnabled {
-		return nil
+	// The days following first: that walk asks whether the day before this one
+	// is a period day, which the take-back below may change.
+	if autoPeriodFillEnabled {
+		if err := service.clearAutoFilledNeighborsIfBare(ctx, userID, dayStart, periodLength, previous.Flow, location); err != nil {
+			return err
+		}
 	}
-	return service.clearAutoFilledNeighborsIfBare(ctx, userID, dayStart, periodLength, previous.Flow, location)
+	// The rows this day's tick filled go whatever the setting says now.
+	if err := service.takeBackDaysFilledByTick(ctx, userID, dayStart, previous.periodRow(), location); err != nil {
+		return fmt.Errorf("%w: %v", ErrDayAutoFillApplyFailed, err)
+	}
+	return nil
 }
 
-func (service *DayService) autoFillNewPeriodAnchor(ctx context.Context, userID uint, dayStart time.Time, wasPeriod bool, autoPeriodFillEnabled bool, periodLength int, flow string, now time.Time, location *time.Location) error {
+func (service *DayService) autoFillNewPeriodAnchor(ctx context.Context, userID uint, dayStart time.Time, writtenAt time.Time, wasPeriod bool, autoPeriodFillEnabled bool, periodLength int, flow string, now time.Time, location *time.Location) error {
 	if location == nil {
 		location = time.UTC
 	}
@@ -1118,7 +1136,7 @@ func (service *DayService) autoFillNewPeriodAnchor(ctx context.Context, userID u
 			return fmt.Errorf("%w: %v", ErrDayAutoFillApplyFailed, err)
 		}
 	}
-	return service.fillRunningPeriodGap(ctx, userID, window, flow, location)
+	return service.fillRunningPeriodGap(ctx, userID, window, flow, writtenAt, location)
 }
 
 func (service *DayService) clearAutoFilledNeighborsIfBare(ctx context.Context, userID uint, dayStart time.Time, periodLength int, propagatedFlow string, location *time.Location) error {
@@ -1210,7 +1228,14 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 				return err
 			}
 		}
+		ticked, _, err := txService.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
+		if err != nil {
+			return ErrDayEntryLoadFailed
+		}
 		if err := txService.DeleteDailyLogByDate(ctx, userID, day, location); err != nil {
+			return err
+		}
+		if err := txService.takeBackDaysFilledByTick(ctx, userID, dayStart, ticked, location); err != nil {
 			return err
 		}
 		return txService.withdrawOnboardingStartOn(ctx, userID, dayStart)

@@ -488,7 +488,7 @@ func TestTopUpReadsAMissingLocationAsUTC(t *testing.T) {
 	seedTopUpRow(logs, 13, models.DailyLog{IsPeriod: true, Flow: models.FlowMedium})
 
 	now := time.Date(2026, time.February, 13, 12, 0, 0, 0, time.UTC)
-	if err := service.autoFillNewPeriodAnchor(context.Background(), topUpOwnerID, topUpDay(13), false, true, 5, models.FlowMedium, now, nil); err != nil {
+	if err := service.autoFillNewPeriodAnchor(context.Background(), topUpOwnerID, topUpDay(13), time.Time{}, false, true, 5, models.FlowMedium, now, nil); err != nil {
 		t.Fatalf("autoFillNewPeriodAnchor: %v", err)
 	}
 
