@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -285,13 +286,19 @@ func TestImportRestoresTheOnboardingStartOnlyWhereTheAccountHasNone(t *testing.T
 			if _, err := service.importAt(context.Background(), 1, payload, now, time.UTC); err != nil {
 				t.Fatal(err)
 			}
-			if wrote := len(users.updates) == 1; wrote != testCase.wantWrite {
-				t.Fatalf("writes = %v, want write=%v", users.updates, testCase.wantWrite)
-			}
-			if testCase.wantWrite {
-				if got := users.updates[0]["last_period_start"].(time.Time).Format("2006-01-02"); got != "2026-09-14" {
-					t.Fatalf("restored %s", got)
+			// The refresh of the derived settings after the restore writes too.
+			var starts []string
+			for _, update := range users.updates {
+				if start, ok := update["last_period_start"]; ok {
+					starts = append(starts, start.(time.Time).Format("2006-01-02"))
 				}
+			}
+			var want []string
+			if testCase.wantWrite {
+				want = []string{"2026-09-14"}
+			}
+			if !slices.Equal(starts, want) {
+				t.Fatalf("restored starts = %v, want %v", starts, want)
 			}
 		})
 	}
