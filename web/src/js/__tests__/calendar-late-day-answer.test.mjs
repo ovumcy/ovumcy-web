@@ -17,6 +17,7 @@ const PAGE = `<!doctype html><html lang="en"><body>
       <button type="button" data-day="${C}">14</button>
     </section>
     <aside id="day-editor">
+      <form id="delete" data-day-delete-form data-day-delete-date="${A}"></form>
       <form id="day" data-day-editor-form data-day-editor-date="${A}"
         data-settings-unsaved-prompt="Unsaved day" data-settings-unsaved-accept="Leave" data-settings-unsaved-cancel="Stay">
         <textarea name="notes">stored</textarea>
@@ -40,20 +41,43 @@ async function open(t) {
   const notes = panel.querySelector("[name=notes]");
   const asked = [];
   window.htmx = { ajax: (...args) => asked.push(args) };
-  /** Clicks a day as htmx sees it; the returned call answers, true if the panel took it. */
-  function request(date) {
+  // htmx 4's order: config:request for every trigger; before:request only for a
+  // request that goes out (not one it holds, drops or has declined); then
+  // before:swap and finally:request.
+  function trigger(elt, request) {
+    const detail = htmx4Detail({ elt, target: panel, request });
+    const fire = (name) =>
+      elt.dispatchEvent(new window.CustomEvent(name, { bubbles: true, cancelable: true, detail }));
+    fire("htmx:config:request");
+    return {
+      send: () => fire("htmx:before:request"),
+      /** True if the panel took the answer. */
+      swap: () => fire("htmx:before:swap"),
+      finish: () => fire("htmx:finally:request"),
+      fail() {
+        detail.ctx.status = "error: TypeError: Failed to fetch";
+        fire("htmx:finally:request");
+      },
+    };
+  }
+  function click(date) {
     const button = document.querySelector(`button[data-day="${date}"]`);
     button.click();
-    const detail = htmx4Detail({ elt: button, target: panel, request: { method: "GET", action: `/calendar/day/${date}` } });
-    button.dispatchEvent(new window.CustomEvent("htmx:config:request", { bubbles: true, detail }));
-    return () =>
-      button.dispatchEvent(new window.CustomEvent("htmx:before:swap", { bubbles: true, cancelable: true, detail }));
+    return trigger(button, { method: "GET", action: `/calendar/day/${date}` });
+  }
+  /** A day request that goes out at once; the returned call answers it. */
+  function request(date) {
+    const sent = click(date);
+    sent.send();
+    return sent.swap;
   }
   return {
     window,
     notes,
     asked,
     request,
+    click,
+    remove: () => trigger(document.getElementById("delete"), { method: "DELETE", action: `/api/v1/days/${A}` }),
     modal: () => document.getElementById("confirm-modal"),
     selected: () => document.querySelector("[data-calendar-view]").getAttribute("data-selected-date"),
     async choose(id) {
@@ -109,13 +133,41 @@ test("edits agreed to leave do not ask twice", async (t) => {
 
 test("a failed newest request leaves the grid on the day the panel shows", async (t) => {
   const page = await open(t);
-  const button = page.window.document.querySelector(`button[data-day="${B}"]`);
-  button.click();
-  const panel = page.window.document.getElementById("day-editor");
-  const detail = htmx4Detail({ elt: button, target: panel, request: { method: "GET", action: `/calendar/day/${B}` } });
-  const fire = (name) => button.dispatchEvent(new page.window.CustomEvent(name, { bubbles: true, detail }));
-  fire("htmx:config:request");
-  Object.assign(detail.ctx, htmx4Detail({ elt: button, successful: false }).ctx, { target: panel, request: detail.ctx.request });
-  fire("htmx:finally:request");
+  const b = page.click(B);
+  b.send();
+  b.fail();
   assert.equal(page.selected(), A);
+});
+
+test("a click htmx drops does not outrank the requests that go out", async (t) => {
+  const page = await open(t);
+  const first = page.click(B);
+  first.send();
+  const held = page.click(B);
+  page.click(B); // dropped: nothing more is ever fired for it
+  assert.equal(first.swap(), true);
+  first.finish();
+  held.send();
+  assert.equal(held.swap(), true);
+});
+
+test("a held click sent late does not outrank a day clicked after it", async (t) => {
+  const page = await open(t);
+  const first = page.click(B);
+  first.send();
+  const held = page.click(B);
+  const c = page.click(C);
+  c.send();
+  first.finish();
+  held.send();
+  assert.equal(c.swap(), true);
+  assert.equal(held.swap(), false);
+});
+
+test("a declined delete does not cancel the open day request", async (t) => {
+  const page = await open(t);
+  const b = page.click(B);
+  b.send();
+  page.remove().finish(); // declined at the confirm: no before:request
+  assert.equal(b.swap(), true);
 });
