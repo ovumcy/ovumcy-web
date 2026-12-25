@@ -521,28 +521,20 @@ func TestOnboardingWriteRoutesLetOnlyAClientWithoutAPageOmitTheBinding(t *testin
 
 // unguardedMutationReasons names every state-changing /api/v1 route behind a
 // session that does NOT mount the account binding, with the reason it does not
-// need it. Each one either demands a credential the request itself carries
-// (the account's current password, or a code bound to the account's own sealed
-// setup cookie), so a page of another account cannot send it for the account
-// now signed in; or it writes only after a fresh provider sign-in as the
+// need it. Each one either demands a code bound to the account's own sealed
+// setup cookie, so a page of another account cannot send it for the account
+// now signed in (a current password is no such check: two accounts may share
+// one); or it writes only after a fresh provider sign-in as the
 // session account's own identity; or it changes no setting and no data. A
 // reason names the check that refuses the cross-account case, never what the
 // route does not do: "stores nothing on the account" was false for every
 // step-up start, each of which writes the sealed step-up cookie.
 var unguardedMutationReasons = map[string]string{
-	"DELETE /api/v1/users/current":                     "erases the account; demands the current password",
-	"PUT /api/v1/users/current/password":               "changes the credential; demands the current password",
-	"POST /api/v1/users/current/password/step-up":      "seals a password for the session account; it is written only after a fresh provider sign-in as that account's own identity",
-	"POST /api/v1/users/current/recovery-code":         "regenerates the recovery code; demands the current password",
-	"PUT /api/v1/users/current/2fa":                    "verifies a code against the owner-bound sealed enrollment cookie",
-	"DELETE /api/v1/users/current/2fa":                 "disables two-factor; demands the current password",
-	"POST /api/v1/users/current/data-wipe/validate":    "checks the password; writes nothing",
-	"POST /api/v1/users/current/data-wipe":             "erases the data; demands the current password",
-	"POST /api/v1/users/current/oidc/link/step-up":     "starts the identity-link re-authentication; demands the current password",
-	"POST /api/v1/users/current/oidc/link/confirm":     "links only the identity in the owner-bound sealed pending-link cookie",
-	"POST /api/v1/users/current/oidc/link/cancel":      "clears this browser's pending-link cookie; changes no setting and no data",
-	"DELETE /api/v1/users/current/oidc/identities/:id": "unlinks an identity; demands the current password",
-	"DELETE /api/v1/sessions/current":                  "signs out; changes no setting and no data",
+	"POST /api/v1/users/current/password/step-up":  "seals a password for the session account; it is written only after a fresh provider sign-in as that account's own identity",
+	"PUT /api/v1/users/current/2fa":                "verifies a code against the owner-bound sealed enrollment cookie",
+	"POST /api/v1/users/current/oidc/link/confirm": "links only the identity in the owner-bound sealed pending-link cookie",
+	"POST /api/v1/users/current/oidc/link/cancel":  "clears this browser's pending-link cookie; changes no setting and no data",
+	"DELETE /api/v1/sessions/current":              "signs out; changes no setting and no data",
 }
 
 // boundRoutesDrivenElsewhere names the bound routes whose cross-account case
@@ -557,6 +549,16 @@ var boundRoutesDrivenElsewhere = map[string]string{
 	"POST /api/v1/users/current/sessions/step-up":  "TestSessionRevokeStepupStartRefusesAPageFromAnotherAccount",
 	"DELETE /api/v1/users/current/sessions/:id":    "TestDeviceSignOutRefusesAPageFromAnotherAccount",
 	"DELETE /api/v1/users/current/sessions":        "TestDeviceSignOutRefusesAPageFromAnotherAccount",
+	// Each of these ends the session or the account the shared fixture keeps
+	// using, so each case gets a fixture of its own.
+	"DELETE /api/v1/users/current":                     passwordFormBindingTest,
+	"PUT /api/v1/users/current/password":               passwordFormBindingTest,
+	"POST /api/v1/users/current/recovery-code":         passwordFormBindingTest,
+	"DELETE /api/v1/users/current/2fa":                 passwordFormBindingTest,
+	"POST /api/v1/users/current/data-wipe/validate":    passwordFormBindingTest,
+	"POST /api/v1/users/current/data-wipe":             passwordFormBindingTest,
+	"POST /api/v1/users/current/oidc/link/step-up":     passwordFormBindingTest,
+	"DELETE /api/v1/users/current/oidc/identities/:id": passwordFormBindingTest,
 }
 
 // accountBindingGuardMarker reads the shared guard body's own name back off a
@@ -810,6 +812,18 @@ func TestEveryRenderedSettingsWriteCarriesTheAccountBinding(t *testing.T) {
 	stepup := newOIDCStepupFixture(t, "settings-write-markup-stepup@example.com")
 	seedOtherDevice(t, stepup.database, stepup.user)
 	assertRenderedBindings(t, stepup.app, "/settings", stepup.authCookie, renderedDayFormAccount(t, stepup.app, stepup.authCookie, "/settings"), patterns, found)
+	// With a local password too, the same account renders the identity link
+	// form and the unlink form of its linked identity.
+	if err := stepup.database.Model(&models.User{}).Where("id = ?", stepup.user.ID).Update("local_auth_enabled", true).Error; err != nil {
+		t.Fatalf("give the linked account a local password: %v", err)
+	}
+	stepup.oidcStub.linkedIdentities = []services.LinkedOIDCIdentity{{ID: stepup.identity.ID, Issuer: stepup.identity.Issuer}}
+	assertRenderedBindings(t, stepup.app, "/settings", stepup.authCookie, renderedDayFormAccount(t, stepup.app, stepup.authCookie, "/settings"), patterns, found)
+	// The second-factor page renders the disable form while 2FA is on.
+	if err := fixture.database.Model(&models.User{}).Where("id = ?", fixture.first.ID).Update("totp_enabled", true).Error; err != nil {
+		t.Fatalf("turn 2FA on: %v", err)
+	}
+	assertRenderedBindings(t, fixture.app, "/settings/2fa", fixture.firstCookie, fixture.firstBinding, patterns, found)
 	// An account with no local password renders the erasure step-up starts in
 	// place of the password-confirmed erasure forms.
 	if err := fixture.database.Model(&models.User{}).Where("id = ?", fixture.first.ID).Update("local_auth_enabled", false).Error; err != nil {
@@ -822,10 +836,11 @@ func TestEveryRenderedSettingsWriteCarriesTheAccountBinding(t *testing.T) {
 	// the restore script reads data-import-account, and the explicit onboarding
 	// completion is not posted by any page.
 	withoutAForm := map[string]string{
-		"POST /api/v1/users/current/timezone":  "sent by the timezone sync script, from the binding on <body>",
-		"POST /api/v1/users/current/once-tips": "sent by the once-tip script, from the binding on <body>",
-		importJSONRouteName:                    "sent by the restore script, from data-import-account",
-		"POST /api/v1/onboarding/complete":     "posted by no page",
+		"POST /api/v1/users/current/timezone":           "sent by the timezone sync script, from the binding on <body>",
+		"POST /api/v1/users/current/once-tips":          "sent by the once-tip script, from the binding on <body>",
+		importJSONRouteName:                             "sent by the restore script, from data-import-account",
+		"POST /api/v1/users/current/data-wipe/validate": "sent by the password pre-check script, with the body of the form that names it",
+		"POST /api/v1/onboarding/complete":              "posted by no page",
 	}
 	for _, route := range guarded {
 		if _, exempt := withoutAForm[route]; exempt {

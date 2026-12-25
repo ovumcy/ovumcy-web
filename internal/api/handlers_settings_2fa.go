@@ -285,6 +285,9 @@ func (handler *Handler) VerifyTOTP2FAEnrollment(c fiber.Ctx) error {
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings")
 }
 
+// totpDisableAction is the audit action of a second-factor disable.
+const totpDisableAction = "settings.2fa.disable"
+
 // DisableTOTP2FA disables TOTP for the current user after verifying their
 // password and a second factor: a current authenticator code or the account's
 // unused recovery code, which the disable spends.
@@ -317,7 +320,7 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 	if err := handler.settingsService.VerifyReauth(disableBudget, attempt, user, password); err != nil {
 		if errors.Is(err, services.ErrSettingsReauthRateLimited) {
 			spec := totpDisableRateLimitedErrorSpec()
-			handler.logSecurityError(c, "settings.2fa.disable", spec)
+			handler.logSecurityError(c, totpDisableAction, spec)
 			return handler.respondMappedError(c, spec)
 		}
 		// The settings password refusal, like every other password-gated settings
@@ -326,7 +329,7 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 		// Kept on the auth-form channel so the plain-form refusal page keeps
 		// its back link to this page; only the copy changes.
 		spec := authFormErrorSpec(fiber.StatusUnauthorized, APIErrorCategoryUnauthorized, settingsInvalidPasswordErrorSpec().Key)
-		handler.logSecurityError(c, "settings.2fa.disable", spec, settingsReauthCauseField(err))
+		handler.logSecurityError(c, totpDisableAction, spec, settingsReauthCauseField(err))
 		return handler.respondMappedError(c, spec)
 	}
 
@@ -338,23 +341,23 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 		switch {
 		case errors.Is(err, services.ErrTOTPRateLimited):
 			spec := totpDisableRateLimitedErrorSpec()
-			handler.logSecurityError(c, "settings.2fa.disable", spec)
+			handler.logSecurityError(c, totpDisableAction, spec)
 			return handler.respondMappedError(c, spec)
 		case errors.Is(err, services.ErrTOTPDisableCodeMalformed):
 			return handler.respondMappedError(c, totpInvalidCodeErrorSpec())
 		case errors.Is(err, services.ErrTOTPDisableCodeInvalid):
-			handler.logSecurityError(c, "settings.2fa.disable", totpInvalidCodeErrorSpec())
+			handler.logSecurityError(c, totpDisableAction, totpInvalidCodeErrorSpec())
 			return handler.respondMappedError(c, totpInvalidCodeErrorSpec())
 		}
-		handler.logSecurityError(c, "settings.2fa.disable", totpInternalErrorSpec())
+		handler.logSecurityError(c, totpDisableAction, totpInternalErrorSpec())
 		return handler.respondMappedError(c, totpInternalErrorSpec())
 	}
 
 	if err := handler.totpService.DisableTOTP(c.Context(), user.ID, user.AuthSessionVersion, proof); err != nil {
 		if errors.Is(err, services.ErrAuthSessionVersionChanged) {
-			return handler.respondSignedOutRefusal(c, handler.refuseSessionRevokedDuring(c, "settings.2fa.disable", "totp_disable"))
+			return handler.respondSignedOutRefusal(c, handler.refuseSessionRevokedDuring(c, totpDisableAction, "totp_disable"))
 		}
-		handler.logSecurityError(c, "settings.2fa.disable", totpInternalErrorSpec())
+		handler.logSecurityError(c, totpDisableAction, totpInternalErrorSpec())
 		return handler.respondMappedError(c, totpInternalErrorSpec())
 	}
 	// Only a disable that committed clears the budgets: a correct password or
@@ -374,13 +377,13 @@ func (handler *Handler) DisableTOTP2FA(c fiber.Ctx) error {
 		user.RecoveryCodeHash = ""
 		user.RecoveryCodeRevealedAt = nil
 		panelOutcome, flashSlug = totpPanelDisabledRecoveryCodeUsed, "two_factor_disabled_recovery_code_used"
-		handler.logSecurityEvent(c, "settings.2fa.disable", "recovery_code_consumed")
+		handler.logSecurityEvent(c, totpDisableAction, "recovery_code_consumed")
 	}
 	// Logged before the reissue attempt below: DisableTOTP has already
 	// committed, so the event is true either way (precedent: "unlinked" before
 	// UnlinkOIDCIdentity's reissue).
-	handler.logSecurityEvent(c, "settings.2fa.disable", "disabled")
-	if _, ok := handler.refreshCurrentSession(c, user, "settings.2fa.disable"); !ok {
+	handler.logSecurityEvent(c, totpDisableAction, "disabled")
+	if _, ok := handler.refreshCurrentSession(c, user, totpDisableAction); !ok {
 		// Same stop-here reason as the enable arm above: the disable already
 		// committed, so the caller is told to sign in again rather than that it
 		// failed; refreshCurrentSession still logs authSessionCreateErrorSpec

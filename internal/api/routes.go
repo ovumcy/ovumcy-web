@@ -84,7 +84,7 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 
 	usersCurrent := users.Group("/current", handler.AuthRequired)
 	usersCurrent.Get("", handler.OwnerOnly, handler.GetCurrentUser)
-	usersCurrent.Delete("", handler.OwnerOnly, handler.DeleteAccount)
+	usersCurrent.Delete("", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(deleteAccountMutation), handler.DeleteAccount)
 	// Every settings write below that is not gated on a credential the request
 	// itself carries (the password routes further down) refuses a page rendered
 	// for another account; see RefuseSettingsFormFromAnotherAccount.
@@ -104,13 +104,13 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 	usersCurrent.Post("/timezone", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(timezoneSettingsMutation), handler.UpdateTimezone)
 	usersCurrent.Patch("/cycle", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(cycleSettingsMutation), handler.UpdateCycleSettings)
 	usersCurrent.Patch("/reminders", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(reminderSettingsMutation), handler.UpdateReminderSettings)
-	usersCurrent.Put("/password", handler.OwnerOnly, handler.ChangePassword)
+	usersCurrent.Put("/password", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount("auth.password_change"), handler.ChangePassword)
 	usersCurrent.Post("/password/step-up", handler.OwnerOnly, handler.StartLocalPasswordSetupReauth)
-	usersCurrent.Post("/recovery-code", handler.OwnerOnly, handler.RegenerateRecoveryCode)
+	usersCurrent.Post("/recovery-code", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount("auth.recovery_code_regenerate"), handler.RegenerateRecoveryCode)
 	usersCurrent.Put("/2fa", handler.OwnerOnly, handler.VerifyTOTP2FAEnrollment)
-	usersCurrent.Delete("/2fa", handler.OwnerOnly, handler.DisableTOTP2FA)
-	usersCurrent.Post("/data-wipe/validate", handler.OwnerOnly, handler.ValidateClearDataPassword)
-	usersCurrent.Post("/data-wipe", handler.OwnerOnly, handler.ClearAllData)
+	usersCurrent.Delete("/2fa", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount(totpDisableAction), handler.DisableTOTP2FA)
+	usersCurrent.Post("/data-wipe/validate", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount(clearDataValidateAction), handler.ValidateClearDataPassword)
+	usersCurrent.Post("/data-wipe", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(clearDataMutation), handler.ClearAllData)
 	usersCurrent.Post("/data-wipe/step-up", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(clearDataMutation), handler.StartClearDataStepupReauth)
 	usersCurrent.Post("/deletion/step-up", handler.OwnerOnly, handler.RefuseSettingsFormFromAnotherAccount(deleteAccountMutation), handler.StartDeleteAccountStepupReauth)
 	// Authenticated settings path for linking a NEW OIDC identity: the public
@@ -119,12 +119,12 @@ func registerV1APIRoutes(app *fiber.App, handler *Handler) {
 	// entry point — a fresh provider re-authentication gates the same
 	// permanent binding ConfirmAndLinkIdentity performs. The only other way in
 	// is the operator CLI (ovumcy link-oidc-identity).
-	usersCurrent.Post("/oidc/link/step-up", handler.OwnerOnly, handler.StartOIDCIdentityLinkStepup)
+	usersCurrent.Post("/oidc/link/step-up", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount(oidcIdentityLinkStepupAction), handler.StartOIDCIdentityLinkStepup)
 	// The step-up callback only parks the returned identity; the link is
 	// written here, from the owner's confirmation (WEB-401).
 	usersCurrent.Post("/oidc/link/confirm", handler.OwnerOnly, handler.ConfirmOIDCIdentityLink)
 	usersCurrent.Post("/oidc/link/cancel", handler.OwnerOnly, handler.CancelOIDCIdentityLink)
-	usersCurrent.Delete("/oidc/identities/:id", handler.OwnerOnly, handler.UnlinkOIDCIdentity)
+	usersCurrent.Delete("/oidc/identities/:id", handler.OwnerOnly, handler.RefuseSecurityFormFromAnotherAccount(oidcIdentityUnlinkAction), handler.UnlinkOIDCIdentity)
 	// Signed-in devices: end one other session, or every other session.
 	usersCurrent.Post("/sessions/step-up", handler.OwnerOnly, handler.RefuseAccountSettingsFormFromAnotherAccount(sessionRevokeStepupMutation), handler.StartSessionRevokeStepupReauth)
 	usersCurrent.Delete("/sessions/:id", handler.OwnerOnly, handler.RefuseAccountSettingsFormFromAnotherAccount(sessionRevokeMutation), handler.RevokeAuthSession)
