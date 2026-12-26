@@ -662,6 +662,7 @@
   "auth.error.sign_out_account_changed": "Ahora hay una sesión iniciada con otra cuenta, así que no se ha cerrado ninguna sesión.",
   "auth.sign_out_current_account": "Cerrar la sesión de la cuenta abierta ahora",
   "daylog.save_conflict": "Este día se cambió en otro dispositivo. Tu cambio no se ha guardado.",
+  "daylog.save_field_hidden": "Un campo de esta página se ha desactivado desde entonces en Ajustes, así que no se ha guardado nada. Copia lo que hayas escrito y vuelve a cargar la página.",
   "daylog.delete_changed": "Este día se cambió después de abrir la página, así que no se ha eliminado. Recarga la página para ver lo que contiene ahora.",
   "daylog.period_off_changed": "Este día ha cambiado desde que se abrió la página, así que no se ha quitado la menstruación ni se ha guardado nada. Vuelve a quitarla para ver qué cambia ahora.",
   "daylog.conflict_keep_mine": "Mantener el mío",

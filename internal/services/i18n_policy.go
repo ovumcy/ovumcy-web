@@ -179,6 +179,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"sign out form account changed":                   "auth.error.sign_out_account_changed",
 	"oidc link identity changed":                      "settings.error.oidc_link_identity_changed",
 	"day changed elsewhere":                           "daylog.save_conflict",
+	"day field hidden":                                "daylog.save_field_hidden",
 	"day changed before delete":                       "daylog.delete_changed",
 	"day period change needs review":                  "daylog.period_off_changed",
 	"stored day limit reached":                        "dashboard.error.day_limit",

@@ -662,6 +662,7 @@
   "auth.error.sign_out_account_changed": "You are now signed in to another account, so nobody was signed out.",
   "auth.sign_out_current_account": "Sign out of the account signed in now",
   "daylog.save_conflict": "This day was changed on another device. Your change was not saved.",
+  "daylog.save_field_hidden": "A field on this page has since been turned off in Settings, so nothing was saved. Copy anything you typed, then reload the page.",
   "daylog.delete_changed": "This day was changed after this page was opened, so it was not deleted. Reload the page to see what it holds now.",
   "daylog.period_off_changed": "This day has changed since this page was opened, so the period was not turned off and nothing was saved. Turn it off again to see what that changes now.",
   "daylog.conflict_keep_mine": "Keep mine",

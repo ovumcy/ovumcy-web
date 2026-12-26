@@ -3304,7 +3304,9 @@ paths:
             The form body carried `shown_day` (see `PATCH`) and the write would
             replace, or un-tick the period of, a day other than the one the page
             showed: the error key is `day changed elsewhere` or
-            `day period change needs review` (category `conflict`). Nothing is
+            `day period change needs review` (category `conflict`). It is
+            `day field hidden` when that body states a value that differs from
+            the stored one for a field the account has since hidden. Nothing is
             written. A request from a rendered day form whose account binding
             names another account is refused with the same status and the key
             `day form account changed`.
@@ -3409,10 +3411,23 @@ paths:
             Nothing is written, and the error key is `day changed elsewhere` (category
             `conflict`). Three cases never refuse the write: a field sent without a base, a
             field the body does not carry, and a stored value already equal to the value the
-            body writes (a re-sent write that already landed). An HTMX caller gets the
-            localized status fragment instead, keyed `daylog.save_conflict`. A request from a
+            body writes (a re-sent write that already landed).
+
+            A request that carries a `base_<key>` or `shown_day` is also refused this way
+            when it states a value that only exists beside a parent it does not state and
+            the stored day no longer has: a `flow` or a `cycle_start` answer on a day that is
+            no longer a period day, or `bbt_time`, `bbt_site`, `new_thermometer` or
+            `bbt_excluded` on a day that no longer holds a temperature.
+
+            An HTMX caller gets the localized status fragment instead, keyed
+            `daylog.save_conflict`. A request from a
             rendered day form whose account binding names another account is refused with the
             same status and the key `day form account changed`.
+
+            The key is `day field hidden` (`daylog.save_field_hidden`) when such a request,
+            sent as a form body, states a value that differs from the stored one for a field
+            the account has since hidden in Settings. A hidden field sent with its stored
+            value, or not sent at all, refuses nothing.
           content:
             text/html:
               schema: { type: string }

@@ -716,6 +716,9 @@ func (service *DayService) UpsertShownDayEntryAt(ctx context.Context, userID uin
 			existing = models.DailyLog{}
 			tickedFromStart = onboardingStartTicks(&models.User{LastPeriodStart: start}, dayStart, now, location)
 		}
+		if shown.Hidden.changes(existing) {
+			return DayEntryInput{}, ErrDayFieldHidden
+		}
 		before, err := txService.dayShownNow(ctx, userID, dayStart, now, location)
 		if err != nil {
 			return DayEntryInput{}, err
@@ -788,11 +791,17 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 			tickedFromStart = onboardingStartTicks(&models.User{LastPeriodStart: start}, dayStart, now, location)
 			existing.IsPeriod = tickedFromStart
 		}
+		if base.Shown != nil && base.Shown.Hidden.changes(existing) {
+			return DayEntryInput{}, ErrDayFieldHidden
+		}
 		written, err := NormalizeDayEntryInput(mergeDayEntryPatch(existing, patch, fields))
 		if err != nil {
 			return DayEntryInput{}, err
 		}
-		if dayEntryPatchConflicts(existing, written, fields, base) {
+		// Only a page write is refused for a dropped value: a caller with
+		// neither a base nor what it was shown is served as sent.
+		pageWrite := base.Fields != (DayEntryFields{}) || shown != nil
+		if dayEntryPatchConflicts(existing, written, fields, base) || (pageWrite && dayEntryDropsDependent(patch, written, fields)) {
 			return DayEntryInput{}, ErrDayEntryConflict
 		}
 		if shown != nil {

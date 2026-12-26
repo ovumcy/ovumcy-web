@@ -50,6 +50,13 @@ A restored file is read more leniently in some places and more strictly in other
   JavaScript, would replace a day that has changed since; when un-ticking the period would now do something
   other than what the page showed; or when clearing a temperature would drop details or an exclusion added since. A request
   without the field, as an API client sends, is not checked this way.
+- **Day value with nothing to attach to.** A partial day write from a page (one that sends `shown_day` or a
+  `base_` field) is refused when it states a flow or a cycle-start answer for a day that is no longer a
+  period day, or a temperature detail or exclusion for a day that no longer holds a temperature.
+- **Day field hidden since the page was opened.** A page write (`shown_day` or a `base_` field, form body)
+  that states a value differing from the stored one for a field the account has since hidden in Settings is
+  refused, and the message asks to reload. A hidden field sent with its stored value, or not sent, is left
+  as stored.
 - **Symptom changed elsewhere.** A symptom's edit form also sends the name and icon it showed (`base_name`,
   `base_icon`). A field left as shown is not written. An edited one is refused, with everything else in the
   form, when the stored value has changed since. A field sent without its base value is written as sent.
