@@ -139,7 +139,7 @@ func (handler *Handler) RestoreSymptom(c fiber.Ctx) error {
 		handler.logMutationError(c, symptomRestoreMutation, spec)
 		return handler.respondSymptomMutationError(c, user, spec, settingsSymptomSectionState{})
 	}
-	if err := handler.symptomService.RestoreSymptomForUser(c.Context(), user.ID, id); err != nil {
+	if err := handler.symptomService.RestoreSymptomFromPage(c.Context(), user.ID, id, optionalFormBodyValue(c, "base_name")); err != nil {
 		spec := mapSymptomRestoreError(err)
 		handler.logMutationError(c, symptomRestoreMutation, spec)
 		return handler.respondSymptomMutationError(c, user, spec, settingsSymptomSectionState{
@@ -169,7 +169,7 @@ func (handler *Handler) archiveSymptom(c fiber.Ctx) error {
 		handler.logMutationError(c, symptomArchiveMutation, spec)
 		return handler.respondSymptomMutationError(c, user, spec, settingsSymptomSectionState{})
 	}
-	if err := handler.symptomService.ArchiveSymptomForUser(c.Context(), user.ID, id, time.Now()); err != nil {
+	if err := handler.symptomService.ArchiveSymptomFromPage(c.Context(), user.ID, id, optionalFormBodyValue(c, "base_name"), time.Now()); err != nil {
 		spec := mapSymptomArchiveError(err)
 		handler.logMutationError(c, symptomArchiveMutation, spec)
 		return handler.respondSymptomMutationError(c, user, spec, settingsSymptomSectionState{

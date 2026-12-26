@@ -73,6 +73,8 @@ func mapSymptomArchiveError(err error) APIErrorSpec {
 	switch {
 	case errors.Is(err, services.ErrSymptomNotFound):
 		return settingsFormErrorSpec(fiber.StatusNotFound, APIErrorCategoryNotFound, "symptom not found")
+	case errors.Is(err, services.ErrSymptomChangedElsewhere):
+		return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "symptom changed elsewhere")
 	case errors.Is(err, services.ErrBuiltinSymptomHideForbidden):
 		return settingsFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "built-in symptom cannot be hidden")
 	// services.ErrArchiveSymptomFailed and an unrecognized error share the
@@ -90,6 +92,8 @@ func mapSymptomRestoreError(err error) APIErrorSpec {
 	switch {
 	case errors.Is(err, services.ErrSymptomNotFound):
 		return settingsFormErrorSpec(fiber.StatusNotFound, APIErrorCategoryNotFound, "symptom not found")
+	case errors.Is(err, services.ErrSymptomChangedElsewhere):
+		return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "symptom changed elsewhere")
 	case errors.Is(err, services.ErrBuiltinSymptomShowForbidden):
 		return settingsFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "built-in symptom cannot be restored")
 	case errors.Is(err, services.ErrSymptomNameAlreadyExists):

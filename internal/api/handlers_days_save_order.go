@@ -38,6 +38,15 @@ func parseDaySaveOrder(c fiber.Ctx) (services.SaveOrder, bool) {
 	return order, true
 }
 
+// optionalFormBodyValue is formBodyValue for a key whose absence means something
+// else than an empty value: nil when the form body does not carry it.
+func optionalFormBodyValue(c fiber.Ctx, key string) *string {
+	if values := formBodyValues(c, key); len(values) > 0 {
+		return &values[0]
+	}
+	return nil
+}
+
 // formBodyValues is formBodyValue for a key sent more than once.
 func formBodyValues(c fiber.Ctx, key string) []string {
 	if args := c.RequestCtx().PostArgs(); args.Has(key) {
