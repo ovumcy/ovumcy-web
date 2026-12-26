@@ -86,11 +86,16 @@ type changePasswordInput struct {
 
 type profileSettingsInput struct {
 	DisplayName string `json:"display_name" form:"display_name"`
+	// What the caller was shown; optional.
+	BaseDisplayName *string `json:"base_display_name"`
 }
 
 type interfaceSettingsInput struct {
 	Language string `json:"language" form:"language"`
 	Theme    string `json:"theme" form:"theme"`
+	// What the caller was shown, and the account's language then; optional.
+	BaseLanguage       *string `json:"base_language"`
+	BaseLanguageStored *string `json:"base_language_stored"`
 }
 
 // trackingSettingsInput is the published v1 JSON body of
@@ -166,4 +171,6 @@ type timezoneSettingsInput struct {
 // from a chosen 0.
 type reminderSettingsInput struct {
 	ReminderLeadDays *int `json:"reminder_lead_days"`
+	// What the caller was shown; optional.
+	BaseReminderLeadDays *int `json:"base_reminder_lead_days"`
 }

@@ -595,3 +595,11 @@ func TestFinalizeLocalPasswordSetupScopesTheWriteToTheActingOwner(t *testing.T) 
 		t.Fatalf("expected owner B's auth_session_version to be bumped to 2, got %d", gotB.AuthSessionVersion)
 	}
 }
+
+func (stub *stubSettingsUserRepo) ReplaceDisplayName(context.Context, uint, []string, string) (bool, error) {
+	return true, nil
+}
+
+func (stub *stubSettingsUserRepo) ReplaceInterfaceLanguage(context.Context, uint, []string, string) (bool, error) {
+	return true, nil
+}

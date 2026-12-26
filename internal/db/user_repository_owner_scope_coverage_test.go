@@ -130,6 +130,14 @@ func TestUserRepositoryRemainingScopedWritersRefuseZeroOwner(t *testing.T) {
 		"UpdateDisplayName": func() error {
 			return repo.UpdateDisplayName(ctx, 0, "x")
 		},
+		"ReplaceDisplayName": func() error {
+			_, err := repo.ReplaceDisplayName(ctx, 0, []string{""}, "x")
+			return err
+		},
+		"ReplaceInterfaceLanguage": func() error {
+			_, err := repo.ReplaceInterfaceLanguage(ctx, 0, []string{""}, "en")
+			return err
+		},
 		"UpdateInterfaceLanguage": func() error {
 			_, err := repo.UpdateInterfaceLanguage(ctx, 0, "en")
 			return err

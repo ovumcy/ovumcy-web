@@ -217,3 +217,11 @@ func TestPositivePregnancyTestNeverRewritesTheUsageGoal(t *testing.T) {
 		t.Fatalf("expected the owner's mode to survive, got %q", users.settings.UsageGoal)
 	}
 }
+
+func (repo *usageGoalRecordingRepo) ReplaceDisplayName(context.Context, uint, []string, string) (bool, error) {
+	return true, nil
+}
+
+func (repo *usageGoalRecordingRepo) ReplaceInterfaceLanguage(context.Context, uint, []string, string) (bool, error) {
+	return true, nil
+}

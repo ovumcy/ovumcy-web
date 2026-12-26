@@ -78,8 +78,10 @@ func (attempt ReauthAttempt) at() time.Time {
 
 type SettingsUserRepository interface {
 	UpdateDisplayName(ctx context.Context, userID uint, displayName string) error
+	ReplaceDisplayName(ctx context.Context, userID uint, from []string, displayName string) (bool, error)
 	UpdateUserTimezone(ctx context.Context, userID uint, timezone string) error
 	UpdateInterfaceLanguage(ctx context.Context, userID uint, language string) (bool, error)
+	ReplaceInterfaceLanguage(ctx context.Context, userID uint, from []string, language string) (bool, error)
 	UpdateReminderLeadDays(ctx context.Context, userID uint, leadDays int) error
 	UpdatePasswordAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int, passwordHash string, mustChangePassword bool) error
 	UpdatePasswordRecoveryCodeAndRevokeSessions(ctx context.Context, userID uint, expectedSessionVersion int, passwordHash string, recoveryHash string, mustChangePassword bool, beforeCommit func(sessionVersion int) error) error
@@ -245,6 +247,22 @@ func (service *SettingsService) UpdateDisplayName(ctx context.Context, userID ui
 	return service.users.UpdateDisplayName(ctx, userID, displayName)
 }
 
+// SaveShownDisplayName saves the name sent by a page that showed another or the
+// same one. The form holds this one value, so sending it untouched is a request
+// for it too: a name stored since is refused, never answered as saved.
+func (service *SettingsService) SaveShownDisplayName(ctx context.Context, userID uint, shown string, displayName string) error {
+	from := []string{shown, displayName}
+	// The page's base after its own save is what it sent, before normalizing.
+	if normalized, err := service.NormalizeDisplayName(shown); err == nil {
+		from = append(from, normalized)
+	}
+	replaced, err := service.users.ReplaceDisplayName(ctx, userID, from, displayName)
+	if err == nil && !replaced {
+		return ErrSettingsChangedSinceShown
+	}
+	return err
+}
+
 // PersistTimezone stores the owner's IANA timezone name, scoped to userID, but
 // only when it differs from the value already persisted. currentTimezone is the
 // value loaded on the authenticated user; newTimezone must be an IANA name the
@@ -296,6 +314,28 @@ func (service *SettingsService) SaveReminderLeadDays(ctx context.Context, userID
 		return false, err
 	}
 	return true, nil
+}
+
+// SaveShownReminderLeadDays is SaveReminderLeadDays for a page that showed
+// shown. Like the name, the value is the whole form (SaveShownDisplayName).
+func (service *SettingsService) SaveShownReminderLeadDays(ctx context.Context, userID uint, shown int, rawLeadDays int) error {
+	if rawLeadDays < MinReminderLeadDays || rawLeadDays > MaxReminderLeadDays {
+		return ErrReminderLeadDaysOutOfRange
+	}
+	return service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
+		user, err := txService.users.LoadSettingsByID(ctx, userID)
+		if err != nil {
+			return err
+		}
+		stored := NormalizeReminderLeadDays(user.ReminderLeadDays)
+		if stored == rawLeadDays {
+			return nil
+		}
+		if stored != shown {
+			return ErrSettingsChangedSinceShown
+		}
+		return txService.users.UpdateReminderLeadDays(ctx, userID, rawLeadDays)
+	})
 }
 
 // equalizeSettingsReauthTiming runs a bcrypt comparison against the same
@@ -716,6 +756,36 @@ func (service *SettingsService) SaveInterfaceLanguage(ctx context.Context, userI
 		return ErrSettingsInterfaceLanguageNotStored
 	}
 	return nil
+}
+
+// InterfaceLanguageBase is what an interface form was rendered with: the
+// language it showed, which is the browser's, and the one the account stored.
+type InterfaceLanguageBase struct {
+	Shown  *string
+	Stored *string
+}
+
+// SaveShownInterfaceLanguage is SaveInterfaceLanguage for a page that says what
+// it showed. It reports whether the language is the owner's choice of this save:
+// a language left as shown is not one and stays as stored, unless the account
+// has none yet. One picked on the page is refused when the stored language is
+// none of those the page knew of.
+func (service *SettingsService) SaveShownInterfaceLanguage(ctx context.Context, userID uint, language string, base InterfaceLanguageBase) (bool, error) {
+	if base.Shown == nil {
+		return true, service.SaveInterfaceLanguage(ctx, userID, language)
+	}
+	if language == *base.Shown {
+		return service.users.ReplaceInterfaceLanguage(ctx, userID, []string{""}, language)
+	}
+	from := []string{"", language, *base.Shown}
+	if base.Stored != nil {
+		from = append(from, *base.Stored)
+	}
+	replaced, err := service.users.ReplaceInterfaceLanguage(ctx, userID, from, language)
+	if err == nil && !replaced {
+		return false, ErrSettingsChangedSinceShown
+	}
+	return replaced, err
 }
 
 // SaveTrackingSettings persists the tracking preferences. The three section

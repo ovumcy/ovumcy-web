@@ -229,6 +229,7 @@
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="_method" value="PATCH">
       <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
+      <input type="hidden" name="base_reminder_lead_days" value="{{.ReminderLeadDays}}" autocomplete="off">
 
       {{/* One number, so one row: the label, the field and its own save sit on
            the same line instead of stacking four blocks deep. */}}

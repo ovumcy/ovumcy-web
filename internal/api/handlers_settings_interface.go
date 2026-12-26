@@ -43,13 +43,24 @@ func (handler *Handler) UpdateInterfaceSettings(c fiber.Ctx) error {
 	// browser renders from until then. `language` is already normalized against
 	// the shipped locales above, which is the precondition the service states.
 	// The theme has no account-side half — it stays client `localStorage`.
-	if err := handler.settingsService.SaveInterfaceLanguage(c.Context(), user.ID, language); err != nil {
-		return handler.respondMappedError(c, settingsInterfaceUpdateErrorSpec())
+	base := services.InterfaceLanguageBase{Shown: input.BaseLanguage, Stored: input.BaseLanguageStored}
+	if !hasJSONBody(c) {
+		base = services.InterfaceLanguageBase{Shown: formBase(c, "language"), Stored: formBase(c, "language_stored")}
 	}
-	// Read BEFORE the cookie below is rewritten: the language this very page was
-	// rendered in decides whether the save can be answered in place.
-	languageChanged := language != currentLanguage(c)
-	handler.setLanguageCookie(c, language)
+	chosen, err := handler.settingsService.SaveShownInterfaceLanguage(c.Context(), user.ID, language, base)
+	if err != nil {
+		return handler.respondMappedError(c, mapShownSettingsSaveError(err, settingsInterfaceUpdateErrorSpec()))
+	}
+	languageChanged := false
+	if chosen {
+		// Read BEFORE the cookie below is rewritten: the language this very page was
+		// rendered in decides whether the save can be answered in place.
+		languageChanged = language != currentLanguage(c)
+		handler.setLanguageCookie(c, language)
+	} else {
+		// Left as the page showed it, so neither store takes it back.
+		language = user.InterfaceLanguage
+	}
 	status := services.SettingsInterfaceUpdatedStatus
 
 	if acceptsJSON(c) {

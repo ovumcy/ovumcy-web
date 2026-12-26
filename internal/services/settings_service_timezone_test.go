@@ -141,3 +141,11 @@ func TestPersistTimezonePropagatesRepoError(t *testing.T) {
 		t.Fatal("expected wrote=false when the repo write failed")
 	}
 }
+
+func (repo *recordingTimezoneRepo) ReplaceDisplayName(context.Context, uint, []string, string) (bool, error) {
+	return true, nil
+}
+
+func (repo *recordingTimezoneRepo) ReplaceInterfaceLanguage(context.Context, uint, []string, string) (bool, error) {
+	return true, nil
+}
