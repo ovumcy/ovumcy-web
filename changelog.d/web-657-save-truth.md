@@ -9,7 +9,7 @@
   the days that go. Which tick filled a day is recorded from this release on, so days filled before the upgrade stay
   and are un-ticked one by one.
 - **A field turned off in Settings while a page save is running** is no longer written with "Saved"; the page is
-  told to reload.
+  told to reload. An older page opened without the field no longer clears it either, once it is turned on again.
 - **An outdated Settings page no longer hides or shows a symptom that was renamed since.** It is told that the
   symptom changed, and shows its current name.
 - **An outdated page no longer puts an older time zone back** when another device has stored a newer one.

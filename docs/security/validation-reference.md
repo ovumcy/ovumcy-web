@@ -64,8 +64,9 @@ A restored file is read more leniently in some places and more strictly in other
   period day, or a temperature detail or exclusion for a day that no longer holds a temperature.
 - **Day field hidden since the page was opened.** A page write (`shown_day` or a `base_` field, form body)
   that states a value differing from the stored one for a field the account has since hidden in Settings is
-  refused, and the message asks to reload. The settings are read in the write's own transaction. A hidden field sent with its stored value, or not sent, is left
-  as stored.
+  refused, and the message asks to reload. The settings are read in the write's own transaction. A hidden field
+  sent with its stored value, or not sent, is left as stored. A page opened while the field was hidden does not know its value: once it is shown again, a delete
+  or a full save without JavaScript from that page is refused.
 - **Cycle-start answer that no longer applies.** The day form asks whether a new cycle begins on the day. When
   the cycle starts have changed since and the day can no longer be marked by a yes, a page write (`shown_day`
   or a `base_` field) carrying that yes is refused whole, and the page asks the question again. A day that

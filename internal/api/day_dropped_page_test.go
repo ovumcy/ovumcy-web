@@ -217,6 +217,42 @@ func TestAFieldHiddenSinceThePageRenderedIsRefusedPostgres(t *testing.T) {
 	aFieldHiddenSinceThePageRenderedIsRefused(t, true)
 }
 
+// A page rendered while a field was hidden posts no such field. Once the field is
+// shown again, a full write from that page would read as clearing it.
+func aFieldShownAgainSinceThePageRenderedIsKept(t *testing.T, postgres bool) {
+	for name, test := range hiddenDayFieldCases() {
+		t.Run(name, func(t *testing.T) {
+			page := trackedDayPage(t, postgres, "reshown-"+name+"@example.com", hiddenDaySeed())
+			page.setAccount(t, test.hide)
+			shown := page.shown(t)
+			again := map[string]any{}
+			for column, value := range test.hide {
+				again[column] = !value.(bool)
+			}
+			page.setAccount(t, again)
+			before := page.stored(t)
+
+			for _, method := range []string{http.MethodPut, http.MethodDelete} {
+				if response := page.send(t, method, url.Values{"mood": {"3"}, "shown_day": {shown}}); response.StatusCode != http.StatusConflict {
+					t.Fatalf("%s from the older page: status %d, want 409", method, response.StatusCode)
+				}
+			}
+			if after := page.stored(t); after.ID != before.ID || !after.UpdatedAt.Equal(before.UpdatedAt) {
+				t.Fatal("a refused write touched the day")
+			}
+			// A partial write leaves out what it does not know.
+			assertStatusCode(t, page.send(t, http.MethodPatch, url.Values{"mood": {"3"}, "base_mood": {""}, "shown_day": {shown}}), http.StatusOK)
+			if after := page.stored(t); after.Notes != "kept" || after.BBT == nil || after.BBTSite != "oral" || after.Mood != 3 {
+				t.Fatalf("a partial write lost a value: %+v", after)
+			}
+		})
+	}
+}
+
+func TestAFieldShownAgainSinceThePageRenderedIsKept(t *testing.T) {
+	aFieldShownAgainSinceThePageRenderedIsKept(t, false)
+}
+
 // A page rendered after the fields were hidden posts none of them, and both of
 // its write shapes save over a day that still stores their values.
 func anUpToDatePageSavesBesideHiddenValues(t *testing.T, postgres bool) {

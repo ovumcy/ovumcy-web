@@ -75,6 +75,36 @@ func (service *DayService) refuseHiddenDayFields(ctx context.Context, userID uin
 	return nil
 }
 
+// unshownDayValues names the stored values of a day that the account hides: a
+// form rendered now leaves their fields out. A full write reads a field it does
+// not carry as cleared, so once the field is shown again an older page's write
+// would clear a value that page never had.
+func unshownDayValues(user *models.User, entry models.DailyLog) []string {
+	visibility := TrackingVisibilityForUser(user)
+	hidden := DayEntryFields{
+		SexActivity:     visibility.SexChipHidden(),
+		BBT:             visibility.BBTFieldHidden(),
+		BBTExcluded:     visibility.BBTFieldHidden(),
+		BBTTime:         visibility.BBTDetailsHidden(),
+		BBTSite:         visibility.BBTDetailsHidden(),
+		NewThermometer:  visibility.BBTDetailsHidden(),
+		CervicalMucus:   visibility.CervicalMucusHidden(),
+		MucusSensation:  visibility.CervicalMucusHidden(),
+		MucusAppearance: visibility.CervicalMucusHidden(),
+		LHTest:          visibility.LHTestHidden(),
+		CycleFactorKeys: visibility.CycleFactorsHidden(),
+		Notes:           visibility.NotesFieldHidden(),
+	}
+	stored, empty := normalizedStoredDayEntry(entry), normalizedStoredDayEntry(models.DailyLog{})
+	var names []string
+	for _, field := range dayFields {
+		if field.named(hidden) && !field.equal(stored, empty) {
+			names = append(names, field.name)
+		}
+	}
+	return names
+}
+
 // applyCycleStartAnswer carries out the yes of the cycle-start question. A page
 // whose yes left the day unmarked is refused; a day that already is a cycle start
 // is the answer carried out. Any other caller keeps the saved day and reads from
