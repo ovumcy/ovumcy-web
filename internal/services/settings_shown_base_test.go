@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -192,5 +193,31 @@ func TestAShownTrackingOrCycleSaveReadsWhatIsStored(t *testing.T) {
 				t.Fatalf("a failed read: err=%v writes=%d", err, users.writes)
 			}
 		})
+	}
+}
+
+// Every member changed on the page reaches its own column, a section in its
+// stored, inverted spelling.
+func TestAShownTrackingSaveWritesEveryChangedColumn(t *testing.T) {
+	no, unit, weekStart := false, "c", "sunday"
+	users := newShownSettingsUsers(models.User{TemperatureUnit: "c", WeekStartsOn: "sunday", HideSexChip: true, HideCycleFactors: true, HideNotesField: true})
+	saved, err := NewSettingsService(users).SaveTrackingSettings(context.Background(), 1, TrackingSettingsUpdate{
+		TrackBBT: true, TemperatureUnit: "f", TrackCervicalMucus: true, TrackLHTest: true, TrackBBTDetails: true,
+		Visibility:           TrackingVisibility{ShowSexChip: true, ShowCycleFactors: true, ShowNotesField: true},
+		ShowHistoricalPhases: true, WeekStartsOn: "monday",
+		Base: TrackingSettingsBase{TrackBBT: &no, TrackLHTest: &no, TrackCervicalMucus: &no, TrackBBTDetails: &no,
+			ShowSexChip: &no, ShowCycleFactors: &no, ShowNotesField: &no, ShowHistoricalPhases: &no,
+			TemperatureUnit: &unit, WeekStartsOn: &weekStart},
+	})
+	if err != nil || !saved.TrackBBT || !saved.Visibility.ShowNotesField {
+		t.Fatalf("save: err=%v saved=%+v", err, saved)
+	}
+	want := map[string]any{
+		"track_bbt": true, "temperature_unit": "f", "track_cervical_mucus": true, "track_lh_test": true, "track_bbt_details": true,
+		"hide_sex_chip": false, "hide_cycle_factors": false, "hide_notes_field": false,
+		"show_historical_phases": true, "week_starts_on": "monday",
+	}
+	if !maps.Equal(users.updates, want) {
+		t.Fatalf("columns written: %v, want %v", users.updates, want)
 	}
 }
