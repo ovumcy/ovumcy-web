@@ -2014,6 +2014,27 @@ components:
         week_starts_on:
           type: string
           enum: [sunday, monday]
+        base_track_bbt:
+          type: boolean
+          description: >-
+            Optional, as is every `base_` member: what the caller was shown for
+            the member of the same name. With it, a member equal to its base is
+            left as stored, and the answer carries the stored value. A member
+            without one is written as sent. The bundled settings form sends
+            them all.
+        base_temperature_unit:
+          type: string
+          enum: [c, f]
+        base_track_cervical_mucus: { type: boolean }
+        base_track_lh_test: { type: boolean }
+        base_track_bbt_details: { type: boolean }
+        base_hide_sex_chip: { type: boolean }
+        base_hide_cycle_factors: { type: boolean }
+        base_hide_notes_field: { type: boolean }
+        base_show_historical_phases: { type: boolean }
+        base_week_starts_on:
+          type: string
+          enum: [sunday, monday]
 
     TimezoneSettings:
       type: object
@@ -4105,6 +4126,13 @@ paths:
               schema: { $ref: '#/components/schemas/TrackingSettingsUpdated' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >-
+            `settings changed elsewhere`: a member with a `base_` differs both
+            from that base and from the stored value. Nothing was written.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
 

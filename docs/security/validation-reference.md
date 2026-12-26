@@ -48,6 +48,10 @@ A restored file is read more leniently in some places and more strictly in other
 - **Last period start changed during onboarding.** Step 1 and its "later" answer also send the stored start
   the page showed (`shown_start`). Nothing is written when the stored start has changed since, unless it
   already equals what the answer would leave. A request without the field is not checked.
+- **Settings changed elsewhere.** The Settings forms also send what each value was rendered with
+  (`base_<name>`). Only a value changed on the page is written, so a page opened earlier puts nothing back.
+  A value changed both on the page and since it was opened, to two different values, is refused with
+  everything else in the form. A request without these fields, as an API client sends, is written as sent.
 - **Day changed since the page was opened.** A day form also sends a fingerprint of the day as the page
   showed it (`shown_day`). Nothing is written when a delete from that page, or a full save without
   JavaScript, would replace a day that has changed since; when un-ticking the period would now do something

@@ -705,9 +705,29 @@ func (service *SettingsService) SaveInterfaceLanguage(ctx context.Context, userI
 // SaveTrackingSettings persists the tracking preferences. The three section
 // toggles arrive positive and are written in the stored, inverted spelling
 // through TrackingVisibility.HiddenColumns — the one place that negation lives.
-func (service *SettingsService) SaveTrackingSettings(ctx context.Context, userID uint, settings TrackingSettingsUpdate) error {
+//
+// It returns the bundle the row holds afterwards, which differs from the one
+// sent where Base says the page left a value alone.
+func (service *SettingsService) SaveTrackingSettings(ctx context.Context, userID uint, settings TrackingSettingsUpdate) (TrackingSettingsUpdate, error) {
 	hidden := settings.Visibility.HiddenColumns()
-	return service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
+	saved := settings
+	err := service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
+		if settings.Base != (TrackingSettingsBase{}) {
+			// Read in the transaction that writes, behind the owner row's lock.
+			stored, err := txService.users.LoadSettingsByID(ctx, userID)
+			if err != nil {
+				return err
+			}
+			columns, merged, err := settleTrackingSettings(settings, stored)
+			if err != nil {
+				return err
+			}
+			saved = merged
+			if len(columns) == 0 {
+				return nil
+			}
+			return txService.users.UpdateByID(ctx, userID, columns)
+		}
 		return txService.users.UpdateByID(ctx, userID, map[string]any{
 			"track_bbt":              settings.TrackBBT,
 			"temperature_unit":       NormalizeTemperatureUnit(settings.TemperatureUnit),
@@ -721,6 +741,7 @@ func (service *SettingsService) SaveTrackingSettings(ctx context.Context, userID
 			"week_starts_on":         NormalizeWeekStart(settings.WeekStartsOn),
 		})
 	})
+	return saved, err
 }
 
 func (service *SettingsService) LoadSettings(ctx context.Context, userID uint) (models.User, error) {

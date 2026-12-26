@@ -873,6 +873,7 @@
   "settings.success.webhook_updated_labels_off": "Tetapan webhook dikemas kini. Hos telah berubah, jadi label peringatan tidak lagi dihantar; hidupkan semula bagi setiap peringatan.",
   "settings.error.invalid_webhook_url": "Masukkan URL webhook http:// atau https:// yang sah.",
   "settings.error.webhook_url_unreadable": "Instans ini tidak lagi dapat membaca titik akhir yang disimpan, jadi membiarkan ruangan kosong tidak akan mengekalkan apa-apa. Masukkan titik akhir baharu, atau tarik balik yang tersimpan.",
+  "settings.error.settings_changed": "Tetapan ini telah diubah di tempat lain selepas halaman ini dimuatkan. Tiada apa-apa disimpan. Muat semula halaman dan buat perubahan anda sekali lagi.",
   "settings.error.period_start_changed": "Tarikh mula haid telah diubah selepas halaman ini dimuatkan. Tiada apa-apa disimpan. Muat semula halaman dan buat perubahan anda sekali lagi.",
   "settings.error.webhook_save_conflict": "Tetapan webhook diubah di tempat lain selepas halaman ini dimuatkan. Tiada apa-apa disimpan; semak tetapan semasa dan cuba lagi.",
   "settings.error.cycle_day_reminder_changed": "Peringatan ini atau alamat pemberitahuan telah diubah di tempat lain selepas halaman ini dimuatkan. Tiada apa-apa disimpan; semak tetapan semasa dan cuba lagi.",

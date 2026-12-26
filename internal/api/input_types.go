@@ -111,6 +111,18 @@ type trackingSettingsInput struct {
 	HideNotesField       bool   `json:"hide_notes_field" form:"hide_notes_field"`
 	ShowHistoricalPhases bool   `json:"show_historical_phases" form:"show_historical_phases"`
 	WeekStartsOn         string `json:"week_starts_on" form:"week_starts_on"`
+
+	// What the caller was shown for each member; all optional.
+	BaseTrackBBT             *bool   `json:"base_track_bbt"`
+	BaseTemperatureUnit      *string `json:"base_temperature_unit"`
+	BaseTrackCervicalMucus   *bool   `json:"base_track_cervical_mucus"`
+	BaseTrackLHTest          *bool   `json:"base_track_lh_test"`
+	BaseTrackBBTDetails      *bool   `json:"base_track_bbt_details"`
+	BaseHideSexChip          *bool   `json:"base_hide_sex_chip"`
+	BaseHideCycleFactors     *bool   `json:"base_hide_cycle_factors"`
+	BaseHideNotesField       *bool   `json:"base_hide_notes_field"`
+	BaseShowHistoricalPhases *bool   `json:"base_show_historical_phases"`
+	BaseWeekStartsOn         *string `json:"base_week_starts_on"`
 }
 
 // webhookSettingsInput is the transport shape of the webhook-settings form

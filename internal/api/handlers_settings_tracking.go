@@ -18,8 +18,10 @@ func (handler *Handler) UpdateTrackingSettings(c fiber.Ctx) error {
 		return handler.failMutation(c, trackingSettingsMutation, settingsInvalidInputErrorSpec())
 	}
 
-	if err := handler.settingsService.SaveTrackingSettings(c.Context(), user.ID, update); err != nil {
-		return handler.failMutation(c, trackingSettingsMutation, ownerSessionRefusalOrSpec(err, settingsTrackingUpdateErrorSpec()))
+	// From here `update` is what the row holds, which the answer echoes.
+	update, err = handler.settingsService.SaveTrackingSettings(c.Context(), user.ID, update)
+	if err != nil {
+		return handler.failMutation(c, trackingSettingsMutation, mapShownSettingsSaveError(err, settingsTrackingUpdateErrorSpec()))
 	}
 
 	handler.settingsService.ApplyTrackingSettings(user, update)
@@ -81,10 +83,34 @@ func parseTrackingSettingsInput(c fiber.Ctx) (services.TrackingSettingsUpdate, e
 			}),
 			ShowHistoricalPhases: input.ShowHistoricalPhases,
 			WeekStartsOn:         input.WeekStartsOn,
+			Base: services.TrackingSettingsBase{
+				TrackBBT:             input.BaseTrackBBT,
+				TemperatureUnit:      input.BaseTemperatureUnit,
+				TrackCervicalMucus:   input.BaseTrackCervicalMucus,
+				TrackLHTest:          input.BaseTrackLHTest,
+				TrackBBTDetails:      input.BaseTrackBBTDetails,
+				ShowSexChip:          negatedBase(input.BaseHideSexChip),
+				ShowCycleFactors:     negatedBase(input.BaseHideCycleFactors),
+				ShowNotesField:       negatedBase(input.BaseHideNotesField),
+				ShowHistoricalPhases: input.BaseShowHistoricalPhases,
+				WeekStartsOn:         input.BaseWeekStartsOn,
+			},
 		}, nil
 	}
 
 	return services.TrackingSettingsUpdate{
+		Base: services.TrackingSettingsBase{
+			TrackBBT:             formBaseBool(c, "track_bbt"),
+			TemperatureUnit:      formBase(c, "temperature_unit"),
+			TrackCervicalMucus:   formBaseBool(c, "track_cervical_mucus"),
+			TrackLHTest:          formBaseBool(c, "track_lh_test"),
+			TrackBBTDetails:      formBaseBool(c, "track_bbt_details"),
+			ShowSexChip:          formBaseBool(c, "show_sex_chip"),
+			ShowCycleFactors:     formBaseBool(c, "show_cycle_factors"),
+			ShowNotesField:       formBaseBool(c, "show_notes_field"),
+			ShowHistoricalPhases: formBaseBool(c, "show_historical_phases"),
+			WeekStartsOn:         formBase(c, "week_starts_on"),
+		},
 		TrackBBT:           services.ParseBoolLike(formBodyValue(c, "track_bbt")),
 		TemperatureUnit:    formBodyValue(c, "temperature_unit"),
 		TrackCervicalMucus: services.ParseBoolLike(formBodyValue(c, "track_cervical_mucus")),

@@ -251,6 +251,47 @@
     });
   }
 
+  // A Settings form posts what each value was rendered with (base_<name>), and
+  // the server writes only what differs from it.
+  function settingsBaseFields(form) {
+    return form && form.querySelectorAll
+      ? Array.prototype.slice.call(form.querySelectorAll('input[type="hidden"][name^="base_"]'))
+      : [];
+  }
+
+  // A saved page is not re-rendered: what the accepted request sent is the base
+  // from here on. An unticked box is absent from the body.
+  function rememberSavedBases(form, body) {
+    settingsBaseFields(form).forEach(function (field) {
+      var name = field.name.slice("base_".length);
+      var control = form.querySelector('[name="' + name + '"]');
+      if (!control || !body) {
+        return;
+      }
+      if (control.type === "checkbox") {
+        field.value = body.has(name) ? "true" : "false";
+      } else if (body.has(name)) {
+        field.value = String(body.get(name));
+      }
+    });
+  }
+
+  document.addEventListener(HTMX_EVENT.beforeRequest, function (event) {
+    var detail = htmxDetail(event);
+    var body = settingsRequestBody(detail);
+    // A save that waited behind another carries the bases it was built with.
+    settingsBaseFields(body ? detail.elt : null).forEach(function (field) {
+      body.set(field.name, field.value);
+    });
+  });
+
+  document.addEventListener(HTMX_EVENT.requestDone, function (event) {
+    var detail = htmxDetail(event);
+    if (detail.finished && settingsSaveAccepted(detail)) {
+      rememberSavedBases(detail.elt, settingsRequestBody(detail));
+    }
+  });
+
   // The server refuses a Settings value with a 200 that carries the error text.
   function settingsSaveAccepted(detail) {
     return detail.successful && !parseServerStatusError(detail.xhr.responseText);

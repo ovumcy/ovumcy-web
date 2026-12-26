@@ -906,6 +906,7 @@
   "settings.success.webhook_updated_labels_off": "Impostazioni del webhook aggiornate. L'host è cambiato, quindi le etichette dei promemoria non vengono più inviate; riattiva l'opzione per ogni promemoria.",
   "settings.error.invalid_webhook_url": "Inserisci un URL del webhook valido con http:// o https://.",
   "settings.error.webhook_url_unreadable": "Questa istanza non riesce più a leggere l'endpoint memorizzato, quindi lasciare il campo vuoto non ha nulla da conservare. Inserisci un nuovo endpoint oppure ritira quello memorizzato.",
+  "settings.error.settings_changed": "Queste impostazioni sono state modificate altrove dopo il caricamento di questa pagina. Non è stato salvato nulla. Ricarica la pagina e ripeti la modifica.",
   "settings.error.period_start_changed": "La data di inizio del ciclo mestruale è stata modificata dopo il caricamento di questa pagina. Non è stato salvato nulla. Ricarica la pagina e ripeti la modifica.",
   "settings.error.webhook_save_conflict": "Le impostazioni del webhook sono state modificate altrove dopo il caricamento di questa pagina. Non è stato salvato nulla; controlla le impostazioni attuali e riprova.",
   "settings.error.cycle_day_reminder_changed": "Questo promemoria o l'indirizzo delle notifiche è stato modificato altrove dopo il caricamento di questa pagina. Non è stato salvato nulla; controlla le impostazioni attuali e riprova.",

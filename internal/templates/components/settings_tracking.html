@@ -24,6 +24,18 @@
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="_method" value="PATCH">
       <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
+      {{/* What each control below was rendered with: the save writes only what
+           differs from it, so an outdated page puts nothing back. */}}
+      <input type="hidden" name="base_track_bbt" value="{{.TrackBBT}}" autocomplete="off">
+      <input type="hidden" name="base_temperature_unit" value="{{.TemperatureUnit}}" autocomplete="off">
+      <input type="hidden" name="base_track_cervical_mucus" value="{{.TrackCervicalMucus}}" autocomplete="off">
+      <input type="hidden" name="base_track_lh_test" value="{{.TrackLHTest}}" autocomplete="off">
+      <input type="hidden" name="base_track_bbt_details" value="{{.TrackBBTDetails}}" autocomplete="off">
+      <input type="hidden" name="base_show_sex_chip" value="{{.ShowSexChip}}" autocomplete="off">
+      <input type="hidden" name="base_show_cycle_factors" value="{{.ShowCycleFactors}}" autocomplete="off">
+      <input type="hidden" name="base_show_notes_field" value="{{.ShowNotesField}}" autocomplete="off">
+      <input type="hidden" name="base_show_historical_phases" value="{{.ShowHistoricalPhases}}" autocomplete="off">
+      <input type="hidden" name="base_week_starts_on" value="{{.WeekStartsOn}}" autocomplete="off">
 
       {{/* No helper line under these five toggles. Each one used to carry two
            sentences: the first restated its own label (under "Show BBT field",

@@ -46,7 +46,8 @@ var ownerSessionSettingsWrites = []settingsWrite{
 		return err
 	}},
 	{"tracking", func(ctx context.Context, service *SettingsService, userID uint) error {
-		return service.SaveTrackingSettings(ctx, userID, TrackingSettingsUpdate{TrackBBT: true, TemperatureUnit: "c"})
+		_, err := service.SaveTrackingSettings(ctx, userID, TrackingSettingsUpdate{TrackBBT: true, TemperatureUnit: "c"})
+		return err
 	}},
 	{"timezone", func(ctx context.Context, service *SettingsService, userID uint) error {
 		_, err := service.PersistTimezone(ctx, userID, "", "Europe/Berlin")

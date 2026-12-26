@@ -906,6 +906,7 @@
   "settings.success.webhook_updated_labels_off": "Webhook settings updated. The host changed, so reminder labels are no longer sent; turn that on again for each reminder.",
   "settings.error.invalid_webhook_url": "Enter a valid http:// or https:// webhook URL.",
   "settings.error.webhook_url_unreadable": "This instance can no longer read the stored endpoint, so leaving the field blank has nothing to keep. Enter a new endpoint, or withdraw the stored one.",
+  "settings.error.settings_changed": "These settings were changed elsewhere after this page loaded. Nothing was saved. Reload the page and make your change again.",
   "settings.error.period_start_changed": "The period start date was changed after this page loaded. Nothing was saved. Reload the page and make your change again.",
   "settings.error.webhook_save_conflict": "Webhook settings were changed elsewhere after this page loaded. Nothing was saved; check the current settings and try again.",
   "settings.error.cycle_day_reminder_changed": "This reminder or the notification address was changed elsewhere after this page loaded. Nothing was saved; check the current settings and try again.",
