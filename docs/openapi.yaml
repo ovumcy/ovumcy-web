@@ -1954,6 +1954,11 @@ components:
             Days ahead the dashboard period/ovulation reminder appears. A value
             outside 0–14, or a JSON body without the member, is refused with 400
             `invalid reminder lead days`.
+        base_reminder_lead_days:
+          type: integer
+          description: >-
+            Optional: the value the caller was shown. With it, a value stored
+            since refuses the request with 409, unless it is the one sent.
 
     CurrentUser:
       type: object
@@ -1982,6 +1987,11 @@ components:
             whose trimmed form fits is accepted. Markup (`<`, `>`) and control
             characters are rejected, not stripped. An empty value clears the
             display name.
+        base_display_name:
+          type: string
+          description: >-
+            Optional: the name the caller was shown. With it, a name stored
+            since refuses the request with 409, unless it is the one sent.
 
     InterfaceSettings:
       type: object
@@ -2001,6 +2011,17 @@ components:
         theme:
           type: string
           enum: [light, dark, system]
+        base_language:
+          type: string
+          description: >-
+            Optional: the language the caller was shown. A `language` equal to
+            it is no choice: the stored one and the cookie are left, unless the
+            account has no language yet, and the answer carries the stored one.
+        base_language_stored:
+          type: string
+          description: >-
+            Optional, beside `base_language`: the account's language when the
+            page was rendered, `""` for none.
 
     TrackingSettings:
       type: object
@@ -4099,6 +4120,13 @@ paths:
               example:
                 error: "csrf_refused"
                 error_detail: { key: "csrf_refused", category: "forbidden", target: "global" }
+        '409':
+          description: >-
+            `settings changed elsewhere`: the stored name is neither
+            `base_display_name` nor the one sent. Nothing was written.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -4129,6 +4157,13 @@ paths:
               schema: { $ref: '#/components/schemas/InterfaceSettingsUpdated' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >-
+            `settings changed elsewhere`: the request changes the
+            language, and the stored one is none of the languages it names. Nothing was written.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -4993,6 +5028,13 @@ paths:
               schema: { $ref: '#/components/schemas/RemindersUpdated' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >-
+            `settings changed elsewhere`: the stored value is neither
+            `base_reminder_lead_days` nor the one sent. Nothing was written.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
 

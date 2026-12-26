@@ -25,6 +25,9 @@
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="_method" value="PATCH">
       <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
+      {{/* The language drawn here is the browser's; the account may hold another. */}}
+      {{range .LanguageOptions}}{{if .Active}}<input type="hidden" name="base_language" value="{{.Code}}" autocomplete="off">{{end}}{{end}}
+      {{with .CurrentUser}}<input type="hidden" name="base_language_stored" value="{{.InterfaceLanguage}}" autocomplete="off">{{end}}
 
       <div class="settings-interface-grid">
         <section class="settings-interface-panel settings-interface-language-panel space-y-3" data-settings-language-panel>

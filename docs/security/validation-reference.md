@@ -51,7 +51,9 @@ A restored file is read more leniently in some places and more strictly in other
 - **Settings changed elsewhere.** The Settings forms also send what each value was rendered with
   (`base_<name>`). Only a value changed on the page is written, so a page opened earlier puts nothing back.
   A value changed both on the page and since it was opened, to two different values, is refused with
-  everything else in the form. A request without these fields, as an API client sends, is written as sent.
+  everything else in the form. A form of one value (the display name, the reminder days) is refused also when
+  that value was left as shown: saving it asks for it. An interface language left as shown changes neither the
+  account nor the cookie. A request without these fields, as an API client sends, is written as sent.
 - **Day changed since the page was opened.** A day form also sends a fingerprint of the day as the page
   showed it (`shown_day`). Nothing is written when a delete from that page, or a full save without
   JavaScript, would replace a day that has changed since; when un-ticking the period would now do something

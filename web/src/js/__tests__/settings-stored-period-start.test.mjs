@@ -46,3 +46,55 @@ test("a settings save moves the stored start only when it changed the start", as
     dom.window.close();
   }
 });
+
+// base_<name> is what each control was rendered with; the server writes only
+// what differs from it, so an accepted save moves it to what was sent.
+const BASE_PAGE = `<!doctype html><html lang="en"><body data-request-failed-message="Request failed. Please try again.">
+  <form hx-patch="/api/v1/users/current/tracking">
+    <input type="hidden" name="base_track_bbt" value="false">
+    <input type="hidden" name="base_temperature_unit" value="c">
+    <input type="checkbox" name="track_bbt" value="true">
+    <select name="temperature_unit"><option value="c" selected>C</option><option value="f">F</option></select>
+    <button type="submit">Save</button>
+  </form>
+</body></html>`;
+
+test("an accepted settings save becomes the base of the next one", async () => {
+  const dom = await loadDOMWithScript(APP_BUNDLE, { html: BASE_PAGE, url: "https://ovumcy.test/settings" });
+  try {
+    const { window } = dom;
+    const form = window.document.querySelector("form");
+    const bases = () => ["track_bbt", "temperature_unit"].map((name) => form.querySelector(`[name="base_${name}"]`).value);
+    const formBody = () => new window.URLSearchParams(new window.FormData(form));
+    const finish = (body, successful) => {
+      const detail = htmx4Detail({ elt: form, target: form, successful, request: { body } });
+      if (successful) {
+        detail.ctx.status = "swapped";
+      }
+      form.dispatchEvent(new window.CustomEvent("htmx:finally:request", { bubbles: true, detail }));
+    };
+
+    form.querySelector('[name="track_bbt"]').checked = true;
+    form.querySelector('[name="temperature_unit"]').value = "f";
+    const queued = formBody();
+    finish(formBody(), false);
+    assert.deepEqual(bases(), ["false", "c"], "a refused save moves nothing");
+    finish(formBody(), true);
+    assert.deepEqual(bases(), ["true", "f"]);
+
+    // Built while the first save ran, sent after it.
+    form.dispatchEvent(new window.CustomEvent("htmx:before:request", {
+      bubbles: true,
+      cancelable: true,
+      detail: htmx4Detail({ elt: form, target: form, request: { body: queued } }),
+    }));
+    assert.equal(queued.get("base_track_bbt"), "true");
+    assert.equal(queued.get("base_temperature_unit"), "f");
+
+    form.querySelector('[name="track_bbt"]').checked = false;
+    finish(formBody(), true);
+    assert.deepEqual(bases(), ["false", "f"], "an unticked box is absent from the body");
+  } finally {
+    dom.window.close();
+  }
+});

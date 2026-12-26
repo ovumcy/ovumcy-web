@@ -177,6 +177,8 @@ var ownerSessionUncheckedWrites = map[string]string{
 	"(*services.RegistrationService).createAccount -> (*db.UserRepository).CreateUserWithSymptomsAndPickup":                                "web sign-up creates a new account and its pickup; no wipe can precede it",
 	// Columns clear-data deliberately keeps.
 	"(*services.SettingsService).UpdateDisplayName -> (*db.UserRepository).UpdateDisplayName":                      "clear-data keeps the display name",
+	"(*services.SettingsService).SaveShownDisplayName -> (*db.UserRepository).ReplaceDisplayName":                  "clear-data keeps the display name",
+	"(*services.SettingsService).SaveShownInterfaceLanguage -> (*db.UserRepository).ReplaceInterfaceLanguage":      "clear-data keeps interface_language (TestClearAllDataPreservesInterfaceLanguage)",
 	"(*services.SettingsService).SaveInterfaceLanguage -> (*db.UserRepository).UpdateInterfaceLanguage":            "clear-data keeps interface_language (TestClearAllDataPreservesInterfaceLanguage)",
 	"(*services.CalendarFeedService).markPolled -> (*db.UserRepository).MarkCalendarFeedPolled":                    "token-authenticated feed poll, no owner session; poll bookkeeping only",
 	"(*services.CalendarFeedService).backfillVerifierMAC -> (*db.UserRepository).BackfillCalendarFeedVerifierMAC":  "token-authenticated feed poll, no owner session; verifier bookkeeping only",

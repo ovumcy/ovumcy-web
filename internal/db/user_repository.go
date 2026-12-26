@@ -644,6 +644,22 @@ func (repo *UserRepository) UpdateDisplayName(ctx context.Context, userID uint, 
 	return nil
 }
 
+// ReplaceDisplayName is UpdateDisplayName on condition: the name is written only
+// while the stored one is among from. False means it is not, and nothing was
+// written. One statement decides and writes, so no other save fits in between.
+func (repo *UserRepository) ReplaceDisplayName(ctx context.Context, userID uint, from []string, displayName string) (bool, error) {
+	query, err := repo.scopedUserUpdate(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	result := query.Where("display_name IN ?", from).Update("display_name", displayName)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	repo.truncateSQLiteJournalBestEffort(ctx)
+	return result.RowsAffected == 1, nil
+}
+
 // UpdateUserTimezone persists the owner's IANA timezone name (e.g.
 // "Europe/Belgrade"), scoped strictly to userID. The caller (the settings
 // service) is responsible for passing only a value that has already cleared the
@@ -680,6 +696,17 @@ func (repo *UserRepository) UpdateInterfaceLanguage(ctx context.Context, userID 
 		return false, result.Error
 	}
 	return result.RowsAffected == 1, nil
+}
+
+// ReplaceInterfaceLanguage is UpdateInterfaceLanguage on condition: the language
+// is written only while the stored one is among from.
+func (repo *UserRepository) ReplaceInterfaceLanguage(ctx context.Context, userID uint, from []string, language string) (bool, error) {
+	query, err := repo.scopedUserUpdate(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	result := query.Where("interface_language IN ?", from).Update("interface_language", language)
+	return result.RowsAffected == 1, result.Error
 }
 
 // UpdateReminderLeadDays persists the owner's shared reminder lead window

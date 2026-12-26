@@ -93,3 +93,26 @@ test("an account with a stored language keeps Save disabled until something chan
   const dom = await load(false);
   assert.equal(dom.window.document.querySelector("[data-settings-interface-save]").disabled, true);
 });
+
+// The theme lives in the browser, shared by its tabs: a page opened earlier
+// must not put its own theme back while it saves something else.
+test("a save that leaves the theme alone keeps the theme another tab stored", async () => {
+  const dom = await load(false);
+  const { document, localStorage, Event } = dom.window;
+  const form = document.querySelector("form[data-settings-interface-form]");
+  const submit = () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  form.addEventListener("submit", (event) => event.preventDefault());
+
+  document.querySelector('input[name="theme"][value="dark"]').click();
+  submit();
+  assert.equal(localStorage.getItem("ovumcy_theme"), "dark");
+  form.dispatchEvent(new dom.window.CustomEvent("htmx:finally:request", {
+    bubbles: true,
+    detail: htmx4Detail({ elt: form, successful: true }),
+  }));
+
+  localStorage.setItem("ovumcy_theme", "light");
+  document.querySelector('input[name="language"][value="de"]').click();
+  submit();
+  assert.equal(localStorage.getItem("ovumcy_theme"), "light");
+});

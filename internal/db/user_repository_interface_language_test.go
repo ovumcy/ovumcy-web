@@ -62,3 +62,74 @@ func TestUpdateInterfaceLanguageReportsAnUnmatchedRow(t *testing.T) {
 		t.Fatal("expected the write to report no matched row for a nonexistent account")
 	}
 }
+
+// The conditional writes touch the row only while it holds one of the values
+// named, and only the owner's own row.
+func TestConditionalPreferenceWritesKeepAValueStoredSince(t *testing.T) {
+	repo := openTimezoneRepoForTest(t)
+	owner := createUserForTimezoneTest(t, repo, "replace-owner@example.com")
+	other := createUserForTimezoneTest(t, repo, "replace-other@example.com")
+	ctx := context.Background()
+	writes := map[string]struct {
+		replace func(from []string, value string) (bool, error)
+		stored  func(user models.User) string
+	}{
+		"display_name": {
+			func(from []string, value string) (bool, error) {
+				return repo.ReplaceDisplayName(ctx, owner.ID, from, value)
+			},
+			func(user models.User) string { return user.DisplayName },
+		},
+		"interface_language": {
+			func(from []string, value string) (bool, error) {
+				return repo.ReplaceInterfaceLanguage(ctx, owner.ID, from, value)
+			},
+			func(user models.User) string { return user.InterfaceLanguage },
+		},
+	}
+	for column, write := range writes {
+		t.Run(column, func(t *testing.T) {
+			if err := repo.database.Model(&models.User{}).Where("id IN ?", []uint{owner.ID, other.ID}).Update(column, "one").Error; err != nil {
+				t.Fatalf("seed: %v", err)
+			}
+			steps := []struct {
+				from     []string
+				value    string
+				replaced bool
+				want     string
+			}{
+				{[]string{"", "two"}, "three", false, "one"},
+				{[]string{"two", "one"}, "three", true, "three"},
+			}
+			for _, step := range steps {
+				replaced, err := write.replace(step.from, step.value)
+				if err != nil || replaced != step.replaced {
+					t.Fatalf("replace from %q: replaced=%t err=%v", step.from, replaced, err)
+				}
+				var owned, untouched models.User
+				if err := repo.database.First(&owned, owner.ID).Error; err != nil {
+					t.Fatalf("reload the owner: %v", err)
+				}
+				if err := repo.database.First(&untouched, other.ID).Error; err != nil {
+					t.Fatalf("reload the other owner: %v", err)
+				}
+				if write.stored(owned) != step.want || write.stored(untouched) != "one" {
+					t.Fatalf("stored %q, other owner %q", write.stored(owned), write.stored(untouched))
+				}
+			}
+		})
+	}
+
+	sqlDB, err := repo.database.DB()
+	if err != nil {
+		t.Fatalf("open sql db: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	for column, write := range writes {
+		if replaced, err := write.replace([]string{"one"}, "two"); err == nil || replaced {
+			t.Errorf("%s on a closed database: replaced=%t err=%v", column, replaced, err)
+		}
+	}
+}

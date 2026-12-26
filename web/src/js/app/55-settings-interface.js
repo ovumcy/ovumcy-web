@@ -250,10 +250,13 @@
             return;
           }
 
-          writeStoredTheme(selection.theme);
           // Only a changed choice is stored: saving a language must not pin
-          // the default views as if the owner had picked them.
+          // the default views as if the owner had picked them, nor put back a
+          // theme another tab has replaced since this page was opened.
           var savedViews = this.__ovumcySettingsInterfaceState && this.__ovumcySettingsInterfaceState.initial;
+          if (!savedViews || savedViews.theme !== selection.theme || !readStoredTheme()) {
+            writeStoredTheme(selection.theme);
+          }
           if (!savedViews || savedViews.ring !== selection.ring || savedViews.ribbon !== selection.ribbon) {
             writeStoredCycleViews(selection);
           }

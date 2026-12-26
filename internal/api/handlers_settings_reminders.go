@@ -40,17 +40,22 @@ func (handler *Handler) UpdateReminderSettings(c fiber.Ctx) error {
 		return handler.failMutation(c, reminderSettingsMutation, unauthorizedErrorSpec())
 	}
 
-	leadDays, err := parseReminderLeadDays(c)
+	leadDays, shown, err := parseReminderLeadDays(c)
 	if err != nil {
 		return handler.failMutation(c, reminderSettingsMutation, settingsReminderLeadDaysInvalidErrorSpec())
 	}
 
-	changed, err := handler.settingsService.SaveReminderLeadDays(c.Context(), user.ID, user.ReminderLeadDays, leadDays)
+	changed := true
+	if shown != nil {
+		err = handler.settingsService.SaveShownReminderLeadDays(c.Context(), user.ID, *shown, leadDays)
+	} else {
+		changed, err = handler.settingsService.SaveReminderLeadDays(c.Context(), user.ID, user.ReminderLeadDays, leadDays)
+	}
 	if err != nil {
 		if errors.Is(err, services.ErrReminderLeadDaysOutOfRange) {
 			return handler.failMutation(c, reminderSettingsMutation, settingsReminderLeadDaysInvalidErrorSpec())
 		}
-		return handler.failMutation(c, reminderSettingsMutation, ownerSessionRefusalOrSpec(err, settingsRemindersUpdateErrorSpec()))
+		return handler.failMutation(c, reminderSettingsMutation, mapShownSettingsSaveError(err, settingsRemindersUpdateErrorSpec()))
 	}
 	if changed {
 		user.ReminderLeadDays = leadDays
@@ -73,16 +78,23 @@ func (handler *Handler) UpdateReminderSettings(c fiber.Ctx) error {
 	return redirectOrJSON(c, "/settings")
 }
 
-func parseReminderLeadDays(c fiber.Ctx) (int, error) {
+// parseReminderLeadDays returns the sent value and, when the caller says it,
+// the one it was shown.
+func parseReminderLeadDays(c fiber.Ctx) (int, *int, error) {
 	if hasJSONBody(c) {
 		input := reminderSettingsInput{}
 		if err := c.Bind().Body(&input); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		if input.ReminderLeadDays == nil {
-			return 0, services.ErrReminderLeadDaysOutOfRange
+			return 0, nil, services.ErrReminderLeadDaysOutOfRange
 		}
-		return *input.ReminderLeadDays, nil
+		return *input.ReminderLeadDays, input.BaseReminderLeadDays, nil
 	}
-	return strconv.Atoi(strings.TrimSpace(formBodyValue(c, "reminder_lead_days")))
+	shown, ok := formBaseInt(c, "reminder_lead_days")
+	if !ok {
+		return 0, nil, services.ErrReminderLeadDaysOutOfRange
+	}
+	leadDays, err := strconv.Atoi(strings.TrimSpace(formBodyValue(c, "reminder_lead_days")))
+	return leadDays, shown, err
 }

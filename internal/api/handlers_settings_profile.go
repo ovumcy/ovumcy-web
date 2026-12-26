@@ -28,8 +28,17 @@ func (handler *Handler) UpdateProfile(c fiber.Ctx) error {
 		return handler.failAccountMutation(c, profileSettingsMutation, mapSettingsProfileNormalizeError(err))
 	}
 
-	if err := handler.settingsService.UpdateDisplayName(c.Context(), user.ID, displayName); err != nil {
-		return handler.failAccountMutation(c, profileSettingsMutation, settingsProfileUpdateErrorSpec())
+	base := input.BaseDisplayName
+	if !hasJSONBody(c) {
+		base = formBase(c, "display_name")
+	}
+	if base == nil {
+		err = handler.settingsService.UpdateDisplayName(c.Context(), user.ID, displayName)
+	} else {
+		err = handler.settingsService.SaveShownDisplayName(c.Context(), user.ID, *base, displayName)
+	}
+	if err != nil {
+		return handler.failAccountMutation(c, profileSettingsMutation, mapShownSettingsSaveError(err, settingsProfileUpdateErrorSpec()))
 	}
 
 	status := handler.settingsService.ResolveProfileUpdateStatus(user.DisplayName, displayName)

@@ -1117,3 +1117,11 @@ func TestAuditedMutationsRecordRefusalsAndStorageFailures(t *testing.T) {
 		})
 	}
 }
+
+func (stubSettingsRepository) ReplaceDisplayName(context.Context, uint, []string, string) (bool, error) {
+	return false, errAuditedMutationStorage
+}
+
+func (stubSettingsRepository) ReplaceInterfaceLanguage(context.Context, uint, []string, string) (bool, error) {
+	return false, errAuditedMutationStorage
+}

@@ -178,3 +178,11 @@ func (stub *stubSettingsTrackingUserRepo) ClearAllDataAndResetSettings(context.C
 func (stub *stubSettingsTrackingUserRepo) DeleteAccountFromAuthSessionVersion(context.Context, uint, int) error {
 	return nil
 }
+
+func (stub *stubSettingsTrackingUserRepo) ReplaceDisplayName(context.Context, uint, []string, string) (bool, error) {
+	return true, nil
+}
+
+func (stub *stubSettingsTrackingUserRepo) ReplaceInterfaceLanguage(context.Context, uint, []string, string) (bool, error) {
+	return true, nil
+}
