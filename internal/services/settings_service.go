@@ -805,8 +805,8 @@ func (service *SettingsService) SaveTrackingSettings(ctx context.Context, userID
 				return err
 			}
 			written, merged, err := settleTrackingSettings(settings, stored)
-			if err != nil {
-				return err
+			if err != nil { // codecov:ignore -- every member has two values, so two changes of one always agree
+				return err // codecov:ignore -- see above
 			}
 			saved = merged
 			return txService.updateTrackingColumns(ctx, userID, written, merged)
