@@ -68,8 +68,12 @@ A restored file is read more leniently in some places and more strictly in other
   as stored.
 - **Save replaced by a later one.** The page gives each day save a random id (`save_id`) and names the
   unanswered ones it replaces (`replaces_save`), both exactly 32 lower-case hex characters. A save whose
-  id a committed write replaced is refused and writes nothing. The ids are held in the memory of one
-  server process, per account and bounded, for 5 minutes; they hold no diary data and are not logged.
+  id a committed write replaced is refused and writes nothing. A replaced save that landed first does not
+  refuse the later one for what it left itself; every other change since the page was opened still does,
+  also in a field the earlier save was writing. The ids are held in the memory of one server process, per
+  account and bounded, for 5 minutes, each with digests of what its save left under a random key of that
+  process. No diary value is kept or logged. After a restart nothing is known about earlier saves, and a
+  save that depends on one is refused rather than let through.
 - **Symptom changed elsewhere.** A symptom's edit form also sends the name and icon it showed (`base_name`,
   `base_icon`). A field left as shown is not written. An edited one is refused, with everything else in the
   form, when the stored value has changed since. A field sent without its base value is written as sent.
