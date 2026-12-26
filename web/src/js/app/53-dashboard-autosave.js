@@ -292,48 +292,16 @@
   }
 
   // A save states only the fields that differ from what the server is known to
-  // hold, each beside that base (dayPatchEntries). openWrites are the fields an
-  // own save still on the wire is writing: their base is not known yet.
-  function buildDashboardAutosaveBody(form, openWrites) {
+  // hold, each beside that base (dayPatchEntries), and what the page showed
+  // (shown_day), whole. A save still open changes neither: the page cannot know
+  // whether it landed, and the server, which can, is told its id (stampDaySave).
+  function buildDashboardAutosaveBody(form) {
     var entries = [];
-    var writes = openWrites || [];
     captureDashboardPersistedState(form);
     new window.FormData(form).forEach(function (value, name) {
-      entries.push([name, name === "shown_day" ? shownDayBesideOpenSave(form, String(value), writes) : String(value)]);
+      entries.push([name, String(value)]);
     });
-    return new URLSearchParams(dayPatchEntries(entries, form.__ovumcyPersistedState.entries, writes.filter(isDayFieldName)));
-  }
-
-  // What the un-tick of a period reaches is read from the day's own tick, its
-  // cycle-start mark and its flow.
-  var DAY_PERIOD_REACH_FIELDS = ["is_period", "cycle_start", "flow"];
-
-  // Beside an open save the page's shown_day is behind only in the parts that
-  // save changes: the middle one (what an un-tick would do) and the last one
-  // (the reading's details). A blank part is not checked; the others still are.
-  // A day ticked from the stored start has no row until a save creates one, and
-  // any save that does changes what the un-tick reaches.
-  function shownDayBesideOpenSave(form, shown, writes) {
-    var parts = shown.split(".");
-    var writesAny = function (fields) {
-      return writes.some(function (name) {
-        return fields.indexOf(name) !== -1;
-      });
-    };
-    var createsStartDay = writes.length > 0 &&
-      form.getAttribute("data-today-period-from-stored-start") === "true" &&
-      form.getAttribute("data-today-entry-exists") !== "true";
-
-    if (parts.length !== 3) {
-      return shown;
-    }
-    if (createsStartDay || writesAny(DAY_PERIOD_REACH_FIELDS)) {
-      parts[1] = "";
-    }
-    if (writesAny(DAY_READING_FIELDS)) {
-      parts[2] = "";
-    }
-    return parts.join(".");
+    return new URLSearchParams(dayPatchEntries(form, entries, form.__ovumcyPersistedState.entries));
   }
 
   function dashboardRequestHeaders(form) {
@@ -891,15 +859,18 @@
   }
 
   // Two saves of a closing page can reach the server in reverse order, so every
-  // day write names the saves of its day still unanswered (replaces_save), and
-  // the server refuses one of those arriving after it. A save names those of its
-  // own form only: it writes what changed on that form, so refusing the save of
-  // another one (the calendar re-renders a day's form while its save is open)
-  // would lose what only that save carries. A delete names them all. Only an
-  // answer removes a save: a browser fails an open fetch as the page unloads,
-  // and that request may still arrive.
+  // day write names the writes of its day still unanswered (replaces_save), and
+  // the server refuses one of those arriving after it. One that landed before is
+  // judged as this page's own: what it left is no change made elsewhere. A save
+  // names the saves of its own form and the deletes of the day: it writes what
+  // changed on that form, so refusing the save of another one (the calendar
+  // re-renders a day's form while its save is open) would lose what only that
+  // save carries. A delete names them all. Only an answer removes a write: a
+  // browser fails an open fetch as the page unloads, and that request may still
+  // arrive.
   var openDaySaves = Object.create(null);
-  // The server's limit on the names one request carries.
+  // The server's limit on the names one request carries. An older save goes
+  // unnamed, so if it landed its value counts as a change made elsewhere.
   var DAY_REPLACED_SAVES_MAX = 4;
 
   function daySavePath(url) {
@@ -915,29 +886,54 @@
     }).join("");
   }
 
-  // Names the open saves in body and, for the save of a form, gives it an id of
-  // its own. A delete passes no form and takes none: nothing replaces it.
-  function stampDaySave(url, body, form) {
+  // Names the open writes in body and gives it an id of its own. A save passes
+  // its form and what it holds (sent); a delete neither.
+  function stampDaySave(url, body, form, sent) {
     var path = daySavePath(url);
     var open = openDaySaves[path] || (openDaySaves[path] = []);
-    var id = form ? newDaySaveID() : "";
-    open.filter(function (other) {
-      return !form || other.form === form;
-    }).slice(-DAY_REPLACED_SAVES_MAX).forEach(function (other) {
-      body.append("replaces_save", other.id);
+    var id = newDaySaveID();
+    var replaces = open.filter(function (other) {
+      return !form || !other.form || other.form === form;
+    }).slice(-DAY_REPLACED_SAVES_MAX).map(function (other) {
+      return other.id;
+    });
+    replaces.forEach(function (other) {
+      body.append("replaces_save", other);
     });
     if (id) {
       body.append("save_id", id);
-      open.push({ id: id, form: form });
+      open.push({ id: id, form: form, sent: sent, replaces: replaces });
     }
     return id;
   }
 
-  function daySaveAnswered(url, id) {
+  // An accepted write settles the ones it named too: each landed before it, or
+  // will be refused.
+  function daySaveAnswered(url, id, accepted) {
     var path = daySavePath(url);
-    openDaySaves[path] = (openDaySaves[path] || []).filter(function (other) {
-      return other.id !== id;
+    var open = openDaySaves[path] || [];
+    var settled = [id];
+    open.forEach(function (other) {
+      if (accepted && other.id === id) {
+        settled = settled.concat(other.replaces);
+      }
     });
+    openDaySaves[path] = open.filter(function (other) {
+      return settled.indexOf(other.id) === -1;
+    });
+  }
+
+  // The fields the open saves of form write.
+  function openDaySaveWrites(form, baseEntries) {
+    var names = [];
+    Object.keys(openDaySaves).forEach(function (path) {
+      openDaySaves[path].forEach(function (other) {
+        if (other.form && other.form === form) {
+          names = names.concat(changedDayFieldNames(other.sent, baseEntries));
+        }
+      });
+    });
+    return names;
   }
 
   function isReplacedDaySaveRefusal(responseText) {
@@ -963,13 +959,13 @@
     if ((!isSave && verb !== "DELETE") || !body || typeof body.append !== "function") {
       return;
     }
-    ctx.ovumcyDaySaveID = stampDaySave(request.action, body, isSave ? source : null);
+    ctx.ovumcyDaySaveID = stampDaySave(request.action, body, isSave ? source : null, isSave && ctx.ovumcyDayPatch ? ctx.ovumcyDayPatch.sent : null);
   }
 
   function forgetAnsweredDaySave(event) {
     var detail = htmxDetail(event);
     if (detail.ctx && detail.ctx.ovumcyDaySaveID && detail.xhr) {
-      daySaveAnswered(detail.ctx.request.action, detail.ctx.ovumcyDaySaveID);
+      daySaveAnswered(detail.ctx.request.action, detail.ctx.ovumcyDaySaveID, detail.successful);
     }
   }
 
@@ -1017,9 +1013,8 @@
 
     // Which edit is on the wire, readable from outside this call: the unload
     // flush has to know whether the open request already carries the newest
-    // body or an older one, and which fields it is writing.
+    // body or an older one.
     form.__ovumcyAutosaveInFlightVersion = requestVersion;
-    form.__ovumcyAutosaveInFlightState = sentState;
     form.__ovumcyAutosaveNoticeShown = false;
     // Every save rides a keepalive request, not only the unload flush: a save
     // the debounce already put on the wire is one the owner has seen start, and
@@ -1027,7 +1022,7 @@
     // edit; nothing is re-sent behind it. The body stays well inside the
     // browser's 64 KiB keepalive budget — the note is capped at 2000
     // characters, under 18 KiB URL-encoded.
-    var saveID = stampDaySave(url, body, form);
+    var saveID = stampDaySave(url, body, form, sentState.entries);
     form.__ovumcyAutosaveInFlight = window.fetch(url, {
       method: method,
       credentials: "same-origin",
@@ -1035,7 +1030,7 @@
       headers: headers,
       body: body.toString()
     }).then(function (response) {
-      daySaveAnswered(url, saveID);
+      daySaveAnswered(url, saveID, response.ok);
       reloadOnRefreshHeader(response);
       if (!response.ok) {
         return response.text().catch(function () {
@@ -1103,7 +1098,6 @@
     }).finally(function () {
       form.__ovumcyAutosaveInFlight = null;
       form.__ovumcyAutosaveInFlightVersion = 0;
-      form.__ovumcyAutosaveInFlightState = null;
       if (form.dataset.autosaveDirty === "true" && !form.__ovumcyAutosaveFailed) {
         form.__ovumcyAutosaveTimer = window.setTimeout(function () {
           runDashboardAutosave(form);
@@ -1327,7 +1321,7 @@
     form.__ovumcyAutosaveNoticeShown = false;
     setDashboardAutosaveIndicator(form, "saving");
     var deletion = new URLSearchParams(shown ? { shown_day: shown.value } : undefined);
-    stampDaySave(url, deletion, null);
+    var deletionID = stampDaySave(url, deletion, null, null);
     form.__ovumcyAutosaveInFlight = window.fetch(url, {
       method: "DELETE",
       credentials: "same-origin",
@@ -1336,6 +1330,7 @@
       headers: dashboardRequestHeaders(form),
       body: deletion.toString() || undefined
     }).then(function (response) {
+      daySaveAnswered(url, deletionID, response.ok);
       reloadOnRefreshHeader(response);
       if (!response.ok) {
         return response.text().catch(function () {
@@ -1444,9 +1439,9 @@
       keepalive: true,
       headers: request.headers,
       body: request.body
-    }).then(function () {
+    }).then(function (response) {
       // The page may come back from the back/forward cache.
-      daySaveAnswered(request.url, request.saveID);
+      daySaveAnswered(request.url, request.saveID, response.ok);
     }).catch(function () {
       // The page is leaving; there is no surface left to report to.
     });
@@ -1472,29 +1467,8 @@
   // nothing, while clearing dirty here against a request whose outcome nobody
   // will see could lose the edit twice.
   //
-  // The open request and this one are unordered. A field the open request is
-  // writing leaves here without a base: whichever lands first, this newer
-  // value is the one owed, and the older request — whose base the newer write
-  // no longer matches — is the one the server refuses.
-  function dashboardOpenSaveWrites(form, htmxSave) {
-    var base = form.__ovumcyPersistedState ? form.__ovumcyPersistedState.entries : [];
-    var names = [];
-    var addWrites = function (sent) {
-      names = names.concat(changedDayFieldNames(sent, base));
-      // The cycle-start answer is not a day field, but the save writes it.
-      if (!sameDayValues(groupDayEntries(sent).values.cycle_start, groupDayEntries(base).values.cycle_start)) {
-        names.push("cycle_start");
-      }
-    };
-    if (form.__ovumcyAutosaveInFlight && form.__ovumcyAutosaveInFlightState) {
-      addWrites(form.__ovumcyAutosaveInFlightState.entries);
-    }
-    if (htmxSave && form.__ovumcyDayPatchSentEntries) {
-      addWrites(form.__ovumcyDayPatchSentEntries);
-    }
-    return names;
-  }
-
+  // The open request and this one are unordered: this one names it, and the
+  // server refuses the older one when it arrives after the newer.
   function flushDashboardAutosaveOnPageHide(form) {
     var htmxSave;
     var version;
@@ -1529,8 +1503,8 @@
     // was accepted for sending, so it is the newest one left to keep.
     if (validateTemperatureInputs(form, false)) {
       endpoint = dashboardAutosaveEndpoint(form);
-      var body = buildDashboardAutosaveBody(form, dashboardOpenSaveWrites(form, htmxSave));
-      var saveID = stampDaySave(endpoint.url, body, form);
+      var body = buildDashboardAutosaveBody(form);
+      var saveID = stampDaySave(endpoint.url, body, form, dashboardFormEntries(form));
       request = {
         method: endpoint.method,
         url: endpoint.url,
@@ -1886,16 +1860,15 @@
     out.push([key, DAY_PATCH_EXPLICIT_FALSE.indexOf(field) !== -1 ? "false" : ""]);
   }
 
-  function dayPatchEntries(currentEntries, baseEntries, unbasedNames) {
+  function dayPatchEntries(form, currentEntries, baseEntries) {
     var current = groupDayEntries(currentEntries);
     var base = groupDayEntries(baseEntries);
     var changed = changedDayFieldNames(currentEntries, baseEntries);
-    var unbased = unbasedNames || [];
     var out = [];
 
-    // A field the open save is writing is named even when it was put back to
-    // the base since: left out, the open save's value would stay stored.
-    unbased.forEach(function (name) {
+    // A field an open save is writing is named even when it was put back to the
+    // base since: left out, the open save's value would stay stored.
+    openDaySaveWrites(form, baseEntries).forEach(function (name) {
       if (changed.indexOf(name) === -1) {
         changed.push(name);
       }
@@ -1911,9 +1884,7 @@
     });
     changed.forEach(function (name) {
       pushDayPatchField(out, name, name, current.values[name]);
-      if (unbased.indexOf(name) === -1) {
-        pushDayPatchField(out, DAY_PATCH_BASE_PREFIX + name, name, base.values[name]);
-      }
+      pushDayPatchField(out, DAY_PATCH_BASE_PREFIX + name, name, base.values[name]);
     });
     return out;
   }
@@ -1966,7 +1937,7 @@
       sent.push([name, String(value)]);
     });
     formData = new window.FormData();
-    dayPatchEntries(sent, dayFormBaseEntries(form)).forEach(function (entry) {
+    dayPatchEntries(form, sent, dayFormBaseEntries(form)).forEach(function (entry) {
       formData.append(entry[0], entry[1]);
     });
     request.method = "PATCH";
@@ -2006,7 +1977,7 @@
     patch.sent = patch.sent.map(function (entry) {
       return entry[0] === "shown_day" ? [entry[0], shownDayValue(form)] : entry;
     });
-    body = new URLSearchParams(dayPatchEntries(patch.sent, dayFormBaseEntries(form)));
+    body = new URLSearchParams(dayPatchEntries(form, patch.sent, dayFormBaseEntries(form)));
     token = ctx.request.body && ctx.request.body.get("csrf_token");
     if (token) {
       body.set("csrf_token", token);

@@ -274,11 +274,15 @@ test("undoing the first save of an empty day clears it instead of writing an emp
     assert.equal(calls().length, 2);
     assert.equal(calls()[1].init.method, "DELETE", "an empty day is an absent entry, not an empty one");
     assert.equal(calls()[1].url, `/api/v1/days/${TODAY}?source=dashboard`);
-    assert.equal(calls()[1].init.body, undefined, "the undo DELETE sends no body");
+    assert.deepEqual(
+      [...new URLSearchParams(calls()[1].init.body).keys()],
+      ["save_id"],
+      "the undo DELETE carries nothing of the day, only its own name"
+    );
     assert.equal(
       calls()[1].init.headers[ACCOUNT_HEADER],
       ACCOUNT_BINDING,
-      "the body-less undo must name the account the page was rendered for in a header"
+      "the undo must name the account the page was rendered for in a header"
     );
     assert.equal(calls()[0].init.headers[ACCOUNT_HEADER], ACCOUNT_BINDING, "the save carries the same binding");
     assert.equal(toggle.checked, false, "the screen goes back with it");
@@ -358,10 +362,10 @@ test("an edit made while a save is in flight still reaches the server on unload"
     assert.equal(flushed.url, `/api/v1/days/${TODAY}`);
     assert.equal(flushed.init.method, "PATCH");
     const flushedBody = new URLSearchParams(bodyOf(flushed));
-    assert.equal(
-      flushedBody.has("base_notes"),
-      false,
-      "a field the open save is writing leaves without a base: whichever lands first, the newer value is owed"
+    assert.deepEqual(
+      flushedBody.getAll("base_notes"),
+      new URLSearchParams(bodyOf(calls[0])).getAll("base_notes"),
+      "the page has seen no value but the one the open save is based on"
     );
     assert.equal(flushed.init.keepalive, true, "an unload request must outlive the page");
     assert.equal(flushed.init.headers[ACCOUNT_HEADER], ACCOUNT_BINDING, "the unload flush names the account the page was rendered for");
@@ -508,8 +512,8 @@ test("the undo snapshot lives in memory only — never in client storage", async
 });
 
 // The open save writes what the owner has since put back: the unload body has
-// to name it, or the day keeps the value that was taken away. It goes without
-// the part of shown_day that same open save makes outdated.
+// to name it, or the day keeps the value that was taken away. Its base and
+// shown_day stay the page's own: the server knows what the open save left.
 test("a field put back while its save is open is still named on unload", async () => {
   const recorder = { value: null };
   const dom = await loadDOMWithScript(APP_BUNDLE, {
@@ -546,9 +550,9 @@ test("a field put back while its save is open is still named on unload", async (
     const flushed = new URLSearchParams(bodyOf(calls[1]));
     assert.equal(flushed.get("is_period"), "false");
     assert.equal(flushed.get("symptom_ids"), "");
-    assert.equal(flushed.has("base_is_period"), false);
-    assert.equal(flushed.has("base_symptom_ids"), false);
-    assert.equal(flushed.get("shown_day"), "c..d", "the open save writes the tick, so only what an un-tick reaches is behind");
+    assert.equal(flushed.get("base_is_period"), "false");
+    assert.equal(flushed.get("base_symptom_ids"), "");
+    assert.equal(flushed.get("shown_day"), "c.p.d");
     assert.equal(flushed.has("notes"), false, "a field neither save touched is not named");
 
     settleAll();
