@@ -421,6 +421,20 @@ func (service *SettingsService) SaveCycleSettings(ctx context.Context, userID ui
 }
 
 func (service *SettingsService) saveCycleSettings(ctx context.Context, userID uint, settings CycleSettingsUpdate) error {
+	if settings.Base != (CycleSettingsBase{}) {
+		// Behind the owner row's lock, like the start's own check below.
+		stored, err := service.users.LoadSettingsByID(ctx, userID)
+		if err != nil {
+			return err
+		}
+		// A moved start is refused under its own name, which says more.
+		if settings.LastPeriodStartSet && periodStartMovedSinceShown(stored.LastPeriodStart, settings) {
+			return ErrSettingsPeriodStartMoved
+		}
+		if err := settleCycleSettings(&settings, stored); err != nil {
+			return err
+		}
+	}
 	updates := map[string]any{}
 	if settings.Present.CycleLength {
 		updates["cycle_length"] = settings.CycleLength
@@ -448,20 +462,6 @@ func (service *SettingsService) saveCycleSettings(ctx context.Context, userID ui
 			updates["last_period_start"] = nil
 		} else {
 			updates["last_period_start"] = *settings.LastPeriodStart
-		}
-	}
-	if settings.Base != (CycleSettingsBase{}) {
-		// Behind the owner row's lock, like the start's own check below.
-		stored, err := service.users.LoadSettingsByID(ctx, userID)
-		if err != nil {
-			return err
-		}
-		// A moved start is refused under its own name, which says more.
-		if settings.LastPeriodStartSet && periodStartMovedSinceShown(stored.LastPeriodStart, settings) {
-			return ErrSettingsPeriodStartMoved
-		}
-		if err := settleCycleSettings(&settings, updates, stored); err != nil {
-			return err
 		}
 	}
 	if len(updates) == 0 {
@@ -804,15 +804,12 @@ func (service *SettingsService) SaveTrackingSettings(ctx context.Context, userID
 			if err != nil {
 				return err
 			}
-			columns, merged, err := settleTrackingSettings(settings, stored)
+			written, merged, err := settleTrackingSettings(settings, stored)
 			if err != nil {
 				return err
 			}
 			saved = merged
-			if len(columns) == 0 {
-				return nil
-			}
-			return txService.users.UpdateByID(ctx, userID, columns)
+			return txService.updateTrackingColumns(ctx, userID, written, merged)
 		}
 		return txService.users.UpdateByID(ctx, userID, map[string]any{
 			"track_bbt":              settings.TrackBBT,
@@ -828,6 +825,47 @@ func (service *SettingsService) SaveTrackingSettings(ctx context.Context, userID
 		})
 	})
 	return saved, err
+}
+
+// updateTrackingColumns spells every column out, so that
+// TestNoUpdateByIDCallerPassesPasswordHashWithoutABump can read the key set.
+func (service *SettingsService) updateTrackingColumns(ctx context.Context, userID uint, written trackingSettingsWritten, settings TrackingSettingsUpdate) error {
+	hidden := settings.Visibility.HiddenColumns()
+	updates := map[string]any{}
+	if written.TrackBBT {
+		updates["track_bbt"] = settings.TrackBBT
+	}
+	if written.TemperatureUnit {
+		updates["temperature_unit"] = settings.TemperatureUnit
+	}
+	if written.TrackCervicalMucus {
+		updates["track_cervical_mucus"] = settings.TrackCervicalMucus
+	}
+	if written.TrackLHTest {
+		updates["track_lh_test"] = settings.TrackLHTest
+	}
+	if written.TrackBBTDetails {
+		updates["track_bbt_details"] = settings.TrackBBTDetails
+	}
+	if written.SexChip {
+		updates["hide_sex_chip"] = hidden.HideSexChip
+	}
+	if written.CycleFactors {
+		updates["hide_cycle_factors"] = hidden.HideCycleFactors
+	}
+	if written.NotesField {
+		updates["hide_notes_field"] = hidden.HideNotesField
+	}
+	if written.ShowHistoricalPhases {
+		updates["show_historical_phases"] = settings.ShowHistoricalPhases
+	}
+	if written.WeekStartsOn {
+		updates["week_starts_on"] = settings.WeekStartsOn
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+	return service.users.UpdateByID(ctx, userID, updates)
 }
 
 func (service *SettingsService) LoadSettings(ctx context.Context, userID uint) (models.User, error) {

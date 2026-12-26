@@ -33,11 +33,24 @@ type TrackingSettingsBase struct {
 	WeekStartsOn         *string
 }
 
-// settleTrackingSettings returns the columns a save with a base writes and the
-// bundle the row holds once they are written.
-func settleTrackingSettings(sent TrackingSettingsUpdate, stored models.User) (map[string]any, TrackingSettingsUpdate, error) {
+// trackingSettingsWritten says which columns a tracking save writes.
+type trackingSettingsWritten struct {
+	TrackBBT             bool
+	TemperatureUnit      bool
+	TrackCervicalMucus   bool
+	TrackLHTest          bool
+	TrackBBTDetails      bool
+	SexChip              bool
+	CycleFactors         bool
+	NotesField           bool
+	ShowHistoricalPhases bool
+	WeekStartsOn         bool
+}
+
+// settleTrackingSettings returns which columns a save with a base writes and
+// the bundle the row holds once they are written.
+func settleTrackingSettings(sent TrackingSettingsUpdate, stored models.User) (trackingSettingsWritten, TrackingSettingsUpdate, error) {
 	base := sent.Base
-	settings := &shownSettings{columns: map[string]any{}}
 	storedShown := TrackingVisibilityFromHiddenColumns(TrackingHiddenColumns{
 		HideSexChip:      stored.HideSexChip,
 		HideCycleFactors: stored.HideCycleFactors,
@@ -53,36 +66,22 @@ func settleTrackingSettings(sent TrackingSettingsUpdate, stored models.User) (ma
 		baseWeekStart = &weekStart
 	}
 
+	var written trackingSettingsWritten
+	var refused error
 	saved := sent
-	saved.TrackBBT = settleShownColumn(settings, "track_bbt", base.TrackBBT, sent.TrackBBT, stored.TrackBBT)
-	saved.TemperatureUnit = settleShownColumn(settings, "temperature_unit", baseUnit,
+	saved.TrackBBT = settleShownMember(&written.TrackBBT, &refused, base.TrackBBT, sent.TrackBBT, stored.TrackBBT)
+	saved.TemperatureUnit = settleShownMember(&written.TemperatureUnit, &refused, baseUnit,
 		NormalizeTemperatureUnit(sent.TemperatureUnit), NormalizeTemperatureUnit(stored.TemperatureUnit))
-	saved.TrackCervicalMucus = settleShownColumn(settings, "track_cervical_mucus", base.TrackCervicalMucus, sent.TrackCervicalMucus, stored.TrackCervicalMucus)
-	saved.TrackLHTest = settleShownColumn(settings, "track_lh_test", base.TrackLHTest, sent.TrackLHTest, stored.TrackLHTest)
-	saved.TrackBBTDetails = settleShownColumn(settings, "track_bbt_details", base.TrackBBTDetails, sent.TrackBBTDetails, stored.TrackBBTDetails)
-	saved.ShowHistoricalPhases = settleShownColumn(settings, "show_historical_phases", base.ShowHistoricalPhases, sent.ShowHistoricalPhases, stored.ShowHistoricalPhases)
-	saved.WeekStartsOn = settleShownColumn(settings, "week_starts_on", baseWeekStart,
+	saved.TrackCervicalMucus = settleShownMember(&written.TrackCervicalMucus, &refused, base.TrackCervicalMucus, sent.TrackCervicalMucus, stored.TrackCervicalMucus)
+	saved.TrackLHTest = settleShownMember(&written.TrackLHTest, &refused, base.TrackLHTest, sent.TrackLHTest, stored.TrackLHTest)
+	saved.TrackBBTDetails = settleShownMember(&written.TrackBBTDetails, &refused, base.TrackBBTDetails, sent.TrackBBTDetails, stored.TrackBBTDetails)
+	saved.Visibility.ShowSexChip = settleShownMember(&written.SexChip, &refused, base.ShowSexChip, sent.Visibility.ShowSexChip, storedShown.ShowSexChip)
+	saved.Visibility.ShowCycleFactors = settleShownMember(&written.CycleFactors, &refused, base.ShowCycleFactors, sent.Visibility.ShowCycleFactors, storedShown.ShowCycleFactors)
+	saved.Visibility.ShowNotesField = settleShownMember(&written.NotesField, &refused, base.ShowNotesField, sent.Visibility.ShowNotesField, storedShown.ShowNotesField)
+	saved.ShowHistoricalPhases = settleShownMember(&written.ShowHistoricalPhases, &refused, base.ShowHistoricalPhases, sent.ShowHistoricalPhases, stored.ShowHistoricalPhases)
+	saved.WeekStartsOn = settleShownMember(&written.WeekStartsOn, &refused, baseWeekStart,
 		NormalizeWeekStart(sent.WeekStartsOn), NormalizeWeekStart(stored.WeekStartsOn))
-
-	// The three sections are settled as shown and stored as hidden.
-	shown := &shownSettings{columns: map[string]any{}}
-	saved.Visibility.ShowSexChip = settleShownColumn(shown, "hide_sex_chip", base.ShowSexChip, sent.Visibility.ShowSexChip, storedShown.ShowSexChip)
-	saved.Visibility.ShowCycleFactors = settleShownColumn(shown, "hide_cycle_factors", base.ShowCycleFactors, sent.Visibility.ShowCycleFactors, storedShown.ShowCycleFactors)
-	saved.Visibility.ShowNotesField = settleShownColumn(shown, "hide_notes_field", base.ShowNotesField, sent.Visibility.ShowNotesField, storedShown.ShowNotesField)
-	hidden := saved.Visibility.HiddenColumns()
-	for column, value := range map[string]bool{
-		"hide_sex_chip":      hidden.HideSexChip,
-		"hide_cycle_factors": hidden.HideCycleFactors,
-		"hide_notes_field":   hidden.HideNotesField,
-	} {
-		if _, written := shown.columns[column]; written {
-			settings.columns[column] = value
-		}
-	}
-	if settings.err == nil {
-		settings.err = shown.err
-	}
-	return settings.columns, saved, settings.err
+	return written, saved, refused
 }
 
 func (service *SettingsService) ApplyTrackingSettings(user *models.User, update TrackingSettingsUpdate) {

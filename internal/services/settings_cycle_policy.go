@@ -63,10 +63,10 @@ type CycleSettingsBase struct {
 	UsageGoal          *string
 }
 
-// settleCycleSettings drops from updates every member the page left alone, puts
-// the stored value in its place in settings, and refuses lengths that would not
-// fit together once written.
-func settleCycleSettings(settings *CycleSettingsUpdate, updates map[string]any, stored models.User) error {
+// settleCycleSettings takes every member the page left alone out of
+// settings.Present, puts the stored value in its place, and refuses lengths
+// that would not fit together once written.
+func settleCycleSettings(settings *CycleSettingsUpdate, stored models.User) error {
 	base := settings.Base
 	var baseAgeGroup, baseUsageGoal *string
 	if base.AgeGroup != nil {
@@ -79,47 +79,39 @@ func settleCycleSettings(settings *CycleSettingsUpdate, updates map[string]any, 
 	}
 	storedCycle, storedPeriod := ResolveCycleAndPeriodDefaults(stored.CycleLength, stored.PeriodLength)
 
-	written := &shownSettings{columns: map[string]any{}}
-	present := settings.Present
+	present, written := settings.Present, &settings.Present
+	var refused error
 	if present.CycleLength {
-		settings.CycleLength = settleShownColumn(written, "cycle_length", base.CycleLength, settings.CycleLength, storedCycle)
+		settings.CycleLength = settleShownMember(&written.CycleLength, &refused, base.CycleLength, settings.CycleLength, storedCycle)
 	}
 	if present.PeriodLength {
-		settings.PeriodLength = settleShownColumn(written, "period_length", base.PeriodLength, settings.PeriodLength, storedPeriod)
+		settings.PeriodLength = settleShownMember(&written.PeriodLength, &refused, base.PeriodLength, settings.PeriodLength, storedPeriod)
 	}
 	if present.AutoPeriodFill {
-		settings.AutoPeriodFill = settleShownColumn(written, "auto_period_fill", base.AutoPeriodFill, settings.AutoPeriodFill, stored.AutoPeriodFill)
+		settings.AutoPeriodFill = settleShownMember(&written.AutoPeriodFill, &refused, base.AutoPeriodFill, settings.AutoPeriodFill, stored.AutoPeriodFill)
 	}
 	if present.IrregularCycle {
-		settings.IrregularCycle = settleShownColumn(written, "irregular_cycle", base.IrregularCycle, settings.IrregularCycle, stored.IrregularCycle)
+		settings.IrregularCycle = settleShownMember(&written.IrregularCycle, &refused, base.IrregularCycle, settings.IrregularCycle, stored.IrregularCycle)
 	}
 	if present.UnpredictableCycle {
-		settings.UnpredictableCycle = settleShownColumn(written, "unpredictable_cycle", base.UnpredictableCycle, settings.UnpredictableCycle, stored.UnpredictableCycle)
+		settings.UnpredictableCycle = settleShownMember(&written.UnpredictableCycle, &refused, base.UnpredictableCycle, settings.UnpredictableCycle, stored.UnpredictableCycle)
 	}
 	if present.AgeGroup {
-		settings.AgeGroup = settleShownColumn(written, "age_group", baseAgeGroup, NormalizeAgeGroup(settings.AgeGroup), NormalizeAgeGroup(stored.AgeGroup))
+		settings.AgeGroup = settleShownMember(&written.AgeGroup, &refused, baseAgeGroup, NormalizeAgeGroup(settings.AgeGroup), NormalizeAgeGroup(stored.AgeGroup))
 	}
 	if present.UsageGoal {
-		settings.UsageGoal = settleShownColumn(written, "usage_goal", baseUsageGoal, NormalizeUsageGoal(settings.UsageGoal), NormalizeUsageGoal(stored.UsageGoal))
+		settings.UsageGoal = settleShownMember(&written.UsageGoal, &refused, baseUsageGoal, NormalizeUsageGoal(settings.UsageGoal), NormalizeUsageGoal(stored.UsageGoal))
 	}
-	if written.err != nil {
-		return written.err
+	if refused != nil {
+		return refused
 	}
 
-	lengthWritten := false
-	for _, column := range []string{"cycle_length", "period_length", "auto_period_fill", "irregular_cycle", "unpredictable_cycle", "age_group", "usage_goal"} {
-		if _, ok := written.columns[column]; !ok {
-			delete(updates, column)
-		} else if column == "cycle_length" || column == "period_length" {
-			lengthWritten = true
-		}
-	}
-	if lengthWritten {
+	if written.CycleLength || written.PeriodLength {
 		cycle, period := storedCycle, storedPeriod
-		if present.CycleLength {
+		if written.CycleLength {
 			cycle = settings.CycleLength
 		}
-		if present.PeriodLength {
+		if written.PeriodLength {
 			period = settings.PeriodLength
 		}
 		if !IsCompatibleCycleAndPeriod(cycle, period) {

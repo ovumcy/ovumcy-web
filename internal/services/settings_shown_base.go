@@ -25,23 +25,17 @@ func settleShownSetting[T comparable](base *T, sent T, stored T) (bool, error) {
 	return true, nil
 }
 
-// shownSettings settles the members of one save, collecting the columns that
-// are written and remembering the first refusal.
-type shownSettings struct {
-	columns map[string]any
-	err     error
-}
-
-// settleShownColumn settles one member into its column and returns the value
+// settleShownMember settles one member of a save: it says in write whether the
+// member is written, keeps the first refusal in refused, and returns the value
 // the row holds after the save.
-func settleShownColumn[T comparable](settings *shownSettings, column string, base *T, sent T, stored T) T {
-	write, err := settleShownSetting(base, sent, stored)
-	if err != nil && settings.err == nil {
-		settings.err = err
+func settleShownMember[T comparable](write *bool, refused *error, base *T, sent T, stored T) T {
+	written, err := settleShownSetting(base, sent, stored)
+	if err != nil && *refused == nil {
+		*refused = err
 	}
-	if !write {
+	*write = written
+	if !written {
 		return stored
 	}
-	settings.columns[column] = sent
 	return sent
 }
