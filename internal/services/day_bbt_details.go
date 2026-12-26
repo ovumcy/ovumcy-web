@@ -119,10 +119,3 @@ func (input *DayEntryInput) setBBTDetails(details dayBBTDetails) {
 func storedDayBBTDetails(entry models.DailyLog) dayBBTDetails {
 	return dayBBTDetails{TimeMinutes: entry.BBTTimeMinutes, Site: entry.BBTSite, NewThermometer: entry.NewThermometer}
 }
-
-func sameDayBBTTime(a *int, b *int) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return *a == *b
-}
