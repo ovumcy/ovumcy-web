@@ -24,8 +24,8 @@ var (
 // each judged by the writes that would lose what it covers.
 type DayShown struct {
 	// Content covers everything a delete or a full write replaces: every field
-	// of the row, its cycle-start mark, and whether the stored onboarding start
-	// is on this date.
+	// of the row, its cycle-start mark, which of its values the account hides,
+	// and whether the stored onboarding start is on this date.
 	Content string
 	// PeriodOff covers what un-ticking the period would do: the question the
 	// form asks (PeriodOffEffect), the day's mark and the stored start.
@@ -77,7 +77,8 @@ func DayShownFor(user *models.User, logs []models.DailyLog, entry models.DailyLo
 			CycleStart  bool
 			IsUncertain bool
 			StartOnDay  bool
-		}{dayShownFields(normalizedStoredDayEntry(entry)), entry.CycleStart, entry.IsUncertain, startOnDay}),
+			Unshown     []string
+		}{dayShownFields(normalizedStoredDayEntry(entry)), entry.CycleStart, entry.IsUncertain, startOnDay, unshownDayValues(user, entry)}),
 		PeriodOff: ShownDigest(struct {
 			CycleStart      bool
 			IsUncertain     bool
