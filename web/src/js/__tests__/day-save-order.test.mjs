@@ -1,0 +1,231 @@
+// Two saves of one closing page can reach the server in reverse order, so each
+// day save carries an id (save_id) and names the saves of its day still
+// unanswered (replaces_save). The server refuses a replaced save that arrives
+// after the one naming it, and the page takes that refusal as superseded.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
+
+const APP_BUNDLE = readAppBundle();
+const TODAY = "2026-08-12";
+const DAY_URL = `/api/v1/days/${TODAY}`;
+const HEX_ID = /^[0-9a-f]{32}$/;
+
+const PAGE = `<!doctype html><html><head><meta name="csrf-token" content="t"></head><body>
+  <div data-dashboard-editor><form hx-put="${DAY_URL}" hx-target="#save-status" data-save-feedback
+    data-dashboard-save-form data-dashboard-date="${TODAY}" data-today-entry-exists="true"
+    data-autosave-clear-url="${DAY_URL}?source=dashboard"
+    data-day-save-failed-text="Couldn't save." data-day-save-retry-label="Try again">
+    <input type="hidden" name="csrf_token" value="t">
+    <input type="hidden" name="day_form_account" value="a">
+    <textarea id="today-notes" name="notes" data-dashboard-notes>A</textarea>
+    <div id="save-status" class="save-status" aria-live="polite"></div>
+    <div data-dashboard-autosave-indicator data-autosave-state="idle"></div>
+  </form></div>
+  <button type="button" data-dashboard-clear-button data-dashboard-date="${TODAY}">Clear today</button>
+</body></html>`;
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const REPLACED = '<div class="status-error" data-flash-key="daylog.save_replaced">replaced</div>';
+
+async function load() {
+  const calls = [];
+  const dom = await loadDOMWithScript(APP_BUNDLE, {
+    html: PAGE,
+    beforeRun: (window) => {
+      window.fetch = (url, init) =>
+        new Promise((resolve) => {
+          calls.push({
+            url: String(url),
+            init,
+            body: new URLSearchParams(String(init.body || "")),
+            answer(status = 200, text = "") {
+              resolve({
+                ok: status < 400,
+                status,
+                headers: { get: () => null },
+                text: () => Promise.resolve(text),
+              });
+              return settle();
+            },
+          });
+        });
+    },
+  });
+  const { window } = dom;
+  const form = window.document.querySelector("[data-dashboard-save-form]");
+  return {
+    dom,
+    window,
+    calls,
+    form,
+    type(value) {
+      const notes = window.document.querySelector("#today-notes");
+      notes.value = value;
+      notes.dispatchEvent(new window.Event("input", { bubbles: true }));
+    },
+    async leave() {
+      window.dispatchEvent(new window.Event("pagehide"));
+      await settle();
+    },
+    // One htmx request, up to the point where it goes on the wire.
+    htmxSend(elt, method, action, body) {
+      const detail = htmx4Detail({ elt, request: { method, action, body } });
+      const fire = (name) => elt.dispatchEvent(new window.CustomEvent(name, { bubbles: true, detail }));
+      fire("htmx:config:request");
+      fire("htmx:before:request");
+      return { detail, fire };
+    },
+  };
+}
+
+test("the closing request names the save still open", async () => {
+  const page = await load();
+  try {
+    page.type("B");
+    await page.leave();
+    page.type("A");
+    await page.leave();
+
+    assert.equal(page.calls.length, 2);
+    const [open, closing] = page.calls;
+    assert.match(open.body.get("save_id"), HEX_ID);
+    assert.deepEqual(open.body.getAll("replaces_save"), []);
+    assert.match(closing.body.get("save_id"), HEX_ID);
+    assert.notEqual(closing.body.get("save_id"), open.body.get("save_id"));
+    assert.deepEqual(closing.body.getAll("replaces_save"), [open.body.get("save_id")]);
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+test("an answered save is not named", async () => {
+  const page = await load();
+  try {
+    page.type("B");
+    await page.leave();
+    await page.calls[0].answer(200);
+    page.type("C");
+    await page.leave();
+
+    assert.equal(page.calls.length, 2);
+    assert.deepEqual(page.calls[1].body.getAll("replaces_save"), []);
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+test("an htmx save and the closing request name what is still open", async () => {
+  const page = await load();
+  try {
+    page.type("B");
+    await page.leave();
+    const autosaveID = page.calls[0].body.get("save_id");
+
+    page.type("C");
+    const { detail } = page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
+    const sent = new URLSearchParams(detail.ctx.request.body);
+    assert.match(sent.get("save_id"), HEX_ID);
+    assert.deepEqual(sent.getAll("replaces_save"), [autosaveID]);
+
+    page.type("A");
+    await page.leave();
+    assert.deepEqual(page.calls[1].body.getAll("replaces_save"), [autosaveID, sent.get("save_id")]);
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+test("an answered htmx save is not named", async () => {
+  const page = await load();
+  try {
+    page.type("B");
+    const request = page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
+    request.detail.ctx.response = { status: 200, headers: { get: () => null } };
+    request.detail.ctx.text = "";
+    request.fire("htmx:finally:request");
+    page.type("C");
+    await page.leave();
+
+    assert.deepEqual(page.calls[0].body.getAll("replaces_save"), []);
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+test("Clear today names the save still open", async () => {
+  const page = await load();
+  try {
+    page.type("B");
+    await page.leave();
+    const button = page.window.document.querySelector("[data-dashboard-clear-button]");
+    const { detail } = page.htmxSend(button, "DELETE", `${DAY_URL}?source=dashboard`, new page.window.FormData());
+
+    assert.deepEqual(detail.ctx.request.body.getAll("replaces_save"), [page.calls[0].body.get("save_id")]);
+    assert.equal(detail.ctx.request.body.get("save_id"), null);
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+test("the undo that deletes the day names a save still open", async () => {
+  const page = await load();
+  try {
+    page.type("B");
+    const { detail } = page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
+    const openID = new URLSearchParams(detail.ctx.request.body).get("save_id");
+    page.form.__ovumcyAutosaveUndo = { entries: [], empty: true };
+    page.form.__ovumcyAutosaveUndoAfter = [];
+    const undo = page.window.document.createElement("button");
+    undo.setAttribute("data-dashboard-autosave-undo", "");
+    page.form.appendChild(undo);
+    undo.click();
+    await settle();
+
+    const deleted = page.calls.find((call) => call.init.method === "DELETE");
+    assert.ok(deleted, "the undo deletes the day");
+    assert.deepEqual(deleted.body.getAll("replaces_save"), [openID]);
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+test("a save refused as replaced is not reported as a failure", async () => {
+  const page = await load();
+  try {
+    page.type("B");
+    await page.leave();
+    page.type("A");
+    await page.leave();
+    await page.calls[1].answer(200);
+    await page.calls[0].answer(409, REPLACED);
+
+    assert.equal(page.form.querySelector("[data-day-save-failed]"), null);
+    assert.ok(!page.form.__ovumcySaveRefused);
+    assert.ok(!page.form.__ovumcyAutosaveFailed);
+    assert.equal(page.form.dataset.autosaveDirty, "true", "the newer value is still owed");
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+test("an htmx save refused as replaced is not reported as a failure", async () => {
+  const page = await load();
+  try {
+    page.type("B");
+    const request = page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
+    request.detail.ctx.response = { status: 409, headers: { get: () => null } };
+    request.detail.ctx.text = REPLACED;
+    request.fire("htmx:before:swap");
+    request.fire("htmx:response:error");
+    request.fire("htmx:finally:request");
+
+    assert.equal(page.form.querySelector("[data-day-save-failed]"), null);
+    assert.equal(page.form.querySelector(".status-error"), null);
+    assert.ok(!page.form.__ovumcySaveRefused);
+  } finally {
+    page.dom.window.close();
+  }
+});
