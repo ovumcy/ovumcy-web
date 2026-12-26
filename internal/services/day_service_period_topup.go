@@ -78,14 +78,11 @@ func (service *DayService) planRunningPeriod(ctx context.Context, userID uint, d
 // fill after a period start, inside the same day-write transaction. Writes fail
 // as ErrDayAutoFillApplyFailed, as the fill after a period start does.
 //
-// Its rows are stamped later than markedAt, the marked day's own creation: that
-// order is what says D's tick filled them when the tick is taken back
-// (isFilledByTickOf), so a coarse clock must not leave the two equal.
-func (service *DayService) fillRunningPeriodGap(ctx context.Context, userID uint, window runningPeriodWindow, flow string, markedAt time.Time, location *time.Location) error {
-	filledAt := time.Now()
-	if filledAt.Sub(markedAt) >= 0 && filledAt.Sub(markedAt) < time.Millisecond {
-		filledAt = markedAt.Add(time.Millisecond)
-	}
+// Each row carries the stamp filledByTickStamp derives from markedAt, the marked
+// day's own creation: that is what says D's tick filled it when the tick is taken
+// back (isFilledByTickOf). A stamp of the clock would not, since another day's
+// fill may run after D was created too.
+func (service *DayService) fillRunningPeriodGap(ctx context.Context, userID uint, day time.Time, window runningPeriodWindow, flow string, markedAt time.Time, location *time.Location) error {
 	for _, targetDay := range window.gap {
 		existing, err := service.fetchLogByDateForUpdate(ctx, userID, targetDay, location)
 		if err != nil {
@@ -95,7 +92,7 @@ func (service *DayService) fillRunningPeriodGap(ctx context.Context, userID uint
 			continue
 		}
 		newEntry := newAutoFilledPeriodEntry(userID, targetDay, flow)
-		newEntry.CreatedAt = filledAt
+		newEntry.CreatedAt = filledByTickStamp(markedAt, CalendarDaysBetween(targetDay, day))
 		err = service.logs.Create(ctx, &newEntry)
 		if errors.Is(err, ErrStoredDayLimit) {
 			return nil

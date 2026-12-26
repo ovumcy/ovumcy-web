@@ -18,6 +18,22 @@ import (
 // accepted period length, less the ticked day itself.
 const filledRunLimit = 13
 
+// filledByTickRounding is what a database may round off a stamp: Postgres keeps
+// microseconds.
+const filledByTickRounding = 2 * time.Microsecond
+
+// filledByTickStamp is the creation stamp of the row a tick fills daysBehind
+// days before the ticked one: that many milliseconds after the ticked day's own
+// row. No two rows share it, because rows that do read as one onboarding fill,
+// which moving the start in Settings clears (oldStartFillRun). An unknown markedAt
+// leaves the stamp to the write, and the row is then never taken back.
+func filledByTickStamp(markedAt time.Time, daysBehind int) time.Time {
+	if markedAt.IsZero() {
+		return time.Time{}
+	}
+	return markedAt.Add(time.Duration(daysBehind) * time.Millisecond)
+}
+
 // daysFilledByTick lists the days directly behind day that day's own tick
 // filled, newest first. anchor is day's row as it was before the un-tick or
 // delete: a period day written by hand, with its provenance and creation stamp
@@ -38,7 +54,7 @@ func daysFilledByTick(anchor models.DailyLog, day time.Time, storedStart *time.T
 		if err != nil {
 			return nil, err
 		}
-		if !found || !isFilledByTickOf(row, anchor) {
+		if !found || !isFilledByTickOf(row, anchor, offset) {
 			break
 		}
 		days = append(days, target)
@@ -46,14 +62,13 @@ func daysFilledByTick(anchor models.DailyLog, day time.Time, storedStart *time.T
 	return days, nil
 }
 
-// isFilledByTickOf is true for a bare row a fill wrote after anchor's row was
-// created. Strictly after: a fill that writes a whole range with one stamp
-// gives every day of it the same one, and those days are not one of its own
-// days' to take back. fillRunningPeriodGap stamps its rows later than the
-// ticked day.
-func isFilledByTickOf(row models.DailyLog, anchor models.DailyLog) bool {
+// isFilledByTickOf is true for a bare row that carries the stamp anchor's own
+// tick gives the day it fills daysBehind days before it. Merely later than anchor
+// is not enough: a start ticked after it fills the days between forward. A row
+// filled before these stamps existed is never matched and stays.
+func isFilledByTickOf(row models.DailyLog, anchor models.DailyLog, daysBehind int) bool {
 	return row.AutoFilled != nil && *row.AutoFilled &&
-		row.CreatedAt.After(anchor.CreatedAt) &&
+		row.CreatedAt.Sub(filledByTickStamp(anchor.CreatedAt, daysBehind)).Abs() <= filledByTickRounding &&
 		IsAutoFilledPeriodCandidate(row, anchor.Flow)
 }
 
