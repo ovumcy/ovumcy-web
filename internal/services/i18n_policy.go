@@ -189,6 +189,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"failed to update day":                            "common.error.internal_error",
 	"failed to delete day":                            "common.error.internal_error",
 	"failed to update cycle settings":                 "common.error.internal_error",
+	"day save replaced":                               "daylog.save_replaced",
 	"date is required":                                "onboarding.error.date_required",
 	"invalid last period start":                       "onboarding.error.invalid_last_period_start",
 	"last period start must be within last 60 days":   "onboarding.error.last_period_range",

@@ -3434,6 +3434,18 @@ paths:
         had filled, as long as nothing was written on them since. `PUT` reads the same
         field: a full write from a form showing an outdated day is refused
         with `409` unless it writes exactly what is stored.
+
+        Two optional form fields order the saves of one page, which can arrive
+        in reverse: `save_id` names this write, and `replaces_save`, repeated
+        up to 4 times, names earlier writes still unanswered. Each is exactly
+        32 lower-case hex characters, anything else is `400`. Once a write has
+        committed, a later-arriving `PUT` or `PATCH` whose `save_id` it named
+        is refused with `409` and the key `day save replaced`, nothing
+        written; a refused write replaces nothing. `PUT` reads both fields and
+        `DELETE` reads `replaces_save` (and validates `save_id`). The ids are
+        kept per account in the memory of one server process for 5 minutes, at
+        most 64 per account, so a second process or a restart does not know
+        them. They are read from a form body only.
       requestBody:
         required: true
         content:

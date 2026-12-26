@@ -26,6 +26,8 @@ type upsertDayRequest struct {
 	base services.DayEntryBase
 	// shown is what the rendered form was shown, when it sent that.
 	shown *services.PageDayShown
+	// order places this write among its page's saves.
+	order services.SaveOrder
 }
 
 // preservedDayFields names the day fields a request must leave to the value
@@ -97,7 +99,7 @@ func (handler *Handler) UpsertDay(c fiber.Ctx) error {
 	// The handler's clock, as MarkCycleStart reads it: a period or test the
 	// write records is held to the cycle-start bound at this instant.
 	entry, err := handler.dayService.UpsertShownDayEntryAt(
-		c.Context(),
+		services.WithSaveOrder(c.Context(), request.order),
 		request.user.ID,
 		request.day,
 		buildUpsertDayEntryInput(request.payload, request.cleanSymptomIDs, request.hidden),
@@ -126,7 +128,7 @@ func (handler *Handler) PatchDay(c fiber.Ctx) error {
 	}
 
 	entry, err := handler.dayService.PatchDayEntryWithAutoFillAt(
-		c.Context(),
+		services.WithSaveOrder(c.Context(), request.order),
 		request.user.ID,
 		request.day,
 		buildUpsertDayEntryInput(request.payload, request.cleanSymptomIDs, request.hidden),
@@ -211,6 +213,11 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 		}
 	}
 
+	order, ok := parseDaySaveOrder(c)
+	if !ok {
+		return upsertDayRequest{}, invalidPayloadErrorSpec(), false
+	}
+
 	cleanIDs, err := handler.symptomService.ValidateSymptomIDs(c.Context(), user.ID, payload.SymptomIDs)
 	if err != nil {
 		return upsertDayRequest{}, invalidSymptomIDsErrorSpec(), false
@@ -226,6 +233,7 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 		fields:          fields,
 		base:            base,
 		shown:           shown,
+		order:           order,
 	}, APIErrorSpec{}, true
 }
 

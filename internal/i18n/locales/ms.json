@@ -650,6 +650,7 @@
   "auth.sign_out_current_account": "Log keluar daripada akaun yang sedang log masuk",
   "daylog.save_conflict": "Hari ini diubah pada peranti lain. Perubahan anda tidak disimpan.",
   "daylog.save_field_hidden": "Satu medan pada halaman ini telah dimatikan dalam Tetapan sejak itu, jadi tiada apa yang disimpan. Salin apa yang anda taip, kemudian muat semula halaman.",
+  "daylog.save_replaced": "Simpanan yang lebih baharu daripada halaman yang sama telah menggantikan yang ini, jadi ia tidak disimpan.",
   "daylog.delete_changed": "Hari ini diubah selepas halaman ini dibuka, jadi ia tidak dipadamkan. Muat semula halaman untuk melihat kandungannya sekarang.",
   "daylog.period_off_changed": "Hari ini telah berubah sejak halaman ini dibuka, jadi tanda haid tidak dibuang dan tiada apa yang disimpan. Buang tanda sekali lagi untuk melihat apa yang berubah sekarang.",
   "daylog.conflict_keep_mine": "Kekalkan milik saya",
