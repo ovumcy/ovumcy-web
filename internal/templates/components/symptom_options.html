@@ -1,6 +1,8 @@
 {{define "symptom_option_item"}}
 {{$label := symptomLabel .Messages .Symptom.Name}}
 <label class="choice-option">
+  {{- /* The symptom is sent by id; this says which name was on screen. */}}
+  <input type="hidden" name="shown_symptom" value="{{.Symptom.ID}}.{{symptomShown .Symptom.Name}}" autocomplete="off">
   <input
     type="checkbox"
     name="symptom_ids"

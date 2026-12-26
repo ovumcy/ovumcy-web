@@ -194,7 +194,7 @@
       hx-delete="/api/v1/days/{{.DateString}}?source=calendar"
       hx-target="#day-editor"
       hx-swap="innerHTML"
-      hx-confirm="{{template "delete_day_confirm" (dict "Messages" .Messages "Lang" .Lang "Effect" .PeriodOff)}}"
+      hx-confirm="{{template "delete_day_confirm" (dict "Messages" .Messages "Lang" .Lang "Effect" .PeriodOff "Hidden" .HiddenKinds)}}"
       data-confirm-accept="{{t .Messages "confirm.yes"}}"
       data-day-delete-form
       data-day-delete-date="{{.DateString}}">
@@ -202,8 +202,9 @@
       <input type="hidden" name="_method" value="DELETE">
       <input type="hidden" name="day_form_account" value="{{.DayFormAccount}}">
       <input type="hidden" name="shown_day" value="{{.Shown}}">
+      <input type="hidden" name="delete_hidden" value="{{joinKinds .HiddenKinds}}">
       {{/* hx-confirm needs JavaScript; without it, this required box is the confirmation. Scripts drop it. */}}
-      <label class="journal-muted text-sm" data-nojs-only><input type="checkbox" required data-day-delete-nojs-confirm> {{template "delete_day_confirm" (dict "Messages" .Messages "Lang" .Lang "Effect" .PeriodOff)}}</label>
+      <label class="journal-muted text-sm" data-nojs-only><input type="checkbox" required data-day-delete-nojs-confirm> {{template "delete_day_confirm" (dict "Messages" .Messages "Lang" .Lang "Effect" .PeriodOff "Hidden" .HiddenKinds)}}</label>
       <button type="submit" class="danger-link" data-day-delete-button>{{t .Messages "calendar.delete_entry"}}</button>
     </form>
   </div>

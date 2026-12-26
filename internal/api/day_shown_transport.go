@@ -2,6 +2,8 @@ package api
 
 import (
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -16,7 +18,31 @@ import (
 const (
 	dayShownField  = "shown_day"
 	dayShownHeader = "X-Ovumcy-Day-Shown"
+	// symptomShownField names, once per symptom the form offers, the name it was
+	// shown under: "<id>.<services.SymptomNameShown>".
+	symptomShownField = "shown_symptom"
+	// deleteHiddenField lists the kinds of hidden data the delete question named
+	// (services.HiddenDayKinds), comma separated.
+	deleteHiddenField = "delete_hidden"
 )
+
+// parseShownSymptoms reads the names a page showed its symptoms under, nil when
+// the request carries none. A damaged value names nothing, so a write that
+// changes its symptom is refused rather than let through.
+func parseShownSymptoms(c fiber.Ctx) map[uint]string {
+	values := formBodyValues(c, symptomShownField)
+	if len(values) == 0 {
+		return nil
+	}
+	shown := make(map[uint]string, len(values))
+	for _, value := range values {
+		id, name, _ := strings.Cut(value, ".")
+		if parsed, err := strconv.ParseUint(id, 10, strconv.IntSize); err == nil {
+			shown[uint(parsed)] = name
+		}
+	}
+	return shown
+}
 
 // setDayShownHeader sends nothing when the page keeps the fingerprint it has.
 func setDayShownHeader(c fiber.Ctx, shown *services.PageDayShown) {

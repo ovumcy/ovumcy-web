@@ -1,6 +1,8 @@
 package api
 
 import (
+	"strings"
+
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
@@ -26,8 +28,9 @@ func (handler *Handler) DeleteDay(c fiber.Ctx) error {
 		return handler.failDayMutation(c, dayDeleteMutation, invalidPayloadErrorSpec())
 	}
 	// shown_day is what the page asking for the delete showed, so a day written
-	// since is kept. A caller that sends none deletes unconditionally.
-	if err := handler.dayService.DeleteShownDayEntry(services.WithSaveOrder(c.Context(), order), user.ID, day, formBodyValue(c, dayShownField), handler.clockNow().In(location), location); err != nil {
+	// since is kept; delete_hidden names the hidden data its question warned of.
+	// A caller that sends no shown_day deletes unconditionally.
+	if err := handler.dayService.DeleteShownDayEntry(services.WithSaveOrder(c.Context(), order), user.ID, day, formBodyValue(c, dayShownField), handler.clockNow().In(location), location, strings.Split(formBodyValue(c, deleteHiddenField), ",")...); err != nil {
 		return handler.failDayMutation(c, dayDeleteMutation, mapDayDeleteError(err))
 	}
 

@@ -34,10 +34,10 @@
   // An answer without the header leaves that question as it is.
   // X-Ovumcy-Period-Off-Confirm-Key, its stable key, follows the question into
   // data-period-off-confirm-key.
-  function applyPeriodOffConfirmHeader(form, raw, key, deleteRaw) {
+  function applyPeriodOffConfirmHeader(form, raw, key, deleteRaw, deleteHidden) {
     var toggle = form && form.querySelector ? form.querySelector("input[data-period-toggle]") : null;
     var question;
-    applyDeleteConfirm(form, deleteRaw ? window.__ovumcyDecodeResponseNoticeHeader(deleteRaw) : "");
+    applyDeleteConfirm(form, deleteRaw ? window.__ovumcyDecodeResponseNoticeHeader(deleteRaw) : "", deleteHidden);
     if (!toggle || raw === null || raw === undefined) {
       return;
     }
@@ -58,19 +58,52 @@
   window.__ovumcyApplyPeriodOffConfirmHeader = applyPeriodOffConfirmHeader;
 
   // The delete control of the same day asks its own question
-  // (X-Ovumcy-Delete-Confirm), which names the days the delete removes too.
-  function applyDeleteConfirm(form, question) {
-    var date;
+  // (X-Ovumcy-Delete-Confirm), which names the days the delete removes too and
+  // the kinds of hidden data on the day (X-Ovumcy-Delete-Hidden): the control
+  // sends those back as delete_hidden, so it only ever names what it asked about.
+  function dayDeleteControl(root, form) {
+    var date = form.getAttribute("data-day-editor-date") || form.getAttribute("data-dashboard-date") || "";
+    return root.querySelector(form.hasAttribute("data-day-editor-form")
+      ? '[data-day-delete-form][data-day-delete-date="' + date + '"]'
+      : '[data-dashboard-clear-button][data-dashboard-date="' + date + '"]');
+  }
+
+  function setDeleteHidden(control, value) {
+    var input = control.querySelector('input[name="delete_hidden"]');
+    var values;
+    if (input) {
+      input.value = value;
+    } else if (control.getAttribute("hx-vals")) {
+      values = JSON.parse(control.getAttribute("hx-vals"));
+      values.delete_hidden = value;
+      control.setAttribute("hx-vals", JSON.stringify(values));
+    }
+  }
+
+  function deleteHidden(control) {
+    var input = control.querySelector('input[name="delete_hidden"]');
+    return input ? input.value : JSON.parse(control.getAttribute("hx-vals") || "{}").delete_hidden || "";
+  }
+
+  // The delete control asks what the freshly read page's asks.
+  function adoptDeleteConfirm(form, freshForm) {
+    var fresh = dayDeleteControl(freshForm.ownerDocument, freshForm);
+    if (fresh) {
+      applyDeleteConfirm(form, fresh.getAttribute("hx-confirm") || "", deleteHidden(fresh));
+    }
+  }
+
+  window.__ovumcyAdoptDeleteConfirm = adoptDeleteConfirm;
+
+  function applyDeleteConfirm(form, question, hidden) {
     var control;
     if (!question || !form || !form.getAttribute) {
       return;
     }
-    date = form.getAttribute("data-day-editor-date") || form.getAttribute("data-dashboard-date") || "";
-    control = document.querySelector(form.hasAttribute("data-day-editor-form")
-      ? '[data-day-delete-form][data-day-delete-date="' + date + '"]'
-      : '[data-dashboard-clear-button][data-dashboard-date="' + date + '"]');
+    control = dayDeleteControl(document, form);
     if (control) {
       control.setAttribute("hx-confirm", question);
+      setDeleteHidden(control, hidden || "");
     }
   }
 

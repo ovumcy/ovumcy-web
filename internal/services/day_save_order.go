@@ -112,6 +112,7 @@ const (
 	shownContentPart   = "shown content"
 	shownPeriodOffPart = "shown period off"
 	shownDetailsPart   = "shown details"
+	shownDeletePart    = "shown delete"
 )
 
 // ownerGate lets one day write of an account run at a time in this process. It
@@ -251,16 +252,18 @@ type shownParts struct {
 	content   bool
 	periodOff bool
 	details   bool
+	deletes   bool
 }
 
 // shows compares sent, what the page was shown, with the day as it is: a part
 // holds when it is the same, or is what a save this one replaces answered with.
-// The page sends the three parts whole, so an empty one holds nothing.
+// The page sends the parts whole, so an empty one holds nothing.
 func (write *orderedDayWrite) shows(sent DayShown, before DayShown) shownParts {
 	return shownParts{
 		content:   sent.Content == before.Content || write.leftByReplaced(shownContentPart, before.Content),
 		periodOff: sent.PeriodOff == before.PeriodOff || write.leftByReplaced(shownPeriodOffPart, before.PeriodOff),
 		details:   sent.Details == before.Details || write.leftByReplaced(shownDetailsPart, before.Details),
+		deletes:   sent.Delete == before.Delete || write.leftByReplaced(shownDeletePart, before.Delete),
 	}
 }
 
@@ -285,7 +288,7 @@ func (service *DayService) noteLeft(ctx context.Context, dayStart time.Time, bef
 			}
 		}
 	}
-	if !held.content && (write.order.ID == "" || (!held.periodOff && !held.details)) {
+	if !held.content && (write.order.ID == "" || (!held.periodOff && !held.details && !held.deletes)) {
 		return DayShown{}, nil
 	}
 	next, err := service.dayShownNow(ctx, write.userID, dayStart, write.now, location)
@@ -300,6 +303,9 @@ func (service *DayService) noteLeft(ctx context.Context, dayStart time.Time, bef
 	}
 	if held.details {
 		write.leaves(shownDetailsPart, next.Details)
+	}
+	if held.deletes {
+		write.leaves(shownDeletePart, next.Delete)
 	}
 	return next, nil
 }

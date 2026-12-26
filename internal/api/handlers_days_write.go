@@ -185,7 +185,7 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 	// read.
 	var fields services.DayEntryFields
 	var base services.DayEntryBase
-	shown := &services.PageDayShown{Sent: formBodyValue(c, dayShownField)}
+	shown := &services.PageDayShown{Sent: formBodyValue(c, dayShownField), Symptoms: parseShownSymptoms(c)}
 	if partial {
 		fields, err = parseDayPayloadFields(c, formBody, hidden)
 		if err != nil {
@@ -309,6 +309,7 @@ func (handler *Handler) respondUpsertDaySuccess(c fiber.Ctx, day time.Time, entr
 		c.Set("HX-Trigger", "calendar-day-updated")
 		if feedbackErr == nil {
 			handler.setPeriodOffConfirmHeader(c, feedback.PeriodOff)
+			handler.setDeleteConfirmHeader(c, feedback.PeriodOff, entry)
 			if feedback.ShowSpottingCycleWarning {
 				setEncodedResponseNotice(c, "dashboard.spotting_cycle_warning", translateMessage(currentMessages(c), "dashboard.spotting_cycle_warning"))
 			} else if feedback.ShowLongPeriodWarning {
@@ -324,6 +325,7 @@ func (handler *Handler) respondUpsertDaySuccess(c fiber.Ctx, day time.Time, entr
 			location := handler.requestLocation(c)
 			if effect, err := handler.dayService.ResolvePeriodOff(c.Context(), user, entry, day, handler.clockNow().In(location), location); err == nil {
 				handler.setPeriodOffConfirmHeader(c, effect)
+				handler.setDeleteConfirmHeader(c, effect, entry)
 			}
 		}
 		return handler.sendDaySaveStatus(c, "")

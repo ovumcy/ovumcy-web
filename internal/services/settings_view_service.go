@@ -20,6 +20,12 @@ type SettingsViewLoader interface {
 	LoadSettings(ctx context.Context, userID uint) (models.User, error)
 }
 
+// startDaysReader is the settings service's read of what a correction of the
+// period start would take away.
+type startDaysReader interface {
+	StartDaysShown(ctx context.Context, userID uint, storedStart *time.Time) (string, error)
+}
+
 // SettingsViewExportBuilder is the seam the settings page reads its export
 // figures through. It asks for the owner's whole history and the window ending
 // today in ONE call because the two used to be two reads of the same rows.
@@ -95,6 +101,7 @@ type SettingsPageViewData struct {
 	WeekStartsOn            string
 	ReminderLeadDays        int
 	LastPeriodStart         string
+	StartDaysShown          string // fingerprint of the days at the stored start (startDaysShown)
 	LastPeriodStartStored   string // the stored date; LastPeriodStart shows one past today as today
 	TodayISO                string
 	CycleStartMinISO        string
@@ -149,6 +156,12 @@ func (service *SettingsViewService) BuildSettingsPageViewData(ctx context.Contex
 
 	if !IsOwnerUser(&resolvedUser) {
 		return viewData, nil
+	}
+
+	if days, ok := service.settings.(startDaysReader); ok {
+		if viewData.StartDaysShown, err = days.StartDaysShown(ctx, user.ID, persisted.LastPeriodStart); err != nil {
+			return SettingsPageViewData{}, fmt.Errorf("%w: %v", ErrSettingsViewLoadSettings, err)
+		}
 	}
 
 	return viewData, service.populateOwnerSettingsViewData(ctx, &viewData, language, today, location)

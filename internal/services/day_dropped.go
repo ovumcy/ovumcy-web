@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -103,6 +104,35 @@ func unshownDayValues(user *models.User, entry models.DailyLog) []string {
 		}
 	}
 	return names
+}
+
+// hiddenDayKinds groups the fields unshownDayValues names into the kinds a
+// person knows them by, in the order the delete question lists them.
+var hiddenDayKinds = []struct {
+	kind   string
+	fields []string
+}{
+	{"sex_activity", []string{"sex_activity"}},
+	{"bbt", []string{"bbt", "bbt_excluded"}},
+	{"bbt_details", []string{"bbt_time", "bbt_site", "new_thermometer"}},
+	{"cervical_mucus", []string{"cervical_mucus", "mucus_sensation", "mucus_appearance"}},
+	{"lh_test", []string{"lh_test"}},
+	{"cycle_factors", []string{"cycle_factor_keys"}},
+	{"notes", []string{"notes"}},
+}
+
+// HiddenDayKinds names the kinds of data stored on a day that the account hides,
+// never a value: a form of that day leaves them out, and a delete takes them
+// along. entry is the day's own row, read with its note.
+func HiddenDayKinds(user *models.User, entry models.DailyLog) []string {
+	unshown := unshownDayValues(user, entry)
+	var kinds []string
+	for _, group := range hiddenDayKinds {
+		if slices.ContainsFunc(group.fields, func(field string) bool { return slices.Contains(unshown, field) }) {
+			kinds = append(kinds, group.kind)
+		}
+	}
+	return kinds
 }
 
 // applyCycleStartAnswer carries out the yes of the cycle-start question. A page

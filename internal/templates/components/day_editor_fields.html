@@ -69,6 +69,8 @@
       <span class="chip chip-sm"><span class="symptom-label">{{t .Messages "dashboard.new_thermometer"}}</span></span>
     </label>
   </div>
+  {{else if or .Time .Site .NewThermometer}}
+  <p class="journal-muted text-xs" data-bbt-details-hidden>{{t .Messages "dashboard.bbt_details_hidden"}}</p>
   {{end}}
 </fieldset>
 {{end}}

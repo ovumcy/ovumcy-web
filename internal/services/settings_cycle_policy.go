@@ -141,6 +141,8 @@ type CycleSettingsValidationInput struct {
 	// which differs from the shown one when it was later than that page's today.
 	// Like LastPeriodStartShown it is a condition, never a value to write.
 	LastPeriodStartStored *string
+	// StartDays is what the page was shown of the days at the old start.
+	StartDays *PageStartDays
 	// Present names the members this input actually carries. The zero value
 	// writes nothing, so a caller building this by hand states its answer.
 	Present CycleSettingsMembers
@@ -167,6 +169,7 @@ type CycleSettingsPatch struct {
 	LastPeriodStart       *string
 	LastPeriodStartShown  *string
 	LastPeriodStartStored *string
+	ShownStartDays        *string
 	// Conditions on the members above, never values to write.
 	BaseCycleLength        *int
 	BasePeriodLength       *int
@@ -245,6 +248,9 @@ func (service *SettingsService) ResolveCycleSettingsPatch(current *models.User, 
 		resolved.LastPeriodStartSet = true
 		resolved.LastPeriodStartShown = patch.LastPeriodStartShown
 		resolved.LastPeriodStartStored = patch.LastPeriodStartStored
+		if patch.ShownStartDays != nil {
+			resolved.StartDays = &PageStartDays{Sent: *patch.ShownStartDays}
+		}
 	}
 	return resolved
 }
@@ -272,6 +278,7 @@ func (service *SettingsService) ValidateCycleSettings(input CycleSettingsValidat
 		AgeGroup:           NormalizeAgeGroup(input.AgeGroup),
 		UsageGoal:          NormalizeUsageGoal(input.UsageGoal),
 		LastPeriodStartSet: input.LastPeriodStartSet,
+		StartDays:          input.StartDays,
 	}
 
 	if !input.LastPeriodStartSet {

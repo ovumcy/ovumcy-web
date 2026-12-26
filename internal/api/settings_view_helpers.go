@@ -88,6 +88,7 @@ func (handler *Handler) buildSettingsViewData(c fiber.Ctx, user *models.User, fl
 		"ReminderLeadDays":       viewData.ReminderLeadDays,
 		"LastPeriodStart":        viewData.LastPeriodStart,
 		"LastPeriodStartStored":  viewData.LastPeriodStartStored,
+		"StartDaysShown":         viewData.StartDaysShown,
 		"TodayISO":               viewData.TodayISO,
 		"CycleStartMinISO":       viewData.CycleStartMinISO,
 	}

@@ -80,7 +80,13 @@ onboarding completed on its own start day wrote that one day only, and an
 install onboarded before this release (whose fill carries a stamp per day)
 keeps its old fill days on a move, as it did before. Otherwise the old fill would
 remain a boundary of its own and leave a phantom short cycle. A later move keeps
-the old days as history.
+the old days as history. The Settings page sends which of these days it showed,
+and a correction that would take other ones, such as a day restored since, is
+refused and writes nothing.
+With auto-fill on, a day ticked as a new period start fills the days after it.
+The fill passes over days already in the period and stops at the first day that
+holds other data. Taking a tick back starts those days from scratch: an empty
+day un-ticked earlier is filled again when a day before it is ticked.
 A move that corrects the old date, with auto-fill on or off, also takes the
 logged cycle-start mark (and the uncertain flag) off the old start's day; a day
 left with nothing else (a period day with no flow beyond the default and no

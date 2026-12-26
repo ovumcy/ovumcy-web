@@ -803,8 +803,11 @@ func (service *DayService) UpsertShownDayEntryAt(ctx context.Context, userID uin
 			ShownDigest(stored) != ShownDigest(dayShownFields(normalizedStoredDayEntry(dayLogFromEntryInput(written)))) {
 			return DayEntryInput{}, ErrDayEntryConflict
 		}
+		if err := txService.refuseRenamedSymptoms(ctx, userID, shown, existing.SymptomIDs, written.SymptomIDs); err != nil {
+			return DayEntryInput{}, err
+		}
 		if wasPeriod && !written.IsPeriod && !held.periodOff {
-			shown.Next = DayShown{Content: sent.Content, PeriodOff: before.PeriodOff, Details: sent.Details}.String()
+			shown.Next = DayShown{Content: sent.Content, PeriodOff: before.PeriodOff, Details: sent.Details, Delete: sent.Delete}.String()
 			return DayEntryInput{}, ErrDayPeriodOffChanged
 		}
 		return normalized, nil
@@ -876,6 +879,9 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 		if dayEntryConflictsUnless(existing, written, fields, base, txService.ordered.leftByReplaced) || (pageWrite && dayEntryDropsDependent(patch, written, fields)) {
 			return DayEntryInput{}, ErrDayEntryConflict
 		}
+		if err := txService.refuseRenamedSymptoms(ctx, userID, base.Shown, existing.SymptomIDs, written.SymptomIDs); err != nil {
+			return DayEntryInput{}, err
+		}
 		if shown != nil {
 			current, err := txService.dayShownNow(ctx, userID, dayStart, now, location)
 			if err != nil {
@@ -886,7 +892,7 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 			// The un-tick does only what its question named, and drops only the
 			// mark the page showed.
 			if existing.IsPeriod && !written.IsPeriod && !held.periodOff {
-				shown.Next = DayShown{Content: sent.Content, PeriodOff: current.PeriodOff, Details: sent.Details}.String()
+				shown.Next = DayShown{Content: sent.Content, PeriodOff: current.PeriodOff, Details: sent.Details, Delete: sent.Delete}.String()
 				return DayEntryInput{}, ErrDayPeriodOffChanged
 			}
 			// Clearing the reading drops its details with it.
@@ -1272,7 +1278,9 @@ func (service *DayService) DeleteDayEntry(ctx context.Context, userID uint, day 
 // page, which carries what it was shown: a day that holds anything else is
 // kept and the delete refused with ErrDayDeleteChanged. Deleting a day that is
 // already gone, with no stored start on its date, loses nothing and succeeds.
-func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint, day time.Time, sent string, now time.Time, location *time.Location) error {
+// acknowledged are the kinds of hidden data its question named (HiddenDayKinds):
+// a day that holds another one is kept too.
+func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint, day time.Time, sent string, now time.Time, location *time.Location, acknowledged ...string) error {
 	if location == nil {
 		location = time.UTC
 	}
@@ -1289,7 +1297,7 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 		}
 		var held shownParts
 		if sent != "" {
-			if held, err = txService.refuseDeleteOfUnseenDay(ctx, userID, dayStart, dayEnd, sent, now, location); err != nil {
+			if held, err = txService.refuseDeleteOfUnseenDay(ctx, userID, dayStart, dayEnd, sent, acknowledged, now, location); err != nil {
 				return err
 			}
 		}
@@ -1324,18 +1332,27 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 }
 
 // refuseDeleteOfUnseenDay returns what of the day the page was shown.
-func (service *DayService) refuseDeleteOfUnseenDay(ctx context.Context, userID uint, dayStart time.Time, dayEnd time.Time, sent string, now time.Time, location *time.Location) (shownParts, error) {
+func (service *DayService) refuseDeleteOfUnseenDay(ctx context.Context, userID uint, dayStart time.Time, dayEnd time.Time, sent string, acknowledged []string, now time.Time, location *time.Location) (shownParts, error) {
 	before, err := service.dayShownNow(ctx, userID, dayStart, now, location)
 	if err != nil {
 		return shownParts{}, err
 	}
 	held := service.ordered.shows(parseDayShown(sent), before)
-	if held.content {
-		return held, nil
-	}
-	_, found, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
+	entry, found, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
 	if err != nil {
 		return shownParts{}, ErrDayEntryLoadFailed
+	}
+	if held.content && held.deletes {
+		settings, err := service.users.LoadSettingsByID(ctx, userID)
+		if err != nil {
+			return shownParts{}, ErrDayEntryLoadFailed
+		}
+		for _, kind := range HiddenDayKinds(&settings, entry) {
+			if !slices.Contains(acknowledged, kind) {
+				return shownParts{}, ErrDayDeleteChanged
+			}
+		}
+		return held, nil
 	}
 	start, err := service.storedStart(ctx, userID)
 	if err != nil {

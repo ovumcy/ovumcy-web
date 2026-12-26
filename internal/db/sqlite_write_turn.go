@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"sync"
 
 	"gorm.io/gorm"
@@ -42,15 +43,24 @@ func (pool *sqliteTurnPool) BeginTx(ctx context.Context, opts *sql.TxOptions) (g
 	if err != nil {
 		return nil, err
 	}
-	tx, err := pool.DB.BeginTx(ctx, opts)
+	// Its own connection rather than the pool's choice, so that a failed COMMIT
+	// can be ended on it before anyone else gets it.
+	connection, err := pool.Conn(ctx)
 	if err != nil {
+		release()
+		return nil, err
+	}
+	tx, err := connection.BeginTx(ctx, opts)
+	if err != nil {
+		_ = connection.Close()
 		release()
 		return nil, err
 	}
 	// database/sql rolls the transaction back by itself when ctx ends.
 	forget := context.AfterFunc(ctx, release)
-	return &sqliteTurnTx{Tx: tx, release: func() {
+	return &sqliteTurnTx{Tx: tx, connection: connection, release: func() {
 		forget()
+		_ = connection.Close()
 		release()
 	}}, nil
 }
@@ -60,12 +70,27 @@ func (pool *sqliteTurnPool) GetDBConn() (*sql.DB, error) { return pool.DB, nil }
 
 type sqliteTurnTx struct {
 	*sql.Tx
-	release func()
+	connection *sql.Conn
+	release    func()
 }
 
 func (tx *sqliteTurnTx) Commit() error {
 	defer tx.release()
-	return tx.Tx.Commit()
+	err := tx.Tx.Commit()
+	if err != nil {
+		endFailedCommit(tx.connection)
+	}
+	return err
+}
+
+// endFailedCommit rolls back the transaction SQLite keeps open when its COMMIT
+// fails. The pool would hand the connection on inside it: the next read would
+// see what was not saved and the next write would fail. A connection that
+// refuses the rollback is closed instead of going back to the pool.
+func endFailedCommit(connection *sql.Conn) {
+	if _, err := connection.ExecContext(context.Background(), "ROLLBACK"); err != nil {
+		_ = connection.Raw(func(any) error { return driver.ErrBadConn })
+	}
 }
 
 func (tx *sqliteTurnTx) Rollback() error {

@@ -1,10 +1,12 @@
 package api
 
 import (
+	"html"
 	"net/url"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
@@ -20,6 +22,7 @@ const (
 	periodOffConfirmHeader    = "X-Ovumcy-Period-Off-Confirm"
 	periodOffConfirmKeyHeader = "X-Ovumcy-Period-Off-Confirm-Key"
 	deleteDayConfirmHeader    = "X-Ovumcy-Delete-Confirm"
+	deleteDayHiddenHeader     = "X-Ovumcy-Delete-Hidden"
 )
 
 // setPeriodOffConfirmHeader sends neither header when the question cannot be
@@ -31,15 +34,28 @@ func (handler *Handler) setPeriodOffConfirmHeader(c fiber.Ctx, effect services.P
 		if err != nil {
 			return // codecov:ignore -- the components tree parses components/*.html at NewHandler; TestDaySaveAnswersWithTheQuestionTheSavedToggleAsks renders it
 		}
-		question = url.QueryEscape(strings.TrimSpace(rendered))
+		question = headerQuestion(rendered)
 	}
 	c.Set(periodOffConfirmHeader, question)
 	c.Set(periodOffConfirmKeyHeader, effect.MessageKey())
-	// The delete control of the day asks its own question, which goes stale
-	// with this one.
-	rendered, err := handler.renderComponentString("delete_day_confirm", fiber.Map{"Messages": currentMessages(c), "Lang": currentLanguage(c), "Effect": effect})
+}
+
+// setDeleteConfirmHeader sends the question the day's delete control asks from
+// then on, which goes stale with a save as the toggle's does, and the kinds of
+// hidden data it names, which the delete sends back as delete_hidden.
+func (handler *Handler) setDeleteConfirmHeader(c fiber.Ctx, effect services.PeriodOffEffect, entry models.DailyLog) {
+	user, _ := currentUser(c)
+	hidden := services.HiddenDayKinds(user, entry)
+	rendered, err := handler.renderComponentString("delete_day_confirm", fiber.Map{"Messages": currentMessages(c), "Lang": currentLanguage(c), "Effect": effect, "Hidden": hidden})
 	if err != nil {
 		return // codecov:ignore -- the components tree parses components/*.html at NewHandler
 	}
-	c.Set(deleteDayConfirmHeader, url.QueryEscape(strings.TrimSpace(rendered)))
+	c.Set(deleteDayConfirmHeader, headerQuestion(rendered))
+	c.Set(deleteDayHiddenHeader, strings.Join(hidden, ","))
+}
+
+// headerQuestion is a rendered question as plain text for a header: the script
+// that reads it sets it as an attribute's value, where markup entities would show.
+func headerQuestion(rendered string) string {
+	return url.QueryEscape(strings.TrimSpace(html.UnescapeString(rendered)))
 }

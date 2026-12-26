@@ -82,9 +82,10 @@
       return entries;
     }
     new window.FormData(form).forEach(function (value, name) {
-      // shown_day is the server's record of the page, never an edit: it changes
-      // with each accepted save and must not read as a change of the day.
-      if (name === "csrf_token" || name === "shown_day") {
+      // shown_day and shown_symptom are the server's record of the page, never an
+      // edit: they change with a save or a refresh and must not read as a change
+      // of the day.
+      if (name === "csrf_token" || name === "shown_day" || name === SYMPTOM_SHOWN_FIELD) {
         return;
       }
       entries.push([name, String(value)]);
@@ -1075,7 +1076,7 @@
         form.__ovumcyPersistedState = sentState;
         noteSaveAcceptedDuringClear(form, previousState.entries, sentState.entries);
         if (typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
-          window.__ovumcyApplyPeriodOffConfirmHeader(form, response.headers.get("X-Ovumcy-Period-Off-Confirm"), response.headers.get("X-Ovumcy-Period-Off-Confirm-Key"), response.headers.get("X-Ovumcy-Delete-Confirm"));
+          window.__ovumcyApplyPeriodOffConfirmHeader(form, response.headers.get("X-Ovumcy-Period-Off-Confirm"), response.headers.get("X-Ovumcy-Period-Off-Confirm-Key"), response.headers.get("X-Ovumcy-Delete-Confirm"), response.headers.get("X-Ovumcy-Delete-Hidden"));
         }
         if (typeof window.__ovumcyApplyDayShownHeader === "function") {
           window.__ovumcyApplyDayShownHeader(form, response.headers.get("X-Ovumcy-Day-Shown"));
@@ -1789,7 +1790,10 @@
   var DAY_PATCH_SENT_WHEN_CHANGED = ["cycle_start"];
   // The method override names the full write a submit without this script
   // posts; the partial write carries none.
-  var DAY_PATCH_DROPPED = ["_method"];
+  var DAY_PATCH_DROPPED = ["_method", "shown_symptom"];
+  // The names the form shows its symptoms under. They go out beside symptom_ids
+  // only (dayPatchEntries), which they qualify.
+  var SYMPTOM_SHOWN_FIELD = "shown_symptom";
   // An unchecked checkbox posts nothing, and a field a partial write leaves
   // out keeps its stored value: turning the period off is sent as an explicit
   // false, never inferred from absence.
@@ -1886,6 +1890,11 @@
       pushDayPatchField(out, name, name, current.values[name]);
       pushDayPatchField(out, DAY_PATCH_BASE_PREFIX + name, name, base.values[name]);
     });
+    if (changed.indexOf("symptom_ids") !== -1) {
+      shownSymptomInputs(form).forEach(function (input) {
+        out.push([SYMPTOM_SHOWN_FIELD, input.value]);
+      });
+    }
     return out;
   }
 
@@ -1946,7 +1955,7 @@
     // request that goes out may describe what is on the wire.
     ctx.ovumcyDayPatch = {
       sent: sent.filter(function (entry) {
-        return entry[0] !== "csrf_token";
+        return entry[0] !== "csrf_token" && entry[0] !== SYMPTOM_SHOWN_FIELD;
       }),
       version: form.__ovumcyAutosaveVersion || 0,
       held: !!form.__ovumcyDayPatchSentEntries
@@ -2054,7 +2063,77 @@
         toggle.getAttribute("data-period-off-confirm-key")
       );
     }
+    // The delete control took the fresh shown_day with the form, so it has to
+    // ask the fresh question too.
+    if (typeof window.__ovumcyAdoptDeleteConfirm === "function") {
+      window.__ovumcyAdoptDeleteConfirm(form, freshForm);
+    }
   }
+
+  function shownSymptomInputs(form) {
+    return form && form.querySelectorAll
+      ? Array.prototype.slice.call(form.querySelectorAll('input[name="' + SYMPTOM_SHOWN_FIELD + '"]'))
+      : [];
+  }
+
+  // The options of form take the names freshForm shows. A renamed one goes back
+  // to what is stored: its owner chose the old name, and answers for the new one.
+  function adoptSymptomNames(form, freshForm) {
+    var stored = groupDayEntries(dayFormBaseEntries(form)).values.symptom_ids || [];
+    var fresh = Object.create(null);
+    shownSymptomInputs(freshForm).forEach(function (input) {
+      fresh[input.value.split(".")[0]] = input;
+    });
+    shownSymptomInputs(form).forEach(function (input) {
+      var id = input.value.split(".")[0];
+      var option;
+      var freshOption;
+      var box;
+      if (!fresh[id] || fresh[id].value === input.value) {
+        return;
+      }
+      input.value = fresh[id].value;
+      option = input.closest(".choice-option");
+      freshOption = fresh[id].closest(".choice-option");
+      box = option.querySelector('input[name="symptom_ids"]');
+      box.checked = stored.indexOf(id) !== -1;
+      box.setAttribute("data-symptom-name", freshOption.querySelector('input[name="symptom_ids"]').getAttribute("data-symptom-name") || "");
+      option.querySelector(".chip").setAttribute("title", freshOption.querySelector(".chip").getAttribute("title") || "");
+      [".symptom-label", ".symptom-icon"].forEach(function (part) {
+        option.querySelector(part).textContent = freshOption.querySelector(part).textContent;
+      });
+    });
+  }
+
+  // A save was refused because a symptom it changes was renamed. The rest of the
+  // form, its bases and what it was shown stay as they are, so the next save of
+  // it is judged by the same rules.
+  function refreshRenamedSymptoms(form) {
+    var url = String(form.getAttribute("data-day-conflict-refresh-url") || "").trim();
+    var headers = dashboardRequestHeaders(form);
+    if (!url || typeof window.fetch !== "function") {
+      return Promise.resolve(false);
+    }
+    delete headers["Content-Type"];
+    headers.Accept = "text/html";
+    return window.fetch(url, { method: "GET", credentials: "same-origin", headers: headers }).then(function (response) {
+      return response.ok ? response.text() : "";
+    }).then(function (text) {
+      var fresh = text
+        ? parseHTMLDocument(text).querySelector(isDashboardSaveForm(form) ? "[data-dashboard-save-form]" : "[data-day-editor-form]")
+        : null;
+      if (!fresh || fresh.getAttribute("hx-put") !== form.getAttribute("hx-put")) {
+        return false;
+      }
+      adoptSymptomNames(form, fresh);
+      return true;
+    }).catch(function () {
+      // The names on screen stay, and the next save is refused the same way.
+      return false;
+    });
+  }
+
+  window.__ovumcyRefreshRenamedSymptoms = refreshRenamedSymptoms;
 
   // The owner's answer to a refused save. The day is read again as the server
   // renders it now. A field this edit did not change takes the stored value; a

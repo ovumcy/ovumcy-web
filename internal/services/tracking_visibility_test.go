@@ -52,6 +52,7 @@ var positiveTrackingColumnTokens = []string{
 // (TrackingVisibilityForUser), so asking it there would name the wrong rule
 // even though ShowBBTField happens to carry the same bit today.
 var positiveTrackingColumnAllowedFiles = map[string]string{
+	filepath.Join("internal", "api", "hidden_day_kinds.go"):                        "names the Settings label of the details, reads no column",
 	filepath.Join("internal", "models", "user.go"):                                 "declares the persisted columns",
 	filepath.Join("internal", "db", "user_repository.go"):                          "the settings Select whitelist and the clear-data reset map name columns",
 	filepath.Join("internal", "services", "settings_service.go"):                   "the tracking update map names columns",

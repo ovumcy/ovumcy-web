@@ -500,6 +500,9 @@
     if (messageKey === CYCLE_START_ANSWER_NOTICE_KEY) {
       reopenCycleStartQuestion(form);
     }
+    if (messageKey === SYMPTOM_RENAMED_NOTICE_KEY && typeof window.__ovumcyRefreshRenamedSymptoms === "function") {
+      window.__ovumcyRefreshRenamedSymptoms(form);
+    }
     if (messageKey === CSRF_REFUSED_NOTICE_KEY) {
       // The transport's own copy tells the owner to reload, which discards the
       // entry. The token is re-read behind this notice instead
@@ -750,6 +753,8 @@
   // A day save refused (409) because a field it changes was changed on another
   // device since this page read it.
   var DAY_SAVE_CONFLICT_NOTICE_KEY = "daylog.save_conflict";
+  // A symptom the save ticks or un-ticks has another name now.
+  var SYMPTOM_RENAMED_NOTICE_KEY = "daylog.save_symptom_renamed";
   // A save refused (409) because the cycle starts moved since the page asked
   // whether a new cycle begins on this day.
   var CYCLE_START_ANSWER_NOTICE_KEY = "daylog.cycle_start_answer_outdated";
@@ -1106,7 +1111,7 @@
       setSaveButtonState(form, false);
       showResponseNotice(xhr);
       if (form && xhr && detail.successful && typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
-        window.__ovumcyApplyPeriodOffConfirmHeader(form, xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm"), xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm-Key"), xhr.getResponseHeader("X-Ovumcy-Delete-Confirm"));
+        window.__ovumcyApplyPeriodOffConfirmHeader(form, xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm"), xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm-Key"), xhr.getResponseHeader("X-Ovumcy-Delete-Confirm"), xhr.getResponseHeader("X-Ovumcy-Delete-Hidden"));
         if (typeof window.__ovumcyApplyDayShownHeader === "function" && !form.__ovumcyDayPatchAnswerStale) {
           window.__ovumcyApplyDayShownHeader(form, xhr.getResponseHeader("X-Ovumcy-Day-Shown"));
         }
