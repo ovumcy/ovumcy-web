@@ -131,7 +131,7 @@ services:
     restart: unless-stopped
 
   traefik:
-    image: traefik:v3.8.0
+    image: traefik:v3.8.3
     pull_policy: always
     depends_on:
       ovumcy:
