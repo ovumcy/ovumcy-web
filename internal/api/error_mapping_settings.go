@@ -200,6 +200,16 @@ func settingsCycleUpdateErrorSpec() APIErrorSpec {
 	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to update cycle settings")
 }
 
+// mapShownSettingsSaveError answers a failed save of a Settings form that says
+// what it showed. A value changed on both sides is a 409: nothing was written,
+// and a reload shows what is stored now.
+func mapShownSettingsSaveError(err error, fallback APIErrorSpec) APIErrorSpec {
+	if errors.Is(err, services.ErrSettingsChangedSinceShown) {
+		return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "settings changed elsewhere")
+	}
+	return ownerSessionRefusalOrSpec(err, fallback)
+}
+
 // mapCycleSettingsSaveError answers a failed cycle-settings save. A start that
 // moved after the page showed it is a 409: nothing of the form was written, and
 // a reload shows the start that is stored now.
@@ -207,7 +217,7 @@ func mapCycleSettingsSaveError(err error) APIErrorSpec {
 	if errors.Is(err, services.ErrSettingsPeriodStartMoved) {
 		return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "period start changed elsewhere")
 	}
-	return ownerSessionRefusalOrSpec(err, settingsCycleUpdateErrorSpec())
+	return mapShownSettingsSaveError(err, settingsCycleUpdateErrorSpec())
 }
 
 func settingsTrackingUpdateErrorSpec() APIErrorSpec {

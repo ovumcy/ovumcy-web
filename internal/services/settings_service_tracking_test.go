@@ -11,7 +11,7 @@ import (
 func TestApplyTrackingSettings(t *testing.T) {
 	service := NewSettingsService(nil)
 	user := &models.User{
-		TrackBBT:           false,
+		TrackBBT:          false,
 		TrackCervicalMucus: false,
 		HideSexChip:        false,
 		HideCycleFactors:   false,
@@ -22,7 +22,7 @@ func TestApplyTrackingSettings(t *testing.T) {
 	// The three section toggles arrive positive: "not shown" is what the
 	// inverted columns store as hidden.
 	service.ApplyTrackingSettings(user, TrackingSettingsUpdate{
-		TrackBBT:           true,
+		TrackBBT:          true,
 		TrackCervicalMucus: true,
 		Visibility: TrackingVisibility{
 			ShowSexChip:      false,
@@ -56,8 +56,8 @@ func TestSaveTrackingSettings(t *testing.T) {
 	repo := &stubSettingsTrackingUserRepo{}
 	service := NewSettingsService(repo)
 
-	err := service.SaveTrackingSettings(context.Background(), 42, TrackingSettingsUpdate{
-		TrackBBT:           true,
+	_, err := service.SaveTrackingSettings(context.Background(), 42, TrackingSettingsUpdate{
+		TrackBBT:         true,
 		TrackCervicalMucus: true,
 		Visibility: TrackingVisibility{
 			ShowSexChip:      false,
@@ -96,7 +96,7 @@ func TestSaveTrackingSettingsPropagatesUpdateError(t *testing.T) {
 	repo := &stubSettingsTrackingUserRepo{updateErr: errors.New("write failed")}
 	service := NewSettingsService(repo)
 
-	if err := service.SaveTrackingSettings(context.Background(), 42, TrackingSettingsUpdate{}); err == nil {
+	if _, err := service.SaveTrackingSettings(context.Background(), 42, TrackingSettingsUpdate{}); err == nil {
 		t.Fatal("expected update error")
 	}
 }
