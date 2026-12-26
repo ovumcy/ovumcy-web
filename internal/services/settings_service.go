@@ -110,6 +110,8 @@ type CycleSettingsUpdate struct {
 	// LastPeriodStartStored, when set, is the date stored when the page was
 	// rendered; beside LastPeriodStartShown it decides whether the start moved.
 	LastPeriodStartStored *string
+	// Base is what the page showed; the zero value writes every Present member.
+	Base CycleSettingsBase
 	// now and location are the request clock and the owner's time zone the start
 	// date was validated against (ValidateCycleSettings sets both). A start
 	// move's fill stops at the owner's local today taken from them, on the bound
@@ -406,6 +408,20 @@ func (service *SettingsService) saveCycleSettings(ctx context.Context, userID ui
 			updates["last_period_start"] = nil
 		} else {
 			updates["last_period_start"] = *settings.LastPeriodStart
+		}
+	}
+	if settings.Base != (CycleSettingsBase{}) {
+		// Behind the owner row's lock, like the start's own check below.
+		stored, err := service.users.LoadSettingsByID(ctx, userID)
+		if err != nil {
+			return err
+		}
+		// A moved start is refused under its own name, which says more.
+		if settings.LastPeriodStartSet && periodStartMovedSinceShown(stored.LastPeriodStart, settings) {
+			return ErrSettingsPeriodStartMoved
+		}
+		if err := settleCycleSettings(&settings, updates, stored); err != nil {
+			return err
 		}
 	}
 	if len(updates) == 0 {

@@ -217,6 +217,10 @@ func mapCycleSettingsSaveError(err error) APIErrorSpec {
 	if errors.Is(err, services.ErrSettingsPeriodStartMoved) {
 		return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "period start changed elsewhere")
 	}
+	// Two lengths that fit on their own pages may not fit together.
+	if errors.Is(err, services.ErrSettingsPeriodLengthIncompatible) {
+		return settingsValidationErrorSpec("period length is incompatible with cycle length")
+	}
 	return mapShownSettingsSaveError(err, settingsCycleUpdateErrorSpec())
 }
 
