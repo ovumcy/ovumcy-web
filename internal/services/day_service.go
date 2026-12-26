@@ -307,11 +307,6 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 	if found {
 		previous := priorDayState{IsPeriod: entry.IsPeriod, Flow: entry.Flow, Found: true, Notes: entry.Notes, AutoFilled: entry.AutoFilled, CreatedAt: entry.CreatedAt}
 		payload = mergePreservedDayEntryInput(entry, payload)
-		// A row that becomes a period day is stamped anew: the days a fill
-		// wrote before this tick must read as older than it (isFilledByTickOf).
-		if payload.IsPeriod && !previous.IsPeriod {
-			entry.CreatedAt = time.Now()
-		}
 		entry.IsPeriod = payload.IsPeriod
 		if !payload.IsPeriod {
 			entry.CycleStart = false
@@ -1141,7 +1136,7 @@ func (service *DayService) autoFillNewPeriodAnchor(ctx context.Context, userID u
 			return fmt.Errorf("%w: %v", ErrDayAutoFillApplyFailed, err)
 		}
 	}
-	return service.fillRunningPeriodGap(ctx, userID, window, flow, writtenAt, location)
+	return service.fillRunningPeriodGap(ctx, userID, dayStart, window, flow, writtenAt, location)
 }
 
 func (service *DayService) clearAutoFilledNeighborsIfBare(ctx context.Context, userID uint, dayStart time.Time, periodLength int, propagatedFlow string, location *time.Location) error {

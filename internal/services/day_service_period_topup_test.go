@@ -496,9 +496,8 @@ func TestTopUpReadsAMissingLocationAsUTC(t *testing.T) {
 	requireTopUpPeriodRow(t, logs, 12)
 }
 
-// Nothing records which rows a tick created, so un-ticking a day never removes
-// the days behind it: four days ticked by hand, the fourth un-ticked, leaves the
-// second and third as the owner ticked them.
+// Un-ticking a day removes only the days its own tick filled: four days ticked
+// by hand, the fourth un-ticked, leaves the second and third as they were.
 func TestUnTickLeavesTheDaysBehindItAsTheyAre(t *testing.T) {
 	service, logs, _ := newTopUpService(true, 5)
 	for _, day := range []int{10, 11, 12, 13} {

@@ -200,6 +200,9 @@ func assertDoubtfulRowKept(t *testing.T, postgres bool) {
 		"created before the ticked day": {-2, func(t *testing.T, page tickPage) map[string]any {
 			return map[string]any{"created_at": tickedAt(t, page).Add(-time.Hour)}
 		}, "-3 -2"},
+		"created long after the ticked day": {-2, func(t *testing.T, page tickPage) map[string]any {
+			return map[string]any{"created_at": tickedAt(t, page).Add(time.Hour)}
+		}, "-3 -2"},
 		"created with the ticked day": {-2, func(t *testing.T, page tickPage) map[string]any {
 			return map[string]any{"created_at": tickedAt(t, page)}
 		}, "-3 -2"},
@@ -227,6 +230,20 @@ func assertDoubtfulRowKept(t *testing.T, postgres bool) {
 		page.tick(t, 0)
 		page.untick(t, 0)
 		page.requireRows(t, "-3 -2 -1 0")
+	})
+
+	// The later day was ticked first; the start ticked after it filled forward.
+	t.Run("filled forward by a start ticked later", func(t *testing.T) {
+		page := newTickPage(t, postgres, "doubt-forward-fill@example.com")
+		page.send(t, http.MethodDelete, -3, url.Values{})
+		page.tick(t, 0)
+		page.requireRows(t, "0")
+		page.tick(t, -3)
+		page.requireRows(t, "-3 -2 -1 0")
+		page.untick(t, 0)
+		if periodDays, _ := page.stored(t); periodDays != "-3 -2 -1" {
+			t.Fatalf("expected the days the start filled to stay, got %q", periodDays)
+		}
 	})
 
 	// A day an earlier tick filled stays when a later hand tick is taken back.
