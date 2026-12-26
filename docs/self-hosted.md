@@ -622,6 +622,8 @@ Nothing breaks — there is no crash, no memory growth, no corruption, and the c
 
 So: one or two people saving entries at the same moment is comfortable. Four is the knee. If your instance regularly has more writers than that — several household members each on a phone and a laptop, or a scripted importer running alongside normal use — move to the Postgres path below. The same traffic at 24 concurrent clients stays at a 57 ms median save with no readiness flapping, because Postgres does not serialize writers.
 
+The length of a history counts too, because a day save reads the account's whole history under the lock. Measured 2026-12-26 on the 3.1.0 code, before its release: next to an account with 19 900 days (54 years of daily entries), another account's save waited about one second for a single save, six to eight seconds for eight at once, and close to a minute for sixty, most of which got a `503`. With 3 000 days in that account a save takes 0.1 to 0.3 seconds. An account you do not trust can hold up a shared SQLite instance this way; on Postgres the lock is the account's own.
+
 This is a property of the storage engine, not a tuning knob: raising the connection pool does not help, since the constraint is the single write lock rather than the number of connections.
 
 ## Secret Handling and Rotation
