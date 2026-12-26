@@ -121,7 +121,7 @@ type DayService struct {
 	// journal cuts the SQLite WAL after a day delete or a note clear commits;
 	// nil (tests with stubs) skips the cut.
 	journal ErasureJournal
-	// replaced is the record of replaced day saves (withinSaveOrder).
+	// replaced is the record of replaced day saves (orderedDayWrite).
 	replaced replacedSaves
 }
 
@@ -870,7 +870,12 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID uint, dayStart time.Time, now time.Time, location *time.Location, resolve func(*DayService) (DayEntryInput, error), after func(*DayService) error) (models.DailyLog, error) {
 	var entry models.DailyLog
 	var previous priorDayState
-	if err := service.withinSaveOrder(ctx, userID, now, func(txService *DayService) error {
+	ordered := service.orderedWrite(ctx, userID, now)
+	if err := ordered.settle(service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
+		txService, innerErr := ordered.begin(ctx, txLogs)
+		if innerErr != nil {
+			return innerErr
+		}
 		normalized, innerErr := resolve(txService)
 		if innerErr != nil {
 			return innerErr
@@ -885,11 +890,14 @@ func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID
 				return innerErr
 			}
 		}
-		if after == nil {
-			return nil
+		if after != nil {
+			if innerErr = after(txService); innerErr != nil {
+				return innerErr
+			}
 		}
-		return after(txService)
-	}); err != nil {
+		ordered.record()
+		return nil
+	})); err != nil {
 		return models.DailyLog{}, err
 	}
 	if strings.TrimSpace(previous.Notes) != "" && strings.TrimSpace(entry.Notes) == "" {
@@ -1225,7 +1233,12 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 		location = time.UTC
 	}
 	dayStart, dayEnd := DayRange(day, location)
-	if err := service.withinSaveOrder(ctx, userID, now, func(txService *DayService) error {
+	ordered := service.orderedWrite(ctx, userID, now)
+	if err := ordered.settle(service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
+		txService, err := ordered.begin(ctx, txLogs)
+		if err != nil {
+			return err
+		}
 		if sent != "" {
 			if err := txService.refuseDeleteOfUnseenDay(ctx, userID, dayStart, dayEnd, sent, now, location); err != nil {
 				return err
@@ -1241,8 +1254,9 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 		if err := txService.takeBackDaysFilledByTick(ctx, userID, dayStart, ticked, location); err != nil {
 			return err
 		}
+		ordered.record()
 		return txService.withdrawOnboardingStartOn(ctx, userID, dayStart)
-	}); err != nil {
+	})); err != nil {
 		if errors.Is(err, ErrDayDeleteChanged) {
 			return ErrDayDeleteChanged
 		}

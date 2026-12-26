@@ -101,35 +101,52 @@ func (saves *replacedSaves) remove(userID uint, ids []string) {
 	})
 }
 
-// withinSaveOrder is a day write's transaction: the owner's locks are taken,
-// then a replaced save is refused, then write runs, then the saves it replaces
-// are recorded. The owner row lock (SQLite: the database write lock taken at
-// BEGIN) is held from before the check until the commit, so the other save of
-// the pair either committed already or checks after this one has recorded it.
-// Recording therefore comes before the commit, and a transaction that then
-// fails takes its record back.
-func (service *DayService) withinSaveOrder(ctx context.Context, userID uint, now time.Time, write func(*DayService) error) error {
+// orderedDayWrite is one day write's place among its page's saves. begin opens
+// its transaction, record is called in it, and settle takes its result. The
+// owner row lock (SQLite: the database write lock taken at BEGIN) is held from
+// begin until the commit, so the other save of the pair either committed
+// already or checks after this one has recorded it. Recording therefore comes
+// before the commit, and a transaction that then fails takes its record back.
+type orderedDayWrite struct {
+	service *DayService
+	userID  uint
+	now     time.Time
+	order   SaveOrder
+	added   []string
+}
+
+func (service *DayService) orderedWrite(ctx context.Context, userID uint, now time.Time) *orderedDayWrite {
 	order, _ := ctx.Value(saveOrderContextKey{}).(SaveOrder)
-	var added []string
-	err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
-		// The runner repeats this on a busy database: drop the failed attempt's.
-		service.replaced.remove(userID, added)
-		added = nil
-		txService, err := service.lockedTxService(ctx, txLogs, userID)
-		if err != nil {
-			return ErrDayEntryLoadFailed
-		}
-		if order.ID != "" && service.replaced.has(userID, order.ID, now) {
-			return ErrDaySaveReplaced
-		}
-		if err := write(txService); err != nil {
-			return err
-		}
-		added = service.replaced.add(userID, order.Replaces, now)
-		return nil
-	})
+	return &orderedDayWrite{service: service, userID: userID, now: now, order: order}
+}
+
+// begin takes the owner's locks, then refuses a replaced save.
+func (write *orderedDayWrite) begin(ctx context.Context, txLogs DayLogRepository) (*DayService, error) {
+	// The runner repeats a transaction on a busy database: drop the failed
+	// attempt's record.
+	write.takeBack()
+	txService, err := write.service.lockedTxService(ctx, txLogs, write.userID)
 	if err != nil {
-		service.replaced.remove(userID, added)
+		return nil, ErrDayEntryLoadFailed
+	}
+	if write.order.ID != "" && write.service.replaced.has(write.userID, write.order.ID, write.now) {
+		return nil, ErrDaySaveReplaced
+	}
+	return txService, nil
+}
+
+func (write *orderedDayWrite) record() {
+	write.added = write.service.replaced.add(write.userID, write.order.Replaces, write.now)
+}
+
+func (write *orderedDayWrite) settle(err error) error {
+	if err != nil {
+		write.takeBack()
 	}
 	return err
+}
+
+func (write *orderedDayWrite) takeBack() {
+	write.service.replaced.remove(write.userID, write.added)
+	write.added = nil
 }

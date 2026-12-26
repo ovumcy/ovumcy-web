@@ -54,6 +54,22 @@ func TestReplacedSavesExpire(t *testing.T) {
 	}
 }
 
+// runOrderedDayWrite is the shape of the day service's own ordered writes.
+func runOrderedDayWrite(service *DayService, ctx context.Context, userID uint, now time.Time, write func(*DayService) error) error {
+	ordered := service.orderedWrite(ctx, userID, now)
+	return ordered.settle(service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
+		txService, err := ordered.begin(ctx, txLogs)
+		if err != nil {
+			return err
+		}
+		if err := write(txService); err != nil {
+			return err
+		}
+		ordered.record()
+		return nil
+	}))
+}
+
 // unreadableStartLogs passes the owner-session check and then cannot read the
 // stored start the day write locks next.
 type unreadableStartLogs struct{ checkedOnlyTxLogs }
@@ -66,7 +82,7 @@ func TestADayWriteWhoseOwnerLockReadFailsWritesNothing(t *testing.T) {
 	service := &DayService{runInTx: func(_ context.Context, fn func(DayLogRepository) error) error {
 		return fn(&unreadableStartLogs{})
 	}}
-	err := service.withinSaveOrder(WithOwnerSession(context.Background(), 1, 1), 1, time.Now(), func(*DayService) error {
+	err := runOrderedDayWrite(service, WithOwnerSession(context.Background(), 1, 1), 1, time.Now(), func(*DayService) error {
 		t.Fatal("wrote without the lock")
 		return nil
 	})
@@ -81,7 +97,7 @@ func TestAReplacedDaySaveIsRefusedBeforeItWrites(t *testing.T) {
 	}}
 	service.replaced.add(1, []string{"a"}, time.Now())
 	ctx := WithSaveOrder(WithOwnerSession(context.Background(), 1, 1), SaveOrder{ID: "a"})
-	err := service.withinSaveOrder(ctx, 1, time.Now(), func(*DayService) error {
+	err := runOrderedDayWrite(service, ctx, 1, time.Now(), func(*DayService) error {
 		t.Fatal("a replaced save wrote")
 		return nil
 	})
@@ -107,7 +123,7 @@ func TestAFailedCommitRecordsNoReplacedSave(t *testing.T) {
 		return failure
 	}}
 	ctx := WithSaveOrder(WithOwnerSession(context.Background(), 1, 1), SaveOrder{Replaces: []string{"a"}})
-	err := service.withinSaveOrder(ctx, 1, now, func(*DayService) error { return nil })
+	err := runOrderedDayWrite(service, ctx, 1, now, func(*DayService) error { return nil })
 	if !errors.Is(err, failure) || attempts != 1 {
 		t.Fatalf("err = %v after %d attempts", err, attempts)
 	}
