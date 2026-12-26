@@ -607,7 +607,7 @@ For the public reverse-proxy stacks, do not treat a missing host-level `127.0.0.
 
 ## Concurrency on the SQLite Baseline
 
-The SQLite baseline is sized for a household, and it has a ceiling worth knowing before you meet it. SQLite allows one writer at a time. Reads scale fine — eight clients browsing the dashboard, calendar, stats and exports at once stay in the tens of milliseconds — but **concurrent writers serialize**, and a writer that cannot take the lock waits out the five-second busy timeout before the app retries.
+The SQLite baseline is sized for a household, and it has a ceiling worth knowing before you meet it. SQLite allows one writer at a time. Reads scale fine — eight clients browsing the dashboard, calendar, stats and exports at once stay in the tens of milliseconds — but **concurrent writers serialize**, and each waits for the ones before it. From v3.1.0 they queue in the server process, first come, first served; in older releases a waiting writer polled the lock and could lose it to a newer one again and again.
 
 Measured 2026-07-28 on the release image current that day (v1.9.2, tagged 2026-07-24) — mixed traffic with 40% day saves, per-request latency for `PUT /api/v1/days/{date}`. The numbers are a dated drill, not a guarantee; re-run them before sizing on a different host or a later release:
 
@@ -620,11 +620,22 @@ Measured 2026-07-28 on the release image current that day (v1.9.2, tagged 2026-0
 
 Nothing breaks — there is no crash, no memory growth, no corruption, and the container keeps reporting healthy. Requests queue. What an operator sees is saves that take seconds, and `/readyz` flapping to `503` while ordinary pages still load.
 
-So: one or two people saving entries at the same moment is comfortable. Four is the knee. If your instance regularly has more writers than that — several household members each on a phone and a laptop, or a scripted importer running alongside normal use — move to the Postgres path below. The same traffic at 24 concurrent clients stays at a 57 ms median save with no readiness flapping, because Postgres does not serialize writers.
+On the 3.1.0 code, measured 2026-12-26 on a desktop computer with the same share of saves and 400 days per account, eight clients saved with a median of 3 ms and a 95th percentile of 14 ms, and 24 clients with a median of 0.5 seconds. Times on a small server will be longer.
 
-The length of a history counts too, because a day save reads the account's whole history under the lock. Measured 2026-12-26 on the 3.1.0 code, before its release: next to an account with 19 900 days (54 years of daily entries), another account's save waited about one second for a single save, six to eight seconds for eight at once, and close to a minute for sixty, most of which got a `503`. With 3 000 days in that account a save takes 0.1 to 0.3 seconds. An account you do not trust can hold up a shared SQLite instance this way; on Postgres the lock is the account's own.
+So: one or two people saving entries at the same moment is comfortable. On releases before v3.1.0, four is the knee. If your instance regularly has more writers than that — several household members each on a phone and a laptop, or a scripted importer running alongside normal use — move to the Postgres path below. The same traffic at 24 concurrent clients stays at a 57 ms median save with no readiness flapping, because Postgres does not serialize writers.
 
-Day saves and deletes of one account now run one at a time inside the server process and wait there without the database lock, so several saves of one long account no longer queue on that lock ahead of everyone else's. The figures above for eight and sixty saves at once were measured before this and must be measured again; the figures for a single save still describe the code.
+The length of a history counts too, because a day save reads the account's whole history under the lock. Measured 2026-12-26 on the 3.1.0 code, before its release, on one desktop computer, next to an account with 19 900 days (54 years of daily entries):
+
+| Saves of the long account at once | Its own saves | Another account's save meanwhile |
+| --- | --- | --- |
+| 1 | 1.1 to 2.6 s | about 1 s |
+| 8 | all stored, the last after 11 s | 1 to 2 s |
+| 40 | all stored, the last after 51 s | 1 to 2 s |
+| 60 | 40 stored, 20 refused with a `503` after 60 s | 1 to 2.5 s |
+
+Signing in, signing out and signing up beside twenty such saves took about one second too. With 3 000 days in the long account, one of its saves takes 0.2 seconds, and another account waits 0.1 seconds even beside sixty.
+
+The other account waits for the write in progress and not for the whole pile, because every write takes turns in the server process: the day saves of one account hold one place in the queue, however many of them wait, and a write that gets no turn within the request's 60 seconds ends as a `503`. A single write can still be long: a restore near the day limit holds the lock for up to about twenty seconds. On Postgres the lock is the account's own.
 
 This is a property of the storage engine, not a tuning knob: raising the connection pool does not help, since the constraint is the single write lock rather than the number of connections.
 
