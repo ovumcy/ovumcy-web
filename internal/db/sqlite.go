@@ -52,6 +52,7 @@ func openSQLiteConnection(dbPath string) (*gorm.DB, error) {
 	sqlDB.SetMaxOpenConns(4)
 	sqlDB.SetMaxIdleConns(4)
 	sqlDB.SetConnMaxLifetime(time.Hour)
+	takeSQLiteTurns(database, sqlDB)
 
 	return database, nil
 }

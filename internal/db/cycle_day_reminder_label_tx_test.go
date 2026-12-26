@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"testing"
 
@@ -25,7 +24,7 @@ func TestCycleDayReminderUpdateReportsABlankedLabelFromInsideItsTransaction(t *t
 		if tx.Statement.Table != "cycle_day_reminders" {
 			return
 		}
-		_, inTransaction := tx.Statement.ConnPool.(*sql.Tx)
+		_, inTransaction := tx.Statement.ConnPool.(gorm.TxCommitter)
 		labelReadsOnATransaction = append(labelReadsOnATransaction, inTransaction)
 	})
 	if err != nil {

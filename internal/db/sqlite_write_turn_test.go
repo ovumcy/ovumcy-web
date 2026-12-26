@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+
+	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
 // holdWriteTurn keeps one transaction open until release is called, which waits
@@ -81,8 +84,108 @@ func TestPostgresTransactionsTakeNoTurns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open dry-run postgres: %v", err)
 	}
-	if NewDailyLogRepository(database).writeTurn != nil {
+	if sqliteWriteTurnOf(database) != nil {
 		t.Fatal("transactions of different owners wait for each other on PostgreSQL")
+	}
+}
+
+// A sign-in, a sign-out or a sign-up writes outside WithinTransaction. It must
+// not lose the lock to an account that saves again and again either.
+func TestASVS_V15_2_2_SQLiteSingleWritesTakeTheirTurnToo(t *testing.T) {
+	repos := openConcurrencyRepo(t)
+	const following = 40
+	release := holdWriteTurn(t, repos.DailyLogs)
+
+	var ran, aheadOfOther atomic.Int64
+	other := make(chan error, 1)
+	go func() {
+		err := repos.Users.Create(context.Background(), &models.User{
+			Email: "turn@example.com", PasswordHash: "hash", RecoveryCodeHash: "recovery", Role: models.RoleOwner,
+			CycleLength: models.DefaultCycleLength, PeriodLength: models.DefaultPeriodLength, CreatedAt: time.Now().UTC(),
+		})
+		aheadOfOther.Store(ran.Load())
+		other <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+
+	release()
+	for range following {
+		if err := repos.DailyLogs.WithinTransaction(context.Background(), func(*DailyLogRepository) error {
+			ran.Add(1)
+			time.Sleep(10 * time.Millisecond)
+			return nil
+		}); err != nil {
+			t.Fatalf("following transaction: %v", err)
+		}
+	}
+	if err := <-other; err != nil {
+		t.Fatalf("waiting write: %v", err)
+	}
+	// Its insert may finish while the first of the later ones already runs.
+	if ahead := aheadOfOther.Load(); ahead > 2 {
+		t.Fatalf("%d transactions that came later ran first", ahead)
+	}
+}
+
+// openOwnTransaction opens a transaction through gorm and returns it unfinished.
+func openOwnTransaction(t *testing.T, ctx context.Context, database *gorm.DB) *gorm.DB {
+	t.Helper()
+	tx := database.WithContext(ctx).Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	return tx
+}
+
+func turnIsFree(repo *DailyLogRepository) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return repo.WithinTransaction(ctx, func(*DailyLogRepository) error { return nil })
+}
+
+func TestSQLiteWriteTurnIsGivenBack(t *testing.T) {
+	repo := openConcurrencyRepo(t).DailyLogs
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ended, end := context.WithCancel(context.Background())
+	end()
+	for _, step := range []struct {
+		name string
+		run  func()
+	}{
+		{"commit", func() { openOwnTransaction(t, ctx, repo.database).Commit() }},
+		{"rollback", func() { openOwnTransaction(t, ctx, repo.database).Rollback() }},
+		{"a context that ended before the turn came", func() {
+			release := holdWriteTurn(t, repo)
+			if err := repo.database.WithContext(ended).Begin().Error; !errors.Is(err, context.Canceled) {
+				t.Errorf("got %v, want the context's error", err)
+			}
+			release()
+		}},
+		{"a transaction nobody ends", func() { openOwnTransaction(t, ctx, repo.database); cancel() }},
+	} {
+		step.run()
+		if err := turnIsFree(repo); err != nil {
+			t.Fatalf("after %s: %v", step.name, err)
+		}
+	}
+}
+
+func TestSQLiteWriteTurnIsGivenBackWhenTheDatabaseIsGone(t *testing.T) {
+	database := openConcurrencyRepo(t).DailyLogs.database
+	pool, err := database.DB()
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	if err := pool.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for range 2 {
+		if err := database.WithContext(ctx).Begin().Error; err == nil || errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("got %v, want the closed database's own error", err)
+		}
 	}
 }
 
