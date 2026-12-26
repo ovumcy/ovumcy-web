@@ -51,6 +51,10 @@ type DayEntryInput struct {
 	// The write below re-checks the policy that raised the question, so an
 	// answer for a day the question was never asked on marks nothing.
 	ConfirmCycleStart bool
+	// CycleStartAskedOnPage says that answer comes from a rendered page, which
+	// reads an accepted save as a marked day: a yes that can no longer be carried
+	// out then refuses the write (ErrCycleStartAnswerOutdated).
+	CycleStartAskedOnPage bool
 	// PeriodFromStoredStart says the form showed the period ticked only
 	// because the date is the stored onboarding start and has no row
 	// (withOnboardingStartTicked); the day forms post it as a hidden field next
@@ -780,8 +784,8 @@ func (service *DayService) UpsertShownDayEntryAt(ctx context.Context, userID uin
 			existing = models.DailyLog{}
 			tickedFromStart = onboardingStartTicks(&models.User{LastPeriodStart: start}, dayStart, now, location)
 		}
-		if shown.Hidden.changes(existing) {
-			return DayEntryInput{}, ErrDayFieldHidden
+		if err := txService.refuseHiddenDayFields(ctx, userID, shown, existing); err != nil {
+			return DayEntryInput{}, err
 		}
 		before, err := txService.dayShownNow(ctx, userID, dayStart, now, location)
 		if err != nil {
@@ -858,8 +862,8 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 			tickedFromStart = onboardingStartTicks(&models.User{LastPeriodStart: start}, dayStart, now, location)
 			existing.IsPeriod = tickedFromStart
 		}
-		if base.Shown != nil && base.Shown.Hidden.changes(existing) {
-			return DayEntryInput{}, ErrDayFieldHidden
+		if err := txService.refuseHiddenDayFields(ctx, userID, base.Shown, existing); err != nil {
+			return DayEntryInput{}, err
 		}
 		before = normalizedStoredDayEntry(existing)
 		written, err := NormalizeDayEntryInput(mergeDayEntryPatch(existing, patch, fields))
@@ -943,7 +947,7 @@ func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID
 			return innerErr
 		}
 		if normalized.ConfirmCycleStart {
-			entry, innerErr = txService.applyConfirmedCycleStart(ctx, userID, entry, dayStart, now, location)
+			entry, innerErr = txService.applyCycleStartAnswer(ctx, userID, normalized, entry, dayStart, now, location)
 			if innerErr != nil {
 				return innerErr
 			}

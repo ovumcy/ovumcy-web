@@ -142,6 +142,10 @@ func TestPersistTimezonePropagatesRepoError(t *testing.T) {
 	}
 }
 
+func (repo *recordingTimezoneRepo) ReplaceUserTimezone(context.Context, uint, string, string) (bool, error) {
+	return true, nil
+}
+
 func (repo *recordingTimezoneRepo) ReplaceDisplayName(context.Context, uint, []string, string) (bool, error) {
 	return true, nil
 }

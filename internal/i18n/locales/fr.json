@@ -888,6 +888,7 @@
   "daylog.save_replaced": "Un enregistrement plus récent de la même page a remplacé celui-ci, il n'a donc pas été enregistré.",
   "daylog.delete_changed": "Ce jour a été modifié après l'ouverture de la page, il n'a donc pas été supprimé. Rechargez la page pour voir son contenu actuel.",
   "daylog.period_off_changed": "Ce jour a changé depuis l'ouverture de la page : les règles n'ont pas été décochées et rien n'a été enregistré. Décochez-les à nouveau pour voir ce que cela change maintenant.",
+  "daylog.cycle_start_answer_outdated": "Les débuts de vos cycles ont changé depuis l'ouverture de la page : aucun nouveau cycle n'a été commencé et rien n'a été enregistré. Regardez de nouveau cette journée avant de l'enregistrer.",
   "daylog.conflict_keep_mine": "Garder la mienne",
   "daylog.conflict_take_theirs": "Prendre l'autre",
 

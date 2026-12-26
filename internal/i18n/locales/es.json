@@ -667,6 +667,7 @@
   "daylog.save_replaced": "Un guardado más reciente de la misma página sustituyó a este, así que no se guardó.",
   "daylog.delete_changed": "Este día se cambió después de abrir la página, así que no se ha eliminado. Recarga la página para ver lo que contiene ahora.",
   "daylog.period_off_changed": "Este día ha cambiado desde que se abrió la página, así que no se ha quitado la menstruación ni se ha guardado nada. Vuelve a quitarla para ver qué cambia ahora.",
+  "daylog.cycle_start_answer_outdated": "Los inicios de tus ciclos han cambiado desde que se abrió la página, así que no se ha empezado un nuevo ciclo ni se ha guardado nada. Vuelve a mirar este día antes de guardarlo.",
   "daylog.conflict_keep_mine": "Mantener el mío",
   "daylog.conflict_take_theirs": "Usar el otro",
   "calendar.title": "Calendario",

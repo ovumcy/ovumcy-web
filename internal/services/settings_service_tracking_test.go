@@ -179,6 +179,10 @@ func (stub *stubSettingsTrackingUserRepo) DeleteAccountFromAuthSessionVersion(co
 	return nil
 }
 
+func (stub *stubSettingsTrackingUserRepo) ReplaceUserTimezone(context.Context, uint, string, string) (bool, error) {
+	return true, nil
+}
+
 func (stub *stubSettingsTrackingUserRepo) ReplaceDisplayName(context.Context, uint, []string, string) (bool, error) {
 	return true, nil
 }

@@ -80,6 +80,7 @@ type SettingsUserRepository interface {
 	UpdateDisplayName(ctx context.Context, userID uint, displayName string) error
 	ReplaceDisplayName(ctx context.Context, userID uint, from []string, displayName string) (bool, error)
 	UpdateUserTimezone(ctx context.Context, userID uint, timezone string) error
+	ReplaceUserTimezone(ctx context.Context, userID uint, from string, timezone string) (bool, error)
 	UpdateInterfaceLanguage(ctx context.Context, userID uint, language string) (bool, error)
 	ReplaceInterfaceLanguage(ctx context.Context, userID uint, from []string, language string) (bool, error)
 	UpdateReminderLeadDays(ctx context.Context, userID uint, leadDays int) error
@@ -280,6 +281,26 @@ func (service *SettingsService) PersistTimezone(ctx context.Context, userID uint
 		return false, err
 	}
 	return true, nil
+}
+
+// PersistShownTimezone is PersistTimezone for a page that says which stored zone
+// it was rendered with: a zone stored since is newer than the page and stays, and
+// the write is refused with ErrSettingsChangedSinceShown.
+func (service *SettingsService) PersistShownTimezone(ctx context.Context, userID uint, currentTimezone string, newTimezone string, shown *string) (bool, error) {
+	if shown == nil {
+		return service.PersistTimezone(ctx, userID, currentTimezone, newTimezone)
+	}
+	if newTimezone == "" || newTimezone == currentTimezone {
+		return false, nil
+	}
+	err := service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
+		replaced, err := txService.users.ReplaceUserTimezone(ctx, userID, *shown, newTimezone)
+		if err == nil && !replaced {
+			return ErrSettingsChangedSinceShown
+		}
+		return err
+	})
+	return err == nil, err
 }
 
 // SettingsReminderUpdatedStatus is the flash status emitted after a successful

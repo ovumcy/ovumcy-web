@@ -478,6 +478,15 @@
     }
   }
 
+  // The day's yes to "does a new cycle begin here?" was refused: the cycle
+  // starts moved since the page asked. A retry of the same yes would be refused
+  // again, so the question goes back to unanswered and the owner decides anew.
+  function reopenCycleStartQuestion(form) {
+    form.querySelectorAll("input[data-cycle-start-answer]").forEach(function (answer) {
+      answer.checked = false;
+    });
+  }
+
   function renderDaySaveFailure(form, message, origin, messageKey) {
     var target = form && form.querySelector ? form.querySelector(".save-status") : null;
     if (!target || !message) {
@@ -487,6 +496,9 @@
       // Rendered, as far as the caller is concerned: the region already says
       // why no save can land, and no fallback may write over it either.
       return true;
+    }
+    if (messageKey === CYCLE_START_ANSWER_NOTICE_KEY) {
+      reopenCycleStartQuestion(form);
     }
     if (messageKey === CSRF_REFUSED_NOTICE_KEY) {
       // The transport's own copy tells the owner to reload, which discards the
@@ -738,6 +750,9 @@
   // A day save refused (409) because a field it changes was changed on another
   // device since this page read it.
   var DAY_SAVE_CONFLICT_NOTICE_KEY = "daylog.save_conflict";
+  // A save refused (409) because the cycle starts moved since the page asked
+  // whether a new cycle begins on this day.
+  var CYCLE_START_ANSWER_NOTICE_KEY = "daylog.cycle_start_answer_outdated";
   // A delete refused (409) because the day holds something this page never
   // showed.
   var DAY_DELETE_CHANGED_NOTICE_KEY = "daylog.delete_changed";

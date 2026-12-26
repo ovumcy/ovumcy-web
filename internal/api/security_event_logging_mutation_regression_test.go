@@ -1118,6 +1118,10 @@ func TestAuditedMutationsRecordRefusalsAndStorageFailures(t *testing.T) {
 	}
 }
 
+func (stubSettingsRepository) ReplaceUserTimezone(context.Context, uint, string, string) (bool, error) {
+	return true, nil
+}
+
 func (stubSettingsRepository) ReplaceDisplayName(context.Context, uint, []string, string) (bool, error) {
 	return false, errAuditedMutationStorage
 }

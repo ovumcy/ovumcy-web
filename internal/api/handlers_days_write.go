@@ -207,7 +207,8 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 
 	// A page write is one carrying shown_day or, on the partial write, a base.
 	if shown.Sent != "" || (partial && carriesDayBase(c, formBody)) {
-		shown.Hidden, err = parseHiddenDayWrite(c, user, formBody, hidden)
+		payload.CycleStartAskedOnPage = payload.ConfirmCycleStart
+		shown.Hidden, err = parseHiddenDayWrite(c, user, formBody, partial)
 		if err != nil {
 			return upsertDayRequest{}, invalidPayloadErrorSpec(), false
 		}
@@ -241,6 +242,7 @@ func buildUpsertDayEntryInput(payload dayPayload, cleanSymptomIDs []uint, hidden
 	return services.DayEntryInput{
 		IsPeriod:              payload.IsPeriod,
 		ConfirmCycleStart:     payload.ConfirmCycleStart,
+		CycleStartAskedOnPage: payload.CycleStartAskedOnPage,
 		PeriodFromStoredStart: payload.PeriodFromStoredStart,
 		Flow:                  payload.Flow,
 		Mood:                  payload.Mood,

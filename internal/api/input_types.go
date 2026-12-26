@@ -20,6 +20,7 @@ type credentialsInput struct {
 type dayPayload struct {
 	IsPeriod              bool `json:"is_period"`
 	ConfirmCycleStart     bool `json:"-"`
+	CycleStartAskedOnPage bool `json:"-"`
 	PeriodFromStoredStart bool `json:"-"`
 
 	Flow            string   `json:"flow"`
@@ -165,6 +166,9 @@ type secondFactorCodeInput struct {
 
 type timezoneSettingsInput struct {
 	Timezone string `json:"timezone" form:"timezone"`
+	// BaseTimezone is the stored zone the page was rendered with; absent from a
+	// caller that rendered none.
+	BaseTimezone *string `json:"base_timezone" form:"base_timezone"`
 }
 
 // reminderSettingsInput is the JSON body; the pointer tells an absent member

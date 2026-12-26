@@ -119,6 +119,9 @@
 
     var body = new URLSearchParams();
     body.set("timezone", detected);
+    // A page that stayed open while another device stored a newer zone must not
+    // put its own back: the server compares this with what is stored.
+    body.set("base_timezone", persisted);
 
     // The write names the account the page was rendered for. The sync runs when
     // a page loads, but a page restored from the back-forward cache or a tab
@@ -139,10 +142,12 @@
       headers: headers,
       body: body.toString()
     }).then(function (response) {
-      if (response && response.ok) {
+      // 409: a newer zone was stored since this page was rendered. The mark
+      // stays, or the next page of this tab would replace that zone after all.
+      if (response && (response.ok || response.status === 409)) {
         return;
       }
-      // Non-2xx: drop the session mark so a later navigation can retry.
+      // Any other non-2xx: drop the session mark so a later navigation can retry.
       try {
         window.sessionStorage.removeItem(TIMEZONE_SYNC_STORAGE_KEY);
       } catch {

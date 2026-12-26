@@ -653,6 +653,7 @@
   "daylog.save_replaced": "Simpanan yang lebih baharu daripada halaman yang sama telah menggantikan yang ini, jadi ia tidak disimpan.",
   "daylog.delete_changed": "Hari ini diubah selepas halaman ini dibuka, jadi ia tidak dipadamkan. Muat semula halaman untuk melihat kandungannya sekarang.",
   "daylog.period_off_changed": "Hari ini telah berubah sejak halaman ini dibuka, jadi tanda haid tidak dibuang dan tiada apa yang disimpan. Buang tanda sekali lagi untuk melihat apa yang berubah sekarang.",
+  "daylog.cycle_start_answer_outdated": "Permulaan kitaran anda telah berubah sejak halaman ini dibuka, jadi kitaran baharu tidak dimulakan dan tiada apa yang disimpan. Lihat hari ini sekali lagi sebelum menyimpannya.",
   "daylog.conflict_keep_mine": "Kekalkan milik saya",
   "daylog.conflict_take_theirs": "Ambil milik mereka",
   "calendar.title": "Kalendar",
