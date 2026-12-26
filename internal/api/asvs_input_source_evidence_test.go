@@ -149,6 +149,9 @@ func TestASVS_V1_1_1_EveryTextDecoderIsReviewed(t *testing.T) {
 		// The cookie value a browser script wrote with encodeURIComponent; the
 		// identifier check runs on the result.
 		"internal/api/request_timezone_policy.go parseRequestTimezone net/url.PathUnescape": 1,
+		// A question this server rendered from catalogue text alone, sent as plain
+		// text: the script that reads the header sets it as an attribute's value.
+		"internal/api/period_off_confirm_header.go headerQuestion html.UnescapeString": 1,
 		// The raw urlencoded body, read when the framework parsed no form.
 		"internal/api/handlers_onboarding_input_helpers.go onboardingFormTimezoneValue net/url.ParseQuery": 1,
 		// The provider's own end-session address, taken apart to add two
