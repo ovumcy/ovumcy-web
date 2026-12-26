@@ -426,7 +426,8 @@ func TestPipeline_AutoFillNoOpForShortPeriod(t *testing.T) {
 }
 
 // Invariant 12: ClearAutoFilledPeriodNeighbors never clears a manually-edited
-// day (only bare auto-fill candidates) and clears at most periodLength-1 days.
+// day or one of unknown origin, only bare days the anchor's own tick filled, and
+// clears at most periodLength-1 days.
 func TestPipeline_ClearNeighborsPreservesManualAndBounded(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		start := dateOnly(drawCycleStartDate(t))
@@ -436,20 +437,29 @@ func TestPipeline_ClearNeighborsPreservesManualAndBounded(t *testing.T) {
 		users := &dayUserRepositoryStub{settings: models.User{PeriodLength: periodLength, AutoPeriodFill: true}}
 		service := NewDayService(logs, users)
 
-		// Seed the anchor + a contiguous run of following period days. Randomly
-		// mark some following days as manually edited (mood set) so they are NOT
-		// bare auto-fill candidates and must be preserved.
+		// Seed the anchor + the run its tick filled. Randomly mark some following
+		// days as manually edited (mood set), or as rows without a fill mark, so
+		// they must be preserved.
 		manual := make(map[string]bool)
-		logs.entries[start.Format("2006-01-02")] = models.DailyLog{
+		anchor := models.DailyLog{
 			ID: 1, UserID: 1, Date: start, IsPeriod: true, CycleStart: true, Flow: models.FlowMedium,
+			AutoFilled: autoFilledMark(false), CreatedAt: start.Add(time.Hour),
 		}
+		logs.entries[start.Format("2006-01-02")] = anchor
 		id := uint(2)
 		for offset := 1; offset < periodLength; offset++ {
 			d := start.AddDate(0, 0, offset)
 			key := d.Format("2006-01-02")
-			entry := models.DailyLog{ID: id, UserID: 1, Date: d, IsPeriod: true, Flow: models.FlowMedium}
-			if rapid.Bool().Draw(t, "manual") {
+			entry := models.DailyLog{
+				ID: id, UserID: 1, Date: d, IsPeriod: true, Flow: models.FlowMedium,
+				AutoFilled: autoFilledMark(true), CreatedAt: filledByTickStamp(anchor.CreatedAt, offset),
+			}
+			switch rapid.SampledFrom([]string{"filled", "edited", "unknown"}).Draw(t, "origin") {
+			case "edited":
 				entry.Mood = MinDayMood
+				manual[key] = true
+			case "unknown":
+				entry.AutoFilled = nil
 				manual[key] = true
 			}
 			logs.entries[key] = entry
@@ -462,10 +472,14 @@ func TestPipeline_ClearNeighborsPreservesManualAndBounded(t *testing.T) {
 			before[k] = e.IsPeriod
 		}
 
-		if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 1, start, periodLength, models.FlowMedium, time.UTC); err != nil {
+		if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 1, start, periodLength, anchor, time.UTC); err != nil {
 			t.Fatalf("ClearAutoFilledPeriodNeighbors: %v", err)
 		}
 
+		first := start.AddDate(0, 0, 1).Format("2006-01-02")
+		if logs.entries[first].IsPeriod != manual[first] {
+			t.Fatalf("the day after the anchor: period=%t, kept by hand=%t", logs.entries[first].IsPeriod, manual[first])
+		}
 		clearedCount := 0
 		for k, wasPeriod := range before {
 			nowPeriod := logs.entries[k].IsPeriod

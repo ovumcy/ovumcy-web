@@ -607,13 +607,12 @@ func isBareLoggedStartDay(entry models.DailyLog) bool {
 	entry.CycleStart = false
 	entry.IsUncertain = false
 	entry.AutoFilled = nil
-	return IsAutoFilledPeriodCandidate(entry, "")
+	return IsAutoFilledPeriodCandidate(entry)
 }
 
 // oldStartFillRun picks, out of the rows dated in the old start's fill range,
 // the ones that fill wrote and nothing else. It walks from the old start day by
-// day, the walk ClearAutoFilledPeriodNeighbors makes, and stops at the first
-// day that
+// day and stops at the first day that
 //   - has no row (a gap: the fill wrote every day of its range),
 //   - is not an IsAutoFilledPeriodCandidate (a day the owner edited; onboarding
 //     writes flow none, so no flow is the fill's own), or
@@ -654,7 +653,7 @@ func oldStartFillRun(entries []models.DailyLog, oldStart time.Time, span int, ke
 		if offset == 0 {
 			candidate.CycleStart = false
 		}
-		if !IsAutoFilledPeriodCandidate(candidate, "") {
+		if !IsAutoFilledPeriodCandidate(candidate) {
 			break
 		}
 		if offset == 0 {

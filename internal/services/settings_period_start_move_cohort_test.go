@@ -59,7 +59,7 @@ func TestSettingsStartMoveKeepsAHandTickedOldStart(t *testing.T) {
 	before := startMoveListLogs(t, repositories, userID)
 	first, foundFirst := startMoveRowOn(before, "2026-09-14")
 	second, foundSecond := startMoveRowOn(before, "2026-09-15")
-	if !foundFirst || !foundSecond || !IsAutoFilledPeriodCandidate(first, "") || !IsAutoFilledPeriodCandidate(second, "") {
+	if !foundFirst || !foundSecond || !IsAutoFilledPeriodCandidate(first) || !IsAutoFilledPeriodCandidate(second) {
 		t.Fatalf("fixture: the hand ticks are not two bare period rows (logged %v)", startMoveLoggedDays(before))
 	}
 	if first.CreatedAt.Equal(second.CreatedAt) {

@@ -32,7 +32,7 @@ func stampTopUpTick(logs *dayLogRepositoryStub, ticked int, filled ...int) {
 	logs.entries[topUpKey(ticked)] = anchor
 	for _, day := range filled {
 		row := logs.entries[topUpKey(day)]
-		row.CreatedAt = filledByTickStamp(markedAt, ticked-day)
+		row.CreatedAt = filledByTickStamp(markedAt, day-ticked)
 		logs.entries[topUpKey(day)] = row
 	}
 }
@@ -76,7 +76,7 @@ func TestTakingATickBackStopsAtTheStoredStart(t *testing.T) {
 }
 
 func TestFilledByTickStampLeavesAnUnknownMarkToTheWrite(t *testing.T) {
-	if got := filledByTickStamp(time.Time{}, 3); !got.IsZero() {
+	if got := filledByTickStamp(time.Time{}, -3); !got.IsZero() {
 		t.Fatalf("expected no stamp without the ticked day's own, got %v", got)
 	}
 }

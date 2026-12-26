@@ -162,6 +162,10 @@ func (stub *dayLogRepositoryStub) Create(ctx context.Context, entry *models.Dail
 		entry.ID = stub.nextID
 		stub.nextID++
 	}
+	// The database stamps a row that brings no creation time of its own.
+	if entry.CreatedAt.IsZero() {
+		entry.CreatedAt = time.Now()
+	}
 	entry.Date = canonicalStoredDayDate(entry.Date)
 	stub.entries[key] = *entry
 	return nil

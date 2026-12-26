@@ -25,9 +25,12 @@ func TestClearAutoFilledPeriodNeighbors_LoopBoundIsExclusive_DoesNotClearDayAtPe
 		Date:     CalendarDay(extraDay, time.UTC),
 		IsPeriod: true,
 		Flow:     models.FlowLight,
+
+		AutoFilled: autoFilledMark(true),
+		CreatedAt:  filledByTickStamp(logs.entries["2026-02-10"].CreatedAt, 3),
 	}
 
-	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, CalendarDay(start, time.UTC), 3, models.FlowLight, time.UTC); err != nil {
+	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, CalendarDay(start, time.UTC), 3, logs.entries["2026-02-10"], time.UTC); err != nil {
 		t.Fatalf("ClearAutoFilledPeriodNeighbors: %v", err)
 	}
 

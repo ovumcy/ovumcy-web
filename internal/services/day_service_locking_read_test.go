@@ -192,13 +192,14 @@ func TestPeriodAutofillLeavesADayAConcurrentWriteFilled(t *testing.T) {
 
 func TestAutofillClearingLeavesADayAConcurrentWriteFilled(t *testing.T) {
 	nextDay := lockingReadDay.AddDate(0, 0, 1)
-	logs := newStaleReadDayLogs(
-		[]models.DailyLog{{ID: 1, UserID: 10, Date: nextDay, IsPeriod: true, Flow: models.FlowLight, Notes: "concurrent"}},
-		[]models.DailyLog{{ID: 1, UserID: 10, Date: nextDay, IsPeriod: true, Flow: models.FlowLight}},
-	)
+	anchor := models.DailyLog{UserID: 10, Date: lockingReadDay, IsPeriod: true, AutoFilled: autoFilledMark(false), CreatedAt: lockingReadDay}
+	filled := models.DailyLog{ID: 1, UserID: 10, Date: nextDay, IsPeriod: true, Flow: models.FlowLight, AutoFilled: autoFilledMark(true), CreatedAt: filledByTickStamp(anchor.CreatedAt, 1)}
+	edited := filled
+	edited.Notes = "concurrent"
+	logs := newStaleReadDayLogs([]models.DailyLog{edited}, []models.DailyLog{filled})
 	service := NewDayService(logs, &dayUserRepositoryStub{})
 
-	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, lockingReadDay, 3, models.FlowLight, time.UTC); err != nil {
+	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, lockingReadDay, 3, anchor, time.UTC); err != nil {
 		t.Fatalf("clear autofill: %v", err)
 	}
 	if entry := logs.assertNotes(t, nextDay, "concurrent"); !entry.IsPeriod {

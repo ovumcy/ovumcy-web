@@ -251,7 +251,7 @@ func TestEveryMergedDayReadLocksTheRowOnPostgres(t *testing.T) {
 			return service.AutoFillFollowingPeriodDays(context.Background(), 7, day, 3, models.FlowLight, day.AddDate(0, 0, 5), time.UTC)
 		},
 		"autofill clearing": func(service *services.DayService) error {
-			return service.ClearAutoFilledPeriodNeighbors(context.Background(), 7, day, 3, models.FlowLight, time.UTC)
+			return service.ClearAutoFilledPeriodNeighbors(context.Background(), 7, day, 3, models.DailyLog{IsPeriod: true}, time.UTC)
 		},
 	}
 	for name, write := range writes {

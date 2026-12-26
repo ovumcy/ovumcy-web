@@ -260,11 +260,9 @@ func TestMergeDayEntryPatchCarriesStoredValuesNormalized(t *testing.T) {
 }
 
 // The auto-fill clear behind unchecking a period start runs on the partial
-// write too, and it reads the anchor's flow from the stored row, not from the
-// merged day: a hand-logged flow on a following day survives, a stored legacy
-// spelling of the propagated flow still reads as the fill's own value on rows
-// that predate the provenance mark, and a fill whose anchor was edited after it
-// is cleared when the mark says the fill wrote it and kept when no mark exists.
+// write too: a hand-logged flow on a following day survives, a fill whose
+// anchor was edited after it is still cleared, and rows that predate the
+// provenance mark are kept, whether or not they carry the anchor's flow.
 func TestPatchUncheckingAnAutoFilledAnchorAppliesTheClearFlowRules(t *testing.T) {
 	anchor := time.Date(2026, time.September, 7, 0, 0, 0, 0, time.UTC)
 	now := anchor.AddDate(0, 0, 14) // every fill day is in the past
@@ -291,15 +289,12 @@ func TestPatchUncheckingAnAutoFilledAnchorAppliesTheClearFlowRules(t *testing.T)
 			wantKept:    map[string]string{"2026-09-09": models.FlowHeavy, "2026-09-10": models.FlowMedium, "2026-09-11": models.FlowMedium},
 		},
 		{
-			name:       "anchor flow stored in a legacy spelling",
+			name:       "days with the anchor's flow that predate the provenance mark",
 			anchorFlow: models.FlowMedium,
 			afterFill: func(logs *dayLogRepositoryStub) {
-				stored := logs.entries["2026-09-07"]
-				stored.Flow = " MEDIUM "
-				logs.entries["2026-09-07"] = stored
 				dropAutoFillProvenance(logs, "2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11")
 			},
-			wantCleared: []string{"2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11"},
+			wantKept: map[string]string{"2026-09-08": models.FlowMedium, "2026-09-09": models.FlowMedium, "2026-09-10": models.FlowMedium, "2026-09-11": models.FlowMedium},
 		},
 		{
 			name:       "anchor flow edited after the fill",

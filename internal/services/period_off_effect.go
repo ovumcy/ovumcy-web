@@ -8,9 +8,9 @@ import (
 )
 
 // PeriodOffEffect is what un-ticking the period on a day would change beyond
-// that day: the other days that lose their period — the following ones the
-// auto-fill walk would clear (ClearAutoFilledPeriodNeighbors) and the earlier
-// ones this day's tick filled (daysFilledByTick) — and whether the cycle
+// that day: the other days that lose their period — the following
+// ones (daysFilledAfterTick) and the earlier ones (daysFilledByTick) that this
+// day's own tick filled — and whether the cycle
 // boundaries move — a boundary the day opened, or the stored onboarding start
 // the write withdraws (withdrawOnboardingStartOn). The day forms ask the owner
 // to confirm only when there is such an effect; a plain un-tick asks nothing.
@@ -46,8 +46,8 @@ func (effect PeriodOffEffect) MessageKey() string {
 // rendered: a day the form shows unticked has nothing to un-tick, so the effect
 // is measured from the state the owner sees. It follows the write step by step
 // — the anchor loses its period and its cycle-start mark, the stored start on
-// that date is withdrawn, and with auto-fill on the bare neighbours after a
-// period start are cleared — and compares the whole boundary set, so a moved
+// that date is withdrawn, and with auto-fill on the days after a
+// period start that its tick filled are cleared — and compares the whole boundary set, so a moved
 // older boundary counts as much as the newest one.
 func periodOffEffectFor(user *models.User, logs []models.DailyLog, day time.Time, now time.Time, location *time.Location) PeriodOffEffect {
 	if user == nil {
@@ -72,29 +72,26 @@ func periodOffEffectFor(user *models.User, logs []models.DailyLog, day time.Time
 		return PeriodOffEffect{}
 	}
 
-	cleared := map[string]bool{dayKey: true}
-	effect := PeriodOffEffect{}
-	if found && user.AutoPeriodFill && !periodOffPreviousDayIsPeriod(logs, byDay, day, location) {
-		periodLength := normalizedAutoFillPeriodLength(user.PeriodLength)
-		for offset := 1; offset < periodLength; offset++ {
-			key := CalendarDayKey(AddCalendarDays(day, offset, location))
-			index, ok := byDay[key]
-			if !ok || !IsAutoFilledPeriodCandidate(logs[index], anchor.Flow) {
-				break
-			}
-			cleared[key] = true
-			effect.ClearedDays++
-		}
-	}
-
 	// The error is the row reader's, and this one reads from memory.
-	takenBack, _ := daysFilledByTick(anchor, day, user.LastPeriodStart, location, func(target time.Time) (models.DailyLog, bool, error) {
+	rowOn := func(target time.Time) (models.DailyLog, bool, error) {
 		index, ok := byDay[CalendarDayKey(target)]
 		if !ok {
 			return models.DailyLog{}, false, nil
 		}
 		return logs[index], true, nil
-	})
+	}
+	cleared := map[string]bool{dayKey: true}
+	effect := PeriodOffEffect{}
+	if found && user.AutoPeriodFill && !periodOffPreviousDayIsPeriod(logs, byDay, day, location) {
+		periodLength := normalizedAutoFillPeriodLength(user.PeriodLength)
+		filled, _ := daysFilledAfterTick(anchor, day, periodLength, location, rowOn)
+		for _, entry := range filled {
+			cleared[CalendarDayKey(entry.Date)] = true
+		}
+		effect.ClearedDays = len(filled)
+	}
+
+	takenBack, _ := daysFilledByTick(anchor, day, user.LastPeriodStart, location, rowOn)
 	for _, target := range takenBack {
 		cleared[CalendarDayKey(target)] = true
 	}

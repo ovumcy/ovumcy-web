@@ -126,6 +126,15 @@ func TestDayEditorAsksBeforeUntickingACycleStartDay(t *testing.T) {
 func TestDayEditorNamesTheAutoFilledDaysAnUntickClears(t *testing.T) {
 	app, database, authCookie, userID := newPeriodOffOwner(t, "period-off-fill-editor@example.com", true)
 	seedTwoPeriodOffCycles(t, database, userID)
+	// The later run as setup stores it: the start and the days filled with it.
+	start := time.Date(2026, time.August, 10, 0, 0, 0, 0, time.UTC)
+	for offset := range 5 {
+		written := map[string]any{"auto_filled": offset > 0, "cycle_start": offset == 0, "created_at": start}
+		day := start.AddDate(0, 0, offset)
+		if err := database.Model(&models.DailyLog{}).Where("user_id = ? AND date >= ? AND date < ?", userID, day, day.AddDate(0, 0, 1)).Updates(written).Error; err != nil {
+			t.Fatalf("mark the filled run: %v", err)
+		}
+	}
 
 	for language, want := range map[string]string{
 		"en": "Un-marking this day moves the start of your cycle and clears the period from 4 other days filled in with it.",
