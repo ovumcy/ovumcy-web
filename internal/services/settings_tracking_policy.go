@@ -51,11 +51,7 @@ type trackingSettingsWritten struct {
 // the bundle the row holds once they are written.
 func settleTrackingSettings(sent TrackingSettingsUpdate, stored models.User) (trackingSettingsWritten, TrackingSettingsUpdate, error) {
 	base := sent.Base
-	storedShown := TrackingVisibilityFromHiddenColumns(TrackingHiddenColumns{
-		HideSexChip:      stored.HideSexChip,
-		HideCycleFactors: stored.HideCycleFactors,
-		HideNotesField:   stored.HideNotesField,
-	})
+	storedShown := TrackingVisibilityForUser(&stored)
 	var baseUnit, baseWeekStart *string
 	if base.TemperatureUnit != nil {
 		unit := NormalizeTemperatureUnit(*base.TemperatureUnit)

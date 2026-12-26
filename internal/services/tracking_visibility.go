@@ -83,6 +83,16 @@ func TrackingVisibilityForUser(user *models.User) TrackingVisibility {
 	return visibility
 }
 
+// ShownFromHidden undoes the inversion for one published hide_* value; nil, a
+// value the caller did not send, stays nil.
+func ShownFromHidden(hidden *bool) *bool {
+	if hidden == nil {
+		return nil
+	}
+	shown := !*hidden
+	return &shown
+}
+
 // HiddenColumns folds a positive view model back into the stored spelling, for
 // the persistence write and for the v1 JSON echo that publishes the inverted
 // keys.
