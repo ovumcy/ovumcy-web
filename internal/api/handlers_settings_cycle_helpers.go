@@ -30,6 +30,7 @@ type cycleSettingsPatchProbe struct {
 	// Not a value to save but a condition on last_period_start.
 	LastPeriodStartShown  *string `json:"last_period_start_shown"`
 	LastPeriodStartStored *string `json:"last_period_start_stored"`
+	ShownStartDays        *string `json:"shown_start_days"`
 	// Conditions too: what the caller was shown for each member above.
 	BaseCycleLength        *int    `json:"base_cycle_length"`
 	BasePeriodLength       *int    `json:"base_period_length"`
@@ -180,6 +181,7 @@ func (handler *Handler) parseCycleSettingsInput(c fiber.Ctx, user *models.User) 
 
 		LastPeriodStartShown:  periodStartShown,
 		LastPeriodStartStored: periodStartStored,
+		StartDays:             &services.PageStartDays{Sent: formBodyValue(c, "shown_start_days")},
 		// A form body is a full snapshot by construction, so every member is
 		// present and every column is the form's to write.
 		Present: services.AllCycleSettingsMembers(),

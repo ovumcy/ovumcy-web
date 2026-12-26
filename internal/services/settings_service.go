@@ -115,6 +115,12 @@ type CycleSettingsUpdate struct {
 	LastPeriodStartStored *string
 	// Base is what the page showed; the zero value writes every Present member.
 	Base CycleSettingsBase
+	// StartDays is what the page was shown of the days at the old start, nil for
+	// a caller that does not say.
+	StartDays *PageStartDays
+	// startDaysHold and startDaysJudged are the save's own verdict on StartDays.
+	startDaysHold   bool
+	startDaysJudged bool
 	// now and location are the request clock and the owner's time zone the start
 	// date was validated against (ValidateCycleSettings sets both). A start
 	// move's fill stops at the owner's local today taken from them, on the bound
@@ -437,7 +443,7 @@ func (service *SettingsService) ValidateCurrentPassword(user *models.User, rawPa
 // two that overlap.
 func (service *SettingsService) SaveCycleSettings(ctx context.Context, userID uint, settings CycleSettingsUpdate) error {
 	return service.withinOwnerSession(ctx, userID, func(txService *SettingsService) error {
-		return txService.saveCycleSettings(ctx, userID, settings)
+		return txService.saveCycleSettingsShowing(ctx, userID, settings)
 	})
 }
 
@@ -510,6 +516,9 @@ func (service *SettingsService) saveCycleSettings(ctx context.Context, userID ui
 			return err
 		}
 		if move, moved := planPeriodStartMove(stored, settings, clearOld); moved {
+			if clearOld && settings.startDaysJudged && !settings.startDaysHold {
+				return ErrSettingsStartDaysChanged
+			}
 			mover, ok := service.users.(periodStartMover)
 			if !ok {
 				// Never a columns-only save: the start would move without its

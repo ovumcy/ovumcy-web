@@ -1034,13 +1034,15 @@ Leave `SECRET_KEY` as it is for the upgrade. If you want a new key, rotate it af
   - A script that marks starts with `replace_existing=true` gets `409` when more than one would be replaced. It must name them in `replace_dates` ([openapi.yaml](openapi.yaml)).
 - **An old Settings page no longer puts the previous period start back.** Up to v3.0.1, saving anything in the cycle form from a page opened before the start was changed elsewhere restored the old start, and could remove the newer one from the calendar.
   - A script that sends `last_period_start` works as before. It can also send `last_period_start_shown`, the start it last read, and gets `409` when the stored one has changed since ([openapi.yaml](openapi.yaml)).
-- **Reload every Ovumcy page that stayed open during the upgrade.** From 3.1.0 a page says what it showed, and a save is refused when that has changed elsewhere since: days, cycle starts, symptoms, reminders, webhooks and the calendar link. Nothing is written then, and the message asks to check the current state or to reload.
+- **Reload every Ovumcy page that stayed open during the upgrade.** From 3.1.0 a page says what it showed, and a save is refused when that has changed elsewhere since: days, cycle starts, the days a corrected period start takes along, symptoms (also one renamed since a day form showed it), reminders, webhooks and the calendar link. Nothing is written then, and the message asks to check the current state or to reload.
   - A page opened before the upgrade does not say it, so until it is reloaded it still saves the old way.
   - Its settings forms that ask for the password are refused until it is reloaded, and so are the ones that link or unlink a sign-in provider.
   - A script that sends JSON and names none of the new fields works as before ([openapi.yaml](openapi.yaml)).
 - **Un-ticking a period day clears only the days its own tick filled.** Up to v3.0.1 it also cleared neighbouring days that another tick had filled, or that were entered by hand in an old version.
   - Which tick filled a day is recorded from 3.1.0 on. A day filled before the upgrade stays, so un-tick such days one by one. The days that setup filled behind the first period start usually still go with it.
   - The question before the un-tick names the number of days it clears.
+  - As before, taking a tick back starts those days from scratch: with auto-fill on, ticking the day before fills the following empty days again, the un-ticked one included.
+- **Deleting a day says what it hides.** When a day holds data that Settings hides, the question names the kinds, such as notes, and the page's delete is refused if it did not name them. A script that calls `DELETE /api/v1/days/{date}` works as before.
 - **New passwords follow other rules.** The rules apply when a password is set; every existing one keeps working.
   - An uppercase letter, a lowercase letter and a digit are no longer required. The minimum is still 8 characters.
   - A common password, or one that contains the product name, a part of the account's email or the host of `PUBLIC_BASE_URL`, is refused.

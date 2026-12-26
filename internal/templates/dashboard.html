@@ -656,9 +656,9 @@
         <button
           type="button"
           hx-delete="/api/v1/days/{{.Today}}?source=dashboard"
-          hx-vals='{"day_form_account": "{{.DayFormAccount}}", "shown_day": "{{.TodayShown}}"}'
+          hx-vals='{"day_form_account": "{{.DayFormAccount}}", "shown_day": "{{.TodayShown}}", "delete_hidden": "{{joinKinds .TodayHiddenKinds}}"}'
           hx-swap="none"
-          hx-confirm="{{template "delete_day_confirm" (dict "Messages" .Messages "Lang" .Lang "Effect" .TodayPeriodOff)}}"
+          hx-confirm="{{template "delete_day_confirm" (dict "Messages" .Messages "Lang" .Lang "Effect" .TodayPeriodOff "Hidden" .TodayHiddenKinds)}}"
           data-confirm-accept="{{t .Messages "confirm.yes"}}"
           data-dashboard-clear-button
           data-dashboard-date="{{.Today}}"

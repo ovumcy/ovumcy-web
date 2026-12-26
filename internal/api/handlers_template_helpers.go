@@ -94,7 +94,10 @@ func newTemplateFuncMap() template.FuncMap {
 			}
 			return translateMessage(messages, key)
 		},
-		"moodScale": services.DayMoodScale,
+		"symptomShown":   services.SymptomNameShown,
+		"hiddenDayKinds": hiddenDayKindLabels,
+		"joinKinds":      func(kinds []string) string { return strings.Join(kinds, ",") },
+		"moodScale":      services.DayMoodScale,
 		// An off-scale value has no name key, and translateMessage answers an
 		// empty key with an empty string — the no-data label is the caller's.
 		"moodLabel": func(messages map[string]string, value int) string {

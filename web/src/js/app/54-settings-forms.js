@@ -226,6 +226,13 @@
     var stored = form.querySelector('input[name="last_period_start_stored"]');
     var body = settingsRequestBody(detail);
     var saved;
+    var days = form.querySelector('input[name="shown_start_days"]');
+    var nextDays = detail.xhr && typeof detail.xhr.getResponseHeader === "function"
+      ? detail.xhr.getResponseHeader("X-Ovumcy-Start-Days-Shown")
+      : "";
+    if (days && nextDays) {
+      days.value = nextDays;
+    }
     if (shown && body && body.has("last_period_start")) {
       saved = String(body.get("last_period_start") || "");
       if (stored && saved !== String(body.get("last_period_start_shown") || "")) {
@@ -243,7 +250,7 @@
     if (!body || !form || !form.matches || !form.matches('form[data-settings-draft-form="cycle"]')) {
       return;
     }
-    ["last_period_start_shown", "last_period_start_stored"].forEach(function (name) {
+    ["last_period_start_shown", "last_period_start_stored", "shown_start_days"].forEach(function (name) {
       var field = form.querySelector('input[name="' + name + '"]');
       if (field) {
         body.set(name, field.value);

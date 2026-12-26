@@ -71,6 +71,8 @@ func mapDayUpsertError(err error) APIErrorSpec {
 		return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "day changed elsewhere")
 	case errors.Is(err, services.ErrDayFieldHidden):
 		return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "day field hidden")
+	case errors.Is(err, services.ErrDaySymptomRenamed):
+		return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "day symptom renamed")
 	case errors.Is(err, services.ErrCycleStartAnswerOutdated):
 		return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "cycle start answer outdated")
 	case errors.Is(err, services.ErrDaySaveReplaced):

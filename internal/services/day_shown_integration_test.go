@@ -89,7 +89,12 @@ func assertDayShownRoundTripIn(t *testing.T, service *DayService, database *gorm
 	if err != nil {
 		t.Fatalf("list days: %v", err)
 	}
-	if err := service.DeleteShownDayEntry(ctx, user.ID, day, DayShownFor(&user, logs, stored, day, now, location).String(), now, location); err != nil {
+	// The account does not show temperatures, so the page has to name this one.
+	shown := DayShownFor(&user, logs, stored, day, now, location).String()
+	if err := service.DeleteShownDayEntry(ctx, user.ID, day, shown, now, location); !errors.Is(err, ErrDayDeleteChanged) {
+		t.Fatalf("a delete that names no hidden data: %v, want ErrDayDeleteChanged", err)
+	}
+	if err := service.DeleteShownDayEntry(ctx, user.ID, day, shown, now, location, HiddenDayKinds(&user, stored)...); err != nil {
 		t.Fatalf("a current page's delete was refused: %v", err)
 	}
 	// Deleting what is already gone loses nothing.

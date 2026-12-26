@@ -1923,6 +1923,18 @@ components:
             a different stored date is refused with the same 409, including one
             later than today that the page showed as today. The bundled settings
             form always sends it.
+        shown_start_days:
+          type: string
+          description: >-
+            Optional: an opaque fingerprint of the logged days a correction of the
+            start would take along, as the settings page showed them. Read only
+            beside `last_period_start_shown`. With it, a
+            request that corrects `last_period_start` and would remove or unmark
+            other days than those is refused with 409 `period start days changed
+            elsewhere` and nothing is written. Without it the correction is carried
+            out on the days as they are. The bundled settings form always sends it,
+            and an accepted HTMX save answers the next value in
+            `X-Ovumcy-Start-Days-Shown`.
         base_cycle_length:
           type: integer
           description: >-
@@ -3380,7 +3392,8 @@ paths:
             `day field hidden` when that body states a value that differs from
             the stored one for a field the account has since hidden, and
             `cycle start answer outdated` when its `cycle_start` answer can no
-            longer be carried out (see `PATCH`). Nothing is
+            longer be carried out, and `day symptom renamed` when a symptom it
+            adds or takes off has another name now (see `PATCH`). Nothing is
             written. A request from a rendered day form whose account binding
             names another account is refused with the same status and the key
             `day form account changed`.
@@ -3434,11 +3447,23 @@ paths:
         accepted HTMX save over the day the page showed answers the next
         value in `X-Ovumcy-Day-Shown`; a refused un-tick answers it beside the
         current question in `X-Ovumcy-Period-Off-Confirm`. An accepted HTMX save
-        also answers the day's delete question in `X-Ovumcy-Delete-Confirm`.
+        also answers the day's delete question in `X-Ovumcy-Delete-Confirm`, and in
+        `X-Ovumcy-Delete-Hidden` the kinds of hidden data that question names (see
+        `DELETE`).
+
+        It posts `shown_symptom` as well, once per symptom it offers: the symptom's id,
+        a dot and an opaque fingerprint of the name shown. A request that carries
+        `shown_day` or a `shown_symptom` and adds a symptom to the day, or takes one
+        off, is refused with `409` and the key `day symptom renamed`, nothing written,
+        when that symptom has another name now or the request does not say which name
+        it was shown under. A symptom the request leaves as stored is not checked.
+
         Un-ticking or deleting a period day removes the earlier rows its own tick
         had filled, and un-ticking a period start clears the following days its own
         tick had filled, as long as nothing was written on them since. A day another
-        tick filled, or one whose origin is not recorded, stays. `PUT` reads the same
+        tick filled, or one whose origin is not recorded, stays. With auto-fill on,
+        a new period start fills the empty days after it, one un-ticked earlier
+        included, and stops at the first day that holds other data. `PUT` reads the same
         field: a full write from a form showing an outdated day is refused
         with `409` unless it writes exactly what is stored.
 
@@ -3539,6 +3564,9 @@ paths:
             The key is `cycle start answer outdated` (`daylog.cycle_start_answer_outdated`)
             when such a request answers yes to the cycle-start question and the day can no
             longer be marked by that answer.
+
+            The key is `day symptom renamed` (`daylog.save_symptom_renamed`) when a symptom the
+            request adds or takes off no longer has the name its `shown_symptom` states.
           content:
             text/html:
               schema: { type: string }
@@ -3559,7 +3587,14 @@ paths:
         The delete controls of a rendered page also send `shown_day` in the
         form body (see `PATCH`). With it, a day holding anything the page did
         not show is kept and the delete refused with `409`; without it the day
-        is deleted unconditionally.
+        is deleted unconditionally. The same goes for a delete that would now
+        remove another number of earlier filled days than the page named.
+
+        They send `delete_hidden` beside it: the kinds of data on the day that
+        Settings hides from the page and its question named, comma separated, out
+        of `sex_activity`, `bbt`, `bbt_details`, `cervical_mucus`, `lh_test`,
+        `cycle_factors` and `notes`. A day that holds a hidden kind the request
+        does not name is kept, with the same `409`. Read only with `shown_day`.
       parameters:
         - in: query
           name: source
@@ -3570,7 +3605,8 @@ paths:
         '409':
           description: |
             The request carried `shown_day` and the day was written since that
-            page was rendered. Nothing is deleted; the error key is
+            page was rendered, the delete would reach other days than the page
+            named, or the day holds hidden data `delete_hidden` does not name. Nothing is deleted; the error key is
             `day changed before delete` (category `conflict`), and an HTMX
             caller gets the localized status fragment keyed
             `daylog.delete_changed`. A request from a rendered page whose
@@ -5038,6 +5074,8 @@ paths:
             stored start is no longer the one named in `last_period_start_shown`. Nothing of the
             request was written; read the current start and send the change again.
             `settings changed elsewhere`: the same for a member with a `base_`.
+            `period start days changed elsewhere`: the request carries `shown_start_days`, and
+            the logged days its correction would take along are no longer the ones shown.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }

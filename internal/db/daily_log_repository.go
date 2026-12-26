@@ -522,6 +522,12 @@ func (repo *DailyLogRepository) SymptomRepository() *SymptomRepository {
 	return NewSymptomRepository(repo.database)
 }
 
+// ListSymptoms reads the owner's symptoms on this repository's handle, inside
+// WithinTransaction on the transaction's own connection.
+func (repo *DailyLogRepository) ListSymptoms(ctx context.Context, userID uint) ([]models.SymptomType, error) {
+	return repo.SymptomRepository().ListByUser(ctx, userID)
+}
+
 // UpdateSymptomIDs updates only the symptom_ids column, scoped by user_id so the
 // write can only touch a row whose user_id matches the entry's own UserID
 // (defense-in-depth, mirroring Save and the read/delete methods).

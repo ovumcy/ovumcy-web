@@ -5,6 +5,10 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
+// startDaysShownHeader answers an accepted HTMX save with the shown_start_days
+// its form holds from then on: the card stays open and is not rendered again.
+const startDaysShownHeader = "X-Ovumcy-Start-Days-Shown"
+
 var cycleSettingsMutation = healthMutationKind{action: "settings.cycle_update", target: "cycle_settings"}
 
 func (handler *Handler) UpdateCycleSettings(c fiber.Ctx) error {
@@ -35,6 +39,9 @@ func (handler *Handler) UpdateCycleSettings(c fiber.Ctx) error {
 		return c.JSON(fiber.Map{"ok": true})
 	}
 	if isHTMX(c) {
+		if input.StartDays != nil && input.StartDays.Next != "" {
+			c.Set(startDaysShownHeader, input.StartDays.Next)
+		}
 		return sendHTMLFragment(c, htmxSettingsSuccessMarkup(c, "cycle_updated", "Cycle settings updated successfully."))
 	}
 

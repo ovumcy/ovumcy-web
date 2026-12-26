@@ -20,7 +20,7 @@ var (
 	ErrDayDeleteChanged = errors.New("day changed before delete")
 )
 
-// DayShown is the fingerprint of one day as a form showed it, in three parts,
+// DayShown is the fingerprint of one day as a form showed it, in four parts,
 // each judged by the writes that would lose what it covers.
 type DayShown struct {
 	// Content covers everything a delete or a full write replaces: every field
@@ -33,24 +33,27 @@ type DayShown struct {
 	// Details covers the temperature's measurement details and the owner's
 	// exclusion of the reading, which clearing it drops.
 	Details string
+	// Delete covers what deleting the day removes past it: the earlier days its
+	// tick filled (PeriodOffEffect.TakenBackDays).
+	Delete string
 }
 
 const dayShownSeparator = "."
 
 // String is the form the pages carry.
 func (shown DayShown) String() string {
-	return shown.Content + dayShownSeparator + shown.PeriodOff + dayShownSeparator + shown.Details
+	return shown.Content + dayShownSeparator + shown.PeriodOff + dayShownSeparator + shown.Details + dayShownSeparator + shown.Delete
 }
 
-// parseDayShown reads a sent fingerprint. A value that is not three parts is
+// parseDayShown reads a sent fingerprint. A value that is not four parts is
 // kept as a content that matches nothing, so a damaged field refuses rather
 // than switching the check off.
 func parseDayShown(sent string) DayShown {
 	parts := strings.Split(sent, dayShownSeparator)
-	if len(parts) != 3 {
-		return DayShown{Content: sent, PeriodOff: sent, Details: sent}
+	if len(parts) != 4 {
+		return DayShown{Content: sent, PeriodOff: sent, Details: sent, Delete: sent}
 	}
-	return DayShown{Content: parts[0], PeriodOff: parts[1], Details: parts[2]}
+	return DayShown{Content: parts[0], PeriodOff: parts[1], Details: parts[2], Delete: parts[3]}
 }
 
 // DayShownFor fingerprints day as a form rendered over logs shows it. The
@@ -91,6 +94,7 @@ func DayShownFor(user *models.User, logs []models.DailyLog, entry models.DailyLo
 			Details  dayBBTDetails
 			Excluded bool
 		}{storedDayBBTDetails(entry), entry.BBTExcluded}),
+		Delete: ShownDigest(effect.TakenBackDays),
 	}
 }
 
@@ -114,6 +118,8 @@ type PageDayShown struct {
 	Next string
 	// Hidden is what the request states for the fields an account can hide.
 	Hidden PageHiddenDay
+	// Symptoms is the name the page showed each symptom under (SymptomNameShown).
+	Symptoms map[uint]string
 }
 
 // dayShownNow fingerprints the day as this transaction holds it.

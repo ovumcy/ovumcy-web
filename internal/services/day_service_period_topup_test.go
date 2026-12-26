@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"gorm.io/gorm"
 )
 
 const topUpOwnerID uint = 10
@@ -515,5 +516,54 @@ func TestUnTickLeavesTheDaysBehindItAsTheyAre(t *testing.T) {
 	}
 	if row := logs.entries[topUpKey(13)]; row.IsPeriod {
 		t.Fatalf("expected the un-ticked day to be a non-period row, got %#v", row)
+	}
+}
+
+// Decided: taking a tick back starts the days from scratch. A tick on the day
+// before fills the ones after it as usual, the un-ticked one included, and stops
+// at the first day that holds other data.
+func TestATickFillsADayUntickedBefore(t *testing.T) {
+	service, database := newDayServiceIntegration(t)
+	assertTickFillsADayUntickedBefore(t, service, database)
+}
+
+func TestATickFillsADayUntickedBeforeOnPostgres(t *testing.T) {
+	service, database := newDayServicePostgresIntegration(t)
+	assertTickFillsADayUntickedBefore(t, service, database)
+}
+
+func assertTickFillsADayUntickedBefore(t *testing.T, service *DayService, database *gorm.DB) {
+	t.Helper()
+	ctx := context.Background()
+	user := createDayServiceTestUser(t, database, "refill@example.com")
+	if err := database.Model(&user).Update("auto_period_fill", true).Error; err != nil {
+		t.Fatalf("turn the fill on: %v", err)
+	}
+	now := time.Date(2026, time.February, 20, 12, 0, 0, 0, time.UTC)
+	save := func(day int, payload DayEntryInput) {
+		t.Helper()
+		if _, err := service.UpsertDayEntryWithAutoFillAt(ctx, user.ID, topUpDay(day), payload, now, time.UTC); err != nil {
+			t.Fatalf("save day %d: %v", day, err)
+		}
+	}
+	requirePeriod := func(when string, want map[int]bool) {
+		t.Helper()
+		for day, period := range want {
+			row, err := service.FetchLogByDate(ctx, user.ID, topUpDay(day), time.UTC)
+			if err != nil || row.IsPeriod != period {
+				t.Fatalf("%s: day %d period = %v (%v), want %v", when, day, row.IsPeriod, err, period)
+			}
+		}
+	}
+	save(13, DayEntryInput{Flow: models.FlowNone, Notes: "kept"})
+	save(11, DayEntryInput{IsPeriod: true, Flow: models.FlowMedium})
+	requirePeriod("ticked", map[int]bool{11: true, 12: true, 13: false})
+	save(11, DayEntryInput{Flow: models.FlowNone})
+	requirePeriod("taken back", map[int]bool{11: false, 12: false, 13: false})
+
+	save(10, DayEntryInput{IsPeriod: true, Flow: models.FlowMedium})
+	requirePeriod("the day before ticked", map[int]bool{10: true, 11: true, 12: true, 13: false, 14: false})
+	if row, err := service.FetchLogByDate(ctx, user.ID, topUpDay(13), time.UTC); err != nil || row.Notes != "kept" {
+		t.Fatalf("the day with a note: %q, %v", row.Notes, err)
 	}
 }

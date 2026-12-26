@@ -56,9 +56,22 @@ A restored file is read more leniently in some places and more strictly in other
   account nor the cookie. A request without these fields, as an API client sends, is written as sent.
 - **Day changed since the page was opened.** A day form also sends a fingerprint of the day as the page
   showed it (`shown_day`). Nothing is written when a delete from that page, or a full save without
-  JavaScript, would replace a day that has changed since; when un-ticking the period would now do something
+  JavaScript, would replace a day that has changed since; when a delete would now take another number of
+  neighbouring days with it than its question named; when un-ticking the period would now do something
   other than what the page showed; or when clearing a temperature would drop details or an exclusion added since. A request
   without the field, as an API client sends, is not checked this way.
+- **Delete of a day that holds hidden data.** The question before a delete names the kinds of data on the
+  day that Settings hides, never their values, and the delete sends the named kinds back (`delete_hidden`).
+  A delete from a page is refused when the day holds a hidden kind it did not name. A request without
+  `shown_day` deletes the day as before.
+- **Symptom renamed since the page was opened.** A day form sends a symptom by its id, and with it a
+  fingerprint of the name it was shown under (`shown_symptom`). A page write that adds or takes off a
+  symptom whose name has changed since is refused whole; the page then shows the new name, that symptom goes
+  back to what is stored, and everything else typed stays. A symptom the write leaves alone is not checked.
+- **Period start corrected over other days.** Correcting the period start in Settings takes the logged day
+  of the old start, and the days filled behind it, along. The form sends a fingerprint of those days
+  (`shown_start_days`), and the correction is refused with everything else in the form when they are no longer
+  the ones the page showed, for example after a restore. A request without the field is not checked.
 - **Day value with nothing to attach to.** A partial day write from a page (one that sends `shown_day` or a
   `base_` field) is refused when it states a flow or a cycle-start answer for a day that is no longer a
   period day, or a temperature detail or exclusion for a day that no longer holds a temperature.

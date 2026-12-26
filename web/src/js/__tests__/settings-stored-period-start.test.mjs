@@ -98,3 +98,36 @@ test("an accepted settings save becomes the base of the next one", async () => {
     dom.window.close();
   }
 });
+
+// A correction of the start takes the logged days shown at the old one along.
+// The form keeps what an accepted answer says it holds now.
+test("the days shown at the old start follow the server's answer, also into a waiting save", async () => {
+  const html = PAGE.replace("<input name=", '<input type="hidden" name="shown_start_days" value="old"><input name=');
+  const dom = await loadDOMWithScript(APP_BUNDLE, { html, url: "https://ovumcy.test/settings" });
+  try {
+    const { window } = dom;
+    const form = window.document.querySelector("form");
+    const field = form.querySelector('input[name="shown_start_days"]');
+    const body = () => new window.URLSearchParams(new window.FormData(form));
+    const waiting = body();
+    const save = (answer) => {
+      const detail = htmx4Detail({ elt: form, target: form, xhr: { status: 200, getResponseHeader: (name) => answer[name] ?? null }, request: { body: body() } });
+      detail.ctx.status = "swapped";
+      form.dispatchEvent(new window.CustomEvent("htmx:finally:request", { bubbles: true, detail }));
+    };
+
+    save({});
+    assert.equal(field.value, "old", "an answer that says nothing leaves what the page was shown");
+    save({ "X-Ovumcy-Start-Days-Shown": "new" });
+    assert.equal(field.value, "new");
+
+    form.dispatchEvent(new window.CustomEvent("htmx:before:request", {
+      bubbles: true,
+      cancelable: true,
+      detail: htmx4Detail({ elt: form, target: form, request: { body: waiting } }),
+    }));
+    assert.equal(waiting.get("shown_start_days"), "new");
+  } finally {
+    dom.window.close();
+  }
+});
