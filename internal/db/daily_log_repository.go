@@ -49,10 +49,18 @@ type DailyLogRepository struct {
 	database *gorm.DB
 	// inTransaction marks a handle WithinTransaction made.
 	inTransaction bool
+	// writeTurn is held by the one SQLite transaction this repository runs at a
+	// time; nil on PostgreSQL. Callers blocked on the full channel are served
+	// first come, first served.
+	writeTurn chan struct{}
 }
 
 func NewDailyLogRepository(database *gorm.DB) *DailyLogRepository {
-	return &DailyLogRepository{database: database}
+	repo := &DailyLogRepository{database: database}
+	if database.Name() == string(DriverSQLite) {
+		repo.writeTurn = make(chan struct{}, 1)
+	}
+	return repo
 }
 
 // ListByUser returns the owner's whole history, oldest first, without the text
@@ -539,10 +547,27 @@ func (repo *DailyLogRepository) UpdateSymptomIDs(ctx context.Context, entry *mod
 // The transaction is retried a bounded number of times on SQLITE_BUSY (see
 // busyRetryAttempts); each retry runs fn again against a fresh transaction, so
 // fn must be idempotent with respect to its own reads (the day upsert is: it
-// re-reads before writing). Non-BUSY errors return immediately.
+// re-reads before writing). Non-BUSY errors return immediately. Under a context
+// with a deadline the deadline bounds the retries instead of the count, so a
+// request that never got the lock ends as timed out, not as a failed write.
+//
+// On SQLite the transactions of all owners take turns here, before a connection
+// or the database lock is taken. SQLite keeps no order of its own: a blocked
+// writer polls the lock every 100 ms, so an account whose next write is ready
+// would take it again and again ahead of everyone else. Never call this on the
+// base repository inside fn: it would wait for its own turn.
 func (repo *DailyLogRepository) WithinTransaction(ctx context.Context, fn func(*DailyLogRepository) error) error {
+	if repo.writeTurn != nil {
+		select {
+		case repo.writeTurn <- struct{}{}:
+			defer func() { <-repo.writeTurn }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	_, bounded := ctx.Deadline()
 	var err error
-	for attempt := range busyRetryAttempts {
+	for attempt := 0; bounded || attempt < busyRetryAttempts; attempt++ {
 		err = repo.transactOnce(ctx, fn)
 		if !isSQLiteBusy(err) {
 			return err
