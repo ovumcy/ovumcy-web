@@ -54,6 +54,42 @@ func TestReplacedSavesExpire(t *testing.T) {
 	}
 }
 
+// unreadableStartLogs passes the owner-session check and then cannot read the
+// stored start the day write locks next.
+type unreadableStartLogs struct{ checkedOnlyTxLogs }
+
+func (*unreadableStartLogs) LoadLastPeriodStartForUpdate(context.Context, uint) (*time.Time, error) {
+	return nil, errors.New("read failed")
+}
+
+func TestADayWriteWhoseOwnerLockReadFailsWritesNothing(t *testing.T) {
+	service := &DayService{runInTx: func(_ context.Context, fn func(DayLogRepository) error) error {
+		return fn(&unreadableStartLogs{})
+	}}
+	err := service.withinSaveOrder(WithOwnerSession(context.Background(), 1, 1), 1, time.Now(), func(*DayService) error {
+		t.Fatal("wrote without the lock")
+		return nil
+	})
+	if !errors.Is(err, ErrDayEntryLoadFailed) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAReplacedDaySaveIsRefusedBeforeItWrites(t *testing.T) {
+	service := &DayService{runInTx: func(_ context.Context, fn func(DayLogRepository) error) error {
+		return fn(&checkedOnlyTxLogs{})
+	}}
+	service.replaced.add(1, []string{"a"}, time.Now())
+	ctx := WithSaveOrder(WithOwnerSession(context.Background(), 1, 1), SaveOrder{ID: "a"})
+	err := service.withinSaveOrder(ctx, 1, time.Now(), func(*DayService) error {
+		t.Fatal("a replaced save wrote")
+		return nil
+	})
+	if !errors.Is(err, ErrDaySaveReplaced) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 // A transaction that records and then fails to commit leaves nothing recorded,
 // and so does an attempt the busy retry repeats.
 func TestAFailedCommitRecordsNoReplacedSave(t *testing.T) {
