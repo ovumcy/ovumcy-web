@@ -596,6 +596,10 @@ func TestFinalizeLocalPasswordSetupScopesTheWriteToTheActingOwner(t *testing.T) 
 	}
 }
 
+func (stub *stubSettingsUserRepo) ReplaceUserTimezone(context.Context, uint, string, string) (bool, error) {
+	return true, nil
+}
+
 func (stub *stubSettingsUserRepo) ReplaceDisplayName(context.Context, uint, []string, string) (bool, error) {
 	return true, nil
 }

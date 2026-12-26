@@ -667,6 +667,7 @@
   "daylog.save_replaced": "En nyere lagring fra samme side har erstattet denne, så den blev ikke gemt.",
   "daylog.delete_changed": "Dagen er blevet ændret, efter at siden blev åbnet, så den blev ikke slettet. Genindlæs siden for at se, hvad den indeholder nu.",
   "daylog.period_off_changed": "Dagen er ændret, siden siden blev åbnet, så menstruationen blev ikke slået fra, og intet blev gemt. Slå den fra igen for at se, hvad det ændrer nu.",
+  "daylog.cycle_start_answer_outdated": "Dine cyklusstarter er ændret, siden siden blev åbnet, så der blev ikke startet en ny cyklus, og intet blev gemt. Se på dagen igen, før du gemmer den.",
   "daylog.conflict_keep_mine": "Behold min",
   "daylog.conflict_take_theirs": "Brug den anden",
   "calendar.title": "Kalender",

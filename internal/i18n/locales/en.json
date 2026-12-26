@@ -667,6 +667,7 @@
   "daylog.save_replaced": "A newer save from the same page replaced this one, so it was not saved.",
   "daylog.delete_changed": "This day was changed after this page was opened, so it was not deleted. Reload the page to see what it holds now.",
   "daylog.period_off_changed": "This day has changed since this page was opened, so the period was not turned off and nothing was saved. Turn it off again to see what that changes now.",
+  "daylog.cycle_start_answer_outdated": "Your cycle starts have changed since this page was opened, so a new cycle was not started and nothing was saved. Look at this day again before you save it.",
   "daylog.conflict_keep_mine": "Keep mine",
   "daylog.conflict_take_theirs": "Take theirs",
   "calendar.title": "Calendar",

@@ -134,6 +134,10 @@ func TestUserRepositoryRemainingScopedWritersRefuseZeroOwner(t *testing.T) {
 			_, err := repo.ReplaceDisplayName(ctx, 0, []string{""}, "x")
 			return err
 		},
+		"ReplaceUserTimezone": func() error {
+			_, err := repo.ReplaceUserTimezone(ctx, 0, "", "Europe/Belgrade")
+			return err
+		},
 		"ReplaceInterfaceLanguage": func() error {
 			_, err := repo.ReplaceInterfaceLanguage(ctx, 0, []string{""}, "en")
 			return err

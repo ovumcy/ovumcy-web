@@ -1,7 +1,10 @@
 package api
 
 import (
+	"errors"
+
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 // The stored zone is not itself health data — an IANA name is not an
@@ -26,7 +29,9 @@ var timezoneSettingsMutation = healthMutationKind{action: "settings.timezone_upd
 // (parseRequestTimezone), which rejects the "Local" token, injection, and
 // non-IANA input, so an unsafe value can never be persisted. The write is
 // scoped to the session user_id (user.ID from the sealed auth cookie), never an
-// id from the request, and PersistTimezone skips the DB UPDATE when unchanged.
+// id from the request, and PersistShownTimezone skips the DB UPDATE when
+// unchanged. The page sends the stored zone it was rendered with; a newer one is
+// left alone and the sync answered 409.
 func (handler *Handler) UpdateTimezone(c fiber.Ctx) error {
 	user, ok := currentUser(c)
 	if !ok {
@@ -43,9 +48,13 @@ func (handler *Handler) UpdateTimezone(c fiber.Ctx) error {
 		return handler.failMutation(c, timezoneSettingsMutation, settingsInvalidInputErrorSpec())
 	}
 
-	changed, err := handler.settingsService.PersistTimezone(c.Context(), user.ID, user.Timezone, canonical)
+	changed, err := handler.settingsService.PersistShownTimezone(c.Context(), user.ID, user.Timezone, canonical, input.BaseTimezone)
 	if err != nil {
-		return handler.failMutation(c, timezoneSettingsMutation, ownerSessionRefusalOrSpec(err, settingsTimezoneUpdateErrorSpec()))
+		spec := settingsTimezoneUpdateErrorSpec()
+		if errors.Is(err, services.ErrSettingsChangedSinceShown) {
+			spec = settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "settings changed elsewhere")
+		}
+		return handler.failMutation(c, timezoneSettingsMutation, ownerSessionRefusalOrSpec(err, spec))
 	}
 	if changed {
 		user.Timezone = canonical
@@ -71,5 +80,5 @@ func parseTimezoneSettingsInput(c fiber.Ctx) (timezoneSettingsInput, error) {
 		return input, nil
 	}
 
-	return timezoneSettingsInput{Timezone: formBodyValue(c, "timezone")}, nil
+	return timezoneSettingsInput{Timezone: formBodyValue(c, "timezone"), BaseTimezone: optionalFormBodyValue(c, "base_timezone")}, nil
 }

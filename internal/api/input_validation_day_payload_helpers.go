@@ -60,43 +60,27 @@ func carriesDayBase(c fiber.Ctx, formBody bool) bool {
 	return err == nil && fields != (services.DayEntryFields{})
 }
 
-// parseHiddenDayWrite reads what a page write states for the fields the account
-// hides, which the reads above skip: the page was rendered before they were
-// hidden. A hidden temperature takes its details with it, shown or not, since
-// none is stored without a reading.
-func parseHiddenDayWrite(c fiber.Ctx, user *models.User, formBody bool, hidden preservedDayFields) (services.PageHiddenDay, error) {
-	if hidden == (preservedDayFields{}) {
+// parseHiddenDayWrite reads what a page write states for the fields an account
+// can hide, hidden now or not: the write's transaction decides which of them were
+// hidden since the page was rendered (services.PageHiddenDay). A JSON body has no
+// hidden field (hiddenDayFields) and states nothing here.
+func parseHiddenDayWrite(c fiber.Ctx, user *models.User, formBody bool, partial bool) (services.PageHiddenDay, error) {
+	if !formBody {
 		return services.PageHiddenDay{}, nil
 	}
 	posted, err := parseDayPayloadFields(c, formBody, preservedDayFields{})
 	if err != nil {
-		return services.PageHiddenDay{}, err // codecov:ignore -- only a form body hides a field, and its field read cannot fail
-	}
-	details := hidden.BBT || hidden.BBTDetails
-	fields := services.DayEntryFields{
-		SexActivity:     hidden.SexActivity && posted.SexActivity,
-		BBT:             hidden.BBT && posted.BBT,
-		BBTExcluded:     hidden.BBT && posted.BBTExcluded,
-		BBTTime:         details && posted.BBTTime,
-		BBTSite:         details && posted.BBTSite,
-		NewThermometer:  details && posted.NewThermometer,
-		CervicalMucus:   hidden.CervicalMucus && posted.CervicalMucus,
-		MucusSensation:  hidden.CervicalMucus && posted.MucusSensation,
-		MucusAppearance: hidden.CervicalMucus && posted.MucusAppearance,
-		LHTest:          hidden.LHTest && posted.LHTest,
-		CycleFactorKeys: hidden.CycleFactors && posted.CycleFactorKeys,
-		Notes:           hidden.Notes && posted.Notes,
-	}
-	if fields == (services.DayEntryFields{}) {
-		return services.PageHiddenDay{}, nil
+		return services.PageHiddenDay{}, err // codecov:ignore -- the field read of a form body cannot fail
 	}
 	payload, err := parseDayPayload(c, user, formBody, preservedDayFields{})
 	if err != nil {
 		return services.PageHiddenDay{}, err
 	}
 	return services.PageHiddenDay{
-		Values: buildUpsertDayEntryInput(payload, nil, preservedDayFields{}),
-		Fields: fields,
+		Values:   buildUpsertDayEntryInput(payload, nil, preservedDayFields{}),
+		Posted:   posted,
+		WholeDay: !partial,
+		Read:     services.TrackingVisibilityForUser(user),
 	}, nil
 }
 

@@ -1,7 +1,9 @@
 package services
 
 import (
+	"context"
 	"errors"
+	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
@@ -11,17 +13,81 @@ import (
 // stored value and the writer would be told it was saved. Nothing is written.
 var ErrDayFieldHidden = errors.New("day field hidden since the page was rendered")
 
-// PageHiddenDay is what a page write states for fields the account now hides.
+// ErrCycleStartAnswerOutdated refuses a page write that answered yes to the
+// cycle-start question when the day can no longer be marked by that answer: the
+// cycle starts moved since the page asked. Nothing is written.
+var ErrCycleStartAnswerOutdated = errors.New("cycle start answer no longer applies")
+
+// PageHiddenDay is what a page write states for the fields an account can hide.
 // The zero value states nothing.
 type PageHiddenDay struct {
 	Values DayEntryInput
-	Fields DayEntryFields
+	// Posted names the fields the request carries, hidden or not.
+	Posted DayEntryFields
+	// WholeDay marks a full write: it states a checkbox it does not carry too.
+	WholeDay bool
+	// Read is what the account showed when the request was read. A field hidden
+	// then was left out of the write.
+	Read TrackingVisibility
 }
 
-// changes reports whether a stated hidden value differs from the stored one. A
-// base check whose base is the written value itself asks exactly that.
-func (hidden PageHiddenDay) changes(existing models.DailyLog) bool {
-	return dayEntryPatchConflicts(existing, hidden.Values, hidden.Fields, DayEntryBase{Values: hidden.Values, Fields: hidden.Fields})
+// losesValue reports whether the request states, for a field hidden when it was
+// read or hidden under now, a value other than the stored one. A base check whose
+// base is the written value itself asks exactly that.
+func (hidden PageHiddenDay) losesValue(existing models.DailyLog, now TrackingVisibility) bool {
+	posted := func(carried bool, hiddenAtRead bool, hiddenNow bool) bool {
+		return carried && (hiddenAtRead || hiddenNow)
+	}
+	stated := func(carried bool, hiddenAtRead bool, hiddenNow bool) bool {
+		return posted(carried, hiddenAtRead, hiddenNow) || (hidden.WholeDay && !hiddenAtRead && hiddenNow)
+	}
+	read := hidden.Read
+	fields := DayEntryFields{
+		SexActivity:     posted(hidden.Posted.SexActivity, read.SexChipHidden(), now.SexChipHidden()),
+		BBT:             posted(hidden.Posted.BBT, read.BBTFieldHidden(), now.BBTFieldHidden()),
+		BBTExcluded:     stated(hidden.Posted.BBTExcluded, read.BBTFieldHidden(), now.BBTFieldHidden()),
+		BBTTime:         posted(hidden.Posted.BBTTime, read.BBTDetailsHidden(), now.BBTDetailsHidden()),
+		BBTSite:         posted(hidden.Posted.BBTSite, read.BBTDetailsHidden(), now.BBTDetailsHidden()),
+		NewThermometer:  stated(hidden.Posted.NewThermometer, read.BBTDetailsHidden(), now.BBTDetailsHidden()),
+		CervicalMucus:   posted(hidden.Posted.CervicalMucus, read.CervicalMucusHidden(), now.CervicalMucusHidden()),
+		MucusSensation:  posted(hidden.Posted.MucusSensation, read.CervicalMucusHidden(), now.CervicalMucusHidden()),
+		MucusAppearance: posted(hidden.Posted.MucusAppearance, read.CervicalMucusHidden(), now.CervicalMucusHidden()),
+		LHTest:          posted(hidden.Posted.LHTest, read.LHTestHidden(), now.LHTestHidden()),
+		CycleFactorKeys: stated(hidden.Posted.CycleFactorKeys, read.CycleFactorsHidden(), now.CycleFactorsHidden()),
+		Notes:           posted(hidden.Posted.Notes, read.NotesFieldHidden(), now.NotesFieldHidden()),
+	}
+	return dayEntryPatchConflicts(existing, hidden.Values, fields, DayEntryBase{Values: hidden.Values, Fields: fields})
+}
+
+// refuseHiddenDayFields holds a page write against the settings its transaction
+// reads, so a field hidden after the request was read refuses it too.
+func (service *DayService) refuseHiddenDayFields(ctx context.Context, userID uint, shown *PageDayShown, existing models.DailyLog) error {
+	if shown == nil || (shown.Hidden.Posted == (DayEntryFields{}) && !shown.Hidden.WholeDay) {
+		return nil
+	}
+	settings, err := service.users.LoadSettingsByID(ctx, userID)
+	if err != nil {
+		return ErrDayEntryLoadFailed
+	}
+	if shown.Hidden.losesValue(existing, TrackingVisibilityForUser(&settings)) {
+		return ErrDayFieldHidden
+	}
+	return nil
+}
+
+// applyCycleStartAnswer carries out the yes of the cycle-start question. A page
+// whose yes left the day unmarked is refused; a day that already is a cycle start
+// is the answer carried out. Any other caller keeps the saved day and reads from
+// it that the mark was left out.
+func (service *DayService) applyCycleStartAnswer(ctx context.Context, userID uint, written DayEntryInput, entry models.DailyLog, dayStart time.Time, now time.Time, location *time.Location) (models.DailyLog, error) {
+	entry, err := service.applyConfirmedCycleStart(ctx, userID, entry, dayStart, now, location)
+	if err != nil {
+		return models.DailyLog{}, err
+	}
+	if written.CycleStartAskedOnPage && !entry.CycleStart {
+		return models.DailyLog{}, ErrCycleStartAnswerOutdated
+	}
+	return entry, nil
 }
 
 // dayEntryDropsDependent reports whether a partial write states a value that

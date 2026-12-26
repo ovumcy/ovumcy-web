@@ -218,6 +218,10 @@ func TestPositivePregnancyTestNeverRewritesTheUsageGoal(t *testing.T) {
 	}
 }
 
+func (repo *usageGoalRecordingRepo) ReplaceUserTimezone(context.Context, uint, string, string) (bool, error) {
+	return true, nil
+}
+
 func (repo *usageGoalRecordingRepo) ReplaceDisplayName(context.Context, uint, []string, string) (bool, error) {
 	return true, nil
 }

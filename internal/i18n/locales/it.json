@@ -667,6 +667,7 @@
   "daylog.save_replaced": "Un salvataggio più recente della stessa pagina ha sostituito questo, quindi non è stato salvato.",
   "daylog.delete_changed": "Questo giorno è stato modificato dopo l'apertura della pagina, quindi non è stato eliminato. Ricarica la pagina per vedere cosa contiene ora.",
   "daylog.period_off_changed": "Questo giorno è cambiato da quando la pagina è stata aperta, quindi il ciclo non è stato deselezionato e non è stato salvato nulla. Deselezionalo di nuovo per vedere cosa cambia ora.",
+  "daylog.cycle_start_answer_outdated": "Gli inizi dei tuoi cicli sono cambiati da quando la pagina è stata aperta, quindi non è stato iniziato un nuovo ciclo e non è stato salvato nulla. Riguarda questo giorno prima di salvarlo.",
   "daylog.conflict_keep_mine": "Mantieni la mia",
   "daylog.conflict_take_theirs": "Usa l'altra",
   "calendar.title": "Calendario",

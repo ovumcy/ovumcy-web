@@ -111,7 +111,7 @@ type PageDayShown struct {
 	// Empty when the page keeps the one it has, because it did not show the day
 	// this write replaced, or the request sent none.
 	Next string
-	// Hidden is what the request states for fields the account hides now.
+	// Hidden is what the request states for the fields an account can hide.
 	Hidden PageHiddenDay
 }
 

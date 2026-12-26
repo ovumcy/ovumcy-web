@@ -674,6 +674,19 @@ func (repo *UserRepository) UpdateUserTimezone(ctx context.Context, userID uint,
 	return query.Update("timezone", timezone).Error
 }
 
+// ReplaceUserTimezone is UpdateUserTimezone on condition: the zone is written
+// only while the stored one is from. False means it is not, and nothing was
+// written. One statement decides and writes, so no other save fits in between.
+// An account that never stored a zone may hold NULL, which reads as empty.
+func (repo *UserRepository) ReplaceUserTimezone(ctx context.Context, userID uint, from string, timezone string) (bool, error) {
+	query, err := repo.scopedUserUpdate(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	result := query.Where("COALESCE(timezone, '') = ?", from).Update("timezone", timezone)
+	return result.RowsAffected == 1, result.Error
+}
+
 // UpdateInterfaceLanguage persists the owner's chosen UI language
 // (users.interface_language, migration 034) scoped strictly to userID. The
 // caller (SettingsService) passes a code already validated against the shipped

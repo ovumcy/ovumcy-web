@@ -221,6 +221,32 @@ test("does not re-post the same detected timezone twice in one session", async (
   }
 });
 
+// A page kept open while another device stored a newer zone names the zone it was
+// rendered with, and the server refuses to replace the newer one.
+test("names the zone the page was rendered with and does not insist after a 409", async () => {
+  const dom = await loadDOMWithScript(APP_BUNDLE, {
+    html: pageWithPersistedTz("America/Toronto"),
+    beforeRun: stubTimezone("Europe/Belgrade"),
+  });
+  const bodies = [];
+  dom.window.fetch = (_url, options) => {
+    bodies.push(new URLSearchParams(options.body));
+    return Promise.resolve({ ok: false, status: 409 });
+  };
+  try {
+    for (const stored of ["America/Toronto", "Asia/Tokyo"]) {
+      dom.window.document.body.setAttribute("data-persisted-timezone", stored);
+      dom.window.document.dispatchEvent(new dom.window.Event("DOMContentLoaded", { bubbles: true }));
+      await flushMicrotasks();
+    }
+    assert.equal(bodies.length, 1, "the next page of the tab must not replace the newer zone either");
+    assert.equal(bodies[0].get("timezone"), "Europe/Belgrade");
+    assert.equal(bodies[0].get("base_timezone"), "America/Toronto");
+  } finally {
+    dom.window.close();
+  }
+});
+
 // Regression: a failed sync (HTTP error response) must roll its optimistic
 // session mark back so the very next load in the same session — the same
 // sessionStorage, modelled here as a second DOMContentLoaded on the same

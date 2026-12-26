@@ -183,6 +183,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"day field hidden":                                "daylog.save_field_hidden",
 	"day changed before delete":                       "daylog.delete_changed",
 	"day period change needs review":                  "daylog.period_off_changed",
+	"cycle start answer outdated":                     "daylog.cycle_start_answer_outdated",
 	"stored day limit reached":                        "dashboard.error.day_limit",
 	"failed to load day":                              "common.error.internal_error",
 	"failed to create day":                            "common.error.internal_error",
