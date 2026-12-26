@@ -30,6 +30,8 @@ func openSQLiteConnection(dbPath string) (*gorm.DB, error) {
 	// — so busy_timeout never engages and concurrent day writes surface as 500s.
 	// BEGIN IMMEDIATE acquires the write lock up front, so contending writers
 	// queue on busy_timeout instead. Regression: sqlite_concurrency_test.go.
+	// That queue has no order, so writers of this process take turns before
+	// they reach it (sqliteWriteTurn).
 	//
 	// `secure_delete(1)` overwrites deleted content with zeros. Without it a
 	// clear-data or account deletion leaves the erased health records readable
