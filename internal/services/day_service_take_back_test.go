@@ -135,3 +135,25 @@ func TestTakingATickBackSurfacesItsFailures(t *testing.T) {
 		requireTopUpPeriodRow(t, logs, 13)
 	})
 }
+
+func TestClearingTheDaysAfterAnUnTickedDay(t *testing.T) {
+	t.Run("surfaces a failed locking read", func(t *testing.T) {
+		service, logs, _ := newTickedTopUp(t)
+		anchor := logs.entries[topUpKey(13)]
+		logs.findErrByDay[topUpKey(14)] = context.DeadlineExceeded
+		if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), topUpOwnerID, topUpDay(13), 5, anchor, time.UTC); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected the failure to surface, got %v", err)
+		}
+	})
+
+	t.Run("leaves every day when the day was not a period day", func(t *testing.T) {
+		service, logs, _ := newTickedTopUp(t)
+		notPeriod := logs.entries[topUpKey(10)]
+		notPeriod.IsPeriod = false
+		if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), topUpOwnerID, topUpDay(10), 5, notPeriod, time.UTC); err != nil {
+			t.Fatalf("clear: %v", err)
+		}
+		requireTopUpPeriodRow(t, logs, 11)
+		requireTopUpPeriodRow(t, logs, 12)
+	})
+}
