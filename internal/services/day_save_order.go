@@ -117,7 +117,9 @@ const (
 // ownerGate lets one day write of an account run at a time in this process. It
 // is taken before the write's transaction and left after its outcome is
 // recorded, so a waiting save never judges a record of a write that may still
-// fail to commit, and holds no database connection or lock while it waits.
+// fail to commit, and holds no database connection or lock while it waits. On
+// SQLite, where transactions queue for the whole database, it also leaves an
+// account's day writes one place in that queue, however many of them wait.
 // Never enter it inside a transaction.
 type ownerGate struct {
 	mu     sync.Mutex
