@@ -92,7 +92,7 @@ func (service *DayService) fillRunningPeriodGap(ctx context.Context, userID uint
 			continue
 		}
 		newEntry := newAutoFilledPeriodEntry(userID, targetDay, flow)
-		newEntry.CreatedAt = filledByTickStamp(markedAt, CalendarDaysBetween(targetDay, day))
+		newEntry.CreatedAt = filledByTickStamp(markedAt, CalendarDaysBetween(day, targetDay))
 		err = service.logs.Create(ctx, &newEntry)
 		if errors.Is(err, ErrStoredDayLimit) {
 			return nil

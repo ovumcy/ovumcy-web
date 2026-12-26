@@ -32,8 +32,8 @@ var (
 	// dayHasDataOnlyFields may appear in DayHasData and not in the candidate
 	// check. It is empty: Flow used to sit here, and a hand-logged flow was
 	// erased by the clear walk as a result. The candidate check reads Flow now
-	// (spared only when it equals the flow auto-fill propagated), so the two
-	// predicates agree on every field.
+	// (ignored only on a day marked as filled), so the two predicates agree on
+	// every field.
 	dayHasDataOnlyFields = map[string]string{}
 
 	// dayCandidateOnlyFields may appear in IsAutoFilledPeriodCandidate and not
@@ -136,7 +136,7 @@ func TestEveryMirroredDayFieldFlipsBothPredicates(t *testing.T) {
 			}
 			periodEntry := entry
 			periodEntry.IsPeriod = true
-			if IsAutoFilledPeriodCandidate(periodEntry, "") {
+			if IsAutoFilledPeriodCandidate(periodEntry) {
 				t.Errorf("IsAutoFilledPeriodCandidate would clear a period day whose only manual signal is %s", field)
 			}
 		})
@@ -149,7 +149,7 @@ func TestEveryMirroredDayFieldFlipsBothPredicates(t *testing.T) {
 	if !DayHasData(bare) {
 		t.Fatalf("DayHasData denies a bare period day — the fixtures above prove nothing")
 	}
-	if !IsAutoFilledPeriodCandidate(bare, "") {
+	if !IsAutoFilledPeriodCandidate(bare) {
 		t.Fatalf("IsAutoFilledPeriodCandidate refuses a bare period day — the fixtures above prove nothing")
 	}
 }

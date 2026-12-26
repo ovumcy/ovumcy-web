@@ -8,8 +8,8 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
-// Coverage for ClearAutoFilledPeriodNeighbors, the heuristic that walks the days
-// following a period start and clears auto-filled ("bare") period days while
+// Coverage for ClearAutoFilledPeriodNeighbors, which walks the days following a
+// period start and clears the days that start's own tick filled while
 // preserving any day the user has manually edited. The mutation baseline showed
 // this body had no test exercising it at all (NOT COVERED), despite it mutating
 // persisted health data.
@@ -38,7 +38,7 @@ func TestClearAutoFilledPeriodNeighbors_ClearsBareFillDays(t *testing.T) {
 		}
 	}
 
-	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, CalendarDay(start, time.UTC), 3, models.FlowLight, time.UTC); err != nil {
+	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, CalendarDay(start, time.UTC), 3, logs.entries["2026-02-10"], time.UTC); err != nil {
 		t.Fatalf("ClearAutoFilledPeriodNeighbors: %v", err)
 	}
 
@@ -63,7 +63,7 @@ func TestClearAutoFilledPeriodNeighbors_PreservesManualEditAndStops(t *testing.T
 	manual.Mood = MinDayMood
 	logs.entries["2026-02-11"] = manual
 
-	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, CalendarDay(start, time.UTC), 4, models.FlowLight, time.UTC); err != nil {
+	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, CalendarDay(start, time.UTC), 4, logs.entries["2026-02-10"], time.UTC); err != nil {
 		t.Fatalf("ClearAutoFilledPeriodNeighbors: %v", err)
 	}
 
@@ -165,10 +165,8 @@ func TestUncheckingAutoFilledAnchorStillClearsEveryPropagatedFlowDay(t *testing.
 	}
 }
 
-// On rows that predate the provenance mark (WEB-282), once the anchor's flow
-// differs from what the fill wrote the walk cannot tell the fill days from
-// hand-logged ones and errs toward keeping data: no hand-logged flow is ever
-// lost. Marked rows are cleared instead
+// Rows that predate the provenance mark (WEB-282) are kept: nothing tells the
+// fill days from hand-logged ones. Marked rows are cleared instead
 // (TestUncheckingAnchorAfterItsFlowChangedClearsTheFillDays).
 func TestUncheckingAnchorWhoseFlowChangedAfterAPreMarkFillKeepsTheFillDays(t *testing.T) {
 	logs := newDayLogRepositoryStub()
@@ -197,7 +195,7 @@ func TestUncheckingAnchorWhoseFlowChangedAfterAPreMarkFillKeepsTheFillDays(t *te
 	for _, key := range []string{"2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11"} {
 		kept := logs.entries[key]
 		if !kept.IsPeriod || kept.Flow != models.FlowLight {
-			t.Fatalf("%s carries the fill's light flow, which no longer matches the anchor's, and must be kept, got IsPeriod=%t Flow=%q", key, kept.IsPeriod, kept.Flow)
+			t.Fatalf("%s is of unknown origin and must be kept, got IsPeriod=%t Flow=%q", key, kept.IsPeriod, kept.Flow)
 		}
 	}
 }
@@ -233,7 +231,7 @@ func TestClearAutoFilledNeighborsIfBare_OnlyClearsWhenStartIsBare(t *testing.T) 
 
 	// Preceding day is a period -> start is mid-period -> must NOT clear neighbors.
 	logs.entries["2026-02-09"] = models.DailyLog{UserID: 10, Date: start.AddDate(0, 0, -1), IsPeriod: true}
-	if err := service.clearAutoFilledNeighborsIfBare(context.Background(), 10, CalendarDay(start, time.UTC), 3, models.FlowLight, time.UTC); err != nil {
+	if err := service.clearAutoFilledNeighborsIfBare(context.Background(), 10, CalendarDay(start, time.UTC), 3, logs.entries["2026-02-10"], time.UTC); err != nil {
 		t.Fatalf("clearAutoFilledNeighborsIfBare: %v", err)
 	}
 	if !logs.entries["2026-02-11"].IsPeriod {
@@ -242,7 +240,7 @@ func TestClearAutoFilledNeighborsIfBare_OnlyClearsWhenStartIsBare(t *testing.T) 
 
 	// Now the preceding day is not a period -> start is bare -> neighbors cleared.
 	logs.entries["2026-02-09"] = models.DailyLog{UserID: 10, Date: start.AddDate(0, 0, -1), IsPeriod: false}
-	if err := service.clearAutoFilledNeighborsIfBare(context.Background(), 10, CalendarDay(start, time.UTC), 3, models.FlowLight, time.UTC); err != nil {
+	if err := service.clearAutoFilledNeighborsIfBare(context.Background(), 10, CalendarDay(start, time.UTC), 3, logs.entries["2026-02-10"], time.UTC); err != nil {
 		t.Fatalf("clearAutoFilledNeighborsIfBare: %v", err)
 	}
 	if logs.entries["2026-02-11"].IsPeriod {
@@ -257,7 +255,7 @@ func TestClearAutoFilledPeriodNeighbors_NoOpForSingleDayPeriod(t *testing.T) {
 	start := time.Date(2026, time.February, 10, 0, 0, 0, 0, time.UTC)
 
 	// periodLength <= 1 must return immediately without touching anything.
-	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, start, 1, "", time.UTC); err != nil {
+	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, start, 1, models.DailyLog{IsPeriod: true}, time.UTC); err != nil {
 		t.Fatalf("expected no-op, got error: %v", err)
 	}
 	if len(logs.entries) != 0 {

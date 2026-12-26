@@ -56,7 +56,7 @@ func TestAutoFillMarksTheDaysItWritesAndAnOwnerWriteUnmarksThem(t *testing.T) {
 	}
 }
 
-func TestUncheckingAnchorFallsBackToTheFlowHeuristicForUnmarkedRows(t *testing.T) {
+func TestUncheckingAnchorKeepsUnmarkedRows(t *testing.T) {
 	logs := newDayLogRepositoryStub()
 	service := NewDayService(logs, &dayUserRepositoryStub{settings: models.User{PeriodLength: 5, AutoPeriodFill: true}})
 	anchor := time.Date(2026, time.September, 7, 0, 0, 0, 0, time.UTC)
@@ -66,22 +66,14 @@ func TestUncheckingAnchorFallsBackToTheFlowHeuristicForUnmarkedRows(t *testing.T
 		t.Fatalf("log the anchor: %v", err)
 	}
 	dropAutoFillProvenance(logs, "2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11")
-	heavy := logs.entries["2026-09-10"]
-	heavy.Flow = models.FlowHeavy
-	logs.entries["2026-09-10"] = heavy
 
 	if _, err := service.UpsertDayEntryWithAutoFillAt(ctx, 10, anchor, DayEntryInput{IsPeriod: false, Flow: models.FlowNone}, now, time.UTC); err != nil {
 		t.Fatalf("uncheck the anchor: %v", err)
 	}
 
-	for _, key := range []string{"2026-09-08", "2026-09-09"} {
-		if logs.entries[key].IsPeriod {
-			t.Fatalf("%s carries the anchor's flow and no mark, so the heuristic reads it as filled and must clear it", key)
-		}
-	}
-	for _, key := range []string{"2026-09-10", "2026-09-11"} {
-		if !logs.entries[key].IsPeriod {
-			t.Fatalf("%s must be kept: the walk stops at the unmarked day with a different flow", key)
+	for _, key := range []string{"2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11"} {
+		if kept := logs.entries[key]; !kept.IsPeriod || kept.Flow != models.FlowLight {
+			t.Fatalf("%s is of unknown origin and must be kept, whatever its flow", key)
 		}
 	}
 }

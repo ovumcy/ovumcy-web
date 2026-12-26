@@ -7,12 +7,15 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
-// Taking a tick back takes back what that tick filled: ticking a later day of a
-// running period fills the days between it and the last period day
-// (fillRunningPeriodGap), and un-ticking or deleting that day removes those
-// rows again. A row is removed only when nothing about it is in doubt; the walk
-// below is read by both the write and the question asked before it
-// (periodOffEffectFor), so the two cannot count differently.
+// Taking a tick back takes back what that tick filled, and nothing else. Ticking
+// a period start fills the days after it, and ticking a later day of a running
+// period fills the days between it and the last period day
+// (fillRunningPeriodGap). Un-ticking clears the former and removes the latter; a
+// delete removes the latter alone. A row is touched only when nothing about it
+// is in doubt: one of unknown origin (AutoFilled nil), or filled before fills
+// carried a stamp, stays. The two walks below are read by both the write and the
+// question asked before it (periodOffEffectFor), so the two cannot count
+// differently.
 
 // filledRunLimit is the longest run a fill can leave behind a day: the longest
 // accepted period length, less the ticked day itself.
@@ -22,16 +25,70 @@ const filledRunLimit = 13
 // microseconds.
 const filledByTickRounding = 2 * time.Microsecond
 
-// filledByTickStamp is the creation stamp of the row a tick fills daysBehind
-// days before the ticked one: that many milliseconds after the ticked day's own
-// row. No two rows share it, because rows that do read as one onboarding fill,
-// which moving the start in Settings clears (oldStartFillRun). An unknown markedAt
-// leaves the stamp to the write, and the row is then never taken back.
-func filledByTickStamp(markedAt time.Time, daysBehind int) time.Time {
+// filledAfterStampBase and filledBehindStampBase set the two directions of a fill
+// apart. Both exceed the spread of the days within one fill, so a stamp derived
+// from a row that was itself filled never equals one derived from that row's own
+// tick.
+const (
+	filledAfterStampBase  = 100 * time.Millisecond
+	filledBehindStampBase = 300 * time.Millisecond
+)
+
+// filledByTickStamp is the creation stamp of the row a tick fills dayOffset days
+// after the ticked one, negative for a day before it: the ticked day's own stamp,
+// plus the direction's base and a millisecond for each day of distance. No two
+// rows share it, because rows that do read as one onboarding fill, which moving
+// the start in Settings clears (oldStartFillRun). An unknown markedAt leaves the
+// stamp to the write, and the row is then never taken back.
+func filledByTickStamp(markedAt time.Time, dayOffset int) time.Time {
 	if markedAt.IsZero() {
 		return time.Time{}
 	}
-	return markedAt.Add(time.Duration(daysBehind) * time.Millisecond)
+	if dayOffset < 0 {
+		return markedAt.Add(filledBehindStampBase + time.Duration(-dayOffset)*time.Millisecond)
+	}
+	return markedAt.Add(filledAfterStampBase + time.Duration(dayOffset)*time.Millisecond)
+}
+
+// takeOverFilledDay makes a day the owner's own. The stamp of a day a fill wrote
+// belongs to another day's tick; the days this one fills from now on are told by
+// its own. A logged cycle start keeps its stamp: the days onboarding filled
+// behind it share it.
+func takeOverFilledDay(entry *models.DailyLog) {
+	if entry.AutoFilled != nil && *entry.AutoFilled && !entry.CycleStart {
+		entry.CreatedAt = time.Now()
+	}
+	entry.AutoFilled = autoFilledMark(false)
+}
+
+// lockedDayReader reads one day of the owner with the locking read the write
+// merges onto.
+func (service *DayService) lockedDayReader(ctx context.Context, userID uint, location *time.Location) func(time.Time) (models.DailyLog, bool, error) {
+	return func(target time.Time) (models.DailyLog, bool, error) {
+		from, to := DayRange(target, location)
+		return service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, from, to)
+	}
+}
+
+// daysFilledAfterTick lists the rows directly after day that day's own tick
+// filled, within periodLength days, oldest first. anchor is day's row as it was
+// before the un-tick. The walk stops at the first day that is not such a row.
+func daysFilledAfterTick(anchor models.DailyLog, day time.Time, periodLength int, location *time.Location, rowOn func(time.Time) (models.DailyLog, bool, error)) ([]models.DailyLog, error) {
+	if !anchor.IsPeriod {
+		return nil, nil
+	}
+	var rows []models.DailyLog
+	for offset := 1; offset < periodLength; offset++ {
+		row, found, err := rowOn(AddCalendarDays(day, offset, location))
+		if err != nil {
+			return nil, err
+		}
+		if !found || (!isFilledByTickOf(row, anchor, offset) && !isFilledWithStart(row, anchor)) {
+			break
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
 }
 
 // daysFilledByTick lists the days directly behind day that day's own tick
@@ -54,7 +111,7 @@ func daysFilledByTick(anchor models.DailyLog, day time.Time, storedStart *time.T
 		if err != nil {
 			return nil, err
 		}
-		if !found || !isFilledByTickOf(row, anchor, offset) {
+		if !found || !isFilledByTickOf(row, anchor, -offset) {
 			break
 		}
 		days = append(days, target)
@@ -63,13 +120,25 @@ func daysFilledByTick(anchor models.DailyLog, day time.Time, storedStart *time.T
 }
 
 // isFilledByTickOf is true for a bare row that carries the stamp anchor's own
-// tick gives the day it fills daysBehind days before it. Merely later than anchor
-// is not enough: a start ticked after it fills the days between forward. A row
-// filled before these stamps existed is never matched and stays.
-func isFilledByTickOf(row models.DailyLog, anchor models.DailyLog, daysBehind int) bool {
-	return row.AutoFilled != nil && *row.AutoFilled &&
-		row.CreatedAt.Sub(filledByTickStamp(anchor.CreatedAt, daysBehind)).Abs() <= filledByTickRounding &&
-		IsAutoFilledPeriodCandidate(row, anchor.Flow)
+// tick gives the day it fills dayOffset days after it (negative: before it).
+// anchor must be a day ticked by hand: a filled day filled nothing. Merely later
+// than anchor is not enough, since another day's tick may fill the same days. A
+// row filled before these stamps existed is never matched and stays.
+func isFilledByTickOf(row models.DailyLog, anchor models.DailyLog, dayOffset int) bool {
+	return anchor.AutoFilled != nil && !*anchor.AutoFilled &&
+		isUntouchedFill(row, anchor.CreatedAt, filledByTickStamp(anchor.CreatedAt, dayOffset))
+}
+
+// isFilledWithStart is true for a bare row the onboarding fill wrote together
+// with the logged start anchor: that one write gives all its rows one stamp.
+func isFilledWithStart(row models.DailyLog, anchor models.DailyLog) bool {
+	return anchor.CycleStart && isUntouchedFill(row, anchor.CreatedAt, anchor.CreatedAt)
+}
+
+func isUntouchedFill(row models.DailyLog, markedAt time.Time, stamp time.Time) bool {
+	return !markedAt.IsZero() && row.AutoFilled != nil && *row.AutoFilled &&
+		row.CreatedAt.Sub(stamp).Abs() <= filledByTickRounding &&
+		IsAutoFilledPeriodCandidate(row)
 }
 
 // takeBackDaysFilledByTick removes the rows daysFilledByTick names. It runs
@@ -83,10 +152,7 @@ func (service *DayService) takeBackDaysFilledByTick(ctx context.Context, userID 
 	if location == nil {
 		location = time.UTC
 	}
-	days, err := daysFilledByTick(anchor, dayStart, start, location, func(target time.Time) (models.DailyLog, bool, error) {
-		from, to := DayRange(target, location)
-		return service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, from, to)
-	})
+	days, err := daysFilledByTick(anchor, dayStart, start, location, service.lockedDayReader(ctx, userID, location))
 	if err != nil {
 		return err
 	}

@@ -270,43 +270,37 @@ func DayHasData(entry models.DailyLog) bool {
 
 // comparableDayFlow folds a flow to the spelling writes store (trimmed,
 // lower-case) without mapping an unknown value to none, so a stray value in a
-// row still reads as a signal. Both sides of the propagated-flow comparison go
-// through it, which keeps that comparison symmetric.
+// row still reads as a signal.
 func comparableDayFlow(flow string) string {
 	return strings.ToLower(strings.TrimSpace(flow))
 }
 
 // IsAutoFilledPeriodCandidate reports whether a day log carries no manual
-// signal besides the IsPeriod flag, so toggling the anchor day off can safely
-// clear it. Days touched manually (flow, mood, intimacy, BBT, mucus, cycle
+// signal besides the IsPeriod flag, so clearing it
+// loses nothing the owner entered. Days touched manually (flow, mood, intimacy, BBT, mucus, cycle
 // factors, symptoms, notes), days marked as a cycle anchor, and uncertain
 // anchors are kept intact.
 //
 // The day's AutoFilled mark decides whose the flow is (WEB-282). A day the
 // owner wrote (false) is never a candidate. A day a fill wrote (true) carries
-// the fill's flow whatever the anchor's flow has become since, so its flow is
-// no signal. Only a row that predates the mark (nil) falls back to the flow
-// heuristic: web's auto-fill writes the anchor's own flow into the neighbours
-// it creates, so propagatedFlow is the flow the anchor carried when it was
-// unchecked, and a neighbour whose flow is empty, none or equal to it reads as
-// bare. Any other flow was entered by hand. An empty propagatedFlow means the
-// anchor carried none, so every non-none flow counts as manual. This is the
-// parity counterpart of `isAutoFilledPeriodCandidate` in ovumcy-app, where
-// auto-fill does not propagate flow and any flow is a signal.
+// the fill's flow, so its flow is no signal. On a row that predates the mark
+// (nil) any flow is one. A candidate is not yet a day to clear: the un-tick also
+// requires the mark and its own tick's stamp (isFilledByTickOf), the move of the
+// start in Settings the shared stamp of one fill (oldStartFillRun).
 //
 // The manual-signal fields it tests mirror DayHasData's, and
 // day_field_mirror_barrier_test.go holds the two together: a field wired into
 // one of them alone fails there, naming the field and which side is missing.
 // CycleStart and IsUncertain are the only asymmetry, each carried in that
 // barrier's exception set with the reason above.
-func IsAutoFilledPeriodCandidate(entry models.DailyLog, propagatedFlow string) bool {
+func IsAutoFilledPeriodCandidate(entry models.DailyLog) bool {
 	if !entry.IsPeriod || entry.CycleStart || entry.IsUncertain {
 		return false
 	}
 	if entry.AutoFilled != nil && !*entry.AutoFilled {
 		return false
 	}
-	if flow := comparableDayFlow(entry.Flow); entry.AutoFilled == nil && flow != "" && flow != models.FlowNone && flow != comparableDayFlow(propagatedFlow) {
+	if flow := comparableDayFlow(entry.Flow); entry.AutoFilled == nil && flow != "" && flow != models.FlowNone {
 		return false
 	}
 	if entry.Mood >= MinDayMood && entry.Mood <= MaxDayMood {

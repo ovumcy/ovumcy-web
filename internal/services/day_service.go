@@ -311,7 +311,7 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 	}
 
 	if found {
-		previous := priorDayState{IsPeriod: entry.IsPeriod, Flow: entry.Flow, Found: true, Notes: entry.Notes, AutoFilled: entry.AutoFilled, CreatedAt: entry.CreatedAt}
+		previous := priorDayState{IsPeriod: entry.IsPeriod, Flow: entry.Flow, Found: true, Notes: entry.Notes, AutoFilled: entry.AutoFilled, CycleStart: entry.CycleStart, CreatedAt: entry.CreatedAt}
 		payload = mergePreservedDayEntryInput(entry, payload)
 		entry.IsPeriod = payload.IsPeriod
 		if !payload.IsPeriod {
@@ -334,7 +334,7 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 		entry.CycleFactorKeys = payload.CycleFactorKeys
 		entry.SymptomIDs = payload.SymptomIDs
 		entry.Notes = payload.Notes
-		entry.AutoFilled = autoFilledMark(false)
+		takeOverFilledDay(&entry)
 		if err := service.logs.Save(ctx, &entry); err != nil {
 			return models.DailyLog{}, priorDayState{}, ErrDayEntryUpdateFailed
 		}
@@ -384,16 +384,17 @@ type priorDayState struct {
 	Flow     string
 	Found    bool
 	Notes    string
-	// AutoFilled and CreatedAt say whose the row was and when it appeared, what
-	// taking its tick back judges the days behind it by.
+	// AutoFilled, CycleStart and CreatedAt say whose the row was and when it
+	// appeared, what taking its tick back judges the days around it by.
 	AutoFilled *bool
+	CycleStart bool
 	CreatedAt  time.Time
 }
 
 // periodRow is the day's row as it stood before the write, for the walk that
 // takes a tick back.
 func (previous priorDayState) periodRow() models.DailyLog {
-	return models.DailyLog{IsPeriod: previous.IsPeriod, Flow: previous.Flow, AutoFilled: previous.AutoFilled, CreatedAt: previous.CreatedAt}
+	return models.DailyLog{IsPeriod: previous.IsPeriod, Flow: previous.Flow, AutoFilled: previous.AutoFilled, CycleStart: previous.CycleStart, CreatedAt: previous.CreatedAt}
 }
 
 // errDayEntryCreatedConcurrently is the create failure in which the day had no
@@ -1173,11 +1174,11 @@ func (service *DayService) applyPeriodAutoFillSideEffects(ctx context.Context, u
 	// The days following first: that walk asks whether the day before this one
 	// is a period day, which the take-back below may change.
 	if autoPeriodFillEnabled {
-		if err := service.clearAutoFilledNeighborsIfBare(ctx, userID, dayStart, periodLength, previous.Flow, location); err != nil {
+		if err := service.clearAutoFilledNeighborsIfBare(ctx, userID, dayStart, periodLength, previous.periodRow(), location); err != nil {
 			return err
 		}
 	}
-	// The rows this day's tick filled go whatever the setting says now.
+	// The earlier rows this day's tick filled go whatever the setting says now.
 	if err := service.takeBackDaysFilledByTick(ctx, userID, dayStart, previous.periodRow(), location); err != nil {
 		return fmt.Errorf("%w: %v", ErrDayAutoFillApplyFailed, err)
 	}
@@ -1202,14 +1203,14 @@ func (service *DayService) autoFillNewPeriodAnchor(ctx context.Context, userID u
 		// A day inside the running period continues it: the forward fill stops at
 		// that period's own last day, not periodLength days after this one. A zero
 		// lastDay (the day starts a period of its own) leaves the fill unbounded.
-		if err := service.autoFillFollowingPeriodDaysThrough(ctx, userID, dayStart, periodLength, flow, now, window.lastDay, location); err != nil {
+		if err := service.autoFillFollowingPeriodDaysThrough(ctx, userID, dayStart, periodLength, flow, writtenAt, now, window.lastDay, location); err != nil {
 			return fmt.Errorf("%w: %v", ErrDayAutoFillApplyFailed, err)
 		}
 	}
 	return service.fillRunningPeriodGap(ctx, userID, dayStart, window, flow, writtenAt, location)
 }
 
-func (service *DayService) clearAutoFilledNeighborsIfBare(ctx context.Context, userID uint, dayStart time.Time, periodLength int, propagatedFlow string, location *time.Location) error {
+func (service *DayService) clearAutoFilledNeighborsIfBare(ctx context.Context, userID uint, dayStart time.Time, periodLength int, anchor models.DailyLog, location *time.Location) error {
 	shouldClear, err := service.shouldClearAutoFilledNeighbors(ctx, userID, dayStart, location)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrDayAutoFillCheckFailed, err)
@@ -1217,7 +1218,7 @@ func (service *DayService) clearAutoFilledNeighborsIfBare(ctx context.Context, u
 	if !shouldClear {
 		return nil
 	}
-	if err := service.ClearAutoFilledPeriodNeighbors(ctx, userID, dayStart, periodLength, propagatedFlow, location); err != nil {
+	if err := service.ClearAutoFilledPeriodNeighbors(ctx, userID, dayStart, periodLength, anchor, location); err != nil {
 		return fmt.Errorf("%w: %v", ErrDayAutoFillApplyFailed, err)
 	}
 	return nil
@@ -1232,35 +1233,19 @@ func (service *DayService) shouldClearAutoFilledNeighbors(ctx context.Context, u
 	return !previousEntry.IsPeriod, nil
 }
 
-// ClearAutoFilledPeriodNeighbors walks the periodLength-1 days following
-// startDay and clears IsPeriod (plus the propagated Flow) on every contiguous
-// auto-fill candidate. It stops at the first day that carries any manual
-// signal so user edits are preserved; a flow other than propagatedFlow (the
-// flow the unchecked anchor carried, which is the one value auto-fill writes
-// into its neighbours) is such a signal. Mirrors the ovumcy-app
-// `collectAutoFilledPeriodDaysToClear` heuristic.
-func (service *DayService) ClearAutoFilledPeriodNeighbors(ctx context.Context, userID uint, startDay time.Time, periodLength int, propagatedFlow string, location *time.Location) error {
-	if periodLength <= 1 {
-		return nil
-	}
+// ClearAutoFilledPeriodNeighbors clears IsPeriod and the filled Flow on the days
+// after startDay that its own tick filled (daysFilledAfterTick). anchor is
+// startDay's row as it was before the un-tick.
+func (service *DayService) ClearAutoFilledPeriodNeighbors(ctx context.Context, userID uint, startDay time.Time, periodLength int, anchor models.DailyLog, location *time.Location) error {
 	if location == nil {
 		location = time.UTC
 	}
 
-	for offset := 1; offset < periodLength; offset++ {
-		targetDay := AddCalendarDays(startDay, offset, location)
-		dayRangeStart, dayRangeEnd := DayRange(targetDay, location)
-		entry, found, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayRangeStart, dayRangeEnd)
-		if err != nil {
-			return err
-		}
-		if !found {
-			break
-		}
-		if !IsAutoFilledPeriodCandidate(entry, propagatedFlow) {
-			break
-		}
-
+	filled, err := daysFilledAfterTick(anchor, startDay, periodLength, location, service.lockedDayReader(ctx, userID, location))
+	if err != nil {
+		return err
+	}
+	for _, entry := range filled {
 		entry.IsPeriod = false
 		entry.Flow = models.FlowNone
 		if err := service.logs.Save(ctx, &entry); err != nil {
@@ -1543,13 +1528,16 @@ func (service *DayService) ShouldAutoFillPeriodDays(ctx context.Context, userID 
 }
 
 func (service *DayService) AutoFillFollowingPeriodDays(ctx context.Context, userID uint, startDay time.Time, periodLength int, flow string, now time.Time, location *time.Location) error {
-	return service.autoFillFollowingPeriodDaysThrough(ctx, userID, startDay, periodLength, flow, now, time.Time{}, location)
+	return service.autoFillFollowingPeriodDaysThrough(ctx, userID, startDay, periodLength, flow, time.Time{}, now, time.Time{}, location)
 }
 
 // autoFillFollowingPeriodDaysThrough is AutoFillFollowingPeriodDays with an
 // optional extra last day (a midnight in location, zero for none) that the fill
 // does not pass, on top of the period's own length and the owner's today.
-func (service *DayService) autoFillFollowingPeriodDaysThrough(ctx context.Context, userID uint, startDay time.Time, periodLength int, flow string, now time.Time, throughDay time.Time, location *time.Location) error {
+// markedAt is the creation stamp of startDay's own row: each filled day carries
+// the stamp derived from it (filledByTickStamp), which is what the un-tick
+// recognises its own days by.
+func (service *DayService) autoFillFollowingPeriodDaysThrough(ctx context.Context, userID uint, startDay time.Time, periodLength int, flow string, markedAt time.Time, now time.Time, throughDay time.Time, location *time.Location) error {
 	if periodLength <= 1 {
 		return nil
 	}
@@ -1582,6 +1570,9 @@ func (service *DayService) autoFillFollowingPeriodDaysThrough(ctx context.Contex
 			entry.IsPeriod = true
 			entry.Flow = flow
 			entry.AutoFilled = autoFilledMark(true)
+			if stamp := filledByTickStamp(markedAt, offset); !stamp.IsZero() {
+				entry.CreatedAt = stamp
+			}
 			if err := service.logs.Save(ctx, &entry); err != nil {
 				return err
 			}
@@ -1589,6 +1580,7 @@ func (service *DayService) autoFillFollowingPeriodDaysThrough(ctx context.Contex
 		}
 
 		newEntry := newAutoFilledPeriodEntry(userID, targetDay, flow)
+		newEntry.CreatedAt = filledByTickStamp(markedAt, offset)
 		err = service.logs.Create(ctx, &newEntry)
 		if errors.Is(err, ErrStoredDayLimit) {
 			// The fill is a convenience behind the owner's own write, which may

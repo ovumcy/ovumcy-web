@@ -108,6 +108,10 @@ func (s *mr3dayLogStub) Create(ctx context.Context, entry *models.DailyLog) erro
 		entry.ID = s.nextID
 		s.nextID++
 	}
+	// The database stamps a row that brings no creation time of its own.
+	if entry.CreatedAt.IsZero() {
+		entry.CreatedAt = time.Now()
+	}
 	entry.Date = canonicalStoredDayDate(entry.Date)
 	s.entries[mr3dayKey(entry.Date)] = *entry
 	return nil
@@ -232,7 +236,7 @@ func TestMR3Day_ClearAutoFilledPeriodNeighbors_NonUTCCoverage(t *testing.T) {
 
 	startDay := CalendarDay(seed.In(zone), zone) // local 2026-02-11
 	logs.clearedKeys = nil
-	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, startDay, 3, models.FlowLight, zone); err != nil {
+	if err := service.ClearAutoFilledPeriodNeighbors(context.Background(), 10, startDay, 3, logs.entries["2026-02-11"], zone); err != nil {
 		t.Fatalf("ClearAutoFilledPeriodNeighbors: %v", err)
 	}
 
