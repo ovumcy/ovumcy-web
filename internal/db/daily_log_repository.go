@@ -543,9 +543,7 @@ func (repo *DailyLogRepository) UpdateSymptomIDs(ctx context.Context, entry *mod
 func (repo *DailyLogRepository) WithinTransaction(ctx context.Context, fn func(*DailyLogRepository) error) error {
 	var err error
 	for attempt := range busyRetryAttempts {
-		err = repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			return fn(&DailyLogRepository{database: tx, inTransaction: true})
-		})
+		err = repo.transactOnce(ctx, fn)
 		if !isSQLiteBusy(err) {
 			return err
 		}
@@ -556,4 +554,24 @@ func (repo *DailyLogRepository) WithinTransaction(ctx context.Context, fn func(*
 		}
 	}
 	return err
+}
+
+// transactOnce runs one transaction on one connection. SQLite keeps a
+// transaction open when its COMMIT fails, and the pool would hand that
+// connection on with the database's write lock still held: it is rolled back
+// first.
+func (repo *DailyLogRepository) transactOnce(ctx context.Context, fn func(*DailyLogRepository) error) error {
+	return repo.database.WithContext(ctx).Connection(func(pinned *gorm.DB) error {
+		connection := pinned.Session(&gorm.Session{NewDB: true})
+		committing := false
+		err := connection.Transaction(func(tx *gorm.DB) error {
+			err := fn(&DailyLogRepository{database: tx, inTransaction: true})
+			committing = err == nil
+			return err
+		})
+		if err != nil && committing {
+			_ = connection.WithContext(context.WithoutCancel(ctx)).Exec("ROLLBACK").Error
+		}
+		return err
+	})
 }
