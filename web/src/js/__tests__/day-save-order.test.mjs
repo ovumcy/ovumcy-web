@@ -5,9 +5,10 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readAppBundle, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
+import { readAppBundle, readHtmxSetup, loadDOMWithScript, htmx4Detail } from "./_helpers.mjs";
 
-const APP_BUNDLE = readAppBundle();
+// The setup beside htmx decides where a DELETE keeps its fields.
+const SCRIPTS = `${readHtmxSetup()}\n;${readAppBundle()}`;
 const TODAY = "2026-08-12";
 const DAY_URL = `/api/v1/days/${TODAY}`;
 const HEX_ID = /^[0-9a-f]{32}$/;
@@ -32,9 +33,10 @@ const REPLACED = '<div class="status-error" data-flash-key="daylog.save_replaced
 
 async function load() {
   const calls = [];
-  const dom = await loadDOMWithScript(APP_BUNDLE, {
+  const dom = await loadDOMWithScript(SCRIPTS, {
     html: PAGE,
     beforeRun: (window) => {
+      window.htmx = { config: {} };
       window.fetch = (url, init) =>
         new Promise((resolve) => {
           calls.push({
@@ -75,6 +77,9 @@ async function load() {
       const detail = htmx4Detail({ elt, request: { method, action, body } });
       const fire = (name) => elt.dispatchEvent(new window.CustomEvent(name, { bubbles: true, detail }));
       fire("htmx:config:request");
+      // htmx moves a DELETE's fields into the URL and drops the body; any other
+      // body becomes a URLSearchParams.
+      detail.ctx.request.body = method === "DELETE" ? null : new window.URLSearchParams(detail.ctx.request.body);
       fire("htmx:before:request");
       return { detail, fire };
     },
@@ -165,6 +170,28 @@ test("Clear today names the save still open", async () => {
 
     assert.deepEqual(detail.ctx.request.body.getAll("replaces_save"), [page.calls[0].body.get("save_id")]);
     assert.equal(detail.ctx.request.body.get("save_id"), null);
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+// The calendar re-renders a day's form while its save is open. The new form's
+// save carries only its own change, so it may not replace the open one.
+test("a save names no save of another form of the same day", async () => {
+  const page = await load();
+  try {
+    page.type("B");
+    await page.leave();
+    const editor = page.window.document.createElement("div");
+    editor.innerHTML = `<form hx-put="${DAY_URL}" data-day-editor-form data-day-editor-date="${TODAY}">
+      <input type="hidden" name="mood" value="4"></form>`;
+    page.window.document.body.appendChild(editor);
+    const form = editor.firstChild;
+    const { detail } = page.htmxSend(form, "PUT", DAY_URL, new page.window.FormData(form));
+    const sent = new URLSearchParams(detail.ctx.request.body);
+
+    assert.match(sent.get("save_id"), HEX_ID);
+    assert.deepEqual(sent.getAll("replaces_save"), []);
   } finally {
     page.dom.window.close();
   }
