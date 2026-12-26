@@ -2,7 +2,6 @@ package api
 
 import (
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 
@@ -37,8 +36,8 @@ func parseShownSymptoms(c fiber.Ctx) map[uint]string {
 	shown := make(map[uint]string, len(values))
 	for _, value := range values {
 		id, name, _ := strings.Cut(value, ".")
-		if parsed, err := strconv.ParseUint(id, 10, strconv.IntSize); err == nil {
-			shown[uint(parsed)] = name
+		if parsed, err := parseRequestUint(id); err == nil {
+			shown[parsed] = name
 		}
 	}
 	return shown
