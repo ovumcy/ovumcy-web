@@ -107,6 +107,7 @@
       hx-swap="outerHTML">
       <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
       <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
+      <input type="hidden" name="base_name" value="{{.BaseName}}">
       <input type="hidden" name="_method" value="DELETE">
       <button type="submit" class="btn-secondary">{{t $.Messages "settings.symptoms.hide"}}</button>
     </form>
@@ -118,6 +119,7 @@
       hx-target="#settings-symptoms"
       hx-swap="outerHTML">
       <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="base_name" value="{{.BaseName}}">
       <input type="hidden" name="day_form_account" value="{{$.DayFormAccount}}">
       <button type="submit" class="btn-secondary">{{t $.Messages "settings.symptoms.restore"}}</button>
     </form>

@@ -253,18 +253,27 @@ func (service *SymptomService) updateSymptom(ctx context.Context, userID uint, s
 }
 
 func (service *SymptomService) ArchiveSymptomForUser(ctx context.Context, userID uint, symptomID uint, archivedAt time.Time) error {
+	return service.ArchiveSymptomFromPage(ctx, userID, symptomID, nil, archivedAt)
+}
+
+// ArchiveSymptomFromPage is ArchiveSymptomForUser for a page that says which name
+// it showed: a symptom renamed since is another one to the person hiding it.
+func (service *SymptomService) ArchiveSymptomFromPage(ctx context.Context, userID uint, symptomID uint, shownName *string, archivedAt time.Time) error {
 	return service.withinOwnerSession(ctx, userID, func(txService *SymptomService) error {
-		return txService.archiveSymptom(ctx, userID, symptomID, archivedAt)
+		return txService.archiveSymptom(ctx, userID, symptomID, shownName, archivedAt)
 	})
 }
 
-func (service *SymptomService) archiveSymptom(ctx context.Context, userID uint, symptomID uint, archivedAt time.Time) error {
+func (service *SymptomService) archiveSymptom(ctx context.Context, userID uint, symptomID uint, shownName *string, archivedAt time.Time) error {
 	symptom, err := service.symptoms.FindByIDForUser(ctx, symptomID, userID)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrSymptomNotFound, err)
 	}
 	if symptom.IsBuiltin {
 		return ErrBuiltinSymptomHideForbidden
+	}
+	if shownName != nil && *shownName != symptom.Name {
+		return ErrSymptomChangedElsewhere
 	}
 	if symptom.ArchivedAt != nil {
 		return nil
@@ -279,18 +288,27 @@ func (service *SymptomService) archiveSymptom(ctx context.Context, userID uint, 
 }
 
 func (service *SymptomService) RestoreSymptomForUser(ctx context.Context, userID uint, symptomID uint) error {
+	return service.RestoreSymptomFromPage(ctx, userID, symptomID, nil)
+}
+
+// RestoreSymptomFromPage is to RestoreSymptomForUser what ArchiveSymptomFromPage
+// is to ArchiveSymptomForUser.
+func (service *SymptomService) RestoreSymptomFromPage(ctx context.Context, userID uint, symptomID uint, shownName *string) error {
 	return service.withinOwnerSession(ctx, userID, func(txService *SymptomService) error {
-		return txService.restoreSymptom(ctx, userID, symptomID)
+		return txService.restoreSymptom(ctx, userID, symptomID, shownName)
 	})
 }
 
-func (service *SymptomService) restoreSymptom(ctx context.Context, userID uint, symptomID uint) error {
+func (service *SymptomService) restoreSymptom(ctx context.Context, userID uint, symptomID uint, shownName *string) error {
 	symptom, err := service.symptoms.FindByIDForUser(ctx, symptomID, userID)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrSymptomNotFound, err)
 	}
 	if symptom.IsBuiltin {
 		return ErrBuiltinSymptomShowForbidden
+	}
+	if shownName != nil && *shownName != symptom.Name {
+		return ErrSymptomChangedElsewhere
 	}
 	if symptom.ArchivedAt == nil {
 		return nil
