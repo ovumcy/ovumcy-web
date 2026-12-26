@@ -892,10 +892,12 @@
 
   // Two saves of a closing page can reach the server in reverse order, so every
   // day write names the saves of its day still unanswered (replaces_save), and
-  // the server refuses one of those arriving after it. Page-wide, not per form:
-  // the calendar re-renders a day's form while its save is open. Only an answer
-  // removes a save: a browser fails an open fetch as the page unloads, and that
-  // request may still arrive.
+  // the server refuses one of those arriving after it. A save names those of its
+  // own form only: it writes what changed on that form, so refusing the save of
+  // another one (the calendar re-renders a day's form while its save is open)
+  // would lose what only that save carries. A delete names them all. Only an
+  // answer removes a save: a browser fails an open fetch as the page unloads,
+  // and that request may still arrive.
   var openDaySaves = Object.create(null);
   // The server's limit on the names one request carries.
   var DAY_REPLACED_SAVES_MAX = 4;
@@ -913,27 +915,29 @@
     }).join("");
   }
 
-  // Names the open saves in body and, for a save (named), gives it an id of its
-  // own. A delete takes none: nothing replaces it.
-  function stampDaySave(url, body, named) {
+  // Names the open saves in body and, for the save of a form, gives it an id of
+  // its own. A delete passes no form and takes none: nothing replaces it.
+  function stampDaySave(url, body, form) {
     var path = daySavePath(url);
     var open = openDaySaves[path] || (openDaySaves[path] = []);
-    var id = named ? newDaySaveID() : "";
-    open.slice(-DAY_REPLACED_SAVES_MAX).forEach(function (other) {
-      body.append("replaces_save", other);
+    var id = form ? newDaySaveID() : "";
+    open.filter(function (other) {
+      return !form || other.form === form;
+    }).slice(-DAY_REPLACED_SAVES_MAX).forEach(function (other) {
+      body.append("replaces_save", other.id);
     });
     if (id) {
       body.append("save_id", id);
-      open.push(id);
+      open.push({ id: id, form: form });
     }
     return id;
   }
 
   function daySaveAnswered(url, id) {
-    var open = openDaySaves[daySavePath(url)];
-    if (open && open.indexOf(id) !== -1) {
-      open.splice(open.indexOf(id), 1);
-    }
+    var path = daySavePath(url);
+    openDaySaves[path] = (openDaySaves[path] || []).filter(function (other) {
+      return other.id !== id;
+    });
   }
 
   function isReplacedDaySaveRefusal(responseText) {
@@ -948,14 +952,18 @@
     var source = ctx ? ctx.sourceElement : null;
     var verb = request ? String(request.method || "").toUpperCase() : "";
     var isSave = verb === "PATCH" && !!(source && source.matches && source.matches(DAY_SAVE_FORM_SELECTOR));
+    var body;
 
     if (!request || !/^\/api\/v1\/days\/[^/]+$/.test(daySavePath(request.action))) {
       return;
     }
-    if ((!isSave && verb !== "DELETE") || !request.body || typeof request.body.append !== "function") {
+    // A DELETE's fields are still lifted out here; the listener that puts them
+    // back runs after this one (keepDeleteBodyOutOfURL, htmx-setup.js).
+    body = verb === "DELETE" ? ctx.ovumcyDeleteBody || request.body : request.body;
+    if ((!isSave && verb !== "DELETE") || !body || typeof body.append !== "function") {
       return;
     }
-    ctx.ovumcyDaySaveID = stampDaySave(request.action, request.body, isSave);
+    ctx.ovumcyDaySaveID = stampDaySave(request.action, body, isSave ? source : null);
   }
 
   function forgetAnsweredDaySave(event) {
@@ -1019,7 +1027,7 @@
     // edit; nothing is re-sent behind it. The body stays well inside the
     // browser's 64 KiB keepalive budget — the note is capped at 2000
     // characters, under 18 KiB URL-encoded.
-    var saveID = stampDaySave(url, body, true);
+    var saveID = stampDaySave(url, body, form);
     form.__ovumcyAutosaveInFlight = window.fetch(url, {
       method: method,
       credentials: "same-origin",
@@ -1319,7 +1327,7 @@
     form.__ovumcyAutosaveNoticeShown = false;
     setDashboardAutosaveIndicator(form, "saving");
     var deletion = new URLSearchParams(shown ? { shown_day: shown.value } : undefined);
-    stampDaySave(url, deletion, false);
+    stampDaySave(url, deletion, null);
     form.__ovumcyAutosaveInFlight = window.fetch(url, {
       method: "DELETE",
       credentials: "same-origin",
@@ -1522,7 +1530,7 @@
     if (validateTemperatureInputs(form, false)) {
       endpoint = dashboardAutosaveEndpoint(form);
       var body = buildDashboardAutosaveBody(form, dashboardOpenSaveWrites(form, htmxSave));
-      var saveID = stampDaySave(endpoint.url, body, true);
+      var saveID = stampDaySave(endpoint.url, body, form);
       request = {
         method: endpoint.method,
         url: endpoint.url,
