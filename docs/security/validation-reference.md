@@ -64,8 +64,13 @@ A restored file is read more leniently in some places and more strictly in other
   period day, or a temperature detail or exclusion for a day that no longer holds a temperature.
 - **Day field hidden since the page was opened.** A page write (`shown_day` or a `base_` field, form body)
   that states a value differing from the stored one for a field the account has since hidden in Settings is
-  refused, and the message asks to reload. A hidden field sent with its stored value, or not sent, is left
+  refused, and the message asks to reload. The settings are read in the write's own transaction. A hidden field sent with its stored value, or not sent, is left
   as stored.
+- **Cycle-start answer that no longer applies.** The day form asks whether a new cycle begins on the day. When
+  the cycle starts have changed since and the day can no longer be marked by a yes, a page write (`shown_day`
+  or a `base_` field) carrying that yes is refused whole, and the page asks the question again. A day that
+  already is a cycle start is accepted. A request without those fields is saved without the mark, which the
+  answered day shows.
 - **Save replaced by a later one.** The page gives each day save a random id (`save_id`) and names the
   unanswered ones it replaces (`replaces_save`), both exactly 32 lower-case hex characters. A save whose
   id a committed write replaced is refused and writes nothing. A replaced save that landed first does not
@@ -77,6 +82,11 @@ A restored file is read more leniently in some places and more strictly in other
 - **Symptom changed elsewhere.** A symptom's edit form also sends the name and icon it showed (`base_name`,
   `base_icon`). A field left as shown is not written. An edited one is refused, with everything else in the
   form, when the stored value has changed since. A field sent without its base value is written as sent.
+  Hiding a symptom and showing it again also send the name the page showed, and are refused when it has
+  another one now.
+- **Time zone changed elsewhere.** The background time zone sync sends the stored zone its page was rendered
+  with (`base_timezone`). A zone stored since is kept and the sync is refused. A request without the field is
+  written as sent.
 - **Notification settings changed elsewhere.** The webhook Save and Remove forms send a fingerprint of the
   address and switches they showed (`shown_webhook`), a reminder's edit and remove forms one of the rule
   (`shown_rule`), and a reminder form that sends its label one of the address its warning named

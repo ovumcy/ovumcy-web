@@ -2081,6 +2081,9 @@ components:
         timezone:
           type: string
           description: IANA timezone name (e.g. `Europe/Berlin`). Validated server-side; "Local" and non-IANA values are rejected.
+        base_timezone:
+          type: string
+          description: Optional. The stored timezone the page was rendered with, empty when there was none.
 
     OnceTipShown:
       type: object
@@ -3375,7 +3378,9 @@ paths:
             showed: the error key is `day changed elsewhere` or
             `day period change needs review` (category `conflict`). It is
             `day field hidden` when that body states a value that differs from
-            the stored one for a field the account has since hidden. Nothing is
+            the stored one for a field the account has since hidden, and
+            `cycle start answer outdated` when its `cycle_start` answer can no
+            longer be carried out (see `PATCH`). Nothing is
             written. A request from a rendered day form whose account binding
             names another account is refused with the same status and the key
             `day form account changed`.
@@ -3431,9 +3436,20 @@ paths:
         current question in `X-Ovumcy-Period-Off-Confirm`. An accepted HTMX save
         also answers the day's delete question in `X-Ovumcy-Delete-Confirm`.
         Un-ticking or deleting a period day removes the earlier rows its own tick
-        had filled, as long as nothing was written on them since. `PUT` reads the same
+        had filled, and un-ticking a period start clears the following days its own
+        tick had filled, as long as nothing was written on them since. A day another
+        tick filled, or one whose origin is not recorded, stays. `PUT` reads the same
         field: a full write from a form showing an outdated day is refused
         with `409` unless it writes exactly what is stored.
+
+        `cycle_start=true`, an optional form field, answers yes to the question
+        whether a new cycle begins on this day. The day is marked only while the
+        account's cycle starts still raise that question. When they no longer do, a
+        request that carries `shown_day` or a `base_<key>` is refused with `409` and
+        the key `cycle start answer outdated`, nothing written; any other request is
+        saved without the mark, and `cycle_start` in the answered day says whether the
+        day carries it. A day that already is a cycle start stays one, and the request
+        succeeds.
 
         Two optional form fields order the saves of one page, which can arrive
         in reverse: `save_id` names this write, and `replaces_save`, repeated
@@ -3517,8 +3533,12 @@ paths:
 
             The key is `day field hidden` (`daylog.save_field_hidden`) when such a request,
             sent as a form body, states a value that differs from the stored one for a field
-            the account has since hidden in Settings. A hidden field sent with its stored
-            value, or not sent at all, refuses nothing.
+            the account has since hidden in Settings, up to the moment the write runs. A
+            hidden field sent with its stored value, or not sent at all, refuses nothing.
+
+            The key is `cycle start answer outdated` (`daylog.cycle_start_answer_outdated`)
+            when such a request answers yes to the cycle-start question and the day can no
+            longer be marked by that answer.
           content:
             text/html:
               schema: { type: string }
@@ -3782,6 +3802,10 @@ paths:
         remain readable; new entries cannot select an archived symptom until
         it is restored via `POST /api/v1/symptoms/{id}/restore`.
 
+        `base_name` is an optional form field: the name the page showed. When the symptom
+        has another name now, the request is refused with 409 `symptom changed elsewhere`
+        and nothing is written.
+
         A refusal raised before the handler runs (a stale CSRF token, a rate limit) answers a
         browser form submission without JavaScript — `Accept` names `text/html`, the form's
         hidden `_method` field makes it arrive as DELETE — with the shared localized status
@@ -3798,6 +3822,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/v1/symptoms/{id}/restore:
@@ -3805,6 +3830,8 @@ paths:
       tags: [symptoms]
       summary: Restore a previously archived symptom (owner only).
       description: |
+        `base_name` is an optional form field, read as under `DELETE`.
+
         A refusal raised before the handler runs (a stale CSRF token, a rate limit) answers a
         browser form submission without JavaScript — `Accept` names `text/html` — with the
         shared localized status fragment as `text/html`, under the refusal's own status and
@@ -4234,6 +4261,10 @@ paths:
         rejected); the write is scoped to the session `user_id`. Does NOT bump
         `auth_session_version`. Returns `204 No Content` for HTMX requests,
         otherwise a JSON ack (the timezone value itself is never echoed back).
+
+        `base_timezone` is optional: the stored timezone the page was rendered with, empty
+        when there was none. When another one has been stored since, it is kept and the
+        request is refused with `409`.
       requestBody:
         required: true
         content:
@@ -4254,6 +4285,7 @@ paths:
               schema: { $ref: '#/components/schemas/ApiError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /api/v1/users/current/once-tips:
