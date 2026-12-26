@@ -99,11 +99,15 @@ func InferUserLutealPhase(logs []models.DailyLog, location *time.Location, ctx B
 		return defaultLutealPhaseDays, false
 	}
 
+	// Every day save runs this under the write lock, so each cycle reads its own
+	// days only: whole-history reads per cycle hold up every account's saves.
+	sorted := sortDailyLogs(logs)
 	lutealLengths := make([]int, 0, len(starts)-1)
 	for index := 0; index+1 < len(starts); index++ {
 		start := CalendarDay(starts[index], location)
 		nextStart := CalendarDay(starts[index+1], location)
-		ovulationDate := inferObservedOvulationDate(logs, start, nextStart, location)
+		cycleLogs := completedCycleSpanLogs(sorted, completedCycleSpan{Start: start, NextStart: nextStart})
+		ovulationDate := inferObservedOvulationDate(cycleLogs, start, nextStart, location)
 		if ovulationDate.IsZero() {
 			continue
 		}
