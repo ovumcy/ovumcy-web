@@ -121,8 +121,12 @@ type DayService struct {
 	// journal cuts the SQLite WAL after a day delete or a note clear commits;
 	// nil (tests with stubs) skips the cut.
 	journal ErasureJournal
-	// replaced is the record of replaced day saves (orderedDayWrite).
-	replaced replacedSaves
+	// gate, replaced and landed order the day saves of one page
+	// (orderedDayWrite); ordered is the write a transaction-bound service runs.
+	gate     ownerGate
+	replaced recordedSaves[struct{}]
+	landed   recordedSaves[landedSave]
+	ordered  *orderedDayWrite
 }
 
 // ErasureJournal is the database's post-commit WAL cut (db.SQLiteJournal). It
@@ -581,6 +585,59 @@ type DayEntryBase struct {
 	Shown *PageDayShown
 }
 
+// dayField is one field a partial write can name: value is its content in one
+// comparable spelling, same how two values compare when equality is not enough.
+type dayField struct {
+	name  string
+	named func(DayEntryFields) bool
+	value func(DayEntryInput) any
+	same  func(a DayEntryInput, b DayEntryInput) bool
+}
+
+func (field dayField) equal(a DayEntryInput, b DayEntryInput) bool {
+	if field.same != nil {
+		return field.same(a, b)
+	}
+	return field.value(a) == field.value(b)
+}
+
+// dayFields is every member of DayEntryFields.
+var dayFields = []dayField{
+	{name: "is_period", named: func(f DayEntryFields) bool { return f.IsPeriod }, value: func(d DayEntryInput) any { return d.IsPeriod }},
+	{name: "flow", named: func(f DayEntryFields) bool { return f.Flow }, value: func(d DayEntryInput) any { return d.Flow }},
+	{name: "mood", named: func(f DayEntryFields) bool { return f.Mood }, value: func(d DayEntryInput) any { return d.Mood }},
+	{name: "sex_activity", named: func(f DayEntryFields) bool { return f.SexActivity }, value: func(d DayEntryInput) any { return d.SexActivity }},
+	{name: "bbt", named: func(f DayEntryFields) bool { return f.BBT }, value: func(d DayEntryInput) any {
+		if reading := normalizeStoredDayBBT(d.BBT); reading != nil {
+			return *reading
+		}
+		return nil
+	}, same: func(a DayEntryInput, b DayEntryInput) bool { return sameStoredDayBBT(a.BBT, b.BBT) }},
+	{name: "bbt_excluded", named: func(f DayEntryFields) bool { return f.BBTExcluded }, value: func(d DayEntryInput) any { return d.BBTExcluded }},
+	{name: "bbt_time", named: func(f DayEntryFields) bool { return f.BBTTime }, value: func(d DayEntryInput) any {
+		if d.BBTTimeMinutes != nil {
+			return *d.BBTTimeMinutes
+		}
+		return nil
+	}},
+	{name: "bbt_site", named: func(f DayEntryFields) bool { return f.BBTSite }, value: func(d DayEntryInput) any { return d.BBTSite }},
+	{name: "new_thermometer", named: func(f DayEntryFields) bool { return f.NewThermometer }, value: func(d DayEntryInput) any { return d.NewThermometer }},
+	{name: "cervical_mucus", named: func(f DayEntryFields) bool { return f.CervicalMucus }, value: func(d DayEntryInput) any { return d.CervicalMucus }},
+	{name: "mucus_sensation", named: func(f DayEntryFields) bool { return f.MucusSensation }, value: func(d DayEntryInput) any { return d.MucusSensation }},
+	{name: "mucus_appearance", named: func(f DayEntryFields) bool { return f.MucusAppearance }, value: func(d DayEntryInput) any { return d.MucusAppearance }},
+	{name: "pregnancy_test", named: func(f DayEntryFields) bool { return f.PregnancyTest }, value: func(d DayEntryInput) any { return d.PregnancyTest }},
+	{name: "lh_test", named: func(f DayEntryFields) bool { return f.LHTest }, value: func(d DayEntryInput) any { return d.LHTest }},
+	{name: "cycle_factor_keys", named: func(f DayEntryFields) bool { return f.CycleFactorKeys }, value: func(d DayEntryInput) any { return strings.Join(d.CycleFactorKeys, ",") }},
+	{name: "notes", named: func(f DayEntryFields) bool { return f.Notes }, value: func(d DayEntryInput) any { return d.Notes }},
+	// A selection is a set: the order a checkbox group posts its members in
+	// says nothing about the day.
+	{name: "symptom_ids", named: func(f DayEntryFields) bool { return f.SymptomIDs }, value: func(d DayEntryInput) any {
+		ids := slices.Clone(d.SymptomIDs)
+		slices.Sort(ids)
+		return fmt.Sprint(slices.Compact(ids))
+	}},
+}
+
 // dayEntryPatchConflicts reports whether written — the normalized day the
 // patch leaves behind — would replace a field changed by another writer. Only
 // a field the write names AND bases can conflict: a field it does not name is
@@ -590,6 +647,12 @@ type DayEntryBase struct {
 // and base values are compared in the normalized form a stored value is
 // merged in, so a legacy spelling on disk or in the base is not a change.
 func dayEntryPatchConflicts(existing models.DailyLog, written DayEntryInput, fields DayEntryFields, base DayEntryBase) bool {
+	return dayEntryConflictsUnless(existing, written, fields, base, func(string, any) bool { return false })
+}
+
+// dayEntryConflictsUnless is dayEntryPatchConflicts for a write that knows of
+// changes of its own page's: own reports whether a field's stored value is one.
+func dayEntryConflictsUnless(existing models.DailyLog, written DayEntryInput, fields DayEntryFields, base DayEntryBase, own func(field string, stored any) bool) bool {
 	stored := normalizedStoredDayEntry(existing)
 	based := normalizedStoredDayEntry(dayLogFromEntryInput(base.Values))
 	// A base names only the fields the write changed, so an exclusion's base
@@ -601,26 +664,10 @@ func dayEntryPatchConflicts(existing models.DailyLog, written DayEntryInput, fie
 	based.BBTTimeMinutes = base.Values.BBTTimeMinutes
 	based.BBTSite = NormalizeDayBBTSite(base.Values.BBTSite)
 	based.NewThermometer = base.Values.NewThermometer
-	conflicts := func(named bool, hasBase bool, equal func(a DayEntryInput, b DayEntryInput) bool) bool {
-		return named && hasBase && !equal(stored, based) && !equal(stored, written)
-	}
-	return conflicts(fields.IsPeriod, base.Fields.IsPeriod, func(a, b DayEntryInput) bool { return a.IsPeriod == b.IsPeriod }) ||
-		conflicts(fields.Flow, base.Fields.Flow, func(a, b DayEntryInput) bool { return a.Flow == b.Flow }) ||
-		conflicts(fields.Mood, base.Fields.Mood, func(a, b DayEntryInput) bool { return a.Mood == b.Mood }) ||
-		conflicts(fields.SexActivity, base.Fields.SexActivity, func(a, b DayEntryInput) bool { return a.SexActivity == b.SexActivity }) ||
-		conflicts(fields.BBT, base.Fields.BBT, func(a, b DayEntryInput) bool { return sameStoredDayBBT(a.BBT, b.BBT) }) ||
-		conflicts(fields.BBTExcluded, base.Fields.BBTExcluded, func(a, b DayEntryInput) bool { return a.BBTExcluded == b.BBTExcluded }) ||
-		conflicts(fields.BBTTime, base.Fields.BBTTime, func(a, b DayEntryInput) bool { return sameDayBBTTime(a.BBTTimeMinutes, b.BBTTimeMinutes) }) ||
-		conflicts(fields.BBTSite, base.Fields.BBTSite, func(a, b DayEntryInput) bool { return a.BBTSite == b.BBTSite }) ||
-		conflicts(fields.NewThermometer, base.Fields.NewThermometer, func(a, b DayEntryInput) bool { return a.NewThermometer == b.NewThermometer }) ||
-		conflicts(fields.CervicalMucus, base.Fields.CervicalMucus, func(a, b DayEntryInput) bool { return a.CervicalMucus == b.CervicalMucus }) ||
-		conflicts(fields.MucusSensation, base.Fields.MucusSensation, func(a, b DayEntryInput) bool { return a.MucusSensation == b.MucusSensation }) ||
-		conflicts(fields.MucusAppearance, base.Fields.MucusAppearance, func(a, b DayEntryInput) bool { return a.MucusAppearance == b.MucusAppearance }) ||
-		conflicts(fields.PregnancyTest, base.Fields.PregnancyTest, func(a, b DayEntryInput) bool { return a.PregnancyTest == b.PregnancyTest }) ||
-		conflicts(fields.LHTest, base.Fields.LHTest, func(a, b DayEntryInput) bool { return a.LHTest == b.LHTest }) ||
-		conflicts(fields.CycleFactorKeys, base.Fields.CycleFactorKeys, func(a, b DayEntryInput) bool { return slices.Equal(a.CycleFactorKeys, b.CycleFactorKeys) }) ||
-		conflicts(fields.Notes, base.Fields.Notes, func(a, b DayEntryInput) bool { return a.Notes == b.Notes }) ||
-		conflicts(fields.SymptomIDs, base.Fields.SymptomIDs, func(a, b DayEntryInput) bool { return sameDaySymptomIDSet(a.SymptomIDs, b.SymptomIDs) })
+	return slices.ContainsFunc(dayFields, func(field dayField) bool {
+		return field.named(fields) && field.named(base.Fields) &&
+			!field.equal(stored, based) && !field.equal(stored, written) && !own(field.name, field.value(stored))
+	})
 }
 
 // normalizedStoredDayEntry is a stored day in the form a partial write merges
@@ -671,15 +718,6 @@ func sameStoredDayBBT(a *float64, b *float64) bool {
 	return math.Abs(*a-*b) < dayBBTBaseTolerance
 }
 
-// sameDaySymptomIDSet compares two symptom selections as sets: the order a
-// checkbox group posts its members in says nothing about the day.
-func sameDaySymptomIDSet(a []uint, b []uint) bool {
-	sortedA, sortedB := slices.Clone(a), slices.Clone(b)
-	slices.Sort(sortedA)
-	slices.Sort(sortedB)
-	return slices.Equal(slices.Compact(sortedA), slices.Compact(sortedB))
-}
-
 func (service *DayService) UpsertDayEntryWithAutoFillAt(ctx context.Context, userID uint, day time.Time, payload DayEntryInput, now time.Time, location *time.Location) (models.DailyLog, error) {
 	if location == nil {
 		location = time.UTC
@@ -693,7 +731,19 @@ func (service *DayService) UpsertDayEntryWithAutoFillAt(ctx context.Context, use
 	dayStart, _ := DayRange(day, location)
 	return service.writeDayEntryWithAutoFill(ctx, userID, dayStart, now, location, func(*DayService) (DayEntryInput, error) {
 		return normalized, nil
-	}, nil)
+	}, noteFullWrite(ctx, dayStart, &shownParts{}, location))
+}
+
+// noteFullWrite notes what a write of the whole day left. Its answer carries no
+// fingerprint, so without an id of its own there is nothing to note.
+func noteFullWrite(ctx context.Context, dayStart time.Time, held *shownParts, location *time.Location) func(*DayService) error {
+	return func(txService *DayService) error {
+		if txService.ordered.order.ID == "" {
+			return nil
+		}
+		_, err := txService.noteLeft(ctx, dayStart, nil, DayEntryFields{}, *held, location)
+		return err
+	}
 }
 
 // UpsertShownDayEntryAt is UpsertDayEntryWithAutoFillAt for a full write made
@@ -714,6 +764,7 @@ func (service *DayService) UpsertShownDayEntryAt(ctx context.Context, userID uin
 	}
 
 	dayStart, dayEnd := DayRange(day, location)
+	var held shownParts
 	return service.writeDayEntryWithAutoFill(ctx, userID, dayStart, now, location, func(txService *DayService) (DayEntryInput, error) {
 		existing, found, err := txService.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
 		if err != nil {
@@ -736,22 +787,23 @@ func (service *DayService) UpsertShownDayEntryAt(ctx context.Context, userID uin
 			return DayEntryInput{}, err
 		}
 		sent := parseDayShown(shown.Sent)
+		held = txService.ordered.shows(sent, before)
 		written, err := NormalizeDayEntryInput(mergePreservedDayEntryInput(existing, payload))
 		if err != nil {
 			return DayEntryInput{}, err // codecov:ignore -- the payload normalized above, and a stored value merged into it was normalized when written
 		}
 		stored := dayShownFields(normalizedStoredDayEntry(existing))
 		wasPeriod := existing.IsPeriod || tickedFromStart
-		if !ShownHolds(sent.Content, before.Content) &&
+		if !held.content &&
 			ShownDigest(stored) != ShownDigest(dayShownFields(normalizedStoredDayEntry(dayLogFromEntryInput(written)))) {
 			return DayEntryInput{}, ErrDayEntryConflict
 		}
-		if wasPeriod && !written.IsPeriod && !ShownHolds(sent.PeriodOff, before.PeriodOff) {
+		if wasPeriod && !written.IsPeriod && !held.periodOff {
 			shown.Next = DayShown{Content: sent.Content, PeriodOff: before.PeriodOff, Details: sent.Details}.String()
 			return DayEntryInput{}, ErrDayPeriodOffChanged
 		}
 		return normalized, nil
-	}, nil)
+	}, noteFullWrite(ctx, dayStart, &held, location))
 }
 
 // PatchDayEntryWithAutoFillAt is the partial day write: only the fields named
@@ -760,7 +812,8 @@ func (service *DayService) UpsertShownDayEntryAt(ctx context.Context, userID uin
 // transaction as the write, so the day it merges onto is the day it replaces,
 // and the per-field precondition on the stored values runs in that same step:
 // a named field whose stored value moved off its base to a third value refuses
-// the whole write with ErrDayEntryConflict (dayEntryPatchConflicts).
+// the whole write with ErrDayEntryConflict (dayEntryPatchConflicts). What a
+// save this write replaces left there is no such change (orderedDayWrite).
 //
 // A day without a row on the stored onboarding start is the period day the
 // forms render ticked (withOnboardingStartTicked), so the merge and the
@@ -776,9 +829,10 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 	if shown != nil && shown.Sent == "" {
 		shown = nil
 	}
-	// showedCurrent: the page showed the day this write replaces, so after it
-	// the page may hold the new fingerprint.
-	showedCurrent := false
+	// held: what the page showed of the day this write replaces. When that is
+	// all of it, the page may hold the new fingerprint afterwards.
+	var held shownParts
+	var before DayEntryInput
 	resolve := func(txService *DayService) (DayEntryInput, error) {
 		// The locking read: a concurrent partial write of the same day waits
 		// for this transaction and then merges onto the row it leaves, rather
@@ -806,6 +860,7 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 		if base.Shown != nil && base.Shown.Hidden.changes(existing) {
 			return DayEntryInput{}, ErrDayFieldHidden
 		}
+		before = normalizedStoredDayEntry(existing)
 		written, err := NormalizeDayEntryInput(mergeDayEntryPatch(existing, patch, fields))
 		if err != nil {
 			return DayEntryInput{}, err
@@ -813,26 +868,26 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 		// Only a page write is refused for a dropped value: a caller with
 		// neither a base nor what it was shown is served as sent.
 		pageWrite := base.Fields != (DayEntryFields{}) || shown != nil
-		if dayEntryPatchConflicts(existing, written, fields, base) || (pageWrite && dayEntryDropsDependent(patch, written, fields)) {
+		if dayEntryConflictsUnless(existing, written, fields, base, txService.ordered.leftByReplaced) || (pageWrite && dayEntryDropsDependent(patch, written, fields)) {
 			return DayEntryInput{}, ErrDayEntryConflict
 		}
 		if shown != nil {
-			before, err := txService.dayShownNow(ctx, userID, dayStart, now, location)
+			current, err := txService.dayShownNow(ctx, userID, dayStart, now, location)
 			if err != nil {
 				return DayEntryInput{}, err
 			}
 			sent := parseDayShown(shown.Sent)
+			held = txService.ordered.shows(sent, current)
 			// The un-tick does only what its question named, and drops only the
 			// mark the page showed.
-			if existing.IsPeriod && !written.IsPeriod && !ShownHolds(sent.PeriodOff, before.PeriodOff) {
-				shown.Next = DayShown{Content: sent.Content, PeriodOff: before.PeriodOff, Details: sent.Details}.String()
+			if existing.IsPeriod && !written.IsPeriod && !held.periodOff {
+				shown.Next = DayShown{Content: sent.Content, PeriodOff: current.PeriodOff, Details: sent.Details}.String()
 				return DayEntryInput{}, ErrDayPeriodOffChanged
 			}
 			// Clearing the reading drops its details with it.
-			if existing.BBT != nil && written.BBT == nil && !ShownHolds(sent.Details, before.Details) {
+			if existing.BBT != nil && written.BBT == nil && !held.details {
 				return DayEntryInput{}, ErrDayEntryConflict
 			}
-			showedCurrent = ShownHolds(sent.Content, before.Content)
 		}
 		if tickedFromStart && fields.IsPeriod && !written.IsPeriod {
 			written.PeriodFromStoredStart = true
@@ -842,15 +897,11 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 	// Inside the transaction, after the write: the fingerprint of exactly what
 	// this write left.
 	after := func(txService *DayService) error {
-		if shown == nil || !showedCurrent {
-			return nil
+		next, err := txService.noteLeft(ctx, dayStart, &before, fields, held, location)
+		if err == nil && held.content {
+			shown.Next = next.String()
 		}
-		next, err := txService.dayShownNow(ctx, userID, dayStart, now, location)
-		if err != nil {
-			return err
-		}
-		shown.Next = next.String()
-		return nil
+		return err
 	}
 	entry, err := service.writeDayEntryWithAutoFill(ctx, userID, dayStart, now, location, resolve, after)
 	if errors.Is(err, errDayEntryCreatedConcurrently) {
@@ -870,7 +921,13 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID uint, dayStart time.Time, now time.Time, location *time.Location, resolve func(*DayService) (DayEntryInput, error), after func(*DayService) error) (models.DailyLog, error) {
 	var entry models.DailyLog
 	var previous priorDayState
-	ordered := service.orderedWrite(ctx, userID, now)
+	ordered, err := service.orderedWrite(ctx, userID, dayStart, now)
+	if err != nil {
+		return models.DailyLog{}, err
+	}
+	// Held over the derived refresh too: it reads the whole history in a
+	// transaction of its own.
+	defer ordered.leave()
 	if err := ordered.settle(service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
 		txService, innerErr := ordered.begin(ctx, txLogs)
 		if innerErr != nil {
@@ -890,13 +947,7 @@ func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID
 				return innerErr
 			}
 		}
-		if after != nil {
-			if innerErr = after(txService); innerErr != nil {
-				return innerErr
-			}
-		}
-		ordered.record()
-		return nil
+		return after(txService)
 	})); err != nil {
 		return models.DailyLog{}, err
 	}
@@ -964,6 +1015,10 @@ func (service *DayService) withdrawOnboardingStartOn(ctx context.Context, userID
 	if clearer, ok := service.logs.(lastPeriodStartClearer); ok {
 		if err := clearer.ClearLastPeriodStartOn(ctx, userID, dayStart); err != nil {
 			return ErrDayEntryUpdateFailed
+		}
+		// The start this transaction read first is gone for its later reads too.
+		if held := service.lockedStart.start; held != nil && dateOnly(*held).Equal(dateOnly(dayStart)) {
+			service.lockedStart.start = nil
 		}
 		return nil
 	}
@@ -1233,14 +1288,19 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 		location = time.UTC
 	}
 	dayStart, dayEnd := DayRange(day, location)
-	ordered := service.orderedWrite(ctx, userID, now)
+	ordered, err := service.orderedWrite(ctx, userID, dayStart, now)
+	if err != nil {
+		return ErrDeleteDayFailed
+	}
+	defer ordered.leave()
 	if err := ordered.settle(service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
 		txService, err := ordered.begin(ctx, txLogs)
 		if err != nil {
 			return err
 		}
+		var held shownParts
 		if sent != "" {
-			if err := txService.refuseDeleteOfUnseenDay(ctx, userID, dayStart, dayEnd, sent, now, location); err != nil {
+			if held, err = txService.refuseDeleteOfUnseenDay(ctx, userID, dayStart, dayEnd, sent, now, location); err != nil {
 				return err
 			}
 		}
@@ -1254,10 +1314,13 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 		if err := txService.takeBackDaysFilledByTick(ctx, userID, dayStart, ticked, location); err != nil {
 			return err
 		}
-		ordered.record()
-		return txService.withdrawOnboardingStartOn(ctx, userID, dayStart)
+		if err := txService.withdrawOnboardingStartOn(ctx, userID, dayStart); err != nil {
+			return err
+		}
+		return noteFullWrite(ctx, dayStart, &held, location)(txService)
 	})); err != nil {
-		if errors.Is(err, ErrDayDeleteChanged) {
+		// A later save of the page that asked for this delete wrote the day.
+		if errors.Is(err, ErrDayDeleteChanged) || errors.Is(err, ErrDaySaveReplaced) {
 			return ErrDayDeleteChanged
 		}
 		return ownerSessionRefusalOr(err, ErrDeleteDayFailed)
@@ -1271,26 +1334,28 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 	return nil
 }
 
-func (service *DayService) refuseDeleteOfUnseenDay(ctx context.Context, userID uint, dayStart time.Time, dayEnd time.Time, sent string, now time.Time, location *time.Location) error {
+// refuseDeleteOfUnseenDay returns what of the day the page was shown.
+func (service *DayService) refuseDeleteOfUnseenDay(ctx context.Context, userID uint, dayStart time.Time, dayEnd time.Time, sent string, now time.Time, location *time.Location) (shownParts, error) {
 	before, err := service.dayShownNow(ctx, userID, dayStart, now, location)
 	if err != nil {
-		return err
+		return shownParts{}, err
 	}
-	if ShownHolds(parseDayShown(sent).Content, before.Content) {
-		return nil
+	held := service.ordered.shows(parseDayShown(sent), before)
+	if held.content {
+		return held, nil
 	}
 	_, found, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
 	if err != nil {
-		return ErrDayEntryLoadFailed
+		return shownParts{}, ErrDayEntryLoadFailed
 	}
 	start, err := service.storedStart(ctx, userID)
 	if err != nil {
-		return ErrDayEntryLoadFailed
+		return shownParts{}, ErrDayEntryLoadFailed
 	}
 	if !found && (start == nil || !dateOnly(*start).Equal(dateOnly(dayStart))) {
-		return nil
+		return held, nil
 	}
-	return ErrDayDeleteChanged
+	return shownParts{}, ErrDayDeleteChanged
 }
 
 func (service *DayService) ResolveManualCycleStartPolicy(ctx context.Context, user *models.User, day time.Time, now time.Time, location *time.Location) (ManualCycleStartPolicy, error) {
@@ -1325,6 +1390,11 @@ func (service *DayService) MarkCycleStartManually(ctx context.Context, userID ui
 		return ErrManualCycleStartDateInvalid
 	}
 
+	leave, err := service.gate.enter(ctx, userID)
+	if err != nil {
+		return wrapManualCycleStartFailure(err)
+	}
+	defer leave()
 	dayStart, _ := DayRange(day, location)
 	if err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
 		txService, err := service.lockedTxService(ctx, txLogs, userID)
