@@ -203,6 +203,14 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 		}
 	}
 
+	// A page write is one carrying shown_day or, on the partial write, a base.
+	if shown.Sent != "" || (partial && carriesDayBase(c, formBody)) {
+		shown.Hidden, err = parseHiddenDayWrite(c, user, formBody, hidden)
+		if err != nil {
+			return upsertDayRequest{}, invalidPayloadErrorSpec(), false
+		}
+	}
+
 	cleanIDs, err := handler.symptomService.ValidateSymptomIDs(c.Context(), user.ID, payload.SymptomIDs)
 	if err != nil {
 		return upsertDayRequest{}, invalidSymptomIDsErrorSpec(), false

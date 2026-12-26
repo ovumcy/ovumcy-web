@@ -663,6 +663,7 @@
   "auth.error.sign_out_account_changed": "Ora hai effettuato l'accesso con un altro account, quindi non è stata chiusa nessuna sessione.",
   "auth.sign_out_current_account": "Esci dall'account in uso ora",
   "daylog.save_conflict": "Questo giorno è stato modificato su un altro dispositivo. La tua modifica non è stata salvata.",
+  "daylog.save_field_hidden": "Un campo di questa pagina è stato nel frattempo disattivato nelle Impostazioni, quindi non è stato salvato nulla. Copia ciò che hai scritto, poi ricarica la pagina.",
   "daylog.delete_changed": "Questo giorno è stato modificato dopo l'apertura della pagina, quindi non è stato eliminato. Ricarica la pagina per vedere cosa contiene ora.",
   "daylog.period_off_changed": "Questo giorno è cambiato da quando la pagina è stata aperta, quindi il ciclo non è stato deselezionato e non è stato salvato nulla. Deselezionalo di nuovo per vedere cosa cambia ora.",
   "daylog.conflict_keep_mine": "Mantieni la mia",

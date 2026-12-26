@@ -663,6 +663,7 @@
   "auth.error.sign_out_account_changed": "Du er nu logget ind på en anden konto, så ingen blev logget ud.",
   "auth.sign_out_current_account": "Log ud af den konto, der er logget ind nu",
   "daylog.save_conflict": "Dagen er blevet ændret på en anden enhed, så din ændring blev ikke gemt.",
+  "daylog.save_field_hidden": "Et felt på denne side er siden blevet slået fra i Indstillinger, så intet blev gemt. Kopiér det, du har skrevet, og genindlæs siden.",
   "daylog.delete_changed": "Dagen er blevet ændret, efter at siden blev åbnet, så den blev ikke slettet. Genindlæs siden for at se, hvad den indeholder nu.",
   "daylog.period_off_changed": "Dagen er ændret, siden siden blev åbnet, så menstruationen blev ikke slået fra, og intet blev gemt. Slå den fra igen for at se, hvad det ændrer nu.",
   "daylog.conflict_keep_mine": "Behold min",

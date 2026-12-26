@@ -883,6 +883,7 @@
   "auth.error.sign_out_account_changed": "Vous êtes maintenant connecté(e) à un autre compte : personne n'a été déconnecté.",
   "auth.sign_out_current_account": "Se déconnecter du compte actuellement connecté",
   "daylog.save_conflict": "Ce jour a été modifié sur un autre appareil. Votre modification n'a pas été enregistrée.",
+  "daylog.save_field_hidden": "Un champ de cette page a depuis été désactivé dans les Réglages : rien n'a été enregistré. Copiez ce que vous avez saisi, puis rechargez la page.",
   "daylog.delete_changed": "Ce jour a été modifié après l'ouverture de la page, il n'a donc pas été supprimé. Rechargez la page pour voir son contenu actuel.",
   "daylog.period_off_changed": "Ce jour a changé depuis l'ouverture de la page : les règles n'ont pas été décochées et rien n'a été enregistré. Décochez-les à nouveau pour voir ce que cela change maintenant.",
   "daylog.conflict_keep_mine": "Garder la mienne",
