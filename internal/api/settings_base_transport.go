@@ -43,12 +43,3 @@ func formBaseInt(c fiber.Ctx, name string) (*int, bool) {
 	}
 	return &value, true
 }
-
-// negatedBase turns a published hide_* base into the shown spelling.
-func negatedBase(hidden *bool) *bool {
-	if hidden == nil {
-		return nil
-	}
-	shown := services.TrackingVisibilityFromHiddenColumns(services.TrackingHiddenColumns{HideSexChip: *hidden}).ShowSexChip
-	return &shown
-}
