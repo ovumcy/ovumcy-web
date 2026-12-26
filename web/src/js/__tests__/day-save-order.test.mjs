@@ -38,8 +38,9 @@ async function load() {
     beforeRun: (window) => {
       window.htmx = { config: {} };
       window.fetch = (url, init) =>
-        new Promise((resolve) => {
+        new Promise((resolve, reject) => {
           calls.push({
+            fail: () => reject(new TypeError("network")),
             url: String(url),
             init,
             body: new URLSearchParams(String(init.body || "")),
@@ -169,7 +170,7 @@ test("Clear today names the save still open", async () => {
     const { detail } = page.htmxSend(button, "DELETE", `${DAY_URL}?source=dashboard`, new page.window.FormData());
 
     assert.deepEqual(detail.ctx.request.body.getAll("replaces_save"), [page.calls[0].body.get("save_id")]);
-    assert.equal(detail.ctx.request.body.get("save_id"), null);
+    assert.match(detail.ctx.request.body.get("save_id"), HEX_ID);
   } finally {
     page.dom.window.close();
   }
@@ -192,6 +193,73 @@ test("a save names no save of another form of the same day", async () => {
 
     assert.match(sent.get("save_id"), HEX_ID);
     assert.deepEqual(sent.getAll("replaces_save"), []);
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+// The delete may land first: the server then takes the emptied day as this
+// page's own doing, not as a change made elsewhere.
+test("a save names the delete of its day still open", async () => {
+  const page = await load();
+  try {
+    const button = page.window.document.querySelector("[data-dashboard-clear-button]");
+    const { detail } = page.htmxSend(button, "DELETE", `${DAY_URL}?source=dashboard`, new page.window.FormData());
+    page.type("C");
+    await page.leave();
+
+    assert.deepEqual(page.calls[0].body.getAll("replaces_save"), [detail.ctx.request.body.get("save_id")]);
+    assert.equal(page.calls[0].body.get("base_notes"), "A");
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+// A save whose answer was lost may have landed. What it wrote is named by the
+// next save even when it was put back since, and no longer once that one is
+// accepted.
+test("a save without an answer is taken back by the next one", async () => {
+  const page = await load();
+  const lose = (call) => {
+    call.fail();
+    return settle();
+  };
+  try {
+    page.type("B");
+    await page.leave();
+    await lose(page.calls[0]);
+    page.type("A");
+    await page.leave();
+    const second = page.calls[1];
+    assert.equal(second.body.get("notes"), "A");
+    assert.equal(second.body.get("base_notes"), "A");
+    assert.deepEqual(second.body.getAll("replaces_save"), [page.calls[0].body.get("save_id")]);
+
+    await second.answer(200);
+    page.type("C");
+    await page.leave();
+    assert.deepEqual(page.calls[2].body.getAll("replaces_save"), []);
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+// The server takes four names. The fields of an older save are still named,
+// with their base: if that one landed, the closing save is refused.
+test("a fifth open save leaves the oldest unnamed, never its field unchecked", async () => {
+  const page = await load();
+  try {
+    for (const value of ["B", "C", "D", "E", "F"]) {
+      page.type(value);
+      page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
+      page.form.__ovumcyDayPatchSentEntries = null;
+    }
+    page.type("A");
+    await page.leave();
+    const { body } = page.calls[0];
+    assert.equal(body.getAll("replaces_save").length, 4);
+    assert.equal(body.get("notes"), "A");
+    assert.equal(body.get("base_notes"), "A");
   } finally {
     page.dom.window.close();
   }

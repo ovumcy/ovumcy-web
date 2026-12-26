@@ -1,5 +1,6 @@
-// Beside an open save the closing page still says what it showed: a part of
-// shown_day is blank (not checked) only when that save writes what it covers.
+// Beside an open save the closing page still says what it showed, whole, and
+// states a base for every field it writes: the page cannot know whether that
+// save landed, so nothing may go unchecked for it.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -57,15 +58,15 @@ const EDITS = {
   newReading: (field) => (field.value = "36.70"),
 };
 
-for (const [name, options, open, close, expected] of [
-  ["a note, then an un-tick", {}, "notes", "is_period", "c.p.d"],
-  ["a tick, then an un-tick", {}, "is_period", "is_period", "c..d"],
-  ["a flow, then an un-tick", {}, "flow", "is_period", "c..d"],
-  ["a cycle start, then an un-tick", {}, "cycle_start", "is_period", "c..d"],
-  ["a note, then a cleared temperature", {}, "notes", "bbt", "c.p.d"],
-  ["a temperature, then a cleared temperature", {}, "newReading", "bbt", "c.p."],
-  ["an exclusion, then a cleared temperature", {}, "bbt_excluded", "bbt", "c.p."],
-  ["a note that creates the stored start's row", { entryExists: false, fromStoredStart: true }, "notes", "is_period", "c..d"],
+for (const [name, options, open, close] of [
+  ["a note, then an un-tick", {}, "notes", "is_period"],
+  ["a tick, then an un-tick", {}, "is_period", "is_period"],
+  ["a flow, then an un-tick", {}, "flow", "is_period"],
+  ["a cycle start, then an un-tick", {}, "cycle_start", "is_period"],
+  ["a note, then a cleared temperature", {}, "notes", "bbt"],
+  ["a temperature, then a cleared temperature", {}, "newReading", "bbt"],
+  ["an exclusion, then a cleared temperature", {}, "bbt_excluded", "bbt"],
+  ["a note that creates the stored start's row", { entryExists: false, fromStoredStart: true }, "notes", "is_period"],
 ]) {
   test(`shown_day on unload beside an open save: ${name}`, async () => {
     const { window, calls, pending } = await load(options);
@@ -84,7 +85,15 @@ for (const [name, options, open, close, expected] of [
       change(close);
       await leave();
       assert.equal(calls.length, 2);
-      assert.equal(new URLSearchParams(String(calls[1].init.body)).get("shown_day"), expected);
+      const closing = new URLSearchParams(String(calls[1].init.body));
+      assert.equal(closing.get("shown_day"), "c.p.d");
+      const written = [...closing.keys()].filter((key) =>
+        ["notes", "flow", "is_period", "bbt", "bbt_excluded"].includes(key)
+      );
+      assert.ok(written.length > 0);
+      for (const field of written) {
+        assert.ok(closing.has(`base_${field}`), `${field} goes with its base`);
+      }
     } finally {
       pending.splice(0).forEach((resolve) => resolve());
       await settle();
