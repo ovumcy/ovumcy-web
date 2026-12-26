@@ -66,6 +66,10 @@ A restored file is read more leniently in some places and more strictly in other
   that states a value differing from the stored one for a field the account has since hidden in Settings is
   refused, and the message asks to reload. A hidden field sent with its stored value, or not sent, is left
   as stored.
+- **Save replaced by a later one.** The page gives each day save a random id (`save_id`) and names the
+  unanswered ones it replaces (`replaces_save`), both exactly 32 lower-case hex characters. A save whose
+  id a committed write replaced is refused and writes nothing. The ids are held in the memory of one
+  server process, per account and bounded, for 5 minutes; they hold no diary data and are not logged.
 - **Symptom changed elsewhere.** A symptom's edit form also sends the name and icon it showed (`base_name`,
   `base_icon`). A field left as shown is not written. An edited one is refused, with everything else in the
   form, when the stored value has changed since. A field sent without its base value is written as sent.

@@ -664,6 +664,7 @@
   "auth.sign_out_current_account": "Vom jetzt angemeldeten Konto abmelden",
   "daylog.save_conflict": "Dieser Tag wurde auf einem anderen Gerät geändert. Ihre Änderung wurde nicht gespeichert.",
   "daylog.save_field_hidden": "Ein Feld auf dieser Seite wurde inzwischen in den Einstellungen ausgeschaltet, daher wurde nichts gespeichert. Kopieren Sie Ihre Eingaben und laden Sie die Seite neu.",
+  "daylog.save_replaced": "Eine neuere Speicherung derselben Seite hat diese ersetzt, deshalb wurde sie nicht gespeichert.",
   "daylog.delete_changed": "Dieser Tag wurde nach dem Öffnen der Seite geändert und deshalb nicht gelöscht. Laden Sie die Seite neu, um den aktuellen Inhalt zu sehen.",
   "daylog.period_off_changed": "Dieser Tag hat sich seit dem Öffnen der Seite geändert. Die Periode wurde nicht abgewählt und nichts wurde gespeichert. Wählen Sie sie erneut ab, um zu sehen, was das jetzt ändert.",
   "daylog.conflict_keep_mine": "Meine behalten",
