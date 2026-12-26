@@ -15,7 +15,94 @@ import (
 // rendered with (base_<name>), so a page opened before a change elsewhere writes
 // only what its owner changed on it.
 
-const trackingSettingsPath = "/api/v1/users/current/tracking"
+const (
+	trackingSettingsPath      = "/api/v1/users/current/tracking"
+	settingsChangedSinceShown = "settings changed elsewhere"
+)
+
+func TestAnOldCycleFormWritesOnlyWhatItsOwnerChanged(t *testing.T) {
+	t.Parallel()
+	oldCycleFormWritesOnlyItsChanges(t, false)
+}
+
+func TestAnOldCycleFormWritesOnlyWhatItsOwnerChangedPostgres(t *testing.T) {
+	oldCycleFormWritesOnlyItsChanges(t, true)
+}
+
+func oldCycleFormWritesOnlyItsChanges(t *testing.T, postgres bool) {
+	owners := newCycleStartJourneys(t, postgres)
+
+	// open stores 28 and 5 and returns the page rendered from them.
+	open := func(t *testing.T, email string) (cycleStartJourney, url.Values) {
+		t.Helper()
+		journey := owners(t, email, "UTC")
+		if err := journey.database.Model(&models.User{}).Where("id = ?", journey.user.ID).Updates(map[string]any{"cycle_length": 28, "period_length": 5}).Error; err != nil {
+			t.Fatalf("store the lengths: %v", err)
+		}
+		return journey, journey.openedCycleSettings(t)
+	}
+	save := func(t *testing.T, journey cycleStartJourney, form url.Values, want int) string {
+		t.Helper()
+		status, raw := journey.saveCycleSettings(t, form)
+		if status != want {
+			t.Fatalf("save = %d, want %d: %s", status, want, raw)
+		}
+		return raw
+	}
+
+	t.Run("what changed elsewhere stays", func(t *testing.T) {
+		journey, page := open(t, "cycle-kept@example.com")
+		save(t, journey, edited(journey.openedCycleSettings(t), "period_length", "7", "usage_goal", "avoid_pregnancy",
+			"age_group", "age_40_45", "irregular_cycle", "true", "unpredictable_cycle", "true", "auto_period_fill", "true"), http.StatusOK)
+
+		save(t, journey, edited(page, "cycle_length", "31"), http.StatusOK)
+		stored := journey.storedOwner(t)
+		if stored.CycleLength != 31 || stored.PeriodLength != 7 || stored.UsageGoal != "avoid_pregnancy" || stored.AgeGroup != "age_40_45" ||
+			!stored.IrregularCycle || !stored.UnpredictableCycle || !stored.AutoPeriodFill {
+			t.Errorf("stored cycle=%d period=%d goal=%q age=%q irregular=%t unpredictable=%t fill=%t", stored.CycleLength, stored.PeriodLength,
+				stored.UsageGoal, stored.AgeGroup, stored.IrregularCycle, stored.UnpredictableCycle, stored.AutoPeriodFill)
+		}
+	})
+
+	t.Run("changed on both sides", func(t *testing.T) {
+		journey, page := open(t, "cycle-conflict@example.com")
+		save(t, journey, edited(page, "cycle_length", "31"), http.StatusOK)
+		save(t, journey, edited(page, "cycle_length", "31"), http.StatusOK)
+		raw := save(t, journey, edited(page, "cycle_length", "33", "usage_goal", "avoid_pregnancy"), http.StatusConflict)
+		if !strings.Contains(raw, `"error":"`+settingsChangedSinceShown+`"`) {
+			t.Errorf("conflict answer = %s", raw)
+		}
+		if stored := journey.storedOwner(t); stored.CycleLength != 31 || stored.UsageGoal == "avoid_pregnancy" {
+			t.Errorf("a refused save wrote: cycle=%d goal=%q", stored.CycleLength, stored.UsageGoal)
+		}
+	})
+
+	// Each page's own pair is valid; the two changes together are not.
+	t.Run("lengths that do not fit together", func(t *testing.T) {
+		journey, page := open(t, "cycle-pair@example.com")
+		save(t, journey, edited(page, "cycle_length", "21"), http.StatusOK)
+		status, raw := journey.saveCycleSettings(t, edited(page, "period_length", "14"))
+		if status < http.StatusBadRequest && !strings.Contains(raw, "status-error") {
+			t.Errorf("incompatible pair = %d: %s", status, raw)
+		}
+		if stored := journey.storedOwner(t); stored.CycleLength != 21 || stored.PeriodLength != 5 {
+			t.Errorf("stored cycle=%d period=%d", stored.CycleLength, stored.PeriodLength)
+		}
+	})
+
+	t.Run("JSON", func(t *testing.T) {
+		journey, _ := open(t, "cycle-json@example.com")
+		journey.send(t, http.MethodPatch, cycleSettingsPath, "application/json", `{"cycle_length":31}`)
+		journey.send(t, http.MethodPatch, cycleSettingsPath, "application/json", `{"cycle_length":28,"base_cycle_length":28,"usage_goal":"avoid_pregnancy","base_usage_goal":"health"}`)
+		if stored := journey.storedOwner(t); stored.CycleLength != 31 || stored.UsageGoal != "avoid_pregnancy" {
+			t.Errorf("stored cycle=%d goal=%q", stored.CycleLength, stored.UsageGoal)
+		}
+		journey.send(t, http.MethodPatch, cycleSettingsPath, "application/json", `{"cycle_length":28}`)
+		if got := journey.storedOwner(t).CycleLength; got != 28 {
+			t.Errorf("a body without a base: cycle=%d", got)
+		}
+	})
+}
 
 // openedSettingsForm is what a form of a freshly loaded Settings page submits
 // when nothing on it is touched.

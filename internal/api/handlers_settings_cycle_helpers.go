@@ -30,6 +30,14 @@ type cycleSettingsPatchProbe struct {
 	// Not a value to save but a condition on last_period_start.
 	LastPeriodStartShown  *string `json:"last_period_start_shown"`
 	LastPeriodStartStored *string `json:"last_period_start_stored"`
+	// Conditions too: what the caller was shown for each member above.
+	BaseCycleLength        *int    `json:"base_cycle_length"`
+	BasePeriodLength       *int    `json:"base_period_length"`
+	BaseAutoPeriodFill     *bool   `json:"base_auto_period_fill"`
+	BaseIrregularCycle     *bool   `json:"base_irregular_cycle"`
+	BaseUnpredictableCycle *bool   `json:"base_unpredictable_cycle"`
+	BaseAgeGroup           *string `json:"base_age_group"`
+	BaseUsageGoal          *string `json:"base_usage_goal"`
 }
 
 // cycleSettingsMemberNames are those wire names, derived rather than retyped.
@@ -53,18 +61,7 @@ func cycleSettingsProbeMemberNames() []string {
 // partial save exists to end. Regression:
 // TestGoalOnlyShortcutYieldsToEveryOtherMember.
 func patchCarriesOnlyUsageGoal(patch services.CycleSettingsPatch) bool {
-	if patch.UsageGoal == nil {
-		return false
-	}
-	return patch.CycleLength == nil &&
-		patch.PeriodLength == nil &&
-		patch.AutoPeriodFill == nil &&
-		patch.IrregularCycle == nil &&
-		patch.UnpredictableCycle == nil &&
-		patch.AgeGroup == nil &&
-		patch.LastPeriodStart == nil &&
-		patch.LastPeriodStartShown == nil &&
-		patch.LastPeriodStartStored == nil
+	return patch.UsageGoal != nil && patch == (services.CycleSettingsPatch{UsageGoal: patch.UsageGoal})
 }
 
 // goalOnlyCycleSettingsRequest reports whether the request body carries the
@@ -156,7 +153,21 @@ func (handler *Handler) parseCycleSettingsInput(c fiber.Ctx, user *models.User) 
 		stored := formBodyValue(c, "last_period_start_stored")
 		periodStartStored = &stored
 	}
+	baseCycleLength, cycleOK := formBaseInt(c, "cycle_length")
+	basePeriodLength, periodOK := formBaseInt(c, "period_length")
+	if !cycleOK || !periodOK {
+		return services.CycleSettingsUpdate{}, "invalid settings input"
+	}
 	update, err := handler.settingsService.ValidateCycleSettings(services.CycleSettingsValidationInput{
+		Base: services.CycleSettingsBase{
+			CycleLength:        baseCycleLength,
+			PeriodLength:       basePeriodLength,
+			AutoPeriodFill:     formBaseBool(c, "auto_period_fill"),
+			IrregularCycle:     formBaseBool(c, "irregular_cycle"),
+			UnpredictableCycle: formBaseBool(c, "unpredictable_cycle"),
+			AgeGroup:           formBase(c, "age_group"),
+			UsageGoal:          formBase(c, "usage_goal"),
+		},
 		CycleLength:        cycleLength,
 		PeriodLength:       periodLength,
 		AutoPeriodFill:     services.ParseBoolLike(formBodyValue(c, "auto_period_fill")),

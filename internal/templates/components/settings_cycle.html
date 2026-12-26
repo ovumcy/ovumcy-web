@@ -26,6 +26,13 @@
            autocomplete="off" keeps a reload from restoring an older value. */}}
       <input type="hidden" name="last_period_start_shown" value="{{.LastPeriodStart}}" autocomplete="off">
       <input type="hidden" name="last_period_start_stored" value="{{.LastPeriodStartStored}}" autocomplete="off">
+      <input type="hidden" name="base_cycle_length" value="{{.CycleLength}}" autocomplete="off">
+      <input type="hidden" name="base_period_length" value="{{.PeriodLength}}" autocomplete="off">
+      <input type="hidden" name="base_auto_period_fill" value="{{.AutoPeriodFill}}" autocomplete="off">
+      <input type="hidden" name="base_irregular_cycle" value="{{.IrregularCycle}}" autocomplete="off">
+      <input type="hidden" name="base_unpredictable_cycle" value="{{.UnpredictableCycle}}" autocomplete="off">
+      <input type="hidden" name="base_age_group" value="{{.AgeGroup}}" autocomplete="off">
+      <input type="hidden" name="base_usage_goal" value="{{or .UsageGoal "health"}}" autocomplete="off">
 
       {{/* The three values that describe one cycle share one surface: they are
            read and adjusted together, and separate blocks for each turned a

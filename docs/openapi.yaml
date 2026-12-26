@@ -1923,6 +1923,24 @@ components:
             a different stored date is refused with the same 409, including one
             later than today that the page showed as today. The bundled settings
             form always sends it.
+        base_cycle_length:
+          type: integer
+          description: >-
+            Optional, as is every `base_` member: what the caller was shown for
+            the member of the same name. With it, a member equal to its base is
+            left as stored; one that differs both from its base and from the
+            stored value refuses the whole request with 409 `settings changed
+            elsewhere`. The bundled settings form sends them all.
+        base_period_length: { type: integer }
+        base_auto_period_fill: { type: boolean }
+        base_irregular_cycle: { type: boolean }
+        base_unpredictable_cycle: { type: boolean }
+        base_age_group:
+          type: string
+          enum: ["", under_40, age_40_45, age_45_plus]
+        base_usage_goal:
+          type: string
+          enum: [health, avoid_pregnancy, trying_to_conceive]
 
     ReminderSettings:
       type: object
@@ -4933,6 +4951,7 @@ paths:
             `period start changed elsewhere`: the request changes `last_period_start`, and the
             stored start is no longer the one named in `last_period_start_shown`. Nothing of the
             request was written; read the current start and send the change again.
+            `settings changed elsewhere`: the same for a member with a `base_`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }

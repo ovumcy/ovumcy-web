@@ -51,7 +51,87 @@ func AllCycleSettingsMembers() CycleSettingsMembers {
 	}
 }
 
+// CycleSettingsBase is what a cycle form was rendered with, member by member; a
+// nil member was not said. The last period start has its own pair of fields.
+type CycleSettingsBase struct {
+	CycleLength        *int
+	PeriodLength       *int
+	AutoPeriodFill     *bool
+	IrregularCycle     *bool
+	UnpredictableCycle *bool
+	AgeGroup           *string
+	UsageGoal          *string
+}
+
+// settleCycleSettings drops from updates every member the page left alone, puts
+// the stored value in its place in settings, and refuses lengths that would not
+// fit together once written.
+func settleCycleSettings(settings *CycleSettingsUpdate, updates map[string]any, stored models.User) error {
+	base := settings.Base
+	var baseAgeGroup, baseUsageGoal *string
+	if base.AgeGroup != nil {
+		ageGroup := NormalizeAgeGroup(*base.AgeGroup)
+		baseAgeGroup = &ageGroup
+	}
+	if base.UsageGoal != nil {
+		usageGoal := NormalizeUsageGoal(*base.UsageGoal)
+		baseUsageGoal = &usageGoal
+	}
+	storedCycle, storedPeriod := ResolveCycleAndPeriodDefaults(stored.CycleLength, stored.PeriodLength)
+
+	written := &shownSettings{columns: map[string]any{}}
+	present := settings.Present
+	if present.CycleLength {
+		settings.CycleLength = settleShownColumn(written, "cycle_length", base.CycleLength, settings.CycleLength, storedCycle)
+	}
+	if present.PeriodLength {
+		settings.PeriodLength = settleShownColumn(written, "period_length", base.PeriodLength, settings.PeriodLength, storedPeriod)
+	}
+	if present.AutoPeriodFill {
+		settings.AutoPeriodFill = settleShownColumn(written, "auto_period_fill", base.AutoPeriodFill, settings.AutoPeriodFill, stored.AutoPeriodFill)
+	}
+	if present.IrregularCycle {
+		settings.IrregularCycle = settleShownColumn(written, "irregular_cycle", base.IrregularCycle, settings.IrregularCycle, stored.IrregularCycle)
+	}
+	if present.UnpredictableCycle {
+		settings.UnpredictableCycle = settleShownColumn(written, "unpredictable_cycle", base.UnpredictableCycle, settings.UnpredictableCycle, stored.UnpredictableCycle)
+	}
+	if present.AgeGroup {
+		settings.AgeGroup = settleShownColumn(written, "age_group", baseAgeGroup, NormalizeAgeGroup(settings.AgeGroup), NormalizeAgeGroup(stored.AgeGroup))
+	}
+	if present.UsageGoal {
+		settings.UsageGoal = settleShownColumn(written, "usage_goal", baseUsageGoal, NormalizeUsageGoal(settings.UsageGoal), NormalizeUsageGoal(stored.UsageGoal))
+	}
+	if written.err != nil {
+		return written.err
+	}
+
+	lengthWritten := false
+	for _, column := range []string{"cycle_length", "period_length", "auto_period_fill", "irregular_cycle", "unpredictable_cycle", "age_group", "usage_goal"} {
+		if _, ok := written.columns[column]; !ok {
+			delete(updates, column)
+		} else if column == "cycle_length" || column == "period_length" {
+			lengthWritten = true
+		}
+	}
+	if lengthWritten {
+		cycle, period := storedCycle, storedPeriod
+		if present.CycleLength {
+			cycle = settings.CycleLength
+		}
+		if present.PeriodLength {
+			period = settings.PeriodLength
+		}
+		if !IsCompatibleCycleAndPeriod(cycle, period) {
+			return ErrSettingsPeriodLengthIncompatible
+		}
+	}
+	return nil
+}
+
 type CycleSettingsValidationInput struct {
+	// Base is carried through to the save.
+	Base               CycleSettingsBase
 	CycleLength        int
 	PeriodLength       int
 	AutoPeriodFill     bool
@@ -95,6 +175,14 @@ type CycleSettingsPatch struct {
 	LastPeriodStart       *string
 	LastPeriodStartShown  *string
 	LastPeriodStartStored *string
+	// Conditions on the members above, never values to write.
+	BaseCycleLength        *int
+	BasePeriodLength       *int
+	BaseAutoPeriodFill     *bool
+	BaseIrregularCycle     *bool
+	BaseUnpredictableCycle *bool
+	BaseAgeGroup           *string
+	BaseUsageGoal          *string
 }
 
 // ResolveCycleSettingsPatch answers what a partial cycle save means: every
@@ -122,6 +210,15 @@ func (service *SettingsService) ResolveCycleSettingsPatch(current *models.User, 
 		UnpredictableCycle: stored.UnpredictableCycle,
 		AgeGroup:           stored.AgeGroup,
 		UsageGoal:          stored.UsageGoal,
+		Base: CycleSettingsBase{
+			CycleLength:        patch.BaseCycleLength,
+			PeriodLength:       patch.BasePeriodLength,
+			AutoPeriodFill:     patch.BaseAutoPeriodFill,
+			IrregularCycle:     patch.BaseIrregularCycle,
+			UnpredictableCycle: patch.BaseUnpredictableCycle,
+			AgeGroup:           patch.BaseAgeGroup,
+			UsageGoal:          patch.BaseUsageGoal,
+		},
 	}
 	if patch.CycleLength != nil {
 		resolved.CycleLength = *patch.CycleLength
@@ -174,6 +271,7 @@ func (service *SettingsService) ValidateCycleSettings(input CycleSettingsValidat
 
 	update := CycleSettingsUpdate{
 		Present:            input.Present,
+		Base:               input.Base,
 		CycleLength:        input.CycleLength,
 		PeriodLength:       input.PeriodLength,
 		AutoPeriodFill:     input.AutoPeriodFill,
