@@ -624,6 +624,8 @@ So: one or two people saving entries at the same moment is comfortable. Four is 
 
 The length of a history counts too, because a day save reads the account's whole history under the lock. Measured 2026-12-26 on the 3.1.0 code, before its release: next to an account with 19 900 days (54 years of daily entries), another account's save waited about one second for a single save, six to eight seconds for eight at once, and close to a minute for sixty, most of which got a `503`. With 3 000 days in that account a save takes 0.1 to 0.3 seconds. An account you do not trust can hold up a shared SQLite instance this way; on Postgres the lock is the account's own.
 
+Day saves and deletes of one account now run one at a time inside the server process and wait there without the database lock, so several saves of one long account no longer queue on that lock ahead of everyone else's. The figures above for eight and sixty saves at once were measured before this and must be measured again; the figures for a single save still describe the code.
+
 This is a property of the storage engine, not a tuning knob: raising the connection pool does not help, since the constraint is the single write lock rather than the number of connections.
 
 ## Secret Handling and Rotation
