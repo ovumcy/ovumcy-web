@@ -102,6 +102,16 @@ func oldCycleFormWritesOnlyItsChanges(t *testing.T, postgres bool) {
 			t.Errorf("a body without a base: cycle=%d", got)
 		}
 	})
+
+	t.Run("a base that is no number", func(t *testing.T) {
+		journey, page := open(t, "cycle-base@example.com")
+		for _, name := range []string{"base_cycle_length", "base_period_length"} {
+			save(t, journey, edited(page, "cycle_length", "31", name, "many"), http.StatusBadRequest)
+		}
+		if got := journey.storedOwner(t).CycleLength; got != 28 {
+			t.Errorf("a refused save wrote cycle=%d", got)
+		}
+	})
 }
 
 // openedSettingsForm is what a form of a freshly loaded Settings page submits
@@ -217,6 +227,14 @@ func oldTrackingFormWritesOnlyItsChanges(t *testing.T, postgres bool) {
 		}
 		if stored := journey.storedOwner(t); !stored.TrackBBT || !stored.TrackLHTest || stored.TemperatureUnit != "f" {
 			t.Errorf("stored bbt=%t lh=%t unit=%q", stored.TrackBBT, stored.TrackLHTest, stored.TemperatureUnit)
+		}
+
+		// The published hide_* members are compared in their shown spelling.
+		journey.send(t, http.MethodPatch, trackingSettingsPath, "application/json", `{"track_bbt":true,"track_lh_test":true,"temperature_unit":"f","hide_sex_chip":true}`)
+		journey.send(t, http.MethodPatch, trackingSettingsPath, "application/json",
+			`{"track_bbt":true,"track_lh_test":true,"temperature_unit":"f","hide_sex_chip":false,"base_hide_sex_chip":false,"hide_notes_field":true,"base_hide_notes_field":false}`)
+		if stored := journey.storedOwner(t); !stored.HideSexChip || !stored.HideNotesField {
+			t.Errorf("stored hideSex=%t hideNotes=%t", stored.HideSexChip, stored.HideNotesField)
 		}
 
 		// Without them the body is the whole bundle, as before.
