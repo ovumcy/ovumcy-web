@@ -881,10 +881,88 @@
   // verdict is read from the sequence still in flight, or from the one the
   // answered request left behind.
   function htmxDaySaveRefusalIgnored(form, responseText) {
+    if (isReplacedDaySaveRefusal(responseText)) {
+      return true;
+    }
     var stale = form.__ovumcyDayPatchSentSequence
       ? isStaleDaySaveAnswer(form, form.__ovumcyDayPatchSentSequence)
       : !!form.__ovumcyDayPatchAnswerStale;
     return stale && !dayRefusalIsAccountChange(responseText);
+  }
+
+  // Two saves of a closing page can reach the server in reverse order, so every
+  // day write names the saves of its day still unanswered (replaces_save), and
+  // the server refuses one of those arriving after it. Page-wide, not per form:
+  // the calendar re-renders a day's form while its save is open. Only an answer
+  // removes a save: a browser fails an open fetch as the page unloads, and that
+  // request may still arrive.
+  var openDaySaves = Object.create(null);
+  // The server's limit on the names one request carries.
+  var DAY_REPLACED_SAVES_MAX = 4;
+
+  function daySavePath(url) {
+    return String(url || "").split("?")[0];
+  }
+
+  function newDaySaveID() {
+    if (!window.crypto || !window.crypto.getRandomValues) {
+      return "";
+    }
+    return Array.prototype.map.call(window.crypto.getRandomValues(new window.Uint8Array(16)), function (byte) {
+      return (byte + 256).toString(16).slice(1);
+    }).join("");
+  }
+
+  // Names the open saves in body and, for a save (named), gives it an id of its
+  // own. A delete takes none: nothing replaces it.
+  function stampDaySave(url, body, named) {
+    var path = daySavePath(url);
+    var open = openDaySaves[path] || (openDaySaves[path] = []);
+    var id = named ? newDaySaveID() : "";
+    open.slice(-DAY_REPLACED_SAVES_MAX).forEach(function (other) {
+      body.append("replaces_save", other);
+    });
+    if (id) {
+      body.append("save_id", id);
+      open.push(id);
+    }
+    return id;
+  }
+
+  function daySaveAnswered(url, id) {
+    var open = openDaySaves[daySavePath(url)];
+    if (open && open.indexOf(id) !== -1) {
+      open.splice(open.indexOf(id), 1);
+    }
+  }
+
+  function isReplacedDaySaveRefusal(responseText) {
+    var parsed = parseServerStatusError(String(responseText || ""));
+    return !!parsed && parsed.key === "daylog.save_replaced";
+  }
+
+  // The htmx half: a day form's save, and the delete of a day.
+  function stampHtmxDayWrite(event) {
+    var ctx = htmxDetail(event).ctx;
+    var request = ctx ? ctx.request : null;
+    var source = ctx ? ctx.sourceElement : null;
+    var verb = request ? String(request.method || "").toUpperCase() : "";
+    var isSave = verb === "PATCH" && !!(source && source.matches && source.matches(DAY_SAVE_FORM_SELECTOR));
+
+    if (!request || !/^\/api\/v1\/days\/[^/]+$/.test(daySavePath(request.action))) {
+      return;
+    }
+    if ((!isSave && verb !== "DELETE") || !request.body || typeof request.body.append !== "function") {
+      return;
+    }
+    ctx.ovumcyDaySaveID = stampDaySave(request.action, request.body, isSave);
+  }
+
+  function forgetAnsweredDaySave(event) {
+    var detail = htmxDetail(event);
+    if (detail.ctx && detail.ctx.ovumcyDaySaveID && detail.xhr) {
+      daySaveAnswered(detail.ctx.request.action, detail.ctx.ovumcyDaySaveID);
+    }
   }
 
   window.__ovumcyHtmxDaySaveRefusalIgnored = htmxDaySaveRefusalIgnored;
@@ -941,6 +1019,7 @@
     // edit; nothing is re-sent behind it. The body stays well inside the
     // browser's 64 KiB keepalive budget — the note is capped at 2000
     // characters, under 18 KiB URL-encoded.
+    var saveID = stampDaySave(url, body, true);
     form.__ovumcyAutosaveInFlight = window.fetch(url, {
       method: method,
       credentials: "same-origin",
@@ -948,6 +1027,7 @@
       headers: headers,
       body: body.toString()
     }).then(function (response) {
+      daySaveAnswered(url, saveID);
       reloadOnRefreshHeader(response);
       if (!response.ok) {
         return response.text().catch(function () {
@@ -955,6 +1035,11 @@
         }).then(function (text) {
           if (staleDayRefusalIgnored(form, sentSequence, text)) {
             return true;
+          }
+          // Superseded, not failed: the form stays dirty until the save that
+          // replaced this one, or the next, is accepted.
+          if (isReplacedDaySaveRefusal(text)) {
+            return false;
           }
           failDashboardAutosave(form, text, response.status);
           // Only a refused un-tick answers a refusal with a new shown_day.
@@ -1233,13 +1318,15 @@
     }
     form.__ovumcyAutosaveNoticeShown = false;
     setDashboardAutosaveIndicator(form, "saving");
+    var deletion = new URLSearchParams(shown ? { shown_day: shown.value } : undefined);
+    stampDaySave(url, deletion, false);
     form.__ovumcyAutosaveInFlight = window.fetch(url, {
       method: "DELETE",
       credentials: "same-origin",
       // Started is started: like every autosave, the undo outlives the page.
       keepalive: true,
       headers: dashboardRequestHeaders(form),
-      body: shown ? new URLSearchParams({ shown_day: shown.value }).toString() : undefined
+      body: deletion.toString() || undefined
     }).then(function (response) {
       reloadOnRefreshHeader(response);
       if (!response.ok) {
@@ -1349,6 +1436,9 @@
       keepalive: true,
       headers: request.headers,
       body: request.body
+    }).then(function () {
+      // The page may come back from the back/forward cache.
+      daySaveAnswered(request.url, request.saveID);
     }).catch(function () {
       // The page is leaving; there is no surface left to report to.
     });
@@ -1431,11 +1521,14 @@
     // was accepted for sending, so it is the newest one left to keep.
     if (validateTemperatureInputs(form, false)) {
       endpoint = dashboardAutosaveEndpoint(form);
+      var body = buildDashboardAutosaveBody(form, dashboardOpenSaveWrites(form, htmxSave));
+      var saveID = stampDaySave(endpoint.url, body, true);
       request = {
         method: endpoint.method,
         url: endpoint.url,
         headers: dashboardRequestHeaders(form),
-        body: buildDashboardAutosaveBody(form, dashboardOpenSaveWrites(form, htmxSave)).toString()
+        body: body.toString(),
+        saveID: saveID
       };
     } else if (htmxSave) {
       request = htmxSave;
@@ -1925,7 +2018,8 @@
     }
     form.__ovumcyDayPatchAnswerStale = isStaleDaySaveAnswer(form, form.__ovumcyDayPatchSentSequence);
     if (!form.__ovumcyDayPatchAnswerStale) {
-      form.__ovumcySaveRefused = !detail.successful;
+      form.__ovumcySaveRefused = !detail.successful &&
+        !isReplacedDaySaveRefusal(detail.xhr ? detail.xhr.responseText : "");
     }
     if (detail.successful && acceptDaySaveSequence(form, form.__ovumcyDayPatchSentSequence)) {
       previousState = isDashboardSaveForm(form) ? form.__ovumcyPersistedState : null;
@@ -2137,6 +2231,9 @@
     document.addEventListener(HTMX_EVENT.requestDone, releaseDashboardEditsAfterClear);
     document.addEventListener(HTMX_EVENT.configRequest, convertDaySaveToPatch);
     document.addEventListener(HTMX_EVENT.beforeRequest, issueHeldDayPatch);
+    // After the held body is rebuilt, before the body is noted for a resend.
+    document.addEventListener(HTMX_EVENT.beforeRequest, stampHtmxDayWrite);
+    document.addEventListener(HTMX_EVENT.requestDone, forgetAnsweredDaySave);
     document.addEventListener(HTMX_EVENT.beforeRequest, rememberDaySaveInFlight);
     document.addEventListener(HTMX_EVENT.requestDone, promoteDaySaveBase);
     document.addEventListener(HTMX_EVENT.requestDone, forgetDaySaveInFlight);
