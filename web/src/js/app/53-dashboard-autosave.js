@@ -989,7 +989,9 @@
 
   function forgetAnsweredDaySave(event) {
     var detail = htmxDetail(event);
-    if (detail.ctx && detail.ctx.ovumcyDaySaveNumber && detail.xhr) {
+    // A save refused as replaced stays open (sendKeepaliveOnPageHide).
+    if (detail.ctx && detail.ctx.ovumcyDaySaveNumber && detail.xhr &&
+      (detail.successful || !isReplacedDaySaveRefusal(detail.xhr.responseText))) {
       daySaveAnswered(detail.ctx.request.action, detail.ctx.ovumcyDaySaveNumber, detail.successful);
     }
   }
