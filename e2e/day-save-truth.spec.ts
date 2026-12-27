@@ -225,11 +225,13 @@ test.describe('a day save says what is stored', () => {
         } else {
           await page.goto('/dashboard');
         }
-        await page.locator(form).evaluate((node) => {
-          node.querySelectorAll('details').forEach((details) => {
-            details.open = true;
+        const openSections = () =>
+          page.locator(form).evaluate((node) => {
+            node.querySelectorAll('details').forEach((details) => {
+              details.open = true;
+            });
           });
-        });
+        await openSections();
         const box = (name: string) => page.locator(`${form} input[data-symptom-name="${name}"]`);
         const amber = Number(await box('Amber').getAttribute('value'));
         const blue = Number(await box('Blue').getAttribute('value'));
@@ -259,6 +261,8 @@ test.describe('a day save says what is stored', () => {
         await expect(box('Amber')).not.toBeChecked();
         await expect(box('Blue')).toBeChecked();
 
+        // A conflict choice folds the sections again.
+        await openSections();
         const accepted = nextSave();
         await page.locator(`${form} [name="notes"]`).fill('saved after the refusal');
         await save();
