@@ -60,6 +60,7 @@
   "range.decrease": "Diminuisci: %s",
   "range.increase": "Aumenta: %s",
   "form_refusal.title": "Impossibile inviare il modulo",
+  "form_refusal.typed_note": "La tua nota. Copiala prima di tornare indietro.",
   "auth.email": "Email",
   "auth.password": "Password",
   "validation.required": "Per favore compila questo campo.",

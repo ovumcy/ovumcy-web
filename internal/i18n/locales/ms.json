@@ -60,6 +60,7 @@
   "range.decrease": "Kurangkan: %s",
   "range.increase": "Tambah: %s",
   "form_refusal.title": "Borang tidak dapat dihantar",
+  "form_refusal.typed_note": "Nota anda. Salin sebelum anda kembali.",
   "auth.email": "E-mel",
   "auth.password": "Kata laluan",
   "validation.required": "Isi ruangan ini.",

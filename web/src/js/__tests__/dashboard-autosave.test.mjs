@@ -276,7 +276,7 @@ test("undoing the first save of an empty day clears it instead of writing an emp
     assert.equal(calls()[1].url, `/api/v1/days/${TODAY}?source=dashboard`);
     assert.deepEqual(
       [...new URLSearchParams(calls()[1].init.body).keys()],
-      ["save_id"],
+      ["save_order"],
       "the undo DELETE carries nothing of the day, only its own name"
     );
     assert.equal(

@@ -226,6 +226,42 @@ func assertDeleteReach(t *testing.T, postgres bool) {
 	}
 }
 
+func TestADeleteCountsTheDaysItsOwnOpenTickFilled(t *testing.T) { assertDeleteCountsOwnTick(t, false) }
+
+func TestADeleteCountsTheDaysItsOwnOpenTickFilledOnPostgres(t *testing.T) {
+	assertDeleteCountsOwnTick(t, true)
+}
+
+// A tick whose answer is lost fills two days its page never heard of. The
+// page's delete asked about none, so it takes none, its own save or not.
+func assertDeleteCountsOwnTick(t *testing.T, postgres bool) {
+	ticked := newTickPage(t, postgres, "delete-own-tick@example.com")
+	ticked.send(t, http.MethodPatch, 0, url.Values{"notes": {"seen"}})
+	page := dayShownPage{app: ticked.app, db: ticked.db, user: ticked.user, cookie: ticked.cookie, day: ticked.today, date: ticked.today.Format("2006-01-02")}
+	form, question := page.deleteForm(t)
+	if strings.Contains(question, "earlier day") {
+		t.Fatalf("the question names earlier days before the tick: %q", question)
+	}
+	ticked.send(t, http.MethodPatch, 0, url.Values{"is_period": {"true"}, "base_is_period": {"false"}, "shown_day": {page.shown(t)}, "save_order": {saveOrder(1, 1, 1, 1)}})
+	ticked.requireRows(t, "-3 -2 -1 0")
+
+	form.Set("save_order", saveOrder(1, 0, 2, 1))
+	if response := page.send(t, http.MethodDelete, form); response.StatusCode != http.StatusConflict {
+		t.Fatalf("a delete that counted no filled day: status %d", response.StatusCode)
+	}
+	ticked.requireRows(t, "-3 -2 -1 0")
+
+	form, question = page.deleteForm(t)
+	if !strings.Contains(question, "removed from 2 earlier days") {
+		t.Fatalf("the question asked again does not name two days: %q", question)
+	}
+	form.Set("save_order", saveOrder(1, 0, 3, 3))
+	if response := page.send(t, http.MethodDelete, form); response.StatusCode >= http.StatusBadRequest {
+		t.Fatalf("the question asked again: status %d", response.StatusCode)
+	}
+	ticked.requireRows(t, "-3")
+}
+
 func TestASymptomRenamedSinceThePageIsNotRecorded(t *testing.T) { assertRenamedSymptom(t, false) }
 
 func TestASymptomRenamedSinceThePageIsNotRecordedOnPostgres(t *testing.T) {

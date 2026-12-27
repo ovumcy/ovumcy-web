@@ -60,6 +60,7 @@
   "range.decrease": "Verringern: %s",
   "range.increase": "Erhöhen: %s",
   "form_refusal.title": "Das Formular konnte nicht gesendet werden",
+  "form_refusal.typed_note": "Ihre Notiz. Kopieren Sie sie, bevor Sie zurückgehen.",
   "auth.email": "E-Mail",
   "auth.password": "Passwort",
   "validation.required": "Bitte füllen Sie dieses Feld aus.",

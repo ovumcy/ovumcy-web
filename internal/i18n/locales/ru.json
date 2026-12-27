@@ -60,6 +60,7 @@
   "range.decrease": "Уменьшить: %s",
   "range.increase": "Увеличить: %s",
   "form_refusal.title": "Не удалось отправить форму",
+  "form_refusal.typed_note": "Ваша заметка. Скопируйте её, прежде чем вернуться.",
   "auth.email": "Эл. почта",
   "auth.password": "Пароль",
   "validation.required": "Заполните это поле.",

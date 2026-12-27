@@ -60,6 +60,7 @@
   "range.decrease": "Decrease: %s",
   "range.increase": "Increase: %s",
   "form_refusal.title": "The form could not be sent",
+  "form_refusal.typed_note": "Your note. Copy it before you go back.",
   "auth.email": "Email",
   "auth.password": "Password",
   "validation.required": "Please fill out this field.",

@@ -23,7 +23,7 @@ func (handler *Handler) DeleteDay(c fiber.Ctx) error {
 	if err != nil {
 		return handler.failDayMutation(c, dayDeleteMutation, invalidDateErrorSpec())
 	}
-	order, ok := parseDaySaveOrder(c)
+	order, ok := parseDaySaveOrder(c, true)
 	if !ok {
 		return handler.failDayMutation(c, dayDeleteMutation, invalidPayloadErrorSpec())
 	}

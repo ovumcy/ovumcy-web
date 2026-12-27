@@ -67,6 +67,7 @@
   "range.decrease": "Diminuer : %s",
   "range.increase": "Augmenter : %s",
   "form_refusal.title": "Le formulaire n'a pas pu être envoyé",
+  "form_refusal.typed_note": "Votre note. Copiez-la avant de revenir en arrière.",
   "auth.email": "E-mail",
   "auth.password": "Mot de passe",
 

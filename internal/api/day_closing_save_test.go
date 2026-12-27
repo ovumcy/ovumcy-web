@@ -11,14 +11,14 @@ import (
 )
 
 // A closing page sends its last save beside earlier ones still unanswered. It
-// says what the page showed, as every save does, and names the open ones; the
-// server knows which of those landed and what they left.
+// says what the page showed, as every save does, and which is the oldest open
+// one; the server knows which of those landed and what they left.
 
 // closingPage is one account whose day each case writes anew.
 type closingPage struct {
 	dayShownPage
 	symptoms []models.SymptomType
-	saves    int
+	pages    int
 }
 
 func newClosingPage(t *testing.T, postgres bool) *closingPage {
@@ -73,21 +73,22 @@ type pageWrite struct {
 	form   url.Values
 }
 
-// stamp gives the writes of one page what it showed, their ids, and the names
-// of the ones before them, as the page does while none is answered.
+// stamp gives the writes of one page what it showed and their places among its
+// writes, as the page does while none is answered.
 func (page *closingPage) stamp(t *testing.T, writes []pageWrite) []pageWrite {
 	t.Helper()
 	shown := page.shown(t)
-	var open []string
+	page.pages++
 	var stamped []pageWrite
-	for _, write := range writes {
-		page.saves++
-		id := fmt.Sprintf("%032x", page.saves)
-		form := url.Values{"shown_day": {shown}, "save_id": {id}, "replaces_save": slices.Clone(open)}
+	for index, write := range writes {
+		order := saveOrder(page.pages, 1, index+1, 1)
+		if write.method == http.MethodDelete {
+			order = saveOrder(page.pages, 0, index+1, 1)
+		}
+		form := url.Values{"shown_day": {shown}, "save_order": {order}}
 		for key, values := range write.form {
 			form[key] = values
 		}
-		open = append(open, id)
 		stamped = append(stamped, pageWrite{method: write.method, form: form})
 	}
 	return stamped
@@ -366,7 +367,7 @@ func TestAClosingSaveIsRefusedWhenTheOpenOneIsNotKnown(t *testing.T) {
 	assertStatusCode(t, page.send(t, http.MethodPatch, writes[0].form), http.StatusOK)
 	// One account keeps 64 records: these push the open save's out.
 	for index := range 64 {
-		form := url.Values{"mood": {"3"}, "save_id": {fmt.Sprintf("%032x", 1<<20+index)}}
+		form := url.Values{"mood": {"3"}, "save_order": {saveOrder(1<<20+index, 1, 1, 1)}}
 		assertStatusCode(t, page.send(t, http.MethodPatch, form), http.StatusOK)
 	}
 	page.expect(t, http.MethodPatch, writes[1].form, http.StatusConflict, "B")

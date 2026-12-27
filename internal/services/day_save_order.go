@@ -7,29 +7,45 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"time"
 )
 
-// Two saves of one closing page may reach the server in reverse order. The
-// later one names the earlier, still unanswered one; once the later has
-// written, the earlier is refused instead of overwriting it. When the earlier
-// landed first, what it left is the page's own doing, so the later save is not
-// refused for it, while anything else that changed since the page was rendered
-// still refuses it.
+// The saves of one page may reach the server in any order, and any number of
+// them may still be unanswered when the next one goes out. So a page numbers its
+// day writes, and once one has written, an earlier one of the same form arriving
+// late is refused instead of overwriting it. When the earlier landed first, what
+// it left is the page's own doing, so the later save is not refused for it,
+// while anything else that changed since the page was rendered still refuses it.
 
-// ErrDaySaveReplaced refuses a day save that a later save of the same page
-// named and that has already written. Nothing is written.
+// ErrDaySaveReplaced refuses a day write arriving after a later write of the
+// same page that replaces it. Nothing is written.
 var ErrDaySaveReplaced = errors.New("day save replaced by a later one")
 
-// SaveOrder is what a day write says about its place among its page's saves:
-// its own random id, and the ids of the unanswered saves it replaces. Both are
-// optional.
+// errDayDeleteRepeated answers a delete that this server already carried out: a
+// browser may send a DELETE again when its connection breaks.
+var errDayDeleteRepeated = errors.New("day delete already carried out")
+
+// SaveOrder is a day write's place among the writes of the page it was sent
+// from. The zero value has none.
 type SaveOrder struct {
-	ID       string
-	Replaces []string
+	// Page is the page's own random id.
+	Page string
+	// Form tells the forms of one page apart: a save replaces the earlier saves
+	// of its own form and the earlier deletes of the day. deleteForm marks a
+	// delete, which replaces every earlier write of the day.
+	Form int
+	// Number rises with every day write of the page.
+	Number int
+	// OpenFrom is the oldest write this one replaces that the page has no answer
+	// to, Number itself when there is none. What an answered write left is in the
+	// bases the page sends, so only the others are judged as the page's own.
+	OpenFrom int
 }
+
+const deleteForm = 0
 
 type saveOrderContextKey struct{}
 
@@ -39,65 +55,89 @@ func WithSaveOrder(ctx context.Context, order SaveOrder) context.Context {
 }
 
 const (
-	recordedSaveLifetime   = 5 * time.Minute
-	recordedSavesPerOwner  = 64
-	recordedSavesPerServer = 4096
+	savedFormLifetime   = 5 * time.Minute
+	savedFormsPerOwner  = 64
+	savedFormsPerServer = 4096
 )
 
-type recordedSave[T any] struct {
-	userID  uint
-	id      string
+// savedFormKey names one form of one page on one day; deleteForm stands for the
+// page's deletes of that day.
+type savedFormKey struct {
+	userID uint
+	page   string
+	day    string
+	form   int
+}
+
+// savedForm is what the committed writes of one form did: the number of the last
+// one, and per part of the day the last one that left something there.
+type savedForm struct {
+	savedFormKey
 	expires time.Time
-	value   T
+	last    int
+	left    map[string]leftPart
 }
 
-// recordedSaves is an in-memory record kept per save id, oldest first. Being
-// per process, it does not order two requests served by two processes on one
+type leftPart struct {
+	number int
+	digest [sha256.Size]byte
+}
+
+// savedForms is an in-memory record, the longest unused first. Being per
+// process, it does not order two requests served by two processes on one
 // database, or either side of a restart.
-type recordedSaves[T any] struct {
-	mu      sync.Mutex
-	entries []recordedSave[T]
+type savedForms struct {
+	mu    sync.Mutex
+	forms []savedForm
 }
 
-func (saves *recordedSaves[T]) find(userID uint, id string, now time.Time) (T, bool) {
+// replacing lists the forms whose writes order replaces, or is replaced by.
+func (saves *savedForms) replacing(userID uint, day string, order SaveOrder, now time.Time) []savedForm {
+	if order.Page == "" {
+		return nil
+	}
 	saves.mu.Lock()
 	defer saves.mu.Unlock()
-	for _, entry := range saves.entries {
-		if entry.userID == userID && entry.id == id && now.Before(entry.expires) {
-			return entry.value, true
+	var found []savedForm
+	for _, saved := range saves.forms {
+		if saved.userID == userID && saved.page == order.Page && saved.day == day && now.Before(saved.expires) &&
+			(saved.form == order.Form || saved.form == deleteForm || order.Form == deleteForm) {
+			saved.left = maps.Clone(saved.left)
+			found = append(found, saved)
 		}
 	}
-	var none T
-	return none, false
+	return found
 }
 
-// add records value under id. An id already recorded keeps its first record: a
-// re-sent request says nothing new.
-func (saves *recordedSaves[T]) add(userID uint, id string, value T, now time.Time) {
+// add records a committed write of key.
+func (saves *savedForms) add(key savedFormKey, number int, left landedSave, now time.Time) {
 	saves.mu.Lock()
 	defer saves.mu.Unlock()
-	saves.entries = slices.DeleteFunc(saves.entries, func(entry recordedSave[T]) bool {
-		return !now.Before(entry.expires)
-	})
+	saves.forms = slices.DeleteFunc(saves.forms, func(other savedForm) bool { return !now.Before(other.expires) })
+	saved := savedForm{savedFormKey: key, left: map[string]leftPart{}}
 	owned, oldest := 0, -1
-	for index, entry := range saves.entries {
-		if entry.userID != userID {
-			continue
-		}
-		if entry.id == id {
-			return
-		}
-		owned++
-		if oldest < 0 {
-			oldest = index
+	for index := 0; index < len(saves.forms); index++ {
+		switch other := saves.forms[index]; {
+		case other.savedFormKey == key:
+			saved = other
+			saves.forms = slices.Delete(saves.forms, index, index+1)
+			index--
+		case other.userID == key.userID:
+			if owned++; oldest < 0 {
+				oldest = index
+			}
 		}
 	}
-	if owned >= recordedSavesPerOwner {
-		saves.entries = slices.Delete(saves.entries, oldest, oldest+1)
-	} else if len(saves.entries) >= recordedSavesPerServer {
-		saves.entries = slices.Delete(saves.entries, 0, 1)
+	if owned >= savedFormsPerOwner {
+		saves.forms = slices.Delete(saves.forms, oldest, oldest+1)
+	} else if len(saves.forms) >= savedFormsPerServer {
+		saves.forms = slices.Delete(saves.forms, 0, 1)
 	}
-	saves.entries = append(saves.entries, recordedSave[T]{userID: userID, id: id, expires: now.Add(recordedSaveLifetime), value: value})
+	saved.expires, saved.last = now.Add(savedFormLifetime), number
+	for part, digest := range left {
+		saved.left[part] = leftPart{number: number, digest: digest}
+	}
+	saves.forms = append(saves.forms, saved)
 }
 
 // landedSave is what one committed save left of its day: a keyed digest per
@@ -107,12 +147,13 @@ type landedSave map[string][sha256.Size]byte
 
 var landedSaveKey = []byte(rand.Text())
 
-// The parts of shown_day in a landedSave, beside the names of dayFields.
+// The parts of shown_day in a landedSave, beside the names of dayFields. What a
+// delete takes along (DayShown.Delete) is not one: its question has to have
+// counted exactly the days that go, whoever filled them.
 const (
 	shownContentPart   = "shown content"
 	shownPeriodOffPart = "shown period off"
 	shownDetailsPart   = "shown details"
-	shownDeletePart    = "shown delete"
 )
 
 // ownerGate lets one day write of an account run at a time in this process. It
@@ -176,9 +217,9 @@ type orderedDayWrite struct {
 	now     time.Time
 	order   SaveOrder
 	leave   func()
-	// landed are the replaced saves that landed before this write.
-	landed []landedSave
-	// left is what this write leaves, recorded under its own id.
+	// earlier are the page's committed writes this one replaces.
+	earlier []savedForm
+	// left is what this write leaves, recorded once it committed.
 	left landedSave
 }
 
@@ -194,34 +235,36 @@ func (service *DayService) orderedWrite(ctx context.Context, userID uint, day ti
 // begin takes the owner's locks, then refuses a replaced save. The runner may
 // repeat a transaction on a busy database, so it starts the write over.
 func (write *orderedDayWrite) begin(ctx context.Context, txLogs DayLogRepository) (*DayService, error) {
-	write.landed, write.left = nil, landedSave{}
+	write.earlier, write.left = nil, landedSave{}
 	txService, err := write.service.lockedTxService(ctx, txLogs, write.userID)
 	if err != nil {
 		return nil, ErrDayEntryLoadFailed
 	}
-	if _, replaced := write.service.replaced.find(write.userID, write.order.ID, write.now); replaced {
-		return nil, ErrDaySaveReplaced
-	}
-	for _, id := range write.order.Replaces {
-		if landed, ok := write.service.landed.find(write.userID, id, write.now); ok {
-			write.landed = append(write.landed, landed)
+	write.earlier = write.service.saves.replacing(write.userID, write.day, write.order, write.now)
+	last, deleted := 0, 0
+	for _, saved := range write.earlier {
+		last = max(last, saved.last)
+		if saved.form == deleteForm {
+			deleted = saved.last
 		}
+	}
+	switch {
+	case last == 0 || last < write.order.Number:
+	case write.order.Form == deleteForm && deleted == write.order.Number && last == deleted:
+		return nil, errDayDeleteRepeated
+	default:
+		return nil, ErrDaySaveReplaced
 	}
 	txService.ordered = write
 	return txService, nil
 }
 
 func (write *orderedDayWrite) settle(err error) error {
-	if err != nil {
-		return err
+	if err == nil && write.order.Page != "" {
+		key := savedFormKey{userID: write.userID, page: write.order.Page, day: write.day, form: write.order.Form}
+		write.service.saves.add(key, write.order.Number, write.left, write.now)
 	}
-	for _, id := range write.order.Replaces {
-		write.service.replaced.add(write.userID, id, struct{}{}, write.now)
-	}
-	if write.order.ID != "" {
-		write.service.landed.add(write.userID, write.order.ID, write.left, write.now)
-	}
-	return nil
+	return err
 }
 
 func (write *orderedDayWrite) digest(part string, value any) [sha256.Size]byte {
@@ -234,17 +277,16 @@ func (write *orderedDayWrite) leaves(part string, value any) {
 	write.left[part] = write.digest(part, value)
 }
 
-// leftByReplaced reports whether value is what a save this one replaces, and
-// that landed first, left in part.
+// leftByReplaced reports whether value is what the page's own earlier writes, of
+// those it has no answer to, last left in part.
 func (write *orderedDayWrite) leftByReplaced(part string, value any) bool {
-	if len(write.landed) == 0 {
-		return false
+	var latest leftPart
+	for _, saved := range write.earlier {
+		if left, ok := saved.left[part]; ok && left.number >= write.order.OpenFrom && left.number > latest.number {
+			latest = left
+		}
 	}
-	digest := write.digest(part, value)
-	return slices.ContainsFunc(write.landed, func(landed landedSave) bool {
-		left, ok := landed[part]
-		return ok && left == digest
-	})
+	return latest.number > 0 && latest.digest == write.digest(part, value)
 }
 
 // shownParts are the parts of a day its page was shown as they stand now.
@@ -257,13 +299,14 @@ type shownParts struct {
 
 // shows compares sent, what the page was shown, with the day as it is: a part
 // holds when it is the same, or is what a save this one replaces answered with.
-// The page sends the parts whole, so an empty one holds nothing.
+// The days a delete takes along have to be the same: its question named their
+// number. The page sends the parts whole, so an empty one holds nothing.
 func (write *orderedDayWrite) shows(sent DayShown, before DayShown) shownParts {
 	return shownParts{
 		content:   sent.Content == before.Content || write.leftByReplaced(shownContentPart, before.Content),
 		periodOff: sent.PeriodOff == before.PeriodOff || write.leftByReplaced(shownPeriodOffPart, before.PeriodOff),
 		details:   sent.Details == before.Details || write.leftByReplaced(shownDetailsPart, before.Details),
-		deletes:   sent.Delete == before.Delete || write.leftByReplaced(shownDeletePart, before.Delete),
+		deletes:   sent.Delete == before.Delete,
 	}
 }
 
@@ -275,7 +318,7 @@ func (write *orderedDayWrite) shows(sent DayShown, before DayShown) shownParts {
 // takes one.
 func (service *DayService) noteLeft(ctx context.Context, dayStart time.Time, before *DayEntryInput, fields DayEntryFields, held shownParts, location *time.Location) (DayShown, error) {
 	write := service.ordered
-	if write.order.ID != "" {
+	if write.order.Page != "" {
 		row, _, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, write.userID, dayStart, dayStart.AddDate(0, 0, 1))
 		if err != nil {
 			return DayShown{}, ErrDayEntryLoadFailed
@@ -288,7 +331,7 @@ func (service *DayService) noteLeft(ctx context.Context, dayStart time.Time, bef
 			}
 		}
 	}
-	if !held.content && (write.order.ID == "" || (!held.periodOff && !held.details && !held.deletes)) {
+	if !held.content && (write.order.Page == "" || (!held.periodOff && !held.details)) {
 		return DayShown{}, nil
 	}
 	next, err := service.dayShownNow(ctx, write.userID, dayStart, write.now, location)
@@ -303,9 +346,6 @@ func (service *DayService) noteLeft(ctx context.Context, dayStart time.Time, bef
 	}
 	if held.details {
 		write.leaves(shownDetailsPart, next.Details)
-	}
-	if held.deletes {
-		write.leaves(shownDeletePart, next.Delete)
 	}
 	return next, nil
 }

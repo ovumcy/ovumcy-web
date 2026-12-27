@@ -60,6 +60,7 @@
   "range.decrease": "Reducir: %s",
   "range.increase": "Aumentar: %s",
   "form_refusal.title": "No se pudo enviar el formulario",
+  "form_refusal.typed_note": "Tu nota. Cópiala antes de volver.",
   "auth.email": "Correo electrónico",
   "auth.password": "Contraseña",
   "validation.required": "Completa este campo.",
