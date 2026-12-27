@@ -189,7 +189,7 @@ func TestEndedSessionDaySaveIsKeptAndSavedAfterSigningIn(t *testing.T) {
 		"ended a moment ago": func(t *testing.T, scene endedEntryScene) {
 			endSessionsAgo(t, scene.database, scene.user.ID, time.Second)
 		},
-		"password changed or data cleared": func(t *testing.T, scene endedEntryScene) {
+		"session version raised": func(t *testing.T, scene endedEntryScene) {
 			bumpSessionVersion(t, scene.database, scene.user.ID)
 		},
 	} {

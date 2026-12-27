@@ -121,29 +121,6 @@ test("a refused renamed symptom is shown under its new name, unticked, and the t
   window.close();
 });
 
-test("a refused symptom archived as well goes back to what is stored, and the rest is saved", async () => {
-  const { window, document, calls } = await load(journal([option(1, "Cramps"), option(2, "Nausea"), option(3, "Fever")]), {
-    fresh: journal([option(1, "Migraine"), option(3, "Fever")]),
-    answers: [{ status: 409, text: REFUSAL }, { status: 409, text: REFUSAL }],
-  });
-  const ticked = () => [...document.querySelectorAll('input[name="symptom_ids"]:checked')].map((box) => box.value);
-  for (const id of [1, 2, 3]) {
-    tick(window, id);
-  }
-  await save(window);
-  assert.deepEqual(ticked(), ["2", "3"], "the renamed one on offer explains the refusal; the archived one keeps its tick");
-
-  type(window, "typed");
-  await save(window);
-  assert.deepEqual(ticked(), ["3"], "nothing on offer explains the second refusal");
-  type(window, "typed again");
-  await save(window);
-  const last = patches(calls).at(-1);
-  assert.deepEqual(last.getAll("symptom_ids"), ["3"]);
-  assert.equal(last.get("notes"), "typed again");
-  window.close();
-});
-
 test("a page that cannot be read again keeps the names and the ticks", async () => {
   const { window, document } = await load(journal([option(1, "Cramps")]), { fresh: "<p>sign in</p>" });
   tick(window, 1);

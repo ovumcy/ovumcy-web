@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -42,6 +43,10 @@ func TestASymptomWhoseNameCannotBeReadIsNotTicked(t *testing.T) {
 	}
 	if err := check(names, 8); !errors.Is(err, ErrDaySymptomRenamed) {
 		t.Fatalf("a symptom the page does not name: %v", err)
+	}
+	names.symptoms = append(names.symptoms, models.SymptomType{ID: 9, Name: "Fever"})
+	if err := check(names, 7, 8, 9); !errors.Is(err, ErrDaySymptomRenamed) || !slices.Equal(page.Renamed, []uint{8, 9}) {
+		t.Fatalf("two of three: %v, named %v", err, page.Renamed)
 	}
 }
 

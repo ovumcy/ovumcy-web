@@ -3597,6 +3597,8 @@ paths:
 
             The key is `day symptom renamed` (`daylog.save_symptom_renamed`) when a symptom the
             request adds or takes off no longer has the name its `shown_symptom` states.
+            An HTMX caller also gets the ids of those symptoms, and of no other, in
+            `X-Ovumcy-Symptoms-Renamed`, separated by commas.
 
             A browser form submitted without JavaScript gets the localized message as a page.
             That page gives back the note the form was sent and no other field; the page it
