@@ -367,7 +367,8 @@ func TestEndedSessionShowsNoEntryWithoutProofOfAccount(t *testing.T) {
 				t.Fatalf("delete the account: %v", err)
 			}
 		}},
-		"a delete": {prepare: func(t *testing.T, scene *endedEntryScene, _ models.User, _ string) { idle(t, scene) }, typed: url.Values{"_method": {"DELETE"}}},
+		"a delete":       {prepare: func(t *testing.T, scene *endedEntryScene, _ models.User, _ string) { idle(t, scene) }, typed: url.Values{"_method": {"DELETE"}}},
+		"a partial save": {prepare: func(t *testing.T, scene *endedEntryScene, _ models.User, _ string) { idle(t, scene) }, typed: url.Values{"_method": {"PATCH"}}},
 		"a cycle-start mark": {prepare: func(t *testing.T, scene *endedEntryScene, _ models.User, _ string) {
 			idle(t, scene)
 			scene.form.action = "/api/v1/days/" + scene.iso + "/cycle-start"
@@ -541,6 +542,39 @@ func TestSessionEndedDuringADaySaveKeepsTheEntry(t *testing.T) {
 		t.Fatalf("entry = %q, %v", note, page.fields)
 	}
 	assertRefusalLeavesTheSessionCookie(t, response, handler)
+}
+
+// TestRefusalOtherThanSignedOutShowsNoKeptEntry: the request deadline answers
+// after the entry was kept. Its page says nothing of signing in, so it does not
+// carry the form that does.
+func TestRefusalOtherThanSignedOutShowsNoKeptEntry(t *testing.T) {
+	t.Parallel()
+
+	handler, _, _, owner := newOwnerSessionRefusalHarness(t)
+	app := fiber.New()
+	app.Use(MethodOverride(handler))
+	app.Use(handler.LanguageMiddleware)
+	app.Use(RequestDeadlineGuard(time.Millisecond, handler))
+	kept := false
+	app.Put("/api/v1/days/:date", func(c fiber.Ctx) error {
+		<-c.Context().Done()
+		kept = handler.keepRefusedDayEntry(c, owner.ID)
+		return handler.apiError(c, unauthorizedErrorSpec())
+	})
+	binding, err := handler.dayFormAccountBinding(&owner)
+	if err != nil {
+		t.Fatalf("binding: %v", err)
+	}
+	form := noJSForm{action: "/api/v1/days/2026-10-02", fields: url.Values{"_method": {"PUT"}, dayFormAccountWireName: {binding}}}
+	response := form.submit(t, app, url.Values{"notes": {endedEntryNote}})
+	body := mustReadBodyString(t, response.Body)
+	assertStatusCode(t, response, http.StatusServiceUnavailable)
+	if !kept {
+		t.Fatal("the entry was never kept, so this test proves nothing")
+	}
+	if strings.Contains(body, "data-refused-entry") || strings.Contains(body, "slept") {
+		t.Fatalf("the timeout page carries the entry: %s", body)
+	}
 }
 
 // TestEndedSessionEntryCarriesEveryFieldOfTheDayForms reads the names off the

@@ -15,8 +15,7 @@ import (
 // refusedDayEntry is a day entry posted without JavaScript after its session
 // ended, as the refusal page posts it again once its owner has signed in.
 type refusedDayEntry struct {
-	Action  string
-	Method  string
+	Date    string
 	Account string
 	Fields  []refusedDayField
 	HasNote bool
@@ -54,9 +53,10 @@ func isDayEntryFieldName(name string) bool {
 }
 
 // plainDaySaveDate is the day a browser form without JavaScript saves; false for
-// every other request, the delete and the cycle-start mark of a day included.
+// every other request, the delete and the cycle-start mark of a day included. The
+// rendered day forms save the whole day, with PUT.
 func plainDaySaveDate(c fiber.Ctx) (time.Time, bool) {
-	if !arrivedAsOverriddenFormPost(c) || (c.Method() != fiber.MethodPut && c.Method() != fiber.MethodPatch) {
+	if !arrivedAsOverriddenFormPost(c) || c.Method() != fiber.MethodPut {
 		return time.Time{}, false
 	}
 	if _, page := plainPageFormBackPath(c); !page {
@@ -112,7 +112,7 @@ func (handler *Handler) keepRefusedDayEntry(c fiber.Ctx, userID uint) bool {
 	if err != nil {
 		return false // codecov:ignore -- a binding of this id matched above
 	}
-	entry := &refusedDayEntry{Action: "/api/v1/days/" + day.Format("2006-01-02"), Method: c.Method(), Account: binding}
+	entry := &refusedDayEntry{Date: day.Format("2006-01-02"), Account: binding}
 	// MethodOverride routes an urlencoded form only, so PostArgs is the whole of it.
 	c.RequestCtx().PostArgs().All()(func(key, value []byte) bool {
 		name := string(key)

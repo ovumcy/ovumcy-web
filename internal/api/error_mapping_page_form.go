@@ -108,7 +108,10 @@ func (handler *Handler) sendRefusalPage(c fiber.Ctx, spec APIErrorSpec, back str
 		return sendStatusFragmentWithBackLink(c, spec, back)
 	}
 	message, flashKey := localizedStatusError(c, spec)
-	entry := keptDayEntry(c)
+	var entry *refusedDayEntry
+	if isSignedOutRefusal(spec) {
+		entry = keptDayEntry(c)
+	}
 	_, daySave := plainDaySaveDate(c)
 	payload := handler.withTemplateDefaults(c, fiber.Map{
 		"Title":          localizedPageTitle(currentMessages(c), "app.name", "Ovumcy"),

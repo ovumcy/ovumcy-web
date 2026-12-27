@@ -3534,26 +3534,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DailyLog' }
-        '401':
-          description: |
-            Missing or invalid session cookie.
-
-            A browser form submitted without JavaScript — a `POST` carrying the hidden
-            `_method=PATCH` field, with an `Accept` that names `text/html` — gets this status as
-            a page when the cookie it carries is of a session that has ended (unused past its
-            limit, ended from another device or by a password change) and every
-            `day_form_account` it sends names the account of that cookie. The page holds the
-            sent day fields in a form that sends them again after a sign-in; nothing of them is
-            stored. Any other form of that kind without a valid session is redirected `303` to
-            `/login`.
-          content:
-            text/html:
-              schema: { type: string }
-            application/json:
-              schema: { $ref: '#/components/schemas/ApiError' }
-              example:
-                error: "unauthorized"
-                error_detail: { key: "unauthorized", category: "unauthorized", target: "global" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
           description: |
             The caller is not the owner, or the request was refused before the handler runs
