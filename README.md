@@ -100,6 +100,11 @@ For production-style setups:
 - for Postgres, start from [docs/examples/postgres/docker-compose.yml](docs/examples/postgres/docker-compose.yml) and [docs/examples/postgres/.env.example](docs/examples/postgres/.env.example);
 - choose one storage engine per deployment: there is no SQLite-to-Postgres migration tool yet.
 
+> **Upgrading to v3.1.0?** Back up the database **and** its `SECRET_KEY` with the server stopped, then read [Upgrading to 3.1.0](docs/self-hosted.md#upgrading-to-310) before the first start. The change most likely to stop you:
+> - **`COOKIE_SECURE` is on when it is unset.** On a server opened over plain `http://` nobody can sign in until you set `COOKIE_SECURE=false`. If `PUBLIC_BASE_URL` starts with `http://`, the server refuses to start and names both settings.
+>
+> From a release older than v3.0.0, read the next box as well.
+
 > **Upgrading to v3.0.0?** Back up the database **and** its `SECRET_KEY` with the server stopped, then read these before the first start (operator detail: [Upgrading to 3.0.0](docs/self-hosted.md#upgrading-to-300)):
 > - **API clients:** `/api/v1/*` changes in place: **Breaking Changes** in [CHANGELOG.md](CHANGELOG.md), contract in [docs/openapi.yaml](docs/openapi.yaml).
 > - **Sign-up closes after the first account** unless `REGISTRATION_MODE=open` is set; `OIDC_AUTO_PROVISION=true` refuses to start without it.
