@@ -11,7 +11,8 @@ import {
 /**
  * What the page says about a save is what the database holds: a conflict answered
  * on a page opened while Settings hid some fields keeps their stored values, one
- * answered on a page opened before a symptom was added keeps that symptom, a save
+ * answered on a page opened before a symptom was added keeps that symptom, a refusal
+ * for a renamed symptom keeps the ticks of the ones only archived since, a save
  * that arrives long after later ones never puts its own value back, and an answer
  * that arrives after a newer save's leaves the day clearable.
  */
@@ -28,13 +29,14 @@ const HIDEABLE = {
   notes: 'stored note',
 };
 
-async function sendJSON(page: Page, path: string, data: object): Promise<void> {
+async function sendJSON(page: Page, path: string, data: object, method = 'PATCH'): Promise<void> {
   const csrf = (await page.locator('meta[name="csrf-token"]').getAttribute('content')) ?? '';
-  const response = await page.request.patch(path, {
+  const response = await page.request.fetch(path, {
+    method,
     headers: { ...apiOriginHeader(page), 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
     data,
   });
-  expect(response.status(), `PATCH ${path}`).toBeLessThan(400);
+  expect(response.status(), `${method} ${path}`).toBeLessThan(400);
 }
 
 async function showEveryField(page: Page, shown: boolean): Promise<void> {
@@ -206,6 +208,65 @@ test.describe('a day save says what is stored', () => {
         expect(stored).toMatchObject({ mood: 3 });
         expect([...(stored.symptom_ids as number[])].sort((a, b) => a - b)).toEqual(kept.sort((a, b) => a - b));
         await expect(page.locator(`${form} input[name="symptom_ids"][value="${addedID}"]`)).toBeChecked();
+      });
+    }
+  }
+
+  for (const surface of ['dashboard', 'calendar'] as const) {
+    for (const conflict of [false, true]) {
+      const way = conflict ? 'after "mine"' : 'in a plain save';
+      test(`an archived symptom on the ${surface} keeps its tick beside a renamed one, ${way}`, async ({ page }) => {
+        const form = surface === 'dashboard' ? '[data-dashboard-save-form]' : '[data-day-editor-form]';
+        for (const name of ['Amber', 'Blue']) {
+          await sendJSON(page, '/api/v1/symptoms', { name }, 'POST');
+        }
+        if (surface === 'calendar') {
+          await openCalendarDayEditor(page, today);
+        } else {
+          await page.goto('/dashboard');
+        }
+        await page.locator(form).evaluate((node) => {
+          node.querySelectorAll('details').forEach((details) => {
+            details.open = true;
+          });
+        });
+        const box = (name: string) => page.locator(`${form} input[data-symptom-name="${name}"]`);
+        const amber = Number(await box('Amber').getAttribute('value'));
+        const blue = Number(await box('Blue').getAttribute('value'));
+        const save = async () => {
+          if (surface === 'calendar') {
+            await page.locator(`${form} button[data-save-button]`).click();
+          }
+        };
+        const nextSave = () => page.waitForResponse((response) => isDayPatch(response.request(), today));
+
+        await sendJSON(page, `/api/v1/symptoms/${amber}`, { name: 'Ochre' });
+        await sendJSON(page, `/api/v1/symptoms/${amber}`, {}, 'DELETE');
+        await sendJSON(page, `/api/v1/symptoms/${blue}`, {}, 'DELETE');
+        const kept = conflict ? [blue, await tickNewSymptomElsewhere(page, today, 'Added elsewhere')] : [blue];
+
+        let refused = nextSave();
+        await page.locator(`${form} label.choice-option`).filter({ has: box('Blue') }).click();
+        await page.locator(`${form} label.choice-option`).filter({ has: box('Amber') }).click();
+        await save();
+        expect((await refused).status()).toBe(409);
+        if (conflict) {
+          refused = nextSave();
+          await page.locator('[data-day-conflict-choice="mine"]').click();
+          expect((await refused).status()).toBe(409);
+        }
+        await expect(page.locator(`${form} [data-notice-key="daylog.save_symptom_renamed"]`)).toBeVisible();
+        await expect(box('Amber')).not.toBeChecked();
+        await expect(box('Blue')).toBeChecked();
+
+        const accepted = nextSave();
+        await page.locator(`${form} [name="notes"]`).fill('saved after the refusal');
+        await save();
+        expect((await accepted).status()).toBe(200);
+        const stored = await storedDay(page, today);
+        expect(stored).toMatchObject({ notes: 'saved after the refusal' });
+        expect([...(stored.symptom_ids as number[])].sort((a, b) => a - b)).toEqual(kept.sort((a, b) => a - b));
+        await expect(box('Blue')).toBeChecked();
       });
     }
   }

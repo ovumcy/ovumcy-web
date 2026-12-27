@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,10 @@ const (
 	// symptomShownField names, once per symptom the form offers, the name it was
 	// shown under: "<id>.<services.SymptomNameShown>".
 	symptomShownField = "shown_symptom"
+	// symptomsRenamedHeader names the symptoms a save was refused for
+	// (services.ErrDaySymptomRenamed), comma separated ids. The page cannot tell
+	// them by reading the day again: a symptom missing there may only be archived.
+	symptomsRenamedHeader = "X-Ovumcy-Symptoms-Renamed"
 	// deleteHiddenField lists the kinds of hidden data the delete question named
 	// (services.HiddenDayKinds), comma separated.
 	deleteHiddenField = "delete_hidden"
@@ -53,11 +58,26 @@ func setDayShownHeader(c fiber.Ctx, shown *services.PageDayShown) {
 // setRefusedDayWriteHeaders prepares the answer to a refused day write. A
 // refused un-tick carries the question the toggle asks now and the fingerprint
 // that answers it, so the open form can ask it instead of repeating the old one.
+// A save refused for renamed symptoms names them.
 func (handler *Handler) setRefusedDayWriteHeaders(c fiber.Ctx, request upsertDayRequest, err error) {
-	if isHTMX(c) && errors.Is(err, services.ErrDayPeriodOffChanged) {
+	if !isHTMX(c) {
+		return
+	}
+	switch {
+	case errors.Is(err, services.ErrDayPeriodOffChanged):
 		handler.setCurrentPeriodOffHeaders(c, request.user, request.day, request.location)
 		setDayShownHeader(c, request.shown)
+	case errors.Is(err, services.ErrDaySymptomRenamed):
+		c.Set(symptomsRenamedHeader, joinSymptomIDs(request.shown.Renamed))
 	}
+}
+
+func joinSymptomIDs(ids []uint) string {
+	parts := make([]string, len(ids))
+	for index, id := range ids {
+		parts[index] = strconv.FormatUint(uint64(id), 10)
+	}
+	return strings.Join(parts, ",")
 }
 
 // setCurrentPeriodOffHeaders sends the question the day's period toggle asks

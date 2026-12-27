@@ -46,10 +46,14 @@ func (service *DayService) refuseRenamedSymptoms(ctx context.Context, userID uin
 	if err != nil {
 		return ErrDayEntryLoadFailed
 	}
+	page.Renamed = nil
 	for _, symptom := range symptoms {
 		if changed(symptom.ID) && page.Symptoms[symptom.ID] != SymptomNameShown(symptom.Name) {
-			return ErrDaySymptomRenamed
+			page.Renamed = append(page.Renamed, symptom.ID)
 		}
+	}
+	if len(page.Renamed) > 0 {
+		return ErrDaySymptomRenamed
 	}
 	return nil
 }

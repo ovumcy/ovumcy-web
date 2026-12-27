@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/i18n"
 	"github.com/ovumcy/ovumcy-web/internal/models"
@@ -319,6 +320,9 @@ func assertRenamedSymptom(t *testing.T, postgres bool) {
 				if body, _ := io.ReadAll(response.Body); !strings.Contains(string(body), "has been renamed since") {
 					t.Fatalf("the refusal does not say why: %q", body)
 				}
+				if named := response.Header.Get(symptomsRenamedHeader); named != page.symptom(item.renamed) {
+					t.Fatalf("the refusal names %q, want %q", named, page.symptom(item.renamed))
+				}
 				// The page that shows the new name writes it.
 				item.form.Set("shown_day", page.shown(t))
 				item.form["shown_symptom"] = names(t)
@@ -341,6 +345,26 @@ func assertRenamedSymptom(t *testing.T, postgres bool) {
 		page.reset(t, &models.DailyLog{Mood: 3}, false)
 		if response := page.send(t, http.MethodPatch, url.Values{"symptom_ids": {one}}); response.StatusCode != http.StatusOK || len(page.stored(t).SymptomIDs) != 1 {
 			t.Fatalf("status %d", response.StatusCode)
+		}
+	})
+	t.Run("the refusal names every renamed one and no archived one", func(t *testing.T) {
+		three := page.symptom(2)
+		page.reset(t, &models.DailyLog{Mood: 3}, false)
+		tick := url.Values{"symptom_ids": {one, two, three}, "base_symptom_ids": {""}, "shown_day": {page.shown(t)}, "shown_symptom": names(t)}
+		rename(t, 0, "Amber")
+		rename(t, 2, "Coral")
+		if err := page.db.Model(&models.SymptomType{}).Where("id IN ?", []uint{page.symptoms[1].ID, page.symptoms[2].ID}).Update("archived_at", time.Now().UTC()).Error; err != nil {
+			t.Fatalf("archive: %v", err)
+		}
+		response := page.send(t, http.MethodPatch, tick)
+		if named := response.Header.Get(symptomsRenamedHeader); response.StatusCode != http.StatusConflict || named != one+","+three {
+			t.Fatalf("status %d, named %q, want %q", response.StatusCode, named, one+","+three)
+		}
+		tick["symptom_ids"] = []string{two}
+		response = page.send(t, http.MethodPatch, tick)
+		stored := page.stored(t).SymptomIDs
+		if named := response.Header.Get(symptomsRenamedHeader); response.StatusCode != http.StatusOK || named != "" || !slices.Equal(stored, []uint{page.symptoms[1].ID}) {
+			t.Fatalf("the archived one alone: status %d, named %q, stored %v", response.StatusCode, named, stored)
 		}
 	})
 }

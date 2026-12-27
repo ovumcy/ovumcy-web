@@ -349,7 +349,7 @@
   // A 403 from the CSRF check is the token this page holds having gone stale (see
   // refreshCSRFToken): the notice is rendered first, and the token is
   // re-read behind it so the retry the notice offers carries a valid one.
-  function failDashboardAutosave(form, responseText, status) {
+  function failDashboardAutosave(form, responseText, status, renamedSymptoms) {
     var refusal = readServerRefusal(status, responseText);
     var parsed = refusal.error;
     var message = parsed ? String(parsed.text || "").trim() : "";
@@ -358,7 +358,7 @@
     form.__ovumcySaveRefused = true;
     setDashboardAutosaveIndicator(form, "error");
     if (message) {
-      renderDaySaveFailure(form, message, "rejected", parsed.key);
+      renderDaySaveFailure(form, message, "rejected", parsed.key, renamedSymptoms);
     } else {
       renderDaySaveUnreachable(form);
     }
@@ -1084,7 +1084,7 @@
           if (isReplacedDaySaveRefusal(text)) {
             return false;
           }
-          failDashboardAutosave(form, text, response.status);
+          failDashboardAutosave(form, text, response.status, response.headers.get("X-Ovumcy-Symptoms-Renamed"));
           // Only a refused un-tick answers a refusal with a new shown_day.
           if (response.headers.get("X-Ovumcy-Day-Shown")) {
             window.__ovumcyRevertRefusedPeriodOff(form, response.headers.get("X-Ovumcy-Day-Shown"), response.headers.get("X-Ovumcy-Period-Off-Confirm"), response.headers.get("X-Ovumcy-Period-Off-Confirm-Key"));
@@ -1940,7 +1940,9 @@
     out.push([key, DAY_PATCH_EXPLICIT_FALSE.indexOf(field) !== -1 ? "false" : ""]);
   }
 
-  function dayPatchEntries(form, currentEntries, baseEntries) {
+  // shownSymptoms: the names on screen when the save was pressed, now when not
+  // given.
+  function dayPatchEntries(form, currentEntries, baseEntries, shownSymptoms) {
     var current = groupDayEntries(currentEntries);
     var base = groupDayEntries(baseEntries);
     var changed = changedDayFieldNames(currentEntries, baseEntries);
@@ -1967,8 +1969,8 @@
       pushDayPatchField(out, DAY_PATCH_BASE_PREFIX + name, name, base.values[name]);
     });
     if (changed.indexOf("symptom_ids") !== -1) {
-      shownSymptomInputs(form).forEach(function (input) {
-        out.push([SYMPTOM_SHOWN_FIELD, input.value]);
+      (shownSymptoms || shownSymptomValues(form)).forEach(function (value) {
+        out.push([SYMPTOM_SHOWN_FIELD, value]);
       });
     }
     return out;
@@ -2033,6 +2035,7 @@
       sent: sent.filter(function (entry) {
         return entry[0] !== "csrf_token" && entry[0] !== SYMPTOM_SHOWN_FIELD;
       }),
+      shownSymptoms: shownSymptomValues(form),
       version: form.__ovumcyAutosaveVersion || 0,
       held: !!form.__ovumcyDayPatchSentEntries
     };
@@ -2048,7 +2051,8 @@
   }
 
   // A held save's body was built before the open one was answered. What was
-  // pressed is compared again with what that answer left.
+  // pressed is compared again with what that answer left. A symptom goes out
+  // under the name it was chosen under, also when the form shows another since.
   function issueHeldDayPatch(event) {
     var ctx = htmxDetail(event).ctx;
     var patch = ctx ? ctx.ovumcyDayPatch : null;
@@ -2062,7 +2066,7 @@
     patch.sent = patch.sent.map(function (entry) {
       return entry[0] === "shown_day" ? [entry[0], shownDayValue(form)] : entry;
     });
-    body = new URLSearchParams(dayPatchEntries(form, patch.sent, dayFormBaseEntries(form)));
+    body = new URLSearchParams(dayPatchEntries(form, patch.sent, dayFormBaseEntries(form), patch.shownSymptoms));
     token = ctx.request.body && ctx.request.body.get("csrf_token");
     if (token) {
       body.set("csrf_token", token);
@@ -2162,15 +2166,19 @@
       : [];
   }
 
+  function shownSymptomValues(form) {
+    return shownSymptomInputs(form).map(function (input) {
+      return input.value;
+    });
+  }
+
   // The options of form take the names freshForm shows. A renamed one goes back
   // to what is stored: its owner chose the old name, and answers for the new one.
-  // When no renamed one was chosen among those freshForm offers, the refused one
-  // is archived as well and has no new name to show: only its choice goes back.
-  function adoptSymptomNames(form, freshForm) {
+  // One freshForm does not offer is archived, which says nothing of its name: its
+  // choice goes back only when the refusal names it (refused, a list of ids).
+  function adoptSymptomNames(form, freshForm, refused) {
     var stored = groupDayEntries(dayFormBaseEntries(form)).values.symptom_ids || [];
     var fresh = Object.create(null);
-    var found = false;
-    var missing = [];
     shownSymptomInputs(freshForm).forEach(function (input) {
       fresh[input.value.split(".")[0]] = input;
     });
@@ -2185,12 +2193,13 @@
       option = input.closest(".choice-option");
       box = option.querySelector('input[name="symptom_ids"]');
       if (!fresh[id]) {
-        missing.push(box);
+        if (refused.indexOf(id) !== -1) {
+          box.checked = stored.indexOf(id) !== -1;
+        }
         return;
       }
       input.value = fresh[id].value;
       freshOption = fresh[id].closest(".choice-option");
-      found = found || box.checked !== (stored.indexOf(id) !== -1);
       box.checked = stored.indexOf(id) !== -1;
       box.setAttribute("data-symptom-name", freshOption.querySelector('input[name="symptom_ids"]').getAttribute("data-symptom-name") || "");
       option.querySelector(".chip").setAttribute("title", freshOption.querySelector(".chip").getAttribute("title") || "");
@@ -2198,17 +2207,12 @@
         option.querySelector(part).textContent = freshOption.querySelector(part).textContent;
       });
     });
-    if (!found) {
-      missing.forEach(function (box) {
-        box.checked = stored.indexOf(box.value) !== -1;
-      });
-    }
   }
 
   // A save was refused because a symptom it changes was renamed. The rest of the
   // form, its bases and what it was shown stay as they are, so the next save of
   // it is judged by the same rules.
-  function refreshRenamedSymptoms(form) {
+  function refreshRenamedSymptoms(form, refused) {
     var url = String(form.getAttribute("data-day-conflict-refresh-url") || "").trim();
     var headers = dashboardRequestHeaders(form);
     if (!url || typeof window.fetch !== "function") {
@@ -2225,7 +2229,7 @@
       if (!fresh || fresh.getAttribute("hx-put") !== form.getAttribute("hx-put")) {
         return false;
       }
-      adoptSymptomNames(form, fresh);
+      adoptSymptomNames(form, fresh, String(refused || "").split(","));
       return true;
     }).catch(function () {
       // The names on screen stay, and the next save is refused the same way.

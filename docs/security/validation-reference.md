@@ -66,8 +66,9 @@ A restored file is read more leniently in some places and more strictly in other
   `shown_day` deletes the day as before.
 - **Symptom renamed since the page was opened.** A day form sends a symptom by its id, and with it a
   fingerprint of the name it was shown under (`shown_symptom`). A page write that adds or takes off a
-  symptom whose name has changed since is refused whole; the page then shows the new name, that symptom goes
-  back to what is stored, and everything else typed stays. A symptom the write leaves alone is not checked.
+  symptom whose name has changed since is refused whole. The refusal names those symptoms by id: they go back
+  to what is stored, the page shows the new name of each one it still offers, and everything else chosen or
+  typed stays, a symptom only archived since included. A symptom the write leaves alone is not checked.
   Without JavaScript the refusal is a page of its own. It does not say the new name; the day it links back to
   does. The next point says what it gives back.
 - **What a refused day save gives back without JavaScript.** What is given back is in that answer's body alone,

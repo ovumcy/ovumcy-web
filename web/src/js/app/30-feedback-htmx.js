@@ -487,7 +487,8 @@
     });
   }
 
-  function renderDaySaveFailure(form, message, origin, messageKey) {
+  // renamedSymptoms is the refusal's X-Ovumcy-Symptoms-Renamed.
+  function renderDaySaveFailure(form, message, origin, messageKey, renamedSymptoms) {
     var target = form && form.querySelector ? form.querySelector(".save-status") : null;
     if (!target || !message) {
       return false;
@@ -501,7 +502,7 @@
       reopenCycleStartQuestion(form);
     }
     if (messageKey === SYMPTOM_RENAMED_NOTICE_KEY && typeof window.__ovumcyRefreshRenamedSymptoms === "function") {
-      window.__ovumcyRefreshRenamedSymptoms(form);
+      window.__ovumcyRefreshRenamedSymptoms(form, renamedSymptoms);
     }
     if (messageKey === CSRF_REFUSED_NOTICE_KEY) {
       // The transport's own copy tells the owner to reload, which discards the
@@ -1217,7 +1218,7 @@
         // owner gets the retry, and the typed entry is left alone.
         var serverMessage = serverError ? String(serverError.text || "").trim() : "";
         var rendered = serverMessage
-          ? renderDaySaveFailure(dayForm, serverMessage, "rejected", serverError.key)
+          ? renderDaySaveFailure(dayForm, serverMessage, "rejected", serverError.key, xhr.getResponseHeader("X-Ovumcy-Symptoms-Renamed"))
           : renderDaySaveUnreachable(dayForm);
         if (rendered) {
           return;

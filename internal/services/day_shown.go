@@ -120,6 +120,9 @@ type PageDayShown struct {
 	Hidden PageHiddenDay
 	// Symptoms is the name the page showed each symptom under (SymptomNameShown).
 	Symptoms map[uint]string
+	// Renamed is set by a write refused with ErrDaySymptomRenamed: every symptom
+	// it changes whose name is not the one the page showed.
+	Renamed []uint
 }
 
 // dayShownNow fingerprints the day as this transaction holds it.
