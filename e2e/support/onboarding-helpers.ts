@@ -38,6 +38,8 @@ export function onboardingShortcut(page: Page, name: 'today' | 'yesterday'): Loc
 export async function selectOnboardingStartDate(page: Page, isoDate: string): Promise<void> {
   const picker = onboardingPicker(page);
   await expect(picker).toBeVisible();
+  // The page arrives with this empty; app.js fills it once the picker works.
+  await expect(picker).toHaveAttribute('data-onboarding-visible-month', /^\d{4}-\d{2}$/);
 
   const targetMonth = isoDate.slice(0, 7);
   for (let attempt = 0; attempt < 24; attempt += 1) {
