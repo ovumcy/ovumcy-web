@@ -163,6 +163,28 @@ test("a save stored before its second copy was refused is still replaced", async
   }
 });
 
+test("a save refused as replaced by its own second copy is still replaced", async () => {
+  const page = await load(CALENDAR_PAGE);
+  try {
+    page.type("B");
+    const { detail: open, fire } = page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
+    await page.leave();
+    const { number } = orderOf(page.calls[0].body);
+    page.calls[0].fail();
+    await settle();
+    open.ctx.response = { status: 409, headers: { get: () => null } };
+    open.ctx.text = REPLACED;
+    fire("htmx:finally:request");
+
+    page.type("A");
+    const { detail } = page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
+    assert.equal(orderOf(detail.ctx.request.body).open, number);
+    assert.equal(detail.ctx.request.body.get("notes"), "A");
+  } finally {
+    page.dom.window.close();
+  }
+});
+
 test("an answered save is not counted as open", async () => {
   const page = await load();
   try {
