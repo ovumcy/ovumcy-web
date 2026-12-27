@@ -388,6 +388,12 @@ func newOvumcyErrorHandler(handler *api.Handler, hstsEnabled bool) fiber.ErrorHa
 			log.Printf("request rejected: %d — the request head did not parse", fiberErr.Code)
 		}
 		if fiberErr.Code == fiber.StatusRequestEntityTooLarge {
+			// The slot is already given back here, so with no declared length
+			// nothing tells a restore past 16 MiB from one that found no slot.
+			// Both get the 413 that docs/export.md promises.
+			if c.Request().Header.ContentLength() == -1 {
+				return handler.RespondRequestEntityTooLarge(c)
+			}
 			return handler.RespondRequestBodyOverLimit(c)
 		}
 		return handler.RespondTransportError(c, fiberErr.Code)

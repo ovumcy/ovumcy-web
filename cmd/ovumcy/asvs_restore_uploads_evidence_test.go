@@ -228,6 +228,23 @@ func TestLargeRestoresAreLimitedPerAccountAndInAll(t *testing.T) {
 	waitForRestoreStatus(t, http.StatusForbidden, func() int { return complete(other) })
 }
 
+// A restore that had its slot and still ran past 16 MiB is too large, not one too
+// many: a client told 429 would send the same file again and again.
+func TestARestorePastItsCapIsTooLargeWithEverySlotFree(t *testing.T) {
+	app, cookies := newRestoreUploadTestApp(t, 1)
+	address := listenRawTestApp(t, app)
+	pastCap := fmt.Sprintf("%x\r\n", largeRestoreBytes+1)
+	for _, tc := range []struct{ name, framing, body string }{
+		{"declared", declaredLength(largeRestoreBytes + 1), ""},
+		{"chunked", "Transfer-Encoding: chunked", pastCap},
+		{"chunked, gzip", "Transfer-Encoding: chunked\r\nContent-Encoding: gzip", pastCap},
+	} {
+		if status, _ := readAnswer(t, sendRestore(t, address, cookies[0], tc.framing, tc.body), 5*time.Second); status != http.StatusRequestEntityTooLarge {
+			t.Errorf("%s: status %d, want %d", tc.name, status, http.StatusRequestEntityTooLarge)
+		}
+	}
+}
+
 // A slot comes back however the request ends, so a finished or broken restore
 // does not refuse the account's next one.
 func TestARestoreSlotComesBackHoweverTheRequestEnds(t *testing.T) {
