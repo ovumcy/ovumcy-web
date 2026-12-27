@@ -9,6 +9,566 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 *New entries accumulate as per-pull-request fragments in [changelog.d/](changelog.d/) and are assembled here at release.*
 
+## [3.1.0] - 2026-12-27
+
+Ovumcy 3.1 tightens sign-in, sessions and outgoing requests, and keeps one account from using up a shared server.
+
+**Read before you upgrade.** Back up the database first: an older release refuses an upgraded one, so the way back is that copy.
+[Upgrading to 3.1.0](https://github.com/ovumcy/ovumcy-web/blob/main/docs/self-hosted.md#upgrading-to-310) has the details.
+
+- Opened over plain `http://` with `COOKIE_SECURE` unset? Set `COOKIE_SECURE=false`, or nobody can sign in.
+- Reminders to an `http://` address or an unusual port stop until you allow them with `WEBHOOK_ALLOW_HTTP` and
+  `WEBHOOK_ALLOWED_PORTS`.
+- Sign-ins end after 30 minutes without use, or 7 days with "Remember me".
+- A provider sign-in starts only from the button on the sign-in page. A bookmark or a provider tile opens that page.
+- The calendar feed is off on a server where no account has a feed link. Turn it on with `CALENDAR_FEED_ENABLED=true`.
+- Keep `SECRET_KEY` as it is during the upgrade. Rotate it afterwards if you want a new one.
+- Reload every Ovumcy page that stayed open during the upgrade. Until then it can still overwrite newer data.
+
+**Security standard.** By our own check, 175 of the 192 applicable OWASP ASVS 5.0 level 1 and 2 requirements are met. Nine of
+the others depend on how the server is run; `docs/self-hosted.md` describes each one. This is a coverage count, not a
+certification. How it was checked is in
+[Security audit history](https://github.com/ovumcy/ovumcy-web/blob/main/docs/security/audit-history.md).
+
+### Added
+
+- **The security audit history is published.** `docs/security/audit-history.md` lists the past audit
+  rounds, their findings and fixes, what was run and what was not. The audits were internal and
+  AI-assisted; none was independent.
+
+- **Logs can be written as JSON.** `LOG_FORMAT=json` writes every line that goes through the process loggers as one JSON object per line: application and database messages, the request log and, with `AUDIT_LOG_ENABLED=true`, security events with their pairs as fields. Values are masked exactly as in the text format, which stays the default and is unchanged. Any other value of `LOG_FORMAT` refuses the start. The shipped compose files forward the key.
+
+- **Signed-in devices.** `Settings → Account` now lists every browser or device signed in to the account (when it signed in, when it was last active, which one is this device). You can sign out one device, or all the others, after confirming your current password (or with your identity provider when the account has no local password). You stay signed in yourself, with a new session key in your browser: a copy of the old one stops working. If the new session cannot be stored, no device is signed out. Signing in again in a browser that still held a session now ends that old session. Migration `055_auth_sessions.sql` is additive; an older release does not read the new table and would accept a signed-out device again, see [Downgrade Caveats](https://github.com/ovumcy/ovumcy-web/blob/main/docs/self-hosted.md#downgrade-caveats).
+
+- **The authorization rules are written down.** `docs/security/authorization.md` lists who may call each
+  route, and for every stored field who can set it and whether its owner sees it.
+
+- **Written rules for the application key and for each kind of data.** `docs/security/cryptography.md`
+  now covers the key's whole life, from generation to retirement, and `docs/security/data-handling.md`
+  sorts stored data into four protection levels with the requirements for each.
+
+- **A reference of input rules and limits.** `docs/security/validation-reference.md` lists what each
+  input accepts, which values are checked together, the limits per account and per request, and what
+  bounds the costly operations.
+
+### Changed
+
+- **The run-from-source examples bind to localhost.** The README and CONTRIBUTING snippets set
+  `LISTEN_ADDRESS=127.0.0.1`. The server's own default is unchanged: unset, it listens on every IPv4
+  interface.
+
+- **The `.env.example` templates name the settings added in 3.1**, and describe `COOKIE_SECURE` and `HSTS_ENABLED` as they now behave.
+
+- **Passwords can have up to 128 characters in any alphabet.** The limit used to be 72 bytes, which is 36 Cyrillic letters or 18 emoji; a longer password is now accepted instead of refused with `password too long`, and all of it counts. Existing passwords keep working and nothing has to be changed. A password longer than 72 bytes is stored in a form v3.0.x cannot check; see [Downgrade Caveats](https://github.com/ovumcy/ovumcy-web/blob/main/docs/self-hosted.md#downgrade-caveats).
+
+- **`ovumcy notify` says when it may send to private addresses.** The command reads its own environment, so a
+  scheduled run could allow private, loopback and link-local webhook addresses while the server blocks them,
+  and nothing showed it. Each such run now logs one warning. A closed instance that sends to its own network on
+  purpose sees the line too and can ignore it.
+
+- **Reminders to a slow address no longer delay the others.** The pass sends to up to eight accounts at a
+  time instead of one, so an address that takes its full 10 seconds holds one place, not the whole pass.
+
+- **Breaking (API shape): password policy follows ASVS 5.0.** Passwords no longer need an uppercase letter, a lowercase letter and a digit; length is the only composition requirement, and the sign-up and settings forms show only the length item. In exchange a password is refused with `password too common` when it has no visible character, is on an embedded list of 3158 passwords (compared case-insensitively and offline: 3100 frequent ones from the MIT-licensed ignis-100K list and 58 curated ones the earlier built-in list refused) or contains the product name, the account email's local part or domain label, or the host of `PUBLIC_BASE_URL`. A reset is judged again with the account's own address once its token resolves it, and the `reset-password` and `users` commands read `PUBLIC_BASE_URL` for the same rule. Spaces and invisible characters at either end are kept but do not count toward the minimum of 8. Existing passwords keep working; the rules apply when a password is next set.
+
+- **Restoring a file is stricter.** A day that names a word Ovumcy does not know, such as
+  `"flow": "extreme"`, is now left out and counted as ignored; it used to be saved with that word
+  dropped. Correct the word and restore the file again to add the day.
+
+- **An account can hold at most 200 custom symptoms.** Hidden ones count. Adding another in Settings
+  is refused with `409 custom symptom limit reached`, and a restore that would go past the limit is
+  refused whole; before, a restore could add 200 on top of any number. An account already past the
+  limit keeps every symptom and only cannot add more.
+
+- **The library that draws the two-factor QR code is current again** (`github.com/boombuler/barcode`
+  v1.1.1, before a commit from 2019). It had no known vulnerability; the QR codes stay the same.
+- **One more known limit is written down** in `docs/security/known-disclosures.md`: some log lines about
+  one account do not name it.
+
+- **The audit stream says whose account a second-factor or provider sign-in was for.** `auth.2fa` and
+  `auth.oidc_callback` lines carry the same `account_ref` as password sign-ins, also when they are refused.
+  Where no account is known, and on `auth.oidc_start`, it reads `unknown`. It is never an address or a name.
+
+- **The upgrade guide says more about this release.** "Upgrading to 3.1.0" now also
+  explains the sign-out after a time without use, provider tiles, the calendar feed switch and the
+  stricter restore, and "Downgrade Caveats" covers longer recovery codes and stored fields that name
+  their key.
+- **Three deliberate limits are written down** in `docs/security/known-disclosures.md`: a password with
+  a space at either end also signs in without it, a page left open keeps its content when the session
+  ends by itself, and the provider sign-in cookies carry the `__Secure-` prefix.
+
+- **One more deliberate limit is written down** in `docs/security/known-disclosures.md`: a request from
+  another site can use up a one-time value on four pages if it carries no `Sec-Fetch-*` headers, for
+  example on a plain-HTTP address.
+
+- **Known limit: closing the dashboard at once can lose the last changes.** The page saves about two seconds after
+  a change, or as it closes, and a closed page cannot tell you that this save was refused. If a field was hidden in
+  Settings in another tab and you change it on the older page together with others, then close the page within those
+  seconds, none of these last changes is stored. v3.0.1 left out the hidden field and stored the others. The same
+  happens with a symptom renamed since, a value whose period or temperature was removed elsewhere, and an un-tick
+  that would now clear more days. What was stored before stays. Wait for "Saved" before you close the page.
+- **Known limit: a server restart between the last two saves of a closing page.** If you change a field again while
+  it is still being saved and close the page, and the server restarts in between, the second value is refused and
+  the first one stays. v3.0.1 stored the second. Several server processes on one database, which is not a supported
+  setup, can do the same without a restart.
+
+- **Operator guide.** `docs/self-hosted.md` now says how to encrypt the link when the reverse proxy runs on another host, how to sign in to Postgres with a client certificate instead of a password, and how an external vault can supply the secret files.
+
+- **Restoring a backup takes only a file whose name ends in `.json`.** Exports saved by Ovumcy already have
+  that name. Any other file is refused before it is sent, and the message says what to do: choose the JSON
+  export, or change the ending back if the file was renamed.
+
+- **The rollback notes say what happens to sign-ins.** Restoring the backup made before an upgrade can
+  remove every owner's password, provider link and two-factor sign-in, under v3.0.x too. The self-hosting
+  guide now says when that happens and how to let the owners back in.
+- **The incident runbook covers this release**: how its search terms look with `LOG_FORMAT=json`, why a
+  wrong password from the sign-in form is logged as `303`, what the lines about signed-out devices and
+  restores mean, how to shut the account of a hostile owner on a shared server, and when a leaked
+  `SECRET_KEY` calls for revoking every account.
+
+- **Sign out from any page.** Every signed-in page now has a sign-out button: an icon at the end of the header, on a phone too, and a link at the bottom of the pages without a menu (first-time setup, required two-factor setup, a recovery code or calendar address shown once). It asks for confirmation as before. In 3.0 sign-out was only in `Settings → Account`, where it also stays.
+
+- **Go modules under the SQLite engine:** `modernc.org/sqlite` 1.64.0 with the `modernc.org/libc`
+  1.80.1 it is built against, `modernc.org/memory` 1.12.1, `glebarez/go-sqlite` 1.23.0,
+  `dustin/go-humanize` 1.1.0. This closes the five modules that were past the 90 days `SECURITY.md`
+  allows.
+
+- **A long JSON or CSV export is sent while it is read.** The file is the same, but a download over about
+  256 KB no longer states its size in advance, and one that fails midway ends as a failed download. A symptom
+  keeps the name it had when the download began. A second export of the same account waits for the first.
+  `GET /api/v1/days` works the same way for a range of more than 31 stored days.
+
+### Fixed
+
+- **Stopping the server no longer loses a reminder that was on its way out.** A request the stop cut off
+  counted as sent, so that reminder never came. The next pass now sends it.
+
+- **An internal error in a request is written to the log.** When the server recovered from a panic while
+  answering a request, it returned the usual error page but left no line in the request log. The line is
+  now there, with the status and the error.
+- **A failed TLS connection to a webhook is named in the log.** An untrusted or expired certificate was
+  logged as `reason=transport_error`, like an unreachable host; it is now `reason=tls_failed`.
+
+- **Exports name their encoding.** The CSV and JSON downloads now say `charset=utf-8` in their
+  `Content-Type`, so a program that opens them need not guess and names in other alphabets stay readable.
+
+- **Un-ticking or deleting a period day takes back exactly the days its own tick filled.** Before, un-ticking could
+  leave them, or clear days that ticking another day had filled and days entered by hand in an old version. The
+  question asked first says how many days go, and nothing is removed when that number has changed since. A day you
+  have written anything on stays. Which tick filled a day is recorded from this release on, so days filled before
+  the upgrade stay and are un-ticked one by one.
+
+- **"Keep mine" no longer takes off a symptom ticked elsewhere.** If a symptom or a cycle factor was ticked in
+  another tab or on another device while a day was open, and you had changed another one in the same list, "keep
+  mine" removed the first. It now stays unless you un-ticked it yourself. v3.0.1 did the same.
+
+- **Clearing a temperature keeps a newer exclusion.** A page that did not show that the reading had since been excluded can no longer clear it.
+- **A reminder label allowed for one webhook address is not allowed for another.** When the notifications card is redrawn with a changed address, a label box you ticked for the old one is unticked and says so; the typed text stays.
+- **Settings tells apart two start dates around a skipped day.** In a time zone that once skipped a whole day, such as Pacific/Apia in December 2011, an outdated Settings page could replace a period start saved since.
+- **Text typed during an undo is kept.** When the undo of a first entry removes the day, anything typed meanwhile is saved before the page reloads.
+
+- **Correcting the period start no longer removes a day restored meanwhile.** A Settings page opened before a backup was restored could delete the restored day, with its cycle start, when the start was corrected on it. The change is now refused, and the page asks to be reloaded.
+- **Deleting a day names the hidden data on it.** The question lists the kinds of data that Settings hides, such as notes, never the values. A delete whose question did not name them is refused.
+- **The temperature field says when hidden details go with it.** Clearing a temperature deletes its measurement time, site and thermometer mark. When Settings hides these details, a line under the field now says that they exist.
+- **A renamed symptom is not saved under its old name.** Ticking a symptom on a page opened before it was renamed
+  is refused, and the message says that nothing was saved. The page takes that tick back and shows the new name,
+  unless the symptom was archived as well; everything else chosen or typed stays, ticks of archived symptoms
+  included.
+- **A failed write on SQLite no longer blocks the ones after it.** When the database refused to finish a write, for example on a full disk, later writes could fail until a restart.
+
+- **Choosing "keep mine" or "take theirs" no longer clears a field the page was opened without.** If a note,
+  temperature or another kind of data was hidden in Settings when the page opened and shown again before the
+  choice, either button could delete its stored value. The form now shows the field with what is stored.
+- **Without JavaScript, a refused day save gives your note back.** When a save is refused because of what it holds or
+  what changed since, the page that says why shows the note, to copy before you return to the day. Other fields are
+  filled in again by hand. When the sign-in has ended, the whole entry comes back, see the next entry.
+- **Without JavaScript, an entry typed after the sign-in has ended is no longer lost.** Saving a day after 30 minutes
+  without use, or after the session was ended elsewhere, now answers with a page that holds the whole entry. Sign in
+  from it in a new tab, return and press Save, within an hour. The server stores nothing of it until then, and it is
+  given back only to the browser of the account that opened the day. A page left open for longer than an hour is
+  refused without the entry; the message says that the browser's own Back may still show it. If the account's data
+  was cleared meanwhile, the save after the sign-in can be refused, for example because a custom symptom of the entry
+  no longer exists; then only the note comes back.
+
+- **A PostgreSQL server that stops answering no longer holds the reminder pass after a send.** Giving back an
+  unsent reminder and recording the outcome of a delivery now end after 6 seconds; before, they had no limit.
+
+- **Marking a cycle start no longer removes another start without asking.** In a time zone west of UTC, a
+  start marked on the sixth day after the last recorded period day silently took the mark off the start
+  before it, and could move the saved last period start. In every zone the same happened when the automatic
+  filling of period days reached the next period, and to a start marked as uncertain beside the new one. Now
+  a mark that raises no question leaves every other start alone. The question also comes up for a start stored
+  under a date your time zone skipped.
+- **A restore gives back every cycle start in the file, with its "uncertain" mark.** Two starts can end up in
+  one period when a day between them is entered later; a restore kept only the first and did not say so. When
+  the account already has a start in that period, that one stays, the day from the file is restored without
+  its mark, and the day is counted among those with values left out.
+
+- **On SQLite, saves made at the same moment no longer stall.** Marking a new period day with auto-fill on,
+  answering the cycle-start question or marking a cycle start could hold up every other request until a
+  timeout when several of them ran at once.
+
+- **An older page no longer reports "saved" for something it did not store.** If the period or the temperature
+  of a day was removed on another device, picking a flow, a cycle-start answer, a temperature detail or the
+  exclusion on the page that still shows it is now refused, and nothing is written. A script that sends neither
+  `base_` fields nor `shown_day` is handled as before.
+- **A field turned off in Settings meanwhile is no longer dropped as "saved".** A page opened before notes,
+  temperature, cervical mucus, ovulation tests, intimacy or cycle factors were turned off, or one that was being
+  saved at that moment, is now told that nothing was saved and to reload, when it sends something other than what
+  the day already holds.
+
+- Export with the range left as the page opened, or set to "All time", now downloads the whole diary, including days added or restored since the page was loaded and days dated after today. The summary under the buttons describes the same selection.
+- Sending a reminder's label is now tied to the webhook host: changing the host or removing the destination, on the settings page or with `ovumcy webhook set`, turns it off for every reminder. Turn it on again where you want it. Another path on the same host keeps it.
+- A settings page opened for one account no longer shows or downloads the export of another account signed in since in the same browser; it says so and asks for a reload.
+- Restoring a file no longer brings back a period start you had taken off: when the account already has that day without a period, the day and its start stay as they are.
+
+- **An export and a restore keep every day under its own date in every time zone.** A few zones skipped a
+  whole day once, such as Samoa on 30 December 2011. For an owner in such a zone, a day saved under that
+  date was exported under the date before it, so a restore skipped it as a day the account already had, and
+  the cycles numbered in the file started a day early. A restore also refused such a date in a file; it now
+  brings the day back under it. The export range takes such a date as well. Entering a day the zone never had
+  is still refused.
+
+- **Typed text no longer disappears beside another button.** In Settings, a new symptom's name, an edited symptom,
+  the notification address and an edited reminder stay as typed when another symptom or reminder is added, changed
+  or removed; during onboarding the chosen date and the other answers stay when the language is changed. The text
+  is kept in the open page only, never in the browser's storage. Leaving Settings with a typed profile name or
+  other unsaved text asks first, and so does the dashboard when its last change could not be saved. A setting edited
+  while the previous save is still running stays unsaved instead of being shown as saved, and a note typed on the
+  dashboard right before signing out is stored.
+
+- **Leaving a calendar day no longer drops what you typed without a word.** With unsaved edits in the open day,
+  opening another day, changing the month, "Today", any other link on the page and sign-out now ask first, as
+  Settings does: stay and keep everything as it is, or leave without saving. A reload, the back button and
+  closing the tab raise the browser's own question. "Cancel" still drops the edits at once.
+
+- **A very long history no longer keeps other people waiting.** On SQLite, each saved day of an account with about
+  20,000 days held up the saves of all other accounts for several seconds, and many saves at once for up to a
+  minute. A save now reads less, and all writes take turns, so others wait for about one save.
+
+- **Marking a cycle start no longer loses what you typed.** The mark reloads the page, and a note or any other
+  edit in the open calendar day that was not saved yet disappeared without a word. Now the edits are saved
+  first and the mark follows only when that save succeeded. If it did not, or if it comes back with a warning
+  about the day, nothing is marked, the text stays, and you can press the button again. On the dashboard,
+  text typed right before a mark or a goal switch was missing after the reload, and was lost if its automatic
+  save had failed; it is now saved first in the same way.
+
+- **An old first-run page no longer replaces the last period start.** If the first setup step was answered in
+  one tab and then in another tab opened earlier, the second answer, a date or "later", overwrote or removed
+  the date you had just saved. The older page now saves nothing and asks you to reload. A script that does
+  not send `shown_start` works as before.
+
+- **Undo leaves unsaved typing alone.** Undoing a saved step no longer erases a note or another field typed since and not yet saved, and an undo that fails puts the step back instead of leaving a blanked form.
+- **Enter in a journal field keeps later edits.** A change made while that save was still on its way is now saved too, instead of being forgotten when the answer arrived.
+- **The calendar day panel follows the last day you opened.** A slow answer for an earlier day no longer replaces it, and it asks before replacing text typed while the day was loading.
+- **A reload the page asks for no longer takes new typing silently.** Text typed in a calendar day while a cycle start was being marked, or while another request ran after the language changed elsewhere, now brings up the leave question.
+- **Clear today is not undone by a pending save.** A change still waiting to be saved when you press it is no longer written back into the cleared day; if the clear is refused, it is saved as before.
+- **A second Enter during a save no longer mixes the two up.** The held save is compared with what the first one stored, so it is not refused as a conflict with your own change.
+- **"Take theirs" keeps a new measurement time and site.** Choosing the stored entry for a conflicting field no longer blanks a time or site you had just added beside a new temperature.
+
+- **The question about replacing a cycle start names every start it replaces.** It named one date, while the
+  new mark could clear several starts of the same period, uncertain ones included. An answer also still
+  counted when the starts had changed after the question was opened. Now the question lists all of them and
+  the mark clears exactly those; if they have changed, nothing is written and the page asks again with the
+  current dates. A script that sends only `replace_existing=true` replaces a single start; when there are
+  more, it gets `409` until it names them in the new `replace_dates` field.
+
+- **Closing a page during a save keeps your last value and what others stored.** When a day was still being saved as
+  you closed its page, the last save went out without saying what the page had shown. A note, a symptom, an excluded
+  temperature or a cycle start added meanwhile on another device could be lost. The two saves could also arrive in
+  reverse order and leave the value you had just taken back. Now the last save is refused when something else changed
+  the same thing, and an earlier save that arrives after a later one writes nothing. This also covers "Clear today"
+  and deleting a day while a save is on its way. The server remembers the order for five minutes and in one process:
+  after a restart or a longer delay only the values the page was shown decide.
+
+- **A day page no longer says "Saved" for a cycle start it did not write.** If the cycle starts changed after the
+  page asked whether a new cycle begins, answering yes is now refused as a whole: nothing is written, the page
+  says so and leaves the question open again. A script that sends neither `base_` fields nor `shown_day` is handled
+  as before.
+- **An outdated Settings page no longer hides or shows a symptom that was renamed since.** It is told that the
+  symptom changed, and shows its current name.
+- **An outdated page no longer puts an older time zone back** when another device has stored a newer one.
+
+- **An old Settings page no longer puts the previous period start back.** The cycle form sends the start on
+  every save, so changing only the cycle length on a page opened earlier, or in another tab, restored the
+  start that page had been opened with and could take the newer one off the calendar. Now a start you did not
+  edit is left as it is. If you did edit it and it has changed elsewhere since, nothing in the form is saved
+  and you are asked to reload the page. A script that sends `last_period_start` alone works as before; it can
+  add `last_period_start_shown` to get the same check. A Settings page still open from before the upgrade
+  must be reloaded once.
+
+- **Log out says so when it could not sign anyone out.** If another tab renews your sign-in at the same
+  moment, for example by ending a device or changing the password, Log out says that nothing changed and asks
+  you to try again; the second press signs out every device. `DELETE /api/v1/sessions/current` answers `409`
+  in this case.
+
+- **A page left open no longer edits or replaces a cycle start on outdated information.** Settings refuses an
+  edited last period start when another device, further east, has since saved a date the page could only show
+  as today; nothing of the form is saved. The "replace" question is asked again when a start it named has
+  turned certain or uncertain since. Marking a future day that the stored start has since ruled out now
+  reloads the page. A script that sends neither of the new `last_period_start_stored` and `replace_shown`
+  fields is handled as before.
+
+- **A Settings page left open no longer replaces the calendar link.** "Create" and "Rotate" pressed on a page
+  that shows an older state are refused when another link has been created, or the link removed, since: no link
+  is made, old detail options are not brought back, and the card shows the current state. The two requests take
+  an optional `shown_feed` field and answer 409 `calendar feed changed elsewhere`; a script that does not send
+  it is handled as before.
+
+- **An outdated Settings page no longer overwrites notification settings.** A webhook Save or
+  Remove, or a cycle-day reminder add, save or removal, sent from a page loaded before the
+  settings changed elsewhere, writes nothing and shows the current state. It can no longer turn
+  delivery or a label back on, restore an old address, label or hour, send a label to an address
+  the page did not name, or delete a rule or address edited since. API callers may send
+  `shown_webhook`, `shown_rule` and `shown_webhook_address`; a caller without them behaves as
+  before. `DELETE /api/v1/users/current/webhook` can now answer
+  `409 webhook settings changed elsewhere`, and the reminder routes
+  `409 cycle day reminder changed elsewhere`, to a caller that sends them.
+- **"Remove endpoint" without JavaScript keeps the notification types.** It used to switch both
+  off; it now sends the same removal the button sends with JavaScript.
+
+- **A page left open no longer removes or rewrites a day that changed since.** Deleting a day, the dashboard's
+  "Clear" and "Undo", and a day form sent without JavaScript are refused when the day holds something the page
+  did not show; nothing is written, and the message asks to reload. Un-ticking the period is refused when the
+  day has become a cycle start, or when the un-tick would now reach further than the question the page asked:
+  the box is ticked again, and un-ticking it once more asks about what it would do now. Clearing a temperature
+  is refused when its time, site or "new thermometer" mark was added since. A script that sends none of the new
+  `shown_day` field is handled as before.
+
+- A Settings page left open no longer puts older choices back. Saving a form writes only what you changed on that page, so sections hidden elsewhere stay hidden and a newer language, theme, name or reminder setting is kept. A value changed in both places is not overwritten: the page asks you to reload.
+
+- **Sign out on a tab left open for another account signs nobody out.** When a different account had
+  signed in to the same browser since, that button ended every session of the new account. It is now
+  refused with a message and a button that signs out the account signed in now. API callers:
+  `DELETE /api/v1/sessions/current` answers `409` `sign out form account changed` if it carries an
+  `X-Ovumcy-Day-Form-Account` header naming another account; without one it behaves as before.
+- **Confirming "link this identity" links only the identity the page showed.** With two link attempts
+  in one browser, the older confirmation page linked the newer identity. It now links nothing and asks
+  you to start again. The confirm form carries an optional `shown_identity` field.
+
+- **An outdated symptom form no longer puts an old name or icon back.** Saving a custom symptom from a
+  Settings page left open now writes only the name or icon changed on that page. Changing one that was also
+  changed elsewhere since is refused: nothing is written, what was typed stays in the form, the card shows the
+  current values, and saving again replaces them. A script that sends neither `base_name` nor `base_icon` is
+  handled as before.
+
+- **Two protected changes at the same moment no longer sign you out.** When two tabs change the password, end
+  a device or make another change that asks for the password at once, only the first goes through. The second
+  changes nothing, says so and asks you to try again. A page that another tab loads just as such a change
+  finishes can still ask you to sign in again.
+
+- **Three more places no longer drop typed input without a word.** Chosen export dates that were not exported,
+  and onboarding answers that were not sent, now ask before a link or sign-out, and raise the browser's own
+  question on a reload, back or close. When the language was switched in another tab, Settings no longer reloads
+  over text its request did not carry: the browser asks first.
+
+- **A sign-up that fails half-way no longer leaves an account behind.** If the server could not
+  store the step that shows the recovery code, it answered with an error but kept the account, and
+  signing up again never showed the code. Now nothing is saved, and the same address can sign up
+  again.
+- **A failed second step of the first setup changes nothing.** Before, the new cycle and period
+  lengths could stay saved while the days of the last period were not.
+
+- **`PATCH /api/v1/users/current/reminders` refuses a JSON body without `reminder_lead_days`.** It
+  answers `400 invalid reminder lead days`; before, it saved 0.
+- **A restore no longer counts an old export's `"bbt": 0` as an adjusted day.** That value always
+  meant "not measured".
+- **The rate limiters count an IPv4 client once, however a trusted proxy spells its address.**
+  `::ffff:203.0.113.7` and `203.0.113.7` had separate budgets when `PROXY_HEADER` names a
+  single-value header.
+- **A flood of failed sign-ins no longer makes every further attempt rescan the attempt table.**
+
+- **A cycle-day reminder sent as JSON without `remind_at_hour` is refused.** The answer is
+  `400`; before, the reminder was saved for midnight.
+- **The audit log records an undelivered webhook test message as a failure.** The
+  `settings.webhook_test` line now says `outcome="failure"` with a fixed `reason`; before, it said
+  `success` whether or not the endpoint took the message.
+
+- **Ovumcy works behind a forward-auth proxy.** A proxy that signs people in first, such as Authentik or Pangolin, adds identity headers to every request, and they did not fit the 4 KB Ovumcy allowed for request headers: every page answered `431` (`request_headers_too_large`). The limit is now 16 KB. Operators can set it with `REQUEST_HEADERS_MAX_BYTES`, from 4096 to 65536 bytes; an unusable value refuses the boot, and one above the default prints a line on every start. The server holds a buffer of this size for each open connection. ([#1661](https://github.com/ovumcy/ovumcy-web/issues/1661))
+- **A very long unknown address no longer fills the log.** The request log cuts the path of a request that matches no page at 1024 bytes.
+
+### Security
+
+- **The calendar feed is off on a new server.** A subscribe link carries its secret in the URL, so
+  the operator now turns the feed on with `CALENDAR_FEED_ENABLED=true`, and the server prints a
+  warning on every start while it is on. A server where an account already has a feed link keeps the
+  feed after the upgrade and prints the same warning; set the variable to `true` or `false` to
+  choose. After a start with `false`, or one that reads a restored backup, only `true` turns the
+  feed on again. An existing server with no feed link starts with the feed off.
+- **Breaking (API shape): `POST /api/v1/users/current/calendar-feed` and `…/rotate` answer `409`
+  with `calendar feed switched off` while the feed is off.** Revoking a stored link still works.
+
+- **`SECRET_KEY` can be rotated without losing stored fields.** Encrypted two-factor secrets, webhook
+  addresses and provider-logout hints now name the key that sealed them. To rotate, set the new key in
+  `SECRET_KEY` and the old one in `SECRET_KEY_PREVIOUS` or `SECRET_KEY_PREVIOUS_FILE`, restart, run
+  `ovumcy reencrypt-fields`, then remove the old key. Sessions, sealed cookies and calendar feed links
+  still end at a rotation. **A release without key ids cannot open values written by this one: back up
+  the database before the upgrade.** Keep the old key as long as you keep backups made before the run.
+
+- **A small restore file can no longer take most of the server's memory.** A signed-in account could send a
+  few KiB, compressed, that spelled millions of empty entries. The server held about 490 MiB before it
+  refused the file, and the example stacks give the app 512 MiB in all. It now stops at the entry limit
+  while it reads the file and does not hold long lists inside a day, so the same file takes about 30 MiB.
+  Every file Ovumcy exported still restores as before. In a file written by hand, a single text that takes
+  more than 64 KiB is cut first, so a symptom name written that long is left out even if most of it was spaces.
+
+- **A key change is safer against a mistyped key.** A start no longer moves two-factor secrets in the
+  format of the earliest releases to a new `SECRET_KEY` when only the old key opens them:
+  `ovumcy reencrypt-fields` converts them, and two-factor sign-in is refused for those accounts until
+  then. The command also refuses to run until a server of its own release has started with the key, and
+  a run that is killed half way stays in the operator journal as `failed`.
+
+- **An owner's webhook address can no longer add text to its log line.** A host that holds a space, a line separator or any other character outside visible ASCII is now written in quotes, with those characters escaped, in the log and in the output of `ovumcy notify --dry-run` and `ovumcy webhook`. Ordinary hosts are printed as before. Error texts and request paths now also have line separators, invisible characters and broken bytes escaped, not only control characters.
+- **A failed database query no longer logs its values.** One kind of query, used by `ovumcy repair` among others, logged the values it searched for when it failed, and one of them can be the name of a custom symptom. Only the query text is logged now.
+
+- **A "back" link can no longer start an SSO sign-in.** A crafted link to the privacy page, or a language
+  switch sent from another site, could make the page's "back" link point to `/auth/oidc/start`, so a click
+  on it began a sign-in at your provider without saying so. Such an address is now replaced by the usual
+  one.
+
+- New recovery codes are longer: `OVUM-` plus seven groups of four (140 bits) instead of three. A code you already hold keeps working until it is used or regenerated. An older release refuses a new code as malformed; after a downgrade, regenerate it in Settings or run `ovumcy reset-password <email> --full`.
+
+- **A signed-in account can no longer fill the server's memory with stalled restores.** The server sets
+  aside a restore's declared size, up to 16 MiB, before the file arrives, and nothing limited how many one
+  account could start and never finish. It now takes two restores larger than 256 KiB at a time, one per
+  account; a further one gets `429` with `Retry-After: 30` and can be sent again. Compressed restores and
+  ones of undeclared length count as large. See [Size limits](https://github.com/ovumcy/ovumcy-web/blob/main/docs/export.md#size-limits).
+
+- A recovery code typed with spaces is now masked in error lines, like one typed with dashes.
+- The `auth.logout` audit line says `idle="true"` when the session was already past its idle limit.
+
+- **Breaking (configuration): `COOKIE_SECURE` is on when it is unset.** Browsers then keep the sign-in
+  cookies only on an `https://` address. **A server opened over plain `http://` with the variable
+  unset cannot sign anyone in after the upgrade: set `COOKIE_SECURE=false` before the first start.**
+  With an `http://` `PUBLIC_BASE_URL` such a server refuses to start and names both settings. An HTTPS
+  server with the variable unset signs every browser out once. Servers that already set `true` or
+  `false` are not affected. The unset default does not send `Strict-Transport-Security`;
+  `COOKIE_SECURE=true` does. See
+  [Upgrading to 3.1.0](https://github.com/ovumcy/ovumcy-web/blob/main/docs/self-hosted.md#upgrading-to-310).
+
+- **Another page can no longer use up your SSO sign-in attempts with embeds.** Images, frames and
+  background requests pointing at the provider sign-in routes are turned away before they are counted.
+  A page that repeatedly loads the provider's return address as a full page can still use your attempts
+  up; see Known Disclosures.
+
+- A link opened from another application, or a typed address, no longer replaces the key of a two-factor setup in progress. The setup page offers to start again.
+
+- **SSO sign-in starts only from the button on the sign-in page.** A link on another site, a bookmark or
+  an application tile at your provider that points to `/auth/oidc/start` now opens the sign-in page, and
+  nothing begins until you click. Before, such a link could sign you in without a click, or restart a
+  sign-in in progress.
+
+- A link followed from another web page no longer replaces the key of a two-factor setup in progress. The setup page then says that setup is already open and offers to start again.
+- Requests refused under `REQUIRE_TOTP=true` are recorded in the security event stream as `access.two_factor_setup`.
+
+- A two-factor code is accepted for the current 30-second step and the one before it, no longer for the next one. An authenticator whose clock runs ahead of the server's is refused for the first seconds of each code; set both clocks, or set `TOTP_ACCEPT_NEXT_CODE=true`, which warns on every start.
+- `REQUIRE_TOTP=true` (off by default) holds an account without two-factor sign-in at its setup page until it is set up; API calls get `403 two-factor setup required`. An unusable value of either setting refuses the start.
+- A two-factor setup page that a later visit replaced says so (`409 totp setup replaced`), and its codes no longer count as wrong attempts.
+
+- **A new server refuses a weak `SECRET_KEY`.** A key with fewer than 10 distinct characters, one
+  repeated block, or a UTF-16 file with less than 32 characters of text stops the first start and
+  `ovumcy users create`; the message says how to generate a good key. `SECRET_KEY_ALLOW_WEAK=true`
+  starts anyway and prints a warning on every start. Servers that have already run are not affected:
+  they start under their present key and are warned.
+- The warning about a key file that other users can read is now the last start-up line and gives the
+  commands that fix it. It never stops the start. See
+  [Key file permissions](https://github.com/ovumcy/ovumcy-web/blob/main/docs/self-hosted.md#key-file-permissions).
+
+- **A webhook endpoint can no longer hold up everyone else's reminders.** An endpoint that answered with
+  `101 Switching Protocols` and then went silent kept the delivery waiting past its 10-second limit, for as
+  long as it liked. Reminders are sent by one pass over all accounts, so the accounts after it got none
+  until the server was restarted. Such an answer now ends the delivery at once as not accepted, and every
+  connection carries the 10-second limit itself.
+
+- **Breaking (configuration): webhook addresses must be `https` on port 443 or 8443.** **A stored
+  `http://` address, or one on another port, stops receiving reminders after the upgrade.** The owner
+  sees why on the settings page, and the server logs at start how many stored and enabled addresses
+  are refused. To keep the old behaviour set `WEBHOOK_ALLOW_HTTP=true` (adds port 80) and list the
+  ports in `WEBHOOK_ALLOWED_PORTS`, or set it to `any`. A value that cannot be read refuses the start.
+  Nothing stored is rewritten or deleted.
+
+- **A sign-in now ends after a time without use.** An ordinary sign-in ends after 30 minutes without use, one with "Remember me" ticked after 7 days; signing in again continues where you were. The full lifetimes are unchanged (7 days, and 30 days with "Remember me"), and the checkbox now says "up to". Operators can change the two limits with `SESSION_IDLE_TIMEOUT` (default `30m`) and `REMEMBER_ME_IDLE_TIMEOUT` (default `168h`) or turn one off with `0`; a limit that is off or longer than its default prints a warning on every start, and an unusable value refuses the boot. If you raised `REMEMBER_ME_TTL_DAYS` so that owners stay signed in between rare visits, raise `REMEMBER_ME_IDLE_TIMEOUT` as well. A device that has idled out is no longer listed under "Signed-in devices".
+
+- **The calendar feed link no longer takes its host from the request.** Without `PUBLIC_BASE_URL`
+  the server used to build the link from the `Host` header, or from the forwarded host behind a
+  trusted proxy. It now sends the path alone and the page fills in the address open in the browser;
+  with JavaScript off, the page asks you to put your server's address in front. Links already in a
+  calendar app keep working.
+
+- **`POST /api/v1/imports/json` accepts only `Content-Type: application/json`.** Any other type, or
+  none, is refused with `415 unsupported_media_type`. The restore in Settings already sends it; a
+  script of your own may need the header.
+
+- **Log lines can no longer be forged or leak through an error text.** An error printed to the request log now has every control character escaped, an interior line break included, so a value echoed by a driver or a wrapped input cannot start a second log line. The always-on lines that print a raw error (the SQLite WAL truncate warning, the calendar-feed restore-fence lines, database close, operator journal, luteal-phase recompute, server shutdown) now print it through the same redactor as the request log, which masks emails, opaque tokens and one-time codes. Fatal startup and command-line errors mask emails and escape control characters only, so the migration, index and environment names an operator needs stay readable. A rejected environment value that only falls back to its default has its emails masked and control characters escaped the same way. Error text printed by the database library's own logger goes through the same redactor.
+- **An unparsable `DATABASE_URL` no longer risks printing the database password.** The boot error for a PostgreSQL connection string the driver cannot parse now names `DATABASE_URL` and quotes neither the string nor the driver's parse message.
+- **Refused input is an audit event.** With `AUDIT_LOG_ENABLED=true`, a mapped validation refusal, a malformed or unsupported request included, writes a `request.validation` / `refused` line carrying the status, next to the existing CSRF refusal line. The fixed error key is added only when no session exists. The log format is unchanged and no email, address or submitted value is added to any line.
+
+- **`SECURITY.md` states how fast a vulnerable dependency is updated.** The targets are 7 days for a
+  critical or exploited vulnerability, 30 days for a high one and 90 days for the rest.
+
+- **The server caps open connections at 1000.** Before, a client that had not signed in could open a few
+  thousand connections, announce an upload on each and send nothing more; that filled the 512 MiB the
+  example stacks give the app, and the server was stopped for lack of memory. Past the cap a new connection
+  gets `503`, the open ones are served, and the log says so. A household does not come near the cap.
+  Operators can set it with `MAX_OPEN_CONNECTIONS`, from 100 to 100000; an unusable value refuses the boot.
+  See [Open connections](https://github.com/ovumcy/ovumcy-web/blob/main/docs/self-hosted.md#open-connections).
+
+- **A form value in the page address no longer overrides the form.** Settings, onboarding, the language
+  switch and the cycle-start confirmation read their fields from the form body only. A value under the
+  same name in the URL used to win over the one that was submitted, and could supply a field the form
+  had left out. The documented API sends these fields in the body, so a client that follows it needs no
+  change; one that put them in the query string has to move them. Exports read their range from the
+  query string only, as documented.
+
+- **`ovumcy repair symptom-names` no longer prints a symptom name when it fails.** An error on reading a
+  group named the symptom, and one on an unreadable day printed what the day stored. They now give the
+  account, the group's position or the day's number. The report itself still lists the names to merge.
+
+- **The audit line of an export is written when the download ends.** A long export was logged as a success
+  when its first bytes went out, and one the client dropped stayed a success. Each JSON or CSV export now
+  leaves one line that says how it ended: sent whole, broken off, not read to the end by the client, or
+  stopped because the session ended.
+
+- **Library updates have a time frame.** A new version without a known vulnerability is adopted within 90
+  days (`SECURITY.md`, Dependency Updates); fixes keep their shorter targets.
+- **The nginx examples overwrite `X-Forwarded-Host`.** A visitor could set the host name shown on their
+  own sign-in and privacy pages. If you copied an nginx example, add
+  `proxy_set_header X-Forwarded-Host $host;`.
+
+- **The embedded SQLite engine is 3.54.1** (from 3.53.2). SQLite 3.54.0 fixes ten published
+  vulnerabilities (CVE-2026-119371 to CVE-2026-119379 and CVE-2026-119591), three of them rated high.
+  Ovumcy could not be attacked through any of them: they need SQL text written by the attacker, a
+  crafted database file, or the FTS, R-Tree and session extensions, which it does not use. Nothing to
+  do: the database file format and the settings Ovumcy opens it with are unchanged.
+
+- **A settings page left open for one account can no longer delete, clear or change another one that signed in since, even when both use the same password.** Deleting the account, clearing its data, changing the password, issuing a new recovery code, turning two-factor sign-in on or off, setting a first password and linking or unlinking a sign-in provider are now refused when the page was opened for a different account. Nothing is changed; reload the page.
+- **API callers:** `DELETE /api/v1/users/current`, `PUT /api/v1/users/current/password`, `POST /api/v1/users/current/recovery-code`, `PUT` and `DELETE /api/v1/users/current/2fa`, `POST /api/v1/users/current/password/step-up`, `POST /api/v1/users/current/data-wipe` and `/data-wipe/validate`, `POST /api/v1/users/current/oidc/link/step-up` and `DELETE /api/v1/users/current/oidc/identities/:id` can answer `409` `settings form account changed`. A JSON client that sends neither `day_form_account` nor `X-Ovumcy-Day-Form-Account` is served as before. A request marked as HTMX, or a form post accepting `text/html`, must now carry the binding.
+
+- **One account can no longer fill the server's memory with a long history.** An account now stores at most
+  20 000 days, about 54 years of daily entries. A new day or a restore past that is refused with a message,
+  and an account that already has more keeps, edits, deletes and exports everything it holds. Pages no longer
+  load the text of every note, one account's pages read its history one at a time, and at most four accounts
+  do so together.
+
+### Internal
+
+- **The browser-test runner binds the app to `127.0.0.1`** unless `LISTEN_ADDRESS` names another
+  address, so Windows Firewall no longer asks about each newly built test executable.
+
+- **What the app leaves in a browser is now tested.** A browser test lists every storage key the app may
+  use and checks that none holds health or account data, that sign-out leaves only preferences, and that
+  going back after a sign-out shows no data, also when the server could not be reached.
+
+- **Every page, API read and static file is now checked for its headers.** A test reads each of them over
+  an HTTPS setup, along with the common refusals, and checks the HTTPS-only header, the content security
+  policy, a content type that matches the body, and secure cookie names. Another sends `TRACE` requests
+  and checks that they are refused and nothing is echoed back.
+
+### Dependencies
+
+- **Build and test tools:** `@playwright/test` 1.66.1, `globals` 17.15.1, `typescript-eslint` 8.77.0 and the packages
+  they bring; the `oras-project/setup-oras` action 2.0.5, used to publish the image. None of them is part of the server.
+
 ## [3.0.1] - 2026-12-21
 
 ### Changed
@@ -9524,7 +10084,8 @@ build-hardening work. No database migrations; no breaking API changes.
   - CSV/JSON export,
   - Russian/English localization.
 
-[Unreleased]: https://github.com/ovumcy/ovumcy-web/compare/v3.0.1...HEAD
+[Unreleased]: https://github.com/ovumcy/ovumcy-web/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/ovumcy/ovumcy-web/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/ovumcy/ovumcy-web/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.5.0...v3.0.0
 [2.5.0]: https://github.com/ovumcy/ovumcy-web/compare/v2.4.1...v2.5.0
