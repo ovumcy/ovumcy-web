@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 // A closing page sends its last save beside earlier ones still unanswered. It
@@ -73,12 +74,17 @@ type pageWrite struct {
 	form   url.Values
 }
 
-// stamp gives the writes of one page what it showed and their places among its
-// writes, as the page does while none is answered.
+// stamp gives the writes of one page what it showed, the names of the symptoms it
+// offered included, and their places among its writes, as the page does while none
+// is answered.
 func (page *closingPage) stamp(t *testing.T, writes []pageWrite) []pageWrite {
 	t.Helper()
 	shown := page.shown(t)
 	page.pages++
+	var names []string
+	for _, symptom := range page.symptoms {
+		names = append(names, fmt.Sprintf("%d.%s", symptom.ID, services.SymptomNameShown(symptom.Name)))
+	}
 	var stamped []pageWrite
 	for index, write := range writes {
 		order := saveOrder(page.pages, 1, index+1, 1)
@@ -86,6 +92,9 @@ func (page *closingPage) stamp(t *testing.T, writes []pageWrite) []pageWrite {
 			order = saveOrder(page.pages, 0, index+1, 1)
 		}
 		form := url.Values{"shown_day": {shown}, "save_order": {order}}
+		if write.method == http.MethodPatch {
+			form["shown_symptom"] = names
+		}
 		for key, values := range write.form {
 			form[key] = values
 		}
@@ -131,27 +140,28 @@ func closingPageKeepsForeignWrites(t *testing.T, page *closingPage) {
 		open, closing pageWrite
 		foreign       models.DailyLog
 		column        string
+		sameField     bool
 		kept          func(models.DailyLog) bool
 	}{
 		"note": {
 			row:     models.DailyLog{Notes: "A"},
 			open:    patchWrite("notes", "B", "base_notes", "A"),
 			closing: patchWrite("notes", "C", "base_notes", "A"),
-			foreign: models.DailyLog{Notes: "D"}, column: "notes",
+			foreign: models.DailyLog{Notes: "D"}, column: "notes", sameField: true,
 			kept: func(row models.DailyLog) bool { return row.Notes == "D" },
 		},
 		"note put back": {
 			row:     models.DailyLog{Notes: "A"},
 			open:    patchWrite("notes", "B", "base_notes", "A"),
 			closing: patchWrite("notes", "A", "base_notes", "A"),
-			foreign: models.DailyLog{Notes: "D"}, column: "notes",
+			foreign: models.DailyLog{Notes: "D"}, column: "notes", sameField: true,
 			kept: func(row models.DailyLog) bool { return row.Notes == "D" },
 		},
 		"symptoms": {
 			row:     models.DailyLog{},
 			open:    patchWrite("symptom_ids", page.symptom(0), "base_symptom_ids", ""),
 			closing: patchWrite("symptom_ids", page.symptom(1), "base_symptom_ids", ""),
-			foreign: models.DailyLog{SymptomIDs: []uint{page.symptoms[2].ID}}, column: "symptom_ids",
+			foreign: models.DailyLog{SymptomIDs: []uint{page.symptoms[2].ID}}, column: "symptom_ids", sameField: true,
 			kept: func(row models.DailyLog) bool { return slices.Equal(row.SymptomIDs, []uint{page.symptoms[2].ID}) },
 		},
 		"exclusion": {
@@ -183,11 +193,26 @@ func closingPageKeepsForeignWrites(t *testing.T, page *closingPage) {
 			t.Run(fmt.Sprintf("%s %v", name, order), func(t *testing.T) {
 				page.reset(t, &test.row, false)
 				saves := page.stamp(t, []pageWrite{test.open, test.closing})
+				written, closed := false, false
 				for _, arriving := range order {
 					if arriving != foreign {
-						_ = page.send(t, saves[arriving/2].method, saves[arriving/2].form)
+						// The closing save is refused over the other page's write. The open
+						// one is refused once the closing save landed, and over a write to
+						// the field it changes itself.
+						refused := written
+						if arriving == 0 {
+							refused = closed || (written && test.sameField)
+						} else {
+							closed = !refused
+						}
+						want := http.StatusOK
+						if refused {
+							want = http.StatusConflict
+						}
+						assertStatusCode(t, page.send(t, saves[arriving/2].method, saves[arriving/2].form), want)
 						continue
 					}
+					written = true
 					if err := page.db.Model(&models.DailyLog{}).Where("user_id = ?", page.user.ID).Select(test.column).Updates(&test.foreign).Error; err != nil {
 						t.Fatalf("the other page's write: %v", err)
 					}

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Request } from './support/fixtures';
 import { apiOriginHeader } from './support/auth-helpers';
+import { at } from './support/defined';
 import {
   attemptDayEditorSave,
   openCalendarDayEditor,
@@ -9,8 +10,10 @@ import {
 
 /**
  * What the page says about a save is what the database holds: a conflict answered
- * on a page opened while Settings hid some fields keeps their stored values, and
- * a save that arrives long after later ones never puts its own value back.
+ * on a page opened while Settings hid some fields keeps their stored values, one
+ * answered on a page opened before a symptom was added keeps that symptom, a save
+ * that arrives long after later ones never puts its own value back, and an answer
+ * that arrives after a newer save's leaves the day clearable.
  */
 
 /** One stored value for every kind of data an account can hide. */
@@ -60,6 +63,56 @@ function moodOption(page: Page, form: string, value: string) {
 
 function isDayPatch(request: Request, day: string): boolean {
   return request.method() === 'PATCH' && new URL(request.url()).pathname === `/api/v1/days/${day}`;
+}
+
+/** Adds a symptom and ticks it on the dashboard of a second tab. */
+async function tickNewSymptomElsewhere(page: Page, day: string, name: string): Promise<number> {
+  const other = await page.context().newPage();
+  await other.goto('/dashboard');
+  const csrf = (await other.locator('meta[name="csrf-token"]').getAttribute('content')) ?? '';
+  const created = await other.request.post('/api/v1/symptoms', {
+    headers: { ...apiOriginHeader(other), 'X-CSRF-Token': csrf },
+    form: { name },
+  });
+  expect(created.status()).toBeLessThan(400);
+  await other.reload();
+  const option = other.locator('[data-dashboard-save-form] label.choice-option').filter({ hasText: name });
+  const id = Number(await option.locator('[name="symptom_ids"]').getAttribute('value'));
+  const saved = other.waitForResponse((response) => isDayPatch(response.request(), day));
+  await option.click();
+  expect((await saved).status()).toBe(200);
+  await other.close();
+  return id;
+}
+
+/** The server answers the first save at once; the page gets that answer on release. */
+async function holdFirstSaveAnswer(page: Page, day: string) {
+  const shown: string[] = [];
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/api/v1/days/${day}*`, async (route) => {
+    if (!isDayPatch(route.request(), day)) {
+      await route.fallback();
+      return;
+    }
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    const first = shown.push(response.headers()['x-ovumcy-day-shown'] ?? '') === 1;
+    if (first) {
+      await released;
+    }
+    await route.fulfill({ response });
+  });
+  return {
+    shown,
+    async releaseFirst() {
+      const late = page.waitForResponse((response) => response.headers()['x-ovumcy-day-shown'] === shown[0]);
+      release();
+      await (await late).finished();
+    },
+  };
 }
 
 test.describe('a day save says what is stored', () => {
@@ -116,6 +169,100 @@ test.describe('a day save says what is stored', () => {
       });
     }
   }
+
+  for (const surface of ['dashboard', 'calendar'] as const) {
+    for (const choice of ['mine', 'theirs'] as const) {
+      test(`"${choice}" on the ${surface} keeps a symptom added and ticked elsewhere`, async ({ page }) => {
+        const form = surface === 'dashboard' ? '[data-dashboard-save-form]' : '[data-day-editor-form]';
+        await sendJSON(page, `/api/v1/days/${today}`, { mood: 3 });
+        const editor = surface === 'calendar' ? await openCalendarDayEditor(page, today) : null;
+        if (!editor) {
+          await page.goto('/dashboard');
+        }
+        const own = page.locator(`${form} label.choice-option:has(input[name="symptom_ids"])`).first();
+        const ownID = Number(await own.locator('[name="symptom_ids"]').getAttribute('value'));
+        await expect(own).toBeVisible();
+
+        const addedID = await tickNewSymptomElsewhere(page, today, 'Added elsewhere');
+        const refused = page.waitForResponse((response) => isDayPatch(response.request(), today));
+        await own.click();
+        if (editor) {
+          await attemptDayEditorSave(page, today, editor);
+        }
+        expect((await refused).status()).toBe(409);
+
+        const choose = page.locator(`[data-day-conflict-choice="${choice}"]`);
+        await expect(choose).toBeVisible();
+        const settled = page.waitForResponse((response) =>
+          choice === 'mine'
+            ? isDayPatch(response.request(), today)
+            : response.request().method() === 'GET' && response.ok()
+        );
+        await choose.click();
+        expect((await settled).status()).toBe(200);
+
+        const kept = choice === 'mine' ? [ownID, addedID] : [addedID];
+        const stored = await storedDay(page, today);
+        expect(stored).toMatchObject({ mood: 3 });
+        expect([...(stored.symptom_ids as number[])].sort((a, b) => a - b)).toEqual(kept.sort((a, b) => a - b));
+        await expect(page.locator(`${form} input[name="symptom_ids"][value="${addedID}"]`)).toBeChecked();
+      });
+    }
+  }
+
+  test('a day clears after the answer to an older save arrives last', async ({ page }) => {
+    await showEveryField(page, true);
+    await sendJSON(page, `/api/v1/days/${today}`, { bbt: 36.5, notes: 'written' });
+    await page.goto('/dashboard');
+    const form = page.locator('[data-dashboard-save-form]');
+    await form.evaluate((node) => {
+      node.querySelectorAll('details').forEach((details) => {
+        details.open = true;
+      });
+    });
+    const saves = await holdFirstSaveAnswer(page, today);
+
+    await form.locator('[name="bbt"]').fill('36.61');
+    await form.locator('[name="bbt"]').press('Enter');
+    await expect.poll(() => saves.shown.length).toBe(1);
+    await form.locator('[name="notes"]').fill('changed');
+    await expect.poll(() => saves.shown.length, { timeout: 15_000 }).toBe(2);
+    await expect(form.locator('input[name="shown_day"]')).toHaveValue(at(saves.shown, 1));
+    expect(saves.shown[0]).not.toBe(saves.shown[1]);
+    await saves.releaseFirst();
+
+    expect(await storedDay(page, today)).toMatchObject({ bbt: 36.61, notes: 'changed' });
+    await page.locator('[data-dashboard-clear-button]').click();
+    const cleared = page.waitForResponse((response) => response.request().method() === 'DELETE');
+    await page.locator('#confirm-modal-accept').click();
+    expect((await cleared).status()).toBeLessThan(400);
+  });
+
+  test('a day deletes in the calendar after the answer to a form closed since arrives', async ({ page }) => {
+    await sendJSON(page, `/api/v1/days/${today}`, { mood: 3 });
+    const first = await openCalendarDayEditor(page, today);
+    const saves = await holdFirstSaveAnswer(page, today);
+    await moodOption(page, '[data-day-editor-form]', '4').click();
+    await attemptDayEditorSave(page, today, first);
+    await expect.poll(() => saves.shown.length).toBe(1);
+
+    await page.locator('[data-day-editor-cancel]').click();
+    await page.locator(`[data-day-editor-open="${today}"]`).first().click();
+    await expect(page.locator('[data-day-editor-form] input[name="mood"][value="4"]')).toBeChecked();
+    await moodOption(page, '[data-day-editor-form]', '5').click();
+    await attemptDayEditorSave(page, today, page.locator('[data-day-editor-form]'));
+    await expect.poll(() => saves.shown.length).toBe(2);
+    const shown = page.locator('[data-day-delete-form] input[name="shown_day"]');
+    await expect(shown).toHaveValue(at(saves.shown, 1));
+    expect(saves.shown[0]).not.toBe(saves.shown[1]);
+    await saves.releaseFirst();
+
+    expect(await storedDay(page, today)).toMatchObject({ mood: 5 });
+    await page.locator('[data-day-delete-button]').click();
+    const deleted = page.waitForResponse((response) => response.request().method() === 'DELETE');
+    await page.locator('#confirm-modal-accept').click();
+    expect((await deleted).status()).toBeLessThan(400);
+  });
 
   test('five saves arriving after the sixth change nothing', async ({ page }) => {
     test.slow();

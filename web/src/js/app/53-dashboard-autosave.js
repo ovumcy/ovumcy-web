@@ -818,6 +818,19 @@
     return form.__ovumcyDaySaveSequence;
   }
 
+  // What an accepted answer says of the day it left: the fingerprint and the
+  // questions the next un-tick and delete ask. Only a caller whose answer became
+  // the base (acceptDaySaveSequence) may pass it on: an older answer describes a
+  // day the newer save has changed.
+  function adoptDaySaveHeaders(form, header) {
+    if (typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
+      window.__ovumcyApplyPeriodOffConfirmHeader(form, header("X-Ovumcy-Period-Off-Confirm"), header("X-Ovumcy-Period-Off-Confirm-Key"), header("X-Ovumcy-Delete-Confirm"), header("X-Ovumcy-Delete-Hidden"));
+    }
+    if (typeof window.__ovumcyApplyDayShownHeader === "function") {
+      window.__ovumcyApplyDayShownHeader(form, header("X-Ovumcy-Day-Shown"));
+    }
+  }
+
   function acceptDaySaveSequence(form, sequence) {
     if ((sequence || 0) < (form.__ovumcyDayBaseSequence || 0)) {
       return false;
@@ -1101,7 +1114,9 @@
         }
         form.__ovumcyPersistedState = sentState;
         noteSaveAcceptedDuringClear(form, previousState.entries, sentState.entries);
-        adoptDaySaveHeaders(form, response);
+        adoptDaySaveHeaders(form, function (name) {
+          return response.headers.get(name);
+        });
       }
       form.__ovumcyAutosaveFailed = false;
       form.__ovumcySaveRefused = false;
@@ -1457,15 +1472,6 @@
   // after it — an older body landing last reverts a newer commit. Every unload
   // write goes out from `pagehide`, which fires only once the page is really
   // going (a cancelled leave never reaches it).
-  function adoptDaySaveHeaders(form, response) {
-    if (typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
-      window.__ovumcyApplyPeriodOffConfirmHeader(form, response.headers.get("X-Ovumcy-Period-Off-Confirm"), response.headers.get("X-Ovumcy-Period-Off-Confirm-Key"), response.headers.get("X-Ovumcy-Delete-Confirm"), response.headers.get("X-Ovumcy-Delete-Hidden"));
-    }
-    if (typeof window.__ovumcyApplyDayShownHeader === "function") {
-      window.__ovumcyApplyDayShownHeader(form, response.headers.get("X-Ovumcy-Day-Shown"));
-    }
-  }
-
   // A page that comes back from the back/forward cache reads the answer of the
   // save it left with. An accepted one is the base from then on, as any save's
   // is: with the older base a field put back to it would read as unchanged, and
@@ -1495,7 +1501,9 @@
       if (response.ok) {
         daySaveAnswered(request.url, request.saveNumber, true);
         if (acceptPageHideDaySave(form, request)) {
-          adoptDaySaveHeaders(form, response);
+          adoptDaySaveHeaders(form, function (name) {
+            return response.headers.get(name);
+          });
         }
         return null;
       }
@@ -2080,6 +2088,9 @@
     if (detail.successful && acceptDaySaveSequence(form, form.__ovumcyDayPatchSentSequence)) {
       previousState = isDashboardSaveForm(form) ? form.__ovumcyPersistedState : null;
       setDayFormBase(form, form.__ovumcyDayPatchSentEntries, false);
+      if (detail.xhr) {
+        adoptDaySaveHeaders(form, detail.xhr.getResponseHeader);
+      }
       if (previousState) {
         noteSaveAcceptedDuringClear(form, previousState.entries, form.__ovumcyDayPatchSentEntries);
       }
@@ -2219,10 +2230,11 @@
       if (!control.name || !isDayFieldName(control.name)) {
         return;
       }
-      slot = slots[control.name] = slots[control.name] || { text: false, shown: false, options: [] };
+      slot = slots[control.name] = slots[control.name] || { text: false, shown: false, list: false, options: [] };
       slot.shown = slot.shown || control.type !== "hidden";
       if (control.type === "checkbox" || control.type === "radio") {
         slot.options.push(control.value);
+        slot.list = slot.list || control.type === "checkbox";
       } else {
         slot.text = true;
       }
@@ -2236,6 +2248,51 @@
       return freshSlots[name].shown && (!slots[name] || freshSlots[name].options.some(function (option) {
         return slots[name].options.indexOf(option) === -1;
       }));
+    });
+  }
+
+  // Each option of a list (a symptom, a cycle factor) is a record of its own.
+  // One this edit did not change keeps what is stored, above all one the open
+  // form never offered.
+  function mergeDayListOptions(mine, base, theirs) {
+    function has(values, option) {
+      return (values || []).indexOf(option) !== -1;
+    }
+    return (mine || []).concat(theirs || []).filter(function (option, index, options) {
+      if (options.indexOf(option) !== index) {
+        return false;
+      }
+      return has(mine, option) !== has(base, option) ? has(mine, option) : has(theirs, option);
+    });
+  }
+
+  // What the fresh page's list cannot say of the options this edit still changes.
+  // One it no longer offers (a symptom archived since) is carried over. One
+  // renamed since goes out under the name it was chosen under, so the server
+  // refuses it and the page shows the new name (refreshRenamedSymptoms).
+  function carryChangedOptions(form, freshForm, changed) {
+    Array.prototype.forEach.call(form.querySelectorAll('input[type="checkbox"]'), function (box) {
+      var option = box.closest(".choice-option");
+      var others = Array.prototype.filter.call(freshForm.querySelectorAll('input[type="checkbox"]'), function (other) {
+        return other.name === box.name;
+      });
+      var same = others.filter(function (other) {
+        return other.value === box.value;
+      })[0];
+      var shown;
+      var freshShown;
+      if (!option || !others.length || !changed(box)) {
+        return;
+      }
+      if (!same) {
+        others[others.length - 1].closest(".choice-option").after(freshForm.ownerDocument.importNode(option, true));
+        return;
+      }
+      shown = shownSymptomInputs(option)[0];
+      freshShown = shownSymptomInputs(same.closest(".choice-option"))[0];
+      if (shown && freshShown) {
+        freshShown.value = shown.value;
+      }
     });
   }
 
@@ -2254,10 +2311,10 @@
 
   // The owner's answer to a refused save. The day is read again as the server
   // renders it now. A field this edit did not change takes the stored value; a
-  // field both sides changed takes the owner's choice; a field only this edit
-  // changed stays. The stored day becomes the new base, so "keep mine"
-  // re-sends against it and wins, while "take theirs" leaves only this edit's
-  // other changes to send.
+  // field both sides changed takes the owner's choice, "keep mine" of a list
+  // option by option (mergeDayListOptions); a field only this edit changed stays.
+  // The stored day becomes the new base, so "keep mine" re-sends against it and
+  // wins, while "take theirs" leaves only this edit's other changes to send.
   //
   // The two pages may not offer the same fields: Settings hid or showed some
   // since, or a symptom was added. A field the open form lacks has no entry
@@ -2283,6 +2340,12 @@
       return !freshSlots[name];
     });
 
+    function holds(entries, box) {
+      return entries.some(function (entry) {
+        return entry[0] === box.name && entry[1] === box.value;
+      });
+    }
+
     current.order.forEach(function (name) {
       if (!isDayFieldName(name)) {
         current.values[name].forEach(function (value) {
@@ -2300,6 +2363,9 @@
       mineChanged = !sameDayValues(current.values[name], base.values[name]);
       theirsChanged = !sameDayValues(theirs.values[name], base.values[name]);
       picked = !mineChanged || (theirsChanged && choice === "theirs") ? theirs.values[name] : current.values[name];
+      if (mineChanged && choice === "mine" && freshSlots[name] && freshSlots[name].list) {
+        picked = mergeDayListOptions(current.values[name], base.values[name], theirs.values[name]);
+      }
       // An un-tick answered another question than the fresh page asks is not
       // carried over: the owner un-ticks again and is asked.
       if (name === "is_period" && !(picked || []).length && periodQuestionMoved) {
@@ -2317,6 +2383,9 @@
     });
 
     if (lacksFields && !typedHidden) {
+      carryChangedOptions(form, freshForm, function (box) {
+        return holds(merged, box) !== holds(freshEntries, box);
+      });
       takeFreshDayFields(form, freshForm);
       slots = dayFormSlots(form);
       lacksFields = false;
@@ -2350,7 +2419,12 @@
     return dashboardRefusalIsAccountChange(body) ? { text: "" } : null;
   }
 
+  // Only the last press is answered, and only with a day read after every save
+  // the form knows to be stored: an older reading would put back what a later
+  // save has replaced.
   function resolveDaySaveConflict(form, choice) {
+    var press = form.__ovumcyConflictPress = (form.__ovumcyConflictPress || 0) + 1;
+    var baseSequence = form.__ovumcyDayBaseSequence || 0;
     var url = String(form.getAttribute("data-day-conflict-refresh-url") || "").trim();
     var selector = isDashboardSaveForm(form) ? "[data-dashboard-save-form]" : "[data-day-editor-form]";
     var headers = dashboardRequestHeaders(form);
@@ -2384,8 +2458,11 @@
       var text = answer.text;
       var fresh;
       var unsaved;
-      if (answer.reloading) {
+      if (answer.reloading || form.__ovumcyConflictPress !== press) {
         return false;
+      }
+      if (!answer.refusal && (form.__ovumcyDayBaseSequence || 0) !== baseSequence) {
+        return resolveDaySaveConflict(form, choice);
       }
       // Another account holds the session now, and the server sent none of its
       // day: no choice can be applied, and a retry would be refused too.
