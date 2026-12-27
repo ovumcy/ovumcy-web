@@ -98,8 +98,9 @@ func (handler *Handler) ReleaseRestoreUpload(request *fasthttp.Request) {
 }
 
 // RespondRequestBodyOverLimit answers a body past its cap: 429 when it is a
-// restore that would have fitted had a slot been free, 413 otherwise. A refused
-// chunked restore gets the 413: fasthttp has dropped its head by then.
+// restore that would have fitted had a slot been free, 413 otherwise. A body of
+// undeclared length that the server stopped reading does not come here: see
+// newOvumcyErrorHandler.
 func (handler *Handler) RespondRequestBodyOverLimit(c fiber.Ctx) error {
 	header := &c.Request().Header
 	_, isRestore := handler.restoreRequestOwner(header)
