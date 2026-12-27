@@ -16,7 +16,8 @@ Ovumcy 3.1 tightens sign-in, sessions and outgoing requests, and keeps one accou
 **Read before you upgrade.** Back up the database first: an older release refuses an upgraded one, so the way back is that copy.
 [Upgrading to 3.1.0](https://github.com/ovumcy/ovumcy-web/blob/main/docs/self-hosted.md#upgrading-to-310) has the details.
 
-- Opened over plain `http://` with `COOKIE_SECURE` unset? Set `COOKIE_SECURE=false`, or nobody can sign in.
+- Opened over plain `http://` with `COOKIE_SECURE` unset? Set `COOKIE_SECURE=false`, or nobody can sign in. If
+  `PUBLIC_BASE_URL` starts with `http://`, the server refuses to start until you do.
 - Reminders to an `http://` address or an unusual port stop until you allow them with `WEBHOOK_ALLOW_HTTP` and
   `WEBHOOK_ALLOWED_PORTS`.
 - Sign-ins end after 30 minutes without use, or 7 days with "Remember me".
