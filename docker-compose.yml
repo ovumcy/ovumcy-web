@@ -1,6 +1,6 @@
 services:
   ovumcy:
-    image: ${OVUMCY_IMAGE:-ghcr.io/ovumcy/ovumcy-web:v3.0.1@sha256:feb525ea5b7d20b465739bf5bdd1eff59a77059fce210eb3dfd04b35f2db5efb}
+    image: ${OVUMCY_IMAGE:-ghcr.io/ovumcy/ovumcy-web:v3.1.0@sha256:676650573a8a3eedb198510248c58fe985e8ad73d5d7af8ac7f6ccd11169f13f}
     pull_policy: always
     container_name: ovumcy
     env_file:
