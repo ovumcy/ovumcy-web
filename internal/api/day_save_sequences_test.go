@@ -30,6 +30,16 @@ import (
 //   - no value leaves the database that the page removing it had not shown, had
 //     not written itself and had not named in its question.
 //
+// Two known limits are left out: nothing here asks whether the last edit of a
+// page that is closed for good was stored.
+//
+//   - Closing save refused whole: a field hidden since, a symptom renamed since, a
+//     value whose period or temperature is gone, or an un-tick that reaches more
+//     days refuses the other edits of that save too, and the page is not there to
+//     say so.
+//   - Restart between two saves: no sequence restarts the server, which then
+//     forgets the order and refuses the closing save that needs it.
+//
 // Every sequence is its seed. OVUMCY_DAY_SEQUENCES runs that many instead of the
 // short list, OVUMCY_DAY_SEQUENCES_FROM starts at another seed.
 

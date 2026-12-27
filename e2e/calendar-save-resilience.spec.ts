@@ -726,6 +726,10 @@ test.describe('a day save refused for an ended session', () => {
       (response) => response.request().method() === 'PATCH' && response.url().includes(`/api/v1/days/${todayISO}`)
     );
     await notes.fill(note);
+    // Leave the field before its save goes out. Left by the click on the sign-in
+    // link instead, it starts another autosave, which reaches the server ahead of
+    // the retry whenever the sign-in takes longer than the autosave's delay.
+    await notes.blur();
     expect((await refused).status(), 'the revoked session must be refused by the auth guard').toBe(401);
 
     const notice = page.locator(DASHBOARD_FAILURE_NOTICE);
