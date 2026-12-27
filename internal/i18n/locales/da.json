@@ -60,6 +60,7 @@
   "range.decrease": "Mindsk: %s",
   "range.increase": "Øg: %s",
   "form_refusal.title": "Formularen kunne ikke sendes",
+  "form_refusal.typed_note": "Din note. Kopiér den, før du går tilbage.",
   "auth.email": "E-mail",
   "auth.password": "Adgangskode",
   "validation.required": "Udfyld dette felt.",

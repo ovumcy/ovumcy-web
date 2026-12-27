@@ -3476,23 +3476,32 @@ paths:
         day carries it. A day that already is a cycle start stays one, and the request
         succeeds.
 
-        Two optional form fields order the saves of one page, which can arrive
-        in reverse: `save_id` names this write, and `replaces_save`, repeated
-        up to 4 times, names earlier writes still unanswered. Each is exactly
-        32 lower-case hex characters, anything else is `400`. Once a write has
-        committed, a later-arriving `PUT` or `PATCH` whose `save_id` it named
-        is refused with `409` and the key `day save replaced`, nothing
-        written; a refused write replaces nothing. When the named write
-        committed first instead, what it left in a field it named or changed,
-        and in the parts of `shown_day` its page had been shown, counts as the
-        page's own: the later write is not refused for it, and is still refused
-        for any other change since. `PUT` and `DELETE` read both fields; a
-        replaced `DELETE` answers `day changed before delete`. The ids, each
-        with keyed digests of what the write left and never a value, are kept
-        per account in the memory of one server process for 5 minutes, at most
-        64 per account, so a second process or a restart does not know them: a
-        write that needs one it does not know is refused with `409`. They are
-        read from a form body only.
+        The optional form field `save_order` gives a write its place among the writes of
+        one page, which can arrive in any order: `<page>.<form>.<number>.<open>`. `page` is
+        32 lower-case hex characters the page chose for itself. `form` tells its forms apart,
+        a whole number from 1; a `DELETE` sends `0`. `number` rises with every day write of
+        the page, and `open` is the lowest number, up to its own, among the writes this one
+        replaces that the page has no answer to. The numbers have at most nine digits and no
+        leading zero; anything else is `400`. A `PUT` or `PATCH` is refused with `409` and
+        the key `day save replaced`, nothing written, once a write of the same page and form
+        with its number or a higher one has committed for the day, or such a `DELETE` of the
+        page. However many writes went unanswered, their order holds. A refused write
+        replaces nothing.
+
+        When the replaced writes from `open` on committed first instead, what the last of
+        them left in a field it named or changed, and in the parts of `shown_day` its page
+        had been shown, counts as the page's own: the later write is not refused for it, and
+        is still refused for any other change since. The number of days a `DELETE` takes
+        along is never excused this way. A `DELETE` sends the field too: one that a later
+        write of the page has overtaken answers `day changed before delete`, and one that
+        already committed is answered as done and removes nothing more.
+
+        The numbers, each with keyed digests of what the write left and never a value, are
+        kept in the memory of one server process for 5 minutes after the last write of a
+        form, at most 64 forms per account. A second process or a restart does not know
+        them: a late write is then judged by its bases alone, which refuse it unless the
+        value it would replace is stored again, and a write that needs an unknown one to
+        excuse a change is refused with `409`. The field is read from a form body only.
       requestBody:
         required: true
         content:
@@ -3542,8 +3551,8 @@ paths:
             Nothing is written, and the error key is `day changed elsewhere` (category
             `conflict`). Four cases never refuse the write: a field sent without a base, a
             field the body does not carry, a stored value already equal to the value the
-            body writes (a re-sent write that already landed), and a stored value left by a
-            write the body names in `replaces_save`.
+            body writes (a re-sent write that already landed), and a stored value left by an
+            unanswered write of the same page that `save_order` says this one replaces.
 
             A request that carries a `base_<key>` or `shown_day` is also refused this way
             when it states a value that only exists beside a parent it does not state and
@@ -3567,6 +3576,10 @@ paths:
 
             The key is `day symptom renamed` (`daylog.save_symptom_renamed`) when a symptom the
             request adds or takes off no longer has the name its `shown_symptom` states.
+
+            A browser form submitted without JavaScript gets the localized message as a page.
+            That page gives back the note the form was sent and no other field; the page it
+            links to shows the day, and the names of the symptoms, as they are now.
           content:
             text/html:
               schema: { type: string }
@@ -3588,7 +3601,9 @@ paths:
         form body (see `PATCH`). With it, a day holding anything the page did
         not show is kept and the delete refused with `409`; without it the day
         is deleted unconditionally. The same goes for a delete that would now
-        remove another number of earlier filled days than the page named.
+        remove another number of earlier filled days than the page named, also
+        when a save of the same page, still unanswered, filled them. `save_order`
+        (see `PATCH`) places the delete among the page's writes.
 
         They send `delete_hidden` beside it: the kinds of data on the day that
         Settings hides from the page and its question named, comma separated, out

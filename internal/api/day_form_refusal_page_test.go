@@ -273,6 +273,83 @@ func TestNoJSDayFormValidationRefusalIsAPageWithStatus422(t *testing.T) {
 	}
 }
 
+// TestNoJSDaySaveRefusalGivesTheTypedNoteBack: the refusal of a day save is the
+// only place the typed note still exists, so the page shows it, escaped, in the
+// body alone. A refusal ahead of the save's own handler shows none of the
+// request.
+func TestNoJSDaySaveRefusalGivesTheTypedNoteBack(t *testing.T) {
+	t.Parallel()
+
+	const typed = "\nslept badly </textarea><script>alert(1)</script> & more"
+	cases := map[string]struct {
+		page    string
+		match   func(*html.Node) bool
+		renamed bool
+		typed   url.Values
+		drop    []string
+		status  int
+		note    string
+	}{
+		"symptom renamed, calendar":  {match: formWithFlag("data-day-editor-form"), renamed: true, status: http.StatusConflict, note: typed},
+		"symptom renamed, dashboard": {page: "/dashboard", match: formWithFlag("data-dashboard-save-form"), renamed: true, status: http.StatusConflict, note: typed},
+		"invalid mood":               {match: formWithFlag("data-day-editor-form"), typed: url.Values{"mood": {"abc"}}, status: http.StatusUnprocessableEntity, note: typed},
+		"no CSRF token":              {match: formWithFlag("data-day-editor-form"), drop: []string{"csrf_token"}, status: http.StatusForbidden},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := newRefusalPageContext(t, "note-"+strings.NewReplacer(" ", "-", ",", "").Replace(name)+"@example.com")
+			_, iso := noJSDay()
+			symptom := models.SymptomType{UserID: ctx.user.ID, Name: "Shown name", Icon: "x", Color: "#112233"}
+			if err := ctx.database.Create(&symptom).Error; err != nil {
+				t.Fatalf("create symptom: %v", err)
+			}
+			page := c.page
+			if page == "" {
+				page = "/calendar/day/" + iso + "?mode=edit"
+			}
+			form := renderNoJSForm(t, ctx.app, page, authCookieMap(t, ctx.authCookie), c.match)
+			if c.renamed {
+				if err := ctx.database.Model(&symptom).Update("name", "Another name").Error; err != nil {
+					t.Fatalf("rename: %v", err)
+				}
+			}
+			values := url.Values{"notes": {typed}, "symptom_ids": {strconv.FormatUint(uint64(symptom.ID), 10)}}
+			for key, value := range c.typed {
+				values[key] = value
+			}
+
+			response := form.submit(t, ctx.app, values, c.drop...)
+			body := mustReadBodyString(t, response.Body)
+			assertStatusCode(t, response, c.status)
+			field := htmlFindElement(mustParseHTMLDocument(t, body), func(node *html.Node) bool {
+				return node.Type == html.ElementNode && htmlHasAttr(node, "data-refused-note")
+			})
+			if c.note == "" {
+				if field != nil || strings.Contains(body, "slept badly") {
+					t.Fatalf("a refusal ahead of the save shows what it carried: %s", body)
+				}
+				return
+			}
+			if field == nil || field.FirstChild == nil || field.FirstChild.Data != c.note {
+				t.Fatalf("the typed note is not given back whole: %s", body)
+			}
+			if strings.Contains(body, "<script>alert(1)") {
+				t.Fatalf("the note is not escaped: %s", body)
+			}
+			for header, headerValues := range response.Header {
+				if strings.Contains(strings.Join(headerValues, " "), "slept") {
+					t.Fatalf("header %s carries the note", header)
+				}
+			}
+			var stored int64
+			if err := ctx.database.Model(&models.DailyLog{}).Where("user_id = ?", ctx.user.ID).Count(&stored).Error; err != nil || stored != 0 {
+				t.Fatalf("the refused save stored %d rows (%v)", stored, err)
+			}
+		})
+	}
+}
+
 // TestNoJSDayFormRefusalLinkIgnoresWhatTheRequestCarries submits a day form
 // whose action a person (or a page that is not ours) rewrote: the date that does
 // not parse and a source that is not one of the two pages never reach the href.

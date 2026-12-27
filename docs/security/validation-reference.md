@@ -57,7 +57,7 @@ A restored file is read more leniently in some places and more strictly in other
 - **Day changed since the page was opened.** A day form also sends a fingerprint of the day as the page
   showed it (`shown_day`). Nothing is written when a delete from that page, or a full save without
   JavaScript, would replace a day that has changed since; when a delete would now take another number of
-  neighbouring days with it than its question named; when un-ticking the period would now do something
+  neighbouring days with it than its question named, whoever filled them; when un-ticking the period would now do something
   other than what the page showed; or when clearing a temperature would drop details or an exclusion added since. A request
   without the field, as an API client sends, is not checked this way.
 - **Delete of a day that holds hidden data.** The question before a delete names the kinds of data on the
@@ -68,6 +68,9 @@ A restored file is read more leniently in some places and more strictly in other
   fingerprint of the name it was shown under (`shown_symptom`). A page write that adds or takes off a
   symptom whose name has changed since is refused whole; the page then shows the new name, that symptom goes
   back to what is stored, and everything else typed stays. A symptom the write leaves alone is not checked.
+  Without JavaScript the refusal is a page of its own: it gives back the typed note, and only the note, for
+  every refused day save. It does not say the new name; the day it links back to does. The note is in that
+  answer's body alone, never in an address, a cookie or a log, and the answer is not stored by a cache.
 - **Period start corrected over other days.** Correcting the period start in Settings takes the logged day
   of the old start, and the days filled behind it, along. The form sends a fingerprint of those days
   (`shown_start_days`), and the correction is refused with everything else in the form when they are no longer
@@ -78,21 +81,26 @@ A restored file is read more leniently in some places and more strictly in other
 - **Day field hidden since the page was opened.** A page write (`shown_day` or a `base_` field, form body)
   that states a value differing from the stored one for a field the account has since hidden in Settings is
   refused, and the message asks to reload. The settings are read in the write's own transaction. A hidden field
-  sent with its stored value, or not sent, is left as stored. A page opened while the field was hidden does not know its value: once it is shown again, a delete
+  sent with its stored value, or not sent, is left as stored. When a refused save is settled with "keep mine" or
+  "take theirs", the form takes the fields Settings shows by then with their stored values, so a choice never
+  clears a field the page was opened without. Text typed in a field hidden meanwhile stays on the page, and that
+  save is refused until the page is reloaded. A page opened while the field was hidden does not know its value: once it is shown again, a delete
   or a full save without JavaScript from that page is refused.
 - **Cycle-start answer that no longer applies.** The day form asks whether a new cycle begins on the day. When
   the cycle starts have changed since and the day can no longer be marked by a yes, a page write (`shown_day`
   or a `base_` field) carrying that yes is refused whole, and the page asks the question again. A day that
   already is a cycle start is accepted. A request without those fields is saved without the mark, which the
   answered day shows.
-- **Save replaced by a later one.** The page gives each day save a random id (`save_id`) and names the
-  unanswered ones it replaces (`replaces_save`), both exactly 32 lower-case hex characters. A save whose
-  id a committed write replaced is refused and writes nothing. A replaced save that landed first does not
-  refuse the later one for what it left itself; every other change since the page was opened still does,
-  also in a field the earlier save was writing. The ids are held in the memory of one server process, per
-  account and bounded, for 5 minutes, each with digests of what its save left under a random key of that
-  process. No diary value is kept or logged. After a restart nothing is known about earlier saves, and a
-  save that depends on one is refused rather than let through.
+- **Save replaced by a later one.** The page numbers its day writes and sends each one's place (`save_order`):
+  its own random id, the form, the number, and the number of the oldest unanswered write it replaces. Once a
+  write has committed, an earlier one of the same form, or one its delete replaced, is refused and writes
+  nothing, however many went unanswered. An earlier write that landed first does not refuse the later one for
+  what it left itself; every other change since the page was opened still does, also in a field the earlier
+  save was writing. A delete sent twice by the browser removes nothing the second time. The numbers are held in
+  the memory of one server process, per account and bounded, for 5 minutes, each with digests of what its
+  write left under a random key of that process. No diary value is kept or logged. After a restart nothing is
+  known about earlier saves: a save that depends on one is refused, and a late one is judged by its base values
+  alone, which let it through only when the value it would replace is stored again.
 - **Symptom changed elsewhere.** A symptom's edit form also sends the name and icon it showed (`base_name`,
   `base_icon`). A field left as shown is not written. An edited one is refused, with everything else in the
   form, when the stored value has changed since. A field sent without its base value is written as sent.

@@ -2,40 +2,36 @@ package api
 
 import (
 	"regexp"
+	"strconv"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
-const (
-	daySaveIDField       = "save_id"
-	dayReplacesSaveField = "replaces_save"
-	// A page has few saves of one day unanswered at once.
-	maxReplacedSavesPerRequest = 4
-)
+const daySaveOrderField = "save_order"
 
-var daySaveIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+// daySaveOrderPattern is page.form.number.open: a random page id, the page's own
+// number of the form (0 for a delete), the write's number, and that of the oldest
+// write it replaces that is still unanswered (its own when there is none).
+var daySaveOrderPattern = regexp.MustCompile(`^([0-9a-f]{32})\.(0|[1-9][0-9]{0,8})\.([1-9][0-9]{0,8})\.([1-9][0-9]{0,8})$`)
 
-// parseDaySaveOrder reads the optional save_id and replaces_save of a form
-// body (services.SaveOrder); false is a malformed request.
-func parseDaySaveOrder(c fiber.Ctx) (services.SaveOrder, bool) {
-	ids := formBodyValues(c, daySaveIDField)
-	replaces := formBodyValues(c, dayReplacesSaveField)
-	if len(ids) > 1 || len(replaces) > maxReplacedSavesPerRequest {
+// parseDaySaveOrder reads the optional save_order of a form body
+// (services.SaveOrder); false is a malformed request.
+func parseDaySaveOrder(c fiber.Ctx, isDelete bool) (services.SaveOrder, bool) {
+	values := formBodyValues(c, daySaveOrderField)
+	if len(values) == 0 {
+		return services.SaveOrder{}, true
+	}
+	parts := daySaveOrderPattern.FindStringSubmatch(values[0])
+	if len(values) > 1 || parts == nil {
 		return services.SaveOrder{}, false
 	}
-	for _, values := range [][]string{ids, replaces} {
-		for _, value := range values {
-			if !daySaveIDPattern.MatchString(value) {
-				return services.SaveOrder{}, false
-			}
-		}
+	var numbers [3]int
+	for index, digits := range parts[2:] {
+		numbers[index], _ = strconv.Atoi(digits)
 	}
-	order := services.SaveOrder{Replaces: replaces}
-	if len(ids) == 1 {
-		order.ID = ids[0]
-	}
-	return order, true
+	order := services.SaveOrder{Page: parts[1], Form: numbers[0], Number: numbers[1], OpenFrom: numbers[2]}
+	return order, order.OpenFrom <= order.Number && isDelete == (order.Form == 0)
 }
 
 // optionalFormBodyValue is formBodyValue for a key whose absence means something

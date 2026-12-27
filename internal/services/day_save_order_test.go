@@ -15,54 +15,63 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestRecordedSavesAreBoundedPerOwnerAndInTotal(t *testing.T) {
+func TestSavedFormsAreBoundedPerOwnerAndInTotal(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-	var saves recordedSaves[int]
-	has := func(userID uint, id string) bool {
-		_, found := saves.find(userID, id, now)
-		return found
+	var saves savedForms
+	last := func(userID uint, page string) int {
+		found := saves.replacing(userID, "day", SaveOrder{Page: page, Form: 1}, now)
+		if len(found) == 0 {
+			return 0
+		}
+		return found[0].last
+	}
+	add := func(userID uint, page string, number int) {
+		saves.add(savedFormKey{userID: userID, page: page, day: "day", form: 1}, number, nil, now)
 	}
 
-	saves.add(7, "other-owner", 0, now)
-	for index := range recordedSavesPerOwner + 1 {
-		saves.add(1, fmt.Sprintf("id-%d", index), index, now)
+	add(7, "other-owner", 1)
+	for index := range savedFormsPerOwner {
+		add(1, fmt.Sprintf("page-%d", index), 1)
 	}
-	if has(1, "id-0") || !has(1, "id-1") {
-		t.Fatal("one owner over its bound must lose its own oldest, and only it")
+	add(1, "page-0", 2)
+	add(1, "one-more", 1)
+	if last(1, "page-1") != 0 || last(1, "page-0") != 2 || last(1, "page-2") != 1 {
+		t.Fatal("one owner over its bound must lose the form it has not written for longest, and only it")
 	}
-	if !has(7, "other-owner") {
+	if last(7, "other-owner") != 1 {
 		t.Fatal("one owner's saves evicted another's")
 	}
-	saves.add(1, "id-5", -1, now)
-	if value, _ := saves.find(1, "id-5", now); value != 5 || !has(1, "id-1") {
-		t.Fatalf("an id recorded again: value %d, want its first", value)
-	}
 
-	for owner := range uint(recordedSavesPerServer) {
-		saves.add(owner+100, "one", 0, now)
+	for owner := range uint(savedFormsPerServer) {
+		add(owner+100, "page", 1)
 	}
-	if len(saves.entries) != recordedSavesPerServer {
-		t.Fatalf("%d entries, bound is %d", len(saves.entries), recordedSavesPerServer)
+	if len(saves.forms) != savedFormsPerServer {
+		t.Fatalf("%d entries, bound is %d", len(saves.forms), savedFormsPerServer)
 	}
-	if has(7, "other-owner") || !has(recordedSavesPerServer+99, "one") {
-		t.Fatal("over the total bound the oldest entry goes first")
+	if last(7, "other-owner") != 0 || last(savedFormsPerServer+99, "page") != 1 {
+		t.Fatal("over the total bound the longest unused entry goes first")
 	}
 }
 
-func TestRecordedSavesExpire(t *testing.T) {
+func TestSavedFormsExpire(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-	var saves recordedSaves[struct{}]
-	saves.add(1, "a", struct{}{}, now)
-	if _, found := saves.find(1, "a", now.Add(recordedSaveLifetime-time.Second)); !found {
+	var saves savedForms
+	key, order := savedFormKey{userID: 1, page: "p", day: "day", form: 1}, SaveOrder{Page: "p", Form: 1}
+	found := func(at time.Time) bool { return len(saves.replacing(1, "day", order, at)) == 1 }
+	saves.add(key, 1, nil, now)
+	// Each write of the form keeps its record for a lifetime more.
+	second := now.Add(savedFormLifetime - time.Second)
+	saves.add(key, 2, nil, second)
+	if !found(second.Add(savedFormLifetime - time.Second)) {
 		t.Fatal("gone before its lifetime")
 	}
-	later := now.Add(recordedSaveLifetime)
-	if _, found := saves.find(1, "a", later); found {
+	later := second.Add(savedFormLifetime)
+	if found(later) {
 		t.Fatal("kept past its lifetime")
 	}
-	saves.add(1, "b", struct{}{}, later)
-	if len(saves.entries) != 1 {
-		t.Fatalf("%d entries, the expired one stays", len(saves.entries))
+	saves.add(savedFormKey{userID: 1, page: "q", day: "day", form: 1}, 1, nil, later)
+	if len(saves.forms) != 1 {
+		t.Fatalf("%d entries, the expired one stays", len(saves.forms))
 	}
 }
 
@@ -191,9 +200,10 @@ func TestAReplacedDaySaveIsRefusedBeforeItWrites(t *testing.T) {
 	service := &DayService{runInTx: func(_ context.Context, fn func(DayLogRepository) error) error {
 		return fn(&checkedOnlyTxLogs{})
 	}}
-	service.replaced.add(1, "a", struct{}{}, time.Now())
-	ctx := WithSaveOrder(WithOwnerSession(context.Background(), 1, 1), SaveOrder{ID: "a"})
-	err := runOrderedDayWrite(service, ctx, 1, time.Now(), func(*DayService) error {
+	now := time.Now()
+	service.saves.add(savedFormKey{userID: 1, page: "p", day: CalendarDayKey(now), form: 1}, 2, nil, now)
+	ctx := WithSaveOrder(WithOwnerSession(context.Background(), 1, 1), SaveOrder{Page: "p", Form: 1, Number: 1, OpenFrom: 1})
+	err := runOrderedDayWrite(service, ctx, 1, now, func(*DayService) error {
 		t.Fatal("a replaced save wrote")
 		return nil
 	})
@@ -218,16 +228,13 @@ func TestAFailedCommitRecordsNoSave(t *testing.T) {
 		}
 		return failure
 	}}
-	ctx := WithSaveOrder(WithOwnerSession(context.Background(), 1, 1), SaveOrder{ID: "b", Replaces: []string{"a"}})
+	ctx := WithSaveOrder(WithOwnerSession(context.Background(), 1, 1), SaveOrder{Page: "p", Form: 1, Number: 2, OpenFrom: 1})
 	err := runOrderedDayWrite(service, ctx, 1, now, func(*DayService) error { return nil })
 	if !errors.Is(err, failure) || attempts != 1 {
 		t.Fatalf("err = %v after %d attempts", err, attempts)
 	}
-	if _, found := service.replaced.find(1, "a", now); found {
-		t.Fatal("a save that never committed replaces nothing")
-	}
-	if _, found := service.landed.find(1, "b", now); found {
-		t.Fatal("a save that never committed left nothing")
+	if len(service.saves.forms) != 0 {
+		t.Fatal("a save that never committed replaces nothing and left nothing")
 	}
 }
 
@@ -293,9 +300,9 @@ func saveWaitingForAFailedReplacementIsSaved(t *testing.T, service *DayService, 
 		return err
 	}
 	replacing := make(chan error, 1)
-	go func() { replacing <- save("C", SaveOrder{ID: "closing", Replaces: []string{"open"}}) }()
+	go func() { replacing <- save("C", SaveOrder{Page: "p", Form: 1, Number: 2, OpenFrom: 1}) }()
 	<-started
-	err := save("B", SaveOrder{ID: "open"})
+	err := save("B", SaveOrder{Page: "p", Form: 1, Number: 1, OpenFrom: 1})
 	close(answered)
 	<-failed
 	if closing := <-replacing; closing == nil || !strings.Contains(strings.ToLower(closing.Error()), "foreign key") {
@@ -317,7 +324,9 @@ func TestASaveThatCannotNoteWhatItLeftFails(t *testing.T) {
 	repositories := db.NewRepositories(database)
 	now := time.Now().UTC()
 	day := CalendarDay(now.AddDate(0, 0, -30), time.UTC)
-	ctx := WithSaveOrder(context.Background(), SaveOrder{ID: "a"})
+	order := func(form int) context.Context {
+		return WithSaveOrder(context.Background(), SaveOrder{Page: "p", Form: form, Number: 1, OpenFrom: 1})
+	}
 	payload := DayEntryInput{Flow: "none", Mood: 3, SymptomIDs: []uint{}}
 	current := func() string {
 		t.Helper()
@@ -329,15 +338,15 @@ func TestASaveThatCannotNoteWhatItLeftFails(t *testing.T) {
 	}
 	for name, write := range map[string]func(*DayService) error{
 		"partial": func(service *DayService) error {
-			_, err := service.PatchDayEntryWithAutoFillAt(ctx, user.ID, day, payload, DayEntryFields{Mood: true}, DayEntryBase{Shown: &PageDayShown{Sent: current()}}, now, time.UTC)
+			_, err := service.PatchDayEntryWithAutoFillAt(order(1), user.ID, day, payload, DayEntryFields{Mood: true}, DayEntryBase{Shown: &PageDayShown{Sent: current()}}, now, time.UTC)
 			return err
 		},
 		"full": func(service *DayService) error {
-			_, err := service.UpsertShownDayEntryAt(ctx, user.ID, day, payload, &PageDayShown{Sent: current()}, now, time.UTC)
+			_, err := service.UpsertShownDayEntryAt(order(1), user.ID, day, payload, &PageDayShown{Sent: current()}, now, time.UTC)
 			return err
 		},
 		"delete": func(service *DayService) error {
-			return service.DeleteShownDayEntry(ctx, user.ID, day, current(), now, time.UTC)
+			return service.DeleteShownDayEntry(order(deleteForm), user.ID, day, current(), now, time.UTC)
 		},
 	} {
 		for _, read := range []string{"history", "day"} {
@@ -346,7 +355,7 @@ func TestASaveThatCannotNoteWhatItLeftFails(t *testing.T) {
 				fault := &shownReadFault{read: read, remaining: nth}
 				service := NewDayService(shownFaultLogs{repositories.DailyLogs, fault}, repositories.Users)
 				err := write(service)
-				if _, noted := service.landed.find(user.ID, "a", now); noted != (err == nil) {
+				if noted := len(service.saves.forms) == 1; noted != (err == nil) {
 					t.Errorf("%s, %s read %d failing: noted %v, err %v", name, read, nth, noted, err)
 				}
 				if err != nil {

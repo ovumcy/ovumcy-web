@@ -1,7 +1,7 @@
-// Two saves of one closing page can reach the server in reverse order, so each
-// day save carries an id (save_id) and names the saves of its day still
-// unanswered (replaces_save). The server refuses a replaced save that arrives
-// after the one naming it, and the page takes that refusal as superseded.
+// The saves of one page can reach the server in any order, so each day write says
+// its place among them (save_order): the page, the form, a rising number, and the
+// oldest write it replaces that is still unanswered. The server refuses a write
+// arriving after a later one, and the page takes that refusal as superseded.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +11,15 @@ import { readAppBundle, readHtmxSetup, loadDOMWithScript, htmx4Detail } from "./
 const SCRIPTS = `${readHtmxSetup()}\n;${readAppBundle()}`;
 const TODAY = "2026-08-12";
 const DAY_URL = `/api/v1/days/${TODAY}`;
-const HEX_ID = /^[0-9a-f]{32}$/;
+
+// save_order is page.form.number.open; form is 0 for a delete, and open is the
+// write's own number when it replaces no unanswered one.
+function orderOf(body) {
+  const sent = body.getAll("save_order");
+  assert.equal(sent.length, 1, "one save_order");
+  const [, page, form, number, open] = /^([0-9a-f]{32})\.(\d+)\.(\d+)\.(\d+)$/.exec(sent[0]) || assert.fail(sent[0]);
+  return { page, form: Number(form), number: Number(number), open: Number(open) };
+}
 
 const PAGE = `<!doctype html><html><head><meta name="csrf-token" content="t"></head><body>
   <div data-dashboard-editor><form hx-put="${DAY_URL}" hx-target="#save-status" data-save-feedback
@@ -87,7 +95,7 @@ async function load() {
   };
 }
 
-test("the closing request names the save still open", async () => {
+test("the closing request comes after the save still open", async () => {
   const page = await load();
   try {
     page.type("B");
@@ -97,17 +105,35 @@ test("the closing request names the save still open", async () => {
 
     assert.equal(page.calls.length, 2);
     const [open, closing] = page.calls;
-    assert.match(open.body.get("save_id"), HEX_ID);
-    assert.deepEqual(open.body.getAll("replaces_save"), []);
-    assert.match(closing.body.get("save_id"), HEX_ID);
-    assert.notEqual(closing.body.get("save_id"), open.body.get("save_id"));
-    assert.deepEqual(closing.body.getAll("replaces_save"), [open.body.get("save_id")]);
+    const { page: id } = orderOf(open.body);
+    assert.deepEqual(orderOf(open.body), { page: id, form: 1, number: 1, open: 1 });
+    assert.deepEqual(orderOf(closing.body), { page: id, form: 1, number: 2, open: 1 });
   } finally {
     page.dom.window.close();
   }
 });
 
-test("an answered save is not named", async () => {
+test("a page that comes back takes the save it left with as its base", async () => {
+  const page = await load();
+  try {
+    page.type("B");
+    await page.leave();
+    page.type("C");
+    await page.leave();
+    await page.calls[0].answer(200);
+    await page.calls[1].answer(200);
+    page.type("B");
+    await page.leave();
+
+    const { body } = page.calls[2];
+    assert.equal(body.get("notes"), "B");
+    assert.equal(body.get("base_notes"), "C");
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+test("an answered save is not counted as open", async () => {
   const page = await load();
   try {
     page.type("B");
@@ -117,34 +143,32 @@ test("an answered save is not named", async () => {
     await page.leave();
 
     assert.equal(page.calls.length, 2);
-    assert.deepEqual(page.calls[1].body.getAll("replaces_save"), []);
+    assert.equal(orderOf(page.calls[1].body).open, 2);
   } finally {
     page.dom.window.close();
   }
 });
 
-test("an htmx save and the closing request name what is still open", async () => {
+test("an htmx save and the closing request count what is still open", async () => {
   const page = await load();
   try {
     page.type("B");
     await page.leave();
-    const autosaveID = page.calls[0].body.get("save_id");
-
     page.type("C");
     const { detail } = page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
     const sent = new URLSearchParams(detail.ctx.request.body);
-    assert.match(sent.get("save_id"), HEX_ID);
-    assert.deepEqual(sent.getAll("replaces_save"), [autosaveID]);
+    const { page: id } = orderOf(page.calls[0].body);
+    assert.deepEqual(orderOf(sent), { page: id, form: 1, number: 2, open: 1 });
 
     page.type("A");
     await page.leave();
-    assert.deepEqual(page.calls[1].body.getAll("replaces_save"), [autosaveID, sent.get("save_id")]);
+    assert.deepEqual(orderOf(page.calls[1].body), { page: id, form: 1, number: 3, open: 1 });
   } finally {
     page.dom.window.close();
   }
 });
 
-test("an answered htmx save is not named", async () => {
+test("an answered htmx save is not counted as open", async () => {
   const page = await load();
   try {
     page.type("B");
@@ -155,13 +179,13 @@ test("an answered htmx save is not named", async () => {
     page.type("C");
     await page.leave();
 
-    assert.deepEqual(page.calls[0].body.getAll("replaces_save"), []);
+    assert.equal(orderOf(page.calls[0].body).open, 2);
   } finally {
     page.dom.window.close();
   }
 });
 
-test("Clear today names the save still open", async () => {
+test("Clear today comes after the save still open", async () => {
   const page = await load();
   try {
     page.type("B");
@@ -169,8 +193,8 @@ test("Clear today names the save still open", async () => {
     const button = page.window.document.querySelector("[data-dashboard-clear-button]");
     const { detail } = page.htmxSend(button, "DELETE", `${DAY_URL}?source=dashboard`, new page.window.FormData());
 
-    assert.deepEqual(detail.ctx.request.body.getAll("replaces_save"), [page.calls[0].body.get("save_id")]);
-    assert.match(detail.ctx.request.body.get("save_id"), HEX_ID);
+    const { page: id } = orderOf(page.calls[0].body);
+    assert.deepEqual(orderOf(detail.ctx.request.body), { page: id, form: 0, number: 2, open: 1 });
   } finally {
     page.dom.window.close();
   }
@@ -178,7 +202,7 @@ test("Clear today names the save still open", async () => {
 
 // The calendar re-renders a day's form while its save is open. The new form's
 // save carries only its own change, so it may not replace the open one.
-test("a save names no save of another form of the same day", async () => {
+test("a save does not come after one of another form of the same day", async () => {
   const page = await load();
   try {
     page.type("B");
@@ -191,8 +215,8 @@ test("a save names no save of another form of the same day", async () => {
     const { detail } = page.htmxSend(form, "PUT", DAY_URL, new page.window.FormData(form));
     const sent = new URLSearchParams(detail.ctx.request.body);
 
-    assert.match(sent.get("save_id"), HEX_ID);
-    assert.deepEqual(sent.getAll("replaces_save"), []);
+    const { page: id } = orderOf(page.calls[0].body);
+    assert.deepEqual(orderOf(sent), { page: id, form: 2, number: 2, open: 2 });
   } finally {
     page.dom.window.close();
   }
@@ -200,7 +224,7 @@ test("a save names no save of another form of the same day", async () => {
 
 // The delete may land first: the server then takes the emptied day as this
 // page's own doing, not as a change made elsewhere.
-test("a save names the delete of its day still open", async () => {
+test("a save comes after the delete of its day still open", async () => {
   const page = await load();
   try {
     const button = page.window.document.querySelector("[data-dashboard-clear-button]");
@@ -208,16 +232,16 @@ test("a save names the delete of its day still open", async () => {
     page.type("C");
     await page.leave();
 
-    assert.deepEqual(page.calls[0].body.getAll("replaces_save"), [detail.ctx.request.body.get("save_id")]);
+    assert.equal(orderOf(detail.ctx.request.body).number, 1);
+    assert.equal(orderOf(page.calls[0].body).open, 1);
     assert.equal(page.calls[0].body.get("base_notes"), "A");
   } finally {
     page.dom.window.close();
   }
 });
 
-// A save whose answer was lost may have landed. What it wrote is named by the
-// next save even when it was put back since, and no longer once that one is
-// accepted.
+// A save whose answer was lost may have landed. The next save states what it
+// wrote even when it was put back since, and no longer once that one is accepted.
 test("a save without an answer is taken back by the next one", async () => {
   const page = await load();
   const lose = (call) => {
@@ -233,31 +257,33 @@ test("a save without an answer is taken back by the next one", async () => {
     const second = page.calls[1];
     assert.equal(second.body.get("notes"), "A");
     assert.equal(second.body.get("base_notes"), "A");
-    assert.deepEqual(second.body.getAll("replaces_save"), [page.calls[0].body.get("save_id")]);
+    assert.equal(orderOf(second.body).open, 1);
 
     await second.answer(200);
     page.type("C");
     await page.leave();
-    assert.deepEqual(page.calls[2].body.getAll("replaces_save"), []);
+    assert.equal(orderOf(page.calls[2].body).open, 3);
   } finally {
     page.dom.window.close();
   }
 });
 
-// The server takes four names. The fields of an older save are still named,
-// with their base: if that one landed, the closing save is refused.
-test("a fifth open save leaves the oldest unnamed, never its field unchecked", async () => {
+// The order has no limit: with any number of answers lost, the next save still
+// comes after the very first one and states the field it wrote.
+test("a save comes after every one whose answer was lost", async () => {
   const page = await load();
   try {
-    for (const value of ["B", "C", "D", "E", "F"]) {
-      page.type(value);
-      page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
-      page.form.__ovumcyDayPatchSentEntries = null;
+    for (let count = 1; count <= 12; count++) {
+      page.type(`text ${count}`);
+      await page.leave();
+      assert.equal(page.calls.length, count);
+      page.calls[count - 1].fail();
+      await settle();
     }
     page.type("A");
     await page.leave();
-    const { body } = page.calls[0];
-    assert.equal(body.getAll("replaces_save").length, 4);
+    const { body } = page.calls[12];
+    assert.deepEqual({ ...orderOf(body), page: "" }, { page: "", form: 1, number: 13, open: 1 });
     assert.equal(body.get("notes"), "A");
     assert.equal(body.get("base_notes"), "A");
   } finally {
@@ -265,12 +291,49 @@ test("a fifth open save leaves the oldest unnamed, never its field unchecked", a
   }
 });
 
-test("the undo that deletes the day names a save still open", async () => {
+// htmx holds a save pressed while another is open and sends it when that one is
+// answered, with the text of when it was pressed. Newer text may have been saved
+// in between.
+test("text saved while an older save was held is sent again", async () => {
+  const page = await load();
+  try {
+    const form = () => new page.window.FormData(page.form);
+    page.type("B");
+    const first = page.htmxSend(page.form, "PUT", DAY_URL, form());
+    page.type("C");
+    const held = htmx4Detail({ elt: page.form, request: { method: "PUT", action: DAY_URL, body: form() } });
+    const fireHeld = (name) => page.form.dispatchEvent(new page.window.CustomEvent(name, { bubbles: true, detail: held }));
+    fireHeld("htmx:config:request");
+    held.ctx.request.body = new page.window.URLSearchParams(held.ctx.request.body);
+    page.type("D");
+    await page.leave();
+    await page.calls[0].answer(200);
+    const answer = (detail, fire) => {
+      detail.ctx.response = { status: 200, headers: { get: () => null } };
+      detail.ctx.text = "";
+      fire("htmx:finally:request");
+    };
+    answer(first.detail, first.fire);
+    fireHeld("htmx:before:request");
+    assert.equal(held.ctx.request.body.get("notes"), "C");
+    answer(held, fireHeld);
+
+    assert.equal(page.window.document.querySelector("#today-notes").value, "D");
+    assert.equal(page.form.dataset.autosaveDirty, "true", "the server holds C, the page shows D");
+    await page.leave();
+    assert.equal(page.calls[1].body.get("notes"), "D");
+    assert.equal(page.calls[1].body.get("base_notes"), "C");
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+test("the undo that deletes the day comes after a save still open", async () => {
   const page = await load();
   try {
     page.type("B");
     const { detail } = page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
-    const openID = new URLSearchParams(detail.ctx.request.body).get("save_id");
+    const { page: id } = orderOf(new URLSearchParams(detail.ctx.request.body));
     page.form.__ovumcyAutosaveUndo = { entries: [], empty: true };
     page.form.__ovumcyAutosaveUndoAfter = [];
     const undo = page.window.document.createElement("button");
@@ -281,7 +344,7 @@ test("the undo that deletes the day names a save still open", async () => {
 
     const deleted = page.calls.find((call) => call.init.method === "DELETE");
     assert.ok(deleted, "the undo deletes the day");
-    assert.deepEqual(deleted.body.getAll("replaces_save"), [openID]);
+    assert.deepEqual(orderOf(deleted.body), { page: id, form: 0, number: 2, open: 1 });
   } finally {
     page.dom.window.close();
   }

@@ -5,13 +5,22 @@
      signed-out header and nothing of the account. The section carries no
      sprite icon: a <use href> would count as a second way out of it. A refused
      sign-out from another account's page adds a sign-out of the account signed
-     in now. */}}
+     in now. A refused day save gives back the note it was sent, which is stored
+     nowhere: a browser's own Back need not restore it. The line break that opens
+     the textarea is dropped by the parser, so the note keeps one of its own. */}}
 <section class="auth-shell" data-page-form-refusal>
   <div class="card auth-card">
     <div class="auth-head">
       <h1 class="auth-title">{{t .Messages "form_refusal.title"}}</h1>
     </div>
     <div class="status-error" data-flash-key="{{.RefusalKey}}" data-flash-status="error">{{.RefusalMessage}}</div>
+    {{if .TypedNote}}
+    <div class="space-y-2">
+      <label class="field-label" for="refused-note">{{t .Messages "form_refusal.typed_note"}}</label>
+      <textarea id="refused-note" rows="6" class="textarea-field" readonly data-refused-note>
+{{.TypedNote}}</textarea>
+    </div>
+    {{end}}
     {{if .OfferSignOut}}
     <form action="/logout" method="post" data-refusal-sign-out>
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">

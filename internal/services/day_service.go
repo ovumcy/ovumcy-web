@@ -125,12 +125,11 @@ type DayService struct {
 	// journal cuts the SQLite WAL after a day delete or a note clear commits;
 	// nil (tests with stubs) skips the cut.
 	journal ErasureJournal
-	// gate, replaced and landed order the day saves of one page
-	// (orderedDayWrite); ordered is the write a transaction-bound service runs.
-	gate     ownerGate
-	replaced recordedSaves[struct{}]
-	landed   recordedSaves[landedSave]
-	ordered  *orderedDayWrite
+	// gate and saves order the day saves of one page (orderedDayWrite); ordered
+	// is the write a transaction-bound service runs.
+	gate    ownerGate
+	saves   savedForms
+	ordered *orderedDayWrite
 }
 
 // ErasureJournal is the database's post-commit WAL cut (db.SQLiteJournal). It
@@ -740,10 +739,10 @@ func (service *DayService) UpsertDayEntryWithAutoFillAt(ctx context.Context, use
 }
 
 // noteFullWrite notes what a write of the whole day left. Its answer carries no
-// fingerprint, so without an id of its own there is nothing to note.
+// fingerprint, so a write without a place among its page's has nothing to note.
 func noteFullWrite(ctx context.Context, dayStart time.Time, held *shownParts, location *time.Location) func(*DayService) error {
 	return func(txService *DayService) error {
-		if txService.ordered.order.ID == "" {
+		if txService.ordered.order.Page == "" {
 			return nil
 		}
 		_, err := txService.noteLeft(ctx, dayStart, nil, DayEntryFields{}, *held, location)
@@ -1316,6 +1315,9 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 		}
 		return noteFullWrite(ctx, dayStart, &held, location)(txService)
 	})); err != nil {
+		if errors.Is(err, errDayDeleteRepeated) {
+			return nil
+		}
 		// A later save of the page that asked for this delete wrote the day.
 		if errors.Is(err, ErrDayDeleteChanged) || errors.Is(err, ErrDaySaveReplaced) {
 			return ErrDayDeleteChanged

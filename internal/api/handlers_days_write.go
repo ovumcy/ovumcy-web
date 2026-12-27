@@ -93,7 +93,7 @@ var (
 func (handler *Handler) UpsertDay(c fiber.Ctx) error {
 	request, spec, ok := handler.resolveUpsertDayRequest(c, false)
 	if !ok {
-		return handler.failDayMutation(c, dayUpsertMutation, spec)
+		return handler.failDaySave(c, spec)
 	}
 
 	// The handler's clock, as MarkCycleStart reads it: a period or test the
@@ -109,7 +109,7 @@ func (handler *Handler) UpsertDay(c fiber.Ctx) error {
 	)
 	if err != nil {
 		handler.setRefusedDayWriteHeaders(c, request, err)
-		return handler.failDayMutation(c, dayUpsertMutation, mapDayUpsertError(err))
+		return handler.failDaySave(c, mapDayUpsertError(err))
 	}
 	return handler.completeDayWrite(c, request, entry)
 }
@@ -124,7 +124,7 @@ func (handler *Handler) UpsertDay(c fiber.Ctx) error {
 func (handler *Handler) PatchDay(c fiber.Ctx) error {
 	request, spec, ok := handler.resolveUpsertDayRequest(c, true)
 	if !ok {
-		return handler.failDayMutation(c, dayUpsertMutation, spec)
+		return handler.failDaySave(c, spec)
 	}
 
 	entry, err := handler.dayService.PatchDayEntryWithAutoFillAt(
@@ -139,7 +139,7 @@ func (handler *Handler) PatchDay(c fiber.Ctx) error {
 	)
 	if err != nil {
 		handler.setRefusedDayWriteHeaders(c, request, err)
-		return handler.failDayMutation(c, dayUpsertMutation, mapDayUpsertError(err))
+		return handler.failDaySave(c, mapDayUpsertError(err))
 	}
 	return handler.completeDayWrite(c, request, entry)
 }
@@ -214,7 +214,7 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 		}
 	}
 
-	order, ok := parseDaySaveOrder(c)
+	order, ok := parseDaySaveOrder(c, false)
 	if !ok {
 		return upsertDayRequest{}, invalidPayloadErrorSpec(), false
 	}
@@ -429,6 +429,15 @@ func (handler *Handler) failDayMutation(c fiber.Ctx, kind healthMutationKind, sp
 		spec.Status = fiber.StatusUnprocessableEntity
 	}
 	return handler.failMutation(c, kind, spec)
+}
+
+// failDaySave is failDayMutation for a save of the day form, whose refusal page
+// gives the typed note back.
+func (handler *Handler) failDaySave(c fiber.Ctx, spec APIErrorSpec) error {
+	if _, page := plainPageFormBackPath(c); page {
+		keepRefusedNote(c)
+	}
+	return handler.failDayMutation(c, dayUpsertMutation, spec)
 }
 
 // calendarDayPath is the calendar page opened on day, where a calendar form

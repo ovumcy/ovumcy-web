@@ -114,6 +114,7 @@ func (handler *Handler) sendRefusalPage(c fiber.Ctx, spec APIErrorSpec, back str
 		"RefusalKey":     flashKey,
 		"BackPath":       back,
 		"OfferSignOut":   offerSignOut,
+		"TypedNote":      refusedNote(c),
 		// A refusal from the CSRF check or from a limiter running ahead of it
 		// carries no token, and a language switch posting none is refused
 		// again: the page offers the back link alone.
@@ -126,6 +127,20 @@ func (handler *Handler) sendRefusalPage(c fiber.Ctx, spec APIErrorSpec, back str
 	c.Status(spec.Status)
 	c.Type("html", "utf-8")
 	return c.Send(output.Bytes())
+}
+
+type refusedNoteLocalKey struct{}
+
+// keepRefusedNote hands the note of a refused day save to its refusal page. Only
+// the save's own handler calls it, so a refusal ahead of it (another account's
+// session, CSRF, a limiter) shows nothing the request carried.
+func keepRefusedNote(c fiber.Ctx) {
+	c.Locals(refusedNoteLocalKey{}, formBodyValue(c, "notes"))
+}
+
+func refusedNote(c fiber.Ctx) string {
+	note, _ := c.Locals(refusedNoteLocalKey{}).(string)
+	return note
 }
 
 // dayFormBackPath is the page a day form was posted from: the calendar day when
