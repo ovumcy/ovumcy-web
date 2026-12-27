@@ -2164,9 +2164,13 @@
 
   // The options of form take the names freshForm shows. A renamed one goes back
   // to what is stored: its owner chose the old name, and answers for the new one.
+  // When no renamed one was chosen among those freshForm offers, the refused one
+  // is archived as well and has no new name to show: only its choice goes back.
   function adoptSymptomNames(form, freshForm) {
     var stored = groupDayEntries(dayFormBaseEntries(form)).values.symptom_ids || [];
     var fresh = Object.create(null);
+    var found = false;
+    var missing = [];
     shownSymptomInputs(freshForm).forEach(function (input) {
       fresh[input.value.split(".")[0]] = input;
     });
@@ -2175,13 +2179,18 @@
       var option;
       var freshOption;
       var box;
-      if (!fresh[id] || fresh[id].value === input.value) {
+      if (fresh[id] && fresh[id].value === input.value) {
+        return;
+      }
+      option = input.closest(".choice-option");
+      box = option.querySelector('input[name="symptom_ids"]');
+      if (!fresh[id]) {
+        missing.push(box);
         return;
       }
       input.value = fresh[id].value;
-      option = input.closest(".choice-option");
       freshOption = fresh[id].closest(".choice-option");
-      box = option.querySelector('input[name="symptom_ids"]');
+      found = found || box.checked !== (stored.indexOf(id) !== -1);
       box.checked = stored.indexOf(id) !== -1;
       box.setAttribute("data-symptom-name", freshOption.querySelector('input[name="symptom_ids"]').getAttribute("data-symptom-name") || "");
       option.querySelector(".chip").setAttribute("title", freshOption.querySelector(".chip").getAttribute("title") || "");
@@ -2189,6 +2198,11 @@
         option.querySelector(part).textContent = freshOption.querySelector(part).textContent;
       });
     });
+    if (!found) {
+      missing.forEach(function (box) {
+        box.checked = stored.indexOf(box.value) !== -1;
+      });
+    }
   }
 
   // A save was refused because a symptom it changes was renamed. The rest of the
