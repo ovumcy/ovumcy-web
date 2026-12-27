@@ -146,16 +146,16 @@ export async function completeOnboardingIfPresent(page: Page): Promise<void> {
 
   const stepOneForm = page.locator('form[hx-post="/api/v1/onboarding/steps/1"]');
   const stepTwoForm = page.locator('form[hx-post="/api/v1/onboarding/steps/2"]');
-  const isStepOneVisible = await stepOneForm.isVisible().catch(() => false);
-  const isStepTwoVisible = await stepTwoForm.isVisible().catch(() => false);
+  // The address changes before the page is parsed, and `isVisible()` does not
+  // wait, so the step is read only once one of the two forms is shown.
+  await expect(
+    stepOneForm.or(stepTwoForm).filter({ visible: true }),
+    `Unexpected onboarding state at ${page.url()}`
+  ).toBeVisible({ timeout: 15000 });
 
-  if (isStepOneVisible) {
+  if (await stepOneForm.isVisible()) {
     await selectOnboardingStartDate(page, shiftISODate(isoToday(), -3));
     await onboardingStepOneSubmit(page).click();
-  }
-
-  if (!isStepOneVisible && !isStepTwoVisible) {
-    throw new Error(`Unexpected onboarding state at ${page.url()}`);
   }
 
   await expect(stepTwoForm).toBeVisible();
