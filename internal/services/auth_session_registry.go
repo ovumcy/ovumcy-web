@@ -100,6 +100,9 @@ func (service *AuthService) checkAuthSessionRegistry(ctx context.Context, limits
 	justEnded := false
 	limits.JustEnded = &justEnded
 	revoked, err := service.sessions.ResolveAuthSessionRecord(ctx, limits, seed, now)
+	if errors.Is(err, models.ErrAuthSessionIdleNotEnded) {
+		return ErrAuthSessionIdleNotEnded
+	}
 	if errors.Is(err, models.ErrAuthSessionIdle) {
 		return ErrAuthSessionIdleTimeout
 	}

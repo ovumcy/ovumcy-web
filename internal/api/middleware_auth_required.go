@@ -57,6 +57,7 @@ func (handler *Handler) AuthRequired(c fiber.Ctx) error {
 			return handler.redirectSignedOutRefusal(c, spec)
 		}
 		if strings.HasPrefix(httpx.RoutingNormalizedPath(c.Path()), "/api/") || acceptsJSON(c) {
+			handler.keepEntryOfEndedSession(c, err)
 			return handler.respondGlobalMappedError(c, unauthorizedErrorSpec())
 		}
 		// A bare sign-in page is also what a sign-out that worked shows.

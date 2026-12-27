@@ -52,7 +52,9 @@ import (
 // a refusal as a full page in the shared layout, with a link back to the form
 // (sendPageFormRefusalPage), except when the session is gone: then it is a 303
 // to /login with the sign-in notice in the flash, the way a page navigation
-// without a session already lands there. The /lang and auth-form branches
+// without a session already lands there. A day save whose session has just been
+// found ended keeps the page: it gives the entry back to be saved after signing
+// in (keepRefusedDayEntry). The /lang and auth-form branches
 // above answer through that same page, each with its own back link and with
 // no redirect: neither is a signed-in form, so neither has a session to lose.
 //
@@ -77,7 +79,7 @@ func (handler *Handler) apiError(c fiber.Ctx, spec APIErrorSpec) error {
 		// plainPageFormBackPath admits only a browser form, so !acceptsJSON
 		// always holds here; it is spelled out so the redirect reads as the
 		// HTML surface it is, which a JSON client never reaches.
-		if !acceptsJSON(c) && isSignedOutRefusal(spec) {
+		if !acceptsJSON(c) && isSignedOutRefusal(spec) && keptDayEntry(c) == nil {
 			return handler.redirectSignedOutRefusal(c, spec)
 		}
 		handler.ensureRequestMessages(c)

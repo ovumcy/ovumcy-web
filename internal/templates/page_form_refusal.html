@@ -6,14 +6,42 @@
      sprite icon: a <use href> would count as a second way out of it. A refused
      sign-out from another account's page adds a sign-out of the account signed
      in now. A refused day save gives back the note it was sent, which is stored
-     nowhere: a browser's own Back need not restore it. The line break that opens
-     the textarea is dropped by the parser, so the note keeps one of its own. */}}
+     nowhere: a browser's own Back need not restore it. A day save refused because
+     its session has ended gives back the whole entry as a form (DayEntry), to be
+     sent again once its owner has signed in beside this page; leaving the page
+     loses it, so that form replaces the way back. The line break that opens a
+     textarea is dropped by the parser, so the note keeps one of its own. */}}
 <section class="auth-shell" data-page-form-refusal>
   <div class="card auth-card">
     <div class="auth-head">
-      <h1 class="auth-title">{{t .Messages "form_refusal.title"}}</h1>
+      <h1 class="auth-title">{{if .DayEntry}}{{t .Messages "form_refusal.entry_title"}}{{else}}{{t .Messages "form_refusal.title"}}{{end}}</h1>
     </div>
     <div class="status-error" data-flash-key="{{.RefusalKey}}" data-flash-status="error">{{.RefusalMessage}}</div>
+    {{if .DayEntryNotSaved}}
+    <p class="text-sm">{{t .Messages "form_refusal.entry_browser_back"}}</p>
+    {{end}}
+    {{with .DayEntry}}
+    <p class="text-sm">{{t $.Messages "form_refusal.entry_sign_in"}}</p>
+    <a href="/login" target="_blank" rel="noopener" class="btn-primary w-full justify-center" data-refused-entry-sign-in>{{t $.Messages "daylog.save_sign_in"}}</a>
+    <p class="text-sm">{{t $.Messages "form_refusal.entry_save"}}</p>
+    <form action="{{.Action}}" method="post" class="space-y-4" data-refused-entry>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="_method" value="{{.Method}}">
+      <input type="hidden" name="day_form_account" value="{{.Account}}">
+      {{range .Fields}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+      {{end}}
+      {{if .HasNote}}
+      <div class="space-y-2">
+        <label class="field-label" for="refused-entry-note">{{t $.Messages "dashboard.notes"}}</label>
+        <textarea id="refused-entry-note" name="notes" rows="6" maxlength="2000" class="textarea-field">
+{{.Note}}</textarea>
+      </div>
+      {{end}}
+      <p class="text-sm">{{t $.Messages "form_refusal.entry_whole"}}</p>
+      <button type="submit" class="btn-secondary w-full justify-center">{{t $.Messages "dashboard.save_day"}}</button>
+      <p class="text-sm">{{t $.Messages "form_refusal.entry_time"}}</p>
+    </form>
+    {{end}}
     {{if .TypedNote}}
     <div class="space-y-2">
       <label class="field-label" for="refused-note">{{t .Messages "form_refusal.typed_note"}}</label>
@@ -28,7 +56,7 @@
       <button type="submit" class="btn-primary w-full justify-center">{{t .Messages "auth.sign_out_current_account"}}</button>
     </form>
     {{end}}
-    <a href="{{.BackPath}}" class="btn-secondary w-full justify-center">{{t .Messages "common.back"}}</a>
+    {{if not .DayEntry}}<a href="{{.BackPath}}" class="btn-secondary w-full justify-center">{{t .Messages "common.back"}}</a>{{end}}
   </div>
 </section>
 {{end}}
