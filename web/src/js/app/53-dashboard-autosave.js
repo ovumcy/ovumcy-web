@@ -1490,10 +1490,20 @@
       headers: request.headers,
       body: request.body
     }).then(function (response) {
-      daySaveAnswered(request.url, request.saveNumber, response.ok);
-      if (response.ok && acceptPageHideDaySave(form, request)) {
-        adoptDaySaveHeaders(form, response);
+      if (response.ok) {
+        daySaveAnswered(request.url, request.saveNumber, true);
+        if (acceptPageHideDaySave(form, request)) {
+          adoptDaySaveHeaders(form, response);
+        }
+        return null;
       }
+      // "Replaced" can be the answer to a second copy of a save whose first one
+      // was stored, so that save stays open: the next one still replaces it.
+      return response.text().then(function (text) {
+        if (!isReplacedDaySaveRefusal(text)) {
+          daySaveAnswered(request.url, request.saveNumber, false);
+        }
+      });
     }).catch(function () {
       // The page is leaving; there is no surface left to report to.
     });

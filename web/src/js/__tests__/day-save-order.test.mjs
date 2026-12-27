@@ -35,14 +35,22 @@ const PAGE = `<!doctype html><html><head><meta name="csrf-token" content="t"></h
   <button type="button" data-dashboard-clear-button data-dashboard-date="${TODAY}">Clear today</button>
 </body></html>`;
 
+const CALENDAR_PAGE = `<!doctype html><html><head><meta name="csrf-token" content="t"></head><body>
+  <form hx-put="${DAY_URL}" hx-target="#save-status" data-save-feedback data-day-editor-form data-day-editor-date="${TODAY}">
+    <input type="hidden" name="csrf_token" value="t">
+    <input type="hidden" name="day_form_account" value="a">
+    <textarea id="today-notes" name="notes">A</textarea>
+    <div id="save-status" class="save-status" aria-live="polite"></div>
+  </form></body></html>`;
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const REPLACED = '<div class="status-error" data-flash-key="daylog.save_replaced">replaced</div>';
 
-async function load() {
+async function load(html = PAGE) {
   const calls = [];
   const dom = await loadDOMWithScript(SCRIPTS, {
-    html: PAGE,
+    html,
     beforeRun: (window) => {
       window.htmx = { config: {} };
       window.fetch = (url, init) =>
@@ -66,7 +74,7 @@ async function load() {
     },
   });
   const { window } = dom;
-  const form = window.document.querySelector("[data-dashboard-save-form]");
+  const form = window.document.querySelector("form");
   return {
     dom,
     window,
@@ -128,6 +136,28 @@ test("a page that comes back takes the save it left with as its base", async () 
     const { body } = page.calls[2];
     assert.equal(body.get("notes"), "B");
     assert.equal(body.get("base_notes"), "C");
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+// The page sends an open Save again as it goes. When the first copy was stored,
+// the second is refused as replaced, and that says nothing about the first.
+test("a save stored before its second copy was refused is still replaced", async () => {
+  const page = await load(CALENDAR_PAGE);
+  try {
+    page.type("B");
+    page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
+    await page.leave();
+    assert.equal(page.calls.length, 1);
+    const { number } = orderOf(page.calls[0].body);
+    await page.calls[0].answer(409, REPLACED);
+
+    page.type("A");
+    const { detail } = page.htmxSend(page.form, "PUT", DAY_URL, new page.window.FormData(page.form));
+    const { body } = detail.ctx.request;
+    assert.equal(orderOf(body).open, number);
+    assert.equal(body.get("notes"), "A");
   } finally {
     page.dom.window.close();
   }
