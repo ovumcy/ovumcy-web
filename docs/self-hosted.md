@@ -1141,11 +1141,12 @@ Plan for it: tell the owners, and after the start run `ovumcy reset-password --i
   first start does not report what the command line changed while v2.5.0 ran: read your own
   record of those commands instead.
 - **Migration `055_auth_sessions.sql` is additive.** Its table registers every issued
-  session so Settings can list and end signed-in devices. An older binary ignores the table, so a
-  downgrade is the pre-upgrade backup like the entries above. Under the older binary a device
-  ended from Settings is not refused any more: it never reads the registry, and sessions it issues
-  are not registered. After a later re-upgrade a cookie issued in between is registered on first
-  sight, and a device ended before the downgrade stays ended until its token expires. Treat a
+  session so Settings can list and end signed-in devices. v3.0.1 refuses a database that
+  records it, so a downgrade is the pre-upgrade backup like the entries above. That backup has no
+  such table, and v3.0.1 keeps no list of devices: one signed out in Settings after the backup is
+  accepted again until its token expires, unless the start removed every sign-in
+  ([What a rollback does to sign-ins](#what-a-rollback-does-to-sign-ins)). A later re-upgrade starts
+  with an empty list and registers each session when it is next seen, such a device included. Treat a
   downgrade as a reason to sign every owner out: run `ovumcy reset-password --id <id> --full` for
   each account, as in the entry below.
 - **v3.0.x and older cannot check a password longer than 72 bytes** (72 Latin letters, 36 Cyrillic

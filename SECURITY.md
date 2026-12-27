@@ -110,7 +110,9 @@ it is enabled for the version and `sha-` tags, binds only that mirror. The mirro
 Docker Hub tag alone when it already names the signed digest, so a re-run never depends on how an
 immutable tag answers a same-digest rewrite. Pin an image by digest and verify that digest as above.
 
-A failed check means the image was not produced by this repository's release workflow. Do not run it.
+Do not run an image that has not passed these checks. A mismatch means it is not the image this
+repository's release workflow published for that tag. A tool that could not finish, for example because
+the registry was out of reach, says nothing about the image: resolve the error and run the check again.
 
 ### Verifying a release binary
 
@@ -191,7 +193,7 @@ a password or recovery phrase there, and report it to security@ovumcy.com.
 
 ## Security Documentation
 
-Detailed security design lives in per-concern documents under [`docs/security/`](docs/security/). This policy keeps the operator-facing essentials above plus the GDPR cross-reference and the Test Enforcement Matrix (the source-of-truth mapping of each claim to its Go test).
+Detailed security design lives in per-concern documents under [`docs/security/`](docs/security/). This policy keeps the operator-facing essentials above plus the GDPR cross-reference and the Test Enforcement Matrix (the source-of-truth mapping of each claim to its test).
 
 - [Known Information Disclosure](docs/security/known-disclosures.md) — accepted residual signals (register-enumeration oracle, the login `requires_totp` 2FA-status response, absolute session expiry, process-local limiter state, address-keyed login budget, guessing past the email-keyed login and recovery budget bounded per address and IPv6 network under an account-wide ceiling, unaudited calendar-feed polling, password reset issuing a session without a second-factor challenge, no duress mode and sequential account ids).
 - [OIDC Account Linking & Session Invalidation](docs/security/oidc-and-sessions.md) — upstream-IdP trust boundary and credential-rotation session revocation.
@@ -228,13 +230,13 @@ Ovumcy is privacy-critical software handling special-category personal data (Art
 | Art. 34 — Communication to subject | Operator obligation; Ovumcy provides per-account email addresses for outreach | Stored in `users.email` (read-only after registration via UI) | Policy-level — not test-enforceable |
 | Art. 35 — DPIA | Operator obligation; Ovumcy ships the technical inputs (data inventory, threat model, encryption posture) needed to build one | [*Data Inventory*](docs/security/data-handling.md#data-inventory), [*Threat Model*](docs/security/threat-model.md#threat-model), [`docs/gdpr.md`](docs/gdpr.md) | Policy-level — not test-enforceable |
 
-Items marked *Policy-level* are operator obligations that cannot be verified by `go test`. Items marked with concrete test files are verified by the runtime test suite; their concrete claim mapping lives in [*Test Enforcement Matrix*](#test-enforcement-matrix) below.
+Items marked *Policy-level* are operator obligations that no test can verify. Items marked with concrete test files are verified by the runtime test suite; their concrete claim mapping lives in [*Test Enforcement Matrix*](#test-enforcement-matrix) below.
 
 ## Test Enforcement Matrix
 
-This section maps each test-enforceable claim in this policy (and the concern documents under `docs/security/`) to the Go test that guards it. It is the mechanical check that the privacy and security claims remain true. When a claim changes, the corresponding test must change too; when a test is removed, the claim is no longer enforced and must be retracted.
+This section maps each test-enforceable claim in this policy (and the concern documents under `docs/security/`) to the test that guards it: a Go test for most rows, a JavaScript unit test or a browser (Playwright) test for the others. It is the mechanical check that the privacy and security claims remain true. When a claim changes, the corresponding test must change too; when a test is removed, the claim is no longer enforced and must be retracted.
 
-Policy-level claims (threat model in/out-of-scope, design rationale, marketing-style statements like "privacy-first") are intentionally excluded — they are reviewed by humans, not by `go test`.
+Policy-level claims (threat model in/out-of-scope, design rationale, marketing-style statements like "privacy-first") are intentionally excluded — they are reviewed by humans, not by a test.
 
 ### Release Authenticity
 
