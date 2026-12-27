@@ -246,8 +246,8 @@ test.describe('a day save says what is stored', () => {
         const kept = conflict ? [blue, await tickNewSymptomElsewhere(page, today, 'Added elsewhere')] : [blue];
 
         let refused = nextSave();
-        await page.locator(`${form} label.choice-option`).filter({ has: box('Blue') }).click();
-        await page.locator(`${form} label.choice-option`).filter({ has: box('Amber') }).click();
+        await box('Blue').locator('..').click();
+        await box('Amber').locator('..').click();
         await save();
         expect((await refused).status()).toBe(409);
         if (conflict) {

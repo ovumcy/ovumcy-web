@@ -5,4 +5,5 @@
   from it in a new tab, return and press Save, within an hour. The server stores nothing of it until then, and it is
   given back only to the browser of the account that opened the day. A page left open for longer than an hour is
   refused without the entry; the message says that the browser's own Back may still show it. If the account's data
-  was cleared meanwhile, an entry with a custom symptom is refused after the sign-in, and only its note comes back.
+  was cleared meanwhile, the save after the sign-in can be refused, for example because a custom symptom of the entry
+  no longer exists; then only the note comes back.
