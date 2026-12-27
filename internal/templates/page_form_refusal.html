@@ -24,9 +24,9 @@
     <p class="text-sm">{{t $.Messages "form_refusal.entry_sign_in"}}</p>
     <a href="/login" target="_blank" rel="noopener" class="btn-primary w-full justify-center" data-refused-entry-sign-in>{{t $.Messages "daylog.save_sign_in"}}</a>
     <p class="text-sm">{{t $.Messages "form_refusal.entry_save"}}</p>
-    <form action="{{.Action}}" method="post" class="space-y-4" data-refused-entry>
+    <form action="/api/v1/days/{{.Date}}" method="post" class="space-y-4" data-refused-entry>
       <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-      <input type="hidden" name="_method" value="{{.Method}}">
+      <input type="hidden" name="_method" value="PUT">
       <input type="hidden" name="day_form_account" value="{{.Account}}">
       {{range .Fields}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
       {{end}}
