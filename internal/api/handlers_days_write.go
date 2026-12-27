@@ -432,10 +432,15 @@ func (handler *Handler) failDayMutation(c fiber.Ctx, kind healthMutationKind, sp
 }
 
 // failDaySave is failDayMutation for a save of the day form, whose refusal page
-// gives the typed note back.
+// gives the typed note back, or the whole entry when the session was ended while
+// the save was on its way.
 func (handler *Handler) failDaySave(c fiber.Ctx, spec APIErrorSpec) error {
 	if _, page := plainPageFormBackPath(c); page {
-		keepRefusedNote(c)
+		if user, ok := currentUser(c); ok && isSignedOutRefusal(spec) {
+			handler.keepRefusedDayEntry(c, user.ID)
+		} else {
+			keepRefusedNote(c)
+		}
 	}
 	return handler.failDayMutation(c, dayUpsertMutation, spec)
 }

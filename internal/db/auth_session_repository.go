@@ -104,7 +104,9 @@ func (repo *UserRepository) ResolveAuthSessionRecord(ctx context.Context, limits
 		}
 		// The tombstone keeps the session ended if the limit is raised later. This
 		// request is refused whether or not it can be written.
-		_, _ = repo.RevokePriorAuthSession(ctx, seed.UserID, seed.SIDHash, now)
+		if _, err := repo.RevokePriorAuthSession(ctx, seed.UserID, seed.SIDHash, now); err != nil {
+			return false, models.ErrAuthSessionIdleNotEnded
+		}
 		return false, models.ErrAuthSessionIdle
 	}
 	// Abs: a time left ahead of now by a clock set back is corrected too.

@@ -32,6 +32,9 @@ var (
 	// ErrAuthSessionIdleTimeout is a session that went unused for too long. It is
 	// an expiry as well.
 	ErrAuthSessionIdleTimeout = fmt.Errorf("%w: idle timeout", ErrAuthSessionTokenExpired)
+	// ErrAuthSessionIdleNotEnded is that refusal when the session's end could not
+	// be recorded, so the limit alone keeps it out.
+	ErrAuthSessionIdleNotEnded = fmt.Errorf("%w: end not recorded", ErrAuthSessionIdleTimeout)
 )
 
 // The idle limits an AuthService applies until ConfigureSessionIdleLimits says

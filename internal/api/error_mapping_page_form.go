@@ -19,7 +19,8 @@ import (
 // localized message with a link back instead, as a page in the shared layout —
 // same status, same key. No cookie rides on it, the flash included. The one refusal that is not
 // answered as that page is a request with no session (isSignedOutRefusal): it
-// is sent to /login with the sign-in notice in the flash.
+// is sent to /login with the sign-in notice in the flash, unless it is a day save
+// whose entry the page can give back (keepRefusedDayEntry).
 //
 // Scoped tighter than isPlainAuthFormPageNavigation: the request must also say
 // it accepts text/html, because API clients post form bodies to these routes
@@ -107,6 +108,8 @@ func (handler *Handler) sendRefusalPage(c fiber.Ctx, spec APIErrorSpec, back str
 		return sendStatusFragmentWithBackLink(c, spec, back)
 	}
 	message, flashKey := localizedStatusError(c, spec)
+	entry := keptDayEntry(c)
+	_, daySave := plainDaySaveDate(c)
 	payload := handler.withTemplateDefaults(c, fiber.Map{
 		"Title":          localizedPageTitle(currentMessages(c), "app.name", "Ovumcy"),
 		"CurrentPath":    services.SanitizeCurrentPathQuery(back),
@@ -115,10 +118,15 @@ func (handler *Handler) sendRefusalPage(c fiber.Ctx, spec APIErrorSpec, back str
 		"BackPath":       back,
 		"OfferSignOut":   offerSignOut,
 		"TypedNote":      refusedNote(c),
+		"DayEntry":       entry,
+		// The CSRF check runs before anything is known of the sender, so the page
+		// can only name the browser's own copy.
+		"DayEntryNotSaved": daySave && spec.Key == csrfRefusedErrorKey,
 		// A refusal from the CSRF check or from a limiter running ahead of it
 		// carries no token, and a language switch posting none is refused
-		// again: the page offers the back link alone.
-		"HideLanguageSwitch": csrfToken(c) == "",
+		// again: the page offers the back link alone. Beside an entry the switch
+		// would leave the only page that still holds it.
+		"HideLanguageSwitch": csrfToken(c) == "" || entry != nil,
 	})
 	var output bytes.Buffer
 	if err := tmpl.ExecuteTemplate(&output, "base", payload); err != nil {
@@ -133,7 +141,8 @@ type refusedNoteLocalKey struct{}
 
 // keepRefusedNote hands the note of a refused day save to its refusal page. Only
 // the save's own handler calls it, so a refusal ahead of it (another account's
-// session, CSRF, a limiter) shows nothing the request carried.
+// session, CSRF, a limiter) shows nothing the request carried. An ended session
+// is the exception, with a check of its own (keepEntryOfEndedSession).
 func keepRefusedNote(c fiber.Ctx) {
 	c.Locals(refusedNoteLocalKey{}, formBodyValue(c, "notes"))
 }

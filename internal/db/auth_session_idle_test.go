@@ -42,7 +42,7 @@ func TestASVS_V7_3_1_AnIdleSessionIsRefusedAndEnded(t *testing.T) {
 			}
 			now := start.Add(tc.unused)
 			gone, err := repo.ResolveAuthSessionRecord(ctx, tc.limits, session, now)
-			if gone || errors.Is(err, models.ErrAuthSessionIdle) != tc.wantIdle || (err != nil && !tc.wantIdle) {
+			if gone || errors.Is(err, models.ErrAuthSessionIdle) != tc.wantIdle || errors.Is(err, models.ErrAuthSessionIdleNotEnded) || (err != nil && !tc.wantIdle) {
 				t.Errorf("%s: gone=%v err=%v, want idle=%v", tc.hash, gone, err, tc.wantIdle)
 			}
 
@@ -242,8 +242,8 @@ func TestASVS_V7_3_1_AnIdleSessionIsRefusedWhenNothingCanBeWritten(t *testing.T)
 		t.Fatalf("inside the limit: gone=%v err=%v", gone, err)
 	}
 	for range 2 {
-		if _, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, session, now.Add(40*time.Minute)); !errors.Is(err, models.ErrAuthSessionIdle) {
-			t.Fatalf("past the limit err=%v, want ErrAuthSessionIdle", err)
+		if _, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, session, now.Add(40*time.Minute)); !errors.Is(err, models.ErrAuthSessionIdle) || !errors.Is(err, models.ErrAuthSessionIdleNotEnded) {
+			t.Fatalf("past the limit err=%v, want ErrAuthSessionIdleNotEnded, an ErrAuthSessionIdle", err)
 		}
 	}
 	if at := authSessionRevokedAt(t, repo, "hash-fault"); at != nil {

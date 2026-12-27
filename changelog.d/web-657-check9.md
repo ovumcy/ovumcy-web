@@ -9,5 +9,5 @@
 - **Deleting a day removes exactly the filled days its question counted.** If the page's own tick had filled more
   days and the answer was lost, the delete is refused and asks again. A delete the browser sends twice removes
   nothing the second time.
-- **Without JavaScript, a refused day save gives your note back** on the page that says why, to copy before you
-  return to the day. Other fields are filled in again by hand.
+- **Without JavaScript, a day save refused because of what it holds or what changed since gives your note back**
+  on the page that says why, to copy before you return to the day. Other fields are filled in again by hand.

@@ -68,6 +68,12 @@
   "range.increase": "Augmenter : %s",
   "form_refusal.title": "Le formulaire n'a pas pu être envoyé",
   "form_refusal.typed_note": "Votre note. Copiez-la avant de revenir en arrière.",
+  "form_refusal.entry_title": "Votre saisie n'est pas encore enregistrée",
+  "form_refusal.entry_sign_in": "Connectez-vous d'abord au même compte. La page de connexion s'ouvre dans un nouvel onglet et cette page reste ouverte.",
+  "form_refusal.entry_save": "Revenez ensuite sur cette page et appuyez sur « Enregistrer ».",
+  "form_refusal.entry_whole": "Tout ce que vous avez saisi pour ce jour sera enregistré, pas seulement la note.",
+  "form_refusal.entry_time": "Vous pouvez enregistrer depuis cette page pendant une heure. L'heure repart de zéro quand vous vous connectez.",
+  "form_refusal.entry_browser_back": "Cette saisie n'a pas été enregistrée. Le bouton Retour de votre navigateur affiche peut-être encore ce que vous avez tapé.",
   "auth.email": "E-mail",
   "auth.password": "Mot de passe",
 

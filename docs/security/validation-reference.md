@@ -68,9 +68,26 @@ A restored file is read more leniently in some places and more strictly in other
   fingerprint of the name it was shown under (`shown_symptom`). A page write that adds or takes off a
   symptom whose name has changed since is refused whole; the page then shows the new name, that symptom goes
   back to what is stored, and everything else typed stays. A symptom the write leaves alone is not checked.
-  Without JavaScript the refusal is a page of its own: it gives back the typed note, and only the note, for
-  every refused day save. It does not say the new name; the day it links back to does. The note is in that
-  answer's body alone, never in an address, a cookie or a log, and the answer is not stored by a cache.
+  Without JavaScript the refusal is a page of its own. It does not say the new name; the day it links back to
+  does. The next point says what it gives back.
+- **What a refused day save gives back without JavaScript.** What is given back is in that answer's body alone,
+  never in an address, a cookie, a log or the database, and the answer is not stored by a cache.
+  - *Refused by the save itself* (an invalid value, a day or a symptom changed since, a failed write): the typed
+    note, and only the note.
+  - *The session has ended* (unused past its limit, ended from another device, or by a password change, a data
+    clearing or anything else that ends sessions), and the request still carries its cookie: the whole entry, as a
+    form that sends it again once the owner has signed in beside that page. The note is shown and can be edited;
+    the other fields are named as sent on too. The cookie has to be one this server issued, within its own
+    lifetime, for the account the form was rendered for (`day_form_account`); otherwise nothing is given back.
+    The new save is checked like any other, so a day changed since is refused, and so is a save under another
+    account, with `409` and none of the text. The page can be saved from for an hour, counted again from the
+    sign-in.
+  - *Nothing is given back* when the request carries no session cookie, one past its own lifetime, or one of
+    another account; when the CSRF check refuses it, as it does for a page left open for more than an hour with no
+    other request from the browser; or when a rate limit or a server error answers it. Opening the sign-in page takes the
+    cookie of an ended session away, so a save sent after that and before the sign-in is complete leads to the
+    sign-in page without the entry. The page of a CSRF refusal says that the entry was not saved and that the
+    browser's own Back may still show it.
 - **Period start corrected over other days.** Correcting the period start in Settings takes the logged day
   of the old start, and the days filled behind it, along. The form sends a fingerprint of those days
   (`shown_start_days`), and the correction is refused with everything else in the form when they are no longer

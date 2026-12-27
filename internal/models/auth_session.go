@@ -3,6 +3,7 @@ package models
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -30,6 +31,10 @@ func (AuthSession) TableName() string {
 // ErrAuthSessionIdle refuses a session that went unused for longer than its
 // AuthSessionIdleLimits allow.
 var ErrAuthSessionIdle = errors.New("auth session idle past its limit")
+
+// ErrAuthSessionIdleNotEnded is ErrAuthSessionIdle when the end could not be
+// written: only the limit refuses the session, so a longer one would admit it.
+var ErrAuthSessionIdleNotEnded = fmt.Errorf("%w: end not recorded", ErrAuthSessionIdle)
 
 // AuthSessionIdleLimits is how long a session may go unused before it is
 // refused. Zero means no limit for that kind of session.
