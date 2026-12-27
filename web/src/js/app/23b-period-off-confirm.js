@@ -31,12 +31,17 @@
   // A day save answers with the question the saved day's toggle asks from then
   // on (X-Ovumcy-Period-Off-Confirm, empty when it asks nothing): both day forms
   // stay open after a save, so the question they were rendered with goes stale.
-  // An answer without the header leaves that question as it is.
+  // An answer without the header leaves that question as it is, and so does an
+  // answer to a form the calendar has replaced since: the delete control on the
+  // page belongs to the form rendered after it.
   // X-Ovumcy-Period-Off-Confirm-Key, its stable key, follows the question into
   // data-period-off-confirm-key.
   function applyPeriodOffConfirmHeader(form, raw, key, deleteRaw, deleteHidden) {
     var toggle = form && form.querySelector ? form.querySelector("input[data-period-toggle]") : null;
     var question;
+    if (form && !form.isConnected) {
+      return;
+    }
     applyDeleteConfirm(form, deleteRaw ? window.__ovumcyDecodeResponseNoticeHeader(deleteRaw) : "", deleteHidden);
     if (!toggle || raw === null || raw === undefined) {
       return;
@@ -116,7 +121,7 @@
     var targets;
     var clear;
     var values;
-    if (!form || !form.querySelector || !stamp) {
+    if (!form || !form.querySelector || !form.isConnected || !stamp) {
       return;
     }
     date = form.getAttribute("data-day-editor-date") || form.getAttribute("data-dashboard-date") || "";

@@ -193,14 +193,17 @@ test("the calendar editor's save answer hands its toggle the question too", asyn
     </form>`);
     const editor = document.querySelector("[data-day-editor-form]");
     const editorToggle = editor.querySelector("[data-period-toggle]");
-    const answer = (successful, header) => editor.dispatchEvent(new window.CustomEvent("htmx:finally:request", {
+    const fire = (name, fields) => editor.dispatchEvent(new window.CustomEvent(name, {
       bubbles: true,
-      detail: htmx4Detail({
-        elt: editor,
+      detail: htmx4Detail({ elt: editor, ...fields }),
+    }));
+    const answer = (successful, header) => {
+      fire("htmx:config:request", { request: { method: "PUT", body: new window.FormData(editor) } });
+      fire("htmx:finally:request", {
         successful,
         xhr: { status: successful ? 200 : 409, responseText: "", getResponseHeader: (name) => (name === "X-Ovumcy-Period-Off-Confirm" ? header : name === "X-Ovumcy-Period-Off-Confirm-Key" ? KEY : null) },
-      }),
-    }));
+      });
+    };
 
     answer(false, encodeURIComponent(QUESTION));
     assert.equal(editorToggle.hasAttribute("data-period-off-confirm"), false, "a refused save changes nothing");

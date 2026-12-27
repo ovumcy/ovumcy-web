@@ -3497,8 +3497,10 @@ paths:
         already committed is answered as done and removes nothing more.
 
         The numbers, each with keyed digests of what the write left and never a value, are
-        kept in the memory of one server process for 5 minutes after the last write of a
-        form, at most 64 forms per account. A second process or a restart does not know
+        kept in the memory of one server process for 5 minutes, at most 64 forms per
+        account. The 5 minutes count from when the last committed write of the form reached
+        the server, before it waited for the account's other day writes, so they end sooner
+        after a write that had to wait. A second process or a restart does not know
         them: a late write is then judged by its bases alone, which refuse it unless the
         value it would replace is stored again, and a write that needs an unknown one to
         excuse a change is refused with `409`. The field is read from a form body only.

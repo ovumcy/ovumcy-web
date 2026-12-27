@@ -1110,12 +1110,6 @@
         daySaveRefusalIgnored(form, xhr ? xhr.responseText : "");
       setSaveButtonState(form, false);
       showResponseNotice(xhr);
-      if (form && xhr && detail.successful && typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
-        window.__ovumcyApplyPeriodOffConfirmHeader(form, xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm"), xhr.getResponseHeader("X-Ovumcy-Period-Off-Confirm-Key"), xhr.getResponseHeader("X-Ovumcy-Delete-Confirm"), xhr.getResponseHeader("X-Ovumcy-Delete-Hidden"));
-        if (typeof window.__ovumcyApplyDayShownHeader === "function" && !form.__ovumcyDayPatchAnswerStale) {
-          window.__ovumcyApplyDayShownHeader(form, xhr.getResponseHeader("X-Ovumcy-Day-Shown"));
-        }
-      }
       // A stale refusal leaves the indicator to the newer save that answered.
       if (!ignored && form && form.matches && form.matches("[data-dashboard-save-form]") && typeof window.__ovumcyFinalizeDashboardManualSave === "function") {
         window.__ovumcyFinalizeDashboardManualSave(form);

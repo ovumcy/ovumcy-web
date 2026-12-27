@@ -83,7 +83,9 @@ A restored file is read more leniently in some places and more strictly in other
   refused, and the message asks to reload. The settings are read in the write's own transaction. A hidden field
   sent with its stored value, or not sent, is left as stored. When a refused save is settled with "keep mine" or
   "take theirs", the form takes the fields Settings shows by then with their stored values, so a choice never
-  clears a field the page was opened without. Text typed in a field hidden meanwhile stays on the page, and that
+  clears a field the page was opened without. In a list (symptoms, cycle factors) "keep mine"
+  settles each option by itself: one this edit did not change keeps its stored state, whether or not the page
+  offered it. Text typed in a field hidden meanwhile stays on the page, and that
   save is refused until the page is reloaded. A page opened while the field was hidden does not know its value: once it is shown again, a delete
   or a full save without JavaScript from that page is refused.
 - **Cycle-start answer that no longer applies.** The day form asks whether a new cycle begins on the day. When

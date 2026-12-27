@@ -16,11 +16,20 @@ const FIELDS = {
   notes: (value) => `<textarea name="notes" data-dashboard-notes>${value}</textarea>`,
   lh_test: (value) =>
     ["none", "positive"].map((test) => `<input type="radio" name="lh_test" value="${test}" ${test === value ? "checked" : ""}>`).join(""),
+  // A name after the tick says that the symptom is shown under another one.
   symptom_ids: (value) =>
     Object.entries(value)
+      .map(([id, option]) => {
+        const [ticked, name] = [option].flat();
+        return `<label class="choice-option"><input type="hidden" name="shown_symptom" value="${id}.${name || "name"}">
+        <input type="checkbox" name="symptom_ids" value="${id}" ${ticked ? "checked" : ""}></label>`;
+      })
+      .join(""),
+  cycle_factor_keys: (value) =>
+    Object.entries(value)
       .map(
-        ([id, ticked]) => `<label class="choice-option"><input type="hidden" name="shown_symptom" value="${id}.name">
-        <input type="checkbox" name="symptom_ids" value="${id}" ${ticked ? "checked" : ""}></label>`,
+        ([key, ticked]) => `<label class="choice-option">
+        <input type="checkbox" name="cycle_factor_keys" value="${key}" ${ticked ? "checked" : ""}></label>`,
       )
       .join(""),
 };
@@ -118,7 +127,7 @@ async function load({ kind = "dashboard", opened, fresh, answers = [] }) {
   };
 }
 
-const DAY_KEYS = ["mood", "notes", "lh_test", "symptom_ids"];
+const DAY_KEYS = ["mood", "notes", "lh_test", "symptom_ids", "cycle_factor_keys"];
 
 function stated(patch) {
   return DAY_KEYS.filter((key) => patch.has(key));
@@ -166,6 +175,82 @@ test("a symptom added since the page was opened stays ticked", async () => {
 
     assert.equal(page.field("symptom_ids", "2").checked, true);
     assert.deepEqual(page.patches.map(stated), [["mood"]]);
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+// Each option of a list is a record of its own: the list differing on both sides
+// says nothing about the options the owner did not touch.
+const LISTS = {
+  symptom_ids: { mine: "1", took: "2", other: "3", added: "4" },
+  cycle_factor_keys: { mine: "stress", took: "illness", other: "travel", added: "new_factor" },
+};
+
+for (const kind of ["dashboard", "calendar"]) {
+  for (const [name, option] of Object.entries(LISTS)) {
+    for (const choice of ["mine", "theirs"]) {
+      test(`${kind}, ${name}, "${choice}": an option ticked elsewhere stays, offered here or not`, async () => {
+        const page = await load({
+          kind,
+          opened: { [name]: { [option.mine]: false, [option.took]: true, [option.other]: false } },
+          fresh: { [name]: { [option.mine]: false, [option.took]: true, [option.other]: true, [option.added]: true } },
+        });
+        const ticked = () => [...page.form.querySelectorAll(`[name="${name}"]:checked`)].map((box) => box.value).sort();
+        try {
+          page.choose(name, option.mine);
+          page.field(name, option.took).checked = false;
+          page.field(name, option.took).dispatchEvent(new page.window.Event("change", { bubbles: true }));
+          await page.resolve(choice);
+
+          const stored = [option.took, option.other, option.added].sort();
+          const mine = [option.mine, option.other, option.added].sort();
+          assert.deepEqual(ticked(), choice === "mine" ? mine : stored);
+          if (choice === "mine") {
+            const sent = kind === "dashboard" ? page.patches[0] : page.owed();
+            assert.deepEqual(sent.getAll(name).sort(), mine);
+            assert.deepEqual(sent.getAll(`base_${name}`).sort(), stored);
+          } else {
+            assert.deepEqual(page.patches, []);
+          }
+        } finally {
+          page.dom.window.close();
+        }
+      });
+    }
+  }
+}
+
+test("a symptom ticked here and archived since keeps its tick beside an added one", async () => {
+  const page = await load({
+    opened: { symptom_ids: { 1: false, 2: false } },
+    fresh: { symptom_ids: { 1: false, 3: true } },
+  });
+  try {
+    page.choose("symptom_ids", "2");
+    await page.resolve("mine");
+
+    assert.deepEqual(page.patches[0].getAll("symptom_ids").sort(), ["2", "3"]);
+    assert.deepEqual(page.patches[0].getAll("base_symptom_ids"), ["3"]);
+    assert.ok(page.patches[0].getAll("shown_symptom").includes("2.name"));
+  } finally {
+    page.dom.window.close();
+  }
+});
+
+// The server refuses a symptom sent under a name it no longer has.
+test("a symptom chosen under its old name does not go out under the new one", async () => {
+  const page = await load({
+    opened: { symptom_ids: { 1: false, 2: false } },
+    fresh: { symptom_ids: { 1: [false, "renamed"], 2: [false, "renamed"], 3: true } },
+  });
+  try {
+    page.choose("symptom_ids", "1");
+    await page.resolve("mine");
+
+    const shown = page.patches[0].getAll("shown_symptom");
+    assert.ok(shown.includes("1.name"), String(shown));
+    assert.ok(shown.includes("2.renamed"), String(shown));
   } finally {
     page.dom.window.close();
   }
