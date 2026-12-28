@@ -110,7 +110,12 @@ jobs:
           - slug: internal_api_30
     env:
       GOBIN: ${{ github.workspace }}/.bin
-      MUTATION_WORKERS: "2"
+      # The runner's four cores: a suite mostly runs one test at a time, so four
+      # mutants at once take 1.5 times as long as two and judge twice as many.
+      MUTATION_WORKERS: "4"
+      # Judge a mutant only by the tests that execute the mutated code:
+      # scripts/mutationselect.
+      MUTATION_SELECT_TESTS: "1"
 
     steps:
       - name: Checkout
@@ -142,13 +147,6 @@ jobs:
         # score. continue-on-error guards against infrastructure hiccups too —
         # the next step turns a missing report into a hard failure instead.
         #
-        # GOFLAGS -timeout: gremlins' coverage pass is a plain `go test -cover`
-        # of the whole package with no -timeout, so Go's 10-minute default
-        # applies — and internal/api's pass took 7m22s-9m02s, dying of
-        # `panic: test timed out after 10m0s` (api_4 on 2026-09-21, api_1 on
-        # 09-07). Each per-mutant run passes its own -timeout on the command
-        # line, which overrides GOFLAGS, so this reaches the coverage pass only.
-        #
         # ulimit -v: every early internal/services failure (9 of 9 inspected,
         # 08-31..09-21) was the runner VM itself shutting down while an
         # INCREMENT_DECREMENT mutant on a `for` loop's `x++` was in flight —
@@ -171,7 +169,6 @@ jobs:
         continue-on-error: true
         env:
           GREMLINS: ${{ github.workspace }}/.bin/gremlins
-          GOFLAGS: -timeout=30m
           GOMEMLIMIT: 3GiB
           MUTATION_VMEM_KB: "6291456"
         run: |

@@ -294,6 +294,29 @@ verify_one_partition() {
   return 0
 }
 
+# install_test_selection <pkg-dir> <slug> puts scripts/mutationselect in front of
+# PATH as `go`, so gremlins judges each mutant only by the tests that execute the
+# mutated code. MUTATION_SELECT_TESTS turns it on for a shard; it replaces the
+# process it stands in for, which Windows cannot do. The log of what each mutant
+# ran is $TMP_DIR/<slug>.tests.log and is uploaded beside the report.
+#
+# Tests against Postgres are left out: they start a container each (6-13 s, most
+# of it idle), 43 of them in internal/api and 23 in internal/services, and most
+# repeat a SQLite test of the same behaviour. A mutant that only a Postgres test
+# would kill is therefore reported as LIVED or NOT COVERED.
+install_test_selection() {
+  local pkg_dir="$1" slug="$2" bin
+  bin="$(mktemp -d)"
+  MUTATION_REAL_GO="$(command -v go)"
+  go build -o "$bin/go" ./scripts/mutationselect
+  export MUTATION_REAL_GO
+  export MUTATION_PACKAGE_DIR="$PWD/${pkg_dir#./}"
+  export MUTATION_INDEX="$bin/index.json"
+  export MUTATION_SELECTION_LOG="$PWD/$TMP_DIR/${slug}.tests.log"
+  export MUTATION_SKIP_TESTS='Postgres|/^postgres$'
+  export PATH="$bin:$PATH"
+}
+
 run_baseline() {
   # Optional single package slug (e.g. "internal_security", or a shard slug
   # "internal_api_<n>" / "internal_services_<n>", n up to the SHARDED_PKGS count)
@@ -366,6 +389,9 @@ run_baseline() {
     local -a exclude_args=()
     if [[ -n "$exclusions" ]]; then
       mapfile -t exclude_args <<<"$exclusions"
+    fi
+    if [[ -n "${MUTATION_SELECT_TESTS:-}" ]]; then
+      install_test_selection "$pkg_dir" "$slug"
     fi
     "$GREMLINS" unleash "$pkg_dir" \
       --workers "$WORKERS" \
