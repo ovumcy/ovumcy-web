@@ -3,6 +3,15 @@
 Authoritative gremlins run for the auth/crypto/OIDC package (reproduce with
 `scripts/mutation.sh baseline`); this file is the reviewed summary.
 
+## Current score (run 52344598956, 2026-12-28)
+
+[Run 52344598956](https://github.com/ovumcy/ovumcy-web/actions/runs/52344598956) on
+`651306882`: 309 mutants, 282 killed, 14 lived, 1 timed out, 12 not covered →
+**test efficacy 95.3%** (282/296), mutator coverage 96.1%.
+
+The 14 survivors are not triaged. Everything below describes earlier runs; the package
+was 142 mutants in July.
+
 ## v1.8.x exhaustive verification (2026-07-12)
 
 Every survivor in the v1.8.0 baseline (`workflow_dispatch` run
@@ -31,7 +40,7 @@ index-bounded guard) or `const`-line attribution artifacts (the 10s outbound
 timeout, pinned behaviorally by `TestOIDCHTTPClientTimeoutIsBounded`). No
 suspected bugs.
 
-**Post-hardening re-measure.** A fresh clean-Linux run on the `test/mutation-hardening` branch ([29192052605](https://github.com/ovumcy/ovumcy-web/actions/runs/29192052605)) confirms the closed gaps: `internal_security` **97.8%** (134 killed / 3 lived, 5 not covered), up from 93.7% at the v1.8.0 baseline. Current canonical figure (mirrored in `TESTING.md`); the dated `## Score` sections below are prior runs, kept as history.
+**Post-hardening re-measure.** A fresh clean-Linux run on the `test/mutation-hardening` branch ([29192052605](https://github.com/ovumcy/ovumcy-web/actions/runs/29192052605)) confirms the closed gaps: `internal_security` **97.8%** (134 killed / 3 lived, 5 not covered), up from 93.7% at the v1.8.0 baseline. It was the published figure until run 52344598956 (top of this file); the dated `## Score` sections below are earlier runs, kept as history.
 
 ## Score (measured on the `mutation/shard-services-and-kills` branch)
 
@@ -70,8 +79,8 @@ at the e2e layer.
 
 ## Documented survivors of run `28837779621` — history
 
-**Superseded, kept for the reasoning.** The canonical state is the post-hardening
-re-measure above — **97.8%**, 3 lived — so the eight below are that run's survivor
+**Superseded, kept for the reasoning.** The post-hardening re-measure above (97.8%,
+3 lived) and the current score came later, so the eight below are that run's survivor
 set, not a current count, and their line numbers track `oidc.go` as it stood then.
 
 The 8 mutants below survived run `28837779621`. Relative to the prior

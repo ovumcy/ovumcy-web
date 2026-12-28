@@ -4,6 +4,16 @@ Authoritative gremlins run for the transport/HTTP package. Reproduce with
 `scripts/mutation.sh baseline` (per-package JSON lands in `.tmp/mutation/`); this
 file is the reviewed summary committed alongside the code.
 
+## Current score (run 52344598956, 2026-12-28)
+
+[Run 52344598956](https://github.com/ovumcy/ovumcy-web/actions/runs/52344598956) on
+`651306882`: 1428 mutants, 1237 killed, 46 lived, 1 timed out, 144 not covered →
+**test efficacy 96.4%** (1237/1283), mutator coverage 89.9%.
+
+The 46 survivors are not triaged. Everything below describes earlier runs. The July
+figures are not directly comparable: the package was 743 mutants then, and since then each
+mutant runs only the tests that execute it, without the tests against Postgres.
+
 ## v1.8.x exhaustive verification (2026-07-12)
 
 Every survivor in the v1.8.0 baseline (`workflow_dispatch` run
@@ -50,7 +60,7 @@ re-auth-for-erasure invariant is upheld, not bypassed).
 (`feedbackErr == nil` guard) is pinned by
 `TestUpsertDayPersistsLongPeriodWarningAcknowledgement`. No suspected bugs.
 
-**Post-hardening re-measure.** A fresh clean-Linux run on the `test/mutation-hardening` branch ([29192052605](https://github.com/ovumcy/ovumcy-web/actions/runs/29192052605)) confirms the closed gaps: `internal_api` **97.3%** (649 killed / 18 lived, 76 not covered), up from 93.3% at the v1.8.0 baseline. Current canonical figure (mirrored in `TESTING.md`); the dated `## Score` sections below are prior runs, kept as history.
+**Post-hardening re-measure.** A fresh clean-Linux run on the `test/mutation-hardening` branch ([29192052605](https://github.com/ovumcy/ovumcy-web/actions/runs/29192052605)) confirms the closed gaps: `internal_api` **97.3%** (649 killed / 18 lived, 76 not covered), up from 93.3% at the v1.8.0 baseline. It was the published figure until run 52344598956 (top of this file); the dated `## Score` sections below are earlier runs, kept as history.
 
 ## Score (measured on `a6d7e41`)
 
@@ -92,8 +102,9 @@ combined row above):
 **Superseded, kept for the reasoning.** The section that follows records the state
 at the `a6d7e41` run above. The exhaustive verification of 2026-07-12 triaged every
 survivor of the later v1.8.0 baseline per-mutant, and the post-hardening re-measure
-(**97.3%**, 18 lived) is the current canonical figure — so the follow-up this section
-asks for has happened, and neither the 128 count nor the 79.22% describes the tree.
+gave **97.3%**, 18 lived — so the follow-up this section asks for has happened, and
+neither the 128 count nor the 79.22% describes the tree. The current score is at the
+top of this file.
 
 Unlike `internal-services.md`/`internal-security.md`, the 128 survivors here were
 **not** individually triaged into "real gap" vs. "documented equivalent mutant"

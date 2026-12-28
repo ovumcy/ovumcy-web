@@ -300,6 +300,8 @@ func assertSecurityEventNamesActor(t *testing.T, logOutput string, action string
 
 // captureStepupCallbackAudit drives an OIDC step-up callback with the audit
 // stream captured, and returns the response together with the emitted lines.
+// Its callers must not run in parallel: the stream is the package-wide
+// *log.Logger, so two captures at once take each other's lines.
 func captureStepupCallbackAudit(t *testing.T, fixture *oidcStepupFixture, stepupCookie string, state string) (*http.Response, string) {
 	t.Helper()
 
@@ -321,11 +323,7 @@ func captureStepupCallbackAudit(t *testing.T, fixture *oidcStepupFixture, stepup
 // exactly the household case this product supports. Both purposes are covered
 // because the gap belongs to the shared resolver, not to either flow.
 func TestStepupCallbacksAuditTheOwnerTheyActFor(t *testing.T) {
-	t.Parallel()
-
 	t.Run("erasure", func(t *testing.T) {
-		t.Parallel()
-
 		fixture := newOIDCStepupFixtureWithAudit(t, "stepup-audit-erasure@example.com", true)
 		fixture.oidcStub.reauthErr = nil
 		seedStepupDayEntry(t, fixture)
@@ -350,8 +348,6 @@ func TestStepupCallbacksAuditTheOwnerTheyActFor(t *testing.T) {
 	})
 
 	t.Run("local password setup", func(t *testing.T) {
-		t.Parallel()
-
 		fixture := newOIDCStepupFixtureWithAudit(t, "stepup-audit-password@example.com", true)
 		fixture.oidcStub.reauthErr = nil
 
@@ -382,8 +378,6 @@ func TestStepupCallbacksAuditTheOwnerTheyActFor(t *testing.T) {
 // buffer-wide search is satisfied by whichever other line of the same request
 // happens to carry the string.
 func TestStepupCallbackAuditsAMissingAuthTimeApartFromAStaleOne(t *testing.T) {
-	t.Parallel()
-
 	for _, testCase := range []struct {
 		name       string
 		reauthErr  error
