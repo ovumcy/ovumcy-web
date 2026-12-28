@@ -27,15 +27,17 @@ type tickPage struct {
 }
 
 // newTickPage is an owner with the fill on and a period length of five, whose
-// period was ticked by hand three days ago.
+// period was ticked by hand three days ago. The app's clock stands still, so a
+// UTC midnight during the test cannot move its today away from page.today.
 func newTickPage(t *testing.T, postgres bool, email string) tickPage {
 	t.Helper()
-	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{postgres: postgres})
+	now := time.Now()
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{postgres: postgres, now: func() time.Time { return now }})
 	user := createOnboardingTestUser(t, database, email, "StrongPass1", true)
 	if err := database.Model(&user).Updates(map[string]any{"auto_period_fill": true, "period_length": 5, "last_period_start": nil}).Error; err != nil {
 		t.Fatalf("set the fill: %v", err)
 	}
-	page := tickPage{app: app, db: database, user: user, today: time.Now().UTC().Truncate(24 * time.Hour)}
+	page := tickPage{app: app, db: database, user: user, today: now.UTC().Truncate(24 * time.Hour)}
 	page.seed(t, -3, false, -72*time.Hour)
 	page.cookie = loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
 	return page
