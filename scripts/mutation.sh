@@ -116,13 +116,25 @@ TARGETS=(
 # scales each file's weight by that measured rate (its costs.json); on the
 # measured files the heaviest internal/api shard falls from 145 to ~123 minutes
 # and internal/services from past the cap to ~129. One file (stats_page_helpers.go,
-# ~110 minutes alone) bounds how far any split can go. Re-measure after a run
-# that cancels a cell. Keep this registry in sync
+# ~110 minutes alone) bounds how far any split can go.
+#
+# All of the above is the history of judging every mutant with the whole suite.
+# The suites outgrew it: run 52169493635 (v3.1.0, 2026-12-27) lost 40 of its 45
+# cells, 22 to the 180-minute cap and 18 to the coverage pass. Since then each
+# mutant runs only the tests that execute it (install_test_selection below).
+# Run 52304320159 repeated two shards of that split: internal_api_8 took 37
+# minutes instead of 141, 13 of them the coverage pass, and internal_services_11
+# finished in 44, where 180 had covered half of its mutants. All 215 verdicts
+# the two runs share are the same. From that, 12 and 7 shards should take about
+# 100 and 85 minutes each. The weights still come from the old costs, so the
+# shards will be uneven; measure costs.json anew from the first full run.
+#
+# Keep this registry in sync
 # with the matrix in .github/workflows/mutation.yml. Entries are
 # "slug-base:package-dir:count".
 SHARDED_PKGS=(
-  "internal_api:./internal/api:30"
-  "internal_services:./internal/services:14"
+  "internal_api:./internal/api:12"
+  "internal_services:./internal/services:7"
 )
 
 # shard_pkg_field <slug-base> <dir|count> looks up a sharded package's directory
