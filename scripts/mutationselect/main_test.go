@@ -120,7 +120,7 @@ func TestTheCoveragePassIndexesTheTestsBehindEachBlock(t *testing.T) {
 		t.Errorf("the profile gremlins reads:\n%s", merged)
 	}
 	for mutation, want := range map[[2]string]string{
-		{"a > b", "a >= b"}:                 "^(TestBigger)$",
+		{"a > b", "a >= b"}:                "^(TestBigger)$",
 		{"total + value", "total - value"}: "^(TestSum)$",
 	} {
 		mutated := writeSample(t, strings.Replace(samplePackage, mutation[0], mutation[1], 1))
