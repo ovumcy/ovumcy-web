@@ -1,10 +1,11 @@
 name: Dependabot queue
 
-# Daily path that puts green Dependabot bumps into the merge queue so they stop
-# rotting against main. Schedule/dispatch only: a `pull_request` run for the bot
-# gets a read-only token, and `pull_request_target` would hand a write token to a
-# run next to PR-controlled content. This workflow checks out nothing and runs no
-# PR code — it only reads PR metadata and calls `gh pr merge --auto`.
+# Daily list of the green Dependabot bumps that are ready for the merge queue, so
+# they do not rot against main unseen. It enqueues nothing: GitHub starts no
+# `merge_group` run for an entry made with `github.token`, so such an entry times
+# out unless another entry's run happens to cover it. Each listed bump is reviewed
+# and enqueued from a user account. Schedule/dispatch only. This workflow checks
+# out nothing and runs no PR code — it only reads PR metadata.
 #
 # Owns no required check, so it needs no `merge_group:` trigger.
 on:
@@ -19,19 +20,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  enqueue:
+  list:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      # `gh pr merge --auto` enqueues into the merge queue, which needs write
-      # on contents and pull requests. No checkout runs here.
-      contents: write
-      pull-requests: write
+      # No checkout runs here.
+      contents: read
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Enqueue green non-major Dependabot pull requests
+      - name: List green non-major Dependabot pull requests
         run: |
           set -euo pipefail
           # Grouped branches are minor/patch by their dependabot.yml update-types,
@@ -56,14 +56,16 @@ jobs:
                 ;;
             esac
 
-            # Enqueue only at CLEAN (merge-queue rule): an earlier read can be UNKNOWN.
-            state=UNKNOWN
+            # Ready only at CLEAN (merge-queue rule): an earlier read can be UNKNOWN.
+            state=UNKNOWN head=
             for _ in 1 2 3 4 5; do
-              state=$(gh pr view "$n" --json mergeStateStatus --jq .mergeStateStatus)
+              read -r state head < <(gh pr view "$n" --json mergeStateStatus,headRefOid \
+                --jq '"\(.mergeStateStatus) \(.headRefOid)"')
               [ "$state" != UNKNOWN ] && break
               sleep 6
             done
             if [ "$state" != CLEAN ]; then echo "#$n skip: $state"; continue; fi
 
-            gh pr merge "$n" --auto && echo "#$n queued" || echo "#$n skip: enqueue refused"
+            # The reader keys on this line: the head it names is the one that was green.
+            echo "ready: #$n $head"
           done
