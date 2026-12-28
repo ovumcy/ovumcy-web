@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"runtime/metrics"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -250,6 +251,17 @@ func TestARestorePastItsCapIsTooLargeWithEverySlotFree(t *testing.T) {
 func TestARestoreSlotComesBackHoweverTheRequestEnds(t *testing.T) {
 	app, cookies := newRestoreUploadTestApp(t, 1)
 	app.Server().ReadTimeout = time.Second
+	// Counts the restores given a slot: a client that leaves reads no answer, so
+	// nothing else tells when the server has taken its head.
+	var slotsTaken atomic.Int64
+	limit := app.Server().HeaderReceived
+	app.Server().HeaderReceived = func(header *fasthttp.RequestHeader) fasthttp.RequestConfig {
+		config := limit(header)
+		if config.MaxRequestBodySize > maxOrdinaryRequestBodyBytes {
+			slotsTaken.Add(1)
+		}
+		return config
+	}
 	address := listenRawTestApp(t, app)
 	full := "{" + strings.Repeat(" ", maxOrdinaryRequestBodyBytes) + "}"
 	served := func() int {
@@ -264,7 +276,16 @@ func TestARestoreSlotComesBackHoweverTheRequestEnds(t *testing.T) {
 			_, _ = readAnswer(t, sendRestore(t, address, cookies[0], gzipFraming(t, full), gzipString(t, full)), 5*time.Second)
 		},
 		"client gone": func(t *testing.T) {
-			_ = sendRestore(t, address, cookies[0], declaredLength(largeRestoreBytes), "{").Close()
+			before := slotsTaken.Load()
+			conn := sendRestore(t, address, cookies[0], declaredLength(largeRestoreBytes), "{")
+			// Closed any earlier, the upload could take its slot in the middle
+			// of the next case.
+			for deadline := time.Now().Add(5 * time.Second); slotsTaken.Load() == before; time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the upload took no slot")
+				}
+			}
+			_ = conn.Close()
 		},
 		"timed out": func(t *testing.T) {
 			if status, closed := readAnswer(t, sendRestore(t, address, cookies[0], declaredLength(largeRestoreBytes), "{"), 5*time.Second); status != http.StatusRequestTimeout || !closed {
