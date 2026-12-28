@@ -52,7 +52,7 @@ func buildIndex(config settings, profile string) error {
 	defer func() { _ = os.RemoveAll(work) }()
 
 	binary := filepath.Join(work, "suite.test")
-	compile := exec.Command(config.realGo, "test", "-c", "-cover", "-o", binary, ".")
+	compile := exec.Command(config.realGo, "test", "-run=^$", "-vet=off", "-cover", "-o", binary, ".")
 	compile.Dir = config.packageDir
 	if out, err := compile.CombinedOutput(); err != nil {
 		return fmt.Errorf("compile the suite: %w\n%s", err, out)
