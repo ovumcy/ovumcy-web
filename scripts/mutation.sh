@@ -125,9 +125,14 @@ TARGETS=(
 # Run 52304320159 repeated two shards of that split: internal_api_8 took 37
 # minutes instead of 141, 13 of them the coverage pass, and internal_services_11
 # finished in 44, where 180 had covered half of its mutants. All 215 verdicts
-# the two runs share are the same. From that, 12 and 7 shards should take about
-# 100 and 85 minutes each. The weights still come from the old costs, so the
-# shards will be uneven; measure costs.json anew from the first full run.
+# the two runs share are the same. The first full run on 12 and 7 shards,
+# 52344598956, still dealt by the old costs, took 32-105 minutes per shard in
+# internal/api and 60-96 in internal/services, 22.6 runner hours in all. The
+# coverage pass is the same work in every shard and took 11-18 and 5-7 minutes
+# of that, so runners differ in speed by up to 1.7 times. costs.json comes from
+# that run; replayed on its mutants, the slowest internal/api shard needs 54
+# minutes on a median runner instead of 76, and internal/services 81 instead of
+# 105, both before the coverage pass.
 #
 # Keep this registry in sync
 # with the matrix in .github/workflows/mutation.yml. Entries are

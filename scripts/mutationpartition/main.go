@@ -19,8 +19,10 @@
 // kills it, and which tests reach a file differs by an order of magnitude. So
 // each file's weight is scaled by a measured rate — seconds of wall time per
 // candidate — from costs.json, keyed by the package directory's base name. The
-// rates are the per-mutant completion gaps in that run's logs, summed per file
-// and shrunk toward the package mean by five pseudo-mutants; a file the table
+// rates are the per-mutant completion gaps in the logs of run 52344598956,
+// scaled by how long each shard's coverage pass took against the median one
+// (the same work on every runner), summed per file, divided by its candidates
+// and shrunk toward the package mean by five pseudo-candidates; a file the table
 // does not list (new, or never reached) costs the package mean, and a package
 // it does not list costs 1 per candidate, which is the plain operator count.
 //
