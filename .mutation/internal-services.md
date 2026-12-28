@@ -4,6 +4,18 @@ Authoritative gremlins run for the core domain package. Reproduce with
 `scripts/mutation.sh baseline` (per-package JSON lands in `.tmp/mutation/`); this
 file is the reviewed summary committed alongside the code.
 
+## Current score (run 52344598956, 2026-12-28)
+
+[Run 52344598956](https://github.com/ovumcy/ovumcy-web/actions/runs/52344598956) on
+`651306882`: 3836 mutants, 3112 killed, 439 lived, 14 timed out, 271 not covered →
+**test efficacy 87.6%** (3112/3551), mutator coverage 92.9%.
+
+The 439 survivors are not triaged. 93 of them are in the two dashboard hero files
+(`dashboard_cycle_hero_ring.go` 60, `dashboard_cycle_hero.go` 33); the other 346 are
+spread over 73 files. Everything below describes earlier runs. The July figures are not
+directly comparable: the package was 1753 mutants then, and since then each mutant runs
+only the tests that execute it, without the tests against Postgres.
+
 ## v1.8.x exhaustive verification (2026-07-12)
 
 Every survivor in the v1.8.0 baseline (`workflow_dispatch` run
@@ -40,7 +52,7 @@ v1.8.0 subsystems and a few security defaults, now pinned:
 
 No suspected bugs (every mutated line broke correct behavior).
 
-**Post-hardening re-measure.** A fresh clean-Linux run on the `test/mutation-hardening` branch ([29192052605](https://github.com/ovumcy/ovumcy-web/actions/runs/29192052605)) → `internal_services` **93.3%** (1529 killed / 109 lived, 110 not covered), up from 93.0% at the v1.8.0 baseline; the modest gain reflects that the services survivors were overwhelmingly documented equivalents, not gaps. Current canonical figure (mirrored in `TESTING.md`); the dated `## Score` sections below are prior runs, kept as history.
+**Post-hardening re-measure.** A fresh clean-Linux run on the `test/mutation-hardening` branch ([29192052605](https://github.com/ovumcy/ovumcy-web/actions/runs/29192052605)) → `internal_services` **93.3%** (1529 killed / 109 lived, 110 not covered), up from 93.0% at the v1.8.0 baseline; the modest gain reflects that the services survivors were overwhelmingly documented equivalents, not gaps. It was the published figure until run 52344598956 (top of this file); the dated `## Score` sections below are earlier runs, kept as history.
 
 ## Score (measured on the `mutation/shard-services-and-kills` branch)
 
