@@ -69,10 +69,10 @@ func TestRequestBodyLimitGuardHoldsADecodedBodyToItsRouteCap(t *testing.T) {
 		want     int
 	}{
 		{"unauthenticated route", "/api/v1/auth/login", "", "gzip", gzipTestBody(t, overOrdinary), fiber.StatusRequestEntityTooLarge},
-		{"restore without a session", ImportJSONPath, "", "gzip", gzipTestBody(t, overOrdinary), fiber.StatusRequestEntityTooLarge},
+		{"restore without a session", ImportJSONPath, "", "gzip", gzipTestBody(t, overOrdinary), fiber.StatusUnauthorized},
 		{"inner stage of a stacked coding", "/api/v1/auth/login", "", "gzip, gzip", gzipTestBody(t, gzipTestBody(t, overOrdinary)), fiber.StatusRequestEntityTooLarge},
 		{"coding behind an empty field line", "/api/v1/auth/login", "", "gzip", gzipTestBody(t, overOrdinary), fiber.StatusRequestEntityTooLarge},
-		{"restore with a forged session cookie", ImportJSONPath, forgedCookie, "gzip", gzipTestBody(t, overOrdinary), fiber.StatusRequestEntityTooLarge},
+		{"restore with a forged session cookie", ImportJSONPath, forgedCookie, "gzip", gzipTestBody(t, overOrdinary), fiber.StatusUnauthorized},
 		{"restore with a session", ImportJSONPath, sessionCookie, "gzip", gzipTestBody(t, overOrdinary), fiber.StatusNoContent},
 		{"ordinary route inside its cap", "/api/v1/auth/login", "", "gzip", gzipTestBody(t, overOrdinary[1:]), fiber.StatusNoContent},
 	}
@@ -91,8 +91,56 @@ func TestRequestBodyLimitGuardHoldsADecodedBodyToItsRouteCap(t *testing.T) {
 		if response.StatusCode != tc.want {
 			t.Fatalf("%s: expected %d, got %d", tc.name, tc.want, response.StatusCode)
 		}
-		if tc.want == fiber.StatusRequestEntityTooLarge && reached[tc.path] {
+		if tc.want != fiber.StatusNoContent && reached[tc.path] {
 			t.Fatalf("%s: expected the over-cap body to be refused before the route ran", tc.name)
+		}
+	}
+}
+
+// A restore whose session does not verify gets the ordinary cap, so a file past
+// it is refused for the session, never for its size. Only a file past the
+// restore's own limit is too large, signed in or not.
+func TestARestorePastTheOrdinaryCapNamesTheEndedSession(t *testing.T) {
+	t.Parallel()
+
+	const restoreLimit = 4 * MaxOrdinaryRequestBodyBytes
+	expiredToken, _, err := authServiceUnderTestEpoch().BuildAuthSessionTokenWithSessionID([]byte(testAppSecretKey), 1, models.RoleOwner, 1, time.Hour, time.Now().Add(-2*time.Hour))
+	if err != nil {
+		t.Fatalf("build expired token: %v", err)
+	}
+	expired := AuthCookieWireName(false) + "=" + sealAuthCookieTokenForTest(t, expiredToken)
+	session := bodyCapTestSessionCookie(t)
+	handler := bodyCapTestHandler()
+	app := fiber.New(fiber.Config{BodyLimit: restoreLimit})
+	for _, tc := range []struct {
+		name, path, cookie string
+		length             int
+		want               int
+		wantKey            string
+	}{
+		{"no cookie", ImportJSONPath, "", MaxOrdinaryRequestBodyBytes + 1, fiber.StatusUnauthorized, "unauthorized"},
+		{"expired cookie", ImportJSONPath, expired, MaxOrdinaryRequestBodyBytes + 1, fiber.StatusUnauthorized, "unauthorized"},
+		{"expired cookie at the restore limit", ImportJSONPath, expired, restoreLimit, fiber.StatusUnauthorized, "unauthorized"},
+		{"expired cookie, file too large", ImportJSONPath, expired, restoreLimit + 1, fiber.StatusRequestEntityTooLarge, "request_too_large"},
+		{"valid cookie, file too large", ImportJSONPath, session, restoreLimit + 1, fiber.StatusRequestEntityTooLarge, "request_too_large"},
+		{"valid cookie, no slot", ImportJSONPath, session, restoreLimit, fiber.StatusTooManyRequests, "too many requests"},
+		{"another route without a cookie", "/api/v1/sessions", "", MaxOrdinaryRequestBodyBytes + 1, fiber.StatusRequestEntityTooLarge, "request_too_large"},
+	} {
+		// The answer is chosen from the head alone, so no body is sent.
+		request := &fasthttp.RequestCtx{}
+		request.Request.Header.SetMethod(fiber.MethodPost)
+		request.Request.SetRequestURI(tc.path)
+		request.Request.Header.Set("Accept", "application/json")
+		request.Request.Header.SetContentLength(tc.length)
+		if tc.cookie != "" {
+			request.Request.Header.Set("Cookie", tc.cookie)
+		}
+		c := app.AcquireCtx(request)
+		err := handler.RespondRequestBodyOverLimit(c)
+		app.ReleaseCtx(c)
+		status, body := request.Response.StatusCode(), string(request.Response.Body())
+		if err != nil || status != tc.want || !strings.Contains(body, `"error":"`+tc.wantKey+`"`) {
+			t.Errorf("%s: status %d, body %s, err %v; want %d %q", tc.name, status, body, err, tc.want, tc.wantKey)
 		}
 	}
 }
