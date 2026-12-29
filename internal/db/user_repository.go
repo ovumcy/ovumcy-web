@@ -1735,7 +1735,7 @@ func (repo *UserRepository) RevokeRestoredAccess(ctx context.Context, newEpoch s
 		if identities.Error != nil {
 			return identities.Error
 		}
-		logoutStates := tx.Where("session_id IS NOT NULL").Delete(&models.OIDCLogoutState{})
+		logoutStates := tx.Where("1 = 1").Delete(&models.OIDCLogoutState{})
 		if logoutStates.Error != nil {
 			return logoutStates.Error
 		}
@@ -2915,35 +2915,48 @@ func (repo *UserRepository) purgeExpiredOIDCLogoutStatesBestEffort(ctx context.C
 // committed erasure is not reported as failed for it, but the operator gets a
 // warning line: until then a copy of the volume still holds the erased pages.
 // The request's cancellation is dropped: a client that leaves after the commit
-// must not leave the erased pages behind. sqliteJournalTruncateBudget takes its
+// must not leave the erased pages behind. sqliteJournalConnectionWait takes its
 // place, so the owner's answer never waits without end on a busy pool.
 func (repo *UserRepository) truncateSQLiteJournalBestEffort(ctx context.Context) {
 	truncateSQLiteJournalBestEffort(ctx, repo.database)
 }
 
 func truncateSQLiteJournalBestEffort(ctx context.Context, database *gorm.DB) {
-	warnIncompleteSQLiteJournalTruncate(truncateSQLiteJournal(ctx, database, sqliteJournalTruncateBudget), log.Printf)
+	warnIncompleteSQLiteJournalTruncate(truncateSQLiteJournal(ctx, database, sqliteJournalConnectionWait), log.Printf)
 }
 
-// sqliteJournalTruncateBudget bounds the cut, the wait for a pool connection
-// included. It stays above busy_timeout, so a cut that loses to a reader or
-// writer still ends by itself and says how many frames it copied.
-const sqliteJournalTruncateBudget = 10 * time.Second
+// sqliteJournalConnectionWait bounds the wait for a free pool connection, the
+// only step with no end of its own. Once the checkpoint runs, busy_timeout
+// bounds its wait for locks and nothing bounds the copying: the driver steps a
+// PRAGMA that returns a row without looking at the context, so a deadline there
+// would end nothing and only report a finished cut as stopped. Together with
+// busy_timeout it stays under the 10 s a stopping server gives its requests.
+const sqliteJournalConnectionWait = 4 * time.Second
 
-// truncateSQLiteJournal reports a checkpoint that failed, ran out of budget, or
+// truncateSQLiteJournal reports a checkpoint that got no connection, failed, or
 // lost to a reader or writer (the result row's busy flag; the statement itself
 // succeeds).
-func truncateSQLiteJournal(ctx context.Context, database *gorm.DB, budget time.Duration) error {
+func truncateSQLiteJournal(ctx context.Context, database *gorm.DB, connectionWait time.Duration) error {
 	if database.Name() != string(DriverSQLite) {
 		return nil
 	}
-	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), budget)
+	pool, err := database.DB()
+	if err != nil {
+		return fmt.Errorf("checkpoint failed: %w", err) // codecov:ignore -- defensive: DB() does not fail on a handle OpenDatabase returned
+	}
+	ctx = context.WithoutCancel(ctx)
+	waiting, cancel := context.WithTimeout(ctx, connectionWait)
 	defer cancel()
-	var busy, logFrames, checkpointedFrames int
-	if err := database.WithContext(bounded).Raw("PRAGMA wal_checkpoint(TRUNCATE)").Row().Scan(&busy, &logFrames, &checkpointedFrames); err != nil {
-		if bounded.Err() != nil {
-			return fmt.Errorf("checkpoint stopped after %s: %w", budget, err)
+	connection, err := pool.Conn(waiting)
+	if err != nil {
+		if waiting.Err() != nil {
+			return fmt.Errorf("checkpoint not started, no free connection within %s: %w", connectionWait, err)
 		}
+		return fmt.Errorf("checkpoint failed: %w", err)
+	}
+	defer func() { _ = connection.Close() }()
+	var busy, logFrames, checkpointedFrames int
+	if err := connection.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointedFrames); err != nil {
 		return fmt.Errorf("checkpoint failed: %w", err)
 	}
 	// A TRUNCATE checkpoint that cannot copy every frame reports busy; it has
