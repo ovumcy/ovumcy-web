@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -101,8 +102,11 @@ func TestASVS_V11_2_2_ReencryptFieldsLeavesAnOlderSchemaAlone(t *testing.T) {
 		t.Fatalf("the refused run reported %q or migrated: %d versions, then %d", output, len(before), len(after))
 	}
 
-	// A mistyped path is not an older release.
+	// An empty file under a mistyped path is not an older release.
 	fixture.databasePath = filepath.Join(t.TempDir(), "typo.db")
+	if err := os.WriteFile(fixture.databasePath, nil, 0o600); err != nil {
+		t.Fatalf("write the empty file: %v", err)
+	}
 	if _, err := fixture.run(rotatedCLIValue, testWebhookSecretKey); err == nil || !strings.Contains(err.Error(), "may not be the Ovumcy database") {
 		t.Fatalf("run on an empty database = %v, want its own refusal", err)
 	}
