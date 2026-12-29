@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/ovumcy/ovumcy-web/internal/db"
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 	"gorm.io/gorm"
@@ -51,6 +52,9 @@ func runRepairCommand(databaseConfig db.Config, args []string, output io.Writer)
 		return err
 	}
 
+	if err := db.RequireExistingSQLiteFile(databaseConfig); err != nil {
+		return err
+	}
 	// Without migrations, deliberately: this repair exists for a database a
 	// migration refuses, so opening it the ordinary way would meet that refusal
 	// and fail exactly where the boot already fails. symptom_types and
@@ -126,7 +130,7 @@ func repairPreconditionRemedy(err error) string {
 	case errors.Is(err, db.ErrSymptomCatalogueTooOld):
 		return ". Start the instance once to carry the schema forward; if it stops on migration 037, run this repair again"
 	case errors.Is(err, db.ErrSymptomCatalogueAbsent):
-		return ". Point DB_DRIVER and DB_PATH (or DATABASE_URL) at the instance's own database — a SQLite path that does not exist is not refused, the driver creates an empty database there"
+		return ". Point DB_DRIVER and DB_PATH (or DATABASE_URL) at the instance's own database"
 	default:
 		return ""
 	}
@@ -230,5 +234,5 @@ func writeSymptomDuplicateRow(writer io.Writer, userID uint, action string, symp
 	if !symptom.IsActive() {
 		state = "archived"
 	}
-	_, _ = fmt.Fprintf(writer, "%d\t%s\t%d\t%s\t%s\t%s\n", userID, action, symptom.ID, symptom.Name, kind, state)
+	_, _ = fmt.Fprintf(writer, "%d\t%s\t%d\t%s\t%s\t%s\n", userID, action, symptom.ID, logsafe.EscapeControl(symptom.Name), kind, state)
 }

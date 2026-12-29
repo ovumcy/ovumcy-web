@@ -59,6 +59,9 @@ func runReencryptFieldsCommand(databaseConfig db.Config, fencePath string, secre
 	if len(args) != 0 {
 		return errors.New(reencryptFieldsUsage)
 	}
+	if err := db.RequireExistingSQLiteFile(databaseConfig); err != nil {
+		return err
+	}
 	// Asked before the open below, which migrates. This refusal leaves no journal
 	// row: the older schema may have no journal.
 	pending, err := db.MigrationsPending(databaseConfig)

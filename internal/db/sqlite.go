@@ -7,12 +7,21 @@ import (
 	"time"
 
 	"github.com/glebarez/sqlite"
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 	"gorm.io/gorm"
 )
 
 func openSQLiteConnection(dbPath string) (*gorm.DB, error) {
-	if err := prepareSQLiteFiles(dbPath, log.Printf); err != nil {
+	file, hasOptions := sqliteFileOf(dbPath)
+	if err := prepareSQLiteFiles(file, log.Printf); err != nil {
 		return nil, err
+	}
+	// The driver splits at the first '?' only, so options already in DB_PATH are
+	// continued with '&': a second '?' would lose the pragma behind it.
+	separator := "?"
+	if hasOptions {
+		separator = "&"
+		log.Printf("WARNING: DB_PATH contains a '?'. The database in use is %s: everything from the '?' on is read as options of the SQLite driver, not as a part of the file name. Set DB_PATH to that path, and include that file in your backups.", logsafe.EscapeControl(file))
 	}
 
 	// glebarez/modernc honors only the `_pragma=NAME(VALUE)` DSN form; the
@@ -37,7 +46,7 @@ func openSQLiteConnection(dbPath string) (*gorm.DB, error) {
 	// clear-data or account deletion leaves the erased health records readable
 	// in free pages and cell slack of the database file until something happens
 	// to reuse them. Regression: TestSQLiteErasureLeavesNoRemnantInTheFile.
-	dsn := fmt.Sprintf("%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=secure_delete(1)&_txlock=immediate", dbPath)
+	dsn := dbPath + separator + "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=secure_delete(1)&_txlock=immediate"
 	database, err := gorm.Open(sqlite.Open(dsn), newGORMConfig(os.Stdout))
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)

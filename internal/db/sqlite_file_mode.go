@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 )
@@ -17,6 +18,41 @@ const (
 )
 
 var sqliteSidecarSuffixes = []string{"", "-wal", "-shm"}
+
+// ErrSQLiteFileAbsent is returned by RequireExistingSQLiteFile.
+var ErrSQLiteFileAbsent = errors.New("no database file there")
+
+// sqliteFileOf is the file the driver opens for a DB_PATH: it reads everything
+// from the first '?' on as its own options, not as a part of the name. A
+// "file:" address is SQLite's to interpret and stays whole.
+func sqliteFileOf(dbPath string) (file string, hasOptions bool) {
+	position := strings.IndexByte(dbPath, '?')
+	if position < 1 {
+		return dbPath, false
+	}
+	if strings.HasPrefix(dbPath, sqliteURIPrefix) {
+		return dbPath, true
+	}
+	return dbPath[:position], true
+}
+
+const sqliteURIPrefix = "file:"
+
+// RequireExistingSQLiteFile refuses a DB_PATH with no file behind it, and
+// creates nothing. Opening such a path creates an empty database, so a command
+// meant for an existing one would answer about the wrong database. Every other
+// fault is left to the open, which names it.
+func RequireExistingSQLiteFile(config Config) error {
+	normalized := config.normalized()
+	if normalized.Driver != DriverSQLite || normalized.SQLitePath == "" || strings.HasPrefix(normalized.SQLitePath, sqliteURIPrefix) {
+		return nil
+	}
+	file, _ := sqliteFileOf(normalized.SQLitePath)
+	if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: %w. Check DB_PATH: it has to be the path the server uses. Nothing was created or changed", file, ErrSQLiteFileAbsent)
+	}
+	return nil
+}
 
 // prepareSQLiteFiles creates the data directory owner-only and pre-creates the
 // database file 0600: SQLite gives -wal and -shm the mode of the database file,

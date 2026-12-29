@@ -54,7 +54,11 @@ func runUsersCommandIn(databaseConfig db.Config, localSignInEnabled func() (bool
 		return errors.New("usage: ovumcy users <list|delete|create|set-email>")
 	}
 
-	repositories, fence, closeDatabase, err := openOperatorRepositories(databaseConfig, fencePath)
+	var openOptions []operatorOpenOption
+	if subcommand == "create" {
+		openOptions = append(openOptions, mayCreateDatabase)
+	}
+	repositories, fence, closeDatabase, err := openOperatorRepositories(databaseConfig, fencePath, openOptions...)
 	if err != nil {
 		return err
 	}
