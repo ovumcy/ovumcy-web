@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
 // Health-data EGRESS audit regressions. The sibling file
@@ -142,6 +144,55 @@ func TestExportIsAuditedAsHealthEgressOnEveryOutcome(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The list of days carries out as much of the record as an export, so it leaves
+// a line of its own on every outcome. The line names the account and nothing of
+// what was read: no date, no note, no bound the request named.
+func TestTheListOfDaysIsAuditedAsHealthEgressOnEveryOutcome(t *testing.T) {
+	app, database := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{auditLogEnabled: true})
+	user := createOnboardingTestUser(t, database, "days-egress-audit@example.com", "StrongPass1", true)
+	authCookie := loginAndExtractAuthCookie(t, app, user.Email, "StrongPass1")
+	day := models.DailyLog{UserID: user.ID, Date: time.Date(2026, 2, 14, 0, 0, 0, 0, time.UTC), IsPeriod: true, Notes: "a private note"}
+	if err := database.Create(&day).Error; err != nil {
+		t.Fatalf("store a day: %v", err)
+	}
+
+	read := func(query string, status int, outcome string) (body, line string) {
+		t.Helper()
+		response, logOutput := captureAuditedRequest(t, app, newExportRequestForTest(t, "/api/v1/days"+query, authCookie))
+		defer func() { _ = response.Body.Close() }()
+		if response.StatusCode != status {
+			t.Fatalf("GET /api/v1/days%s = %d, want %d", query, response.StatusCode, status)
+		}
+		if lines := strings.Count(logOutput, fmt.Sprintf("action=%q", dayListEgress.action)); lines != 1 {
+			t.Fatalf("%d audit lines for one read, want 1:\n%s", lines, logOutput)
+		}
+		line = assertHealthEgressAudited(t, logOutput, "data.days_read", outcome, "day_entries",
+			securityEventField("user_id", strconv.FormatUint(uint64(user.ID), 10)))
+		for _, private := range []string{"2026-02", "a private note", user.Email} {
+			if strings.Contains(line, private) {
+				t.Fatalf("the audit line carries %q: %s", private, line)
+			}
+		}
+		content, err := io.ReadAll(response.Body)
+		if err != nil {
+			t.Fatalf("read the answer: %v", err)
+		}
+		return string(content), line
+	}
+
+	const month = "?from=2026-02-01&to=2026-02-28"
+	if body, _ := read(month, http.StatusOK, "success"); !strings.Contains(body, "a private note") {
+		t.Fatalf("the audited read must still answer with the day, got %s", body)
+	}
+	if _, line := read("?from=not-a-date&to=2026-02-28", http.StatusBadRequest, "denied"); !strings.Contains(line, `reason="invalid from date"`) || strings.Contains(line, "not-a-date") {
+		t.Fatalf("a refused range must be named by its key and not echoed, got %q", line)
+	}
+	if err := database.Exec("DROP TABLE daily_logs").Error; err != nil {
+		t.Fatalf("drop daily_logs: %v", err)
+	}
+	read(month, http.StatusInternalServerError, "failure")
 }
 
 // TestExportPrologueAttributesTheFormatWithoutASession covers the prologue's

@@ -25,4 +25,7 @@ type RestoreRevocationCounts struct {
 	// reason: a restored link may be one an operator unlinked after the
 	// backup point.
 	OIDCIdentities int64
+	// OIDCLogoutStates counts the deleted oidc_logout_states rows. Each holds a
+	// provider ID token for a session this same pass ended.
+	OIDCLogoutStates int64
 }
