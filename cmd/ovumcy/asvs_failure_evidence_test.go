@@ -311,7 +311,7 @@ func TestASVS_V16_5_2_AnUnreachableIdentityProviderLeavesPasswordSignIn(t *testi
 
 	// Control: the same start, while the provider answers, is sent to it.
 	app, _ := newProviderSignInApp(t, provider.URL, providerCA)
-	if status, location := startProviderSignIn(t, app); status != http.StatusSeeOther || !strings.HasPrefix(location, provider.URL+"/authorize?") {
+	if status, location := startProviderSignIn(t, app); status != http.StatusTemporaryRedirect || !strings.HasPrefix(location, provider.URL+"/authorize?") {
 		t.Fatalf("with the provider up: status %d to %q, want a redirect to the provider", status, location)
 	}
 	if strings.Contains(logged.String(), `action="auth.oidc_start"`) {
