@@ -240,8 +240,8 @@ Notes:
   the scheduler give up until the next day's hour. A restart in between still
   catches the day up, and the idempotency watermark below means a retry never
   re-sends a reminder an earlier attempt already delivered.
-- On graceful shutdown (`SIGINT`/`SIGTERM`), the server waits briefly for an
-  in-flight pass to finish before closing the database. A reminder whose request
+- On graceful shutdown (`SIGINT`/`SIGTERM`), the server waits up to 7 seconds
+  for an in-flight pass to finish before closing the database. A reminder whose request
   the stop cuts off is sent again by the next pass, so an address that had
   already taken it receives it twice.
 - It reuses the exact same delivery path, idempotency watermark, and security
@@ -331,7 +331,14 @@ through the same webhook, only while webhook reminders are on.
   loses it skips the reminder instead of sending a second copy.
 - **A slow address does not hold up the others.** One delivery gets 10 seconds
   in all, and a pass sends to up to eight accounts at a time. Only when eight
-  or more addresses are silent at once do the others wait for them.
+  or more addresses are silent at once do the others wait for them. Once one
+  account's address has taken a minute in total, the pass starts no further
+  request to it and leaves that account's remaining reminders to the next pass,
+  which counts them as `left for the next pass (slow address)` in the
+  `ovumcy notify` report. A cycle-day reminder is still sent on its own day
+  only, so with the built-in scheduler that next pass is the hourly one.
+- **A database that does not answer does not hold the pass.** Each read, each
+  claim and each marker write of a pass ends after 30 seconds at the latest.
 - Consequence: re-running the pass is always safe.
   - A reminder already delivered this cycle is not sent again.
   - A reminder whose delivery *returned* an error is retried automatically on
@@ -491,9 +498,9 @@ Operator-relevant summary (the full, test-backed claim list lives in
   whose host is or resolves to `169.254.0.0/16` (the instance metadata service
   on AWS, GCP, Azure and most other clouds), `168.63.129.16` (Azure
   WireServer), `192.0.0.192` (Oracle Cloud), `100.100.100.200` (Alibaba
-  Cloud), `fd20:ce::254` (GCE over IPv6) or
-  `fd00:ec2::254` (AWS IMDS over
-  IPv6) is refused before any connection, and the connection goes to the
+  Cloud), `fd20:ce::254` (GCE over IPv6),
+  `fd00:ec2::254` (AWS IMDS over IPv6) or `fd00:ec2::23` (AWS EKS Pod
+  Identity over IPv6) is refused before any connection, and the connection goes to the
   validated IP. So is the whole RFC 8215 local-use NAT64 block
   (`64:ff9b:1::/48`), whose translators can route to the metadata address
   under any of six layouts.

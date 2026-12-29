@@ -593,9 +593,9 @@ func isMetadataIPv4(ip net.IP) bool {
 	return false
 }
 
-// metadataV6IPs are the IPv6 instance-metadata endpoints: AWS IMDS (Nitro) and
-// the GCE metadata server.
-var metadataV6IPs = []net.IP{net.ParseIP("fd00:ec2::254"), net.ParseIP("fd20:ce::254")}
+// metadataV6IPs are the IPv6 instance-metadata endpoints: AWS IMDS (Nitro), the
+// AWS EKS Pod Identity agent, and the GCE metadata server.
+var metadataV6IPs = []net.IP{net.ParseIP("fd00:ec2::254"), net.ParseIP("fd00:ec2::23"), net.ParseIP("fd20:ce::254")}
 
 // isMetadataIP is the classifier used when the private-address gate is off: it
 // denies cloud metadata only, so LAN targets keep working on a household

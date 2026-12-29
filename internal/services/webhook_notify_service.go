@@ -221,6 +221,10 @@ type NotifyReport struct {
 	// owner's disclaimer resolved blank. They are not counted in Due, nothing was
 	// claimed, and the first pass after the copy resolves sends them.
 	WithheldDisclaimer int
+	// Postponed is the number of due reminders not started because their owner's
+	// address had used up notifyOwnerBudget. Nothing was claimed, so the next pass
+	// that finds them due sends them.
+	Postponed int
 	// DryRun records whether this pass computed-only (no delivery, no watermark).
 	DryRun bool
 	// OwnerIDsFailed lists the ids of owners with at least one failed delivery.
@@ -256,6 +260,10 @@ type WebhookNotifyService struct {
 	// showNetworkFailureReasons is false until WithAddressPolicy says private
 	// addresses are allowed, so an unwired service stores only merged reasons.
 	showNetworkFailureReasons bool
+	// queryBudget and ownerBudget are notifyQueryBudget and notifyOwnerBudget,
+	// fields so that a test need not wait them out.
+	queryBudget time.Duration
+	ownerBudget time.Duration
 }
 
 // WithAddressPolicy wires the resolved WEBHOOK_BLOCK_PRIVATE_ADDRESSES gate, the
@@ -275,11 +283,13 @@ func NewWebhookNotifyService(
 	localized NotifyCopyProvider,
 ) *WebhookNotifyService {
 	return &WebhookNotifyService{
-		users:     users,
-		logs:      logs,
-		decryptor: decryptor,
-		deliverer: deliverer,
-		localized: localized,
+		users:       users,
+		logs:        logs,
+		decryptor:   decryptor,
+		deliverer:   deliverer,
+		localized:   localized,
+		queryBudget: notifyQueryBudget,
+		ownerBudget: notifyOwnerBudget,
 	}
 }
 
@@ -314,7 +324,9 @@ type notifyScope struct {
 func (service *WebhookNotifyService) run(ctx context.Context, now time.Time, location *time.Location, dryRun bool, scope notifyScope) (NotifyReport, error) {
 	pass := &notifyPass{report: NotifyReport{DryRun: dryRun}}
 
-	records, err := service.users.ListAllForNotify(ctx)
+	listCtx, cancelList := context.WithTimeout(ctx, service.queryBudget)
+	records, err := service.users.ListAllForNotify(listCtx)
+	cancelList()
 	if err != nil {
 		return pass.report, fmt.Errorf("list owners for notify: %w", err)
 	}
@@ -346,6 +358,17 @@ const notifyPassConcurrency = 8
 // holds its lock meanwhile, and a lost mark costs only the last-delivery line on
 // the settings page. It outlasts SQLite's five-second busy wait.
 const deliveryMarkBudget = 6 * time.Second
+
+// notifyQueryBudget bounds each read of the pass and each claim. It stands far
+// above what any of them takes: it is there for a database that takes the call
+// and never answers, which would otherwise hold this pass and every later one.
+const notifyQueryBudget = 30 * time.Second
+
+// notifyOwnerBudget is how much waiting for one owner's address a pass accepts
+// before it leaves that owner's remaining reminders to the next pass. A request
+// under way is never cut short by it, so an owner holds one of the
+// notifyPassConcurrency places for one webhookDeliveryTimeout more at most.
+const notifyOwnerBudget = time.Minute
 
 // notifyPass is one pass over the owners. Only the requests overlap: every
 // decision, claim, mark and report entry is made under mu, which deliver gives
@@ -388,11 +411,16 @@ func (pass *notifyPass) eachOwner(ctx context.Context, records []models.WebhookN
 	}
 }
 
-// deliver sends one request with mu given up, so the other owners go on.
-func (pass *notifyPass) deliver(ctx context.Context, deliverer WebhookDeliverer, target string, payload WebhookPayload) error {
+// deliver sends one request with mu given up, so the other owners go on. Only
+// the request counts toward target.waited, not the wait for mu after it: that
+// one belongs to the other owners.
+func (pass *notifyPass) deliver(ctx context.Context, deliverer WebhookDeliverer, target *notifyTarget, payload WebhookPayload) error {
 	pass.mu.Unlock()
 	defer pass.mu.Lock()
-	return deliverer.Deliver(ctx, target, payload)
+	started := time.Now()
+	err := deliverer.Deliver(ctx, target.url, payload)
+	target.waited += time.Since(started)
+	return err
 }
 
 // processOwner runs the decision-and-delivery for a single owner, mutating the
@@ -417,7 +445,9 @@ func (service *WebhookNotifyService) processOwner(
 
 	var rules []models.CycleDayReminder
 	if scope.cycleDay && service.cycleDayRules != nil {
-		listed, err := service.cycleDayRules.ListByUser(ctx, record.ID)
+		rulesCtx, cancelRules := context.WithTimeout(ctx, service.queryBudget)
+		listed, err := service.cycleDayRules.ListByUser(rulesCtx, record.ID)
+		cancelRules()
 		if err != nil {
 			log.Printf("webhook notify: load cycle-day reminders failed, owner id=%d", record.ID)
 		}
@@ -440,7 +470,9 @@ func (service *WebhookNotifyService) processOwner(
 		return false
 	}
 
-	dayLogs, err := service.logs.ListByUser(ctx, record.ID)
+	logsCtx, cancelLogs := context.WithTimeout(ctx, service.queryBudget)
+	dayLogs, err := service.logs.ListByUser(logsCtx, record.ID)
+	cancelLogs()
 	if err != nil {
 		log.Printf("webhook notify: load logs failed, skipping owner id=%d", record.ID)
 		return false
@@ -485,13 +517,13 @@ func (service *WebhookNotifyService) processOwner(
 	// Destination HOST only, for the dry-run preview and any host-scoped logging.
 	// Never keep or print more of the URL than this.
 	host := hostOnly(decryptedURL)
-	target := notifyTarget{record: record, url: decryptedURL, host: host, dryRun: dryRun}
+	target := &notifyTarget{record: record, url: decryptedURL, host: host, dryRun: dryRun}
 
 	for _, reminder := range due {
 		previousWatermark := watermarkForReminderType(settings, reminder.Type)
 		service.deliverOne(ctx, target, now, pass, service.buildPayload(reminder, record.InterfaceLanguage, disclaimer),
-			func() (bool, error) {
-				return service.users.ClaimWebhookWatermark(ctx, record.ID, reminder.Type, reminder.CycleAnchor, previousWatermark, record.WebhookConfigVersion)
+			func(claimCtx context.Context) (bool, error) {
+				return service.users.ClaimWebhookWatermark(claimCtx, record.ID, reminder.Type, reminder.CycleAnchor, previousWatermark, record.WebhookConfigVersion)
 			},
 			func() error {
 				return service.users.ReleaseWebhookWatermark(ctx, record.ID, reminder.Type, reminder.CycleAnchor, previousWatermark)
@@ -500,8 +532,8 @@ func (service *WebhookNotifyService) processOwner(
 	for _, reminder := range cycleDay.Due {
 		previousSent := reminder.Rule.LastSentOn
 		service.deliverOne(ctx, target, now, pass, service.buildCycleDayPayload(reminder, record.InterfaceLanguage, disclaimer),
-			func() (bool, error) {
-				return service.cycleDayRules.ClaimSend(ctx, record.ID, reminder.Rule, reminder.Day, previousSent, record.WebhookConfigVersion)
+			func(claimCtx context.Context) (bool, error) {
+				return service.cycleDayRules.ClaimSend(claimCtx, record.ID, reminder.Rule, reminder.Day, previousSent, record.WebhookConfigVersion)
 			},
 			func() error {
 				return service.cycleDayRules.ReleaseSend(ctx, record.ID, reminder.Rule.ID, reminder.Day, previousSent)
@@ -510,12 +542,16 @@ func (service *WebhookNotifyService) processOwner(
 	if hold := cycleDay.Hold; hold != nil {
 		previousHold := record.WebhookCycleDayHoldSentStart
 		service.deliverOne(ctx, target, now, pass, service.buildCycleDayHoldPayload(*hold, record.InterfaceLanguage, disclaimer),
-			func() (bool, error) {
-				return service.users.ClaimWebhookWatermark(ctx, record.ID, DueReminderTypeCycleDayHeld, hold.CycleStart, previousHold, record.WebhookConfigVersion)
+			func(claimCtx context.Context) (bool, error) {
+				return service.users.ClaimWebhookWatermark(claimCtx, record.ID, DueReminderTypeCycleDayHeld, hold.CycleStart, previousHold, record.WebhookConfigVersion)
 			},
 			func() error {
 				return service.users.ReleaseWebhookWatermark(ctx, record.ID, DueReminderTypeCycleDayHeld, hold.CycleStart, previousHold)
 			})
+	}
+	if target.postponed > 0 {
+		report.Postponed += target.postponed
+		log.Printf("webhook notify: address too slow, %d reminder(s) left for the next pass, owner id=%d", target.postponed, record.ID)
 	}
 	return false
 }
@@ -526,17 +562,21 @@ type notifyTarget struct {
 	url    string
 	host   string
 	dryRun bool
+	// waited is the time this owner's requests have taken so far in the pass.
+	waited time.Duration
+	// postponed counts the reminders not started because waited ran out.
+	postponed int
 }
 
 // deliverOne claims, delivers and records one reminder. claim and release are
 // the kind's own watermark compare-and-set and its undo.
 func (service *WebhookNotifyService) deliverOne(
 	ctx context.Context,
-	target notifyTarget,
+	target *notifyTarget,
 	now time.Time,
 	pass *notifyPass,
 	payload WebhookPayload,
-	claim func() (bool, error),
+	claim func(context.Context) (bool, error),
 	release func() error,
 ) {
 	report := &pass.report
@@ -555,6 +595,12 @@ func (service *WebhookNotifyService) deliverOne(
 		return
 	}
 
+	// Judged before the claim, so the watermark stays put and the next pass sends it.
+	if target.waited >= service.ownerBudget {
+		target.postponed++
+		return
+	}
+
 	// Claim the send BEFORE the request leaves. The claim compares against the
 	// watermark this pass's snapshot carried — so a pass whose snapshot has
 	// been overtaken loses rather than writing the column backwards — and that
@@ -567,7 +613,9 @@ func (service *WebhookNotifyService) deliverOne(
 	// whether THAT configuration is still the owner's, not whether some
 	// configuration is. Re-reading the row here to get a fresher epoch would
 	// defeat the check by agreeing with whatever the revocation just wrote.
-	claimed, err := claim()
+	claimCtx, cancelClaim := context.WithTimeout(ctx, service.queryBudget)
+	claimed, err := claim(claimCtx)
+	cancelClaim()
 	if err != nil {
 		// Owner id only: the reminder type is a health specific, and this line
 		// lands in whatever log the pass was started from. Nothing was delivered
@@ -592,7 +640,7 @@ func (service *WebhookNotifyService) deliverOne(
 		return
 	}
 
-	if err := pass.deliver(ctx, service.deliverer, target.url, payload); err != nil {
+	if err := pass.deliver(ctx, service.deliverer, target, payload); err != nil {
 		// Delivery already logged host-only inside Deliver. Give the claim back so
 		// the watermark is left where this pass found it and the next pass retries;
 		// a claim kept after a failed POST would read exactly like a successful send
