@@ -19,13 +19,15 @@ import { localeText } from './support/locale-helpers';
 // SameSite constraint instead of a same-host, different-port one. A step-up
 // that silently depends on same-site cookie delivery can only redden here.
 //
-// Like every lane that needs the mock IdP, this one is OPT-IN and no CI job
-// runs it — CI starts no provider at all. It is run by hand, with
-// E2E_OIDC_PROVIDER=local and E2E_OIDC_HOST set to a second loopback host
-// (127.0.0.2), against `npm run e2e` scoped to this file; the harness supplies
-// the HTTPS proxy and the TLS fixture covering both hosts. Run it for any
-// change to the OIDC callback: the Go suite can model what the browser would
-// send, but only this lane observes what it actually sends.
+// The ordinary suite skips this file: it needs E2E_OIDC_PROVIDER=local and
+// E2E_OIDC_HOST set to a second loopback host (127.0.0.2), with `npm run e2e`
+// scoped to this file; the harness supplies the HTTPS proxy and the TLS
+// fixture covering both hosts. One shard of CI's browser job runs it so, once
+// per login mode, with E2E_OIDC_CROSS_SITE_REQUIRED=true: a lane that is asked
+// for and not set up then fails instead of skipping into a green job. Run it
+// by hand for any change to the OIDC callback: the Go suite can model what the
+// browser would send, but only this lane observes what it actually sends.
+const laneRequired = process.env.E2E_OIDC_CROSS_SITE_REQUIRED === 'true';
 const oidcEnabled = process.env.OIDC_ENABLED === 'true';
 const localOIDCProvider = process.env.E2E_OIDC_PROVIDER === 'local';
 const crossSiteLane = process.env.E2E_OIDC_CROSS_SITE === 'true';
@@ -63,7 +65,10 @@ async function acceptConfirmModal(page: Page): Promise<void> {
 
 test.describe('Auth: OIDC cross-site callback', () => {
   test.use({ ignoreHTTPSErrors: true });
-  test.skip(!oidcEnabled || !localOIDCProvider || !crossSiteLane, 'Requires the cross-site local OIDC lane');
+  test.skip(
+    !laneRequired && (!oidcEnabled || !localOIDCProvider || !crossSiteLane),
+    'Requires the cross-site local OIDC lane',
+  );
 
   // ASVS V7.6.2. The browser decides what each start states about its origin,
   // so only a real one shows that the button is recognised and a link is not.
