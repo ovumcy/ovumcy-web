@@ -274,6 +274,8 @@ type injectedWrite struct {
 	// path.
 	form     map[string]any
 	formPath string
+	// formOnly marks a route that reads the owner's choices from a form alone.
+	formOnly bool
 }
 
 // storedOwnerFields reads every row of the described tables and returns the
@@ -345,7 +347,7 @@ func TestASVS_V8_2_3_NoWriteSetsAFieldOnlyTheServerSets(t *testing.T) {
 					answer = sender.sendForm(t, method, cmp.Or(write.formPath, write.path), formOf(merged(body, write.form)))
 				}
 				requireAccepted(t, write.route, answer)
-				if storedOwnerFields(t, document, sender.database) == chosenBefore {
+				if (transport == "form" || !write.formOnly) && storedOwnerFields(t, document, sender.database) == chosenBefore {
 					t.Error("the write stored none of the owner's own values, so it proves nothing")
 				}
 				after := storedServerFields(t, document, sender.database)
@@ -377,8 +379,8 @@ func TestASVS_V8_2_3_NoWriteSetsAFieldOnlyTheServerSets(t *testing.T) {
 		{route: "PUT /api/v1/days/:date", path: dayPath(day), body: map[string]any{"is_period": true, "flow": "light", "mood": 3}, form: map[string]any{"mood": 2}},
 		{route: "PATCH /api/v1/days/:date", path: dayPath(day), body: map[string]any{"mood": 4}, form: map[string]any{"mood": 5}},
 		{route: "POST /api/v1/days/:date/cycle-start", path: dayPath(startDay) + "/cycle-start", body: map[string]any{"replace_existing": true}, formPath: dayPath(evidenceDay(-60)) + "/cycle-start"},
-		{route: "POST " + account + "/calendar-feed", path: account + "/calendar-feed", body: map[string]any{"calendar_feed_period_span": true}, form: map[string]any{"calendar_feed_period_span": false}},
-		{route: "POST " + account + "/calendar-feed/rotate", path: account + "/calendar-feed/rotate", body: map[string]any{"calendar_feed_period_span": true}, form: map[string]any{"calendar_feed_period_span": false}},
+		{route: "POST " + account + "/calendar-feed", path: account + "/calendar-feed", body: map[string]any{"calendar_feed_period_span": true}, formOnly: true},
+		{route: "POST " + account + "/calendar-feed/rotate", path: account + "/calendar-feed/rotate", body: map[string]any{"calendar_feed_fertile_window": true}, formOnly: true},
 	} {
 		run(t, owner, write)
 	}

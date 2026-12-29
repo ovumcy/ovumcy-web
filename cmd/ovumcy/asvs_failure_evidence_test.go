@@ -21,6 +21,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/logger"
+	"github.com/ovumcy/ovumcy-web/internal/api"
 	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/logsafe"
@@ -325,7 +326,7 @@ func TestASVS_V16_5_2_AnUnreachableIdentityProviderLeavesPasswordSignIn(t *testi
 	if !strings.Contains(logged.String(), `action="auth.oidc_start"`) {
 		t.Fatalf("the refused sign-in left no log line: %q", logged.String())
 	}
-	loginOnProductionStack(t, app, database, "provider-down@example.com")
+	loginOnProductionStackNamed(t, app, database, "provider-down@example.com", api.CSRFCookieWireName(true), api.AuthCookieWireName(true))
 }
 
 // newProviderSignInApp is the production app with a sign-in through issuer.
@@ -345,6 +346,7 @@ func newProviderSignInApp(t *testing.T, issuer, caFile string) (*fiber.App, *gor
 	config := runtimeConfig{
 		SecretKey: rateLimitTestHandlerSecretKey, Location: time.UTC, DefaultLanguage: "en",
 		RememberMeTTLDays: 30, RateLimits: uniformRateLimits(t, 1000, time.Minute), OIDC: oidc,
+		CookieSecure: true, // without it the start is refused before the provider is asked
 	}
 	i18nManager := newRateLimitTestI18nManager(t)
 	handler, err := newHandlerFromConfig(config, i18nManager, bootstrap.BuildDependencies(
@@ -374,7 +376,7 @@ func startProviderSignIn(t *testing.T, app *fiber.App) (int, string) {
 		t.Fatalf("start the provider sign-in: %v", err)
 	}
 	defer func() { _ = response.Body.Close() }()
-	if cookie := testResponseCookie(response.Cookies(), "ovumcy_auth"); cookie != nil && cookie.Value != "" {
+	if cookie := testResponseCookie(response.Cookies(), api.AuthCookieWireName(true)); cookie != nil && cookie.Value != "" {
 		t.Fatal("the start of a provider sign-in set a session cookie")
 	}
 	return response.StatusCode, response.Header.Get("Location")
