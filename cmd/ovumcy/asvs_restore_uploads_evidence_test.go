@@ -160,9 +160,24 @@ func TestASVS_V15_2_2_ASmallCompressedRestoreCannotFillTheMemory(t *testing.T) {
 			}
 		}
 	}()
-	status, _ := readAnswer(t, sendRestore(t, address, cookies[0]+"; "+csrfCookie, framing, packed), 30*time.Second)
+	conn := sendRestore(t, address, cookies[0]+"; "+csrfCookie, framing, packed)
+	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	response, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("read the answer: %v", err)
+	}
+	answer, err := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if err != nil {
+		t.Fatalf("read the answer: %v", err)
+	}
+	status := response.StatusCode
 	close(stop)
 	held := <-peak
+	// The size limit in front of the restore answers 413 too, with another key.
+	if !strings.Contains(string(answer), `"error":"import file too large"`) {
+		t.Errorf("the file was not refused by the entry limit: %.200s", answer)
+	}
 	t.Logf("%d KiB sent, answer %d, %d MiB held at most", len(packed)>>10, status, held>>20)
 	if status != http.StatusRequestEntityTooLarge {
 		t.Errorf("answer %d, want %d for a file past the entry limit", status, http.StatusRequestEntityTooLarge)

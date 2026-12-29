@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -30,6 +31,22 @@ func TestASVS_V10_1_2_EverySignInStartsWithFreshSecrets(t *testing.T) {
 		for _, secret := range []string{state.State, state.Nonce, state.CodeVerifier} {
 			if seen[secret] {
 				t.Fatal("a sign-in reused a secret of its own or of an earlier sign-in")
+			}
+			seen[secret] = true
+		}
+	}
+
+	// The start route makes a new set for every sign-in too.
+	stub := newStubOIDCWorkflowService(true)
+	stub.authURL = "https://id.example.com/authorize"
+	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{cookieSecure: true, oidcService: stub})
+	for range 2 {
+		stub.lastStartState, stub.lastStartVerifier = "", ""
+		response := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
+		_ = response.Body.Close()
+		for _, secret := range []string{stub.lastStartState, stub.lastStartVerifier} {
+			if secret == "" || seen[secret] {
+				t.Fatalf("the start sent no secret (%t) or one of an earlier sign-in", secret == "")
 			}
 			seen[secret] = true
 		}

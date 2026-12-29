@@ -107,6 +107,9 @@ func TestASVS_V15_2_2_SQLiteSingleWritesTakeTheirTurnToo(t *testing.T) {
 		other <- err
 	}()
 	time.Sleep(200 * time.Millisecond)
+	if len(other) != 0 {
+		t.Fatal("the write finished while another one held the turn")
+	}
 
 	release()
 	for range following {
@@ -120,6 +123,9 @@ func TestASVS_V15_2_2_SQLiteSingleWritesTakeTheirTurnToo(t *testing.T) {
 	}
 	if err := <-other; err != nil {
 		t.Fatalf("waiting write: %v", err)
+	}
+	if exists, err := repos.Users.ExistsByNormalizedEmail(context.Background(), "turn@example.com"); err != nil || !exists {
+		t.Fatalf("the waiting write stored nothing (error %v)", err)
 	}
 	// Its insert may finish while the first of the later ones already runs.
 	if ahead := aheadOfOther.Load(); ahead > 2 {
@@ -192,7 +198,12 @@ func TestSQLiteWriteTurnIsGivenBackWhenTheDatabaseIsGone(t *testing.T) {
 // The pool has four connections: writers that wait must not use them up, or
 // nobody can read a page meanwhile.
 func TestSQLiteWaitingTransactionsLeaveConnectionsToReaders(t *testing.T) {
-	repo := openConcurrencyRepo(t).DailyLogs
+	repos := openConcurrencyRepo(t)
+	repo := repos.DailyLogs
+	owner := createUserForTimezoneTest(t, repos.Users, "readers@example.com")
+	if err := repo.Create(context.Background(), &models.DailyLog{UserID: owner.ID, Date: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), Mood: 3}); err != nil {
+		t.Fatalf("seed a day: %v", err)
+	}
 	release := holdWriteTurn(t, repo)
 	defer release()
 
@@ -203,11 +214,14 @@ func TestSQLiteWaitingTransactionsLeaveConnectionsToReaders(t *testing.T) {
 		}()
 	}
 	time.Sleep(200 * time.Millisecond)
+	if finished := len(waiting); finished != 0 {
+		t.Fatalf("%d writers did not wait for the turn", finished)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if _, err := repo.ListByUser(ctx, 1); err != nil {
-		t.Fatalf("read while writers wait: %v", err)
+	if days, err := repo.ListByUser(ctx, owner.ID); err != nil || len(days) != 1 {
+		t.Fatalf("read while writers wait: %d days, %v; want the stored one", len(days), err)
 	}
 	release()
 	for range cap(waiting) {

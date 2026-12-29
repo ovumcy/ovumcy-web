@@ -53,4 +53,20 @@ func TestASVS_V1_3_6_WebhookSaveByFormAndJSONRefusesADisallowedAddress(t *testin
 			t.Fatalf("%s: a refused save persisted a webhook", testCase.address)
 		}
 	}
+
+	// Control: the same requests with an allowed address store it.
+	form := settingsFormRequestWithCSRF(t, ctx, http.MethodPost, "/api/v1/users/current/webhook", url.Values{
+		"webhook_enabled": {"true"},
+		"webhook_url":     {"https://ntfy.example/form"},
+	}, map[string]string{"Accept": "application/json"})
+	_ = form.Body.Close()
+	afterForm := reloadUserForWebhook(t, ctx, ctx.user.ID)
+	if form.StatusCode != http.StatusOK || !afterForm.WebhookEnabled || afterForm.WebhookURL == "" {
+		t.Fatalf("form: status %d enabled=%t stored=%t, want the allowed address stored", form.StatusCode, afterForm.WebhookEnabled, afterForm.WebhookURL != "")
+	}
+	json := webhookJSONRequestWithCSRF(t, ctx, `{"webhook_enabled":true,"webhook_url":"https://ntfy.example/json"}`, map[string]string{"Accept": "application/json"})
+	_ = json.Body.Close()
+	if afterJSON := reloadUserForWebhook(t, ctx, ctx.user.ID); json.StatusCode != http.StatusOK || afterJSON.WebhookURL == afterForm.WebhookURL {
+		t.Fatalf("json: status %d changed=%t, want the allowed address stored", json.StatusCode, afterJSON.WebhookURL != afterForm.WebhookURL)
+	}
 }

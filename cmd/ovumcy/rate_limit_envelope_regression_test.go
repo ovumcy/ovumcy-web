@@ -274,6 +274,9 @@ func spendBudgetAndProbe(t *testing.T, app *fiber.App, database *gorm.DB, surfac
 			return response
 		}
 		_ = response.Body.Close()
+		if response.StatusCode == http.StatusTooManyRequests {
+			t.Fatalf("%s refused the one request its budget allows", surface.name)
+		}
 	}
 	return nil
 }

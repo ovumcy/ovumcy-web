@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"go/types"
@@ -268,6 +269,35 @@ func jsonOf(t *testing.T, body any) string {
 type injectedWrite struct {
 	route, path string
 	body        map[string]any
+	// form is what the second write, the form, sends in place of these values,
+	// so that it has something of its own to store; formPath is where, if not to
+	// path.
+	form     map[string]any
+	formPath string
+}
+
+// storedOwnerFields reads every row of the described tables and returns the
+// fields an owner sets, as one text to compare.
+func storedOwnerFields(t *testing.T, document string, database *gorm.DB) string {
+	t.Helper()
+	var stored strings.Builder
+	for _, record := range authorizationRecords {
+		parsed := parsedRecord(t, record)
+		fields := documentedFields(t, document, parsed.Table)
+		rows := reflect.New(reflect.SliceOf(parsed.ModelType))
+		if err := database.Order(parsed.PrimaryFieldDBNames[0]).Find(rows.Interface()).Error; err != nil {
+			t.Fatalf("read %s: %v", parsed.Table, err)
+		}
+		for i := range rows.Elem().Len() {
+			for _, column := range parsed.DBNames {
+				if strings.HasPrefix(fields[column].setBy, "Owner") {
+					value := reflect.Indirect(rows.Elem().Index(i).FieldByName(parsed.LookUpField(column).Name))
+					fmt.Fprintf(&stored, "%s/%d/%s=%v\n", parsed.Table, i, column, value)
+				}
+			}
+		}
+	}
+	return stored.String()
 }
 
 // writesWithoutFields are the signed-in routes that write but take no field to
@@ -306,15 +336,18 @@ func TestASVS_V8_2_3_NoWriteSetsAFieldOnlyTheServerSets(t *testing.T) {
 		covered[write.route] = true
 		for _, transport := range []string{"JSON", "form"} {
 			t.Run(write.route+" "+transport, func(t *testing.T) {
-				before := storedServerFields(t, document, sender.database)
+				before, chosenBefore := storedServerFields(t, document, sender.database), storedOwnerFields(t, document, sender.database)
 				body := merged(injected, write.body)
 				var answer inputEvidenceAnswer
 				if transport == "JSON" {
 					answer = sender.sendJSON(t, method, write.path, jsonOf(t, body))
 				} else {
-					answer = sender.sendForm(t, method, write.path, formOf(body))
+					answer = sender.sendForm(t, method, cmp.Or(write.formPath, write.path), formOf(merged(body, write.form)))
 				}
 				requireAccepted(t, write.route, answer)
+				if storedOwnerFields(t, document, sender.database) == chosenBefore {
+					t.Error("the write stored none of the owner's own values, so it proves nothing")
+				}
 				after := storedServerFields(t, document, sender.database)
 				requireNothingInjected(t, write.route, injected, before, after)
 			})
@@ -331,21 +364,21 @@ func TestASVS_V8_2_3_NoWriteSetsAFieldOnlyTheServerSets(t *testing.T) {
 	day, startDay := evidenceDay(-3), evidenceDay(-20)
 	const account = "/api/v1/users/current"
 	for _, write := range []injectedWrite{
-		{"PATCH " + account + "/profile", account + "/profile", map[string]any{"display_name": "Maya"}},
-		{"PATCH " + account + "/interface", account + "/interface", map[string]any{"language": "de", "theme": "dark"}},
-		{"POST " + account + "/once-tips", account + "/once-tips", map[string]any{"tip": services.OnceTipDashboardFirstTour}},
-		{"PATCH " + account + "/tracking", account + "/tracking", map[string]any{"track_bbt": true, "temperature_unit": "c", "week_starts_on": "monday"}},
-		{"PATCH " + account + "/cycle", account + "/cycle", map[string]any{"cycle_length": 30, "period_length": 4, "usage_goal": "health", "auto_period_fill": false}},
-		{"PATCH " + account + "/reminders", account + "/reminders", map[string]any{"reminder_lead_days": 5}},
-		{"POST " + account + "/timezone", account + "/timezone", map[string]any{"timezone": "Europe/Paris"}},
-		{"POST " + account + "/webhook", account + "/webhook", map[string]any{"webhook_enabled": true, "webhook_url": "https://hook.example.test/topic"}},
-		{"PATCH " + account + "/cycle-day-reminders/:id", fmt.Sprintf("%s/cycle-day-reminders/%d", account, owner.reminders(t)[0].ID), map[string]any{"cycle_day": 6, "remind_at_hour": 11, "label": "changed"}},
-		{"PATCH /api/v1/symptoms/:id", fmt.Sprintf("/api/v1/symptoms/%d", symptom.ID), map[string]any{"name": "Renamed", "icon": "y", "color": "#445566"}},
-		{"PUT /api/v1/days/:date", dayPath(day), map[string]any{"is_period": true, "flow": "light", "mood": 3}},
-		{"PATCH /api/v1/days/:date", dayPath(day), map[string]any{"mood": 4}},
-		{"POST /api/v1/days/:date/cycle-start", dayPath(startDay) + "/cycle-start", map[string]any{"replace_existing": true}},
-		{"POST " + account + "/calendar-feed", account + "/calendar-feed", map[string]any{"calendar_feed_period_span": true}},
-		{"POST " + account + "/calendar-feed/rotate", account + "/calendar-feed/rotate", map[string]any{"calendar_feed_period_span": true}},
+		{route: "PATCH " + account + "/profile", path: account + "/profile", body: map[string]any{"display_name": "Maya"}, form: map[string]any{"display_name": "Nora"}},
+		{route: "PATCH " + account + "/interface", path: account + "/interface", body: map[string]any{"language": "de", "theme": "dark"}, form: map[string]any{"language": "fr"}},
+		{route: "POST " + account + "/once-tips", path: account + "/once-tips", body: map[string]any{"tip": services.OnceTipDashboardFirstTour}, form: map[string]any{"tip": services.OnceTipSexSectionSettings}},
+		{route: "PATCH " + account + "/tracking", path: account + "/tracking", body: map[string]any{"track_bbt": true, "temperature_unit": "c", "week_starts_on": "monday"}, form: map[string]any{"temperature_unit": "f"}},
+		{route: "PATCH " + account + "/cycle", path: account + "/cycle", body: map[string]any{"cycle_length": 30, "period_length": 4, "usage_goal": "health", "auto_period_fill": false}, form: map[string]any{"cycle_length": 31}},
+		{route: "PATCH " + account + "/reminders", path: account + "/reminders", body: map[string]any{"reminder_lead_days": 5}, form: map[string]any{"reminder_lead_days": 6}},
+		{route: "POST " + account + "/timezone", path: account + "/timezone", body: map[string]any{"timezone": "Europe/Paris"}, form: map[string]any{"timezone": "Europe/Rome"}},
+		{route: "POST " + account + "/webhook", path: account + "/webhook", body: map[string]any{"webhook_enabled": true, "webhook_url": "https://hook.example.test/topic"}, form: map[string]any{"webhook_url": "https://hook.example.test/other"}},
+		{route: "PATCH " + account + "/cycle-day-reminders/:id", path: fmt.Sprintf("%s/cycle-day-reminders/%d", account, owner.reminders(t)[0].ID), body: map[string]any{"cycle_day": 6, "remind_at_hour": 11, "label": "changed"}, form: map[string]any{"cycle_day": 7}},
+		{route: "PATCH /api/v1/symptoms/:id", path: fmt.Sprintf("/api/v1/symptoms/%d", symptom.ID), body: map[string]any{"name": "Renamed", "icon": "y", "color": "#445566"}, form: map[string]any{"name": "Renamed again"}},
+		{route: "PUT /api/v1/days/:date", path: dayPath(day), body: map[string]any{"is_period": true, "flow": "light", "mood": 3}, form: map[string]any{"mood": 2}},
+		{route: "PATCH /api/v1/days/:date", path: dayPath(day), body: map[string]any{"mood": 4}, form: map[string]any{"mood": 5}},
+		{route: "POST /api/v1/days/:date/cycle-start", path: dayPath(startDay) + "/cycle-start", body: map[string]any{"replace_existing": true}, formPath: dayPath(evidenceDay(-60)) + "/cycle-start"},
+		{route: "POST " + account + "/calendar-feed", path: account + "/calendar-feed", body: map[string]any{"calendar_feed_period_span": true}, form: map[string]any{"calendar_feed_period_span": false}},
+		{route: "POST " + account + "/calendar-feed/rotate", path: account + "/calendar-feed/rotate", body: map[string]any{"calendar_feed_period_span": true}, form: map[string]any{"calendar_feed_period_span": false}},
 	} {
 		run(t, owner, write)
 	}
@@ -363,7 +396,7 @@ func TestASVS_V8_2_3_NoWriteSetsAFieldOnlyTheServerSets(t *testing.T) {
 	} {
 		covered["POST "+path] = true
 		for transport, fields := range bodies {
-			before := storedServerFields(t, document, owner.database)
+			before, chosenBefore := storedServerFields(t, document, owner.database), storedOwnerFields(t, document, owner.database)
 			body := merged(injected, fields)
 			var answer inputEvidenceAnswer
 			if transport == "JSON" {
@@ -372,6 +405,9 @@ func TestASVS_V8_2_3_NoWriteSetsAFieldOnlyTheServerSets(t *testing.T) {
 				answer = owner.sendForm(t, http.MethodPost, path, formOf(body))
 			}
 			requireAccepted(t, path+" "+transport, answer)
+			if storedOwnerFields(t, document, owner.database) == chosenBefore {
+				t.Errorf("%s %s stored nothing, so it proves nothing", path, transport)
+			}
 			requireNothingInjected(t, path+" "+transport, injected, before, storedServerFields(t, document, owner.database))
 		}
 	}
@@ -439,6 +475,9 @@ func TestASVS_V8_2_3_NoWriteSetsAFieldOnlyTheServerSets(t *testing.T) {
 	before = storedServerFields(t, document, fresh.database)
 	requireAccepted(t, "step 2", fresh.sendJSON(t, http.MethodPost, step2, jsonOf(t, merged(injected, map[string]any{"cycle_length": 30, "period_length": 4, "usage_goal": "health"}))))
 	requireNothingInjected(t, "step 2", injected, before, storedServerFields(t, document, fresh.database))
+	if begun := fresh.stored(t); begun.CycleLength != 30 || begun.PeriodLength != 4 || begun.LastPeriodStart == nil {
+		t.Errorf("onboarding stored %d/%d and start=%v, so it proves nothing", begun.CycleLength, begun.PeriodLength, begun.LastPeriodStart)
+	}
 
 	for _, route := range writesWithoutFields {
 		if covered[route] {
