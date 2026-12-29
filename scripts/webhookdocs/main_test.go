@@ -147,7 +147,12 @@ var claimAnchors = []claimAnchor{
 	{
 		name:   "one slow endpoint does not delay the other owners",
 		row:    "does not delay the other owners' reminders",
-		mirror: []string{"up to eight owners on the wire"},
+		mirror: []string{"up to eight owners on the wire", "starts no further request to an owner whose endpoint has taken a minute"},
+	},
+	{
+		name: "a stop outlasts the write that gives a claim back",
+		row:  "stop waits longer for a running pass",
+		why:  "delivery-pass bookkeeping, like the watermark row below: the mirror states what may leave the instance, not how a stop is timed",
 	},
 	{
 		name:   "capped response header block",
