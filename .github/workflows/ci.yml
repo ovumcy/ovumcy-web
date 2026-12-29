@@ -1870,6 +1870,20 @@ jobs:
         env:
           E2E_APP_PORT: 18080
 
+      - name: Run the cross-site sign-in e2e
+        # The suite above starts no sign-in provider, so it skips this file. Its
+        # own runs start one on a second loopback host, once per login mode; one
+        # shard is enough, and shard 3 is the one that finishes first.
+        if: env.RUN_E2E != 'false' && env.RUN_SHARDS != 'false' && matrix.shard == 3
+        run: |
+          OIDC_LOGIN_MODE=hybrid npm run e2e:ci -- e2e/auth-oidc-cross-site.spec.ts
+          OIDC_LOGIN_MODE=oidc_only OIDC_AUTO_PROVISION=true npm run e2e:ci -- e2e/auth-oidc-cross-site.spec.ts
+        env:
+          E2E_APP_PORT: 18080
+          E2E_OIDC_PROVIDER: local
+          E2E_OIDC_HOST: 127.0.0.2
+          E2E_OIDC_CROSS_SITE_REQUIRED: "true"
+
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
