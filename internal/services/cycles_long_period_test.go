@@ -131,6 +131,21 @@ func TestDashboardCycleHeroSuppressedLongPeriodKeepsItsFullLength(t *testing.T) 
 	}
 }
 
+func TestDashboardCycleHeroSuppressedHeaderDoesNotSingleOutTheOvulation(t *testing.T) {
+	user, logs, _ := longPeriodHistory(14, 28)
+	logs = logs[:len(logs)-2]
+	for day, want := range map[int]string{13: "menstrual", 14: "menstrual", 15: phaseFertilityWithheld} {
+		today := logs[56].Date.AddDate(0, 0, day-1)
+		stats := BuildCycleStatsFromLogs(user, logs, today, time.UTC)
+		cycleContext := BuildDashboardCycleContext(user, logs, stats, today, time.UTC)
+		cycleContext.FertilitySuppressed = true
+		hero := BuildDashboardCycleHero(user, stats, cycleContext, dashboardCycleHeroInput{Logs: logs, Today: today, Location: time.UTC})
+		if !hero.Visible || stats.CurrentCycleDay != day || hero.CurrentPhase != want || hero.Days[day-1].Phase != want {
+			t.Errorf("day %d: visible %t, cycle day %d, header %q, want %q", day, hero.Visible, stats.CurrentCycleDay, hero.CurrentPhase, want)
+		}
+	}
+}
+
 // The published ovulation (median) and the ribbon's own projection (average) can
 // sit a day apart; a long period must not switch the ribbon to the other one.
 func TestDashboardCycleHeroLongPeriodKeepsThePublishedOvulation(t *testing.T) {

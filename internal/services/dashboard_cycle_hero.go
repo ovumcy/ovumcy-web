@@ -715,6 +715,11 @@ func dashboardCycleHeroCurrentPhase(currentPhase string, currentDay int, periodL
 	}
 
 	if fertilitySuppressed && resolved != "menstrual" {
+		// The menstrual card is not cut at the ovulation day on this tier, so a
+		// "withheld" inside it would single that day out.
+		if currentDay >= 1 && currentDay <= periodLength {
+			return "menstrual"
+		}
 		return phaseFertilityWithheld
 	}
 	return resolved
