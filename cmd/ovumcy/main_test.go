@@ -1513,14 +1513,16 @@ func TestWriteTimeoutBoundsTheResponseWriteNotTheHandler(t *testing.T) {
 // envelope, never fasthttp's bare "Request Entity Too Large" string. (The
 // in-memory app.Test transport surfaces the body-limit read error to the caller
 // rather than routing it through serverErrorHandler — enforcement of the cap
-// itself is covered by TestFiberAppEnforcesBodyLimit.)
+// itself is covered by TestFiberAppEnforcesBodyLimit. The route is not the
+// restore, whose refusal also depends on the session: see
+// TestARestorePastTheOrdinaryCapNamesTheEndedSession in internal/api.)
 func TestOvumcyErrorHandlerMapsBodyLimitTo413(t *testing.T) {
 	app := fiber.New(fiber.Config{ErrorHandler: newOvumcyErrorHandler(newRateLimitTestHandler(t), false)})
-	app.Post("/api/v1/imports/json", func(c fiber.Ctx) error {
+	app.Post("/api/v1/symptoms", func(c fiber.Ctx) error {
 		return fiber.ErrRequestEntityTooLarge
 	})
 
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/imports/json", strings.NewReader("{}"))
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/symptoms", strings.NewReader("{}"))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
 
