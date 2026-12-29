@@ -25,6 +25,7 @@ func TestRegisterFirstOwnerModeAcceptsOnlyTheFirstAccount(t *testing.T) {
 			"password":         {"StrongPass1"},
 			"confirm_password": {"StrongPass1"},
 			"consent":          {"true"},
+			"setup_code":       {testAppSetupCode(t)},
 		}
 		request := httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(form.Encode()))
 		request.Header.Set("Accept", "application/json")

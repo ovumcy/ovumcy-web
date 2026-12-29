@@ -766,6 +766,8 @@ async function main() {
   };
   const playwrightEnv = {
     ...process.env,
+    // For the spec that starts a server of its own (auth-setup-code.spec.ts).
+    E2E_GO_BINARY: goBinary(),
     PLAYWRIGHT_BASE_URL: baseURL,
     PLAYWRIGHT_IGNORE_HTTPS_ERRORS: useHTTPSProxy || localOIDCProviderEnabled ? "true" : "false",
     COOKIE_SECURE: appEnv.COOKIE_SECURE,

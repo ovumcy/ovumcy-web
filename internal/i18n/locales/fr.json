@@ -82,6 +82,8 @@
   "validation.email": "Veuillez saisir une adresse e-mail valide.",
 
   "auth.new_password": "Nouveau mot de passe",
+  "auth.setup_code": "Code de configuration",
+  "auth.setup_code_hint": "Ce serveur n'a pas encore de compte. Le code s'obtient sur le serveur avec la commande : ovumcy setup-code",
   "auth.confirm_password": "Confirmer le mot de passe",
   "auth.show_password": "Afficher le mot de passe",
   "auth.hide_password": "Masquer le mot de passe",
@@ -132,6 +134,7 @@
   "auth.error.invalid_input": "Veuillez vérifier vos informations et réessayer.",
   "auth.error.consent_required": "Confirmez que vous avez lu la politique de confidentialité et que vous consentez au traitement de vos données de santé reproductive.",
   "auth.error.registration_disabled": "L'inscription est désactivée après la configuration initiale.",
+  "auth.error.setup_code_invalid": "Le code de configuration est absent ou incorrect. La commande ovumcy setup-code l'affiche sur le serveur.",
   "auth.error.invalid_credentials": "E-mail ou mot de passe incorrect.",
   "auth.error.email_exists": "L'inscription n'a pas pu être finalisée. Vérifiez vos informations ou essayez de vous connecter.",
   "auth.error.post_register_signin": "Votre session d'inscription n'est plus valide. Connectez-vous pour continuer.",

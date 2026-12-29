@@ -837,6 +837,9 @@ components:
         consent:
           type: string
           description: Explicit consent to store health data, required for every registration. Truthy spellings, compared case-insensitively after trimming — `1`, `true`, `on`, `yes`. Any other value, and an absent field, are refused with 400 and `error_detail.key` `consent required`.
+        setup_code:
+          type: string
+          description: Needed only while `REGISTRATION_MODE` is `first-owner` (the default) and the server holds no account. The command `ovumcy setup-code` prints it on the server. Letter case, spaces and dashes do not count. A missing or wrong code is refused with 400 and `error_detail.key` `setup code invalid`. In every other case the field is ignored.
       additionalProperties: false
 
     LoginRequest:
@@ -2580,6 +2583,9 @@ paths:
         cookie of fixed length, redirect to `/register/welcome`) for new and
         duplicate emails. See [SECURITY.md "Register enumeration"](../SECURITY.md#register-enumeration-residual).
         Per-IP rate limit: default 8 / 15 min.
+
+        Under `REGISTRATION_MODE=first-owner` (the default) the first account of a server also
+        needs `setup_code`, else the answer is `400 setup code invalid`.
       security:
         - csrfToken: []
       requestBody:

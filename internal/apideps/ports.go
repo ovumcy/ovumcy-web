@@ -18,8 +18,11 @@ import (
 )
 
 type RegistrationWorkflowService interface {
-	RegisterOwnerAccount(ctx context.Context, email string, rawPassword string, confirmPassword string, createdAt time.Time, language string, pickup models.RegisterPickupToken) (models.User, string, error)
+	RegisterOwnerAccount(ctx context.Context, email string, rawPassword string, confirmPassword string, setupCode string, createdAt time.Time, language string, pickup models.RegisterPickupToken) (models.User, string, error)
 	RegistrationOpen(ctx context.Context) bool
+	// SetupCodeRequired reports whether an open sign-up also asks for the setup
+	// code.
+	SetupCodeRequired() bool
 }
 
 type LoginWorkflowService interface {

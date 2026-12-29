@@ -38,6 +38,12 @@
         data-weak-password-message="{{t .Messages "auth.password_requirements"}}">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 
+        {{if .SetupCodeRequired}}
+        <label class="field-label" for="register-setup-code">{{t .Messages "auth.setup_code"}}</label>
+        <input id="register-setup-code" type="text" name="setup_code" required autocomplete="off" autocapitalize="characters" spellcheck="false" class="input-field"{{if index .InvalidFields "setup_code"}} aria-invalid="true" aria-describedby="auth-server-error register-setup-code-hint"{{else}} aria-describedby="register-setup-code-hint"{{end}} />
+        <p id="register-setup-code-hint" class="journal-muted text-xs">{{t .Messages "auth.setup_code_hint"}}</p>
+        {{end}}
+
         <label class="field-label" for="register-email">{{t .Messages "auth.email"}}</label>
         <input id="register-email" type="email" name="email" value="{{.Email}}" required autocomplete="email" class="input-field"{{if index .InvalidFields "email"}} aria-invalid="true" aria-describedby="auth-server-error"{{end}} />
 

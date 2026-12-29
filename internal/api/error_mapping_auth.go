@@ -118,6 +118,8 @@ func mapAuthRegisterError(err error) APIErrorSpec {
 	switch {
 	case errors.Is(err, services.ErrAuthRegistrationDisabled):
 		return authFormErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "registration disabled")
+	case errors.Is(err, services.ErrAuthSetupCodeInvalid):
+		return authValidationErrorSpec("setup code invalid")
 	case errors.Is(err, services.ErrAuthPasswordMismatch):
 		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password mismatch")
 	case errors.Is(err, services.ErrAuthPasswordTooLong):

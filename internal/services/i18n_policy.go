@@ -11,6 +11,7 @@ var authErrorTranslationKeys = map[string]string{ // #nosec G101 -- false positi
 	"invalid input":                  "auth.error.invalid_input",
 	"consent required":               "auth.error.consent_required",
 	"registration disabled":          "auth.error.registration_disabled",
+	"setup code invalid":             "auth.error.setup_code_invalid",
 	"invalid credentials":            "auth.error.invalid_credentials",
 	"too many requests":              "common.error.too_many_requests",
 	"common.error.too_many_requests": "common.error.too_many_requests",

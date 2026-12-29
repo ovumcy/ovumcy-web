@@ -6,9 +6,14 @@ import (
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/security"
 )
 
 var (
+	// ErrAuthSetupCodeInvalid: the first sign-up carried no setup code, or not
+	// this server's.
+	ErrAuthSetupCodeInvalid = errors.New("auth setup code missing or wrong")
+
 	ErrRegistrationSeedSymptoms = errors.New("registration seed symptoms failed")
 	// ErrRegistrationPickup: the grant that shows the recovery code could not be
 	// stored, so the account was not created either.
@@ -34,17 +39,27 @@ type RegistrationPersistence interface {
 }
 
 type RegistrationService struct {
-	auth  RegistrationAuthService
-	store RegistrationPersistence
-	mode  RegistrationMode
+	auth      RegistrationAuthService
+	store     RegistrationPersistence
+	mode      RegistrationMode
+	secretKey []byte
 }
 
-func NewRegistrationService(auth RegistrationAuthService, store RegistrationPersistence, mode RegistrationMode) *RegistrationService {
+// NewRegistrationService takes the server's key for the setup code of the first
+// account; under first-owner a service without one refuses every web sign-up.
+func NewRegistrationService(auth RegistrationAuthService, store RegistrationPersistence, mode RegistrationMode, secretKey []byte) *RegistrationService {
 	return &RegistrationService{
-		auth:  auth,
-		store: store,
-		mode:  mode,
+		auth:      auth,
+		store:     store,
+		mode:      mode,
+		secretKey: secretKey,
 	}
+}
+
+// SetupCodeRequired reports whether an accepted web sign-up must also carry the
+// setup code: first-owner accepts only the first account, so there it always does.
+func (service *RegistrationService) SetupCodeRequired() bool {
+	return service.mode == RegistrationModeFirstOwner
 }
 
 // RegistrationOpen reports whether a web sign-up would be accepted now. Under
@@ -88,10 +103,14 @@ func (service *RegistrationService) createAccount(ctx context.Context, user *mod
 
 // RegisterOwnerAccount creates the account of a web sign-up. pickup is the grant
 // that will show the returned recovery code: it is stored with the account, and
-// an account whose grant cannot be stored is not created.
-func (service *RegistrationService) RegisterOwnerAccount(ctx context.Context, email string, rawPassword string, confirmPassword string, createdAt time.Time, language string, pickup models.RegisterPickupToken) (models.User, string, error) {
+// an account whose grant cannot be stored is not created. setupCode is read only
+// where SetupCodeRequired says so, and is judged before any password work.
+func (service *RegistrationService) RegisterOwnerAccount(ctx context.Context, email string, rawPassword string, confirmPassword string, setupCode string, createdAt time.Time, language string, pickup models.RegisterPickupToken) (models.User, string, error) {
 	if !service.RegistrationOpen(ctx) {
 		return models.User{}, "", ErrAuthRegistrationDisabled
+	}
+	if service.SetupCodeRequired() && !security.SetupCodeMatches(service.secretKey, setupCode) {
+		return models.User{}, "", ErrAuthSetupCodeInvalid
 	}
 
 	user, recoveryCode, err := service.auth.RegisterOwner(ctx, email, rawPassword, confirmPassword, createdAt)
