@@ -17,16 +17,24 @@ type SecurityEventField struct {
 }
 
 // LogSecurityEvent emits one audit line when the operator enabled the
-// audit stream (Dependencies.AuditLogEnabled, from AUDIT_LOG_ENABLED).
+// audit stream (Dependencies.AuditLogEnabled, from AUDIT_LOG_ENABLED), and
+// otherwise the short line of accountEventLine, if the action has one.
 // Exported for the entrypoint middleware (CSRF error handler, rate-limit
 // handlers); handler code uses the unexported helpers below. The flag is
 // carried per Handler instead of package state, so tests construct apps
 // with the stream on or off without mutating globals.
 func (handler *Handler) LogSecurityEvent(c fiber.Ctx, action string, outcome string, fields ...SecurityEventField) {
 	if !handler.auditLogEnabled {
+		printEventLine(accountEventLine(action, outcome, fields...))
 		return
 	}
 	emitSecurityEvent(c, action, outcome, fields...)
+}
+
+func printEventLine(line string) {
+	if line != "" {
+		log.Print(line)
+	}
 }
 
 // AuditLogEnabled reports whether the operator turned the audit stream on, for
@@ -285,10 +293,10 @@ func (handler *Handler) logEgressOutcome(c fiber.Ctx, kind healthEgressKind, out
 // it ended (sendInParts). The request is gone by then, so every line it may need
 // is written now.
 func (handler *Handler) egressEnd(c fiber.Ctx, kind healthEgressKind) func(error) {
-	if !handler.auditLogEnabled {
-		return func(error) {}
-	}
 	line := func(outcome string, extra ...SecurityEventField) string {
+		if !handler.auditLogEnabled {
+			return accountEventLine(kind.action, outcome, extra...)
+		}
 		fields := append(kind.detailFields(), extra...)
 		return formatSecurityEvent(c, kind.action, outcome, auditDomainFields(healthEgressDomain, kind.target, fields...)...)
 	}
@@ -299,13 +307,13 @@ func (handler *Handler) egressEnd(c fiber.Ctx, kind healthEgressKind) func(error
 	return func(err error) {
 		switch {
 		case err == nil:
-			log.Print(sent)
+			printEventLine(sent)
 		case errors.Is(err, errAnswerSessionEnded):
-			log.Print(signedOut)
+			printEventLine(signedOut)
 		case errors.Is(err, errAnswerClientLeft):
-			log.Print(clientLeft)
+			printEventLine(clientLeft)
 		default:
-			log.Print(failed)
+			printEventLine(failed)
 		}
 	}
 }

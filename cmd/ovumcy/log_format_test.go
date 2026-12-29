@@ -196,6 +196,38 @@ func TestASVS_V16_2_4_JSONRequestLogMasksWhatTheTextLineMasks(t *testing.T) {
 	}
 }
 
+// With the audit stream off, the short account line is an app entry whole.
+func TestJSONLogCarriesTheShortAccountLine(t *testing.T) {
+	handler := &api.Handler{}
+	useJSONLogs(t)
+
+	var captured bytes.Buffer
+	previous, flags := log.Writer(), log.Flags()
+	log.SetOutput(logstamp.Writer{Out: &captured})
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(previous)
+		log.SetFlags(flags)
+	})
+
+	app := fiber.New()
+	app.Get("/probe", func(c fiber.Ctx) error {
+		handler.LogSecurityEvent(c, "auth.login", "denied", api.SecurityEventField{Key: "reason", Value: "invalid credentials"})
+		return nil
+	})
+	response, err := app.Test(httptest.NewRequest(http.MethodGet, "/probe", nil), testConfigNoTimeout)
+	if err != nil {
+		t.Fatalf("probe request: %v", err)
+	}
+	_ = response.Body.Close()
+
+	entries := jsonLogLines(t, captured.String())
+	const want = `account event: action="auth.login" outcome="denied" reason="invalid credentials"`
+	if len(entries) != 1 || entries[0]["stream"] != "app" || entries[0]["message"] != want {
+		t.Fatalf("want one app entry %q, got %v", want, entries)
+	}
+}
+
 // Both emitters of security events, through the standard logger.
 func TestASVS_V16_2_4_JSONSecurityEventsFromBothEmitters(t *testing.T) {
 	handler, _ := newRateLimitTestHandlerAndDB(t)

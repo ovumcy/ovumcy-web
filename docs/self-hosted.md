@@ -275,7 +275,7 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stdout and s
 
 | Layer | What it writes | Where | Retention and access |
 | --- | --- | --- | --- |
-| Ovumcy | request line (status, latency, method, sanitized path), always-on diagnostics, boot lines, and `security event:` lines when `AUDIT_LOG_ENABLED=true` ([format and fields](security/logging.md)) | request and database lines to stdout, the rest to stderr; it opens no log file and has no syslog or remote sink | the container runtime's: set `logging:` limits ([Log retention](#container-hardening-and-resource-limits)); same access class as the database |
+| Ovumcy | request line (status, latency, method, sanitized path), always-on diagnostics, boot lines, and either `security event:` lines (`AUDIT_LOG_ENABLED=true`) or the short `account event:` lines, which name no account ([format and fields](security/logging.md)) | request and database lines to stdout, the rest to stderr; it opens no log file and has no syslog or remote sink | the container runtime's: set `logging:` limits ([Log retention](#container-hardening-and-resource-limits)); same access class as the database |
 | Reverse proxy | per its own config; the Nginx example writes an access log with the calendar-feed token masked, the Caddy and Traefik examples write none | proxy container | the proxy's own; if you add an access log, mask `/calendar/feed/<token>.ics` first |
 | Database | per Postgres settings | Postgres container | your Postgres logging settings |
 

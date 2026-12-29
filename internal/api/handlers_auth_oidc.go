@@ -441,11 +441,19 @@ func (handler *Handler) RedirectOIDCLogout(c fiber.Ctx) error {
 	// carrying one owner cannot reach another owner's end-session material, and
 	// one naming no owner never got past validAt above.
 	logoutState, found, err := handler.oidcLogoutStateSvc.Consume(c.Context(), bridgePayload.SessionID, bridgePayload.UserID, time.Now())
-	if err != nil || !found {
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+	providerLogoutURL, reason := "", "provider sign out address unavailable"
+	switch {
+	case err != nil:
+		reason = "provider sign out state unavailable"
+	case !found:
+		reason = "provider sign out state missing"
+	default:
+		providerLogoutURL = handler.providerLogoutRedirectURLFromState(logoutState)
 	}
-	providerLogoutURL := handler.providerLogoutRedirectURLFromState(logoutState)
 	if providerLogoutURL == "" {
+		// The browser lands on /login either way, so the line is the only sign
+		// that the session at the provider is still open.
+		handler.logSecurityEvent(c, "auth.logout", "provider_logout_failed", securityEventField("reason", reason))
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 	}
 	return c.Redirect().Status(fiber.StatusSeeOther).To(providerLogoutURL)
