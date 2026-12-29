@@ -21,6 +21,7 @@ func TestBBTSeriesAssessableNeedsBothCountAndDensity(t *testing.T) {
 		{9, 14, false},
 		{19, 28, true},
 		{18, 28, false},
+		{18, 27, true},
 	}
 	for _, tc := range cases {
 		if got := bbtSeriesAssessable(tc.readings, tc.cycleLength); got != tc.want {
