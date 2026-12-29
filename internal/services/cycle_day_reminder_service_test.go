@@ -52,6 +52,10 @@ func TestNormalizeCycleDayReminderInputBoundsDayHourAndLabel(t *testing.T) {
 	if err != nil || atMax.CycleDay != models.CycleDayReminderMaxDay || atMax.RemindAtHour != 23 {
 		t.Fatalf("the upper bounds are inclusive, got %+v err=%v", atMax, err)
 	}
+	atMin, err := NormalizeCycleDayReminderInput(models.CycleDayReminderInput{CycleDay: models.CycleDayReminderMinDay, RemindAtHour: 0})
+	if err != nil || atMin.CycleDay != models.CycleDayReminderMinDay || atMin.RemindAtHour != 0 {
+		t.Fatalf("the lower bounds are inclusive, got %+v err=%v", atMin, err)
+	}
 	unlabeled, err := NormalizeCycleDayReminderInput(models.CycleDayReminderInput{CycleDay: 5, RemindAtHour: 0, Label: "   ", SendLabel: true})
 	if err != nil || unlabeled.Label != "" || unlabeled.SendLabel {
 		t.Fatalf("a rule without a label cannot opt into sending one, got %+v err=%v", unlabeled, err)

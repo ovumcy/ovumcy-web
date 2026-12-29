@@ -10,31 +10,36 @@ file is the reviewed summary committed alongside the code.
 `651306882`: 3836 mutants, 3112 killed, 439 lived, 14 timed out, 271 not covered →
 **test efficacy 87.6%** (3112/3551), mutator coverage 92.9%.
 
-116 of the 439 survivors are triaged, in the round 4 section below; 323 are not. 93 of
-those are in the two dashboard hero files (`dashboard_cycle_hero_ring.go` 60,
-`dashboard_cycle_hero.go` 33). The mutants no test executes are not triaged either. The
-score above was measured before the round 4 tests and changes only with the next full
-run. Everything after the round 4 section describes earlier runs. The July figures are
-not directly comparable: the package was 1753 mutants then, and since then each mutant
-runs only the tests that execute it, without the tests against Postgres.
+262 of the 439 survivors are triaged, in the round 4 section below; 177 are not: those in
+statistics, sign-in and secrets, and the rest of the package. The mutants no test executes
+are not triaged either. The score above was measured before the round 4 tests and changes
+only with the next full run. Everything after the round 4 section describes earlier runs.
+The July figures are not directly comparable: the package was 1753 mutants then, and since
+then each mutant runs only the tests that execute it, without the tests against Postgres.
 
 ## Round 4 triage (2026-12-29): erasure, days, predictions
 
 The survivors of run 52344598956 in the files that erase or take back a day, save and show
-a day, and calculate predictions. Line numbers are those of `651306882`.
+a day, calculate predictions, and show or send them. Line numbers are those of `651306882`.
 
-| Files | Survivors | Now have a test | Equivalent | Open |
-|-------|-----------|-----------------|------------|------|
+| Files | Survivors | Now have a test | Equivalent | Decoration, no test |
+|-------|-----------|-----------------|------------|---------------------|
 | Erasure and taking back (3) | 19 | 13 | 6 | 0 |
 | Days (10) | 44 | 29 | 15 | 0 |
 | Prediction calculation (9) | 53 | 15 | 38 | 0 |
-| **Total** | **116** | **57** | **59** | **0** |
+| Predictions shown and sent (11) | 146 | 84 | 42 | 20 |
+| **Total** | **262** | **141** | **101** | **20** |
 
 None was put down to the Postgres tests the run leaves out.
 
+**Decoration.** `dashboard_cycle_hero_ring.go:113` to `:120` draw the scale ticks inside the
+ring: their length, angle and ends. They carry no day, phase or date, so their 20 survivors
+get no test. The existing tests require only that the ticks are drawn.
+
 **Tests.** They are in the `*_mutation_round4_test.go` files, each named after the source
-file it covers, plus one case in `cycle_signals_no_shift_test.go` and one in
-`cycles_long_period_test.go`. Survivors covered, by line:
+file it covers, plus one case each in `cycle_signals_no_shift_test.go`,
+`cycle_day_reminder_service_test.go` and `calendar_view_service_mutation_test.go`, and three
+in `cycles_long_period_test.go`. Survivors covered, by line:
 
 - `day_service_take_back.go` 47 (negation), 48 (four), 50 (two); `settings_service.go` 199,
   349 (two), 461, 501; `period_off_effect.go` 56.
@@ -45,6 +50,18 @@ file it covers, plus one case in `cycle_signals_no_shift_test.go` and one in
 - `cycles.go` 357 (column 27), 508; `cycle_signals.go` 322; `cycle_start_policy.go` 170
   (two), 172 (two), 196, 250; `calendar_days.go` 400, 495; `prediction_explanation.go` 54
   (two); `settings_cycle_policy.go` 105, 246.
+- `dashboard_cycle_hero_ring.go` 71, 90 (two), 96, 97 (two), 100 (four), 102 (two), 127
+  (eight), 129 (two), 130 (two), 139 (two), 148 (two negations), 150 (four), 151 (two), 155
+  (two). The tests compute each angle from the day number and compare with a tolerance.
+- `dashboard_cycle_hero.go` 96, 148, 153, 192, 193, 194 (four), 207 (two), 211 (three), 270
+  (two), 419, 473, 495, 499, 581, 662 (four).
+- `calendar_feed_ics.go` 338, 342, 374 (two), 389, 455; `dashboard_cycle.go` 234 (column 16),
+  625 (column 40); `dashboard_view_service.go` 409, 412, 415, 418, 421, 424 (two), 427;
+  `calendar_view_policy.go` 98, 120, 219; `webhook_reminder.go` 280, 417 (column 94);
+  `calendar_view_service.go` 102; `cycle_day_reminder_service.go` 158.
+
+`calendar_view_service.go:102` had a test written for it, but its history held no completed
+cycle, so the explanation it asks about was never built. The history now holds three.
 
 `cycles.go:357` shows a difference only for a period longer than `buildCycles` counts. That
 limit was 11 days and is now the 14 of the settings; the test logs 15 days and marks only
@@ -56,9 +73,12 @@ the last one by hand.
   `day_feedback_policy.go:140`, `cycle_signals.go:93`: the day is a UTC midnight and only its
   calendar date is read afterwards.
 - *Capacity of a `make`.* `period_off_effect.go:103`, `:104`; `cycle_signals.go:105` (two);
-  `cycles.go:675` (two).
+  `cycles.go:675` (two); `calendar_feed_ics.go:256` (two), `:257` (two);
+  `dashboard_cycle.go:1195` (two).
 - *Minimum, maximum and "last n".* `cycles.go:683`, `:690`, `:715`, `:718`, `:726` (two);
-  `cycle_signals.go:471`.
+  `cycle_signals.go:471`; `dashboard_cycle_hero.go:348`, `:584`, `:624`, `:632`;
+  `dashboard_cycle.go:234` (column 49), `:691`, `:694`, `:747`;
+  `dashboard_view_service.go:674`; `dashboard_reminder_banner.go:40`.
 - *Sorting distinct keys.* `cycle_signals.go:548`; `calendar_days.go:573`. A day is stored
   once per account (`UNIQUE (user_id, date)`), which also settles `calendar_days.go:147` and
   `cycle_boundaries.go:234`.
@@ -67,15 +87,29 @@ the last one by hand.
   do not add up to 2 µs); `day_save_order.go:289` (boundary: a zero digest is not an HMAC);
   `day_service.go:722` (no two stored values differ by exactly 0.006), `:1637` (the one
   caller passes 3); `day_service_period_topup.go:133`; `cycle_start_policy.go:157` (the
-  anchor is at least one day back); `cycle_signals.go:239` (one day cannot hold a shift).
+  anchor is at least one day back); `cycle_signals.go:239` (one day cannot hold a shift);
+  `dashboard_cycle_hero_ring.go:148` (both boundaries: only the fertile band has no gap, and
+  its length is positive; an arc is never exactly as long as the gap);
+  `dashboard_cycle_hero.go:492` (an undetermined window ends after the ovulation day or is
+  0); `calendar_feed_ics.go:323` (a length read off logs is never 0), `:434` (a fertile
+  window is at least five days long), `:529`, `:532` (no rune is 0 or over 75 octets).
 - *Both branches give the same result.* `day_save_order.go:124` (only undercounts when the
   key is already there, and then no limit can be passed); `day_service.go:1564`, `:1572`,
   `:1575`; `day_service_period_topup.go:36`, `:56`, `:60` (two); `day_bbt_details.go:52`;
   `cycles.go:258`, `:320`, `:336`; `cycle_signals.go:460` (two), `:462`;
   `calendar_days.go:325`, `:329`, `:379`, `:523`; `cycle_boundaries.go:187` (both callers
-  pass no later day); `late_cycle_policy.go:97`, `:101`; `cycle_baseline.go:80`.
+  pass no later day); `late_cycle_policy.go:97`, `:101`; `cycle_baseline.go:80`;
+  `dashboard_cycle_hero_ring.go:87` (two: the end is read only once a fertile day has set
+  it); `dashboard_cycle_hero.go:295` (two: day 1 and the last day are at least three cells
+  apart), `:418` (a cycle day above 0 does not fit in 0 days); `calendar_feed_ics.go:352`
+  (past one whole cycle the chain is cut to a single cycle anyway), `:522`;
+  `dashboard_cycle.go:604`, `:611`, `:625` (column 16), `:786`, `:810` and
+  `webhook_reminder.go:428`, `:444` (the function called next returns the same for that
+  value); `webhook_reminder.go:417` (column 48: the first day is matched just before);
+  `calendar_view_policy.go:194`, `:217` (the years are known to differ).
 - *Guards no caller reaches.* `cycles.go:378` (two, entries 1–2 below);
-  `cycle_signals.go:383`; `cycle_start_policy.go:214`, `:217`; `calendar_days.go:529`.
+  `cycle_signals.go:383`; `cycle_start_policy.go:214`, `:217`; `calendar_days.go:529`;
+  `dashboard_cycle.go:1132`; `webhook_cycle_day_reminder.go:87`.
 
 ## v1.8.x exhaustive verification (2026-07-12)
 
