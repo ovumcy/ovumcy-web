@@ -379,8 +379,8 @@ func MaxPeriodLengthForCycle(cycleLength int) int {
 	if maxPeriodLength < 1 {
 		return 1
 	}
-	if maxPeriodLength > 14 {
-		return 14
+	if maxPeriodLength > MaxOnboardingPeriodLength {
+		return MaxOnboardingPeriodLength
 	}
 	return maxPeriodLength
 }
@@ -403,8 +403,8 @@ func ClampOnboardingPeriodLength(value int) int {
 	if value < 1 {
 		return 1
 	}
-	if value > 14 {
-		return 14
+	if value > MaxOnboardingPeriodLength {
+		return MaxOnboardingPeriodLength
 	}
 	return value
 }
@@ -413,12 +413,16 @@ func ClampOnboardingPeriodLength(value int) int {
 // accept.
 const MinOnboardingCycleLength = 15
 
+// MaxOnboardingPeriodLength is the longest period length onboarding and Settings
+// accept, and the most days buildCycles counts of a recorded period.
+const MaxOnboardingPeriodLength = 14
+
 func IsValidOnboardingCycleLength(value int) bool {
 	return value >= MinOnboardingCycleLength && value <= 90
 }
 
 func IsValidOnboardingPeriodLength(value int) bool {
-	return value >= 1 && value <= 14
+	return value >= 1 && value <= MaxOnboardingPeriodLength
 }
 
 func ResolveCycleAndPeriodDefaults(cycleLength int, periodLength int) (int, int) {

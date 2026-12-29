@@ -345,7 +345,8 @@ func runningPeriodHasEnded(cycles []detectedCycle, rule runningPeriodRule) bool 
 // start explicitly marked as not auto-filled. Onboarding and the period top-up
 // write auto-filled days up to the configured length behind a ticked start, so
 // neither the length itself (a later settings change makes it differ) nor a
-// missing mark (rows older than migration 042 carry none) is evidence.
+// missing mark (rows older than migration 042 carry none) is evidence. A day
+// past the counted length is none either: it set nothing of that number.
 func periodLengthObservedIn(cycles []detectedCycle, logs []models.DailyLog) bool {
 	handMarked := make(map[time.Time]bool, len(logs))
 	for _, log := range logs {
@@ -625,6 +626,11 @@ func CycleLengths(logs []models.DailyLog, ctx BoundaryContext) []int {
 	return cycleLengths(CycleBoundaries(logs, ctx))
 }
 
+// buildCycles counts each cycle's period as the unbroken run of period days from
+// its start, up to MaxOnboardingPeriodLength: a longer run counts as that many.
+// MaxPeriodLengthForCycle is not applied, since these are recorded days and its
+// reserve is a rule for a setting. The run cannot reach the next start, which
+// lies at least periodClusterGapDays clear days after it.
 func buildCycles(starts []time.Time, logs []models.DailyLog) []detectedCycle {
 	if len(starts) == 0 {
 		return nil
@@ -643,10 +649,7 @@ func buildCycles(starts []time.Time, logs []models.DailyLog) []detectedCycle {
 		}
 
 		periodLength := 0
-		for day := start; !day.After(start.AddDate(0, 0, 10)); day = day.AddDate(0, 0, 1) {
-			if !isPeriodByDate[dateOnly(day)] {
-				break
-			}
+		for periodLength < MaxOnboardingPeriodLength && isPeriodByDate[dateOnly(start.AddDate(0, 0, periodLength))] {
 			periodLength++
 		}
 

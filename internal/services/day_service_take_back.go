@@ -19,7 +19,7 @@ import (
 
 // filledRunLimit is the longest run a fill can leave behind a day: the longest
 // accepted period length, less the ticked day itself.
-const filledRunLimit = 13
+const filledRunLimit = MaxOnboardingPeriodLength - 1
 
 // filledByTickRounding is what a database may round off a stamp: Postgres keeps
 // microseconds.

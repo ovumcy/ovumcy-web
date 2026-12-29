@@ -1527,7 +1527,7 @@ func (service *DayService) LoadAutoFillSettings(ctx context.Context, userID uint
 }
 
 func normalizedAutoFillPeriodLength(periodLength int) int {
-	if periodLength < 1 || periodLength > 14 {
+	if !IsValidOnboardingPeriodLength(periodLength) {
 		return models.DefaultPeriodLength
 	}
 	return periodLength
