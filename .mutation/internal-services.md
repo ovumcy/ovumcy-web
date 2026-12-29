@@ -38,7 +38,7 @@ get no test. The existing tests require only that the ticks are drawn.
 
 **Tests.** They are in the `*_mutation_round4_test.go` files, each named after the source
 file it covers, plus one case each in `cycle_signals_no_shift_test.go`,
-`cycle_day_reminder_service_test.go` and `calendar_view_service_mutation_test.go`, and three
+`cycle_day_reminder_service_test.go` and `calendar_view_service_mutation_test.go`, and two
 in `cycles_long_period_test.go`. Survivors covered, by line:
 
 - `day_service_take_back.go` 47 (negation), 48 (four), 50 (two); `settings_service.go` 199,
