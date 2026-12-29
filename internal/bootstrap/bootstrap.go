@@ -227,7 +227,7 @@ func BuildDependencies(repositories *db.Repositories, secretKey []byte, i18nMana
 	}
 	symptomService := services.NewSymptomService(repositories.Symptoms, reservedSymptomNames...)
 	symptomService.BindOwnerSessionTx(dayLogTxRunner, symptomsOnTxHandle)
-	registrationService := services.NewRegistrationService(authService, repositories.Users, opts.RegistrationMode)
+	registrationService := services.NewRegistrationService(authService, repositories.Users, opts.RegistrationMode, secretKey)
 	viewerService := services.NewViewerService(dayService, symptomService)
 	statsService := services.NewStatsService(dayService, symptomService)
 	calendarViewService := services.NewCalendarViewService(dayService, statsService)

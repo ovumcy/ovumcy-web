@@ -27,6 +27,7 @@ func tryRunCLICommand() (bool, error) {
 		runRepair:           cli.RunRepairCommand,           // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
 		runLinkOIDCIdentity: cli.RunLinkOIDCIdentityCommand, // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
 		runReencryptFields:  cli.RunReencryptFieldsCommand,  // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
+		runSetupCode:        cli.RunSetupCodeCommand,        // codecov:ignore -- main() composition-root wiring; this os.Args dispatch wrapper runs only in the binary (the handler is unit-tested via tryRunCLICommandWithHandlers with a stub)
 	})
 }
 
@@ -38,6 +39,7 @@ const usageText = `usage: ovumcy [command]
 With no command, ovumcy starts the server (configured through environment variables).
 
 commands:
+  setup-code                    print the code the first sign-up asks for
   reset-password <email>        set a new local password for an account
   users <list|delete|create|set-email>
   webhook <show|set> <email>    show or set an account's reminder webhook
@@ -60,6 +62,7 @@ type cliCommandHandlers struct {
 	runRepair           func(databaseConfig db.Config, args []string) error
 	runLinkOIDCIdentity func(databaseConfig db.Config, oidcConfig security.OIDCConfig, args []string) error
 	runReencryptFields  func(databaseConfig db.Config, secretKey string, previousSecretKey string, args []string) error
+	runSetupCode        func(databaseConfig db.Config, mode services.RegistrationMode, secretKey string, args []string) error
 }
 
 func tryRunCLICommandWithHandlers(args []string, handlers cliCommandHandlers) (bool, error) {
@@ -93,6 +96,8 @@ func tryRunCLICommandWithHandlers(args []string, handlers cliCommandHandlers) (b
 		return handleLinkOIDCIdentityCommand(args, handlers)
 	case "reencrypt-fields":
 		return handleReencryptFieldsCommand(args, handlers)
+	case "setup-code":
+		return handleSetupCodeCommand(args, handlers)
 	default:
 		return refuseUnknownArgumentBesideAServer()
 	}
@@ -118,6 +123,27 @@ func refuseUnknownArgumentBesideAServer() (bool, error) {
 	_ = listener.Close()
 	log.Printf("WARNING: the first argument is not an ovumcy command and is ignored: the server starts. If you meant to run a command, stop this process and see `ovumcy --help`; otherwise remove the argument.")
 	return false, nil
+}
+
+// handleSetupCodeCommand resolves the key and the mode exactly as the server
+// does: a code derived from anything else would be refused by the sign-up page.
+func handleSetupCodeCommand(args []string, handlers cliCommandHandlers) (bool, error) {
+	if handlers.runSetupCode == nil {
+		return true, fmt.Errorf("setup-code handler is required")
+	}
+	databaseConfig, err := resolveDatabaseConfig()
+	if err != nil {
+		return true, fmt.Errorf("invalid database config: %w", err)
+	}
+	registrationMode, err := resolveRegistrationMode()
+	if err != nil {
+		return true, err
+	}
+	secretKey, err := resolveSecretKey()
+	if err != nil {
+		return true, fmt.Errorf("invalid SECRET_KEY: %w", err)
+	}
+	return true, handlers.runSetupCode(databaseConfig, registrationMode, secretKey, args[1:])
 }
 
 // handleReencryptFieldsCommand resolves both keys exactly as the server does.

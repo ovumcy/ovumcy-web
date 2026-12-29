@@ -6,6 +6,7 @@ type credentialsInput struct {
 	ConfirmPassword string `json:"confirm_password" form:"confirm_password"`
 	RememberMe      bool   `json:"remember_me" form:"remember_me"`
 	Consent         string `json:"consent" form:"consent"`
+	SetupCode       string `json:"setup_code" form:"setup_code"`
 }
 
 // dayPayload is the transport shape of a day save. ConfirmCycleStart carries

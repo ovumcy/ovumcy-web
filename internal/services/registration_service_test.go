@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/security"
 )
 
 type stubRegistrationAuthService struct {
@@ -105,7 +106,7 @@ func TestRegistrationServiceRegisterOwnerAccountSuccess(t *testing.T) {
 		recoveryCode: "OVUM-ABCD-1234-EFGH",
 	})
 
-	user, recoveryCode, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, "", registrationServiceTestPickup)
+	user, recoveryCode, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, "", registrationServiceTestPickup)
 	if err != nil {
 		t.Fatalf("RegisterOwnerAccount() unexpected error: %v", err)
 	}
@@ -135,7 +136,7 @@ func TestRegistrationServiceRegisterOwnerAccountPersistsTheRegistrationLanguage(
 	for _, language := range []string{"ru", ""} {
 		service, store := newRegistrationServiceForTest(stubRegistrationFixture{userID: 42, recoveryCode: "OVUM-ABCD-1234-EFGH"})
 
-		user, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, language, registrationServiceTestPickup)
+		user, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, language, registrationServiceTestPickup)
 		if err != nil {
 			t.Fatalf("RegisterOwnerAccount(%q) unexpected error: %v", language, err)
 		}
@@ -149,9 +150,9 @@ func TestRegistrationServiceRegisterOwnerAccountPropagatesAuthError(t *testing.T
 	authErr := ErrAuthEmailExists
 	auth := &stubRegistrationAuthService{err: authErr}
 	store := &stubRegistrationStore{}
-	service := NewRegistrationService(auth, store, RegistrationModeOpen)
+	service := NewRegistrationService(auth, store, RegistrationModeOpen, registrationServiceTestKey)
 
-	if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, authErr) {
+	if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, authErr) {
 		t.Fatalf("expected auth error %v, got %v", authErr, err)
 	}
 	if !auth.called {
@@ -169,7 +170,7 @@ func TestRegistrationServiceRegisterOwnerAccountMapsSeedError(t *testing.T) {
 		recoveryCode: "OVUM-ABCD-1234-EFGH",
 	})
 
-	if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrRegistrationSeedSymptoms) {
+	if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrRegistrationSeedSymptoms) {
 		t.Fatalf("expected ErrRegistrationSeedSymptoms, got %v", err)
 	}
 	if !store.called || store.lastPersisted.ID != 55 {
@@ -184,7 +185,7 @@ func TestRegistrationServiceRegisterOwnerAccountMapsUniqueViolationToEmailExists
 		recoveryCode: "OVUM-ABCD-1234-EFGH",
 	})
 
-	if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrAuthEmailExists) {
+	if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrAuthEmailExists) {
 		t.Fatalf("expected ErrAuthEmailExists, got %v", err)
 	}
 }
@@ -196,7 +197,7 @@ func TestRegistrationServiceRegisterOwnerAccountMapsGenericPersistenceError(t *t
 		recoveryCode: "OVUM-ABCD-1234-EFGH",
 	})
 
-	if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrAuthRegisterFailed) {
+	if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrAuthRegisterFailed) {
 		t.Fatalf("expected ErrAuthRegisterFailed, got %v", err)
 	}
 }
@@ -207,9 +208,9 @@ func TestRegistrationServiceRegisterOwnerAccountRejectsClosedMode(t *testing.T) 
 		recoveryCode: "OVUM-ABCD-1234-EFGH",
 	}
 	store := &stubRegistrationStore{}
-	service := NewRegistrationService(auth, store, RegistrationModeClosed)
+	service := NewRegistrationService(auth, store, RegistrationModeClosed, registrationServiceTestKey)
 
-	if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrAuthRegistrationDisabled) {
+	if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrAuthRegistrationDisabled) {
 		t.Fatalf("expected ErrAuthRegistrationDisabled, got %v", err)
 	}
 	if auth.called {
@@ -226,7 +227,7 @@ func TestFirstOwnerRegistrationClosesOnceAnAccountExists(t *testing.T) {
 	newService := func(users int64, countErr error) (*RegistrationService, *stubRegistrationAuthService, *stubRegistrationStore) {
 		auth := &stubRegistrationAuthService{user: models.User{ID: 1, Email: "owner@example.com"}, recoveryCode: "OVUM-ABCD-1234-EFGH"}
 		store := &stubRegistrationStore{users: users, countErr: countErr}
-		return NewRegistrationService(auth, store, RegistrationModeFirstOwner), auth, store
+		return NewRegistrationService(auth, store, RegistrationModeFirstOwner, registrationServiceTestKey), auth, store
 	}
 	ctx := context.Background()
 
@@ -234,7 +235,7 @@ func TestFirstOwnerRegistrationClosesOnceAnAccountExists(t *testing.T) {
 	if !empty.RegistrationOpen(ctx) {
 		t.Fatalf("an empty instance must accept its first sign-up")
 	}
-	if _, _, err := empty.RegisterOwnerAccount(ctx, "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, "", registrationServiceTestPickup); err != nil {
+	if _, _, err := empty.RegisterOwnerAccount(ctx, "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, "", registrationServiceTestPickup); err != nil {
 		t.Fatalf("first sign-up: %v", err)
 	}
 	if !emptyStore.firstOnly {
@@ -245,7 +246,7 @@ func TestFirstOwnerRegistrationClosesOnceAnAccountExists(t *testing.T) {
 	if taken.RegistrationOpen(ctx) {
 		t.Fatalf("registration must read closed once an account exists")
 	}
-	if _, _, err := taken.RegisterOwnerAccount(ctx, "stranger@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrAuthRegistrationDisabled) {
+	if _, _, err := taken.RegisterOwnerAccount(ctx, "stranger@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrAuthRegistrationDisabled) {
 		t.Fatalf("second sign-up: want ErrAuthRegistrationDisabled, got %v", err)
 	}
 	if takenAuth.called {
@@ -267,8 +268,8 @@ func TestFirstOwnerRegistrationClosesOnceAnAccountExists(t *testing.T) {
 func TestFirstOwnerRegistrationLosingTheRaceIsRefused(t *testing.T) {
 	auth := &stubRegistrationAuthService{user: models.User{ID: 2, Email: "late@example.com"}, recoveryCode: "OVUM-ABCD-1234-EFGH"}
 	store := &racingRegistrationStore{}
-	service := NewRegistrationService(auth, store, RegistrationModeFirstOwner)
-	if _, _, err := service.RegisterOwnerAccount(context.Background(), "late@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrAuthRegistrationDisabled) {
+	service := NewRegistrationService(auth, store, RegistrationModeFirstOwner, registrationServiceTestKey)
+	if _, _, err := service.RegisterOwnerAccount(context.Background(), "late@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, "", registrationServiceTestPickup); !errors.Is(err, ErrAuthRegistrationDisabled) {
 		t.Fatalf("want ErrAuthRegistrationDisabled, got %v", err)
 	}
 	if _, err := service.AutoProvisionOwnerAccount(context.Background(), "late@example.com", registrationServiceTestNow); !errors.Is(err, ErrAuthRegistrationDisabled) {
@@ -292,8 +293,8 @@ func TestRegistrationServiceStoresThePickupWithTheAccount(t *testing.T) {
 	for _, mode := range []RegistrationMode{RegistrationModeOpen, RegistrationModeFirstOwner} {
 		auth := &stubRegistrationAuthService{user: models.User{ID: 1, Email: "owner@example.com"}, recoveryCode: "OVUM-ABCD-1234-EFGH"}
 		store := &stubRegistrationStore{}
-		service := NewRegistrationService(auth, store, mode)
-		if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestNow, "", registrationServiceTestPickup); err != nil {
+		service := NewRegistrationService(auth, store, mode, registrationServiceTestKey)
+		if _, _, err := service.RegisterOwnerAccount(context.Background(), "owner@example.com", "StrongPass1", "StrongPass1", registrationServiceTestSetupCode, registrationServiceTestNow, "", registrationServiceTestPickup); err != nil {
 			t.Fatalf("mode %v: %v", mode, err)
 		}
 		if store.lastPickup == nil || *store.lastPickup != registrationServiceTestPickup || store.firstOnly != (mode == RegistrationModeFirstOwner) {
@@ -301,7 +302,7 @@ func TestRegistrationServiceStoresThePickupWithTheAccount(t *testing.T) {
 		}
 
 		provider := &stubRegistrationStore{}
-		if _, err := NewRegistrationService(auth, provider, mode).AutoProvisionOwnerAccount(context.Background(), "owner@example.com", registrationServiceTestNow); err != nil {
+		if _, err := NewRegistrationService(auth, provider, mode, registrationServiceTestKey).AutoProvisionOwnerAccount(context.Background(), "owner@example.com", registrationServiceTestNow); err != nil {
 			t.Fatalf("mode %v, provider sign-up: %v", mode, err)
 		}
 		if provider.lastPickup != nil {
@@ -329,6 +330,55 @@ func TestRegistrationServiceAutoProvisionOwnerAccountSuccess(t *testing.T) {
 	}
 }
 
+// TestFirstOwnerRegistrationNeedsTheSetupCode: while no account exists, the
+// first web sign-up is refused without this server's code, before any password
+// work; the other modes and a provider sign-up never ask for it.
+func TestFirstOwnerRegistrationNeedsTheSetupCode(t *testing.T) {
+	ctx := context.Background()
+	register := func(mode RegistrationMode, key []byte, users int64, code string) (*stubRegistrationAuthService, *stubRegistrationStore, error) {
+		auth := &stubRegistrationAuthService{user: models.User{ID: 1, Email: "owner@example.com"}, recoveryCode: "OVUM-ABCD-1234-EFGH"}
+		store := &stubRegistrationStore{users: users}
+		_, _, err := NewRegistrationService(auth, store, mode, key).RegisterOwnerAccount(ctx, "owner@example.com", "StrongPass1", "StrongPass1", code, registrationServiceTestNow, "", registrationServiceTestPickup)
+		return auth, store, err
+	}
+	otherCode, err := security.SetupCode([]byte("the key of another server"))
+	if err != nil {
+		t.Fatalf("SetupCode: %v", err)
+	}
+
+	for name, code := range map[string]string{"no code": "", "a wrong code": "AAAA-AAAA-AAAA-AAAA", "another server's code": otherCode} {
+		auth, store, err := register(RegistrationModeFirstOwner, registrationServiceTestKey, 0, code)
+		if !errors.Is(err, ErrAuthSetupCodeInvalid) {
+			t.Errorf("%s: want ErrAuthSetupCodeInvalid, got %v", name, err)
+		}
+		if auth.called || store.called {
+			t.Errorf("%s: the refusal must come before the password hash and the insert", name)
+		}
+	}
+	if _, store, err := register(RegistrationModeFirstOwner, registrationServiceTestKey, 0, registrationServiceTestSetupCode); err != nil || !store.firstOnly {
+		t.Errorf("the right code: err %v, empty-instance insert %t", err, store.firstOnly)
+	}
+	if _, _, err := register(RegistrationModeFirstOwner, registrationServiceTestKey, 1, ""); !errors.Is(err, ErrAuthRegistrationDisabled) {
+		t.Errorf("with an account the answer stays closed registration, got %v", err)
+	}
+	if _, _, err := register(RegistrationModeFirstOwner, nil, 0, ""); !errors.Is(err, ErrAuthSetupCodeInvalid) {
+		t.Errorf("a service without a key must refuse, got %v", err)
+	}
+	if _, _, err := register(RegistrationModeOpen, registrationServiceTestKey, 0, ""); err != nil {
+		t.Errorf("open sign-up must not ask for a code, got %v", err)
+	}
+}
+
+var registrationServiceTestKey = []byte("registration-service-test-key")
+
+var registrationServiceTestSetupCode = func() string {
+	code, err := security.SetupCode(registrationServiceTestKey)
+	if err != nil {
+		panic(err)
+	}
+	return code
+}()
+
 var registrationServiceTestNow = time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC)
 
 var registrationServiceTestPickup = models.RegisterPickupToken{Nonce: "test-nonce", ExpiresAt: registrationServiceTestNow.Add(5 * time.Minute)}
@@ -345,7 +395,7 @@ func newRegistrationServiceForTest(fixture stubRegistrationFixture) (*Registrati
 		recoveryCode: fixture.recoveryCode,
 	}
 	store := &stubRegistrationStore{err: fixture.storeErr}
-	return NewRegistrationService(auth, store, RegistrationModeOpen), store
+	return NewRegistrationService(auth, store, RegistrationModeOpen, registrationServiceTestKey), store
 }
 
 func TestRegistrationServiceAutoProvisionOwnerAccountErrorBranches(t *testing.T) {
@@ -370,7 +420,7 @@ func TestRegistrationServiceAutoProvisionOwnerAccountErrorBranches(t *testing.T)
 				err:  testCase.authErr,
 			}
 			store := &stubRegistrationStore{err: testCase.storeErr}
-			service := NewRegistrationService(auth, store, testCase.mode)
+			service := NewRegistrationService(auth, store, testCase.mode, registrationServiceTestKey)
 
 			_, err := service.AutoProvisionOwnerAccount(context.Background(), "owner@example.com", registrationServiceTestNow)
 			if !errors.Is(err, testCase.want) {

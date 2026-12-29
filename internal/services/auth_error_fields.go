@@ -14,6 +14,7 @@ var invalidAuthFields = map[string][]string{
 	"auth.error.password_too_common":              {"password"},
 	"auth.error.password_mismatch":                {"confirm_password"},
 	"auth.error.consent_required":                 {"consent"},
+	"auth.error.setup_code_invalid":               {"setup_code"},
 	"auth.error.invalid_recovery_code":            {"recovery_code", "password"},
 	"auth.error.recovery_reset_requires_password": {"password"},
 	"settings.error.password_unchanged":           {"password"},

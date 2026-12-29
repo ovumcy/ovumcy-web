@@ -84,7 +84,11 @@ docker compose up -d
 
 The compose file reads the app secret from `./secrets/ovumcy_secret_key` (`SECRET_KEY_FILE`), so it never shows in `docker inspect`, and refuses to start until that file exists. To pass `SECRET_KEY` in `.env` instead, delete the `secrets:` blocks from the compose file. An existing instance upgrading from `SECRET_KEY` in `.env` puts its current key in the file, never a new one: see [Self-hosted guide](docs/self-hosted.md#reverse-proxy-examples).
 
-Then open `http://127.0.0.1:8080`.
+Then open `http://127.0.0.1:8080` and create the first account. A release after v3.1.0 asks there for a setup code, so that only somebody who runs the server can open its first account. This prints it:
+
+```bash
+docker compose exec ovumcy /app/ovumcy setup-code
+```
 
 The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v3.1.0@sha256:676650573a8a3eedb198510248c58fe985e8ad73d5d7af8ac7f6ccd11169f13f`, from GHCR, pinned to that release's index digest; no GitHub login is needed. `pull_policy: always` re-checks the registry on every restart, but the digest fixes the bytes, so a moved tag cannot change what runs; moving to a new release means taking its new pin from the compose file or README on `main`, or looking its digest up yourself. A release's own tagged files cannot carry its digest, because the image is built from them, so they name the release before it, or a bare tag. The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names. `:latest` names the newest stable release (a pre-release tag never moves it); `:main` is the moving pre-release channel built from the tip of `main`, signed the same way but not a release, so pin a release at its digest for anything you rely on. To run a different release, set `OVUMCY_IMAGE` in `.env` or on the command line, as `tag@digest` (a bare tag runs whatever the tag points at when pulled; [Verify the image](#verify-the-image) shows how to look up and check a release's digest):
 
@@ -129,6 +133,8 @@ docker run -d --name ovumcy --read-only --tmpfs /tmp \
   -v ovumcy_fence:/app/fence -v ovumcy_data:/app/data \
   ghcr.io/ovumcy/ovumcy-web:v3.1.0@sha256:676650573a8a3eedb198510248c58fe985e8ad73d5d7af8ac7f6ccd11169f13f
 ```
+
+The sign-up page of a release after v3.1.0 asks for the code that `docker exec ovumcy /app/ovumcy setup-code` prints.
 
 `COOKIE_SECURE=false` is for opening the app over plain HTTP, as here; behind HTTPS pass `COOKIE_SECURE=true` instead. Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recreated container needs the same key, and a key passed with `-e SECRET_KEY=…` instead shows in clear text in `docker inspect`. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup: sign every owner out, revoke every local password and recovery code, delete every OIDC identity link, clear every TOTP enrollment and webhook endpoint, and disarm every calendar feed. The image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). The same revocation runs once on the first start that mounts a fence on a database that had run with `CALENDAR_FEED_FENCE_OPTOUT`, so record each account's OIDC `(issuer, subject)` pair from your identity provider before that start.
 
@@ -511,7 +517,7 @@ The essentials:
 
 - Always set a strong secret through `SECRET_KEY` or `SECRET_KEY_FILE`, for example from `openssl rand -hex 32`; a new server refuses a repetitive one. The file path must be readable by the running process, which for Docker means a path inside the container. If both are set, `SECRET_KEY` wins; when they hold different keys, boot logs a warning, since removing `SECRET_KEY` later switches keys, which ends sessions, and makes TOTP secrets and webhook URLs unreadable unless the key in use now is kept in `SECRET_KEY_PREVIOUS`. To replace the key, follow the [rotation steps](docs/self-hosted.md#rotating-the-key-without-losing-stored-fields).
 - `DEFAULT_LANGUAGE` accepts `en`, `ru`, `es`, `fr`, `de`, `it`, `da`, and `ms` (unset or empty means `en`; a regional tag such as `de-AT` resolves to its base language). Any other value refuses the boot, and `ovumcy notify`, with an error listing the supported codes.
-- `REGISTRATION_MODE` is `first-owner` (the default when unset), `open` or `closed`. Unset, the sign-up page creates the instance's first account and closes once any account exists; add further owners with `ovumcy users create`. `open` keeps self-service sign-up open to anyone who reaches the page; `closed` refuses even the first sign-up, for pre-provisioned instances.
+- `REGISTRATION_MODE` is `first-owner` (the default when unset), `open` or `closed`. Unset, the sign-up page creates the instance's first account and closes once any account exists. That first sign-up asks for the setup code that `ovumcy setup-code` prints on the server. Add further owners with `ovumcy users create`. `open` keeps self-service sign-up open to anyone who reaches the page; `closed` refuses even the first sign-up, for pre-provisioned instances.
 - `COOKIE_SECURE` is on when unset, and sign-in then works only over HTTPS. Set `COOKIE_SECURE=true` when serving over HTTPS (it also turns on HSTS) and `COOKIE_SECURE=false` for plain HTTP. Enable `TRUST_PROXY_ENABLED` only behind a trusted reverse proxy.
 - `HOST_BIND_ADDRESS=127.0.0.1` keeps the base compose path local. It is a compose setting, not an app setting: the binary ignores it. The app setting is `LISTEN_ADDRESS`, the IP address the binary listens on when run outside a container: unset, it listens on `PORT` on every IPv4 interface; `127.0.0.1` or `::1` keeps it on loopback; `::` adds every IPv6 interface.
 - `AUDIT_LOG_ENABLED` is off by default. Enable it **before you need it**: it records only from the restart that turns it on and cannot cover the past. Without it, sign-ins, exports and account changes leave a short line that does not say whose account it was, and a tampered or revoked session cookie leaves none. The stream contains `user_id` and is as sensitive as the database, so plan its retention and access control when you turn it on. See [docs/security/logging.md](docs/security/logging.md#logging-policy); what to do when you suspect a compromise: [docs/incident-response.md](docs/incident-response.md).
@@ -553,6 +559,7 @@ For the internal layering, trust boundaries, and request lifecycle, see [docs/ar
 The binary includes a small local-only CLI for account provisioning, audit, removal, and emergency password reset. Treat it as operator-only access from a shell on the instance, never as remote administration.
 
 ```bash
+go run ./cmd/ovumcy setup-code
 go run ./cmd/ovumcy users create owner@example.com
 printf '%s' "$OWNER_PASSWORD" | go run ./cmd/ovumcy users create owner@example.com
 go run ./cmd/ovumcy users list
@@ -569,6 +576,7 @@ go run ./cmd/ovumcy healthcheck
 go run ./cmd/ovumcy readycheck
 ```
 
+- `setup-code` prints the code that the sign-up page asks for while the server holds no account. Start the server once first. The command reads `SECRET_KEY` as the server does, changes nothing, and refuses once an account exists or when `REGISTRATION_MODE` is `open` or `closed`, because no code is asked for then.
 - `users create <email>` provisions an owner account, so an install script can set an instance up without opening registration, signing up, then closing it again. Run it once per person for household self-hosting: each owner's data stays isolated by `user_id`. `--skip-if-exists` makes re-runs idempotent (an existing email is skipped, never overwritten). Creating an account advances the calendar-feed restore fence, so like `users delete` it needs `CALENDAR_FEED_FENCE_PATH` set to the server's fence path; a skipped existing email needs none. The password never touches argv or the environment: an interactive terminal prompts twice with echo disabled, piped stdin supplies it as the first line. No recovery code is printed unless you pass `--show-recovery-code`, so none leaks into install logs; under `OIDC_LOGIN_MODE=oidc_only` none is issued at all, so run the command with the server's environment. No health data passes through provisioning; each owner completes onboarding on first sign-in.
 - `users list` prints a minimal audit table: `id`, `email`, `role`, display name, onboarding state, and creation time.
 - `users delete <email>|--id <id>` removes the account together with its health data, after an explicit `DELETE` confirmation that quotes the stored address, id, and role — unless `--yes` is given. An address matching more than one row is refused, naming the ids; retry with `--id`.

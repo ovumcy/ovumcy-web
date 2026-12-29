@@ -53,6 +53,7 @@ func (handler *Handler) Register(c fiber.Ctx) error {
 		credentials.Email,
 		credentials.Password,
 		credentials.ConfirmPassword,
+		credentials.SetupCode,
 		now,
 		handler.onboardingAccountLanguage(c),
 		models.RegisterPickupToken{Nonce: nonce, ExpiresAt: now.Add(registerPickupCookieTTL)},
