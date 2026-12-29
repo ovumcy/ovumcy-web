@@ -228,6 +228,9 @@ func TestRestoreBootLineCountsTheLinksAndEnrollmentsItRemoved(t *testing.T) {
 		Updates(map[string]any{"totp_secret": "sealed-seed", "totp_enabled": true, "totp_last_used_step": int64(5)}).Error; err != nil {
 		t.Fatalf("enrol TOTP: %v", err)
 	}
+	if err := database.Create(&models.OIDCLogoutState{SessionID: "restored-session", UserID: owner.ID, EndSessionEndpoint: "https://idp.example/logout", IDTokenHint: "sealed-hint", ExpiresAt: time.Now().Add(time.Hour).UTC()}).Error; err != nil {
+		t.Fatalf("store a provider sign-out record: %v", err)
+	}
 	for _, subject := range []string{"one", "two"} {
 		if err := database.Create(&models.OIDCIdentity{UserID: owner.ID, Issuer: "https://idp.example", Subject: subject, CreatedAt: time.Now().UTC()}).Error; err != nil {
 			t.Fatalf("link an identity: %v", err)
@@ -242,7 +245,7 @@ func TestRestoreBootLineCountsTheLinksAndEnrollmentsItRemoved(t *testing.T) {
 		t.Fatalf("restore boot: %v", err)
 	}
 	line := calendarFeedRestoreFenceStartupMessage(outcome)
-	for _, want := range []string{"2 OIDC identity link(s) were deleted", "1 second-factor enrollment(s) were cleared", "reset-password <email> --full", "confirm the subject with the identity provider", "hint only"} {
+	for _, want := range []string{"2 OIDC identity link(s) were deleted", "1 second-factor enrollment(s) were cleared", "1 stored provider sign-out record(s) were deleted", "reset-password <email> --full", "confirm the subject with the identity provider", "hint only"} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("the restore line must contain %q, got %q", want, line)
 		}

@@ -1649,6 +1649,10 @@ func (repo *UserRepository) DisarmAllCalendarFeedTokens(ctx context.Context) (in
 // the operator's `ovumcy reset-password <email> --full`, then re-enrols TOTP
 // and re-links SSO from settings.
 //
+// Every oidc_logout_states row goes too. It holds a provider ID token for the
+// sign-out of one session, and the bump ends every session, so nothing can use
+// the row again; a sign-out after the backup point had already deleted it.
+//
 // The +1 above is not what keeps a pre-restore cookie out: a cookie minted at a
 // later version than the backup holds, or for an id the restore frees for a new
 // account, can still match a row the bump leaves at the same number. The
@@ -1731,12 +1735,17 @@ func (repo *UserRepository) RevokeRestoredAccess(ctx context.Context, newEpoch s
 		if identities.Error != nil {
 			return identities.Error
 		}
+		logoutStates := tx.Where("session_id IS NOT NULL").Delete(&models.OIDCLogoutState{})
+		if logoutStates.Error != nil {
+			return logoutStates.Error
+		}
 		counts = models.RestoreRevocationCounts{
 			Sessions:         passwordless.RowsAffected + passwords.RowsAffected,
 			WebhookEndpoints: webhooks.RowsAffected,
 			LocalSignIns:     passwords.RowsAffected,
 			SecondFactors:    secondFactors,
 			OIDCIdentities:   identities.RowsAffected,
+			OIDCLogoutStates: logoutStates.RowsAffected,
 		}
 		return nil
 	})
@@ -2906,23 +2915,35 @@ func (repo *UserRepository) purgeExpiredOIDCLogoutStatesBestEffort(ctx context.C
 // committed erasure is not reported as failed for it, but the operator gets a
 // warning line: until then a copy of the volume still holds the erased pages.
 // The request's cancellation is dropped: a client that leaves after the commit
-// must not leave the erased pages behind.
+// must not leave the erased pages behind. sqliteJournalTruncateBudget takes its
+// place, so the owner's answer never waits without end on a busy pool.
 func (repo *UserRepository) truncateSQLiteJournalBestEffort(ctx context.Context) {
 	truncateSQLiteJournalBestEffort(ctx, repo.database)
 }
 
 func truncateSQLiteJournalBestEffort(ctx context.Context, database *gorm.DB) {
-	warnIncompleteSQLiteJournalTruncate(truncateSQLiteJournal(ctx, database), log.Printf)
+	warnIncompleteSQLiteJournalTruncate(truncateSQLiteJournal(ctx, database, sqliteJournalTruncateBudget), log.Printf)
 }
 
-// truncateSQLiteJournal reports a checkpoint that failed, or lost to a reader
-// or writer (the result row's busy flag; the statement itself succeeds).
-func truncateSQLiteJournal(ctx context.Context, database *gorm.DB) error {
+// sqliteJournalTruncateBudget bounds the cut, the wait for a pool connection
+// included. It stays above busy_timeout, so a cut that loses to a reader or
+// writer still ends by itself and says how many frames it copied.
+const sqliteJournalTruncateBudget = 10 * time.Second
+
+// truncateSQLiteJournal reports a checkpoint that failed, ran out of budget, or
+// lost to a reader or writer (the result row's busy flag; the statement itself
+// succeeds).
+func truncateSQLiteJournal(ctx context.Context, database *gorm.DB, budget time.Duration) error {
 	if database.Name() != string(DriverSQLite) {
 		return nil
 	}
+	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), budget)
+	defer cancel()
 	var busy, logFrames, checkpointedFrames int
-	if err := database.WithContext(context.WithoutCancel(ctx)).Raw("PRAGMA wal_checkpoint(TRUNCATE)").Row().Scan(&busy, &logFrames, &checkpointedFrames); err != nil {
+	if err := database.WithContext(bounded).Raw("PRAGMA wal_checkpoint(TRUNCATE)").Row().Scan(&busy, &logFrames, &checkpointedFrames); err != nil {
+		if bounded.Err() != nil {
+			return fmt.Errorf("checkpoint stopped after %s: %w", budget, err)
+		}
 		return fmt.Errorf("checkpoint failed: %w", err)
 	}
 	// A TRUNCATE checkpoint that cannot copy every frame reports busy; it has

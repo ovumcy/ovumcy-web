@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -72,16 +73,40 @@ func TestRevokeRestoredAccessReachesEveryAccount(t *testing.T) {
 			if err := appState.Set(ctx, models.AppStateKeyAuthSessionEpoch, "epoch-before-the-restore"); err != nil {
 				t.Fatalf("seed the epoch: %v", err)
 			}
+			now := time.Now().UTC()
+			for _, row := range []any{
+				&models.OIDCLogoutState{SessionID: "live", UserID: oidcOnly.ID, EndSessionEndpoint: "https://idp.example/logout", IDTokenHint: "sealed-hint", ExpiresAt: now.Add(time.Hour)},
+				&models.OIDCLogoutState{SessionID: "expired", UserID: withHook.ID, EndSessionEndpoint: "https://idp.example/logout", IDTokenHint: "sealed-hint", ExpiresAt: now.Add(-time.Hour)},
+				&models.DailyLog{UserID: withHook.ID, Date: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), IsPeriod: true},
+				&models.SymptomType{UserID: withHook.ID, Name: "custom", Color: "#AABBCC"},
+				&models.CycleDayReminder{UserID: withHook.ID, CycleDay: 15, RemindAtHour: 9},
+				&models.RegisterPickupToken{Nonce: "nonce", UserID: withHook.ID, ExpiresAt: now.Add(time.Hour), CreatedAt: now},
+				&models.AuthSession{SIDHash: "sid-hash", UserID: withHook.ID, SessionVersion: 1, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)},
+				&models.OperatorAction{OccurredAt: now, Command: "users set-email", TargetUserID: &withHook.ID, Outcome: models.OperatorActionOutcomeOK},
+			} {
+				if err := repo.database.Create(row).Error; err != nil {
+					t.Fatalf("seed %T: %v", row, err)
+				}
+			}
+			wantRows := countRowsOfEveryTable(t, repo)
+			if wantRows["oidc_identities"] != 3 || wantRows["oidc_logout_states"] != 2 || wantRows["daily_logs"] != 1 {
+				t.Fatalf("the seed is not in the tables: %v", wantRows)
+			}
 
 			counts, err := repo.RevokeRestoredAccess(ctx, "epoch-after-the-restore")
 			if err != nil {
 				t.Fatalf("RevokeRestoredAccess: %v", err)
 			}
+			// The only two tables a restore empties; no other loses or gains a row.
+			wantRows["oidc_identities"], wantRows["oidc_logout_states"] = 0, 0
+			if rows := countRowsOfEveryTable(t, repo); !maps.Equal(rows, wantRows) {
+				t.Fatalf("rows per table after the revocation = %v, want %v", rows, wantRows)
+			}
 			if stored, found, err := appState.Get(ctx, models.AppStateKeyAuthSessionEpoch); err != nil || !found || stored != "epoch-after-the-restore" {
 				t.Fatalf("the revocation must rotate the stored session epoch, got %q (found %t, err %v)", stored, found, err)
 			}
-			if counts != (models.RestoreRevocationCounts{Sessions: 3, WebhookEndpoints: 1, LocalSignIns: 2, SecondFactors: 3, OIDCIdentities: 3}) {
-				t.Fatalf("expected 3 sessions, 1 endpoint, 2 passwords, 3 enrollments and 3 identities revoked, got %+v", counts)
+			if counts != (models.RestoreRevocationCounts{Sessions: 3, WebhookEndpoints: 1, LocalSignIns: 2, SecondFactors: 3, OIDCIdentities: 3, OIDCLogoutStates: 2}) {
+				t.Fatalf("expected 3 sessions, 1 endpoint, 2 passwords, 3 enrollments, 3 identities and 2 provider sign-out records revoked, got %+v", counts)
 			}
 			var remainingLinks int64
 			if err := repo.database.Model(&models.OIDCIdentity{}).Count(&remainingLinks).Error; err != nil || remainingLinks != 0 {
@@ -124,12 +149,31 @@ func TestRevokeRestoredAccessReachesEveryAccount(t *testing.T) {
 	}
 }
 
+// countRowsOfEveryTable takes the tables from the schema, so a table added later
+// is counted without anyone listing it here.
+func countRowsOfEveryTable(t *testing.T, repo *UserRepository) map[string]int64 {
+	t.Helper()
+	tables, err := repo.database.Migrator().GetTables()
+	if err != nil {
+		t.Fatalf("list the tables: %v", err)
+	}
+	rows := make(map[string]int64, len(tables))
+	for _, table := range tables {
+		var count int64
+		if err := repo.database.Table(table).Count(&count).Error; err != nil {
+			t.Fatalf("count %s: %v", table, err)
+		}
+		rows[table] = count
+	}
+	return rows
+}
+
 // TestRevokeRestoredAccessWritesNothingWhenAnyStatementFails pins the
 // one-transaction claim: a refused password revocation, session bump or
 // endpoint clear rolls back every other statement, so the boot retries all of
 // them rather than recording a restore it only partly answered.
 func TestRevokeRestoredAccessWritesNothingWhenAnyStatementFails(t *testing.T) {
-	for _, column := range []string{"password_hash", "auth_session_version", "webhook_url", "totp_secret", "oidc_identities"} {
+	for _, column := range []string{"password_hash", "auth_session_version", "webhook_url", "totp_secret", "oidc_identities", "oidc_logout_states"} {
 		t.Run(column, func(t *testing.T) {
 			repo := openWebhookRepoForTest(t)
 			user := createUserForTimezoneTest(t, repo, "restore-revoke-refused@example.com")
@@ -140,6 +184,9 @@ func TestRevokeRestoredAccessWritesNothingWhenAnyStatementFails(t *testing.T) {
 			if err := repo.database.Create(&models.OIDCIdentity{UserID: user.ID, Issuer: "https://idp.example", Subject: "refused", CreatedAt: time.Now().UTC()}).Error; err != nil {
 				t.Fatalf("link an identity: %v", err)
 			}
+			if err := repo.database.Create(&models.OIDCLogoutState{SessionID: "refused", UserID: user.ID, EndSessionEndpoint: "https://idp.example/logout", IDTokenHint: "sealed-hint", ExpiresAt: time.Now().Add(time.Hour).UTC()}).Error; err != nil {
+				t.Fatalf("store a provider sign-out record: %v", err)
+			}
 			// An OIDC-only account too, so the session bump that runs first —
 			// over accounts with no password — has a row to be refused on.
 			oidcOnly := createUserForTimezoneTest(t, repo, "restore-revoke-refused-oidc@example.com")
@@ -149,12 +196,13 @@ func TestRevokeRestoredAccessWritesNothingWhenAnyStatementFails(t *testing.T) {
 			}
 			before := reloadUserForWebhookRevocationTest(t, repo, user.ID)
 			trigger := `CREATE TRIGGER refuse_` + column + ` BEFORE UPDATE OF ` + column + ` ON users BEGIN SELECT RAISE(ABORT, 'refused'); END`
-			if column == "oidc_identities" {
-				trigger = `CREATE TRIGGER refuse_` + column + ` BEFORE DELETE ON oidc_identities BEGIN SELECT RAISE(ABORT, 'refused'); END`
+			if strings.HasPrefix(column, "oidc_") {
+				trigger = `CREATE TRIGGER refuse_` + column + ` BEFORE DELETE ON ` + column + ` BEGIN SELECT RAISE(ABORT, 'refused'); END`
 			}
 			if err := repo.database.Exec(trigger).Error; err != nil {
 				t.Fatalf("create the trigger: %v", err)
 			}
+			rowsBefore := countRowsOfEveryTable(t, repo)
 
 			appState := NewAppStateRepository(repo.database)
 			if err := appState.Set(context.Background(), models.AppStateKeyAuthSessionEpoch, "epoch-before-the-restore"); err != nil {
@@ -170,6 +218,12 @@ func TestRevokeRestoredAccessWritesNothingWhenAnyStatementFails(t *testing.T) {
 			}
 			if counts != (models.RestoreRevocationCounts{}) {
 				t.Fatalf("a failed revocation must report no counts, got %+v", counts)
+			}
+			delete(rowsBefore, "app_state") // the epoch above was seeded after the count
+			rowsAfter := countRowsOfEveryTable(t, repo)
+			delete(rowsAfter, "app_state")
+			if !maps.Equal(rowsAfter, rowsBefore) {
+				t.Fatalf("a failed revocation must delete nothing: before %v, after %v", rowsBefore, rowsAfter)
 			}
 			after := reloadUserForWebhookRevocationTest(t, repo, user.ID)
 			if after.AuthSessionVersion != before.AuthSessionVersion || after.WebhookURL != before.WebhookURL ||

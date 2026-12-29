@@ -42,6 +42,15 @@ func TestRestoreFenceRefusesAPreRestoreCookieAndClearsWebhooks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindByID: %v", err)
 	}
+	if err := database.Create(&models.OIDCLogoutState{SessionID: "restored-session", UserID: user.ID, EndSessionEndpoint: "https://idp.example/logout", IDTokenHint: "sealed-hint", ExpiresAt: time.Now().Add(time.Hour).UTC()}).Error; err != nil {
+		t.Fatalf("store a provider sign-out record: %v", err)
+	}
+	providerSignOuts := func() (count int64) {
+		if err := database.Model(&models.OIDCLogoutState{}).Count(&count).Error; err != nil {
+			t.Fatalf("count provider sign-out records: %v", err)
+		}
+		return count
+	}
 
 	// The order the boot runs in: the fence pass, then the epoch load.
 	authAfterBoot := func() *services.AuthService {
@@ -69,6 +78,9 @@ func TestRestoreFenceRefusesAPreRestoreCookieAndClearsWebhooks(t *testing.T) {
 	if kept, _ := repositories.Users.FindByID(ctx, user.ID); !kept.WebhookEnabled || kept.WebhookURL == "" {
 		t.Fatalf("an ordinary restart must keep the webhook endpoint, got enabled=%v url=%q", kept.WebhookEnabled, kept.WebhookURL)
 	}
+	if kept := providerSignOuts(); kept != 1 {
+		t.Fatalf("a first start and an ordinary restart must keep the provider sign-out record, %d left", kept)
+	}
 
 	// A restored database carries a marker this fence file never wrote;
 	// rewriting the file stages the same disagreement from the other side.
@@ -90,6 +102,9 @@ func TestRestoreFenceRefusesAPreRestoreCookieAndClearsWebhooks(t *testing.T) {
 	}
 	if after.WebhookConfigVersion <= stored.WebhookConfigVersion {
 		t.Fatalf("the restore boot must advance the webhook revocation epoch (before %d, after %d)", stored.WebhookConfigVersion, after.WebhookConfigVersion)
+	}
+	if left := providerSignOuts(); left != 0 {
+		t.Fatalf("the restore boot must delete every provider sign-out record, %d left", left)
 	}
 	if after.WebhookNotifyPeriod {
 		t.Fatal("the restore boot must keep the owner's per-kind opt-ins")

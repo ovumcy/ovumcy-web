@@ -8,23 +8,27 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
+// dayListEgress tags the list of days as audited health-data egress: a range
+// wide enough carries the whole record, as an export does.
+var dayListEgress = healthEgressKind{action: "data.days_read", target: "day_entries"}
+
 func (handler *Handler) GetDays(c fiber.Ctx) error {
 	user, ok := currentUser(c)
 	if !ok {
-		return handler.respondMappedError(c, unauthorizedErrorSpec())
+		return handler.failEgress(c, dayListEgress, unauthorizedErrorSpec())
 	}
 
 	location := handler.requestLocation(c)
 	from, to, err := services.ParseDayRange(c.Query("from"), c.Query("to"), location)
 	if err != nil {
-		return handler.respondMappedError(c, mapDayRangeError(err))
+		return handler.failEgress(c, dayListEgress, mapDayRangeError(err))
 	}
 	days, err := handler.viewerService.OpenDaysForViewer(c.Context(), user, from, to, location)
 	if err != nil {
-		return handler.respondMappedError(c, dayLogsFetchErrorSpec())
+		return handler.failEgress(c, dayListEgress, dayLogsFetchErrorSpec())
 	}
-	if err := handler.sendInParts(c, user.ID, days.Count(), jsonArrayParts(jsonArray{}, days.Next, encodeDay), func(error) {}); err != nil {
-		return handler.respondMappedError(c, unsentAnswerSpec(err, dayLogsFetchErrorSpec()))
+	if err := handler.sendInParts(c, user.ID, days.Count(), jsonArrayParts(jsonArray{}, days.Next, encodeDay), handler.egressEnd(c, dayListEgress)); err != nil {
+		return handler.failEgress(c, dayListEgress, unsentAnswerSpec(err, dayLogsFetchErrorSpec()))
 	}
 	c.Set(fiber.HeaderContentType, fiber.MIMEApplicationJSONCharsetUTF8)
 	return nil
