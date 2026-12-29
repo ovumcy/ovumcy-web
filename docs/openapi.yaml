@@ -393,7 +393,8 @@ components:
           * `413` — `request_too_large` (body past its route's limit — 16 MiB
             for the JSON restore with a session, 256 KiB for every other
             request: wire size, and for a compressed body its decompressed
-            size too)
+            size too). A JSON restore without a valid session that is past
+            256 KiB but declares at most 16 MiB is refused with `401` instead
           * `415` — `unsupported_media_type`
           * `429` — `too many requests`
           * `431` — `request_headers_too_large` (request head past the read

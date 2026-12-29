@@ -54,15 +54,18 @@ func (handler *Handler) RequestBodyLimitFor(header *fasthttp.RequestHeader, rest
 // restoreRequestOwner returns the account a restore's session cookie names, and
 // false for any other request or a cookie that does not verify.
 func (handler *Handler) restoreRequestOwner(header *fasthttp.RequestHeader) (uint, bool) {
-	if string(header.Method()) != fiber.MethodPost {
-		return 0, false
-	}
-	path, _, _ := bytes.Cut(header.RequestURI(), []byte("?"))
-	path = bytes.TrimSuffix(path, []byte("/"))
-	if !bytes.EqualFold(path, []byte(ImportJSONPath)) {
+	if !isRestoreRequest(header) {
 		return 0, false
 	}
 	return handler.requestHeadSessionOwner(header)
+}
+
+func isRestoreRequest(header *fasthttp.RequestHeader) bool {
+	if string(header.Method()) != fiber.MethodPost {
+		return false
+	}
+	path, _, _ := bytes.Cut(header.RequestURI(), []byte("?"))
+	return bytes.EqualFold(bytes.TrimSuffix(path, []byte("/")), []byte(ImportJSONPath))
 }
 
 // requestHeadSessionOwner runs the storage-free half of authenticateRequest

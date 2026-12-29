@@ -188,11 +188,16 @@ func TestOversizedBodyIsRefusedBeforeRoutingOutsideTheRestore(t *testing.T) {
 		status, body := declareOnly(path, sessionCookie, maxOrdinaryRequestBodyBytes+1)
 		refused("POST "+path, status, body)
 	}
-	status, body := declareOnly(importJSONPath, "", maxOrdinaryRequestBodyBytes+1)
-	refused("restore without a session cookie", status, body)
-	status, body = declareOnly(importJSONPath, forgedCookie, maxOrdinaryRequestBodyBytes+1)
-	refused("restore with a forged session cookie", status, body)
-	status, body = declareOnly(importJSONPath, sessionCookie, maxRequestBodyBytes+1)
+	// A restore is refused for its missing session, not for a size it may have.
+	for what, cookie := range map[string]string{"without a session cookie": "", "with a forged session cookie": forgedCookie} {
+		status, body := declareOnly(importJSONPath, cookie, maxOrdinaryRequestBodyBytes+1)
+		if status != http.StatusUnauthorized || !strings.Contains(body, `"unauthorized"`) {
+			t.Fatalf("restore %s: status %d body %q, want the mapped 401", what, status, body)
+		}
+		status, body = declareOnly(importJSONPath, cookie, maxRequestBodyBytes+1)
+		refused("restore past its own cap "+what, status, body)
+	}
+	status, body := declareOnly(importJSONPath, sessionCookie, maxRequestBodyBytes+1)
 	refused("restore past its own cap", status, body)
 
 	payload := strings.Repeat("a", maxOrdinaryRequestBodyBytes+1)

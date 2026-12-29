@@ -97,14 +97,20 @@ func (handler *Handler) ReleaseRestoreUpload(request *fasthttp.Request) {
 	handler.restoreUploads.release(&request.Header)
 }
 
-// RespondRequestBodyOverLimit answers a body past its cap: 429 when it is a
-// restore that would have fitted had a slot been free, 413 otherwise. A body of
-// undeclared length that the server stopped reading does not come here: see
-// newOvumcyErrorHandler.
+// RespondRequestBodyOverLimit answers a body past its cap. A restore within the
+// app's BodyLimit is not too large: it got the ordinary cap because its session
+// cookie does not verify (401) or because no slot was free (429). Everything
+// else is a 413. A body of undeclared length that the server stopped reading
+// does not come here: see newOvumcyErrorHandler.
 func (handler *Handler) RespondRequestBodyOverLimit(c fiber.Ctx) error {
 	header := &c.Request().Header
-	_, isRestore := handler.restoreRequestOwner(header)
-	if !isRestore || !restoreNeedsSlot(header) || header.ContentLength() > c.App().Config().BodyLimit || handler.restoreUploads.holds(header) {
+	if !isRestoreRequest(header) || header.ContentLength() > c.App().Config().BodyLimit || handler.restoreUploads.holds(header) {
+		return handler.RespondRequestEntityTooLarge(c)
+	}
+	if _, signedIn := handler.requestHeadSessionOwner(header); !signedIn {
+		return handler.respondGlobalMappedError(c, unauthorizedErrorSpec())
+	}
+	if !restoreNeedsSlot(header) {
 		return handler.RespondRequestEntityTooLarge(c)
 	}
 	handler.LogSecurityEvent(c, "rate_limit", "blocked",
