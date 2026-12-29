@@ -134,14 +134,17 @@ certificate and was not tested.
 counted as PASS and are PARTIAL, because both depend on the operator
 ([operator responsibilities](../self-hosted.md#operator-responsibilities-asvs-50)). V3.4.1 is met only once HSTS is turned on.
 V4.1.2 asks that only addresses meant for a browser redirect from HTTP to HTTPS; the example proxies redirect every path,
-API paths included, so they do not meet it as shipped. The application did not change. The corrected counts are:
+API paths included, so they do not meet it as shipped. Three rows were left out as not applicable and do apply: V5.2.3 (a
+restore may be compressed) and V7.2.3 (level 1, the session id) are PASS, and V12.3.4 (certificates between your own services)
+is PARTIAL. That 175 rows are PASS again is a coincidence: two left and two came in. The application did not change. The
+corrected counts are:
 
 | Scope | Applicable | PASS | PARTIAL | FAIL | NOT TESTED | BLOCKED |
 | --- | --- | --- | --- | --- | --- | --- |
-| Level 1 | 58 | 52 | 5 | 0 | 1 | 0 |
-| Levels 1–2 | 192 | 173 | 18 | 0 | 1 | 0 |
+| Level 1 | 59 | 53 | 5 | 0 | 1 | 0 |
+| Levels 1–2 | 195 | 175 | 19 | 0 | 1 | 0 |
 
-Eleven of the 18 PARTIAL rows now depend on how the server is run. Every row, with its date, commit and evidence, is in
+Twelve of the 19 PARTIAL rows now depend on how the server is run. Every row, with its date, commit and evidence, is in
 [`RELEASE_REQUIREMENTS.json`](evidence/RELEASE_REQUIREMENTS.json); the runs it names are in
 [`EVIDENCE_REGISTER.json`](evidence/EVIDENCE_REGISTER.json). Their raw output is kept in a private repository.
 

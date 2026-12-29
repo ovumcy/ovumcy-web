@@ -376,5 +376,8 @@ func TestASVS_V16_1_1_TheLogInventoryCoversEveryLayer(t *testing.T) {
 		t.Error("the log inventory does not point at the format of the application's own lines")
 	}
 	logging := readRepositoryDocument(t, "docs/security/logging.md")
-	requireStatements(t, "logging.md", logging, "## Format", "`LOG_FORMAT=json`", "security event:")
+	requireStatements(t, "logging.md", logging, "## Format",
+		"`LOG_FORMAT` chooses how every line above and below is written.",
+		"`json` (any case) writes one JSON object per line",
+		"security event:")
 }
