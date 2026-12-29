@@ -155,9 +155,12 @@ release gate. Earlier releases, v2.5.0 included, do not.
 | 2026-12-19 | `main` `72f926b5` | Internal, AI-assisted re-audit of every change since v2.5.0, same method | No new critical, high or medium finding; 2 new low, 7 new informational |
 | 2026-12-19 to 12-21 | `main` up to the release commit | Release gate, internal and AI-assisted: adversarial review, detection and recovery review, delta security check, test-suite review, upgrade and restore drills | Every security finding fixed before the tag or accepted; no critical, high or medium finding open besides the accepted one below |
 
+**Correction of 2026-12-29.** The number of open findings given for these rounds, one medium, was too low. The open
+findings have been counted again, and a corrected number follows with the next results.
+
 **The original 77 findings**, as the 2026-12-19 re-audit found them: 47 fixed, 5 partially fixed, 10
-accepted, 14 still open, 1 not applicable; none regressed. Of the five medium findings, one remains:
-health data is stored unencrypted at rest, a declared design that is now formally accepted. The
+accepted, 14 still open, 1 not applicable; none regressed. One of the medium ones, health data stored
+unencrypted at rest, is a declared design that is now formally accepted. The
 maintainer accepted nine of the remaining open items, listed under Residual risks on the Trust
 Center; fixes for the others were merged before the release and reviewed by the delta security
 check, not by a new audit run.
