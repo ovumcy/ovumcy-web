@@ -248,9 +248,12 @@ func TestASVS_V6_3_3_TheShippedAppHoldsAnAccountOnlyWithTheSetting(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			session := newTwoFactorTestSession(t, false, require)
 			response, _ := session.do(http.MethodGet, "/dashboard", nil, session.auth)
-			held := response.StatusCode == http.StatusSeeOther && response.Header.Get("Location") == "/settings/2fa"
-			if held != require {
-				t.Fatalf("GET /dashboard: %d Location %q, want held = %t", response.StatusCode, response.Header.Get("Location"), require)
+			wantStatus, wantLocation := http.StatusOK, ""
+			if require {
+				wantStatus, wantLocation = http.StatusSeeOther, "/settings/2fa"
+			}
+			if location := response.Header.Get("Location"); response.StatusCode != wantStatus || location != wantLocation {
+				t.Fatalf("GET /dashboard: %d to %q, want %d to %q", response.StatusCode, location, wantStatus, wantLocation)
 			}
 		})
 	}

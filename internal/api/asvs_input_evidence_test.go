@@ -175,6 +175,11 @@ func TestASVS_V15_3_7_AURLValueNeverReachesAFormField(t *testing.T) {
 		if user := owner.stored(t); user.WebhookURL != "" || user.WebhookEnabled {
 			t.Fatalf("a URL value stored a webhook address (stored=%t) or switched delivery on (%t)", user.WebhookURL != "", user.WebhookEnabled)
 		}
+		requireAccepted(t, "webhook in the body", owner.sendForm(t, http.MethodPost, "/api/v1/users/current/webhook",
+			"webhook_enabled=true&webhook_url=https://hook.example.test/posted&webhook_notify_period=true"))
+		if user := owner.stored(t); user.WebhookURL == "" || !user.WebhookEnabled {
+			t.Fatal("the posted webhook was not stored")
+		}
 	})
 	t.Run("cycle-day reminder", func(t *testing.T) {
 		requireAccepted(t, "cycle-day reminder", owner.sendForm(t, http.MethodPost,
@@ -200,6 +205,11 @@ func TestASVS_V15_3_7_AURLValueNeverReachesAFormField(t *testing.T) {
 		if !owner.storedDay(t, first).CycleStart || owner.storedDay(t, second).CycleStart {
 			t.Fatal("a confirmation in the URL moved the cycle start")
 		}
+		requireAccepted(t, "a confirmation in the body", owner.sendForm(t, http.MethodPost,
+			dayPath(second)+"/cycle-start", "replace_existing=true&mark_uncertain=true"))
+		if !owner.storedDay(t, second).CycleStart {
+			t.Fatal("a confirmation in the body did not move the cycle start")
+		}
 	})
 	t.Run("language switch", func(t *testing.T) {
 		request := httptest.NewRequest(http.MethodPost, LanguageSwitchPath+"?lang=de&next=/login", strings.NewReader("lang=fr&next=/privacy"))
@@ -223,6 +233,7 @@ func TestASVS_V15_3_7_AURLValueNeverReachesAFormField(t *testing.T) {
 func TestASVS_V15_3_7_AURLValueNeverReachesAnOnboardingField(t *testing.T) {
 	owner := newInputEvidenceOwner(t, "asvs-1537-onboarding@example.com", false)
 	requireRefused(t, "step 1 with the skip in the URL", owner.sendForm(t, http.MethodPost, "/api/v1/onboarding/steps/1?skip_last_period=true", ""))
+	requireAccepted(t, "step 1 with the skip in the body", owner.sendForm(t, http.MethodPost, "/api/v1/onboarding/steps/1", "skip_last_period=true"))
 
 	requireAccepted(t, "step 1", owner.sendForm(t, http.MethodPost, "/api/v1/onboarding/steps/1", "last_period_start="+evidenceDay(-10).Format(time.DateOnly)))
 	requireAccepted(t, "step 2", owner.sendForm(t, http.MethodPost,
@@ -284,7 +295,15 @@ func TestASVS_V1_4_2_NoNumericSettingWrapsOrLeavesItsRange(t *testing.T) {
 				t.Fatalf("refused %s %s still changed the account: %d/%d lead=%d rule=%+v", field.name, value, user.CycleLength, user.PeriodLength, user.ReminderLeadDays, rule)
 			}
 		}
-		requireAccepted(t, field.name+" in range", owner.sendForm(t, field.method, field.path, fmt.Sprintf(field.form, fmt.Sprint(field.inRange))))
+		requireAccepted(t, field.name+" in range in a form", owner.sendForm(t, field.method, field.path, fmt.Sprintf(field.form, fmt.Sprint(field.inRange))))
+		requireAccepted(t, field.name+" in range in JSON", owner.sendJSON(t, field.method, field.path, fmt.Sprintf(field.json, fmt.Sprint(field.inRange))))
+		user, rule := owner.stored(t), owner.reminders(t)[0]
+		if got := map[string]int{
+			"cycle length": user.CycleLength, "period length": user.PeriodLength, "lead days": user.ReminderLeadDays,
+			"cycle day": rule.CycleDay, "reminder hour": rule.RemindAtHour,
+		}[field.name]; got != field.inRange {
+			t.Fatalf("%s: stored %d, want the accepted %d", field.name, got, field.inRange)
+		}
 		if err := owner.database.Model(&models.User{}).Where("id = ?", owner.user.ID).
 			Updates(map[string]any{"cycle_length": 31, "period_length": 6, "reminder_lead_days": 4}).Error; err != nil {
 			t.Fatalf("restore account: %v", err)
@@ -316,6 +335,16 @@ func TestASVS_V1_4_2_OnboardingNumbersStayInRange(t *testing.T) {
 			}
 		}
 	}
+
+	// Control: the same request with numbers in range is stored as sent.
+	requireAccepted(t, "numbers in range in a form", owner.sendForm(t, http.MethodPost, "/api/v1/onboarding/steps/2", "cycle_length=33&period_length=6"))
+	if user := owner.stored(t); user.CycleLength != 33 || user.PeriodLength != 6 {
+		t.Fatalf("the form stored %d/%d, want 33/6", user.CycleLength, user.PeriodLength)
+	}
+	requireAccepted(t, "numbers in range in JSON", owner.sendJSON(t, http.MethodPost, "/api/v1/onboarding/steps/2", `{"cycle_length":35,"period_length":4}`))
+	if user := owner.stored(t); user.CycleLength != 35 || user.PeriodLength != 4 {
+		t.Fatalf("the JSON body stored %d/%d, want 35/4", user.CycleLength, user.PeriodLength)
+	}
 }
 
 func TestASVS_V1_4_2_NoDayNumberWrapsOrLeavesItsRange(t *testing.T) {
@@ -346,6 +375,27 @@ func TestASVS_V1_4_2_NoDayNumberWrapsOrLeavesItsRange(t *testing.T) {
 	for _, value := range []string{"NaN", "Inf", "-Inf", "0x1p5"} {
 		requireRefused(t, "bbt "+value+" in a form", owner.sendForm(t, http.MethodPatch, dayPath(day), "bbt="+value))
 		requireSeedKept("bbt " + value)
+	}
+	// Control: the same requests with numbers in range are stored.
+	for _, change := range []struct {
+		what   string
+		answer func() inputEvidenceAnswer
+		mood   int
+		bbt    float64
+	}{
+		{"mood in a form", func() inputEvidenceAnswer { return owner.sendForm(t, http.MethodPatch, dayPath(day), "mood=4") }, 4, 36.5},
+		{"bbt in a form", func() inputEvidenceAnswer { return owner.sendForm(t, http.MethodPatch, dayPath(day), "bbt=36.7") }, 4, 36.7},
+		{"bbt in JSON", func() inputEvidenceAnswer {
+			return owner.sendJSON(t, http.MethodPatch, dayPath(day), `{"bbt":36.8}`)
+		}, 4, 36.8},
+		{"mood in JSON", func() inputEvidenceAnswer {
+			return owner.sendJSON(t, http.MethodPatch, dayPath(day), `{"mood":3}`)
+		}, 3, 36.8},
+	} {
+		requireAccepted(t, change.what, change.answer())
+		if entry := owner.storedDay(t, day); entry.Mood != change.mood || entry.BBT == nil || *entry.BBT != change.bbt {
+			t.Fatalf("%s: stored mood=%d bbt=%v, want %d and %v", change.what, entry.Mood, entry.BBT, change.mood, change.bbt)
+		}
 	}
 	// Zero and below is the documented way to say "not measured": it empties
 	// the field and is never stored as a reading.
@@ -382,6 +432,16 @@ func TestASVS_V1_4_2_NoIDInAPathWrapsToAnotherRecord(t *testing.T) {
 	if len(owner.reminders(t)) != 1 {
 		t.Fatal("a wrapped id removed the reminder")
 	}
+
+	// Control: the same requests with the account's own ids do remove them.
+	requireAccepted(t, "DELETE the reminder", owner.sendForm(t, http.MethodDelete, fmt.Sprintf("/api/v1/users/current/cycle-day-reminders/%d", ruleID), ""))
+	requireAccepted(t, "DELETE the symptom", owner.sendForm(t, http.MethodDelete, fmt.Sprintf("/api/v1/symptoms/%d", symptom.ID), ""))
+	if err := owner.database.First(&kept, symptom.ID).Error; err != nil || kept.ArchivedAt == nil {
+		t.Fatalf("the symptom's own id did not archive it (load error %v)", err)
+	}
+	if len(owner.reminders(t)) != 0 {
+		t.Fatal("the reminder's own id did not remove it")
+	}
 }
 
 // ASVS V2.2.3: values that are each valid but do not belong together are
@@ -401,24 +461,36 @@ func TestASVS_V2_2_3_SettingsValuesAreCheckedTogether(t *testing.T) {
 		t.Fatalf("a refused combination was stored: %d/%d start=%v", user.CycleLength, user.PeriodLength, user.LastPeriodStart)
 	}
 	requireAccepted(t, "period 10 days shorter than the cycle", owner.sendForm(t, http.MethodPatch, cycle, "cycle_length=15&period_length=5"))
+	requireAccepted(t, "last period start ten days back", owner.sendJSON(t, http.MethodPatch, cycle, `{"last_period_start":"`+evidenceDay(-10).Format(time.DateOnly)+`"}`))
+	if user := owner.stored(t); user.CycleLength != 15 || user.LastPeriodStart == nil {
+		t.Fatalf("an accepted combination was not stored: cycle %d start=%v", user.CycleLength, user.LastPeriodStart)
+	}
 
 	owner.sendForm(t, http.MethodPost, "/api/v1/users/current/webhook", "webhook_enabled=true&webhook_notify_period=true")
 	if owner.stored(t).WebhookEnabled {
 		t.Fatal("reminders were switched on with no address to send to")
 	}
+	requireAccepted(t, "reminders with an address", owner.sendForm(t, http.MethodPost, "/api/v1/users/current/webhook",
+		"webhook_enabled=true&webhook_notify_period=true&webhook_url=https://hook.example.test/topic"))
+	if !owner.stored(t).WebhookEnabled {
+		t.Fatal("reminders with an address were not switched on")
+	}
 
-	owner.sendForm(t, http.MethodPost, "/api/v1/users/current/cycle-day-reminders", "cycle_day=5&remind_at_hour=8&label=+&send_label=true")
-	for _, rule := range owner.reminders(t) {
-		if rule.SendLabel {
-			t.Fatal("a reminder promises to send a label it does not have")
-		}
+	const reminders = "/api/v1/users/current/cycle-day-reminders"
+	requireAccepted(t, "a reminder with a blank label", owner.sendForm(t, http.MethodPost, reminders, "cycle_day=5&remind_at_hour=8&label=+&send_label=true"))
+	requireAccepted(t, "a reminder with a label", owner.sendForm(t, http.MethodPost, reminders, "cycle_day=6&remind_at_hour=8&label=named&send_label=true"))
+	rules := owner.reminders(t)
+	if len(rules) != 2 || rules[0].SendLabel || !rules[1].SendLabel {
+		t.Fatalf("stored %+v, want the label sent by the reminder that has one", rules)
 	}
 
 	requireRefused(t, "a symptom name that differs in case and spaces only", owner.sendJSON(t, http.MethodPost, "/api/v1/symptoms", `{"name":"  evidence   SYMPTOM "}`))
+	requireAccepted(t, "another symptom name", owner.sendJSON(t, http.MethodPost, "/api/v1/symptoms", `{"name":"Other symptom"}`))
 
 	from, to := evidenceDay(-1).Format(time.DateOnly), evidenceDay(-5).Format(time.DateOnly)
 	for _, format := range []string{"json", "csv", "summary"} {
 		requireRefused(t, format+" export that ends before it starts", owner.send(t, http.MethodGet, "/api/v1/exports/"+format+"?from="+from+"&to="+to, "", ""))
+		requireAccepted(t, format+" export of the same days in order", owner.send(t, http.MethodGet, "/api/v1/exports/"+format+"?from="+to+"&to="+from, "", ""))
 	}
 }
 
@@ -450,6 +522,19 @@ func TestASVS_V2_2_3_DayValuesAreCheckedTogether(t *testing.T) {
 		`{"entries":[{"date":"`+imported.Format(time.DateOnly)+`","period":false,"cycle_start":true,"flow":"heavy","mood_rating":2,"cycle_factors":[],`+detachedDetails+`}]}`))
 	requireDependentValuesDropped("import", imported)
 
+	// Control: the same values are kept where what they depend on is there.
+	period, importedPeriod, tested := evidenceDay(-30), evidenceDay(-31), evidenceDay(-15)
+	requireAccepted(t, "a period day with a reading", owner.sendJSON(t, http.MethodPut, dayPath(period), `{"is_period":true,"flow":"heavy","mood":2,"bbt":36.5,`+detachedDetails+`}`))
+	requireAccepted(t, "an import of a period day with a reading", owner.sendJSON(t, http.MethodPost, "/api/v1/imports/json",
+		`{"entries":[{"date":"`+importedPeriod.Format(time.DateOnly)+`","period":true,"flow":"heavy","mood_rating":2,"bbt":36.5,"cycle_factors":[],`+detachedDetails+`}]}`))
+	for _, day := range []time.Time{period, importedPeriod} {
+		entry := owner.storedDay(t, day)
+		if !entry.IsPeriod || entry.Flow != models.FlowHeavy || entry.BBT == nil || !entry.BBTExcluded || entry.BBTTimeMinutes == nil || entry.BBTSite != "oral" || !entry.NewThermometer {
+			t.Fatalf("a period day with a reading lost some of it: %+v", entry)
+		}
+	}
+	requireAccepted(t, "a pregnancy test of a past day", owner.sendJSON(t, http.MethodPut, dayPath(tested), `{"is_period":false,"pregnancy_test":"positive"}`))
+
 	tooFar := evidenceDay(3)
 	requireRefused(t, "a period three days ahead", owner.sendJSON(t, http.MethodPut, dayPath(tooFar), `{"is_period":true,"flow":"light"}`))
 	requireRefused(t, "a pregnancy test three days ahead", owner.sendJSON(t, http.MethodPut, dayPath(tooFar), `{"is_period":false,"pregnancy_test":"positive"}`))
@@ -466,10 +551,17 @@ func TestASVS_V2_2_3_DayValuesAreCheckedTogether(t *testing.T) {
 	if !owner.storedDay(t, first).CycleStart || owner.storedDay(t, second).CycleStart {
 		t.Fatal("the refused start replaced the recorded one")
 	}
+	requireAccepted(t, "a competing cycle start with a confirmation", owner.sendForm(t, http.MethodPost, dayPath(second)+"/cycle-start", "replace_existing=true&mark_uncertain=true"))
+	if !owner.storedDay(t, second).CycleStart {
+		t.Fatal("the confirmed start was not recorded")
+	}
 }
 
 // ASVS V2.3.1: a step asked for before the one it depends on is refused and
-// changes nothing.
+// changes nothing. That the sign-in, the reset and the enrollment pass in order
+// is held by TestVerifyTOTPLogin_ValidCode_IssuesSessionAndRedirects,
+// TestResetPasswordJSONSuccessDoesNotExposeRecoveryCode and
+// TestVerifyTOTP2FAEnrollment_ValidCode_EnablesTOTP.
 func TestASVS_V2_3_1_NoFlowStartsAtALaterStep(t *testing.T) {
 	t.Run("onboarding", func(t *testing.T) {
 		owner := newInputEvidenceOwner(t, "asvs-231-onboarding@example.com", false)
@@ -486,6 +578,8 @@ func TestASVS_V2_3_1_NoFlowStartsAtALaterStep(t *testing.T) {
 		if !owner.stored(t).OnboardingCompleted {
 			t.Fatal("onboarding in order did not finish")
 		}
+		requireAccepted(t, "recording a day after onboarding", owner.sendJSON(t, http.MethodPut, dayPath(evidenceDay(-1)), `{"is_period":false,"mood":3}`))
+		requireAccepted(t, "exporting after onboarding", owner.send(t, http.MethodGet, "/api/v1/exports/json", "", ""))
 	})
 	t.Run("sign-in and password reset", func(t *testing.T) {
 		owner := newInputEvidenceOwner(t, "asvs-231-auth@example.com", true)
@@ -518,6 +612,18 @@ func TestASVS_V2_3_1_NoFlowStartsAtALaterStep(t *testing.T) {
 		if answer.status != http.StatusSeeOther {
 			t.Fatalf("the reveal page without a fresh code answered %d, want a redirect", answer.status)
 		}
+		issued := owner.sendForm(t, http.MethodPost, "/api/v1/users/current/recovery-code", "password=StrongPass1")
+		requireAccepted(t, "a fresh recovery code", issued)
+		var cookies []string
+		for _, cookie := range (&http.Response{Header: issued.header}).Cookies() {
+			if cookie.Value != "" {
+				cookies = append(cookies, cookie.Name+"="+cookie.Value)
+			}
+		}
+		owner.cookie = strings.Join(cookies, "; ")
+		if answer := owner.send(t, http.MethodGet, "/recovery-code", "", ""); answer.status != http.StatusOK {
+			t.Fatalf("the reveal page with a fresh code answered %d, want 200", answer.status)
+		}
 	})
 }
 
@@ -534,6 +640,22 @@ func TestASVS_V1_1_1_InputIsDecodedOnceBeforeItIsChecked(t *testing.T) {
 	requireRefused(t, "an id encoded twice", owner.sendForm(t, http.MethodDelete, "/api/v1/symptoms/%2531", ""))
 	requireRefused(t, "a range bound encoded twice", owner.send(t, http.MethodGet,
 		"/api/v1/days?from="+strings.ReplaceAll(iso, "-", "%252D")+"&to="+iso, "", ""))
+
+	// Control: the same values encoded once are read.
+	once := strings.ReplaceAll(iso, "-", "%2D")
+	requireAccepted(t, "a date encoded once", owner.send(t, http.MethodGet, "/api/v1/days/"+once, "", ""))
+	requireAccepted(t, "a range bound encoded once", owner.send(t, http.MethodGet, "/api/v1/days?from="+once+"&to="+iso, "", ""))
+	requireAccepted(t, "seed symptom", owner.sendJSON(t, http.MethodPost, "/api/v1/symptoms", `{"name":"Evidence symptom"}`))
+	var symptom models.SymptomType
+	if err := owner.database.Where("user_id = ? AND name = ?", owner.user.ID, "Evidence symptom").First(&symptom).Error; err != nil {
+		t.Fatalf("load symptom: %v", err)
+	}
+	encodedID := ""
+	for _, digit := range fmt.Sprint(symptom.ID) {
+		encodedID += "%3" + string(digit)
+	}
+	requireRefused(t, "the symptom's id encoded twice", owner.sendForm(t, http.MethodDelete, "/api/v1/symptoms/"+strings.ReplaceAll(encodedID, "%", "%25"), ""))
+	requireAccepted(t, "the symptom's id encoded once", owner.sendForm(t, http.MethodDelete, "/api/v1/symptoms/"+encodedID, ""))
 
 	for posted, want := range map[string]string{
 		"%2Fprivacy":                   "/privacy",

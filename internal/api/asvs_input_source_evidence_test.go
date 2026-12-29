@@ -503,7 +503,10 @@ func TestASVS_V15_3_7_EveryParameterIsReadFromOneNamedSource(t *testing.T) {
 	if testpackages.Isolate(t) {
 		return
 	}
-	queryReads := 0
+	// The one look at the raw query arguments only asks whether a removed field is
+	// named there, to refuse the request; it reads no value.
+	const presenceCheck = "internal/api/handlers_onboarding_input_helpers.go onboardingStep2CarriesRemovedAgeGroup"
+	queryReads, presenceChecks := 0, 0
 	for _, site := range applicationCalls(t, loadTreeEvidence(t)) {
 		if site.callee.Pkg() == nil {
 			continue
@@ -521,6 +524,13 @@ func TestASVS_V15_3_7_EveryParameterIsReadFromOneNamedSource(t *testing.T) {
 				continue
 			}
 			t.Errorf("%s calls %s, which does not say whether the URL or the body supplied the value", site.at, site.callee.FullName())
+		case "QueryArgs":
+			asked := queryArgsMember(site)
+			if site.function != presenceCheck || asked != `Has("age_group")` {
+				t.Errorf("%s reads the raw query arguments (%s); read one declared parameter with Query", site.at, asked)
+				continue
+			}
+			presenceChecks++
 		case "Query":
 			if origin != fiberPackagePath || len(site.call.Args) == 0 {
 				continue
@@ -539,4 +549,94 @@ func TestASVS_V15_3_7_EveryParameterIsReadFromOneNamedSource(t *testing.T) {
 	if queryReads < 8 {
 		t.Fatalf("found only %d query reads: the sweep does not see them", queryReads)
 	}
+	if presenceChecks != 1 {
+		t.Fatalf("found %d looks at the raw query arguments, want the one in %s", presenceChecks, presenceCheck)
+	}
+}
+
+// ASVS V6.5.3, V7.2.3, V11.3.1, V11.3.2: random values come from crypto/rand
+// alone, and data is encrypted with AES-GCM alone: no other mode, and no block
+// encrypted by hand.
+func TestASVS_V11_3_1_OnlyGCMAndOnlyTheSecureRandomSource(t *testing.T) {
+	if testpackages.Isolate(t) {
+		return
+	}
+	modes, random := 0, 0
+	for _, site := range applicationCalls(t, loadTreeEvidence(t)) {
+		if site.callee.Pkg() == nil {
+			continue
+		}
+		name := site.callee.Name()
+		switch site.callee.Pkg().Path() {
+		case "math/rand", "math/rand/v2":
+			t.Errorf("%s calls %s, a random source anybody can predict", site.at, site.callee.FullName())
+		case "crypto/rand":
+			random++
+		case "crypto/cipher":
+			switch name {
+			case "NewGCM":
+				modes++
+			case "Seal", "Open", "NonceSize", "Overhead":
+			default:
+				t.Errorf("%s calls %s; data is encrypted with AES-GCM only", site.at, site.callee.FullName())
+			}
+		}
+	}
+	if modes == 0 || random < 5 {
+		t.Fatalf("found %d ciphers and %d reads of crypto/rand: the sweep does not see them", modes, random)
+	}
+}
+
+// ASVS V16.2.3: log lines leave through the process's own output only. A writer
+// set anywhere else could send them to a place the log inventory does not name.
+func TestASVS_V16_2_3_LogLinesLeaveThroughReviewedWritersOnly(t *testing.T) {
+	if testpackages.Isolate(t) {
+		return
+	}
+	writers := map[string]int{}
+	for _, site := range applicationCalls(t, loadTreeEvidence(t)) {
+		if site.callee.Pkg() == nil {
+			continue
+		}
+		name := site.callee.Name()
+		switch site.callee.Pkg().Path() {
+		case "log", "github.com/gofiber/fiber/v3/log":
+			if name == "SetOutput" || name == "SetLogger" || name == "New" {
+				writers[site.function+": "+name]++
+			}
+		case "log/slog", "log/syslog", "gorm.io/gorm/logger":
+			if strings.HasPrefix(name, "New") || strings.HasPrefix(name, "Dial") || name == "SetDefault" {
+				writers[site.function+": "+name]++
+			}
+		}
+	}
+	compareSites(t, "log writers", writers, map[string]int{
+		"cmd/ovumcy/main.go main: SetOutput":                     1, // standard error
+		"cmd/ovumcy/log_format.go configureLogFormat: SetOutput": 1, // the web framework's own lines
+		"internal/db/gorm_config.go newDatabaseLogger: New":      2, // the database library's own lines
+	})
+}
+
+// queryArgsMember names what is asked of the raw query arguments a call
+// returns: the method called on them at once and its constant key.
+func queryArgsMember(site applicationSite) string {
+	asked := "kept for later"
+	ast.Inspect(site.body, func(node ast.Node) bool {
+		outer, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		member, ok := ast.Unparen(outer.Fun).(*ast.SelectorExpr)
+		if !ok || ast.Unparen(member.X) != site.call {
+			return true
+		}
+		asked = member.Sel.Name + "(an unnamed key)"
+		if len(outer.Args) > 0 {
+			if key, constant := memberKey(site.pkg.TypesInfo, outer, 0); constant {
+				asked = fmt.Sprintf("%s(%q)", member.Sel.Name, key)
+			}
+		}
+		return false
+	})
+	return asked
 }
