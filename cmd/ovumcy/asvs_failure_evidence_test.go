@@ -314,8 +314,8 @@ func TestASVS_V16_5_2_AnUnreachableIdentityProviderLeavesPasswordSignIn(t *testi
 	if status, location := startProviderSignIn(t, app); status != http.StatusTemporaryRedirect || !strings.HasPrefix(location, provider.URL+"/authorize?") {
 		t.Fatalf("with the provider up: status %d to %q, want a redirect to the provider", status, location)
 	}
-	if strings.Contains(logged.String(), `action="auth.oidc_start"`) {
-		t.Fatalf("an accepted start left a refusal line: %q", logged.String())
+	if !strings.Contains(logged.String(), `action="auth.oidc_start" outcome="success"`) || strings.Contains(logged.String(), `action="auth.oidc_start" outcome="failure"`) {
+		t.Fatalf("an accepted start was not logged as one: %q", logged.String())
 	}
 
 	provider.Close()
@@ -323,7 +323,7 @@ func TestASVS_V16_5_2_AnUnreachableIdentityProviderLeavesPasswordSignIn(t *testi
 	if status, location := startProviderSignIn(t, app); status != http.StatusSeeOther || location != "/login" {
 		t.Fatalf("status %d to %q, want a redirect to /login", status, location)
 	}
-	if !strings.Contains(logged.String(), `action="auth.oidc_start"`) {
+	if !strings.Contains(logged.String(), `action="auth.oidc_start" outcome="failure"`) {
 		t.Fatalf("the refused sign-in left no log line: %q", logged.String())
 	}
 	loginOnProductionStackNamed(t, app, database, "provider-down@example.com", api.CSRFCookieWireName(true), api.AuthCookieWireName(true))
