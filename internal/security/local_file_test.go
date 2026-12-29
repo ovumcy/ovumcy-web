@@ -5,7 +5,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -26,6 +28,31 @@ func TestSecretFileReadErrorKeepsOnlyThePathErrorsCause(t *testing.T) {
 			t.Fatalf("%s: the error repeats the setting's value: %v", name, err)
 		}
 	}
+}
+
+// A file that is there and still cannot be read is refused in the same words,
+// whether the open fails or the read after it.
+func TestReadBoundedSecretFileDoesNotRepeatThePathOfAnUnreadableFile(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("file modes and /proc are read as Linux has them")
+	}
+	refuse := func(name, path string, cause error) {
+		_, err := ReadBoundedSecretFile(path, "TEST_FILE", 1024)
+		if !errors.Is(err, cause) || !strings.Contains(err.Error(), "TEST_FILE could not be read") || strings.Contains(err.Error(), path) {
+			t.Errorf("%s: got %v, want the setting and %v without the path", name, err, cause)
+		}
+	}
+	// The process's own memory is a regular file of size 0 whose first page
+	// cannot be read.
+	refuse("a failing read", "/proc/self/mem", syscall.EIO)
+	if os.Geteuid() == 0 {
+		return // root opens a file of any mode
+	}
+	locked := filepath.Join(t.TempDir(), "locked.key")
+	if err := os.WriteFile(locked, []byte("x"), 0o000); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	refuse("a failing open", locked, fs.ErrPermission)
 }
 
 // ReadBoundedRegularFile guards the operator-supplied SECRET_KEY_FILE and
