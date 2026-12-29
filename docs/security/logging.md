@@ -130,7 +130,7 @@ account event: action="auth.login" outcome="denied" reason="invalid credentials"
 | Recovery and reset | `auth.recovery_start`, `auth.reset_password` |
 | How the account signs in | `auth.password_change`, `auth.local_password_setup.start`, `auth.local_password_setup.callback`, `auth.recovery_code_regenerate`, `settings.2fa.verify` (turned on), `settings.2fa.disable`, `settings.oidc_identity_link.confirm`, `settings.oidc_identity_unlink`, `settings.session_revoke`, `settings.session_revoke_others` |
 | Where its data goes | `settings.calendar_feed_generate`, `settings.calendar_feed_rotate`, `settings.calendar_feed_revoke`, `settings.webhook_update`, `settings.webhook_remove`, `data.export`, `data.import` |
-| Erasures | `settings.clear_data`, `settings.delete_account` |
+| Erasures | `settings.clear_data_validate` (a wrong password at the check before clearing data), `settings.clear_data`, `settings.delete_account` |
 
 The line is written whether the action was refused or done. `auth.oidc_start` and `auth.logout` leave one only when something went wrong: a start is followed by the callback's line, and an ordinary sign-out is routine. `auth.logout` with `outcome="provider_logout_failed"` means that the person is signed out here but was not sent on to the provider, where the session may still be open.
 
@@ -148,7 +148,7 @@ These lines are written whatever `AUDIT_LOG_ENABLED` says. None names an account
 - `request rejected: 431 request header fields too large — the request head did not fit the server read buffer` — a request whose head overflowed the read buffer. Nothing is logged about the request, because nothing was parsed, and the request log writes no entry for it.
 - `request rejected: <status> — the request head did not parse` — any other head that did not parse (`400`, `408`), for the same reason.
 - `request rejected before routing: <status>` — an answer the server gives before any middleware runs: an unknown method (`501`) or a request naming too many trailers (`431`). The method and path are left out: an unknown method is client-chosen bytes.
-- `request rejected before routing: <status> method=<verb> path=<sanitized path>` — a request with a readable head that the server refused while reading its body: a body past the limit (`413`), a large restore for which no slot was free (`429`), a body that stopped arriving (`408`) or was malformed (`400`). It takes the place of the request-log entry, and `<status>` is the one the client got. The path goes through the same sanitizer as the request log's path column.
+- `request rejected before routing: <status> method=<verb> path=<sanitized path>` — a request with a readable head that the server refused while reading its body: a body past the limit (`413`), a large restore without a valid session (`401`) or for which no slot was free (`429`), a body that stopped arriving (`408`) or was malformed (`400`). It takes the place of the request-log entry, and `<status>` is the one the client got. The path goes through the same sanitizer as the request log's path column.
 
 - `connections refused: <count> since the last such line — <limit> were already open, the MAX_OPEN_CONNECTIONS limit` — new connections were turned away with `503` before any request was read. At most one line a minute. It names no address: behind a proxy the app sees only the proxy's.
 
