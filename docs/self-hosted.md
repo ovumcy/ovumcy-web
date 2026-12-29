@@ -212,12 +212,17 @@ Ovumcy is one process that serves plain HTTP and writes its logs to stdout and s
 **V12.2.2 — publicly trusted certificates**
 - *You:* use a certificate from a public CA. Caddy and Traefik examples obtain one through ACME (Traefik over the TLS-ALPN challenge, so port 443 must be reachable from the internet); Nginx uses the certificate you mount. A private CA is fine for a private instance, but then every client must trust it.
 - *Verify:* `openssl s_client -connect HOST:443 -servername HOST -verify_return_error </dev/null` ends with `Verify return code: 0 (ok)`; renew before expiry and watch the proxy log for ACME failures.
-- *App:* does not manage certificates. For OIDC it verifies the provider against the system roots, or against `OIDC_CA_FILE` when you name one.
+- *App:* does not manage certificates. For OIDC it verifies the provider against the system roots, and also accepts the CAs in `OIDC_CA_FILE` when you name one.
 
 **V12.3.3 — the proxy-to-app hop**
 - *You:* keep it on loopback or a private Docker network that only the proxy and the app share. If the proxy runs on another host, carry the hop inside an encrypted tunnel between the two (WireGuard, or an encrypted overlay network).
 - *Verify:* `docker compose ps` shows no host port published for the `ovumcy` service in a proxy stack, and `docker network inspect <network>` lists only the containers you expect.
 - *App:* the hop is plain HTTP by design; the examples terminate TLS only at the proxy.
+
+**V12.3.4 — trusted certificates between your own services**
+- *You:* when the app reaches a database over TLS, use `sslmode=verify-full` and name the one CA it may trust with `sslrootcert` ([TLS between the app and Postgres](#tls-between-the-app-and-postgres)). `sslmode=require` accepts any certificate.
+- *Verify:* the URL in `DATABASE_URL_FILE` carries both `sslmode=verify-full` and `sslrootcert`.
+- *App:* the bundled stacks have no TLS link between their services. `OIDC_CA_FILE` adds your CA to the system roots and does not replace them, so for a provider with a private certificate the app does not trust that CA alone.
 
 **V12.3.1 — encrypted links for everything else**
 - *You, database:* the bundled Postgres stacks connect with `sslmode=disable`, which is acceptable only on the stack's own single-host network. For a database anywhere else follow [TLS between the app and Postgres](#tls-between-the-app-and-postgres). The SQLite default has no network database link.
