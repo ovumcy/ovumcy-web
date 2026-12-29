@@ -65,11 +65,13 @@ func (repo *FieldCiphertextRepository) ListFieldCiphertexts(ctx context.Context,
 	case models.FieldColumnOIDCLogoutIDTokenHint:
 		// An owner that is not a positive number is read as 0, "no owner", which
 		// every caller leaves untouched. Read as stored, it would fail the scan
-		// and with it the whole batch. The key is compared as text because SQLite
-		// sorts one stored as a blob after every text key: the cursor would never
-		// pass it, and the walk would not end.
+		// and with it the whole batch. The equality is there because SQLite casts a
+		// value by its leading number: '7x' and 2.5 would name accounts 7 and 2.
+		// The key is compared as text because SQLite sorts one stored as a blob
+		// after every text key: the cursor would never pass it, and the walk would
+		// not end.
 		err := query.Model(&models.OIDCLogoutState{}).
-			Select("CAST(session_id AS TEXT) AS row_key, CASE WHEN CAST(user_id AS BIGINT) > 0 THEN CAST(user_id AS BIGINT) ELSE 0 END AS owner_id, id_token_hint AS value").
+			Select("CAST(session_id AS TEXT) AS row_key, CASE WHEN user_id = CAST(user_id AS BIGINT) AND CAST(user_id AS BIGINT) > 0 THEN CAST(user_id AS BIGINT) ELSE 0 END AS owner_id, id_token_hint AS value").
 			Where("CAST(session_id AS TEXT) > ? AND id_token_hint != ''", afterKey).
 			Order("CAST(session_id AS TEXT) ASC").Limit(limit).Scan(&scanned).Error
 		if err != nil {

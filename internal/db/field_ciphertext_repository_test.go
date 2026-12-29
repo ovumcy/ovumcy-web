@@ -2,7 +2,9 @@ package db
 
 import (
 	"context"
+	"fmt"
 	"maps"
+	"strconv"
 	"testing"
 	"time"
 
@@ -39,8 +41,12 @@ func TestFieldCiphertextWalkPassesADamagedLogoutRow(t *testing.T) {
 		t.Parallel()
 		database := openMethodCoverageDB(t)
 		owner := seedLogoutHints(t, database)
-		requireNoErr(t, database.Exec(`UPDATE oidc_logout_states SET user_id = 'none' WHERE session_id = 'b-damaged'`).Error, "store a text owner")
-		assertLogoutHintWalk(t, database, map[string]uint{"a-healthy": owner, "b-damaged": 0, "c-healthy": owner})
+		// The last three begin with a real account's number, which SQLite's CAST
+		// would return.
+		for _, stored := range []any{"none", fmt.Sprintf("%dx", owner), float64(owner) + 0.5, []byte(strconv.FormatUint(uint64(owner), 10))} {
+			requireNoErr(t, database.Exec(`UPDATE oidc_logout_states SET user_id = ? WHERE session_id = 'b-damaged'`, stored).Error, "store an unusable owner")
+			assertLogoutHintWalk(t, database, map[string]uint{"a-healthy": owner, "b-damaged": 0, "c-healthy": owner})
+		}
 
 		requireNoErr(t, database.Exec(`UPDATE oidc_logout_states SET session_id = CAST('b-damaged' AS BLOB), user_id = ? WHERE session_id = 'b-damaged'`, owner).Error, "store a blob key")
 		assertLogoutHintWalk(t, database, map[string]uint{"a-healthy": owner, "b-damaged": owner, "c-healthy": owner})
