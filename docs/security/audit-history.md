@@ -130,6 +130,9 @@ Seven are limits of the application itself: V3.3.3, V3.5.3, V6.2.8, V6.3.3, V14.
 ([known disclosures](known-disclosures.md), [security invariants](../SECURITY_INVARIANTS.md)). V12.2.2 needs a publicly trusted
 certificate and was not tested.
 
+**Note of 2026-12-29.** This count is being checked. The applicable requirements are being counted again, and a corrected
+number follows with the next results.
+
 ## v3.0.1 (2026-12-21)
 
 No audit round was run for v3.0.1, and the v3.0.0 checks below were not repeated on it.
