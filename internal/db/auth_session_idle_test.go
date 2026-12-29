@@ -188,16 +188,16 @@ func TestASVS_V7_3_1_AClockSetBackDoesNotStretchTheIdleLimit(t *testing.T) {
 
 // ASVS V7.4.1: a server clock that runs days ahead sweeps rows whose tokens are
 // still valid once it is set right. An ended session must stay ended after that,
-// and its row still goes in the end. Control: a session that was never ended is
-// swept as soon as it expires.
+// and one left unused past its idle limit must be refused as idle, not taken for
+// a new one. The device list hides both meanwhile, and both rows go in the end.
 func TestASVS_V7_4_1_AClockRunAheadAndBackDoesNotReviveAnEndedSession(t *testing.T) {
 	repo := NewUserRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/sweep-clock.db"))
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
 	owner := createUserForTimezoneTest(t, repo, "sweep-clock@example.com")
 	ended := authSessionFixture(owner.ID, "hash-ended", now)
-	live := authSessionFixture(owner.ID, "hash-live", now)
-	for _, session := range []models.AuthSession{ended, live} {
+	unused := authSessionFixture(owner.ID, "hash-unused", now)
+	for _, session := range []models.AuthSession{ended, unused} {
 		if err := repo.RegisterAuthSession(ctx, session); err != nil {
 			t.Fatal(err)
 		}
@@ -206,21 +206,27 @@ func TestASVS_V7_4_1_AClockRunAheadAndBackDoesNotReviveAnEndedSession(t *testing
 		t.Fatalf("end the session: done=%v err=%v", done, err)
 	}
 
-	if err := repo.sweepExpiredAuthSessions(ctx, now.Add(10*24*time.Hour)); err != nil {
+	ahead := now.Add(10 * 24 * time.Hour)
+	if err := repo.sweepExpiredAuthSessions(ctx, ahead); err != nil {
 		t.Fatal(err)
 	}
-	if _, found, err := repo.findAuthSession(ctx, owner.ID, live.SIDHash); err != nil || found {
-		t.Fatalf("control: the sweep kept a session that expired without being ended: found=%v err=%v", found, err)
+	if listed, err := repo.ListActiveAuthSessions(ctx, owner.ID, 1, ahead); err != nil || len(listed) != 0 {
+		t.Fatalf("an expired session is listed: %d rows, err=%v", len(listed), err)
 	}
 	if gone, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, ended, now); err != nil || !gone {
 		t.Fatalf("with the clock set right: gone=%v err=%v, want the ended session refused", gone, err)
+	}
+	if _, err := repo.ResolveAuthSessionRecord(ctx, idleTestLimits, unused, now.Add(time.Hour)); !errors.Is(err, models.ErrAuthSessionIdle) {
+		t.Fatalf("with the clock set right: err=%v, want the unused session refused as idle", err)
 	}
 
 	if err := repo.sweepExpiredAuthSessions(ctx, now.Add(32*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, found, err := repo.findAuthSession(ctx, owner.ID, ended.SIDHash); err != nil || found {
-		t.Fatalf("the ended row was never swept: found=%v err=%v", found, err)
+	for _, session := range []models.AuthSession{ended, unused} {
+		if _, found, err := repo.findAuthSession(ctx, owner.ID, session.SIDHash); err != nil || found {
+			t.Fatalf("%s was never swept: found=%v err=%v", session.SIDHash, found, err)
+		}
 	}
 }
 

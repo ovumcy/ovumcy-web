@@ -141,6 +141,12 @@ func TestBuildPrivacyBackNavigationAppliesTheWholeBackValuePolicy(t *testing.T) 
 		{name: "sign-in start behind dot segments", raw: "/calendar/../auth/./oidc/start", want: fallback},
 		{name: "sign-in start with a query", raw: "/auth/oidc/start?month=2026-08", want: fallback},
 		{name: "provider sign-out", raw: "/auth/oidc/logout/redirect", want: fallback},
+		// Nor the two-factor setup page, where every visit makes a new key.
+		{name: "two-factor setup", raw: "/settings/2fa", want: fallback},
+		{name: "two-factor setup in another case", raw: "/Settings/2FA", want: fallback},
+		{name: "two-factor setup with a trailing slash", raw: "/settings/2fa/", want: fallback},
+		{name: "two-factor setup behind dot segments", raw: "/settings/./x/../2fa", want: fallback},
+		{name: "two-factor setup with a query", raw: "/settings/2fa?month=2026-08", want: fallback},
 		{name: "the code page is one to return to", raw: "/auth/2fa", want: "/auth/2fa"},
 		// Positive controls: real navigation must still work.
 		{name: "a real month survives", raw: "/calendar?month=2026-08", want: "/calendar?month=2026-08"},

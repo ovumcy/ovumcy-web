@@ -73,8 +73,8 @@ func FuzzParseDayRange(f *testing.F) {
 // ValidatePasswordStrength — structured differently from the implementation and
 // kept as a standalone function so the fuzz body stays within complexity limits.
 // A password is acceptable iff it has at least 8 runes once the padding at
-// either end is peeled off, at most 128 runes with it, is not on the common list and does not contain the product
-// name. There is no composition rule.
+// either end is peeled off, at most 128 runes with it, is not on the common list and contains neither the product
+// name nor a NUL. There is no composition rule.
 func passwordOracleValid(password string) bool {
 	runes := []rune(password)
 	for len(runes) > 0 && passwordOraclePadding(runes[0]) {
@@ -87,6 +87,7 @@ func passwordOracleValid(password string) bool {
 	return len(runes) >= 8 &&
 		len([]rune(password)) <= 128 &&
 		!listed &&
+		!strings.Contains(password, "\x00") &&
 		!strings.Contains(strings.ToLower(password), "ovumcy")
 }
 
@@ -107,7 +108,7 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		"Aa1" + strings.Repeat("ж", 125),
 		"Aa1" + strings.Repeat("x", 126),
 		"my-ovumcy-pass", "correct horse battery staple",
-		"        ", "  123456  ", "\u200b\u200babcdef\u2800\ufe0f",
+		"        ", "  123456  ", "\u200b\u200babcdef\u2800\ufe0f", "zebra\x00lamp",
 	} {
 		f.Add(seed)
 	}

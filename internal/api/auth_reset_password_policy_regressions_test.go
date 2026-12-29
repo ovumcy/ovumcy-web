@@ -5,7 +5,48 @@ import (
 	"testing"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
+
+// The redeem of an operator's reset refuses the password the operator set, on
+// the local and the provider route and past a second factor. The answer names
+// the reason, no session is issued, the recovery code is kept, and the same
+// cookie then takes another password.
+func TestForcedResetRedeemRefusesTheOperatorsPasswordAndKeepsTheToken(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		purpose      string
+		secondFactor string
+	}{
+		{"local", services.PasswordResetTokenPurposeForcedLocal, ""},
+		{"provider", services.PasswordResetTokenPurposeForcedOIDC, ""},
+		{"local-second-factor", services.PasswordResetTokenPurposeForcedLocal, services.PasswordResetSecondFactorAuthenticator},
+		{"provider-second-factor", services.PasswordResetTokenPurposeForcedOIDC, services.PasswordResetSecondFactorAuthenticator},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := forcedResetTwoFactorContext(t, "forced-same-password-"+tc.name+"@example.com", tc.secondFactor != "")
+			priorHash := loadUserRecoveryCodeHash(t, ctx)
+			resetCookie := sealForcedResetCookie(t, ctx, tc.purpose, tc.secondFactor)
+
+			refused := redeemForcedResetWithCSRF(t, ctx, resetCookie, "StrongPass1", false)
+			assertStatusCode(t, refused, http.StatusBadRequest)
+			key := readAPIError(t, refused.Body)
+			if key != "new password must differ" || services.AuthErrorTranslationKey(key) != "settings.error.password_unchanged" {
+				t.Fatalf("error = %q, want the one that names the unchanged password", key)
+			}
+			if cookie := responseCookie(refused.Cookies(), resetPasswordCookieName); cookie != nil {
+				t.Fatalf("the refusal touched the reset cookie (MaxAge=%d)", cookie.MaxAge)
+			}
+			if cookie := responseCookie(refused.Cookies(), authCookieName); cookie != nil && cookie.Value != "" {
+				t.Fatal("a refused redeem must not issue a session")
+			}
+			assertRecoveryCodeHashUnchanged(t, ctx, priorHash)
+
+			accepted := redeemForcedResetWithCSRF(t, ctx, resetCookie, "EvenStronger2", false)
+			assertStatusCode(t, accepted, http.StatusOK)
+		})
+	}
+}
 
 // ASVS V6.2.11: only the redeem knows whose account the token names, so it is
 // the redeem that refuses a password holding that account's address. The

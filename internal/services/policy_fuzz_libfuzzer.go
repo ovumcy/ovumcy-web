@@ -41,6 +41,7 @@ func passwordOracleValid(password string) bool {
 	return len(runes) >= 8 &&
 		len([]rune(password)) <= 128 &&
 		!listed &&
+		!strings.Contains(password, "\x00") &&
 		!strings.Contains(strings.ToLower(password), "ovumcy")
 }
 
@@ -102,7 +103,7 @@ func FuzzValidatePasswordStrength(f *testing.F) {
 		"Aa1" + strings.Repeat("ж", 125),
 		"Aa1" + strings.Repeat("x", 126),
 		"my-ovumcy-pass", "correct horse battery staple",
-		"        ", "  123456  ", "\u200b\u200babcdef\u2800\ufe0f",
+		"        ", "  123456  ", "\u200b\u200babcdef\u2800\ufe0f", "zebra\x00lamp",
 	} {
 		f.Add(seed)
 	}

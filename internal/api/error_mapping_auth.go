@@ -230,6 +230,8 @@ func mapPasswordResetCompleteError(err error) APIErrorSpec {
 		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "password too common")
 	case errors.Is(err, services.ErrAuthWeakPassword):
 		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "weak password")
+	case errors.Is(err, services.ErrAuthPasswordUnchanged):
+		return authFormErrorSpec(fiber.StatusBadRequest, APIErrorCategoryValidation, "new password must differ")
 	case errors.Is(err, services.ErrAuthResetInvalid):
 		return authInvalidInputErrorSpec()
 	case errors.Is(err, services.ErrInvalidResetToken):
