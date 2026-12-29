@@ -31,8 +31,9 @@ type calendarFeedSwitchUserStore interface {
 // asks for it (ASVS V14.2.1, a declared exception while on). A server that
 // already had a feed link on its first start with this switch keeps the feed:
 // that fact is recorded and outlives the link, so a routine rotation,
-// revocation or password reset does not turn the feature off later. Only the
-// operator's explicit "off" and a restored database end it.
+// revocation or password reset does not turn the feature off later. The
+// operator's explicit "off", a restored database and a start that cannot use the
+// restore fence end it.
 type CalendarFeedSwitch struct {
 	appState calendarFeedSwitchAppState
 	users    calendarFeedSwitchUserStore
@@ -49,12 +50,15 @@ type CalendarFeedPriorUse struct {
 }
 
 // CalendarFeedSwitchOutcome is the resolved answer. CarriedOver says the feed is
-// on because of the record alone, with no choice by the operator; EndedByRestore
-// says it is off because that record came from a restored database.
+// on because of the record alone, with no choice by the operator. The other two
+// say why a recorded feed is off with no choice either: EndedByRestore, the
+// record came from a restored database; EndedWithoutFence, this boot could not
+// use the restore fence, so it cannot tell whether it did.
 type CalendarFeedSwitchOutcome struct {
-	Enabled        bool
-	CarriedOver    bool
-	EndedByRestore bool
+	Enabled           bool
+	CarriedOver       bool
+	EndedByRestore    bool
+	EndedWithoutFence bool
 }
 
 // ReadPriorUse only reads. It must run before the restore fence and the key
@@ -80,18 +84,21 @@ func (feedSwitch *CalendarFeedSwitch) ReadPriorUse(ctx context.Context) (Calenda
 // carry-over, so a variable lost later does not bring stored links back; the
 // write moves the restore fence, so neither does an older backup. Where fence
 // broke continuity, the record and the links may predate an "off", so they carry
-// nothing over. An Unanchored boot (CALENDAR_FEED_FENCE_OPTOUT) cannot tell a
-// restore and carries the feed over: the opt-out's declared residual. It has
-// just dropped the database half of the fence, and an advance would record it
-// again and make every later sign-out and password change refuse, so the write
-// there is a plain one; the next anchored boot breaks continuity anyway.
+// nothing over. Nor does a boot that could not use the fence
+// (CALENDAR_FEED_FENCE_OPTOUT, Unanchored or Unwritable): it cannot tell a
+// restore, so only an explicit "on" turns the feed on there. The write is then a
+// plain one. An Unanchored boot has just dropped the database half of the fence,
+// and an advance would record it again and make every later sign-out and password
+// change refuse; over an Unwritable file an advance would move the database half
+// alone, and the next boot would answer that with the full revocation.
 func (feedSwitch *CalendarFeedSwitch) Resolve(ctx context.Context, prior CalendarFeedPriorUse, fence CalendarFeedRestoreFenceOutcome, choice *bool) (CalendarFeedSwitchOutcome, error) {
 	turnedOff := choice != nil && !*choice
-	carried := prior.InUse && !turnedOff && !fence.ContinuityBroken
+	withoutFence := fence.Unanchored || fence.Unwritable
+	carried := prior.InUse && !turnedOff && !fence.ContinuityBroken && !withoutFence
 	switch {
 	case prior.InUse && !carried:
 		write := feedSwitch.appState.SetFenced
-		if fence.Unanchored {
+		if withoutFence {
 			write = feedSwitch.appState.Set
 		}
 		if err := write(ctx, models.AppStateKeyCalendarFeedPriorUse, calendarFeedPriorUseNo); err != nil {
@@ -109,5 +116,11 @@ func (feedSwitch *CalendarFeedSwitch) Resolve(ctx context.Context, prior Calenda
 	if choice != nil {
 		return CalendarFeedSwitchOutcome{Enabled: *choice}, nil
 	}
-	return CalendarFeedSwitchOutcome{Enabled: carried, CarriedOver: carried, EndedByRestore: prior.InUse && !carried}, nil
+	ended := prior.InUse && !carried
+	return CalendarFeedSwitchOutcome{
+		Enabled:           carried,
+		CarriedOver:       carried,
+		EndedByRestore:    ended && !withoutFence,
+		EndedWithoutFence: ended && withoutFence,
+	}, nil
 }

@@ -200,26 +200,46 @@ func TestCalendarFeedRestoreFenceAgreementWritesTheSameTokenBack(t *testing.T) {
 	}
 }
 
-// TestCalendarFeedRestoreFenceOptOutAgreementSurvivesAnUnwritableFile pins the
-// opt-out arm of the boot write-back: a file that will not take the same token
-// must not disarm feeds or drop the database half, or one transient failure
-// becomes the next fenced boot's full revocation.
-func TestCalendarFeedRestoreFenceOptOutAgreementSurvivesAnUnwritableFile(t *testing.T) {
+// TestCalendarFeedRestoreFenceOptOutAgreementOverAnUnwritableFileOnlyDisarms
+// pins the opt-out arm of the boot write-back: a file that will not take the
+// same token costs every armed feed and nothing else. Neither half may move and
+// no stamp may be written, or one transient failure becomes the next fenced
+// boot's full revocation; that boot is run here too.
+func TestCalendarFeedRestoreFenceOptOutAgreementOverAnUnwritableFileOnlyDisarms(t *testing.T) {
+	ctx := context.Background()
 	appState := &stubFenceAppState{values: map[string]string{
 		models.AppStateKeyCalendarFeedRestoreFence: fenceTestToken,
 	}}
 	users := &stubFenceUserStore{disarmed: 7}
 	anchor := &stubFenceAnchor{value: fenceTestToken, found: true, writeErr: errors.New("no space left on device")}
+	fence := NewCalendarFeedRestoreFence(appState, users, anchor)
 
-	outcome, err := NewCalendarFeedRestoreFence(appState, users, anchor).Enforce(context.Background())
-	if err != nil || outcome != (CalendarFeedRestoreFenceOutcome{}) {
-		t.Fatalf("an opt-out agreeing boot must proceed untouched, got %+v, %v", outcome, err)
+	outcome, err := fence.Enforce(ctx)
+	if want := (CalendarFeedRestoreFenceOutcome{Unwritable: true, DisarmedFeeds: 7}); err != nil || outcome != want {
+		t.Fatalf("Enforce = %+v, %v; want %+v", outcome, err, want)
 	}
-	if users.callCount != 0 || appState.values[models.AppStateKeyCalendarFeedRestoreFence] != fenceTestToken {
-		t.Fatalf("nothing may be disarmed or dropped (disarm=%d, db=%q)", users.callCount, appState.values[models.AppStateKeyCalendarFeedRestoreFence])
+	if users.callCount != 1 || users.revokeCalls != 0 {
+		t.Fatalf("the boot must disarm once and revoke nothing (disarm=%d, revoke=%d)", users.callCount, users.revokeCalls)
 	}
-	if _, stamped := appState.values[models.AppStateKeyCalendarFeedFenceUnanchored]; stamped {
-		t.Fatal("an opt-out agreeing boot must not stamp the unanchored marker")
+	if len(appState.values) != 1 || appState.values[models.AppStateKeyCalendarFeedRestoreFence] != fenceTestToken || anchor.value != fenceTestToken {
+		t.Fatalf("both halves must stay as they were with no stamp beside them (file=%q, app_state=%v)", anchor.value, appState.values)
+	}
+
+	anchor.writeErr = nil
+	if outcome, err := fence.EnforceRequired(ctx); err != nil || outcome != (CalendarFeedRestoreFenceOutcome{}) || users.revokeCalls != 0 {
+		t.Fatalf("the boot after the failure cleared = %+v, %v (revoke=%d); want plain agreement", outcome, err, users.revokeCalls)
+	}
+}
+
+func TestCalendarFeedRestoreFenceUnwritableDisarmFailureFailsTheBoot(t *testing.T) {
+	fault := errors.New("database is down")
+	appState := &stubFenceAppState{values: map[string]string{
+		models.AppStateKeyCalendarFeedRestoreFence: fenceTestToken,
+	}}
+	anchor := &stubFenceAnchor{value: fenceTestToken, found: true, writeErr: errors.New("no space left on device")}
+
+	if _, err := NewCalendarFeedRestoreFence(appState, &stubFenceUserStore{disarmErr: fault}, anchor).Enforce(context.Background()); !errors.Is(err, fault) {
+		t.Fatalf("error = %v, want the disarm's: a boot that could not clear the feeds must not serve them", err)
 	}
 }
 

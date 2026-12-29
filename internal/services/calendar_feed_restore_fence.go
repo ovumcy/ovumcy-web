@@ -55,9 +55,9 @@ const calendarFeedFenceFirstBootPrefix = "first-boot-pending:"
 const calendarFeedFenceSoloRecordTimeout = 10 * time.Second
 
 // CalendarFeedRestoreFenceOutcome reports what one Enforce pass did, for the
-// operator-facing startup log line. At most one of the three outcome flags —
-// Unanchored, FirstBoot, ContinuityBroken — is set. UnanchoredHistory is not a
-// fourth outcome but a qualifier on ContinuityBroken: it says WHICH shape of
+// operator-facing startup log line. At most one of the four outcome flags —
+// Unanchored, Unwritable, FirstBoot, ContinuityBroken — is set. UnanchoredHistory
+// is not a fifth outcome but a qualifier on ContinuityBroken: it says WHICH shape of
 // broken continuity this was, because the operator remedy and the surprise
 // differ (nothing was restored; a fence was finally mounted).
 type CalendarFeedRestoreFenceOutcome struct {
@@ -76,6 +76,13 @@ type CalendarFeedRestoreFenceOutcome struct {
 	// UnanchoredCause carries why, for the startup line only. Never nil when
 	// Unanchored is true.
 	UnanchoredCause error
+	// Unwritable is true when the two halves agreed but the file refused the
+	// write-back, on a boot CALENDAR_FEED_FENCE_OPTOUT lets start. Every armed
+	// feed is disarmed, as on an Unanchored boot, but both halves stay as they
+	// are and no stamp is written: the fault may pass, and a dropped database
+	// half would make the next boot that can write revoke every session and
+	// password.
+	Unwritable bool
 	// FirstBoot is true when neither half held a token AND the database carries
 	// no unanchored stamp: a new installation, or the first boot of an existing
 	// one after the fence was introduced. Nothing is disarmed — an upgrade is
@@ -271,15 +278,12 @@ func (fence *CalendarFeedRestoreFence) enforce(ctx context.Context, refuseUnanch
 		// read-only for the app user boots clean and then refuses every webhook,
 		// feed, sign-out and credential write (#1321). Writing the same token back
 		// proves the file half at boot, where the refusal names its cause, without
-		// minting a new token. Under the opt-out the boot proceeds as before:
-		// the unanchored path there disarms every feed and drops the database
-		// half, which turns one transient write failure into the next fenced
-		// boot's full revocation.
+		// minting a new token.
 		if err := fence.writeAnchorRetrying(ctx, anchored); err != nil {
 			if refuseUnanchored {
 				return fence.disarmUnanchored(ctx, err, true)
 			}
-			log.Printf("calendar feed restore fence could not be written at boot: %s; until it can, a restored backup can bring back what was revoked or turned off after it, the calendar feed included (CALENDAR_FEED_ENABLED=false holds the feed off)", logsafe.Error(err))
+			return fence.disarmUnwritable(ctx, err)
 		}
 		return CalendarFeedRestoreFenceOutcome{}, nil
 	}
@@ -939,6 +943,19 @@ func (fence *CalendarFeedRestoreFence) disarmUnanchored(ctx context.Context, cau
 		return outcome, err
 	}
 	return outcome, fence.appState.Set(ctx, models.AppStateKeyCalendarFeedFenceUnanchored, unanchoredStampValue(cause))
+}
+
+// disarmUnwritable is the opt-out boot whose halves agree over a file that
+// refuses writes. Agreement proves less there than it does on a fenced boot: an
+// earlier boot over the same unwritable file may have ended a feed without
+// moving either half. So every armed feed goes and the outcome carries none
+// over, but neither half and no stamp is touched, unlike disarmUnanchored: a
+// dropped database half would turn one passing write failure into the next
+// fenced boot's full revocation.
+func (fence *CalendarFeedRestoreFence) disarmUnwritable(ctx context.Context, cause error) (CalendarFeedRestoreFenceOutcome, error) {
+	disarmed, err := fence.users.DisarmAllCalendarFeedTokens(ctx)
+	log.Printf("calendar feed restore fence could not be written at boot: %s; %d armed calendar feed(s) disarmed, and every start will disarm again until it can. Until then a restored backup cannot be told from the database it replaced and can bring back what was revoked after it, and only CALENDAR_FEED_ENABLED=true turns the calendar feed on", logsafe.Error(cause), disarmed)
+	return CalendarFeedRestoreFenceOutcome{Unwritable: true, DisarmedFeeds: disarmed}, err
 }
 
 // unanchoredStampValue is what an operator finds in the row. Only the key's
