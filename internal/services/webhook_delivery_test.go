@@ -625,6 +625,7 @@ func TestWebhookAddressClassifiers(t *testing.T) {
 		{"::ffff:169.254.169.254", true, true}, // IPv4-mapped form of the metadata endpoint
 		{"64:ff9b::a9fe:a9fe", true, true},     // NAT64 wrapping 169.254.169.254
 		{"fd00:ec2::254", true, true},          // AWS IMDS over IPv6
+		{"fd00:ec2::23", true, true},           // AWS EKS Pod Identity agent over IPv6
 		{"fd20:ce::254", true, true},           // GCE metadata server over IPv6
 		{"fd00:ec2::253", true, false},         // a ULA neighbour: LAN, not metadata
 		{"168.63.129.16", true, true},          // Azure WireServer: a public address, denied as metadata

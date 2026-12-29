@@ -281,7 +281,7 @@ func (repo *CycleDayReminderRepository) ClaimSend(ctx context.Context, userID ui
 
 // ReleaseSend restores last_sent_on to previous after the delivery a claim
 // covered failed, conditional on the column still holding day. Like
-// ReleaseWebhookWatermark it runs under a cancelled ctx too, for claimReleaseBudget at most.
+// ReleaseWebhookWatermark it runs under a cancelled ctx too, for ClaimReleaseBudget at most.
 func (repo *CycleDayReminderRepository) ReleaseSend(ctx context.Context, userID uint, ruleID uint, day time.Time, previous *time.Time) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err

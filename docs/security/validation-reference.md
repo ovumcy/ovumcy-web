@@ -198,7 +198,7 @@ files, text that a spreadsheet could run as a formula gets a leading `'`.
 | Pages, statistics and export | Read the account's whole history | 20 000 days; one such read at a time per account and four on the server, without the text of the notes (a save or a restore reads it under the account's lock instead, outside the four); an export with notes is read and sent 100 days at a time |
 | Day save | Reads the account's whole history two or three times under a write lock. On SQLite that is the lock of the whole database; on Postgres it is the account's own | 20 000 days, and the shared limits below. One day save per account at a time; on SQLite all writes take turns, first come, first served, so another account waits for the write in progress and not for every save that waits ([measured](../self-hosted.md#concurrency-on-the-sqlite-baseline)) |
 | Calendar feed | Can be polled without signing in | Off unless the operator turns it on; then 20 requests per minute per address by default |
-| Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each; a reminder pass sends to up to eight accounts at a time |
+| Webhook delivery, OIDC sign-in | Wait for another server | 10 seconds each; a reminder pass sends to up to eight accounts at a time and starts no further request to an account whose address has taken a minute in total |
 | An upload that stalls | The server sets memory aside for the declared body as soon as the request's headers are in, before any rate limit | 256 KiB for each request, 1000 open connections; 16 MiB for a restore by a signed-in owner, one at a time per account and two on the server |
 
 Shared limits stand behind these. An address gets 300 requests per minute to `/api/` by default. Every

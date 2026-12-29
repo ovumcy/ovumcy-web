@@ -1263,13 +1263,13 @@ func (repo *UserRepository) ClaimWebhookWatermark(ctx context.Context, userID ui
 	return result.RowsAffected > 0, nil
 }
 
-// claimReleaseBudget bounds the write that gives a send claim back. It outlasts
+// ClaimReleaseBudget bounds the write that gives a send claim back. It outlasts
 // SQLite's five-second busy wait, so a busy database still answers for itself.
-const claimReleaseBudget = 6 * time.Second
+const ClaimReleaseBudget = 6 * time.Second
 
-// claimReleaseContext outlives a cancelled ctx, for claimReleaseBudget at most.
+// claimReleaseContext outlives a cancelled ctx, for ClaimReleaseBudget at most.
 func claimReleaseContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), claimReleaseBudget)
+	return context.WithTimeout(context.WithoutCancel(ctx), ClaimReleaseBudget)
 }
 
 // ReleaseWebhookWatermark gives a claim back after the delivery it covered
@@ -1301,7 +1301,7 @@ func claimReleaseContext(ctx context.Context) (context.Context, context.CancelFu
 //
 // It runs under a cancelled ctx too: a stopping server cancels the pass, which
 // is what failed the delivery, and the claim must not outlast it. The pass holds
-// its lock meanwhile, so the write has claimReleaseBudget instead.
+// its lock meanwhile, so the write has ClaimReleaseBudget instead.
 func (repo *UserRepository) ReleaseWebhookWatermark(ctx context.Context, userID uint, reminderType string, cycleAnchor time.Time, previous *time.Time) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err

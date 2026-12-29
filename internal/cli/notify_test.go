@@ -309,6 +309,7 @@ func TestRunNotifyCommandReportPrintsCountsOnly(t *testing.T) {
 		SkippedIdempotent:  1,
 		Failed:             1,
 		WithheldDisclaimer: 5,
+		Postponed:          6,
 		OwnerIDsFailed:     []uint{7},
 	}}
 	var out bytes.Buffer
@@ -316,7 +317,7 @@ func TestRunNotifyCommandReportPrintsCountsOnly(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	text := out.String()
-	for _, want := range []string{"owners scanned", "reminders due", "delivered", "already sent", "failed", "withheld (disclaimer blank): 5", "owners with failures"} {
+	for _, want := range []string{"owners scanned", "reminders due", "delivered", "already sent", "failed", "withheld (disclaimer blank): 5", "left for the next pass (slow address): 6", "owners with failures"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("report missing %q line: %q", want, text)
 		}

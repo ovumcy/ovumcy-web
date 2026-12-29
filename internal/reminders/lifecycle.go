@@ -8,12 +8,14 @@ import (
 )
 
 // DefaultStopBudget bounds how long the caller waits for an in-flight pass to
-// unwind after the signal context is cancelled. It sits comfortably under the
-// server's 10s graceful-shutdown budget so the scheduler drain never dominates
-// shutdown; if a pass does not finish in time the caller logs and proceeds (the
-// leaked run is bounded by #124's outbound timeout plus the cancelled ctx that
-// already flowed into RunOnce).
-const DefaultStopBudget = 5 * time.Second
+// unwind after the signal context is cancelled. It outlasts
+// db.ClaimReleaseBudget, the write that gives a cut-off reminder back: closing
+// the database under that write would keep the claim and lose the reminder. It
+// stays under the server's 10s graceful-shutdown budget so the scheduler drain
+// never dominates shutdown; if a pass does not finish in time the caller logs
+// and proceeds (the leaked run is bounded by #124's outbound timeout plus the
+// cancelled ctx that already flowed into RunOnce).
+const DefaultStopBudget = 7 * time.Second
 
 // Start launches the scheduler goroutine bound to ctx and returns a channel that
 // closes when Run has fully returned (ctx cancelled and any in-flight pass

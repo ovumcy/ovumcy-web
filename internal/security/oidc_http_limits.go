@@ -1,6 +1,7 @@
 package security
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,7 +26,10 @@ const oidcResponseHeaderLimit int64 = 64 << 10
 
 var errOIDCResponseTooLarge = fmt.Errorf("oidc http response body exceeds %d bytes", oidcResponseBodyLimit)
 
-// oidcBoundedBodyTransport caps every response body the OIDC client returns.
+var errOIDCSwitchedProtocols = errors.New("oidc http response switched protocols, which no request here asks for")
+
+// oidcBoundedBodyTransport caps every response body the OIDC client returns and
+// refuses an answer that has none to cap.
 type oidcBoundedBodyTransport struct {
 	base  http.RoundTripper
 	limit int64
@@ -35,6 +39,12 @@ func (transport *oidcBoundedBodyTransport) RoundTrip(req *http.Request) (*http.R
 	resp, err := transport.base.RoundTrip(req)
 	if err != nil || resp == nil || resp.Body == nil {
 		return resp, err
+	}
+	// After a 101 the body is the raw connection, which neither the client
+	// timeout nor the request context ends: a read of it could wait forever.
+	if resp.StatusCode == http.StatusSwitchingProtocols {
+		_ = resp.Body.Close()
+		return nil, errOIDCSwitchedProtocols
 	}
 	resp.Body = &oidcBoundedBody{body: resp.Body, remaining: transport.limit}
 	return resp, nil

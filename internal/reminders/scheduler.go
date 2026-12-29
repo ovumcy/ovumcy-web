@@ -56,6 +56,11 @@ const maxPassAttempts = 3
 // inside the local day the slot belongs to.
 const passRetryDelay = 5 * time.Minute
 
+// markerBudget bounds one read or write of the "ran today" marker. Without it a
+// database that takes the call and never answers would hold the scheduler until
+// a restart.
+const markerBudget = 30 * time.Second
+
 // PassRunner is the single behavior the scheduler needs from the notify service:
 // run one pass. It is satisfied by *services.WebhookNotifyService.RunOnce, kept
 // as an interface so the scheduler is testable with a stub that records calls
@@ -184,7 +189,9 @@ func (s *Scheduler) runCatchUp(ctx context.Context) {
 	now := s.now()
 	today := now.In(s.config.Location).Format(dateLayout)
 
-	lastRun, ok, err := s.marker.Get(ctx, s.markerKey)
+	readCtx, cancel := context.WithTimeout(ctx, markerBudget)
+	lastRun, ok, err := s.marker.Get(readCtx, s.markerKey)
+	cancel()
 	if err != nil {
 		// A marker read failure must not fire a pass that idempotency would then
 		// double-guard on the marker: fail safe by skipping catch-up. The next
@@ -313,7 +320,9 @@ func (s *Scheduler) runPassRecovered(ctx context.Context, now time.Time) (comple
 // pass, and #124's watermark still prevents a double-send.
 func (s *Scheduler) markRan(ctx context.Context, now time.Time) {
 	today := now.In(s.config.Location).Format(dateLayout)
-	if err := s.marker.Set(ctx, s.markerKey, today); err != nil {
+	writeCtx, cancel := context.WithTimeout(ctx, markerBudget)
+	defer cancel()
+	if err := s.marker.Set(writeCtx, s.markerKey, today); err != nil {
 		log.Printf("reminder scheduler: failed to persist last-run marker")
 	}
 }

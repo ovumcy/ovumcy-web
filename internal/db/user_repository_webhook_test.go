@@ -673,8 +673,8 @@ func TestAClaimIsGivenBackUnderItsOwnDeadline(t *testing.T) {
 		if !bounded {
 			t.Fatalf("%s: the release has no deadline", name)
 		}
-		if left := time.Until(deadline); left > claimReleaseBudget {
-			t.Fatalf("%s: the release may run for %s, want at most %s", name, left, claimReleaseBudget)
+		if left := time.Until(deadline); left > ClaimReleaseBudget {
+			t.Fatalf("%s: the release may run for %s, want at most %s", name, left, ClaimReleaseBudget)
 		}
 	}
 }
