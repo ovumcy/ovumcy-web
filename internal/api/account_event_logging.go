@@ -48,6 +48,7 @@ var accountEventActions = map[string]accountEventScope{
 	webhookRemoveMutation.action:        everyOutcome,
 	dataExportAction:                    everyOutcome,
 	dayImportMutation.action:            everyOutcome,
+	clearDataValidateAction:             everyOutcome,
 	clearDataMutation.action:            everyOutcome,
 	deleteAccountMutation.action:        everyOutcome,
 }

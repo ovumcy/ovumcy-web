@@ -117,6 +117,11 @@ func TestAccountLinesNameTheActionAndNotTheAccount(t *testing.T) {
 			want:    []string{`account event: action="settings.calendar_feed_generate" outcome="success"`},
 		},
 		{
+			name:    "a wrong password at the check before an erasure",
+			request: submit(http.MethodPost, "/api/v1/users/current/data-wipe/validate", url.Values{"password": {"WrongPass1"}}),
+			want:    []string{`account event: action="settings.clear_data_validate" outcome="denied" reason="invalid password"`},
+		},
+		{
 			name:    "an erasure with a wrong password",
 			request: submit(http.MethodPost, "/api/v1/users/current/data-wipe", url.Values{"password": {"WrongPass1"}}),
 			want:    []string{`account event: action="settings.clear_data" outcome="denied" reason="invalid password"`},
