@@ -56,19 +56,21 @@ func TestBuildCalendarPageViewDataSecondaryExplanationAbsentWhenHintKeysEmpty(t 
 	// explanation exists) but predate the recent 90-day window relative to now, so
 	// HintFactorKeys is empty. The secondary explanation must therefore be absent.
 	logs := []models.DailyLog{
-		{Date: mustParseCalendarViewDay(t, "2026-01-01"), IsPeriod: true},
+		{Date: mustParseCalendarViewDay(t, "2026-01-01"), IsPeriod: true, CycleStart: true},
 		{Date: mustParseCalendarViewDay(t, "2026-01-05"), CycleFactorKeys: []string{models.CycleFactorStress}},
-		{Date: mustParseCalendarViewDay(t, "2026-01-25"), IsPeriod: true},
+		{Date: mustParseCalendarViewDay(t, "2026-01-25"), IsPeriod: true, CycleStart: true},
 		{Date: mustParseCalendarViewDay(t, "2026-01-28"), CycleFactorKeys: []string{models.CycleFactorTravel}},
-		{Date: mustParseCalendarViewDay(t, "2026-02-20"), IsPeriod: true},
+		{Date: mustParseCalendarViewDay(t, "2026-02-20"), IsPeriod: true, CycleStart: true},
+		// The third completed cycle: with two there is no explanation to begin with.
+		{Date: mustParseCalendarViewDay(t, "2026-03-22"), IsPeriod: true, CycleStart: true},
 	}
 	service := NewCalendarViewService(
 		&stubCalendarViewDayReader{},
 		&stubCalendarViewStatsProvider{
 			stats: CycleStats{
-				CompletedCycleCount: 2,
-				LastPeriodStart:     mustParseCalendarViewDay(t, "2026-02-20"),
-				NextPeriodStart:     mustParseCalendarViewDay(t, "2026-03-24"),
+				CompletedCycleCount: 3,
+				LastPeriodStart:     mustParseCalendarViewDay(t, "2026-03-22"),
+				NextPeriodStart:     mustParseCalendarViewDay(t, "2026-04-21"),
 				MedianCycleLength:   30,
 				MinCycleLength:      20,
 				MaxCycleLength:      44,
