@@ -160,6 +160,15 @@ func forcedResetKeepsRecoveryCode(claims *PasswordResetClaims, user *models.User
 	return claims.SecondFactor != PasswordResetSecondFactorRecoveryCode
 }
 
+// resetMustReplacePassword reports whether a redeem has to refuse the account's
+// present password as the new one: the operator set that password and asked for
+// another. A recovery token of an account the operator's reset still waits on
+// counts too, since its redeem clears the same flag; any other recovery reset
+// may keep the password.
+func resetMustReplacePassword(claims *PasswordResetClaims, user *models.User) bool {
+	return isForcedPasswordResetPurpose(claims.Purpose) || forcedResetPending(*user)
+}
+
 // CompleteReset redeems a reset token: it rewrites the password and rotates
 // the recovery code in one compare-and-set write (an operator-forced reset of
 // a two-factor account keeps the stored code instead and returns an empty one,
@@ -183,6 +192,11 @@ func (service *PasswordResetService) CompleteReset(ctx context.Context, secretKe
 	// its address; the pre-check above could not.
 	if err := service.auth.ValidateResetPasswordForAccount(user.Email, password); err != nil {
 		return nil, "", err
+	}
+	if resetMustReplacePassword(claims, user) {
+		if _, unchanged := matchPasswordHash(user.PasswordHash, password); unchanged {
+			return nil, "", ErrAuthPasswordUnchanged
+		}
 	}
 
 	// Capture the password hash that the token was validated against before

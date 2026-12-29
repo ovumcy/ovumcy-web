@@ -395,8 +395,34 @@ func TestRevokingASessionMovesTheRestoreFenceAndIsRefusedWithoutIt(t *testing.T)
 	}
 }
 
-// ASVS V7.1.2: registering a session sweeps rows whose token has expired and
-// keeps a revoked-but-unexpired row, whose tombstone still refuses its cookie.
+// The row of an expired session stays for the grace, but it is no device to sign
+// out: a list left open answers not found, and nothing is written.
+func TestAnExpiredSessionCannotBeSignedOut(t *testing.T) {
+	repo := NewUserRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/expired.db"))
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	owner := createUserForTimezoneTest(t, repo, "expired@example.com")
+	expired := authSessionFixture(owner.ID, "hash-expired", now.Add(-48*time.Hour))
+	expired.ExpiresAt = now
+	if err := repo.RegisterAuthSession(ctx, expired); err != nil {
+		t.Fatal(err)
+	}
+
+	if ended, err := repo.RevokeAuthSession(ctx, owner.ID, 1, expired.SIDHash, now); err != nil || ended {
+		t.Fatalf("an expired session was signed out: ended=%v err=%v", ended, err)
+	}
+	row, found, err := repo.findAuthSession(ctx, owner.ID, expired.SIDHash)
+	if err != nil || !found || row.RevokedAt != nil {
+		t.Fatalf("the refused sign-out changed the row: found=%v revoked=%v err=%v", found, row.RevokedAt, err)
+	}
+	if ended, err := repo.RevokeAuthSession(ctx, owner.ID, 1, expired.SIDHash, now.Add(-time.Second)); err != nil || !ended {
+		t.Fatalf("control: a second before its expiry it can be signed out: ended=%v err=%v", ended, err)
+	}
+}
+
+// ASVS V7.1.2: registering a session sweeps rows whose token expired more than
+// the grace ago, ended or not, and keeps a revoked-but-unexpired row, whose
+// tombstone still refuses its cookie.
 func TestRegisterAuthSessionSweepsExpiredRowsAndKeepsRevokedUnexpiredOnes(t *testing.T) {
 	repo := NewUserRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/sweep.db"))
 	ctx := context.Background()
@@ -404,9 +430,11 @@ func TestRegisterAuthSessionSweepsExpiredRowsAndKeepsRevokedUnexpiredOnes(t *tes
 	owner := createUserForTimezoneTest(t, repo, "sweep@example.com")
 
 	expired := authSessionFixture(owner.ID, "hash-expired", now.Add(-48*time.Hour))
-	expired.ExpiresAt = now.Add(-time.Hour)
+	expired.ExpiresAt = now.Add(-authSessionRowGrace - time.Hour)
+	inGrace := authSessionFixture(owner.ID, "hash-in-grace", now.Add(-48*time.Hour))
+	inGrace.ExpiresAt = now.Add(-authSessionRowGrace + time.Hour)
 	revoked := authSessionFixture(owner.ID, "hash-revoked", now)
-	for _, session := range []models.AuthSession{expired, revoked} {
+	for _, session := range []models.AuthSession{expired, inGrace, revoked} {
 		if err := repo.RegisterAuthSession(ctx, session); err != nil {
 			t.Fatal(err)
 		}
@@ -420,6 +448,9 @@ func TestRegisterAuthSessionSweepsExpiredRowsAndKeepsRevokedUnexpiredOnes(t *tes
 	}
 	if left := countWhere(t, repo.database, &models.AuthSession{}, "sid_hash = ?", "hash-expired"); left != 0 {
 		t.Fatalf("the expired row survived the sweep (%d)", left)
+	}
+	if left := countWhere(t, repo.database, &models.AuthSession{}, "sid_hash = ?", "hash-in-grace"); left != 1 {
+		t.Fatalf("an unended row inside the grace was swept (%d left)", left)
 	}
 	if left := countWhere(t, repo.database, &models.AuthSession{}, "sid_hash = ?", "hash-revoked"); left != 1 {
 		t.Fatalf("the revoked, unexpired row was swept (%d left)", left)

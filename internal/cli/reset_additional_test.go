@@ -40,7 +40,7 @@ func TestRunResetPasswordCommandJudgesThePasswordItWillSubmit(t *testing.T) {
 		func() ([]byte, error) { return []byte("passwd "), nil },
 		io.Discard,
 	)
-	if err == nil || err.Error() != "password does not meet strength requirements (min 8 characters)" {
+	if err == nil || err.Error() != "password does not meet strength requirements (min 8 characters, none of them NUL)" {
 		t.Fatalf("expected the value as typed to be judged weak, got %v", err)
 	}
 
@@ -404,7 +404,7 @@ func TestRunResetPasswordCommandRejectsWeakPassword(t *testing.T) {
 		func() ([]byte, error) { return []byte("weak"), nil },
 		io.Discard,
 	)
-	if err == nil || err.Error() != "password does not meet strength requirements (min 8 characters)" {
+	if err == nil || err.Error() != "password does not meet strength requirements (min 8 characters, none of them NUL)" {
 		t.Fatalf("expected weak password error, got %v", err)
 	}
 }

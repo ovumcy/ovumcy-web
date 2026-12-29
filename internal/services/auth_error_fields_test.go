@@ -14,6 +14,7 @@ func TestInvalidAuthFieldsNamesEveryComparedOperandOrNone(t *testing.T) {
 		{key: "auth.error.invalid_recovery_code", want: []string{"recovery_code", "password"}},
 		{key: "auth.error.password_mismatch", want: []string{"confirm_password"}},
 		{key: "auth.error.consent_required", want: []string{"consent"}},
+		{key: "settings.error.password_unchanged", want: []string{"password"}},
 		{key: "error.totp_invalid_code", want: []string{"code"}},
 		// A refusal about no field in particular marks none.
 		{key: "auth.error.too_many_login_attempts", want: nil},

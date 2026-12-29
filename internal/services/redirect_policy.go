@@ -149,13 +149,17 @@ func isLocalRoutePathShape(path string) bool {
 	return true
 }
 
-// IsProviderSignInPath reports whether a browser following localPath would reach
-// a route of the provider sign-in, which acts on a plain GET. The path is judged
-// as the browser and the router read it: dot segments resolved, case ignored.
-// The rest of /auth/ holds a page (/auth/2fa) an owner does return to.
-func IsProviderSignInPath(localPath string) bool {
+// IsUnfitBackPath reports whether a link saying "back" must not name localPath,
+// because the plain GET behind it does more than show a page: the provider
+// sign-in, which it would start, and the two-factor setup page, where every visit
+// replaces the setup key an owner may already be scanning. A page that shows a
+// waiting code once stays allowed: it shows the owner what was meant for them.
+// The path is judged as the browser and the router read it: dot segments
+// resolved, case ignored. The rest of /auth/ holds a page (/auth/2fa) an owner
+// does return to.
+func IsUnfitBackPath(localPath string) bool {
 	resolved := strings.ToLower(path.Clean(localPath)) + "/"
-	return strings.HasPrefix(resolved, "/auth/oidc/")
+	return strings.HasPrefix(resolved, "/auth/oidc/") || resolved == "/settings/2fa/"
 }
 
 // SanitizeCurrentPathQuery filters a raw request URI down to what may safely be
@@ -288,8 +292,8 @@ func sanitizeNestedBackValues(parameterValues []string) ([]string, bool) {
 // The value is fragment-stripped, its own query filtered by the same allowlist
 // one level down, and the result must be both a redirect-safe local path
 // (SanitizeRedirectPath's structural rules) and built from the characters this
-// app's routes actually use, and may not name a provider sign-in route: a link
-// that says "back" must not begin one.
+// app's routes actually use, and may not name a route IsUnfitBackPath
+// excludes.
 func SanitizeBackNavigationValue(value string) (string, bool) {
 	nested, ok := sanitizeCurrentPathQuery(value, false)
 	if !ok {
@@ -303,7 +307,7 @@ func SanitizeBackNavigationValue(value string) (string, bool) {
 		return "", false
 	}
 	nestedPath, _, _ := strings.Cut(nested, "?")
-	if !isLocalRoutePathShape(nestedPath) || IsProviderSignInPath(nestedPath) {
+	if !isLocalRoutePathShape(nestedPath) || IsUnfitBackPath(nestedPath) {
 		return "", false
 	}
 	return nested, true

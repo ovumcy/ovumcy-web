@@ -98,10 +98,13 @@ func configuredInstanceHost() string {
 //     domain label, or the instance host (see passwordContextWords). email may
 //     be empty when the caller has no account address; the product name and
 //     the instance host still apply.
+//   - hold no NUL character, which nobody can type and bcrypt does not read as
+//     an ordinary one, so the length rule would not hold. It is refused as weak,
+//     and only here, where a password is set: a stored one keeps signing in.
 //
 // PRECEDENCE, for a password that breaks more than one rule at once: too long
-// beats padding only beats too short beats too common beats context word. Too
-// long can meet too short only through padding.
+// beats padding only beats too short beats too common beats context word beats a
+// NUL. Too long can meet too short only through padding.
 //
 // Regression: TestValidatePasswordStrengthDistinguishesTooLongFromWeak.
 func ValidatePasswordStrength(password string, email string) error {
@@ -124,6 +127,9 @@ func ValidatePasswordStrength(password string, email string) error {
 	}
 	if passwordContainsContextWord(password, email) {
 		return ErrPasswordContextWord
+	}
+	if strings.ContainsRune(password, 0) {
+		return ErrWeakPassword
 	}
 	return nil
 }

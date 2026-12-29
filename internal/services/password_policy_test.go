@@ -122,6 +122,9 @@ func TestValidatePasswordStrengthReportsOneRefusalByPrecedence(t *testing.T) {
 	if err := ValidatePasswordStrength(overLong, ""); !errors.Is(err, ErrPasswordTooLong) {
 		t.Fatalf("expected ErrPasswordTooLong to win over the context word, got %v", err)
 	}
+	if err := ValidatePasswordStrength("\x00"+strings.Repeat("x", maxPasswordRunes), ""); !errors.Is(err, ErrPasswordTooLong) {
+		t.Fatalf("expected ErrPasswordTooLong to win over the NUL, got %v", err)
+	}
 
 	const listedWithContextWord = "ovumcy123"
 	if !isCommonPassword(listedWithContextWord) || !passwordContainsContextWord(listedWithContextWord, "") {
@@ -192,8 +195,13 @@ func TestASVS_V6_2_1_PaddingDoesNotReachTheMinimum(t *testing.T) {
 		if err := ValidatePasswordStrength(pad+"password123"+pad, ""); !errors.Is(err, ErrPasswordTooCommon) {
 			t.Errorf("%s: a padded listed password = %v, want ErrPasswordTooCommon", name, err)
 		}
-		if err := ValidatePasswordStrength(pad+"zebra-lamp"+pad, ""); err != nil {
-			t.Errorf("%s: a password long enough without its padding was refused: %v", name, err)
+		// A NUL is refused wherever it stands; other padding stays part of the password.
+		var want error
+		if pad == "\x00" {
+			want = ErrWeakPassword
+		}
+		if err := ValidatePasswordStrength(pad+"zebra-lamp"+pad, ""); !errors.Is(err, want) {
+			t.Errorf("%s: a password long enough without its padding = %v, want %v", name, err, want)
 		}
 	}
 }

@@ -32,17 +32,18 @@ func (repo *UserRepository) RegisterAuthSession(ctx context.Context, session mod
 	return nil
 }
 
-// endedAuthSessionGrace is how long the row of an ended session outlives its
-// token. A server clock that ran ahead makes a valid token look expired, and
-// without its row ResolveAuthSessionRecord would register the ended session as
-// live once the clock is set right.
-const endedAuthSessionGrace = 30 * 24 * time.Hour
+// authSessionRowGrace is how long a session's row outlives its token, whether
+// the session was ended or not. A server clock that ran ahead makes a valid
+// token look expired, and without its row ResolveAuthSessionRecord would
+// register the session as new once the clock is set right: an ended one would
+// be live again, and one past its idle limit would count as just used.
+const authSessionRowGrace = 30 * 24 * time.Hour
 
 // sweepExpiredAuthSessions deletes rows whose token no request can present any
 // more.
 func (repo *UserRepository) sweepExpiredAuthSessions(ctx context.Context, now time.Time) error {
 	return repo.database.WithContext(ctx).
-		Where("(revoked_at IS NULL AND expires_at <= ?) OR expires_at <= ?", now.UTC(), now.UTC().Add(-endedAuthSessionGrace)).
+		Where("expires_at <= ?", now.UTC().Add(-authSessionRowGrace)).
 		Delete(&models.AuthSession{}).Error
 }
 
@@ -163,13 +164,13 @@ func (repo *UserRepository) RevokeAuthSession(ctx context.Context, userID uint, 
 	if userID == 0 || strings.TrimSpace(sidHash) == "" {
 		return false, ErrAuthSessionUnattributed
 	}
-	// Asked before the fence moves, or an unknown or already ended id would
-	// record a revocation that never happened. The write below asks again.
+	// Asked before the fence moves, or an unknown, expired or already ended id
+	// would record a revocation that never happened. The write below asks again.
 	target, found, err := repo.findAuthSession(ctx, userID, sidHash)
 	if err != nil {
 		return false, err
 	}
-	if !found || target.RevokedAt != nil {
+	if !found || target.RevokedAt != nil || !target.ExpiresAt.After(now) {
 		return false, nil
 	}
 	var affected int64

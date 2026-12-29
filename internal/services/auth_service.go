@@ -34,6 +34,7 @@ var (
 	ErrAuthWeakPassword      = errors.New("auth register weak password")
 	ErrAuthPasswordTooLong   = errors.New("auth register password too long")
 	ErrAuthPasswordTooCommon = errors.New("auth register password too common")
+	ErrAuthPasswordUnchanged = errors.New("auth reset password unchanged")
 	ErrAuthInvalidCreds      = errors.New("auth invalid credentials")
 	ErrAuthResetInvalid      = errors.New("auth reset invalid input")
 	ErrAuthPasswordHash      = errors.New("auth password hash failed")

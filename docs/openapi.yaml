@@ -829,7 +829,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the password policy — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 128 code points, not blank, not on the embedded common-password list and not holding a context word (the product name, the account email's local part or domain label, the instance host); no composition rule. The last three are refused with 400 `password too common`.
+          description: Must satisfy the password policy — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 128 code points, no NUL character, not blank, not on the embedded common-password list and not holding a context word (the product name, the account email's local part or domain label, the instance host); no composition rule. The last three are refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -993,7 +993,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the same password policy as registration — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 128 code points, not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
+          description: Must satisfy the same password policy as registration — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 128 code points, no NUL character, not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -2222,7 +2222,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the same password policy as registration — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 128 code points, not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
+          description: Must satisfy the same password policy as registration — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 128 code points, no NUL character, not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -2237,7 +2237,7 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Must satisfy the same password policy as registration — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 128 code points, not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
+          description: Must satisfy the same password policy as registration — 8+ Unicode code points not counting whitespace and invisible characters at either end, at most 128 code points, no NUL character, not blank, not on the embedded common-password list and not holding a context word; no composition rule. The last three are refused with 400 `password too common`.
         confirm_password:
           type: string
           format: password
@@ -3028,8 +3028,9 @@ paths:
           $ref: '#/components/responses/ValidationError'
           description: |
             Refused with one of `invalid input`, `password mismatch`, `weak password`,
-            `password too long`, `password too common` or `invalid reset token`. The last
-            covers a missing, expired or spent token, and a forced-reset token minted by
+            `password too long`, `password too common`, `new password must differ` (an
+            operator's reset does not take the password the operator set) or
+            `invalid reset token`. The last covers a missing, expired or spent token, and a forced-reset token minted by
             v2.5.0 for an account with two-factor sign-in: sign in again.
         '403':
           description: |
