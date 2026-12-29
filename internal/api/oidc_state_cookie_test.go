@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -9,6 +10,48 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 )
+
+// ASVS V10.1.2: state, nonce and PKCE verifier are long, random and made anew
+// for every sign-in. That an answer is bound to the browser that started is held
+// by TestOIDCCallbackRefusesAStateCookiePlantedFromAnotherBrowser.
+func TestASVS_V10_1_2_EverySignInStartsWithFreshSecrets(t *testing.T) {
+	t.Parallel()
+
+	seen := map[string]bool{}
+	for range 200 {
+		state, err := newOIDCAuthState(time.Now().UTC())
+		if err != nil {
+			t.Fatalf("newOIDCAuthState() error: %v", err)
+		}
+		// 32 symbols of 62 carry 190 bits; RFC 7636 asks a verifier for 43 to 128.
+		if len(state.State) != 32 || len(state.Nonce) != 32 || len(state.CodeVerifier) < 43 || len(state.CodeVerifier) > 128 {
+			t.Fatalf("state %d, nonce %d and verifier %d characters long, want 32, 32 and 43 to 128",
+				len(state.State), len(state.Nonce), len(state.CodeVerifier))
+		}
+		for _, secret := range []string{state.State, state.Nonce, state.CodeVerifier} {
+			if seen[secret] {
+				t.Fatal("a sign-in reused a secret of its own or of an earlier sign-in")
+			}
+			seen[secret] = true
+		}
+	}
+
+	// The start route makes a new set for every sign-in too.
+	stub := newStubOIDCWorkflowService(true)
+	stub.authURL = "https://id.example.com/authorize"
+	app, _ := newOnboardingTestAppWithOptions(t, onboardingTestAppOptions{cookieSecure: true, oidcService: stub})
+	for range 2 {
+		stub.lastStartState, stub.lastStartVerifier = "", ""
+		response := mustAppResponse(t, app, newOwnPageSSOStart(http.MethodGet))
+		_ = response.Body.Close()
+		for _, secret := range []string{stub.lastStartState, stub.lastStartVerifier} {
+			if secret == "" || seen[secret] {
+				t.Fatalf("the start sent no secret (%t) or one of an earlier sign-in", secret == "")
+			}
+			seen[secret] = true
+		}
+	}
+}
 
 func TestPeekOIDCStateCookieRejectsExpiredPayload(t *testing.T) {
 	t.Parallel()

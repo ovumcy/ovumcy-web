@@ -284,6 +284,14 @@ func TestEndedSessionEntryIsRefusedToAnotherAccount(t *testing.T) {
 			t.Fatalf("account %d has %d days stored", userID, len(logs))
 		}
 	}
+
+	// Control: the same page saves once its own account signs in.
+	own := page.signedInAs(t, loginAndExtractAuthCookieWithCSRF(t, scene.app, scene.user.Email, "StrongPass1")).submit(t, scene.app, url.Values{"notes": {note}})
+	_ = own.Body.Close()
+	assertStatusCode(t, own, http.StatusSeeOther)
+	if first, second := scene.stored(t, scene.user.ID), scene.stored(t, other.ID); len(first) != 1 || len(second) != 0 {
+		t.Fatalf("%d days stored for the first account and %d for the other, want 1 and 0", len(first), len(second))
+	}
 }
 
 // TestSecondRefusalOfAnEndedEntryKeepsTheNote: the save after signing in goes

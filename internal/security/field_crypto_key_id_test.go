@@ -153,6 +153,9 @@ func TestASVS_V11_2_2_BindingHoldsUnderEitherKey(t *testing.T) {
 	for name, key := range map[string]string{"current": goldenFieldSecretKey, "previous": otherFieldSecretKey} {
 		named := sealedField(t, goldenFieldPlaintext, key, goldenFieldAAD)
 		for _, value := range []string{named, named[strings.LastIndex(named, ".")+1:]} {
+			if opened, err := DecryptFieldWithPrevious(value, current, previous, []byte(goldenFieldAAD)); err != nil || opened != goldenFieldPlaintext {
+				t.Fatalf("control: a value under the %s key does not open under its own binding: %v", name, err)
+			}
 			for _, aad := range [][]byte{otherRow, otherColumn} {
 				if _, err := DecryptFieldWithPrevious(value, current, previous, aad); err == nil {
 					t.Errorf("a value under the %s key opened under %s", name, aad)

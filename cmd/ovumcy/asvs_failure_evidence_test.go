@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/tls"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -19,6 +21,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/logger"
+	"github.com/ovumcy/ovumcy-web/internal/api"
 	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/logsafe"
@@ -291,13 +294,44 @@ func TestASVS_V16_5_2_AnUnreachableIdentityProviderLeavesPasswordSignIn(t *testi
 	log.SetOutput(logged)
 	t.Cleanup(func() { log.SetOutput(originalWriter) })
 
-	closed, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
+	var provider *httptest.Server
+	provider = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"issuer": provider.URL, "authorization_endpoint": provider.URL + "/authorize", "token_endpoint": provider.URL + "/token",
+			"jwks_uri": provider.URL + "/jwks", "id_token_signing_alg_values_supported": []string{"RS256"},
+		})
+	}))
+	t.Cleanup(provider.Close)
+	providerCA := filepath.Join(t.TempDir(), "provider-ca.crt")
+	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: provider.Certificate().Raw})
+	if err := os.WriteFile(providerCA, certificate, 0o600); err != nil {
+		t.Fatalf("write the provider's certificate: %v", err)
 	}
-	provider := closed.Addr().String()
-	_ = closed.Close()
 
+	// Control: the same start, while the provider answers, is sent to it.
+	app, _ := newProviderSignInApp(t, provider.URL, providerCA)
+	if status, location := startProviderSignIn(t, app); status != http.StatusSeeOther || !strings.HasPrefix(location, provider.URL+"/authorize?") {
+		t.Fatalf("with the provider up: status %d to %q, want a redirect to the provider", status, location)
+	}
+	if strings.Contains(logged.String(), `action="auth.oidc_start"`) {
+		t.Fatalf("an accepted start left a refusal line: %q", logged.String())
+	}
+
+	provider.Close()
+	app, database := newProviderSignInApp(t, provider.URL, providerCA)
+	if status, location := startProviderSignIn(t, app); status != http.StatusSeeOther || location != "/login" {
+		t.Fatalf("status %d to %q, want a redirect to /login", status, location)
+	}
+	if !strings.Contains(logged.String(), `action="auth.oidc_start"`) {
+		t.Fatalf("the refused sign-in left no log line: %q", logged.String())
+	}
+	loginOnProductionStackNamed(t, app, database, "provider-down@example.com", api.CSRFCookieWireName(true), api.AuthCookieWireName(true))
+}
+
+// newProviderSignInApp is the production app with a sign-in through issuer.
+func newProviderSignInApp(t *testing.T, issuer, caFile string) (*fiber.App, *gorm.DB) {
+	t.Helper()
 	database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "ovumcy.db")})
 	if err != nil {
 		t.Fatalf("open the database: %v", err)
@@ -306,12 +340,13 @@ func TestASVS_V16_5_2_AnUnreachableIdentityProviderLeavesPasswordSignIn(t *testi
 		t.Cleanup(func() { _ = sqlDB.Close() })
 	}
 	oidc := security.OIDCConfig{
-		Enabled: true, IssuerURL: "https://" + provider, ClientID: "ovumcy", ClientSecret: "test-client-secret",
+		Enabled: true, IssuerURL: issuer, ClientID: "ovumcy", ClientSecret: "test-client-secret", CAFile: caFile,
 		RedirectURL: "https://tracker.example.com/auth/oidc/callback", LoginMode: security.OIDCLoginModeHybrid,
 	}
 	config := runtimeConfig{
 		SecretKey: rateLimitTestHandlerSecretKey, Location: time.UTC, DefaultLanguage: "en",
 		RememberMeTTLDays: 30, RateLimits: uniformRateLimits(t, 1000, time.Minute), OIDC: oidc,
+		CookieSecure: true, // without it the start is refused before the provider is asked
 	}
 	i18nManager := newRateLimitTestI18nManager(t)
 	handler, err := newHandlerFromConfig(config, i18nManager, bootstrap.BuildDependencies(
@@ -327,8 +362,13 @@ func TestASVS_V16_5_2_AnUnreachableIdentityProviderLeavesPasswordSignIn(t *testi
 	if err != nil {
 		t.Fatalf("build the handler: %v", err)
 	}
-	app := newFiberApp(config, handler)
+	return newFiberApp(config, handler), database
+}
 
+// startProviderSignIn returns the status and the target of the answer. No start
+// may hand out a session.
+func startProviderSignIn(t *testing.T, app *fiber.App) (int, string) {
+	t.Helper()
 	start := httptest.NewRequest(http.MethodGet, "/auth/oidc/start", nil)
 	start.Header.Set("Sec-Fetch-Site", "same-origin")
 	response, err := app.Test(start, testConfigNoTimeout)
@@ -336,16 +376,10 @@ func TestASVS_V16_5_2_AnUnreachableIdentityProviderLeavesPasswordSignIn(t *testi
 		t.Fatalf("start the provider sign-in: %v", err)
 	}
 	defer func() { _ = response.Body.Close() }()
-	if location := response.Header.Get("Location"); response.StatusCode != http.StatusSeeOther || location != "/login" {
-		t.Fatalf("status %d to %q, want a redirect to /login", response.StatusCode, location)
+	if cookie := testResponseCookie(response.Cookies(), api.AuthCookieWireName(true)); cookie != nil && cookie.Value != "" {
+		t.Fatal("the start of a provider sign-in set a session cookie")
 	}
-	if cookie := testResponseCookie(response.Cookies(), "ovumcy_auth"); cookie != nil && cookie.Value != "" {
-		t.Fatal("a sign-in the provider never answered set a session cookie")
-	}
-	if !strings.Contains(logged.String(), `action="auth.oidc_start"`) {
-		t.Fatalf("the refused sign-in left no log line: %q", logged.String())
-	}
-	loginOnProductionStack(t, app, database, "provider-down@example.com")
+	return response.StatusCode, response.Header.Get("Location")
 }
 
 // ASVS V16.3.4: a PostgreSQL server that offers no TLS, or an untrusted

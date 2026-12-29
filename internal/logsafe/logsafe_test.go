@@ -50,6 +50,16 @@ func TestASVS_V16_2_5_ErrorStillMasksSecretShapesAndKeepsEnds(t *testing.T) {
 	if got != "lookup :email failed" {
 		t.Fatalf("Error = %q", got)
 	}
+	for value, want := range map[string]string{
+		"token abcdefghijklmnopqrstuvwxyz0123\nrefused": `token :token\x0arefused`,
+		"code OVUM-ABCD-EFGH-JKLM\nrefused":             `code :code\x0arefused`,
+		"code 123456\nrefused":                          `code :code\x0arefused`,
+		"status 503 on port 5432\nretry":                `status 503 on port 5432\x0aretry`,
+	} {
+		if got := Error(errors.New(value)); got != want {
+			t.Errorf("Error(%q) = %q, want %q", value, got, want)
+		}
+	}
 }
 
 // ASVS V16.4.1 / V16.2.5: no log call in the repository is handed a raw error.
@@ -91,6 +101,27 @@ func TestASVS_V16_4_1_NoRawErrorReachesALogCall(t *testing.T) {
 	if violations := rawErrorLogCalls(fset, files); len(violations) > 0 {
 		t.Fatalf("a log call prints a raw error; wrap it in logsafe.Error (or api.SafeLogError):\n%s", strings.Join(violations, "\n"))
 	}
+	if calls := logCalls(files); len(files) < 300 || calls < 80 {
+		t.Fatalf("found %d log calls in %d files: the sweep does not see the application", calls, len(files))
+	}
+}
+
+// logCalls counts the calls the guard judges.
+func logCalls(files []*ast.File) int {
+	names := logNames{loggers: map[string]bool{}, errorFields: map[string]bool{}}
+	for _, file := range files {
+		ast.Inspect(file, names.collect)
+	}
+	calls := 0
+	for _, file := range files {
+		ast.Inspect(file, func(node ast.Node) bool {
+			if call, ok := node.(*ast.CallExpr); ok && names.isLogPrinter(call) {
+				calls++
+			}
+			return true
+		})
+	}
+	return calls
 }
 
 // ASVS V16.4.1 / V16.2.5: a boot line keeps the migration and env names the

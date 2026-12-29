@@ -112,13 +112,18 @@ func TestASVS_V1_3_6_SaveRefusesANewDisallowedAddress(t *testing.T) {
 	}{
 		{"http://h.test/x", ErrWebhookURLSchemeNotAllowed},
 		{"https://h.test:8080/x", ErrWebhookURLPortNotAllowed},
+		{"https://h.test/x", nil},
 	} {
 		for _, enabled := range []bool{true, false} {
 			repo := &stubWebhookRepo{}
 			svc := NewWebhookSettingsService(repo, []byte(webhookTestSecretKey))
 			err := svc.SaveWebhookSettings(context.Background(), 1, WebhookSettingsUpdate{Enabled: enabled, URL: testCase.raw})
-			if !errors.Is(err, testCase.want) || repo.saveCalls != 0 {
-				t.Errorf("%s enabled=%t: err=%v saves=%d, want %v and no save", testCase.raw, enabled, err, repo.saveCalls, testCase.want)
+			wantSaves := 0
+			if testCase.want == nil {
+				wantSaves = 1
+			}
+			if !errors.Is(err, testCase.want) || repo.saveCalls != wantSaves {
+				t.Errorf("%s enabled=%t: err=%v saves=%d, want %v and %d", testCase.raw, enabled, err, repo.saveCalls, testCase.want, wantSaves)
 			}
 		}
 	}
