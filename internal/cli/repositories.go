@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
@@ -52,6 +53,12 @@ func buildRepositories(database *gorm.DB, fencePath string) (*db.Repositories, *
 	return bootstrap.BuildRepositories(database, fencePath)
 }
 
+type operatorOpenOption int
+
+// mayCreateDatabase is for `users create` alone, which may run before the
+// server's first start.
+const mayCreateDatabase operatorOpenOption = iota
+
 // openOperatorRepositories is the one way an account subcommand opens the
 // database: it migrates, builds the repositories through buildRepositories, and
 // refuses a database the server itself would not boot on
@@ -62,8 +69,16 @@ func buildRepositories(database *gorm.DB, fencePath string) (*db.Repositories, *
 // The check runs under the same storage budget as the server's boot passes, so
 // a database that accepts the read and never answers ends in a refusal rather
 // than a hung command.
+// A SQLite path with no file behind it is refused unless the caller passes
+// mayCreateDatabase: opening it would create an empty database and answer about
+// that one.
 // The returned cleanup closes the handle; on error there is nothing to close.
-func openOperatorRepositories(databaseConfig db.Config, fencePath string) (*db.Repositories, *services.CalendarFeedRestoreFence, func(), error) {
+func openOperatorRepositories(databaseConfig db.Config, fencePath string, options ...operatorOpenOption) (*db.Repositories, *services.CalendarFeedRestoreFence, func(), error) {
+	if !slices.Contains(options, mayCreateDatabase) {
+		if err := db.RequireExistingSQLiteFile(databaseConfig); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	database, err := db.OpenDatabase(databaseConfig)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("database init failed: %w", err)

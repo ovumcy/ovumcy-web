@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -67,6 +68,8 @@ func tryRunCLICommandWithHandlers(args []string, handlers cliCommandHandlers) (b
 	}
 
 	switch strings.TrimSpace(args[0]) {
+	case "":
+		return false, nil
 	case "--help", "-h":
 		// Before any config or database access: asking for usage must never
 		// boot the server against the live data.
@@ -91,8 +94,30 @@ func tryRunCLICommandWithHandlers(args []string, handlers cliCommandHandlers) (b
 	case "reencrypt-fields":
 		return handleReencryptFieldsCommand(args, handlers)
 	default:
-		return false, nil
+		return refuseUnknownArgumentBesideAServer()
 	}
+}
+
+// refuseUnknownArgumentBesideAServer judges an argument that is no command. The
+// server has always ignored one and started, and a deployment may rest on that,
+// so it still starts, with a warning. The exception is an address already in
+// use: a mistyped command beside a running server. A start would fail on that
+// address too, but only after its passes had run on the live database.
+// The argument itself is not repeated: it may be a value typed out of place.
+func refuseUnknownArgumentBesideAServer() (bool, error) {
+	port, portErr := resolvePort()
+	listenAddress, addressErr := resolveListenAddress()
+	if portErr != nil || addressErr != nil {
+		return false, nil // the start refuses either value in its own words
+	}
+	network, address := listenTarget(listenAddress, port)
+	listener, err := net.Listen(network, address)
+	if err != nil {
+		return true, fmt.Errorf("the first argument is not an ovumcy command, and no server can start here because %s cannot be listened on (is the server already running?): %w. Nothing was started or changed; `ovumcy --help` lists the commands", address, err)
+	}
+	_ = listener.Close()
+	log.Printf("WARNING: the first argument is not an ovumcy command and is ignored: the server starts. If you meant to run a command, stop this process and see `ovumcy --help`; otherwise remove the argument.")
+	return false, nil
 }
 
 // handleReencryptFieldsCommand resolves both keys exactly as the server does.

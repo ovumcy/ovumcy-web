@@ -63,12 +63,20 @@ func (repo *FieldCiphertextRepository) ListFieldCiphertexts(ctx context.Context,
 			return nil, err
 		}
 	case models.FieldColumnOIDCLogoutIDTokenHint:
+		// An owner that is not a positive number is read as 0, "no owner", which
+		// every caller leaves untouched. Read as stored, it would fail the scan
+		// and with it the whole batch.
 		err := query.Model(&models.OIDCLogoutState{}).
-			Select("session_id AS row_key, user_id AS owner_id, id_token_hint AS value").
+			Select("session_id AS row_key, CASE WHEN CAST(user_id AS BIGINT) > 0 THEN CAST(user_id AS BIGINT) ELSE 0 END AS owner_id, id_token_hint AS value").
 			Where("session_id > ? AND id_token_hint != ''", afterKey).
 			Order("session_id ASC").Limit(limit).Scan(&scanned).Error
 		if err != nil {
 			return nil, err
+		}
+		// SQLite sorts a key stored as a blob after every text key, so the cursor
+		// never passes it. A batch that ends where the last one did is the end.
+		if len(scanned) > 0 && afterKey != "" && scanned[len(scanned)-1].RowKey == afterKey {
+			return []models.FieldCiphertextRow{}, nil
 		}
 	default:
 		return nil, ErrFieldCiphertextColumnUnknown

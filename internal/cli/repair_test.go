@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -227,15 +228,18 @@ func TestRepairInspectionNamesWhatEachRowIsBeforeTheOperatorConsents(t *testing.
 //
 // It is the one entry point that opens a database without applying migrations,
 // so it cannot tell a schema older than the binary — what it exists for — from
-// a database that is not this application's at all. On SQLite the second is
-// silent: a path that is not there is created empty rather than refused, so a
-// mistyped DB_PATH arrives looking like a real instance and the catalogue query
+// a database that is not this application's at all. A path with no file is
+// refused before the open, but an empty file, which SQLite takes for an empty
+// database, arrives looking like a real instance, and the catalogue query
 // answers with the engine's `no such table`, over a dump of the SQL, naming the
 // very table the operator was told to repair.
 func TestRepairNamesAWrongDatabaseRatherThanTheMissingTable(t *testing.T) {
 	t.Parallel()
 
 	mistyped := filepath.Join(t.TempDir(), "ovumcy-typo.db")
+	if err := os.WriteFile(mistyped, nil, 0o600); err != nil {
+		t.Fatalf("write the empty file: %v", err)
+	}
 	err := runRepairCommand(db.Config{Driver: db.DriverSQLite, SQLitePath: mistyped}, []string{"symptom-names"}, nil)
 	if err == nil {
 		t.Fatal("expected a database with no symptom catalogue to be refused")

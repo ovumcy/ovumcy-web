@@ -2,10 +2,12 @@ package db
 
 import (
 	"context"
+	"maps"
 	"testing"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"gorm.io/gorm"
 )
 
 func TestFieldCiphertextRepositoryReplacesALogoutHintOnlyWhileItIsUnchanged(t *testing.T) {
@@ -27,6 +29,76 @@ func TestFieldCiphertextRepositoryReplacesALogoutHintOnlyWhileItIsUnchanged(t *t
 	}
 	if applied, err := repo.ReplaceFieldCiphertextCAS(ctx, models.FieldColumnOIDCLogoutIDTokenHint, rows[0], "resealed"); err != nil || !applied {
 		t.Fatalf("replace of the listed hint = %t, %v; want true, nil", applied, err)
+	}
+}
+
+// One row whose owner or key holds what no release writes must neither fail the
+// batch nor keep the walk from ending: the healthy rows around it are listed.
+func TestFieldCiphertextWalkPassesADamagedLogoutRow(t *testing.T) {
+	t.Run("sqlite", func(t *testing.T) {
+		t.Parallel()
+		database := openMethodCoverageDB(t)
+		owner := seedLogoutHints(t, database)
+		requireNoErr(t, database.Exec(`UPDATE oidc_logout_states SET user_id = 'none' WHERE session_id = 'b-damaged'`).Error, "store a text owner")
+		assertLogoutHintWalk(t, database, map[string]uint{"a-healthy": owner, "b-damaged": 0, "c-healthy": owner})
+
+		requireNoErr(t, database.Exec(`UPDATE oidc_logout_states SET session_id = CAST('b-damaged' AS BLOB), user_id = ? WHERE session_id = 'b-damaged'`, owner).Error, "store a blob key")
+		assertLogoutHintWalk(t, database, map[string]uint{"a-healthy": owner, "b-damaged": owner, "c-healthy": owner})
+	})
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run("a negative owner on "+driver, func(t *testing.T) {
+			t.Parallel()
+			database := openFieldWalkDatabase(t, driver)
+			owner := seedLogoutHints(t, database)
+			requireNoErr(t, database.Exec(`UPDATE oidc_logout_states SET user_id = -1 WHERE session_id = 'b-damaged'`).Error, "store a negative owner")
+			assertLogoutHintWalk(t, database, map[string]uint{"a-healthy": owner, "b-damaged": 0, "c-healthy": owner})
+		})
+	}
+}
+
+func openFieldWalkDatabase(t *testing.T, driver string) *gorm.DB {
+	t.Helper()
+	if driver == "postgres" {
+		return openPostgresForMigrationBootstrapTest(t, startPostgresTestConfig(t))
+	}
+	return openMethodCoverageDB(t)
+}
+
+func seedLogoutHints(t *testing.T, database *gorm.DB) uint {
+	t.Helper()
+	user := seedMethodCoverageUser(t, NewUserRepository(database))
+	for _, sessionID := range []string{"a-healthy", "b-damaged", "c-healthy"} {
+		requireNoErr(t, database.Create(&models.OIDCLogoutState{SessionID: sessionID, UserID: user.ID, EndSessionEndpoint: "https://idp.example.com/logout", IDTokenHint: "sealed", ExpiresAt: time.Now().Add(time.Hour).UTC()}).Error, "seed "+sessionID)
+	}
+	return user.ID
+}
+
+// assertLogoutHintWalk pages through the column as every caller does, at each
+// batch size that puts the damaged row at another place in its batch.
+func assertLogoutHintWalk(t *testing.T, database *gorm.DB, want map[string]uint) {
+	t.Helper()
+	repo := NewFieldCiphertextRepository(database)
+	for limit := 1; limit <= 4; limit++ {
+		got, afterKey, batches := map[string]uint{}, "", 0
+		for {
+			rows, err := repo.ListFieldCiphertexts(context.Background(), models.FieldColumnOIDCLogoutIDTokenHint, afterKey, limit)
+			if err != nil {
+				t.Fatalf("limit %d: the walk stopped: %v", limit, err)
+			}
+			if len(rows) == 0 {
+				break
+			}
+			if batches++; batches > 10 {
+				t.Fatalf("limit %d: the walk does not end", limit)
+			}
+			for _, row := range rows {
+				got[row.RowKey] = row.OwnerID
+			}
+			afterKey = rows[len(rows)-1].RowKey
+		}
+		if !maps.Equal(got, want) {
+			t.Fatalf("limit %d: walked %v, want %v", limit, got, want)
+		}
 	}
 }
 

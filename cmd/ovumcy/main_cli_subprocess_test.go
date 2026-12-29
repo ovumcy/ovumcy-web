@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/ovumcy/ovumcy-web/internal/db"
 )
 
 // TestCLISubprocessSmoke is the only true end-to-end CLI test: every other
@@ -41,6 +43,7 @@ func TestCLISubprocessSmoke(t *testing.T) {
 	//    migration runner, and the OperatorUserService.ListUsers happy
 	//    path all work end-to-end.
 	t.Run("users_list_empty", func(t *testing.T) {
+		createEmptySmokeDatabase(t, dbPath)
 		stdout, stderr, err := runCLI(t, binary, []string{"users", "list"}, baseEnv)
 		if err != nil {
 			t.Fatalf("users list exited with error: %v\nstdout=%q\nstderr=%q", err, stdout, stderr)
@@ -69,9 +72,11 @@ func TestCLISubprocessSmoke(t *testing.T) {
 	//    this via a server-launch invocation that intentionally short-
 	//    circuits before opening any port.
 	t.Run("rejects_placeholder_secret", func(t *testing.T) {
+		placeholderPath := filepath.Join(t.TempDir(), "rejected.db")
+		createEmptySmokeDatabase(t, placeholderPath)
 		_, _, err := runCLI(t, binary, []string{"users", "list"}, map[string]string{
 			"DB_DRIVER":  "sqlite",
-			"DB_PATH":    filepath.Join(t.TempDir(), "rejected.db"),
+			"DB_PATH":    placeholderPath,
 			"SECRET_KEY": "change_me_in_production",
 		})
 		// `users list` does not consult SECRET_KEY (it is a CLI subcommand
@@ -82,6 +87,18 @@ func TestCLISubprocessSmoke(t *testing.T) {
 			t.Errorf("CLI subcommands must not validate SECRET_KEY; got error: %v", err)
 		}
 	})
+}
+
+// createEmptySmokeDatabase stands for a database a server has started on:
+// `users list` refuses a path with no file behind it.
+func createEmptySmokeDatabase(t *testing.T, path string) {
+	t.Helper()
+
+	database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: path})
+	if err != nil {
+		t.Fatalf("create the database: %v", err)
+	}
+	closeDatabase(database)
 }
 
 func buildOvumcyBinary(t *testing.T) string {
