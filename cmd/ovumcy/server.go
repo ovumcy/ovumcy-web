@@ -495,9 +495,11 @@ func configureFiberMiddleware(app *fiber.App, config runtimeConfig, handler *api
 	}))
 	// Another page can make the owner's browser send SSO requests, and they come
 	// from the owner's address. What the owner did not click for on the app's own
-	// page starts nothing, so it is refused before it is counted.
+	// page starts nothing, so it is refused before it is counted. A sign-out on
+	// its way to the provider is not a sign-in attempt and is not counted.
 	app.Use(api.SSORoutePrefix, api.RefuseUnclickedSSORequests(handler))
 	app.Use(api.SSORoutePrefix, limiter.New(limiter.Config{
+		Next:         api.ContinuesSignOutAtProvider(handler),
 		Max:          config.RateLimits.LoginMax,
 		Expiration:   config.RateLimits.LoginWindow,
 		KeyGenerator: keyGen,

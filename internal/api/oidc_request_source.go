@@ -2,6 +2,7 @@ package api
 
 import (
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/httpx"
@@ -38,6 +39,30 @@ func RefuseUnclickedSSORequests(handler *Handler) fiber.Handler {
 			return handler.refuseSSORequest(c, action, reason)
 		}
 		return c.Next()
+	}
+}
+
+// ContinuesSignOutAtProvider is the SSO limiter's Next predicate: it admits,
+// uncounted, the two loads that carry a sign-out on to the provider. The limiter
+// is keyed on the address and refuses sign-in attempts; counted there, a
+// sign-out would depend on how many of those the address has made.
+//
+// The proof is the sealed bridge cookie with the binder of this browser. Only a
+// sign-out writes it, for one minute, and the per-account sign-out budget has
+// counted that sign-out already. Without it the load is counted like any other
+// SSO request.
+func ContinuesSignOutAtProvider(handler *Handler) func(fiber.Ctx) bool {
+	return func(c fiber.Ctx) bool {
+		if c.Method() != fiber.MethodGet {
+			return false
+		}
+		switch httpx.RoutingNormalizedPath(c.Path()) {
+		case oidcLogoutBridgePath, oidcLogoutBridgeRedirectPath:
+		default:
+			return false
+		}
+		now := time.Now()
+		return handler.readOIDCLogoutBridgeCookie(c, now).validAt(now)
 	}
 }
 

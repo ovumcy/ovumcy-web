@@ -541,17 +541,19 @@ func TestCalendarFeedLimiterSpendsNoBudgetOnPathsThatReachNoFeed(t *testing.T) {
 	}
 }
 
-// The two Next predicates a limiter may carry, each covered by a sweep:
+// The Next predicates a limiter may carry, each covered by a sweep:
 // rateLimitOnlyFor by TestScopedRateLimitersCoverEveryRoutableSpellingOfTheirPath,
-// which reads its arguments out of the source, and the feed's route-shape
-// predicate by the two tests above, which drive it. A limiter with no Next at
-// all is outside that half of the guard's subject — it is mounted prefix-wide on
-// purpose (the /api and /auth/oidc catch-alls), and fiber normalizes a prefix
-// mount itself. Its key generator is not: every limiter, scoped or prefix-wide,
-// has to key per client.
+// which reads its arguments out of the source, the feed's route-shape
+// predicate by the two tests above, which drive it, and the SSO catch-all's
+// sign-out exemption by the tests in rate_limit_sign_out_at_provider_test.go. A
+// limiter with no Next at all is outside that half of the guard's subject — it
+// is mounted prefix-wide on purpose (the /api catch-all), and fiber normalizes a
+// prefix mount itself. Its key generator is not: every limiter, scoped or
+// prefix-wide, has to key per client.
 const (
 	scopedPathPredicateForm = "rateLimitOnlyFor(method, path)"
 	routeShapePredicateForm = "api.IsCalendarFeedRequest(c.Method(), c.Path())"
+	signOutPredicateForm    = "api.ContinuesSignOutAtProvider(handler)"
 )
 
 // limiterConfigFloor guards against a vacuous pass, the way scopedLimiterFloor
@@ -720,6 +722,9 @@ func limiterScopePredicateForm(expr ast.Expr) string {
 		if callee, isIdent := call.Fun.(*ast.Ident); isIdent && callee.Name == "rateLimitOnlyFor" {
 			return scopedPathPredicateForm
 		}
+		if isQualified(call.Fun, "api", "ContinuesSignOutAtProvider") {
+			return signOutPredicateForm
+		}
 		return ""
 	}
 	if literal, ok := expr.(*ast.FuncLit); ok && asksTheFeedPredicateAboutItsOwnRequest(literal) {
@@ -765,7 +770,7 @@ func keysPerClient(expr ast.Expr, bindings map[string]bool) bool {
 func TestEveryLimiterScopePredicateIsOneTheSweepsCover(t *testing.T) {
 	fileSet, files := parsePackageFiles(t)
 
-	wired := make(map[string]int, 2)
+	wired := make(map[string]int, 3)
 	limiters := 0
 	for _, file := range files {
 		configVariables := limiterConfigVariables(file)
@@ -811,7 +816,7 @@ func TestEveryLimiterScopePredicateIsOneTheSweepsCover(t *testing.T) {
 	if limiters < limiterConfigFloor {
 		t.Fatalf("found %d limiter(s), expected at least %d — either the walk broke or a limiter was removed; both need a conscious review, not a green run", limiters, limiterConfigFloor)
 	}
-	for _, form := range []string{scopedPathPredicateForm, routeShapePredicateForm} {
+	for _, form := range []string{scopedPathPredicateForm, routeShapePredicateForm, signOutPredicateForm} {
 		if wired[form] == 0 {
 			t.Errorf("no limiter is scoped by %s any more; the sweep written for it now measures a wiring that is gone", form)
 		}
