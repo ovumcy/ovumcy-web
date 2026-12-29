@@ -39,8 +39,8 @@ func readCalendarFeedSwitch(ctx context.Context, repositories *db.Repositories) 
 	return calendarFeedSwitchBoot{feedSwitch: feedSwitch, prior: prior}, err
 }
 
-// settle takes the fence's outcome: a boot that broke continuity carries no
-// feed over, whatever the database it was handed says.
+// settle takes the fence's outcome: a boot that broke continuity, or could not
+// use the fence, carries no feed over, whatever the database it was handed says.
 func (boot calendarFeedSwitchBoot) settle(ctx context.Context, fence services.CalendarFeedRestoreFenceOutcome, choice *bool) (services.CalendarFeedSwitchOutcome, error) {
 	return boot.feedSwitch.Resolve(ctx, boot.prior, fence, choice)
 }
@@ -57,6 +57,8 @@ func calendarFeedSwitchStartupMessage(outcome services.CalendarFeedSwitchOutcome
 		return "WARNING: CALENDAR_FEED_ENABLED=true — the calendar feed is on. " + risk + " Set it to false to turn the feed off."
 	case outcome.EndedByRestore:
 		return "the calendar feed is now off: this server had it on only because it used the feed before the upgrade, and the restore fence did not recognise this database. Set CALENDAR_FEED_ENABLED=true to turn the feed on."
+	case outcome.EndedWithoutFence:
+		return "the calendar feed is now off: this server had it on only because it used the feed before the upgrade, and without a usable restore fence this start cannot tell whether the feed was turned off since. Set CALENDAR_FEED_ENABLED=true to turn the feed on."
 	default:
 		return ""
 	}

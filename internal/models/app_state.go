@@ -93,7 +93,8 @@ const AppStateKeyAuthSessionEpoch = "auth_session_epoch"
 // feed link on its first start with the CALENDAR_FEED_ENABLED switch. It is what
 // keeps the feed on after the upgrade for a server that used it while a new
 // server starts with it off (services.CalendarFeedSwitch). A start with an
-// explicit "false", or one the restore fence reads as a restore, ends it.
+// explicit "false", one the restore fence reads as a restore, or one that cannot
+// use the fence, ends it.
 const AppStateKeyCalendarFeedPriorUse = "calendar_feed_prior_use"
 
 // AppState is one row of the process-level key/value store (migration 028).

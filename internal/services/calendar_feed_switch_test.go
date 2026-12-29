@@ -55,18 +55,21 @@ func (store *feedSwitchStore) HasArmedCalendarFeed(context.Context) (bool, error
 }
 
 // ASVS V14.2.1: with no operator choice the feed is on only where the record, or
-// on the first start a stored link, says the server already used it. Ending that
-// record is a revocation, so it goes through the restore fence.
+// on the first start a stored link, says the server already used it, and only
+// while the restore fence vouches for the database. Ending that record is a
+// revocation, so it goes through the fence, unless this boot could not use it.
 func TestASVS_V14_2_1_CalendarFeedSwitchDecision(t *testing.T) {
 	on, off := true, false
 	carried := CalendarFeedSwitchOutcome{Enabled: true, CarriedOver: true}
 	endedByRestore := CalendarFeedSwitchOutcome{EndedByRestore: true}
+	endedWithoutFence := CalendarFeedSwitchOutcome{EndedWithoutFence: true}
 	for _, testCase := range []struct {
 		name       string
 		stored     string
 		armed      bool
 		restored   bool
 		unanchored bool
+		unwritable bool
 		choice     *bool
 		want       CalendarFeedSwitchOutcome
 		wantRecord string
@@ -86,8 +89,15 @@ func TestASVS_V14_2_1_CalendarFeedSwitchDecision(t *testing.T) {
 		{name: "restored links from before the switch", armed: true, restored: true, want: endedByRestore, wantRecord: calendarFeedPriorUseNo, wantFenced: 1},
 		{name: "restored database of a server that never used it", restored: true, wantRecord: calendarFeedPriorUseNo},
 		{name: "restore with the feed on by choice", stored: calendarFeedPriorUseYes, restored: true, choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseNo, wantFenced: 1},
-		{name: "opt-out boot without a fence keeps the feed", stored: calendarFeedPriorUseYes, unanchored: true, want: carried, wantRecord: calendarFeedPriorUseYes},
+		{name: "opt-out boot without a fence ends the feed", stored: calendarFeedPriorUseYes, unanchored: true, want: endedWithoutFence, wantRecord: calendarFeedPriorUseNo},
+		{name: "links from before the switch on an opt-out boot without a fence", armed: true, unanchored: true, want: endedWithoutFence, wantRecord: calendarFeedPriorUseNo},
 		{name: "turned off on an opt-out boot without a fence", stored: calendarFeedPriorUseYes, unanchored: true, choice: &off, wantRecord: calendarFeedPriorUseNo},
+		{name: "on by choice on an opt-out boot without a fence", stored: calendarFeedPriorUseYes, unanchored: true, choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseNo},
+		{name: "new server without a fence", unanchored: true, wantRecord: calendarFeedPriorUseNo},
+		{name: "opt-out boot over an unwritable fence ends the feed", stored: calendarFeedPriorUseYes, unwritable: true, want: endedWithoutFence, wantRecord: calendarFeedPriorUseNo},
+		{name: "links from before the switch over an unwritable fence", armed: true, unwritable: true, want: endedWithoutFence, wantRecord: calendarFeedPriorUseNo},
+		{name: "turned off over an unwritable fence", stored: calendarFeedPriorUseYes, unwritable: true, choice: &off, wantRecord: calendarFeedPriorUseNo},
+		{name: "on by choice over an unwritable fence", stored: calendarFeedPriorUseYes, unwritable: true, choice: &on, want: CalendarFeedSwitchOutcome{Enabled: true}, wantRecord: calendarFeedPriorUseNo},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			store := &feedSwitchStore{values: map[string]string{}, armed: testCase.armed}
@@ -103,7 +113,7 @@ func TestASVS_V14_2_1_CalendarFeedSwitchDecision(t *testing.T) {
 			if len(store.values) != before {
 				t.Fatal("ReadPriorUse wrote: a boot the restore fence refuses must write nothing")
 			}
-			fence := CalendarFeedRestoreFenceOutcome{ContinuityBroken: testCase.restored, Unanchored: testCase.unanchored}
+			fence := CalendarFeedRestoreFenceOutcome{ContinuityBroken: testCase.restored, Unanchored: testCase.unanchored, Unwritable: testCase.unwritable}
 			got, err := feedSwitch.Resolve(context.Background(), prior, fence, testCase.choice)
 			if err != nil || got != testCase.want {
 				t.Fatalf("Resolve = %+v, %v; want %+v", got, err, testCase.want)

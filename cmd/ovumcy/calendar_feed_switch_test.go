@@ -12,6 +12,7 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/security"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
@@ -144,6 +145,9 @@ func TestASVS_V14_2_1_EnabledCalendarFeedWarnsAtBoot(t *testing.T) {
 	if message := calendarFeedSwitchStartupMessage(services.CalendarFeedSwitchOutcome{EndedByRestore: true}); !strings.Contains(message, "now off") || !strings.Contains(message, calendarFeedEnabledEnv+"=true") {
 		t.Errorf("a feed the restore ended does not say so: %q", message)
 	}
+	if message := calendarFeedSwitchStartupMessage(services.CalendarFeedSwitchOutcome{EndedWithoutFence: true}); !strings.Contains(message, "now off") || !strings.Contains(message, "without a usable restore fence") || !strings.Contains(message, calendarFeedEnabledEnv+"=true") {
+		t.Errorf("a feed that ended without a fence does not say so: %q", message)
+	}
 }
 
 // ASVS V14.2.1: a backup from before the operator turned the feed off must not
@@ -233,6 +237,159 @@ func TestASVS_V14_2_1_RestoredBackupDoesNotTurnTheFeedBackOn(t *testing.T) {
 			}
 			if got, _ := start(nil); got != (services.CalendarFeedSwitchOutcome{}) {
 				t.Fatalf("the start after that = %+v, want a feed that is simply off", got)
+			}
+		})
+	}
+}
+
+// refusingFenceFile is the real fence file on a mount that can stop taking
+// writes, or go away altogether.
+type refusingFenceFile struct {
+	*security.CalendarFeedFenceFile
+	readOnly, gone bool
+}
+
+func (file *refusingFenceFile) Read() (string, bool, error) {
+	if file.gone {
+		return "", false, security.ErrCalendarFeedFenceNotConfigured
+	}
+	return file.CalendarFeedFenceFile.Read()
+}
+
+func (file *refusingFenceFile) Write(value string) error {
+	switch {
+	case file.gone:
+		return security.ErrCalendarFeedFenceNotConfigured
+	case file.readOnly:
+		return errors.New("read-only file system")
+	}
+	return file.CalendarFeedFenceFile.Write(value)
+}
+
+// ASVS V14.2.1: under CALENDAR_FEED_FENCE_OPTOUT a start that cannot use the
+// fence cannot tell a restored backup, so it neither turns the feed on nor keeps
+// a link. A file that only refused writes costs nobody a session or a password
+// once it takes them again, and the feed stays off then too.
+func TestASVS_V14_2_1_RestoredBackupWithoutAUsableFenceTurnsNoFeedOn(t *testing.T) {
+	ctx := context.Background()
+	off := false
+	for name, testCase := range map[string]struct {
+		gone, backupBeforeFirstSwitchStart bool
+	}{
+		"unwritable fence, backup holds the record":            {},
+		"unwritable fence, backup from before the switch came": {backupBeforeFirstSwitchStart: true},
+		"no fence, backup holds the record":                    {gone: true},
+		"no fence, backup from before the switch came":         {gone: true, backupBeforeFirstSwitchStart: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "feed-switch-unusable-fence.db")
+			file := &refusingFenceFile{CalendarFeedFenceFile: security.NewCalendarFeedFenceFile(filepath.Join(t.TempDir(), "calendar-feed.fence"))}
+			session := func(run func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence)) {
+				t.Helper()
+				database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: dbPath})
+				if err != nil {
+					t.Fatalf("OpenDatabase: %v", err)
+				}
+				defer closeDatabase(database)
+				repositories := db.NewRepositories(database)
+				fence := services.NewCalendarFeedRestoreFence(repositories.AppState, repositories.Users, file)
+				run(repositories.WithCalendarFeedFence(fence), fence)
+			}
+			start := func(optOut bool, choice *bool) (outcome services.CalendarFeedSwitchOutcome, fenceOutcome services.CalendarFeedRestoreFenceOutcome, armed bool) {
+				t.Helper()
+				session(func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence) {
+					pass, err := readCalendarFeedSwitch(ctx, repositories)
+					if err != nil {
+						t.Fatalf("read switch: %v", err)
+					}
+					if fenceOutcome, err = enforceCalendarFeedRestoreFence(ctx, fence, optOut); err != nil {
+						t.Fatalf("restore fence: %v", err)
+					}
+					if outcome, err = pass.settle(ctx, fenceOutcome, choice); err != nil {
+						t.Fatalf("settle switch: %v", err)
+					}
+					if armed, err = repositories.Users.HasArmedCalendarFeed(ctx); err != nil {
+						t.Fatalf("read links: %v", err)
+					}
+				})
+				return outcome, fenceOutcome, armed
+			}
+			var owner models.User
+			reloadOwner := func() (reloaded models.User) {
+				t.Helper()
+				session(func(repositories *db.Repositories, _ *services.CalendarFeedRestoreFence) {
+					var err error
+					if reloaded, err = repositories.Users.FindByID(ctx, owner.ID); err != nil {
+						t.Fatalf("reload owner: %v", err)
+					}
+				})
+				return reloaded
+			}
+			var backup []byte
+			takeBackup := func() {
+				t.Helper()
+				content, err := os.ReadFile(dbPath)
+				if err != nil {
+					t.Fatalf("take backup: %v", err)
+				}
+				backup = content
+			}
+
+			session(func(repositories *db.Repositories, fence *services.CalendarFeedRestoreFence) {
+				if _, err := enforceCalendarFeedRestoreFence(ctx, fence, true); err != nil {
+					t.Fatalf("arm the fence: %v", err)
+				}
+				owner = seedOwner(t, repositories, "feed-switch-unusable@example.com", 1)
+				if err := repositories.Users.SaveCalendarFeedToken(ctx, owner.ID, models.CalendarFeedTokenColumns{Selector: "selector", VerifierHash: "hash", VerifierMAC: "mac"}); err != nil {
+					t.Fatalf("arm feed: %v", err)
+				}
+			})
+			if testCase.backupBeforeFirstSwitchStart {
+				takeBackup()
+			}
+			if got, _, armed := start(true, nil); !got.CarriedOver || !armed {
+				t.Fatalf("upgrade start = %+v, armed=%v; want the feed carried over with its link", got, armed)
+			}
+			if !testCase.backupBeforeFirstSwitchStart {
+				takeBackup()
+			}
+			before := reloadOwner()
+
+			file.readOnly, file.gone = !testCase.gone, testCase.gone
+			if got, _, armed := start(true, &off); got.Enabled || armed {
+				t.Fatalf("switched-off start = %+v, armed=%v; want it off with no link", got, armed)
+			}
+
+			for _, suffix := range []string{"-wal", "-shm"} {
+				if err := os.Remove(dbPath + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("clear %s: %v", suffix, err)
+				}
+			}
+			if err := os.WriteFile(dbPath, backup, 0o600); err != nil {
+				t.Fatalf("restore backup: %v", err)
+			}
+			got, fenceOutcome, armed := start(true, nil)
+			if want := (services.CalendarFeedSwitchOutcome{EndedWithoutFence: true}); got != want || armed {
+				t.Fatalf("start over the restored backup = %+v, armed=%v; want %+v and no link", got, armed, want)
+			}
+			if fenceOutcome.Unwritable == testCase.gone || fenceOutcome.Unanchored != testCase.gone || fenceOutcome.DisarmedFeeds != 1 {
+				t.Fatalf("restore fence = %+v", fenceOutcome)
+			}
+			if got, _, _ := start(true, nil); got != (services.CalendarFeedSwitchOutcome{}) {
+				t.Fatalf("the start after that = %+v, want a feed that is simply off", got)
+			}
+			if testCase.gone {
+				return
+			}
+
+			file.readOnly = false
+			got, fenceOutcome, _ = start(false, nil)
+			if got != (services.CalendarFeedSwitchOutcome{}) || fenceOutcome != (services.CalendarFeedRestoreFenceOutcome{}) {
+				t.Fatalf("start once the file takes writes = %+v, fence %+v; want a feed that is off and plain agreement", got, fenceOutcome)
+			}
+			after := reloadOwner()
+			if after.AuthSessionVersion != before.AuthSessionVersion || after.PasswordHash != before.PasswordHash || after.RecoveryCodeHash != before.RecoveryCodeHash {
+				t.Fatal("a write failure that passed must sign nobody out and leave every password and recovery code")
 			}
 		})
 	}
