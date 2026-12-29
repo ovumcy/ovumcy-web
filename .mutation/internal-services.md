@@ -10,11 +10,72 @@ file is the reviewed summary committed alongside the code.
 `651306882`: 3836 mutants, 3112 killed, 439 lived, 14 timed out, 271 not covered →
 **test efficacy 87.6%** (3112/3551), mutator coverage 92.9%.
 
-The 439 survivors are not triaged. 93 of them are in the two dashboard hero files
-(`dashboard_cycle_hero_ring.go` 60, `dashboard_cycle_hero.go` 33); the other 346 are
-spread over 73 files. Everything below describes earlier runs. The July figures are not
-directly comparable: the package was 1753 mutants then, and since then each mutant runs
-only the tests that execute it, without the tests against Postgres.
+116 of the 439 survivors are triaged, in the round 4 section below; 323 are not. 93 of
+those are in the two dashboard hero files (`dashboard_cycle_hero_ring.go` 60,
+`dashboard_cycle_hero.go` 33). The mutants no test executes are not triaged either. The
+score above was measured before the round 4 tests and changes only with the next full
+run. Everything after the round 4 section describes earlier runs. The July figures are
+not directly comparable: the package was 1753 mutants then, and since then each mutant
+runs only the tests that execute it, without the tests against Postgres.
+
+## Round 4 triage (2026-12-29): erasure, days, predictions
+
+The survivors of run 52344598956 in the files that erase or take back a day, save and show
+a day, and calculate predictions. Line numbers are those of `651306882`.
+
+| Files | Survivors | Now have a test | Equivalent | Open |
+|-------|-----------|-----------------|------------|------|
+| Erasure and taking back (3) | 19 | 13 | 6 | 0 |
+| Days (10) | 44 | 29 | 15 | 0 |
+| Prediction calculation (9) | 53 | 14 | 38 | 1 |
+| **Total** | **116** | **56** | **59** | **1** |
+
+None was put down to the Postgres tests the run leaves out.
+
+**Tests.** They are in the `*_mutation_round4_test.go` files, each named after the source
+file it covers, plus one case in `cycle_signals_no_shift_test.go`. Survivors covered, by
+line:
+
+- `day_service_take_back.go` 47 (negation), 48 (four), 50 (two); `settings_service.go` 199,
+  349 (two), 461, 501; `period_off_effect.go` 56.
+- `day_save_order.go` 104 (two), 118 (two), 126, 247, 289 (negation, and column 44), 329,
+  334; `day_service.go` 877 (two), 898 (two), 964 (two); `day_service_period_topup.go` 141;
+  `day_dropped.go` 160, 165, 166; `day_shown.go` 65, 73, 74; `day_symptom_shown.go` 34
+  (two); `settings_start_days.go` 35, 42; `day_feedback_policy.go` 119; `day_parts.go` 42.
+- `cycles.go` 508; `cycle_signals.go` 322; `cycle_start_policy.go` 170 (two), 172 (two),
+  196, 250; `calendar_days.go` 400, 495; `prediction_explanation.go` 54 (two);
+  `settings_cycle_policy.go` 105, 246.
+
+**Open.** `cycles.go:357` (column 27) shows a difference only for a period longer than the
+11 days `buildCycles` counts. Whether that limit is meant is a question about the product,
+so the mutant stays open until it is answered.
+
+**Equivalent.**
+
+- *The location cancels.* `day_service_take_back.go:152`, `day_service.go:1249`,
+  `day_feedback_policy.go:140`, `cycle_signals.go:93`: the day is a UTC midnight and only its
+  calendar date is read afterwards.
+- *Capacity of a `make`.* `period_off_effect.go:103`, `:104`; `cycle_signals.go:105` (two);
+  `cycles.go:675` (two).
+- *Minimum, maximum and "last n".* `cycles.go:683`, `:690`, `:715`, `:718`, `:726` (two);
+  `cycle_signals.go:471`.
+- *Sorting distinct keys.* `cycle_signals.go:548`; `calendar_days.go:573`. A day is stored
+  once per account (`UNIQUE (user_id, date)`), which also settles `calendar_days.go:147` and
+  `cycle_boundaries.go:234`.
+- *The boundary value does not occur.* `day_service_take_back.go:47` (offset 0 is not
+  passed), `:105` (a tick fills at most 12 days back), `:140` (two roundings to a microsecond
+  do not add up to 2 µs); `day_save_order.go:289` (boundary: a zero digest is not an HMAC);
+  `day_service.go:722` (no two stored values differ by exactly 0.006), `:1637` (the one
+  caller passes 3); `day_service_period_topup.go:133`; `cycle_start_policy.go:157` (the
+  anchor is at least one day back); `cycle_signals.go:239` (one day cannot hold a shift).
+- *Both branches give the same result.* `day_save_order.go:124` (only undercounts when the
+  key is already there, and then no limit can be passed); `day_service.go:1564`, `:1572`,
+  `:1575`; `day_service_period_topup.go:36`, `:56`, `:60` (two); `day_bbt_details.go:52`;
+  `cycles.go:258`, `:320`, `:336`; `cycle_signals.go:460` (two), `:462`;
+  `calendar_days.go:325`, `:329`, `:379`, `:523`; `cycle_boundaries.go:187` (both callers
+  pass no later day); `late_cycle_policy.go:97`, `:101`; `cycle_baseline.go:80`.
+- *Guards no caller reaches.* `cycles.go:378` (two, entries 1–2 below);
+  `cycle_signals.go:383`; `cycle_start_policy.go:214`, `:217`; `calendar_days.go:529`.
 
 ## v1.8.x exhaustive verification (2026-07-12)
 
@@ -201,6 +262,12 @@ call. The guard never sees `LutealPhase <= 0`:
 A defensive guard for a state no production path produces. Killing it would mean
 calling the unexported helper with a hand-built `LutealPhase <= 0`, i.e. testing
 dead code — declined per the no-brittle-tests policy.
+
+Entries 3 and 4 held for the code of `a6d7e41` and **no longer hold**. The filtered logs
+now also go to `ResolvePregnancyPause`, and `BuildCycleStats` now also reads `today` for
+`BleedingOutsideCycleStart`, so both mutants change what the owner is shown. The lines are
+170 and 172 today, and `cycle_start_policy_mutation_round4_test.go` covers them. The
+arguments stay here as history.
 
 ### 3. `cycle_start_policy.go:80` — implantation pre-filter (ARITHMETIC_BASE)
 
