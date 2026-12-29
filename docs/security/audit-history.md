@@ -130,6 +130,20 @@ Seven are limits of the application itself: V3.3.3, V3.5.3, V6.2.8, V6.3.3, V14.
 ([known disclosures](known-disclosures.md), [security invariants](../SECURITY_INVARIANTS.md)). V12.2.2 needs a publicly trusted
 certificate and was not tested.
 
+**Correction of 2026-12-29.** Every row was read again next to its evidence. V3.4.1 (level 1) and V4.1.2 (level 2) were
+counted as PASS and are PARTIAL: both are met only with the settings described under
+[operator responsibilities](../self-hosted.md#operator-responsibilities-asvs-50). The application did not change. The corrected
+counts are:
+
+| Scope | Applicable | PASS | PARTIAL | FAIL | NOT TESTED | BLOCKED |
+| --- | --- | --- | --- | --- | --- | --- |
+| Level 1 | 58 | 52 | 5 | 0 | 1 | 0 |
+| Levels 1–2 | 192 | 173 | 18 | 0 | 1 | 0 |
+
+Eleven of the 18 PARTIAL rows now depend on how the server is run. Every row, with its date, commit and evidence, is in
+[`RELEASE_REQUIREMENTS.json`](evidence/RELEASE_REQUIREMENTS.json); the runs it names are in
+[`EVIDENCE_REGISTER.json`](evidence/EVIDENCE_REGISTER.json). Their raw output is kept in a private repository.
+
 ## v3.0.1 (2026-12-21)
 
 No audit round was run for v3.0.1, and the v3.0.0 checks below were not repeated on it.
