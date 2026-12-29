@@ -386,6 +386,13 @@ func newOvumcyErrorHandler(handler *api.Handler, hstsEnabled bool) fiber.ErrorHa
 		// request logger skips a reset head, whose entry would read "GET /".
 		if c.Request().Header.Len() == 0 {
 			log.Printf("request rejected: %d — the request head did not parse", fiberErr.Code)
+		} else if refused, _ := c.Locals(refusedBeforeRoutingKey).(bool); refused {
+			// The answer below still picks the status: a body past its limit can
+			// be a 413 or a 429.
+			defer func() {
+				log.Printf("request rejected before routing: %d method=%s path=%s",
+					c.Response().StatusCode(), c.Method(), api.SafeRequestLogPath(c))
+			}()
 		}
 		if fiberErr.Code == fiber.StatusRequestEntityTooLarge {
 			// The slot is already given back here, so with no declared length
@@ -614,15 +621,24 @@ func writeJSONAccessEntry(buffer logger.Buffer, c fiber.Ctx, data *logger.Data, 
 	))
 }
 
+// refusedBeforeRoutingKey marks, for newOvumcyErrorHandler, a request the
+// request logger left out because the server refused it before routing.
+const refusedBeforeRoutingKey = "refused_before_routing"
+
 func newRequestLogger(output io.Writer) fiber.Handler {
 	config := logger.Config{
-		// A head fasthttp could not parse reaches the chain reset (no header at
-		// all) with its refusal status already seeded, and would log as an
-		// ordinary "404 | GET | /"; newOvumcyErrorHandler logs it under its real
-		// status instead. A parsed request, header-less HTTP/1.0 included, enters
-		// at 200 and is logged as usual.
+		// A request the server refused while reading it (an unparsable head, a
+		// body past its limit) runs through this chain with the refusal status
+		// already seeded and no route to reach, so it would log as an ordinary
+		// 404; newOvumcyErrorHandler logs it under its real status instead. Any
+		// other request, header-less HTTP/1.0 included, enters at 200 and is
+		// logged as usual.
 		Next: func(c fiber.Ctx) bool {
-			return c.Request().Header.Len() == 0 && c.Response().StatusCode() >= fiber.StatusBadRequest
+			if c.Response().StatusCode() < fiber.StatusBadRequest {
+				return false
+			}
+			c.Locals(refusedBeforeRoutingKey, true)
+			return true
 		},
 		Format:     requestLoggerFormat,
 		TimeFormat: time.RFC3339,

@@ -159,6 +159,7 @@ Some lines in the default log stream concern one account and do not say which on
 - `signed-in devices: ending a session failed` and `register pickup: session registration deferred`. For the first, the audit stream has a line with the account, only under `AUDIT_LOG_ENABLED=true`.
 - `calendar feed withheld`, which names the owner's language.
 - `refreshDerivedCycleSettings: luteal_phase not refreshed` and the `flash cookie:` lines.
+- `account event`, the short line of a sign-in, an export, an erasure and the other listed actions while the audit stream is off. It leaves the account out on purpose; under `AUDIT_LOG_ENABLED=true` the full line, with the account, takes its place.
 - `auth budget refused` and `rate limit reached`, which are written about a request, often before anyone has signed in, and leave the account and the address out on purpose.
 
 An operator who looks into one of these lines sees when it was written and what failed, but not whose request or reminder it was. A failed reminder leaves a trace elsewhere: `ovumcy notify` ends its report with the ids of the owners with failures, and the owner sees the last failed delivery in the settings. The built-in scheduler prints no such report. ASVS V16.2.1 asks every log entry to carry what an investigation needs, "who" included, so that requirement is met only in part. Naming the account in more of these lines is planned; it also puts more account ids into the log that is always on. What each line holds is in [Logging](logging.md).

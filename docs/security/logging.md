@@ -4,9 +4,9 @@ _Part of the [Ovumcy security policy](../../SECURITY.md)._
 
 ## Logging Policy
 
-Ovumcy does **not** emit per-action audit logs by default. The `AUDIT_LOG_ENABLED` environment variable controls the audit-event stream:
+Ovumcy does **not** emit the per-action audit stream by default. The `AUDIT_LOG_ENABLED` environment variable controls it:
 
-- `AUDIT_LOG_ENABLED=false` (default) — the runtime emits no `security event:` lines. Everything else keeps writing: Go panics (one recovered inside a request is the error on that request's own line), startup configuration errors and warnings, the Fiber request log, and a small set of operational diagnostics described below.
+- `AUDIT_LOG_ENABLED=false` (default) — the runtime emits no `security event:` lines. For a fixed list of account actions it writes a short `account event:` line instead, which names what happened and never whose account it was ([Account lines](#account-lines-audit-stream-off)). Everything else keeps writing: Go panics (one recovered inside a request is the error on that request's own line), startup configuration errors and warnings, the Fiber request log, and a small set of operational diagnostics described below.
 - `AUDIT_LOG_ENABLED=true` — the runtime emits per-action security-event lines to stderr via the Go standard `log` package. Each line includes the action name, outcome, request method, **sanitized** request path (concrete date parameters are replaced with `:date` and other identifiers are similarly masked), response format, and — for authenticated requests — `user_id` and role. A refused or failed event adds `reason`, and some sign-in events add `cause`. Every log line starts with an RFC 3339 UTC timestamp. Example:
 
   ```
@@ -116,14 +116,39 @@ One line per stream:
 
 Lines the web framework prints through its own logger are `app` entries in this format, their `message` keeping the framework's own date and source prefix. `app` and `audit` go to stderr, `access` and `db` to stdout, in both formats: collect both. Plain text stays for what the Go runtime prints by itself on an unrecovered panic or a fatal runtime error, for a library that reports its own set-up or write failure outside these loggers, and for the output an operator command writes to stdout. A collector should keep a line that does not parse, not drop it.
 
+## Account lines (audit stream off)
+
+While the audit stream is off, these actions leave one short line each, so that a refused sign-in or a changed password can be found in a log nobody prepared:
+
+```
+account event: action="auth.login" outcome="denied" reason="invalid credentials"
+```
+
+| What happened | `action` |
+| --- | --- |
+| Signing in and out | `auth.login`, `auth.2fa`, `auth.oidc_start`, `auth.oidc_callback`, `auth.logout`, `auth.register` |
+| Recovery and reset | `auth.recovery_start`, `auth.reset_password` |
+| How the account signs in | `auth.password_change`, `auth.local_password_setup.start`, `auth.local_password_setup.callback`, `auth.recovery_code_regenerate`, `settings.2fa.verify` (turned on), `settings.2fa.disable`, `settings.oidc_identity_link.confirm`, `settings.oidc_identity_unlink`, `settings.session_revoke`, `settings.session_revoke_others` |
+| Where its data goes | `settings.calendar_feed_generate`, `settings.calendar_feed_rotate`, `settings.calendar_feed_revoke`, `settings.webhook_update`, `settings.webhook_remove`, `data.export`, `data.import` |
+| Erasures | `settings.clear_data`, `settings.delete_account` |
+
+The line is written whether the action was refused or done. `auth.oidc_start` and `auth.logout` leave one only when something went wrong: a start is followed by the callback's line, and an ordinary sign-out is routine. `auth.logout` with `outcome="provider_logout_failed"` means that the person is signed out here but was not sent on to the provider, where the session may still be open.
+
+`action` and `outcome` have the values the audit stream uses. `reason`, `cause` and `endpoint_change` follow where the event has them; each is one of a fixed set of words. **Nothing else is ever in the line**: no `user_id`, role, `account_ref`, email, network address, path or submitted value. To learn which account it was you need the audit stream, turned on beforehand. With the stream on, the full `security event:` line takes the place of the short one, so no event is written twice. Any other action, a saved day for example, leaves no line of this kind.
+
+On an instance with one owner a line says when that owner signed in or exported data, although it names nobody. Keep the default log as you keep the reverse proxy's.
+
+With `LOG_FORMAT=json` the line is the `message` of an `app` entry.
+
 ## Request and boot lines (always on)
 
-These lines are written whatever `AUDIT_LOG_ENABLED` says. None names an account, an email or a token, and they are the only default-on trace of the traffic they describe:
+These lines are written whatever `AUDIT_LOG_ENABLED` says. None names an account, an email or a token:
 
 - `rate limit reached: method=<verb> path=<sanitized path> retry_after=<seconds>` — an edge limiter refused a request. The path goes through the same sanitizer as the request log's path column. It is the one always-on sign that a sign-in, recovery or feed endpoint was hammered past its budget; the line carries no account, so it says that a limit was reached and not whose password was guessed.
 - `request rejected: 431 request header fields too large — the request head did not fit the server read buffer` — a request whose head overflowed the read buffer. Nothing is logged about the request, because nothing was parsed, and the request log writes no entry for it.
 - `request rejected: <status> — the request head did not parse` — any other head that did not parse (`400`, `408`), for the same reason.
 - `request rejected before routing: <status>` — an answer the server gives before any middleware runs: an unknown method (`501`) or a request naming too many trailers (`431`). The method and path are left out: an unknown method is client-chosen bytes.
+- `request rejected before routing: <status> method=<verb> path=<sanitized path>` — a request with a readable head that the server refused while reading its body: a body past the limit (`413`), a large restore for which no slot was free (`429`), a body that stopped arriving (`408`) or was malformed (`400`). It takes the place of the request-log entry, and `<status>` is the one the client got. The path goes through the same sanitizer as the request log's path column.
 
 - `connections refused: <count> since the last such line — <limit> were already open, the MAX_OPEN_CONNECTIONS limit` — new connections were turned away with `503` before any request was read. At most one line a minute. It names no address: behind a proxy the app sees only the proxy's.
 

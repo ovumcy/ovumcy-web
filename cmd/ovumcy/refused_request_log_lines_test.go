@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -67,6 +68,52 @@ func TestRefusedRequestHeadLogsItsRealStatus(t *testing.T) {
 	}
 	if !strings.Contains(logged.String(), "431 request header fields too large") {
 		t.Fatalf("expected the explicit 431 line, got %q", logged.String())
+	}
+}
+
+// A body past the server's limit is refused while it is read. The request then
+// runs through the middleware with no route to reach, and the request logger used
+// to record it as "404 | POST | /login". It leaves one line with the status the
+// client got, and a refusal a route answers itself stays in the request log.
+func TestRefusedRequestBodyLogsItsRealStatus(t *testing.T) {
+	originalWriter := log.Writer()
+	defer log.SetOutput(originalWriter)
+	logged := newSyncBuffer()
+	log.SetOutput(logged)
+
+	requests := newSyncBuffer()
+	app := fiber.New(fiber.Config{
+		ErrorHandler: newOvumcyErrorHandler(newRateLimitTestHandler(t), false),
+		BodyLimit:    1024,
+	})
+	app.Use(newRequestLogger(requests))
+	app.Post("/login", func(c fiber.Ctx) error { return fiber.ErrRequestEntityTooLarge })
+	address := listenRawTestApp(t, app)
+
+	post := func(length int, body string) {
+		t.Helper()
+		raw := fmt.Sprintf("POST /login HTTP/1.1\r\nHost: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", address, length, body)
+		if status, _, _ := sendRawRequest(t, address, raw); status != http.StatusRequestEntityTooLarge {
+			t.Fatalf("a body of %d bytes answered %d, want 413", length, status)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+
+	const line = "request rejected before routing: 413 method=POST path=/login"
+	post(4096, "")
+	if got := strings.Count(logged.String(), line); got != 1 {
+		t.Fatalf("want one %q, got %q", line, logged.String())
+	}
+	if requests.String() != "" {
+		t.Fatalf("the refused body must not reach the request log: %q", requests.String())
+	}
+
+	post(2, "ok")
+	if got := strings.Count(logged.String(), line); got != 1 {
+		t.Fatalf("a refusal inside a route must leave no second line: %q", logged.String())
+	}
+	if !strings.Contains(requests.String(), "| 413 |") {
+		t.Fatalf("a refusal inside a route must stay in the request log: %q", requests.String())
 	}
 }
 
