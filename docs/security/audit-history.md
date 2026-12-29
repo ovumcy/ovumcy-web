@@ -131,9 +131,10 @@ Seven are limits of the application itself: V3.3.3, V3.5.3, V6.2.8, V6.3.3, V14.
 certificate and was not tested.
 
 **Correction of 2026-12-29.** Every row was read again next to its evidence. V3.4.1 (level 1) and V4.1.2 (level 2) were
-counted as PASS and are PARTIAL: both are met only with the settings described under
-[operator responsibilities](../self-hosted.md#operator-responsibilities-asvs-50). The application did not change. The corrected
-counts are:
+counted as PASS and are PARTIAL, because both depend on the operator
+([operator responsibilities](../self-hosted.md#operator-responsibilities-asvs-50)). V3.4.1 is met only once HSTS is turned on.
+V4.1.2 asks that only addresses meant for a browser redirect from HTTP to HTTPS; the example proxies redirect every path,
+API paths included, so they do not meet it as shipped. The application did not change. The corrected counts are:
 
 | Scope | Applicable | PASS | PARTIAL | FAIL | NOT TESTED | BLOCKED |
 | --- | --- | --- | --- | --- | --- | --- |
