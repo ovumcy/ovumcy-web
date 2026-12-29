@@ -9,5 +9,6 @@
 - **A restored backup no longer keeps the sign-out records of a sign-in provider.** The start that detects a restore already
   ends every session. It now also deletes the records kept for signing those sessions out at the provider, and the startup
   line counts them.
-- **On SQLite, an erasure no longer waits without a limit for the cleanup of the write-ahead log.** The cleanup ends after
-  10 seconds. The erasure is complete by then, and the log has the same warning as for any cleanup that did not finish.
+- **On SQLite, an erasure no longer waits without a limit for its turn to clean up the write-ahead log.** With every
+  database connection busy, the cleanup gives up after 4 seconds. The erasure is complete by then, and the log has the same
+  warning as for any cleanup that did not finish. A cleanup that has started still runs to its end.

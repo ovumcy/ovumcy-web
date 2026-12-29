@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"log"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 // Health-data EGRESS audit regressions. The sibling file
@@ -193,6 +195,47 @@ func TestTheListOfDaysIsAuditedAsHealthEgressOnEveryOutcome(t *testing.T) {
 		t.Fatalf("drop daily_logs: %v", err)
 	}
 	read(month, http.StatusInternalServerError, "failure")
+}
+
+// noDaysReader stores no day, so a list of days reaches the point where its
+// answer is sent and has nothing to read before it.
+type noDaysReader struct{ services.ViewerDayReader }
+
+func (noDaysReader) FetchLogsForUser(context.Context, uint, time.Time, time.Time, *time.Location) ([]models.DailyLog, error) {
+	return nil, nil
+}
+
+// The two refusals of GetDays that no request through the router reaches: no
+// user on the context (AuthRequired answers first), and a session that ended
+// between the middleware and the first byte of the answer.
+func TestTheListOfDaysIsAuditedWhenItsAnswerNeverStarts(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		user   *models.User
+		fields []SecurityEventField
+	}{
+		"no session":                      {},
+		"the session ended before a byte": {user: &models.User{ID: 41, Role: models.RoleOwner}, fields: []SecurityEventField{securityEventField("user_id", "41")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logOutput := captureEmittedSecurityEvent(t, "/api/v1/days?from=2026-02-01&to=2026-02-28", func(handler *Handler, c fiber.Ctx) {
+				handler.secretKey = []byte("0123456789abcdef0123456789abcdef")
+				handler.viewerService = services.NewViewerService(noDaysReader{}, nil)
+				if testCase.user != nil {
+					c.Locals(contextUserKey, testCase.user)
+				}
+				if err := handler.GetDays(c); err != nil {
+					t.Errorf("GetDays: %v", err)
+				}
+				if status := c.Response().StatusCode(); status != http.StatusUnauthorized {
+					t.Errorf("status %d, want 401", status)
+				}
+			})
+			if lines := strings.Count(logOutput, fmt.Sprintf("action=%q", dayListEgress.action)); lines != 1 {
+				t.Fatalf("%d audit lines for one refusal, want 1:\n%s", lines, logOutput)
+			}
+			assertHealthEgressAudited(t, logOutput, "data.days_read", "denied", "day_entries", testCase.fields...)
+		})
+	}
 }
 
 // TestExportPrologueAttributesTheFormatWithoutASession covers the prologue's

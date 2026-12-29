@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -36,7 +37,7 @@ func TestSQLiteJournalTruncateReportsACheckpointThatLostToAReader(t *testing.T) 
 			t.Fatalf("%s: %v", step, err)
 		}
 	}
-	if err := truncateSQLiteJournal(ctx, writer, sqliteJournalTruncateBudget); err != nil {
+	if err := truncateSQLiteJournal(ctx, writer, sqliteJournalConnectionWait); err != nil {
 		t.Fatalf("precondition: an uncontended truncate should complete, got %v", err)
 	}
 	if err := writer.Exec("INSERT INTO journal_probe (body) VALUES ('in-snapshot')").Error; err != nil {
@@ -70,7 +71,7 @@ func TestSQLiteJournalTruncateReportsACheckpointThatLostToAReader(t *testing.T) 
 	if err := writer.Exec("INSERT INTO journal_probe (body) VALUES ('after-snapshot')").Error; err != nil {
 		t.Fatalf("insert after snapshot: %v", err)
 	}
-	err = truncateSQLiteJournal(ctx, writer, sqliteJournalTruncateBudget)
+	err = truncateSQLiteJournal(ctx, writer, sqliteJournalConnectionWait)
 	if err == nil || !strings.Contains(err.Error(), "blocked") {
 		t.Fatalf("a truncate held back by a reader must be reported as blocked, got %v", err)
 	}
@@ -86,7 +87,7 @@ func TestSQLiteJournalTruncateReportsACheckpointThatLostToAReader(t *testing.T) 
 	if _, err := snapshot.ExecContext(ctx, "ROLLBACK"); err != nil {
 		t.Fatalf("reader rollback: %v", err)
 	}
-	if err := truncateSQLiteJournal(ctx, writer, sqliteJournalTruncateBudget); err != nil {
+	if err := truncateSQLiteJournal(ctx, writer, sqliteJournalConnectionWait); err != nil {
 		t.Fatalf("once the reader is gone the truncate should complete, got %v", err)
 	}
 }
@@ -103,16 +104,70 @@ func TestSQLiteJournalTruncateReportsACheckpointThatFailed(t *testing.T) {
 	if err := sqlDB.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
-	err = truncateSQLiteJournal(context.Background(), database, sqliteJournalTruncateBudget)
+	err = truncateSQLiteJournal(context.Background(), database, sqliteJournalConnectionWait)
 	if err == nil || !strings.Contains(err.Error(), "checkpoint failed") {
 		t.Fatalf("a checkpoint on a closed pool must be reported as failed, got %v", err)
 	}
 }
 
-// A cut with no free connection ends with its budget and says so, and the pool
-// serves the next cut. The request it came from is already cancelled: that must
-// neither end the cut early nor stand in for the budget.
-func TestSQLiteJournalTruncateEndsWithItsBudget(t *testing.T) {
+// The limit is on the wait for a connection alone. A cut that started, waited
+// for a reader past that limit and then finished is a complete one: a warning
+// for it would send the operator after pages that are gone.
+func TestSQLiteJournalTruncateThatFinishesLateIsNotReported(t *testing.T) {
+	ctx := context.Background()
+	database, err := OpenDatabase(Config{Driver: DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "late.db")})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	pool, err := database.DB()
+	if err != nil {
+		t.Fatalf("sql.DB: %v", err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+	reader, err := pool.Conn(ctx)
+	if err != nil {
+		t.Fatalf("reader conn: %v", err)
+	}
+	t.Cleanup(func() { _ = reader.Close() })
+	exec := func(run func(context.Context, string, ...any) (sql.Result, error), statement string) {
+		t.Helper()
+		if _, err := run(ctx, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	exec(pool.ExecContext, "CREATE TABLE journal_probe (body TEXT NOT NULL)")
+	exec(pool.ExecContext, "INSERT INTO journal_probe (body) VALUES ('in-snapshot')")
+	exec(reader.ExecContext, "BEGIN DEFERRED")
+	var rows int
+	if err := reader.QueryRowContext(ctx, "SELECT count(*) FROM journal_probe").Scan(&rows); err != nil {
+		t.Fatalf("reader select: %v", err)
+	}
+	exec(pool.ExecContext, "INSERT INTO journal_probe (body) VALUES ('after-snapshot')")
+
+	const limit, readerStays = 200 * time.Millisecond, 600 * time.Millisecond
+	readerEnded := make(chan error, 1)
+	started := time.Now()
+	time.AfterFunc(readerStays, func() {
+		_, err := reader.ExecContext(ctx, "ROLLBACK")
+		readerEnded <- err
+	})
+	err = truncateSQLiteJournal(ctx, database, limit)
+	took := time.Since(started)
+	if endErr := <-readerEnded; endErr != nil {
+		t.Fatalf("reader rollback: %v", endErr)
+	}
+	if took <= limit {
+		t.Fatalf("precondition: the cut must outlast its limit, it took %s", took)
+	}
+	if err != nil {
+		t.Fatalf("a cut that finished must report nothing, got %v", err)
+	}
+}
+
+// A cut with no free connection stops waiting at its limit and says so, and the
+// pool serves the next cut. The request it came from is already cancelled: that
+// must neither end the wait early nor stand in for the limit.
+func TestSQLiteJournalTruncateStopsWaitingForAConnection(t *testing.T) {
 	database, err := OpenDatabase(Config{Driver: DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "held.db")})
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
@@ -127,8 +182,9 @@ func TestSQLiteJournalTruncateEndsWithItsBudget(t *testing.T) {
 	if err := database.Raw("PRAGMA busy_timeout").Row().Scan(&busyTimeout); err != nil {
 		t.Fatalf("read busy_timeout: %v", err)
 	}
-	if lockWait := time.Duration(busyTimeout) * time.Millisecond; sqliteJournalTruncateBudget <= lockWait {
-		t.Fatalf("the budget %s must outlast the lock wait %s, or a blocked cut never says it was blocked", sqliteJournalTruncateBudget, lockWait)
+	const shutdownGrace = 10 * time.Second // installGracefulShutdown in cmd/ovumcy
+	if lockWait := time.Duration(busyTimeout) * time.Millisecond; sqliteJournalConnectionWait+lockWait >= shutdownGrace {
+		t.Fatalf("%s for a connection and %s for a lock outlast the %s of a stopping server, which then loses the warning", sqliteJournalConnectionWait, lockWait, shutdownGrace)
 	}
 	held, err := pool.Conn(context.Background())
 	if err != nil {
@@ -150,14 +206,14 @@ func TestSQLiteJournalTruncateEndsWithItsBudget(t *testing.T) {
 	if waited := time.Since(started); waited < budget {
 		t.Fatalf("the cut gave up after %s, before its budget: the client leaving ended it", waited)
 	}
-	if err == nil || !strings.Contains(err.Error(), "checkpoint stopped after 50ms") {
-		t.Fatalf("a cut that ran out of budget must say so, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "no free connection within 50ms") {
+		t.Fatalf("a cut that got no connection must say so, got %v", err)
 	}
 
 	if err := held.Close(); err != nil {
 		t.Fatalf("give the connection back: %v", err)
 	}
-	if err := truncateSQLiteJournal(left, database, sqliteJournalTruncateBudget); err != nil {
+	if err := truncateSQLiteJournal(left, database, sqliteJournalConnectionWait); err != nil {
 		t.Fatalf("with a free connection the next cut completes, client gone or not, got %v", err)
 	}
 }
