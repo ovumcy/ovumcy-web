@@ -14,6 +14,12 @@ import (
 // dates — rather than growing the DOM without limit.
 const dashboardCycleHeroMaxAxisDays = 60
 
+// dashboardCycleHeroRefusalPeriodDays is the longest period the projected
+// ribbon's refusal (ovulation inside or right after the period) is measured
+// with. With 12 to 14 days measured in full, an ordinary 27- to 29-day cycle
+// would lose its ribbon; there the menstrual card is cut instead.
+const dashboardCycleHeroRefusalPeriodDays = 11
+
 // phaseBeyondProjectedCycle labels the axis days past the projected cycle
 // length: they carry no phase (the projection ended) and exist only because the
 // predicted start window reaches them.
@@ -148,6 +154,7 @@ func BuildDashboardCycleHero(user *models.User, stats CycleStats, cycleContext D
 	if periodLength >= cycleLength {
 		return DashboardCycleHero{}
 	}
+	refusalPeriodLength := min(periodLength, dashboardCycleHeroRefusalPeriodDays)
 
 	location := input.Location
 	if location == nil {
@@ -191,7 +198,7 @@ func BuildDashboardCycleHero(user *models.User, stats CycleStats, cycleContext D
 	// not the point estimate the header names.
 	if !confirmedAnchor && undeterminedEnd == 0 && !fertilitySuppressed && !cycleContext.DisplayOvulationUseRange && !stats.OvulationImpossible && !stats.OvulationDate.IsZero() && !cycleStart.IsZero() {
 		published := CalendarDaysBetween(cycleStart, CalendarDay(stats.OvulationDate, location)) + 1
-		if published > periodLength+1 && published <= cycleLength {
+		if published > refusalPeriodLength+1 && published <= cycleLength {
 			ovulationDay = published
 		}
 	}
@@ -208,8 +215,13 @@ func BuildDashboardCycleHero(user *models.User, stats CycleStats, cycleContext D
 			return DashboardCycleHero{}
 		}
 		periodLength = min(periodLength, ovulationDay-1)
-	} else if ovulationDay <= periodLength+1 || ovulationDay > cycleLength {
+	} else if ovulationDay <= refusalPeriodLength+1 || ovulationDay > cycleLength {
 		return DashboardCycleHero{}
+	} else if !fertilitySuppressed {
+		// The menstrual card gives way to the ovulation day, as the calendar's band
+		// and resolveCyclePhase do. A suppressed tier keeps the whole period: a card
+		// cut there would end one day before the day it withholds.
+		periodLength = min(periodLength, ovulationDay-1)
 	}
 
 	currentDay := stats.CurrentCycleDay

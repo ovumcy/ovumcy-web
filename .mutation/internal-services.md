@@ -27,14 +27,14 @@ a day, and calculate predictions. Line numbers are those of `651306882`.
 |-------|-----------|-----------------|------------|------|
 | Erasure and taking back (3) | 19 | 13 | 6 | 0 |
 | Days (10) | 44 | 29 | 15 | 0 |
-| Prediction calculation (9) | 53 | 14 | 38 | 1 |
-| **Total** | **116** | **56** | **59** | **1** |
+| Prediction calculation (9) | 53 | 15 | 38 | 0 |
+| **Total** | **116** | **57** | **59** | **0** |
 
 None was put down to the Postgres tests the run leaves out.
 
 **Tests.** They are in the `*_mutation_round4_test.go` files, each named after the source
-file it covers, plus one case in `cycle_signals_no_shift_test.go`. Survivors covered, by
-line:
+file it covers, plus one case in `cycle_signals_no_shift_test.go` and one in
+`cycles_long_period_test.go`. Survivors covered, by line:
 
 - `day_service_take_back.go` 47 (negation), 48 (four), 50 (two); `settings_service.go` 199,
   349 (two), 461, 501; `period_off_effect.go` 56.
@@ -42,13 +42,13 @@ line:
   334; `day_service.go` 877 (two), 898 (two), 964 (two); `day_service_period_topup.go` 141;
   `day_dropped.go` 160, 165, 166; `day_shown.go` 65, 73, 74; `day_symptom_shown.go` 34
   (two); `settings_start_days.go` 35, 42; `day_feedback_policy.go` 119; `day_parts.go` 42.
-- `cycles.go` 508; `cycle_signals.go` 322; `cycle_start_policy.go` 170 (two), 172 (two),
-  196, 250; `calendar_days.go` 400, 495; `prediction_explanation.go` 54 (two);
-  `settings_cycle_policy.go` 105, 246.
+- `cycles.go` 357 (column 27), 508; `cycle_signals.go` 322; `cycle_start_policy.go` 170
+  (two), 172 (two), 196, 250; `calendar_days.go` 400, 495; `prediction_explanation.go` 54
+  (two); `settings_cycle_policy.go` 105, 246.
 
-**Open.** `cycles.go:357` (column 27) shows a difference only for a period longer than the
-11 days `buildCycles` counts. Whether that limit is meant is a question about the product,
-so the mutant stays open until it is answered.
+`cycles.go:357` shows a difference only for a period longer than `buildCycles` counts. That
+limit was 11 days and is now the 14 of the settings; the test logs 15 days and marks only
+the last one by hand.
 
 **Equivalent.**
 
