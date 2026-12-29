@@ -773,9 +773,10 @@ func resolveSecretKey() (string, error) {
 // the distroless runtime image to go looking. So every resolution logs one
 // line at boot naming which variable supplied the value, and — when both were
 // set — naming the fileEnvVar that was ignored. The resolved value itself is
-// never included in any error or log line — only the variable names.
+// never included in any error or log line — only the variable names. Neither is
+// the value of fileEnvVar: a secret put there by mistake is not a path.
 //
-// The file is read through security.ReadBoundedRegularFile, which rejects
+// The file is read through security.ReadBoundedSecretFile, which rejects
 // directories/special files and caps the read at maxBytes; its content is
 // trimmed the same way a plain env value already is, so a trailing newline
 // from `echo secret > file` never leaks into the resolved value. A file that
@@ -800,7 +801,7 @@ func resolveSecretFromEnvOrFile(envVar, fileEnvVar string, maxBytes int64) (stri
 		return "", nil
 	}
 
-	content, err := security.ReadBoundedRegularFile(filePath, fileEnvVar, maxBytes)
+	content, err := security.ReadBoundedSecretFile(filePath, fileEnvVar, maxBytes)
 	if err != nil {
 		return "", fmt.Errorf("failed to read %s: %w", fileEnvVar, err)
 	}

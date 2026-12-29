@@ -113,7 +113,7 @@ func secretKeySourceConflictWarning(envKey, keyFilePath string) string {
 	if envKey == "" || keyFilePath == "" {
 		return ""
 	}
-	content, err := security.ReadBoundedRegularFile(keyFilePath, "SECRET_KEY_FILE", maxSecretKeyFileBytes)
+	content, err := security.ReadBoundedSecretFile(keyFilePath, "SECRET_KEY_FILE", maxSecretKeyFileBytes)
 	if err != nil {
 		return ""
 	}

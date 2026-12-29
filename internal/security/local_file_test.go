@@ -1,11 +1,32 @@
 package security
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// An error that is not a path error reports no text of its own: nothing says the
+// setting's value is not in it.
+func TestSecretFileReadErrorKeepsOnlyThePathErrorsCause(t *testing.T) {
+	const value = "value-of-the-setting"
+	withCause := secretFileReadError("TEST_FILE", &fs.PathError{Op: "stat", Path: value, Err: fs.ErrPermission})
+	if !errors.Is(withCause, fs.ErrPermission) {
+		t.Fatalf("expected the cause to be kept, got %v", withCause)
+	}
+	unknown := secretFileReadError("TEST_FILE", errors.New("unexpected: "+value))
+	for name, err := range map[string]error{"path error": withCause, "other error": unknown} {
+		if !strings.Contains(err.Error(), "TEST_FILE could not be read") {
+			t.Fatalf("%s: expected the setting to be named, got %v", name, err)
+		}
+		if strings.Contains(err.Error(), value) {
+			t.Fatalf("%s: the error repeats the setting's value: %v", name, err)
+		}
+	}
+}
 
 // ReadBoundedRegularFile guards the operator-supplied SECRET_KEY_FILE and
 // OIDC_CA_FILE reads: it must reject directories / special files and cap the
