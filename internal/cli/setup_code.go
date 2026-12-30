@@ -29,6 +29,10 @@ func runSetupCodeCommand(databaseConfig db.Config, fencePath string, mode servic
 	if mode != services.RegistrationModeFirstOwner {
 		return fmt.Errorf("no setup code is needed: under REGISTRATION_MODE=%s the sign-up page does not ask for one", mode)
 	}
+	// Ahead of the question below, which opens the database and so creates it.
+	if err := db.RequireExistingSQLiteFile(databaseConfig); err != nil {
+		return err
+	}
 	// Asked before the open below, which migrates.
 	pending, err := db.MigrationsPending(databaseConfig)
 	if err != nil {

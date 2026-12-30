@@ -11,6 +11,7 @@ import (
 
 	"github.com/ovumcy/ovumcy-web/internal/db"
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
 // Every command meant for an existing instance refuses a SQLite path with no
@@ -43,6 +44,9 @@ func TestOperatorCommandsRefuseASQLitePathWithNoFile(t *testing.T) {
 		},
 		"reencrypt-fields": func(config db.Config, output *bytes.Buffer) error {
 			return runReencryptFieldsCommand(config, "", rotatedCLIValue, "", nil, output)
+		},
+		"setup-code": func(config db.Config, output *bytes.Buffer) error {
+			return runSetupCodeCommand(config, "", services.RegistrationModeFirstOwner, setupCodeTestKey, nil, output)
 		},
 		"repair": func(config db.Config, output *bytes.Buffer) error {
 			return runRepairCommand(config, []string{"symptom-names"}, output)

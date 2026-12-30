@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -149,6 +150,9 @@ func TestSetupCodeCommandRefusesADatabaseNoServerHasStartedOn(t *testing.T) {
 
 	var output bytes.Buffer
 	config := db.Config{Driver: db.DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "never-started.db")}
+	if err := os.WriteFile(config.SQLitePath, nil, 0o600); err != nil {
+		t.Fatalf("create the empty database file: %v", err)
+	}
 	err := runSetupCodeCommand(config, "", services.RegistrationModeFirstOwner, setupCodeTestKey, nil, &output)
 	if err == nil || !strings.Contains(err.Error(), "start the server once") || output.Len() != 0 {
 		t.Fatalf("want a refusal that says to start the server, got %v", err)
