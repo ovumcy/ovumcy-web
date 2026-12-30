@@ -395,6 +395,116 @@ func TestASVS_V14_2_1_RestoredBackupWithoutAUsableFenceTurnsNoFeedOn(t *testing.
 	}
 }
 
+// Declared exception (1) of the switch in docs/SECURITY_INVARIANTS.md. The feed
+// is turned off while the fence cannot be used, then an older backup is restored
+// beside the fence file, usable again and still holding that backup's marker.
+// Both halves agree, so the restore is not recognised. The two operator steps
+// the document names close it.
+func TestCalendarFeedTurnedOffWithoutAFenceIsUndoneByAnOlderBackup(t *testing.T) {
+	ctx := context.Background()
+	off := false
+	fences := map[string]func(file *refusingFenceFile, broken bool){
+		"file refused writes": func(file *refusingFenceFile, broken bool) { file.readOnly = broken },
+		"volume was away":     func(file *refusingFenceFile, broken bool) { file.gone = broken },
+	}
+	for fenceName, setBroken := range fences {
+		for stepName, step := range map[string]struct {
+			choice          *bool
+			removeFenceFile bool
+			want            services.CalendarFeedSwitchOutcome
+			wantLink        bool
+			wantNext        services.CalendarFeedSwitchOutcome
+		}{
+			"no operator step": {
+				want: services.CalendarFeedSwitchOutcome{Enabled: true, CarriedOver: true}, wantLink: true,
+				wantNext: services.CalendarFeedSwitchOutcome{Enabled: true, CarriedOver: true},
+			},
+			"the variable stays false": {choice: &off, wantLink: true},
+			"the fence file is removed": {
+				removeFenceFile: true,
+				want:            services.CalendarFeedSwitchOutcome{EndedByRestore: true},
+			},
+		} {
+			t.Run(fenceName+", "+stepName, func(t *testing.T) {
+				dbPath := filepath.Join(t.TempDir(), "feed-switch-declared.db")
+				fencePath := filepath.Join(t.TempDir(), "calendar-feed.fence")
+				file := &refusingFenceFile{CalendarFeedFenceFile: security.NewCalendarFeedFenceFile(fencePath)}
+				start := func(optOut bool, choice *bool, seed func(*db.Repositories)) (outcome services.CalendarFeedSwitchOutcome, armed bool) {
+					t.Helper()
+					database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: dbPath})
+					if err != nil {
+						t.Fatalf("OpenDatabase: %v", err)
+					}
+					defer closeDatabase(database)
+					repositories := db.NewRepositories(database)
+					fence := services.NewCalendarFeedRestoreFence(repositories.AppState, repositories.Users, file)
+					repositories = repositories.WithCalendarFeedFence(fence)
+					if seed != nil {
+						if _, err := enforceCalendarFeedRestoreFence(ctx, fence, optOut); err != nil {
+							t.Fatalf("arm the fence: %v", err)
+						}
+						seed(repositories)
+					}
+					pass, err := readCalendarFeedSwitch(ctx, repositories)
+					if err != nil {
+						t.Fatalf("read switch: %v", err)
+					}
+					fenceOutcome, err := enforceCalendarFeedRestoreFence(ctx, fence, optOut)
+					if err != nil {
+						t.Fatalf("restore fence: %v", err)
+					}
+					if outcome, err = pass.settle(ctx, fenceOutcome, choice); err != nil {
+						t.Fatalf("settle switch: %v", err)
+					}
+					if armed, err = repositories.Users.HasArmedCalendarFeed(ctx); err != nil {
+						t.Fatalf("read links: %v", err)
+					}
+					return outcome, armed
+				}
+
+				if got, armed := start(true, nil, func(repositories *db.Repositories) {
+					owner := seedOwner(t, repositories, "feed-switch-declared@example.com", 1)
+					if err := repositories.Users.SaveCalendarFeedToken(ctx, owner.ID, models.CalendarFeedTokenColumns{Selector: "selector", VerifierHash: "hash", VerifierMAC: "mac"}); err != nil {
+						t.Fatalf("arm feed: %v", err)
+					}
+				}); !got.CarriedOver || !armed {
+					t.Fatalf("upgrade start = %+v, armed=%v; want the feed carried over with its link", got, armed)
+				}
+				backup, err := os.ReadFile(dbPath)
+				if err != nil {
+					t.Fatalf("take backup: %v", err)
+				}
+
+				setBroken(file, true)
+				if got, armed := start(true, &off, nil); got.Enabled || armed {
+					t.Fatalf("switched-off start = %+v, armed=%v; want it off with no link", got, armed)
+				}
+				setBroken(file, false)
+
+				for _, suffix := range []string{"-wal", "-shm"} {
+					if err := os.Remove(dbPath + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("clear %s: %v", suffix, err)
+					}
+				}
+				if err := os.WriteFile(dbPath, backup, 0o600); err != nil {
+					t.Fatalf("restore backup: %v", err)
+				}
+				if step.removeFenceFile {
+					if err := os.Remove(fencePath); err != nil {
+						t.Fatalf("remove the fence file: %v", err)
+					}
+				}
+				if got, armed := start(false, step.choice, nil); got != step.want || armed != step.wantLink {
+					t.Fatalf("start over the restored backup = %+v, armed=%v; want %+v, armed=%v", got, armed, step.want, step.wantLink)
+				}
+				if got, _ := start(false, nil, nil); got != step.wantNext {
+					t.Fatalf("the start after that, variable unset = %+v; want %+v", got, step.wantNext)
+				}
+			})
+		}
+	}
+}
+
 // A start under CALENDAR_FEED_FENCE_OPTOUT whose fence cannot be written has
 // dropped the database half of the marker. Turning the feed off must not record
 // one again: with it, every later sign-out and password change is refused.
