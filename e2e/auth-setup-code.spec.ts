@@ -103,7 +103,7 @@ test('the first account of a server needs the code that the server prints', asyn
     };
 
     await page.goto('/register');
-    await submit('AAAA-AAAA-AAAA-AAAA');
+    await submit('AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA');
     await expect(
       page.locator('[data-auth-server-error][data-error-key="auth.error.setup_code_invalid"]')
     ).toBeVisible();
@@ -112,7 +112,7 @@ test('the first account of a server needs the code that the server prints', asyn
 
     // A slow query logs a line of its own to the same output.
     const printed = execFileSync(binary, ['setup-code'], { env, encoding: 'utf8' });
-    const code = /^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}$/m.exec(printed.replaceAll('\r', ''))?.[0];
+    const code = /^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){6}$/m.exec(printed.replaceAll('\r', ''))?.[0];
     expect(code).toBeDefined();
     await submit(code ?? '');
     await expectInlineRegisterRecoveryStep(page);
