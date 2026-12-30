@@ -10,17 +10,15 @@ file is the reviewed summary committed alongside the code.
 `651306882`: 3836 mutants, 3112 killed, 439 lived, 14 timed out, 271 not covered →
 **test efficacy 87.6%** (3112/3551), mutator coverage 92.9%.
 
-262 of the 439 survivors are triaged, in the round 4 section below; 177 are not: those in
-statistics, sign-in and secrets, and the rest of the package. The mutants no test executes
-are not triaged either. The score above was measured before the round 4 tests and changes
-only with the next full run. Everything after the round 4 section describes earlier runs.
+All 439 survivors are triaged, in the round 4 section below. The mutants no test executes
+are not. The score above was measured before the round 4 tests and changes only with the
+next full run. Everything after the round 4 section describes earlier runs.
 The July figures are not directly comparable: the package was 1753 mutants then, and since
 then each mutant runs only the tests that execute it, without the tests against Postgres.
 
-## Round 4 triage (2026-12-29): erasure, days, predictions
+## Round 4 triage (2026-12-30): the whole package
 
-The survivors of run 52344598956 in the files that erase or take back a day, save and show
-a day, calculate predictions, and show or send them. Line numbers are those of `651306882`.
+Every survivor of run 52344598956. Line numbers are those of `651306882`.
 
 | Files | Survivors | Now have a test | Equivalent | Decoration, no test |
 |-------|-----------|-----------------|------------|---------------------|
@@ -28,7 +26,10 @@ a day, calculate predictions, and show or send them. Line numbers are those of `
 | Days (10) | 44 | 29 | 15 | 0 |
 | Prediction calculation (9) | 53 | 15 | 38 | 0 |
 | Predictions shown and sent (11) | 146 | 84 | 42 | 20 |
-| **Total** | **262** | **141** | **101** | **20** |
+| Statistics (12) | 65 | 10 | 55 | 0 |
+| Sign-in and secrets (9) | 38 | 24 | 14 | 0 |
+| Export, import, settings, symptoms, outgoing messages (21) | 74 | 44 | 30 | 0 |
+| **Total** | **439** | **219** | **200** | **20** |
 
 None was put down to the Postgres tests the run leaves out.
 
@@ -59,6 +60,21 @@ in `cycles_long_period_test.go`. Survivors covered, by line:
   625 (column 40); `dashboard_view_service.go` 409, 412, 415, 418, 421, 424 (two), 427;
   `calendar_view_policy.go` 98, 120, 219; `webhook_reminder.go` 280, 417 (column 94);
   `calendar_view_service.go` 102; `cycle_day_reminder_service.go` 158.
+- `stats_bbt_previous_cycle.go` 26; `stats_cycle_history.go` 62, 86 (two);
+  `stats_cycle_insights.go` 339 (column 35); `stats_page_view_service.go` 225;
+  `stats_sex_activity_insights.go` 94, 107, 120 (two).
+- `attempt_limiter.go` 88, 270, 447 (two); `auth_attempt_policy.go` 126; `auth_service.go`
+  928; `auth_session_registry.go` 40, 94, 97, 122 (two), 125 (two), 167;
+  `field_ciphertext_rebinder.go` 229, 362; `oidc_login_service.go` 629; `password_hash.go`
+  51, 74; `password_policy.go` 183 (three), 190; `totp_disable.go` 43.
+- `calendar_feed_settings_service.go` 317; `egress_ledger.go` 619 (three);
+  `export_cycles.go` 85 (two), 86, 196, 207; `import_decode.go` 232 (three), 237, 241;
+  `import_service.go` 178, 685 (two); `onboarding_service.go` 101; `readiness_service.go`
+  38; `settings_shown_base.go` 33 (two); `symptom_name_policy.go` 52, 53;
+  `symptom_service.go` 275, 310; `webhook_delivery.go` 324 (two), 363;
+  `webhook_destination_display.go` 103 (three), 104 (four); `webhook_notify_service.go` 421,
+  467, 602, 636, 652, 732; `webhook_settings_cli.go` 163; `webhook_settings_service.go` 413,
+  417.
 
 `calendar_view_service.go:102` had a test written for it, but its history held no completed
 cycle, so the explanation it asks about was never built. The history now holds three.
@@ -110,6 +126,63 @@ the last one by hand.
 - *Guards no caller reaches.* `cycles.go:378` (two, entries 1–2 below);
   `cycle_signals.go:383`; `cycle_start_policy.go:214`, `:217`; `calendar_days.go:529`;
   `dashboard_cycle.go:1132`; `webhook_cycle_day_reminder.go:87`.
+
+*Equivalent in statistics.*
+
+- *Capacity of a `make`.* `stats_cycle_insights.go:182` (two); `stats_phase_insights.go:75`
+  (two); `stats_sex_activity_insights.go:106` (two).
+- *Minimum, maximum, "first n" and "last n".* `stats_cycle_factor_context.go:179`, `:208`,
+  `:227`, `:245`; `stats_cycle_insights.go:249`, `:285`, `:288`, `:312`;
+  `stats_cycle_ribbon.go:102`, `:153`, `:157`; `stats_history_statements.go:121`, `:164`;
+  `stats_phase_insights.go:291`; `stats_service.go:158`.
+- *Sorting distinct keys, or values just found unequal.* `stats_cycle_factor_context.go:241`,
+  `:243`; `stats_cycle_insights.go:245`, `:247`, `:308`, `:310`;
+  `stats_history_statements.go:262`, `:265`, `:268`, `:270`; `stats_phase_insights.go:287`,
+  `:289`; `stats_bbt_measurement_details.go:139` (every minute of the day has a rank of its
+  own).
+- *The boundary value does not occur.* The index never equals the length:
+  `stats_bbt_measurement_details.go:35`; `stats_bbt_previous_cycle.go:46`;
+  `stats_cycle_history.go:115`; `stats_cycle_insights.go:92`, `:183`, `:339` (column 49),
+  `:399`, `:574`; `stats_phase_insights.go:76`. A cycle is never 0 days long, and days before
+  its start are already left out: `stats_cycle_insights.go:187`, `:455`;
+  `stats_phase_insights.go:80`. A shift needs six earlier readings, so its first high day is
+  never day 2: `stats_cycle_insights.go:570`.
+- *Both branches give the same result.* `stats_bbt_measurement_details.go:147` (two), `:153`,
+  `:156` (the walk to the median stops, or sets the value again, at the same reading), `:174`
+  (minus zero), `:177` (half a day either way round); `stats_sex_activity_insights.go:117`
+  (day 29 falls into the last bucket by both formulas); `stats_view_policy.go:6`.
+
+*Equivalent in sign-in and secrets.*
+
+- *Capacity of a `make`.* `attempt_limiter.go:263` (the one caller passes at least as many
+  gates as counted keys, so the changed capacity is not negative), `:315` (two);
+  `auth_service.go:927` (two), `:960` (two).
+- `attempt_limiter.go:101`: a budget whose `PinFrom` equals its limit pins an entry that is
+  already blocked. `:398`: the generation counts down instead of up and stays unique. `:445`:
+  at exactly the trim size the longer way evicts nothing either. It counts the fullest scope
+  instead of the whole map, as it does for one entry more, so only the next sweep may come
+  later. `:465`: an excess of 0 deletes nothing.
+- `auth_service.go:953`: the lowest cost is set to itself. `:956`: at the current cost the
+  loop below adds nothing.
+- `field_ciphertext_rebinder.go:90`: with no previous key configured,
+  `OpenLegacyUnboundField` refuses the empty one.
+
+*Equivalent in the rest.*
+
+- *Capacity of a `make`.* `mood.go:16` (three).
+- *Minimum and maximum.* `export_cycles.go:240`; `onboarding_service.go:369`, `:379`, `:382`,
+  `:393`, `:396`, `:403`, `:406`; `onboarding_view_policy.go:28`, `:31`;
+  `webhook_delivery.go:348`; `webhook_settings_service.go:182`, `:185`.
+- *Sorting distinct keys, or values just found unequal.* `export_service.go:429`;
+  `import_service.go:789`; `symptom_duplicate_repair_service.go:128`;
+  `symptom_service.go:382`, `:384`, `:530`, `:658`.
+- *The boundary value does not occur.* `number_format.go:72` (a formatted number does not
+  begin with a point), `:88` (nor a language tag with a separator).
+- *Both branches give the same result.* `import_decode.go:101` (a name of exactly that length
+  is past every name rule and dropped later), `:108` (one more name is remembered, and
+  readers use a set), `:221` (the longer way copies nothing), `:255` (the text is cut one
+  byte later and is still past every rule); `settings_view_service.go:340` (today gives the
+  same date).
 
 ## v1.8.x exhaustive verification (2026-07-12)
 
