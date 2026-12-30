@@ -10,6 +10,7 @@ import {
   registerOwnerViaUI,
 } from './support/auth-helpers';
 import { acceptConfirmDialog, cancelConfirmDialog } from './support/confirm-dialog-helpers';
+import { dashboardSaveForm, pinDashboardClock } from './support/dashboard-helpers';
 import { fillDateField } from './support/date-field-helpers';
 import { localeText } from './support/locale-helpers';
 import { ensureNotesFieldVisible } from './support/note-helpers';
@@ -48,6 +49,22 @@ async function addReminder(page: Page, day: string, label: string): Promise<void
 /** Every value the page left in the browser's storage and address. */
 const leftBehind = (page: Page): Promise<string> =>
   page.evaluate(() => JSON.stringify([{ ...window.localStorage }, { ...window.sessionStorage }, document.cookie, window.location.href]));
+
+/**
+ * Presses `button` and waits for the whole answer to the PATCH that press sent.
+ * The page looks saved from the moment the request leaves: the Save button is
+ * disabled and the failure notice is gone. Left before the answer, Settings can
+ * drop the save, and the dashboard still asks.
+ */
+async function pressAndAwaitSave(page: Page, button: Locator, path: string): Promise<void> {
+  const [request] = await Promise.all([
+    page.waitForRequest((candidate) => candidate.method() === 'PATCH' && new URL(candidate.url()).pathname === path),
+    button.click(),
+  ]);
+  const response = await request.response();
+  expect(response?.status(), `PATCH ${path}`).toBe(200);
+  await response?.finished();
+}
 
 function countBrowserPrompts(page: Page): () => number {
   let prompts = 0;
@@ -206,13 +223,16 @@ test.describe('Settings keeps text typed beside another control', () => {
     release();
     await expect(page.locator('#settings-cycle-status .status-ok')).toBeVisible();
     await expect(field).toHaveValue(second);
+    // The edit enables the button while the save still runs.
+    await expect(save).not.toHaveAttribute('aria-busy', 'true');
     await expect(save).toBeEnabled();
 
     await insights(page).click();
     await expect(dialog(page)).toContainText(localeText('en', 'settings.draft.unsaved_prompt'));
     await cancelConfirmDialog(page);
-    await save.click();
-    await expect.poll(() => requests).toBe(2);
+    await pressAndAwaitSave(page, save, '/api/v1/users/current/cycle');
+    expect(requests).toBe(2);
+    await expect(save).not.toHaveAttribute('aria-busy', 'true');
     await expect(save).toBeDisabled();
     await page.reload();
     await expect(field).toHaveValue(second);
@@ -329,6 +349,7 @@ test('the dashboard asks before leaving once the server keeps refusing the save'
   );
   await registerAndOnboardWithStartDaysAgo(page, 'typed-dashboard', 10);
   const today = await todayISOFromDashboard(page);
+  await pinDashboardClock(page);
   await page.goto('/dashboard');
   const prompts = countBrowserPrompts(page);
   const notes = await ensureNotesFieldVisible(page, '#today-notes');
@@ -356,7 +377,8 @@ test('the dashboard asks before leaving once the server keeps refusing the save'
   await expect(notes).toHaveValue('refused twice');
 
   refusing = false;
-  await page.locator('[data-day-save-retry]').click();
+  await pressAndAwaitSave(page, page.locator('[data-day-save-retry]'), `/api/v1/days/${today}`);
+  await expect(dashboardSaveForm(page)).not.toHaveAttribute('data-autosave-dirty', 'true');
   await expect(page.locator('[data-day-save-failed]')).toHaveCount(0);
   await insights(page).click();
   await expect(page).toHaveURL(/\/stats/);
