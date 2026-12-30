@@ -387,6 +387,35 @@ func TestASVS_V6_2_5_PolicyDocStatesTheDenylistAsShipped(t *testing.T) {
 	}
 }
 
+// ASVS V6.1.2: the document names every source of the context words the policy
+// refuses, and the length below which a word is dropped.
+func TestASVS_V6_1_2_TheContextWordsAreDocumented(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "security", "auth-policy-and-rate-limits.md"))
+	if err != nil {
+		t.Fatalf("read the auth policy doc: %v", err)
+	}
+	item := ""
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(line, "- Context words:") {
+			item = line
+		}
+	}
+	if item == "" {
+		t.Fatal("the auth policy doc has no \"Context words\" item")
+	}
+	for _, claim := range []string{
+		"product name `" + productContextWord + "`",
+		"the account email's local part",
+		"its domain labels",
+		"the host of `PUBLIC_BASE_URL`",
+		"shorter than " + strconv.Itoa(minContextWordRunes) + " characters",
+	} {
+		if !strings.Contains(item, claim) {
+			t.Errorf("the \"Context words\" item does not state %q", claim)
+		}
+	}
+}
+
 // ASVS V6.2.11: a password containing a word specific to the product, the
 // account's email (local part or domain label) or the instance host is refused,
 // case-insensitively; the refusal reads as the common-password one to callers
