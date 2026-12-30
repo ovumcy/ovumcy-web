@@ -152,4 +152,5 @@ choosing: a field of that name in a request is ignored.
 ### Internal Tables
 
 No request sets a field of these and no answer shows one: `app_state`, `oidc_logout_states`,
-`operator_actions`, `register_pickup_tokens`.
+`operator_actions`, `register_pickup_tokens`, and `schema_migrations`, the list of applied database
+migrations, which only the migration runner writes.
