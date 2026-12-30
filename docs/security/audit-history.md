@@ -116,22 +116,35 @@ Counted under the rules stated for v3.0.0 below. It is not a certification: no A
 
 | Scope | Applicable | PASS | PARTIAL | FAIL | NOT TESTED | BLOCKED |
 | --- | --- | --- | --- | --- | --- | --- |
-| Level 1 | 58 | 53 | 4 | 0 | 1 | 0 |
-| Levels 1–2 | 192 | 175 | 16 | 0 | 1 | 0 |
+| Level 1 | 59 | 53 | 5 | 0 | 1 | 0 |
+| Levels 1–2 | 195 | 174 | 20 | 0 | 1 | 0 |
 
 Counted on `52933487` on 2026-12-26; V15.2.2 was measured again on `c5cf524d`, and the rows that the changes up to
 `337feff1` touch were checked again on it. No count moved. Rows that later changes do not touch are carried over, among them
 the proxy stacks, TLS to Postgres and key rotation.
 Level 3 was not counted again.
 
-Nine of the 16 PARTIAL rows depend on how the server is run, and the application cannot meet them alone: V12.3.1, V12.3.3,
-V13.2.1, V13.2.2, V13.2.4, V13.2.5, V13.3.1, V16.4.2 and V16.4.3 ([operator responsibilities](../self-hosted.md#operator-responsibilities-asvs-50)).
+Twelve of the 20 PARTIAL rows depend on how the server is run, and the application cannot meet them alone: V3.4.1, V4.1.2,
+V12.3.1, V12.3.3, V12.3.4, V13.2.1, V13.2.2, V13.2.4, V13.2.5, V13.3.1, V16.4.2 and V16.4.3 ([operator responsibilities](../self-hosted.md#operator-responsibilities-asvs-50)).
 Seven are limits of the application itself: V3.3.3, V3.5.3, V6.2.8, V6.3.3, V14.2.1, V14.3.1 and V16.2.1
-([known disclosures](known-disclosures.md), [security invariants](../SECURITY_INVARIANTS.md)). V12.2.2 needs a publicly trusted
+([known disclosures](known-disclosures.md), [security invariants](../SECURITY_INVARIANTS.md)). One is a gap in a document:
+the inventory of cryptography missed one line (V11.1.2). V12.2.2 needs a publicly trusted
 certificate and was not tested.
 
-**Note of 2026-12-29.** This count is being checked. The applicable requirements are being counted again, and a corrected
-number follows with the next results.
+**Corrected on 2026-12-30.** This section, the changelog and the release text said 175 of 192, with 16 PARTIAL, and 53 of 58 at
+level 1. That was wrong. Two requirements counted as met depend on how the server is run (V3.4.1, V4.1.2), the inventory of
+cryptography missed one line (V11.1.2), and three requirements left out as not applicable do apply: V5.2.3 and V7.2.3 are met,
+V12.3.4 depends on how the server is run. The application did not change. The counts for v3.0.0 below were made with the
+earlier list of applicable requirements and were not made again.
+
+The result, evidence and commit of every requirement on `main` are in
+[RELEASE_REQUIREMENTS.json](evidence/RELEASE_REQUIREMENTS.json) since 2026-12-30.
+
+### Open findings
+
+Counted again on 2026-12-29: no critical or high one, 10 medium, 111 low and 33 informational. The count takes in every round
+since v2.5.0, and accepted and documented findings too. Only weaknesses of the product are counted: a gap in a test or in a
+document is not one. The count for `main`, with the fixes made since, is in the same file under `findings`.
 
 ## v3.0.1 (2026-12-21)
 
@@ -158,8 +171,8 @@ release gate. Earlier releases, v2.5.0 included, do not.
 | 2026-12-19 | `main` `72f926b5` | Internal, AI-assisted re-audit of every change since v2.5.0, same method | No new critical, high or medium finding; 2 new low, 7 new informational |
 | 2026-12-19 to 12-21 | `main` up to the release commit | Release gate, internal and AI-assisted: adversarial review, detection and recovery review, delta security check, test-suite review, upgrade and restore drills | Every security finding fixed before the tag or accepted; no critical, high or medium finding open besides the accepted one below |
 
-**Correction of 2026-12-29.** The number of open findings given for these rounds, one medium, was too low. The open
-findings have been counted again, and a corrected number follows with the next results.
+**Correction of 2026-12-29.** The number of open findings given for these rounds, one medium, was too low. It was not counted
+again for v3.0.0; the count for v3.1.0 is [above](#open-findings).
 
 **The original 77 findings**, as the 2026-12-19 re-audit found them: 47 fixed, 5 partially fixed, 10
 accepted, 14 still open, 1 not applicable; none regressed. One of the medium ones, health data stored

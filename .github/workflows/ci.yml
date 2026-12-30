@@ -431,12 +431,17 @@ jobs:
       # <module>@version`, which is version-exact by construction and needs no
       # verify line.
       GO_LICENSES_VERSION: v1.6.0
+      # The generator of the results file, on `main` of ovumcy/ovumcy-app.
+      RESULTS_GENERATOR_COMMIT: 828bd1aab057486397b427feb7ae9c20c6dfb345
 
     steps:
+      # The requirement table names commits and is checked against the history
+      # and the release tags, so a shallow checkout is refused below.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       # The published binary is built by the Dockerfile's builder stage; every
       # job in this workflow builds and tests with the toolchain named by
@@ -493,6 +498,28 @@ jobs:
           fi
 
           echo "builder toolchain golang:${builder_tag} matches go.mod's \`${directive}\` directive (${wanted})."
+
+      - name: Setup Node.js for the results generator
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # Every requirement has a status, a full commit from this history, a date
+      # and evidence that exists; a PASS has a test or a run that passed. The
+      # generator needs no package. It takes every named test as passed: that a
+      # named test exists is held by scripts/ciguards.
+      - name: Requirement table and evidence register
+        shell: bash
+        run: |
+          set -euo pipefail
+          generator="$RUNNER_TEMP/results-generator"
+          git init --quiet "$generator"
+          git -C "$generator" fetch --quiet --depth 1 https://github.com/ovumcy/ovumcy-app "$RESULTS_GENERATOR_COMMIT"
+          git -C "$generator" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$generator" rev-parse HEAD)" = "$RESULTS_GENERATOR_COMMIT"
+          node "$generator/scripts/security-evidence/release-results.mjs" check --product web --repo . \
+            --table docs/security/evidence/RELEASE_REQUIREMENTS.json \
+            --evidence docs/security/evidence/EVIDENCE_REGISTER.json
 
       - name: Setup Go
         id: setup-go
@@ -1357,7 +1384,7 @@ jobs:
           compiled_re='(\.go$|^go\.mod$|^go\.sum$|^\.github/)'
           runbook_re='^docs/self-hosted\.md$'
           licenses_re='^THIRD_PARTY_LICENSES\.md$'
-          doc_reader_re='^(docs/(openapi\.yaml|SECURITY_INVARIANTS\.md|gdpr\.md|notifications\.md|security/|examples/)|\.clusterfuzzlite/build\.sh$|README\.md$|CHANGELOG\.md$|SECURITY\.md$|changelog\.d/)'
+          doc_reader_re='^(docs/(openapi\.yaml|SECURITY_INVARIANTS\.md|gdpr\.md|notifications\.md|oidc\.md|security/|examples/)|\.clusterfuzzlite/build\.sh$|README\.md$|CHANGELOG\.md$|SECURITY\.md$|changelog\.d/)'
 
           # The list arrives as a file the diff action wrote, never through
           # `env:` (one env string is capped at 128 KiB). No path, or a file
