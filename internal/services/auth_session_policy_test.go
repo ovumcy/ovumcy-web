@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/base64"
 	"errors"
 	"testing"
 	"time"
@@ -32,6 +33,38 @@ func TestBuildAndParseAuthSessionToken(t *testing.T) {
 	}
 	if claims.SessionID == "" {
 		t.Fatal("expected auth session token to carry a session id")
+	}
+}
+
+// ASVS V7.2.3: the session id inside the signed token is looked up in the
+// registry on every request, so it is a reference token: 128 random bits, never
+// issued twice. That the bits come from crypto/rand is held by
+// TestASVS_V11_1_2_TheCryptographicInventoryCoversTheCode in internal/api.
+func TestASVS_V7_2_3_ASessionIDCarries128RandomBits(t *testing.T) {
+	seen := map[string]bool{}
+	var set, cleared [16]byte
+	for range 1000 {
+		id, err := GenerateAuthSessionID()
+		if err != nil {
+			t.Fatalf("GenerateAuthSessionID() error: %v", err)
+		}
+		raw, err := base64.RawURLEncoding.DecodeString(id)
+		if err != nil || len(raw) != 16 {
+			t.Fatalf("session id %q decodes to %d bytes (%v), want 16", id, len(raw), err)
+		}
+		if seen[id] {
+			t.Fatalf("session id %q was issued twice", id)
+		}
+		seen[id] = true
+		for index, value := range raw {
+			set[index] |= value
+			cleared[index] |= ^value
+		}
+	}
+	for index := range set {
+		if set[index] != 0xff || cleared[index] != 0xff {
+			t.Errorf("byte %d of a session id has a bit that never changes", index)
+		}
 	}
 }
 
