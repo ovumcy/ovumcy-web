@@ -559,21 +559,21 @@
     document.body.dataset.settingsDraftLeaveGuardBound = "1";
 
     // From the request to its answer a pressed Save is not stored yet, and a
-    // page that leaves cancels it. The answer is read before a reload it asks
-    // for starts, so that reload is not asked about.
+    // page that leaves cancels it. Capture: a language change reloads from a
+    // bubbling before:response listener, and that reload is not asked about.
     document.addEventListener(HTMX_EVENT.beforeRequest, function (event) {
       var detail = htmxDetail(event);
       if (detail.elt && detail.elt.matches && detail.elt.matches("form[data-settings-draft-form]")) {
         detail.elt.__ovumcySettingsSaveInFlight = detail.ctx;
       }
     });
-    [HTMX_EVENT.responseRead, HTMX_EVENT.requestDone].forEach(function (name) {
+    [HTMX_EVENT.beforeResponse, HTMX_EVENT.requestDone].forEach(function (name) {
       document.addEventListener(name, function (event) {
         var detail = htmxDetail(event);
         if (detail.elt && detail.elt.__ovumcySettingsSaveInFlight === detail.ctx) {
           detail.elt.__ovumcySettingsSaveInFlight = null;
         }
-      });
+      }, true);
     });
 
     window.addEventListener("beforeunload", function (event) {

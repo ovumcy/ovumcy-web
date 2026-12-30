@@ -444,8 +444,8 @@ for (const [card, { field, first }] of Object.entries(EDITS_DURING_A_SAVE)) {
 
       assert.equal(form.dataset.settingsDraftNavigating, "1", "the submit hands the save to htmx");
       assert.equal(unload(dom.window), true, "a save without an answer is unsaved");
-      send("htmx:after:request");
-      assert.equal(unload(dom.window), false, "an answered save does not ask about its own reload");
+      send("htmx:before:response");
+      assert.equal(unload(dom.window), false, "an answered save does not ask");
       await settle();
 
       assert.deepEqual(describe(calls()), [], "htmx owns that request; the unload path issues none of its own");
@@ -453,6 +453,22 @@ for (const [card, { field, first }] of Object.entries(EDITS_DURING_A_SAVE)) {
       dom.window.close();
     }
   });
+}
+
+// jsdom cannot navigate; it reports the attempt on its virtual console. Each
+// report is recorded with whether leaving at that moment raised the prompt.
+function recordNavigations(window) {
+  const prompted = [];
+  const virtualConsole = window._settings.virtualConsole;
+  const forward = virtualConsole.emit.bind(virtualConsole);
+  virtualConsole.emit = (type, error, ...rest) => {
+    if (type === "jsdomError" && error && error.message === "Not implemented: navigation to another Document") {
+      prompted.push(unload(window));
+      return true;
+    }
+    return forward(type, error, ...rest);
+  };
+  return prompted;
 }
 
 test("a save still running when the owner agrees to leave is not asked about twice", async () => {
@@ -466,24 +482,41 @@ test("a save still running when the owner agrees to leave is not asked about twi
     const detail = htmx4Detail({ elt: form, request: { body: new window.FormData(form) } });
     form.dispatchEvent(new window.CustomEvent("htmx:before:request", { detail, bubbles: true }));
     window.__ovumcyOpenConfirm = () => Promise.resolve(true);
-    // jsdom cannot navigate; it reports the attempt on its virtual console.
-    let navigations = 0;
-    const virtualConsole = window._settings.virtualConsole;
-    const forward = virtualConsole.emit.bind(virtualConsole);
-    virtualConsole.emit = (type, error, ...rest) => {
-      if (type === "jsdomError" && error && error.message === "Not implemented: navigation to another Document") {
-        navigations += 1;
-        return true;
-      }
-      return forward(type, error, ...rest);
-    };
+    const prompted = recordNavigations(window);
 
     window.document.getElementById("leave-link").click();
     await settle();
 
-    assert.equal(navigations, 1, "the link is followed");
+    assert.deepEqual(prompted, [false], "the link is followed and the answer already given stands");
+  } finally {
+    dom.window.close();
+  }
+});
 
-    assert.equal(unload(window), false, "the answer given to the page's own question stands");
+test("a language change reloads the page without asking", async () => {
+  const { dom } = await loadSettings();
+  try {
+    const { window } = dom;
+    const form = draftForm(window, "interface");
+    const russian = form.querySelector('[name="language"][value="ru"]');
+    russian.checked = true;
+    fire(russian, "change");
+    fire(form, "submit");
+    const headers = { "HX-Refresh": "true", "HX-Redirect": "/settings#settings-interface-status" };
+    const detail = htmx4Detail({
+      elt: form,
+      request: { body: new window.FormData(form) },
+      xhr: { status: 200, responseText: "", getResponseHeader: (name) => headers[name] || null },
+    });
+    const send = (name) =>
+      form.dispatchEvent(new window.CustomEvent(name, { detail, bubbles: true, cancelable: true }));
+    send("htmx:before:request");
+    const prompted = recordNavigations(window);
+
+    // htmx goes no further once the app has taken the reload over.
+    assert.equal(send("htmx:before:response"), false);
+
+    assert.deepEqual(prompted, [false], "the reload the save asked for starts without a question");
   } finally {
     dom.window.close();
   }

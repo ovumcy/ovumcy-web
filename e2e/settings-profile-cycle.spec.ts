@@ -721,7 +721,12 @@ test.describe('Settings: profile and cycle', () => {
     const saveAnswered = page.waitForResponse('**/api/v1/users/current/tracking');
     releaseSave();
     expect((await saveAnswered).ok()).toBe(true);
-    await expect(page.locator('[data-settings-tracking-save]')).toBeDisabled();
+    // Not the Save button: it is disabled while the request runs, too.
+    await expect(page.locator('#settings-tracking-status .status-ok')).toBeVisible();
+    await expect(page.locator('form[data-settings-draft-form="tracking"]')).toHaveAttribute(
+      'data-settings-draft-dirty',
+      'false',
+    );
 
     // The answered save is stored, and leaving asks nothing more.
     await page.reload();
