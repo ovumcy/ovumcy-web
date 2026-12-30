@@ -746,7 +746,7 @@ func resolveSecretKey() (string, error) {
 		return "", fmt.Errorf("SECRET_KEY cannot use placeholder value %q", secret)
 	}
 	if len(secret) < 32 {
-		return "", fmt.Errorf("SECRET_KEY must be at least 32 characters")
+		return "", fmt.Errorf("SECRET_KEY must be at least 32 bytes")
 	}
 	if warning := secretKeyWeaknessWarning(secret); warning != "" {
 		log.Print(warning)

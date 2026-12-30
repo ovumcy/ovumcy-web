@@ -216,7 +216,7 @@ func TestASVS_V11_2_2_ReencryptFieldsRewritesAndSaysThePreviousKeyCanGo(t *testi
 		t.Fatalf("run: %v", err)
 	}
 	for _, column := range []string{models.FieldColumnTOTPSecret, models.FieldColumnWebhookURL, models.FieldColumnOIDCLogoutIDTokenHint} {
-		want := column + ": 1 rewritten, 0 already under the current key, 0 left untouched (no configured key opens them), 0 changed during the run\n"
+		want := column + ": 1 rewritten, 0 already under the current key, 0 left untouched (no configured key opens them, or they were copied or moved), 0 changed during the run\n"
 		if !strings.Contains(output, want) {
 			t.Fatalf("output lacks %q: %q", want, output)
 		}
@@ -270,7 +270,7 @@ func TestASVS_V11_2_2_ReencryptFieldsFailsWhenARowStaysUnreadable(t *testing.T) 
 		if !strings.Contains(output, models.FieldColumnTOTPSecret+": 0 rewritten, 0 already under the current key, 1 left untouched") {
 			t.Fatalf("output: %q", output)
 		}
-		if !strings.Contains(output, "1 stored field(s) open under neither key") || strings.Contains(output, "safe to remove") {
+		if !strings.Contains(output, "1 stored field(s) were left as they are: neither key opens them") || strings.Contains(output, "safe to remove") {
 			t.Fatalf("a field no key opens must not read as a finished rotation: %q", output)
 		}
 		requireNoValues(t, output+err.Error(), elsewhere, stray, rotationCLISeed)
@@ -279,6 +279,34 @@ func TestASVS_V11_2_2_ReencryptFieldsFailsWhenARowStaysUnreadable(t *testing.T) 
 		}
 	}
 	requireOutcomes(t, fixture.journalOutcomes(t), models.OperatorActionOutcomeFailed, models.OperatorActionOutcomeRefused)
+}
+
+// A value copied from another account does open under a configured key, so the
+// text may not say only that no key opens it.
+func TestASVS_V11_2_2_ReencryptFieldsNamesACopiedValueAsACause(t *testing.T) {
+	t.Parallel()
+
+	fixture := seedRotationFixture(t, testWebhookSecretKey)
+	copied := sealCLIValue(t, rotatedCLIValue, rotationCLISeed, fmt.Sprintf("ovumcy.field.totp_secret:%d", fixture.owner.ID+1))
+	storeTOTP(t, fixture.databasePath, fixture.owner.ID, copied)
+	recordServerStart(t, fixture.databasePath, rotatedCLIValue)
+
+	output, err := fixture.run(rotatedCLIValue, testWebhookSecretKey)
+	if err == nil || !strings.Contains(err.Error(), "1 stored field(s) could not be rewritten") {
+		t.Fatalf("run = %v, want the copied row reported", err)
+	}
+	for _, want := range []string{
+		"1 left untouched (no configured key opens them, or they were copied or moved)",
+		"1 stored field(s) were left as they are: neither key opens them, or they were copied or moved from another account or column",
+	} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("the output lacks %q: %q", want, output)
+		}
+	}
+	requireNoValues(t, output+err.Error(), copied, rotationCLISeed)
+	if fixture.stored(t)[0] != copied {
+		t.Fatal("the copied row was changed")
+	}
 }
 
 // unboundCLIValue is a two-factor secret as an early release stored it, with
