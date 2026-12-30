@@ -1,6 +1,8 @@
 package security
 
 import (
+	"bytes"
+	"encoding/base32"
 	"regexp"
 	"strings"
 	"testing"
@@ -58,9 +60,18 @@ func TestSetupCodeMatchesOnlyItsOwnServer(t *testing.T) {
 	}
 }
 
-// The code is shown to a person, so it must not be derived under the label of a
-// key that signs or hides something else.
-func TestSetupCodeHasAKeyLabelOfItsOwn(t *testing.T) {
+// The code is shown to a person, so it must not be the beginning of a key that
+// signs or hides something else.
+func TestSetupCodeIsNoPartOfAnotherKey(t *testing.T) {
+	secretKey := []byte("first-secret-key")
+	code, err := SetupCode(secretKey)
+	if err != nil {
+		t.Fatalf("SetupCode: %v", err)
+	}
+	shown, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(foldSetupCode(code))
+	if err != nil {
+		t.Fatalf("decode the code: %v", err)
+	}
 	for name, label := range map[string]string{
 		"auth session":        AuthSessionTokenKeyLabel,
 		"password reset":      PasswordResetTokenKeyLabel,
@@ -68,8 +79,12 @@ func TestSetupCodeHasAKeyLabelOfItsOwn(t *testing.T) {
 		"field rebind digest": FieldRebindDigestKeyLabel,
 		"day form account":    DayFormAccountKeyLabel,
 	} {
-		if SetupCodeKeyLabel == label {
-			t.Errorf("the setup code shares its key label with %s", name)
+		key, err := DeriveTokenSigningKey(secretKey, label)
+		if err != nil {
+			t.Fatalf("derive the %s key: %v", name, err)
+		}
+		if bytes.HasPrefix(key, shown) {
+			t.Errorf("the setup code gives away the beginning of the %s key", name)
 		}
 	}
 }
