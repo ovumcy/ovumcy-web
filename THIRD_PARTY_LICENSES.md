@@ -70,6 +70,11 @@ file, so a row can name a subpackage (`golang.org/x/net/idna`) or appear beside 
 | `modernc.org/sqlite/lib` | BSD-3-Clause | [license text](https://gitlab.com/cznic/sqlite/blob/v1.64.0/LICENSE) |
 <!-- END GO MODULE LICENSES -->
 
+`modernc.org/libc` also contains code and data of other projects: the Go standard library, musl libc, go-netdb and
+NixOS/nixpkgs. Their notices and license texts are in the module's
+[LICENSE-3RD-PARTY.md](https://gitlab.com/cznic/libc/-/blob/master/LICENSE-3RD-PARTY.md); the copy for the version
+in use lies beside the license text linked in the table.
+
 ## htmx
 
 - **Project:** [htmx](https://htmx.org) ([source](https://github.com/bigskysoftware/htmx))

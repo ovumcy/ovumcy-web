@@ -27,7 +27,7 @@ Level 2 is special-category data under GDPR Art. 9. Level 3 is personal data und
 | Erasure | With the account | Clear data, or with the account | With the account | Not tied to an account |
 | Backups | Treat a backup as level 1 and keep `SECRET_KEY` apart from it | As level 1 | As level 1 | As level 1 |
 
-**Why health data is not encrypted by Ovumcy.** The server needs it to draw the calendar and calculate predictions, so its key would sit on the same machine. It would not protect against someone who controls that machine. Disk or volume encryption protects a lost disk or a copied volume without changing the app; a database backup copied elsewhere needs its own encryption.
+**Why health data is not encrypted by Ovumcy.** The server needs it to draw the calendar and calculate predictions, so the key would have to be on the same machine, and encryption would not protect against someone who controls that machine. It would protect a copy of the database that leaks without the key, such as a backup. Ovumcy does not offer that protection: its queries compare the stored days by value and date, and a lost key would mean a lost health record. Whoever holds a copy of the database can therefore read the health data in it. Disk or volume encryption protects a lost disk without changing the app, and every backup copied elsewhere needs its own encryption ([Encrypting Backups](../self-hosted.md#encrypting-backups)).
 
 ## Data Inventory
 
