@@ -52,7 +52,7 @@ func TestResolveSecretKey(t *testing.T) {
 	t.Run("rejects short environment secrets", func(t *testing.T) {
 		t.Setenv("SECRET_KEY_FILE", "")
 		t.Setenv("SECRET_KEY", "too-short-secret")
-		assertResolveSecretKeyError(t, "at least 32 characters")
+		assertResolveSecretKeyError(t, "at least 32 bytes")
 	})
 
 	t.Run("accepts a valid environment secret", func(t *testing.T) {
@@ -229,7 +229,7 @@ func TestResolveSecretKey(t *testing.T) {
 	t.Run("rejects short SECRET_KEY_FILE values", func(t *testing.T) {
 		t.Setenv("SECRET_KEY", "")
 		t.Setenv("SECRET_KEY_FILE", writeSecretKeyFile(t, "too-short-secret\n"))
-		assertResolveSecretKeyError(t, "at least 32 characters")
+		assertResolveSecretKeyError(t, "at least 32 bytes")
 	})
 }
 
