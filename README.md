@@ -84,7 +84,7 @@ docker compose up -d
 
 The compose file reads the app secret from `./secrets/ovumcy_secret_key` (`SECRET_KEY_FILE`), so it never shows in `docker inspect`, and refuses to start until that file exists. To pass `SECRET_KEY` in `.env` instead, delete the `secrets:` blocks from the compose file. An existing instance upgrading from `SECRET_KEY` in `.env` puts its current key in the file, never a new one: see [Self-hosted guide](docs/self-hosted.md#reverse-proxy-examples).
 
-Then open `http://127.0.0.1:8080` and create the first account. A release after v3.1.0 asks there for a setup code, so that only somebody who runs the server can open its first account. This prints it:
+Then open `http://127.0.0.1:8080` and create the first account. A release after v3.1.0 asks there for a setup code, so that only somebody who runs the server can open its first account. v3.1.0 itself asks for none: do not run the command below there, that release does not know it and would start a second server in the container. On a later release this prints the code:
 
 ```bash
 docker compose exec ovumcy /app/ovumcy setup-code
