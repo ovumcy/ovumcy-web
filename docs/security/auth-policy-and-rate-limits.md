@@ -153,9 +153,9 @@ Plus per-account, identity-keyed budgets enforced by `AuthAttemptPolicy` (`inter
   spending it. It is counted while it is in flight, though, and a request the row answers `429`
   itself keeps its count, so concurrent refused requests can keep the row exhausted until the
   window ends.
-- TOTP login challenge: 5 failures / 15 minutes, for one account from all clients together. What that
-  leaves to guessing: a code has six digits, and at most two of the million possible ones are valid at a
-  time (the current 30-second step and the one before it). Someone who already has the password gets 480
+- TOTP login challenge: 5 failures / 15 minutes, counted for the client and also for the account, over all
+  clients together. What that leaves to guessing: a code has six digits, and at most two of the million
+  possible ones are valid at a time (the current 30-second step and the one before it). Someone who already has the password gets 480
   guesses a day, so guessing without a pause succeeds with a chance of about 0.1 % in a day, 3 % in 30 days
   and 30 % in a year. With `TOTP_ACCEPT_NEXT_CODE=true` three codes are valid, and the year comes to about
   41 %. Restarting the server empties the count. Each wrong code leaves an `auth.2fa` line with
