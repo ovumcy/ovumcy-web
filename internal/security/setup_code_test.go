@@ -21,8 +21,8 @@ func TestSetupCodeIsStablePerKeyAndTypable(t *testing.T) {
 	if err != nil || other == first {
 		t.Fatalf("another key must give another code")
 	}
-	if !regexp.MustCompile(`^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$`).MatchString(first) {
-		t.Fatalf("the code is not four groups of four typable characters")
+	if !regexp.MustCompile(`^[A-Z2-7]{4}(-[A-Z2-7]{4}){6}$`).MatchString(first) {
+		t.Fatalf("the code is not seven groups of four typable characters")
 	}
 }
 
@@ -57,6 +57,30 @@ func TestSetupCodeMatchesOnlyItsOwnServer(t *testing.T) {
 		if SetupCodeMatches(key, typed) {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// ASVS V11.5.1: a value that nobody may guess has at least 128 bits. The groups
+// typed are counted too: a code that decodes to less than it shows is refused here.
+func TestASVS_V11_5_1_TheSetupCodeHasAtLeast128Bits(t *testing.T) {
+	secretKey := []byte("first-secret-key")
+	code, err := SetupCode(secretKey)
+	if err != nil {
+		t.Fatalf("SetupCode: %v", err)
+	}
+	shown, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(foldSetupCode(code))
+	if err != nil {
+		t.Fatalf("decode the code: %v", err)
+	}
+	key, err := DeriveTokenSigningKey(secretKey, SetupCodeKeyLabel)
+	if err != nil {
+		t.Fatalf("derive the key: %v", err)
+	}
+	if bits := len(shown) * 8; bits < 128 || !bytes.HasPrefix(key, shown) {
+		t.Fatalf("the code carries %d bits of its key, want at least 128", bits)
+	}
+	if SetupCodeMatches(secretKey, code[:len("AAAA-AAAA-AAAA-AAAA")]) {
+		t.Fatal("the first 80 bits of the code are enough")
 	}
 }
 

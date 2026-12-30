@@ -12,9 +12,9 @@ import (
 const SetupCodeKeyLabel = "ovumcy.setup-code.v1" // #nosec G101 -- public HKDF info label, not a secret; the key material is SECRET_KEY.
 
 const (
-	// setupCodeBytes is 80 bits: sixteen base32 characters, short enough to type
-	// and far past guessing under the sign-up rate limit.
-	setupCodeBytes     = 10
+	// setupCodeBytes is 136 bits. ASVS V11.5.1 asks for at least 128, and 17
+	// bytes fill seven whole groups: 28 base32 characters.
+	setupCodeBytes     = 17
 	setupCodeGroupSize = 4
 )
 
