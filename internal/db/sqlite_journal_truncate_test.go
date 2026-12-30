@@ -216,6 +216,9 @@ func TestSQLiteJournalTruncateStopsWaitingForAConnection(t *testing.T) {
 	if err := truncateSQLiteJournal(left, database, sqliteJournalConnectionWait); err != nil {
 		t.Fatalf("with a free connection the next cut completes, client gone or not, got %v", err)
 	}
+	if inUse := pool.Stats().InUse; inUse != 0 {
+		t.Fatalf("a finished cut keeps %d connection(s) of the pool", inUse)
+	}
 }
 
 func TestSQLiteJournalTruncateWarnsOnlyOnAnIncompleteCut(t *testing.T) {
