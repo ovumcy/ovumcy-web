@@ -58,6 +58,22 @@ func TestSetupCodeMatchesOnlyItsOwnServer(t *testing.T) {
 	}
 }
 
+// The code is shown to a person, so it must not be derived under the label of a
+// key that signs or hides something else.
+func TestSetupCodeHasAKeyLabelOfItsOwn(t *testing.T) {
+	for name, label := range map[string]string{
+		"auth session":        AuthSessionTokenKeyLabel,
+		"password reset":      PasswordResetTokenKeyLabel,
+		"account reference":   AuditAccountRefKeyLabel,
+		"field rebind digest": FieldRebindDigestKeyLabel,
+		"day form account":    DayFormAccountKeyLabel,
+	} {
+		if SetupCodeKeyLabel == label {
+			t.Errorf("the setup code shares its key label with %s", name)
+		}
+	}
+}
+
 func TestSetupCodeWithoutAKeyIsRefused(t *testing.T) {
 	if _, err := SetupCode(nil); err == nil {
 		t.Fatal("a code was derived from no key")
