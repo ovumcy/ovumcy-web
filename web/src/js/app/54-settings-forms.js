@@ -371,6 +371,12 @@
     return forms.length ? forms[0] : null;
   }
 
+  function settingsDraftSaveInFlight() {
+    return Array.prototype.some.call(document.querySelectorAll("form[data-settings-draft-form]"), function (form) {
+      return !!form.__ovumcySettingsSaveInFlight;
+    });
+  }
+
   function confirmSettingsDraftDiscard(form, onAccept) {
     var message = String(form && form.getAttribute ? form.getAttribute("data-settings-unsaved-prompt") || "" : "");
     var acceptLabel = String(form && form.getAttribute ? form.getAttribute("data-settings-unsaved-accept") || "" : "");
@@ -486,6 +492,10 @@
         agreeToLeaveForm(form);
         continue;
       }
+      if (form) {
+        // The owner has just agreed to leave it: the browser does not ask again.
+        form.__ovumcySettingsSaveInFlight = null;
+      }
       if (form && typeof form.__ovumcySettingsDraftReset === "function") {
         form.__ovumcySettingsDraftReset();
         continue;
@@ -548,8 +558,26 @@
     }
     document.body.dataset.settingsDraftLeaveGuardBound = "1";
 
+    // From the request to its answer a pressed Save is not stored yet, and a
+    // page that leaves cancels it. The answer is read before a reload it asks
+    // for starts, so that reload is not asked about.
+    document.addEventListener(HTMX_EVENT.beforeRequest, function (event) {
+      var detail = htmxDetail(event);
+      if (detail.elt && detail.elt.matches && detail.elt.matches("form[data-settings-draft-form]")) {
+        detail.elt.__ovumcySettingsSaveInFlight = detail.ctx;
+      }
+    });
+    [HTMX_EVENT.responseRead, HTMX_EVENT.requestDone].forEach(function (name) {
+      document.addEventListener(name, function (event) {
+        var detail = htmxDetail(event);
+        if (detail.elt && detail.elt.__ovumcySettingsSaveInFlight === detail.ctx) {
+          detail.elt.__ovumcySettingsSaveInFlight = null;
+        }
+      });
+    });
+
     window.addEventListener("beforeunload", function (event) {
-      if (!firstDirtySettingsDraftForm()) {
+      if (!firstDirtySettingsDraftForm() && !settingsDraftSaveInFlight()) {
         return;
       }
 

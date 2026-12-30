@@ -417,23 +417,73 @@ for (const [card, { save, field, first, second }] of Object.entries(EDITS_DURING
   }
 }
 
-// A save already under way is the one moment the guard stands down (the form is
-// marked navigating for 1.5 s so the prompt does not fight htmx). Leaving in that
-// window must still add nothing of its own to the wire.
-test("leaving while a settings save is under way adds no second request", async () => {
-  const { dom, calls } = await loadSettings();
+// A pressed Save without an answer yet is cancelled by the page leaving, so it
+// asks; once the answer is read, the reload that answer may start does not.
+// Either way the unload path adds nothing of its own to the wire.
+for (const [card, { field, first }] of Object.entries(EDITS_DURING_A_SAVE)) {
+  test(`${card}: leaving asks until the save has its answer, and sends nothing`, async () => {
+    const { dom, calls } = await loadSettings();
+    try {
+      const form = draftForm(dom.window, card);
+      const control = form.querySelector(field);
+      if (control.type === "range") {
+        control.value = first;
+      } else {
+        control.checked = true;
+      }
+      fire(control, "input");
+      fire(control, "change");
+      fire(form, "submit");
+      const detail = htmx4Detail({
+        elt: form,
+        request: { body: new dom.window.FormData(form) },
+        xhr: { status: 200, responseText: "" },
+      });
+      const send = (name) => form.dispatchEvent(new dom.window.CustomEvent(name, { detail, bubbles: true }));
+      send("htmx:before:request");
+
+      assert.equal(form.dataset.settingsDraftNavigating, "1", "the submit hands the save to htmx");
+      assert.equal(unload(dom.window), true, "a save without an answer is unsaved");
+      send("htmx:after:request");
+      assert.equal(unload(dom.window), false, "an answered save does not ask about its own reload");
+      await settle();
+
+      assert.deepEqual(describe(calls()), [], "htmx owns that request; the unload path issues none of its own");
+    } finally {
+      dom.window.close();
+    }
+  });
+}
+
+test("a save still running when the owner agrees to leave is not asked about twice", async () => {
+  const { dom } = await loadSettings();
   try {
-    const form = draftForm(dom.window, "tracking");
+    const { window } = dom;
+    const form = draftForm(window, "tracking");
     const bbt = form.querySelector('input[name="track_bbt"]');
     bbt.checked = true;
     fire(bbt, "change");
-    fire(form, "submit");
+    const detail = htmx4Detail({ elt: form, request: { body: new window.FormData(form) } });
+    form.dispatchEvent(new window.CustomEvent("htmx:before:request", { detail, bubbles: true }));
+    window.__ovumcyOpenConfirm = () => Promise.resolve(true);
+    // jsdom cannot navigate; it reports the attempt on its virtual console.
+    let navigations = 0;
+    const virtualConsole = window._settings.virtualConsole;
+    const forward = virtualConsole.emit.bind(virtualConsole);
+    virtualConsole.emit = (type, error, ...rest) => {
+      if (type === "jsdomError" && error && error.message === "Not implemented: navigation to another Document") {
+        navigations += 1;
+        return true;
+      }
+      return forward(type, error, ...rest);
+    };
 
-    assert.equal(form.dataset.settingsDraftNavigating, "1", "the submit hands the save to htmx");
-    assert.equal(unload(dom.window), false, "a save in flight is not an unsaved draft");
+    window.document.getElementById("leave-link").click();
     await settle();
 
-    assert.deepEqual(describe(calls()), [], "htmx owns that request; the unload path issues none of its own");
+    assert.equal(navigations, 1, "the link is followed");
+
+    assert.equal(unload(window), false, "the answer given to the page's own question stands");
   } finally {
     dom.window.close();
   }

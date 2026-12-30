@@ -683,6 +683,52 @@ test.describe('Settings: profile and cycle', () => {
     await expect(page.locator('[data-settings-tracking-discard]')).toBeDisabled();
   });
 
+  test('a reload while a pressed Save has no answer yet asks first, and staying keeps the change', async ({ page }) => {
+    await registerOwnerAndOpenSettings(page, 'settings-reload-mid-save', 'settings-tracking');
+
+    let releaseSave: () => void = () => undefined;
+    const saveReleased = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    await page.route('**/api/v1/users/current/tracking', async (route) => {
+      await saveReleased;
+      // A request the reload cancelled cannot be continued; that is the loss
+      // the read-back below reports.
+      await route.continue().catch(() => undefined);
+    });
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.type());
+      void dialog.dismiss();
+    });
+
+    const trackBBT = page.locator('#settings-tracking input[name="track_bbt"]');
+    await expect(trackBBT).not.toBeChecked();
+    await trackBBT.check();
+    const saveSent = page.waitForRequest('**/api/v1/users/current/tracking');
+    await page.locator('[data-settings-tracking-save]').click();
+    await saveSent;
+
+    // Started from the page: a dismissed question leaves page.reload() waiting
+    // for a navigation that never comes.
+    await page.evaluate(() => {
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 0);
+    });
+    await expect.poll(() => dialogs, { message: 'leaving while the save is open asks first' }).toEqual(['beforeunload']);
+
+    const saveAnswered = page.waitForResponse('**/api/v1/users/current/tracking');
+    releaseSave();
+    expect((await saveAnswered).ok()).toBe(true);
+    await expect(page.locator('[data-settings-tracking-save]')).toBeDisabled();
+
+    // The answered save is stored, and leaving asks nothing more.
+    await page.reload();
+    await expect(trackBBT).toBeChecked();
+    expect(dialogs).toEqual(['beforeunload']);
+  });
+
   test('the avoid-pregnancy warning follows the goal choice, a discard, and the saved goal', async ({
     page,
   }) => {
