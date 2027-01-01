@@ -3059,9 +3059,6 @@ jobs:
     needs: [approve-release, publish, verify-mirror]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && needs.approve-release.result == 'success' && needs.publish.result == 'success' && needs.verify-mirror.result == 'success' }}
     uses: ./.github/workflows/release-binaries.yml
-    concurrency:
-      group: release-binaries-${{ github.ref_name }}
-      cancel-in-progress: false
     permissions:
       contents: write
       actions: read

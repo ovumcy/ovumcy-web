@@ -46,13 +46,6 @@ on:
 permissions:
   contents: read
 
-# A dispatch waits for the tag run's own binaries, and that run for a dispatch:
-# the calling job in docker-image.yml holds the same group, by the same name. A
-# called run must not ask for it a second time, so it gets a group of its own.
-concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && format('release-binaries-{0}', github.ref_name) || format('release-binaries-called-{0}', github.run_id) }}
-  cancel-in-progress: false
-
 jobs:
   # No `if:` here, on purpose: a run that is not a release tag's is refused in
   # red by the first step instead of being skipped.
@@ -174,8 +167,19 @@ jobs:
             echo "::error::the build provenance of ghcr.io/${image_path}@${digest} does not verify for refs/tags/${RELEASE_TAG} at ${RUN_SHA}. No binary is built for it."
             exit 1
           fi
+          way_out="When the tag, the copy or its signature is missing, promote-latest.yml brings them for the highest stable release: gh workflow run promote-latest.yml --ref main -f tag=${RELEASE_TAG}. Once it is green, dispatch this workflow again. Any other release needs a new tag."
+          # The mirror signs its copy by digest before it writes the tag, so a
+          # verified copy alone does not say that the tag is there.
+          if ! mirrored="$(docker buildx imagetools inspect "docker.io/${image_path}:${RELEASE_TAG}" --format '{{ .Manifest.Digest }}')"; then
+            echo "::error::docker.io/${image_path}:${RELEASE_TAG} could not be read, so no binary is built for it; the output above says why. ${way_out}"
+            exit 1
+          fi
+          if [ "$mirrored" != "$digest" ]; then
+            echo "::error::docker.io/${image_path}:${RELEASE_TAG} names '${mirrored:-nothing}' and GHCR names ${digest}. A release tag is written once, so no binary is built until the difference is explained."
+            exit 1
+          fi
           if ! verify_signature "docker.io/${image_path}@${digest}"; then
-            echo "::error::the Docker Hub copy of ${RELEASE_TAG} (${digest}) did not verify, so no binary is built for it; the cosign output above says why. When the copy or its signature is missing, promote-latest.yml brings both for the highest stable release: gh workflow run promote-latest.yml --ref main -f tag=${RELEASE_TAG}. Once it is green, dispatch this workflow again. Any other release needs a new tag."
+            echo "::error::the Docker Hub copy of ${RELEASE_TAG} (${digest}) did not verify, so no binary is built for it; the cosign output above says why. ${way_out}"
             exit 1
           fi
 
@@ -316,6 +320,12 @@ jobs:
           subject-path: ${{ runner.temp }}/out/assets/*.tar.gz
 
   release:
+    # A tag run and a dispatch may overlap, and two that found no draft would
+    # make one each. The group sits on this job alone, the only one that writes
+    # what they share, so neither caller nor called file names it a second time.
+    concurrency:
+      group: release-binaries-${{ github.ref }}
+      cancel-in-progress: false
     needs: attest
     runs-on: ubuntu-24.04
     timeout-minutes: 10
