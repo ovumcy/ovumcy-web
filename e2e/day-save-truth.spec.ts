@@ -291,6 +291,9 @@ test.describe('a day save says what is stored', () => {
     await form.locator('[name="bbt"]').press('Enter');
     await expect.poll(() => saves.shown.length).toBe(1);
     await form.locator('[name="notes"]').fill('changed');
+    // The journal keeps newer text back until the open save is answered. Only a
+    // page going away sends it beside that save, and such a page can come back.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
     await expect.poll(() => saves.shown.length, { timeout: 15_000 }).toBe(2);
     await expect(form.locator('input[name="shown_day"]')).toHaveValue(at(saves.shown, 1));
     expect(saves.shown[0]).not.toBe(saves.shown[1]);
