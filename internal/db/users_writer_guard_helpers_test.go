@@ -273,7 +273,29 @@ func (repo *SymptomRepository) fixtureUnreadable(userID uint, text string) error
 	return repo.database.Model(&models.User{}).Where(text, userID).Update("a", 1).Error
 }
 
+func (repo *SymptomRepository) fixtureEveryRow() error {
+	return repo.database.Model(&models.User{}).Where("1 = 1").Update("a", 1).Error
+}
+
+func (repo *SymptomRepository) fixtureEveryRowDeleted() error {
+	return repo.database.Where("1 = 1").Delete(&models.User{}).Error
+}
+
+func (repo *SymptomRepository) fixtureQueryHandedOn(text string) error {
+	query := repo.database.Model(&models.User{})
+	return query.Where("email = ?", text).Update("a", 1).Error
+}
+
+func (repo *SymptomRepository) fixtureNotByID(userID uint, text string) error {
+	return repo.database.Model(&models.User{}).Where("email = ? AND id != ?", text, userID).Update("a", 1).Error
+}
+
 // Scoping: permitted.
+
+func (repo *SymptomRepository) fixtureReadAll() (count int64, err error) {
+	err = repo.database.Model(&models.User{}).Where("totp_enabled = ?", true).Count(&count).Error
+	return count, err
+}
 
 func (repo *SymptomRepository) fixtureThroughBuilder(userID uint) error {
 	query, err := scopedUserUpdateTx(repo.database, userID)
@@ -301,10 +323,6 @@ func (repo *SymptomRepository) fixtureZeroRowsBranch(userID uint, text string) e
 		return errFixture
 	}
 	return result.Error
-}
-
-func (repo *SymptomRepository) fixtureNotByID(userID uint, text string) error {
-	return repo.database.Model(&models.User{}).Where("email = ? AND id != ?", text, userID).Update("a", 1).Error
 }
 
 func (repo *SymptomRepository) fixtureOtherTable(dayID uint, text string) error {
