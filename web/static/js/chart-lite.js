@@ -973,13 +973,24 @@
       showChartHover(container, nearestChartIndex(pointerX, state.labels.length, state.xForIndex));
     };
 
-    container.addEventListener("pointermove", track);
-    container.addEventListener("pointerdown", track);
+    // True from a press until the pointer moves without touching.
+    var tapped = false;
+    container.addEventListener("pointermove", function (event) {
+      if (event.buttons === 0) {
+        tapped = false;
+      }
+      track(event);
+    });
+    container.addEventListener("pointerdown", function (event) {
+      tapped = true;
+      track(event);
+    });
     // A finger that lifts leaves the chart in the same instant; only a pointer
-    // that hovers has gone elsewhere. The touch readout is closed by a tap
-    // elsewhere, by Escape, or by pointercancel when the contact was a scroll.
+    // that hovers has gone elsewhere, and a pen does either. The readout of a
+    // tap is closed by a tap elsewhere, by Escape, or by pointercancel when the
+    // contact was a scroll.
     container.addEventListener("pointerleave", function (event) {
-      if (event.pointerType === "touch" || event.pointerType === "pen") {
+      if (tapped && event.pointerType !== "mouse") {
         return;
       }
       hideChartHover(container);
