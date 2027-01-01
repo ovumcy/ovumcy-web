@@ -21,7 +21,7 @@ type Lang = Locale;
 const LONG_SYMPTOM_NAME = 'Тянущая боль внизу живота и в пояснице';
 
 /**
- * Three completed cycles. With `symptoms`, a built-in and a long custom symptom
+ * Four completed cycles. With `symptoms`, a built-in and a long custom symptom
  * are logged twice in the last cycle, so /stats renders the cycle chart's
  * "recent cycles" caption and every symptom panel's frequency (WEB-496).
  */
@@ -32,8 +32,10 @@ async function seedAccountWithCycles(
 ): Promise<void> {
   await registerAndOnboardWithStartDaysAgo(page, prefix, 60);
   const today = isoToday();
-  // 18-day gaps stay clear of the short-gap confirmation (see stats-insights.spec.ts).
-  for (const daysAgo of [42, 24, 6]) {
+  // Cycles of 20, 19, 16 and 19 days. "Symptoms by phase" needs three an ovulation
+  // can be placed in: 19 days or more at the default luteal length. The 16-day one
+  // holds the flat readings below.
+  for (const daysAgo of [80, 41, 25, 6]) {
     await markCycleStartViaAPI(page, shiftISODate(today, -daysAgo));
   }
   if (symptoms) {
@@ -73,7 +75,7 @@ async function seedAccountWithCycles(
   }
 
   if (symptoms) {
-    // Flat readings across the middle cycle: it completes without a thermal
+    // Flat readings across the 16-day cycle: it completes without a thermal
     // shift, so its /stats row carries the "no shift" tag (WEB-593). The cycle's
     // first day is skipped: a PUT replaces the day and would drop its start mark.
     await page.goto('/dashboard');
@@ -91,7 +93,7 @@ async function seedAccountWithCycles(
       },
     });
     expect(tracking.status(), 'enable temperature tracking').toBeLessThan(400);
-    for (let daysAgo = 41; daysAgo > 28; daysAgo -= 1) {
+    for (let daysAgo = 40; daysAgo > 27; daysAgo -= 1) {
       const response = await page.request.put(`/api/v1/days/${shiftISODate(today, -daysAgo)}`, {
         headers: { ...apiOriginHeader(page), 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
         data: { bbt: 36.2 },
@@ -292,6 +294,9 @@ for (const width of [320, 375]) {
             page.locator('[data-stats-last-cycle-symptoms] .stats-symptom-name', { hasText: LONG_SYMPTOM_NAME }),
           ).toBeVisible();
           await expect(page.locator('[data-sex-activity-bucket]').first()).toBeVisible();
+          await expect(
+            page.locator('.phase-symptom-row .stats-symptom-name', { hasText: LONG_SYMPTOM_NAME }).first(),
+          ).toBeVisible();
           const { rows, dropped } = await frequenciesBelowTheirName(page);
           expect(rows, 'symptom rows rendered').toBeGreaterThan(1);
           expect(dropped, 'at normal text every frequency shares its name line').toEqual([]);
