@@ -1515,7 +1515,7 @@ jobs:
           compiled_re='(\.go$|^go\.mod$|^go\.sum$|^\.github/)'
           runbook_re='^docs/self-hosted\.md$'
           licenses_re='^(LICENSE|THIRD_PARTY_LICENSES\.md)$'
-          doc_reader_re='^(docs/(openapi\.yaml|SECURITY_INVARIANTS\.md|gdpr\.md|notifications\.md|oidc\.md|security/|examples/)|\.clusterfuzzlite/build\.sh$|README\.md$|CHANGELOG\.md$|SECURITY\.md$|changelog\.d/|e2e/auth-oidc\.spec\.ts$)'
+          doc_reader_re='^(docs/(openapi\.yaml|SECURITY_INVARIANTS\.md|gdpr\.md|notifications\.md|oidc\.md|security/|examples/)|\.clusterfuzzlite/build\.sh$|README\.md$|CONTRIBUTING\.md$|CHANGELOG\.md$|SECURITY\.md$|changelog\.d/|e2e/auth-oidc\.spec\.ts$)'
 
           # The list arrives as a file the diff action wrote, never through
           # `env:` (one env string is capped at 128 KiB). No path, or a file
