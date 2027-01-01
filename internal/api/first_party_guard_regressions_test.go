@@ -637,6 +637,7 @@ func TestHeadOnOIDCStartDoesNotMintStateCookieOrStartTheHandshake(t *testing.T) 
 // GET sit outside both declared sets unseen.
 var nonMutatingGETRoutes = []string{
 	"GET /",
+	"GET /api/v1",
 	"GET /api/v1/days",
 	"GET /api/v1/days/:date",
 	"GET /api/v1/exports",

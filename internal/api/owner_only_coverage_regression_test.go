@@ -137,6 +137,11 @@ func TestUnsupportedRoleRejectedAcrossEveryAuthedV1Route(t *testing.T) {
 			// entries never reach AuthRequired, so they are not real endpoints.
 			continue
 		}
+		if route.Path == "/api/v1" {
+			// The v1 group's own middleware (markOwnAnswer): no endpoint stands
+			// at the prefix itself, which answers 404 to everyone.
+			continue
+		}
 		key := route.Method + " " + route.Path
 		if _, isPublic := publicRoutes[key]; isPublic {
 			continue
