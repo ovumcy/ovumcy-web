@@ -19,7 +19,7 @@ import (
 // account arrives with no account to act on. A zero id is invalid input, not a
 // wildcard and not a no-op: Where("id = ?", 0) matches zero rows and reports
 // nil, so the caller is told its write succeeded while nothing was written.
-// Most users-table UPDATEs in this file are scoped through scopedUserUpdate or
+// Most users-table UPDATEs in this package are scoped through scopedUserUpdate or
 // scopedUserUpdateTx (via requireUserOwnerID), the only two builders of the
 // bare `id = ?` clause. A handful of compare-and-set writers build a compound
 // `id = ? AND <extra predicate>` clause instead (a webhook watermark claim, a
@@ -625,12 +625,12 @@ func requireUserOwnerID(userID uint) error {
 }
 
 // scopedUserUpdate is the single builder of a users-table UPDATE query in
-// this file outside a transaction: it refuses a zero id and returns a query
-// already scoped to exactly one row, `Model(&models.User{}).Where("id = ?",
-// userID)`. Every method below that mutates a users row through
-// repo.database goes through it (or scopedUserUpdateTx, its in-transaction
-// twin) rather than repeating the WHERE clause, so a call site cannot drop
-// the zero-id guard by omission and a new site is covered by construction.
+// this repository outside a transaction: it refuses a zero id and returns a
+// query already scoped to exactly one row, `Model(&models.User{}).Where("id =
+// ?", userID)`. Every method of this package that mutates a users row goes
+// through it (or scopedUserUpdateTx, which takes the handle) rather than
+// repeating the WHERE clause, so a call site cannot drop the zero-id guard by
+// omission and a new site is covered by construction.
 // Guarded by TestUserRepositoryUpdatesGoThroughTheScopingHelper.
 func (repo *UserRepository) scopedUserUpdate(ctx context.Context, userID uint) (*gorm.DB, error) {
 	if err := requireUserOwnerID(userID); err != nil {

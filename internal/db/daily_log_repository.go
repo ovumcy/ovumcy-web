@@ -382,11 +382,12 @@ func (repo *DailyLogRepository) DeleteByUserAndDayRange(ctx context.Context, use
 // WithinTransaction it commits or rolls back with the day write that un-marked
 // the day. A zero userID is refused, never a reason to skip the scope.
 func (repo *DailyLogRepository) ClearLastPeriodStartOn(ctx context.Context, userID uint, dayStart time.Time) error {
-	if userID == 0 {
-		return errors.New("user id is required")
+	query, err := scopedUserUpdateTx(repo.database.WithContext(ctx), userID)
+	if err != nil {
+		return err
 	}
-	return repo.database.WithContext(ctx).Model(&models.User{}).
-		Where("id = ? AND last_period_start >= ? AND last_period_start < ?", userID, dayStart, dayStart.AddDate(0, 0, 1)).
+	return query.
+		Where("last_period_start >= ? AND last_period_start < ?", dayStart, dayStart.AddDate(0, 0, 1)).
 		Update("last_period_start", nil).Error
 }
 
@@ -396,11 +397,12 @@ func (repo *DailyLogRepository) ClearLastPeriodStartOn(ctx context.Context, user
 // this repository's handle, so inside WithinTransaction it commits with the
 // manual cycle-start replace that moved the mark. A zero userID is refused.
 func (repo *DailyLogRepository) MoveLastPeriodStartOn(ctx context.Context, userID uint, fromDay time.Time, toDay time.Time) error {
-	if userID == 0 {
-		return errors.New("user id is required")
+	query, err := scopedUserUpdateTx(repo.database.WithContext(ctx), userID)
+	if err != nil {
+		return err
 	}
-	return repo.database.WithContext(ctx).Model(&models.User{}).
-		Where("id = ? AND last_period_start >= ? AND last_period_start < ?", userID, fromDay, fromDay.AddDate(0, 0, 1)).
+	return query.
+		Where("last_period_start >= ? AND last_period_start < ?", fromDay, fromDay.AddDate(0, 0, 1)).
 		Update("last_period_start", toDay).Error
 }
 
@@ -483,47 +485,43 @@ func requireOwnerSessionVersionForUpdate(ctx context.Context, database *gorm.DB,
 // WithinTransaction it commits under the transaction's owner-session check. A
 // zero userID is refused.
 func (repo *DailyLogRepository) RestoreLastPeriodStartIfUnset(ctx context.Context, userID uint, day time.Time) error {
-	if userID == 0 {
-		return errors.New("user id is required")
+	query, err := scopedUserUpdateTx(repo.database.WithContext(ctx), userID)
+	if err != nil {
+		return err
 	}
-	return repo.database.WithContext(ctx).Model(&models.User{}).
-		Where("id = ? AND last_period_start IS NULL", userID).
-		Update("last_period_start", day).Error
+	return query.Where("last_period_start IS NULL").Update("last_period_start", day).Error
 }
 
 // UpdateLutealPhase writes the owner's derived users.luteal_phase cache on this
 // repository's handle, so inside WithinTransaction it commits under the
 // transaction's owner-session check. A zero userID is refused.
 func (repo *DailyLogRepository) UpdateLutealPhase(ctx context.Context, userID uint, lutealPhase int) error {
-	if userID == 0 {
-		return errors.New("user id is required")
+	query, err := scopedUserUpdateTx(repo.database.WithContext(ctx), userID)
+	if err != nil {
+		return err
 	}
-	return repo.database.WithContext(ctx).Model(&models.User{}).
-		Where("id = ?", userID).
-		Update("luteal_phase", lutealPhase).Error
+	return query.Update("luteal_phase", lutealPhase).Error
 }
 
 // SetLongPeriodWarningCycleStart records the cycle whose long-period warning
 // the owner acknowledged, on this repository's handle (see UpdateLutealPhase).
 // A zero userID is refused.
 func (repo *DailyLogRepository) SetLongPeriodWarningCycleStart(ctx context.Context, userID uint, cycleStart time.Time) error {
-	if userID == 0 {
-		return errors.New("user id is required")
+	query, err := scopedUserUpdateTx(repo.database.WithContext(ctx), userID)
+	if err != nil {
+		return err
 	}
-	return repo.database.WithContext(ctx).Model(&models.User{}).
-		Where("id = ?", userID).
-		Update("long_period_warning_cycle_start", cycleStart).Error
+	return query.Update("long_period_warning_cycle_start", cycleStart).Error
 }
 
 // MarkPeriodTipShown records that the owner was shown the period tip, on this
 // repository's handle (see UpdateLutealPhase). A zero userID is refused.
 func (repo *DailyLogRepository) MarkPeriodTipShown(ctx context.Context, userID uint) error {
-	if userID == 0 {
-		return errors.New("user id is required")
+	query, err := scopedUserUpdateTx(repo.database.WithContext(ctx), userID)
+	if err != nil {
+		return err
 	}
-	return repo.database.WithContext(ctx).Model(&models.User{}).
-		Where("id = ?", userID).
-		Update("shown_period_tip", true).Error
+	return query.Update("shown_period_tip", true).Error
 }
 
 // SymptomRepository is a symptom repository on this repository's handle: inside

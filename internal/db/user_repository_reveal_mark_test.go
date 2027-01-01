@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"go/ast"
-	"go/constant"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -266,7 +265,7 @@ var revealMarkPairings = map[string]string{
 	"calendar_feed_selector": "calendar_feed_revealed_at",
 }
 
-// TestEveryRecoveryCodeMintClearsItsRevealMark sweeps THIS FILE'S source for
+// TestEveryRecoveryCodeMintClearsItsRevealMark sweeps the PACKAGE'S source for
 // every `Updates(map[string]any{...})` literal that mints a shown-once secret,
 // and requires each to NULL the matching reveal mark in the same map.
 //
@@ -282,53 +281,81 @@ var revealMarkPairings = map[string]string{
 // sealed cookie presentable again. The sweep therefore looks at the VALUE, and
 // its own fixtures below prove it can answer both ways.
 //
-// A paired column added to a map by index is refused outright
-// (revealMarkIndexWrites): that form is a mint the literal sweep cannot see.
+// A paired column added to a map by index (revealMarkIndexWrites) or written
+// alone by Update is refused outright: neither form can carry the mark in the
+// same literal.
 func TestEveryRecoveryCodeMintClearsItsRevealMark(t *testing.T) {
 	if testpackages.Isolate(t) {
 		return
 	}
 	assertRevealMarkSweepAnswersBothWays(t)
 
-	fileSet := token.NewFileSet()
-	parsed, err := parser.ParseFile(fileSet, "user_repository.go", nil, parser.ParseComments)
-	if err != nil {
-		t.Fatalf("parse user_repository.go: %v", err)
-	}
-
+	pkg := loadDBPackageWithFixture(t)
 	mints := 0
-	ast.Inspect(parsed, func(node ast.Node) bool {
-		literal, ok := node.(*ast.CompositeLit)
-		if !ok {
-			return true
-		}
-		written, clearedToNil := writtenColumns(literal)
-		for column, mark := range revealMarkPairings {
-			if !written[column] || clearedToNil[column] {
+	refused := map[string]bool{}
+	for _, file := range pkg.Syntax {
+		for _, declaration := range file.Decls {
+			name := "package level"
+			if function, ok := declaration.(*ast.FuncDecl); ok {
+				name = declarationName(function)
+			}
+			found, findings := revealMarkFindings(pkg.Fset, pkg.TypesInfo, declaration)
+			if strings.HasPrefix(name, usersWriterFixturePrefix) {
+				if len(findings) > 0 {
+					refused[name] = true
+				}
 				continue
 			}
-			mints++
-			if !written[mark] {
-				t.Errorf(
-					"%s: an UPDATE writing %s mints a shown-once secret and must NULL %s in the same map, so the new secret arrives with its one-time reveal armed",
-					fileSet.Position(literal.Pos()), column, mark,
-				)
+			mints += found
+			for _, finding := range findings {
+				t.Error(finding)
 			}
 		}
-		return true
-	})
+	}
+	requireSamples(t, refused, "MintWithoutMark", "MintAlone", "MintByIndex")
 
 	if mints == 0 {
 		t.Fatal("the sweep found no mint at all — it is measuring nothing, so the pairing it claims to enforce is unproven")
 	}
-
-	pkg := loadTypedDBPackage(t)
-	for _, refused := range revealMarkIndexWrites(pkg.Fset, pkg.TypesInfo, pkg.Syntax) {
-		t.Error(refused)
-	}
 }
 
-// revealMarkIndexWrites lists every assignment, across the package's non-test
+// revealMarkFindings counts the mints one declaration writes as a map literal
+// and describes each write of a paired column that leaves its mark standing.
+func revealMarkFindings(fileSet *token.FileSet, info *types.Info, declaration ast.Decl) (mints int, findings []string) {
+	ast.Inspect(declaration, func(node ast.Node) bool {
+		switch typed := node.(type) {
+		case *ast.CompositeLit:
+			written, clearedToNil := writtenColumns(info, typed)
+			for column, mark := range revealMarkPairings {
+				if !written[column] || clearedToNil[column] {
+					continue
+				}
+				mints++
+				if !written[mark] {
+					findings = append(findings, fmt.Sprintf(
+						"%s: an UPDATE writing %s mints a shown-once secret and must NULL %s in the same map, so the new secret arrives with its one-time reveal armed",
+						fileSet.Position(typed.Pos()), column, mark,
+					))
+				}
+			}
+		case *ast.CallExpr:
+			if method := gormMethod(info, typed); (method != "Update" && method != "UpdateColumn") || len(typed.Args) != 2 {
+				return true
+			}
+			column, _ := constantText(info, typed.Args[0])
+			if mark, paired := revealMarkPairings[column]; paired && !info.Types[typed.Args[1]].IsNil() {
+				findings = append(findings, fmt.Sprintf(
+					"%s: %s is minted alone; write it in one map literal beside %s",
+					fileSet.Position(typed.Pos()), column, mark,
+				))
+			}
+		}
+		return true
+	})
+	return mints, append(findings, revealMarkIndexWrites(fileSet, info, declaration)...)
+}
+
+// revealMarkIndexWrites lists every assignment, across one declaration's
 // sources, that adds a revealMarkPairings column to a map by index
 // (`columns["recovery_code_hash"] = …`). The literal sweep above reads composite
 // literals only, so a mint written that way would never reach it; the write is
@@ -336,48 +363,43 @@ func TestEveryRecoveryCodeMintClearsItsRevealMark(t *testing.T) {
 // The map is identified by its type and the column by its constant value, both
 // from the type checker, so a named constant or a named map type is the same
 // write as the spelled-out one.
-func revealMarkIndexWrites(fileSet *token.FileSet, info *types.Info, files []*ast.File) []string {
+func revealMarkIndexWrites(fileSet *token.FileSet, info *types.Info, root ast.Node) []string {
 	var refused []string
-	for _, file := range files {
-		ast.Inspect(file, func(node ast.Node) bool {
-			assign, ok := node.(*ast.AssignStmt)
-			if !ok {
-				return true
-			}
-			for _, target := range assign.Lhs {
-				index, ok := target.(*ast.IndexExpr)
-				if !ok {
-					continue
-				}
-				kind := info.TypeOf(index.X)
-				if kind == nil {
-					continue
-				}
-				if _, isMap := kind.Underlying().(*types.Map); !isMap {
-					continue
-				}
-				value := info.Types[index.Index].Value
-				if value == nil || value.Kind() != constant.String {
-					continue
-				}
-				column := constant.StringVal(value)
-				if mark, paired := revealMarkPairings[column]; paired {
-					refused = append(refused, fmt.Sprintf(
-						"%s: %s is added to a column map by index, out of the sweep's sight; write it in one map literal beside %s",
-						fileSet.Position(assign.Pos()), column, mark,
-					))
-				}
-			}
+	ast.Inspect(root, func(node ast.Node) bool {
+		assign, ok := node.(*ast.AssignStmt)
+		if !ok {
 			return true
-		})
-	}
+		}
+		for _, target := range assign.Lhs {
+			index, ok := target.(*ast.IndexExpr)
+			if !ok {
+				continue
+			}
+			kind := info.TypeOf(index.X)
+			if kind == nil {
+				continue
+			}
+			if _, isMap := kind.Underlying().(*types.Map); !isMap {
+				continue
+			}
+			column, _ := constantText(info, index.Index)
+			if mark, paired := revealMarkPairings[column]; paired {
+				refused = append(refused, fmt.Sprintf(
+					"%s: %s is added to a column map by index, out of the sweep's sight; write it in one map literal beside %s",
+					fileSet.Position(assign.Pos()), column, mark,
+				))
+			}
+		}
+		return true
+	})
 	return refused
 }
 
 // writtenColumns reduces an `Updates(map[string]any{...})` literal to the set of
 // column names it writes, plus the subset written as a literal `nil` — the
-// distinction between minting a secret and clearing one.
-func writtenColumns(literal *ast.CompositeLit) (written map[string]bool, clearedToNil map[string]bool) {
+// distinction between minting a secret and clearing one. Without type
+// information it reads the spelled-out column names only.
+func writtenColumns(info *types.Info, literal *ast.CompositeLit) (written map[string]bool, clearedToNil map[string]bool) {
 	written = make(map[string]bool)
 	clearedToNil = make(map[string]bool)
 	for _, element := range literal.Elts {
@@ -385,11 +407,10 @@ func writtenColumns(literal *ast.CompositeLit) (written map[string]bool, cleared
 		if !ok {
 			continue
 		}
-		key, ok := pair.Key.(*ast.BasicLit)
-		if !ok || key.Kind != token.STRING {
+		column, ok := constantText(info, pair.Key)
+		if !ok {
 			continue
 		}
-		column := strings.Trim(key.Value, `"`)
 		written[column] = true
 		if identifier, isIdentifier := pair.Value.(*ast.Ident); isIdentifier && identifier.Name == "nil" {
 			clearedToNil[column] = true
@@ -406,11 +427,11 @@ func assertRevealMarkSweepAnswersBothWays(t *testing.T) {
 	t.Helper()
 
 	mint := parseUpdatesLiteralForTest(t, `map[string]any{"calendar_feed_selector": columns.Selector}`)
-	if written, cleared := writtenColumns(mint); !written["calendar_feed_selector"] || cleared["calendar_feed_selector"] {
+	if written, cleared := writtenColumns(nil, mint); !written["calendar_feed_selector"] || cleared["calendar_feed_selector"] {
 		t.Fatal("the sweep must read a non-nil column value as a mint")
 	}
 	revoke := parseUpdatesLiteralForTest(t, `map[string]any{"calendar_feed_selector": nil}`)
-	if written, cleared := writtenColumns(revoke); !written["calendar_feed_selector"] || !cleared["calendar_feed_selector"] {
+	if written, cleared := writtenColumns(nil, revoke); !written["calendar_feed_selector"] || !cleared["calendar_feed_selector"] {
 		t.Fatal("the sweep must read a nil column value as a clear")
 	}
 
@@ -440,7 +461,7 @@ func mint(hash string) (columnMap, [1]string) {
 	if _, err := (&types.Config{}).Check("fixture", fileSet, []*ast.File{fixture}, info); err != nil {
 		t.Fatalf("type-check index fixture: %v", err)
 	}
-	refused := revealMarkIndexWrites(fileSet, info, []*ast.File{fixture})
+	refused := revealMarkIndexWrites(fileSet, info, fixture)
 	if len(refused) != 1 || !strings.Contains(refused[0], "recovery_code_hash") {
 		t.Fatalf("the index guard must refuse exactly the paired column written through a constant, got %q", refused)
 	}

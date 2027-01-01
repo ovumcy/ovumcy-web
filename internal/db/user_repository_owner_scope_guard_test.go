@@ -2,26 +2,38 @@ package db
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"os"
+	"go/types"
+	"maps"
 	"regexp"
-	"sort"
-	"strconv"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ovumcy/ovumcy-web/internal/testpackages"
 )
 
-// scopedUserUpdateBuilders are the only two functions in user_repository.go
-// allowed to build a users-table UPDATE query's bare `id = ?` clause. Both
-// refuse a zero id (ErrUserOwnerRequired) before returning the query, which is
-// exactly the property this guard exists to keep true of every OTHER function
-// in the file: none of them may construct that same
-// `Model(&models.User{}).Where("id = ?", userID)` shape on their own, because
-// doing so would skip the refusal.
+// scopedUserUpdateBuilders are the only two functions in the package allowed to
+// build a users-table UPDATE query's bare `id = ?` clause. Both refuse a zero
+// id (ErrUserOwnerRequired) before returning the query, which is exactly the
+// property this guard exists to keep true of every OTHER function: none of them
+// may construct that same `Model(&models.User{}).Where("id = ?", userID)` shape
+// on their own, because doing so would skip the refusal.
 var scopedUserUpdateBuilders = map[string]bool{
-	"scopedUserUpdate":   true,
-	"scopedUserUpdateTx": true,
+	"UserRepository.scopedUserUpdate": true,
+	"scopedUserUpdateTx":              true,
+}
+
+// userRowReadsByID are the functions that read one users row by a raw `id = ?`
+// and write nothing through that query. Each refuses a zero id itself or
+// refuses when no row matches. A read that is not named here is an offender
+// like a write, so an in-transaction read is built through scopedUserUpdateTx.
+var userRowReadsByID = map[string]string{
+	"DailyLogRepository.LoadLastPeriodStartForUpdate": "refuses a zero id, and a missing row is an error",
+	"requireOwnerSessionVersionForUpdate":             "refuses a zero id, and a missing row is a changed session",
+	"requireRoomForDays":                              "refuses a zero id; it locks the row and counts the owner's days",
+	"requireRemainingSignInTx":                        "runs after the account row was locked, and a missing row is an error",
+	"OIDCLogoutStateRepository.Save":                  "a missing row is refused as unattributed",
 }
 
 // concatenatedPredicateSites are the compound writers whose WHERE predicate is
@@ -31,8 +43,8 @@ var scopedUserUpdateBuilders = map[string]bool{
 // guard green. Counting sites cannot catch that — the count was satisfied by
 // the wrong members — so the two load-bearing names are asserted directly.
 var concatenatedPredicateSites = map[string]string{
-	"ClaimWebhookWatermark":   "accepted because it returns the zero-row outcome to its caller",
-	"ReleaseWebhookWatermark": "accepted because it calls requireUserOwnerID before building the clause",
+	"UserRepository.ClaimWebhookWatermark":   "accepted because it returns the zero-row outcome to its caller",
+	"UserRepository.ReleaseWebhookWatermark": "accepted because it calls requireUserOwnerID before building the clause",
 }
 
 // bareIDClause matches one conjunct that scopes a users-table UPDATE to a
@@ -40,11 +52,15 @@ var concatenatedPredicateSites = map[string]string{
 // `id = ?` anywhere in the AND-chain scopes the write, so a site spelled
 // `Where("totp_enabled = ? AND id = ?", ...)` is the same shape as the leading
 // form and must be classified the same way.
-var bareIDClause = regexp.MustCompile(`(?i)^id\s*=\s*\?$`)
+var bareIDClause = regexp.MustCompile(`(?i)^(users\.)?id\s*=\s*\?$`)
 
 // conjunctSeparator splits an AND-chain. Case-insensitive because the spelling
 // of the keyword is the author's choice and carries no meaning here.
 var conjunctSeparator = regexp.MustCompile(`(?i)\s+AND\s+`)
+
+// usersWriteSQL matches a statement that writes the users table by hand. The
+// scan cannot judge how such a statement is scoped, so none is accepted.
+var usersWriteSQL = regexp.MustCompile("(?i)\\b(update|delete\\s+from|insert\\s+into|replace\\s+into)\\s+[\"`]?users\\b")
 
 // nonLiteralPredicatePart stands in for the parts of a concatenated predicate
 // that are not string literals (`columns.watermark`, a helper's return). It
@@ -52,8 +68,14 @@ var conjunctSeparator = regexp.MustCompile(`(?i)\s+AND\s+`)
 // neither invent nor hide a scoping clause.
 const nonLiteralPredicatePart = "<expr>"
 
+// gormReads end a chain that returns rows and writes nothing.
+var gormReads = map[string]bool{
+	"First": true, "Last": true, "Take": true, "Find": true,
+	"Pluck": true, "Count": true, "Scan": true, "Row": true, "Rows": true,
+}
+
 // userUpdateSite is what the scan concludes about one function that builds a
-// users-table UPDATE scoped by an `id = ?` conjunct.
+// users-table query scoped by an `id = ?` conjunct.
 type userUpdateSite struct {
 	// bare: the predicate is the scoping clause and nothing else — the shape
 	// only scopedUserUpdate/scopedUserUpdateTx may build.
@@ -72,56 +94,75 @@ type userUpdateSite struct {
 	reportsZeroRows bool
 }
 
-// scanUserUpdateSites classifies every function in one Go source that builds a
-// users-table UPDATE predicate containing an `id = ?` conjunct. It is separate
-// from the test below so the classifier itself can be exercised against
-// synthetic sources (TestUserUpdateScopingScanClassifiesEachShape): every
-// branch here decides whether a real zero-id hole is reported, and a branch
-// that only ever runs against the one healthy file is a branch nothing proves.
-//
-// opaque names functions whose Where predicate yields no string literal at all,
-// so nothing can be concluded about it either way.
-func scanUserUpdateSites(path string, source []byte) (sites map[string]userUpdateSite, opaque []string, err error) {
-	fileSet := token.NewFileSet()
-	parsed, parseErr := parser.ParseFile(fileSet, path, source, parser.SkipObjectResolution)
-	if parseErr != nil {
-		return nil, nil, parseErr
+// userUpdateScan is what the scan found, by function.
+type userUpdateScan struct {
+	sites map[string]userUpdateSite
+	// reads name functions with a query by id that ends in a read.
+	reads map[string]bool
+	// opaque names functions whose Where predicate yields no string literal at
+	// all, so nothing can be concluded about it either way.
+	opaque map[string]bool
+	// handwritten names functions that hold an SQL statement writing users.
+	handwritten map[string]bool
+}
+
+// scanUserUpdateSites classifies every function that builds a users-table
+// predicate containing an `id = ?` conjunct. A query counts as one on users
+// unless its chain names another model or table: one the scan cannot place is
+// judged, not skipped.
+func scanUserUpdateSites(info *types.Info, files []*ast.File) userUpdateScan {
+	scan := userUpdateScan{
+		sites: map[string]userUpdateSite{}, reads: map[string]bool{},
+		opaque: map[string]bool{}, handwritten: map[string]bool{},
 	}
-
-	sites = map[string]userUpdateSite{}
-	for _, declaration := range parsed.Decls {
-		function, ok := declaration.(*ast.FuncDecl)
-		if !ok || function.Body == nil {
-			continue
-		}
-
+	forEachFunction(files, func(name string, function *ast.FuncDecl) {
 		site := userUpdateSite{}
-		clauseAt := -1
-		var unreadable bool
+		clauseAt := token.NoPos
+		clauseBuiltAt := func(at token.Pos) {
+			if clauseAt == token.NoPos || at < clauseAt {
+				clauseAt = at
+			}
+		}
+		parents := parentsIn(function.Body)
 		ast.Inspect(function.Body, func(node ast.Node) bool {
+			if expression, ok := node.(ast.Expr); ok {
+				if text, known := constantText(info, expression); known && usersWriteSQL.MatchString(text) {
+					scan.handwritten[name] = true
+				}
+			}
 			call, ok := node.(*ast.CallExpr)
 			if !ok {
 				return true
 			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || selector.Sel.Name != "Where" || len(call.Args) == 0 {
+			method := gormMethod(info, call)
+			if method == "Delete" && len(call.Args) > 1 && modelName(info.TypeOf(call.Args[0])) == "User" {
+				// Delete(&models.User{}, userID): the id is the predicate.
+				clauseBuiltAt(call.Pos())
 				return true
 			}
-			skeleton, literalParts, concatenated := predicateSkeleton(call.Args[0])
+			if method != "Where" || len(call.Args) == 0 {
+				return true
+			}
+			chain := gormChain(parents, call)
+			if !chainMayReachUsers(info, chain) {
+				return true
+			}
+			skeleton, literalParts, concatenated := predicateSkeleton(info, call.Args[0])
 			if literalParts == 0 {
-				unreadable = true
+				scan.opaque[name] = true
 				return true
 			}
 			conjuncts := conjunctSeparator.Split(skeleton, -1)
-			scoped := false
-			for _, conjunct := range conjuncts {
-				if bareIDClause.MatchString(strings.TrimSpace(conjunct)) {
-					scoped = true
-					break
-				}
-			}
-			if !scoped {
+			if !slices.ContainsFunc(conjuncts, func(conjunct string) bool {
+				return bareIDClause.MatchString(strings.TrimSpace(conjunct))
+			}) {
 				return true
+			}
+			if chainOnlyReads(info, chain) {
+				scan.reads[name] = true
+				if _, named := userRowReadsByID[name]; named {
+					return true
+				}
 			}
 			if len(conjuncts) == 1 {
 				site.bare = true
@@ -129,19 +170,14 @@ func scanUserUpdateSites(path string, source []byte) (sites map[string]userUpdat
 			if concatenated {
 				site.concatenated = true
 			}
-			if at := int(call.Pos()); clauseAt < 0 || at < clauseAt {
-				clauseAt = at
-			}
+			clauseBuiltAt(call.Pos())
 			return true
 		})
-		if unreadable {
-			opaque = append(opaque, function.Name.Name)
-		}
-		if clauseAt < 0 {
-			continue
+		if clauseAt == token.NoPos {
+			return
 		}
 
-		guardAt := -1
+		guardAt := token.NoPos
 		ast.Inspect(function.Body, func(node ast.Node) bool {
 			switch typed := node.(type) {
 			case *ast.ReturnStmt:
@@ -154,10 +190,8 @@ func scanUserUpdateSites(path string, source []byte) (sites map[string]userUpdat
 				// Only a refusal whose error is returned counts: `_ =
 				// requireUserOwnerID(id)` or a branch that returns nil calls
 				// the guard and still lets the zero id through.
-				if isReturnedOwnerGuard(typed) {
-					if at := int(typed.Pos()); guardAt < 0 || at < guardAt {
-						guardAt = at
-					}
+				if isReturnedOwnerGuard(typed) && (guardAt == token.NoPos || typed.Pos() < guardAt) {
+					guardAt = typed.Pos()
 				}
 				// `if result.RowsAffected == 0 { return Err... }`: the zero-row
 				// outcome reaches the caller through the branch rather than
@@ -169,12 +203,116 @@ func scanUserUpdateSites(path string, source []byte) (sites map[string]userUpdat
 			}
 			return true
 		})
-		site.guardBeforeClause = guardAt >= 0 && guardAt < clauseAt
+		site.guardBeforeClause = guardAt != token.NoPos && guardAt < clauseAt
+		scan.sites[name] = site
+	})
+	return scan
+}
 
-		sites[function.Name.Name] = site
+// parentsIn maps every node below root to the node that holds it.
+func parentsIn(root ast.Node) map[ast.Node]ast.Node {
+	parents := map[ast.Node]ast.Node{}
+	var open []ast.Node
+	ast.Inspect(root, func(node ast.Node) bool {
+		if node == nil {
+			open = open[:len(open)-1]
+			return true
+		}
+		if len(open) > 0 {
+			parents[node] = open[len(open)-1]
+		}
+		open = append(open, node)
+		return true
+	})
+	return parents
+}
+
+// gormChain is every call of the method chain that call belongs to, before and
+// after it: for `tx.Model(m).Where(p).Update(c, v)` all three.
+func gormChain(parents map[ast.Node]ast.Node, call *ast.CallExpr) []*ast.CallExpr {
+	last := call
+	for {
+		selector, ok := parents[last].(*ast.SelectorExpr)
+		if !ok {
+			break
+		}
+		next, ok := parents[selector].(*ast.CallExpr)
+		if !ok || next.Fun != ast.Expr(selector) {
+			break
+		}
+		last = next
 	}
-	sort.Strings(opaque)
-	return sites, opaque, nil
+	var chain []*ast.CallExpr
+	for current := ast.Expr(last); ; {
+		link, ok := current.(*ast.CallExpr)
+		if !ok {
+			return chain
+		}
+		chain = append(chain, link)
+		selector, ok := link.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return chain
+		}
+		current = selector.X
+	}
+}
+
+// chainMayReachUsers is false only when the chain names another table: by
+// Table, by Model, or by the rows it reads, writes or deletes.
+func chainMayReachUsers(info *types.Info, chain []*ast.CallExpr) bool {
+	target := ""
+	for _, call := range chain {
+		if len(call.Args) == 0 {
+			continue
+		}
+		switch method := gormMethod(info, call); method {
+		case "Table":
+			table, known := constantText(info, call.Args[0])
+			return !known || table == "users"
+		case "Model":
+			if model := modelName(info.TypeOf(call.Args[0])); model != "" {
+				return model == "User"
+			}
+		case "First", "Last", "Take", "Find", "Delete", "Create", "Save", "Updates", "Scan":
+			if target == "" {
+				target = modelName(info.TypeOf(call.Args[0]))
+			}
+		}
+	}
+	return target == "" || target == "User"
+}
+
+func chainOnlyReads(info *types.Info, chain []*ast.CallExpr) bool {
+	reads := false
+	for _, call := range chain {
+		switch method := gormMethod(info, call); {
+		case gormReads[method]:
+			reads = true
+		case method == "Delete" || method == "Save" || method == "Create" || strings.HasPrefix(method, "Update"):
+			return false
+		}
+	}
+	return reads
+}
+
+// modelName is the name of the internal/models type behind pointers and
+// slices, or "" for any other type.
+func modelName(kind types.Type) string {
+	for {
+		switch typed := kind.(type) {
+		case *types.Pointer:
+			kind = typed.Elem()
+		case *types.Slice:
+			kind = typed.Elem()
+		case *types.Named:
+			if object := typed.Obj(); object.Pkg() != nil && object.Pkg().Path() == modelsPackagePath {
+				return object.Name()
+			}
+			return ""
+		default:
+			return ""
+		}
+	}
 }
 
 // predicateSkeleton flattens a Where predicate expression into the SQL text it
@@ -182,25 +320,19 @@ func scanUserUpdateSites(path string, source []byte) (sites map[string]userUpdat
 // nonLiteralPredicatePart. It reports how many string literals it found (zero
 // means nothing can be read off the expression) and whether the predicate was
 // concatenated rather than written whole.
-func predicateSkeleton(expression ast.Expr) (skeleton string, literalParts int, concatenated bool) {
+func predicateSkeleton(info *types.Info, expression ast.Expr) (skeleton string, literalParts int, concatenated bool) {
+	if text, known := constantText(info, expression); known {
+		return text, 1, false
+	}
 	switch typed := expression.(type) {
-	case *ast.BasicLit:
-		if typed.Kind != token.STRING {
-			return nonLiteralPredicatePart, 0, false
-		}
-		unquoted, err := strconv.Unquote(typed.Value)
-		if err != nil {
-			return nonLiteralPredicatePart, 0, false
-		}
-		return unquoted, 1, false
 	case *ast.ParenExpr:
-		return predicateSkeleton(typed.X)
+		return predicateSkeleton(info, typed.X)
 	case *ast.BinaryExpr:
 		if typed.Op != token.ADD {
 			return nonLiteralPredicatePart, 0, false
 		}
-		left, leftLiterals, _ := predicateSkeleton(typed.X)
-		right, rightLiterals, _ := predicateSkeleton(typed.Y)
+		left, leftLiterals, _ := predicateSkeleton(info, typed.X)
+		right, rightLiterals, _ := predicateSkeleton(info, typed.Y)
 		return left + right, leftLiterals + rightLiterals, true
 	default:
 		return nonLiteralPredicatePart, 0, false
@@ -285,25 +417,20 @@ func namesIdent(node ast.Node, name string) bool {
 // and satisfy none of the accepted shapes.
 func unguardedUserUpdateSites(sites map[string]userUpdateSite) []string {
 	var offenders []string
-	for name, site := range sites {
+	for _, name := range slices.Sorted(maps.Keys(sites)) {
 		if scopedUserUpdateBuilders[name] {
 			// The builders themselves are the one place the bare shape is
 			// allowed to appear.
 			continue
 		}
-		if site.bare {
-			// A bare `Where("id = ?", userID)` outside the two builders:
-			// whatever query it is chained off of (repo.database or a
-			// transaction's tx), it built the scoped clause without the
-			// zero-id refusal.
-			offenders = append(offenders, name)
-			continue
-		}
-		if !site.guardBeforeClause && !site.reportsZeroRows {
+		site := sites[name]
+		// A bare `Where("id = ?", userID)` outside the two builders, whatever
+		// query it is chained off of (repo.database or a transaction's tx),
+		// built the scoped clause without the zero-id refusal.
+		if site.bare || (!site.guardBeforeClause && !site.reportsZeroRows) {
 			offenders = append(offenders, name)
 		}
 	}
-	sort.Strings(offenders)
 	return offenders
 }
 
@@ -327,184 +454,67 @@ func unguardedUserUpdateSites(sites map[string]userUpdateSite) []string {
 // hole: a zero id matches zero rows, the write reports success, and nothing
 // downstream notices.
 //
-// The set of users-table UPDATE builders is derived from the file's own AST
-// rather than re-listed: a hand-written mirror of the writers would agree
-// with itself while a new writer went unguarded.
+// The set of users-table UPDATE builders is derived from the source of the
+// whole package rather than re-listed: the day and identity repositories write
+// that table too, and a hand-written mirror of the writers would agree with
+// itself while a new writer went unguarded.
 func TestUserRepositoryUpdatesGoThroughTheScopingHelper(t *testing.T) {
-	const path = "user_repository.go"
-
-	source, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+	if testpackages.Isolate(t) {
+		return
 	}
-	sites, opaque, err := scanUserUpdateSites(path, source)
-	if err != nil {
-		t.Fatalf("parse %s: %v", path, err)
-	}
+	pkg := loadDBPackageWithFixture(t)
+	scan := scanUserUpdateSites(pkg.TypesInfo, pkg.Syntax)
 
-	// A predicate the scan cannot read is not a predicate the scan cleared. It
-	// has never occurred in this file; if one appears it has to be made
-	// readable rather than silently skipped, which is how the concatenated
-	// writers were skipped before.
+	// A predicate the scan cannot read is not a predicate the scan cleared. If
+	// one appears it has to be made readable rather than silently skipped,
+	// which is how the concatenated writers were skipped before.
+	opaque, opaqueSamples := splitFixtureFindings(sortedNamesOf(scan.opaque))
 	if len(opaque) > 0 {
-		t.Fatalf("these functions pass a Where predicate the scan cannot read, so it cannot tell whether they scope by id: %v", opaque)
+		t.Errorf("these functions pass a Where predicate the scan cannot read, so it cannot tell whether they scope by id: %v", opaque)
 	}
+	requireSamples(t, opaqueSamples, "Unreadable")
+
+	handwritten, handwrittenSamples := splitFixtureFindings(sortedNamesOf(scan.handwritten))
+	if len(handwritten) > 0 {
+		t.Errorf("these functions write the users table in handwritten SQL, whose scope this guard cannot judge: %v", handwritten)
+	}
+	requireSamples(t, handwrittenSamples, "RawSQL")
 
 	// Anti-vacuity, by name rather than by population: a count of sites is
 	// satisfied by the wrong members, and the previous shape of this scan found
 	// a healthy set while missing both concatenated writers entirely.
 	for name := range scopedUserUpdateBuilders {
-		site, found := sites[name]
-		if !found || !site.bare {
-			t.Fatalf("the scan did not find %s building the bare scoped WHERE clause: it is not measuring what it claims", name)
+		if site, found := scan.sites[name]; !found || !site.bare {
+			t.Errorf("the scan did not find %s building the bare scoped WHERE clause: it is not measuring what it claims", name)
 		}
 	}
 	for name, why := range concatenatedPredicateSites {
-		site, found := sites[name]
-		if !found {
-			t.Fatalf("the scan did not find %s among the id-scoped writers (%s): the concatenated-predicate path is unexercised", name, why)
-		}
-		if !site.concatenated {
-			t.Fatalf("%s no longer builds its predicate by concatenation (%s): move the name to a site that does, or the concatenated-predicate path is unexercised", name, why)
+		if site, found := scan.sites[name]; !found || !site.concatenated {
+			t.Errorf("%s is not among the id-scoped writers that build their predicate by concatenation (%s): move the name to a site that does, or that path is unexercised", name, why)
 		}
 	}
 	// Each acceptance arm is claimed by a named site, so neither can rot into
 	// an arm that accepts everything.
-	if !sites["ReleaseWebhookWatermark"].guardBeforeClause {
-		t.Fatalf("ReleaseWebhookWatermark must call requireUserOwnerID before it builds the scoped clause: it is the site that holds the guard-first arm")
+	if !scan.sites["UserRepository.ReleaseWebhookWatermark"].guardBeforeClause {
+		t.Error("ReleaseWebhookWatermark must call requireUserOwnerID before it builds the scoped clause: it is the site that holds the guard-first arm")
 	}
-	if !sites["ClaimWebhookWatermark"].reportsZeroRows {
-		t.Fatalf("ClaimWebhookWatermark must report its zero-row outcome to its caller: it is the site that holds the RowsAffected arm")
+	if !scan.sites["UserRepository.ClaimWebhookWatermark"].reportsZeroRows {
+		t.Error("ClaimWebhookWatermark must report its zero-row outcome to its caller: it is the site that holds the RowsAffected arm")
 	}
-
-	if offenders := unguardedUserUpdateSites(sites); len(offenders) > 0 {
-		t.Fatalf("these functions build a users-table UPDATE scoped by a raw `id = ?` conjunct without going through scopedUserUpdate/scopedUserUpdateTx, calling requireUserOwnerID first, or reporting the zero-row outcome, so a zero id would reach them unrefused: %v", offenders)
-	}
-}
-
-// TestUserUpdateScopingScanClassifiesEachShape exercises the classifier against
-// synthetic sources. Running it only over the healthy repository proves that
-// the file passes, not that the scan would fail anything: every shape the scan
-// is supposed to reject has to be shown rejected somewhere, and the repository
-// deliberately contains none of them.
-func TestUserUpdateScopingScanClassifiesEachShape(t *testing.T) {
-	cases := []struct {
-		name     string
-		body     string
-		offender bool
-	}{
-		{
-			name:     "bare clause outside the builders",
-			body:     "\tq := repo.database.Model(&models.User{}).Where(\"id = ?\", userID)\n\t_ = q.Update(\"a\", 1).Error",
-			offender: true,
-		},
-		{
-			name:     "leading compound clause, no guard and no report",
-			body:     "\t_ = repo.database.Model(&models.User{}).Where(\"id = ? AND email = ?\", userID, e).Update(\"a\", 1).Error",
-			offender: true,
-		},
-		{
-			name:     "trailing compound clause, no guard and no report",
-			body:     "\t_ = repo.database.Model(&models.User{}).Where(\"totp_enabled = ? AND id = ?\", true, userID).Update(\"a\", 1).Error",
-			offender: true,
-		},
-		{
-			name:     "concatenated clause, no guard and no report",
-			body:     "\t_ = repo.database.Model(&models.User{}).Where(\"id = ? AND \"+col+\" = ?\", userID, v).Update(\"a\", 1).Error",
-			offender: true,
-		},
-		{
-			name:     "RowsAffected read but dropped",
-			body:     "\tresult := repo.database.Model(&models.User{}).Where(\"id = ? AND email = ?\", userID, e).Update(\"a\", 1)\n\t_ = result.RowsAffected\n\t_ = result.Error",
-			offender: true,
-		},
-		{
-			name:     "guard called after the clause is built",
-			body:     "\tq := repo.database.Model(&models.User{}).Where(\"id = ? AND email = ?\", userID, e)\n\tif err := requireUserOwnerID(userID); err != nil {\n\t\t_ = err\n\t}\n\t_ = q.Update(\"a\", 1).Error",
-			offender: true,
-		},
-		{
-			name:     "guard result discarded",
-			body:     "\t_ = requireUserOwnerID(userID)\n\t_ = repo.database.Model(&models.User{}).Where(\"id = ? AND email = ?\", userID, e).Update(\"a\", 1).Error",
-			offender: true,
-		},
-		{
-			name:     "guard error swallowed by return nil",
-			body:     "\tif err := requireUserOwnerID(userID); err != nil {\n\t\treturn nil\n\t}\n\t_ = repo.database.Model(&models.User{}).Where(\"id = ? AND email = ?\", userID, e).Update(\"a\", 1).Error",
-			offender: true,
-		},
-		{
-			name:     "guard called before the clause is built",
-			body:     "\tif err := requireUserOwnerID(userID); err != nil {\n\t\treturn err\n\t}\n\t_ = repo.database.Model(&models.User{}).Where(\"id = ? AND email = ?\", userID, e).Update(\"a\", 1).Error",
-			offender: false,
-		},
-		{
-			name:     "concatenated clause guarded before the clause is built",
-			body:     "\tif err := requireUserOwnerID(userID); err != nil {\n\t\treturn false, err\n\t}\n\t_ = repo.database.Model(&models.User{}).Where(\"id = ? AND \"+col+\" = ?\", userID, v).Update(\"a\", 1).Error",
-			offender: false,
-		},
-		{
-			name:     "zero-row branch returns nil",
-			body:     "\tresult := repo.database.Model(&models.User{}).Where(\"id = ? AND email = ?\", userID, e).Update(\"a\", 1)\n\tif result.RowsAffected == 0 {\n\t\treturn nil\n\t}\n\treturn result.Error",
-			offender: true,
-		},
-		{
-			name:     "zero-row branch returns the query error",
-			body:     "\tresult := repo.database.Model(&models.User{}).Where(\"id = ? AND email = ?\", userID, e).Update(\"a\", 1)\n\tif result.RowsAffected == 0 {\n\t\treturn result.Error\n\t}\n\treturn nil",
-			offender: true,
-		},
-		{
-			name:     "zero-row outcome returned",
-			body:     "\tresult := repo.database.Model(&models.User{}).Where(\"id = ? AND email = ?\", userID, e).Update(\"a\", 1)\n\tif true {\n\t\treturn result.RowsAffected == 1, result.Error\n\t}",
-			offender: false,
-		},
-		{
-			name:     "zero-row outcome reported through a branch",
-			body:     "\tresult := repo.database.Model(&models.User{}).Where(\"id = ? AND email = ?\", userID, e).Update(\"a\", 1)\n\tif result.RowsAffected == 0 {\n\t\treturn ErrResetTokenAlreadyConsumed\n\t}\n\t_ = result.Error",
-			offender: false,
-		},
-		{
-			name:     "predicate without an id conjunct is not a site at all",
-			body:     "\t_ = repo.database.Model(&models.User{}).Where(\"user_id = ? AND date >= ?\", userID, d).Update(\"a\", 1).Error",
-			offender: false,
-		},
-		{
-			name:     "id inequality is not a scoping clause",
-			body:     "\t_ = repo.database.Model(&models.User{}).Where(\"email = ? AND id != ?\", e, userID).Update(\"a\", 1).Error",
-			offender: false,
-		},
+	for _, name := range slices.Sorted(maps.Keys(userRowReadsByID)) {
+		if !scan.reads[name] {
+			t.Errorf("%s no longer reads a users row by id: drop it from userRowReadsByID", name)
+		}
 	}
 
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			source := []byte("package db\n\nfunc Subject() {\n" + testCase.body + "\n}\n")
-			sites, opaque, err := scanUserUpdateSites("synthetic.go", source)
-			if err != nil {
-				t.Fatalf("scan synthetic source: %v", err)
-			}
-			if len(opaque) > 0 {
-				t.Fatalf("synthetic source read as opaque: %v", opaque)
-			}
-			offenders := unguardedUserUpdateSites(sites)
-			flagged := len(offenders) == 1 && offenders[0] == "Subject"
-			if flagged != testCase.offender {
-				t.Fatalf("flagged as offender = %v, want %v (sites %+v)", flagged, testCase.offender, sites)
-			}
-		})
+	offenders, refused := splitFixtureFindings(unguardedUserUpdateSites(scan.sites))
+	if len(offenders) > 0 {
+		t.Errorf("these functions build a users-table query scoped by a raw `id = ?` conjunct without going through scopedUserUpdate/scopedUserUpdateTx, calling requireUserOwnerID first, or reporting the zero-row outcome, so a zero id would reach them unrefused: %v", offenders)
 	}
-}
-
-// TestUserUpdateScopingScanReportsAnUnreadablePredicate pins the opaque arm: a
-// predicate built from something the scan cannot flatten must be reported
-// rather than skipped, because skipping is what let the concatenated writers
-// through.
-func TestUserUpdateScopingScanReportsAnUnreadablePredicate(t *testing.T) {
-	source := []byte("package db\n\nfunc Subject() {\n\t_ = repo.database.Model(&models.User{}).Where(predicate, userID).Update(\"a\", 1).Error\n}\n")
-	_, opaque, err := scanUserUpdateSites("synthetic.go", source)
-	if err != nil {
-		t.Fatalf("scan synthetic source: %v", err)
-	}
-	if len(opaque) != 1 || opaque[0] != "Subject" {
-		t.Fatalf("opaque = %v, want [Subject]", opaque)
-	}
+	requireSamples(t, refused,
+		"BareClause", "ConstantClause", "LeadingClause", "TrailingClause", "ConcatenatedClause",
+		"RowsDropped", "GuardTooLate", "GuardDiscarded", "GuardSwallowed",
+		"ZeroRowsNil", "ZeroRowsQueryError",
+		"TableUnknown", "TableByName", "InlineDelete", "Read",
+	)
 }
