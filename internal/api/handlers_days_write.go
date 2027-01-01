@@ -162,6 +162,18 @@ func (handler *Handler) completeDayWrite(c fiber.Ctx, request upsertDayRequest, 
 	return handler.respondUpsertDaySuccess(c, request.day, entry, feedback, feedbackErr)
 }
 
+// formStatesDay reports whether a body that is not JSON holds a day: a day field, or
+// one of the two hidden fields of a rendered day form, whose owner may have cleared
+// everything on it. Any other body, such as JSON sent without its content type, says
+// nothing about the day, and a full replace would read that as "clear it all".
+func formStatesDay(c fiber.Ctx) bool {
+	fields, err := parseDayPayloadFields(c, true, preservedDayFields{})
+	if err != nil {
+		return false // codecov:ignore -- the field read of a form body cannot fail
+	}
+	return fields != (services.DayEntryFields{}) || formValuePresent(c, dayShownField) || formValuePresent(c, dayFormAccountField)
+}
+
 func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upsertDayRequest, APIErrorSpec, bool) {
 	user, ok := currentUser(c)
 	if !ok {
@@ -179,6 +191,9 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 	payload, err := parseDayPayload(c, user, formBody, hidden)
 	if err != nil {
 		return upsertDayRequest{}, invalidPayloadErrorSpec(), false
+	}
+	if !partial && formBody && !formStatesDay(c) {
+		return upsertDayRequest{}, transportErrorSpecForStatus(fiber.StatusUnsupportedMediaType), false
 	}
 	// Read after the payload: the form reads above fold the Content-Type
 	// before fasthttp parses the body, so the presence checks see what they
