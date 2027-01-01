@@ -56,7 +56,10 @@ for those periods; marking each such day as a cycle start restores them.
 The start date stored at onboarding (the last period start) is a boundary of its
 own. It joins the grouping as a marked, non-spotting day, so a logged episode it
 falls inside or adjoins yields one start, not two. A start dated in the future is
-ignored. Finishing setup logs the start date as a period day carrying the
+ignored. The statistics read the last two years of entries and the calendar the
+months around its page; a stored start whose period ended before the first day
+read counts there only while no later start is known, because the days between
+were not read and the span is not one cycle. Finishing setup logs the start date as a period day carrying the
 cycle-start mark (alone when auto-fill is off, as the first day of the fill when
 it is on); an account set up before that keeps a start with no logged day, which
 the rest of this paragraph describes. Un-ticking the period on the start date, or deleting that day, clears

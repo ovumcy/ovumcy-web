@@ -15,7 +15,7 @@ func ApplyUserCycleBaseline(user *models.User, logs []models.DailyLog, stats Cyc
 	}
 
 	today := DateAtLocation(now.In(location), location)
-	boundaryCtx := BoundaryContextFor(user, today)
+	boundaryCtx := statsBoundaryContextFor(user, today)
 	boundaries := CycleBoundaries(filterLogsNotAfter(logs, today), boundaryCtx)
 	cycleLength, periodLength, lutealPhase := resolveUserCycleLengths(user)
 	inferredLutealPhase, inferred := InferUserLutealPhase(logs, location, boundaryCtx)

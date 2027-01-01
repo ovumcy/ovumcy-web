@@ -101,6 +101,13 @@ func BuildCalendarDayStates(user *models.User, monthStart time.Time, logs []mode
 	predictionMaps := buildCalendarPredictionMaps(user, logs, stats, CalendarDay(gridEnd, location), now, location)
 
 	today := DateAtLocation(now, location)
+	// Inferred history reads the same gate as every projection, and none of the
+	// fertility floor: a completed past cycle has its own record.
+	if !PredictionsSuppressed(user, stats) {
+		historyCtx := BoundaryContextFor(user, today)
+		historyCtx.HistoryFrom, _ = CalendarLogRange(monthStart)
+		appendHistoricalCycles(predictionMaps.preFertile, predictionMaps.fertilityEdge, predictionMaps.fertilityPeak, predictionMaps.ovulation, logs, stats, user, historyCtx, location)
+	}
 
 	// The grid is a run of CALENDAR days, so it is counted and stepped as
 	// calendar days rather than by adding 24h-ish increments to an instant and
@@ -227,9 +234,8 @@ func buildCalendarPredictionMaps(user *models.User, logs []models.DailyLog, stat
 	// floor: until three cycles have been observed, the fertile window, the peak
 	// band and the ovulation day ahead rest on the onboarding slider or on one or
 	// two observed lengths, so the grid paints none of them projected forward
-	// (FertilityProjectionSuppressed). The historical pass below stays outside
-	// that floor: a completed past cycle has its own record, and it reads
-	// PredictionsSuppressed above like inferred history everywhere. The predicted
+	// (FertilityProjectionSuppressed). The historical pass stays outside that
+	// floor (BuildCalendarDayStates). The predicted
 	// period days keep their anchor in a recorded cycle start and stay — narrowed
 	// off a confirmed day the marker above names, so a band never shades that cell.
 
@@ -269,7 +275,6 @@ func buildCalendarPredictionMaps(user *models.User, logs []models.DailyLog, stat
 	fertileCycles := fertileChainCycles(user, stats, fertilitySuppressed, chainSuppressed)
 	appendPredictedCycles(predictedPeriodMap, preFertileMap, fertilityEdgeMap, fertilityPeakMap, ovulationMap, stats, gridEnd, location, fertileCycles, projectedCycles)
 	appendPredictedStartRange(maps.predictedStartRange, user, stats, DateAtLocation(now, location), location)
-	appendHistoricalCycles(preFertileMap, fertilityEdgeMap, fertilityPeakMap, ovulationMap, logs, stats, user, BoundaryContextFor(user, DateAtLocation(now, location)), location)
 	if !fertilitySuppressed {
 		// The BBT pass only ever downgrades the projected ovulation day to
 		// "tentative", so with the fertility maps withheld it would reintroduce

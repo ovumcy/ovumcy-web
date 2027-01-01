@@ -16,9 +16,13 @@ const periodClusterGapDays = 5
 // when there is none. Today is any instant on the owner's local today; it is
 // what lets a lone bleeding day dated today or yesterday open a cycle, and it
 // also drops an onboarding start dated after it. A zero Today switches both off.
+// HistoryFrom is the first day the logs were read from, zero when they are the
+// whole history. An onboarding start before it is not followed by the days that
+// were left out (CycleBoundaries).
 type BoundaryContext struct {
 	OnboardingStart time.Time
 	Today           time.Time
+	HistoryFrom     time.Time
 }
 
 // BoundaryContextFor builds the context for one owner: the stored onboarding
@@ -123,15 +127,25 @@ func periodClustersWithOnboarding(logs []models.DailyLog, ctx BoundaryContext) [
 //
 // The onboarding start is a boundary of its own: it joins the grouping as an
 // explicit non-spotting day, so a logged cluster it falls inside or adjoins
-// yields one start, not two. The result is ascending, one UTC-midnight date per
-// cycle, and is not clipped to Today: callers bound the logs they pass.
+// yields one start, not two. An onboarding period that ended before HistoryFrom
+// is a start only while no later one is known: the days after it were not read,
+// so the span up to the next start is not one cycle. The result is ascending, one
+// UTC-midnight date per cycle, and is not clipped to Today: callers bound the
+// logs they pass.
 func CycleBoundaries(logs []models.DailyLog, ctx BoundaryContext) []time.Time {
 	clusters := periodClustersWithOnboarding(logs, ctx)
 	starts := make([]time.Time, 0, len(clusters))
+	unread := false
 	for _, cluster := range clusters {
-		if start, opens := cluster.boundary(ctx.Today); opens {
-			starts = append(starts, start)
+		start, opens := cluster.boundary(ctx.Today)
+		if !opens {
+			continue
 		}
+		if unread {
+			starts = starts[:0]
+		}
+		unread = !ctx.HistoryFrom.IsZero() && cluster.End.Before(dateOnly(ctx.HistoryFrom))
+		starts = append(starts, start)
 	}
 	return starts
 }
