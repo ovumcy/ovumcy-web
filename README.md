@@ -201,13 +201,13 @@ PLATFORM=linux/amd64
 docker buildx build --platform "$PLATFORM" --target builder --build-arg BUILD_REVISION="${SHA:?}" --load -t ovumcy-rebuild .
 REBUILT=$(docker create --platform "$PLATFORM" ovumcy-rebuild)
 PUBLISHED=$(docker create --platform "$PLATFORM" "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}")
-docker cp "$REBUILT:/out/ovumcy" ovumcy-rebuilt
-docker cp "$PUBLISHED:/app/ovumcy" ovumcy-published
+docker cp "$REBUILT:/out/ovumcy" ../ovumcy-rebuilt
+docker cp "$PUBLISHED:/app/ovumcy" ../ovumcy-published
 docker rm "$REBUILT" "$PUBLISHED"
-cmp ovumcy-rebuilt ovumcy-published && echo "the binary is this commit's"
+cmp ../ovumcy-rebuilt ../ovumcy-published && echo "the binary is this commit's"
 ```
 
-What this leaves out are the files from Alpine: the certificate bundle, the time zone data, the user and group lists, `os-release` and the two package records. For those an old image has its signature, its provenance and the package versions in its SBOM.
+What this leaves out are the files from Alpine: the certificate bundle, the time zone data, the user and group lists, `os-release` and the two package records. For those an old image has its signature and provenance and, in releases after v2.5.0, the package versions in its SBOM. Releases before v2.0.0 pin no package revision, so of those only the binary can be compared.
 
 The `v3.1.0` tag is mutable, which is why the shipped compose files and example `.env` templates name it together with its digest: `pull_policy: always` re-pulls on every restart, and only the digest keeps those restarts on the bytes you checked. If you set `OVUMCY_IMAGE` yourself, pin the digest you just checked rather than the bare tag:
 
