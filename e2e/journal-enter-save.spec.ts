@@ -80,6 +80,35 @@ const WAYS: Record<string, (page: Page) => Promise<void>> = {
   },
 };
 
+test('no field of the journal sends the day through htmx', async ({ page }) => {
+  test.slow();
+  const { today, temperature } = await openJournal(page);
+  const fields = await page.evaluate(() => {
+    const form = document.querySelector<HTMLFormElement>('[data-dashboard-save-form]')!;
+    document.documentElement.dataset.htmxSaves = '0';
+    document.addEventListener('htmx:config:request', (event) => {
+      if (event.target === form) {
+        document.documentElement.dataset.htmxSaves = String(Number(document.documentElement.dataset.htmxSaves) + 1);
+      }
+    });
+    return [...form.elements]
+      .filter((field) => field instanceof HTMLInputElement && field.type !== 'hidden' && field.offsetParent !== null && !field.disabled)
+      .map((field) => (field as HTMLInputElement).name)
+      .filter((name, index, names) => name !== '' && names.indexOf(name) === index);
+  });
+  expect(fields).toEqual(expect.arrayContaining(['bbt', 'mood', 'is_period']));
+
+  await temperature.fill('36.61');
+  const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().includes(`/days/${today}`));
+  await temperature.press('Enter');
+  expect((await saved).status()).toBe(200);
+  for (const name of fields) {
+    await page.locator(`[data-dashboard-save-form] [name="${name}"]:visible`).first().press('Enter');
+  }
+  await page.evaluate(() => document.querySelector<HTMLFormElement>('[data-dashboard-save-form]')!.requestSubmit());
+  await expect(page.locator('html')).toHaveAttribute('data-htmx-saves', '0');
+});
+
 for (const [way, reloadBy] of Object.entries(WAYS)) {
   test(`a value refused after Enter outlives ${way}`, async ({ browserErrors, page }) => {
     test.slow();
