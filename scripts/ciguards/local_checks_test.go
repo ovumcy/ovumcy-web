@@ -129,13 +129,19 @@ func TestContributingNamesEveryCheckThatStopsAMerge(t *testing.T) {
 			t.Errorf("CONTRIBUTING.md has no row for the required check %q", check)
 		}
 	}
-	names := regexp.MustCompile(`(?m)^all="(.+)"$`).FindStringSubmatch(workflowfile.Read(t, localChecks))
+	script := workflowfile.Read(t, localChecks)
+	names := regexp.MustCompile(`(?m)^all="(.+)"$`).FindStringSubmatch(script)
 	if names == nil {
 		t.Fatalf("%s no longer lists its checks in all=", localChecks)
 	}
 	for name := range strings.FieldsSeq(names[1]) {
 		if !strings.Contains(guide, "`"+name+"`") {
 			t.Errorf("CONTRIBUTING.md does not name the local check %q", name)
+		}
+	}
+	for _, function := range regexp.MustCompile(`(?m)^check_(\w+)\(\)`).FindAllStringSubmatch(script, -1) {
+		if name := strings.ReplaceAll(function[1], "_", "-"); !strings.Contains(" "+names[1]+" ", " "+name+" ") {
+			t.Errorf("%s has the check %q and a full run leaves it out: all= does not name it", localChecks, name)
 		}
 	}
 }
@@ -169,6 +175,7 @@ exec bash scripts/check.sh "$@"
 	for name, content := range map[string]string{
 		"run.sh":                         shim,
 		"scripts/check.sh":               workflowfile.Read(t, localChecks),
+		"scripts/new.go":                 "package scripts\n",
 		".github/workflows/ci.yml":       workflowfile.Read(t, ciWorkflow),
 		".github/workflows/security.yml": workflowfile.Read(t, securityWorkflow),
 	} {
@@ -196,6 +203,7 @@ exec bash scripts/check.sh "$@"
 		{"findings with a zero exit", []string{"deadcode"}, []string{"DEAD=unused.go: f"}, 1, []string{"unused.go: f", "FAILED: deadcode\n"}},
 		{"a missing tool", []string{"vet", "gosec"}, nil, 1, []string{"gosec is not installed", "passed: vet\n", "NOT RUN: gosec\n"}},
 		{"no node_modules", []string{"frontend"}, nil, 1, []string{"run npm ci", "NOT RUN: frontend\n"}},
+		{"Go files not committed", []string{"go-test"}, nil, 1, []string{"patch coverage was not judged", "NOT RUN: go-test\n"}},
 		{"another version", []string{"deadcode"}, []string{"TOOL_VERSION=v0.0.1"}, 0, []string{"this is deadcode v0.0.1; CI runs " + pinned[1]}},
 		{"an unknown name", []string{"vet", "lint"}, nil, 2, []string{"no check is called 'lint'"}},
 	} {
