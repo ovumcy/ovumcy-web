@@ -95,16 +95,17 @@ func TestShowHistoricalPhasesGovernsTheDrawnMarkersOnly(t *testing.T) {
 	})
 
 	t.Run("phase symptom insights do not follow it", func(t *testing.T) {
-		// The builder takes no user at all, which is the structural half of the
-		// same statement: it could not consult the preference if it wanted to.
-		insights, ok := buildPhaseSymptomInsightsWithMap(logs, time.UTC, symptomByID, BoundaryContext{})
+		// The builder takes no user at all, only whether temperatures are read,
+		// which is the structural half of the same statement: it could not consult
+		// the preference if it wanted to.
+		insights, ok := buildPhaseSymptomInsightsWithMap(false, logs, time.UTC, symptomByID, BoundaryContext{})
 		if !ok || len(insights) == 0 {
 			t.Fatalf("no phase symptom insight to assert on (ok=%v, count=%d) — the fixture does not reach the surface", ok, len(insights))
 		}
 	})
 
 	t.Run("symptom phase recurrence statements do not follow it", func(t *testing.T) {
-		statements := buildSymptomPhaseRecurrenceStatements(logs, symptomByID, time.UTC, BoundaryContext{})
+		statements := buildSymptomPhaseRecurrenceStatements(false, logs, symptomByID, time.UTC, BoundaryContext{})
 		if len(statements) == 0 {
 			t.Fatal("no recurrence statement to assert on — the fixture does not reach the surface")
 		}
@@ -117,8 +118,8 @@ func TestShowHistoricalPhasesGovernsTheDrawnMarkersOnly(t *testing.T) {
 // at these lines, which is the point — the change is deliberate, and the scope
 // statement in this file has to be rewritten with it.
 var (
-	_ func([]models.DailyLog, *time.Location, map[uint]models.SymptomType, BoundaryContext) ([]StatsPhaseSymptomInsight, bool) = buildPhaseSymptomInsightsWithMap
-	_ func([]models.DailyLog, map[uint]models.SymptomType, *time.Location, BoundaryContext) []StatsStatement                   = buildSymptomPhaseRecurrenceStatements
+	_ func(bool, []models.DailyLog, *time.Location, map[uint]models.SymptomType, BoundaryContext) ([]StatsPhaseSymptomInsight, bool) = buildPhaseSymptomInsightsWithMap
+	_ func(bool, []models.DailyLog, map[uint]models.SymptomType, *time.Location, BoundaryContext) []StatsStatement                   = buildSymptomPhaseRecurrenceStatements
 )
 
 // historicalPhaseMarkerCount runs the calendar's historical pass and returns how

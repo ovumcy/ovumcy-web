@@ -358,7 +358,9 @@ These are the exact cases asserted by the reference tests.
   where the cycle's own readings confirm a shift, as the history table counts it;
   nothing where they answer "no shift"; otherwise the estimate of Step 2 with the
   luteal phase above, and nothing where that luteal phase does not fit the cycle.
-  While temperatures are not tracked only the estimate applies (regression:
+  While temperatures are not tracked only the estimate applies. Mood and symptoms
+  by phase sort their days around the same ovulation, and leave out a cycle that
+  locates none (regression: `TestPhaseInsightsSortDaysByTheSameOvulation`,
   `TestPastOvulationIsTheDayTheTemperaturesNamedOnEverySurface`,
   `TestPastOvulationThatDoesNotFitTheCycleIsNotDrawn`).
 - For irregular cycles the app widens the prediction into a range rather than a

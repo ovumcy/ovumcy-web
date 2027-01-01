@@ -38,7 +38,7 @@ func TestStatsPhaseInsightsBuildContextsReturnNilForSingleStart(t *testing.T) {
 		{Date: statsphaseinsightsCovDay(t, "2026-01-01"), IsPeriod: true, CycleStart: true},
 		{Date: statsphaseinsightsCovDay(t, "2026-01-05"), Mood: 3},
 	}
-	got := buildCompletedCyclePhaseContexts(logs, statsphaseinsightsCovLocation, BoundaryContext{})
+	got := buildCompletedCyclePhaseContexts(false, logs, statsphaseinsightsCovLocation, BoundaryContext{})
 	if got != nil {
 		t.Fatalf("expected nil with one cycle start, got %d contexts", len(got))
 	}
@@ -52,7 +52,7 @@ func TestStatsPhaseInsightsBuildContextsBuildsContextsForTwoStarts(t *testing.T)
 		{Date: statsphaseinsightsCovDay(t, "2026-01-01"), IsPeriod: true, CycleStart: true},
 		{Date: statsphaseinsightsCovDay(t, "2026-01-29"), IsPeriod: true, CycleStart: true},
 	}
-	got := buildCompletedCyclePhaseContexts(logs, statsphaseinsightsCovLocation, BoundaryContext{})
+	got := buildCompletedCyclePhaseContexts(false, logs, statsphaseinsightsCovLocation, BoundaryContext{})
 	if len(got) != 1 {
 		t.Fatalf("expected one context for two cycle starts, got %d", len(got))
 	}
@@ -146,7 +146,7 @@ func TestStatsPhaseInsightsBuildContextsSkipsTooShortCycle(t *testing.T) {
 		{Date: statsphaseinsightsCovDay(t, "2026-03-01"), IsPeriod: true, CycleStart: true}, // 28 days from Feb 1
 		{Date: statsphaseinsightsCovDay(t, "2026-03-29"), IsPeriod: true, CycleStart: true}, // 28 days from Mar 1
 	}
-	got := buildCompletedCyclePhaseContexts(logs, statsphaseinsightsCovLocation, BoundaryContext{})
+	got := buildCompletedCyclePhaseContexts(false, logs, statsphaseinsightsCovLocation, BoundaryContext{})
 	// The 3-day first cycle must be skipped; remaining valid cycles should appear.
 	for _, ctx := range got {
 		if ctx.OvulationDay <= 0 {
@@ -337,7 +337,7 @@ func TestStatsPhaseInsightsSymptomInsightHasDataFalseForPhaseWithNoItems(t *test
 		{Date: statsphaseinsightsCovParseDay("2026-03-26"), IsPeriod: true, CycleStart: true},
 	}
 
-	insights, hasData := buildPhaseSymptomInsightsWithMap(logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
+	insights, hasData := buildPhaseSymptomInsightsWithMap(false, logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
 	if !hasData {
 		t.Fatal("expected overall hasData=true because menstrual phase has data")
 	}
@@ -402,7 +402,7 @@ func TestStatsPhaseInsightsSymptomInsightPercentageCalculation(t *testing.T) {
 		{Date: statsphaseinsightsCovParseDay("2026-03-26"), IsPeriod: true, CycleStart: true},
 	}
 
-	insights, hasData := buildPhaseSymptomInsightsWithMap(logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
+	insights, hasData := buildPhaseSymptomInsightsWithMap(false, logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
 	if !hasData {
 		t.Fatal("expected hasData=true")
 	}
@@ -474,7 +474,7 @@ func TestStatsPhaseInsightsSymptomItemsSortedDescendingByCount(t *testing.T) {
 		{Date: statsphaseinsightsCovParseDay("2026-03-26"), IsPeriod: true, CycleStart: true},
 	}
 
-	insights, hasData := buildPhaseSymptomInsightsWithMap(logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
+	insights, hasData := buildPhaseSymptomInsightsWithMap(false, logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
 	if !hasData {
 		t.Fatal("expected hasData=true")
 	}
@@ -532,7 +532,7 @@ func TestStatsPhaseInsightsSymptomItemsTiesBrokenAlphabetically(t *testing.T) {
 		{Date: statsphaseinsightsCovParseDay("2026-03-26"), IsPeriod: true, CycleStart: true},
 	}
 
-	insights, _ := buildPhaseSymptomInsightsWithMap(logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
+	insights, _ := buildPhaseSymptomInsightsWithMap(false, logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
 	var luteal *StatsPhaseSymptomInsight
 	for i := range insights {
 		if insights[i].Phase == "luteal" {
@@ -583,7 +583,7 @@ func TestStatsPhaseInsightsSymptomInsightsTruncatesAtThree(t *testing.T) {
 		{Date: statsphaseinsightsCovParseDay("2026-03-26"), IsPeriod: true, CycleStart: true},
 	}
 
-	insights, hasData := buildPhaseSymptomInsightsWithMap(logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
+	insights, hasData := buildPhaseSymptomInsightsWithMap(false, logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
 	if !hasData {
 		t.Fatal("expected hasData=true")
 	}
@@ -624,7 +624,7 @@ func TestStatsPhaseInsightsSymptomInsightsKeepsThreeItemsWhenExactlyThree(t *tes
 		{Date: statsphaseinsightsCovParseDay("2026-03-26"), IsPeriod: true, CycleStart: true},
 	}
 
-	insights, _ := buildPhaseSymptomInsightsWithMap(logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
+	insights, _ := buildPhaseSymptomInsightsWithMap(false, logs, statsphaseinsightsCovLocation, symptomByID, BoundaryContext{})
 
 	var luteal *StatsPhaseSymptomInsight
 	for i := range insights {

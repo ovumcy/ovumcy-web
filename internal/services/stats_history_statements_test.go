@@ -126,11 +126,11 @@ func TestBuildSymptomPhaseRecurrenceStatementsGatesOnCompletedCycles(t *testing.
 	}
 	logs := buildRecurrenceStatementLogs(t)
 
-	if statements := buildSymptomPhaseRecurrenceStatements(logs[:len(logs)-1], symptomByID, time.UTC, BoundaryContext{}); len(statements) != 0 {
+	if statements := buildSymptomPhaseRecurrenceStatements(false, logs[:len(logs)-1], symptomByID, time.UTC, BoundaryContext{}); len(statements) != 0 {
 		t.Fatalf("expected no recurrence statements with two completed cycles, got %#v", statements)
 	}
 
-	statements := buildSymptomPhaseRecurrenceStatements(logs, symptomByID, time.UTC, BoundaryContext{})
+	statements := buildSymptomPhaseRecurrenceStatements(false, logs, symptomByID, time.UTC, BoundaryContext{})
 	if len(statements) != 1 {
 		t.Fatalf("expected one recurrence statement at three completed cycles, got %#v", statements)
 	}
@@ -145,7 +145,7 @@ func TestBuildSymptomPhaseRecurrenceStatementsCountsPhaseOccurrences(t *testing.
 		1: {ID: 1, Name: "Headache", Icon: "H"},
 	}
 
-	statements := buildSymptomPhaseRecurrenceStatements(buildRecurrenceStatementLogs(t), symptomByID, time.UTC, BoundaryContext{})
+	statements := buildSymptomPhaseRecurrenceStatements(false, buildRecurrenceStatementLogs(t), symptomByID, time.UTC, BoundaryContext{})
 	if len(statements) != 1 {
 		t.Fatalf("expected exactly one recurrence statement, got %#v", statements)
 	}
@@ -213,7 +213,7 @@ func TestBuildSymptomPhaseRecurrenceStatementsCapTheShelf(t *testing.T) {
 		}
 	}
 
-	statements := buildSymptomPhaseRecurrenceStatements(logs, symptomByID, time.UTC, BoundaryContext{})
+	statements := buildSymptomPhaseRecurrenceStatements(false, logs, symptomByID, time.UTC, BoundaryContext{})
 	if len(statements) != statsStatementRecurrenceLimit {
 		t.Fatalf("expected the shelf to keep %d statements, got %d", statsStatementRecurrenceLimit, len(statements))
 	}
