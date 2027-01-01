@@ -95,17 +95,22 @@ func main() {
 	dependencies := bootstrap.BuildDependencies(repositories, []byte(config.SecretKey), i18nManager, bootstrapOptionsUnderEpoch(config, authSessionEpoch))
 	handler := mustNewHandler(config, i18nManager, dependencies)
 	app := newFiberApp(config, handler)
-	served := make(chan struct{})
-	sigCtx, stopSignals := installGracefulShutdown(app, served)
+	sigCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
 
-	// Optional built-in reminder scheduler (issue #125). Started AFTER the
-	// signal context is wired and BEFORE runServer, gated on config (default
-	// OFF). It observes sigCtx — the same context that stops the server — and is
-	// launched with `go` inside Start, so it can neither delay app.Listen nor
-	// touch served/app shutdown. schedulerDone closes when it has fully drained
-	// (an already-closed channel when the scheduler is disabled).
-	schedulerDone := startReminderScheduler(sigCtx, config, repositories, i18nManager)
+	// The port is taken before the scheduler starts: a start that cannot serve
+	// must not send reminders either.
+	network, address := listenTarget(config.ListenAddress, config.Port)
+	listener, err := listenOrCloseDatabase(database, network, address)
+	if err != nil {
+		log.Fatalf("server exited: %s", logsafe.BootError(err))
+	}
+
+	// Optional built-in reminder scheduler (issue #125), gated on config (default
+	// OFF). It observes sigCtx — the same context that stops the server — and
+	// schedulerDrained closes once it has returned or its budget after the stop is
+	// spent (at once when the scheduler is disabled).
+	schedulerDrained := reminders.DrainOnStop(sigCtx, startReminderScheduler(sigCtx, config, repositories, i18nManager), reminders.DefaultStopBudget)
 
 	webhookCheckCtx, cancelWebhookCheck := bootPassContext()
 	logPolicyRefusedWebhooks(webhookCheckCtx, repositories.Users,
@@ -113,13 +118,12 @@ func main() {
 	cancelWebhookCheck()
 	// Last: it ends with the key-file warning, which must close the start-up log.
 	logStartup(config)
-	network, address := listenTarget(config.ListenAddress, config.Port)
-	err = runServer(app, network, address)
-	close(served)
-	// The server has stopped. If the scheduler is running, wait (bounded) for any
-	// in-flight pass to finish reading/writing the DB, THEN close the DB — so the
-	// database outlives the last reminder access on this single exit path.
-	reminders.Drain(schedulerDone, reminders.DefaultStopBudget)
+	err = runServer(sigCtx, app, listener, serverStopBudget)
+	// The open requests are answered or given up. A server that ended without a
+	// signal stops the scheduler too; then the database closes, after the last
+	// reminder read or write.
+	stopSignals()
+	<-schedulerDrained
 	closeDatabase(database)
 	if err != nil {
 		log.Fatalf("server exited: %s", logsafe.BootError(err))
@@ -128,19 +132,38 @@ func main() {
 
 // codecov:ignore:end
 
-// runServer blocks in app.Listen until the listener fails or a graceful stop
-// completes, then returns the listen error. It no longer closes the database:
-// the optional reminder scheduler may still be draining an in-flight pass that
-// reads/writes the DB, so closeDatabase is sequenced by main AFTER the scheduler
-// drain (see main). The database is still closed on BOTH exit paths — there is
-// one main return path and main always closes it — SQLite still checkpoints its
-// WAL and releases the file before the process exits.
-func runServer(app *fiber.App, network string, address string) error {
-	// Fiber v3 moved DisableStartupMessage out of fiber.Config and into the
-	// per-listen ListenConfig; keep the banner suppressed as before.
-	return app.Listen(address, fiber.ListenConfig{
+// serverStopBudget bounds how long a stop waits for open requests. It stays under
+// the ten seconds `docker stop` gives a container before it kills it, so the
+// database still closes, and above the longest wait of a SQLite journal cut, whose
+// warning would be lost otherwise (internal/db, sqliteJournalConnectionWait).
+const serverStopBudget = 9500 * time.Millisecond
+
+// listenOrCloseDatabase takes the server's address. When it is not to be had, the
+// start is over: the database is closed, so SQLite leaves no journal behind.
+func listenOrCloseDatabase(database *gorm.DB, network string, address string) (net.Listener, error) {
+	listener, err := net.Listen(network, address)
+	if err != nil {
+		closeDatabase(database)
+		return nil, fmt.Errorf("failed to listen: %w", err)
+	}
+	return listener, nil
+}
+
+// runServer serves until the listener fails or ctx is done. After ctx it takes no
+// new connection and returns once every open request is answered, or after
+// stopBudget. The caller closes the database behind it: fasthttp's Serve alone
+// returns as soon as the listener closes, with requests still running.
+func runServer(ctx context.Context, app *fiber.App, listener net.Listener, stopBudget time.Duration) error {
+	app.Hooks().OnPostShutdown(func(err error) error {
+		if err != nil {
+			log.Printf("server stop: requests still open after %s are cut off: %s", stopBudget, api.SafeLogError(err))
+		}
+		return nil
+	})
+	return app.Listener(listener, fiber.ListenConfig{
 		DisableStartupMessage: true,
-		ListenerNetwork:       network,
+		GracefulContext:       ctx,
+		ShutdownTimeout:       stopBudget,
 	})
 }
 
@@ -716,74 +739,6 @@ func mustNewHandler(config runtimeConfig, i18nManager *i18n.Manager, dependencie
 	// deployment never serves a shared constant token across builds.
 	handler.SetAssetVersion(resolveAssetVersion()) // codecov:ignore -- main() composition-root wiring; runs only in the binary (exercised by e2e).
 	return handler
-}
-
-// installGracefulShutdown wires SIGINT/SIGTERM to a graceful stop. served
-// must be closed once app.Listen (inside runServer) returns, for any reason —
-// it bounds retryShutdown so a signal arriving after the server already
-// exited doesn't spin.
-//
-// It returns both the stop function (to release the signal registration on
-// exit) AND the signal context. The context is observed by the optional
-// reminder scheduler so it stops on the SAME SIGINT/SIGTERM that stops the
-// server. The scheduler only reads that context — it NEVER references served,
-// the fiber app, or app shutdown, so it stays entirely clear of the boot-window
-// shutdown race that retryShutdown/served exist to bridge.
-func installGracefulShutdown(app *fiber.App, served <-chan struct{}) (context.Context, context.CancelFunc) {
-	sigCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		<-sigCtx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		retryShutdown(app, shutdownCtx, served)
-	}()
-	return sigCtx, stopSignals
-}
-
-// shutdownRetryInterval is how often retryShutdown re-attempts the graceful
-// stop while it is still being silently no-oped in the boot window. It is a
-// named constant (not an inline literal) so the retry loop and the tests that
-// drive it deterministically share one source of truth.
-const shutdownRetryInterval = 20 * time.Millisecond
-
-// retryShutdown calls app.ShutdownWithContext until it takes effect.
-// fasthttp's ShutdownWithContext silently no-ops ("if s.ln == nil { return
-// nil }") when called before Serve has registered the listener — the boot
-// window between fiber's net.Listen and fasthttp registering it, which fiber
-// v3's own OnListen hook fires strictly *before* (listen.go: runOnListenHooks
-// precedes app.server.Serve(ln)). A single call can silently lose the stop
-// request in that window; retrying until served closes (Listen has returned,
-// so either the stop already landed or there's nothing left to stop) bridges
-// it without slowing down the common, non-racing case.
-func retryShutdown(app *fiber.App, ctx context.Context, served <-chan struct{}) {
-	retryShutdownFunc(app.ShutdownWithContext, ctx, served, shutdownRetryInterval)
-}
-
-// retryShutdownFunc is the interval-driven retry loop behind retryShutdown,
-// with the shutdown call and tick interval injected. Production passes
-// app.ShutdownWithContext and shutdownRetryInterval, so retryShutdown's
-// behavior is byte-for-byte unchanged; the seam exists purely so tests can
-// exercise the retry/log/terminate contract deterministically. A stub
-// shutdown func lets the error-branch test force a persistent failure without
-// depending on real fasthttp accept timing (whether the raw connection is
-// counted as open at the instant of the stop call) — the race that made
-// TestRetryShutdownLogsPersistentShutdownError flaky under load.
-func retryShutdownFunc(shutdown func(context.Context) error, ctx context.Context, served <-chan struct{}, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		if err := shutdown(ctx); err != nil {
-			log.Printf("server shutdown failed: %s", api.SafeLogError(err))
-			return
-		}
-		select {
-		case <-served:
-			return
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
 }
 
 // bootstrapOptionsUnderEpoch is bootstrapOptions plus the session epoch the boot

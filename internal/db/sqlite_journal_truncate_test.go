@@ -182,7 +182,7 @@ func TestSQLiteJournalTruncateStopsWaitingForAConnection(t *testing.T) {
 	if err := database.Raw("PRAGMA busy_timeout").Row().Scan(&busyTimeout); err != nil {
 		t.Fatalf("read busy_timeout: %v", err)
 	}
-	const shutdownGrace = 10 * time.Second // installGracefulShutdown in cmd/ovumcy
+	const shutdownGrace = 9500 * time.Millisecond // serverStopBudget in cmd/ovumcy
 	if lockWait := time.Duration(busyTimeout) * time.Millisecond; sqliteJournalConnectionWait+lockWait >= shutdownGrace {
 		t.Fatalf("%s for a connection and %s for a lock outlast the %s of a stopping server, which then loses the warning", sqliteJournalConnectionWait, lockWait, shutdownGrace)
 	}
