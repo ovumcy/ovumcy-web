@@ -869,9 +869,11 @@ jobs:
     env:
       OVUMCY_REQUIRE_TZDATA: "1"
 
-    # Four cells, not three: once internal/db left race-rest (race-db below),
-    # the slowest of three cells here (8.2-10.2 min over five full-battery runs
-    # on 2026-09-24) became the longest race lane.
+    # Six cells, not four: the package has grown, and the fourth of four cells
+    # ran past the 20 minutes one cell has (run 53111904063, 2027-01-01; 14-16
+    # min in other runs that day, 9-12 for its three siblings). A few tests take
+    # one to several minutes each under the detector, and a new test name moves
+    # them between cells, so a cell needs room for two of them.
     strategy:
       fail-fast: false
       matrix:
@@ -880,6 +882,8 @@ jobs:
           - 2
           - 3
           - 4
+          - 5
+          - 6
 
     steps:
       - name: Checkout
