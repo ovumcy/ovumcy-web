@@ -5,76 +5,192 @@ name: Release binaries
 # immutable once published, so assets can only land before publication: this
 # workflow creates (or refills) the draft, and publishing it stays a manual step.
 #
-# It is a reusable workflow, called from docker-image.yml's tag path after the
-# image publish and `verify-mirror` succeeded, so the binaries inherit every
-# gate the image release passes (verify-release-tag, main containment, the
-# required lanes) and never ship for a tag whose image did not. It runs inside
-# the tag push's own run: `github.ref` is `refs/tags/vX.Y.Z` and `github.sha`
-# the tagged commit, so the provenance certificate records the tag and its
-# commit as Source Repository Ref and Digest. (A `workflow_run` trigger runs on
-# the default branch, which is what the certificate used to record: `main`.)
-# The signer stays this file, at the tag's ref. A re-run of `verify-mirror`
-# alone, once green, runs the jobs that wait on it again. The step `Refuse a
-# run whose Docker Hub mirror did not verify` asks for that job by name, so the
-# hold does not rest on the caller's `needs:` alone.
+# It has two ways in, and on both `github.ref` is `refs/tags/vX.Y.Z` and
+# `github.sha` the tagged commit, so the provenance certificate records the tag
+# and its commit as Source Repository Ref and Digest, and the signer stays this
+# file at the tag's ref. (A `workflow_run` trigger runs on the default branch,
+# which is what the certificate used to record: `main`.)
+#
+#   - `workflow_call`, from docker-image.yml's tag path, after the image publish
+#     and `verify-mirror` succeeded.
+#   - `workflow_dispatch` AT THE TAG, for a release that stopped after its GHCR
+#     tag was written. `publish` can then never succeed for that tag: a re-run
+#     builds another digest, and the written tag refuses it. The dispatch writes
+#     no image and no tag:
+#       gh workflow run release-binaries.yml --ref vX.Y.Z
+#     It takes no input, so the run's own ref is the only tag it can name.
+#
+# Either way the binaries never ship for a tag whose image did not. The job
+# `image` asks that itself: a tag push names its own `verify-mirror` job; a
+# dispatch verifies the published image on both registries, bound to the tag and
+# its commit. That signature exists only after `verify-release-tag`, the release
+# approval and the vulnerability scan, which docker-image.yml runs before it
+# signs.
 #
 # The build mirrors the Dockerfile's (CGO off, -trimpath, buildVersion = the
 # tagged commit) and adds the timetzdata tag, since a bare host may ship no
 # /usr/share/zoneinfo while the image copies one in. Templates, assets, locales
 # and migrations are embedded and the compiled frontend is tracked, so no Node
-# step is needed. Recovery after a failed run: `gh run rerun <run id> --failed` (or
-# `--job <id>`), never a full rerun: that re-runs the image publish, which a
-# release tag already written refuses.
+# step is needed. Recovery when a job of this file failed: `gh run rerun <run id>
+# --failed` (or `--job <id>`), never a full rerun: that re-runs the image
+# publish, which a release tag already written refuses. Recovery when `publish`
+# itself failed after the promotion: the dispatch above.
 #
-# Three jobs keep each token to what it needs: build (read-only), attest (OIDC
-# provenance) and release (the only job that can write a release).
+# Four jobs keep each token to what it needs: image and build (read-only),
+# attest (OIDC provenance) and release (the only job that can write a release).
 
 on:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A dispatch waits for the tag run's own binaries, and that run for a dispatch:
+# the calling job in docker-image.yml holds the same group, by the same name. A
+# called run must not ask for it a second time, so it gets a group of its own.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && format('release-binaries-{0}', github.ref_name) || format('release-binaries-called-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
-  build:
-    if: >-
-      github.event_name == 'push' &&
-      github.ref_type == 'tag' &&
-      startsWith(github.ref_name, 'v')
+  # No `if:` here, on purpose: a run that is not a release tag's is refused in
+  # red by the first step instead of being skipped.
+  image:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
-      contents: read
+      # `actions: read` lists this run's jobs on a tag push; `attestations: read`
+      # is what `gh attestation verify` asks the API with on a dispatch.
       actions: read
+      attestations: read
     env:
       RELEASE_TAG: ${{ github.ref_name }}
+      REF_TYPE: ${{ github.ref_type }}
+      RUN_EVENT: ${{ github.event_name }}
       RUN_SHA: ${{ github.sha }}
       RUN_ID: ${{ github.run_id }}
     steps:
-      - name: Refuse a malformed tag name
+      - name: Refuse a run that is not a release tag's
         shell: bash
         run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "::error::this run is at the ${REF_TYPE:-unknown} '${RELEASE_TAG}', not at a release tag, so nothing is built. Start it at the tag: gh workflow run release-binaries.yml --ref vX.Y.Z"
+            exit 1
+          fi
           if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::'$RELEASE_TAG' is not a vX.Y.Z tag"
             exit 1
           fi
+          if ! [[ "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::this run's commit '${RUN_SHA}' is not a 40-hex SHA, and an empty one would drop every check's binding to it"
+            exit 1
+          fi
 
-      - name: Refuse a run whose Docker Hub mirror did not verify
+      - name: Install Cosign
+        # The version docker-image.yml signs with, for that step's reasons.
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.0.6
+
+      - name: Refuse a release whose image is not verified
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RATE_LIMIT_ATTEMPTS: 4
+          RATE_LIMIT_DELAY_SECONDS: 30
         run: |
           set -euo pipefail
-          if ! conclusions="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?filter=latest" \
-            --jq '.jobs[] | select(.name == "verify-mirror") | .conclusion')"; then
-            echo "::error::the jobs of run ${RUN_ID} could not be read, so whether its Docker Hub mirror verified is unknown; nothing is built."
+
+          case "$RUN_EVENT" in
+            push)
+              if ! conclusions="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?filter=latest" \
+                --jq '.jobs[] | select(.name == "verify-mirror") | .conclusion')"; then
+                echo "::error::the jobs of run ${RUN_ID} could not be read, so whether its Docker Hub mirror verified is unknown; nothing is built."
+                exit 1
+              fi
+              if [ "$conclusions" != "success" ]; then
+                echo "::error::run ${RUN_ID} has verify-mirror concluded as '${conclusions:-absent}', not one success: the Docker Hub mirror of ${RELEASE_TAG} is not verified, so no binary is built for it. Re-run that job with 'gh run rerun <run id> --job <id>'; once it is green, 'gh run rerun <run id> --failed' runs the binaries again."
+                exit 1
+              fi
+              exit 0
+              ;;
+            workflow_dispatch) ;;
+            *)
+              echo "::error::a run started by '${RUN_EVENT}' has no check of the release's image here, so nothing is built."
+              exit 1
+              ;;
+          esac
+
+          # From here on: a dispatch at the tag. The image is read the way
+          # SECURITY.md tells an operator to read it, without a registry login.
+          image_path="${GITHUB_REPOSITORY,,}"
+          if ! digest="$(docker buildx imagetools inspect "ghcr.io/${image_path}:${RELEASE_TAG}" --format '{{ .Manifest.Digest }}')"; then
+            echo "::error::ghcr.io/${image_path}:${RELEASE_TAG} could not be read: either GHCR did not answer, or this release has no image there. Without an image there is no release to finish: re-run the failed jobs of the tag's Docker Image run instead."
             exit 1
           fi
-          if [ "$conclusions" != "success" ]; then
-            echo "::error::run ${RUN_ID} has verify-mirror concluded as '${conclusions:-absent}', not one success: the Docker Hub mirror of ${RELEASE_TAG} is not verified, so no binary is built for it. Re-run that job with 'gh run rerun <run id> --job <id>'; once it is green, 'gh run rerun <run id> --failed' runs the binaries again."
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::GHCR named the digest of ${image_path}:${RELEASE_TAG} as '${digest:-nothing}', which is not a sha256 digest."
             exit 1
           fi
 
+          # Only a registry's rate limit is asked again, matched by its words
+          # and never by a bare `429`, which a digest can contain. Any other
+          # refusal is the answer.
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          verify_signature() {
+            local ref="$1" attempt=1
+            until cosign verify "$ref" \
+              --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/docker-image.yml@refs/tags/${RELEASE_TAG}" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-github-workflow-ref "refs/tags/${RELEASE_TAG}" \
+              --certificate-github-workflow-sha "${RUN_SHA}" > /dev/null 2> "$log"; do
+              cat "$log" >&2
+              if ! grep -qiE 'TOOMANYREQUESTS|429 Too Many Requests|response status code 429' "$log"; then
+                return 1
+              fi
+              if [ "$attempt" -ge "$RATE_LIMIT_ATTEMPTS" ]; then
+                echo "::error::cosign verify of ${ref} was refused by a registry's rate limit on all ${RATE_LIMIT_ATTEMPTS} attempts, so the image is not verified; dispatch this workflow again later."
+                exit 1
+              fi
+              echo "attempt ${attempt} of ${RATE_LIMIT_ATTEMPTS}: cosign verify of ${ref} hit a registry's rate limit; waiting $(( attempt * RATE_LIMIT_DELAY_SECONDS ))s."
+              sleep "$(( attempt * RATE_LIMIT_DELAY_SECONDS ))"
+              attempt=$(( attempt + 1 ))
+            done
+            cat "$log" >&2
+          }
+
+          if ! verify_signature "ghcr.io/${image_path}@${digest}"; then
+            echo "::error::ghcr.io/${image_path}:${RELEASE_TAG} names ${digest}, which does not verify as signed by docker-image.yml at refs/tags/${RELEASE_TAG} and ${RUN_SHA}. No binary is built for it."
+            exit 1
+          fi
+          if ! gh attestation verify "oci://ghcr.io/${image_path}@${digest}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/docker-image.yml" \
+            --source-ref "refs/tags/${RELEASE_TAG}" \
+            --source-digest "${RUN_SHA}"; then
+            echo "::error::the build provenance of ghcr.io/${image_path}@${digest} does not verify for refs/tags/${RELEASE_TAG} at ${RUN_SHA}. No binary is built for it."
+            exit 1
+          fi
+          if ! verify_signature "docker.io/${image_path}@${digest}"; then
+            echo "::error::the Docker Hub copy of ${RELEASE_TAG} (${digest}) did not verify, so no binary is built for it; the cosign output above says why. When the copy or its signature is missing, promote-latest.yml brings both for the highest stable release: gh workflow run promote-latest.yml --ref main -f tag=${RELEASE_TAG}. Once it is green, dispatch this workflow again. Any other release needs a new tag."
+            exit 1
+          fi
+
+          echo "${RELEASE_TAG} is published as ${digest} and verifies on GHCR and on Docker Hub, pinned to ${RUN_SHA}."
+
+  build:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      RUN_SHA: ${{ github.sha }}
+    steps:
       # Checks out the run's own ref, the tag; the step below validates it
       # against main before anything is built.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

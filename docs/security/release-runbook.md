@@ -103,6 +103,27 @@ and `sha-*` tags refuse the second attempt, and that refusal buries the first at
 the failed attempt's own log (`gh run view <run-id> --attempt 1 --log-failed`) and take the way out
 its error names.
 
+### When the run stopped after the tag was written
+
+The image of `vX.Y.Z` is on GHCR, signed, and `publish` is red: Docker Hub refused the mirror, or a
+check after the promotion failed. That run can no longer reach `release-binaries`, and it does not
+have to. In this order:
+
+1. Once the cause is gone, and the check of the new tag described below passes, dispatch
+   `promote-latest.yml` as for every release. It copies the signed image to Docker Hub when it is
+   missing there, and moves `latest`.
+2. `gh workflow run release-binaries.yml --ref vX.Y.Z` builds and attests the binaries and creates
+   the draft release, or refills it. `--ref` takes the tag itself: at a branch the run is refused.
+   It first verifies the image on both registries against the tag and its commit, builds no image
+   and writes no tag, so it may be repeated until the release is published.
+
+The same dispatch replaces a `release-binaries` job that cannot be re-run any more, for example
+because its one-day artifact has expired. It works for tags made after it was added; an older tag
+carries a workflow file without that trigger. A pre-release, or a version below the highest stable
+one, is refused by `promote-latest.yml`: when its mirror is missing, it needs a new tag.
+
+### Moving `latest`
+
 The tag run publishes and signs `vX.Y.Z` only; it never moves `latest`. Once the post-tag check in
 section 5 passes for `vX.Y.Z` — `cosign verify` bound to `refs/tags/vX.Y.Z` and the tag's commit
 (`--certificate-github-workflow-sha`), then `gh attestation verify` with `--source-ref` and

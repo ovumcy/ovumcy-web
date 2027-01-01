@@ -118,8 +118,10 @@ the registry was out of reach, says nothing about the image: resolve the error a
 
 The static Linux archives on a GitHub Release carry a build provenance attestation signed by
 `release-binaries.yml`, which the tag's own workflow run calls after the image is published and its
-Docker Hub mirror has verified. The certificate therefore records the tag as the source ref and the
-tagged commit as the source digest. With `TAG` and `SHA` set as above:
+Docker Hub mirror has verified. When that run stopped before the binaries, the maintainer starts the
+same workflow at the tag itself, and it verifies the published image on both registries first. Either
+way the certificate records the tag as the source ref and the tagged commit as the source digest.
+With `TAG` and `SHA` set as above:
 
 ```bash
 gh attestation verify "ovumcy_${TAG}_linux_amd64.tar.gz" --repo ovumcy/ovumcy-web \

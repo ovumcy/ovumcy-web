@@ -15,31 +15,39 @@ const binariesWorkflow = ".github/workflows/release-binaries.yml"
 // attestation's certificate depends on. A `workflow_run` trigger runs on the
 // default branch, so the certificate recorded `refs/heads/main` as the source
 // ref and the main tip as the commit; a reusable workflow called from the tag
-// push's own run records the tag and the tagged commit. The workflow must stay
-// callable only from a run, never start on its own trigger, and must read the
-// tag from its own run's context, not from a triggering run's payload.
+// push's own run, and a dispatch at the tag, both record the tag and the tagged
+// commit. The workflow starts in those two ways alone, and reads the tag from
+// its own run's context: never from a triggering run's payload, and never from
+// an input, which could name a tag other than the one the certificate records.
 func TestBinaryProvenanceIsBoundToTheTagRun(t *testing.T) {
 	text := workflowfile.Read(t, binariesWorkflow)
 	onBlock := regexp.MustCompile(`(?s)\non:\n(.*?)\npermissions:`).FindStringSubmatch(text)
 	if onBlock == nil {
 		t.Fatalf("%s: found no `on:` block ahead of the top-level permissions", binariesWorkflow)
 	}
-	if strings.TrimSpace(onBlock[1]) != "workflow_call:" {
-		t.Errorf("%s triggers on %q; it must be `workflow_call:` alone, or its run is no longer the tag's own and the certificate records another ref", binariesWorkflow, strings.TrimSpace(onBlock[1]))
+	if got := strings.TrimSpace(onBlock[1]); got != "workflow_call:\n  workflow_dispatch:" {
+		t.Errorf("%s triggers on %q; it must be `workflow_call:` and an input-free `workflow_dispatch:` alone, or its run can be one whose certificate records another ref than the tag it builds", binariesWorkflow, got)
 	}
 	for _, code := range nonCommentLines(text) {
 		if strings.Contains(code, "workflow_run") {
 			t.Errorf("%s still reads the triggering run (%q), which is the default-branch trigger this workflow left", binariesWorkflow, strings.TrimSpace(code))
 		}
 	}
-	build := workflowfile.Job(t, binariesWorkflow, "build")
-	for _, want := range []string{
-		"RELEASE_TAG: ${{ github.ref_name }}",
-		"RUN_SHA: ${{ github.sha }}",
-		"github.ref_type == 'tag'",
+	for job, wants := range map[string][]string{
+		"image": {
+			"RELEASE_TAG: ${{ github.ref_name }}",
+			"REF_TYPE: ${{ github.ref_type }}",
+			"RUN_EVENT: ${{ github.event_name }}",
+			"RUN_SHA: ${{ github.sha }}",
+		},
+		"build":   {"RELEASE_TAG: ${{ github.ref_name }}", "RUN_SHA: ${{ github.sha }}"},
+		"release": {"RELEASE_TAG: ${{ github.ref_name }}"},
 	} {
-		if !strings.Contains(build, want) {
-			t.Errorf("%s, job build no longer carries %q", binariesWorkflow, want)
+		block := workflowfile.Job(t, binariesWorkflow, job)
+		for _, want := range wants {
+			if !strings.Contains(block, want) {
+				t.Errorf("%s, job %s no longer carries %q", binariesWorkflow, job, want)
+			}
 		}
 	}
 }
