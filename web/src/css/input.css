@@ -1543,7 +1543,7 @@
   padding: 0.18rem 0.56rem;
   font-weight: 700;
   background: rgba(233, 164, 74, 0.16);
-  color: #9b5f19;
+  color: var(--ink-warning);
 }
 
 @utility dashboard-status-item-positive {
@@ -1551,7 +1551,7 @@
   padding: 0.18rem 0.56rem;
   font-weight: 700;
   background: rgba(102, 168, 104, 0.16);
-  color: #48794b;
+  color: var(--ink-positive);
 }
 
 @utility dashboard-quick-actions {
@@ -1619,11 +1619,11 @@
   }
 
   &[data-autosave-state='saved'] {
-    color: #4d6e57;
+    color: var(--ink-positive);
   }
 
   &[data-autosave-state='error'] {
-    color: #8d4b45;
+    color: var(--danger-title);
   }
 }
 
@@ -3559,6 +3559,14 @@
     opacity: 0.76;
   }
 
+  /* The input itself is transparent, so the ring it draws lands on nothing
+     visible; the chip beside it carries the ring instead. Regression:
+     e2e/chip-focus-and-status-contrast.spec.ts. */
+  .choice-input:focus-visible + & {
+    outline: 2px solid var(--chip-focus-ring);
+    outline-offset: 2px;
+  }
+
   /* Selected but inert: it reads its own quiet surface rather than the
      selected fill, which under light ink measured 1.52:1. */
   .choice-input:disabled:checked + & {
@@ -4019,13 +4027,6 @@
     text-align: center;
     gap: 0.4rem;
     padding-inline: 0.72rem;
-  }
-
-  /* The radio itself is transparent, so without this the keyboard focus ring
-     lands on nothing visible. */
-  & .choice-input:focus-visible + .chip {
-    outline: 2px solid var(--chip-focus-ring);
-    outline-offset: 2px;
   }
 
   @media (max-width: 640px) {
@@ -4934,13 +4935,13 @@
   padding: 0;
   font-size: var(--text-sm);
   font-weight: 700;
-  color: #a9443d;
+  color: var(--danger-title);
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
 
   &:hover {
-    color: #8f352f;
+    color: var(--btn-destructive-ink);
   }
 
   &:focus-visible {
@@ -7197,11 +7198,6 @@
     border-color: var(--accent-strong);
     background: radial-gradient(circle, var(--accent-strong) 0 42%, var(--surface-card) 47%);
   }
-
-  .choice-input:focus-visible + &.chip {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
 }
 
 /* A button that reads as a link: the step-1 skip, the goal skip. */
@@ -7638,6 +7634,11 @@
     --ink-strong: var(--text-primary);
     --ink-muted: var(--text-muted);
     --ink-accent: var(--accent-strong);
+    /* Status ink, read plain on a card and on its own 16% wash. Worst case over
+       both: --ink-positive 5.16:1 light / 6.29:1 dark, --ink-warning 5.16:1 /
+       5.72:1. */
+    --ink-positive: #3c6640;
+    --ink-warning: #8a5212;
     --border-hairline: var(--line-soft);
     /* The border of an interactive control (tile, chip, icon option). */
     --border-control: #e2d8de;
@@ -7891,8 +7892,10 @@
     --chart-baseline: #857a90;
 
     /* Semantic colour layer, dark side. The aliases above resolve through
-       the palette names and need no restatement here; only the three
+       the palette names and need no restatement here; only the
        value-bearing tokens do. */
+    --ink-positive: #a4cbae;
+    --ink-warning: #e9b56a;
     --surface-quiet: rgba(44, 39, 53, 0.84);
     --border-control: #4a4054;
     --accent-soft: rgba(212, 173, 255, 0.2);
@@ -8260,6 +8263,12 @@
   .chip-selected.chip {
     outline: 3px solid Highlight;
     outline-offset: 2px;
+  }
+
+  /* The selected outline above would otherwise hide the focus ring: in a radio
+     group the focused option is the selected one. */
+  .choice-input:checked:focus-visible + .chip {
+    outline: 6px double Highlight;
   }
 
   .nav-link-active,
