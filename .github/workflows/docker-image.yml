@@ -2115,7 +2115,7 @@ jobs:
                 | tail -1
             )"
             if [ "$existing" != "$DIGEST" ]; then
-              echo "::error::${IMAGE_NAME}:${tag} already names ${existing:-a digest the registry did not report}, not this run's signed digest ${DIGEST}. A release or commit tag is written once and never re-pointed, so a re-run, which rebuilds, cannot finish a release this way. When GHCR already holds this release at a signed digest, its next step is the promote-latest.yml dispatch with this tag, as for every stable release: it re-verifies that digest, mirrors it to Docker Hub when the mirror lacks it, and moves \`latest\`; it refuses a tag below the highest stable one. Otherwise publish the commit under a new release tag. Nothing was promoted."
+              echo "::error::${IMAGE_NAME}:${tag} already names ${existing:-a digest the registry did not report}, not this run's signed digest ${DIGEST}. A release or commit tag is written once and never re-pointed, so a re-run, which rebuilds, cannot finish a release this way. When GHCR already holds this release at a signed digest, its next step is the promote-latest.yml dispatch with this tag, as for every stable release: it re-verifies that digest, mirrors it to Docker Hub when the mirror lacks it, and moves \`latest\`; it refuses a tag below the highest stable one. The binaries and the draft release follow with \`gh workflow run release-binaries.yml --ref <tag>\`, which builds no image and writes no tag. Otherwise publish the commit under a new release tag. Nothing was promoted."
               exit 1
             fi
           done <<< "${tags}"

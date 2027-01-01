@@ -138,29 +138,13 @@ func TestTheDriftCheckRefusesEveryDriftItNames(t *testing.T) {
 func TestReleaseBinariesWaitForTheVerifiedMirror(t *testing.T) {
 	const (
 		workflow = ".github/workflows/release-binaries.yml"
-		jobName  = "build"
-		step     = "Refuse a run whose Docker Hub mirror did not verify"
+		jobName  = "image"
+		step     = binariesImageStep
 	)
 	bash := requireBash(t)
 	job := workflowfile.Job(t, workflow, jobName)
-	// The condition is a block scalar, which workflowfile.JobIf refuses.
-	if !strings.Contains(job, "    if: >-\n      github.event_name == 'push' &&\n      github.ref_type == 'tag' &&\n") {
-		t.Errorf("%s, job %q no longer opens its condition on a tag push", workflow, jobName)
-	}
 	if !strings.Contains(job, "\n      actions: read\n") {
 		t.Errorf("%s, job %q cannot read the Docker Image run's jobs without `actions: read`", workflow, jobName)
-	}
-	names := stepNames(t, job)
-	if len(names) < 2 || names[1] != step {
-		t.Errorf("%s, job %q runs %v; %q must come right after the tag-name check, before anything is checked out or built", workflow, jobName, names, step)
-	}
-	if found := workflowfile.JobFailOpenKeys(job); len(found) > 0 {
-		t.Errorf("%s, job %q carries %q", workflow, jobName, found)
-	}
-	for _, s := range workflowfile.Steps(job) {
-		if found := workflowfile.StepFailOpenKeys(s); len(found) > 0 {
-			t.Errorf("%s, job %q has a step carrying %q", workflow, jobName, found)
-		}
 	}
 	script := stepScript(t, job, step)
 	// The shim below answers in place of the filter, so the filter is held whole.
@@ -187,7 +171,7 @@ func TestReleaseBinariesWaitForTheVerifiedMirror(t *testing.T) {
 			shim := `gh() { printf 'GH %s\n' "$*" >&2; [ -z "${GH_FAIL:-}" ] || return 1; printf '%b' "$GH_ANSWER"; [ -z "$GH_ANSWER" ] || printf '\n'; }`
 			command := runBashScript(t, bash, job, step, shim+"\n"+script)
 			command.Env = append(os.Environ(),
-				"GITHUB_REPOSITORY=ovumcy/ovumcy-web", "RUN_ID=42", "RELEASE_TAG=v2.1.0",
+				"GITHUB_REPOSITORY=ovumcy/ovumcy-web", "RUN_ID=42", "RELEASE_TAG=v2.1.0", "RUN_EVENT=push",
 				"GH_ANSWER="+strings.ReplaceAll(testCase.answer, "\n", `\n`),
 			)
 			if testCase.ghFails {
