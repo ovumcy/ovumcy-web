@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './support/fixtures';
+import { pinDashboardClock } from './support/dashboard-helpers';
 import { ensureNotesFieldVisible } from './support/note-helpers';
 import {
   attemptDayEditorSave,
@@ -64,6 +65,7 @@ test('a calendar save answered by a proxy page keeps the entry and is saved by t
 test('the dashboard keeps an entry a proxy page answered, and asks before leaving with one unsent', async ({ page }) => {
   test.slow();
   await registerAndOnboardWithStartDaysAgo(page, 'own-answer-dashboard', 10);
+  await pinDashboardClock(page);
   await todayISOFromDashboard(page);
   const dialogs: string[] = [];
   page.on('dialog', (dialog) => {

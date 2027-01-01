@@ -311,7 +311,8 @@ test.describe('leaving the dashboard right after typing', () => {
       }
       await expect(page).toHaveURL(/\/calendar/);
       await expect.poll(() => storedNote(page, today)).toBe(NOTE);
-      expect(prompts).toEqual([]);
+      // An edit not sent yet has no refusal to name in the page's own dialog: the browser asks.
+      expect(prompts).toEqual(failedFirst ? [] : ['beforeunload']);
     });
   }
 });
