@@ -283,6 +283,31 @@ func TestReleaseSendLeavesTheClaimOfAPassAfterTheRuleWasMovedAndBack(t *testing.
 	}
 }
 
+// A claim on the rule as it was before the moves could not be given back after
+// a failed request, and the reminder would be lost for the cycle.
+func TestClaimSendIsLostWhenTheRuleWasMovedAndBackBeforeIt(t *testing.T) {
+	users, rules := openCycleDayReminderReposForTest(t)
+	user := createUserForTimezoneTest(t, users, "cdr-claim-moved@example.com")
+	ctx := context.Background()
+	createCycleDayRuleForTest(t, rules, user.ID, 10, 9)
+	read := findCycleDayRuleForTest(t, rules, user.ID, 10, 9)
+	version := enableWebhookForCycleDayTest(t, users, user.ID)
+	day := time.Date(2026, time.March, 7, 0, 0, 0, 0, time.UTC)
+	for _, cycleDay := range []int{12, 10} {
+		if err := rules.Update(ctx, user.ID, read.ID, cycleDayReminderInputForTest(cycleDay, 9)); err != nil {
+			t.Fatalf("Update to day %d: %v", cycleDay, err)
+		}
+	}
+
+	if won, err := rules.ClaimSend(ctx, user.ID, read, day, nil, version); err != nil || won {
+		t.Fatalf("claim on the rule as it was before the moves: won=%t err=%v, want it lost", won, err)
+	}
+	moved := findCycleDayRuleForTest(t, rules, user.ID, 10, 9)
+	if won, err := rules.ClaimSend(ctx, user.ID, moved, day, nil, version); err != nil || !won {
+		t.Fatalf("claim on the rule read anew: won=%t err=%v, want it won", won, err)
+	}
+}
+
 func TestCycleDayReminderClaimSendLosesAfterTheConfigurationMoved(t *testing.T) {
 	users, rules := openCycleDayReminderReposForTest(t)
 	user := createUserForTimezoneTest(t, users, "cdr-claim-epoch@example.com")

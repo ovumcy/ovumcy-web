@@ -166,7 +166,8 @@ func runCycleDayReminderGuardsTx(tx *gorm.DB, userID uint, ruleID uint, guards [
 // the cycle day is unchanged, so an edit made after today's send does not
 // re-arm the rule within the same cycle; a rule moved to another day is reset,
 // or the send on its old day would silence it for the rest of the cycle, and
-// takes a new created_at, by which ReleaseSend tells it from the rule it was.
+// takes a new created_at, by which ClaimSend and ReleaseSend tell it from the
+// rule it was.
 func (repo *CycleDayReminderRepository) Update(ctx context.Context, userID uint, ruleID uint, input models.CycleDayReminderInput) error {
 	_, err := repo.UpdateReportingLabelCleared(ctx, userID, ruleID, input)
 	return err
@@ -254,8 +255,8 @@ func (repo *CycleDayReminderRepository) Delete(ctx context.Context, userID uint,
 // ClaimSend takes an exclusive claim on one rule's send for day (the owner-local
 // calendar day), by compare-and-set on last_sent_on against previous — the value
 // the caller's snapshot carried. rule is that snapshot: the claim is lost when
-// the rule was edited (cycle day, hour, label or its opt-in) or removed since,
-// when last_sent_on moved, when the owner's delivery configuration epoch is no
+// the rule was edited (cycle day, hour, label or its opt-in), moved to another
+// day and back, or removed since, when last_sent_on moved, when the owner's delivery configuration epoch is no
 // longer configVersion (an endpoint change, disabling delivery, clear-data), or
 // when delivery is disabled. A zero-row outcome is returned as false.
 func (repo *CycleDayReminderRepository) ClaimSend(ctx context.Context, userID uint, rule models.CycleDayReminder, day time.Time, previous *time.Time, configVersion int) (bool, error) {
@@ -265,20 +266,41 @@ func (repo *CycleDayReminderRepository) ClaimSend(ctx context.Context, userID ui
 	if rule.ID == 0 {
 		return false, ErrCycleDayReminderNotFound
 	}
-	claim := repo.database.WithContext(ctx).Model(&models.CycleDayReminder{}).
-		Where("id = ? AND user_id = ?", rule.ID, userID).
-		Where("cycle_day = ? AND remind_at_hour = ? AND label = ? AND send_label = ?", rule.CycleDay, rule.RemindAtHour, rule.Label, rule.SendLabel).
-		Where("EXISTS (SELECT 1 FROM users WHERE users.id = cycle_day_reminders.user_id AND users.webhook_config_version = ? AND users.webhook_enabled = ?)", configVersion, true)
-	if previous == nil || previous.IsZero() {
-		claim = claim.Where("last_sent_on IS NULL")
-	} else {
-		claim = claim.Where("last_sent_on = ?", canonicalWatermarkAnchor(*previous))
+	won := false
+	err := repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		unmoved, err := cycleDayRuleUnmovedTx(tx, userID, rule)
+		if err != nil || !unmoved {
+			return err
+		}
+		claim := tx.Model(&models.CycleDayReminder{}).
+			Where("id = ? AND user_id = ?", rule.ID, userID).
+			Where("cycle_day = ? AND remind_at_hour = ? AND label = ? AND send_label = ?", rule.CycleDay, rule.RemindAtHour, rule.Label, rule.SendLabel).
+			Where("EXISTS (SELECT 1 FROM users WHERE users.id = cycle_day_reminders.user_id AND users.webhook_config_version = ? AND users.webhook_enabled = ?)", configVersion, true)
+		if previous == nil || previous.IsZero() {
+			claim = claim.Where("last_sent_on IS NULL")
+		} else {
+			claim = claim.Where("last_sent_on = ?", canonicalWatermarkAnchor(*previous))
+		}
+		result := claim.Update("last_sent_on", canonicalWatermarkAnchor(day))
+		won = result.RowsAffected > 0
+		return result.Error
+	})
+	if err != nil {
+		return false, err
 	}
-	result := claim.Update("last_sent_on", canonicalWatermarkAnchor(day))
-	if result.Error != nil {
-		return false, result.Error
-	}
-	return result.RowsAffected > 0, nil
+	return won, nil
+}
+
+// cycleDayRuleUnmovedTx locks the rule's row and reports whether it still holds
+// the cycle day it had when the caller read it. A day moved away and back reads
+// the same in every other column. created_at is compared here and not in SQL:
+// SQLite would compare the stored text, which need not be the same for one
+// instant.
+func cycleDayRuleUnmovedTx(tx *gorm.DB, userID uint, rule models.CycleDayReminder) (bool, error) {
+	var stored []models.CycleDayReminder
+	err := tx.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).Select("created_at").
+		Where("id = ? AND user_id = ?", rule.ID, userID).Find(&stored).Error
+	return err == nil && len(stored) == 1 && stored[0].CreatedAt.Equal(rule.CreatedAt), err
 }
 
 // ReleaseSend restores last_sent_on to previous after the delivery a claim
@@ -297,14 +319,9 @@ func (repo *CycleDayReminderRepository) ReleaseSend(ctx context.Context, userID 
 	releaseCtx, cancel := claimReleaseContext(ctx)
 	defer cancel()
 	return repo.database.WithContext(releaseCtx).Transaction(func(tx *gorm.DB) error {
-		// created_at is compared here and not in SQL: SQLite would compare the
-		// stored text, which need not be the same for one instant.
-		var stored []models.CycleDayReminder
-		if err := tx.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).Select("created_at").Where("id = ? AND user_id = ?", rule.ID, userID).Find(&stored).Error; err != nil {
+		unmoved, err := cycleDayRuleUnmovedTx(tx, userID, rule)
+		if err != nil || !unmoved {
 			return err
-		}
-		if len(stored) == 0 || !stored[0].CreatedAt.Equal(rule.CreatedAt) {
-			return nil
 		}
 		return tx.Model(&models.CycleDayReminder{}).
 			Where("id = ? AND user_id = ? AND last_sent_on = ?", rule.ID, userID, canonicalWatermarkAnchor(day)).
