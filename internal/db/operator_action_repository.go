@@ -43,9 +43,12 @@ func (repo *OperatorActionRepository) Record(ctx context.Context, action models.
 func (repo *OperatorActionRepository) RecordUnlessErased(ctx context.Context, action models.OperatorAction) error {
 	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if action.TargetUserID != nil {
+			account, err := scopedUserUpdateTx(tx, *action.TargetUserID)
+			if err != nil {
+				return err
+			}
 			var accounts []uint
-			if err := tx.Model(&models.User{}).Clauses(clause.Locking{Strength: clause.LockingStrengthShare}).
-				Where("id = ?", *action.TargetUserID).Pluck("id", &accounts).Error; err != nil {
+			if err := account.Clauses(clause.Locking{Strength: clause.LockingStrengthShare}).Pluck("id", &accounts).Error; err != nil {
 				return fmt.Errorf("check the account the row names: %w", err)
 			}
 			if len(accounts) == 0 {

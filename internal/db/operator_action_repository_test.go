@@ -64,6 +64,9 @@ func TestOperatorActionRepositoryNamesOnlyAnAccountThatExists(t *testing.T) {
 				t.Fatalf("record: %v", err)
 			}
 		}
+		if err := record(uintPtr(0)); err == nil {
+			t.Fatal("a row naming account 0 was recorded")
+		}
 		rows, _, err := repo.ListUnreported(ctx, 1<<20, 10)
 		if err != nil || len(rows) != 3 {
 			t.Fatalf("list: rows=%+v err=%v", rows, err)
