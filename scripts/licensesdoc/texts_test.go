@@ -140,7 +140,7 @@ func committedReport(t *testing.T) string {
 func TestTheCommittedTextsAreThePinnedModulesOwn(t *testing.T) {
 	t.Chdir(repositoryRoot)
 	report := committedReport(t)
-	if done, err := run([]string{"-check"}, strings.NewReader(report), "."); err != nil {
+	if done, err := run([]string{"--check"}, strings.NewReader(report), "."); err != nil {
 		t.Fatalf("-check over the committed files: %q, %v", done, err)
 	}
 
@@ -156,7 +156,7 @@ func TestTheCommittedTextsAreThePinnedModulesOwn(t *testing.T) {
 		"no texts at all": {inventoryPath: inventory},
 	} {
 		directory := writeTree(t, files)
-		if _, err := run([]string{"-check"}, strings.NewReader(report), directory); err == nil || !strings.Contains(err.Error(), "-write-texts") {
+		if _, err := run([]string{"--check"}, strings.NewReader(report), directory); err == nil || !strings.Contains(err.Error(), "-write-texts") {
 			t.Errorf("%s: -check = %v, want the command that regenerates the texts", name, err)
 		}
 		if _, err := run([]string{"-write-texts"}, nil, directory); err != nil {
@@ -168,7 +168,7 @@ func TestTheCommittedTextsAreThePinnedModulesOwn(t *testing.T) {
 	}
 
 	directory := writeTree(t, map[string]string{inventoryPath: strings.Replace(inventory, firstRow, "", 1), textsPath: stale})
-	if _, err := run([]string{"-check"}, strings.NewReader(report), directory); err == nil || !strings.Contains(err.Error(), "is stale") {
+	if _, err := run([]string{"--check"}, strings.NewReader(report), directory); err == nil || !strings.Contains(err.Error(), "is stale") {
 		t.Errorf("a table that lacks a row: -check = %v", err)
 	}
 	if _, err := run([]string{"-write"}, strings.NewReader(report), directory); err != nil {
@@ -186,7 +186,7 @@ func TestRunRefusesWhatItCannotRead(t *testing.T) {
 	goMod := readText(t, "go.mod")
 
 	for name, args := range map[string][]string{
-		"no mode": nil, "two modes": {"-write", "-check"}, "an unknown flag": {"-nope"},
+		"no mode": nil, "two modes": {"-write", "--check"}, "an unknown flag": {"-nope"},
 	} {
 		if _, err := run(args, strings.NewReader(report), "."); err != errUsage {
 			t.Errorf("%s: %v, want the usage", name, err)

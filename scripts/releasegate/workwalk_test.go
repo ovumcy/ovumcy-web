@@ -315,8 +315,8 @@ func TestReleaseTagAcceptsAGoJobFromAnAncestorWithTheSameInputs(t *testing.T) {
 			name: "the unit job is not taken across a path the checked-out detect step runs it for",
 			history: []historyCommit{
 				baseCommit(t, strings.Replace(workflowfile.Read(t, rollingWorkflow),
-					`licenses_re='^THIRD_PARTY_LICENSES\.md$'`,
-					`licenses_re='^(THIRD_PARTY_LICENSES\.md|docs/walk-fixture-notes\.md)$'`, 1)),
+					`licenses_re='^(LICENSE|THIRD_PARTY_LICENSES\.md)$'`,
+					`licenses_re='^(LICENSE|THIRD_PARTY_LICENSES\.md|docs/walk-fixture-notes\.md)$'`, 1)),
 				goCommit("success", "success"),
 				tagged("skipped", "skipped").withFile(inertDocFile, "notes\n")},
 			wantRefusal: true,

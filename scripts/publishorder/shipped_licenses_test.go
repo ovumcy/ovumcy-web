@@ -2,7 +2,6 @@ package publishorder
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -72,7 +71,10 @@ func TestTheImageCarriesTheLicenses(t *testing.T) {
 func TestTheArchivesCarryTheLicenses(t *testing.T) {
 	bash := requireBash(t)
 	job := workflowfile.Job(t, binariesWorkflow, "build")
+	// GNU tar reads the colon of a Windows drive as a remote host, so the
+	// directory is respelled the way the script's own shell does it.
 	shim := `
+RUNNER_TEMP="$(cd "$RUNNER_TEMP" && pwd)"
 go() {
   while [ "$#" -gt 0 ]; do
     if [ "$1" = -o ]; then printf 'binary for %s\n' "$GOARCH" > "$2"; chmod +x "$2"; return 0; fi
@@ -88,7 +90,7 @@ for archive in "$RUNNER_TEMP"/out/assets/*.tar.gz; do gzip -dc "$archive" | tar 
 `)
 	command.Dir = filepath.Join("..", "..")
 	command.Env = append(os.Environ(),
-		"RELEASE_TAG=v2.1.0", "TAG_SHA="+signedSHA, "TAG_EPOCH=1700000000", "RUNNER_TEMP="+posixPath(t, bash, runner))
+		"RELEASE_TAG=v2.1.0", "TAG_SHA="+signedSHA, "TAG_EPOCH=1700000000", "RUNNER_TEMP="+filepath.ToSlash(runner))
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("the packaging step failed: %v\n%s", err, output)
 	}
@@ -123,17 +125,4 @@ for archive in "$RUNNER_TEMP"/out/assets/*.tar.gz; do gzip -dc "$archive" | tar 
 			}
 		}
 	}
-}
-
-// posixPath spells a directory the way the script's own shell does: GNU tar
-// reads the colon of a Windows drive as a remote host.
-func posixPath(t *testing.T, bash, directory string) string {
-	t.Helper()
-	command := exec.Command(bash, "-c", "pwd")
-	command.Dir = directory
-	output, err := command.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.TrimSpace(string(output))
 }
