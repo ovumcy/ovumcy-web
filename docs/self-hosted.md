@@ -799,6 +799,43 @@ One exception: a copy with no `calendar_feed_restore_fence` row in `app_state` (
 
 **Checking a copy you already hold.** The one check from outside compares the marker inside the copy with the live fence file, read with the app stopped, right before the restore. The marker is the `value` of the `app_state` row whose `key` is `calendar_feed_restore_fence` — `SELECT value FROM app_state WHERE key = 'calendar_feed_restore_fence';` with `sqlite3` against `ovumcy.db` in an extracted copy of the archive, or the `calendar_feed_restore_fence` line of the `COPY public.app_state` block in a plain dump. The file reads with `docker run --rm -v ovumcy_fence:/fence:ro alpine:3.24.1 cat /fence/calendar-feed.fence`. If the two differ, the restore is read as one on the next start without removing anything and revokes as in step 4. If they are equal, it is not, and the state from before a revocation can come back: follow the steps above. Equality in a copy taken online proves nothing about it.
 
+### Two entries for one day, from v0.9.3 or older
+
+SQLite only. v0.9.3 and older stored a day together with the time zone of the browser. An owner who recorded a day, moved to another time zone and opened the same day again could find it empty and record it a second time. The database then holds two entries for that day, and newer releases keep one entry per day. The first start of a newer release stops, every time, with a log line that contains both of these parts:
+
+```
+execute migration 019_canonicalize_date_fields_utc.sql ... duplicated key not allowed
+```
+
+Both entries are still there: the refused start changes no day, and the old release still starts on this database. There is no command that joins the two, because only the owner can say what belongs to that day. The owner joins them in the old release, then you upgrade again.
+
+1. **Stop the service** with `docker compose stop ovumcy` and **back up the database** ([Docker Named Volume Backup](#docker-named-volume-backup)).
+
+2. **List the days that have more than one entry.** The query reads a copy and prints the account, the day and the offset from UTC each entry was stored with, and nothing of what the owner recorded:
+
+```bash
+docker run --rm -v ovumcy_data:/data:ro alpine:3.24.1 sh -euc 'apk add --no-cache sqlite >/dev/null; mkdir /tmp/c; cp /data/ovumcy.db* /tmp/c/; sqlite3 /tmp/c/ovumcy.db "SELECT u.email, substr(a.date, 1, 10), substr(a.date, 20) FROM daily_logs a JOIN users u ON u.id = a.user_id WHERE EXISTS (SELECT 1 FROM daily_logs b WHERE b.user_id = a.user_id AND b.id <> a.id AND substr(b.date, 1, 10) = substr(a.date, 1, 10)) ORDER BY u.email, a.date"'
+```
+
+```
+owner@example.com|2026-02-10|+01:00
+owner@example.com|2026-02-10|+02:00
+```
+
+3. **Start the old release again**, with the compose file and the settings it ran with.
+
+4. **The owner joins the entries of each listed day**, from the last line of that day to the first. The old release shows an entry only to a browser whose time zone fits it:
+   - Set the device to a time zone that has the offset of the **last** line on that day (`+02:00` above, for example Helsinki in winter). Open the day in the calendar and write down everything it shows.
+   - Choose **Edit entry**, then **Delete entry**, and confirm. This removes that entry only.
+   - Set the device to a time zone that has the offset of the line above (`+01:00`, for example Berlin in winter). Open Ovumcy once, so that it notices the change, then open the same day. It now shows the other entry. Add what you wrote down and save.
+   - A day with three entries: repeat with the next line.
+
+   Deleting in the time zone of an upper line removes the entries below it as well, so keep to this order.
+
+5. **Run the query of step 2 again**, with the service stopped. It must print nothing.
+
+6. **Upgrade** as in [Safe Upgrade Procedure](#safe-upgrade-procedure), with a new backup.
+
 ## Docker Named Volume Backup
 
 The base `docker-compose.yml` pins its volumes to the names `ovumcy_data` and `ovumcy_fence`, and the commands below use them. **The reverse-proxy example stacks do not pin a name**, so Docker prefixes each volume with the compose project name (by default the directory name: `caddy_ovumcy_data` and `caddy_ovumcy_fence` when the stack lives in a directory called `caddy`); the Postgres stacks keep the database in `postgres_data` and take the Postgres path above instead, with only the fence volume prefixed. Before you run any command below against another stack, find the real names with `docker volume ls`, and confirm which volumes the running container mounts with `docker inspect --format '{{json .Mounts}}' <container>` (the `Name` of the entry whose `Destination` is `/app/data`, and of the one at `/app/fence`). A command that names a volume the stack does not mount either stops at its own checks or acts on a volume the app never reads. Then replace every `ovumcy_data` and `ovumcy_fence` in the commands, here and in the restore procedures, with those names.
@@ -1204,6 +1241,8 @@ Plan for it: tell the owners, and after the start run `ovumcy reset-password --i
 If you need to downgrade through a migration above, restore the database from a backup taken before that migration was applied. An entry that is a one-shot pass rather than a migration states its own remedy, which is weaker — its bullet says whether a restore is needed at all. Keep an "upgrade-paired" backup file alongside the image-tag bump in your runbook so a rollback in either direction is a single restore-from-backup step.
 
 ## Duplicate rows that refuse a migration
+
+A log line that names `019_canonicalize_date_fields_utc.sql` has its own steps: [Two entries for one day](#two-entries-for-one-day-from-v093-or-older).
 
 A migration that adds a **unique** index checks first, and refuses if the database already holds rows the index cannot cover. It names every conflicting group, rolls its own transaction back so that migration writes nothing, and ends the start. Migrations apply one at a time, each in its own transaction, so the ones ordered before it in the same start have already committed and stay applied. That refusal is the safe outcome — the only ways to make room would be to delete or merge somebody's rows, and a schema change is not consent to do either — but it does mean the instance stays down until you resolve it.
 
