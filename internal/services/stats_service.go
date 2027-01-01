@@ -103,7 +103,7 @@ func (service *StatsService) BuildCycleStatsForRange(ctx context.Context, user *
 func BuildCycleStatsFromLogs(user *models.User, logs []models.DailyLog, now time.Time, location *time.Location) CycleStats {
 	today := DateAtLocation(now, location)
 	logs = filterLogsNotAfter(logs, today)
-	boundaryCtx := BoundaryContextFor(user, today)
+	boundaryCtx := statsBoundaryContextFor(user, today)
 	stats := buildCycleStats(logs, today, boundaryCtx, ownerRunningPeriodRule(user, today))
 	stats = ApplyUserCycleBaseline(user, logs, stats, now, location)
 	if testDate, paused := ResolvePregnancyPause(logs, boundaryCtx); paused {
@@ -130,6 +130,14 @@ func (service *StatsService) BuildCycleStatsFromLogs(user *models.User, logs []m
 // so one of two surfaces could publish a projection the other had withheld.
 func StatsOverviewRange(now time.Time) (time.Time, time.Time) {
 	return now.AddDate(-statsOverviewWindowYears, 0, 0), now
+}
+
+// statsBoundaryContextFor is BoundaryContextFor for logs read over
+// StatsOverviewRange.
+func statsBoundaryContextFor(user *models.User, today time.Time) BoundaryContext {
+	ctx := BoundaryContextFor(user, today)
+	ctx.HistoryFrom, _ = StatsOverviewRange(today)
+	return ctx
 }
 
 // FilterLogsToStatsHistory narrows an unbounded log slice to StatsOverviewRange
@@ -166,7 +174,7 @@ func TrimTrailingCycleTrendLengths(lengths []int, maxPoints int) []int {
 // FormatLocalizedNumber, so the chart caption cannot disagree with the card
 // beside it (30.5 against 31).
 func (service *StatsService) BuildTrend(user *models.User, logs []models.DailyLog, now time.Time, location *time.Location, maxTrendPoints int) ([]int, float64) {
-	lengths := CompletedCycleTrendLengths(logs, now, location, BoundaryContextFor(user, DateAtLocation(now, location)))
+	lengths := CompletedCycleTrendLengths(logs, now, location, statsBoundaryContextFor(user, DateAtLocation(now, location)))
 	lengths = TrimTrailingCycleTrendLengths(lengths, maxTrendPoints)
 	if len(lengths) == 0 {
 		return lengths, 0

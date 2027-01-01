@@ -58,7 +58,7 @@ func (chart StatsBBTChartViewData) withPreviousCycleOverlay(user *models.User, l
 func previousCycleStart(user *models.User, logs []models.DailyLog, cycleStart time.Time, today time.Time, location *time.Location) (time.Time, bool) {
 	var previous time.Time
 	found := false
-	for _, start := range CycleBoundaries(logs, BoundaryContextFor(user, today)) {
+	for _, start := range CycleBoundaries(logs, statsBoundaryContextFor(user, today)) {
 		day := CalendarDay(start, location)
 		if day.Before(cycleStart) {
 			previous, found = day, true

@@ -138,7 +138,7 @@ func (service *StatsService) BuildStatsPageViewData(ctx context.Context, user *m
 		return StatsPageViewData{}, fmt.Errorf("%w: %v", ErrStatsPageViewLoadSymptoms, err)
 	}
 	symptomCounts := buildStatsSymptomCountViewData(language, frequencies)
-	boundaryCtx := BoundaryContextFor(user, DateAtLocation(now, location))
+	boundaryCtx := statsBoundaryContextFor(user, DateAtLocation(now, location))
 	phaseMoodInsights, hasPhaseMoodInsights := service.BuildPhaseMoodInsights(user, baseData.logs, location, boundaryCtx)
 	sexActivityInsight, hasSexActivityInsight := BuildSexActivityInsight(user, baseData.logs, location, boundaryCtx)
 	// The completed-cycle LENGTHS feed the statements section and the short- and
@@ -305,7 +305,7 @@ func (service *StatsService) buildOwnerStatsInsights(ctx context.Context, user *
 		insights.statements = append(insights.statements, trend)
 	}
 	today := DateAtLocation(now, location)
-	boundaryCtx := BoundaryContextFor(user, today)
+	boundaryCtx := statsBoundaryContextFor(user, today)
 	completedCycles := buildCompletedCycleSpans(logs, location, boundaryCtx)
 	insights.cycleHistory = buildStatsCycleHistory(user, stats, logs, completedCycles, today, location)
 	if service.symptoms == nil {
