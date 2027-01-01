@@ -2,15 +2,11 @@ package db
 
 import (
 	"context"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"os"
-	"sort"
 	"testing"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/testpackages"
 )
 
 // webhook_last_delivered_at (migration 039) is the only column in this schema
@@ -281,9 +277,9 @@ func TestClearAllDataClearsTheDeliveryMarkWithBothWatermarks(t *testing.T) {
 }
 
 // TestEveryWebhookURLWriterDecidesTheDeliveryMark is the completeness guard the
-// cleanup rule rests on, and it is derived from the file rather than restated:
-// a hand-written list of the writers would agree with itself while a new writer
-// went unguarded.
+// cleanup rule rests on, and it is derived from the package's source rather than
+// restated: a hand-written list of the writers would agree with itself while a
+// new writer went unguarded.
 //
 // A mark saying "a delivery to your endpoint was accepted" is a claim about ONE
 // destination. Any statement that writes webhook_url may be changing that
@@ -291,94 +287,47 @@ func TestClearAllDataClearsTheDeliveryMarkWithBothWatermarks(t *testing.T) {
 // keeping it, or clearing it. Silence is the failure mode: the write lands, the
 // mark stays, and the ledger now describes an endpoint that is gone.
 func TestEveryWebhookURLWriterDecidesTheDeliveryMark(t *testing.T) {
-	const path = "user_repository.go"
-	const urlColumn = `"webhook_url"`
-	const markColumn = `"webhook_last_delivered_at"`
-
-	source, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+	if testpackages.Isolate(t) {
+		return
 	}
-	fileSet := token.NewFileSet()
-	parsed, err := parser.ParseFile(fileSet, path, source, parser.SkipObjectResolution)
-	if err != nil {
-		t.Fatalf("parse %s: %v", path, err)
-	}
+	const urlColumn = "webhook_url"
+	const markColumn = "webhook_last_delivered_at"
 
-	// Only map-literal KEYS count as writes. webhook_url also appears as a plain
-	// argument in the read projections (LoadSettingsByID, ListAllForNotify), and
-	// counting those would put every reader under a rule about writes.
-	writers := map[string]bool{}
-	decides := map[string]bool{}
-	for _, declaration := range parsed.Decls {
-		function, ok := declaration.(*ast.FuncDecl)
-		if !ok || function.Body == nil {
-			continue
-		}
-		ast.Inspect(function.Body, func(node ast.Node) bool {
-			switch typed := node.(type) {
-			case *ast.KeyValueExpr:
-				key, ok := typed.Key.(*ast.BasicLit)
-				if !ok || key.Kind != token.STRING {
-					return true
-				}
-				switch key.Value {
-				case urlColumn:
-					writers[function.Name.Name] = true
-				case markColumn:
-					decides[function.Name.Name] = true
-				}
-			case *ast.IndexExpr:
-				// A CONDITIONAL write is an index assignment onto the update map
-				// rather than a map entry, so the column is named there instead.
-				// Both columns can arrive this way: the mark's clear has always
-				// been conditional, and the endpoint became so when a save learned
-				// to keep a ciphertext it cannot read. The read projections name
-				// webhook_url as a plain call argument, never as an index, so this
-				// still cannot mistake a reader for a writer.
-				index, ok := typed.Index.(*ast.BasicLit)
-				if !ok || index.Kind != token.STRING {
-					return true
-				}
-				switch index.Value {
-				case urlColumn:
-					writers[function.Name.Name] = true
-				case markColumn:
-					decides[function.Name.Name] = true
-				}
+	pkg := loadDBPackageWithFixture(t)
+	writers, undecided, stray := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for function, columns := range namedUpdateColumns(pkg.TypesInfo, pkg.Syntax) {
+		switch {
+		case columns[urlColumn]:
+			writers[function] = true
+			if !columns[markColumn] {
+				undecided[function] = true
 			}
-			return true
-		})
+		// The reverse direction. Only the endpoint writers may write the mark,
+		// plus MarkWebhookDelivered, the one write that SETS a value (it clears
+		// the last failure beside it, migration 053) and carries its own tests.
+		// Anything else is a second clearing path nobody declared.
+		case columns[markColumn] && function != "UserRepository.MarkWebhookDelivered":
+			stray[function] = true
+		}
 	}
 
 	// Anti-vacuity: the two writers this rule is about must both be found, or the
 	// scan is looking at the wrong thing and would report success over an empty
 	// set.
-	for _, required := range []string{"SaveWebhookSettings", "ClearAllDataAndResetSettings"} {
+	for _, required := range []string{"UserRepository.SaveWebhookSettings", "UserRepository.ClearAllDataAndResetSettings"} {
 		if !writers[required] {
 			t.Fatalf("the scan did not find %s among the webhook_url writers (%v): it is not measuring what it claims", required, sortedNamesOf(writers))
 		}
 	}
 
-	var undecided []string
-	for name := range writers {
-		if !decides[name] {
-			undecided = append(undecided, name)
-		}
+	silent, refused := splitFixtureFindings(sortedNamesOf(undecided))
+	if len(silent) > 0 {
+		t.Errorf("these writes change where deliveries go but never decide the fate of webhook_last_delivered_at, so the ledger would keep describing an endpoint that is gone: %v", silent)
 	}
-	sort.Strings(undecided)
-	if len(undecided) > 0 {
-		t.Fatalf("these writes change where deliveries go but never decide the fate of webhook_last_delivered_at, so the ledger would keep describing an endpoint that is gone: %v", undecided)
+	requireSamples(t, refused, "URLWithoutMark", "URLAloneWithoutMark")
+	undeclared, refused := splitFixtureFindings(sortedNamesOf(stray))
+	if len(undeclared) > 0 {
+		t.Errorf("these write webhook_last_delivered_at without writing webhook_url: the mark is cleared only beside the endpoint it was about: %v", undeclared)
 	}
-
-	// The reverse direction. Only the endpoint writers may name the mark in an
-	// update map, plus MarkWebhookDelivered, the one write that SETS a value (it
-	// clears the last failure beside it, migration 053) and carries its own
-	// tests. Anything else found here is a second clearing path nobody declared.
-	for name := range decides {
-		if writers[name] || name == "MarkWebhookDelivered" {
-			continue
-		}
-		t.Fatalf("%s puts webhook_last_delivered_at in an update map without writing webhook_url: the mark is cleared only beside the endpoint it was about", name)
-	}
+	requireSamples(t, refused, "MarkWithoutURLOrFailure")
 }

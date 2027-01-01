@@ -480,18 +480,31 @@ func seedOnboardingOwnerWithExistingDay(t *testing.T, repo *UserRepository) (own
 func userRepositoryMethodForTest(t *testing.T, name string) *ast.FuncDecl {
 	t.Helper()
 
-	file, err := parser.ParseFile(token.NewFileSet(), "user_repository.go", nil, 0)
+	paths, err := filepath.Glob("*.go")
 	if err != nil {
-		t.Fatalf("parse the user repository source: %v", err)
+		t.Fatalf("list the package sources: %v", err)
 	}
-	for _, decl := range file.Decls {
-		function, ok := decl.(*ast.FuncDecl)
-		if ok && function.Recv != nil && function.Name.Name == name {
-			return function
+	var files []*ast.File
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
 		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		files = append(files, file)
 	}
-	t.Fatalf("method not found in the user repository source: %s", name)
-	return nil
+	var found *ast.FuncDecl
+	forEachFunction(files, func(declared string, function *ast.FuncDecl) {
+		if declared == "UserRepository."+name {
+			found = function
+		}
+	})
+	if found == nil {
+		t.Fatalf("UserRepository has no method %s in this package", name)
+	}
+	return found
 }
 
 // ifReturningErrorOf finds `if err := <call>; err != nil { return ...err... }`

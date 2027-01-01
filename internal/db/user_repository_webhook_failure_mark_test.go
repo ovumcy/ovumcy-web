@@ -2,15 +2,11 @@ package db
 
 import (
 	"context"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"os"
-	"sort"
 	"testing"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
+	"github.com/ovumcy/ovumcy-web/internal/testpackages"
 )
 
 // The last failed delivery (migration 053, WEB-612) is a statement about ONE
@@ -216,80 +212,44 @@ func TestMarkWebhookFailedRecordsUnderTheClaimedEpochOnly(t *testing.T) {
 }
 
 // TestEveryDeliveryMarkClearAlsoClearsTheFailure is the completeness guard,
-// derived from the file: every function that names webhook_last_delivered_at in
-// an update map names both failure columns too, and the failure columns appear
-// nowhere else except MarkWebhookFailed, their one setter.
+// derived from the package's source: every function that writes
+// webhook_last_delivered_at writes both failure columns too, and the failure
+// columns are written nowhere else except MarkWebhookFailed, their one setter.
 func TestEveryDeliveryMarkClearAlsoClearsTheFailure(t *testing.T) {
-	const path = "user_repository.go"
-	const markColumn = `"webhook_last_delivered_at"`
-	failureColumns := []string{`"webhook_last_failed_at"`, `"webhook_last_failure_reason"`}
+	if testpackages.Isolate(t) {
+		return
+	}
+	const markColumn = "webhook_last_delivered_at"
+	failureColumns := []string{"webhook_last_failed_at", "webhook_last_failure_reason"}
 
-	source, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	parsed, err := parser.ParseFile(token.NewFileSet(), path, source, parser.SkipObjectResolution)
-	if err != nil {
-		t.Fatalf("parse %s: %v", path, err)
-	}
-
-	named := map[string]map[string]bool{}
-	note := func(function, column string) {
-		if named[function] == nil {
-			named[function] = map[string]bool{}
-		}
-		named[function][column] = true
-	}
-	for _, declaration := range parsed.Decls {
-		function, ok := declaration.(*ast.FuncDecl)
-		if !ok || function.Body == nil {
-			continue
-		}
-		ast.Inspect(function.Body, func(node ast.Node) bool {
-			var literal *ast.BasicLit
-			switch typed := node.(type) {
-			case *ast.KeyValueExpr:
-				literal, _ = typed.Key.(*ast.BasicLit)
-			case *ast.IndexExpr:
-				literal, _ = typed.Index.(*ast.BasicLit)
-			}
-			if literal != nil && literal.Kind == token.STRING {
-				note(function.Name.Name, literal.Value)
-			}
-			return true
-		})
-	}
-
-	markWriters := 0
-	var missing, stray []string
-	for function, columns := range named {
+	pkg := loadDBPackageWithFixture(t)
+	markWriters := map[string]bool{}
+	missing, stray := map[string]bool{}, map[string]bool{}
+	for function, columns := range namedUpdateColumns(pkg.TypesInfo, pkg.Syntax) {
 		if columns[markColumn] {
-			markWriters++
-			for _, failure := range failureColumns {
-				if !columns[failure] {
-					missing = append(missing, function+" "+failure)
-				}
-			}
-			continue
-		}
-		if function == "MarkWebhookFailed" {
-			continue
+			markWriters[function] = true
 		}
 		for _, failure := range failureColumns {
-			if columns[failure] {
-				stray = append(stray, function+" "+failure)
+			switch {
+			case columns[markColumn] && !columns[failure]:
+				missing[function] = true
+			case !columns[markColumn] && columns[failure] && function != "UserRepository.MarkWebhookFailed":
+				stray[function] = true
 			}
 		}
 	}
-	if markWriters < 5 {
-		t.Fatalf("found only %d delivery-mark writers: the scan is not measuring what it claims", markWriters)
+
+	if writers, _ := splitFixtureFindings(sortedNamesOf(markWriters)); len(writers) < 5 {
+		t.Fatalf("found only %v writing the delivery mark: the scan is not measuring what it claims", writers)
 	}
-	sort.Strings(missing)
-	sort.Strings(stray)
-	if len(missing) > 0 {
-		t.Fatalf("these clear the delivery mark but leave the last failure standing: %v", missing)
+	unpaired, refused := splitFixtureFindings(sortedNamesOf(missing))
+	if len(unpaired) > 0 {
+		t.Errorf("these clear the delivery mark but leave the last failure standing: %v", unpaired)
 	}
-	if len(stray) > 0 {
-		t.Fatalf("these write a failure column without the delivery mark beside it: %v", stray)
+	requireSamples(t, refused, "MarkWithoutURLOrFailure")
+	alone, refused := splitFixtureFindings(sortedNamesOf(stray))
+	if len(alone) > 0 {
+		t.Errorf("these write a failure column without the delivery mark beside it: %v", alone)
 	}
+	requireSamples(t, refused, "FailureWithoutMark")
 }
