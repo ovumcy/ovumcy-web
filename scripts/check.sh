@@ -28,6 +28,8 @@ tool() {
     echo "$1 is not installed. CI runs $2@$pinned."
     return "$not_run"
   }
+  # Git Bash names a program without the .exe that go looks for.
+  [ -f "$path.exe" ] && path="$path.exe"
   version="$(go version -m "$path" | awk '$1 == "mod" { print $3 }')"
   if [ "$version" != "$pinned" ]; then
     echo "note: this is $1 ${version:-of an unknown version}; CI runs $pinned and may judge differently."
