@@ -1274,31 +1274,32 @@ Both entries are still there: the refused start changes no day, and v0.9.3 still
 
 1. **Stop the service** with `docker compose stop ovumcy` and **back up the database** ([Docker Named Volume Backup](#docker-named-volume-backup)).
 
-2. **List the days that have more than one entry.** The query reads a copy and prints the account, the day and the offset from UTC each entry was stored with, and nothing of what the owner recorded:
+2. **List the days that have more than one entry.** The query reads a copy and prints one line for each such day: the account, the day, and the offset from UTC to use in step 5. It prints nothing of what the owner recorded:
 
 ```bash
-docker run --rm -v ovumcy_data:/data:ro alpine:3.24.1 sh -euc 'apk add --no-cache sqlite >/dev/null; mkdir /tmp/c; cp /data/ovumcy.db* /tmp/c/; sqlite3 /tmp/c/ovumcy.db "SELECT u.email, substr(a.date, 1, 10), substr(a.date, 20) FROM daily_logs a JOIN users u ON u.id = a.user_id WHERE EXISTS (SELECT 1 FROM daily_logs b WHERE b.user_id = a.user_id AND b.id <> a.id AND substr(b.date, 1, 10) = substr(a.date, 1, 10)) ORDER BY u.email, a.date"'
+docker run --rm -v ovumcy_data:/data:ro alpine:3.24.1 sh -euc 'apk add --no-cache sqlite >/dev/null; mkdir /tmp/c; cp /data/ovumcy.db* /tmp/c/; sqlite3 /tmp/c/ovumcy.db "SELECT u.email, substr(a.date, 1, 10) AS day, (SELECT min(substr(n.date, 20)) FROM daily_logs n WHERE n.user_id = a.user_id AND substr(n.date, 1, 10) IN (substr(a.date, 1, 10), date(julianday(substr(a.date, 1, 10)) + 1))) FROM daily_logs a JOIN users u ON u.id = a.user_id GROUP BY u.id, day HAVING count(*) > 1 ORDER BY u.email, day"'
 ```
 
 ```
 owner@example.com|2026-02-10|+01:00
-owner@example.com|2026-02-10|+02:00
 ```
 
 3. **Start the old release again**, with the compose file and the settings it ran with.
 
-4. **The owner joins the entries of each listed day**, from the last line of that day to the first. The old release shows an entry only to a browser whose time zone fits it:
-   - Set the device to a time zone that has the offset of the **last** line on that day (`+02:00` above, for example Helsinki in winter). Open Ovumcy once, so that it notices the change, then open the day in the calendar.
-   - Write down everything it shows. The page does not say in words that a cycle starts on this day: the button **Mark new cycle start** is then filled instead of outlined. Write that down too.
-   - Choose **Edit entry**, then **Delete entry**, and confirm. This removes that entry only. If the day reads "No record was kept", the entry is empty and has no such button: choose **Add entry**, type a word into the notes, save, and delete it then.
-   - Set the device to a time zone that has the offset of the line above (`+01:00`, for example Berlin in winter). Open Ovumcy once again, then the same day. It now shows the other entry. Add what you wrote down and save. If a cycle starts on this day, choose **Mark new cycle start**.
-   - A day with three entries: repeat with the next line.
+4. **The owner exports everything**: **Settings**, **Export Data**, **All time**, **Export as JSON**. The file holds every entry of a listed day, one after another under the same date. Keep it. It does not say on which day a cycle starts.
 
-   Deleting in the time zone of an upper line removes the entries below it as well, so keep to this order.
+5. **The owner replaces the entries of each listed day with one**, in the order of the list, the earliest day first:
+   - Set the device to a time zone that had the offset of that line on that day (`+01:00` above, for example Berlin in winter). Open Ovumcy once, so that it notices the change, then open the day in the calendar.
+   - Choose **Edit entry**, then **Delete entry**, and confirm. This removes all entries of that day. If the day reads "No record was kept", the entry it shows is empty and has no such button: choose **Add entry**, type a word into the notes, save, and delete it then.
+   - Choose **Add entry**, put in what the file holds for that day, and save. If a cycle starts on this day, choose **Mark new cycle start**.
 
-5. **Run the query of step 2 again**, with the service stopped. It must print nothing.
+   Use the offset of the line and no other. The old release compares a day together with its offset, so with a later offset the same button can also delete the entry of the next day.
 
-6. **Upgrade** as in [Safe Upgrade Procedure](#safe-upgrade-procedure), with a new backup.
+   When all days are done, export once more and compare the two files: only the listed days may differ.
+
+6. **Run the query of step 2 again**, with the service stopped. It must print nothing.
+
+7. **Upgrade** as in [Safe Upgrade Procedure](#safe-upgrade-procedure), with a new backup.
 
 ## Troubleshooting Baseline
 
