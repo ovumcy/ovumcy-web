@@ -57,18 +57,19 @@ func TestEveryJobOfTheBinariesWaitsForTheVerifiedImage(t *testing.T) {
 	}
 }
 
-// TestADispatchSharesItsConcurrencyGroupWithTheTagRun holds the two halves of
-// one group name: the calling job's in docker-image.yml and the dispatch's in
-// the called file. Apart, two runs would fill one draft at the same time. The
-// called run must not ask for the caller's own group: it would wait for itself.
-func TestADispatchSharesItsConcurrencyGroupWithTheTagRun(t *testing.T) {
-	caller := workflowfile.Job(t, publishWorkflow, "release-binaries")
-	if !strings.Contains(caller, "\n    concurrency:\n      group: release-binaries-${{ github.ref_name }}\n      cancel-in-progress: false\n") {
-		t.Errorf("%s, job release-binaries no longer holds the group release-binaries-<tag>", publishWorkflow)
+// TestOneRunAtATimeWritesTheDraft holds the group on the job that writes the
+// draft, and nowhere else: a tag run and a dispatch both reach that job, and a
+// group named on two levels of one run could make the run wait for itself.
+func TestOneRunAtATimeWritesTheDraft(t *testing.T) {
+	const group = "\n    concurrency:\n      group: release-binaries-${{ github.ref }}\n      cancel-in-progress: false\n"
+	if !strings.Contains(workflowfile.Job(t, binariesWorkflow, "release"), group) {
+		t.Errorf("%s, job release does not hold the group of its tag", binariesWorkflow)
 	}
-	want := "\nconcurrency:\n  group: ${{ github.event_name == 'workflow_dispatch' && format('release-binaries-{0}', github.ref_name) || format('release-binaries-called-{0}', github.run_id) }}\n  cancel-in-progress: false\n"
-	if !strings.Contains(workflowfile.Read(t, binariesWorkflow), want) {
-		t.Errorf("%s no longer takes the tag run's group on a dispatch and one of its own when called", binariesWorkflow)
+	if found := strings.Count(workflowfile.Read(t, binariesWorkflow), "concurrency:"); found != 1 {
+		t.Errorf("%s names %d concurrency groups, want the release job's alone", binariesWorkflow, found)
+	}
+	if strings.Contains(workflowfile.Job(t, publishWorkflow, "release-binaries"), "concurrency:") {
+		t.Errorf("%s, job release-binaries names a concurrency group beside the called job's own", publishWorkflow)
 	}
 }
 
@@ -102,10 +103,18 @@ func TestTheBinariesRefuseARunThatIsNotAReleaseTags(t *testing.T) {
 }
 
 // imageShims answer for the registries and for GitHub on a dispatch. HUB names
-// what Docker Hub does: `signed`, `missing`, or `throttled` for its rate limit
-// on every read.
+// what Docker Hub does: `signed`, `missing`, `untagged` for a signed copy no tag
+// names, `another` for a tag on another digest, `unsigned`, or `throttled` for
+// its rate limit on every signature read.
 const imageShims = `
-docker() { printf 'DOCKER %s\n' "$*" >&2; [ -z "${GHCR_FAIL:-}" ] || return 1; printf '%s\n' "$GHCR_DIGEST"; }
+docker() {
+  printf 'DOCKER %s\n' "$*" >&2
+  case "$4 $HUB" in
+    "docker.io/"*" missing" | "docker.io/"*" untagged") printf 'ERROR: not found\n' >&2; return 1 ;;
+    "docker.io/"*" another") printf 'sha256:%064d\n' 7 ;;
+    *) [ -z "${GHCR_FAIL:-}" ] || return 1; printf '%s\n' "$GHCR_DIGEST" ;;
+  esac
+}
 sleep() { printf 'SLEEP %s\n' "$*" >&2; }
 gh() { printf 'GH %s\n' "$*" >&2; [ -z "${PROVENANCE_FAIL:-}" ]; }
 cosign() {
@@ -114,7 +123,8 @@ cosign() {
     ghcr.io/*) [ -z "${GHCR_UNSIGNED:-}" ] || { printf 'Error: no matching signatures\n' >&2; return 1; } ;;
     docker.io/*)
       case "$HUB" in
-        signed) ;;
+        signed | untagged | another) ;;
+        unsigned) printf 'Error: no matching signatures\n' >&2; return 1 ;;
         missing) printf 'Error: MANIFEST_UNKNOWN: manifest unknown\n' >&2; return 1 ;;
         throttled) printf 'Error: TOOMANYREQUESTS: You have reached your pull rate limit.\n' >&2; return 1 ;;
       esac ;;
@@ -139,6 +149,7 @@ func TestADispatchBuildsOnlyOverTheSignedAndMirroredImage(t *testing.T) {
 		"GH attestation verify oci://ghcr.io/ovumcy/ovumcy-web@" + digest + " --repo ovumcy/ovumcy-web" +
 			" --signer-workflow ovumcy/ovumcy-web/.github/workflows/docker-image.yml" +
 			" --source-ref refs/tags/" + recoveryTag + " --source-digest " + signedSHA,
+		"DOCKER buildx imagetools inspect docker.io/ovumcy/ovumcy-web:" + recoveryTag,
 		"COSIGN verify docker.io/ovumcy/ovumcy-web@" + digest + pins,
 	}
 
@@ -149,13 +160,16 @@ func TestADispatchBuildsOnlyOverTheSignedAndMirroredImage(t *testing.T) {
 		wantCalls   int
 		wantRefusal string
 	}{
-		{name: "verified on both registries", wantCalls: 4},
+		{name: "verified on both registries", wantCalls: 5},
 		{name: "no image on GHCR", env: []string{"GHCR_FAIL=1"}, wantCalls: 1, wantRefusal: "could not be read"},
 		{name: "GHCR names no digest", env: []string{"GHCR_DIGEST="}, wantCalls: 1, wantRefusal: "not a sha256 digest"},
 		{name: "unsigned on GHCR", env: []string{"GHCR_UNSIGNED=1"}, wantCalls: 2, wantRefusal: "does not verify as signed by docker-image.yml"},
 		{name: "no provenance for this tag", env: []string{"PROVENANCE_FAIL=1"}, wantCalls: 3, wantRefusal: "build provenance"},
 		{name: "Docker Hub lacks it", env: []string{"HUB=missing"}, wantCalls: 4, wantRefusal: "gh workflow run promote-latest.yml --ref main -f tag=" + recoveryTag},
-		{name: "Docker Hub throttles throughout", env: []string{"HUB=throttled"}, wantCalls: 4, wantRefusal: "rate limit on all 4 attempts"},
+		{name: "Docker Hub has the signed copy and no tag", env: []string{"HUB=untagged"}, wantCalls: 4, wantRefusal: "gh workflow run promote-latest.yml --ref main -f tag=" + recoveryTag},
+		{name: "Docker Hub's tag names another image", env: []string{"HUB=another"}, wantCalls: 4, wantRefusal: "until the difference is explained"},
+		{name: "unsigned on Docker Hub", env: []string{"HUB=unsigned"}, wantCalls: 5, wantRefusal: "gh workflow run promote-latest.yml --ref main -f tag=" + recoveryTag},
+		{name: "Docker Hub throttles throughout", env: []string{"HUB=throttled"}, wantCalls: 5, wantRefusal: "rate limit on all 4 attempts"},
 		{name: "another trigger", env: []string{"RUN_EVENT=schedule"}, wantRefusal: "has no check of the release's image"},
 		{name: "no trigger", env: []string{"RUN_EVENT="}, wantRefusal: "has no check of the release's image"},
 	} {
