@@ -119,3 +119,48 @@ func TestTheCalendarPaintsNoCycleFromAStartItDidNotRead(t *testing.T) {
 		t.Error("the cycle from the old start has no marker on its own page")
 	}
 }
+
+// A period logged ahead closes the running cycle for the pass over past cycles.
+// The temperature pass comes after it, so the estimated day stays unconfirmed.
+func TestTheCalendarKeepsAnUnconfirmedOvulationUnconfirmed(t *testing.T) {
+	owner := oldStartOwner(t, "2026-09-08")
+	owner.TrackBBT = true
+	december := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+	logs := loggedPeriods(t, "2026-09-08", "2026-10-06", "2026-11-03", "2026-12-01", "2026-12-29")
+	stats := BuildCycleStatsFromLogs(owner, logs, oldStartNow, time.UTC)
+	estimated := CalendarDayKey(stats.OvulationDate)
+	unconfirmed := false
+	for _, day := range BuildCalendarDayStates(owner, december, logs, stats, oldStartNow, time.UTC) {
+		if CalendarDayKey(day.Date) != estimated {
+			continue
+		}
+		unconfirmed = day.IsTentativeOvulation
+		if day.IsOvulation {
+			t.Errorf("%s is marked as a settled ovulation day", estimated)
+		}
+	}
+	if !unconfirmed {
+		t.Errorf("%s has no unconfirmed marker", estimated)
+	}
+}
+
+// The dashboard reads the whole history, so a cycle older than the statistics'
+// range is a known one there.
+func TestTheDashboardKeepsTheCyclesOlderThanTheStatistics(t *testing.T) {
+	owner := oldStartOwner(t, "2023-01-10")
+	owner.IrregularCycle = true
+	logs := loggedPeriods(t, "2023-01-10", "2023-02-07", "2023-03-07", "2023-04-04", "2026-12-01")
+	logs[len(logs)-1].CycleFactorKeys = []string{models.CycleFactorStress}
+	service := NewDashboardViewService(
+		&stubDashboardStatsProvider{stats: BuildCycleStatsFromLogs(owner, FilterLogsToStatsHistory(logs, oldStartNow, time.UTC), oldStartNow, time.UTC)},
+		&stubDashboardViewerProvider{},
+		&stubDashboardDayStateProvider{logs: logs},
+	)
+	view, err := service.BuildDashboardViewData(t.Context(), owner, "en", oldStartNow, time.UTC)
+	if err != nil {
+		t.Fatalf("build the dashboard: %v", err)
+	}
+	if !reflect.DeepEqual(view.PredictionFactorHintKeys, []string{models.CycleFactorStress}) {
+		t.Errorf("factor hints = %v, want the noted one", view.PredictionFactorHintKeys)
+	}
+}

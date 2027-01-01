@@ -54,8 +54,11 @@ func StatsCycleFactorContextWindowDays() int {
 	return statsCycleFactorContextWindowDays
 }
 
-func buildStatsCycleFactorExplanation(user *models.User, logs []models.DailyLog, stats CycleStats, now time.Time, location *time.Location) (StatsCycleFactorExplanation, bool) {
-	completedCycles := buildCompletedCycleSpans(logs, location, statsBoundaryContextFor(user, DateAtLocation(now, location)))
+// buildStatsCycleFactorExplanation takes the boundary context from its caller:
+// the dashboard holds the whole history, the statistics and the calendar
+// StatsOverviewRange of it.
+func buildStatsCycleFactorExplanation(user *models.User, logs []models.DailyLog, boundaryCtx BoundaryContext, stats CycleStats, now time.Time, location *time.Location) (StatsCycleFactorExplanation, bool) {
+	completedCycles := buildCompletedCycleSpans(logs, location, boundaryCtx)
 	if !shouldBuildStatsCycleFactorExplanation(user, logs, completedCycles, stats) {
 		return StatsCycleFactorExplanation{}, false
 	}

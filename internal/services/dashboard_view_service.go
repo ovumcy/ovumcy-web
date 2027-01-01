@@ -185,7 +185,7 @@ func (service *DashboardViewService) BuildDashboardViewData(ctx context.Context,
 	}
 
 	cycleContext := BuildDashboardCycleContext(user, logs, stats, today, location)
-	cycleFactorExplanation, hasCycleFactorExplanation := buildStatsCycleFactorExplanation(user, logs, stats, now, location)
+	cycleFactorExplanation, hasCycleFactorExplanation := buildStatsCycleFactorExplanation(user, logs, BoundaryContextFor(user, today), stats, now, location)
 	selectedSymptomID, rankedSymptoms, primarySymptoms, extraSymptoms, cycleStart, err := service.buildPickerViewState(
 		user,
 		today,

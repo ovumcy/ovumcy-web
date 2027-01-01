@@ -69,7 +69,7 @@ func TestIrregularThinHistorySendsNoDateFromAnySurface(t *testing.T) {
 				t.Fatal("control: a regular owner on this history gets no feed event")
 			}
 			regularStats := BuildCycleStatsFromLogs(regular, logs, now, time.UTC)
-			if irregularVerdictPaintedDays(buildCalendarPredictionMaps(regular, logs, regularStats, today.AddDate(0, 2, 0), now, time.UTC)) == 0 {
+			if irregularVerdictPaintedDays(buildCalendarPredictionMaps(regular, logs, time.Time{}, regularStats, today.AddDate(0, 2, 0), now, time.UTC)) == 0 {
 				t.Fatal("control: a regular owner on this history gets no projected grid day")
 			}
 
@@ -101,7 +101,7 @@ func TestIrregularThinHistorySendsNoDateFromAnySurface(t *testing.T) {
 				t.Errorf("JSON overview: publishes next period %s / ovulation %s", CalendarDayKey(published.NextPeriodStart), CalendarDayKey(published.OvulationDate))
 			}
 
-			if painted := irregularVerdictPaintedDays(buildCalendarPredictionMaps(user, logs, stats, today.AddDate(0, 2, 0), now, time.UTC)); painted != 0 {
+			if painted := irregularVerdictPaintedDays(buildCalendarPredictionMaps(user, logs, time.Time{}, stats, today.AddDate(0, 2, 0), now, time.UTC)); painted != 0 {
 				t.Errorf("calendar grid: paints %d projected day(s)", painted)
 			}
 			if reminders := DecideDueReminders(user, enabledWebhookSettings(MaxReminderLeadDays), logs, now, time.UTC); len(reminders) != 0 {
@@ -190,7 +190,7 @@ func TestIrregularSpreadSendsTheDashboardRangeNotTheMedian(t *testing.T) {
 	}
 
 	// The grid's start-window shading is the dashboard's window, day for day.
-	maps := buildCalendarPredictionMaps(user, logs, stats, today.AddDate(0, 2, 0), now, time.UTC)
+	maps := buildCalendarPredictionMaps(user, logs, time.Time{}, stats, today.AddDate(0, 2, 0), now, time.UTC)
 	for day := windowStart; !day.After(windowEnd); day = day.AddDate(0, 0, 1) {
 		if !maps.predictedStartRange[CalendarDayKey(day)] {
 			t.Errorf("calendar grid: start window misses %s of %s..%s", CalendarDayKey(day), CalendarDayKey(windowStart), CalendarDayKey(windowEnd))

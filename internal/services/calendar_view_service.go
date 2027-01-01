@@ -98,7 +98,7 @@ func (service *CalendarViewService) BuildCalendarPageViewData(ctx context.Contex
 	// where the owner navigated. The cycle context describes the cycle the owner
 	// is in, and the stats window is anchored on now.
 	cycleContext := BuildDashboardCycleContext(user, statsLogs, stats, DateAtLocation(now, location), location)
-	cycleFactorExplanation, hasCycleFactorExplanation := buildStatsCycleFactorExplanation(user, statsLogs, stats, now, location)
+	cycleFactorExplanation, hasCycleFactorExplanation := buildStatsCycleFactorExplanation(user, statsLogs, statsBoundaryContextFor(user, DateAtLocation(now, location)), stats, now, location)
 	predictionExplanation := BuildOwnerPredictionExplanation(user, cycleContext, hasCycleFactorExplanation && len(cycleFactorExplanation.HintFactorKeys) > 0)
 
 	return CalendarPageViewData{
