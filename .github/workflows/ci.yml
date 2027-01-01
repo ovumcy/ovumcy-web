@@ -1278,7 +1278,8 @@ jobs:
       # `run_unit` — the three Go lanes (test-go-shard, test-go-rest,
       # test-go-analysis). A Playwright spec is neither compiled into the Go
       # binary nor go:embed'ed, so an `e2e/**`-only change cannot alter a Go
-      # test, a lint finding or a coverage line. test-frontend does not gate on
+      # test, a lint finding or a coverage line, except for a spec a Go test
+      # reads (`doc_reader_re` in the detect step). test-frontend does not gate on
       # this output: its own `run_frontend` below is what decides it, because a
       # backend-only change (Go, migrations, locales) has nothing for
       # `lint:js`/`lint:types`/`test:unit`/`build` to see either.
@@ -1383,12 +1384,13 @@ jobs:
           #   compiled_re   — what can change the compiled program, and so what
           #                   the race lanes run for (the workflow directory
           #                   included: an edit to the race job must run it).
-          #   runbook_re, licenses_re, doc_reader_re — the documents a Go test
-          #                   opens, which force the unit lanes below.
+          #   runbook_re, licenses_re, doc_reader_re — the files outside the Go
+          #                   trees a Go test opens, which force the unit lanes
+          #                   below.
           compiled_re='(\.go$|^go\.mod$|^go\.sum$|^\.github/)'
           runbook_re='^docs/self-hosted\.md$'
           licenses_re='^THIRD_PARTY_LICENSES\.md$'
-          doc_reader_re='^(docs/(openapi\.yaml|SECURITY_INVARIANTS\.md|gdpr\.md|notifications\.md|oidc\.md|security/|examples/)|\.clusterfuzzlite/build\.sh$|README\.md$|CHANGELOG\.md$|SECURITY\.md$|changelog\.d/)'
+          doc_reader_re='^(docs/(openapi\.yaml|SECURITY_INVARIANTS\.md|gdpr\.md|notifications\.md|oidc\.md|security/|examples/)|\.clusterfuzzlite/build\.sh$|README\.md$|CHANGELOG\.md$|SECURITY\.md$|changelog\.d/|e2e/auth-oidc\.spec\.ts$)'
 
           # The list arrives as a file the diff action wrote, never through
           # `env:` (one env string is capped at 128 KiB). No path, or a file
@@ -1542,7 +1544,7 @@ jobs:
           fi
           if [ -n "${doc_reader_changes:-}" ]; then
             run_core=true
-            echo "a file a Go test reads changed: the Go lanes run for it, the browser lanes do not."
+            echo "a file a Go test reads changed: the Go lanes run for it."
           fi
           if [ "$EVENT_NAME" = "push" ]; then
             run_core=false
