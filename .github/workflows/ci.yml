@@ -1915,6 +1915,35 @@ jobs:
           E2E_OIDC_HOST: 127.0.0.2
           E2E_OIDC_CROSS_SITE_REQUIRED: "true"
 
+      - name: Run the provider sign-in e2e
+        # The suite above skips this file as well: every test in it needs a
+        # sign-in provider, or an address where none answers. One run per setup;
+        # the named lane fails when its tests do not run.
+        if: env.RUN_E2E != 'false' && env.RUN_SHARDS != 'false' && matrix.shard == 3
+        run: |
+          export E2E_OIDC_PROVIDER=local
+          E2E_OIDC_LANE_REQUIRED=hybrid npm run e2e:ci -- e2e/auth-oidc.spec.ts
+          export OIDC_LOGIN_MODE=oidc_only OIDC_AUTO_PROVISION=true
+          E2E_OIDC_LANE_REQUIRED=oidc_only OIDC_LOGOUT_MODE=provider npm run e2e:ci -- e2e/auth-oidc.spec.ts
+          export E2E_OIDC_LANE_REQUIRED=userinfo OIDC_TEST_PROVIDER_EMAIL_CLAIMS=userinfo
+          OIDC_RESPONSE_MODE=form_post npm run e2e:ci -- e2e/auth-oidc.spec.ts
+          OIDC_RESPONSE_MODE=query npm run e2e:ci -- e2e/auth-oidc.spec.ts
+        env:
+          E2E_APP_PORT: 18080
+
+      - name: Run the unreachable-provider e2e
+        if: env.RUN_E2E != 'false' && env.RUN_SHARDS != 'false' && matrix.shard == 3
+        run: npm run e2e:ci -- e2e/auth-oidc.spec.ts
+        env:
+          E2E_APP_PORT: 18080
+          E2E_OIDC_LANE_REQUIRED: unavailable
+          COOKIE_SECURE: "true"
+          OIDC_ENABLED: "true"
+          OIDC_ISSUER_URL: https://127.0.0.1:59999
+          OIDC_CLIENT_ID: ovumcy-e2e
+          OIDC_CLIENT_SECRET: ovumcy-e2e-secret
+          OIDC_REDIRECT_URL: https://127.0.0.1/auth/oidc/callback
+
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

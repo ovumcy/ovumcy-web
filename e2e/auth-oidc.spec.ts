@@ -24,6 +24,36 @@ const providerIssuer = process.env.OIDC_ISSUER_URL ?? '';
 const providerEmailFromUserInfo =
   (process.env.OIDC_TEST_PROVIDER_EMAIL_CLAIMS ?? '').trim().toLowerCase() === 'userinfo';
 
+// The environments this file runs in, each with the setup its tests need. Every
+// test below belongs to one; without that setup it skips, which a job reports
+// as green.
+const provisioningProvider = localOIDCProvider && loginMode === 'oidc_only' && autoProvisionEnabled;
+const lanes = {
+  unavailable: oidcEnabled && !localOIDCProvider,
+  hybrid: localOIDCProvider && loginMode === 'hybrid',
+  oidc_only: provisioningProvider && ['provider', 'auto'].includes(logoutMode),
+  userinfo: provisioningProvider && providerEmailFromUserInfo,
+};
+type Lane = keyof typeof lanes;
+
+// CI names the lane it asks for, once per run of this file: that lane's tests
+// then fail instead of skipping when the setup is missing, and a run in which
+// none of them ran is red.
+const requiredLane = process.env.E2E_OIDC_LANE_REQUIRED ?? '';
+if (requiredLane !== '' && !(requiredLane in lanes)) {
+  throw new Error(`E2E_OIDC_LANE_REQUIRED names no lane of this file: ${requiredLane}`);
+}
+let requiredLaneRuns = 0;
+
+function runOnlyIn(lane: Lane, ready: boolean, needs: string): void {
+  if (requiredLane === lane) {
+    expect(ready, needs).toBe(true);
+    requiredLaneRuns += 1;
+    return;
+  }
+  test.skip(!ready, needs);
+}
+
 // `requireLocalPasswordSetup` is what separates the two callers, and it is a
 // parameter rather than a plain `if` because the difference is not incidental:
 // the first caller is the test OF the setup flow and must redden when the form
@@ -104,10 +134,16 @@ async function signInViaOIDCOnlyAndEnableLocalPassword(
 
 test.describe('Auth: OIDC login entry', () => {
   test.use({ ignoreHTTPSErrors: true });
-  test.skip(!oidcEnabled, 'Requires OIDC_ENABLED=true');
+  test.skip(requiredLane === '' && !oidcEnabled, 'Requires OIDC_ENABLED=true');
+
+  test.afterAll(() => {
+    if (requiredLane !== '') {
+      expect(requiredLaneRuns, `no test of the ${requiredLane} lane ran`).toBeGreaterThan(0);
+    }
+  });
 
   test('shows SSO CTA and falls back to login with safe error UX', async ({ page }) => {
-    test.skip(localOIDCProvider, 'Focused on the unavailable-provider browser lane');
+    runOnlyIn('unavailable', lanes.unavailable, 'Requires OIDC_ENABLED=true and no local provider');
 
     await page.goto('/login');
     await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
@@ -143,7 +179,7 @@ test.describe('Auth: OIDC login entry', () => {
     context,
     page,
   }) => {
-    test.skip(!localOIDCProvider || loginMode !== 'hybrid', 'Requires local OIDC provider in hybrid mode');
+    runOnlyIn('hybrid', lanes.hybrid, 'Requires local OIDC provider in hybrid mode');
 
     const credentials = { email: providerEmail, password: DEFAULT_STRONG_PASSWORD };
 
@@ -326,8 +362,9 @@ test.describe('Auth: OIDC login entry', () => {
     page,
     context,
   }) => {
-    test.skip(
-      !localOIDCProvider || loginMode !== 'oidc_only' || !autoProvisionEnabled || !providerEmailFromUserInfo,
+    runOnlyIn(
+      'userinfo',
+      lanes.userinfo,
       'Requires local OIDC provider, oidc_only mode, auto-provision, and OIDC_TEST_PROVIDER_EMAIL_CLAIMS=userinfo',
     );
 
@@ -366,8 +403,9 @@ test.describe('Auth: OIDC login entry', () => {
   });
 
   test('oidc_only auto-provision enables a local password', async ({ page }) => {
-    test.skip(
-      !localOIDCProvider || loginMode !== 'oidc_only' || !autoProvisionEnabled,
+    runOnlyIn(
+      'oidc_only',
+      provisioningProvider,
       'Requires local OIDC provider, oidc_only mode, and auto-provision',
     );
 
@@ -377,11 +415,9 @@ test.describe('Auth: OIDC login entry', () => {
   test('oidc_only provider logout bridge works when provider logout is enabled', async ({
     page,
   }) => {
-    test.skip(
-      !localOIDCProvider ||
-        loginMode !== 'oidc_only' ||
-        !autoProvisionEnabled ||
-        !['provider', 'auto'].includes(logoutMode),
+    runOnlyIn(
+      'oidc_only',
+      lanes.oidc_only,
       'Requires local OIDC provider, oidc_only mode, auto-provision, and provider/auto logout mode',
     );
 
