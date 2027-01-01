@@ -32,6 +32,10 @@
     setNodeHidden(root.querySelector("[data-settings-cycle-message='cycle-short']"), !showShortCycleWarning);
   }
 
+  function settingsCycleGuidanceNodes(root) {
+    return root.querySelectorAll("[data-settings-cycle-message]");
+  }
+
   function bindSettingsCycleForms() {
     var roots = document.querySelectorAll("[data-settings-cycle-form]");
     if (!roots.length) {
@@ -62,6 +66,7 @@
           }
           if (event.target.matches("[data-settings-cycle-length], [data-settings-period-length], input[name='unpredictable_cycle']")) {
             syncSettingsCycleForm(this);
+            announceGuidanceWhenSettled(this, settingsCycleGuidanceNodes(this));
           }
           syncSettingsCycleDraftState(this);
         });
@@ -134,6 +139,9 @@
         lastPeriodStartField.validate();
       }
       syncSettingsCycleForm(root);
+      if (!root.__ovumcyGuidanceHeard) {
+        rememberShownGuidance(root, settingsCycleGuidanceNodes(root));
+      }
       syncSettingsCycleDraftState(root);
     }
   }
@@ -746,6 +754,7 @@
     bindBinaryToggles(root);
     bindUsageGoalWarnings(root);
     syncSettingsCycleForm(root);
+    rememberShownGuidance(root, settingsCycleGuidanceNodes(root));
     syncSettingsCycleDraftState(root);
     if (typeof syncRangeStepperButtons === "function") {
       syncRangeStepperButtons(form);

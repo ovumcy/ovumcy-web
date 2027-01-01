@@ -353,13 +353,17 @@
         parts.push(text);
       }
     });
-    if (!parts.length) {
+    speakThroughPageRegion(parts.join(" "));
+  }
+
+  function speakThroughPageRegion(text) {
+    if (!text) {
       return;
     }
     var region = swapAnnouncer();
     region.textContent = "";
     window.setTimeout(function () {
-      region.textContent = parts.join(" ");
+      region.textContent = text;
     }, 0);
   }
 

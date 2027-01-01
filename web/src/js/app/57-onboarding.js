@@ -641,6 +641,7 @@
             currentState.cycleLength = event.target.value;
             clearOnboardingStatus(currentState, "2");
             syncOnboardingStepTwo(currentState);
+            announceGuidanceWhenSettled(this, this.querySelectorAll("[data-onboarding-step2-message]"));
             return;
           }
 
@@ -648,6 +649,7 @@
             currentState.periodLength = event.target.value;
             clearOnboardingStatus(currentState, "2");
             syncOnboardingStepTwo(currentState);
+            announceGuidanceWhenSettled(this, this.querySelectorAll("[data-onboarding-step2-message]"));
           }
         });
 
@@ -743,6 +745,9 @@
       syncOnboardingTimezoneFields(state);
       syncOnboardingStartDate(state);
       syncOnboardingStepTwo(state);
+      if (!root.__ovumcyGuidanceHeard) {
+        rememberShownGuidance(root, root.querySelectorAll("[data-onboarding-step2-message]"));
+      }
     }
   }
 
