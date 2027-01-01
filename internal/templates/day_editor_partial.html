@@ -32,6 +32,8 @@
     data-day-conflict-keep-label="{{t .Messages "daylog.conflict_keep_mine"}}"
     data-day-conflict-take-label="{{t .Messages "daylog.conflict_take_theirs"}}">
     {{$form := dict "Page" . "Entry" .Log "Shown" .Shown "PeriodOff" .PeriodOff "PeriodFromStoredStart" .PeriodFromStoredStart "Journal" false "BBTID" "calendar-bbt" "NotesID" "calendar-notes"}}
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="_method" value="PUT">
     {{template "day_form_hidden_fields" $form}}
     {{template "day_form_period" $form}}
     {{template "day_form_cycle_start_question" $form}}

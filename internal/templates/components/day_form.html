@@ -14,9 +14,9 @@
                    its quick actions.
        BBTID, NotesID - the ids of the temperature and the note field. */}}
 
+{{/* The CSRF token and the method override are not here: each form writes them
+     itself, where the template guards read them. */}}
 {{define "day_form_hidden_fields"}}
-<input type="hidden" name="csrf_token" value="{{.Page.CSRFToken}}">
-<input type="hidden" name="_method" value="PUT">
 {{if not .Journal}}<input type="hidden" name="source" value="calendar">{{end}}
 {{/* Posting this back lets an un-tick withdraw the stored start, while a save
      that keeps the tick, or adds a mood, leaves it. */}}
