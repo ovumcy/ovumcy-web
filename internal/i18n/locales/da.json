@@ -741,7 +741,7 @@
   "stats.cycle_stack_legend_fertile": "Estimeret frugtbart vindue",
   "stats.cycle_stack_legend_other": "Andre dage",
   "stats.cycle_stack_legend_logged": "Dag med registrering",
-  "stats.cycle_stack_legend_estimate": "Faserne og det frugtbare vindue er estimeret ud fra cyklussernes længde – de er ikke målt.",
+  "stats.cycle_stack_legend_estimate": "Faserne og det frugtbare vindue er skøn: ud fra cyklussernes længde eller, hvor dine temperaturer har bekræftet en stigning, ud fra dem.",
   "stats.cycle_trend": "Cykluslængde",
   "stats.cycle_median": "median",
   "stats.recent_cycles": "Seneste cyklusser",

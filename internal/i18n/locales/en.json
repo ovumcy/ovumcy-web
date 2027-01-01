@@ -741,7 +741,7 @@
   "stats.cycle_stack_legend_fertile": "Estimated fertile window",
   "stats.cycle_stack_legend_other": "Other days",
   "stats.cycle_stack_legend_logged": "Day with an entry",
-  "stats.cycle_stack_legend_estimate": "Phases and the fertile window are estimated from cycle lengths, not measured.",
+  "stats.cycle_stack_legend_estimate": "Phases and the fertile window are estimates: from cycle lengths or, where your temperatures confirmed a shift, from those.",
   "stats.cycle_trend": "Cycle length",
   "stats.cycle_median": "median",
   "stats.recent_cycles": "Recent cycles",

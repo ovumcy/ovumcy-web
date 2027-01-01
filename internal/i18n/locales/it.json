@@ -741,7 +741,7 @@
   "stats.cycle_stack_legend_fertile": "Finestra fertile stimata",
   "stats.cycle_stack_legend_other": "Altri giorni",
   "stats.cycle_stack_legend_logged": "Giorno con una registrazione",
-  "stats.cycle_stack_legend_estimate": "Le fasi e la finestra fertile sono stimate dalla durata dei cicli, non misurate.",
+  "stats.cycle_stack_legend_estimate": "Le fasi e la finestra fertile sono stime: dalla durata dei cicli o, dove le tue temperature hanno confermato un rialzo, da queste.",
   "stats.cycle_trend": "Lunghezza del ciclo",
   "stats.cycle_median": "mediana",
   "stats.recent_cycles": "Cicli recenti",
