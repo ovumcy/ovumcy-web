@@ -158,7 +158,9 @@ func TestEgressLedgerSuppressesTheDeliveryMarkWhereItCannotVouchForTheEndpoint(t
 	}{
 		{"unreadable", WebhookURLUnreadable, "", true, EgressWebhookUnreadable, false},
 		{"unusable", WebhookURLReadable, "", true, EgressWebhookUnusable, false},
-		{"outbound disabled", WebhookURLReadable, "hooks.example.test", false, EgressWebhookOutboundDisabled, false},
+		// `ovumcy notify` from cron delivers and writes the mark while this process
+		// runs no pass of its own, and the endpoint is the one the mark is about.
+		{"outbound disabled", WebhookURLReadable, "hooks.example.test", false, EgressWebhookOutboundDisabled, true},
 		{"stored off", WebhookURLReadable, "hooks.example.test", true, EgressWebhookStoredOff, true},
 	}
 
@@ -397,6 +399,9 @@ func TestEgressLedgerHeadingIsDecidedByTheRowNotByTheInstance(t *testing.T) {
 		name    string
 		display WebhookURLDisplay
 		input   EgressLedgerInput
+		// cycleDay is the owner's stored cycle-day rules; the zero value is an
+		// owner who has none.
+		cycleDay stubEgressCycleDayReader
 		// wantIntrinsic is the state an instance that DOES run a delivery pass
 		// renders; it is the row's own state, unoverlaid.
 		wantIntrinsic EgressWebhookState
@@ -438,6 +443,38 @@ func TestEgressLedgerHeadingIsDecidedByTheRowNotByTheInstance(t *testing.T) {
 			wantSection:   EgressSectionNoPathEnabled,
 		},
 		{
+			name:          "no kind opted in and a cycle-day reminder stored",
+			display:       readable,
+			input:         EgressLedgerInput{UserID: 7, WebhookEnabled: true},
+			cycleDay:      stubEgressCycleDayReader{rules: []models.CycleDayReminder{{ID: 1, UserID: 7, CycleDay: 15, RemindAtHour: 9}}},
+			wantIntrinsic: EgressWebhookArmed,
+			wantSection:   EgressSectionPathsEnabled,
+		},
+		{
+			name:          "no kind opted in and the cycle-day reminders unreadable",
+			display:       readable,
+			input:         EgressLedgerInput{UserID: 8, WebhookEnabled: true},
+			cycleDay:      stubEgressCycleDayReader{err: errors.New("load failed")},
+			wantIntrinsic: EgressWebhookCycleDayUnknown,
+			wantSection:   EgressSectionNeedsAttention,
+		},
+		{
+			name:          "a cycle-day reminder stored with delivery switched off",
+			display:       readable,
+			input:         EgressLedgerInput{UserID: 9},
+			cycleDay:      stubEgressCycleDayReader{rules: []models.CycleDayReminder{{ID: 1, UserID: 9, CycleDay: 15, RemindAtHour: 9}}},
+			wantIntrinsic: EgressWebhookStoredOff,
+			wantSection:   EgressSectionNoPathEnabled,
+		},
+		{
+			name:          "a kind opted in needs no cycle-day reminders to be armed",
+			display:       readable,
+			input:         EgressLedgerInput{UserID: 10, WebhookEnabled: true, NotifyPeriod: true},
+			cycleDay:      stubEgressCycleDayReader{err: errors.New("load failed")},
+			wantIntrinsic: EgressWebhookArmed,
+			wantSection:   EgressSectionPathsEnabled,
+		},
+		{
 			name:          "armed",
 			display:       readable,
 			input:         EgressLedgerInput{UserID: 6, WebhookEnabled: true, NotifyOvulation: true},
@@ -450,7 +487,7 @@ func TestEgressLedgerHeadingIsDecidedByTheRowNotByTheInstance(t *testing.T) {
 	// the implementation's own list of states: an instance that runs no delivery
 	// pass may speak for a row whose endpoint it can read, and never for one that
 	// is missing, unreadable or hostless, because those are facts about the
-	// stored row that no instance setting explains away. Re-listing the three
+	// stored row that no instance setting explains away. Re-listing the
 	// covered states here would agree with the code by construction and would
 	// stay green if the overlay grew to swallow one of the other three.
 	overlaid := func(display WebhookURLDisplay) bool {
@@ -466,7 +503,7 @@ func TestEgressLedgerHeadingIsDecidedByTheRowNotByTheInstance(t *testing.T) {
 					&stubEgressWebhookDisplay{display: row.display},
 					&stubEgressFeedStatus{status: CalendarFeedStatus{Known: true}},
 					outboundDeliveryEnabled,
-				)
+				).WithCycleDayReminders(row.cycleDay)
 				return service.BuildEgressLedger(context.Background(), row.input)
 			}
 

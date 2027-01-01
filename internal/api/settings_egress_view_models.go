@@ -153,9 +153,13 @@ const (
 func buildSettingsEgressView(c fiber.Ctx, ledger services.EgressLedger, location *time.Location) settingsEgressView {
 	language := currentLanguage(c)
 
-	webhookEvidenceKey := "settings.egress.evidence.webhook.none"
+	// An endpoint the server cannot open gets no evidence line: the ledger holds
+	// back the mark there, and "none" would deny a delivery that is recorded.
+	webhookEvidenceKey := ""
 	if ledger.Webhook.LastDeliveredAt != nil {
 		webhookEvidenceKey = "settings.egress.evidence.webhook.recorded"
+	} else if ledger.Webhook.State == services.EgressWebhookNotConfigured || ledger.Webhook.State.VouchesForEndpoint() {
+		webhookEvidenceKey = "settings.egress.evidence.webhook.none"
 	}
 	feedEvidenceKey := "settings.egress.evidence.feed.none"
 	if ledger.Feed.RevealedAt != nil {
@@ -304,7 +308,7 @@ func egressWebhookPolicyMessageKey(privateAddressesRefused bool) string {
 
 func webhookTestableState(state services.EgressWebhookState) bool {
 	switch state {
-	case services.EgressWebhookArmed, services.EgressWebhookStoredOff, services.EgressWebhookStoredNoKinds:
+	case services.EgressWebhookArmed, services.EgressWebhookStoredOff, services.EgressWebhookStoredNoKinds, services.EgressWebhookCycleDayUnknown:
 		return true
 	}
 	return false
@@ -354,6 +358,8 @@ func egressWebhookStateMessageKey(state services.EgressWebhookState) string {
 		return "settings.egress.state.webhook.stored_off"
 	case services.EgressWebhookStoredNoKinds:
 		return "settings.egress.state.webhook.stored_no_kinds"
+	case services.EgressWebhookCycleDayUnknown:
+		return "settings.egress.state.webhook.cycle_day_unknown"
 	case services.EgressWebhookArmed:
 		return "settings.egress.state.webhook.armed"
 	}

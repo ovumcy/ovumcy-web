@@ -225,7 +225,7 @@ func TestASVS_V12_3_1_LedgerSaysWhyAStoredAddressIsNotSentTo(t *testing.T) {
 		if display.Refusal != testCase.refusal {
 			t.Errorf("%s: refusal %q, want %q", testCase.raw, display.Refusal, testCase.refusal)
 		}
-		state := resolveIntrinsicWebhookState(EgressLedgerInput{WebhookEnabled: true, EncryptedWebhookURL: "stored"}, display, false)
+		state := resolveIntrinsicWebhookState(EgressLedgerInput{WebhookEnabled: true, EncryptedWebhookURL: "stored"}, EgressCycleDayLedger{}, display, false)
 		if testCase.state != "" && state != testCase.state {
 			t.Errorf("%s: state %q, want %q", testCase.raw, state, testCase.state)
 		}

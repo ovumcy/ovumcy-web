@@ -69,13 +69,16 @@ const (
 	EgressWebhookOutboundDisabled EgressWebhookState = "outbound_disabled"
 	// EgressWebhookStoredOff — delivery is switched off for this owner.
 	EgressWebhookStoredOff EgressWebhookState = "stored_off"
-	// EgressWebhookStoredNoKinds — delivery is on and no reminder kind is opted
-	// into, which the delivery predicate reads per kind: nothing is due, ever.
+	// EgressWebhookStoredNoKinds — delivery is on, no reminder kind is opted into
+	// and the owner has no cycle-day reminder: nothing is due, ever.
 	EgressWebhookStoredNoKinds EgressWebhookState = "stored_no_kinds"
-	// EgressWebhookArmed — a readable endpoint, delivery on, at least one kind
-	// opted in. It names no kind: the state is reached with ONE flag set and the
-	// claim predicate pins the opt-ins per kind, so a state that named both would
-	// be false for half the rows that reach it.
+	// EgressWebhookCycleDayUnknown — delivery is on, no reminder kind is opted
+	// into, and the cycle-day reminders could not be read. The notify pass sends
+	// those whatever the two kinds say, so "nothing is due" is not known here.
+	EgressWebhookCycleDayUnknown EgressWebhookState = "cycle_day_unknown"
+	// EgressWebhookArmed — a readable endpoint, delivery on, and at least one
+	// reminder to send: an opted-in kind or a cycle-day reminder. It names all
+	// three as possible and none as chosen: any one of them reaches the state.
 	EgressWebhookArmed EgressWebhookState = "armed"
 )
 
@@ -92,6 +95,7 @@ var EgressWebhookStates = []EgressWebhookState{
 	EgressWebhookOutboundDisabled,
 	EgressWebhookStoredOff,
 	EgressWebhookStoredNoKinds,
+	EgressWebhookCycleDayUnknown,
 	EgressWebhookArmed,
 }
 
@@ -425,7 +429,8 @@ func EgressLedgerInputFromUser(user models.User) EgressLedgerInput {
 // through its own seam, which is where a load failure becomes "unknown".
 func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row EgressLedgerInput) EgressLedger {
 	display := service.webhook.BuildWebhookURLDisplay(row.UserID, row.EncryptedWebhookURL)
-	intrinsicState := resolveIntrinsicWebhookState(row, display, service.blockPrivateAddresses)
+	cycleDay := service.buildCycleDayLedger(ctx, row.UserID)
+	intrinsicState := resolveIntrinsicWebhookState(row, cycleDay, display, service.blockPrivateAddresses)
 	webhookState := service.applyOutboundDeliveryOverlay(intrinsicState)
 	host := webhookHostForState(webhookState, display)
 
@@ -467,7 +472,7 @@ func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row E
 			Shown:          feedStatus.Shown,
 			PayloadFields:  CalendarFeedPayloadFields(),
 		},
-		CycleDay: service.buildCycleDayLedger(ctx, row.UserID),
+		CycleDay: cycleDay,
 	}
 }
 
@@ -481,7 +486,7 @@ func (service *EgressLedgerService) BuildEgressLedger(ctx context.Context, row E
 // it out of here is what leaves exactly ONE place that decides whether a row is
 // armed -- the heading needs that judgement too, and a second predicate spelling
 // it out again is the same rule written twice.
-func resolveIntrinsicWebhookState(row EgressLedgerInput, display WebhookURLDisplay, blockPrivateAddresses bool) EgressWebhookState {
+func resolveIntrinsicWebhookState(row EgressLedgerInput, cycleDay EgressCycleDayLedger, display WebhookURLDisplay, blockPrivateAddresses bool) EgressWebhookState {
 	switch {
 	case display.Readability == WebhookURLAbsent:
 		return EgressWebhookNotConfigured
@@ -497,10 +502,12 @@ func resolveIntrinsicWebhookState(row EgressLedgerInput, display WebhookURLDispl
 		return EgressWebhookRefusedPort
 	case WebhookHostRefusedByAddressPolicy(display.Host, blockPrivateAddresses):
 		return EgressWebhookRefusedAddress
-	case !row.NotifyPeriod && !row.NotifyOvulation:
-		return EgressWebhookStoredNoKinds
-	default:
+	case row.NotifyPeriod || row.NotifyOvulation || len(cycleDay.Rules) > 0:
 		return EgressWebhookArmed
+	case !cycleDay.Readable:
+		return EgressWebhookCycleDayUnknown
+	default:
+		return EgressWebhookStoredNoKinds
 	}
 }
 
@@ -509,7 +516,7 @@ func resolveIntrinsicWebhookState(row EgressLedgerInput, display WebhookURLDispl
 // runs no delivery pass says so rather than reporting per-owner toggles that
 // cannot take effect.
 //
-// It covers exactly the three states that ARE delivery configuration.
+// It covers exactly the four states that ARE delivery configuration.
 // not_configured, unreadable and unusable outrank it because they are facts
 // about the stored row that no instance setting explains away, and a broken key
 // reported as "delivery is switched off" is how one would stay invisible.
@@ -518,7 +525,7 @@ func (service *EgressLedgerService) applyOutboundDeliveryOverlay(intrinsic Egres
 		return intrinsic
 	}
 	switch intrinsic {
-	case EgressWebhookStoredOff, EgressWebhookStoredNoKinds, EgressWebhookArmed:
+	case EgressWebhookStoredOff, EgressWebhookStoredNoKinds, EgressWebhookCycleDayUnknown, EgressWebhookArmed:
 		return EgressWebhookOutboundDisabled
 	}
 	return intrinsic
@@ -554,8 +561,8 @@ func resolveFeedState(status CalendarFeedStatus) EgressFeedState {
 //
 // Asking the intrinsic state whether it is armed is the whole of what the
 // heading has to know about this path. The rendered state cannot answer it on a
-// default instance: outbound_disabled collapses stored_off, stored_no_kinds and
-// armed into one word, and the heading needs them apart, because "this PROCESS
+// default instance: outbound_disabled collapses stored_off, stored_no_kinds,
+// cycle_day_unknown and armed into one word, and the heading needs them apart, because "this PROCESS
 // runs no reminder pass" is not "nothing can reach the endpoint" -- the operator
 // CLI delivers from cron on exactly the instances that ship the scheduler off.
 // So the heading errs toward warning for an armed row, and must not for a row
@@ -563,7 +570,7 @@ func resolveFeedState(status CalendarFeedStatus) EgressFeedState {
 func resolveEgressSectionState(webhook EgressWebhookState, feed EgressFeedState) EgressSectionState {
 	switch webhook {
 	case EgressWebhookUnreadable, EgressWebhookUnusable, EgressWebhookRefusedScheme,
-		EgressWebhookRefusedPort, EgressWebhookRefusedAddress:
+		EgressWebhookRefusedPort, EgressWebhookRefusedAddress, EgressWebhookCycleDayUnknown:
 		return EgressSectionNeedsAttention
 	}
 	switch feed {
@@ -605,12 +612,25 @@ func webhookDestinationForState(state EgressWebhookState, display WebhookURLDisp
 // the mark from the last delivery under the old key. Rendered unconditionally it
 // would read "the last delivery was accepted on <date>" directly beneath "this
 // instance can no longer open that endpoint".
+//
+// outbound_disabled vouches: the endpoint opened, a save that changes it clears
+// the mark, and `ovumcy notify` from cron writes the mark while this process runs
+// no pass. Hiding it there made the card say that no delivery is recorded.
 func deliveryEvidenceForState(state EgressWebhookState, deliveredAt *time.Time) *time.Time {
-	switch state {
-	case EgressWebhookNotConfigured, EgressWebhookUnreadable, EgressWebhookUnusable, EgressWebhookOutboundDisabled:
+	if !state.VouchesForEndpoint() {
 		return nil
 	}
 	return deliveredAt
+}
+
+// VouchesForEndpoint reports whether the card may speak about deliveries to the
+// stored endpoint: whether one is stored and opens to a usable address.
+func (state EgressWebhookState) VouchesForEndpoint() bool {
+	switch state {
+	case EgressWebhookNotConfigured, EgressWebhookUnreadable, EgressWebhookUnusable:
+		return false
+	}
+	return true
 }
 
 // revealEvidenceForState suppresses the reveal mark where there is no link for

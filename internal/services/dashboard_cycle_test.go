@@ -177,7 +177,7 @@ func TestBuildDashboardCycleContextWithholdsTheWindowOnceTheCycleIsOverdue(t *te
 		t.Fatalf("expected no in-the-past warning about a window that is not shown")
 	}
 
-	banner := BuildDashboardReminderBanner(context, today, 0)
+	banner := BuildDashboardReminderBanner(context, today, DefaultReminderLeadDays)
 	if banner.Show {
 		t.Fatalf("expected no reminder banner for a withheld estimate, got %q", banner.TitleKey)
 	}
