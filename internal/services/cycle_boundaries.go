@@ -66,17 +66,26 @@ func OnboardingBoundaryDay(ctx BoundaryContext) time.Time {
 	return day
 }
 
-// periodDay is one calendar day that counts toward a bleeding episode.
+// periodDay is one calendar day that counts toward a bleeding episode. unlogged
+// is set where only the onboarding start says so and no log does.
 type periodDay struct {
 	day      time.Time
 	spotting bool
 	explicit bool
+	unlogged bool
 }
 
 type periodCluster struct {
 	Start time.Time
 	End   time.Time
 	days  []periodDay
+}
+
+// endedUnreadBefore reports whether the cluster is the onboarding start alone,
+// on a day before historyFrom. A logged day there was read after all.
+func (cluster periodCluster) endedUnreadBefore(historyFrom time.Time) bool {
+	return !historyFrom.IsZero() && cluster.End.Before(dateOnly(historyFrom)) &&
+		len(cluster.days) == 1 && cluster.days[0].unlogged
 }
 
 // isSpottingDay is the one reading of "spotting" for the cycle rule: the day's
@@ -98,7 +107,7 @@ func isSpottingDay(logEntry models.DailyLog) bool {
 func periodClustersWithOnboarding(logs []models.DailyLog, ctx BoundaryContext) []periodCluster {
 	days := periodDaysOf(logs)
 	if onboarding := OnboardingBoundaryDay(ctx); !onboarding.IsZero() {
-		days = insertPeriodDay(days, periodDay{day: onboarding, explicit: true})
+		days = insertPeriodDay(days, periodDay{day: onboarding, explicit: true, unlogged: true})
 	}
 	return clusterPeriodDays(days)
 }
@@ -127,9 +136,9 @@ func periodClustersWithOnboarding(logs []models.DailyLog, ctx BoundaryContext) [
 //
 // The onboarding start is a boundary of its own: it joins the grouping as an
 // explicit non-spotting day, so a logged cluster it falls inside or adjoins
-// yields one start, not two. An onboarding period that ended before HistoryFrom
-// is a start only while no later one is known: the days after it were not read,
-// so the span up to the next start is not one cycle. The result is ascending, one
+// yields one start, not two. An onboarding start before HistoryFrom with no log
+// beside it is a start only while no later one is known: the days after it were
+// not read, so the span up to the next start is not one cycle. The result is ascending, one
 // UTC-midnight date per cycle, and is not clipped to Today: callers bound the
 // logs they pass.
 func CycleBoundaries(logs []models.DailyLog, ctx BoundaryContext) []time.Time {
@@ -144,7 +153,7 @@ func CycleBoundaries(logs []models.DailyLog, ctx BoundaryContext) []time.Time {
 		if unread {
 			starts = starts[:0]
 		}
-		unread = !ctx.HistoryFrom.IsZero() && cluster.End.Before(dateOnly(ctx.HistoryFrom))
+		unread = cluster.endedUnreadBefore(ctx.HistoryFrom)
 		starts = append(starts, start)
 	}
 	return starts
