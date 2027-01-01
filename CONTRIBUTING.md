@@ -198,7 +198,9 @@ policy.
 
 If you script against `/api/v1/*` from outside the bundled UI, pin a specific image
 tag and re-validate on every upgrade: minor and patch releases within a major are
-safe; before a major upgrade, read its **Breaking (API shape)** entries.
+safe; before a major upgrade, read its **Breaking (API shape)** entries. v3.1.0 broke
+this rule: it is a minor release with two such entries, so read them before you move to
+it from v3.0.x. Releases after it are held to the rule by a check.
 
 ## Changelog Fragments
 
@@ -232,6 +234,11 @@ header plus the entry:
   every such entry in a line each, with what operators must do before upgrading. A break is judged
   against the last release, so a route, or a behaviour introduced and changed again between two
   releases, that no release shipped carries no marker.
+- Every other break an operator has to act on, such as a changed default or a setting that is now
+  required, carries the same marker with its own kind: `Breaking (configuration):`. Any entry
+  marked `Breaking`, and any entry under `### Breaking Changes`, needs a release that raises the
+  major number: `assemble` refuses a lower version and writes nothing, and the `changelog-fragment`
+  check refuses such a section in `CHANGELOG.md` for every release after 3.1.0.
 - A pull request with no user-visible change adds a fragment whose first line is exactly `none`;
   anything below that line is ignored, so the reason can be written underneath it.
 - `CHANGELOG.md` itself is edited directly only by release assembly and by corrections to text that
