@@ -53,13 +53,10 @@ type operatorAction struct {
 	// flags are option names only, in the order the command lists them.
 	flags []string
 	// targetBefore is the account the command addressed, resolved before it ran
-	// (an erasure leaves nothing to resolve afterwards). Zero means none.
+	// (an erasure leaves nothing to resolve afterwards). Zero means none. An
+	// owner can delete their account while the command waits for an answer; the
+	// row then names no account (RecordUnlessErased).
 	targetBefore uint
-	// accounts is where targetBefore is looked up again once the command has
-	// run. An owner can delete their account while the command waits for an
-	// answer; the erasure clears the id from the journal, and the row written
-	// after it must not put it back.
-	accounts *services.OperatorUserService
 	// targetAfter resolves the account once the command has run, for the one
 	// command that creates it. Used only when targetBefore is zero.
 	targetAfter func() uint
@@ -114,11 +111,8 @@ func runJournaled(repo *db.OperatorActionRepository, action operatorAction, run 
 	if runErr == nil && action.unchanged != nil && *action.unchanged {
 		return nil
 	}
-	target := uint(0)
-	switch {
-	case action.targetBefore != 0 && action.accounts != nil:
-		target = operatorTargetByHandle(action.accounts, action.targetBefore, "")
-	case action.targetBefore == 0 && action.targetAfter != nil:
+	target := action.targetBefore
+	if target == 0 && action.targetAfter != nil {
 		target = action.targetAfter()
 	}
 	outcome := operatorOutcomeForError(runErr)
@@ -158,7 +152,7 @@ func recordOperatorAction(repo *db.OperatorActionRepository, action operatorActi
 	}
 	ctx, cancel := bootstrap.PassContext()
 	defer cancel()
-	return repo.Record(ctx, row)
+	return repo.RecordUnlessErased(ctx, row)
 }
 
 // joinJournalError is what the operator sees when the journal write failed: the

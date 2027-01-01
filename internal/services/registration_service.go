@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/logsafe"
@@ -98,9 +99,21 @@ func (service *RegistrationService) createAccount(create func(symptoms []models.
 	}
 	refusal := accountCreationRefusal(err)
 	if !errors.Is(refusal, ErrAuthEmailExists) {
-		log.Printf("account creation failed: %s", logsafe.Error(err))
+		log.Printf("account creation failed: %s", logsafe.Error(accountCreationCause(err)))
 	}
 	return refusal
+}
+
+// accountCreationCause spells out an error with what it wraps: the store's marks
+// say which write failed and keep the database's own reason behind Unwrap.
+func accountCreationCause(err error) error {
+	text := err.Error()
+	for inner := errors.Unwrap(err); inner != nil; inner = errors.Unwrap(inner) {
+		if !strings.Contains(text, inner.Error()) {
+			text += ": " + inner.Error()
+		}
+	}
+	return errors.New(text)
 }
 
 func accountCreationRefusal(err error) error {

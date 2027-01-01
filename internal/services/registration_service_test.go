@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +102,9 @@ func (stubRegistrationIdentityError) OIDCIdentityLinkFailure() bool { return tru
 type stubRegistrationSeedWriteError struct{}
 
 func (stubRegistrationSeedWriteError) Error() string { return "symptom seed write failed" }
+
+// The store's own error keeps the database's reason behind Unwrap too.
+func (stubRegistrationSeedWriteError) Unwrap() error { return errors.New("database or disk is full") }
 func (stubRegistrationSeedWriteError) SymptomSeedFailure() bool {
 	return true
 }
@@ -407,37 +411,37 @@ func newRegistrationServiceForTest(fixture stubRegistrationFixture) (*Registrati
 }
 
 func TestRegistrationServiceAutoProvisionOwnerAccountErrorBranches(t *testing.T) {
+	// cause is what the operator's log says after "account creation failed: ";
+	// empty for a refusal that leaves no line.
 	cases := []struct {
 		name     string
 		mode     RegistrationMode
 		authErr  error
 		storeErr error
 		want     error
+		cause    string
 	}{
 		{name: "closed registration refuses provisioning", mode: RegistrationModeClosed, want: ErrAuthRegistrationDisabled},
 		{name: "owner build failure maps to register failed", mode: RegistrationModeOpen, authErr: errors.New("build broke"), want: ErrAuthRegisterFailed},
 		{name: "duplicate email maps to email exists", mode: RegistrationModeOpen, storeErr: stubRegistrationUniqueConstraintError{}, want: ErrAuthEmailExists},
-		{name: "held identity is not a taken address", mode: RegistrationModeOpen, storeErr: stubRegistrationIdentityError{}, want: ErrRegistrationIdentity},
-		{name: "symptom seed failure maps to seed error", mode: RegistrationModeOpen, storeErr: stubRegistrationSeedWriteError{}, want: ErrRegistrationSeedSymptoms},
-		{name: "generic persistence failure maps to register failed", mode: RegistrationModeOpen, storeErr: errors.New("db down"), want: ErrAuthRegisterFailed},
+		{name: "held identity is not a taken address", mode: RegistrationModeOpen, storeErr: stubRegistrationIdentityError{}, want: ErrRegistrationIdentity, cause: "unique constraint violation"},
+		{name: "symptom seed failure maps to seed error", mode: RegistrationModeOpen, storeErr: stubRegistrationSeedWriteError{}, want: ErrRegistrationSeedSymptoms, cause: "symptom seed write failed: database or disk is full"},
+		{name: "generic persistence failure maps to register failed", mode: RegistrationModeOpen, storeErr: fmt.Errorf("insert: %w", errors.New("db down")), want: ErrAuthRegisterFailed, cause: "insert: db down"},
 	}
-
-	// The refusals that answer the request, where the log needs no cause.
-	answers := map[error]bool{ErrAuthRegistrationDisabled: true, ErrAuthEmailExists: true}
 
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			out := captureBudgetRefusalLog(t)
 			defer func() {
 				const line = "account creation failed: "
-				if testCase.storeErr == nil || answers[testCase.want] {
+				if testCase.cause == "" {
 					if strings.Contains(out.String(), line) {
 						t.Errorf("a refusal that needs no cause logged one: %q", out.String())
 					}
 					return
 				}
-				if !strings.HasSuffix(out.String(), line+testCase.storeErr.Error()+"\n") {
-					t.Errorf("log = %q, want the cause %q", out.String(), testCase.storeErr)
+				if !strings.HasSuffix(out.String(), line+testCase.cause+"\n") {
+					t.Errorf("log = %q, want the cause %q", out.String(), testCase.cause)
 				}
 			}()
 			auth := &stubRegistrationAuthService{

@@ -3,10 +3,12 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // OperatorActionRetention is how long a journal row is kept. Rows older than
@@ -30,6 +32,28 @@ func NewOperatorActionRepository(database *gorm.DB) *OperatorActionRepository {
 func (repo *OperatorActionRepository) Record(ctx context.Context, action models.OperatorAction) error {
 	_, err := repo.Open(ctx, action)
 	return err
+}
+
+// RecordUnlessErased is Record for a command that has finished: a target whose
+// account is gone by now is stored as none. The account is read under a share
+// lock in the transaction that writes the row. An erasure locks the account
+// before it clears the journal, so it either finds the row and clears it, or
+// commits first and leaves no account to name. On SQLite write transactions
+// open with BEGIN IMMEDIATE and run wholly before or after the erasure.
+func (repo *OperatorActionRepository) RecordUnlessErased(ctx context.Context, action models.OperatorAction) error {
+	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if action.TargetUserID != nil {
+			var accounts []uint
+			if err := tx.Model(&models.User{}).Clauses(clause.Locking{Strength: clause.LockingStrengthShare}).
+				Where("id = ?", *action.TargetUserID).Pluck("id", &accounts).Error; err != nil {
+				return fmt.Errorf("check the account the row names: %w", err)
+			}
+			if len(accounts) == 0 {
+				action.TargetUserID = nil
+			}
+		}
+		return NewOperatorActionRepository(tx).Record(ctx, action)
+	})
 }
 
 // Open is Record for a row Settle will finish: it returns the row's id.
