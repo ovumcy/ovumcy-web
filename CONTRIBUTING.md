@@ -28,7 +28,7 @@ These are the checks that stop a merge:
 | Required check | What it asks | Locally |
 | --- | --- | --- |
 | `test` | Go and frontend tests, linters, the license inventory, the workflows' syntax | `go-test`, `vet`, `staticcheck`, `golangci`, `deadcode`, `archcheck`, `licenses`, `actionlint`, `frontend` |
-| `patch-coverage` | Every changed Go line that can be covered is run by a test | part of `go-test` |
+| `patch-coverage` | Every changed Go line that can be covered is run by a test | part of `go-test`, once the Go files are committed |
 | `changelog-fragment` | The pull request adds its changelog fragment (see below) | `changelog`, once the fragment is committed |
 | `gosec` | Security patterns in Go code | `gosec` |
 | `govulncheck` | Known vulnerabilities in code the binary reaches | `govulncheck` |

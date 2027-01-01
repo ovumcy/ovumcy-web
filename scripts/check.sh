@@ -13,7 +13,7 @@
 # outside web/static/ (`frontend` rebuilds it) and the temporary directory.
 set -uo pipefail
 
-cd "$(git rev-parse --show-toplevel)" || exit 2
+root="$(git rev-parse --show-toplevel)" && cd "$root" || exit 2
 
 packages="./cmd/... ./internal/... ./migrations/... ./scripts/... ./web/..."
 base="${BASE_REF:-origin/main}"
@@ -90,7 +90,8 @@ check_frontend() {
 }
 
 # One run answers both `test` and `patch-coverage`. The profile is new each time:
-# patchcov believes an old one (TESTING.md, "Checking patch coverage locally").
+# patchcov believes an old one (TESTING.md, "Checking patch coverage locally"),
+# and it reads only committed lines.
 check_go_test() {
   local profile answer
   profile="$(mktemp)" || return
@@ -99,6 +100,10 @@ check_go_test() {
     && COVERAGE_FILE="$profile" BASE_REF="$base" go run ./scripts/patchcov
   answer=$?
   rm -f "$profile"
+  if [ "$answer" -eq 0 ] && [ -n "$(git status --porcelain --untracked-files=all -- '*.go')" ]; then
+    echo "The tests pass, but patch coverage was not judged for the Go files that are not committed: commit them and run go-test again."
+    return "$not_run"
+  fi
   return "$answer"
 }
 
