@@ -455,6 +455,8 @@ func TestRecordNotifyPassJournalsOnlyWhatDeliveredOrFailed(t *testing.T) {
 		{name: "delivered", report: services.NotifyReport{Sent: 2}, want: models.OperatorActionOutcomeOK, written: true},
 		{name: "one delivery failed", report: services.NotifyReport{Sent: 1, Failed: 1}, want: models.OperatorActionOutcomeFailed, written: true},
 		{name: "strict run", report: services.NotifyReport{Failed: 1}, runErr: errors.New("1 webhook deliveries failed"), opts: notifyOptions{failOnDeliveryError: true}, want: models.OperatorActionOutcomeFailed, flags: "--fail-on-delivery-error", written: true},
+		{name: "owner unreadable", report: services.NotifyReport{OwnerIDsUnreadable: []uint{3}}, want: models.OperatorActionOutcomeFailed, written: true},
+		{name: "not confirmed", report: services.NotifyReport{Unconfirmed: 1}, want: models.OperatorActionOutcomeOK, written: true},
 		{name: "pass failed", failed: true, runErr: errors.New("notify pass failed"), want: models.OperatorActionOutcomeFailed, written: true},
 	}
 	for _, tc := range cases {

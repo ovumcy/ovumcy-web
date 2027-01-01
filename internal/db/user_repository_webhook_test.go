@@ -643,6 +643,7 @@ func TestAClaimIsGivenBackUnderItsOwnDeadline(t *testing.T) {
 	users, rules := openCycleDayReminderReposForTest(t)
 	user := createUserForTimezoneTest(t, users, "release-deadline@example.com")
 	day := time.Date(2026, time.March, 26, 0, 0, 0, 0, time.UTC)
+	rule := createCycleDayRuleForTest(t, rules, user.ID, 10, 9)
 
 	var seen []context.Context
 	if err := users.database.Callback().Update().Before("gorm:update").Register("test:release_context", func(tx *gorm.DB) {
@@ -660,7 +661,7 @@ func TestAClaimIsGivenBackUnderItsOwnDeadline(t *testing.T) {
 		"watermark": func() error {
 			return users.ReleaseWebhookWatermark(stopped, user.ID, models.WebhookReminderTypePeriod, day, nil)
 		},
-		"cycle-day rule": func() error { return rules.ReleaseSend(stopped, user.ID, 1, day, nil) },
+		"cycle-day rule": func() error { return rules.ReleaseSend(stopped, user.ID, rule, day, nil) },
 	} {
 		seen = nil
 		if err := release(); err != nil {

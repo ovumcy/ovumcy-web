@@ -33,8 +33,9 @@ type notifyOptions struct {
 	// no preview at all.
 	showHealthDetails bool
 	// failOnDeliveryError makes the command exit non-zero when any individual
-	// delivery failed, even though the pass itself completed. Off by default: a
-	// single unreachable owner endpoint is an expected transient, not a pass
+	// delivery failed or an owner's stored data could not be read, even though the
+	// pass itself completed. An unconfirmed delivery does not count. Off by
+	// default: a single unreachable owner endpoint is an expected transient, not a pass
 	// failure.
 	failOnDeliveryError bool
 }
@@ -123,9 +124,12 @@ func runNotifyOperatorCommand(
 // recordNotifyPass journals a delivery pass. A scheduled pass that found nothing
 // due changes nothing: recording it would put one row per cron tick in the
 // journal and bury the actions an operator took by hand. A pass that delivered
-// or failed something, or that failed as a whole, is recorded.
+// or failed something, could not read an owner's data, or failed as a whole, is
+// recorded; so is one with an unconfirmed delivery, since a request left.
 func recordNotifyPass(repo *db.OperatorActionRepository, opts notifyOptions, recorder *notifyReportRecorder, runErr error) error {
-	if runErr == nil && recorder.report.Sent == 0 && recorder.report.Failed == 0 {
+	report := recorder.report
+	unreadable := len(report.OwnerIDsUnreadable) > 0
+	if runErr == nil && report.Sent == 0 && report.Failed == 0 && report.Unconfirmed == 0 && !unreadable {
 		return nil
 	}
 	action := operatorAction{
@@ -133,7 +137,7 @@ func recordNotifyPass(repo *db.OperatorActionRepository, opts notifyOptions, rec
 		flags:   operatorFlagNames(operatorFlag{name: "--fail-on-delivery-error", set: opts.failOnDeliveryError}),
 	}
 	outcome := models.OperatorActionOutcomeOK
-	if recorder.passFailed || recorder.report.Failed > 0 {
+	if recorder.passFailed || report.Failed > 0 || unreadable {
 		outcome = models.OperatorActionOutcomeFailed
 	}
 	return joinJournalError(runErr, recordOperatorAction(repo, action, 0, outcome))
@@ -158,7 +162,8 @@ func (recorder *notifyReportRecorder) RunOnce(ctx context.Context, now time.Time
 // location are injected so tests drive the decision deterministically. It exits
 // (returns nil) when the pass completes even with zero due reminders; it returns
 // an error only on a pass-level failure (DB/config) or — when
-// --fail-on-delivery-error is set — when at least one delivery failed.
+// --fail-on-delivery-error is set — when at least one delivery failed or one
+// owner's stored data could not be read.
 func runNotifyCommand(
 	service notifyServiceRunner,
 	opts notifyOptions,
@@ -177,8 +182,8 @@ func runNotifyCommand(
 
 	printNotifyReport(output, report, opts.showHealthDetails)
 
-	if opts.failOnDeliveryError && report.Failed > 0 {
-		return fmt.Errorf("%d webhook deliveries failed", report.Failed)
+	if unreadable := len(report.OwnerIDsUnreadable); opts.failOnDeliveryError && (report.Failed > 0 || unreadable > 0) {
+		return fmt.Errorf("webhook deliveries failed: %d, owners whose data could not be read: %d", report.Failed, unreadable)
 	}
 	return nil
 }
@@ -203,10 +208,14 @@ func printNotifyReport(output io.Writer, report services.NotifyReport, showHealt
 	_, _ = fmt.Fprintf(output, "  delivered:          %d\n", report.Sent)
 	_, _ = fmt.Fprintf(output, "  skipped (already sent): %d\n", report.SkippedIdempotent)
 	_, _ = fmt.Fprintf(output, "  failed:             %d\n", report.Failed)
+	_, _ = fmt.Fprintf(output, "  not confirmed (no answer, not sent again): %d\n", report.Unconfirmed)
 	_, _ = fmt.Fprintf(output, "  withheld (disclaimer blank): %d\n", report.WithheldDisclaimer)
 	_, _ = fmt.Fprintf(output, "  left for the next pass (slow address): %d\n", report.Postponed)
 	if len(report.OwnerIDsFailed) > 0 {
 		_, _ = fmt.Fprintf(output, "  owners with failures: %s\n", formatOwnerIDs(report.OwnerIDsFailed))
+	}
+	if len(report.OwnerIDsUnreadable) > 0 {
+		_, _ = fmt.Fprintf(output, "  owners whose data could not be read: %s\n", formatOwnerIDs(report.OwnerIDsUnreadable))
 	}
 
 	// On a dry run, print what WOULD be sent. The destination is a HOST at most
