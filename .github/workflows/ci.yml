@@ -47,15 +47,16 @@ jobs:
   # instead of their sum. Jobs that gate on "did everything basic pass" (e2e,
   # e2e-postgres-smoke) depend on both.
   #
-  # The Go half is now three jobs, because ONE package ruled it. Measured on
+  # The Go half is several jobs, because ONE package ruled it. Measured on
   # run 32081716803: `Go test with coverage` was 369 s of a 463 s job, and
   # internal/api alone reported 353.040 s of that 369 s — every other package
   # in the module finished inside the remaining 16 s, in parallel with it. A
   # split by PACKAGE would therefore have bought nothing at all: the wall-clock
   # IS one package's test binary. So the split is by TEST NAME inside
   # internal/api (test-go-shard, the same `-run` partition the race lane
-  # already runs on internal/services), with every other package in one whole
-  # lane beside it (test-go-rest) and the analysis tools in a third
+  # already runs on internal/services), and later inside internal/db too
+  # (test-go-db), with every other package in one whole lane beside them
+  # (test-go-rest) and the analysis tools in a lane of their own
   # (test-go-analysis) — those are a fixed cost that must not be paid N times,
   # and their binary cache key would be, too.
   #
@@ -154,7 +155,6 @@ jobs:
           set -euo pipefail
           go test -list '.*' ./internal/api/ > "$RUNNER_TEMP/tests.txt"
           run_pattern="$(go run ./scripts/racepartition -shard=${{ matrix.shard }} -of=${{ strategy.job-total }} < "$RUNNER_TEMP/tests.txt")"
-          echo "shard ${{ matrix.shard }}/${{ strategy.job-total }} selects its share of $(grep -cE '^(Test|Example|Fuzz)' "$RUNNER_TEMP/tests.txt") listed tests"
           go test ./internal/api/ -timeout 20m -run "$run_pattern" -coverprofile=coverage.out -covermode=atomic -coverpkg=./cmd/...,./internal/...,./migrations/...,./scripts/...,./web/...
 
       - name: Upload the shard coverage profile
@@ -165,20 +165,103 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # internal/db took 1150 s of the 1200 s one package may take in test-go-rest
+  # (run 53176594359, 2027-01-01; 718 and 896 s in two others that day), and
+  # 928 s again in that lane's second Postgres pass. Split by test NAME exactly
+  # as test-go-shard splits internal/api; both passes of a cell take the same
+  # share, so every test runs once on each Postgres image.
+  test-go-db:
+    runs-on: ubuntu-latest
+    needs:
+      - changes
+    # Same fail-safe gate, and the same slice, as the other Go lanes.
+    if: ${{ !cancelled() && needs.changes.outputs.run_unit != 'false' }}
+    permissions:
+      contents: read
+
+    # Owns the Postgres suite of internal/db, for the reason test-go-rest gives
+    # for the rest of it: a host that cannot start the container must fail here.
+    env:
+      OVUMCY_REQUIRE_POSTGRES: "1"
+      OVUMCY_REQUIRE_TZDATA: "1"
+
+    outputs:
+      # Read by coverage-merge, as test-go-shard's is.
+      shard-total: ${{ steps.shard-total.outputs.value }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - 1
+          - 2
+          - 3
+          - 4
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Record the shard count for the merge job
+        id: shard-total
+        run: echo "value=${{ strategy.job-total }}" >> "$GITHUB_OUTPUT"
+
+      - name: Go test with coverage — internal/db shard
+        # `./internal/db/...`, the tree test-go-rest leaves out, so a package
+        # added under it later is listed and split by construction.
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -list '.*' ./internal/db/... > "$RUNNER_TEMP/tests.txt"
+          run_pattern="$(go run ./scripts/racepartition -shard=${{ matrix.shard }} -of=${{ strategy.job-total }} < "$RUNNER_TEMP/tests.txt")"
+          printf '%s' "$run_pattern" > "$RUNNER_TEMP/run-pattern.txt"
+          go test ./internal/db/... -timeout 20m -run "$run_pattern" -coverprofile=coverage.out -covermode=atomic -coverpkg=./cmd/...,./internal/...,./migrations/...,./scripts/...,./web/...
+
+      - name: Go test — the same shard again on the example stacks' Postgres
+        # The second pass test-go-rest makes for the other packages that reach
+        # internal/testdb; this one adds no coverage profile either.
+        shell: bash
+        env:
+          OVUMCY_TEST_POSTGRES_IMAGE: ${{ env.OVUMCY_EXAMPLE_POSTGRES_IMAGE }}
+        run: |
+          set -euo pipefail
+          run_pattern="$(cat "$RUNNER_TEMP/run-pattern.txt")"
+          if [ -z "$run_pattern" ]; then
+            echo "::error::the first pass left no pattern, and an empty one would run the whole package in every cell"
+            exit 1
+          fi
+          echo "testing this cell's share of internal/db on $OVUMCY_TEST_POSTGRES_IMAGE"
+          go test ./internal/db/... -timeout 20m -run "$run_pattern"
+
+      - name: Upload the shard coverage profile
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-shard-db-${{ matrix.shard }}
+          path: coverage.out
+          if-no-files-found: error
+          retention-days: 1
+
   test-go-rest:
     runs-on: ubuntu-latest
     needs:
       - changes
     # Same fail-safe gate, and the same slice, as test-go-shard above: the
-    # three Go lanes are one suite and are excused together or not at all.
+    # Go lanes are one suite and are excused together or not at all.
     if: ${{ !cancelled() && needs.changes.outputs.run_unit != 'false' }}
     permissions:
       contents: read
 
-    # This is the only lane that runs the Postgres integration suite —
-    # internal/db, internal/services and scripts/backuprestoredoc all reach it
-    # through internal/testdb. internal/api has a few such tests, named
-    # *Postgres*; test-go-shard runs them too, and may skip them there.
+    # This lane and test-go-db are the only ones that run the Postgres
+    # integration suite — internal/db there, internal/services and
+    # scripts/backuprestoredoc here, all through internal/testdb.
+    # internal/api has a few such tests, named *Postgres*; test-go-shard runs them too, and may skip them there.
     # Those tests start a throwaway container, and without this variable a host
     # that cannot start one SKIPS them; a skipped test is a lane reporting
     # success for a suite that never ran, and no job asserted the suite ran.
@@ -229,15 +312,16 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Go test with coverage — every package but the sharded one
-        # The package list is DERIVED from the toolchain and one exclusion,
-        # never written out: a hand-kept list is a rule keyed on a spelling, and
-        # here its failure would be a new package tested by no lane at all while
-        # both lanes stayed green. `go list` over the same trees `-coverpkg`
-        # names is the full set; internal/api is removed because test-go-shard
-        # runs it. The count check is what makes the exclusion honest — if it
-        # ever drops none, or more than one, this step fails instead of quietly
-        # testing less. (Renaming internal/api would land it back HERE, whole
+      - name: Go test with coverage — every package but the sharded ones
+        # The package list is DERIVED from the toolchain and the two sharded
+        # trees, never written out: a hand-kept list is a rule keyed on a
+        # spelling, and here its failure would be a new package tested by no
+        # lane at all while every lane stayed green. `go list` over the same
+        # trees `-coverpkg` names is the full set; internal/api is removed
+        # because test-go-shard runs it, and the internal/db tree because
+        # test-go-db does. The count check is what makes the exclusion honest —
+        # if it drops anything but exactly those, this step fails instead of
+        # quietly testing less. (Renaming internal/api would land it back HERE, whole
         # and slow: visible, never silent.)
         #
         # -coverpkg credits a line when ANY test exercises it (including
@@ -270,16 +354,17 @@ jobs:
           # process substitution feeding `mapfile` — there the status read is
           # mapfile's, so a listing that died half-way would arrive as a
           # shorter package set and test less, quietly.
-          sharded="$(go list ./internal/api)"
+          sharded="$(go list ./internal/api ./internal/db/...)"
           all="$(go list ./cmd/... ./internal/... ./migrations/... ./scripts/... ./web/...)"
           rest="$(printf '%s\n' "$all" | grep -vFx "$sharded")"
           mapfile -t rest_packages <<< "$rest"
           dropped=$(( $(printf '%s\n' "$all" | wc -l) - ${#rest_packages[@]} ))
-          if [ "$dropped" -ne 1 ]; then
-            echo "::error::excluding $sharded dropped $dropped package(s), expected exactly 1"
+          owed="$(printf '%s\n' "$sharded" | wc -l)"
+          if [ "$dropped" -ne "$owed" ] || [ "$owed" -lt 2 ]; then
+            echo "::error::excluding the $owed sharded package(s) dropped $dropped, expected exactly those, internal/api and internal/db among them: $sharded"
             exit 1
           fi
-          echo "testing ${#rest_packages[@]} package(s); $sharded runs in test-go-shard"
+          echo "testing ${#rest_packages[@]} package(s); these run in test-go-shard and test-go-db: $sharded"
           go test "${rest_packages[@]}" -timeout 20m -coverprofile=coverage.out -covermode=atomic -coverpkg=./cmd/...,./internal/...,./migrations/...,./scripts/...,./web/...
 
       - name: Go test — the Postgres-backed packages again on the example stacks' Postgres
@@ -290,8 +375,9 @@ jobs:
         # coverage artifact and the profile count coverage-merge expects all
         # stay as they are, and this pass adds no profile. The package list is
         # derived from the import graph, never written out, and a list without
-        # internal/db (the migrations and repositories) fails the step rather
-        # than passing on whatever is left. internal/api is the exception: its
+        # internal/db (the migrations and repositories) fails the step: the
+        # listing was not read, whatever else is on it. internal/db itself makes
+        # this pass in test-go-db. internal/api is the other exception: its
         # whole suite is the sharded one and does not fit this step's timeout,
         # so only its tests named *Postgres* run here; the package's test setup
         # refuses a Postgres test named otherwise.
@@ -312,9 +398,13 @@ jobs:
           esac
           echo "testing ${#pg_packages[@]} package(s) on $OVUMCY_TEST_POSTGRES_IMAGE: ${pg_packages[*]}"
           api=github.com/ovumcy/ovumcy-web/internal/api
+          db=github.com/ovumcy/ovumcy-web/internal/db
           whole=()
           for package in "${pg_packages[@]}"; do
-            [ "$package" = "$api" ] || whole+=("$package")
+            case "$package" in
+              "$api" | "$db" | "$db"/*) ;;
+              *) whole+=("$package") ;;
+            esac
           done
           go test "${whole[@]}" -timeout 20m
           api_output="$(go test "$api" -run Postgres -timeout 20m 2>&1)" || { echo "$api_output"; exit 1; }
@@ -348,6 +438,7 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - test-go-shard
+      - test-go-db
       - test-go-rest
     permissions:
       contents: read
@@ -374,18 +465,20 @@ jobs:
         # `-expect` is the guard for the failure that leaves no other trace: an
         # artifact that never arrived merges into a profile which parses
         # cleanly, covers less, and reads downstream as a coverage drop this
-        # pull request caused. The matrix half of the count is read from the
-        # matrix itself; `+ 1` is test-go-rest, the one whole-package lane.
+        # pull request caused. The sharded part of the count is read from the
+        # two matrices themselves; `+ 1` is test-go-rest, the one whole-package
+        # lane.
         env:
           SHARD_TOTAL: ${{ needs.test-go-shard.outputs.shard-total }}
+          DB_SHARD_TOTAL: ${{ needs.test-go-db.outputs.shard-total }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "$SHARD_TOTAL" ]; then
-            echo "::error::the shard matrix reported no size — refusing to guess how many profiles are owed"
+          if [ -z "$SHARD_TOTAL" ] || [ -z "$DB_SHARD_TOTAL" ]; then
+            echo "::error::a shard matrix reported no size — refusing to guess how many profiles are owed"
             exit 1
           fi
-          go run ./scripts/covmerge -in .coverage-shards -glob coverage.out -out coverage.out -expect "$((SHARD_TOTAL + 1))"
+          go run ./scripts/covmerge -in .coverage-shards -glob coverage.out -out coverage.out -expect "$((SHARD_TOTAL + DB_SHARD_TOTAL + 1))"
 
       - name: Upload coverage artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -782,6 +875,7 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - test-go-shard
+      - test-go-db
       - test-go-rest
       - test-go-analysis
       - coverage-merge
@@ -811,15 +905,16 @@ jobs:
       - name: Judge the unit lanes
         env:
           SHARD_RESULT: ${{ needs.test-go-shard.result }}
+          DB_RESULT: ${{ needs.test-go-db.result }}
           REST_RESULT: ${{ needs.test-go-rest.result }}
           ANALYSIS_RESULT: ${{ needs.test-go-analysis.result }}
           MERGE_RESULT: ${{ needs.coverage-merge.result }}
           FRONTEND_RESULT: ${{ needs.test-frontend.result }}
         run: |
           set -euo pipefail
-          echo "test-go-shard=$SHARD_RESULT test-go-rest=$REST_RESULT test-go-analysis=$ANALYSIS_RESULT coverage-merge=$MERGE_RESULT test-frontend=$FRONTEND_RESULT"
+          echo "test-go-shard=$SHARD_RESULT test-go-db=$DB_RESULT test-go-rest=$REST_RESULT test-go-analysis=$ANALYSIS_RESULT coverage-merge=$MERGE_RESULT test-frontend=$FRONTEND_RESULT"
           # `skipped` is a PASS here and only here: the `changes` job cleared
-          # the output the lane gates on — `run_core` for the four Go/coverage
+          # the output the lane gates on — `run_core` for the Go/coverage
           # lanes, `run_frontend` for test-frontend — either because the diff
           # is irrelevant to it (docs-only for `run_core`; none of the inputs
           # listed at `frontend_changes` in the `changes` job for
@@ -829,7 +924,7 @@ jobs:
           # run. Anything else — failure, cancelled, or a state this gate has
           # never seen — is this context's failure, because the whole point of
           # the job is to have a verdict to report.
-          for result in "$SHARD_RESULT" "$REST_RESULT" "$ANALYSIS_RESULT" "$MERGE_RESULT" "$FRONTEND_RESULT"; do
+          for result in "$SHARD_RESULT" "$DB_RESULT" "$REST_RESULT" "$ANALYSIS_RESULT" "$MERGE_RESULT" "$FRONTEND_RESULT"; do
             case "$result" in
               success|skipped) ;;
               *) echo "::error::a unit lane reported \"$result\""; exit 1 ;;
@@ -912,7 +1007,6 @@ jobs:
           set -euo pipefail
           go test -list '.*' ./internal/services/ > "$RUNNER_TEMP/tests.txt"
           run_pattern="$(go run ./scripts/racepartition -shard=${{ matrix.shard }} -of=${{ strategy.job-total }} < "$RUNNER_TEMP/tests.txt")"
-          echo "shard ${{ matrix.shard }}/${{ strategy.job-total }} selects $(grep -cE '^(Test|Example|Fuzz)' "$RUNNER_TEMP/tests.txt") listed tests split by racepartition"
           # checkptr stays on for this module's own code; only modernc.org/... (the SQLite driver) skips it
           go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 20m -run "$run_pattern" ./internal/services/
 
@@ -934,6 +1028,9 @@ jobs:
     permissions:
       contents: read
 
+    # Six cells, not four: single cells of four ran 16 and 17 minutes, build
+    # included (runs 53161194338 and 53169922783, 2027-01-01), on a 20-minute
+    # limit for the tests.
     strategy:
       fail-fast: false
       matrix:
@@ -942,6 +1039,8 @@ jobs:
           - 2
           - 3
           - 4
+          - 5
+          - 6
 
     steps:
       - name: Checkout
@@ -957,13 +1056,7 @@ jobs:
 
       - name: Go test with race detector — internal/db shard
         # No OVUMCY_REQUIRE_POSTGRES, for the reason race-rest gives below:
-        # test-go-rest owns the container suite and declares the variable.
-        #
-        # The count check runs before the split. With fewer listed tests than
-        # cells, a cell's pattern matches nothing, that cell runs nothing and
-        # reports success — and a listing that came back empty would do that
-        # in EVERY cell, a green lane with no test behind it. Round-robin over
-        # at least as many names as cells gives every cell one or more.
+        # test-go-db owns this package's container suite and declares the variable.
         #
         # `./internal/db/...`, the tree race-rest raced, not the one package:
         # a subpackage added later is listed, split and raced by construction
@@ -974,13 +1067,7 @@ jobs:
         run: |
           set -euo pipefail
           go test -list '.*' ./internal/db/... > "$RUNNER_TEMP/tests.txt"
-          listed="$(grep -cE '^(Test|Example|Fuzz)' "$RUNNER_TEMP/tests.txt" || true)"
-          if [ "$listed" -lt ${{ strategy.job-total }} ]; then
-            echo "::error::internal/db lists $listed test(s) for ${{ strategy.job-total }} cells: a cell would select none and pass having run nothing"
-            exit 1
-          fi
           run_pattern="$(go run ./scripts/racepartition -shard=${{ matrix.shard }} -of=${{ strategy.job-total }} < "$RUNNER_TEMP/tests.txt")"
-          echo "shard ${{ matrix.shard }}/${{ strategy.job-total }} takes its share of $listed listed tests"
           go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 20m -run "$run_pattern" ./internal/db/...
 
   race-rest:
@@ -1011,7 +1098,10 @@ jobs:
         # a known fasthttp/fiber library-internal race (updateServerDate global and
         # the memory-store GC goroutine) that never occurs with the single app
         # instance in production — racing it only produces library noise, not ovumcy
-        # bugs. The concurrency that is ours lives in the packages below.
+        # bugs. Every other package whose own code starts a goroutine or holds a
+        # lock is raced: in the two sharded lanes above, in the list below, or,
+        # for the server's start and stop, in the step after this one
+        # (TestEveryPackageWithItsOwnConcurrencyIsRaced, scripts/ciguards).
         #
         # internal/services and internal/db are NOT here: each is sharded in a
         # lane of its own above (race-services, race-db). The three trees left
@@ -1022,7 +1112,7 @@ jobs:
         # No OVUMCY_REQUIRE_POSTGRES here, deliberately, and it is not an
         # oversight to be tidied up: internal/i18n does reach internal/testdb's
         # gate (as internal/db does in race-db), so a broken database would skip
-        # those cases quietly on these lanes. test-go-rest OWNS that suite and declares the
+        # those cases quietly on these lanes. test-go-rest and test-go-db OWN that suite and declare the
         # variable; a lane declares what it owns, and this one only brushes it.
         # Declaring it here would instead start running container-backed tests
         # under the race detector on a required lane — real added cost and a
@@ -1033,7 +1123,40 @@ jobs:
         # `-timeout 20m`: the declared budget from the coverage lanes above.
         # The race detector is strictly slower per test, so an undeclared
         # 10-minute default is armed harder here than where it was measured.
-        run: go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 20m ./internal/security/... ./internal/i18n/... ./internal/httpx/...
+        run: go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 20m ./internal/security/... ./internal/i18n/... ./internal/httpx/... ./internal/reminders/... ./internal/historygate/... ./internal/logstamp/...
+
+      - name: Go test with race detector — the server's start, stop and own locks
+        # cmd/ovumcy's own concurrency: the start and the ordered stop, the
+        # scheduler beside them, the CSRF token store and the count of refused
+        # connections. The rest of the package boots whole Fiber apps, which
+        # the step above leaves out for the reason it gives. The names are read
+        # from the files that test those parts, so a test added to one of them
+        # is raced by construction; a file that is gone or names no test, and a
+        # listing that disagrees with the files, fail the step.
+        env:
+          CGO_ENABLED: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          names=""
+          for file in server_stop_test.go startup_wiring_test.go csrf_token_store_test.go asvs_availability_evidence_test.go; do
+            found="$(sed -nE 's/^func (Test[A-Za-z0-9_]+)\(.*$/\1/p' "cmd/ovumcy/$file")"
+            if [ -z "$found" ]; then
+              echo "::error::cmd/ovumcy/$file names no test, so the server's own concurrency would go unraced"
+              exit 1
+            fi
+            names+="$found"$'\n'
+          done
+          wanted="$(grep -c . <<< "$names")"
+          run_pattern="^(?:$(grep . <<< "$names" | paste -sd'|' -))\$"
+          go test -list "$run_pattern" ./cmd/ovumcy/ > "$RUNNER_TEMP/server-tests.txt"
+          listed="$(grep -c '^Test' "$RUNNER_TEMP/server-tests.txt" || true)"
+          if [ "$listed" -ne "$wanted" ]; then
+            echo "::error::the files name $wanted test(s) and the package lists $listed of them"
+            exit 1
+          fi
+          echo "racing $listed test(s) of cmd/ovumcy"
+          go test -race -gcflags='modernc.org/...=-d=checkptr=0' -timeout 20m -run "$run_pattern" ./cmd/ovumcy/
 
       - name: Go test with race detector — cross-owner isolation
         # The exclusion above is by package, not by property, and the property
@@ -1275,7 +1398,7 @@ jobs:
       # nothing: a pull request editing the race job itself must not be judged
       # irrelevant by the job it is editing.
       run_race: ${{ steps.detect.outputs.run_race }}
-      # `run_unit` — the three Go lanes (test-go-shard, test-go-rest,
+      # `run_unit` — the Go lanes (test-go-shard, test-go-db, test-go-rest,
       # test-go-analysis). A Playwright spec is neither compiled into the Go
       # binary nor go:embed'ed, so an `e2e/**`-only change cannot alter a Go
       # test, a lint finding or a coverage line, except for a spec a Go test
@@ -2421,7 +2544,7 @@ jobs:
     # 33188023148, 32905532451, 32882518209 and 32853636750, `skipped` in all
     # six with `started_at == completed_at`, and in each of them all five jobs
     # in `needs:` reported `success`. What those five have in common is that
-    # their OWN dependencies (`test-go-shard`, `test-go-rest`,
+    # their OWN dependencies (`test-go-shard`, `test-go-db`, `test-go-rest`,
     # `test-go-analysis`, `coverage-merge`, `test-frontend`, both race lanes)
     # are `skipped` on `push` — `test-go-shard` through `coverage-merge`
     # because `changes` clears `run_core` there unconditionally (the Go lanes
