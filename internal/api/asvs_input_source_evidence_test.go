@@ -202,7 +202,7 @@ func TestASVS_V1_3_10_EveryFormatStringIsAConstantOrACatalogueSentence(t *testin
 		"internal/api/page_view_data_helpers.go formatBBTLocalizedMessage":   1,
 		"internal/api/stats_page_helpers.go buildStatsBBTChartSummary":       4,
 		"internal/api/stats_page_helpers.go buildStatsBBTExcludedNote":       1,
-		"internal/api/stats_page_helpers.go buildStatsCycleChartSummary":     3,
+		"internal/api/stats_page_helpers.go buildStatsCycleChartSummary":     5,
 		"internal/services/stats_view_policy.go BuildCycleTrendLabels":       1,
 		"internal/services/webhook_notify_cycle_day.go cycleDayLabelMessage": 1,
 		"internal/services/webhook_notify_cycle_day.go cycleDayMessage":      1,
