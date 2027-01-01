@@ -138,6 +138,48 @@ func TestPhaseInsightsSortDaysByTheSameOvulation(t *testing.T) {
 	}
 }
 
+// The phase cards need three cycles they can place. A flat temperature curve
+// answers "no shift", so its cycle does not count towards them.
+func TestPhaseInsightsLeaveOutACycleWithoutAnOvulation(t *testing.T) {
+	origin := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	flat := 36.20
+	service := NewStatsService(&stubStatsDayReader{}, &stubStatsSymptomReader{})
+
+	for _, tc := range []struct {
+		name          string
+		ovulationDays []int
+		wantMoodDays  int
+	}{
+		{"three cycles, one without a shift", []int{18, 18, 18}, 0},
+		{"four cycles, one without a shift", []int{18, 18, 18, 18}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := lutealRoundTripLogs(t, origin, 28, tc.ovulationDays, lutealSignalBBT)
+			firstNextStart := origin.AddDate(0, 0, 28)
+			for index := range logs {
+				if logs[index].BBT != nil && logs[index].Date.Before(firstNextStart) {
+					logs[index].BBT = &flat
+				}
+			}
+			for offset := bbtCoverlineWindow; offset < 28; offset++ {
+				logs = append(logs, models.DailyLog{Date: origin.AddDate(0, 0, offset), BBT: &flat})
+			}
+			for cycle := range tc.ovulationDays {
+				logs = append(logs, models.DailyLog{Date: origin.AddDate(0, 0, 28*cycle+7), Mood: 4})
+			}
+
+			insights, shown := service.BuildPhaseMoodInsights(pastOvulationOwner(), logs, time.UTC, BoundaryContext{})
+			moodDays := 0
+			for _, insight := range insights {
+				moodDays += insight.EntryCount
+			}
+			if shown != (tc.wantMoodDays > 0) || moodDays != tc.wantMoodDays {
+				t.Errorf("card shown %t with %d mood days, want %d", shown, moodDays, tc.wantMoodDays)
+			}
+		})
+	}
+}
+
 // Without a temperature answer the estimate counts back from the next start.
 func TestPastOvulationWithoutAShiftIsTheEstimate(t *testing.T) {
 	origin := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
@@ -187,6 +229,12 @@ func TestPastOvulationThatDoesNotFitTheCycleIsNotDrawn(t *testing.T) {
 	}
 	if day := ribbonOvulationDay(buildStatsCycleRibbon(user, tooLong, logs, spans).Rows[0]); day != 0 {
 		t.Errorf("cycle stack: ovulation on cycle day %d, want none", day)
+	}
+	today := time.Date(2026, time.March, 5, 0, 0, 0, 0, time.UTC)
+	for _, row := range buildStatsCycleHistory(user, tooLong, logs, spans, today, time.UTC).Rows {
+		if row.LutealLength != 0 {
+			t.Errorf("cycle history: luteal length %d, want none", row.LutealLength)
+		}
 	}
 
 	fits := CycleStats{LutealPhase: 14, AveragePeriodLength: 2, CurrentCycleDay: 8}
