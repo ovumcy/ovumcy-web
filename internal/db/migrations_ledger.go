@@ -3,10 +3,13 @@ package db
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
@@ -23,11 +26,21 @@ func (migration embeddedMigration) Checksum() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// migrationLockWait bounds how long a SQLite boot keeps retrying a migration
-// transaction another process holds the write lock against. busy_timeout alone
-// (5 s) is not enough: SQLite's busy handler is not fair, so a boot can lose
-// every race to a peer working through a long migration chain.
+// migrationLockWait bounds how long migration work waits for a lock another
+// process holds; on Postgres each lock a step asks for gets the whole wait. It
+// bounds the waiting only: a step that has its locks runs as long as it needs,
+// and no request, restore or export runs under it.
+//
+// The peers worth waiting for hold their locks for far less. Another boot holds
+// them for one migration at a time, an application request for one transaction.
+// A backup can hold table locks for longer; the refusal then costs a restart,
+// never data. On SQLite busy_timeout alone (5 s) is not enough: its busy handler
+// is not fair, so a boot can lose every race to a peer working through a long
+// migration chain.
 const migrationLockWait = 2 * time.Minute
+
+// postgresLockNotAvailable is the SQLSTATE of a wait that lock_timeout ended.
+const postgresLockNotAvailable = "55P03"
 
 // inMigrationLock runs fn in one transaction that holds the migration lock,
 // serializing migration work across processes: two instances booting against
@@ -35,21 +48,53 @@ const migrationLockWait = 2 * time.Minute
 // the first commits. The lock is released at commit or rollback. fn may run
 // more than once on SQLite and must be idempotent against its own rollback.
 func inMigrationLock(database *gorm.DB, fn func(tx *gorm.DB) error) error {
-	deadline := time.Now().Add(migrationLockWait)
+	return inMigrationLockWithin(database, migrationLockWait, fn)
+}
+
+func inMigrationLockWithin(database *gorm.DB, wait time.Duration, fn func(tx *gorm.DB) error) error {
+	started := time.Now()
 	for {
 		err := database.Transaction(func(tx *gorm.DB) error {
 			if tx.Name() == string(DriverPostgres) {
+				if err := limitPostgresLockWait(tx, wait); err != nil {
+					return err
+				}
 				if err := tx.Exec(`SELECT pg_advisory_xact_lock(?)`, migrationAdvisoryLockKey).Error; err != nil {
 					return fmt.Errorf("take migration lock: %w", err)
 				}
 			}
 			return fn(tx)
 		})
-		if err == nil || !isSQLiteBusy(err) || time.Now().After(deadline) {
+		switch {
+		case isPostgresLockTimeout(err), isSQLiteBusy(err) && time.Since(started) > wait:
+			return fmt.Errorf(
+				"gave up waiting for a database lock that another process holds: another Ovumcy start or command, a backup job, or a database session left open. This step was rolled back and wrote nothing; migrations recorded before it stay applied. Let that process finish or end it, then try again: %w",
+				err,
+			)
+		case !isSQLiteBusy(err):
 			return err
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// limitPostgresLockWait bounds every lock wait of this transaction, the table
+// locks of a migration's own statements included. A stricter lock_timeout the
+// operator set for the role or the connection stays in force.
+func limitPostgresLockWait(tx *gorm.DB, wait time.Duration) error {
+	milliseconds := wait.Milliseconds()
+	if err := tx.Exec(
+		`SELECT set_config('lock_timeout', CAST(? AS text), true) FROM pg_settings WHERE name = 'lock_timeout' AND CAST(setting AS bigint) NOT BETWEEN 1 AND ?`,
+		strconv.FormatInt(milliseconds, 10), milliseconds,
+	).Error; err != nil {
+		return fmt.Errorf("limit the wait for a migration lock: %w", err)
+	}
+	return nil
+}
+
+func isPostgresLockTimeout(err error) bool {
+	var postgresError *pgconn.PgError
+	return errors.As(err, &postgresError) && postgresError.Code == postgresLockNotAvailable
 }
 
 // ensureSchemaMigrationsTable creates the ledger, adds the checksum column to

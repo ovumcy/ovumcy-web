@@ -75,16 +75,18 @@ func applyEmbeddedMigrations(database *gorm.DB, driver Driver, report *Migration
 		return err
 	}
 
-	appliedVersions, err := loadAppliedMigrationVersions(database)
+	// Under the lock for its limit on the wait, not for exclusion.
+	var appliedVersions map[string]struct{}
+	err = inMigrationLock(database, func(tx *gorm.DB) error {
+		if appliedVersions, err = loadAppliedMigrationVersions(tx); err != nil {
+			return err
+		}
+		if err := refuseASchemaWrittenByANewerBinary(migrations, appliedVersions); err != nil {
+			return err
+		}
+		return refuseAnAppliedMigrationWhoseContentChanged(tx, migrations)
+	})
 	if err != nil {
-		return err
-	}
-
-	if err := refuseASchemaWrittenByANewerBinary(migrations, appliedVersions); err != nil {
-		return err
-	}
-
-	if err := refuseAnAppliedMigrationWhoseContentChanged(database, migrations); err != nil {
 		return err
 	}
 
