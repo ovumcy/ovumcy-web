@@ -236,17 +236,25 @@ func TestOIDCConfirmAndLinkIdentityMapsALookupFaultToResolveFailed(t *testing.T)
 	}
 }
 
-// A storage fault persisting the confirmed link surfaces as ErrOIDCLinkFailed,
-// the same verdict a lost unique-constraint race reports: the caller cannot
-// tell the two apart and must not need to.
-func TestOIDCConfirmAndLinkIdentitySurfacesAStorageFaultAsLinkFailed(t *testing.T) {
+// ErrOIDCLinkFailed tells the person and the operator that another account holds
+// the identity, so only a lost unique-constraint race reads as it. Any other
+// fault persisting the link is a retryable storage fault that keeps its cause.
+func TestOIDCConfirmAndLinkIdentityTellsATakenIdentityFromAStorageFault(t *testing.T) {
 	t.Parallel()
 
-	identities := &stubOIDCIdentityStore{createErr: errors.New("db fault")}
-	service := newUnlinkTestService(security.OIDCLoginModeHybrid, identities)
 	claims := security.OIDCClaims{Issuer: "https://id.example.com", Subject: "fresh-sub"}
-	if _, err := service.ConfirmAndLinkIdentity(context.Background(), 7, 1, claims, time.Now()); !errors.Is(err, ErrOIDCLinkFailed) {
-		t.Fatalf("expected ErrOIDCLinkFailed, got %v", err)
+	link := func(createErr error) error {
+		service := newUnlinkTestService(security.OIDCLoginModeHybrid, &stubOIDCIdentityStore{createErr: createErr})
+		_, err := service.ConfirmAndLinkIdentity(context.Background(), 7, 1, claims, time.Now())
+		return err
+	}
+
+	if err := link(stubRegistrationUniqueConstraintError{}); !errors.Is(err, ErrOIDCLinkFailed) {
+		t.Fatalf("a lost race: expected ErrOIDCLinkFailed, got %v", err)
+	}
+	fault := errors.New("db fault")
+	if err := link(fault); !errors.Is(err, ErrOIDCIdentityResolveFailed) || !errors.Is(err, fault) || errors.Is(err, ErrOIDCLinkFailed) {
+		t.Fatalf("a storage fault: expected ErrOIDCIdentityResolveFailed wrapping it, got %v", err)
 	}
 }
 

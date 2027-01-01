@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -421,8 +422,24 @@ func TestRegistrationServiceAutoProvisionOwnerAccountErrorBranches(t *testing.T)
 		{name: "generic persistence failure maps to register failed", mode: RegistrationModeOpen, storeErr: errors.New("db down"), want: ErrAuthRegisterFailed},
 	}
 
+	// The refusals that answer the request, where the log needs no cause.
+	answers := map[error]bool{ErrAuthRegistrationDisabled: true, ErrAuthEmailExists: true}
+
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			out := captureBudgetRefusalLog(t)
+			defer func() {
+				const line = "account creation failed: "
+				if testCase.storeErr == nil || answers[testCase.want] {
+					if strings.Contains(out.String(), line) {
+						t.Errorf("a refusal that needs no cause logged one: %q", out.String())
+					}
+					return
+				}
+				if !strings.HasSuffix(out.String(), line+testCase.storeErr.Error()+"\n") {
+					t.Errorf("log = %q, want the cause %q", out.String(), testCase.storeErr)
+				}
+			}()
 			auth := &stubRegistrationAuthService{
 				user: models.User{ID: 7, Email: "owner@example.com"},
 				err:  testCase.authErr,

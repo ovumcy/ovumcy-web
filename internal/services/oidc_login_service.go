@@ -492,7 +492,7 @@ func (service *OIDCLoginService) ConfirmAndLinkIdentity(ctx context.Context, tar
 
 	existing, found, err := service.identities.FindByIssuerSubject(ctx, claims.Issuer, claims.Subject)
 	if err != nil {
-		return 0, ErrOIDCIdentityResolveFailed
+		return 0, fmt.Errorf("%w: %w", ErrOIDCIdentityResolveFailed, err)
 	}
 	if found {
 		if existing.UserID != targetUserID {
@@ -507,7 +507,7 @@ func (service *OIDCLoginService) ConfirmAndLinkIdentity(ctx context.Context, tar
 			if errors.Is(err, ErrAuthSessionVersionChanged) {
 				return 0, ErrAuthSessionVersionChanged
 			}
-			return 0, fmt.Errorf("%w: %w", ErrOIDCLinkFailed, err)
+			return 0, fmt.Errorf("%w: %w", ErrOIDCIdentityResolveFailed, err)
 		}
 		_ = service.identities.TouchLastUsed(ctx, existing.ID, targetUserID, effectiveOIDCLoginTime(linkTime)) // codecov:ignore -- best-effort last-used touch; error intentionally ignored
 		return expectedSessionVersion, nil
@@ -526,13 +526,17 @@ func (service *OIDCLoginService) ConfirmAndLinkIdentity(ctx context.Context, tar
 		// account already holds. A half-advanced fence arrives joined to the
 		// write's own failure, a session-version conflict included, and
 		// returning that conflict bare would hide that the file moved.
-		if isCalendarFeedFenceOutcome(err) {
-			return 0, fmt.Errorf("%w: %w", ErrOIDCIdentityResolveFailed, err)
+		if !isCalendarFeedFenceOutcome(err) {
+			if errors.Is(err, ErrAuthSessionVersionChanged) {
+				return 0, ErrAuthSessionVersionChanged
+			}
+			// The pair was linked between the lookup above and this write. Only
+			// this refusal says that another account holds it.
+			if isRegistrationUniqueConstraintError(err) {
+				return 0, ErrOIDCLinkFailed
+			}
 		}
-		if errors.Is(err, ErrAuthSessionVersionChanged) {
-			return 0, ErrAuthSessionVersionChanged
-		}
-		return 0, ErrOIDCLinkFailed
+		return 0, fmt.Errorf("%w: %w", ErrOIDCIdentityResolveFailed, err)
 	}
 	return expectedSessionVersion + 1, nil
 }

@@ -3,8 +3,10 @@ package services
 import (
 	"context"
 	"errors"
+	"log"
 	"time"
 
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/security"
 )
@@ -82,13 +84,27 @@ func (service *RegistrationService) RegistrationOpen(ctx context.Context) bool {
 // createAccount is the insert behind both sign-up paths; create is the store's
 // write for the path. Under first-owner the empty-instance check runs inside
 // the insert's transaction, so two racing first sign-ups cannot both land.
+//
+// The sentinel returned here is all the person and the audit line get, so a
+// refusal that is a failure, not an answer to the request, leaves its cause in
+// the operator's log.
 func (service *RegistrationService) createAccount(create func(symptoms []models.SymptomType, firstOnly bool) error) error {
 	err := create(BuiltinSymptomRecordsForUser(0), service.mode == RegistrationModeFirstOwner)
-	switch {
-	case err == nil:
+	if err == nil {
 		return nil
-	case isRegistrationAccountsExistError(err):
+	}
+	if isRegistrationAccountsExistError(err) {
 		return ErrAuthRegistrationDisabled
+	}
+	refusal := accountCreationRefusal(err)
+	if !errors.Is(refusal, ErrAuthEmailExists) {
+		log.Printf("account creation failed: %s", logsafe.Error(err))
+	}
+	return refusal
+}
+
+func accountCreationRefusal(err error) error {
+	switch {
 	case isRegistrationPickupIssueError(err):
 		return ErrRegistrationPickup
 	// Before the uniqueness check: an identity another account already holds is

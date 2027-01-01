@@ -184,6 +184,68 @@ func TestUsersDeleteJournalsARefusalAndACancellation(t *testing.T) {
 	}
 }
 
+// readerFunc runs when a command reads the operator's answer, the moment an
+// owner can act on the web.
+type readerFunc func(p []byte) (int, error)
+
+func (read readerFunc) Read(p []byte) (int, error) { return read(p) }
+
+// An owner who deletes their account while a command waits for the operator
+// has their id cleared from the journal; the row the command writes afterwards
+// must not bring it back.
+func TestACommandThatOutlivesItsAccountJournalsNoTarget(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		name    string
+		command string
+		flags   string
+		run     func(databasePath string, fencePath string, erase func()) error
+	}{
+		{"a cancelled deletion", "users delete", "", func(databasePath string, fencePath string, erase func()) error {
+			answer := strings.NewReader("no\n")
+			input := readerFunc(func(p []byte) (int, error) {
+				erase()
+				return answer.Read(p)
+			})
+			return runUsersCommand(sqliteConfig(databasePath), []string{"delete", "journal-gone@example.com"}, fencePath, input, &bytes.Buffer{})
+		}},
+		{"a password reset", "reset-password", "", func(databasePath string, fencePath string, erase func()) error {
+			prompt := func() ([]byte, error) {
+				erase()
+				return []byte("StrongPass1"), nil
+			}
+			return runResetPasswordCommand(sqliteConfig(databasePath), []string{"journal-gone@example.com"}, fencePath, prompt, &bytes.Buffer{})
+		}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			databasePath := createCLIUsersDatabase(t)
+			fencePath := armOperatorFence(t, databasePath)
+			user := createCLIUsersUser(t, databasePath, "journal-gone@example.com", "Owner", models.RoleOwner, true, time.Now().UTC())
+			erased := false
+			erase := func() {
+				if erased {
+					return
+				}
+				erased = true
+				if err := mustCLIUsersService(t, databasePath).DeleteShownUser(context.Background(), models.OperatorUserSummary{ID: user.ID, Email: user.Email}); err != nil {
+					t.Errorf("the owner's own deletion: %v", err)
+				}
+			}
+
+			if err := testCase.run(databasePath, fencePath, erase); err == nil {
+				t.Fatal("the command succeeded on an account that is gone")
+			}
+			if !erased {
+				t.Fatal("the command never read the operator's answer")
+			}
+			assertJournalRow(t, onlyJournalRow(t, databasePath), testCase.command, 0, models.OperatorActionOutcomeRefused, testCase.flags)
+		})
+	}
+}
+
 func TestUsersSetEmailJournalsTheAccountNotTheAddress(t *testing.T) {
 	t.Parallel()
 
