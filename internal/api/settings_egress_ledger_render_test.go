@@ -53,6 +53,8 @@ type egressRenderRow struct {
 	notifyPeriod          bool
 	notifyOvulation       bool
 	deliveredAt           *time.Time
+	// cycleDayRule stores one cycle-day reminder for the owner.
+	cycleDayRule bool
 
 	feedSelector string
 	// feedEpoch is applied literally; useCurrentFeedEpoch overrides it with the
@@ -133,15 +135,17 @@ func TestEgressLedgerRendersNoWatermarkAndNoActiveClaim(t *testing.T) {
 			wantFeedState:           services.EgressFeedNone,
 		},
 		{
-			name:                "this instance runs no delivery pass",
-			webhookURLPlaintext: "https://ntfy.example.test/topic",
-			webhookEnabled:      true,
-			notifyPeriod:        true,
-			notifyOvulation:     true,
-			deliveredAt:         &delivered,
-			wantSection:         services.EgressSectionPathsEnabled,
-			wantWebhookState:    services.EgressWebhookOutboundDisabled,
-			wantFeedState:       services.EgressFeedNone,
+			// The notify command run from cron delivers here and writes the mark.
+			name:                 "this instance runs no delivery pass",
+			webhookURLPlaintext:  "https://ntfy.example.test/topic",
+			webhookEnabled:       true,
+			notifyPeriod:         true,
+			notifyOvulation:      true,
+			deliveredAt:          &delivered,
+			wantSection:          services.EgressSectionPathsEnabled,
+			wantWebhookState:     services.EgressWebhookOutboundDisabled,
+			wantFeedState:        services.EgressFeedNone,
+			wantDeliveryEvidence: true,
 		},
 		{
 			// The heading's own case. outbound_disabled is evaluated before the
@@ -150,15 +154,16 @@ func TestEgressLedgerRendersNoWatermarkAndNoActiveClaim(t *testing.T) {
 			// the two apart, or a row the owner deliberately turned off reads as a
 			// route out. The row above this one is its opposite: same state, kinds
 			// chosen, heading warns.
-			name:                "endpoint stored with delivery switched off and no pass to run it",
-			webhookURLPlaintext: "https://ntfy.example.test/topic",
-			webhookEnabled:      false,
-			notifyPeriod:        false,
-			notifyOvulation:     false,
-			deliveredAt:         &delivered,
-			wantSection:         services.EgressSectionNoPathEnabled,
-			wantWebhookState:    services.EgressWebhookOutboundDisabled,
-			wantFeedState:       services.EgressFeedNone,
+			name:                 "endpoint stored with delivery switched off and no pass to run it",
+			webhookURLPlaintext:  "https://ntfy.example.test/topic",
+			webhookEnabled:       false,
+			notifyPeriod:         false,
+			notifyOvulation:      false,
+			deliveredAt:          &delivered,
+			wantSection:          services.EgressSectionNoPathEnabled,
+			wantWebhookState:     services.EgressWebhookOutboundDisabled,
+			wantFeedState:        services.EgressFeedNone,
+			wantDeliveryEvidence: true,
 		},
 		{
 			name:                    "delivery switched off",
@@ -180,6 +185,19 @@ func TestEgressLedgerRendersNoWatermarkAndNoActiveClaim(t *testing.T) {
 			wantSection:             services.EgressSectionNoPathEnabled,
 			wantWebhookState:        services.EgressWebhookStoredNoKinds,
 			wantFeedState:           services.EgressFeedNone,
+		},
+		{
+			// The notify pass sends cycle-day reminders whatever the two kinds say.
+			name:                    "no reminder kind selected and one cycle-day reminder",
+			outboundDeliveryEnabled: true,
+			webhookURLPlaintext:     "https://ntfy.example.test/topic",
+			webhookEnabled:          true,
+			cycleDayRule:            true,
+			deliveredAt:             &delivered,
+			wantSection:             services.EgressSectionPathsEnabled,
+			wantWebhookState:        services.EgressWebhookArmed,
+			wantFeedState:           services.EgressFeedNone,
+			wantDeliveryEvidence:    true,
 		},
 		{
 			name:                    "armed on one kind only",
@@ -270,6 +288,15 @@ func TestEgressLedgerRendersNoWatermarkAndNoActiveClaim(t *testing.T) {
 			hasDeliveryEvidence := strings.Contains(body, "data-egress-webhook-delivered-at")
 			if hasDeliveryEvidence != row.wantDeliveryEvidence {
 				t.Fatalf("delivery evidence rendered=%t, want %t (state %s)", hasDeliveryEvidence, row.wantDeliveryEvidence, row.wantWebhookState)
+			}
+			// A stored mark the card holds back must not turn into the sentence
+			// that no delivery is recorded.
+			deniesDelivery := strings.Contains(body, messageForKey(t, "settings.egress.evidence.webhook.none"))
+			if row.deliveredAt != nil && deniesDelivery {
+				t.Fatalf("the card denies a recorded delivery in state %s", row.wantWebhookState)
+			}
+			if row.deliveredAt == nil && row.webhookURLOwnerOffset == 0 && !deniesDelivery {
+				t.Fatalf("control: no delivery is recorded and the card does not say so in state %s", row.wantWebhookState)
 			}
 
 			// The feed's stored secret, in every spelling a page could carry it.
@@ -541,6 +568,13 @@ func seedEgressRow(t *testing.T, database *gorm.DB, userID uint, row egressRende
 
 	if err := database.Model(&models.User{}).Where("id = ?", userID).Updates(updates).Error; err != nil {
 		t.Fatalf("seed the egress row: %v", err)
+	}
+
+	if row.cycleDayRule {
+		rule := models.CycleDayReminder{UserID: userID, CycleDay: 15, RemindAtHour: 9}
+		if err := database.Create(&rule).Error; err != nil {
+			t.Fatalf("seed the cycle-day reminder: %v", err)
+		}
 	}
 }
 

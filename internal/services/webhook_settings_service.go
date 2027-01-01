@@ -20,9 +20,8 @@ const (
 	// preference, not a security input.
 	MinReminderLeadDays = 0
 	MaxReminderLeadDays = 14
-	// DefaultReminderLeadDays mirrors the column default and
-	// DashboardReminderBannerWindowDays; re-exported from models so callers in
-	// this package have it alongside the bound constants.
+	// DefaultReminderLeadDays mirrors the column default; re-exported from models
+	// so callers in this package have it alongside the bound constants.
 	DefaultReminderLeadDays = models.DefaultReminderLeadDays
 )
 

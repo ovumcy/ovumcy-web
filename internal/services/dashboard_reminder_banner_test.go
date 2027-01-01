@@ -18,7 +18,7 @@ func TestDashboardReminderBannerDaysUntilDSTSpringForward(t *testing.T) {
 	today := time.Date(2026, time.March, 28, 0, 0, 0, 0, loc)
 	predicted := time.Date(2026, time.March, 30, 0, 0, 0, 0, loc)
 
-	daysUntil, ok := dashboardReminderBannerDaysUntil(predicted, today, DashboardReminderBannerWindowDays)
+	daysUntil, ok := dashboardReminderBannerDaysUntil(predicted, today, DefaultReminderLeadDays)
 	if !ok {
 		t.Fatal("expected the predicted date to fall within the reminder window")
 	}
@@ -66,7 +66,7 @@ func TestBuildDashboardReminderBannerPeriodThresholdBoundaries(t *testing.T) {
 			name:            "exactly at the threshold uses the ~N days plural copy",
 			nextPeriodStart: "2026-03-13",
 			wantShow:        true,
-			wantDaysUntil:   DashboardReminderBannerWindowDays,
+			wantDaysUntil:   DefaultReminderLeadDays,
 			wantTitleKey:    DashboardReminderBannerPeriodKey,
 			wantCountable:   true,
 		},
@@ -93,13 +93,9 @@ func TestBuildDashboardReminderBannerPeriodThresholdBoundaries(t *testing.T) {
 				DisplayNextPeriodStart: mustParseDashboardDay(t, tc.nextPeriodStart),
 			}
 
-			// leadDays=0 drives these cases through the fallback path
-			// (dashboardReminderBannerWindowDays falls back to
-			// DashboardReminderBannerWindowDays), matching the threshold
-			// these cases were written against before reminder_lead_days
-			// existed. TestBuildDashboardReminderBannerUsesOwnerReminderLeadDays
-			// below covers non-zero leadDays values explicitly.
-			banner := BuildDashboardReminderBanner(cycleContext, today, 0)
+			// The column default. Every other lead is covered by
+			// TestBuildDashboardReminderBannerUsesOwnerReminderLeadDays below.
+			banner := BuildDashboardReminderBanner(cycleContext, today, DefaultReminderLeadDays)
 			if banner.Show != tc.wantShow {
 				t.Fatalf("expected Show=%v, got Show=%v (banner=%#v)", tc.wantShow, banner.Show, banner)
 			}
@@ -122,15 +118,12 @@ func TestBuildDashboardReminderBannerPeriodThresholdBoundaries(t *testing.T) {
 	}
 }
 
-// TestBuildDashboardReminderBannerUsesOwnerReminderLeadDays covers the switch
-// from the fixed DashboardReminderBannerWindowDays constant to the per-owner
-// reminder_lead_days column (issue #124 slice 1, wired into the banner in
-// this change): the effective threshold must track leadDays for every
-// in-range value (1, 3, 7, 14), fall back to the constant for 0-or-unset,
-// and clamp an out-of-range value down to the same [0, 14] bound
-// NormalizeReminderLeadDays enforces at save — mirroring, not re-deriving,
-// that bound so the banner can never operate outside it even if the column
-// is ever populated by a path other than SaveWebhookSettings.
+// TestBuildDashboardReminderBannerUsesOwnerReminderLeadDays pins the banner to
+// the owner's reminder_lead_days column (issue #124 slice 1): the effective
+// threshold must track leadDays for every in-range value (0, 1, 3, 7, 14), and
+// clamp an out-of-range value to the same [0, 14] bound
+// NormalizeReminderLeadDays enforces at save. 0 is the day itself, as the
+// settings field, the documentation and the webhook pass all say.
 func TestBuildDashboardReminderBannerUsesOwnerReminderLeadDays(t *testing.T) {
 	today := mustParseDashboardDay(t, "2026-03-10")
 
@@ -202,24 +195,36 @@ func TestBuildDashboardReminderBannerUsesOwnerReminderLeadDays(t *testing.T) {
 			wantShow:        false,
 		},
 		{
-			name:            "leadDays=0 (unset/never touched the setting) falls back to the constant",
+			name:            "leadDays=0: the day itself shows",
 			leadDays:        0,
-			nextPeriodStart: "2026-03-13", // 3 days out: inside the constant's window
+			nextPeriodStart: "2026-03-10",
 			wantShow:        true,
-			wantDaysUntil:   DashboardReminderBannerWindowDays,
+			wantDaysUntil:   0,
 		},
 		{
-			name:            "leadDays=0 falls back to the constant, still hides beyond it",
+			name:            "leadDays=0: the day before hides",
 			leadDays:        0,
-			nextPeriodStart: "2026-03-14", // 4 days out: outside the constant's window
+			nextPeriodStart: "2026-03-11", // 1 day out
 			wantShow:        false,
 		},
 		{
-			name:            "negative leadDays (defensive) falls back to the constant",
-			leadDays:        -5,
+			name:            "leadDays=0: three days before hides",
+			leadDays:        0,
 			nextPeriodStart: "2026-03-13", // 3 days out
+			wantShow:        false,
+		},
+		{
+			name:            "negative leadDays is clamped to 0: the day itself shows",
+			leadDays:        -5,
+			nextPeriodStart: "2026-03-10",
 			wantShow:        true,
-			wantDaysUntil:   DashboardReminderBannerWindowDays,
+			wantDaysUntil:   0,
+		},
+		{
+			name:            "negative leadDays is clamped to 0: the day before hides",
+			leadDays:        -5,
+			nextPeriodStart: "2026-03-11", // 1 day out
+			wantShow:        false,
 		},
 		{
 			name:            "out-of-range leadDays is clamped to the 14-day save-time maximum, not rejected outright",
@@ -323,7 +328,7 @@ func TestBuildDashboardReminderBannerNotYetCalculableAndInsufficientDataCases(t 
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			banner := BuildDashboardReminderBanner(tc.cycleContext, today, 0)
+			banner := BuildDashboardReminderBanner(tc.cycleContext, today, DefaultReminderLeadDays)
 			if banner.Show {
 				t.Fatalf("expected no banner, got %#v", banner)
 			}
@@ -387,7 +392,7 @@ func TestBuildDashboardReminderBannerOvulationThresholdBoundaries(t *testing.T) 
 			ovulationDate: "2026-03-13",
 			exact:         true,
 			wantShow:      true,
-			wantDaysUntil: DashboardReminderBannerWindowDays,
+			wantDaysUntil: DefaultReminderLeadDays,
 			wantTitleKey:  DashboardReminderBannerOvulationKey,
 			wantCountable: true,
 		},
@@ -414,7 +419,7 @@ func TestBuildDashboardReminderBannerOvulationThresholdBoundaries(t *testing.T) 
 				DisplayOvulationExact: tc.exact,
 			}
 
-			banner := BuildDashboardReminderBanner(cycleContext, today, 0)
+			banner := BuildDashboardReminderBanner(cycleContext, today, DefaultReminderLeadDays)
 			if banner.Show != tc.wantShow {
 				t.Fatalf("expected Show=%v, got Show=%v (banner=%#v)", tc.wantShow, banner.Show, banner)
 			}
@@ -482,7 +487,7 @@ func TestBuildDashboardReminderBannerConfirmedOvulationIsNeverApproximate(t *tes
 				DisplayOvulationConfirmed: tc.confirmed,
 			}
 
-			banner := BuildDashboardReminderBanner(cycleContext, today, 0)
+			banner := BuildDashboardReminderBanner(cycleContext, today, DefaultReminderLeadDays)
 			if !banner.Show {
 				t.Fatalf("expected a banner to show, got %#v", banner)
 			}
@@ -530,7 +535,7 @@ func TestBuildDashboardReminderBannerOvulationSuppressedCases(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			banner := BuildDashboardReminderBanner(tc.cycleContext, today, 0)
+			banner := BuildDashboardReminderBanner(tc.cycleContext, today, DefaultReminderLeadDays)
 			if banner.Show {
 				t.Fatalf("expected no banner, got %#v", banner)
 			}
@@ -582,7 +587,7 @@ func TestBuildDashboardReminderBannerPeriodTakesPriorityOverOvulation(t *testing
 				DisplayOvulationExact:  true,
 			}
 
-			banner := BuildDashboardReminderBanner(cycleContext, today, 0)
+			banner := BuildDashboardReminderBanner(cycleContext, today, DefaultReminderLeadDays)
 			if !banner.Show {
 				t.Fatalf("expected a banner to show")
 			}

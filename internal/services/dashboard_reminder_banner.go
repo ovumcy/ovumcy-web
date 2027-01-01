@@ -2,45 +2,14 @@ package services
 
 import "time"
 
-// DashboardReminderBannerWindowDays is the threshold policy for issue #123:
-// the in-app reminder banner ("Period likely today/tomorrow", or "…likely in
-// ~N days" further out) only shows once the predicted date is within this
-// many days of today, so the dashboard is not permanently cluttered with a
-// months-away estimate.
-//
-// This is now the FALLBACK default consulted by
-// dashboardReminderBannerWindowDays below, used only when the owner's
-// per-user reminder_lead_days (models.User.ReminderLeadDays, issue #124
-// slice 1) is zero/unset or otherwise out of the save-time bound. It must
-// keep this exact value (3) since it also matches the reminder_lead_days
-// column default, so an owner who never touched the setting sees identical
-// banner behavior before and after this switch.
-const DashboardReminderBannerWindowDays = 3
-
 // dashboardReminderBannerWindowDays resolves the "show within N days"
-// threshold for a single request from the owner's reminder_lead_days:
-//
-//   - leadDays <= 0 (the zero value for a row predating the column, or an
-//     explicit 0) falls back to DashboardReminderBannerWindowDays. 0 is a
-//     valid *webhook* lead — "only on the day itself", see
-//     MinReminderLeadDays in webhook_settings_service.go — but treating it
-//     as a literal banner threshold would silently regress every existing
-//     owner's banner to day-0-only, so the banner treats 0 as unset instead.
-//   - A value above MaxReminderLeadDays — already rejected/clamped at save
-//     by NormalizeReminderLeadDays, re-clamped here defensively in case the
-//     column is ever populated by another path — is capped at
-//     MaxReminderLeadDays rather than falling back, so a deliberately large
-//     lead still governs the banner, just bounded to the same range the
-//     save path enforces.
-//   - Any other value (1..MaxReminderLeadDays) is used as-is.
+// threshold for a single request from the owner's reminder_lead_days, through
+// the same bound the save path and the webhook notifier apply. 0 means "only on
+// the day itself" here exactly as it does for a webhook reminder: the column is
+// NOT NULL with a default of DefaultReminderLeadDays, so a stored 0 is always a
+// choice the owner made and never an unset value.
 func dashboardReminderBannerWindowDays(leadDays int) int {
-	if leadDays <= 0 {
-		return DashboardReminderBannerWindowDays
-	}
-	if leadDays > MaxReminderLeadDays {
-		return MaxReminderLeadDays
-	}
-	return leadDays
+	return NormalizeReminderLeadDays(leadDays)
 }
 
 const (
@@ -120,8 +89,7 @@ type DashboardReminderBanner struct {
 //     display rather than reduced to a single number here,
 //   - the predicted date has already passed,
 //   - the predicted date is further away than the resolved window (the
-//     owner's clamped reminder_lead_days, or DashboardReminderBannerWindowDays
-//     as its fallback).
+//     owner's clamped reminder_lead_days; 0 is the day itself and no earlier).
 //
 // When both the next period and ovulation fall inside the window on the same
 // request, the period reminder is returned (see DashboardReminderBannerKindPeriod).
@@ -223,8 +191,8 @@ func dashboardReminderBannerCopy(daysUntil int, todayKey string, tomorrowKey str
 // dates are rejected, then the remaining dates are accepted only within
 // windowDays (inclusive at both the 0-day and the N-day boundary) — the
 // already-resolved per-request threshold from
-// dashboardReminderBannerWindowDays (the owner's clamped reminder_lead_days,
-// or DashboardReminderBannerWindowDays as its fallback). predictedDate and
+// dashboardReminderBannerWindowDays (the owner's clamped reminder_lead_days).
+// predictedDate and
 // today are calendar-date-only values (see CalendarDay/DateAtLocation in
 // day_utils.go) that may carry different midnight shapes (location-midnight vs
 // UTC-midnight); CalendarDaysBetween re-anchors both to UTC-midnight so the day

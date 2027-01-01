@@ -19,9 +19,9 @@ const (
 	// stored value, so an owner who turned auto-fill on keeps it.
 	DefaultAutoPeriodFill = false
 	// DefaultReminderLeadDays is the column default for users.reminder_lead_days
-	// (issue #124) — the SHARED banner + webhook lead window. It matches
-	// services.DashboardReminderBannerWindowDays; kept in models so the db
-	// clear-data reset can reference it without importing services (layering).
+	// (issue #124) — the SHARED banner + webhook lead window. Kept in models so
+	// the db clear-data reset can reference it without importing services
+	// (layering).
 	DefaultReminderLeadDays = 3
 	// Age brackets are calibrated to the medical literature: 35–39 is the
 	// lowest-variability cohort in Li H. et al. (senior author Gibson EA), npj
@@ -187,8 +187,8 @@ type User struct {
 	WebhookLastFailureReason *string    `gorm:"column:webhook_last_failure_reason"`
 	// ReminderLeadDays is the SHARED lead window (in days) for BOTH the in-app
 	// dashboard banner (issue #123) and webhook reminders: a reminder surfaces
-	// once the predicted event is within this many days of "today". Default 3
-	// matches services.DashboardReminderBannerWindowDays; bounded 0–14 at save.
+	// once the predicted event is within this many days of "today", and 0 means
+	// the day itself only. Default DefaultReminderLeadDays; bounded 0–14 at save.
 	ReminderLeadDays int `gorm:"column:reminder_lead_days;not null;default:3"`
 	// WebhookConfigVersion is the monotonic REVOCATION EPOCH of the block above
 	// (migration 038). Every write to the owner's DELIVERY CONFIGURATION — the
