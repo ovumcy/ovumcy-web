@@ -1023,6 +1023,7 @@
     // flush has to know whether the open request already carries the newest
     // body or an older one.
     form.__ovumcyAutosaveInFlightVersion = requestVersion;
+    form.__ovumcyNewerTextPressed = false;
     form.__ovumcyAutosaveNoticeShown = false;
     // Every save rides a keepalive request, not only the unload flush: a save
     // the debounce already put on the wire is one the owner has seen start, and
@@ -1085,7 +1086,10 @@
       }
       form.__ovumcyAutosaveFailed = false;
       form.__ovumcySaveRefused = false;
-      setDashboardAutosaveIndicator(form, "saved");
+      // Enter was pressed on newer text: "saved" here would be said of it.
+      if (!form.__ovumcyNewerTextPressed) {
+        setDashboardAutosaveIndicator(form, "saved");
+      }
       refreshDashboardStatusHeaderIfMoved(previousState, sentState);
       return readDashboardSaveFeedback(response).then(function (text) {
         renderDashboardSaveFeedback(form, text);
@@ -1101,9 +1105,13 @@
       form.__ovumcyAutosaveInFlight = null;
       form.__ovumcyAutosaveInFlightVersion = 0;
       if (daySaveMayGoByItself(form)) {
-        form.__ovumcyAutosaveTimer = window.setTimeout(function () {
+        if (form.__ovumcyNewerTextPressed) {
           runDashboardAutosave(form);
-        }, 2000);
+        } else {
+          form.__ovumcyAutosaveTimer = window.setTimeout(function () {
+            runDashboardAutosave(form);
+          }, 2000);
+        }
       }
       // An edit that held the page across midnight has landed on the day the
       // page shows; with nothing left outstanding, move to the new day.
@@ -1207,6 +1215,20 @@
   }
 
   window.__ovumcyRetryDashboardAutosave = retryDashboardAutosave;
+
+  // Enter in a journal field sends the edit now, through the journal's own save.
+  // An open save carries older text, so the newer one follows its answer without
+  // the usual wait. A form nobody touched sends nothing.
+  function submitDashboardForm(form) {
+    if (!dashboardFormIsDirty(form) || !validateTemperatureInputs(form, true)) {
+      return;
+    }
+    if (form.__ovumcyAutosaveInFlight) {
+      form.__ovumcyNewerTextPressed = (form.__ovumcyAutosaveVersion || 0) !== (form.__ovumcyAutosaveInFlightVersion || 0);
+      return;
+    }
+    retryDashboardAutosave(form);
+  }
 
   // The page's own field order: states are compared entry by entry.
   function inFormOrder(form, entries) {
@@ -2550,11 +2572,15 @@
           }
         });
 
-        if (form) {
-          form.addEventListener("submit", function () {
-            clearDashboardAutosaveTimers(this);
-          });
-        }
+        // Captured above the form, so that htmx never sees the submission.
+        root.addEventListener("submit", function (event) {
+          if (!isDashboardSaveForm(event.target)) {
+            return;
+          }
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          submitDashboardForm(event.target);
+        }, true);
 
         // Reaching for a field is the last moment the page can move to the
         // new day before something is typed into the old one.

@@ -1,15 +1,5 @@
-// The dashboard journal is autosave-only, so the only thing a manual htmx save
-// finalizer has to do is stand down: stop the pending timers, drop the dirty
-// flag, and leave the indicator idle. That outcome does not depend on whether
-// the request succeeded — the failure notice is rendered by the save-status
-// swap, not by the indicator row — which is why the finalizer's two arms were
-// byte-identical and one of them was dead.
-//
-// Collapsing them changes no behaviour, and this pin is what says so: the same
-// end state must hold for a successful request and for a failed one. It is an
-// equivalence pin, not a defect detector — the rule that detects identical
-// branches (sonarjs/no-identical-branches) is not enabled here and adding a
-// lint dependency for one call site is not worth it.
+// A journal save sent on purpose leaves the journal clean only once the server
+// has accepted it. After a refusal the text on the page is still not saved.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -67,14 +57,22 @@ test("a successful manual save leaves the journal clean and the indicator idle",
   assert.equal(state.indicator, "idle");
 });
 
-test("a failed manual save leaves the journal clean and the indicator idle", async () => {
-  const state = await finalizeManualSave(false);
-  assert.equal(state.dirty, undefined);
-  assert.equal(
-    state.indicator,
-    "idle",
-    "the indicator row reports save state, not save outcome: the failure notice is the save-status swap's job",
-  );
+test("a refused save sent with Enter leaves the journal unsaved", async () => {
+  const dom = await loadDOMWithScript(APP_BUNDLE, { html: dashboardPage() });
+  const { window } = dom;
+  const form = window.document.querySelector("[data-dashboard-save-form]");
+  const mood = form.querySelector("[name=mood]");
+  window.fetch = async () => ({ ok: false, status: 409, headers: { get: () => null }, text: async () => "" });
+
+  mood.checked = true;
+  mood.dispatchEvent(new window.Event("change", { bubbles: true }));
+  form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  await form.__ovumcyAutosaveInFlight;
+
+  assert.equal(form.dataset.autosaveDirty, "true");
+  assert.equal(form.querySelector("[data-dashboard-autosave-indicator]").getAttribute("data-autosave-state"), "error");
+  assert.ok(form.querySelector("[data-day-save-failed]"), "the notice stands beside the text");
+  window.close();
 });
 
 // Enter in a journal field sends the form through htmx. Whatever changes after
