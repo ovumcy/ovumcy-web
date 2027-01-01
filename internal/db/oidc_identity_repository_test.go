@@ -33,7 +33,7 @@ func TestOIDCIdentityRepositoryUsesCanonicalTableName(t *testing.T) {
 		CreatedAt: createdAt,
 	}
 
-	if err := repository.Create(context.Background(), &identity); err != nil {
+	if err := seedOIDCIdentity(repository, &identity); err != nil {
 		t.Fatalf("create oidc identity: %v", err)
 	}
 	if identity.ID == 0 {
@@ -50,6 +50,12 @@ func TestOIDCIdentityRepositoryUsesCanonicalTableName(t *testing.T) {
 	if stored.UserID != identity.UserID {
 		t.Fatalf("expected oidc identity user_id %d, got %d", identity.UserID, stored.UserID)
 	}
+}
+
+// seedOIDCIdentity inserts the row as given: no production write adds a bare
+// identity to an account.
+func seedOIDCIdentity(repository *OIDCIdentityRepository, identity *models.OIDCIdentity) error {
+	return repository.database.Create(identity).Error
 }
 
 func seedOIDCRepositoryOwners(t *testing.T) (*OIDCIdentityRepository, func(uint) int) {
@@ -121,7 +127,7 @@ func TestOIDCIdentityRepositoryRefusesToDeleteTheLastSignInMethod(t *testing.T) 
 	first := models.OIDCIdentity{UserID: 1, Issuer: "https://id.example.com", Subject: "first", CreatedAt: time.Now().UTC()}
 	second := models.OIDCIdentity{UserID: 1, Issuer: "https://id.example.com", Subject: "second", CreatedAt: time.Now().UTC()}
 	for _, identity := range []*models.OIDCIdentity{&first, &second} {
-		if err := repository.Create(ctx, identity); err != nil {
+		if err := seedOIDCIdentity(repository, identity); err != nil {
 			t.Fatalf("Create: %v", err)
 		}
 	}
@@ -191,7 +197,7 @@ func TestOIDCIdentityRepositoryConcurrentUnlinksKeepOneSignInMethod(t *testing.T
 		pair := make([]models.OIDCIdentity, 2)
 		for index := range pair {
 			pair[index] = models.OIDCIdentity{UserID: userID, Issuer: "https://id.example.com", Subject: fmt.Sprintf("r%d-%d", round, index), CreatedAt: time.Now().UTC()}
-			if err := repository.Create(ctx, &pair[index]); err != nil {
+			if err := seedOIDCIdentity(repository, &pair[index]); err != nil {
 				t.Fatalf("round %d: Create: %v", round, err)
 			}
 		}
@@ -290,25 +296,6 @@ func TestOIDCIdentityRepositoryCreateAndRevokeSessionsRequiresAnOwner(t *testing
 	}
 }
 
-// A nil identity or a zero UserID names no owner: Create refuses it rather
-// than writing a row that no owner-scoped read and no account erasure can
-// ever reach.
-func TestOIDCIdentityRepositoryCreateRefusesZeroOwner(t *testing.T) {
-	repository, _ := seedOIDCRepositoryOwners(t)
-	ctx := context.Background()
-
-	if err := repository.Create(ctx, nil); !errors.Is(err, errOIDCIdentityOwnerRequired) {
-		t.Fatalf("expected errOIDCIdentityOwnerRequired for a nil identity, got %v", err)
-	}
-	identity := models.OIDCIdentity{Issuer: "https://id.example.com", Subject: "no-owner-create"}
-	if err := repository.Create(ctx, &identity); !errors.Is(err, errOIDCIdentityOwnerRequired) {
-		t.Fatalf("expected errOIDCIdentityOwnerRequired for a zero UserID, got %v", err)
-	}
-	if _, found, _ := repository.FindByIssuerSubject(ctx, identity.Issuer, identity.Subject); found {
-		t.Fatal("expected no identity row after the refused create")
-	}
-}
-
 // A zero userID lists nothing rather than running the query.
 func TestOIDCIdentityRepositoryListByUserWithZeroIDListsNothing(t *testing.T) {
 	repository, _ := seedOIDCRepositoryOwners(t)
@@ -345,7 +332,7 @@ func TestOIDCIdentityRepositoryBlankKeyFindsNothing(t *testing.T) {
 	ctx := context.Background()
 
 	blank := models.OIDCIdentity{UserID: 1, Issuer: "https://id.example.com", Subject: "", CreatedAt: time.Now().UTC()}
-	if err := repository.Create(ctx, &blank); err != nil {
+	if err := seedOIDCIdentity(repository, &blank); err != nil {
 		t.Fatalf("seed a legacy blank-subject row: %v", err)
 	}
 	for _, key := range [][2]string{{"https://id.example.com", ""}, {"https://id.example.com", "  "}, {"", "sub"}} {
@@ -367,7 +354,7 @@ func TestOIDCIdentityRepositoryTouchLastUsedScopedToOwner(t *testing.T) {
 	ctx := context.Background()
 
 	ownerOneIdentity := models.OIDCIdentity{UserID: 1, Issuer: "https://id.example.com", Subject: "owner-one", CreatedAt: time.Now().UTC()}
-	if err := repository.Create(ctx, &ownerOneIdentity); err != nil {
+	if err := seedOIDCIdentity(repository, &ownerOneIdentity); err != nil {
 		t.Fatalf("create owner one's identity: %v", err)
 	}
 

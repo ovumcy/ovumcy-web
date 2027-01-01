@@ -34,7 +34,7 @@ func countUsersWithEmail(t *testing.T, fixture signOutFenceFixture, email string
 }
 
 // TestAnAccountCreationOverAPersistentlyFailingFenceFileIsRefused is WEB-538's
-// refusal arm, on both dialects and for both inserts of a users row: a signup
+// refusal arm, on both dialects and for every insert of a users row: a signup
 // or provisioning that meets a fence file failing every retry is refused as an
 // ordinary failure, with no row and neither fence half moved, and goes through
 // once the fence volume writes again, moving both halves to one fresh token.
@@ -45,6 +45,9 @@ func TestAnAccountCreationOverAPersistentlyFailingFenceFileIsRefused(t *testing.
 		},
 		"CreateUserWithSymptoms": func(repo *UserRepository, user *models.User) error {
 			return repo.CreateUserWithSymptoms(context.Background(), user, []models.SymptomType{{Name: "Cramps", Icon: "x"}})
+		},
+		"CreateUserWithSymptomsAndIdentity": func(repo *UserRepository, user *models.User) error {
+			return repo.CreateUserWithSymptomsAndIdentity(context.Background(), user, nil, models.OIDCIdentity{Issuer: "https://id.example.com", Subject: user.Email}, false)
 		},
 	}
 	for dialect, open := range signOutFenceDialects() {

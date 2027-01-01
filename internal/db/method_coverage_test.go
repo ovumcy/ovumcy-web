@@ -76,7 +76,7 @@ func TestOIDCIdentityRepositoryTouchLastUsed(t *testing.T) {
 	identityRepo := NewOIDCIdentityRepository(database)
 
 	identity := &models.OIDCIdentity{UserID: user.ID, Issuer: "https://id.example.com", Subject: "subj", CreatedAt: time.Now().UTC()}
-	if err := identityRepo.Create(context.Background(), identity); err != nil {
+	if err := seedOIDCIdentity(identityRepo, identity); err != nil {
 		t.Fatalf("create identity: %v", err)
 	}
 

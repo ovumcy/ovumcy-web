@@ -92,6 +92,61 @@ func assertSignUpAndPickupLandTogether(t *testing.T, database *gorm.DB) {
 	}
 }
 
+func TestASVS_V2_3_3_AProviderAccountWhoseIdentityCannotBeStoredIsNotCreatedSQLite(t *testing.T) {
+	assertProviderAccountAndIdentityLandTogether(t, openSQLiteForMigrationBootstrapTest(t, filepath.Join(t.TempDir(), "provider-rollback.db")))
+}
+
+func TestASVS_V2_3_3_AProviderAccountWhoseIdentityCannotBeStoredIsNotCreatedPostgres(t *testing.T) {
+	assertProviderAccountAndIdentityLandTogether(t, openPostgresForMigrationBootstrapTest(t, startPostgresTestConfig(t)))
+}
+
+// assertProviderAccountAndIdentityLandTogether also holds that the identity is
+// bound to the account created with it and never to another one: that is what
+// keeps this write from linking an existing account.
+func assertProviderAccountAndIdentityLandTogether(t *testing.T, database *gorm.DB) {
+	t.Helper()
+	ctx := context.Background()
+	repos := NewRepositories(database)
+	symptoms := []models.SymptomType{{Name: "Cramps", Icon: "x"}}
+	existing := firstOwnerTestUser(0)
+	if err := repos.Users.Create(ctx, existing); err != nil {
+		t.Fatalf("existing account: %v", err)
+	}
+	identity := models.OIDCIdentity{UserID: existing.ID, Issuer: "https://id.example.com", Subject: "provider-sign-in", CreatedAt: time.Now().UTC()}
+	refusal := func(name string, err error) {
+		t.Helper()
+		var refused *OIDCIdentityLinkError
+		if !errors.As(err, &refused) || !refused.OIDCIdentityLinkFailure() || refused.Unwrap() == nil || refused.Error() != "oidc identity write failed" {
+			t.Fatalf("%s = %v, want the identity failure", name, err)
+		}
+	}
+
+	allow := refuseInsertsInto(t, database, "oidc_identities")
+	refusal("an account whose identity was refused", repos.Users.CreateUserWithSymptomsAndIdentity(ctx, firstOwnerTestUser(1), symptoms, identity, false))
+	allow()
+	if users, seeded := countRows(t, database, &models.User{}), countRows(t, database, &models.SymptomType{}); users != 1 || seeded != 0 {
+		t.Fatalf("the refused creation left %d accounts and %d symptoms, want the existing account alone", users, seeded)
+	}
+
+	owner := firstOwnerTestUser(1)
+	if err := repos.Users.CreateUserWithSymptomsAndIdentity(ctx, owner, symptoms, identity, false); err != nil {
+		t.Fatalf("creation after the fault: %v", err)
+	}
+	stored, found, err := repos.OIDCIdentities.FindByIssuerSubject(ctx, identity.Issuer, identity.Subject)
+	if err != nil || !found || stored.UserID != owner.ID || owner.ID == existing.ID {
+		t.Fatalf("identity belongs to account %d (found %t, err %v), want the created account %d", stored.UserID, found, err, owner.ID)
+	}
+
+	// The identity already signs somebody in: no second account beside it.
+	refusal("an account for a held identity", repos.Users.CreateUserWithSymptomsAndIdentity(ctx, firstOwnerTestUser(2), symptoms, identity, false))
+	if users, seeded := countRows(t, database, &models.User{}), countRows(t, database, &models.SymptomType{}); users != 2 || seeded != 1 {
+		t.Fatalf("an account for a held identity left %d accounts and %d symptoms, want 2 and 1", users, seeded)
+	}
+	if err := repos.Users.CreateUserWithSymptomsAndIdentity(ctx, firstOwnerTestUser(3), symptoms, models.OIDCIdentity{Issuer: identity.Issuer, Subject: "first-only"}, true); !errors.As(err, new(AccountsExistError)) {
+		t.Fatalf("a first-only creation beside an account: want AccountsExistError, got %v", err)
+	}
+}
+
 func TestASVS_V2_3_3_AFailedOnboardingCompletionKeepsNoStep2AnswersSQLite(t *testing.T) {
 	assertFailedCompletionKeepsNoStep2Answers(t, openSQLiteForMigrationBootstrapTest(t, filepath.Join(t.TempDir(), "onboarding-rollback.db")))
 }

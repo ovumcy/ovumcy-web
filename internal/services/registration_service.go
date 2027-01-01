@@ -18,6 +18,9 @@ var (
 	// ErrRegistrationPickup: the grant that shows the recovery code could not be
 	// stored, so the account was not created either.
 	ErrRegistrationPickup = errors.New("registration pickup could not be stored")
+	// ErrRegistrationIdentity: the provider identity the account was created for
+	// could not be stored, so the account was not created either.
+	ErrRegistrationIdentity = errors.New("registration identity could not be stored")
 )
 
 type RegistrationAuthService interface {
@@ -26,15 +29,15 @@ type RegistrationAuthService interface {
 }
 
 type RegistrationPersistence interface {
-	CreateUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error
-	// CreateFirstUserWithSymptoms inserts only while no account exists, checked
-	// in the insert's own transaction, and returns an error carrying
-	// AccountsAlreadyExist() otherwise.
-	CreateFirstUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error
-	// CreateUserWithSymptomsAndPickup also stores the grant that shows the new
-	// account its recovery code, in the same transaction; firstOnly applies
-	// CreateFirstUserWithSymptoms's check.
+	// CreateUserWithSymptomsAndPickup creates the account of a web sign-up and
+	// the grant that shows it its recovery code in one transaction. firstOnly
+	// inserts only while no account exists, checked in that transaction, and
+	// returns an error carrying AccountsAlreadyExist() otherwise.
 	CreateUserWithSymptomsAndPickup(ctx context.Context, user *models.User, symptoms []models.SymptomType, pickup models.RegisterPickupToken, firstOnly bool) error
+	// CreateUserWithSymptomsAndIdentity creates the account of a first provider
+	// sign-in and that identity in one transaction, bound to the new account
+	// whatever owner identity names; firstOnly as above.
+	CreateUserWithSymptomsAndIdentity(ctx context.Context, user *models.User, symptoms []models.SymptomType, identity models.OIDCIdentity, firstOnly bool) error
 	CountUsers(ctx context.Context) (int64, error)
 }
 
@@ -76,29 +79,28 @@ func (service *RegistrationService) RegistrationOpen(ctx context.Context) bool {
 	}
 }
 
-// createAccount is the insert behind both sign-up paths. Under first-owner the
-// empty-instance check runs inside the insert's transaction, so two racing
-// first sign-ups cannot both land. pickup is nil where no recovery code is
-// shown (a provider sign-up).
-func (service *RegistrationService) createAccount(ctx context.Context, user *models.User, pickup *models.RegisterPickupToken) error {
-	symptoms := BuiltinSymptomRecordsForUser(0)
-	firstOnly := service.mode == RegistrationModeFirstOwner
-	var err error
+// createAccount is the insert behind both sign-up paths; create is the store's
+// write for the path. Under first-owner the empty-instance check runs inside
+// the insert's transaction, so two racing first sign-ups cannot both land.
+func (service *RegistrationService) createAccount(create func(symptoms []models.SymptomType, firstOnly bool) error) error {
+	err := create(BuiltinSymptomRecordsForUser(0), service.mode == RegistrationModeFirstOwner)
 	switch {
-	case pickup != nil:
-		err = service.store.CreateUserWithSymptomsAndPickup(ctx, user, symptoms, *pickup, firstOnly)
-	case firstOnly:
-		err = service.store.CreateFirstUserWithSymptoms(ctx, user, symptoms)
-	default:
-		err = service.store.CreateUserWithSymptoms(ctx, user, symptoms)
-	}
-	if isRegistrationAccountsExistError(err) {
+	case err == nil:
+		return nil
+	case isRegistrationAccountsExistError(err):
 		return ErrAuthRegistrationDisabled
-	}
-	if isRegistrationPickupIssueError(err) {
+	case isRegistrationPickupIssueError(err):
 		return ErrRegistrationPickup
+	// Before the uniqueness check: an identity another account already holds is
+	// not a taken address.
+	case isRegistrationIdentityLinkError(err):
+		return ErrRegistrationIdentity
+	case isRegistrationUniqueConstraintError(err):
+		return ErrAuthEmailExists
+	case isRegistrationSymptomSeedError(err):
+		return ErrRegistrationSeedSymptoms
 	}
-	return err
+	return ErrAuthRegisterFailed
 }
 
 // RegisterOwnerAccount creates the account of a web sign-up. pickup is the grant
@@ -123,23 +125,20 @@ func (service *RegistrationService) RegisterOwnerAccount(ctx context.Context, em
 	// language; the credential and session fields are untouched.
 	user.InterfaceLanguage = language
 
-	if err := service.createAccount(ctx, &user, &pickup); err != nil {
-		if errors.Is(err, ErrAuthRegistrationDisabled) || errors.Is(err, ErrRegistrationPickup) {
-			return models.User{}, "", err
-		}
-		if isRegistrationUniqueConstraintError(err) {
-			return models.User{}, "", ErrAuthEmailExists
-		}
-		if isRegistrationSymptomSeedError(err) {
-			return models.User{}, "", ErrRegistrationSeedSymptoms
-		}
-		return models.User{}, "", ErrAuthRegisterFailed
+	if err := service.createAccount(func(symptoms []models.SymptomType, firstOnly bool) error {
+		return service.store.CreateUserWithSymptomsAndPickup(ctx, &user, symptoms, pickup, firstOnly)
+	}); err != nil {
+		return models.User{}, "", err
 	}
 
 	return user, recoveryCode, nil
 }
 
-func (service *RegistrationService) AutoProvisionOwnerAccount(ctx context.Context, email string, createdAt time.Time) (models.User, error) {
+// AutoProvisionOwnerAccount creates the account of a first provider sign-in
+// together with the identity that signs it in: an account whose identity cannot
+// be stored is not created, because it would hold the address and refuse the
+// person it belongs to.
+func (service *RegistrationService) AutoProvisionOwnerAccount(ctx context.Context, email string, identity models.OIDCIdentity, createdAt time.Time) (models.User, error) {
 	if !service.RegistrationOpen(ctx) {
 		return models.User{}, ErrAuthRegistrationDisabled
 	}
@@ -149,17 +148,10 @@ func (service *RegistrationService) AutoProvisionOwnerAccount(ctx context.Contex
 		return models.User{}, ErrAuthRegisterFailed
 	}
 
-	if err := service.createAccount(ctx, &user, nil); err != nil {
-		if errors.Is(err, ErrAuthRegistrationDisabled) {
-			return models.User{}, err
-		}
-		if isRegistrationUniqueConstraintError(err) {
-			return models.User{}, ErrAuthEmailExists
-		}
-		if isRegistrationSymptomSeedError(err) {
-			return models.User{}, ErrRegistrationSeedSymptoms
-		}
-		return models.User{}, ErrAuthRegisterFailed
+	if err := service.createAccount(func(symptoms []models.SymptomType, firstOnly bool) error {
+		return service.store.CreateUserWithSymptomsAndIdentity(ctx, &user, symptoms, identity, firstOnly)
+	}); err != nil {
+		return models.User{}, err
 	}
 
 	return user, nil
@@ -190,6 +182,15 @@ type registrationPickupIssueError interface {
 func isRegistrationPickupIssueError(err error) bool {
 	var pickupErr registrationPickupIssueError
 	return errors.As(err, &pickupErr)
+}
+
+type registrationIdentityLinkError interface {
+	OIDCIdentityLinkFailure() bool
+}
+
+func isRegistrationIdentityLinkError(err error) bool {
+	var linkErr registrationIdentityLinkError
+	return errors.As(err, &linkErr)
 }
 
 type registrationSymptomSeedError interface {

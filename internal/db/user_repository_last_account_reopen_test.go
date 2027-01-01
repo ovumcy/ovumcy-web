@@ -16,10 +16,10 @@ func TestDeletingTheLastAccountReopensFirstOwnerSignUp(t *testing.T) {
 	ctx := context.Background()
 
 	first := firstOwnerTestUser(0)
-	if err := repo.CreateFirstUserWithSymptoms(ctx, first, nil); err != nil {
+	if err := signUpFirstOwner(repo, first); err != nil {
 		t.Fatalf("first owner: %v", err)
 	}
-	if err := repo.CreateFirstUserWithSymptoms(ctx, firstOwnerTestUser(1), nil); !errors.As(err, new(AccountsExistError)) {
+	if err := signUpFirstOwner(repo, firstOwnerTestUser(1)); !errors.As(err, new(AccountsExistError)) {
 		t.Fatalf("a second sign-up while the account exists must be refused as AccountsExistError, got %v", err)
 	}
 
@@ -31,7 +31,7 @@ func TestDeletingTheLastAccountReopensFirstOwnerSignUp(t *testing.T) {
 		t.Fatalf("the instance must read empty after the last account is deleted, got count=%d err=%v", count, err)
 	}
 	successor := firstOwnerTestUser(2)
-	if err := repo.CreateFirstUserWithSymptoms(ctx, successor, nil); err != nil {
+	if err := signUpFirstOwner(repo, successor); err != nil {
 		t.Fatalf("first-owner sign-up must be open again after the last account is deleted, got %v", err)
 	}
 	if successor.ID == 0 {

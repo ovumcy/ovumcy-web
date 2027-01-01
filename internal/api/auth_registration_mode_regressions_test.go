@@ -223,8 +223,8 @@ type cellRecordingProvisioner struct {
 	provider *cellOIDCProvider
 }
 
-func (recorder cellRecordingProvisioner) AutoProvisionOwnerAccount(ctx context.Context, email string, createdAt time.Time) (models.User, error) {
-	user, err := recorder.inner.AutoProvisionOwnerAccount(ctx, email, createdAt)
+func (recorder cellRecordingProvisioner) AutoProvisionOwnerAccount(ctx context.Context, email string, identity models.OIDCIdentity, createdAt time.Time) (models.User, error) {
+	user, err := recorder.inner.AutoProvisionOwnerAccount(ctx, email, identity, createdAt)
 	recorder.provider.provisionErrs = append(recorder.provider.provisionErrs, err)
 	return user, err
 }

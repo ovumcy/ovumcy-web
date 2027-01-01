@@ -32,13 +32,13 @@ func TestASVS_V16_2_1_ARefusedProviderSignInNamesTheAccountItResolved(t *testing
 		wantErr     error
 		want        string
 	}{
-		"linked, role refused":           {identities: linked(), users: &stubOIDCUserStore{byID: foreignRole}, wantErr: ErrOIDCAccountUnavailable, want: stored},
-		"linked, second factor unusable": {identities: linked(), users: &stubOIDCUserStore{byID: enrolled}, wantErr: ErrAuthSecondFactorUnavailable, want: stored},
-		"by address, role refused":       {users: &stubOIDCUserStore{byEmailFound: true, byEmail: foreignRole}, wantErr: ErrOIDCAccountUnavailable, want: stored},
-		"by address, not linked":         {users: &stubOIDCUserStore{byEmailFound: true, byEmail: owner}, wantErr: ErrOIDCLinkRequiresConfirmation, want: stored},
-		"created, link not written":      {identities: &stubOIDCIdentityStore{createErr: errors.New("injected")}, users: &stubOIDCUserStore{}, provisioner: &stubOIDCAutoProvisioner{user: owner}, wantErr: ErrOIDCLinkFailed, want: stored},
-		"shared address":                 {users: &stubOIDCUserStore{byEmailAll: []models.User{owner, {ID: 9, Email: stored, Role: models.RoleOwner}}}, wantErr: ErrOIDCLinkRequiresConfirmation},
-		"no account":                     {users: &stubOIDCUserStore{}, wantErr: ErrOIDCAccountUnavailable},
+		"linked, role refused":            {identities: linked(), users: &stubOIDCUserStore{byID: foreignRole}, wantErr: ErrOIDCAccountUnavailable, want: stored},
+		"linked, second factor unusable":  {identities: linked(), users: &stubOIDCUserStore{byID: enrolled}, wantErr: ErrAuthSecondFactorUnavailable, want: stored},
+		"by address, role refused":        {users: &stubOIDCUserStore{byEmailFound: true, byEmail: foreignRole}, wantErr: ErrOIDCAccountUnavailable, want: stored},
+		"by address, not linked":          {users: &stubOIDCUserStore{byEmailFound: true, byEmail: owner}, wantErr: ErrOIDCLinkRequiresConfirmation, want: stored},
+		"identity not stored, no account": {users: &stubOIDCUserStore{}, provisioner: &stubOIDCAutoProvisioner{err: ErrRegistrationIdentity}, wantErr: ErrOIDCLinkFailed},
+		"shared address":                  {users: &stubOIDCUserStore{byEmailAll: []models.User{owner, {ID: 9, Email: stored, Role: models.RoleOwner}}}, wantErr: ErrOIDCLinkRequiresConfirmation},
+		"no account":                      {users: &stubOIDCUserStore{}, wantErr: ErrOIDCAccountUnavailable},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

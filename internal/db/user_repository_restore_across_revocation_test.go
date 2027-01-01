@@ -148,7 +148,7 @@ func TestARestoreAcrossASessionOrCredentialRevocationRevokesOnTheNextBoot(t *tes
 			name: "oidc-unlink",
 			setup: func(t *testing.T, f fixture) {
 				identity := models.OIDCIdentity{UserID: f.user.ID, Issuer: "https://issuer.example", Subject: "unlink-" + f.user.Email}
-				if err := f.repositories.OIDCIdentities.Create(context.Background(), &identity); err != nil {
+				if err := seedOIDCIdentity(f.repositories.OIDCIdentities, &identity); err != nil {
 					t.Fatalf("link identity: %v", err)
 				}
 			},

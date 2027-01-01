@@ -51,7 +51,7 @@ var (
 	// upstream IdP take over the account by asserting a verified email it does
 	// not actually control. The handler must capture the pending claims and
 	// require an explicit confirmation step (current local password) before
-	// linkIdentity is called. OIDCLoginResult.PendingLinkClaims carries the
+	// the link is written. OIDCLoginResult.PendingLinkClaims carries the
 	// claims to persist; OIDCLoginResult.User carries the target user. Both are
 	// empty when the address is one two accounts share (findUserByEmail): there
 	// is no single target, so a caller must check PendingLinkClaims for nil.
@@ -86,7 +86,6 @@ type OIDCProviderClient interface {
 
 type OIDCIdentityStore interface {
 	FindByIssuerSubject(ctx context.Context, issuer string, subject string) (models.OIDCIdentity, bool, error)
-	Create(ctx context.Context, identity *models.OIDCIdentity) error
 	// CreateAndRevokeSessions binds an identity to an EXISTING account and
 	// bumps its AuthSessionVersion in the same atomic write — only from
 	// expectedSessionVersion; any other stored version rolls the link back with
@@ -121,7 +120,10 @@ type OIDCUserStore interface {
 }
 
 type OIDCAutoProvisioner interface {
-	AutoProvisionOwnerAccount(ctx context.Context, email string, createdAt time.Time) (models.User, error)
+	// AutoProvisionOwnerAccount creates the account together with identity, the
+	// sign-in it was created for: both are stored, or neither. The identity is
+	// bound to the created account, whatever owner it names.
+	AutoProvisionOwnerAccount(ctx context.Context, email string, identity models.OIDCIdentity, createdAt time.Time) (models.User, error)
 }
 
 type OIDCLogoutState struct {
@@ -458,14 +460,11 @@ func (service *OIDCLoginService) authenticateExchange(ctx context.Context, excha
 		}, ErrOIDCLinkRequiresConfirmation
 	}
 
-	if err := service.linkIdentity(ctx, user.ID, claims, loginTime); err != nil {
-		return OIDCLoginResult{RefusedAccountEmail: user.Email}, err
-	}
-
+	// The identity was stored with the account.
 	return OIDCLoginResult{
 		User:            user,
 		NewlyLinked:     true,
-		AutoProvisioned: autoProvisioned,
+		AutoProvisioned: true,
 	}, nil
 }
 
@@ -517,8 +516,8 @@ func (service *OIDCLoginService) ConfirmAndLinkIdentity(ctx context.Context, tar
 	// An explicit link changes how an existing account can be entered, so it
 	// bumps AuthSessionVersion in the same write (session invalidation
 	// invariant); the caller re-issues its own session afterwards. The
-	// auto-provision path keeps linkIdentity: that account was created by this
-	// very sign-in and has no earlier session to revoke.
+	// auto-provision path bumps nothing: that account is created in the same
+	// write as its identity and has no earlier session to revoke.
 	identity := newOIDCIdentityRecord(targetUserID, claims, linkTime)
 	if err := service.identities.CreateAndRevokeSessions(ctx, &identity, expectedSessionVersion); err != nil {
 		// A fence outcome is kept whole and checked first. A refusal (WEB-464),
@@ -787,7 +786,7 @@ func (service *OIDCLoginService) resolveUserForClaims(ctx context.Context, claim
 	if !claims.EmailVerified || normalizedEmail == "" {
 		return models.User{}, false, ErrOIDCAccountUnavailable
 	}
-	return service.findOrProvisionUser(ctx, normalizedEmail, loginTime)
+	return service.findOrProvisionUser(ctx, normalizedEmail, claims, loginTime)
 }
 
 // findUserByEmail refuses an address two accounts share with the answer
@@ -808,7 +807,7 @@ func (service *OIDCLoginService) findUserByEmail(ctx context.Context, normalized
 
 // findOrProvisionUser answers an account whose role it refuses with that
 // account beside the error, so the refusal can be logged against it.
-func (service *OIDCLoginService) findOrProvisionUser(ctx context.Context, normalizedEmail string, loginTime time.Time) (models.User, bool, error) {
+func (service *OIDCLoginService) findOrProvisionUser(ctx context.Context, normalizedEmail string, claims security.OIDCClaims, loginTime time.Time) (models.User, bool, error) {
 	user, found, err := service.findUserByEmail(ctx, normalizedEmail)
 	if err != nil {
 		return models.User{}, false, err
@@ -822,13 +821,19 @@ func (service *OIDCLoginService) findOrProvisionUser(ctx context.Context, normal
 	if !service.config.AllowsAutoProvision(normalizedEmail) || service.provisioner == nil {
 		return models.User{}, false, ErrOIDCAccountUnavailable
 	}
-	return service.autoProvisionOrLookupUser(ctx, normalizedEmail, loginTime)
+	return service.autoProvisionOrLookupUser(ctx, normalizedEmail, claims, loginTime)
 }
 
-func (service *OIDCLoginService) autoProvisionOrLookupUser(ctx context.Context, normalizedEmail string, loginTime time.Time) (models.User, bool, error) {
-	user, err := service.provisioner.AutoProvisionOwnerAccount(ctx, normalizedEmail, loginTime)
+func (service *OIDCLoginService) autoProvisionOrLookupUser(ctx context.Context, normalizedEmail string, claims security.OIDCClaims, loginTime time.Time) (models.User, bool, error) {
+	if !hasIdentityKey(claims) {
+		return models.User{}, false, ErrOIDCLinkFailed
+	}
+	user, err := service.provisioner.AutoProvisionOwnerAccount(ctx, normalizedEmail, newOIDCIdentityRecord(0, claims, loginTime), loginTime)
 	if err == nil {
 		return user, true, nil
+	}
+	if errors.Is(err, ErrRegistrationIdentity) {
+		return models.User{}, false, ErrOIDCLinkFailed
 	}
 	// Closed registration refuses with the answer an address an account holds
 	// gets (WEB-493): a distinct reply here would tell any user of the
@@ -852,17 +857,6 @@ func (service *OIDCLoginService) autoProvisionOrLookupUser(ctx context.Context, 
 		return user, false, ErrOIDCAccountUnavailable
 	}
 	return user, false, nil
-}
-
-func (service *OIDCLoginService) linkIdentity(ctx context.Context, userID uint, claims security.OIDCClaims, linkTime time.Time) error {
-	if userID == 0 || !hasIdentityKey(claims) {
-		return ErrOIDCLinkFailed
-	}
-	identity := newOIDCIdentityRecord(userID, claims, linkTime)
-	if err := service.identities.Create(ctx, &identity); err != nil {
-		return ErrOIDCLinkFailed
-	}
-	return nil
 }
 
 func newOIDCIdentityRecord(userID uint, claims security.OIDCClaims, linkTime time.Time) models.OIDCIdentity {
