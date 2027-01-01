@@ -124,6 +124,12 @@ func TestUsersDeleteWriteErrorNamesWhatHappened(t *testing.T) {
 			if outcome := operatorOutcomeForError(got); outcome != testCase.wantOutcome {
 				t.Fatalf("expected journal outcome %q, got %q", testCase.wantOutcome, outcome)
 			}
+			// The journal drops its target, and the operator is sent to the list,
+			// whenever the account changed.
+			changed := errors.Is(testCase.err, models.ErrShownAccountChanged)
+			if errors.Is(got, models.ErrShownAccountChanged) != changed || strings.Contains(got.Error(), "ovumcy users list") != changed {
+				t.Fatalf("account changed = %t, but the error reads %v", changed, got)
+			}
 		})
 	}
 }

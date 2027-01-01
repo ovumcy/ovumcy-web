@@ -35,6 +35,48 @@ func TestDeleteAccountAndRelatedDataErasesOnlyTheShownAccount(t *testing.T) {
 	})
 }
 
+// A change of the account that is still uncommitted when the erasure starts is
+// waited for and judged, not read past: on PostgreSQL a read without the row
+// lock would see the account as shown and then erase the changed one. SQLite
+// admits one writer at a time, so the two cannot overlap there.
+func TestDeleteAccountAndRelatedDataWaitsForAChangeInFlightOnPostgres(t *testing.T) {
+	database := openPostgresForMigrationBootstrapTest(t, startPostgresTestConfig(t))
+	repo := NewUserRepository(database)
+	userID := (&sessionVersionFixture{t: t, database: database}).seed(1)
+	shown := shownAccountForTest(t, database, userID)
+
+	change := database.Begin()
+	requireNoErr(t, change.Error, "begin the change")
+	// A rollback after the commit below is a no-op.
+	t.Cleanup(func() { change.Rollback() })
+	requireNoErr(t, change.Model(&models.User{}).Where("id = ?", userID).Update("email", "moved@example.com").Error, "change the address")
+
+	erased := make(chan error, 1)
+	go func() { erased <- repo.DeleteAccountAndRelatedData(context.Background(), shown) }()
+
+	var waiting int64
+	for deadline := time.Now().Add(30 * time.Second); waiting == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the erasure never waited for the change in flight")
+		}
+		requireNoErr(t, database.Raw(`SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting).Error, "read pg_stat_activity")
+	}
+	requireNoErr(t, change.Commit().Error, "commit the change")
+
+	select {
+	case err := <-erased:
+		if !errors.Is(err, models.ErrShownAccountChanged) {
+			t.Fatalf("expected ErrShownAccountChanged, got %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the erasure did not finish after the change committed")
+	}
+	if users := countWhere(t, database, &models.User{}, "id = ?", userID); users != 1 {
+		t.Fatalf("the changed account must stay, found %d", users)
+	}
+}
+
 func assertOperatorErasureTakesOnlyTheShownAccount(t *testing.T, database *gorm.DB) {
 	t.Helper()
 	ctx := context.Background()
