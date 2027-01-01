@@ -37,8 +37,11 @@ func setupDay(day int) time.Time {
 // 12 December and lasts five days.
 func newSetupDaysAccount(t *testing.T, open func(*testing.T) (*DayService, *gorm.DB), autoFill bool) setupDaysAccount {
 	t.Helper()
-	dayService, database := open(t)
+	_, database := open(t)
 	repositories := db.NewRepositories(database)
+	dayService := NewDayServiceWithTx(repositories.DailyLogs, repositories.Users, func(ctx context.Context, fn func(DayLogRepository) error) error {
+		return repositories.DailyLogs.WithinTransaction(ctx, func(tx *db.DailyLogRepository) error { return fn(tx) })
+	})
 	symptomService := NewSymptomService(repositories.Symptoms)
 	user := createDayServiceTestUser(t, database, "restore-after-setup@example.com")
 	if err := repositories.Users.UpdateByID(context.Background(), user.ID, map[string]any{
@@ -190,7 +193,7 @@ func restoreFillsTheDaysTheSetupWrote(t *testing.T, open func(*testing.T) (*DayS
 			`{"date":"2026-12-15","period":true,"flow":"none"}`,
 			`{"date":"2026-12-16","period":true,"flow":"none"}`,
 		), ImportResult{Skipped: 5})
-		if _, err := account.days.UpsertDayEntryWithAutoFillAt(ownerCtx(account.userID), account.userID, setupDay(12), DayEntryInput{}, setupDaysNow, time.UTC); err != nil {
+		if _, err := account.days.UpsertDayEntryWithAutoFillAt(ownerCtx(account.userID), account.userID, setupDay(12), DayEntryInput{Flow: models.FlowNone}, setupDaysNow, time.UTC); err != nil {
 			t.Fatalf("un-tick the period: %v", err)
 		}
 		for _, day := range account.stored() {
@@ -275,7 +278,7 @@ func TestARestoreNeverTouchesADayThePersonWrote(t *testing.T) {
 
 	t.Run("a start marked by hand on the day the account names", func(t *testing.T) {
 		account := newSetupDaysAccount(t, newDayServiceIntegration, false)
-		if err := account.days.DeleteDailyLogByDate(context.Background(), account.userID, setupDay(12), time.UTC); err != nil {
+		if err := account.days.DeleteDailyLogByDate(ownerCtx(account.userID), account.userID, setupDay(12), time.UTC); err != nil {
 			t.Fatalf("delete the setup's day: %v", err)
 		}
 		if err := account.days.MarkCycleStartManually(ownerCtx(account.userID), account.userID, setupDay(12), setupDaysNow, time.UTC, ManualCycleStartOptions{}); err != nil {
