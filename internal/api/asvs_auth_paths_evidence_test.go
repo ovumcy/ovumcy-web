@@ -515,7 +515,12 @@ func TestASVS_V7_4_2_DeletingAnAccountEndsEverySession(t *testing.T) {
 			}
 		}},
 		{"by the operator", func(t *testing.T, ctx settingsSecurityTestContext) {
-			if err := db.NewUserRepository(ctx.database).DeleteAccountAndRelatedData(context.Background(), ctx.user.ID); err != nil {
+			operator := services.NewOperatorUserService(db.NewUserRepository(ctx.database), nil)
+			shown, err := operator.GetUserByID(context.Background(), ctx.user.ID)
+			if err != nil {
+				t.Fatalf("look up the account: %v", err)
+			}
+			if err := operator.DeleteShownUser(context.Background(), shown); err != nil {
 				t.Fatalf("delete the account: %v", err)
 			}
 		}},

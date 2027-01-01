@@ -87,7 +87,12 @@ func TestOIDCSignInWritesALogoutStateAccountErasureCanReach(t *testing.T) {
 	if count := countLogoutStates(t, database, sessionID); count != 1 {
 		t.Fatalf("expected exactly one persisted logout state before erasure, got %d", count)
 	}
-	if err := repositories.Users.DeleteAccountAndRelatedData(ctx, owner.ID); err != nil {
+	operator := NewOperatorUserService(repositories.Users, nil)
+	shown, err := operator.GetUserByID(ctx, owner.ID)
+	if err != nil {
+		t.Fatalf("look up the account: %v", err)
+	}
+	if err := operator.DeleteShownUser(ctx, shown); err != nil {
 		t.Fatalf("erase the account: %v", err)
 	}
 	if count := countLogoutStates(t, database, sessionID); count != 0 {

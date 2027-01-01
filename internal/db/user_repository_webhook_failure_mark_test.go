@@ -162,7 +162,7 @@ func TestAccountDeletionLeavesNoFailureRecord(t *testing.T) {
 	repo := openWebhookRepoForTest(t)
 	user := createUserForTimezoneTest(t, repo, "wh-failure-delete@example.com")
 	seedWebhookFailureForTest(t, repo, user.ID)
-	if err := repo.DeleteAccountAndRelatedData(context.Background(), user.ID); err != nil {
+	if err := repo.DeleteAccountAndRelatedData(context.Background(), shownAccountForTest(t, repo.database, user.ID)); err != nil {
 		t.Fatalf("DeleteAccountAndRelatedData: %v", err)
 	}
 	var remaining int64

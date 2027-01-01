@@ -18,7 +18,7 @@ type stubOperatorUserRepo struct {
 	found           bool
 	findErr         error
 	deleteErr       error
-	deletedUserID   uint
+	deletedAccount  models.OperatorUserSummary
 	deleteWasCalled bool
 	createErr       error
 	createWasCalled bool
@@ -87,9 +87,9 @@ func (stub *stubOperatorUserRepo) SetUserEmailByIDAndRevokeSessions(_ context.Co
 	return stub.setEmailChanged, stub.setEmailErr
 }
 
-func (stub *stubOperatorUserRepo) DeleteAccountAndRelatedData(ctx context.Context, userID uint) error {
+func (stub *stubOperatorUserRepo) DeleteAccountAndRelatedData(_ context.Context, shown models.OperatorUserSummary) error {
 	stub.deleteWasCalled = true
-	stub.deletedUserID = userID
+	stub.deletedAccount = shown
 	return stub.deleteErr
 }
 
@@ -174,8 +174,7 @@ func TestOperatorUserServiceGetUserByEmailNormalizesInput(t *testing.T) {
 // shared resolveUniqueUserByEmail behaviour at this call site: two rows on
 // one mailbox (the shape RenormalizeUserEmail leaves standing) must be
 // refused, naming both ids, rather than resolved to whichever the repository
-// happens to return first. DeleteUserByEmail inherits this because it calls
-// GetUserByEmail.
+// happens to return first.
 func TestOperatorUserServiceGetUserByEmailRefusesAnAmbiguousAddress(t *testing.T) {
 	t.Parallel()
 
@@ -195,75 +194,23 @@ func TestOperatorUserServiceGetUserByEmailRefusesAnAmbiguousAddress(t *testing.T
 	if got, want := ambiguous.IDs, []uint{5, 18}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("expected ambiguous ids %v, got %v", want, got)
 	}
-
-	if _, err := service.DeleteUserByEmail(context.Background(), "owner@example.com"); !errors.As(err, &ambiguous) {
-		t.Fatalf("expected DeleteUserByEmail to inherit the ambiguity refusal, got %v", err)
-	}
-	if repo.deleteWasCalled {
-		t.Fatal("did not expect a delete write on an ambiguous address")
-	}
 }
 
-func TestOperatorUserServiceDeleteUserByEmail(t *testing.T) {
+func TestOperatorUserServiceGetUserByEmailErrors(t *testing.T) {
 	t.Parallel()
 
-	repo := &stubOperatorUserRepo{
-		user:  models.User{ID: 9, Email: "owner@example.com", Role: models.RoleOwner},
-		found: true,
-	}
-	service := NewOperatorUserService(repo, nil)
-
-	user, err := service.DeleteUserByEmail(context.Background(), "owner@example.com")
-	if err != nil {
-		t.Fatalf("DeleteUserByEmail() unexpected error: %v", err)
-	}
-	if !repo.deleteWasCalled || repo.deletedUserID != 9 {
-		t.Fatalf("expected delete for user id 9, got called=%t id=%d", repo.deleteWasCalled, repo.deletedUserID)
-	}
-	if user.ID != 9 || user.Email != "owner@example.com" {
-		t.Fatalf("unexpected deleted user summary: %#v", user)
-	}
-}
-
-func TestOperatorUserServiceDeleteUserByEmailErrors(t *testing.T) {
-	t.Parallel()
-
-	testCases := []struct {
-		name string
-		repo *stubOperatorUserRepo
-		err  error
+	for name, testCase := range map[string]struct {
+		email string
+		want  error
 	}{
-		{
-			name: "invalid email",
-			repo: &stubOperatorUserRepo{},
-			err:  ErrOperatorUserEmailInvalid,
-		},
-		{
-			name: "not found",
-			repo: &stubOperatorUserRepo{},
-			err:  ErrOperatorUserNotFound,
-		},
-		{
-			name: "delete failed",
-			repo: &stubOperatorUserRepo{
-				user:      models.User{ID: 10, Email: "owner@example.com"},
-				found:     true,
-				deleteErr: errors.New("db down"),
-			},
-			err: ErrOperatorUserDeleteFailed,
-		},
-	}
+		"invalid email": {email: "not-an-email", want: ErrOperatorUserEmailInvalid},
+		"not found":     {email: "owner@example.com", want: ErrOperatorUserNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	for _, testCase := range testCases {
-
-		t.Run(testCase.name, func(t *testing.T) {
-			service := NewOperatorUserService(testCase.repo, nil)
-			_, err := service.DeleteUserByEmail(context.Background(), "not-an-email")
-			if testCase.name != "invalid email" {
-				_, err = service.DeleteUserByEmail(context.Background(), "owner@example.com")
-			}
-			if !errors.Is(err, testCase.err) {
-				t.Fatalf("expected error %v, got %v", testCase.err, err)
+			if _, err := NewOperatorUserService(&stubOperatorUserRepo{}, nil).GetUserByEmail(context.Background(), testCase.email); !errors.Is(err, testCase.want) {
+				t.Fatalf("expected error %v, got %v", testCase.want, err)
 			}
 		})
 	}
@@ -577,61 +524,50 @@ func TestOperatorUserServiceSetEmailByIDErrors(t *testing.T) {
 	}
 }
 
-func TestOperatorUserServiceDeleteUserByID(t *testing.T) {
+// The erasure gets the account the operator was shown, whole: the repository
+// judges the row by it, so the service must not look anything up again.
+func TestOperatorUserServiceDeletesTheShownAccount(t *testing.T) {
 	t.Parallel()
 
 	repo := &stubOperatorUserRepo{
-		user:  models.User{ID: 9, Email: "second account <dup@example.com>", Role: models.RoleOwner},
+		user:  models.User{ID: 9, Email: "second account <dup@example.com>", Role: models.RoleOwner, CreatedAt: time.Date(2026, time.March, 1, 10, 0, 0, 0, time.UTC)},
 		found: true,
 	}
 	service := NewOperatorUserService(repo, nil)
-
-	user, err := service.DeleteUserByID(context.Background(), 9)
+	shown, err := service.GetUserByID(context.Background(), 9)
 	if err != nil {
-		t.Fatalf("DeleteUserByID() unexpected error: %v", err)
+		t.Fatalf("GetUserByID() unexpected error: %v", err)
 	}
-	if !repo.deleteWasCalled || repo.deletedUserID != 9 {
-		t.Fatalf("expected delete for user id 9, got called=%t id=%d", repo.deleteWasCalled, repo.deletedUserID)
+
+	// From here on the lookups answer for somebody else.
+	repo.user = models.User{ID: 10, Email: "second account <dup@example.com>"}
+	if err := service.DeleteShownUser(context.Background(), shown); err != nil {
+		t.Fatalf("DeleteShownUser() unexpected error: %v", err)
 	}
-	// The summary carries the STORED identity, which is what the CLI puts in
-	// front of the operator before it erases anything.
-	if user.Email != "second account <dup@example.com>" {
-		t.Fatalf("unexpected deleted user summary: %#v", user)
+	want := models.OperatorUserSummary{ID: 9, Email: "second account <dup@example.com>", Role: models.RoleOwner, CreatedAt: time.Date(2026, time.March, 1, 10, 0, 0, 0, time.UTC)}
+	if !repo.deleteWasCalled || repo.deletedAccount != want {
+		t.Fatalf("expected the shown account to reach the erasure, got called=%t account=%#v", repo.deleteWasCalled, repo.deletedAccount)
 	}
 }
 
-func TestOperatorUserServiceDeleteUserByIDErrors(t *testing.T) {
+func TestOperatorUserServiceDeleteShownUserErrors(t *testing.T) {
 	t.Parallel()
 
-	testCases := []struct {
-		name   string
-		userID uint
-		repo   *stubOperatorUserRepo
-		want   error
-	}{
-		{name: "missing id", userID: 0, repo: &stubOperatorUserRepo{}, want: ErrOperatorUserIDRequired},
-		{name: "unknown id", userID: 9, repo: &stubOperatorUserRepo{}, want: ErrOperatorUserNotFound},
-		{
-			name: "delete failed", userID: 9,
-			repo: &stubOperatorUserRepo{user: models.User{ID: 9, Email: "owner@example.com"}, found: true, deleteErr: errors.New("db down")},
-			want: ErrOperatorUserDeleteFailed,
-		},
+	repo := &stubOperatorUserRepo{}
+	if err := NewOperatorUserService(repo, nil).DeleteShownUser(context.Background(), models.OperatorUserSummary{}); !errors.Is(err, ErrOperatorUserIDRequired) || repo.deleteWasCalled {
+		t.Fatalf("an account without an id must be refused before the erasure, got err=%v called=%t", err, repo.deleteWasCalled)
 	}
 
-	for _, testCase := range testCases {
+	unknown := &stubOperatorUserRepo{}
+	if _, err := NewOperatorUserService(unknown, nil).GetUserByID(context.Background(), 9); !errors.Is(err, ErrOperatorUserNotFound) {
+		t.Fatalf("expected ErrOperatorUserNotFound for an unknown id, got %v", err)
+	}
 
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			service := NewOperatorUserService(testCase.repo, nil)
-			_, err := service.DeleteUserByID(context.Background(), testCase.userID)
-			if !errors.Is(err, testCase.want) {
-				t.Fatalf("expected %v, got %v", testCase.want, err)
-			}
-			// An id that never resolved must not reach the erasure.
-			if testCase.want != ErrOperatorUserDeleteFailed && testCase.repo.deleteWasCalled {
-				t.Fatal("expected no erasure on a failed lookup")
-			}
-		})
+	for _, cause := range []error{errors.New("db down"), models.ErrShownAccountChanged} {
+		failing := &stubOperatorUserRepo{deleteErr: cause}
+		err := NewOperatorUserService(failing, nil).DeleteShownUser(context.Background(), models.OperatorUserSummary{ID: 9})
+		if !errors.Is(err, ErrOperatorUserDeleteFailed) || !errors.Is(err, cause) {
+			t.Fatalf("expected a failed delete that keeps its cause %v, got %v", cause, err)
+		}
 	}
 }

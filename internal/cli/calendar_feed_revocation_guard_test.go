@@ -22,8 +22,7 @@ const revocationGuardServicesPackage = "github.com/ovumcy/ovumcy-web/internal/se
 // The reasons are the point. An exemption or an omission without one is how
 // this guard would quietly become a list of whatever was easiest to gate.
 var revokingServiceCalls = map[string]string{
-	"(*" + revocationGuardServicesPackage + ".OperatorUserService).DeleteUserByID":             "OperatorUserService.deleteUser calls DeleteAccountAndRelatedData: the erased row takes its armed feed with it, and a restore brings both back together",
-	"(*" + revocationGuardServicesPackage + ".OperatorUserService).DeleteUserByEmail":          "the address-addressed form of the same erasure, reaching the same DeleteAccountAndRelatedData",
+	"(*" + revocationGuardServicesPackage + ".OperatorUserService).DeleteShownUser":            "calls DeleteAccountAndRelatedData: the erased row takes its armed feed with it, and a restore brings both back together",
 	"(*" + revocationGuardServicesPackage + ".AuthService).ForceResetPasswordByID":             "AuthService.forceResetPassword calls ForceResetPasswordAndRevokeSessions, which force-clears the three calendar-feed access columns in the same statement",
 	"(*" + revocationGuardServicesPackage + ".WebhookSettingsCLIService).ApplyWebhookSettings": "a non-preview call reaches SaveWebhookSettings, which can disable, clear or replace the endpoint; withdrawn only in the database, a restore hands it back to notify (WEB-414). Previews go through PreviewWebhookSettings",
 	"(*" + revocationGuardServicesPackage + ".OperatorUserService).SetEmailByID":               "re-homes the login identity and bumps AuthSessionVersion in the same write; recorded only in the database, a restore revives every session it revoked (WEB-418)",
@@ -50,9 +49,8 @@ var gateBeforeWriteCallbacks = map[string]string{
 // close — and nothing else in the suite would notice.
 //
 // The check follows calls through package-local helpers, resolved by
-// declaration, because the call that erases the row does not sit in the
-// function that gates: runUsersDelete gates and then calls
-// usersDeleteOptions.delete, which is where DeleteUserByID actually appears.
+// declaration, so a revoking call moved out of the function that gates is
+// still judged by its callers.
 func TestEveryFeedRevokingCLICallPassesTheFenceGate(t *testing.T) {
 	if testpackages.Isolate(t) {
 		return
@@ -118,8 +116,10 @@ func TestEveryFeedRevokingCLICallPassesTheFenceGate(t *testing.T) {
 		}
 	}
 	// The load-bearing call sites, by name: the two session-only revocations
-	// must be judged where they actually sit, not merely somewhere.
+	// and the erasure must be judged where they actually sit, not merely
+	// somewhere.
 	for function, method := range map[string]string{
+		"runUsersDelete":   "(*" + revocationGuardServicesPackage + ".OperatorUserService).DeleteShownUser",
 		"linkOIDCIdentity": "(*" + revocationGuardServicesPackage + ".OIDCLoginService).ConfirmAndLinkIdentity",
 		"runUsersSetEmail": "(*" + revocationGuardServicesPackage + ".OperatorUserService).SetEmailByID",
 	} {

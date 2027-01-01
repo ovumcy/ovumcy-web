@@ -23,7 +23,7 @@ func TestDeletingTheLastAccountReopensFirstOwnerSignUp(t *testing.T) {
 		t.Fatalf("a second sign-up while the account exists must be refused as AccountsExistError, got %v", err)
 	}
 
-	if err := repo.DeleteAccountAndRelatedData(ctx, first.ID); err != nil {
+	if err := repo.DeleteAccountAndRelatedData(ctx, shownAccountForTest(t, repo.database, first.ID)); err != nil {
 		t.Fatalf("delete the only account: %v", err)
 	}
 	count, err := repo.CountUsers(ctx)

@@ -58,6 +58,11 @@ var (
 	// outlives that revocation.
 	ErrAuthSessionVersionChanged = errors.New("auth session version changed since it was read")
 
+	// ErrShownAccountChanged reports that the operator's erasure did not find
+	// the account it was handed: the row is gone, or its id now carries another
+	// address, role or creation time. Nothing was erased.
+	ErrShownAccountChanged = errors.New("the account has changed or is gone since the command looked it up")
+
 	// ErrCalendarFeedChanged reports that a mint named a calendar link state the
 	// account no longer has: another link was created, or this one removed,
 	// since the page that asked was rendered. Nothing was written.

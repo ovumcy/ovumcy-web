@@ -2782,9 +2782,13 @@ func (repo *UserRepository) ClearAllDataAndResetSettings(ctx context.Context, us
 
 // DeleteAccountAndRelatedData is the operator's erasure (the CLI
 // `ovumcy users delete` path): no session stands behind it, so it erases whatever
-// session version the row holds. The owner's own erasure goes through
+// session version the row holds. What binds it instead is shown, the account the
+// command looked up and put before the operator: a row that is no longer that
+// account (OperatorUserSummary.SameAccount), or is gone, is left alone and the
+// result is models.ErrShownAccountChanged. The owner's own erasure goes through
 // DeleteAccountFromAuthSessionVersion.
-func (repo *UserRepository) DeleteAccountAndRelatedData(ctx context.Context, userID uint) error {
+func (repo *UserRepository) DeleteAccountAndRelatedData(ctx context.Context, shown models.OperatorUserSummary) error {
+	userID := shown.ID
 	// A zero id erases nothing, and the fence advance below would then record
 	// a removal no owner caused.
 	if err := requireUserOwnerID(userID); err != nil {
@@ -2801,8 +2805,12 @@ func (repo *UserRepository) DeleteAccountAndRelatedData(ctx context.Context, use
 		// refusal cannot fire here; it stays the way the owner scope is built.
 		owner, _ := scopedUserUpdateTx(tx, userID)
 		var locked []models.User
-		if err := owner.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).Select("id").Find(&locked).Error; err != nil {
+		if err := owner.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).Select("id", "email", "role", "created_at").Find(&locked).Error; err != nil {
 			return err
+		}
+		// Judged under that lock, so no change fits between this and the delete.
+		if len(locked) != 1 || !shown.SameAccount(locked[0]) {
+			return models.ErrShownAccountChanged
 		}
 		if err := deleteAccountChildRowsTx(tx, userID); err != nil {
 			return err

@@ -40,7 +40,9 @@ type OperatorUserRepository interface {
 	ExistsByNormalizedEmail(ctx context.Context, email string) (bool, error)
 	ExistsByNormalizedEmailExcludingUser(ctx context.Context, email string, excludeUserID uint) (bool, error)
 	SetUserEmailByIDAndRevokeSessions(ctx context.Context, userID uint, fromEmail string, toEmail string) (bool, error)
-	DeleteAccountAndRelatedData(ctx context.Context, userID uint) error
+	// DeleteAccountAndRelatedData erases shown's account, or nothing and
+	// models.ErrShownAccountChanged when the row is no longer that account.
+	DeleteAccountAndRelatedData(ctx context.Context, shown models.OperatorUserSummary) error
 	CreateUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error
 }
 
@@ -111,34 +113,23 @@ func (service *OperatorUserService) GetUserByID(ctx context.Context, userID uint
 	return operatorUserSummaryFromUser(user), nil
 }
 
-func (service *OperatorUserService) DeleteUserByEmail(ctx context.Context, email string) (models.OperatorUserSummary, error) {
-	userSummary, err := service.GetUserByEmail(ctx, email)
-	if err != nil {
-		return models.OperatorUserSummary{}, err
+// DeleteShownUser erases the account shown came from, and only that one: shown
+// is what GetUserByEmail or GetUserByID returned and the operator confirmed. It
+// takes no address, because an address looked up again can name another account
+// by then. An account that changed or went meanwhile is models.ErrShownAccountChanged,
+// with nothing erased.
+func (service *OperatorUserService) DeleteShownUser(ctx context.Context, shown models.OperatorUserSummary) error {
+	if shown.ID == 0 {
+		return ErrOperatorUserIDRequired
 	}
-
-	return service.deleteUser(ctx, userSummary)
-}
-
-func (service *OperatorUserService) DeleteUserByID(ctx context.Context, userID uint) (models.OperatorUserSummary, error) {
-	userSummary, err := service.GetUserByID(ctx, userID)
-	if err != nil {
-		return models.OperatorUserSummary{}, err
-	}
-
-	return service.deleteUser(ctx, userSummary)
-}
-
-func (service *OperatorUserService) deleteUser(ctx context.Context, userSummary models.OperatorUserSummary) (models.OperatorUserSummary, error) {
-	if deleteErr := service.users.DeleteAccountAndRelatedData(ctx, userSummary.ID); deleteErr != nil {
+	if err := service.users.DeleteAccountAndRelatedData(ctx, shown); err != nil {
 		// %w on both: the delete advances the calendar-feed restore fence
-		// inside its own transaction, so deleteErr may be the fence's refusal
-		// or its half-advanced outcome, which the operator CLI classifies with
+		// inside its own transaction, so err may be the fence's refusal or its
+		// half-advanced outcome, which the operator CLI classifies with
 		// errors.Is/errors.As — a %v here would flatten it into text.
-		return models.OperatorUserSummary{}, fmt.Errorf("%w: %w", ErrOperatorUserDeleteFailed, deleteErr)
+		return fmt.Errorf("%w: %w", ErrOperatorUserDeleteFailed, err)
 	}
-
-	return userSummary, nil
+	return nil
 }
 
 // SetEmailByID re-homes one account to a new address. It is the repair path for
@@ -200,7 +191,7 @@ func (service *OperatorUserService) SetEmailByID(ctx context.Context, userID uin
 		if isRegistrationUniqueConstraintError(err) && !errors.Is(err, ErrCalendarFeedFenceHalfAdvanced) {
 			return models.OperatorUserSummary{}, models.OperatorUserSummary{}, ErrOperatorUserEmailExists
 		}
-		// %w on both, for the reason deleteUser gives: the re-home advances
+		// %w on both, for the reason DeleteShownUser gives: the re-home advances
 		// the restore fence inside its own transaction.
 		return models.OperatorUserSummary{}, models.OperatorUserSummary{}, fmt.Errorf("%w: %w", ErrOperatorUserSetEmailFailed, err)
 	}

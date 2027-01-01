@@ -127,7 +127,7 @@ func TestAZeroOwnerRevocationNeverAdvancesTheFence(t *testing.T) {
 	// Account erasure and clear-data advance the fence ahead of their write, as
 	// a removal of the owner's feed; a zero id removes no feed, so the refusal
 	// has to come before the advance.
-	if err := repo.DeleteAccountAndRelatedData(ctx, 0); !errors.Is(err, ErrUserOwnerRequired) {
+	if err := repo.DeleteAccountAndRelatedData(ctx, models.OperatorUserSummary{}); !errors.Is(err, ErrUserOwnerRequired) {
 		t.Fatalf("DeleteAccountAndRelatedData must refuse a zero owner, got %v", err)
 	}
 	if err := repo.ClearAllDataAndResetSettings(ctx, 0, 1); !errors.Is(err, ErrUserOwnerRequired) {
@@ -371,7 +371,7 @@ func TestAnErasureFenceFailureNeverRefusesTheWrite(t *testing.T) {
 		{
 			name: "DeleteAccountAndRelatedData",
 			run: func(userID uint) error {
-				return repo.DeleteAccountAndRelatedData(ctx, userID)
+				return repo.DeleteAccountAndRelatedData(ctx, shownAccountForTest(t, repo.database, userID))
 			},
 		},
 		{
