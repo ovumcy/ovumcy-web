@@ -225,6 +225,59 @@ func TestFailureReportHintsAtTheLeadingMarkerTrap(t *testing.T) {
 	}
 }
 
+func TestUnmeasuredLinesNamesStatementsTheProfileNeverListed(t *testing.T) {
+	t.Chdir(t.TempDir())
+	write := func(name, source string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("logic.go", `package p
+
+type shape struct{ sides int }
+
+func count(s shape) int {
+	return s.sides
+}
+
+func empty() {}
+
+var double = func(n int) int {
+	return 2 * n
+}
+
+func wired() {
+	panic("unreachable") // codecov:ignore
+}
+`)
+	write("other_platform.go", "//go:build neverbuilt\n\npackage p\n\nfunc f() int {\n\treturn 1\n}\n")
+
+	cases := []struct {
+		name  string
+		file  string
+		lines []int
+		want  []string
+	}{
+		{"a statement", "logic.go", []int{6}, []string{"logic.go:6"}},
+		{"a statement in a package-level closure", "logic.go", []int{12}, []string{"logic.go:12"}},
+		{"declarations and an empty body", "logic.go", []int{1, 3, 9}, nil},
+		{"a marked line", "logic.go", []int{16}, nil},
+		{"a file this platform does not build", "other_platform.go", []int{6}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := unmeasuredLines(c.file, c.lines)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("unmeasuredLines(%s, %v) = %v, want %v", c.file, c.lines, got, c.want)
+			}
+		})
+	}
+}
+
 func TestReadModulePath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "go.mod")
 	if err := os.WriteFile(path, []byte("module github.com/ovumcy/ovumcy-web\n\ngo 1.26.4\n"), 0o600); err != nil {

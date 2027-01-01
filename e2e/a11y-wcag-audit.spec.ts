@@ -7,7 +7,12 @@ import {
   readRecoveryCode,
   registerOwnerViaUI,
 } from './support/auth-helpers';
-import { applyTheme, expectTextContrastAA, measureTextContrast } from './support/contrast-helpers';
+import {
+  applyTheme,
+  expectTextContrastAA,
+  measureOverlayContrast,
+  measureTextContrast,
+} from './support/contrast-helpers';
 import { openLanguageMenu } from './support/language-helpers';
 import { revealSettingsSection } from './support/settings-section-helpers';
 import { isoToday, markCycleStart, shiftISODate } from './support/stats-helpers';
@@ -90,6 +95,29 @@ test.describe('WCAG AA audit regressions', () => {
     for (const stop of measurement!.stops) {
       expect(stop.ratio).toBe(1);
     }
+  });
+
+  test('the overlay contrast helper refuses an overlay that paints nothing', async ({ page }) => {
+    await page.setContent(`
+      <style>
+        .cell {
+          display: inline-block;
+          width: 20px;
+          height: 20px;
+          background-color: rgb(255, 255, 255);
+        }
+        .blank { background-image: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0)); }
+        .hatch { background-image: linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0)); }
+      </style>
+      <span class="cell blank"></span><span class="cell hatch"></span>
+    `);
+
+    await expect(measureOverlayContrast(page.locator('.blank'), 'blank overlay')).rejects.toThrow(
+      /nothing was measured/
+    );
+    const hatch = await measureOverlayContrast(page.locator('.hatch'), 'hatch overlay');
+    expect(hatch.stops, 'only the painted stop is measured').toHaveLength(1);
+    expect(hatch.worstRatio).toBeCloseTo(21, 5);
   });
 
   test('calendar phase cells keep day numbers above WCAG AA in both themes', async ({ page }) => {

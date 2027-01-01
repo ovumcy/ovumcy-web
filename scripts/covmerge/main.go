@@ -22,7 +22,9 @@
 // merged profile that quietly disagrees with the source is worse than no
 // profile at all: a mode line that differs between inputs, the same block
 // carrying a different statement count in two inputs, and a line this command
-// cannot parse. `-expect` refuses the failure that leaves no trace at all — an
+// cannot parse. A profile that holds its mode line and no block is refused
+// too: with `-coverpkg` over the module every lane lists every block, so such
+// a lane measured nothing. `-expect` refuses the failure that leaves no trace at all — an
 // artifact that never arrived, which would silently merge fewer shards than
 // the matrix produced and read as a coverage drop in the consumers.
 //
@@ -192,6 +194,7 @@ func Accumulate(blocks map[blockKey]blockValue, profile, source string) (string,
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 
 	mode := ""
+	blockLines := 0
 	for lineNumber := 1; scanner.Scan(); lineNumber++ {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" {
@@ -212,6 +215,7 @@ func Accumulate(blocks map[blockKey]blockValue, profile, source string) (string,
 		if err != nil {
 			return "", fmt.Errorf("%s:%d: %w", source, lineNumber, err)
 		}
+		blockLines++
 
 		previous, seen := blocks[key]
 		if seen && previous.numStmt != numStmt {
@@ -239,6 +243,9 @@ func Accumulate(blocks map[blockKey]blockValue, profile, source string) (string,
 	}
 	if mode == "" {
 		return "", fmt.Errorf("%s: no mode line — not a Go coverage profile", source)
+	}
+	if blockLines == 0 {
+		return "", fmt.Errorf("%s: a mode line and no block — the lane measured nothing", source)
 	}
 
 	return mode, nil

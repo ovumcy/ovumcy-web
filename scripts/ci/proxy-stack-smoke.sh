@@ -333,9 +333,10 @@ signin_headers="$(client cat /tmp/signin.headers | tr -d '\r')"
 grep -qiE '^set-cookie: __Host-ovumcy_auth=[^;]+;.*secure' <<<"$signin_headers" \
   || fail "sign-in answered $code without a Secure __Host-ovumcy_auth cookie: $(grep -oiE '^(HTTP[^ ]* [0-9]+|location: .*|set-cookie: [a-z_-]+)' <<<"$signin_headers" | cut -c1-80 | tr '\n' '|')"
 signed_in="$(client "${curl_tls[@]}" -b /tmp/jar -o /dev/null -w '%{http_code} %{redirect_url}' "https://$host/dashboard")"
-case "$signed_in" in
-  *"/login"*) fail "the session cookie was not accepted: /dashboard answered '$signed_in'" ;;
-esac
+# An account the operator just created has not been set up, so its dashboard leads
+# to the setup page: the one answer that shows the session was read.
+[ "$signed_in" = "303 https://$host/onboarding" ] \
+  || fail "the signed-in /dashboard answered '$signed_in', want '303 https://$host/onboarding'"
 
 # --- b) spoofed client addresses ----------------------------------------------
 # App level: every attempt names another address, and the limit still closes.

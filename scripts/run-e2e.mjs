@@ -8,6 +8,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { startLocalHTTPSProxy, startLocalOIDCProvider } from "./e2e-runtime.mjs";
+import { hasExited, stopChild } from "./stop-child.mjs";
 
 // Docker/container-level readiness (pg_isready, host port reachability). This
 // is a separate concern from app boot readiness below: Docker reporting the
@@ -230,48 +231,12 @@ function hasWorkersArg(args) {
   return false;
 }
 
-function onceExit(child) {
-  return new Promise((resolve) => {
-    child.once("exit", (code, signal) => {
-      resolve({ code, signal });
-    });
-  });
-}
-
-async function stopChild(child) {
-  if (!child || child.killed || child.exitCode !== null) {
-    return;
-  }
-
-  if (process.platform === "win32") {
-    await new Promise((resolve) => {
-      const killer = spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
-        cwd: repoRoot,
-        stdio: "ignore",
-      });
-      killer.once("exit", () => resolve());
-      killer.once("error", () => resolve());
-    });
-    return;
-  }
-
-  child.kill("SIGTERM");
-  const exited = await Promise.race([
-    onceExit(child).then(() => true),
-    delay(SHUTDOWN_TIMEOUT_MS).then(() => false),
-  ]);
-  if (!exited) {
-    child.kill("SIGKILL");
-    await onceExit(child);
-  }
-}
-
 async function waitForServer(url, child, timeoutMs) {
   const startedAt = Date.now();
 
   while (Date.now() - startedAt < timeoutMs) {
-    if (child.exitCode !== null) {
-      throw new Error(`App exited before readiness check (exit ${child.exitCode})`);
+    if (hasExited(child)) {
+      throw new Error(`App exited before readiness check (exit ${child.exitCode ?? child.signalCode})`);
     }
 
     try {
@@ -797,7 +762,7 @@ async function main() {
     try {
       await waitForServer(`${appURL}/login`, appProcess, appReadyTimeoutMs);
     } catch (error) {
-      appExitedBeforeReady = appProcess.exitCode !== null;
+      appExitedBeforeReady = hasExited(appProcess);
       throw error;
     }
 
@@ -817,7 +782,7 @@ async function main() {
       throw new Error(`Playwright failed with exit code ${result.code ?? "unknown"}`);
     }
   } finally {
-    await stopChild(appProcess);
+    await stopChild(appProcess, { timeoutMs: SHUTDOWN_TIMEOUT_MS });
     appProcess.stdout.unpipe(appLogStream);
     appProcess.stderr.unpipe(appLogStream);
     appLogStream.end();

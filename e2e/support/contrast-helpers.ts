@@ -448,6 +448,13 @@ export async function measureOverlayContrast(
       ratio: contrastRatio(flattened, surface),
     };
   });
+  if (stops.length === 0) {
+    // The minimum of no ratios is Infinity, which clears any threshold.
+    throw new Error(
+      `${label}: every stop of the overlay is fully transparent, so nothing was measured ` +
+        `(background-image: ${painted.backgroundImage})`
+    );
+  }
 
   return {
     label,
