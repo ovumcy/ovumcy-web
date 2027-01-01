@@ -172,8 +172,8 @@ var ownerSessionUncheckedWrites = map[string]string{
 	"(*services.AuthService).ResetPasswordAndRotateRecoveryCodeCAS -> (*db.UserRepository).UpdatePasswordRecoveryCodeAndRevokeSessionsCAS": "pre-session reset, compare-and-set; clear-data keeps credentials",
 	"(*services.AuthService).ResetPasswordKeepRecoveryCodeCAS -> (*db.UserRepository).UpdatePasswordKeepRecoveryCodeAndRevokeSessionsCAS":  "pre-session forced reset of a two-factor account, compare-and-set; clear-data keeps credentials",
 	"(*services.TOTPService).ValidateCode -> (*db.UserRepository).ClaimTOTPStep":                                                           "sign-in replay guard; clear-data keeps TOTP state",
-	"(*services.RegistrationService).RegisterOwnerAccount -> (*db.UserRepository).CreateUserWithSymptomsAndPickup":                         "web sign-up creates a new account and its pickup; no wipe can precede it",
-	"(*services.RegistrationService).AutoProvisionOwnerAccount -> (*db.UserRepository).CreateUserWithSymptomsAndIdentity":                  "first OIDC sign-in creates a new account and its identity; no wipe can precede it",
+	"(*services.RegistrationService).RegisterOwnerAccount (func literal) -> (*db.UserRepository).CreateUserWithSymptomsAndPickup":          "web sign-up creates a new account and its pickup; no wipe can precede it",
+	"(*services.RegistrationService).AutoProvisionOwnerAccount (func literal) -> (*db.UserRepository).CreateUserWithSymptomsAndIdentity":   "first OIDC sign-in creates a new account and its identity; no wipe can precede it",
 	// Columns clear-data deliberately keeps.
 	"(*services.SettingsService).UpdateDisplayName -> (*db.UserRepository).UpdateDisplayName":                      "clear-data keeps the display name",
 	"(*services.SettingsService).SaveShownDisplayName -> (*db.UserRepository).ReplaceDisplayName":                  "clear-data keeps the display name",
