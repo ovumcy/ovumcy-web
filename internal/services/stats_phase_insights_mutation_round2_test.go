@@ -36,7 +36,7 @@ func TestStatsPhaseInsightsBuildContextsExcludesShortOvulationlessCycles(t *test
 		{Date: statsphaseinsightsCovParseDay("2026-03-18"), IsPeriod: true, CycleStart: true},
 	}
 
-	got := buildCompletedCyclePhaseContexts(logs, statsphaseinsightsCovLocation, BoundaryContext{})
+	got := buildCompletedCyclePhaseContexts(false, logs, statsphaseinsightsCovLocation, BoundaryContext{})
 
 	// Original skips both ovulation-less short cycles, leaving exactly the two
 	// valid 28-day cycles. The mutation (ovulationDay < 0) keeps the short cycles.

@@ -87,6 +87,57 @@ func TestPastOvulationIsTheDayTheTemperaturesNamedOnEverySurface(t *testing.T) {
 	}
 }
 
+// Three 28-day cycles with ovulation on days 18, 12 and 18: their mean luteal
+// length, 12, puts the estimate on day 16. A day logged on the measured ovulation
+// counts as the ovulation phase, and as luteal (day 18) or follicular (day 12)
+// where temperatures are not tracked.
+func TestPhaseInsightsSortDaysByTheSameOvulation(t *testing.T) {
+	origin := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	ovulationDays := []int{18, 12, 18}
+	logs := lutealRoundTripLogs(t, origin, 28, ovulationDays, lutealSignalBBT)
+	for cycle, ovulationDay := range ovulationDays {
+		logs = append(logs, models.DailyLog{Date: origin.AddDate(0, 0, 28*cycle+ovulationDay-1), Mood: 5, SymptomIDs: []uint{1}})
+	}
+	symptomByID := map[uint]models.SymptomType{1: {ID: 1, Name: "Headache"}}
+	service := NewStatsService(&stubStatsDayReader{}, &stubStatsSymptomReader{})
+
+	for _, tc := range []struct {
+		tracked                       bool
+		follicular, ovulation, luteal int
+	}{
+		{tracked: true, ovulation: 3},
+		{tracked: false, follicular: 1, luteal: 2},
+	} {
+		user := pastOvulationOwner()
+		user.TrackBBT = tc.tracked
+		want := map[string]int{"menstrual": 0, "follicular": tc.follicular, "ovulation": tc.ovulation, "luteal": tc.luteal}
+
+		moods, _ := service.BuildPhaseMoodInsights(user, logs, time.UTC, BoundaryContext{})
+		if len(moods) != 4 {
+			t.Fatalf("temperatures tracked %t: %d mood phases, want 4", tc.tracked, len(moods))
+		}
+		for _, insight := range moods {
+			if insight.EntryCount != want[insight.Phase] {
+				t.Errorf("temperatures tracked %t: %d mood days in %s, want %d", tc.tracked, insight.EntryCount, insight.Phase, want[insight.Phase])
+			}
+		}
+
+		symptoms, _ := buildPhaseSymptomInsightsWithMap(tc.tracked, logs, time.UTC, symptomByID, BoundaryContext{})
+		if len(symptoms) != 4 {
+			t.Fatalf("temperatures tracked %t: %d symptom phases, want 4", tc.tracked, len(symptoms))
+		}
+		for _, insight := range symptoms {
+			logged := 0
+			for _, item := range insight.Items {
+				logged += item.Count
+			}
+			if logged != want[insight.Phase] {
+				t.Errorf("temperatures tracked %t: %d symptom days in %s, want %d", tc.tracked, logged, insight.Phase, want[insight.Phase])
+			}
+		}
+	}
+}
+
 // Without a temperature answer the estimate counts back from the next start.
 func TestPastOvulationWithoutAShiftIsTheEstimate(t *testing.T) {
 	origin := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)

@@ -61,7 +61,10 @@ type completedCyclePhaseContext struct {
 	OvulationDay int
 }
 
-func buildCompletedCyclePhaseContexts(logs []models.DailyLog, location *time.Location, ctx BoundaryContext) []completedCyclePhaseContext {
+// buildCompletedCyclePhaseContexts lays the phases over each completed cycle. The
+// ovulation is the one every other surface draws (locatePastCycleOvulation). A
+// cycle that locates none has no phases to sort its days into and is left out.
+func buildCompletedCyclePhaseContexts(readTemperatures bool, logs []models.DailyLog, location *time.Location, ctx BoundaryContext) []completedCyclePhaseContext {
 	// CycleBoundaries, the same rule buildCompletedCycleSpans reads: two readings
 	// of the boundaries used to run side by side in a single render — the ribbon
 	// reporting one merged cycle where the phase cards counted two.
@@ -72,6 +75,7 @@ func buildCompletedCyclePhaseContexts(logs []models.DailyLog, location *time.Loc
 
 	sorted := sortDailyLogs(logs)
 	cycles := buildCycles(starts, sorted)
+	lutealPhase, _ := InferUserLutealPhase(sorted, location, ctx)
 	contexts := make([]completedCyclePhaseContext, 0, len(starts)-1)
 	for index := 0; index+1 < len(starts) && index < len(cycles); index++ {
 		start := CalendarDay(starts[index], location)
@@ -86,8 +90,8 @@ func buildCompletedCyclePhaseContexts(logs []models.DailyLog, location *time.Loc
 			periodLength = models.DefaultPeriodLength
 		}
 
-		ovulationDay, _ := CalcOvulationDay(cycleLength, defaultLutealPhaseDays)
-		if ovulationDay <= 0 {
+		window := locatePastCycleOvulation(sorted, start, nextStart, lutealPhase, readTemperatures, location).Window
+		if !window.Calculable {
 			continue
 		}
 
@@ -96,7 +100,7 @@ func buildCompletedCyclePhaseContexts(logs []models.DailyLog, location *time.Loc
 			NextStart:    nextStart,
 			CycleLength:  cycleLength,
 			PeriodLength: periodLength,
-			OvulationDay: ovulationDay,
+			OvulationDay: CalendarDaysBetween(start, window.OvulationDate) + 1,
 		})
 	}
 
@@ -137,7 +141,7 @@ func (service *StatsService) BuildPhaseMoodInsights(user *models.User, logs []mo
 		return nil, false
 	}
 
-	cycles := buildCompletedCyclePhaseContexts(logs, location, ctx)
+	cycles := buildCompletedCyclePhaseContexts(TrackingVisibilityForUser(user).ShowBBTField, logs, location, ctx)
 	if len(cycles) < minimumPhaseInsightCycles {
 		return nil, false
 	}
@@ -189,8 +193,8 @@ func (service *StatsService) BuildPhaseMoodInsights(user *models.User, logs []mo
 	return insights, hasData
 }
 
-func buildPhaseSymptomInsightsWithMap(logs []models.DailyLog, location *time.Location, symptomByID map[uint]models.SymptomType, ctx BoundaryContext) ([]StatsPhaseSymptomInsight, bool) {
-	cycles := buildCompletedCyclePhaseContexts(logs, location, ctx)
+func buildPhaseSymptomInsightsWithMap(readTemperatures bool, logs []models.DailyLog, location *time.Location, symptomByID map[uint]models.SymptomType, ctx BoundaryContext) ([]StatsPhaseSymptomInsight, bool) {
+	cycles := buildCompletedCyclePhaseContexts(readTemperatures, logs, location, ctx)
 	if len(cycles) < minimumPhaseInsightCycles || len(symptomByID) == 0 {
 		return nil, false
 	}

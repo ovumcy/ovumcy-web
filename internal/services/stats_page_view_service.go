@@ -330,8 +330,9 @@ func (service *StatsService) buildOwnerStatsInsights(ctx context.Context, user *
 	insights.cycleRibbon = buildStatsCycleRibbon(user, stats, logs, completedCycles)
 	insights.lastCycleSymptoms = buildLastCycleSymptomCounts(language, logs, completedCycles, symptomByID, location)
 	insights.symptomPatterns = buildSymptomPatternInsights(logs, completedCycles, symptomByID, location)
-	insights.phaseSymptomInsights, insights.hasPhaseSymptomInsights = buildPhaseSymptomInsightsWithMap(logs, location, symptomByID, boundaryCtx)
-	insights.statements = append(insights.statements, buildSymptomPhaseRecurrenceStatements(logs, symptomByID, location, boundaryCtx)...)
+	readTemperatures := TrackingVisibilityForUser(user).ShowBBTField
+	insights.phaseSymptomInsights, insights.hasPhaseSymptomInsights = buildPhaseSymptomInsightsWithMap(readTemperatures, logs, location, symptomByID, boundaryCtx)
+	insights.statements = append(insights.statements, buildSymptomPhaseRecurrenceStatements(readTemperatures, logs, symptomByID, location, boundaryCtx)...)
 	return insights, nil
 }
 

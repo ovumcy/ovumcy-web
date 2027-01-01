@@ -63,7 +63,7 @@ func TestBuildPhaseSymptomInsightsSortsAndTruncatesTopThree(t *testing.T) {
 		t.Fatalf("expected nil error, got %v", err)
 	}
 
-	insights, ok := buildPhaseSymptomInsightsWithMap(buildPhaseInsightLogs(t), time.UTC, symptomByID, BoundaryContext{})
+	insights, ok := buildPhaseSymptomInsightsWithMap(false, buildPhaseInsightLogs(t), time.UTC, symptomByID, BoundaryContext{})
 	if !ok {
 		t.Fatal("expected phase symptom insights to be available")
 	}
