@@ -1177,31 +1177,6 @@
     }
   }
 
-  // Outcome-independent by design: the indicator row reports save state, and a
-  // failure is reported by the save-status swap instead. The finalizer only
-  // stands the row down.
-  function finalizeDashboardManualSave(form) {
-    var sentVersion;
-    if (!form) {
-      return;
-    }
-    sentVersion = form.__ovumcyDayPatchSentVersion;
-    delete form.__ovumcyDayPatchSentVersion;
-    // An edit made after the request left is not in it: its mark and its
-    // pending autosave stay.
-    if (sentVersion !== undefined && (form.__ovumcyAutosaveVersion || 0) !== sentVersion) {
-      if (!form.__ovumcyAutosaveInFlight) {
-        setDashboardAutosaveIndicator(form, "idle");
-      }
-      return;
-    }
-    clearDashboardAutosaveTimers(form);
-    delete form.dataset.autosaveDirty;
-    setDashboardAutosaveIndicator(form, "idle");
-  }
-
-  window.__ovumcyFinalizeDashboardManualSave = finalizeDashboardManualSave;
-
   // The retry the failure notice offers re-enters this runner rather than
   // asking htmx to submit the form: one save mechanism per form.
   function retryDashboardAutosave(form) {
@@ -1508,12 +1483,8 @@
   // it is the re-arm in the runner's `finally`, a 2 s timer no unload survives.
   // So a newer version leaves on its own keepalive request.
   //
-  // This is the dashboard form's ONLY unload writer. The form carries hx-put,
-  // so an htmx submit (Enter in a field) can be open too, carrying the form as
-  // it stood when it went out; that XMLHttpRequest dies with the page. What
-  // goes out in its place is the form as it stands now — the journal autosaves,
-  // so the newest value typed is the one owed — on one request, never the htmx
-  // snapshot beside it: two unordered writes let the older one land last.
+  // This is the dashboard form's ONLY unload writer, and it sends the form as it
+  // stands now: the journal autosaves, so the newest value typed is the one owed.
   //
   // The day write is idempotent, so a version this flush already sent is not
   // taken off the dirty ledger: should the page come back from the
@@ -1524,19 +1495,15 @@
   // The open request and this one are unordered on the wire: the server refuses
   // the older one when it arrives after the newer (stampDaySave).
   function flushDashboardAutosaveOnPageHide(form) {
-    var htmxSave;
     var version;
     var endpoint;
-    var request;
+    var body;
+    var saveNumber;
 
-    if (!form) {
+    if (!form || !dashboardFormIsDirty(form)) {
       return;
     }
-    htmxSave = form.__ovumcyDaySaveInFlight || null;
-    if (!dashboardFormIsDirty(form) && !htmxSave) {
-      return;
-    }
-    if (!htmxSave && !form.__ovumcyAutosaveInFlight) {
+    if (!form.__ovumcyAutosaveInFlight) {
       runDashboardAutosave(form);
       return;
     }
@@ -1544,7 +1511,7 @@
     version = form.__ovumcyAutosaveVersion || 0;
     // The open autosave already carries this edit, and it is a keepalive one:
     // it outlives the page on its own.
-    if (form.__ovumcyAutosaveInFlight && version === (form.__ovumcyAutosaveInFlightVersion || 0)) {
+    if (version === (form.__ovumcyAutosaveInFlightVersion || 0)) {
       return;
     }
     // pagehide fires again after a back/forward-cache restore: send once.
@@ -1553,32 +1520,24 @@
     }
 
     // The same refusal the ordinary runner makes: a body it would not send is
-    // not one to smuggle out on the unload path. The open htmx request's body
-    // was accepted for sending, so it is the newest one left to keep.
-    if (validateTemperatureInputs(form, false)) {
-      endpoint = dashboardAutosaveEndpoint(form);
-      var body = buildDashboardAutosaveBody(form);
-      var saveNumber = stampDaySave(endpoint.url, body, form);
-      request = {
-        method: endpoint.method,
-        url: endpoint.url,
-        headers: dashboardRequestHeaders(form),
-        body: body.toString(),
-        saveNumber: saveNumber,
-        sent: dashboardFormEntries(form),
-        sequence: nextDaySaveSequence(form)
-      };
-    } else if (htmxSave) {
-      request = htmxSave;
-    } else {
+    // not one to smuggle out on the unload path.
+    if (!validateTemperatureInputs(form, false)) {
       return;
     }
 
+    endpoint = dashboardAutosaveEndpoint(form);
+    body = buildDashboardAutosaveBody(form);
+    saveNumber = stampDaySave(endpoint.url, body, form);
     form.__ovumcyAutosaveUnloadFlushedVersion = version;
-    if (htmxSave) {
-      htmxSave.resent = true;
-    }
-    sendKeepaliveOnPageHide(form, request);
+    sendKeepaliveOnPageHide(form, {
+      method: endpoint.method,
+      url: endpoint.url,
+      headers: dashboardRequestHeaders(form),
+      body: body.toString(),
+      saveNumber: saveNumber,
+      sent: dashboardFormEntries(form),
+      sequence: nextDaySaveSequence(form)
+    });
   }
 
   // The dashboard is today's page: every day URL on it — the autosave PUT, the
@@ -1990,7 +1949,6 @@
         return entry[0] !== "csrf_token" && entry[0] !== SYMPTOM_SHOWN_FIELD;
       }),
       shownSymptoms: shownSymptomValues(form),
-      version: form.__ovumcyAutosaveVersion || 0,
       held: !!form.__ovumcyDayPatchSentEntries
     };
     if (!ctx.ovumcyDayPatch.held) {
@@ -2001,7 +1959,6 @@
   function noteDayPatchSent(form, patch) {
     form.__ovumcyDayPatchSentEntries = patch.sent;
     form.__ovumcyDayPatchSentSequence = nextDaySaveSequence(form);
-    form.__ovumcyDayPatchSentVersion = patch.version;
   }
 
   // A held save's body was built before the open one was answered. What was

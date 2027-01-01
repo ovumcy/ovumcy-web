@@ -1118,14 +1118,8 @@
       }
       var form = getSaveFeedbackFormFromEvent(event);
       var xhr = detail.xhr;
-      var ignored = !detail.successful && form &&
-        daySaveRefusalIgnored(form, xhr ? xhr.responseText : "");
       setSaveButtonState(form, false);
       showResponseNotice(xhr);
-      // A stale refusal leaves the indicator to the newer save that answered.
-      if (!ignored && form && form.matches && form.matches("[data-dashboard-save-form]") && typeof window.__ovumcyFinalizeDashboardManualSave === "function") {
-        window.__ovumcyFinalizeDashboardManualSave(form);
-      }
     });
 
     document.addEventListener(HTMX_EVENT.afterSwap, function (event) {
@@ -1197,7 +1191,6 @@
     document.addEventListener(HTMX_EVENT.responseError, function (event) {
       var detail = htmxDetail(event);
       var target = detail.target;
-      var form = getSaveFeedbackFormFromEvent(event);
       var dayForm = dayEditorFormFromEvent(event);
 
       // The body is read once; every branch below reuses this result.
@@ -1243,9 +1236,6 @@
         if (refusal.csrf && serverError && typeof window.showToast === "function") {
           window.showToast(String(serverError.text || "").trim(), "error");
         }
-        if (form && form.matches && form.matches("[data-dashboard-save-form]") && typeof window.__ovumcyFinalizeDashboardManualSave === "function") {
-          window.__ovumcyFinalizeDashboardManualSave(form);
-        }
         return;
       }
 
@@ -1267,8 +1257,5 @@
 
       var fallback = document.body.getAttribute("data-request-failed") || "Request failed. Please try again.";
       renderErrorStatus(target, fallback);
-      if (form && form.matches && form.matches("[data-dashboard-save-form]") && typeof window.__ovumcyFinalizeDashboardManualSave === "function") {
-        window.__ovumcyFinalizeDashboardManualSave(form);
-      }
     });
   }
