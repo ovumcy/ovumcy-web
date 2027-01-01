@@ -169,17 +169,12 @@ func TrimTrailingCycleTrendLengths(lengths []int, maxPoints int) []int {
 	return lengths[len(lengths)-maxPoints:]
 }
 
-// BuildTrend returns the plotted cycle lengths and their exact average. The
-// average is not rounded here: every surface rounds it through
-// FormatLocalizedNumber, so the chart caption cannot disagree with the card
-// beside it (30.5 against 31).
-func (service *StatsService) BuildTrend(user *models.User, logs []models.DailyLog, now time.Time, location *time.Location, maxTrendPoints int) ([]int, float64) {
+// BuildTrend returns the plotted cycle lengths, the last maxTrendPoints of them.
+// It computes no average: the one the chart draws is CycleStats'
+// (buildStatsChartViewData).
+func (service *StatsService) BuildTrend(user *models.User, logs []models.DailyLog, now time.Time, location *time.Location, maxTrendPoints int) []int {
 	lengths := CompletedCycleTrendLengths(logs, now, location, statsBoundaryContextFor(user, DateAtLocation(now, location)))
-	lengths = TrimTrailingCycleTrendLengths(lengths, maxTrendPoints)
-	if len(lengths) == 0 {
-		return lengths, 0
-	}
-	return lengths, averageInts(lengths)
+	return TrimTrailingCycleTrendLengths(lengths, maxTrendPoints)
 }
 
 // BuildFlags reads the completed-cycle count off stats.CompletedCycleCount, the

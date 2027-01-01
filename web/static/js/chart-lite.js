@@ -51,6 +51,8 @@
   var OVERLAY_STORAGE_KEY = "ovumcy_bbt_previous_cycle";
   var OVERLAY_DASH = [2, 4];
   var OVERLAY_POINT_RADIUS = 2;
+  // One pixel more: at 2 px the hollow of an excluded reading closes up.
+  var OVERLAY_EXCLUDED_RADIUS = 3;
   // Past these fractions of the plot width the tooltip would hang off the
   // shell, so it anchors by its near edge instead of by its centre.
   var TOOLTIP_START_FRACTION = 0.18;
@@ -90,6 +92,12 @@
       }
     }
     return result;
+  }
+
+  function withoutExcluded(values, excluded) {
+    return values.map(function (value, index) {
+      return excluded[index] ? null : value;
+    });
   }
 
   function cssVar(name, fallback) {
@@ -188,11 +196,14 @@
       // The previous cycle's readings by cycle day, aligned to the labels; a
       // gap is null exactly as in the main series.
       var previousSource = kind === "line" && Array.isArray(parsed.previous) ? parsed.previous : [];
+      var previousExcludedSource = Array.isArray(parsed.previousExcluded) ? parsed.previousExcluded : [];
       var previous = [];
+      var previousExcluded = [];
       var hasPrevious = false;
       for (var previousIndex = 0; previousIndex < labels.length; previousIndex++) {
         var previousValue = toFiniteNumber(previousSource[previousIndex]);
         previous.push(previousValue);
+        previousExcluded.push(toText(previousExcludedSource[previousIndex]).trim());
         hasPrevious = hasPrevious || isFiniteNumber(previousValue);
       }
 
@@ -211,6 +222,7 @@
         excluded: excluded,
         baseline: baseline,
         previous: hasPrevious ? previous : null,
+        previousExcluded: previousExcluded,
         kind: kind,
         markerIndex: markerIndex,
         markerLabel: toText(parsed.markerLabel).trim()
@@ -593,7 +605,7 @@
       if (excluded && excluded[index]) {
         // The axis ignores an excluded reading, so an outlier is held at the
         // plot edge; its true value is in the hover text and the table.
-        drawExcludedPoint(context, x, clampY ? clampY(y) : y, color, ringColor);
+        drawExcludedPoint(context, x, clampY ? clampY(y) : y, MARKER_RADIUS, color, ringColor);
         continue;
       }
 
@@ -615,13 +627,13 @@
 
   // A reading the shift check skipped: a hollow point between square
   // brackets, so it reads as recorded but set aside, not as a gap.
-  function drawExcludedPoint(context, x, y, color, surfaceColor) {
-    var arm = MARKER_RADIUS + 4;
+  function drawExcludedPoint(context, x, y, radius, color, surfaceColor) {
+    var arm = radius + 4;
     var tick = 3;
     context.save();
     context.setLineDash([]);
     context.beginPath();
-    context.arc(x, y, MARKER_RADIUS, 0, Math.PI * 2);
+    context.arc(x, y, radius, 0, Math.PI * 2);
     context.fillStyle = surfaceColor;
     context.fill();
     context.strokeStyle = color;
@@ -963,7 +975,13 @@
 
     container.addEventListener("pointermove", track);
     container.addEventListener("pointerdown", track);
-    container.addEventListener("pointerleave", function () {
+    // A finger that lifts leaves the chart in the same instant; only a pointer
+    // that hovers has gone elsewhere. The touch readout is closed by a tap
+    // elsewhere, by Escape, or by pointercancel when the contact was a scroll.
+    container.addEventListener("pointerleave", function (event) {
+      if (event.pointerType === "touch" || event.pointerType === "pen") {
+        return;
+      }
       hideChartHover(container);
     });
     container.addEventListener("pointercancel", function () {
@@ -1045,11 +1063,13 @@
     var overlay = chartData.previous && container.hasAttribute(OVERLAY_ATTRIBUTE) ? chartData.previous : null;
     // A reading the shift check set aside neither joins the line nor sets the
     // axis; with nothing but excluded readings they are all there is to draw.
-    var plotValues = chartData.values.map(function (value, index) {
-      return chartData.excluded[index] ? null : value;
-    });
+    var plotValues = withoutExcluded(chartData.values, chartData.excluded);
     if (!numericValues(plotValues).length) {
       plotValues = chartData.values;
+    }
+    var overlayReadings = overlay;
+    if (overlay) {
+      overlay = withoutExcluded(overlay, chartData.previousExcluded);
     }
     var domainValues = overlay ? plotValues.concat(overlay) : plotValues;
     var domain = createDomain(domainValues, chartData.baseline, chartData.kind, isFahrenheitUnit);
@@ -1144,8 +1164,17 @@
       drawBaseline(context, padding, innerWidth, innerHeight, yForValue, chartData.baseline, baselineLabel, valueSuffix, valueDecimals, colors.baseline, obstacles, markerX, lineSegments);
     }
 
+    var clampToPlot = function (y) {
+      return Math.min(padding.top + innerHeight, Math.max(padding.top, y));
+    };
     if (overlay) {
       drawOverlaySeries(context, overlay, xForIndex, yForValue, colors.overlay);
+      for (var overlayIndex = 0; overlayIndex < overlayReadings.length; overlayIndex++) {
+        if (chartData.previousExcluded[overlayIndex] && isFiniteNumber(overlayReadings[overlayIndex])) {
+          var overlayY = clampToPlot(yForValue(overlayReadings[overlayIndex]));
+          drawExcludedPoint(context, xForIndex(overlayIndex), overlayY, OVERLAY_EXCLUDED_RADIUS, colors.overlay, colors.surface);
+        }
+      }
     }
 
     // Both series are drawn as points on a connecting line. Cycle lengths used
@@ -1160,9 +1189,7 @@
       colors.line,
       SERIES_LINE_WIDTH
     );
-    drawValuePoints(context, chartData.values, xForIndex, yForValue, colors.dot, colors.surface, chartData.excluded, function (y) {
-      return Math.min(padding.top + innerHeight, Math.max(padding.top, y));
-    });
+    drawValuePoints(context, chartData.values, xForIndex, yForValue, colors.dot, colors.surface, chartData.excluded, clampToPlot);
     if (chartData.kind === "bar") {
       drawPointValueLabels(context, chartData.values, xForIndex, yForValue, colors.value, Math.round(14 * textScale));
     }

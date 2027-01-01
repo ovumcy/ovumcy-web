@@ -14,19 +14,24 @@ var (
 	ErrStatsPageViewLoadSymptoms = errors.New("stats page view load symptoms")
 )
 
-// StatsChartViewData is the cycle-length trend as plotted. RangeMin and
-// RangeMax span Values, the plotted bars — not CycleStats.Min/MaxCycleLength,
-// which read only the last cyclePredictionWindow cycles while the chart plots
-// up to maxTrendPoints: a caption read off the stats names a range a plotted
-// bar falls outside.
+// StatsChartViewData is the cycle-length trend: Values are the plotted cycles,
+// and Baseline, RangeMin and RangeMax are CycleStats' own average and range,
+// which read the last cyclePredictionWindow cycles however many are plotted. A
+// second average over the plotted cycles would contradict the one printed
+// beside it on the same card.
+//
+// NumbersWindow is how many cycles those numbers cover, set only where that is
+// not simply every plotted one. The card then has to say so: a plotted cycle
+// may lie outside the stated range.
 type StatsChartViewData struct {
-	Labels      []string
-	Values      []int
-	Baseline    float64
-	HasBaseline bool
-	Kind        string
-	RangeMin    int
-	RangeMax    int
+	Labels        []string
+	Values        []int
+	Baseline      float64
+	HasBaseline   bool
+	Kind          string
+	RangeMin      int
+	RangeMax      int
+	NumbersWindow int
 }
 
 type StatsSymptomCountViewData struct {
@@ -251,29 +256,35 @@ func (service *StatsService) buildStatsPageBaseData(ctx context.Context, user *m
 		return statsPageBaseData{}, fmt.Errorf("%w: %v", ErrStatsPageViewLoadStats, err)
 	}
 
-	lengths, baselineCycleLength := service.BuildTrend(user, logs, now, location, maxTrendPoints)
-	trendPointCount := len(lengths)
+	lengths := service.BuildTrend(user, logs, now, location, maxTrendPoints)
+	chartData := buildStatsChartViewData(cycleLabelPattern, lengths, stats)
 
 	return statsPageBaseData{
 		stats:         stats,
 		logs:          logs,
-		chartData:     buildStatsChartViewData(cycleLabelPattern, lengths, baselineCycleLength),
-		chartBaseline: baselineCycleLength,
-		flags:         service.BuildFlags(user, stats, trendPointCount),
+		chartData:     chartData,
+		chartBaseline: chartData.Baseline,
+		flags:         service.BuildFlags(user, stats, len(lengths)),
 	}, nil
 }
 
-func buildStatsChartViewData(cycleLabelPattern string, lengths []int, baselineCycleLength float64) StatsChartViewData {
+func buildStatsChartViewData(cycleLabelPattern string, lengths []int, stats CycleStats) StatsChartViewData {
 	chartData := StatsChartViewData{
 		Labels: BuildCycleTrendLabels(cycleLabelPattern, len(lengths)),
 		Values: lengths,
 		Kind:   "bar",
 	}
-	if baselineCycleLength > 0 {
-		chartData.Baseline = baselineCycleLength
-		chartData.HasBaseline = true
+	if len(lengths) == 0 {
+		return chartData
 	}
-	chartData.RangeMin, chartData.RangeMax = minMaxInts(lengths)
+	chartData.Baseline = stats.AverageCycleLength
+	chartData.HasBaseline = stats.AverageCycleLength > 0
+	chartData.RangeMin, chartData.RangeMax = stats.MinCycleLength, stats.MaxCycleLength
+	// The plotted cycles are all of the completed ones, or their last twelve, or
+	// all but one that ended only yesterday.
+	if window := min(stats.CompletedCycleCount, cyclePredictionWindow); window != len(lengths) || stats.CompletedCycleCount != len(lengths) {
+		chartData.NumbersWindow = window
+	}
 	return chartData
 }
 

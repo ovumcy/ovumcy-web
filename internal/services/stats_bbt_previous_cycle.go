@@ -12,7 +12,8 @@ import (
 // has not lived yet: past readings drawn ahead of today would read as a
 // forecast for this cycle. It carries readings only — no coverline, no marker,
 // no shift verdict — and the previous cycle must hold as many readings as a
-// chart of its own needs (minimumBBTChartReadings).
+// chart of its own needs (minimumBBTChartReadings). A reading the shift check
+// left out carries its reason, as one of the current cycle does.
 func (chart StatsBBTChartViewData) withPreviousCycleOverlay(user *models.User, language string, logs []models.DailyLog, cycleStart time.Time, today time.Time, location *time.Location) StatsBBTChartViewData {
 	if len(chart.Labels) == 0 || cycleStart.IsZero() {
 		return chart
@@ -22,7 +23,8 @@ func (chart StatsBBTChartViewData) withPreviousCycleOverlay(user *models.User, l
 		return chart
 	}
 
-	recordedDays, dayValues := collectCurrentCycleBBTPoints(logs, previousStart, AddCalendarDays(cycleStart, -1, location), location)
+	previousEnd := AddCalendarDays(cycleStart, -1, location)
+	recordedDays, dayValues := collectCurrentCycleBBTPoints(logs, previousStart, previousEnd, location)
 	if len(recordedDays) < minimumBBTChartReadings {
 		return chart
 	}
@@ -42,9 +44,15 @@ func (chart StatsBBTChartViewData) withPreviousCycleOverlay(user *models.User, l
 
 	points := make([]StatsBBTChartPointViewData, len(chart.Points))
 	copy(points, chart.Points)
+	exclusions := currentCycleBBTExclusions(logs, previousStart, previousEnd, location)
 	for index := range points {
-		if index < len(values) && values[index] != nil {
-			points[index].PreviousValueText = formatBBTChartPointValue(language, *values[index])
+		if index >= len(values) || values[index] == nil {
+			continue
+		}
+		points[index].PreviousValueText = formatBBTChartPointValue(language, *values[index])
+		if reason, excluded := exclusions[index+1]; excluded {
+			points[index].PreviousExclusionLabelKey = bbtExclusionLabelKey(reason)
+			chart.HasPreviousExcluded = true
 		}
 	}
 	chart.Points = points

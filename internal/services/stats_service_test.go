@@ -221,12 +221,9 @@ func TestBuildTrendAndFlags(t *testing.T) {
 	user := &models.User{Role: models.RoleOwner, CycleLength: 28}
 	now := mustParseStatsServiceDay(t, "2026-04-10")
 
-	lengths, baseline := service.BuildTrend(user, logs, now, time.UTC, 2)
+	lengths := service.BuildTrend(user, logs, now, time.UTC, 2)
 	if len(lengths) != 2 || lengths[0] != 28 || lengths[1] != 28 {
 		t.Fatalf("expected trimmed trend lengths [28 28], got %#v", lengths)
-	}
-	if baseline != 28 {
-		t.Fatalf("expected baseline 28, got %v", baseline)
 	}
 
 	stats := BuildCycleStatsFromLogs(user, logs, now, time.UTC)

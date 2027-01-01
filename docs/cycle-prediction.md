@@ -517,7 +517,14 @@ cycle's readings over the chart by cycle day. It is cut off at the last day
 this cycle has charted, so it never extends past today, and it carries no
 coverline, marker or shift verdict of its own: a past cycle is a comparison,
 never a forecast for this one. A previous cycle with fewer than five readings
-is not overlaid. In °F every reading and the coverline print to the hundredth.
+is not overlaid. A reading of the previous cycle that its shift check left out is
+drawn in brackets, off the dotted line, and does not stretch the axis. In °F every
+reading and the coverline print to the hundredth.
+
+The cycle-length chart draws up to twelve completed cycles. The average line, its
+legend, the range, the median and the summary sentence cover the last six, the
+window the prediction uses, and the card names them where that leaves a drawn cycle
+out.
 
 ## Early cycles — what is computed but not shown
 

@@ -43,9 +43,10 @@ type StatsBBTChartViewData struct {
 	TemperatureUnit string
 	// PreviousCycleValues is the previous completed cycle's readings, aligned
 	// to Labels by cycle day (withPreviousCycleOverlay); set only with
-	// HasPreviousCycle.
+	// HasPreviousCycle. HasPreviousExcluded is HasExcluded for those readings.
 	PreviousCycleValues []*float64
 	HasPreviousCycle    bool
+	HasPreviousExcluded bool
 }
 
 // BaselineText prints the coverline at the precision of every other reading.
@@ -139,8 +140,10 @@ type StatsBBTChartPointViewData struct {
 	// (bbtDetectionExclusion); empty for a reading it read.
 	ExclusionLabelKey string
 	// PreviousValueText is the previous cycle's reading on the same cycle day,
-	// empty when it has none or the chart carries no overlay.
-	PreviousValueText string
+	// empty when it has none or the chart carries no overlay, and
+	// PreviousExclusionLabelKey is ExclusionLabelKey for that reading.
+	PreviousValueText         string
+	PreviousExclusionLabelKey string
 	// The measurement details (annotateCurrentCycleBBTDetails), set only while
 	// the owner records them. FarFromUsual is a note for the owner, never an
 	// input to detection: TimeText is when this reading was taken and

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -100,7 +101,76 @@ func TestStatsPageBBTWithoutAPreviousCycleShowsNoOverlayControls(t *testing.T) {
 	}
 }
 
-func renderStatsBBTOverlayPage(t *testing.T, unit string, withPrevious bool) *html.Node {
+// TestStatsPageBBTOverlayMarksThePreviousCyclesExcludedReadings pins the
+// brackets on the dotted line: a reading the shift check set aside in the
+// previous cycle is named to the chart script with its reason, is bracketed in
+// the table, and brings the note that explains the brackets, although the
+// current cycle has no such reading.
+func TestStatsPageBBTOverlayMarksThePreviousCyclesExcludedReadings(t *testing.T) {
+	document := renderStatsBBTOverlayPage(t, services.TemperatureUnitCelsius, true, func(logs []models.DailyLog, previousStart time.Time) {
+		for index := range logs {
+			switch {
+			case logs[index].Date.Equal(previousStart.AddDate(0, 0, 2)):
+				logs[index].BBT = new(39.40)
+			case logs[index].Date.Equal(previousStart.AddDate(0, 0, 3)):
+				logs[index].BBTExcluded = true
+			}
+		}
+	})
+
+	chart := htmlElementByID(document, "bbt-chart")
+	if chart == nil {
+		t.Fatal("expected the BBT chart container")
+	}
+	var payload struct {
+		Excluded         []string   `json:"excluded"`
+		Previous         []*float64 `json:"previous"`
+		PreviousExcluded []string   `json:"previousExcluded"`
+	}
+	if err := json.Unmarshal([]byte(htmlAttr(chart, "data-chart")), &payload); err != nil {
+		t.Fatalf("decode BBT chart payload: %v", err)
+	}
+	if len(payload.Previous) != 9 || payload.Previous[2] == nil || *payload.Previous[2] != 39.40 {
+		t.Fatalf("previous readings = %v, want nine days with the recorded 39.4 on day 3", payload.Previous)
+	}
+	want := []string{"", "", "outside the detection range", "excluded by you", "", "", "", "", ""}
+	if !slices.Equal(payload.PreviousExcluded, want) {
+		t.Fatalf("previousExcluded = %q, want %q", payload.PreviousExcluded, want)
+	}
+	if payload.Excluded != nil {
+		t.Fatalf("excluded = %q, want nothing for a current cycle without one", payload.Excluded)
+	}
+
+	for day, reason := range map[string]string{
+		"2": "",
+		"3": "(outside the detection range)",
+		"4": "(excluded by you)",
+	} {
+		row := htmlFindElement(document, htmlNodeAttrEquals("data-cycle-day", day))
+		if row == nil {
+			t.Fatalf("expected a table row for cycle day %s", day)
+		}
+		cell := htmlElementWithAttr(row, "data-bbt-table-previous")
+		if cell == nil {
+			t.Fatalf("expected a previous-cycle cell on cycle day %s", day)
+		}
+		if bracketed := strings.HasPrefix(strings.TrimSpace(htmlNodeText(cell)), "["); bracketed != (reason != "") {
+			t.Fatalf("cycle day %s reads %q, want brackets only on a reading left out", day, htmlNodeText(cell))
+		}
+		marker := htmlElementWithAttr(cell, "data-bbt-previous-excluded-reason")
+		if (marker != nil) != (reason != "") || (marker != nil && strings.TrimSpace(htmlNodeText(marker)) != reason) {
+			t.Fatalf("cycle day %s does not name the reason %q", day, reason)
+		}
+		if htmlHasAttr(row, "data-bbt-excluded-row") {
+			t.Fatalf("cycle day %s is marked excluded for the current cycle, whose reading counts", day)
+		}
+	}
+	if htmlElementWithAttr(document, "data-bbt-excluded-note") == nil {
+		t.Fatal("expected the note that explains the brackets")
+	}
+}
+
+func renderStatsBBTOverlayPage(t *testing.T, unit string, withPrevious bool, edits ...func(logs []models.DailyLog, previousStart time.Time)) *html.Node {
 	t.Helper()
 
 	app, database := newOnboardingTestApp(t)
@@ -133,6 +203,9 @@ func renderStatsBBTOverlayPage(t *testing.T, unit string, withPrevious bool) *ht
 	readings := map[int]float64{0: 36.30, 1: 36.40, 2: 36.50, 3: 36.35, 4: 36.45, 5: 36.40, 6: 36.70, 7: 36.75, 8: 36.80}
 	for offset, reading := range readings {
 		logs = append(logs, models.DailyLog{UserID: user.ID, Date: cycleStart.AddDate(0, 0, offset), IsPeriod: offset == 0, CycleStart: offset == 0, BBT: new(reading)})
+	}
+	for _, edit := range edits {
+		edit(logs, previousStart)
 	}
 	if err := database.Create(&logs).Error; err != nil {
 		t.Fatalf("create BBT logs: %v", err)
