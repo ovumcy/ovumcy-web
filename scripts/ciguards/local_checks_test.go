@@ -1,0 +1,216 @@
+package ciguards
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/ovumcy/ovumcy-web/scripts/workflowfile"
+)
+
+const (
+	localChecks   = "scripts/check.sh"
+	allGoPackages = "./cmd/... ./internal/... ./migrations/... ./scripts/... ./web/..."
+)
+
+// requiredChecks are the contexts main's ruleset requires, as read from
+// `gh api repos/ovumcy/ovumcy-web/rules/branches/main`. The ruleset is not a
+// file of this repository, so no test can see it change.
+var requiredChecks = []string{
+	"test", "race", "patch-coverage", "changelog-fragment",
+	"e2e", "e2e-postgres-smoke", "e2e-cross-browser",
+	"gosec", "govulncheck", "gitleaks", "trivy-fs", "trivy-image",
+	"Analyze (go)", "Analyze (javascript-typescript)", "Analyze (actions)",
+}
+
+// runnerOnlySteps are the `run:` steps of the jobs below that the local command
+// leaves out, each because it prepares the runner or is named in CONTRIBUTING.md
+// as CI's alone.
+var runnerOnlySteps = map[string]string{
+	"Builder toolchain matches go.mod":                     "named in CONTRIBUTING.md",
+	"Requirement table and evidence register":              "named in CONTRIBUTING.md",
+	"Verify the restored binaries are the pinned versions": "the runner's tool cache",
+	"Verify the restored binary is the pinned version":     "the runner's tool cache",
+	"Install deadcode":                                     "installs a tool",
+	"Install actionlint":                                   "installs a tool",
+	"Install govulncheck":                                  "installs a tool",
+	"Install frontend dependencies":                        "installs the packages",
+	"Prepare security artifact directory":                  "the runner's artifact",
+	"Determine base ref":                                   "the event's base",
+	"Pass on merge queue runs":                             "the event",
+	"Pass on dependency updates":                           "the event",
+	"Fail on unhandled trigger":                            "the event",
+}
+
+// localSpelling is what check.sh writes where its command differs from the
+// step's: the report the runner uploads, the base it fetched.
+var localSpelling = map[string][]string{
+	"Go dead code": {`"$tool_path" -test $packages`},
+	"Licenses inventory matches the dependency graph": {"GOOS=linux CGO_ENABLED=0", "report ./cmd/ovumcy | go run ./scripts/licensesdoc -check"},
+	"Committed bundles must match a fresh build":      {"git diff --exit-code -- web/static/", `test -z "$(git status --porcelain -- web/static/)"`},
+	"Run gosec":                {`"$tool_path" -quiet ./cmd/... ./internal/...`},
+	"Run govulncheck":          {`GOVULNCHECK_VERSION || return` + "\n" + `  "$tool_path" $packages`},
+	"Check changelog fragment": {"go run ./scripts/changelogd check"},
+}
+
+var (
+	stepName    = regexp.MustCompile(`(?m)^        name: (.+)$|^      - name: (.+)$`)
+	oneLineRun  = regexp.MustCompile(`(?m)^        run: ([^|>\n].*)$`)
+	hasRun      = regexp.MustCompile(`(?m)^        run:`)
+	installedGo = regexp.MustCompile(`"\$\(go env GOPATH\)/bin/[a-z-]+"`)
+)
+
+// TestTheLocalCommandRunsWhatCIRuns reads every step of the jobs a workstation
+// can repeat. A step that check.sh does not carry, and that is not declared
+// above, is a check a contributor first meets in a red pull request.
+func TestTheLocalCommandRunsWhatCIRuns(t *testing.T) {
+	script := workflowfile.Read(t, localChecks)
+	if !strings.Contains(script, "\npackages=\""+allGoPackages+"\"\n") {
+		t.Fatalf("%s no longer names the module's Go trees as CI does", localChecks)
+	}
+	seen := map[string]bool{}
+	for _, job := range []struct{ workflow, job string }{
+		{ciWorkflow, "test-go-analysis"}, {ciWorkflow, "test-frontend"}, {ciWorkflow, "patch-coverage"},
+		{securityWorkflow, "gosec"}, {securityWorkflow, "govulncheck"},
+		{".github/workflows/changelog.yml", "changelog-fragment"},
+	} {
+		for _, step := range workflowfile.Steps(workflowfile.Job(t, job.workflow, job.job)) {
+			if !hasRun.MatchString(step) {
+				continue
+			}
+			match := stepName.FindStringSubmatch(step)
+			if match == nil {
+				t.Errorf("%s, job %s has a `run:` step with no name", job.workflow, job.job)
+				continue
+			}
+			name := match[1] + match[2]
+			seen[name] = true
+			if _, declared := runnerOnlySteps[name]; declared {
+				continue
+			}
+			wanted, declared := localSpelling[name]
+			if !declared {
+				command := oneLineRun.FindStringSubmatch(step)
+				if command == nil {
+					t.Errorf("%s, job %s: %q is a new multi-line check; give it to %s and name its command here", job.workflow, job.job, name, localChecks)
+					continue
+				}
+				line := strings.ReplaceAll(strings.Trim(command[1], "'"), allGoPackages, "$packages")
+				wanted = []string{installedGo.ReplaceAllString(line, `"$$tool_path"`)}
+			}
+			for _, command := range wanted {
+				if !strings.Contains(script, command) {
+					t.Errorf("%s, job %s runs %q; %s has no `%s`", job.workflow, job.job, name, localChecks, command)
+				}
+			}
+		}
+	}
+	for name := range runnerOnlySteps {
+		if !seen[name] {
+			t.Errorf("the step %q is declared here and no job has it", name)
+		}
+	}
+	for name := range localSpelling {
+		if !seen[name] {
+			t.Errorf("the step %q is declared here and no job has it", name)
+		}
+	}
+}
+
+// TestContributingNamesEveryCheckThatStopsAMerge holds the table to the
+// required checks, and to the names the local command accepts.
+func TestContributingNamesEveryCheckThatStopsAMerge(t *testing.T) {
+	guide := workflowfile.Read(t, "CONTRIBUTING.md")
+	for _, check := range requiredChecks {
+		if !strings.Contains(guide, "\n| `"+check+"` |") {
+			t.Errorf("CONTRIBUTING.md has no row for the required check %q", check)
+		}
+	}
+	names := regexp.MustCompile(`(?m)^all="(.+)"$`).FindStringSubmatch(workflowfile.Read(t, localChecks))
+	if names == nil {
+		t.Fatalf("%s no longer lists its checks in all=", localChecks)
+	}
+	for name := range strings.FieldsSeq(names[1]) {
+		if !strings.Contains(guide, "`"+name+"`") {
+			t.Errorf("CONTRIBUTING.md does not name the local check %q", name)
+		}
+	}
+}
+
+// TestTheLocalCommandNeverCallsAMissingAnswerAPass runs check.sh in a small
+// repository of its own, with a stand-in for go.
+func TestTheLocalCommandNeverCallsAMissingAnswerAPass(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Fatalf("bash is required to run %s: %v", localChecks, err)
+	}
+	root := t.TempDir()
+	if output, err := exec.Command("git", "init", "--quiet", root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, output)
+	}
+	for name, content := range map[string]string{
+		"scripts/check.sh":               workflowfile.Read(t, localChecks),
+		".github/workflows/ci.yml":       workflowfile.Read(t, ciWorkflow),
+		".github/workflows/security.yml": workflowfile.Read(t, securityWorkflow),
+	} {
+		target := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A function outranks PATH, and an exported one reaches the script's shell.
+	// `command` is one of them so that gosec is missing on every machine.
+	shim := `
+go() {
+  case "$1" in
+    env) echo /nowhere ;;
+    version) printf '\tmod\texample.com/tool\t%s\n' "$TOOL_VERSION" ;;
+    vet) return "${VET:-0}" ;;
+  esac
+}
+deadcode() { printf '%s' "${DEAD:-}"; }
+command() { [ "$2" != gosec ] && builtin command "$@"; }
+export -f go deadcode command
+exec bash scripts/check.sh "$@"
+`
+	pinned := regexp.MustCompile(`(?m)^ *DEADCODE_VERSION: *(\S+)$`).FindStringSubmatch(workflowfile.Read(t, ciWorkflow))
+	if pinned == nil {
+		t.Fatal("ci.yml no longer pins DEADCODE_VERSION")
+	}
+	for _, testCase := range []struct {
+		name string
+		args []string
+		env  []string
+		code int
+		want []string
+	}{
+		{"everything passes", []string{"vet", "deadcode"}, nil, 0, []string{"passed: vet deadcode\n", "FAILED: none\n", "NOT RUN: none\n"}},
+		{"one fails and the next still runs", []string{"vet", "deadcode"}, []string{"VET=1"}, 1, []string{"passed: deadcode\n", "FAILED: vet\n"}},
+		{"findings with a zero exit", []string{"deadcode"}, []string{"DEAD=unused.go: f"}, 1, []string{"unused.go: f", "FAILED: deadcode\n"}},
+		{"a missing tool", []string{"vet", "gosec"}, nil, 1, []string{"gosec is not installed", "passed: vet\n", "NOT RUN: gosec\n"}},
+		{"no node_modules", []string{"frontend"}, nil, 1, []string{"run npm ci", "NOT RUN: frontend\n"}},
+		{"another version", []string{"deadcode"}, []string{"TOOL_VERSION=v0.0.1"}, 0, []string{"this is deadcode v0.0.1; CI runs " + pinned[1]}},
+		{"an unknown name", []string{"vet", "lint"}, nil, 2, []string{"no check is called 'lint'"}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			command := exec.Command(bash, append([]string{"-c", shim, "check"}, testCase.args...)...)
+			command.Dir = root
+			command.Env = append(append(os.Environ(), "TOOL_VERSION="+pinned[1]), testCase.env...)
+			output, _ := command.CombinedOutput()
+			if code := command.ProcessState.ExitCode(); code != testCase.code {
+				t.Errorf("check.sh ended with %d, want %d:\n%s", code, testCase.code, output)
+			}
+			for _, want := range testCase.want {
+				if !strings.Contains(string(output), want) {
+					t.Errorf("check.sh did not say %q:\n%s", want, output)
+				}
+			}
+		})
+	}
+}

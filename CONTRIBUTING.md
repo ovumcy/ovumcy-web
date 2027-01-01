@@ -14,17 +14,39 @@ npm ci
 3. Run checks locally:
 
 ```bash
-# scoped past node_modules/, where a vendored JS dep ships a .go file;
-# -timeout 30m: internal/api outruns Go's 10-minute PER PACKAGE default on a dev
-# host (CI shards it into 20m cells), so the default aborts the run with
-# `panic: test timed out after 10m0s` (see TESTING.md)
-go test ./cmd/... ./internal/... ./migrations/... ./scripts/... ./web/... -timeout 30m
-go run ./scripts/archcheck
-npm run lint:js
-npm run lint:types
-npm run test:unit
-npm run build
+bash scripts/check.sh                       # everything a workstation can run
+bash scripts/check.sh changelog vet go-test # only the named checks
 ```
+
+It needs bash, runs the commands CI runs and ends with three lists: what passed, what failed
+and what did not run because a tool is missing, which it names with the version CI uses. It
+installs nothing. The Go tests come last and are by far the longest part. They include the
+Postgres-backed ones, which start a container and need Docker. On Windows, run it from Git Bash.
+
+These are the checks that stop a merge:
+
+| Required check | What it asks | Locally |
+| --- | --- | --- |
+| `test` | Go and frontend tests, linters, the license inventory, the workflows' syntax | `go-test`, `vet`, `staticcheck`, `golangci`, `deadcode`, `archcheck`, `licenses`, `actionlint`, `frontend` |
+| `patch-coverage` | Every changed Go line that can be covered is run by a test | part of `go-test` |
+| `changelog-fragment` | The pull request adds its changelog fragment (see below) | `changelog`, once the fragment is committed |
+| `gosec` | Security patterns in Go code | `gosec` |
+| `govulncheck` | Known vulnerabilities in code the binary reaches | `govulncheck` |
+| `race` | The concurrent packages under Go's race detector | `go test -race <package>`, with a C compiler |
+| `e2e` | The browser suite on SQLite | `npm run e2e`, after `npx playwright install chromium` |
+| `e2e-postgres-smoke` | Chosen browser tests on Postgres | `npm run e2e:postgres` |
+| `e2e-cross-browser` | One browser test on Chromium, Firefox and WebKit | `npm run e2e:cross-browser` |
+| `gitleaks` | No secret in any commit | only in CI |
+| `trivy-fs` | Known vulnerabilities in the dependency manifests | only in CI |
+| `trivy-image` | Known vulnerabilities in the built image, for both platforms | only in CI |
+| `Analyze (go)` | CodeQL over the Go code | only in CI |
+| `Analyze (javascript-typescript)` | CodeQL over the scripts | only in CI |
+| `Analyze (actions)` | CodeQL over the workflows | only in CI |
+
+`test` also asks three things only CI answers: that the `Dockerfile` builds with the Go version of
+`go.mod`, that the security requirement table agrees with its evidence register, and that the
+Postgres-backed tests pass on the Postgres version of the example stacks too. A check skips itself
+when a pull request changes nothing it reads.
 
 `scripts/archcheck` reads the whole tree and answers three architecture
 questions: nothing under `internal/api` or `internal/apideps` imports
@@ -52,11 +74,10 @@ without reinstalling.
 Skipping the install costs nothing but the early warning — CI is the backstop.
 
 If your change touches Go code, it must also pass patch coverage: every
-modified, coverable Go line needs to be exercised by a test. This isn't
-enforced locally — CI's `patch-coverage` job is the gate. See "Checking patch
-coverage locally" in [TESTING.md](TESTING.md) if you want to check before
-pushing (a stale `coverage.out` gives a false pass, so don't run
-`scripts/patchcov` by hand without a fresh profile).
+modified, coverable Go line needs to be exercised by a test. `go-test` above asks
+that too, against a fresh profile and `origin/main` (`BASE_REF` names another
+base). See "Checking patch coverage locally" in [TESTING.md](TESTING.md) before
+you run `scripts/patchcov` by hand: a stale `coverage.out` gives a false pass.
 
 4. Start app locally. The server refuses to start without a secret key and an absolute path for the
 restore-fence file:
