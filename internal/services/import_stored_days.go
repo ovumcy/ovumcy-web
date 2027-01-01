@@ -80,10 +80,13 @@ func (service *ImportService) storedDaysOf(ctx context.Context, logs DayLogRepos
 // by being written once, mark included, on the date the account names as its
 // start: by hand the day is saved first and marked second, and any later save
 // moves UpdatedAt too. A bare start day an earlier restore created reads the same;
-// a file that says no more than the row leaves it alone, and one that says more
-// takes nothing away. A row of unknown origin (AutoFilled nil) is a person's.
+// a file that says more about it takes nothing away. A row of unknown origin
+// (AutoFilled nil) is a person's.
+//
+// A file that says no more than the row leaves it alone: un-ticking a period
+// takes its filled days back by their mark, which a replaced day has lost.
 func (service *ImportService) isPlaceholderFor(ctx context.Context, logs DayLogRepository, userID uint, row models.DailyLog, day plannedImportDay) (bool, error) {
-	if row.AutoFilled == nil {
+	if row.AutoFilled == nil || (day.isBarePeriodDay() && (row.CycleStart || !day.cycleStart)) {
 		return false, nil
 	}
 	if !row.CycleStart {
@@ -95,7 +98,7 @@ func (service *ImportService) isPlaceholderFor(ctx context.Context, logs DayLogR
 	if *row.AutoFilled {
 		return true, nil
 	}
-	if day.isBarePeriodDay() || row.CreatedAt.IsZero() || !row.CreatedAt.Equal(row.UpdatedAt) {
+	if row.CreatedAt.IsZero() || !row.CreatedAt.Equal(row.UpdatedAt) {
 		return false, nil
 	}
 	start, err := service.storedStartOn(ctx, logs, userID)
