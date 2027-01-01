@@ -57,11 +57,12 @@ func TestFoldICSLineCountsOctetsNotRunesForMultibyte(t *testing.T) {
 			if !strings.Contains(folded, "\r\n ") {
 				t.Fatalf("expected a %d-octet multibyte line to be folded, got a single unfolded line of %d octets", len(line), len(folded))
 			}
-			// Every physical segment must respect RFC 5545's 75-octet cap. Under the
-			// rune-counting mutant the whole line stays one >75-octet segment.
-			for i, segment := range strings.Split(folded, "\r\n ") {
-				if len(segment) > 75 {
-					t.Fatalf("fold segment %d is %d octets, exceeding the RFC 5545 §3.1 75-octet cap", i, len(segment))
+			// Every line sent must respect RFC 5545's 75-octet cap, a
+			// continuation's leading space included. Under the rune-counting
+			// mutant the whole line stays one >75-octet line.
+			for i, sent := range strings.Split(folded, "\r\n") {
+				if len(sent) > 75 {
+					t.Fatalf("line %d is %d octets, exceeding the RFC 5545 §3.1 75-octet cap", i, len(sent))
 				}
 			}
 		})

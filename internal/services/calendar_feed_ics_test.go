@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,8 +55,9 @@ func dayBoundaryFeedLogs(t *testing.T) []models.DailyLog {
 }
 
 // TestFoldICSLine pins RFC 5545 §3.1 line folding: a content line over 75
-// octets is split with CRLF+space and no folded segment exceeds 75 octets, while
-// a line at or under the limit is emitted verbatim. Kills the foldICSLine
+// octets is split with CRLF+space and no line sent exceeds 75 octets, its
+// leading space counted, while a line at or under the limit is emitted verbatim.
+// The expected lengths are written out from the RFC. Kills the foldICSLine
 // boundary/negation survivors (the fold on/off guard at len<=75 and the
 // segment-length guard) — a broken fold yields .ics lines strict calendar
 // parsers reject, or a spurious fold in a short line.
@@ -70,19 +72,30 @@ func TestFoldICSLine(t *testing.T) {
 		}
 	}
 
-	// Over the limit: folded with CRLF+space, first segment exactly 75 octets,
-	// and no segment over 75.
-	folded := foldICSLine(strings.Repeat("a", 76))
-	if !strings.Contains(folded, "\r\n ") {
-		t.Fatalf("expected a 76-octet line to be folded, got %q", folded)
-	}
-	segments := strings.Split(folded, "\r\n ")
-	if len(segments[0]) != 75 {
-		t.Fatalf("first fold segment = %d octets, want 75", len(segments[0]))
-	}
-	for i, seg := range segments {
-		if len(seg) > 75 {
-			t.Fatalf("fold segment %d exceeds 75 octets (%d)", i, len(seg))
+	// Over the limit: each line sent is at most 75 octets, and every line after
+	// the first spends one of them on the leading space.
+	for _, tc := range []struct {
+		octets int
+		want   []int
+	}{
+		{octets: 76, want: []int{75, 2}},
+		{octets: 149, want: []int{75, 75}},
+		{octets: 150, want: []int{75, 75, 2}},
+	} {
+		line := strings.Repeat("a", tc.octets)
+		folded := foldICSLine(line)
+		var got []int
+		for i, sent := range strings.Split(folded, "\r\n") {
+			if i > 0 && !strings.HasPrefix(sent, " ") {
+				t.Fatalf("a continuation of the %d-octet line does not start with a space: %q", tc.octets, sent)
+			}
+			got = append(got, len(sent))
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Fatalf("a %d-octet line is sent as lines of %v octets, want %v", tc.octets, got, tc.want)
+		}
+		if unfolded := strings.ReplaceAll(folded, "\r\n ", ""); unfolded != line {
+			t.Fatalf("the folded %d-octet line does not unfold to itself: %q", tc.octets, unfolded)
 		}
 	}
 }
