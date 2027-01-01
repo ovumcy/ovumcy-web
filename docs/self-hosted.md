@@ -1286,10 +1286,10 @@ owner@example.com|2026-02-10|+01:00
 
 3. **Start the old release again**, with the compose file and the settings it ran with.
 
-4. **The owner exports everything**: **Settings**, **Export Data**, **All time**, **Export as JSON**. The file holds every entry of a listed day, one after another under the same date. Keep it. It does not say on which day a cycle starts.
+4. **The owner exports everything.** First set the device to a time zone that had the offset of the owner's first line on that day (`+01:00` above, for example Berlin in winter), and open Ovumcy once, so that it notices the change: with a later offset the file can miss an entry of the first recorded day. Then choose **Settings**, **Export Data**, **All time**, **Export as JSON**. The file holds every entry of a listed day, one after another under the same date. Check that each listed day is there at least twice, and keep the file. It does not say on which day a cycle starts.
 
 5. **The owner replaces the entries of each listed day with one**, in the order of the list, the earliest day first:
-   - Set the device to a time zone that had the offset of that line on that day (`+01:00` above, for example Berlin in winter). Open Ovumcy once, so that it notices the change, then open the day in the calendar.
+   - Set the device to a time zone that had the offset of that line on that day. Open Ovumcy once again, then open the day in the calendar.
    - Choose **Edit entry**, then **Delete entry**, and confirm. This removes all entries of that day. If the day reads "No record was kept", the entry it shows is empty and has no such button: choose **Add entry**, type a word into the notes, save, and delete it then.
    - Choose **Add entry**, put in what the file holds for that day, and save. If a cycle starts on this day, choose **Mark new cycle start**.
 
