@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -34,7 +35,9 @@ import (
 // cycle anchor); a failed POST hands the claim back, leaving the watermark where
 // the pass found it, so the next pass (a same-day re-run or a concurrent
 // operator cron) still retries it, and a succeeded POST leaves the claim
-// standing, so a re-run skips it.
+// standing, so a re-run skips it. A POST that went out and was never answered
+// (ErrWebhookDeliveryUnconfirmed) is neither: it keeps its claim, since a second
+// one could be a duplicate, and is counted as unconfirmed.
 //
 // Claiming BEFORE delivery rather than writing after it is what makes the pass
 // safe against OVERLAP. The due-set is computed from the record snapshot taken by
@@ -212,11 +215,15 @@ type NotifyReport struct {
 	// reminder IS being delivered, by the pass that won it.
 	SkippedIdempotent int
 	// Failed is the number of reminders that could not be delivered: the POST
-	// failed (non-2xx, timeout, refused redirect, bad scheme) and its claim was
+	// failed (non-2xx, no connection, refused redirect, bad scheme) and its claim was
 	// released, or the claim itself could not be taken because the watermark write
 	// errored. Either way the watermark is left where the pass found it, so the
 	// next pass retries.
 	Failed int
+	// Unconfirmed is the number of reminders whose request went out and was never
+	// answered, so whether the receiver took them is unknown. They count as
+	// neither sent nor failed, and no later pass sends them again.
+	Unconfirmed int
 	// WithheldDisclaimer is the number of due reminders held back because the
 	// owner's disclaimer resolved blank. They are not counted in Due, nothing was
 	// claimed, and the first pass after the copy resolves sends them.
@@ -229,10 +236,21 @@ type NotifyReport struct {
 	DryRun bool
 	// OwnerIDsFailed lists the ids of owners with at least one failed delivery.
 	OwnerIDsFailed []uint
+	// OwnerIDsUnreadable lists the ids of owners whose stored address, day logs or
+	// cycle-day reminders could not be read, so the pass could not tell what was
+	// due to them.
+	OwnerIDsUnreadable []uint
 	// DryRunPreview lists, on a dry run only, what WOULD be sent: one line per due
 	// reminder with its type, estimated date, and destination HOST — never the
 	// full URL, query, or token. Empty on a real delivery pass.
 	DryRunPreview []NotifyPreviewLine
+}
+
+// Incomplete reports whether another pass the same day could still send
+// something this one did not. A withheld or unconfirmed reminder is not such a
+// thing: the first waits for the copy, the second is never sent again.
+func (report NotifyReport) Incomplete() bool {
+	return report.Failed > 0 || report.Postponed > 0 || len(report.OwnerIDsUnreadable) > 0
 }
 
 // NotifyPreviewLine is a single "would send" entry for a dry run. It carries the
@@ -340,6 +358,7 @@ func (service *WebhookNotifyService) run(ctx context.Context, now time.Time, loc
 	})
 	report := pass.report
 	slices.Sort(report.OwnerIDsFailed)
+	slices.Sort(report.OwnerIDsUnreadable)
 	// One line per locale per pass: a missing copy key withholds every owner on
 	// that locale, and a line per owner would repeat one cause. It names the
 	// locale and a count only.
@@ -450,6 +469,7 @@ func (service *WebhookNotifyService) processOwner(
 		cancelRules()
 		if err != nil {
 			log.Printf("webhook notify: load cycle-day reminders failed, owner id=%d", record.ID)
+			report.OwnerIDsUnreadable = appendUniqueID(report.OwnerIDsUnreadable, record.ID)
 		}
 		rules = cycleDayRulesThatCouldBeDue(listed, now, ownerLocation)
 	}
@@ -463,6 +483,7 @@ func (service *WebhookNotifyService) processOwner(
 		// decrypt failure (e.g. SECRET_KEY rotation). Log the owner id only — the
 		// error may not carry the URL, but we never risk it.
 		log.Printf("webhook notify: decrypt failed, skipping owner id=%d", record.ID)
+		report.OwnerIDsUnreadable = appendUniqueID(report.OwnerIDsUnreadable, record.ID)
 		return false
 	}
 	if strings.TrimSpace(decryptedURL) == "" {
@@ -475,6 +496,7 @@ func (service *WebhookNotifyService) processOwner(
 	cancelLogs()
 	if err != nil {
 		log.Printf("webhook notify: load logs failed, skipping owner id=%d", record.ID)
+		report.OwnerIDsUnreadable = appendUniqueID(report.OwnerIDsUnreadable, record.ID)
 		return false
 	}
 
@@ -536,7 +558,7 @@ func (service *WebhookNotifyService) processOwner(
 				return service.cycleDayRules.ClaimSend(claimCtx, record.ID, reminder.Rule, reminder.Day, previousSent, record.WebhookConfigVersion)
 			},
 			func() error {
-				return service.cycleDayRules.ReleaseSend(ctx, record.ID, reminder.Rule.ID, reminder.Day, previousSent)
+				return service.cycleDayRules.ReleaseSend(ctx, record.ID, reminder.Rule, reminder.Day, previousSent)
 			})
 	}
 	if hold := cycleDay.Hold; hold != nil {
@@ -640,7 +662,13 @@ func (service *WebhookNotifyService) deliverOne(
 		return
 	}
 
-	if err := pass.deliver(ctx, service.deliverer, target, payload); err != nil {
+	err = pass.deliver(ctx, service.deliverer, target, payload)
+	if errors.Is(err, ErrWebhookDeliveryUnconfirmed) {
+		report.Unconfirmed++
+		service.recordFailedDelivery(ctx, target.record, now, err)
+		return
+	}
+	if err != nil {
 		// Delivery already logged host-only inside Deliver. Give the claim back so
 		// the watermark is left where this pass found it and the next pass retries;
 		// a claim kept after a failed POST would read exactly like a successful send
@@ -687,8 +715,8 @@ func (service *WebhookNotifyService) deliverOne(
 	report.Sent++
 }
 
-// recordFailedDelivery persists the last failed delivery for the owner's
-// settings page (WEB-612). A pass stopped by its own context is not an endpoint
+// recordFailedDelivery persists the last failed or unconfirmed delivery for the
+// owner's settings page (WEB-612). A pass stopped by its own context is not an endpoint
 // failure and records nothing.
 func (service *WebhookNotifyService) recordFailedDelivery(ctx context.Context, record models.WebhookNotifyRecord, now time.Time, deliveryErr error) {
 	if ctx.Err() != nil {

@@ -45,6 +45,11 @@ func WebhookFailureReasons() []WebhookFailureReason {
 	}
 }
 
+// ErrWebhookDeliveryUnconfirmed marks a delivery whose request went out whole and
+// whose answer never came: the receiver may have taken the message or not. The
+// owner reads the generic reason, like every network-side one.
+var ErrWebhookDeliveryUnconfirmed = errors.New("webhook delivery not confirmed")
+
 // webhookDeliveryError is what Deliver returns on failure: the host-only message
 // it always returned, plus the raw reason for classification.
 type webhookDeliveryError struct {

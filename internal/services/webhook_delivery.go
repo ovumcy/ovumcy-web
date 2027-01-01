@@ -160,7 +160,9 @@ type WebhookDeliverer interface {
 	// Deliver POSTs payload to decryptedURL — as the JSON envelope, or as ntfy's
 	// plain-text form when the URL carries format=ntfy — and reports success. Success
 	// is a 2xx response; every other outcome (non-2xx, timeout, refused redirect,
-	// bad scheme, transport error) is a failure. It must never log the URL beyond
+	// bad scheme, transport error) is an error. One that wraps
+	// ErrWebhookDeliveryUnconfirmed leaves open whether the receiver took the
+	// message; every other one says it did not. It must never log the URL beyond
 	// its hostname, and never the body.
 	Deliver(ctx context.Context, decryptedURL string, payload WebhookPayload) error
 }
@@ -482,9 +484,10 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 
 	// The transport may still be in the handshake when Do gives up, so the hook
 	// can run beside the lines below.
-	var handshakeFailed atomic.Bool
+	var handshakeFailed, requestWritten atomic.Bool
 	request = request.WithContext(httptrace.WithClientTrace(requestCtx, &httptrace.ClientTrace{
 		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshakeFailed.Store(err != nil) },
+		WroteRequest:     func(info httptrace.WroteRequestInfo) { requestWritten.Store(info.Err == nil) },
 	}))
 
 	response, err := client.httpClient.Do(request)
@@ -504,6 +507,9 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 		case handshakeFailed.Load():
 			// For the operator's log only: the owner still reads "unreachable".
 			reason = "tls_failed"
+		case requestWritten.Load() && !isConnectionWriteError(err):
+			log.Printf("webhook delivery unconfirmed: reason=no_answer host=%s", webhookLogHost(parsed))
+			return &webhookDeliveryError{reason: WebhookFailureNotDelivered, message: fmt.Sprintf("webhook delivery to host %q was not confirmed", parsed.Hostname()), cause: ErrWebhookDeliveryUnconfirmed}
 		}
 		log.Printf("webhook delivery failed: reason=%s host=%s", reason, webhookLogHost(parsed))
 		// Return a HOST-ONLY error: the transport error (*url.Error) embeds the full
@@ -565,6 +571,14 @@ func headerSafeValue(value string) bool {
 // stdlib returns wrapped in *url.Error from client.Do.
 func isRedirectRefusal(err error) bool {
 	return errors.Is(err, errWebhookRedirect)
+}
+
+// isConnectionWriteError reports whether the connection refused the request's
+// bytes. net/http calls WroteRequest once its buffer is filled, before those
+// bytes reach the connection.
+func isConnectionWriteError(err error) bool {
+	var operation *net.OpError
+	return errors.As(err, &operation) && operation.Op == "write"
 }
 
 // metadataV4Net is IPv4 link-local (169.254.0.0/16): AWS, GCP, Azure, OpenStack

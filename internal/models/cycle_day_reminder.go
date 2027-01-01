@@ -26,7 +26,9 @@ type CycleDayReminder struct {
 	Label        string     `gorm:"column:label;not null"`
 	SendLabel    bool       `gorm:"column:send_label;not null"`
 	LastSentOn   *time.Time `gorm:"column:last_sent_on;type:date"`
-	CreatedAt    time.Time  `gorm:"column:created_at"`
+	// CreatedAt is when the rule took its current cycle day: a move to another
+	// day starts the rule anew and resets LastSentOn with it.
+	CreatedAt time.Time `gorm:"column:created_at"`
 }
 
 // TableName pins the table name the migration created.

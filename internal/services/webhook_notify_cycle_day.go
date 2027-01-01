@@ -17,8 +17,10 @@ type NotifyCycleDayReminderStore interface {
 	// epoch the pass read; false means another pass owns the send, the rule was
 	// edited or removed, or the owner's configuration moved on.
 	ClaimSend(ctx context.Context, userID uint, rule models.CycleDayReminder, day time.Time, previous *time.Time, configVersion int) (bool, error)
-	// ReleaseSend restores previous after a failed delivery.
-	ReleaseSend(ctx context.Context, userID uint, ruleID uint, day time.Time, previous *time.Time) error
+	// ReleaseSend restores previous after a failed delivery, unless the rule was
+	// moved to another cycle day since the pass read it: a claim it then finds
+	// belongs to a later pass.
+	ReleaseSend(ctx context.Context, userID uint, rule models.CycleDayReminder, day time.Time, previous *time.Time) error
 }
 
 // WithCycleDayReminders wires the cycle-day rule store into the pass.

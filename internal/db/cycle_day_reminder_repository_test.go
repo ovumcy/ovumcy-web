@@ -152,7 +152,7 @@ func TestCycleDayReminderRefusesAZeroOwner(t *testing.T) {
 	if _, err := rules.ClaimSend(ctx, 0, models.CycleDayReminder{ID: 1}, day, nil, 0); !errors.Is(err, ErrUserOwnerRequired) {
 		t.Fatalf("ClaimSend(0): %v", err)
 	}
-	if err := rules.ReleaseSend(ctx, 0, 1, day, nil); !errors.Is(err, ErrUserOwnerRequired) {
+	if err := rules.ReleaseSend(ctx, 0, models.CycleDayReminder{ID: 1}, day, nil); !errors.Is(err, ErrUserOwnerRequired) {
 		t.Fatalf("ReleaseSend(0): %v", err)
 	}
 }
@@ -213,7 +213,7 @@ func TestCycleDayReminderClaimSendIsACompareAndSet(t *testing.T) {
 	// under the cancelled context of a stopping server too.
 	stopped, stop := context.WithCancel(ctx)
 	stop()
-	if err := rules.ReleaseSend(stopped, user.ID, rule.ID, day, nil); err != nil {
+	if err := rules.ReleaseSend(stopped, user.ID, rule, day, nil); err != nil {
 		t.Fatalf("ReleaseSend: %v", err)
 	}
 	listed, _ := rules.ListByUser(ctx, user.ID)
@@ -229,12 +229,57 @@ func TestCycleDayReminderClaimSendIsACompareAndSet(t *testing.T) {
 	if won, err := rules.ClaimSend(ctx, user.ID, rule, next, &day, version); err != nil || !won {
 		t.Fatalf("a claim against the stored previous must win: won=%t err=%v", won, err)
 	}
-	if err := rules.ReleaseSend(ctx, user.ID, rule.ID, next, &day); err != nil {
+	if err := rules.ReleaseSend(ctx, user.ID, rule, next, &day); err != nil {
 		t.Fatalf("ReleaseSend to a date: %v", err)
 	}
 	listed, _ = rules.ListByUser(ctx, user.ID)
 	if len(listed) != 1 || listed[0].LastSentOn == nil || listed[0].LastSentOn.Format("2006-01-02") != "2026-03-07" {
 		t.Fatalf("release must restore last_sent_on to the previous date, got %+v", listed)
+	}
+}
+
+// The first pass's request is still out when the owner moves the rule away and
+// back; the second pass sends the reminder. Giving the first claim back would
+// clear the second's and send the reminder twice.
+func TestReleaseSendLeavesTheClaimOfAPassAfterTheRuleWasMovedAndBack(t *testing.T) {
+	users, rules := openCycleDayReminderReposForTest(t)
+	user := createUserForTimezoneTest(t, users, "cdr-release-own@example.com")
+	ctx := context.Background()
+	first := createCycleDayRuleForTest(t, rules, user.ID, 10, 9)
+	version := enableWebhookForCycleDayTest(t, users, user.ID)
+	day := time.Date(2026, time.March, 7, 0, 0, 0, 0, time.UTC)
+	claim := func(rule models.CycleDayReminder) {
+		t.Helper()
+		if won, err := rules.ClaimSend(ctx, user.ID, rule, day, nil, version); err != nil || !won {
+			t.Fatalf("claim: won=%t err=%v", won, err)
+		}
+	}
+
+	claim(first)
+	for _, cycleDay := range []int{12, 10} {
+		if err := rules.Update(ctx, user.ID, first.ID, cycleDayReminderInputForTest(cycleDay, 9)); err != nil {
+			t.Fatalf("Update to day %d: %v", cycleDay, err)
+		}
+	}
+	second := findCycleDayRuleForTest(t, rules, user.ID, 10, 9)
+	claim(second)
+
+	if err := rules.ReleaseSend(ctx, user.ID, first, day, nil); err != nil {
+		t.Fatalf("release of the first claim: %v", err)
+	}
+	if kept := findCycleDayRuleForTest(t, rules, user.ID, 10, 9); kept.LastSentOn == nil {
+		t.Error("the first pass gave back the second pass's claim")
+	}
+
+	// An edit that keeps the day keeps the claim, and its pass may give it back.
+	if err := rules.Update(ctx, user.ID, first.ID, models.CycleDayReminderInput{CycleDay: 10, RemindAtHour: 9, Label: "iron"}); err != nil {
+		t.Fatalf("Update of the label: %v", err)
+	}
+	if err := rules.ReleaseSend(ctx, user.ID, second, day, nil); err != nil {
+		t.Fatalf("release of the second claim: %v", err)
+	}
+	if released := findCycleDayRuleForTest(t, rules, user.ID, 10, 9); released.LastSentOn != nil {
+		t.Errorf("the second pass's own release left last_sent_on at %v", released.LastSentOn)
 	}
 }
 
@@ -262,7 +307,7 @@ func TestCycleDayReminderClaimSendLosesAfterTheConfigurationMoved(t *testing.T) 
 	if won, err := rules.ClaimSend(ctx, user.ID, current, day, nil, version); err != nil || !won {
 		t.Fatalf("an unrelated create must not void the claim, won=%t err=%v", won, err)
 	}
-	if err := rules.ReleaseSend(ctx, user.ID, current.ID, day, nil); err != nil {
+	if err := rules.ReleaseSend(ctx, user.ID, current, day, nil); err != nil {
 		t.Fatalf("ReleaseSend: %v", err)
 	}
 

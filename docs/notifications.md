@@ -129,12 +129,17 @@ usage: ovumcy notify [--dry-run] [--show-health-details] [--fail-on-delivery-err
   transcript. The flag has no effect without `--dry-run` (a delivery pass
   produces no preview at all).
 - `--fail-on-delivery-error` makes the process exit non-zero if **any**
-  individual delivery failed during the pass. Without it (the default), a
+  individual delivery failed during the pass, or if an owner was skipped because
+  their stored address, day entries or cycle-day reminders could not be read
+  (listed as `owners whose data could not be read`; with `--dry-run` too).
+  Without it (the default), a
   single unreachable owner endpoint is treated as an expected transient — the
   pass still exits 0 as long as it completed, so a monitoring system watching
   the process exit code will not page on one owner's Gotify instance being
   briefly offline. The failed delivery is retried automatically on the next
-  scheduled pass (see [Idempotency](#idempotency-and-safety)). Turn the flag on
+  scheduled pass (see [Idempotency](#idempotency-and-safety)). A delivery that
+  got no answer (`not confirmed`) is not a failure for this flag: whether it
+  arrived is unknown. Turn the flag on
   if you specifically want your scheduler (cron mailer, systemd
   `OnFailure=`, etc.) to surface delivery failures.
 - A pass-level failure (cannot open the database, invalid `SECRET_KEY`, bad
@@ -240,10 +245,14 @@ Notes:
   the scheduler give up until the next day's hour. A restart in between still
   catches the day up, and the idempotency watermark below means a retry never
   re-sends a reminder an earlier attempt already delivered.
+- If a pass runs but leaves something unsent (a delivery failed, an address was
+  too slow, or an owner's data could not be read), it runs again every hour until
+  nothing is left or the local day ends. A reminder that is due on that one day
+  only is therefore not lost to an address that was down for a while.
 - On graceful shutdown (`SIGINT`/`SIGTERM`), the server waits up to 7 seconds
-  for an in-flight pass to finish before closing the database. A reminder whose request
-  the stop cuts off is sent again by the next pass, so an address that had
-  already taken it receives it twice.
+  for an in-flight pass to finish before closing the database. A reminder whose
+  request had not gone out yet is sent by the next pass. One whose request was
+  out and unanswered counts as not confirmed (see below) and is not sent again.
 - It reuses the exact same delivery path, idempotency watermark, and security
   hardening as the `ovumcy notify` CLI (below) — running both is unnecessary
   but not harmful.
@@ -324,8 +333,8 @@ through the same webhook, only while webhook reminders are on.
 - Each reminder kind (period, ovulation) has its own **watermark**, storing
   the cycle-start anchor date the reminder was last successfully sent for.
 - The watermark is **claimed before the request goes out** and given back when
-  the request fails, so a failed delivery (timeout, non-2xx, refused redirect,
-  connection error) leaves the watermark exactly where the pass found it. The
+  the request fails, so a failed delivery (non-2xx, refused redirect, no
+  connection) leaves the watermark exactly where the pass found it. The
   claim is what makes two passes running *at the same time* safe as well: it is
   taken by a conditional write that only one of them can win, so the pass that
   loses it skips the reminder instead of sending a second copy.
@@ -333,20 +342,24 @@ through the same webhook, only while webhook reminders are on.
   in all, and a pass sends to up to eight accounts at a time. Only when eight
   or more addresses are silent at once do the others wait for them. Once one
   account's address has taken a minute in total, the pass starts no further
-  request to it and leaves that account's remaining reminders to the next pass,
-  which counts them as `left for the next pass (slow address)` in the
-  `ovumcy notify` report. A cycle-day reminder is still sent on its own day
-  only, so with the built-in scheduler that next pass is the hourly one.
+  request to it and leaves that account's remaining reminders to the next pass.
+  The `ovumcy notify` report counts them as `left for the next pass (slow
+  address)`. With the built-in scheduler the next pass comes within the hour.
 - **A database that does not answer does not hold the pass.** Each read, each
   claim and each marker write of a pass ends after 30 seconds at the latest.
 - Consequence: re-running the pass is always safe.
   - A reminder already delivered this cycle is not sent again.
   - A reminder whose delivery *returned* an error is retried automatically on
-    the next pass, with no separate retry mechanism to configure — the schedule
-    itself **is** the retry loop. A request that ran out of time counts as
-    failed, so an address that took the reminder but answered too late receives
-    it again.
-  - The one exception: because the claim is taken before the request, a pass that
+    the next pass, with no separate retry mechanism to configure: the built-in
+    scheduler passes again within the hour, an external schedule at its next run.
+    Only a cron job that runs once a day leaves a full day between two attempts.
+  - A reminder whose request went out and got **no answer** (the time ran out, or
+    the connection closed first) is **not confirmed**: the address may have taken
+    it or not. It counts neither as delivered nor as failed and is not sent
+    again, because a second request could be a duplicate. The log line is
+    `webhook delivery unconfirmed: reason=no_answer host=<host>`, and the
+    `ovumcy notify` report counts it as `not confirmed`.
+  - One more case sends nothing again: because the claim is taken before the request, a pass that
     is **killed outright** between the two — the host reboots, the container is
     evicted or OOM-killed, an interactive `ovumcy notify` is interrupted — leaves
     the reminder marked as handled although nothing was delivered, and that
@@ -439,14 +452,14 @@ the sentence above it and the server log tell them apart:
    rule's day). Before that there is nothing to send. `ovumcy notify --dry-run`
    lists what the next pass would send.
 
-Other delivery failures (timeout, non-2xx, refused redirect) are logged as
+Other delivery failures (no connection, non-2xx, refused redirect) are logged as
 `webhook delivery failed: reason=<reason> host=<host>`, never with the URL.
 `reason=tls_failed` means the connection opened and the TLS handshake did not
 finish: an expired or untrusted certificate, a name the certificate does not
 cover, or a port that does not speak TLS.
 
-The settings page also shows the last failed attempt: its time and a short
-reason. Whatever `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` says, every network-side
+The settings page also shows the last attempt that failed or was not confirmed:
+its time and a short reason. Whatever `WEBHOOK_BLOCK_PRIVATE_ADDRESSES` says, every network-side
 reason reads the same — "the server log records the reason" — so the page cannot
 be used to probe which internal names or addresses exist; the log line above is
 where the operator finds the detail. Named separately are only faults of the stored

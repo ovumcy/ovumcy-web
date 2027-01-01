@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -914,6 +915,29 @@ func TestNotifyDecryptFailureSkipsOwner(t *testing.T) {
 			t.Fatalf("delivered to a still-encrypted URL: %q", delivery.url)
 		}
 	}
+	if !slices.Equal(report.OwnerIDsUnreadable, []uint{1}) || !report.Incomplete() {
+		t.Errorf("unreadable owners %v, incomplete %t, want owner 1 reported and the pass incomplete", report.OwnerIDsUnreadable, report.Incomplete())
+	}
+}
+
+func TestNotifyReportIsIncompleteWhileALaterPassCouldSend(t *testing.T) {
+	cases := map[string]struct {
+		report NotifyReport
+		want   bool
+	}{
+		"all sent":       {NotifyReport{Due: 2, Sent: 2, SkippedIdempotent: 1}, false},
+		"failed":         {NotifyReport{Due: 2, Sent: 1, Failed: 1}, true},
+		"postponed":      {NotifyReport{Due: 1, Postponed: 1}, true},
+		"unreadable":     {NotifyReport{OwnerIDsUnreadable: []uint{4}}, true},
+		"not confirmed":  {NotifyReport{Due: 1, Unconfirmed: 1}, false},
+		"no disclaimer":  {NotifyReport{WithheldDisclaimer: 1}, false},
+		"nothing to say": {NotifyReport{OwnersScanned: 3}, false},
+	}
+	for name, tc := range cases {
+		if got := tc.report.Incomplete(); got != tc.want {
+			t.Errorf("%s: incomplete %t, want %t", name, got, tc.want)
+		}
+	}
 }
 
 // TestNotifyListErrorIsPassLevelFailure proves a failure to list owners is a
@@ -989,6 +1013,29 @@ func TestNotifySkipsOwnerWhenLogReadFails(t *testing.T) {
 	}
 	if len(deliverer.deliveries()) != 0 || report.Sent != 0 {
 		t.Fatalf("owner with unreadable logs must be skipped, deliveries=%d sent=%d", len(deliverer.deliveries()), report.Sent)
+	}
+	if !slices.Equal(report.OwnerIDsUnreadable, []uint{1}) {
+		t.Errorf("unreadable owners %v, want owner 1", report.OwnerIDsUnreadable)
+	}
+}
+
+type unreadableCycleDayStore struct{ stubCycleDayStore }
+
+func (*unreadableCycleDayStore) ListByUser(context.Context, uint) ([]models.CycleDayReminder, error) {
+	return nil, errors.New("reminders table gone")
+}
+
+// The predictions of an owner whose cycle-day reminders cannot be read still go
+// out; the owner is named all the same.
+func TestNotifyReportsAnOwnerWhoseCycleDayRemindersAreUnreadable(t *testing.T) {
+	now := time.Date(2026, 3, 12, 9, 0, 0, 0, time.UTC)
+	record := dueRecord(1, "https://a.example/hook", now, 26)
+	logs := stubLogReader{byUser: map[uint][]models.DailyLog{1: {periodStartLog(1, *record.LastPeriodStart)}}}
+	service := newTestNotifyService(&stubNotifyRepo{records: []models.WebhookNotifyRecord{record}}, logs, stubDecryptor{}, &stubDeliverer{}).WithCycleDayReminders(&unreadableCycleDayStore{})
+
+	report, err := service.RunOnce(context.Background(), now, time.UTC, false)
+	if err != nil || report.Sent != 1 || !slices.Equal(report.OwnerIDsUnreadable, []uint{1}) {
+		t.Errorf("report %+v, %v; want the prediction sent and owner 1 named unreadable", report, err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ovumcy/ovumcy-web/internal/db"
+	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
 
@@ -296,6 +298,44 @@ func TestRunNotifyCommandDeliveryErrorExitCode(t *testing.T) {
 	err := runNotifyCommand(runnerStrict, notifyOptions{failOnDeliveryError: true}, time.Now(), time.UTC, &out2)
 	if err == nil {
 		t.Fatal("with --fail-on-delivery-error a delivery failure must exit non-zero")
+	}
+}
+
+// An owner whose stored address no longer opens gets no reminder, so a strict run
+// that ends with exit code 0 tells the operator the opposite of what happened.
+func TestStrictNotifyFailsForAnOwnerWhoseAddressCannotBeRead(t *testing.T) {
+	databasePath := createCLIUsersDatabase(t)
+	owner := createCLIUsersUser(t, databasePath, "unreadable@example.com", "", models.RoleOwner, true, time.Now())
+	fencePath := armOperatorFence(t, databasePath)
+	execOnDatabase(t, databasePath, "UPDATE users SET webhook_enabled = 1, webhook_url = 'sealed under a key that is gone'")
+	run := func(args ...string) (string, error) {
+		var output bytes.Buffer
+		err := runNotifyOperatorCommand(sqliteConfig(databasePath), fencePath, testNotifySecretKey, "en", time.UTC, false, permissiveWebhookPolicy(), false, args, &output)
+		return output.String(), err
+	}
+
+	for _, args := range [][]string{{"--fail-on-delivery-error"}, {"--fail-on-delivery-error", "--dry-run"}} {
+		output, err := run(args...)
+		if err == nil {
+			t.Errorf("notify %v succeeded with an unreadable owner", args)
+		}
+		if want := fmt.Sprintf("could not be read: %d\n", owner.ID); !strings.Contains(output, want) {
+			t.Errorf("notify %v printed %q, want the owner id", args, output)
+		}
+	}
+	if _, err := run(); err != nil {
+		t.Errorf("without the flag the pass must still succeed, got %v", err)
+	}
+}
+
+func TestStrictNotifyPassesOverAnUnconfirmedDelivery(t *testing.T) {
+	runner := &stubNotifyRunner{report: services.NotifyReport{Due: 1, Unconfirmed: 1}}
+	var output bytes.Buffer
+	if err := runNotifyCommand(runner, notifyOptions{failOnDeliveryError: true}, time.Now(), time.UTC, &output); err != nil {
+		t.Errorf("an unconfirmed delivery is not a failed one, got %v", err)
+	}
+	if !strings.Contains(output.String(), "not confirmed (no answer, not sent again): 1\n") {
+		t.Errorf("the report hides the unconfirmed delivery: %q", output.String())
 	}
 }
 

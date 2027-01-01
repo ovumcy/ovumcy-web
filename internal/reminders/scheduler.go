@@ -6,7 +6,8 @@
 // ONLY the trigger: when to call the pass, a once-per-local-day "ran today"
 // marker for restart safety and current-day catch-up, a bounded retry when a
 // pass fails outright (so a transient failure costs minutes, not the whole
-// day), panic isolation so a bad pass cannot crash the web process, and a
+// day), an hourly retry for the rest of the day while a pass leaves reminders
+// unsent, panic isolation so a bad pass cannot crash the web process, and a
 // bounded drain on shutdown.
 //
 // Why here and not in cmd/ovumcy: keeping the schedule math (nextRun),
@@ -55,6 +56,12 @@ const maxPassAttempts = 3
 // passed by the next attempt, short enough that the whole budget is spent well
 // inside the local day the slot belongs to.
 const passRetryDelay = 5 * time.Minute
+
+// deliveryRetryInterval is the wait before the pass runs again the same day
+// because it left something unsent (NotifyReport.Incomplete). A reminder due on
+// that one day is otherwise lost. What did go out stays claimed, so a retry
+// sends the rest only.
+const deliveryRetryInterval = time.Hour
 
 // markerBudget bounds one read or write of the "ran today" marker. Without it a
 // database that takes the call and never answers would hold the scheduler until
@@ -151,7 +158,7 @@ func New(runner PassRunner, marker MarkerStore, config Config) *Scheduler {
 //     (covers "the process was down when the scheduled hour passed"). A marker
 //     equal to today means a same-day restart — skip, do not re-fire.
 //  2. Loop: arm a timer to the next instant whose local hour == Hour, wait for
-//     it (or ctx), run one pass (with the bounded in-slot retry runScheduledPass
+//     it (or ctx), run one pass (with the in-slot retries runScheduledPass
 //     describes), mark today, and recompute the next instant.
 //     Recomputing each cycle (rather than a fixed 24h ticker) keeps the fire
 //     pinned to the wall-clock hour across DST transitions.
@@ -183,8 +190,8 @@ func (s *Scheduler) Run(ctx context.Context) {
 }
 
 // runCatchUp performs the current-day catch-up described on Run. It runs at most
-// one slot — one pass plus that slot's bounded retries — and only for TODAY: it
-// never backfills historical missed days.
+// one slot — one pass plus that slot's retries — and only for TODAY: it never
+// backfills historical missed days.
 func (s *Scheduler) runCatchUp(ctx context.Context) {
 	now := s.now()
 	today := now.In(s.config.Location).Format(dateLayout)
@@ -212,7 +219,15 @@ func (s *Scheduler) runCatchUp(ctx context.Context) {
 }
 
 // runScheduledPass runs the notify pass for one scheduled slot, with panic
-// isolation, and marks today ON SUCCESS or once the retry budget is spent.
+// isolation, and marks today once a pass left nothing unsent or the retries are
+// over.
+//
+// A pass that ran but left something unsent (NotifyReport.Incomplete) runs again
+// every deliveryRetryInterval while the slot's local day lasts. The day stays
+// unmarked meanwhile, so a restart tries again at once.
+//
+// A wait that ends on a later day at or past its run hour — the computer slept —
+// turns into that day's slot: the main loop would arm its timer for the day after.
 //
 // A pass-level error is NOT a completed day: the only error RunOnce raises at
 // pass level is the owner listing failing, which returns before a single owner
@@ -244,43 +259,64 @@ func (s *Scheduler) runCatchUp(ctx context.Context) {
 // exists to save. Guard: TestSpentBudgetMarksTheSlotsOwnDayNotTheDayItsRetriesRanInto.
 func (s *Scheduler) runScheduledPass(ctx context.Context) {
 	slotNow := s.now()
-	for attempt := 1; ; attempt++ {
-		now := slotNow
-		if attempt > 1 {
-			now = s.now()
-		}
-		completed, err := s.runPassRecovered(ctx, now)
+	now := slotNow
+	failedPasses := 0
+	for {
+		report, completed, err := s.runPassRecovered(ctx, now)
 		if !completed {
 			// Panicked: leave the marker untouched so the next fire retries.
 			return
 		}
-		if err == nil {
+		var delay time.Duration
+		switch {
+		case err != nil:
+			// The error itself is logged by reason only; RunOnce already logged the
+			// per-owner detail and never surfaces reminder contents.
+			failedPasses++
+			if failedPasses >= maxPassAttempts {
+				log.Printf("reminder scheduler: notify pass failed %d times (see prior notify logs), marking today and giving up until the next scheduled run", failedPasses)
+				s.markRan(ctx, slotNow)
+				return
+			}
+			delay = passRetryDelay
+			log.Printf("reminder scheduler: notify pass returned an error (see prior notify logs), attempt %d of %d, retrying in %s", failedPasses, maxPassAttempts, delay)
+		case report.Incomplete():
+			failedPasses = 0
+			delay = deliveryRetryInterval
+			if !s.sameLocalDay(slotNow, s.now().Add(delay)) {
+				log.Printf("reminder scheduler: notify pass left reminders unsent (see prior notify logs) and its day ends, giving up until the next scheduled run")
+				s.markRan(ctx, slotNow)
+				return
+			}
+			log.Printf("reminder scheduler: notify pass left reminders unsent (see prior notify logs), retrying in %s", delay)
+		default:
 			s.markRan(ctx, slotNow)
 			return
 		}
-		// The error itself is logged by reason only; RunOnce already logged the
-		// per-owner detail and never surfaces reminder contents.
-		if attempt >= maxPassAttempts {
-			log.Printf("reminder scheduler: notify pass failed %d times (see prior notify logs), marking today and giving up until the next scheduled run", attempt)
-			s.markRan(ctx, slotNow)
-			return
-		}
-		log.Printf("reminder scheduler: notify pass returned an error (see prior notify logs), attempt %d of %d, retrying in %s", attempt, maxPassAttempts, passRetryDelay)
-		if !s.waitBeforeRetry(ctx) {
+		if !s.waitBeforeRetry(ctx, delay) {
 			// Shutting down mid-backoff: leave the marker untouched so the next
 			// start's catch-up re-runs today's pass.
 			return
 		}
+		now = s.now()
+		if !s.sameLocalDay(slotNow, now) && s.localHourReached(now) {
+			slotNow, failedPasses = now, 0
+		}
 	}
 }
 
-// waitBeforeRetry waits passRetryDelay before the next attempt in this slot,
+// sameLocalDay reports whether two instants fall on one local calendar day.
+func (s *Scheduler) sameLocalDay(a, b time.Time) bool {
+	return a.In(s.config.Location).Format(dateLayout) == b.In(s.config.Location).Format(dateLayout)
+}
+
+// waitBeforeRetry waits delay before the next attempt in this slot,
 // through the same injected timer seam the main loop uses, and reports whether
 // the retry may proceed. It returns false when the signal context is cancelled
 // during (or in the same round as) the backoff, so a shutdown never starts a
 // pass the caller is trying to drain.
-func (s *Scheduler) waitBeforeRetry(ctx context.Context) bool {
-	timer := s.newTimer(passRetryDelay)
+func (s *Scheduler) waitBeforeRetry(ctx context.Context, delay time.Duration) bool {
+	timer := s.newTimer(delay)
 	defer timer.Stop()
 
 	select {
@@ -297,12 +333,12 @@ func (s *Scheduler) waitBeforeRetry(ctx context.Context) bool {
 // (or anything it calls) is contained to this goroutine instead of crashing the
 // process — fiber's recover middleware only covers request handlers. It returns
 // completed=true when the pass ran to completion without panicking, together
-// with whatever error the pass itself returned: a pass-level error is an
+// with whatever report and error the pass itself returned: a pass-level error is an
 // expected-transient outcome, and what to do about it (retry, then give up for
 // the day) is the caller's decision, not this function's. The recovery logs only
 // a stable reason and a scrubbed stack — NEVER per-owner reminder contents
 // (RunOnce itself never surfaces them).
-func (s *Scheduler) runPassRecovered(ctx context.Context, now time.Time) (completed bool, err error) {
+func (s *Scheduler) runPassRecovered(ctx context.Context, now time.Time) (report services.NotifyReport, completed bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			completed = false
@@ -311,8 +347,8 @@ func (s *Scheduler) runPassRecovered(ctx context.Context, now time.Time) (comple
 		}
 	}()
 
-	_, err = s.runner.RunOnce(ctx, now, s.config.Location, false)
-	return true, err
+	report, err = s.runner.RunOnce(ctx, now, s.config.Location, false)
+	return report, true, err
 }
 
 // markRan records today's local date as the last successful run. A write failure

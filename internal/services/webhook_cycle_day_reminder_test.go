@@ -328,10 +328,10 @@ func (stub *stubCycleDayStore) ClaimSend(_ context.Context, userID uint, rule mo
 	return !stub.claimLost, nil
 }
 
-func (stub *stubCycleDayStore) ReleaseSend(_ context.Context, userID uint, ruleID uint, day time.Time, previous *time.Time) error {
+func (stub *stubCycleDayStore) ReleaseSend(_ context.Context, userID uint, rule models.CycleDayReminder, day time.Time, previous *time.Time) error {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
-	stub.releases = append(stub.releases, cycleDayStoreCall{userID: userID, ruleID: ruleID, day: day, previous: previous})
+	stub.releases = append(stub.releases, cycleDayStoreCall{userID: userID, ruleID: rule.ID, day: day, previous: previous})
 	return nil
 }
 
