@@ -254,7 +254,7 @@ test.describe('Dashboard on small screens', () => {
     expect((await label.textContent())?.trim()).toBe(labelBefore);
   });
 
-  test('an htmx Save of the dashboard form refreshes the status header', async ({ page }) => {
+  test('a tick submitted at once with the dashboard form refreshes the status header', async ({ page }) => {
     await registerAndOnboardWithStartDaysAgo(page, 'dash-save-refresh', 10);
     await page.goto('/dashboard');
 
@@ -267,7 +267,7 @@ test.describe('Dashboard on small screens', () => {
     // Tick and submit in one task, before the autosave timer can take the change.
     await page.locator('[data-dashboard-save-form]').evaluate((form) => {
       const toggle = form.querySelector<HTMLInputElement>('input[name="is_period"]')!;
-      toggle.checked = !toggle.checked;
+      toggle.click();
       (form as HTMLFormElement).requestSubmit();
     });
     await save;
