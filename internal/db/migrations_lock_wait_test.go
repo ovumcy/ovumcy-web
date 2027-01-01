@@ -48,8 +48,7 @@ func TestMigrationWorkGivesUpWaitingForALockAnotherProcessKeeps(t *testing.T) {
 			case err = <-answer:
 			case <-time.After(30 * time.Second):
 				other.Rollback()
-				<-answer
-				t.Fatalf("%s: still waiting long after the limit", tc.name)
+				t.Fatalf("%s: still waiting long after the limit, then answered %v", tc.name, <-answer)
 			}
 			other.Rollback()
 
