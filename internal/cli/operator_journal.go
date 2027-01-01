@@ -60,7 +60,8 @@ type operatorAction struct {
 	targetAfter func() uint
 	// erasesTarget marks a command whose success removes the addressed account:
 	// its ok row names no account, because the erasure clears the id from the
-	// journal and the row written after it must not put it back.
+	// journal and the row written after it must not put it back. The same holds
+	// when the command refuses because the account changed or went meanwhile.
 	erasesTarget bool
 	// unchanged, when the command sets it to true on success, says the command
 	// found nothing to change. A no-op is not an operator action, so no row is
@@ -113,7 +114,7 @@ func runJournaled(repo *db.OperatorActionRepository, action operatorAction, run 
 		target = action.targetAfter()
 	}
 	outcome := operatorOutcomeForError(runErr)
-	if action.erasesTarget && outcome == models.OperatorActionOutcomeOK {
+	if action.erasesTarget && (outcome == models.OperatorActionOutcomeOK || errors.Is(runErr, models.ErrShownAccountChanged)) {
 		target = 0
 	}
 	return joinJournalError(runErr, recordOperatorAction(repo, action, target, outcome))

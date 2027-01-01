@@ -443,8 +443,8 @@ func TestCycleDayReminderWritesReturnStatementErrors(t *testing.T) {
 	if err := users.ClearAllDataAndResetSettings(ctx, user.ID, storedSessionVersionForTest(t, users, user.ID)); err == nil {
 		t.Fatal("clear-data must fail when the rules cannot be deleted")
 	}
-	if err := users.DeleteAccountAndRelatedData(ctx, user.ID); err == nil {
-		t.Fatal("account erasure must fail when the rules cannot be deleted")
+	if err := users.DeleteAccountAndRelatedData(ctx, shownAccountForTest(t, users.database, user.ID)); err == nil || errors.Is(err, models.ErrShownAccountChanged) {
+		t.Fatalf("account erasure must fail when the rules cannot be deleted, got %v", err)
 	}
 	if listed := findCycleDayRuleForTest(t, rules, user.ID, 5, 9); listed.ID != rule.ID {
 		t.Fatalf("every refused write must leave the rule in place, got %+v", listed)

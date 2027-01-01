@@ -83,7 +83,7 @@ func TestSQLiteErasureLeavesNoRemnantInTheFile(t *testing.T) {
 			return repo.DeleteAccountFromAuthSessionVersion(context.Background(), user.ID, user.AuthSessionVersion)
 		},
 		"operator account deletion": func(repo *UserRepository, user models.User) error {
-			return repo.DeleteAccountAndRelatedData(context.Background(), user.ID)
+			return repo.DeleteAccountAndRelatedData(context.Background(), shownAccountOf(user))
 		},
 	}
 	for name, erase := range erasures {

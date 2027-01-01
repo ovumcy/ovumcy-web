@@ -470,7 +470,7 @@ func TestDeleteAccountRemovesTheSessionRegistryRows(t *testing.T) {
 	if err := repo.RegisterAuthSession(ctx, authSessionFixture(owner.ID, "hash-erase", now)); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.DeleteAccountAndRelatedData(ctx, owner.ID); err != nil {
+	if err := repo.DeleteAccountAndRelatedData(ctx, shownAccountForTest(t, repo.database, owner.ID)); err != nil {
 		t.Fatalf("delete account: %v", err)
 	}
 	if left := countWhere(t, repo.database, &models.AuthSession{}, "user_id = ?", owner.ID); left != 0 {

@@ -303,7 +303,7 @@ func TestOIDCLogoutStateRepositoryRefusesASaveForAnErasedOwner(t *testing.T) {
 	}
 
 	requireNoErr(t, repo.Save(ctx, state("before-erasure")), "save while the owner exists")
-	requireNoErr(t, users.DeleteAccountAndRelatedData(ctx, owner), "erase the owner")
+	requireNoErr(t, users.DeleteAccountAndRelatedData(ctx, shownAccountForTest(t, database, owner)), "erase the owner")
 	if err := repo.Save(ctx, state("after-erasure")); !errors.Is(err, ErrOIDCLogoutStateUnattributed) {
 		t.Fatalf("a save for an erased owner must be refused, got %v", err)
 	}
@@ -440,9 +440,10 @@ func TestDeleteAccountAndRelatedDataReturnsAFailedOwnerRowLock(t *testing.T) {
 		PostLogoutRedirectURL: "https://ovumcy.example.com/login",
 		ExpiresAt:             time.Now().Add(time.Hour).UTC(),
 	}), "save before the fault")
+	shown := shownAccountForTest(t, database, owner)
 	injected := refuseOwnerRowLockReads(t, database)
 
-	err := NewUserRepository(database).DeleteAccountAndRelatedData(context.Background(), owner)
+	err := NewUserRepository(database).DeleteAccountAndRelatedData(context.Background(), shown)
 	if !errors.Is(err, injected) {
 		t.Fatalf("expected the failed owner-row lock back, got %v", err)
 	}
@@ -535,8 +536,9 @@ func TestOIDCLogoutStateSaveAndErasureSerializeOnTheOwnerRowOnPostgres(t *testin
 			t.Fatalf("expected the owner row to be locked, got %v", held)
 		}
 
+		shown := shownAccountForTest(t, database, owner)
 		erased := make(chan error, 1)
-		go func() { erased <- users.DeleteAccountAndRelatedData(ctx, owner) }()
+		go func() { erased <- users.DeleteAccountAndRelatedData(ctx, shown) }()
 		if _, finished := settledWithin(erased, 750*time.Millisecond); finished {
 			t.Fatal("the erasure did not wait on the owner row the save holds")
 		}

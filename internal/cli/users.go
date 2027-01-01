@@ -209,7 +209,7 @@ func runUsersDelete(service *services.OperatorUserService, fencePath string, fen
 
 	user, err := resolveOperatorUser(service, opts.userID, normalizedEmail)
 	if err != nil {
-		return mapUsersDeleteError(err, opts.userID, normalizedEmail)
+		return mapOperatorUserLookupError(err, opts.userID, normalizedEmail)
 	}
 
 	if output == nil {
@@ -239,24 +239,24 @@ func runUsersDelete(service *services.OperatorUserService, fencePath string, fen
 		return err
 	}
 
-	deletedUser, err := opts.delete(service)
-	if err != nil {
-		return operatorFeedRevocationCommitted(fencePath, err, func(err error) error { return mapUsersDeleteError(err, opts.userID, normalizedEmail) })
+	// The account resolved above, never the typed handle: an address resolved a
+	// second time can belong to somebody else by now.
+	if err := service.DeleteShownUser(context.Background(), user); err != nil {
+		return usersDeleteWriteError(fencePath, user, err)
 	}
-	_, _ = fmt.Fprintf(output, "Deleted account %q (id=%d).\n", deletedUser.Email, deletedUser.ID)
+	_, _ = fmt.Fprintf(output, "Deleted account %q (id=%d).\n", user.Email, user.ID)
 	return nil
 }
 
-// mapUsersDeleteError adds the one refusal the shared lookup mapper cannot
-// name — the erasure itself failing — and leaves every other shape to it. The
-// delete re-resolves the row internally, so a row removed in the window
-// between this command's own resolve and its write arrives here as the same
-// not-found the resolve would have reported.
-func mapUsersDeleteError(err error, userID uint, normalizedEmail string) error {
-	if errors.Is(err, services.ErrOperatorUserDeleteFailed) {
-		return fmt.Errorf("delete account: %w", err)
+// usersDeleteWriteError words a deletion that did not happen. An account that is
+// no longer the one shown is a refusal, not a failed write, and re-running the
+// command as it stands could name another account, so it asks for a look at the
+// list first. A fence left half-advanced has its own remedy and comes first.
+func usersDeleteWriteError(fencePath string, shown models.OperatorUserSummary, err error) error {
+	if errors.Is(err, models.ErrShownAccountChanged) && !errors.Is(err, services.ErrCalendarFeedFenceHalfAdvanced) {
+		return fmt.Errorf("account %q (id=%d): %w. Nothing was deleted. Check the accounts with ovumcy users list before running the command again", shown.Email, shown.ID, models.ErrShownAccountChanged)
 	}
-	return mapOperatorUserLookupError(err, userID, normalizedEmail)
+	return operatorFeedRevocationCommitted(fencePath, err, func(err error) error { return fmt.Errorf("delete account: %w", err) })
 }
 
 const usersDeleteUsage = "usage: ovumcy users delete <email>|--id <id> [--yes]"
@@ -268,13 +268,6 @@ type usersDeleteOptions struct {
 	email       string
 	userID      uint
 	skipConfirm bool
-}
-
-func (opts usersDeleteOptions) delete(service *services.OperatorUserService) (models.OperatorUserSummary, error) {
-	if opts.userID != 0 {
-		return service.DeleteUserByID(context.Background(), opts.userID)
-	}
-	return service.DeleteUserByEmail(context.Background(), opts.email)
 }
 
 func parseUsersDeleteArgs(args []string) (usersDeleteOptions, error) {

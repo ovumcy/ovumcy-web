@@ -194,9 +194,9 @@ type journalingUserRepository struct {
 	journal *[]string
 }
 
-func (repo *journalingUserRepository) DeleteAccountAndRelatedData(ctx context.Context, userID uint) error {
+func (repo *journalingUserRepository) DeleteAccountAndRelatedData(ctx context.Context, shown models.OperatorUserSummary) error {
 	*repo.journal = append(*repo.journal, "row-deleted")
-	return repo.UserRepository.DeleteAccountAndRelatedData(ctx, userID)
+	return repo.UserRepository.DeleteAccountAndRelatedData(ctx, shown)
 }
 
 // TestUsersDeleteAdvancesTheFenceBeforeTheRow drives the REAL runUsersDelete
@@ -550,18 +550,18 @@ func refuseCLIPasswordHashWrites(t *testing.T, databasePath string) {
 	}
 }
 
-// TestUsersDeleteReportsAWriteFailureAfterTheFenceHasAlreadyAdvanced is the
+// TestUsersDeleteOfAVanishedAccountLeavesTheFenceHalvesAgreeing is the
 // `users delete` half of the post-gate outcome the reset path already pins.
 // The row vanishes at the one seam where a real operator's can: while the
 // command is blocked reading the typed DELETE confirmation, which sits between
 // the resolve and the fence gate. The gate then confirms, and the delete finds
 // nothing.
 //
-// The operator must be told both facts: the account is untouched — there is
-// nothing left to touch — and the fence's two halves agree, so the server's
-// next start disarms nothing on account of it. The advance runs inside the
-// delete (WEB-505), so whether it was reached or not, the halves agree.
-func TestUsersDeleteReportsAWriteFailureAfterTheFenceHasAlreadyAdvanced(t *testing.T) {
+// The operator is told that the account is gone and that nothing was deleted,
+// and the fence's two halves agree, so the server's next start disarms nothing
+// on account of it. The advance runs inside the delete (WEB-505), so whether it
+// was reached or not, the halves agree.
+func TestUsersDeleteOfAVanishedAccountLeavesTheFenceHalvesAgreeing(t *testing.T) {
 	t.Parallel()
 
 	databasePath := createCLIUsersDatabase(t)
@@ -581,22 +581,22 @@ func TestUsersDeleteReportsAWriteFailureAfterTheFenceHasAlreadyAdvanced(t *testi
 		t.Fatal("expected the delete to fail: the row is gone by the time it runs")
 	}
 	for _, want := range []string{
-		fmt.Sprintf("no account carries id %d", user.ID),
-		"restore fence was already advanced",
-		"the account itself was not changed",
-		"Re-run the command",
+		fmt.Sprintf("(id=%d)", user.ID),
+		"has changed or is gone",
+		"Nothing was deleted",
 	} {
 		if !strings.Contains(err.Error(), want) {
-			t.Fatalf("a delete that failed past the gate must say %q, got %v", want, err)
+			t.Fatalf("a delete whose account is gone must say %q, got %v", want, err)
 		}
 	}
+	// "Nothing was changed" would speak for the fence too, and it may have moved.
 	if strings.Contains(err.Error(), "Nothing was changed") {
-		t.Fatalf("the fence advance already happened, so this is not a refusal: %v", err)
+		t.Fatalf("the refusal must not claim the fence stood still: %v", err)
 	}
 
-	// The wording above claims the halves agree, so the halves themselves must
-	// prove it: a disagreement here is what the next boot would answer with a
-	// full revocation over a delete that never happened.
+	// The refusal leaves the operator nothing to reconcile, so the halves must
+	// agree: a disagreement here is what the next boot would answer with a full
+	// revocation over a delete that never happened.
 	halvesAfter := readFenceHalves(t, databasePath, fencePath)
 	if !halvesBefore.markerFound || !halvesAfter.markerFound || strings.TrimSpace(halvesAfter.file) != halvesAfter.marker {
 		t.Fatalf("after a delete that found nothing the halves must agree, before %+v after %+v", halvesBefore, halvesAfter)

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strconv"
@@ -80,21 +81,50 @@ func TestRunUsersDeleteReportsAnUnresolvableTargetInTheSharedWording(t *testing.
 	}
 }
 
-// TestMapUsersDeleteErrorSeparatesTheErasureFromTheLookup pins the one arm
-// this command adds to the shared mapper. Routing a failed erasure through the
-// lookup wording would report a storage failure as "look up account", which
-// points the operator at the handle they typed rather than at the write.
-func TestMapUsersDeleteErrorSeparatesTheErasureFromTheLookup(t *testing.T) {
+// TestUsersDeleteWriteErrorNamesWhatHappened pins the three ways a confirmed
+// deletion can fail to happen. A storage failure is the write's own; an account
+// that changed is a refusal and must not advise a bare re-run; a fence left
+// half-advanced keeps its own remedy even when the account changed too.
+func TestUsersDeleteWriteErrorNamesWhatHappened(t *testing.T) {
 	t.Parallel()
 
-	erasure := mapUsersDeleteError(services.ErrOperatorUserDeleteFailed, 7, "")
-	if erasure == nil || !strings.HasPrefix(erasure.Error(), "delete account: ") {
-		t.Fatalf("expected the erasure failure to be named as one, got %v", erasure)
-	}
+	shown := models.OperatorUserSummary{ID: 7, Email: "owner@example.com"}
+	for name, testCase := range map[string]struct {
+		err         error
+		want        string
+		unwanted    string
+		wantOutcome string
+	}{
+		"storage failure": {
+			err:         services.ErrOperatorUserDeleteFailed,
+			want:        "delete account: ",
+			unwanted:    "Nothing was deleted",
+			wantOutcome: models.OperatorActionOutcomeFailed,
+		},
+		"account changed": {
+			err:         fmt.Errorf("%w: %w", services.ErrOperatorUserDeleteFailed, models.ErrShownAccountChanged),
+			want:        `account "owner@example.com" (id=7): the account has changed or is gone`,
+			unwanted:    "Re-run the command",
+			wantOutcome: models.OperatorActionOutcomeRefused,
+		},
+		"account changed and the fence half-advanced": {
+			err:         errors.Join(models.ErrShownAccountChanged, services.ErrCalendarFeedFenceHalfAdvanced),
+			want:        "Start the server once",
+			unwanted:    "Nothing was deleted",
+			wantOutcome: models.OperatorActionOutcomeFailed,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	lookup := mapUsersDeleteError(services.ErrOperatorUserNotFound, 7, "")
-	if lookup == nil || lookup.Error() != "no account carries id 7 (see ovumcy users list)" {
-		t.Fatalf("expected the shared lookup wording, got %v", lookup)
+			got := usersDeleteWriteError("/app/fence/calendar-feed.fence", shown, testCase.err)
+			if got == nil || !strings.Contains(got.Error(), testCase.want) || strings.Contains(got.Error(), testCase.unwanted) {
+				t.Fatalf("expected %q without %q, got %v", testCase.want, testCase.unwanted, got)
+			}
+			if outcome := operatorOutcomeForError(got); outcome != testCase.wantOutcome {
+				t.Fatalf("expected journal outcome %q, got %q", testCase.wantOutcome, outcome)
+			}
+		})
 	}
 }
 

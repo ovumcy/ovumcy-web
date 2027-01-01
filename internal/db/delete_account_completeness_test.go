@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -187,7 +188,7 @@ type accountErasure func(repos *Repositories, user *models.User) error
 func accountErasuresUnderTest() map[string]accountErasure {
 	return map[string]accountErasure{
 		"operator": func(repos *Repositories, user *models.User) error {
-			return repos.Users.DeleteAccountAndRelatedData(context.Background(), user.ID)
+			return repos.Users.DeleteAccountAndRelatedData(context.Background(), shownAccountOf(*user))
 		},
 		"owner": func(repos *Repositories, user *models.User) error {
 			return repos.Users.DeleteAccountFromAuthSessionVersion(context.Background(), user.ID, user.AuthSessionVersion)
@@ -414,8 +415,8 @@ func TestDeleteAccountAndRelatedDataRollsBackOnChildDeleteError(t *testing.T) {
 				t.Fatalf("drop %s: %v", tc.dropTable, err)
 			}
 
-			if err := repos.Users.DeleteAccountAndRelatedData(context.Background(), user.ID); err == nil {
-				t.Fatal("expected an error when a child-table delete fails, got nil")
+			if err := repos.Users.DeleteAccountAndRelatedData(context.Background(), shownAccountForTest(t, database, user.ID)); err == nil || errors.Is(err, models.ErrShownAccountChanged) {
+				t.Fatalf("expected the failed child-table delete back, got %v", err)
 			}
 
 			var usersLeft int64
