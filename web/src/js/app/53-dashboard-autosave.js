@@ -807,38 +807,6 @@
     });
   }
 
-  // Two channels save the same day — the autosave fetch and an htmx Save —
-  // and their answers arrive in either order. Each save draws a number from
-  // one counter when it goes out; an accepted answer becomes the base only if
-  // no later save's answer already did, so an older answer arriving last
-  // cannot put back a value a newer save replaced (the next edit would send
-  // that stale value as its base and be refused as a conflict).
-  function nextDaySaveSequence(form) {
-    form.__ovumcyDaySaveSequence = (form.__ovumcyDaySaveSequence || 0) + 1;
-    return form.__ovumcyDaySaveSequence;
-  }
-
-  // What an accepted answer says of the day it left: the fingerprint and the
-  // questions the next un-tick and delete ask. Only a caller whose answer became
-  // the base (acceptDaySaveSequence) may pass it on: an older answer describes a
-  // day the newer save has changed.
-  function adoptDaySaveHeaders(form, header) {
-    if (typeof window.__ovumcyApplyPeriodOffConfirmHeader === "function") {
-      window.__ovumcyApplyPeriodOffConfirmHeader(form, header("X-Ovumcy-Period-Off-Confirm"), header("X-Ovumcy-Period-Off-Confirm-Key"), header("X-Ovumcy-Delete-Confirm"), header("X-Ovumcy-Delete-Hidden"));
-    }
-    if (typeof window.__ovumcyApplyDayShownHeader === "function") {
-      window.__ovumcyApplyDayShownHeader(form, header("X-Ovumcy-Day-Shown"));
-    }
-  }
-
-  function acceptDaySaveSequence(form, sequence) {
-    if ((sequence || 0) < (form.__ovumcyDayBaseSequence || 0)) {
-      return false;
-    }
-    form.__ovumcyDayBaseSequence = sequence || 0;
-    return true;
-  }
-
   // An answer to a save older than the one the base already holds is about a
   // state no longer on the page: the newer save carried everything typed up to
   // it. Whatever it says — a refusal, a conflict, an unreachable server — it
@@ -1022,7 +990,7 @@
     var previousState;
     var sentState;
 
-    if (!form || form.dataset.autosaveDirty !== "true") {
+    if (!form || !dashboardFormIsDirty(form)) {
       return Promise.resolve(true);
     }
     if (form.__ovumcyAutosaveInFlight) {
@@ -1105,18 +1073,15 @@
       // the existing step back alone instead of collapsing it onto itself.
       // An answer older than one already accepted moves neither the base nor
       // the step back: the newer save's are the current ones.
-      if (acceptDaySaveSequence(form, sentSequence)) {
+      if (acceptDaySaveAnswer(form, sentSequence, sentState.entries, previousState, function (name) {
+        return response.headers.get(name);
+      })) {
         if (mode === "undo") {
           form.__ovumcyAutosaveUndo = null;
         } else if (previousState && dashboardStateKey(sentState) !== dashboardStateKey(previousState)) {
           form.__ovumcyAutosaveUndo = previousState;
           form.__ovumcyAutosaveUndoAfter = sentState.entries;
         }
-        form.__ovumcyPersistedState = sentState;
-        noteSaveAcceptedDuringClear(form, previousState.entries, sentState.entries);
-        adoptDaySaveHeaders(form, function (name) {
-          return response.headers.get(name);
-        });
       }
       form.__ovumcyAutosaveFailed = false;
       form.__ovumcySaveRefused = false;
@@ -1135,7 +1100,7 @@
     }).finally(function () {
       form.__ovumcyAutosaveInFlight = null;
       form.__ovumcyAutosaveInFlightVersion = 0;
-      if (form.dataset.autosaveDirty === "true" && !form.__ovumcyAutosaveFailed) {
+      if (daySaveMayGoByItself(form)) {
         form.__ovumcyAutosaveTimer = window.setTimeout(function () {
           runDashboardAutosave(form);
         }, 2000);
@@ -1295,7 +1260,7 @@
       form.__ovumcyHeldDay = detail.ctx.ovumcyHeldDay = {
         form: form,
         base: form.__ovumcyPersistedState,
-        dirty: form.dataset.autosaveDirty === "true"
+        dirty: dashboardFormIsDirty(form)
       };
       clearDashboardAutosaveTimers(form);
       delete form.dataset.autosaveDirty;
@@ -1418,7 +1383,7 @@
         return cleared;
       }
       return runDashboardAutosave(form).then(function (saved) {
-        if (saved && form.dataset.autosaveDirty !== "true") {
+        if (saved && !dashboardFormIsDirty(form)) {
           reloadDashboardAfterUndo(reloadAfterSave);
         }
         return saved;
@@ -1476,18 +1441,15 @@
   // save it left with. An accepted one is the base from then on, as any save's
   // is: with the older base a field put back to it would read as unchanged, and
   // the page would show a value that is not the stored one and owe nothing.
-  function acceptPageHideDaySave(form, request) {
+  function acceptPageHideDaySave(form, request, header) {
     var previousState = isDashboardSaveForm(form) ? form.__ovumcyPersistedState : null;
     form.__ovumcyDaySaveInFlight = null;
-    if (!request.sent || !acceptDaySaveSequence(form, request.sequence)) {
-      return false;
+    if (!request.sent) {
+      return;
     }
-    setDayFormBase(form, request.sent, false);
-    if (previousState) {
+    if (acceptDaySaveAnswer(form, request.sequence, request.sent, previousState, header) && previousState) {
       form.__ovumcyAutosaveUndo = null;
-      noteSaveAcceptedDuringClear(form, previousState.entries, request.sent);
     }
-    return true;
   }
 
   function sendKeepaliveOnPageHide(form, request) {
@@ -1500,11 +1462,9 @@
     }).then(requireOwnAnswer).then(function (response) {
       if (response.ok) {
         daySaveAnswered(request.url, request.saveNumber, true);
-        if (acceptPageHideDaySave(form, request)) {
-          adoptDaySaveHeaders(form, function (name) {
-            return response.headers.get(name);
-          });
-        }
+        acceptPageHideDaySave(form, request, function (name) {
+          return response.headers.get(name);
+        });
         return null;
       }
       // "Replaced" can be the answer to a second copy of a save whose first one
@@ -1551,7 +1511,7 @@
       return;
     }
     htmxSave = form.__ovumcyDaySaveInFlight || null;
-    if (form.dataset.autosaveDirty !== "true" && !htmxSave) {
+    if (!dashboardFormIsDirty(form) && !htmxSave) {
       return;
     }
     if (!htmxSave && !form.__ovumcyAutosaveInFlight) {
@@ -1631,17 +1591,8 @@
   }
 
   function dashboardHoldsOutstandingWork() {
-    var forms = document.querySelectorAll("[data-dashboard-save-form]");
-    for (var index = 0; index < forms.length; index++) {
-      var form = forms[index];
-      if (
-        form.dataset.autosaveDirty === "true" ||
-        form.__ovumcyAutosaveInFlight ||
-        form.__ovumcyDaySaveInFlight ||
-        form.__ovumcyAutosaveFailed
-      ) {
-        return true;
-      }
+    if (Array.prototype.some.call(document.querySelectorAll("[data-dashboard-save-form]"), dashboardFormHoldsPage)) {
+      return true;
     }
     // Any other request on the page (cycle start, clear today) is still
     // running while htmx keeps its request class on the element.
@@ -1691,7 +1642,7 @@
       var forms = document.querySelectorAll("[data-dashboard-save-form]");
       var saving = false;
       for (var index = 0; index < forms.length; index++) {
-        if (forms[index].__ovumcyAutosaveInFlight || forms[index].__ovumcyDaySaveInFlight ||
+        if (daySaveOpen(forms[index]) ||
           (!takeLeaveAgreement(forms[index]) && dashboardFormHoldsUnsavedEdits(forms[index]))) {
           saving = true;
         }
@@ -1776,16 +1727,6 @@
     sendKeepaliveOnPageHide(form, pending);
   }
 
-  // Whether the calendar's day form holds something its Save has not stored.
-  // The cycle-start answer is not a day field, but it is typed in all the same.
-  function dayEditorFormHoldsEdits(form) {
-    var current = dashboardFormEntries(form);
-    var base = dayFormBaseEntries(form);
-    return form.classList.contains("htmx-request") ||
-      changedDayFieldNames(current, base).length > 0 ||
-      !sameDayValues(groupDayEntries(current).values.cycle_start, groupDayEntries(base).values.cycle_start);
-  }
-
   function dayEditorFormsWithEdits() {
     return Array.prototype.filter.call(document.querySelectorAll("[data-day-editor-form]"), dayEditorFormHoldsEdits);
   }
@@ -1807,28 +1748,12 @@
     return agreed;
   }
 
-  // The dashboard saves by itself, so it asks only about text that saving did
-  // not take: the last save was refused or never arrived, or the page holds the
-  // edit back because the temperature cannot be sent. Leaving still sends it
-  // once more, which is why the question does not say it will be dropped.
-  function dashboardFormHoldsRefusedEdits(form) {
-    return changedDayFieldNames(dashboardFormEntries(form), dayFormBaseEntries(form)).length > 0 &&
-      (form.__ovumcySaveRefused === true || !validateTemperatureInputs(form, false));
-  }
-
-  // An edit still waiting for its save goes out as the page closes, where nobody
-  // sees it refused: a field changed on another device since keeps that value.
-  function dashboardFormHoldsUnsavedEdits(form) {
-    return dashboardFormHoldsRefusedEdits(form) || (form.dataset.autosaveDirty === "true" &&
-      changedDayFieldNames(dashboardFormEntries(form), dayFormBaseEntries(form)).length > 0);
-  }
-
   // A sign-out ends the session before the page goes, so the save of its
   // pagehide would be refused: what is typed is sent when the button is pressed,
   // while its confirmation is still open.
   function saveDashboardEditsNow() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-dashboard-save-form]"), function (form) {
-      if (form.dataset.autosaveDirty === "true" && !form.__ovumcyAutosaveFailed) {
+      if (daySaveMayGoByItself(form)) {
         runDashboardAutosave(form);
       }
     });
@@ -2096,21 +2021,14 @@
       form.__ovumcySaveRefused = !detail.successful &&
         !isReplacedDaySaveRefusal(detail.xhr ? detail.xhr.responseText : "");
     }
-    if (detail.successful && acceptDaySaveSequence(form, form.__ovumcyDayPatchSentSequence)) {
-      previousState = isDashboardSaveForm(form) ? form.__ovumcyPersistedState : null;
-      setDayFormBase(form, form.__ovumcyDayPatchSentEntries, false);
-      if (detail.xhr) {
-        adoptDaySaveHeaders(form, detail.xhr.getResponseHeader);
-      }
-      if (previousState) {
-        noteSaveAcceptedDuringClear(form, previousState.entries, form.__ovumcyDayPatchSentEntries);
-      }
+    previousState = isDashboardSaveForm(form) ? form.__ovumcyPersistedState : null;
+    if (detail.successful && acceptDaySaveAnswer(form, form.__ovumcyDayPatchSentSequence, form.__ovumcyDayPatchSentEntries,
+      previousState, detail.xhr ? detail.xhr.getResponseHeader : null)) {
       refreshDashboardStatusHeaderIfMoved(previousState, form.__ovumcyPersistedState);
       // A save held behind another carries the text of when it was pressed. What
       // was typed since may already have been saved, and is now older again on
       // the server than on the page: it is owed once more.
-      if (previousState && form.dataset.autosaveDirty !== "true" &&
-        changedDayFieldNames(dashboardFormEntries(form), form.__ovumcyDayPatchSentEntries).length > 0) {
+      if (previousState && !dashboardFormIsDirty(form) && dayTextDiffers(form)) {
         markDashboardAutosaveDirty(form);
       }
     }
@@ -2428,7 +2346,7 @@
       return !!slots[entry[0]] && !freshSlots[entry[0]];
     }))), dashboardRenderIsEmpty(freshForm));
     clearDashboardSaveNotice(form);
-    return changedDayFieldNames(dashboardFormEntries(form), dayFormBaseEntries(form)).length > 0;
+    return dayTextDiffers(form);
   }
 
   // The refusal of a conflict choice's read when the session is another
@@ -2551,7 +2469,7 @@
     window.addEventListener("beforeunload", function (event) {
       var forms = daySaveFormsOwnedByUnloadGuard();
       for (var index = 0; index < forms.length; index++) {
-        if (!takeLeaveAgreement(forms[index]) && (forms[index].__ovumcyDaySaveInFlight || dayEditorFormHoldsEdits(forms[index]))) {
+        if (!takeLeaveAgreement(forms[index]) && (daySaveOpen(forms[index]) || dayEditorFormHoldsEdits(forms[index]))) {
           warnBeforeLeavingDuringSave(event);
           return;
         }
