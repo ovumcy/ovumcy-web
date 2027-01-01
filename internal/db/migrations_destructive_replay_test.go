@@ -2,11 +2,14 @@ package db
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -18,33 +21,60 @@ import (
 // requires the runner to agree about them.
 var dropTableTokenPattern = regexp.MustCompile(`(?i)\bDROP\s+TABLE\b`)
 
-// replaySentinelDay is the day row every case here seeds: one value in each
-// daily_logs column that a migration AFTER 003 added, so a rebuild that copies
-// only the nine columns of migration 001 is visible as data and not only as
-// schema.
-type replaySentinelDay struct {
-	Date            string
-	Mood            int
-	SexActivity     string
-	BBT             float64
-	CervicalMucus   string
-	CycleStart      bool
-	IsUncertain     bool
-	CycleFactorKeys string
-	PregnancyTest   string
+// replaySentinel is the day row every case here seeds: in every daily_logs
+// column a value other than the one the column gives by itself, so a rebuild
+// that copies only the columns it knew is visible as data and not only as
+// schema. TestTheReplaySentinelFillsEveryDayColumn holds it to that.
+func replaySentinel() map[string]any {
+	return map[string]any{
+		"date":              "2026-03-05",
+		"is_period":         true,
+		"flow":              "light",
+		"symptom_ids":       "[1,2]",
+		"notes":             "replay-sentinel",
+		"created_at":        time.Date(2026, time.March, 5, 7, 0, 0, 0, time.UTC),
+		"updated_at":        time.Date(2026, time.March, 6, 7, 0, 0, 0, time.UTC),
+		"mood":              4,
+		"sex_activity":      "protected",
+		"bbt":               36.55,
+		"bbt_excluded":      true,
+		"bbt_time_minutes":  405,
+		"bbt_site":          "oral",
+		"new_thermometer":   true,
+		"cervical_mucus":    "creamy",
+		"mucus_sensation":   "moist",
+		"mucus_appearance":  "creamy",
+		"cycle_start":       true,
+		"is_uncertain":      true,
+		"cycle_factor_keys": `["stress"]`,
+		"pregnancy_test":    "positive",
+		"lh_test":           "positive",
+		"auto_filled":       true,
+	}
 }
 
-func replaySentinel() replaySentinelDay {
-	return replaySentinelDay{
-		Date:            "2026-03-05",
-		Mood:            4,
-		SexActivity:     "protected",
-		BBT:             36.55,
-		CervicalMucus:   "creamy",
-		CycleStart:      true,
-		IsUncertain:     true,
-		CycleFactorKeys: `["stress"]`,
-		PregnancyTest:   "positive",
+// TestTheReplaySentinelFillsEveryDayColumn compares the sentinel day with a day
+// that names nothing but its owner and date. A column equal in both would let
+// every case of this file pass over its loss, which is how a column added by a
+// later migration used to go unwatched.
+func TestTheReplaySentinelFillsEveryDayColumn(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "sentinel.db")
+	seedFullyMigratedDatabaseWithSentinelDay(t, databasePath)
+
+	database := openSQLiteFileForReplayTest(t, databasePath)
+	defer closeReplayDatabase(t, database)
+	requireNoErr(t, database.Exec(
+		`INSERT INTO daily_logs (user_id, date) SELECT id, '2026-03-06' FROM users`,
+	).Error, "seed a day that names no value")
+
+	rows := readDailyLogRowsForReplayTest(t, database)
+	if len(rows) != 2 {
+		t.Fatalf("expected the sentinel day and the empty one, found %d rows", len(rows))
+	}
+	for column, value := range rows[0] {
+		if column != "user_id" && value == rows[1][column] {
+			t.Errorf("daily_logs.%s is %q in the sentinel day and in a day that names no value: give replaySentinel another one", column, value)
+		}
 	}
 }
 
@@ -589,8 +619,7 @@ type replayState struct {
 
 // seedFullyMigratedDatabaseWithSentinelDay boots a clean database through
 // OpenDatabase — so its schema is the one the real migrations produce — and
-// writes one owner and one day carrying a value in every column added after
-// migration 003. The connection is closed before returning, so the caller owns
+// writes one owner and the sentinel day. The connection is closed before returning, so the caller owns
 // the file.
 func seedFullyMigratedDatabaseWithSentinelDay(t *testing.T, databasePath string) {
 	t.Helper()
@@ -605,28 +634,15 @@ func seedFullyMigratedDatabaseWithSentinelDay(t *testing.T, databasePath string)
 	).Error, "seed owner")
 
 	sentinel := replaySentinel()
-	requireNoErr(t, database.Exec(
-		`INSERT INTO daily_logs (
-			user_id, date, is_period, flow, symptom_ids, notes, created_at, updated_at,
-			mood, sex_activity, bbt, cervical_mucus, cycle_start, is_uncertain,
-			cycle_factor_keys, pregnancy_test, mucus_sensation, mucus_appearance
-		) VALUES (
-			(SELECT id FROM users WHERE email = ?), ?, 1, 'light', '[1,2]', 'replay-sentinel',
-			CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?, ?, ?,
-			-- the pair a post-051 write stores beside cervical_mucus 'creamy'
-			'none', 'creamy'
-		)`,
-		"replay-owner@example.com",
-		sentinel.Date,
-		sentinel.Mood,
-		sentinel.SexActivity,
-		sentinel.BBT,
-		sentinel.CervicalMucus,
-		sentinel.CycleStart,
-		sentinel.IsUncertain,
-		sentinel.CycleFactorKeys,
-		sentinel.PregnancyTest,
-	).Error, "seed sentinel day")
+	columns := slices.Sorted(maps.Keys(sentinel))
+	values := make([]any, 0, len(columns))
+	for _, column := range columns {
+		values = append(values, sentinel[column])
+	}
+	requireNoErr(t, database.Exec(fmt.Sprintf(
+		"INSERT INTO daily_logs (user_id, %s) SELECT id%s FROM users",
+		strings.Join(columns, ", "), strings.Repeat(", ?", len(columns)),
+	), values...).Error, "seed sentinel day")
 }
 
 // deleteSchemaMigrationsRows removes the named ledger rows, or the whole ledger
@@ -749,40 +765,32 @@ func assertReplayStateUnchanged(t *testing.T, migration embeddedMigration, befor
 	}
 }
 
-// assertSentinelDayIntact names the columns a migration-003 replay destroys and
-// checks each one still holds what was written, so a failure reads as the data
-// loss it is rather than as a schema diff.
+// assertSentinelDayIntact checks that every column of the sentinel day still
+// holds what was written, so a failure reads as the data loss it is rather than
+// as a schema diff.
 func assertSentinelDayIntact(t *testing.T, databasePath string) {
 	t.Helper()
 
 	reader := openSQLiteFileForReplayTest(t, databasePath)
 	defer closeReplayDatabase(t, reader)
 
-	rows := readDailyLogRowsForReplayTest(t, reader)
+	var rows []map[string]any
+	requireNoErr(t, reader.Table("daily_logs").Find(&rows).Error, "read daily_logs rows")
 	if len(rows) != 1 {
 		t.Fatalf("expected the seeded day to survive, found %d daily_logs rows", len(rows))
 	}
 
-	sentinel := replaySentinel()
-	for column, expected := range map[string]string{
-		"mood":           fmt.Sprintf("%d", sentinel.Mood),
-		"sex_activity":   sentinel.SexActivity,
-		"bbt":            fmt.Sprintf("%v", sentinel.BBT),
-		"cervical_mucus": sentinel.CervicalMucus,
-		// SQLite stores a boolean as an integer, and the reader prints back
-		// what is stored rather than what the seed passed in.
-		"cycle_start":       "1",
-		"is_uncertain":      "1",
-		"cycle_factor_keys": sentinel.CycleFactorKeys,
-		"pregnancy_test":    sentinel.PregnancyTest,
-	} {
+	for column, want := range replaySentinel() {
+		if column == "date" {
+			want = storedDay(want.(string))
+		}
 		value, stillThere := rows[0][column]
 		if !stillThere {
 			t.Errorf("daily_logs.%s is gone — the replay dropped a health column and its values", column)
 			continue
 		}
-		if value != expected {
-			t.Errorf("daily_logs.%s = %q, want %q", column, value, expected)
+		if !sameStoredValue(value, want) {
+			t.Errorf("daily_logs.%s = %#v, want %#v", column, value, want)
 		}
 	}
 }
