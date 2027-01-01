@@ -1140,7 +1140,7 @@ jobs:
           set -euo pipefail
           names=""
           for file in server_stop_test.go startup_wiring_test.go csrf_token_store_test.go asvs_availability_evidence_test.go; do
-            found="$(sed -nE 's/^func (Test[A-Za-z0-9_]+)\(.*$/\1/p' "cmd/ovumcy/$file")"
+            found="$(sed -nE 's/^func (Test[^(]*)\(.*$/\1/p' "cmd/ovumcy/$file")"
             if [ -z "$found" ]; then
               echo "::error::cmd/ovumcy/$file names no test, so the server's own concurrency would go unraced"
               exit 1
