@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/gofiber/fiber/v3"
 )
 
 // The pages believe a success only with this mark, so every answer they wait for
@@ -35,5 +37,23 @@ func TestOnlyAPIAnswersCarryTheOwnAnswerMark(t *testing.T) {
 				t.Fatalf("%s %s answered %d with the mark %v, want %v", sent.method, sent.path, response.StatusCode, got, sent.marked)
 			}
 		})
+	}
+}
+
+// The limiter answers before the API's routes do, and a settings card gets its
+// notice with status 200: without the mark the card would show a lost
+// connection in its place.
+func TestARateLimitNoticeOnASettingsCardCarriesTheOwnAnswerMark(t *testing.T) {
+	handler := newRateLimitedFormErrorTestHandler(t)
+	app := fiber.New()
+	app.Use("/api", func(c fiber.Ctx) error { return handler.RespondAPIRateLimited(c) })
+
+	request := httptest.NewRequest(http.MethodPatch, "/api/v1/users/current/profile", strings.NewReader("display_name="))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("HX-Request", "true")
+	response := mustAppResponse(t, app, request)
+	assertStatusCode(t, response, http.StatusOK)
+	if response.Header.Get(ownAnswerHeader) != "1" {
+		t.Fatal("the rate-limit notice reads as another program's answer")
 	}
 }

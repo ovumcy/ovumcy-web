@@ -447,6 +447,8 @@ func (handler *Handler) respondSettingsErrorChannel(c fiber.Ctx, spec APIErrorSp
 				rendered = localized
 			}
 		}
+		// A limiter answers here before markOwnAnswer has run.
+		c.Set(ownAnswerHeader, "1")
 		return sendHTMLFragment(c.Status(fiber.StatusOK), httpx.StatusErrorMarkup(rendered, flashKey))
 	}
 	if strings.HasPrefix(httpx.RoutingNormalizedPath(c.Path()), "/api/v1/users/current") && !acceptsJSON(c) {
