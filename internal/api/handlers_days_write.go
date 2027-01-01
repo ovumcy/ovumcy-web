@@ -95,6 +95,9 @@ func (handler *Handler) UpsertDay(c fiber.Ctx) error {
 	if !ok {
 		return handler.failDaySave(c, spec)
 	}
+	if !hasJSONBody(c) && !formStatesDay(c) {
+		return handler.failDaySave(c, transportErrorSpecForStatus(fiber.StatusUnsupportedMediaType))
+	}
 
 	// The handler's clock, as MarkCycleStart reads it: a period or test the
 	// write records is held to the cycle-start bound at this instant.
@@ -191,9 +194,6 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 	payload, err := parseDayPayload(c, user, formBody, hidden)
 	if err != nil {
 		return upsertDayRequest{}, invalidPayloadErrorSpec(), false
-	}
-	if !partial && formBody && !formStatesDay(c) {
-		return upsertDayRequest{}, transportErrorSpecForStatus(fiber.StatusUnsupportedMediaType), false
 	}
 	// Read after the payload: the form reads above fold the Content-Type
 	// before fasthttp parses the body, so the presence checks see what they
