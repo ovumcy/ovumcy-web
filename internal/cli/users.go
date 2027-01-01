@@ -251,12 +251,18 @@ func runUsersDelete(service *services.OperatorUserService, fencePath string, fen
 // usersDeleteWriteError words a deletion that did not happen. An account that is
 // no longer the one shown is a refusal, not a failed write, and re-running the
 // command as it stands could name another account, so it asks for a look at the
-// list first. A fence left half-advanced has its own remedy and comes first.
+// list first. A fence left half-advanced has its own remedy and comes first; the
+// look at the list is then part of it.
 func usersDeleteWriteError(fencePath string, shown models.OperatorUserSummary, err error) error {
-	if errors.Is(err, models.ErrShownAccountChanged) && !errors.Is(err, services.ErrCalendarFeedFenceHalfAdvanced) {
+	changed := errors.Is(err, models.ErrShownAccountChanged)
+	if changed && !errors.Is(err, services.ErrCalendarFeedFenceHalfAdvanced) {
 		return fmt.Errorf("account %q (id=%d): %w. Nothing was deleted. Check the accounts with ovumcy users list before running the command again", shown.Email, shown.ID, models.ErrShownAccountChanged)
 	}
-	return operatorFeedRevocationCommitted(fencePath, err, func(err error) error { return fmt.Errorf("delete account: %w", err) })
+	failed := operatorFeedRevocationCommitted(fencePath, err, func(err error) error { return fmt.Errorf("delete account: %w", err) })
+	if changed {
+		return fmt.Errorf("%w. Check the accounts with ovumcy users list before that re-run: the account shown has changed or is gone", failed)
+	}
+	return failed
 }
 
 const usersDeleteUsage = "usage: ovumcy users delete <email>|--id <id> [--yes]"
