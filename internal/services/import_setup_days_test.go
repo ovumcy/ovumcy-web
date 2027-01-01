@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -298,6 +299,46 @@ func TestARestoreNeverTouchesADayThePersonWrote(t *testing.T) {
 		account.requireResult(account.restoreFile(backupDay12, backupDay13), ImportResult{Skipped: 2})
 		account.requireStored(before...)
 	})
+}
+
+type failingStartDayLogs struct {
+	*db.DailyLogRepository
+}
+
+func (failingStartDayLogs) LoadLastPeriodStartForUpdate(context.Context, uint) (*time.Time, error) {
+	return nil, errors.New("start read failed")
+}
+
+// Whether the start day is the setup's own cannot be told without the start the
+// account names: the restore refuses whole, and a handle without that read keeps
+// the day.
+func TestARestoreThatCannotReadTheStartKeepsTheStartDay(t *testing.T) {
+	account := newSetupDaysAccount(t, newDayServiceIntegration, false)
+	before := account.stored()
+	dailyLogs := account.repositories.DailyLogs
+	restore := NewImportService(dailyLogs, account.repositories.Users, account.symptoms, func(ctx context.Context, fn func(DayLogRepository) error) error {
+		return dailyLogs.WithinTransaction(ctx, func(tx *db.DailyLogRepository) error { return fn(failingStartDayLogs{tx}) })
+	})
+	file := `{"entries":[` + backupDay12 + `,` + backupDay17 + `]}`
+	if _, err := restore.importAt(ownerCtx(account.userID), account.userID, []byte(file), setupDaysNow, time.UTC); !errors.Is(err, ErrImportWriteFailed) {
+		t.Fatalf("restore error = %v, want %v", err, ErrImportWriteFailed)
+	}
+	account.requireStored(before...)
+
+	rows, err := dailyLogs.ListByUserDayRange(context.Background(), account.userID, setupDay(12), setupDay(13))
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("read the start day: %d rows, %v", len(rows), err)
+	}
+	backup := plannedImportDay{dayStart: setupDay(12), input: DayEntryInput{IsPeriod: true, Flow: models.FlowHeavy}}
+	for _, handle := range []struct {
+		logs DayLogRepository
+		want bool
+	}{{dailyLogs, true}, {&importStubLogs{}, false}} {
+		got, err := restore.isPlaceholderFor(context.Background(), handle.logs, account.userID, rows[0], backup)
+		if err != nil || got != handle.want {
+			t.Errorf("%T: gives place = %v, %v, want %v", handle.logs, got, err, handle.want)
+		}
+	}
 }
 
 // A restore that fails after it began to fill leaves the setup's days as they

@@ -101,7 +101,11 @@ func (service *ImportService) isPlaceholderFor(ctx context.Context, logs DayLogR
 	if row.CreatedAt.IsZero() || !row.CreatedAt.Equal(row.UpdatedAt) {
 		return false, nil
 	}
-	start, err := service.storedStartOn(ctx, logs, userID)
+	reader, ok := logs.(lastPeriodStartReader)
+	if !ok {
+		return false, nil
+	}
+	start, err := reader.LoadLastPeriodStartForUpdate(ctx, userID)
 	if err != nil || start == nil {
 		return false, err
 	}
@@ -128,20 +132,6 @@ func (day plannedImportDay) isBarePeriodDay() bool {
 		CycleFactorKeys: day.input.CycleFactorKeys,
 		Notes:           day.input.Notes,
 	})
-}
-
-func (service *ImportService) storedStartOn(ctx context.Context, logs DayLogRepository, userID uint) (*time.Time, error) {
-	if reader, ok := logs.(lastPeriodStartReader); ok {
-		return reader.LoadLastPeriodStartForUpdate(ctx, userID)
-	}
-	if service.users == nil {
-		return nil, nil
-	}
-	owner, err := service.users.LoadSettingsByID(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	return owner.LastPeriodStart, nil
 }
 
 // takePlaceOf puts entry, the file's record, in the place of row. The day is the
