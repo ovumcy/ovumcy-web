@@ -439,16 +439,16 @@ func TestOIDCLoginServiceConfirmAndLinkIdentityCarriesTheVerifiedSessionVersion(
 		t.Fatalf("expected an existing link to refuse an ended device, got version=%d touched=%d err=%v", version, ended.touchedID, err)
 	}
 	faulted := &stubOIDCIdentityStore{found: true, identity: existing.identity, revokeErr: errors.New("disk full")}
-	if version, err := link(faulted, 4); !errors.Is(err, ErrOIDCLinkFailed) || version != 0 {
-		t.Fatalf("expected a failed session check to read as ErrOIDCLinkFailed, got version=%d err=%v", version, err)
+	if version, err := link(faulted, 4); !errors.Is(err, ErrOIDCIdentityResolveFailed) || !errors.Is(err, faulted.revokeErr) || errors.Is(err, ErrOIDCLinkFailed) || version != 0 {
+		t.Fatalf("expected a failed session check to read as a storage fault with its cause, got version=%d err=%v", version, err)
 	}
 	moved := &stubOIDCIdentityStore{revokeErr: models.ErrAuthSessionVersionChanged}
 	if version, err := link(moved, 4); !errors.Is(err, ErrAuthSessionVersionChanged) || errors.Is(err, ErrOIDCLinkFailed) || version != 0 {
 		t.Fatalf("expected ErrAuthSessionVersionChanged and no version, got version=%d err=%v", version, err)
 	}
 	failed := &stubOIDCIdentityStore{revokeErr: errors.New("disk full")}
-	if _, err := link(failed, 4); !errors.Is(err, ErrOIDCLinkFailed) {
-		t.Fatalf("expected any other store error to read as ErrOIDCLinkFailed, got %v", err)
+	if _, err := link(failed, 4); !errors.Is(err, ErrOIDCIdentityResolveFailed) || !errors.Is(err, failed.revokeErr) || errors.Is(err, ErrOIDCLinkFailed) {
+		t.Fatalf("expected any other store error to read as a storage fault with its cause, got %v", err)
 	}
 }
 

@@ -162,6 +162,7 @@ func runLinkOIDCIdentityCommand(databaseConfig db.Config, oidcConfig security.OI
 	defer closeDatabase()
 	// The issuer and subject are named by flag only: their values identify an
 	// external login and are never journaled.
+	accounts := services.NewOperatorUserService(repositories.Users, services.NewAuthService(repositories.Users))
 	action := operatorAction{
 		command: "link-oidc-identity",
 		flags: operatorFlagNames(
@@ -169,10 +170,8 @@ func runLinkOIDCIdentityCommand(databaseConfig db.Config, oidcConfig security.OI
 			operatorFlag{name: "--issuer", set: true},
 			operatorFlag{name: "--subject", set: true},
 		),
-		targetBefore: operatorTargetByHandle(
-			services.NewOperatorUserService(repositories.Users, services.NewAuthService(repositories.Users)),
-			opts.userID, normalizedEmail,
-		),
+		targetBefore: operatorTargetByHandle(accounts, opts.userID, normalizedEmail),
+		accounts:     accounts,
 	}
 	return runJournaled(repositories.OperatorActions, action, func() error {
 		return linkOIDCIdentity(
@@ -244,11 +243,11 @@ func linkOIDCIdentity(repositories linkOIDCRepositories, oidcClient *security.OI
 }
 
 // mapLinkOIDCIdentityLinkError translates OIDCLoginService.ConfirmAndLinkIdentity's
-// sentinels into operator-facing wording. ErrOIDCIdentityResolveFailed (a
-// storage failure resolving the identity lookup, or a restore fence that could
-// not record the link — WEB-464 — whose cause it wraps) shares the default arm
-// deliberately: both wrap the same way, and giving it its own case would be
-// two branches a test has to prove behave identically rather than one.
+// sentinels into operator-facing wording. ErrOIDCIdentityResolveFailed (the
+// store failed to look the identity up or to write the link, or a restore fence
+// could not record it — WEB-464 — with the cause wrapped in each) shares the
+// default arm deliberately: both wrap the same way, and giving it its own case
+// would be two branches a test has to prove behave identically rather than one.
 func mapLinkOIDCIdentityLinkError(err error) error {
 	switch {
 	case errors.Is(err, services.ErrOIDCDisabled):

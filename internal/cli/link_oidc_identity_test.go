@@ -405,6 +405,41 @@ func TestLinkOIDCIdentityReportsAGenericLookupFailure(t *testing.T) {
 	}
 }
 
+// A link the database refused to write is reported with its cause. "Already
+// linked to a different account" would send the operator looking for an account
+// that does not exist.
+func TestRunLinkOIDCIdentityCommandReportsWhyTheWriteFailed(t *testing.T) {
+	t.Parallel()
+
+	databasePath := filepath.Join(t.TempDir(), "cli-link-oidc-write-fault.db")
+	createCLILinkOIDCUser(t, databasePath, "cli-link-fault@example.com")
+	fencePath := armOperatorFence(t, databasePath)
+	config := db.Config{Driver: db.DriverSQLite, SQLitePath: databasePath}
+	database, err := db.OpenDatabase(config)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := database.Exec("CREATE TRIGGER refuse_links BEFORE INSERT ON oidc_identities BEGIN SELECT RAISE(ABORT, 'made-up write failure'); END").Error; err != nil {
+		t.Fatalf("arm the write failure: %v", err)
+	}
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatalf("open sql db: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlite: %v", err)
+	}
+
+	err = runLinkOIDCIdentityCommand(config, validLinkOIDCIdentityConfig(), fencePath,
+		[]string{"cli-link-fault@example.com", "--issuer", "https://idp.example.com", "--subject", "sub"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "made-up write failure") {
+		t.Fatalf("error = %v, want it to carry the database's own reason", err)
+	}
+	if strings.Contains(err.Error(), "already linked") {
+		t.Fatalf("a failed write is reported as a pair another account holds: %v", err)
+	}
+}
+
 // TestRunLinkOIDCIdentityCommandSucceedsWithNoCapturedOutput covers the
 // output==nil branch: RunLinkOIDCIdentityCommand's real callers pass
 // os.Stdout, but runLinkOIDCIdentityCommand's own nil-safety (mirroring

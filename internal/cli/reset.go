@@ -153,6 +153,7 @@ func runResetPasswordCommand(databaseConfig db.Config, args []string, fencePath 
 			operatorFlag{name: resetFullFlag, set: opts.full},
 		),
 		targetBefore: operatorTargetByHandle(operatorUsers, opts.userID, normalizedEmail),
+		accounts:     operatorUsers,
 	}
 	return runJournaled(repositories.OperatorActions, action, func() error {
 		return runResetPasswordAfterOpen(repositories, fence, operatorUsers, authService, fencePath, prompt, opts, normalizedEmail, output)
