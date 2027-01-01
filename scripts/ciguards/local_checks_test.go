@@ -147,23 +147,6 @@ func TestTheLocalCommandNeverCallsAMissingAnswerAPass(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bash is required to run %s: %v", localChecks, err)
 	}
-	root := t.TempDir()
-	if output, err := exec.Command("git", "init", "--quiet", root).CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v\n%s", err, output)
-	}
-	for name, content := range map[string]string{
-		"scripts/check.sh":               workflowfile.Read(t, localChecks),
-		".github/workflows/ci.yml":       workflowfile.Read(t, ciWorkflow),
-		".github/workflows/security.yml": workflowfile.Read(t, securityWorkflow),
-	} {
-		target := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(target, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
 	// A function outranks PATH, and an exported one reaches the script's shell.
 	// `command` is one of them so that gosec is missing on every machine.
 	shim := `
@@ -179,6 +162,24 @@ command() { [ "$2" != gosec ] && builtin command "$@"; }
 export -f go deadcode command
 exec bash scripts/check.sh "$@"
 `
+	root := t.TempDir()
+	if output, err := exec.Command("git", "init", "--quiet", root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, output)
+	}
+	for name, content := range map[string]string{
+		"run.sh":                         shim,
+		"scripts/check.sh":               workflowfile.Read(t, localChecks),
+		".github/workflows/ci.yml":       workflowfile.Read(t, ciWorkflow),
+		".github/workflows/security.yml": workflowfile.Read(t, securityWorkflow),
+	} {
+		target := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	pinned := regexp.MustCompile(`(?m)^ *DEADCODE_VERSION: *(\S+)$`).FindStringSubmatch(workflowfile.Read(t, ciWorkflow))
 	if pinned == nil {
 		t.Fatal("ci.yml no longer pins DEADCODE_VERSION")
@@ -199,7 +200,7 @@ exec bash scripts/check.sh "$@"
 		{"an unknown name", []string{"vet", "lint"}, nil, 2, []string{"no check is called 'lint'"}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			command := exec.Command(bash, append([]string{"-c", shim, "check"}, testCase.args...)...)
+			command := exec.Command(bash, append([]string{"run.sh"}, testCase.args...)...)
 			command.Dir = root
 			command.Env = append(append(os.Environ(), "TOOL_VERSION="+pinned[1]), testCase.env...)
 			output, _ := command.CombinedOutput()
