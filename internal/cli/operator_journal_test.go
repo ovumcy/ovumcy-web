@@ -230,7 +230,12 @@ func TestACommandThatOutlivesItsAccountJournalsNoTarget(t *testing.T) {
 					return
 				}
 				erased = true
-				if err := mustCLIUsersService(t, databasePath).DeleteShownUser(context.Background(), models.OperatorUserSummary{ID: user.ID, Email: user.Email}); err != nil {
+				accounts := mustCLIUsersService(t, databasePath)
+				shown, err := accounts.GetUserByID(context.Background(), user.ID)
+				if err == nil {
+					err = accounts.DeleteShownUser(context.Background(), shown)
+				}
+				if err != nil {
 					t.Errorf("the owner's own deletion: %v", err)
 				}
 			}
