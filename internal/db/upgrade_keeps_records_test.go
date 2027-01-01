@@ -588,8 +588,8 @@ func assertUpgradedRecords(t *testing.T, start string, database *gorm.DB, releas
 	}
 }
 
-// assertUpgradedDaysAreFound reads every day the way a page does. A day whose
-// stored form kept its old offset would still be in the table and never shown.
+// assertUpgradedDaysAreFound reads every day the way a page does: a record that
+// is in the table and that no page finds is lost to its owner all the same.
 func assertUpgradedDaysAreFound(t *testing.T, start string, database *gorm.DB, release upgradeRelease) {
 	t.Helper()
 
@@ -627,8 +627,10 @@ func sameStoredValue(got any, want any) bool {
 		}
 		return false
 	case storedDay:
+		// A day is stored as its UTC midnight. One that kept another offset
+		// reads the same, and the next save of that day adds a second entry.
 		stored, ok := got.(time.Time)
-		return ok && stored.Format(time.DateOnly) == string(want)
+		return ok && stored.UTC().Format(time.DateTime) == string(want)+" 00:00:00"
 	case time.Time:
 		stored, ok := got.(time.Time)
 		return ok && stored.Equal(want)
