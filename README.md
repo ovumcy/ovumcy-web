@@ -194,6 +194,21 @@ bash scripts/ci/reproducible-image.sh linux/amd64 "ghcr.io/ovumcy/ovumcy-web@${D
 
 The script exits 0 and prints `matches the published linux/amd64 image manifest` when your BuildKit compresses layers the way the publisher's did; a different digest on a different BuildKit version is not by itself a sign of tampering, and the pull-request check in `.github/workflows/reproducible-image.yml` only proves two builds on one toolchain agree. The signature and provenance checks above remain the verification; this is an additional way to audit them.
 
+**For how long.** The whole image can be rebuilt only while Alpine still serves the two package revisions that the commit's `Dockerfile` pins (`tzdata` and `ca-certificates`). Alpine keeps the current revision alone: the pins set on 2026-10-03 lasted 28 days and the next ones 8. After that the build stops at `apk add` with a "no such package" error, which says nothing about the published image. Its Go binary can still be rebuilt, because the builder stage installs no Alpine package: it needs the builder image, which the `Dockerfile` names by digest, and the Go modules, which `go.sum` names by checksum. In the checkout from above:
+
+```bash
+PLATFORM=linux/amd64
+docker buildx build --platform "$PLATFORM" --target builder --build-arg BUILD_REVISION="${SHA:?}" --load -t ovumcy-rebuild .
+REBUILT=$(docker create --platform "$PLATFORM" ovumcy-rebuild)
+PUBLISHED=$(docker create --platform "$PLATFORM" "ghcr.io/ovumcy/ovumcy-web@${DIGEST:?}")
+docker cp "$REBUILT:/out/ovumcy" ovumcy-rebuilt
+docker cp "$PUBLISHED:/app/ovumcy" ovumcy-published
+docker rm "$REBUILT" "$PUBLISHED"
+cmp ovumcy-rebuilt ovumcy-published && echo "the binary is this commit's"
+```
+
+What this leaves out are the files from Alpine: the certificate bundle, the time zone data, the user and group lists, `os-release` and the two package records. For those an old image has its signature, its provenance and the package versions in its SBOM.
+
 The `v3.1.0` tag is mutable, which is why the shipped compose files and example `.env` templates name it together with its digest: `pull_policy: always` re-pulls on every restart, and only the digest keeps those restarts on the bytes you checked. If you set `OVUMCY_IMAGE` yourself, pin the digest you just checked rather than the bare tag:
 
 ```bash
