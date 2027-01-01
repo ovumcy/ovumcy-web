@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -88,6 +89,10 @@ func OpenDatabaseWithoutMigrations(config Config) (*gorm.DB, error) {
 // migration: it is an empty file under a mistyped path more often than an old
 // database.
 func MigrationsPending(config Config) (bool, error) {
+	return migrationsPendingWithin(config, migrationLockWait)
+}
+
+func migrationsPendingWithin(config Config, wait time.Duration) (bool, error) {
 	database, err := openDatabase(config, false, nil)
 	if err != nil {
 		return false, err
@@ -97,7 +102,15 @@ func MigrationsPending(config Config) (bool, error) {
 	if err != nil {
 		return false, err // codecov:ignore -- the embedded migrations load or every test of this package fails
 	}
-	applied, err := loadAppliedMigrationVersions(database)
+	// Under the migration lock for its limit on the wait.
+	var applied map[string]struct{}
+	err = inMigrationLockWithin(database, wait, func(tx *gorm.DB) (err error) {
+		applied, err = loadAppliedMigrationVersions(tx)
+		return err
+	})
+	if isPostgresLockTimeout(err) || isSQLiteBusy(err) {
+		return false, err
+	}
 	if err != nil {
 		return false, fmt.Errorf("this may not be the Ovumcy database, check its path or URL: %w", err)
 	}

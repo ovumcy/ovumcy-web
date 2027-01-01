@@ -72,6 +72,35 @@ func TestMigrationWorkGivesUpWaitingForALockAnotherProcessKeeps(t *testing.T) {
 	})
 }
 
+// TestMigrationsPendingGivesUpOnALockedLedger: the question a command asks
+// before it opens the database has the same limit, and a held lock is not
+// reported as a wrong database.
+func TestMigrationsPendingGivesUpOnALockedLedger(t *testing.T) {
+	config := startPostgresTestConfig(t)
+	other := openLedgerDatabase(t, config).Begin()
+	t.Cleanup(func() { other.Rollback() })
+	if err := other.Exec(`LOCK TABLE schema_migrations IN ACCESS EXCLUSIVE MODE`).Error; err != nil {
+		t.Fatalf("lock the ledger: %v", err)
+	}
+	answer := make(chan error, 1)
+	go func() {
+		_, err := migrationsPendingWithin(config, 300*time.Millisecond)
+		answer <- err
+	}()
+	select {
+	case err := <-answer:
+		if err == nil || !strings.Contains(err.Error(), "waiting for a database lock that another process holds") || strings.Contains(err.Error(), "may not be the Ovumcy database") {
+			t.Fatalf("expected a refusal naming the held lock, got %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("still waiting long after the limit")
+	}
+	other.Rollback()
+	if pending, err := migrationsPendingWithin(config, 300*time.Millisecond); err != nil || pending {
+		t.Fatalf("once the ledger is free: pending = %t, err = %v", pending, err)
+	}
+}
+
 // TestMigrationLockWaitIsSetForTheStepOnly: the shipped limit reaches
 // PostgreSQL, a stricter one of the operator's stays, and no other work of the
 // connection inherits it.
