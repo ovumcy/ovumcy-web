@@ -133,6 +133,9 @@ func TestListedSymptomsCountTowardTheOwnersLimit(t *testing.T) {
 	if held, days, err := restore("list-over@example.com", MaxCustomSymptomsPerOwner); !errors.Is(err, ErrImportTooManyCustomSymptoms) || len(held) != 0 || days != 0 {
 		t.Errorf("a file past the limit left %d symptoms and %d days, %v; want none and ErrImportTooManyCustomSymptoms", len(held), days, err)
 	}
+	if held, days, err := restore("list-alone-over@example.com", MaxCustomSymptomsPerOwner+1); !errors.Is(err, ErrImportTooManyCustomSymptoms) || len(held) != 0 || days != 0 {
+		t.Errorf("a file whose list alone is past the limit left %d symptoms and %d days, %v; want none and ErrImportTooManyCustomSymptoms", len(held), days, err)
+	}
 }
 
 // failingSymptomHider cannot hide, the way a failed UPDATE reaches the restore.
