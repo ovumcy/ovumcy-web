@@ -164,6 +164,31 @@ func TestATakenPortClosesTheDatabase(t *testing.T) {
 	}
 }
 
+func TestAFreePortIsTakenWithTheDatabaseOpen(t *testing.T) {
+	database, err := db.OpenDatabase(db.Config{Driver: db.DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "free-port.db")})
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	pool, err := database.DB()
+	if err != nil {
+		t.Fatalf("database.DB: %v", err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+
+	listener, err := listenOrCloseDatabase(database, fiber.NetworkTCP4, "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen on a free port: %v", err)
+	}
+	defer func() { _ = listener.Close() }()
+	if again, err := net.Listen("tcp4", listener.Addr().String()); err == nil {
+		_ = again.Close()
+		t.Fatal("the address is still free after the server took it")
+	}
+	if err := pool.Ping(); err != nil {
+		t.Fatalf("the database of a server about to serve is closed: %v", err)
+	}
+}
+
 // The built binary is started on a taken port with the scheduler due at once: a
 // start that cannot serve must run no reminder pass, and a pass marks its day.
 func TestAServerThatCannotServeSendsNoReminders(t *testing.T) {
