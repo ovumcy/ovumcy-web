@@ -123,6 +123,9 @@ verify it against the numbers.
 
 ## Running the suite
 
+`bash scripts/check.sh` runs every check of a pull request that a workstation can run
+([CONTRIBUTING.md](CONTRIBUTING.md) lists them all). The parts on their own:
+
 ```bash
 # Go: unit + integration + property + fuzz seeds.
 # Scoped to the module's Go trees (not ./...) so a local node_modules/ — where a
