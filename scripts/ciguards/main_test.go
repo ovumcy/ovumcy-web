@@ -1182,6 +1182,12 @@ var detectCases = []detectCase{
 		map[string]string{"run_e2e": "false", "run_core": "true", "run_unit": "true", "run_race": "false", "run_frontend": "false"}},
 	{"fuzz sandbox other file only", "pull_request", []string{".clusterfuzzlite/other-file.txt"},
 		map[string]string{"run_e2e": "false", "run_core": "false", "run_frontend": "false"}},
+	// A browser spec a Go test reads runs both suites; any other spec, here one
+	// that does not exist, leaves the Go lanes out.
+	{"browser spec a Go test reads", "pull_request", []string{"e2e/auth-oidc.spec.ts"},
+		map[string]string{"run_e2e": "true", "run_core": "true", "run_unit": "true", "run_race": "false", "run_frontend": "true"}},
+	{"another browser spec only", "pull_request", []string{"e2e/other-file.spec.ts"},
+		map[string]string{"run_e2e": "true", "run_core": "true", "run_unit": "false", "run_race": "false", "run_frontend": "true"}},
 	{"non-UTF-8 Go path", "pull_request", []string{"internal/x/\xff.go"},
 		map[string]string{"run_e2e": "true", "run_core": "true"}},
 	{"non-UTF-8 markdown", "pull_request", []string{"\xff.md"},
