@@ -1009,7 +1009,7 @@
   "settings.egress.state.webhook.stored_off": "Un endpoint è memorizzato e la consegna dei promemoria è disattivata.",
   "settings.egress.state.webhook.stored_no_kinds": "La consegna dei promemoria è attiva, ma nessun tipo di promemoria è selezionato e non ci sono promemoria del giorno del ciclo, quindi nulla diventa dovuto.",
   "settings.egress.state.webhook.cycle_day_unknown": "La consegna dei promemoria è attiva e nessun tipo di promemoria è selezionato. Non è stato possibile caricare i tuoi promemoria del giorno del ciclo, quindi questa pagina non può dire se ne verrà inviato qualcuno.",
-  "settings.egress.state.webhook.armed": "Un endpoint è memorizzato, la consegna è attiva e almeno un promemoria è impostato: per le mestruazioni, l'ovulazione o un giorno del ciclo.Un promemoria viene inviato solo il giorno in cui è dovuto, quindi prima non arriva nulla.",
+  "settings.egress.state.webhook.armed": "Un endpoint è memorizzato, la consegna è attiva e almeno un promemoria è impostato: per le mestruazioni, l'ovulazione o un giorno del ciclo. Un promemoria viene inviato solo il giorno in cui è dovuto, quindi prima non arriva nulla.",
   "settings.egress.evidence.webhook.none": "Nessuna consegna accettata è registrata.",
   "settings.egress.evidence.webhook.recorded": "Ultima consegna accettata il",
   "settings.egress.webhook.failure.recorded": "Ultimo tentativo di consegna non riuscito il",

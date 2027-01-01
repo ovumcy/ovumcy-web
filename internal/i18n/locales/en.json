@@ -1009,7 +1009,7 @@
   "settings.egress.state.webhook.stored_off": "An endpoint is stored and reminder delivery is switched off.",
   "settings.egress.state.webhook.stored_no_kinds": "Reminder delivery is on, but no reminder type is selected and there are no cycle-day reminders, so nothing becomes due.",
   "settings.egress.state.webhook.cycle_day_unknown": "Reminder delivery is on and no reminder type is selected. Your cycle-day reminders could not be loaded, so this page cannot say whether any will be sent.",
-  "settings.egress.state.webhook.armed": "An endpoint is stored, delivery is on, and at least one reminder is set up: for your period, ovulation or a day of your cycle.A reminder is sent only on the day it becomes due, so nothing arrives before then.",
+  "settings.egress.state.webhook.armed": "An endpoint is stored, delivery is on, and at least one reminder is set up: for your period, ovulation or a day of your cycle. A reminder is sent only on the day it becomes due, so nothing arrives before then.",
   "settings.egress.evidence.webhook.none": "No accepted delivery is recorded.",
   "settings.egress.evidence.webhook.recorded": "Last delivery accepted on",
   "settings.egress.webhook.failure.recorded": "Last delivery attempt failed on",

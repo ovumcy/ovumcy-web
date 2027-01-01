@@ -975,7 +975,7 @@
   "settings.egress.state.webhook.stored_off": "Satu titik akhir disimpan dan penghantaran peringatan dimatikan.",
   "settings.egress.state.webhook.stored_no_kinds": "Penghantaran peringatan dihidupkan, tetapi tiada jenis peringatan dipilih dan tiada peringatan hari kitaran, jadi tiada apa-apa menjadi perlu dihantar.",
   "settings.egress.state.webhook.cycle_day_unknown": "Penghantaran peringatan dihidupkan dan tiada jenis peringatan dipilih. Peringatan hari kitaran anda tidak dapat dimuatkan, jadi halaman ini tidak dapat menyatakan sama ada mana-mana akan dihantar.",
-  "settings.egress.state.webhook.armed": "Satu titik akhir disimpan, penghantaran dihidupkan, dan sekurang-kurangnya satu peringatan ditetapkan: untuk haid, ovulasi atau hari tertentu dalam kitaran anda.Peringatan dihantar hanya pada hari ia tiba masanya, jadi tiada apa-apa tiba sebelum itu.",
+  "settings.egress.state.webhook.armed": "Satu titik akhir disimpan, penghantaran dihidupkan, dan sekurang-kurangnya satu peringatan ditetapkan: untuk haid, ovulasi atau hari tertentu dalam kitaran anda. Peringatan dihantar hanya pada hari ia tiba masanya, jadi tiada apa-apa tiba sebelum itu.",
   "settings.egress.evidence.webhook.none": "Tiada penghantaran yang diterima direkodkan.",
   "settings.egress.evidence.webhook.recorded": "Penghantaran terakhir diterima pada",
   "settings.egress.webhook.failure.recorded": "Cubaan penghantaran terakhir gagal pada",

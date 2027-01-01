@@ -581,7 +581,7 @@
   "settings.egress.state.webhook.stored_off": "Un point de terminaison est stocké et la livraison des rappels est désactivée.",
   "settings.egress.state.webhook.stored_no_kinds": "La livraison des rappels est activée, mais aucun type de rappel n'est sélectionné et il n'y a aucun rappel du jour du cycle, donc rien n'arrive à échéance.",
   "settings.egress.state.webhook.cycle_day_unknown": "La livraison des rappels est activée et aucun type de rappel n'est sélectionné. Vos rappels du jour du cycle n'ont pas pu être chargés, cette page ne peut donc pas dire si l'un d'eux sera envoyé.",
-  "settings.egress.state.webhook.armed": "Un point de terminaison est stocké, la livraison est activée et au moins un rappel est configuré : pour les règles, l'ovulation ou un jour du cycle.Un rappel n'est envoyé que le jour où il arrive à échéance, donc rien n'arrive avant.",
+  "settings.egress.state.webhook.armed": "Un point de terminaison est stocké, la livraison est activée et au moins un rappel est configuré : pour les règles, l'ovulation ou un jour du cycle. Un rappel n'est envoyé que le jour où il arrive à échéance, donc rien n'arrive avant.",
   "settings.egress.evidence.webhook.none": "Aucune livraison acceptée n'est enregistrée.",
   "settings.egress.evidence.webhook.recorded": "Dernière livraison acceptée le",
   "settings.egress.webhook.failure.recorded": "Dernière tentative de livraison échouée le",
