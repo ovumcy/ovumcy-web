@@ -190,7 +190,11 @@ Request: `Content-Type: application/json`, body = the raw export file; any other
 
 The restore form in Settings takes only a file whose name ends in `.json`, in any letter case, and refuses any other before sending it. The names the exports above are saved under pass, a browser's `(1)` for a second copy included. The request carries no file name, so the endpoint has none to check.
 
-The restore is **additive**: each entry creates its day only if the account does not already have that calendar day. Existing days are never overwritten or deleted, so no re-authentication is required at all (contrast clear-data / delete-account, which always cost one), and re-importing the same file is safe and idempotent. A `date` is read as a plain calendar date, whatever the account's time zone: a day saved under a date that zone skipped (`Pacific/Apia` had no 2011-12-30) comes back under that date, although such a day cannot be entered by hand. While the account is read in that zone, the day cannot be opened, changed or deleted on its own either; clearing the data removes it.
+The restore is **additive**: each entry creates its day only if the account does not already have a record of its own for that calendar day. A day a person recorded is never overwritten or deleted, so no re-authentication is required at all (contrast clear-data / delete-account, which always cost one), and re-importing the same file is safe and idempotent.
+
+A day nobody recorded gives its place to the file's. That is a period day the auto-fill added and nobody has saved since, and the day of the last period's start that was entered in the setup or in Settings, as long as nobody has saved that day either. So the details of the last period come back also when the setup was finished before the restore. The start itself stays, and where the file has no period on that day, the day stays as the account has it. A period day written by a release before migration 042 does not say who wrote it, and is kept.
+
+A `date` is read as a plain calendar date, whatever the account's time zone: a day saved under a date that zone skipped (`Pacific/Apia` had no 2011-12-30) comes back under that date, although such a day cannot be entered by hand. While the account is read in that zone, the day cannot be opened, changed or deleted on its own either; clearing the data removes it.
 
 Every field is re-validated and sanitized server-side (the file is untrusted input): a record naming a word outside a field's vocabulary (`flow`, `sex_activity`, `cervical_mucus`, `mucus_sensation`, `mucus_appearance`, `pregnancy_test`, `lh_test`, `bbt_site`, `cycle_factors`) is rejected as a whole, so its day can still be restored from a corrected file (`cervical_mucus` is judged only where it is read, in a record without `mucus_sensation` and `mucus_appearance`); an out-of-range mood or temperature is dropped from its day, `notes` is length-capped, and `cycle_start`/`is_uncertain` are cleared on non-period days. Every other `cycle_start` comes back as the file has it, with its `is_uncertain`, also when one period of the file holds two of them. Only a period in which the account already has a start keeps that one: the file's starts in it are dropped with their `is_uncertain`, and their days are restored and counted in `adjusted`. Built-in symptom flags map back to the owner's own catalog; names in `other_symptoms` are matched to existing symptoms or created as custom symptoms. A name the custom-symptom rules refuse (too long, invalid characters, a built-in name) is dropped from its day; any other failure to create one fails the whole restore. All writes are scoped to the session owner.
 
@@ -200,8 +204,8 @@ Response `200`:
 { "ok": true, "added": 128, "skipped": 14, "rejected": 0, "adjusted": 0 }
 ```
 
-- `added` — days created.
-- `skipped` — days that already existed and were left untouched.
+- `added` — days written from the file: created, or put in the place of a day nobody recorded.
+- `skipped` — days the account already had a record of, left untouched.
 - `rejected` — day records dropped without writing: a malformed date or one outside 1900-01-01 to 9999-12-30, a word outside a field's vocabulary, or a second record for the same day.
 - `adjusted` — days among `added` that were written with a value dropped or cut: an out-of-range value, a temperature detail with no reading, a period-only mark on a non-period day, a cycle start in a period where the account already has one, a refused custom-symptom name, or notes over 2000 characters.
 
@@ -254,7 +258,7 @@ When converting:
 - `flow` counts only on a day with `"period": true`; on any other day it is stored as `none`.
 - A date may appear once per file. A second record for the same date is counted in `rejected` and not written.
 - A period or a pregnancy-test result dated more than two days past today refuses the whole file, as the day form refuses such a save.
-- The restore never overwrites a day the account already has. Restore the converted file before logging those days by hand, or the hand-logged days win.
+- The restore never overwrites a day you filled in, only the bare days that setup or the period tick added. Restore the converted file before logging those days by hand, or the hand-logged days win.
 - There is no field for where a day came from; put the source in `notes` to keep it.
 
 ## Stability

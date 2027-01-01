@@ -345,7 +345,7 @@
   "settings.export_summary_range_empty": "Julat tarikh: -",
   "settings.export_data_hint": "Hanya mengeksport entri yang anda jejak secara manual sebagai CSV atau JSON. Ramalan (tempoh subur dan ovulasi) tidak disertakan.",
   "settings.import_title": "Pulihkan daripada sandaran",
-  "settings.import_description": "Import eksport JSON Ovumcy yang terdahulu. Hanya hari yang belum ada akan ditambah - tiada apa-apa ditulis ganti atau dipadam.",
+  "settings.import_description": "Import eksport JSON Ovumcy yang terdahulu. Hari yang belum ada akan ditambah. Hari yang diisi sendiri oleh Ovumcy digantikan dengan hari dalam fail. Tiada apa-apa yang anda masukkan ditulis ganti atau dipadam.",
   "settings.import_choose_file": "Pilih fail eksport",
   "settings.import_submit": "Pulihkan",
   "settings.import_adjusted": "%d daripadanya dengan nilai yang ditinggalkan atau dipendekkan.",

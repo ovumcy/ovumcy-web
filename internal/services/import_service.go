@@ -88,9 +88,10 @@ type ImportSymptomReconciler interface {
 }
 
 // ImportService restores an owner's own Ovumcy JSON export back into their
-// account. It is additive by design: existing days are never overwritten or
-// deleted, so no re-authentication is required (contrast clear-data). Every
-// write is scoped to the authenticated user_id and every field is treated as
+// account. It is additive by design: a day a person recorded is never
+// overwritten or deleted, so no re-authentication is required (contrast
+// clear-data); a day only a period fill or the setup wrote gives its place to
+// the file's record (isPlaceholderFor). Every write is scoped to the authenticated user_id and every field is treated as
 // untrusted input and re-normalized through the same policies as a manual day
 // entry.
 type ImportService struct {
@@ -220,10 +221,10 @@ type plannedImportDay struct {
 	otherNames  importSymptomNames
 }
 
-// ImportJSON parses a prior JSON export and creates every day it does not
-// already have, in a single transaction. Malformed or duplicate day records
-// are counted as rejected and skipped without aborting the restore. Days that
-// already exist are left untouched (skipped). location is the request's zone,
+// ImportJSON parses a prior JSON export and writes every day the account has no
+// record of a person's for, in a single transaction. Malformed or duplicate day
+// records are counted as rejected and skipped without aborting the restore. Days
+// a person recorded are left untouched (skipped). location is the request's zone,
 // for what counts as a future day; the file's dates are read without it
 // (parseImportDate).
 func (service *ImportService) ImportJSON(ctx context.Context, userID uint, raw []byte, location *time.Location) (ImportResult, error) {
@@ -248,15 +249,15 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 	// A file holding a future day is refused before the transaction opens; the
 	// transaction re-reads the stored days and checks again before writing.
 	if len(planned) > 0 {
-		existing, err := existingDayKeys(ctx, service.logs, userID, planned)
+		stored, err := service.storedDaysOf(ctx, service.logs, userID, planned)
 		if err != nil {
 			return ImportResult{}, ErrImportWriteFailed
 		}
-		if err := validateNewDayObservations(planned, existing, now, location); err != nil {
+		if err := validateNewDayObservations(planned, stored, now, location); err != nil {
 			return ImportResult{}, err
 		}
-		// Only the day keys are kept, so the owner's pages need not wait for
-		// the write.
+		// Nothing read here is kept for the write, so the owner's pages need
+		// not wait for it.
 		historygate.Release(ctx)
 	}
 
@@ -337,15 +338,16 @@ func (service *ImportService) planEntries(entries []importEntry) ([]plannedImpor
 // result is an observation, so a file recording one past today plus
 // manualCycleStartFutureDays is refused whole, before any custom symptom is
 // created. A day already stored is skipped by the write, as a save re-stating
-// it goes through, so a backup restored over its own rows still restores.
+// it goes through, so a backup restored over its own rows still restores. A day
+// whose place the file takes is judged against the row there, as a save is.
 // writeDays runs it again against the stored days its transaction re-reads: a
 // day deleted between the two reads is new by then.
-func validateNewDayObservations(planned []plannedImportDay, existing map[string]struct{}, now time.Time, location *time.Location) error {
+func validateNewDayObservations(planned []plannedImportDay, stored storedImportDays, now time.Time, location *time.Location) error {
 	for _, day := range planned {
-		if _, found := existing[CalendarDayKey(day.dayStart)]; found {
+		if stored.keeps(day.dayStart) {
 			continue
 		}
-		if validateDayObservationDate(models.DailyLog{}, day.input, day.dayStart, now, location) != nil {
+		if validateDayObservationDate(stored.placeholders[CalendarDayKey(day.dayStart)], day.input, day.dayStart, now, location) != nil {
 			return ErrImportFutureObservation
 		}
 	}
@@ -458,7 +460,7 @@ func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
 // symptoms is the reconciler on the day-write transaction (symptomsOn), so a
 // symptom is created only by an import whose owner-session check passed, and
 // the rollback either refusal causes takes back every row created before it.
-func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, planned []plannedImportDay, existing map[string]struct{}) (map[string]uint, []models.SymptomType, error) {
+func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, planned []plannedImportDay, stored storedImportDays) (map[string]uint, []models.SymptomType, error) {
 	catalog, err := symptoms.FetchSymptoms(ctx, userID)
 	if err != nil {
 		return nil, nil, err
@@ -478,24 +480,24 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 		}
 	}
 
-	if err := createNewCustomSymptoms(ctx, symptoms, userID, planned, existing, catalogByKey); err != nil {
+	if err := createNewCustomSymptoms(ctx, symptoms, userID, planned, stored, catalogByKey); err != nil {
 		return nil, nil, err
 	}
 	return catalogByKey, builtins, nil
 }
 
 // createNewCustomSymptoms creates, in file order and under its first-seen
-// spelling, each custom symptom that a day not already stored names and
+// spelling, each custom symptom that a day the restore writes names and
 // catalogByKey lacks, and adds it there. Each is created as it is read, so the
 // limit on an account's symptoms ends the reading of a file that names millions.
 // Only the create knows which names are reserved, so counting names beforehand
 // would refuse a file whose reserved ones it skips.
-func createNewCustomSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, planned []plannedImportDay, existing map[string]struct{}, catalogByKey map[string]uint) error {
+func createNewCustomSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, planned []plannedImportDay, stored storedImportDays, catalogByKey map[string]uint) error {
 	// Bounded by the created and the reserved names: a name the rules refuse for
 	// its spelling is not kept.
 	tried := make(map[string]struct{})
 	for _, day := range planned {
-		if _, found := existing[CalendarDayKey(day.dayStart)]; found {
+		if stored.keeps(day.dayStart) {
 			continue
 		}
 		var failure error
@@ -530,14 +532,15 @@ func createNewCustomSymptoms(ctx context.Context, symptoms ImportSymptomReconcil
 	return nil
 }
 
-// writeDays creates the missing days atomically. Existing days are counted as
-// skipped and left exactly as they are.
+// writeDays writes the days of the file atomically: the missing ones are created
+// and a placeholder (isPlaceholderFor) gives its place to the file's record. Any
+// other existing day is counted as skipped and left exactly as it is.
 //
 // Existing days are found with a single range read spanning the planned dates
 // rather than one lookup per day, and the new rows are inserted with one batched
 // Create instead of one INSERT per day — turning the previous O(n) round trips
-// (up to ~40k for a full MaxImportEntries restore) into a bounded handful. The
-// planner has already de-duplicated calendar days within the file, so the
+// (up to ~40k for a full MaxImportEntries restore) into a bounded handful, plus
+// one update for each placeholder. The planner has already de-duplicated calendar days within the file, so the
 // existing-day set alone decides skip-vs-insert. Counting is derived from slice
 // lengths (not incremented in place) so a SQLITE_BUSY retry of the enclosing
 // transaction recomputes clean totals instead of doubling them.
@@ -551,6 +554,15 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 	// owner-session check: neither outlives a clear-data wipe, and a failure
 	// in either rolls back both.
 	err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
+		// Read before the start is restored: a start that comes from the file was
+		// not named to this account and makes no day of it a placeholder.
+		var stored storedImportDays
+		if len(planned) > 0 {
+			var err error
+			if stored, err = service.storedDaysOf(ctx, txLogs, userID, planned); err != nil {
+				return ErrImportWriteFailed
+			}
+		}
 		if onboardingStart != nil {
 			if err := service.restoreOnboardingStart(ctx, txLogs, userID, *onboardingStart); err != nil {
 				return ErrImportWriteFailed
@@ -559,11 +571,7 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 		if len(planned) == 0 {
 			return nil
 		}
-		existing, err := existingDayKeys(ctx, txLogs, userID, planned)
-		if err != nil {
-			return ErrImportWriteFailed
-		}
-		if err := validateNewDayObservations(planned, existing, now, location); err != nil {
+		if err := validateNewDayObservations(planned, stored, now, location); err != nil {
 			return err
 		}
 		// Custom symptoms are created only for days that will be written: a file
@@ -572,24 +580,25 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 		if err != nil {
 			return ErrImportWriteFailed
 		}
-		catalogByKey, builtins, err := reconcileSymptoms(ctx, symptoms, userID, planned, existing)
+		catalogByKey, builtins, err := reconcileSymptoms(ctx, symptoms, userID, planned, stored)
 		if err != nil {
 			return err
 		}
 
-		newEntries := make([]models.DailyLog, 0, len(planned))
-		// One flag per new entry: a day counts once however much it lost.
+		// An entry with an ID takes the place of the row it names.
+		entries := make([]models.DailyLog, 0, len(planned))
+		// One flag per entry: a day counts once however much it lost.
 		adjusted := make([]bool, 0, len(planned))
 		localSkipped := 0
 		for _, day := range planned {
-			if _, found := existing[CalendarDayKey(day.dayStart)]; found {
+			if stored.keeps(day.dayStart) {
 				localSkipped++
 				continue
 			}
 			adjusted = append(adjusted, day.adjusted || importCustomSymptomDropped(day.otherNames, catalogByKey))
 
 			symptomIDs := resolveImportSymptomIDs(day.flags, day.otherNames, builtins, catalogByKey)
-			newEntries = append(newEntries, models.DailyLog{
+			entry := models.DailyLog{
 				UserID:          userID,
 				Date:            day.dayStart,
 				IsPeriod:        day.input.IsPeriod,
@@ -614,10 +623,14 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 				// The export carries no provenance, so an imported day is the
 				// owner's own record (WEB-282).
 				AutoFilled: autoFilledMark(false),
-			})
+			}
+			if row, found := stored.placeholders[CalendarDayKey(day.dayStart)]; found {
+				entry = takePlaceOf(row, entry)
+			}
+			entries = append(entries, entry)
 		}
 
-		dropped, err := dropCompetingImportedCycleStarts(ctx, txLogs, userID, newEntries)
+		dropped, err := dropCompetingImportedCycleStarts(ctx, txLogs, userID, entries)
 		if err != nil {
 			return ErrImportWriteFailed
 		}
@@ -631,6 +644,16 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 			}
 		}
 
+		newEntries := make([]models.DailyLog, 0, len(entries))
+		for index := range entries {
+			if entries[index].ID == 0 {
+				newEntries = append(newEntries, entries[index])
+				continue
+			}
+			if err := txLogs.Save(ctx, &entries[index]); err != nil {
+				return ErrImportWriteFailed
+			}
+		}
 		err = txLogs.CreateBatch(ctx, newEntries)
 		if errors.Is(err, ErrStoredDayLimit) {
 			return ErrImportTooManyDays
@@ -639,7 +662,7 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 			return ErrImportWriteFailed
 		}
 
-		written = ImportResult{Added: len(newEntries), Skipped: localSkipped, Adjusted: localAdjusted}
+		written = ImportResult{Added: len(entries), Skipped: localSkipped, Adjusted: localAdjusted}
 		return nil
 	})
 	if err != nil {
@@ -654,12 +677,18 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 // marks of the file never compete with each other, because a day save can leave
 // two starts in one period and a restore gives back what the backup holds. A
 // dropped mark clears the day's uncertainty flag with it, as a replaced start
-// does on a save. It returns the indexes of the entries it changed.
-func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogRepository, userID uint, newEntries []models.DailyLog) ([]int, error) {
+// does on a save. An entry with an ID replaces the stored row it names, and where
+// that row holds the start, the entry holds it too. It returns the indexes of the
+// entries it changed.
+func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogRepository, userID uint, entries []models.DailyLog) ([]int, error) {
 	marked := make([]int, 0)
-	for index := range newEntries {
-		if newEntries[index].CycleStart {
+	replaced := make(map[uint]struct{})
+	for index := range entries {
+		if entries[index].CycleStart {
 			marked = append(marked, index)
+		}
+		if entries[index].ID != 0 {
+			replaced[entries[index].ID] = struct{}{}
 		}
 	}
 	if len(marked) == 0 {
@@ -673,8 +702,13 @@ func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogReposito
 		return nil, nil
 	}
 
-	combined := make([]models.DailyLog, 0, len(stored)+len(newEntries))
-	combined = append(append(combined, stored...), newEntries...)
+	combined := make([]models.DailyLog, 0, len(stored)+len(entries))
+	for _, entry := range stored {
+		if _, gone := replaced[entry.ID]; !gone {
+			combined = append(combined, entry)
+		}
+	}
+	combined = append(combined, entries...)
 	clusters := buildPeriodClusters(combined)
 	clusterOf := func(day time.Time) int {
 		canonical := dateOnly(day)
@@ -686,9 +720,13 @@ func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogReposito
 	}
 
 	taken := make(map[int]struct{}, len(clusters))
+	holders := make(map[uint]struct{})
 	for _, entry := range stored {
 		if !entry.IsPeriod || !entry.CycleStart {
 			continue
+		}
+		if _, found := replaced[entry.ID]; found {
+			holders[entry.ID] = struct{}{}
 		}
 		if cluster := clusterOf(entry.Date); cluster >= 0 {
 			taken[cluster] = struct{}{}
@@ -697,49 +735,17 @@ func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogReposito
 
 	dropped := make([]int, 0)
 	for _, index := range marked {
-		if _, held := taken[clusterOf(newEntries[index].Date)]; !held {
+		if _, holder := holders[entries[index].ID]; holder {
 			continue
 		}
-		newEntries[index].CycleStart = false
-		newEntries[index].IsUncertain = false
+		if _, held := taken[clusterOf(entries[index].Date)]; !held {
+			continue
+		}
+		entries[index].CycleStart = false
+		entries[index].IsUncertain = false
 		dropped = append(dropped, index)
 	}
 	return dropped, nil
-}
-
-// existingDayKeys returns the set of calendar-day keys the owner already has
-// among the planned dates. It issues one range read covering the min..max
-// planned day and keeps only the days actually planned, so a sparse import that
-// spans a wide range never mistakes an unrelated in-between day for a conflict.
-func existingDayKeys(ctx context.Context, txLogs DayLogRepository, userID uint, planned []plannedImportDay) (map[string]struct{}, error) {
-	minDay, maxDay := planned[0].dayStart, planned[0].dayStart
-	wanted := make(map[string]struct{}, len(planned))
-	for _, day := range planned {
-		wanted[CalendarDayKey(day.dayStart)] = struct{}{}
-		if day.dayStart.Before(minDay) {
-			minDay = day.dayStart
-		}
-		if day.dayStart.After(maxDay) {
-			maxDay = day.dayStart
-		}
-	}
-
-	// The planned dates can span the whole history, so this is the read that
-	// leaves the notes out.
-	end := maxDay.AddDate(0, 0, 1)
-	rows, err := txLogs.ListByUserRange(ctx, userID, &minDay, &end)
-	if err != nil {
-		return nil, err
-	}
-
-	existing := make(map[string]struct{}, len(rows))
-	for _, row := range rows {
-		key := CalendarDayKey(CalendarDay(row.Date, time.UTC))
-		if _, ok := wanted[key]; ok {
-			existing[key] = struct{}{}
-		}
-	}
-	return existing, nil
 }
 
 // resolveImportSymptomIDs turns the exported symptom representation back into
