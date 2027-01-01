@@ -208,6 +208,21 @@ test("the readout a finger opened stays when the finger lifts", async () => {
   }
 });
 
+test("a pen that hovers away from the chart closes the readout, also after a tap", async () => {
+  const chart = await hoverChart();
+
+  chart.point("pointermove", expectedX(4));
+  liftPointer(chart, "pen", expectedX(4));
+  assert.equal(chart.visible(), false, "a hovering pen has left");
+
+  chart.point("pointerdown", expectedX(4));
+  chart.point("pointermove", expectedX(3));
+  liftPointer(chart, "pen", expectedX(3));
+  assert.equal(chart.visible(), false, "a pen that hovered on after its tap has left");
+
+  chart.dom.window.close();
+});
+
 test("a mouse leaving the chart closes the readout, and a tap the browser turned into a scroll does too", async () => {
   const chart = await hoverChart();
 
