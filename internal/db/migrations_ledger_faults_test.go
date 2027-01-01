@@ -57,6 +57,27 @@ func TestMigrationLedgerSurfacesEveryFailedStatement(t *testing.T) {
 				want: "take migration lock",
 			},
 			{
+				name: "limit on the lock wait", postgres: true, fragment: "set_config('lock_timeout'", fault: injected, times: -1,
+				run:  func(d *gorm.DB) error { return ensureSchemaMigrationsTable(d, migrations) },
+				want: "limit the wait for a migration lock",
+			},
+			{
+				// Matched whole: the search for rows without a checksum, which
+				// runs before it, starts with the same words.
+				name: "load applied versions",
+				run: func(d *gorm.DB) error {
+					if err := d.Callback().Row().Before("gorm:row").Register("ledger_fault_versions", func(tx *gorm.DB) {
+						if tx.Statement.SQL.String() == `SELECT version FROM schema_migrations` {
+							_ = tx.AddError(injected)
+						}
+					}); err != nil {
+						return err
+					}
+					return applyEmbeddedMigrations(d, config.Driver, nil)
+				},
+				want: "load applied migration versions",
+			},
+			{
 				name: "busy is waited out", fragment: "CREATE TABLE IF NOT EXISTS schema_migrations",
 				fault: errors.New("database is locked"), times: 1,
 				run: func(d *gorm.DB) error { return ensureSchemaMigrationsTable(d, migrations) },
