@@ -36,6 +36,7 @@ var changesGatedJobs = []struct {
 	job      string
 }{
 	{ciWorkflow, "test-go-shard"},
+	{ciWorkflow, "test-go-db"},
 	{ciWorkflow, "test-go-rest"},
 	{ciWorkflow, "test-go-analysis"},
 	{ciWorkflow, "test-frontend"},

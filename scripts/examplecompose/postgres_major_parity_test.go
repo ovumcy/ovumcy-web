@@ -113,9 +113,9 @@ func resolveWorkflowEnv(t *testing.T, workflow, value string) string {
 	return found[0][1]
 }
 
-// TestThePostgresGoPassRunsTheSameImageAsThePostgresSmoke holds the Go pass in
-// test-go-rest to the one tag the smoke runs: both must reference the same
-// workflow-level variable, so the Go pass cannot keep a copy of the tag.
+// TestThePostgresGoPassRunsTheSameImageAsThePostgresSmoke holds the Go passes
+// in test-go-rest and test-go-db to the one tag the smoke runs: all reference
+// the same workflow-level variable, so no Go pass can keep a copy of the tag.
 func TestThePostgresGoPassRunsTheSameImageAsThePostgresSmoke(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(repoRoot(t), filepath.FromSlash(ciWorkflow)))
 	if err != nil {
@@ -128,17 +128,23 @@ func TestThePostgresGoPassRunsTheSameImageAsThePostgresSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rest, err := jobBlock(workflow, "test-go-rest")
-	if err != nil {
-		t.Fatal(err)
-	}
 	smokeRef := smokePostgresImage.FindStringSubmatch(smoke)
-	passRef := pass.FindAllStringSubmatch(rest, -1)
-	if smokeRef == nil || len(passRef) != 1 {
-		t.Fatalf("want one E2E_POSTGRES_IMAGE in %s and one OVUMCY_TEST_POSTGRES_IMAGE in test-go-rest, found %v and %d", postgresSmokeJob, smokeRef != nil, len(passRef))
+	if smokeRef == nil || !workflowEnvReference.MatchString(smokeRef[1]) {
+		t.Fatalf("%s must set E2E_POSTGRES_IMAGE to a ${{ env.<NAME> }} reference, found %v", postgresSmokeJob, smokeRef)
 	}
-	if !workflowEnvReference.MatchString(smokeRef[1]) || smokeRef[1] != passRef[0][1] {
-		t.Errorf("e2e-postgres-smoke sets %q and test-go-rest sets %q: both must be the same ${{ env.<NAME> }} reference to one workflow-level tag, never a copied literal", smokeRef[1], passRef[0][1])
+	for _, lane := range []string{"test-go-rest", "test-go-db"} {
+		block, err := jobBlock(workflow, lane)
+		if err != nil {
+			t.Fatal(err)
+		}
+		passRef := pass.FindAllStringSubmatch(block, -1)
+		if len(passRef) != 1 {
+			t.Errorf("want one OVUMCY_TEST_POSTGRES_IMAGE in %s, found %d", lane, len(passRef))
+			continue
+		}
+		if smokeRef[1] != passRef[0][1] {
+			t.Errorf("%s sets %q and %s sets %q: both must be the same ${{ env.<NAME> }} reference to one workflow-level tag, never a copied literal", postgresSmokeJob, smokeRef[1], lane, passRef[0][1])
+		}
 	}
 }
 

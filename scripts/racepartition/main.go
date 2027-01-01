@@ -24,6 +24,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -68,7 +69,25 @@ func main() {
 		fail("%v", err)
 	}
 
+	if err := requireWorkForEveryShard(names, *of); err != nil {
+		fail("%v", err)
+	}
+
+	fmt.Fprintf(os.Stderr, "racepartition: shard %d/%d selects %d of %d tests\n",
+		*shard, *of, len(selectShard(names, *shard, *of)), len(names))
 	fmt.Println(BuildRunRegexp(names, *shard, *of))
+}
+
+// requireWorkForEveryShard refuses a listing with fewer names than shards. A
+// shard that selects nothing reports success having run nothing, and a listing
+// that came back empty would do that in every shard: a green lane with no test
+// behind it. Round-robin over at least as many names as shards gives each one
+// or more.
+func requireWorkForEveryShard(names []string, of int) error {
+	if len(names) < of {
+		return fmt.Errorf("the listing names %d test(s) for %d shards: a shard would select none and pass having run nothing", len(names), of)
+	}
+	return nil
 }
 
 func fail(format string, args ...any) {
@@ -107,7 +126,16 @@ func readNames(r io.Reader) ([]string, error) {
 		return nil, err
 	}
 
-	return names, nil
+	// Two packages of one tree may each name a test the same. `-run` selects
+	// both by the one name, so a second entry would land in the next shard and
+	// run the pair twice.
+	unique := names[:0]
+	for _, name := range names {
+		if !slices.Contains(unique, name) {
+			unique = append(unique, name)
+		}
+	}
+	return unique, nil
 }
 
 // BuildRunRegexp returns the anchored `-run` value selecting the given shard.
@@ -125,6 +153,15 @@ func readNames(r io.Reader) ([]string, error) {
 // edge — every shard would run the whole package and it would read only as the
 // lane getting slower.
 func BuildRunRegexp(names []string, shard, of int) string {
+	selected := selectShard(names, shard, of)
+	if len(selected) == 0 {
+		return matchesNothing
+	}
+
+	return "^(?:" + strings.Join(selected, "|") + ")$"
+}
+
+func selectShard(names []string, shard, of int) []string {
 	sorted := append([]string(nil), names...)
 	sort.Strings(sorted)
 
@@ -134,10 +171,5 @@ func BuildRunRegexp(names []string, shard, of int) string {
 			selected = append(selected, name)
 		}
 	}
-
-	if len(selected) == 0 {
-		return matchesNothing
-	}
-
-	return "^(?:" + strings.Join(selected, "|") + ")$"
+	return selected
 }

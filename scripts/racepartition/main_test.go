@@ -137,6 +137,35 @@ func TestReadNamesRefusesAnUnaccountableLine(t *testing.T) {
 	}
 }
 
+// A listing over several packages can name one test twice. Kept twice, the name
+// would sit in two shards and each of them would run both tests.
+func TestReadNamesCountsANameSharedByTwoPackagesOnce(t *testing.T) {
+	names, err := readNames(strings.NewReader("TestShared\nTestAlpha\nok  \ta/one\t0.1s\nTestShared\nok  \ta/two\t0.1s\n"))
+	if err != nil {
+		t.Fatalf("readNames: %v", err)
+	}
+	if want := "TestShared,TestAlpha"; strings.Join(names, ",") != want {
+		t.Fatalf("readNames = %v, want %s", names, want)
+	}
+}
+
+func TestEveryShardMustHaveWork(t *testing.T) {
+	for _, count := range []int{0, 1, 3} {
+		if err := requireWorkForEveryShard(synthesisedListing(count), 4); err == nil {
+			t.Errorf("%d test(s) for 4 shards was accepted: a shard would pass having run nothing", count)
+		}
+	}
+	names := synthesisedListing(4)
+	if err := requireWorkForEveryShard(names, 4); err != nil {
+		t.Fatalf("4 tests for 4 shards was refused: %v", err)
+	}
+	for shard := 1; shard <= 4; shard++ {
+		if selected := selectShard(names, shard, 4); len(selected) != 1 {
+			t.Errorf("shard %d of 4 selected %v, want one test", shard, selected)
+		}
+	}
+}
+
 // A name carrying a regexp metacharacter would change the alternation's
 // meaning, so it is refused rather than escaped.
 func TestReadNamesRefusesAMetacharacterName(t *testing.T) {
