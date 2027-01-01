@@ -81,23 +81,6 @@
       : null;
   }
 
-  function daySaveRequestOpen(dayForm) {
-    return dayForm.classList.contains("htmx-request");
-  }
-
-  function dayFormHoldsEdits(dayForm) {
-    if (!dayForm) {
-      return false;
-    }
-    if (daySaveRequestOpen(dayForm)) {
-      return true;
-    }
-    if (isDashboardSaveForm(dayForm)) {
-      return dayForm.dataset.autosaveDirty === "true" || !!dayForm.__ovumcyAutosaveInFlight;
-    }
-    return changedDayFieldNames(dashboardFormEntries(dayForm), dayFormBaseEntries(dayForm)).length > 0;
-  }
-
   // Resolves with whether the form's htmx save lets the reload go on. An answer
   // with a notice does not: the server says such a warning once, and the
   // reload would take it off the screen unread.
