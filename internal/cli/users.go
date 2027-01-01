@@ -82,7 +82,7 @@ func runUsersCommandIn(databaseConfig db.Config, localSignInEnabled func() (bool
 			return runUsersCreate(service, fencePath, fence, localSignInEnabled, args[1:], input, output, action.unchanged)
 		})
 	case "set-email":
-		action := usersSetEmailJournalAction(service, args[1:])
+		action := usersSetEmailJournalAction(args[1:])
 		return runJournaled(repositories.OperatorActions, action, func() error {
 			return runUsersSetEmail(service, fencePath, fence, args[1:], output, action.unchanged)
 		})
@@ -125,7 +125,6 @@ func usersDeleteJournalAction(service *services.OperatorUserService, args []stri
 			operatorFlag{name: "--yes", set: opts.skipConfirm},
 		),
 		targetBefore: operatorTargetByHandle(service, opts.userID, normalizedEmail),
-		accounts:     service,
 	}
 }
 
@@ -145,14 +144,13 @@ func usersCreateJournalAction(service *services.OperatorUserService, args []stri
 	}
 }
 
-func usersSetEmailJournalAction(service *services.OperatorUserService, args []string) operatorAction {
+func usersSetEmailJournalAction(args []string) operatorAction {
 	opts, _ := parseUsersSetEmailArgs(args)
 	return operatorAction{
 		command:      "users set-email",
 		unchanged:    new(bool),
 		flags:        []string{"--id"},
 		targetBefore: opts.userID,
-		accounts:     service,
 	}
 }
 

@@ -193,7 +193,6 @@ func webhookSetJournalAction(users *services.OperatorUserService, opts webhookSe
 			operatorFlag{name: "--clear-url", set: opts.clearURL},
 		),
 		targetBefore: operatorTargetByHandle(users, 0, services.NormalizeAuthEmail(opts.email)),
-		accounts:     users,
 	}
 }
 

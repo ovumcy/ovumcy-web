@@ -43,6 +43,50 @@ func TestMigration054OperatorActionsHoldARowForAnAccountThatDoesNotExist(t *test
 	})
 }
 
+// A finished command names its account only while the account exists, and a check
+// that could not be made writes no row: a missing name would say the account is
+// gone.
+func TestOperatorActionRepositoryNamesOnlyAnAccountThatExists(t *testing.T) {
+	forEachMigrationReplayStore(t, func(t *testing.T, store migrationReplayStore) {
+		database := store.open(t)
+		repo := NewOperatorActionRepository(database)
+		ctx := context.Background()
+		account := models.User{Email: "journal-target@example.com", Role: models.RoleOwner, CreatedAt: time.Now().UTC()}
+		if err := database.Create(&account).Error; err != nil {
+			t.Fatalf("create the account: %v", err)
+		}
+		record := func(target *uint) error {
+			return repo.RecordUnlessErased(ctx, models.OperatorAction{OccurredAt: time.Now(), Command: "reset-password", TargetUserID: target, Outcome: models.OperatorActionOutcomeOK})
+		}
+
+		for _, target := range []*uint{&account.ID, uintPtr(account.ID + 1000), nil} {
+			if err := record(target); err != nil {
+				t.Fatalf("record: %v", err)
+			}
+		}
+		rows, _, err := repo.ListUnreported(ctx, 1<<20, 10)
+		if err != nil || len(rows) != 3 {
+			t.Fatalf("list: rows=%+v err=%v", rows, err)
+		}
+		if rows[0].TargetUserID == nil || *rows[0].TargetUserID != account.ID {
+			t.Fatalf("a living account was not named: %+v", rows[0])
+		}
+		if rows[1].TargetUserID != nil || rows[2].TargetUserID != nil {
+			t.Fatalf("a row names an account that does not exist: %+v", rows[1:])
+		}
+
+		if err := database.Exec("ALTER TABLE users RENAME TO users_away").Error; err != nil {
+			t.Fatalf("make the account unreadable: %v", err)
+		}
+		if err := record(&account.ID); err == nil {
+			t.Fatal("a row was written although its account could not be checked")
+		}
+		if _, total, err := repo.ListUnreported(ctx, 1<<20, 10); err != nil || total != 3 {
+			t.Fatalf("rows after the failed check: total=%d err=%v, want 3", total, err)
+		}
+	})
+}
+
 func TestOperatorActionRepositoryRefusesAnEmptyCommand(t *testing.T) {
 	repo := NewOperatorActionRepository(openSQLiteForMigrationBootstrapTest(t, t.TempDir()+"/journal-empty.db"))
 	if err := repo.Record(context.Background(), models.OperatorAction{OccurredAt: time.Now(), Outcome: models.OperatorActionOutcomeOK}); err == nil {

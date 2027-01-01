@@ -162,7 +162,6 @@ func runLinkOIDCIdentityCommand(databaseConfig db.Config, oidcConfig security.OI
 	defer closeDatabase()
 	// The issuer and subject are named by flag only: their values identify an
 	// external login and are never journaled.
-	accounts := services.NewOperatorUserService(repositories.Users, services.NewAuthService(repositories.Users))
 	action := operatorAction{
 		command: "link-oidc-identity",
 		flags: operatorFlagNames(
@@ -170,8 +169,10 @@ func runLinkOIDCIdentityCommand(databaseConfig db.Config, oidcConfig security.OI
 			operatorFlag{name: "--issuer", set: true},
 			operatorFlag{name: "--subject", set: true},
 		),
-		targetBefore: operatorTargetByHandle(accounts, opts.userID, normalizedEmail),
-		accounts:     accounts,
+		targetBefore: operatorTargetByHandle(
+			services.NewOperatorUserService(repositories.Users, services.NewAuthService(repositories.Users)),
+			opts.userID, normalizedEmail,
+		),
 	}
 	return runJournaled(repositories.OperatorActions, action, func() error {
 		return linkOIDCIdentity(
