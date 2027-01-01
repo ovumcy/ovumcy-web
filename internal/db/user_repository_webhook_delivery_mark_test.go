@@ -292,6 +292,9 @@ func TestEveryWebhookURLWriterDecidesTheDeliveryMark(t *testing.T) {
 	}
 	const urlColumn = "webhook_url"
 	const markColumn = "webhook_last_delivered_at"
+	// Stores the same endpoint under another key, so the mark stays true.
+	// TestASVS_V11_2_2_ReencryptionTouchesOnlyTheCiphertextColumn holds that.
+	const sameEndpoint = "UserRepository.ReencryptWebhookURLCiphertextCAS"
 
 	pkg := loadDBPackageWithFixture(t)
 	writers, undecided, stray := map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -319,6 +322,11 @@ func TestEveryWebhookURLWriterDecidesTheDeliveryMark(t *testing.T) {
 			t.Fatalf("the scan did not find %s among the webhook_url writers (%v): it is not measuring what it claims", required, sortedNamesOf(writers))
 		}
 	}
+
+	if !undecided[sameEndpoint] {
+		t.Errorf("%s no longer writes webhook_url alone: drop the exception made for it", sameEndpoint)
+	}
+	delete(undecided, sameEndpoint)
 
 	silent, refused := splitFixtureFindings(sortedNamesOf(undecided))
 	if len(silent) > 0 {

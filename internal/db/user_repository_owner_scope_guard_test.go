@@ -36,6 +36,14 @@ var userRowReadsByID = map[string]string{
 	"OIDCLogoutStateRepository.Save":                  "a missing row is refused as unattributed",
 }
 
+// writersAcrossAccounts are the functions whose purpose is to change every
+// account at once. All of them take something away, and none takes an owner id.
+var writersAcrossAccounts = map[string]string{
+	"UserRepository.DisarmCalendarFeedTokensWithoutMAC": "clears feed links no current key vouches for, at start",
+	"UserRepository.DisarmAllCalendarFeedTokens":        "clears every feed link after a restore or a key change",
+	"UserRepository.RevokeRestoredAccess":               "revokes the sign-ins and endpoints a restored backup brought back",
+}
+
 // concatenatedPredicateSites are the compound writers whose WHERE predicate is
 // not a string literal at all but a concatenation. They are named here because
 // a scan keyed on the literal's SHAPE skipped exactly these two while reporting
@@ -104,6 +112,9 @@ type userUpdateScan struct {
 	opaque map[string]bool
 	// handwritten names functions that hold an SQL statement writing users.
 	handwritten map[string]bool
+	// spanning names functions that write users without naming one owner, or
+	// hand such a query on, where the scan cannot follow it.
+	spanning map[string]bool
 }
 
 // scanUserUpdateSites classifies every function that builds a users-table
@@ -113,7 +124,7 @@ type userUpdateScan struct {
 func scanUserUpdateSites(info *types.Info, files []*ast.File) userUpdateScan {
 	scan := userUpdateScan{
 		sites: map[string]userUpdateSite{}, reads: map[string]bool{},
-		opaque: map[string]bool{}, handwritten: map[string]bool{},
+		opaque: map[string]bool{}, handwritten: map[string]bool{}, spanning: map[string]bool{},
 	}
 	forEachFunction(files, func(name string, function *ast.FuncDecl) {
 		site := userUpdateSite{}
@@ -135,6 +146,9 @@ func scanUserUpdateSites(info *types.Info, files []*ast.File) userUpdateScan {
 				return true
 			}
 			method := gormMethod(info, call)
+			if method != "" && chainSpansAccounts(info, gormChain(parents, call)) {
+				scan.spanning[name] = true
+			}
 			if method == "Delete" && len(call.Args) > 1 && modelName(info.TypeOf(call.Args[0])) == "User" {
 				// Delete(&models.User{}, userID): the id is the predicate.
 				clauseBuiltAt(call.Pos())
@@ -152,10 +166,8 @@ func scanUserUpdateSites(info *types.Info, files []*ast.File) userUpdateScan {
 				scan.opaque[name] = true
 				return true
 			}
-			conjuncts := conjunctSeparator.Split(skeleton, -1)
-			if !slices.ContainsFunc(conjuncts, func(conjunct string) bool {
-				return bareIDClause.MatchString(strings.TrimSpace(conjunct))
-			}) {
+			conjuncts, namesOwner := ownerConjuncts(skeleton)
+			if !namesOwner {
 				return true
 			}
 			if chainOnlyReads(info, chain) {
@@ -257,9 +269,19 @@ func gormChain(parents map[ast.Node]ast.Node, call *ast.CallExpr) []*ast.CallExp
 	}
 }
 
-// chainMayReachUsers is false only when the chain names another table: by
-// Table, by Model, or by the rows it reads, writes or deletes.
-func chainMayReachUsers(info *types.Info, chain []*ast.CallExpr) bool {
+// ownerConjuncts splits a predicate into its AND-chain and reports whether one
+// conjunct scopes it to a single owner.
+func ownerConjuncts(skeleton string) (conjuncts []string, namesOwner bool) {
+	conjuncts = conjunctSeparator.Split(skeleton, -1)
+	return conjuncts, slices.ContainsFunc(conjuncts, func(conjunct string) bool {
+		return bareIDClause.MatchString(strings.TrimSpace(conjunct))
+	})
+}
+
+// chainTarget is the model or table a chain names: by Table, by Model, or by
+// the rows it reads, writes or deletes. The users table answers "User" either
+// way, and "" means the chain does not say.
+func chainTarget(info *types.Info, chain []*ast.CallExpr) string {
 	target := ""
 	for _, call := range chain {
 		if len(call.Args) == 0 {
@@ -268,10 +290,13 @@ func chainMayReachUsers(info *types.Info, chain []*ast.CallExpr) bool {
 		switch method := gormMethod(info, call); method {
 		case "Table":
 			table, known := constantText(info, call.Args[0])
-			return !known || table == "users"
+			if known && table == "users" {
+				return "User"
+			}
+			return table
 		case "Model":
 			if model := modelName(info.TypeOf(call.Args[0])); model != "" {
-				return model == "User"
+				return model
 			}
 		case "First", "Last", "Take", "Find", "Delete", "Create", "Save", "Updates", "Scan":
 			if target == "" {
@@ -279,7 +304,38 @@ func chainMayReachUsers(info *types.Info, chain []*ast.CallExpr) bool {
 			}
 		}
 	}
+	return target
+}
+
+// chainMayReachUsers is false only when the chain names another table.
+func chainMayReachUsers(info *types.Info, chain []*ast.CallExpr) bool {
+	target := chainTarget(info, chain)
 	return target == "" || target == "User"
+}
+
+// chainSpansAccounts reports a chain on the users table that is not known to
+// only read and names no single owner: an UPDATE or DELETE that can reach
+// several accounts, or a query without an owner handed on in a variable. A row
+// stored whole (Create, Save) carries its own id, and a predicate the scan
+// cannot read is reported as unreadable instead.
+func chainSpansAccounts(info *types.Info, chain []*ast.CallExpr) bool {
+	if chainTarget(info, chain) != "User" || chainOnlyReads(info, chain) {
+		return false
+	}
+	for _, call := range chain {
+		switch method := gormMethod(info, call); {
+		case method == "Create" || method == "Save":
+			return false
+		case method == "Delete" && len(call.Args) > 1:
+			return false
+		case method == "Where" && len(call.Args) > 0:
+			skeleton, literalParts, _ := predicateSkeleton(info, call.Args[0])
+			if _, namesOwner := ownerConjuncts(skeleton); namesOwner || literalParts == 0 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func chainOnlyReads(info *types.Info, chain []*ast.CallExpr) bool {
@@ -454,6 +510,9 @@ func unguardedUserUpdateSites(sites map[string]userUpdateSite) []string {
 // hole: a zero id matches zero rows, the write reports success, and nothing
 // downstream notices.
 //
+// A write that names no owner at all is refused as well, unless
+// writersAcrossAccounts declares it.
+//
 // The set of users-table UPDATE builders is derived from the source of the
 // whole package rather than re-listed: the day and identity repositories write
 // that table too, and a hand-written mirror of the writers would agree with
@@ -479,6 +538,25 @@ func TestUserRepositoryUpdatesGoThroughTheScopingHelper(t *testing.T) {
 		t.Errorf("these functions write the users table in handwritten SQL, whose scope this guard cannot judge: %v", handwritten)
 	}
 	requireSamples(t, handwrittenSamples, "RawSQL")
+
+	spanning, spanningSamples := splitFixtureFindings(sortedNamesOf(scan.spanning))
+	for _, name := range spanning {
+		if _, declared := writersAcrossAccounts[name]; !declared {
+			t.Errorf("%s writes the users table, or hands such a query on, without naming one owner: scope it through scopedUserUpdate/scopedUserUpdateTx", name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(writersAcrossAccounts)) {
+		if !scan.spanning[name] {
+			t.Errorf("%s no longer writes across accounts: drop it from writersAcrossAccounts", name)
+		}
+	}
+	// The samples of the column guards are scoped by an address, so this one
+	// refuses them too.
+	requireSamples(t, spanningSamples,
+		"EveryRow", "EveryRowDeleted", "QueryHandedOn", "NotByID",
+		"URLWithoutMark", "URLAloneWithoutMark", "MarkWithoutURLOrFailure", "FailureWithoutMark",
+		"MintWithoutMark", "MintAlone", "MintByIndex", "Revoke",
+	)
 
 	// Anti-vacuity, by name rather than by population: a count of sites is
 	// satisfied by the wrong members, and the previous shape of this scan found
