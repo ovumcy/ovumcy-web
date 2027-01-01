@@ -450,6 +450,8 @@
         data-day-conflict-keep-label="{{t .Messages "daylog.conflict_keep_mine"}}"
         data-day-conflict-take-label="{{t .Messages "daylog.conflict_take_theirs"}}">
         {{$form := dict "Page" . "Entry" .TodayEntry "Shown" .TodayShown "PeriodOff" .TodayPeriodOff "PeriodFromStoredStart" .TodayPeriodFromStoredStart "Journal" true "BBTID" "dashboard-bbt" "NotesID" "today-notes"}}
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="_method" value="PUT">
         {{template "day_form_hidden_fields" $form}}
 
         {{/* Two one-line rows became one: the jump shortcuts and the period
