@@ -1000,6 +1000,17 @@
       ctx.request.headers[PAGE_LANGUAGE_HEADER_NAME] = pageLanguage;
     });
 
+    // Every htmx write goes to the API; a page htmx only reads carries no mark.
+    document.addEventListener(HTMX_EVENT.configRequest, function (event) {
+      var ctx = htmxDetail(event).ctx;
+      if (!ctx || !ctx.request || String(ctx.request.method || "GET").toUpperCase() === "GET") {
+        return;
+      }
+      ctx.fetch = function (url, options) {
+        return window.fetch(url, options).then(requireOwnAnswer);
+      };
+    });
+
     // What the day form held when a request left: a reload its answer asks for
     // takes along only what was typed after that.
     document.addEventListener(HTMX_EVENT.configRequest, function (event) {

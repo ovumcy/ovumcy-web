@@ -122,6 +122,36 @@ export function readTimezoneBootstrap() {
   return readFileSync(path.join(repoRoot, "web", "src", "js", "timezone-bootstrap.js"), "utf8");
 }
 
+// A test's fetch stands for the Ovumcy server, whose API answers carry this
+// mark. An answer with `foreign: true` comes from something in front of it.
+const ANSWER_MARK = "X-Ovumcy-Answer";
+
+function markAnswer(answer) {
+  if (!answer || answer.foreign) {
+    return answer;
+  }
+  const headers = answer.headers;
+  Object.defineProperty(answer, "headers", {
+    configurable: true,
+    value: {
+      get: (name) => (name === ANSWER_MARK ? "1" : headers && headers.get ? headers.get(name) : null),
+    },
+  });
+  return answer;
+}
+
+function markFetchAnswers(window) {
+  let served = window.fetch;
+  Object.defineProperty(window, "fetch", {
+    configurable: true,
+    get: () =>
+      typeof served === "function" ? (...args) => Promise.resolve(served.apply(window, args)).then(markAnswer) : served,
+    set: (next) => {
+      served = next;
+    },
+  });
+}
+
 // loadDOMWithScript spins up a fresh jsdom window, evaluates the supplied
 // script source inside it, waits for `load` so any DOMContentLoaded
 // listeners installed by the bundle have a chance to run, and returns the
@@ -184,6 +214,7 @@ export async function loadDOMWithScript(scriptSource, { html, url, beforeRun } =
     });
   });
 
+  markFetchAnswers(dom.window);
   if (typeof beforeRun === "function") {
     beforeRun(dom.window);
   }

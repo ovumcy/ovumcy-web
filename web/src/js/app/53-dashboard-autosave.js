@@ -1069,7 +1069,7 @@
       keepalive: true,
       headers: headers,
       body: body.toString()
-    }).then(function (response) {
+    }).then(requireOwnAnswer).then(function (response) {
       daySaveAnswered(url, saveNumber, response.ok);
       reloadOnRefreshHeader(response);
       if (!response.ok) {
@@ -1369,7 +1369,7 @@
       keepalive: true,
       headers: dashboardRequestHeaders(form),
       body: deletion.toString() || undefined
-    }).then(function (response) {
+    }).then(requireOwnAnswer).then(function (response) {
       daySaveAnswered(url, deletionNumber, response.ok);
       reloadOnRefreshHeader(response);
       if (!response.ok) {
@@ -1497,7 +1497,7 @@
       keepalive: true,
       headers: request.headers,
       body: request.body
-    }).then(function (response) {
+    }).then(requireOwnAnswer).then(function (response) {
       if (response.ok) {
         daySaveAnswered(request.url, request.saveNumber, true);
         if (acceptPageHideDaySave(form, request)) {
@@ -1692,7 +1692,7 @@
       var saving = false;
       for (var index = 0; index < forms.length; index++) {
         if (forms[index].__ovumcyAutosaveInFlight || forms[index].__ovumcyDaySaveInFlight ||
-          (!takeLeaveAgreement(forms[index]) && dashboardFormHoldsRefusedEdits(forms[index]))) {
+          (!takeLeaveAgreement(forms[index]) && dashboardFormHoldsUnsavedEdits(forms[index]))) {
           saving = true;
         }
       }
@@ -1814,6 +1814,13 @@
   function dashboardFormHoldsRefusedEdits(form) {
     return changedDayFieldNames(dashboardFormEntries(form), dayFormBaseEntries(form)).length > 0 &&
       (form.__ovumcySaveRefused === true || !validateTemperatureInputs(form, false));
+  }
+
+  // An edit still waiting for its save goes out as the page closes, where nobody
+  // sees it refused: a field changed on another device since keeps that value.
+  function dashboardFormHoldsUnsavedEdits(form) {
+    return dashboardFormHoldsRefusedEdits(form) || (form.dataset.autosaveDirty === "true" &&
+      changedDayFieldNames(dashboardFormEntries(form), dayFormBaseEntries(form)).length > 0);
   }
 
   // A sign-out ends the session before the page goes, so the save of its

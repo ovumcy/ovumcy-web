@@ -1082,7 +1082,8 @@
         if (response.status === 409) {
           failedMessage = context.accountChangedMessage;
         }
-        if (!response.ok) {
+        // A success without the server's mark is another program's page.
+        if (!response.ok || response.headers.get("X-Ovumcy-Answer") !== "1") {
           throw new Error("request_failed");
         }
 

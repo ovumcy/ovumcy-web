@@ -313,6 +313,8 @@ The supported reverse proxy path is intentionally narrow:
   - proxy-to-app traffic stays on the internal Docker network.
 - Ovumcy continues to listen on plain HTTP at `:8080` inside that private network.
 - `COOKIE_SECURE=true` is mandatory once the public site is HTTPS-only.
+- The proxy passes on the response headers Ovumcy sends, those starting with `X-Ovumcy-` included. Without
+  `X-Ovumcy-Answer` the pages treat every save, export and restore as unanswered.
 - `TRUST_PROXY_ENABLED=true` is valid only when every trusted proxy IP or internal proxy subnet is explicitly listed in `TRUSTED_PROXIES`.
   Each entry must be a literal IP in canonical form (`10.0.0.1`, `2001:db8::1`) or a CIDR range (`10.0.0.0/8`); with trust-proxy enabled,
   an entry the app cannot use refuses the boot, naming the rejected entry, rather than being dropped from the trusted set.
