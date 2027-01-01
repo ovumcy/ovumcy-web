@@ -3,7 +3,6 @@ package services
 import (
 	"go/ast"
 	"go/constant"
-	"go/token"
 	"go/types"
 	"path/filepath"
 	"regexp"
@@ -20,17 +19,19 @@ const (
 	oidcWriterModelsPath  = "github.com/ovumcy/ovumcy-web/internal/models"
 	oidcWriterFixtureFile = "zz_oidc_identity_writer_fixture.go"
 
-	oidcWriterConfirm      = "(*" + emailGuardServicesPath + ".OIDCLoginService).ConfirmAndLinkIdentity"
-	oidcWriterLinkIdentity = "(*" + emailGuardServicesPath + ".OIDCLoginService).linkIdentity"
-	oidcWriterRepoCreate   = "(*" + emailGuardDBPath + ".OIDCIdentityRepository).Create"
-	oidcWriterRepoRevoking = "(*" + emailGuardDBPath + ".OIDCIdentityRepository).CreateAndRevokeSessions"
+	oidcWriterConfirm        = "(*" + emailGuardServicesPath + ".OIDCLoginService).ConfirmAndLinkIdentity"
+	oidcWriterProvision      = "(*" + emailGuardServicesPath + ".RegistrationService).AutoProvisionOwnerAccount"
+	oidcWriterRepoNewAccount = "(*" + emailGuardDBPath + ".UserRepository).CreateUserWithSymptomsAndIdentity"
+	oidcWriterRepoRevoking   = "(*" + emailGuardDBPath + ".OIDCIdentityRepository).CreateAndRevokeSessions"
 )
 
 // oidcIdentityWriterCallers names, for each step on the way to a new
 // oidc_identities row, the only declarations allowed to reach it — directly
 // or through any interface the receiver satisfies. SECURITY.md allows two
-// ways to bind an identity to an existing account; the third writer creates
-// the identity of an account the same sign-in just provisioned.
+// ways to bind an identity to an existing account; the other writer inserts the
+// account and its identity together, and binds no account but the one it
+// inserts (TestASVS_V2_3_3_AProviderAccountWhoseIdentityCannotBeStoredIsNotCreatedSQLite
+// and its Postgres twin in internal/db).
 var oidcIdentityWriterCallers = map[string]map[string]string{
 	oidcWriterConfirm: {
 		"(*" + oidcWriterAPIPath + ".Handler).ConfirmOIDCIdentityLink": "the Settings link confirm, behind the OIDC step-up",
@@ -39,19 +40,19 @@ var oidcIdentityWriterCallers = map[string]map[string]string{
 	oidcWriterRepoRevoking: {
 		oidcWriterConfirm: "the link to an existing account, which revokes its sessions in the same write",
 	},
-	oidcWriterRepoCreate: {
-		oidcWriterLinkIdentity: "the identity of an account auto-provisioned by this sign-in",
+	oidcWriterRepoNewAccount: {
+		oidcWriterProvision: "the identity stored with the account it was created for",
 	},
-	oidcWriterLinkIdentity: {
-		"(*" + emailGuardServicesPath + ".OIDCLoginService).authenticateExchange": "only past the !autoProvisioned refusal",
+	oidcWriterProvision: {
+		"(*" + emailGuardServicesPath + ".OIDCLoginService).autoProvisionOrLookupUser": "a sign-in whose verified address no account holds",
 	},
 }
 
 // oidcIdentityRowInserters are the only declarations whose gorm calls insert
 // an OIDCIdentity: the two repository methods above.
 var oidcIdentityRowInserters = map[string]bool{
-	oidcWriterRepoCreate:   true,
-	oidcWriterRepoRevoking: true,
+	oidcWriterRepoNewAccount: true,
+	oidcWriterRepoRevoking:   true,
 }
 
 var gormInsertMethods = map[string]bool{"Create": true, "CreateInBatches": true, "Save": true, "FirstOrCreate": true}
@@ -120,75 +121,22 @@ func findOIDCIdentityRowInserts(loaded []*packages.Package) map[string]string {
 	return inserts
 }
 
-// unguardedLinkIdentityCalls returns the calls to linkIdentity in function
-// that are not preceded, in the same top-level statement list, by an
-// `if !autoProvisioned { … return … }` refusal, and how many calls it saw.
-func unguardedLinkIdentityCalls(info *types.Info, function *ast.FuncDecl, linkIdentity *types.Func, fileSet *token.FileSet) (unguarded []string, calls int) {
-	guarded := false
-	for _, statement := range function.Body.List {
-		ast.Inspect(statement, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok || typeutil.Callee(info, call) != linkIdentity {
-				return true
-			}
-			calls++
-			if !guarded {
-				unguarded = append(unguarded, fileSet.Position(call.Pos()).String())
-			}
-			return true
-		})
-		branch, ok := statement.(*ast.IfStmt)
-		if !ok || branch.Else != nil || branch.Init != nil || len(branch.Body.List) == 0 {
-			continue
-		}
-		not, ok := branch.Cond.(*ast.UnaryExpr)
-		if !ok || not.Op != token.NOT {
-			continue
-		}
-		flag, ok := not.X.(*ast.Ident)
-		if !ok || flag.Name != "autoProvisioned" {
-			continue
-		}
-		if _, returns := branch.Body.List[len(branch.Body.List)-1].(*ast.ReturnStmt); returns {
-			guarded = true
-		}
-	}
-	return unguarded, calls
-}
-
-// oidcWriterFuncDecl returns the declaration of target among the loaded syntax.
-func oidcWriterFuncDecl(t *testing.T, loaded []*packages.Package, target *types.Func) (*packages.Package, *ast.FuncDecl) {
-	t.Helper()
-	for _, pkg := range loaded {
-		for _, file := range pkg.Syntax {
-			for _, declaration := range file.Decls {
-				if function, ok := declaration.(*ast.FuncDecl); ok && pkg.TypesInfo.Defs[function.Name] == target {
-					return pkg, function
-				}
-			}
-		}
-	}
-	t.Fatalf("no declaration of %s in the loaded syntax", target.FullName())
-	return nil, nil
-}
-
 // TestOIDCIdentityRowsHaveAClosedSetOfWriters holds SECURITY.md's claim that
 // the Settings step-up and the operator CLI are the only ways to bind a new
 // OIDC identity to an existing account. Resolved by declaration over the whole
-// tree: who reaches ConfirmAndLinkIdentity, who reaches each repository
-// insert, which declarations insert an OIDCIdentity at all, and that
-// authenticateExchange calls linkIdentity only past its refusal of an account
-// it did not just provision.
+// tree: who reaches ConfirmAndLinkIdentity and the provisioning of an account,
+// who reaches each repository insert, and which declarations insert an
+// OIDCIdentity at all.
 func TestOIDCIdentityRowsHaveAClosedSetOfWriters(t *testing.T) {
 	if testpackages.Isolate(t) {
 		return
 	}
 	loaded := withoutEmailGuardFixtures(loadEmailGuardTree(t))
 	targets := map[string]*types.Func{
-		oidcWriterConfirm:      lookupEmailGuardMethod(t, loaded, emailGuardServicesPath, "OIDCLoginService", "ConfirmAndLinkIdentity"),
-		oidcWriterLinkIdentity: lookupEmailGuardMethod(t, loaded, emailGuardServicesPath, "OIDCLoginService", "linkIdentity"),
-		oidcWriterRepoCreate:   lookupEmailGuardMethod(t, loaded, emailGuardDBPath, "OIDCIdentityRepository", "Create"),
-		oidcWriterRepoRevoking: lookupEmailGuardMethod(t, loaded, emailGuardDBPath, "OIDCIdentityRepository", "CreateAndRevokeSessions"),
+		oidcWriterConfirm:        lookupEmailGuardMethod(t, loaded, emailGuardServicesPath, "OIDCLoginService", "ConfirmAndLinkIdentity"),
+		oidcWriterProvision:      lookupEmailGuardMethod(t, loaded, emailGuardServicesPath, "RegistrationService", "AutoProvisionOwnerAccount"),
+		oidcWriterRepoNewAccount: lookupEmailGuardMethod(t, loaded, emailGuardDBPath, "UserRepository", "CreateUserWithSymptomsAndIdentity"),
+		oidcWriterRepoRevoking:   lookupEmailGuardMethod(t, loaded, emailGuardDBPath, "OIDCIdentityRepository", "CreateAndRevokeSessions"),
 	}
 	for _, name := range sortedKeys(oidcIdentityWriterCallers) {
 		allowed := oidcIdentityWriterCallers[name]
@@ -217,22 +165,12 @@ func TestOIDCIdentityRowsHaveAClosedSetOfWriters(t *testing.T) {
 			t.Errorf("%s no longer inserts an OIDCIdentity: the insert scan is not measuring what it claims", name)
 		}
 	}
-
-	linkIdentity := targets[oidcWriterLinkIdentity]
-	pkg, authenticate := oidcWriterFuncDecl(t, loaded, lookupEmailGuardMethod(t, loaded, emailGuardServicesPath, "OIDCLoginService", "authenticateExchange"))
-	unguarded, calls := unguardedLinkIdentityCalls(pkg.TypesInfo, authenticate, linkIdentity, pkg.Fset)
-	if calls == 0 {
-		t.Fatal("authenticateExchange no longer calls linkIdentity: the auto-provision check is not measuring what it claims")
-	}
-	for _, at := range unguarded {
-		t.Errorf("authenticateExchange calls linkIdentity at %s without first returning on !autoProvisioned: an existing account would be linked with no confirmation", at)
-	}
 }
 
 // TestOIDCIdentityWriterScanClassifiesItsOwnFixtures proves each detector on
 // shapes overlaid into internal/db and internal/services: a call through an
-// interface, inserts by value, slice and raw SQL, a bystander insert of
-// another model, and a linkIdentity call with and without the refusal.
+// interface, inserts by value, slice and raw SQL, and a bystander insert of
+// another model.
 func TestOIDCIdentityWriterScanClassifiesItsOwnFixtures(t *testing.T) {
 	if testpackages.Isolate(t) {
 		return
@@ -265,8 +203,11 @@ func TestOIDCIdentityWriterScanClassifiesItsOwnFixtures(t *testing.T) {
 		}
 		return callers
 	}
-	if callers := callersOf(emailGuardDBPath, "OIDCIdentityRepository", "Create"); !callers[emailGuardServicesPath+".oidcWriterFixtureStoreCreate"] {
-		t.Errorf("the reference scan missed a Create through OIDCIdentityStore (found %v)", sortedKeys(callers))
+	if callers := callersOf(emailGuardDBPath, "OIDCIdentityRepository", "CreateAndRevokeSessions"); !callers[emailGuardServicesPath+".oidcWriterFixtureStoreCreate"] {
+		t.Errorf("the reference scan missed an insert through OIDCIdentityStore (found %v)", sortedKeys(callers))
+	}
+	if callers := callersOf(emailGuardDBPath, "UserRepository", "CreateUserWithSymptomsAndIdentity"); !callers[emailGuardServicesPath+".oidcWriterFixtureNewAccount"] {
+		t.Errorf("the reference scan missed an insert through RegistrationPersistence (found %v)", sortedKeys(callers))
 	}
 	confirmCallers := callersOf(emailGuardServicesPath, "OIDCLoginService", "ConfirmAndLinkIdentity")
 	for _, name := range []string{"oidcWriterFixtureConfirm", "oidcWriterFixtureConfirmThroughPort"} {
@@ -277,22 +218,13 @@ func TestOIDCIdentityWriterScanClassifiesItsOwnFixtures(t *testing.T) {
 
 	inserts := findOIDCIdentityRowInserts(loaded)
 	fixtureMethod := func(name string) string { return "(*" + emailGuardDBPath + ".OIDCIdentityRepository)." + name }
-	for _, name := range []string{"oidcWriterFixtureGormCreate", "oidcWriterFixtureGormSaveSlice", "oidcWriterFixtureRawInsert", "Create", "CreateAndRevokeSessions"} {
+	for _, name := range []string{"oidcWriterFixtureGormCreate", "oidcWriterFixtureGormSaveSlice", "oidcWriterFixtureRawInsert", "CreateAndRevokeSessions"} {
 		if _, ok := inserts[fixtureMethod(name)]; !ok {
 			t.Errorf("the insert scan missed %s (found %v)", name, sortedKeys(inserts))
 		}
 	}
 	if _, ok := inserts[fixtureMethod("oidcWriterFixtureBystanderUserCreate")]; ok {
 		t.Error("oidcWriterFixtureBystanderUserCreate inserts a User, not an OIDCIdentity, and must not count")
-	}
-
-	linkIdentity := lookupEmailGuardMethod(t, loaded, emailGuardServicesPath, "OIDCLoginService", "linkIdentity")
-	for name, wantUnguarded := range map[string]bool{"oidcWriterFixtureUnguardedLink": true, "oidcWriterFixtureGuardedLink": false, "oidcWriterFixtureGuardWithoutReturn": true} {
-		pkg, function := oidcWriterFuncDecl(t, loaded, lookupEmailGuardMethod(t, loaded, emailGuardServicesPath, "OIDCLoginService", name))
-		unguarded, calls := unguardedLinkIdentityCalls(pkg.TypesInfo, function, linkIdentity, pkg.Fset)
-		if calls != 1 || (len(unguarded) == 1) != wantUnguarded {
-			t.Errorf("%s: calls = %d, unguarded = %v, want one call, unguarded %v", name, calls, unguarded, wantUnguarded)
-		}
 	}
 }
 
@@ -328,7 +260,11 @@ import (
 )
 
 func oidcWriterFixtureStoreCreate(ctx context.Context, store OIDCIdentityStore) {
-	_ = store.Create(ctx, &models.OIDCIdentity{})
+	_ = store.CreateAndRevokeSessions(ctx, &models.OIDCIdentity{}, 1)
+}
+
+func oidcWriterFixtureNewAccount(ctx context.Context, store RegistrationPersistence) {
+	_ = store.CreateUserWithSymptomsAndIdentity(ctx, &models.User{}, nil, models.OIDCIdentity{}, false)
 }
 
 func oidcWriterFixtureConfirm(ctx context.Context, service *OIDCLoginService) {
@@ -341,23 +277,5 @@ type oidcWriterFixtureLinker interface {
 
 func oidcWriterFixtureConfirmThroughPort(ctx context.Context, linker oidcWriterFixtureLinker) {
 	_, _ = linker.ConfirmAndLinkIdentity(ctx, 1, 0, security.OIDCClaims{}, time.Time{})
-}
-
-func (service *OIDCLoginService) oidcWriterFixtureUnguardedLink(ctx context.Context, autoProvisioned bool) error {
-	return service.linkIdentity(ctx, 1, security.OIDCClaims{}, time.Time{})
-}
-
-func (service *OIDCLoginService) oidcWriterFixtureGuardedLink(ctx context.Context, autoProvisioned bool) error {
-	if !autoProvisioned {
-		return nil
-	}
-	return service.linkIdentity(ctx, 1, security.OIDCClaims{}, time.Time{})
-}
-
-func (service *OIDCLoginService) oidcWriterFixtureGuardWithoutReturn(ctx context.Context, autoProvisioned bool) error {
-	if !autoProvisioned {
-		_ = ctx
-	}
-	return service.linkIdentity(ctx, 1, security.OIDCClaims{}, time.Time{})
 }
 `

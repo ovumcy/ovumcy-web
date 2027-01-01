@@ -140,6 +140,12 @@ func userCreatingRepositoryMethods() []userCreatingRepositoryMethod {
 				})
 			},
 		},
+		{
+			Name: "CreateUserWithSymptomsAndIdentity",
+			Create: func(ctx context.Context, repository *UserRepository, user *models.User) error {
+				return repository.CreateUserWithSymptomsAndIdentity(ctx, user, nil, models.OIDCIdentity{Issuer: "https://id.example.com", Subject: "role"}, false)
+			},
+		},
 	}
 }
 

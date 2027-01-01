@@ -497,35 +497,52 @@ func (repo *UserRepository) Create(ctx context.Context, user *models.User) error
 	})
 }
 
-// AccountsExistError refuses CreateFirstUserWithSymptoms on an instance that
-// already holds an account.
+// AccountsExistError refuses a firstOnly creation on an instance that already
+// holds an account.
 type AccountsExistError struct{}
 
 func (AccountsExistError) Error() string              { return "an account already exists" }
 func (AccountsExistError) AccountsAlreadyExist() bool { return true }
 
 func (repo *UserRepository) CreateUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error {
-	return repo.createUserWithSymptoms(ctx, user, symptoms, nil, false)
-}
-
-// CreateFirstUserWithSymptoms is CreateUserWithSymptoms on an empty instance
-// only. The emptiness check shares the insert's transaction; SQLite write
-// transactions open with BEGIN IMMEDIATE, and on Postgres a self-conflicting
-// table lock serializes two racing first sign-ups, so only one can land.
-func (repo *UserRepository) CreateFirstUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType) error {
-	return repo.createUserWithSymptoms(ctx, user, symptoms, nil, true)
+	return repo.createUserWithSymptoms(ctx, user, symptoms, false, nil)
 }
 
 // CreateUserWithSymptomsAndPickup creates the account of a web sign-up together
 // with the register-pickup grant that will show its recovery code: an account
 // whose grant could not be stored would exist with a code nobody has seen, so
 // neither is written without the other. pickup names the nonce and the expiry;
-// the owner is the account created here. firstOnly is
-// CreateFirstUserWithSymptoms's rule.
+// the owner is the account created here. firstOnly creates on an empty instance
+// only (requireNoAccountsTx).
 func (repo *UserRepository) CreateUserWithSymptomsAndPickup(ctx context.Context, user *models.User, symptoms []models.SymptomType, pickup models.RegisterPickupToken, firstOnly bool) error {
-	return repo.createUserWithSymptoms(ctx, user, symptoms, &pickup, firstOnly)
+	return repo.createUserWithSymptoms(ctx, user, symptoms, firstOnly, func(tx *gorm.DB) error {
+		if err := issueRegisterPickupTokenTx(tx, pickup.Nonce, user.ID, pickup.ExpiresAt); err != nil {
+			return &RegisterPickupIssueError{Err: err}
+		}
+		return nil
+	})
 }
 
+// CreateUserWithSymptomsAndIdentity creates the account of a first provider
+// sign-in together with the identity that signs it in: an account without one
+// would hold the address and refuse the person it was made for, so neither is
+// written without the other. The identity's owner is the account created here,
+// never one the caller names, so this write cannot bind an existing account.
+// firstOnly as in CreateUserWithSymptomsAndPickup.
+func (repo *UserRepository) CreateUserWithSymptomsAndIdentity(ctx context.Context, user *models.User, symptoms []models.SymptomType, identity models.OIDCIdentity, firstOnly bool) error {
+	return repo.createUserWithSymptoms(ctx, user, symptoms, firstOnly, func(tx *gorm.DB) error {
+		identity.UserID = user.ID
+		if err := classifyOIDCIdentityCreateError(tx.Create(&identity).Error); err != nil {
+			return &OIDCIdentityLinkError{Err: err}
+		}
+		return nil
+	})
+}
+
+// requireNoAccountsTx refuses unless the instance holds no account. It shares
+// the insert's transaction: SQLite write transactions open with BEGIN
+// IMMEDIATE, and on Postgres a self-conflicting table lock serializes two
+// racing first sign-ups, so only one can land.
 func requireNoAccountsTx(tx *gorm.DB) error {
 	var lockErr error
 	if tx.Name() == string(DriverPostgres) {
@@ -541,7 +558,10 @@ func requireNoAccountsTx(tx *gorm.DB) error {
 	return nil
 }
 
-func (repo *UserRepository) createUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType, pickup *models.RegisterPickupToken, firstOnly bool) error {
+// createUserWithSymptoms inserts the account and its seed symptoms in one
+// transaction. companion, when given, writes in that transaction what the
+// account must not exist without, once user.ID is assigned.
+func (repo *UserRepository) createUserWithSymptoms(ctx context.Context, user *models.User, symptoms []models.SymptomType, firstOnly bool, companion func(tx *gorm.DB) error) error {
 	if err := requireOwnerRole(user); err != nil {
 		return err
 	}
@@ -554,9 +574,9 @@ func (repo *UserRepository) createUserWithSymptoms(ctx context.Context, user *mo
 		if err := classifyUserCreateError(tx.Create(user).Error); err != nil {
 			return err
 		}
-		if pickup != nil {
-			if err := issueRegisterPickupTokenTx(tx, pickup.Nonce, user.ID, pickup.ExpiresAt); err != nil {
-				return &RegisterPickupIssueError{Err: err}
+		if companion != nil {
+			if err := companion(tx); err != nil {
+				return err
 			}
 		}
 		if len(symptoms) == 0 {

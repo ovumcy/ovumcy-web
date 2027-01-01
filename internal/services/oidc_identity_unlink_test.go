@@ -289,25 +289,24 @@ func TestOIDCConfirmAndLinkIdentityKeepsEveryFenceOutcomeReachable(t *testing.T)
 	}
 }
 
-// linkIdentity is the auto-provision sign-in path's persistence step. Its own
-// zero-owner and missing-claim-key guards mirror checks Authenticate and
-// resolveUserForClaims already make before calling it, but stay here as the
-// function's own floor rather than trusting the caller.
-func TestOIDCLinkIdentityRefusesAZeroOwnerOrAMissingClaimKey(t *testing.T) {
+// autoProvisionOrLookupUser hands the identity over to be stored with the
+// account. Its claim-key guard mirrors the check Authenticate already makes,
+// but stays here as the function's own floor rather than trusting the caller.
+func TestOIDCAutoProvisionRefusesAMissingClaimKey(t *testing.T) {
 	t.Parallel()
 
-	identities := &stubOIDCIdentityStore{}
-	service := newUnlinkTestService(security.OIDCLoginModeHybrid, identities)
-	valid := security.OIDCClaims{Issuer: "https://id.example.com", Subject: "sub"}
-
-	if err := service.linkIdentity(context.Background(), 0, valid, time.Now()); !errors.Is(err, ErrOIDCLinkFailed) {
-		t.Fatalf("zero owner: expected ErrOIDCLinkFailed, got %v", err)
-	}
-	if err := service.linkIdentity(context.Background(), 7, security.OIDCClaims{Issuer: "https://id.example.com"}, time.Now()); !errors.Is(err, ErrOIDCLinkFailed) {
-		t.Fatalf("missing subject: expected ErrOIDCLinkFailed, got %v", err)
-	}
-	if identities.createCallSeen {
-		t.Fatal("did not expect Create() for either refused call")
+	for name, claims := range map[string]security.OIDCClaims{
+		"no subject": {Issuer: "https://id.example.com"},
+		"no issuer":  {Subject: "sub"},
+	} {
+		provisioner := &stubOIDCAutoProvisioner{user: models.User{ID: 7, Role: models.RoleOwner}}
+		service := NewOIDCLoginService(&stubOIDCProviderClient{enabled: true}, &stubOIDCIdentityStore{}, &stubOIDCUserStore{}, provisioner)
+		if _, _, err := service.autoProvisionOrLookupUser(context.Background(), "owner@example.com", claims, time.Now()); !errors.Is(err, ErrOIDCLinkFailed) {
+			t.Fatalf("%s: expected ErrOIDCLinkFailed, got %v", name, err)
+		}
+		if provisioner.called {
+			t.Fatalf("%s: an identity nobody can be found by must create no account", name)
+		}
 	}
 }
 

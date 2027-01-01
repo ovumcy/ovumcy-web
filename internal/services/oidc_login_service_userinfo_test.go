@@ -79,13 +79,12 @@ func TestOIDCLoginServiceAuthenticateAutoProvisionsFromTheUserInfoEmail(t *testi
 	t.Parallel()
 
 	provisioner := &stubOIDCAutoProvisioner{user: models.User{ID: 17, Email: "owner@example.com", Role: models.RoleOwner}}
-	identities := &stubOIDCIdentityStore{}
 	service := NewOIDCLoginService(&stubOIDCProviderClient{
 		enabled:  true,
 		config:   security.OIDCConfig{Enabled: true, AutoProvision: true, AutoProvisionAllowedDomains: []string{"example.com"}},
 		exchange: userInfoTestExchange("provision-sub", ""),
 		userInfo: userInfoTestClaims("provision-sub", "owner@example.com", true),
-	}, identities, &stubOIDCUserStore{}, provisioner)
+	}, &stubOIDCIdentityStore{}, &stubOIDCUserStore{}, provisioner)
 
 	result, err := service.Authenticate(context.Background(), "code", "verifier", "nonce", time.Now())
 	if err != nil {
@@ -94,8 +93,8 @@ func TestOIDCLoginServiceAuthenticateAutoProvisionsFromTheUserInfoEmail(t *testi
 	if !result.AutoProvisioned || provisioner.email != "owner@example.com" {
 		t.Fatalf("expected an account provisioned for the UserInfo address, got provisioned=%v email=%q", result.AutoProvisioned, provisioner.email)
 	}
-	if identities.created.UserID != 17 || identities.created.Issuer != userInfoTestIssuer || identities.created.Subject != "provision-sub" {
-		t.Fatalf("unexpected identity link: %+v", identities.created)
+	if provisioner.identity.Issuer != userInfoTestIssuer || provisioner.identity.Subject != "provision-sub" {
+		t.Fatalf("unexpected identity link: %+v", provisioner.identity)
 	}
 }
 

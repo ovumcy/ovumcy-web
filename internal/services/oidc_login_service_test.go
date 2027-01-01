@@ -116,24 +116,17 @@ func (stub *stubOIDCIdentityStore) FindByIssuerSubject(_ context.Context, issuer
 	return stub.identity, true, nil
 }
 
-func (stub *stubOIDCIdentityStore) Create(ctx context.Context, identity *models.OIDCIdentity) error {
-	stub.createCallSeen = true
-	if identity != nil {
-		stub.created = *identity
-	}
-	return stub.createErr
-}
-
-// CreateAndRevokeSessions records into the same fields as Create — a link is a
-// link to the assertions that read them — and additionally marks that the
-// write carried the session-version bump.
-func (stub *stubOIDCIdentityStore) CreateAndRevokeSessions(ctx context.Context, identity *models.OIDCIdentity, expectedSessionVersion int) error {
+func (stub *stubOIDCIdentityStore) CreateAndRevokeSessions(_ context.Context, identity *models.OIDCIdentity, expectedSessionVersion int) error {
 	stub.revokedOnCreate = true
 	stub.revokedFromVersion = expectedSessionVersion
 	if stub.revokeErr != nil {
 		return stub.revokeErr
 	}
-	return stub.Create(ctx, identity)
+	stub.createCallSeen = true
+	if identity != nil {
+		stub.created = *identity
+	}
+	return stub.createErr
 }
 
 func (stub *stubOIDCIdentityStore) RequireOwnerSession(_ context.Context, _ uint, sessionVersion int) error {
@@ -201,11 +194,14 @@ type stubOIDCAutoProvisioner struct {
 	err    error
 	called bool
 	email  string
+	// identity is what the service asked to be stored with the account.
+	identity models.OIDCIdentity
 }
 
-func (stub *stubOIDCAutoProvisioner) AutoProvisionOwnerAccount(ctx context.Context, email string, _ time.Time) (models.User, error) {
+func (stub *stubOIDCAutoProvisioner) AutoProvisionOwnerAccount(_ context.Context, email string, identity models.OIDCIdentity, _ time.Time) (models.User, error) {
 	stub.called = true
 	stub.email = email
+	stub.identity = identity
 	if stub.err != nil {
 		return models.User{}, stub.err
 	}
@@ -504,11 +500,6 @@ func TestOIDCLoginServiceAuthenticateRejectsUnverifiedEmail(t *testing.T) {
 	}
 }
 
-// TestOIDCLoginServiceAuthenticateMapsLinkPersistenceFailure exercises the
-// link-failure mapping on the auto-provision path (the only Authenticate path
-// that still calls linkIdentity inline — the existing-email path now requires
-// confirmation and links through ConfirmAndLinkIdentity instead, covered
-// separately).
 // TestOIDCLoginServiceAuthenticateSetsRequiresTOTPForLinkedTOTPAccount pins
 // session issuance parity (docs/security/oidc-and-sessions.md) at the service
 // layer: an OIDC callback resolving to an already-linked identity whose
@@ -709,12 +700,12 @@ func TestOIDCLoginServiceAuthenticateRequiresTOTPWhenVerifiable(t *testing.T) {
 	}
 }
 
+// A first sign-in whose identity could not be stored with its account answers
+// the link failure, not a taken address.
 func TestOIDCLoginServiceAuthenticateMapsLinkPersistenceFailure(t *testing.T) {
 	t.Parallel()
 
-	provisioner := &stubOIDCAutoProvisioner{
-		user: models.User{ID: 5, Email: "owner@example.com", Role: models.RoleOwner},
-	}
+	provisioner := &stubOIDCAutoProvisioner{err: ErrRegistrationIdentity}
 	service := NewOIDCLoginService(&stubOIDCProviderClient{
 		enabled: true,
 		config: security.OIDCConfig{
@@ -730,9 +721,7 @@ func TestOIDCLoginServiceAuthenticateMapsLinkPersistenceFailure(t *testing.T) {
 				EmailVerified: true,
 			},
 		},
-	}, &stubOIDCIdentityStore{
-		createErr: errors.New("duplicate key"),
-	}, &stubOIDCUserStore{}, provisioner)
+	}, &stubOIDCIdentityStore{}, &stubOIDCUserStore{}, provisioner)
 
 	if _, err := service.Authenticate(context.Background(), "code", "verifier", "nonce", time.Time{}); !errors.Is(err, ErrOIDCLinkFailed) {
 		t.Fatalf("expected ErrOIDCLinkFailed, got %v", err)
@@ -779,8 +768,11 @@ func TestOIDCLoginServiceAuthenticateAutoProvisionsWhenEnabled(t *testing.T) {
 	if !provisioner.called || provisioner.email != "owner@example.com" {
 		t.Fatalf("expected auto-provisioner call for normalized email, got called=%v email=%q", provisioner.called, provisioner.email)
 	}
-	if !identities.createCallSeen || identities.created.UserID != 17 {
-		t.Fatalf("expected persisted identity link for auto-provisioned user, got %+v", identities.created)
+	if provisioner.identity.Issuer != "https://id.example.com" || provisioner.identity.Subject != "autoprovision-sub" || provisioner.identity.LastUsedAt == nil {
+		t.Fatalf("expected the signed-in identity to be stored with the account, got %+v", provisioner.identity)
+	}
+	if identities.createCallSeen {
+		t.Fatalf("no second write may add the identity, got %+v", identities.created)
 	}
 }
 

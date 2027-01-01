@@ -24,6 +24,12 @@ func firstOwnerTestUser(index int) *models.User {
 	}
 }
 
+// signUpFirstOwner is the first-owner web sign-up's own write.
+func signUpFirstOwner(repo *UserRepository, user *models.User) error {
+	pickup := models.RegisterPickupToken{Nonce: "pickup-" + user.Email, ExpiresAt: time.Now().UTC().Add(5 * time.Minute)}
+	return repo.CreateUserWithSymptomsAndPickup(context.Background(), user, nil, pickup, true)
+}
+
 // assertOnlyOneFirstOwnerLands races first sign-ups on an empty instance
 // (WEB-616): exactly one lands, every other is refused as AccountsExistError or
 // a lock/serialization fault, and the table ends with one account.
@@ -42,7 +48,7 @@ func assertOnlyOneFirstOwnerLands(t *testing.T, repo *UserRepository) {
 		go func() {
 			defer wg.Done()
 			<-start
-			err := repo.CreateFirstUserWithSymptoms(context.Background(), firstOwnerTestUser(index), nil)
+			err := signUpFirstOwner(repo, firstOwnerTestUser(index))
 			mu.Lock()
 			defer mu.Unlock()
 			if err == nil {
@@ -63,7 +69,7 @@ func assertOnlyOneFirstOwnerLands(t *testing.T, repo *UserRepository) {
 		t.Fatalf("racing first sign-ups: landed=%d refused=%d accounts=%d; want exactly one", landed, refused, count)
 	}
 
-	err = repo.CreateFirstUserWithSymptoms(context.Background(), firstOwnerTestUser(racers), nil)
+	err = signUpFirstOwner(repo, firstOwnerTestUser(racers))
 	var exists AccountsExistError
 	if !errors.As(err, &exists) || !exists.AccountsAlreadyExist() || err.Error() != "an account already exists" {
 		t.Fatalf("a first-owner insert beside an account: want AccountsExistError, got %v", err)
@@ -73,23 +79,23 @@ func assertOnlyOneFirstOwnerLands(t *testing.T, repo *UserRepository) {
 	}
 }
 
-func TestCreateFirstUserWithSymptomsAdmitsOnlyOneRacingSignUpSQLite(t *testing.T) {
+func TestFirstOnlyCreationAdmitsOnlyOneRacingSignUpSQLite(t *testing.T) {
 	assertOnlyOneFirstOwnerLands(t, openRegistrationRepositoryForTest(t))
 }
 
 // A failed emptiness read must refuse the insert, never read as an empty instance.
-func TestCreateFirstUserWithSymptomsRefusesWhenTheCountFails(t *testing.T) {
+func TestFirstOnlyCreationRefusesWhenTheCountFails(t *testing.T) {
 	repo := openRegistrationRepositoryForTest(t)
 	if err := repo.database.Exec("ALTER TABLE users RENAME TO users_moved").Error; err != nil {
 		t.Fatalf("rename users: %v", err)
 	}
-	err := repo.CreateFirstUserWithSymptoms(context.Background(), firstOwnerTestUser(0), nil)
+	err := signUpFirstOwner(repo, firstOwnerTestUser(0))
 	if err == nil || errors.As(err, new(AccountsExistError)) {
 		t.Fatalf("want the count fault, got %v", err)
 	}
 }
 
-func TestCreateFirstUserWithSymptomsAdmitsOnlyOneRacingSignUpPostgres(t *testing.T) {
+func TestFirstOnlyCreationAdmitsOnlyOneRacingSignUpPostgres(t *testing.T) {
 	config := startPostgresTestConfig(t)
 	assertOnlyOneFirstOwnerLands(t, NewUserRepository(openPostgresForMigrationBootstrapTest(t, config)))
 }

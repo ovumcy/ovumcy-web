@@ -117,6 +117,24 @@ func (err *RegisterPickupIssueError) RegisterPickupIssueFailure() bool {
 	return true
 }
 
+// OIDCIdentityLinkError is an account creation undone because the provider
+// identity it was made for could not be stored.
+type OIDCIdentityLinkError struct {
+	Err error
+}
+
+func (err *OIDCIdentityLinkError) Error() string {
+	return "oidc identity write failed"
+}
+
+func (err *OIDCIdentityLinkError) Unwrap() error {
+	return err.Err
+}
+
+func (err *OIDCIdentityLinkError) OIDCIdentityLinkFailure() bool {
+	return true
+}
+
 func classifyUserCreateError(err error) error {
 	return classifyUniqueConstraintError(err, "users.email")
 }
