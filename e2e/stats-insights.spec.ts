@@ -59,6 +59,10 @@ async function savePeriodDay(page: Page, isoDate: string): Promise<void> {
 }
 
 test.describe('Stats: BBT chart', () => {
+  // A mouse and a finger both read this chart; the context needs a touch screen
+  // for the second.
+  test.use({ hasTouch: true });
+
   test('logging 5+ BBT values within the current cycle renders the BBT chart section', async ({
     page,
   }) => {
@@ -196,6 +200,16 @@ test.describe('Stats: BBT chart', () => {
     await page.keyboard.press('Escape');
     await expect(hoverLayer).toHaveCSS('opacity', '0');
     expect(await bbtChart.getAttribute('data-chart-hover-index')).toBeNull();
+
+    // A finger. A tap is press and lift, and the browser sends the lifted
+    // finger off the chart at once: the reading has to outlive that.
+    await bbtChart.tap({ position: { x: (box?.width ?? 0) - 6, y: (box?.height ?? 0) / 2 } });
+    await expect(hoverLayer).toHaveCSS('opacity', '1');
+    await expect(bbtChart.locator('[data-chart-tooltip-value]')).toHaveText(
+      at(expectedCells, values.length - 1)
+    );
+    await page.locator('#stats-bbt-title').tap();
+    await expect(hoverLayer).toHaveCSS('opacity', '0');
   });
 
   test('a sustained BBT rise after the baseline window flags the probable ovulation marker', async ({

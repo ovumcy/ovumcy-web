@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -15,6 +16,12 @@ var dayUnitSentenceKeys = []string{
 	"stats.cycle_stack_row_summary",
 }
 
+// The plural families of the same kind, held under one key per plural category.
+var dayUnitSentenceFamilies = []string{
+	"stats.cycle_chart_summary_window",
+	"stats.cycle_chart_summary_window_uniform",
+}
+
 func TestDayUnitSentencesPrintNoDoubledFullStop(t *testing.T) {
 	locales := mustLoadAllLocaleMessages(t)
 	checked := 0
@@ -26,7 +33,13 @@ func TestDayUnitSentencesPrintNoDoubledFullStop(t *testing.T) {
 		// Only a "%d %s" or "%s %s" pair is a number and its unit; any other %s
 		// (a date) is filled with a word that cannot end in ".".
 		fill := strings.NewReplacer("%d %s", "28 "+unit, "%s %s", "30,5 "+unit, "%d", "28", "%s", "X")
-		for _, key := range dayUnitSentenceKeys {
+		keys := slices.Clone(dayUnitSentenceKeys)
+		for _, family := range dayUnitSentenceFamilies {
+			for _, category := range PluralCategories(language) {
+				keys = append(keys, family+"."+category)
+			}
+		}
+		for _, key := range keys {
 			pattern, ok := messages[key]
 			if !ok {
 				t.Fatalf("%s is missing %s", language, key)

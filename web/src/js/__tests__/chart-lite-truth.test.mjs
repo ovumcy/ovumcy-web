@@ -605,6 +605,42 @@ test("the previous-cycle overlay draws only when switched on, dotted and under t
   assert.ok(lowest <= 35.9, `the axis widens to the overlay's lowest reading (lowest tick ${lowest})`);
 });
 
+test("an excluded reading of the previous cycle is bracketed, off the dotted line and off the axis", async () => {
+  const values = [36.3, 36.35, 36.4, 36.3, 36.35, 36.4];
+  const previous = [36.2, 36.25, 39.4, 36.25, 36.3, 36.3];
+  const payload = { kind: "line", labels: values.map((_, index) => String(index + 1)), values };
+  const attributes = { ...BBT_ATTRIBUTES, "data-chart-overlay-visible": "" };
+
+  const clean = previous.map((value, index) => (index === 2 ? null : value));
+  const withoutFever = await drawChart({ ...payload, previous: clean }, attributes);
+  const calls = await drawChart(
+    { ...payload, previous, previousExcluded: ["", "", "outside the detection range", "", "", ""] },
+    attributes,
+  );
+
+  const box = gridBox(calls);
+  assert.deepEqual(
+    axisTicks(calls, box).map((tick) => tick.value),
+    axisTicks(withoutFever, gridBox(withoutFever)).map((tick) => tick.value),
+    "the fever does not stretch the axis",
+  );
+  const overlay = overlayPath(calls);
+  assert.equal(overlay.ops.filter((op) => op.op === "moveTo").length, 2, "the dotted line breaks at the excluded day");
+  assert.equal(overlay.ops.length, 5, "and runs through the five readings that count");
+
+  const points = markers(calls);
+  assert.equal(points.filter((marker) => marker.radius === 2).length, 5, "only counted readings get the plain dot");
+  // The current cycle has no excluded reading here, so the one bracketed
+  // shape belongs to the previous cycle and stands on its third day.
+  const brackets = paths(calls).filter(
+    (group) => group.ops.length === 8 && group.ops.filter((op) => op.op === "moveTo").length === 2,
+  );
+  assert.equal(brackets.length, 1, "the excluded reading is set between brackets");
+  const ys = brackets[0].ops.map((op) => op.args[1]);
+  const middle = (Math.min(...ys) + Math.max(...ys)) / 2;
+  assert.ok(middle >= 26 && middle <= box.top, `and is held at the top edge of the plot (drawn at ${middle})`);
+});
+
 test("a chart may fix its tick precision apart from its value precision", async () => {
   const values = [97.34, 97.43, 97.61, 97.52, 98.06, 98.24, 98.33];
   const calls = await drawChart(

@@ -75,7 +75,7 @@ func TestAStoredStartOlderThanTheReadHistoryMakesNoCycle(t *testing.T) {
 				t.Errorf("next period = %s, want %s", got, wantNext)
 			}
 
-			trend, _ := (&StatsService{}).BuildTrend(owner, logs, oldStartNow, time.UTC, 12)
+			trend := (&StatsService{}).BuildTrend(owner, logs, oldStartNow, time.UTC, 12)
 			if len(trend) != len(testCase.lengths) || (len(trend) > 0 && !reflect.DeepEqual(trend, testCase.lengths)) {
 				t.Errorf("trend = %v, want %v", trend, testCase.lengths)
 			}

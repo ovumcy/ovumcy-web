@@ -180,6 +180,48 @@ test("a tap opens the readout and it can be dismissed by pointer or Escape", asy
   chart.dom.window.close();
 });
 
+// A browser without a hovering pointer ends every contact with pointerup,
+// pointerout and pointerleave, in that order (Pointer Events, 4.2.8).
+function liftPointer(chart, pointerType, clientX) {
+  for (const type of ["pointerup", "pointerout", "pointerleave"]) {
+    const event = new chart.window.MouseEvent(type, { bubbles: type !== "pointerleave", clientX });
+    Object.defineProperty(event, "pointerType", { value: pointerType });
+    chart.container.dispatchEvent(event);
+  }
+}
+
+test("the readout a finger opened stays when the finger lifts", async () => {
+  for (const pointerType of ["touch", "pen"]) {
+    const chart = await hoverChart();
+
+    chart.point("pointerdown", expectedX(2));
+    liftPointer(chart, pointerType, expectedX(2));
+    assert.equal(chart.visible(), true, `${pointerType}: the value can be read after the tap`);
+    assert.equal(chart.index(), "2");
+
+    chart.window.document.body.dispatchEvent(
+      new chart.window.MouseEvent("pointerdown", { bubbles: true, clientX: 0 }),
+    );
+    assert.equal(chart.visible(), false, `${pointerType}: a tap elsewhere closes it`);
+
+    chart.dom.window.close();
+  }
+});
+
+test("a mouse leaving the chart closes the readout, and a tap the browser turned into a scroll does too", async () => {
+  const chart = await hoverChart();
+
+  chart.point("pointermove", expectedX(4));
+  liftPointer(chart, "mouse", expectedX(4));
+  assert.equal(chart.visible(), false, "a mouse has left");
+
+  chart.point("pointerdown", expectedX(4));
+  chart.container.dispatchEvent(new chart.window.MouseEvent("pointercancel", { bubbles: true }));
+  assert.equal(chart.visible(), false, "a scroll is no tap");
+
+  chart.dom.window.close();
+});
+
 test("a chart without the hover opt-in grows no readout, and a re-render replaces it", async () => {
   const chart = await hoverChart();
 

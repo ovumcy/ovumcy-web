@@ -162,7 +162,7 @@
             class="stats-chart-subtitle"
             data-stat-card="cycle-range"
             data-cycle-range-min="{{.Stats.MinCycleLength}}"
-            data-cycle-range-max="{{.Stats.MaxCycleLength}}"><span class="stat-value">{{if gt .Stats.MinCycleLength 0}}{{if eq .Stats.MinCycleLength .Stats.MaxCycleLength}}{{formatQuantity .Lang .Stats.MaxCycleLength (t .Messages "common.days_short")}}{{else}}{{printf (tn .Messages .Lang "stats.cycle_range_summary" .Stats.MaxCycleLength) .Stats.MinCycleLength .Stats.MaxCycleLength}}{{end}}{{else}}{{.NoDataLabel}}{{end}}</span>{{if gt .Stats.MedianCycleLength 0}}<span aria-hidden="true"> · </span>{{t .Messages "stats.cycle_median"}} {{formatQuantity .Lang .Stats.MedianCycleLengthDisplay (t .Messages "common.days_short")}}{{end}}</p>
+            data-cycle-range-max="{{.Stats.MaxCycleLength}}"><span class="stat-value">{{if gt .Stats.MinCycleLength 0}}{{if eq .Stats.MinCycleLength .Stats.MaxCycleLength}}{{formatQuantity .Lang .Stats.MaxCycleLength (t .Messages "common.days_short")}}{{else}}{{printf (tn .Messages .Lang "stats.cycle_range_summary" .Stats.MaxCycleLength) .Stats.MinCycleLength .Stats.MaxCycleLength}}{{end}}{{else}}{{.NoDataLabel}}{{end}}</span>{{if gt .Stats.MedianCycleLength 0}}<span aria-hidden="true"> · </span>{{t .Messages "stats.cycle_median"}} {{formatQuantity .Lang .Stats.MedianCycleLengthDisplay (t .Messages "common.days_short")}}{{end}}{{if .CycleChartWindow}}<span aria-hidden="true"> · </span>{{printf (tn .Messages .Lang "stats.cycle_chart_window" .CycleChartWindow) .CycleChartWindow}}{{end}}</p>
         </div>
         {{if .HasTrendData}}
         <div
@@ -181,7 +181,7 @@
         <ul class="stats-chart-legend">
           <li><span class="stats-legend-line stats-legend-dot-actual" aria-hidden="true"></span>{{t .Messages "stats.legend.actual"}}</li>
           {{if .ChartBaseline}}
-          <li><span class="stats-legend-line stats-legend-baseline-line" aria-hidden="true"></span>{{t .Messages "stats.legend.average"}}{{if gt .Stats.AverageCycleLength 0.0}}<span aria-hidden="true"> · </span>{{formatQuantity .Lang .Stats.AverageCycleLength (t .Messages "common.days_short")}}{{end}}</li>
+          <li data-cycle-legend-average><span class="stats-legend-line stats-legend-baseline-line" aria-hidden="true"></span>{{t .Messages "stats.legend.average"}}<span aria-hidden="true"> · </span>{{formatQuantity .Lang .ChartBaseline (t .Messages "common.days_short")}}{{if .CycleChartWindow}}<span aria-hidden="true"> · </span>{{printf (tn .Messages .Lang "stats.cycle_chart_window" .CycleChartWindow) .CycleChartWindow}}{{end}}</li>
           {{end}}
         </ul>
         <p id="stats-cycle-trend-summary" class="journal-muted mt-3 text-xs">{{.CycleChartSummary}}</p>
@@ -265,7 +265,7 @@
                   <th scope="row">{{.DayLabel}}{{if .IsMarker}} <span class="chart-table-marker">({{t $.Messages "stats.bbt_probable_ovulation"}})</span>{{end}}</th>
                   <td>{{.Date}}</td>
                   <td data-bbt-table-value>{{if .HasValue}}{{if .IsExcluded}}[{{joinUnit .ValueText $bbtUnit}}] <span class="chart-table-marker" data-bbt-excluded-reason>({{t $.Messages .ExclusionLabelKey}})</span>{{else}}{{joinUnit .ValueText $bbtUnit}}{{end}}{{if .FarFromUsual}} <span class="chart-table-marker" data-bbt-far-from-usual>({{printf (t $.Messages "stats.bbt_far_from_usual") .TimeText .UsualTimeText}})</span>{{end}}{{if .NewThermometer}} <span class="chart-table-marker" data-bbt-new-thermometer>({{t $.Messages "stats.bbt_new_thermometer"}})</span>{{end}}{{else}}{{$bbtNoReading}}{{end}}</td>
-                  {{if $.BBTHasPreviousCycle}}<td data-bbt-table-previous>{{if .PreviousValueText}}{{joinUnit .PreviousValueText $bbtUnit}}{{else}}{{$bbtNoReading}}{{end}}</td>{{end}}
+                  {{if $.BBTHasPreviousCycle}}<td data-bbt-table-previous>{{if .PreviousExclusionLabelKey}}[{{joinUnit .PreviousValueText $bbtUnit}}] <span class="chart-table-marker" data-bbt-previous-excluded-reason>({{t $.Messages .PreviousExclusionLabelKey}})</span>{{else if .PreviousValueText}}{{joinUnit .PreviousValueText $bbtUnit}}{{else}}{{$bbtNoReading}}{{end}}</td>{{end}}
                 </tr>
                 {{end}}
               </tbody>

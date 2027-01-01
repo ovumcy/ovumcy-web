@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/ovumcy/ovumcy-web/internal/i18n"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
@@ -55,6 +56,15 @@ func mapStatsBBTChartData(chart services.StatsBBTChartViewData, messages map[str
 	if chart.HasPreviousCycle {
 		payload["previous"] = chart.PreviousCycleValues
 	}
+	if chart.HasPreviousExcluded {
+		excluded := make([]string, len(chart.Points))
+		for index, point := range chart.Points {
+			if point.PreviousExclusionLabelKey != "" {
+				excluded[index] = translateMessage(messages, point.PreviousExclusionLabelKey)
+			}
+		}
+		payload["previousExcluded"] = excluded
+	}
 	if chart.HasMarker {
 		payload["markerIndex"] = chart.MarkerIndex
 		if chart.MarkerLabelKey != "" {
@@ -102,6 +112,28 @@ func buildStatsCycleChartSummary(messages map[string]string, language string, vi
 	latestCycleLength := viewData.ChartData.Values[len(viewData.ChartData.Values)-1]
 	minCycleLength := viewData.ChartData.RangeMin
 	maxCycleLength := viewData.ChartData.RangeMax
+
+	// Where the average and the range leave a plotted cycle out, the sentence
+	// names the cycles they cover.
+	if window := viewData.ChartData.NumbersWindow; window > 0 {
+		if minCycleLength == maxCycleLength {
+			pattern := i18n.TranslatePlural(messages, language, "stats.cycle_chart_summary_window_uniform", window)
+			return fmt.Sprintf(pattern, len(viewData.ChartData.Values), window, maxCycleLength, daysShort)
+		}
+		pattern := i18n.TranslatePlural(messages, language, "stats.cycle_chart_summary_window", window)
+		return fmt.Sprintf(
+			pattern,
+			len(viewData.ChartData.Values),
+			latestCycleLength,
+			daysShort,
+			window,
+			services.FormatLocalizedNumber(language, viewData.ChartBaseline),
+			daysShort,
+			minCycleLength,
+			maxCycleLength,
+			daysShort,
+		)
+	}
 
 	// A series of one length has no range to state, and its latest cycle and
 	// its average are that length too: say it once rather than "Range 28 to 28".
@@ -193,7 +225,7 @@ func buildStatsBBTChartSummary(messages map[string]string, language string, char
 // one is drawn: the detection range in the chart's own unit, and the tagged
 // days the detector also skips.
 func buildStatsBBTExcludedNote(messages map[string]string, language string, chart services.StatsBBTChartViewData) string {
-	if !chart.HasExcluded {
+	if !chart.HasExcluded && !chart.HasPreviousExcluded {
 		return ""
 	}
 	low, high := chart.BBTDetectionRangeText(language)
@@ -299,6 +331,7 @@ func (handler *Handler) buildStatsPageData(ctx context.Context, user *models.Use
 		"ShowPredictionModeCard":              viewData.ShowPredictionModeCard,
 		"IsIrregularMode":                     viewData.IsIrregularMode,
 		"CycleChartSummary":                   cycleChartSummary,
+		"CycleChartWindow":                    viewData.ChartData.NumbersWindow,
 		"BBTChartSummary":                     bbtChartSummary,
 		"IsOwner":                             viewData.IsOwner,
 	}
