@@ -44,6 +44,9 @@ info:
     semantics of its own — it reports whether the day holds any data — and is
     documented per path below.
 
+    Every answer the operations below give carries `X-Ovumcy-Answer: 1`. A success without it
+    comes from something in front of the server, such as a proxy's sign-in page.
+
     Authentication & authorization — most endpoints require the sealed
     `ovumcy_auth` session cookie issued by `POST /api/v1/sessions`
     (`__Host-ovumcy_auth` under `COOKIE_SECURE=true`). Endpoints

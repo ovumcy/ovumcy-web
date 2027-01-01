@@ -27,6 +27,18 @@
     confirm: "htmx:confirm"
   };
 
+  // The server marks every answer of its API. A success without the mark comes
+  // from something in front of it, such as a proxy's sign-in page on the same
+  // address: nothing was stored, so the caller's "no answer" path takes it.
+  var OWN_ANSWER_HEADER_NAME = "X-Ovumcy-Answer";
+
+  function requireOwnAnswer(response) {
+    if (response.ok && response.headers.get(OWN_ANSWER_HEADER_NAME) !== "1") {
+      throw new Error("the answer is not Ovumcy's");
+    }
+    return response;
+  }
+
   function htmxContextTarget(ctx) {
     var target = ctx ? ctx.target : null;
     if (typeof target === "string") {

@@ -197,6 +197,10 @@
           headers: headers,
           body: fileText
         });
+        // A success without the server's mark is another program's page.
+        if (response.ok && response.headers.get("X-Ovumcy-Answer") !== "1") {
+          throw new Error("request_failed");
+        }
 
         var payload = null;
         try {

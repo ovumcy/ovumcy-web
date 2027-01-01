@@ -76,8 +76,18 @@ func registerHEADTwins(app *fiber.App) {
 	}
 }
 
+// ownAnswerHeader marks an answer of the API as this server's. The pages take a
+// success for stored, exported or restored only with it: a proxy's sign-in or
+// maintenance page can arrive from the same address with status 200.
+const ownAnswerHeader = "X-Ovumcy-Answer"
+
+func markOwnAnswer(c fiber.Ctx) error {
+	c.Set(ownAnswerHeader, "1")
+	return c.Next()
+}
+
 func registerV1APIRoutes(app *fiber.App, handler *Handler) {
-	v1 := app.Group("/api/v1")
+	v1 := app.Group("/api/v1", markOwnAnswer)
 
 	users := v1.Group("/users")
 	users.Post("", handler.Register)
