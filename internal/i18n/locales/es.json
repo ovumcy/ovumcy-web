@@ -741,7 +741,7 @@
   "stats.cycle_stack_legend_fertile": "Ventana fértil estimada",
   "stats.cycle_stack_legend_other": "Otros días",
   "stats.cycle_stack_legend_logged": "Día con registro",
-  "stats.cycle_stack_legend_estimate": "Las fases y la ventana fértil se estiman a partir de la duración de los ciclos, no se miden.",
+  "stats.cycle_stack_legend_estimate": "Las fases y la ventana fértil son estimaciones: a partir de la duración de los ciclos o, cuando tus temperaturas confirmaron un ascenso, a partir de ellas.",
   "stats.cycle_trend": "Duración del ciclo",
   "stats.cycle_median": "mediana",
   "stats.recent_cycles": "Ciclos recientes",

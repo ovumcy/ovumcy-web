@@ -727,7 +727,7 @@
   "stats.cycle_stack_legend_fertile": "Tempoh subur anggaran",
   "stats.cycle_stack_legend_other": "Hari lain",
   "stats.cycle_stack_legend_logged": "Hari dengan entri",
-  "stats.cycle_stack_legend_estimate": "Fasa dan tempoh subur ialah anggaran daripada panjang kitaran, bukan ukuran.",
+  "stats.cycle_stack_legend_estimate": "Fasa dan tempoh subur ialah anggaran: daripada panjang kitaran atau, jika suhu anda mengesahkan peralihan, daripada suhu itu.",
   "stats.cycle_trend": "Panjang kitaran",
   "stats.cycle_median": "median",
   "stats.recent_cycles": "Kitaran terkini",

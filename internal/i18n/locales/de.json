@@ -741,7 +741,7 @@
   "stats.cycle_stack_legend_fertile": "Geschätztes fruchtbares Fenster",
   "stats.cycle_stack_legend_other": "Übrige Tage",
   "stats.cycle_stack_legend_logged": "Tag mit Eintrag",
-  "stats.cycle_stack_legend_estimate": "Phasen und fruchtbares Fenster werden aus den Zykluslängen geschätzt, nicht gemessen.",
+  "stats.cycle_stack_legend_estimate": "Phasen und fruchtbares Fenster sind Schätzungen: aus den Zykluslängen oder, wo Ihre Temperaturen einen Anstieg bestätigt haben, aus diesen.",
   "stats.cycle_trend": "Zykluslänge",
   "stats.cycle_median": "Median",
   "stats.recent_cycles": "Aktuelle Zyklen",

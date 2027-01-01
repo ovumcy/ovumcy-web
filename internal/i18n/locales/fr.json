@@ -966,7 +966,7 @@
   "stats.cycle_stack_legend_fertile": "Fenêtre fertile estimée",
   "stats.cycle_stack_legend_other": "Autres jours",
   "stats.cycle_stack_legend_logged": "Jour avec une saisie",
-  "stats.cycle_stack_legend_estimate": "Les phases et la fenêtre fertile sont estimées à partir de la durée des cycles, pas mesurées.",
+  "stats.cycle_stack_legend_estimate": "Les phases et la fenêtre fertile sont des estimations : à partir de la durée des cycles ou, lorsque vos températures ont confirmé une montée, à partir de celles-ci.",
   "stats.cycle_trend": "Durée du cycle",
   "stats.cycle_median": "médiane",
   "stats.recent_cycles": "Cycles récents",

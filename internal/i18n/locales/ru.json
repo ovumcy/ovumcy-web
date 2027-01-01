@@ -755,7 +755,7 @@
   "stats.cycle_stack_legend_fertile": "Предполагаемое фертильное окно",
   "stats.cycle_stack_legend_other": "Остальные дни",
   "stats.cycle_stack_legend_logged": "День с записью",
-  "stats.cycle_stack_legend_estimate": "Фазы и фертильное окно рассчитаны по длине циклов, а не измерены.",
+  "stats.cycle_stack_legend_estimate": "Фазы и фертильное окно — это оценка: по длине циклов или, если ваши температуры подтвердили подъём, по ним.",
   "stats.cycle_trend": "Длина цикла",
   "stats.cycle_median": "медиана",
   "stats.recent_cycles": "Последние циклы",
