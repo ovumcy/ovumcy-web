@@ -26,6 +26,40 @@
     };
   }
 
+  // The guidance under the length sliders appears while a slider moves, so it is
+  // spoken once the slider has rested, and only what has newly appeared: a hint
+  // that stays shown from step to step is not said again. The nodes are read
+  // when the time comes, so a hint shown and hidden on the way stays silent.
+  var GUIDANCE_SETTLE_MS = 900;
+
+  function shownGuidanceNodes(nodes) {
+    return Array.prototype.filter.call(nodes, function (node) {
+      return node && !node.hasAttribute("hidden");
+    });
+  }
+
+  // The region is made here, ahead of the first hint: one that arrives together
+  // with its text is not announced.
+  function rememberShownGuidance(scope, nodes) {
+    swapAnnouncer();
+    scope.__ovumcyGuidanceHeard = shownGuidanceNodes(nodes);
+  }
+
+  function announceGuidanceWhenSettled(scope, nodes) {
+    window.clearTimeout(scope.__ovumcyGuidanceTimer);
+    scope.__ovumcyGuidanceTimer = window.setTimeout(function () {
+      var heard = scope.__ovumcyGuidanceHeard || [];
+      var shown = shownGuidanceNodes(nodes);
+      var fresh = shown.filter(function (node) {
+        return heard.indexOf(node) === -1;
+      });
+      scope.__ovumcyGuidanceHeard = shown;
+      speakThroughPageRegion(fresh.map(function (node) {
+        return String(node.textContent || "").replace(/\s+/g, " ").trim();
+      }).join(" "));
+    }, GUIDANCE_SETTLE_MS);
+  }
+
   function setDisabledByPeriod(root, isPeriod) {
     if (!root || !root.querySelectorAll) {
       return;

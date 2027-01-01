@@ -143,10 +143,10 @@
       <div class="grid gap-3 lg:grid-cols-2 lg:items-start">
       <div class="card-quiet card-fit space-y-2">
         <div>
-          <p class="field-label field-label-lg">{{t .Messages "settings.age_group.title"}}</p>
-          <p class="journal-muted text-sm">{{t .Messages "settings.age_group.hint"}}</p>
+          <p id="settings-age-group-title" class="field-label field-label-lg">{{t .Messages "settings.age_group.title"}}</p>
+          <p id="settings-age-group-hint" class="journal-muted text-sm">{{t .Messages "settings.age_group.hint"}}</p>
         </div>
-        <div class="grid gap-2 sm:grid-cols-2">
+        <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-labelledby="settings-age-group-title" aria-describedby="settings-age-group-hint">
           <label class="choice-option">
             <input type="radio" name="age_group" value="" class="choice-input" {{if eq .AgeGroup ""}}checked{{end}}>
             <span class="chip chip-stack chip-inline"><span>{{t .Messages "settings.age_group.unspecified"}}</span></span>
@@ -168,10 +168,10 @@
 
       <div class="card-quiet card-fit space-y-2" data-usage-goal-warning-scope>
         <div>
-          <p class="field-label field-label-lg">{{t .Messages "settings.goal.title"}}</p>
-          <p class="journal-muted text-sm">{{t .Messages "settings.goal.hint"}}</p>
+          <p id="settings-usage-goal-title" class="field-label field-label-lg">{{t .Messages "settings.goal.title"}}</p>
+          <p id="settings-usage-goal-hint" class="journal-muted text-sm">{{t .Messages "settings.goal.hint"}}</p>
         </div>
-        <div class="grid gap-2">
+        <div class="grid gap-2" role="radiogroup" aria-labelledby="settings-usage-goal-title" aria-describedby="settings-usage-goal-hint">
           <label class="choice-option">
             <input type="radio" name="usage_goal" value="health" class="choice-input" {{if or (eq .UsageGoal "health") (eq .UsageGoal "")}}checked{{end}}>
             <span class="chip chip-stack"><span>{{t .Messages "settings.goal.health"}}</span></span>
