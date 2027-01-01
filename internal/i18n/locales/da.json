@@ -344,7 +344,7 @@
   "settings.export_summary_total": "Registreringer i alt: %d",
   "settings.export_summary_range": "Periode: %s til %s",
   "settings.export_summary_range_empty": "Periode: -",
-  "settings.export_data_hint": "Eksporterer kun det, du selv har registreret, som CSV eller JSON. Forudsigelser af frugtbart vindue og ægløsning kommer ikke med.",
+  "settings.export_data_hint": "Eksporterer kun det, du selv har registreret, som CSV eller JSON. Forudsigelser af frugtbart vindue og ægløsning kommer ikke med. JSON-filen indeholder også alle dine egne symptomer, også de skjulte, uanset hvilke datoer du vælger.",
   "settings.import_title": "Gendan fra backup",
   "settings.import_description": "Importér en JSON-fil, du tidligere har eksporteret fra Ovumcy. Dage, du ikke allerede har, bliver tilføjet. Dage, som Ovumcy selv har udfyldt, erstattes af dem i filen. Intet, du selv har registreret, bliver overskrevet eller slettet.",
   "settings.import_choose_file": "Vælg eksportfil",

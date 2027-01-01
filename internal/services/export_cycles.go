@@ -121,6 +121,9 @@ func (cycles ExportCycles) Position(date string) (int, int) {
 // ExportDays is an export's days, read part by part and placed in their cycles.
 type ExportDays struct {
 	Cycles ExportCycles
+	// CustomSymptoms are all of the person's own symptoms when the export was
+	// opened, hidden and unused ones too: no range narrows them.
+	CustomSymptoms []ExportCustomSymptom
 	// service names the symptoms the same way in every part (exportSymptomNames).
 	service *ExportService
 	userID  uint
@@ -133,7 +136,7 @@ type ExportDays struct {
 // the whole history once, without the notes, for the cycles and for the parts to
 // read later.
 func (service *ExportService) OpenDays(ctx context.Context, user *models.User, from *time.Time, to *time.Time, today time.Time, _ *time.Location) (*ExportDays, error) {
-	names, err := readExportSymptomNames(ctx, service.symptoms, user.ID)
+	names, ownSymptoms, err := readExportSymptomNames(ctx, service.symptoms, user.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -146,11 +149,12 @@ func (service *ExportService) OpenDays(ctx context.Context, user *models.User, f
 		return nil, err
 	}
 	opened := &ExportDays{
-		Cycles:       cycles,
-		service:      &ExportService{days: service.days, symptoms: service.symptoms, names: names},
-		userID:       user.ID,
-		parts:        newDayParts(exportLogsInRange(logs, from, to)),
-		pendingStart: ExportOnboardingStart(user, from, to),
+		Cycles:         cycles,
+		CustomSymptoms: ownSymptoms,
+		service:        &ExportService{days: service.days, symptoms: service.symptoms, names: names},
+		userID:         user.ID,
+		parts:          newDayParts(exportLogsInRange(logs, from, to)),
+		pendingStart:   ExportOnboardingStart(user, from, to),
 	}
 	historygate.Release(ctx)
 	return opened, nil

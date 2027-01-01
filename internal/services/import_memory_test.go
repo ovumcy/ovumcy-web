@@ -90,6 +90,15 @@ func TestASVS_V15_2_2_ARestoreTakesMemoryInProportionToItsSize(t *testing.T) {
 		}
 		return []byte(strings.TrimSuffix(body.String(), ",") + `]}`)
 	}
+	listedSymptomsOfInvalidBytes := func() []byte {
+		var body strings.Builder
+		body.WriteString(`{"custom_symptoms":[`)
+		text := strings.Repeat("\xff", 260)
+		for range MaxImportEntries {
+			fmt.Fprintf(&body, `{"name":"%s","icon":"%s","color":"%s"},`, text, text, text)
+		}
+		return []byte(strings.TrimSuffix(body.String(), ",") + `]}`)
+	}
 
 	for _, attack := range []struct {
 		name string
@@ -109,6 +118,9 @@ func TestASVS_V15_2_2_ARestoreTakesMemoryInProportionToItsSize(t *testing.T) {
 		{"a cycle factor of invalid bytes", oneLongValue(`"cycle_factors":["`, "\xff", `"]}]}`), nil},
 		{"a note of invalid bytes", oneLongValue(`"notes":"`, "\xff", `"}]}`), nil},
 		{"a note of invalid bytes every day", notesOfInvalidBytes, nil},
+		{"empty listed symptoms", func() []byte { return repeatedImportJSON(`{"custom_symptoms":[`, `{}`, `]}`) }, ErrImportTooLarge},
+		{"listed symptoms of invalid bytes", listedSymptomsOfInvalidBytes, nil},
+		{"a listed symptom of many words", func() []byte { return repeatedImportJSON(`{"custom_symptoms":[{"name":"é`, ` a`, `"}]}`) }, nil},
 		{"a list outside the format", func() []byte { return repeatedImportJSON(`{"entries":[],"extra":[`, `0`, `]}`) }, nil},
 	} {
 		t.Run(attack.name, func(t *testing.T) {

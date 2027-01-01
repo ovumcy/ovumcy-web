@@ -21,7 +21,8 @@ const MaxImportEntries = 20000
 var (
 	// ErrImportMalformed marks a payload that is not the expected JSON shape.
 	ErrImportMalformed = errors.New("import payload is malformed")
-	// ErrImportTooLarge marks a payload carrying more than MaxImportEntries.
+	// ErrImportTooLarge marks a payload with more than MaxImportEntries items in
+	// its list of days or of custom symptoms.
 	ErrImportTooLarge = errors.New("import payload too large")
 	// ErrImportWriteFailed marks a persistence failure during the atomic
 	// restore transaction; the whole import is rolled back when it fires.
@@ -30,8 +31,9 @@ var (
 	// or a pregnancy-test result past the day-observation bound a day save holds
 	// (validateDayObservationDate); nothing of the file is restored.
 	ErrImportFutureObservation = errors.New("import payload records a future observation")
-	// ErrImportTooManyCustomSymptoms marks a payload whose new days would take
-	// the account past MaxCustomSymptomsPerOwner. It is refused whole, never
+	// ErrImportTooManyCustomSymptoms marks a payload whose new symptoms, listed
+	// or named by its new days, would take the account past
+	// MaxCustomSymptomsPerOwner. It is refused whole, never
 	// restored with some names dropped: the restore is additive, so a day
 	// written without its symptoms would be skipped by every later restore of
 	// the same file and stay incomplete.
@@ -79,12 +81,13 @@ type ImportResult struct {
 }
 
 // ImportSymptomReconciler is the subset of SymptomService the import path
-// needs: guarantee the built-in catalog exists, read it, and create missing
-// custom symptoms by name.
+// needs: guarantee the built-in catalog exists, read it, create missing custom
+// symptoms and hide those that were hidden.
 type ImportSymptomReconciler interface {
 	EnsureBuiltinSymptoms(ctx context.Context, userID uint) error
 	FetchSymptoms(ctx context.Context, userID uint) ([]models.SymptomType, error)
 	CreateSymptomForUser(ctx context.Context, userID uint, name string, icon string, color string) (models.SymptomType, error)
+	ArchiveSymptomForUser(ctx context.Context, userID uint, symptomID uint, archivedAt time.Time) error
 }
 
 // ImportService restores an owner's own Ovumcy JSON export back into their
@@ -222,7 +225,8 @@ type plannedImportDay struct {
 }
 
 // ImportJSON parses a prior JSON export and writes every day the account has no
-// record of a person's for, in a single transaction. Malformed or duplicate day
+// record of a person's for, and every listed custom symptom it has none of that
+// name for, in a single transaction. Malformed or duplicate day
 // records are counted as rejected and skipped without aborting the restore. Days
 // a person recorded are left untouched (skipped). location is the request's zone,
 // for what counts as a future day; the file's dates are read without it
@@ -239,12 +243,13 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 		location = time.UTC
 	}
 
-	rawStart, entries, err := decodeImportPayload(raw)
+	file, err := decodeImportPayload(raw)
 	if err != nil {
 		return ImportResult{}, err
 	}
 
-	planned, rejected := service.planEntries(entries)
+	planned, rejected := service.planEntries(file.entries)
+	listed := planCustomSymptoms(file.customSymptoms)
 
 	// A file holding a future day is refused before the transaction opens; the
 	// transaction re-reads the stored days and checks again before writing.
@@ -261,12 +266,12 @@ func (service *ImportService) importAt(ctx context.Context, userID uint, raw []b
 		historygate.Release(ctx)
 	}
 
-	onboardingStart, err := service.plannedOnboardingStart(ctx, userID, rawStart, now, location)
+	onboardingStart, err := service.plannedOnboardingStart(ctx, userID, file.onboardingStart, now, location)
 	if err != nil {
 		return ImportResult{}, err
 	}
 
-	written, err := service.writeDays(ctx, userID, planned, onboardingStart, now, location)
+	written, err := service.writeDays(ctx, userID, planned, listed, onboardingStart, now, location)
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -450,17 +455,19 @@ func importEntryAdjusted(entry ExportJSONEntry, input DayEntryInput) bool {
 }
 
 // reconcileSymptoms guarantees the built-in catalog exists, indexes it by
-// normalized name, and creates any custom symptom named in the payload that is
-// not already present. A name the symptom rules refuse (too long, reserved,
-// invalid characters) is skipped, as an out-of-range reading is: the day
-// still imports without that association, and every later restore of the file
-// refuses it the same way. Anything else fails the whole restore: a name that
-// would take the account past its custom-symptom limit
-// (ErrImportTooManyCustomSymptoms), and a storage failure (ErrImportWriteFailed).
+// normalized name, and creates any custom symptom that the payload lists or a
+// day it writes names and that is not already present: the listed ones first,
+// so that a day's symptom gets the icon and colour of the list. A name the
+// symptom rules refuse (too long, reserved, invalid characters) is skipped, as
+// an out-of-range reading is: the day still imports without that association,
+// and every later restore of the file refuses it the same way. Anything else
+// fails the whole restore: a name that would take the account past its
+// custom-symptom limit (ErrImportTooManyCustomSymptoms), and a storage failure
+// (ErrImportWriteFailed).
 // symptoms is the reconciler on the day-write transaction (symptomsOn), so a
 // symptom is created only by an import whose owner-session check passed, and
 // the rollback either refusal causes takes back every row created before it.
-func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, planned []plannedImportDay, stored storedImportDays) (map[string]uint, []models.SymptomType, error) {
+func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, listed []ExportCustomSymptom, planned []plannedImportDay, stored storedImportDays, now time.Time) (map[string]uint, []models.SymptomType, error) {
 	catalog, err := symptoms.FetchSymptoms(ctx, userID)
 	if err != nil {
 		return nil, nil, err
@@ -480,56 +487,14 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 		}
 	}
 
-	if err := createNewCustomSymptoms(ctx, symptoms, userID, planned, stored, catalogByKey); err != nil {
+	creator := importSymptomCreator{symptoms: symptoms, userID: userID, catalogByKey: catalogByKey, tried: make(map[string]struct{})}
+	if err := creator.createListed(ctx, listed, now); err != nil {
+		return nil, nil, err
+	}
+	if err := creator.createNamedByDays(ctx, planned, stored); err != nil {
 		return nil, nil, err
 	}
 	return catalogByKey, builtins, nil
-}
-
-// createNewCustomSymptoms creates, in file order and under its first-seen
-// spelling, each custom symptom that a day the restore writes names and
-// catalogByKey lacks, and adds it there. Each is created as it is read, so the
-// limit on an account's symptoms ends the reading of a file that names millions.
-// Only the create knows which names are reserved, so counting names beforehand
-// would refuse a file whose reserved ones it skips.
-func createNewCustomSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, userID uint, planned []plannedImportDay, stored storedImportDays, catalogByKey map[string]uint) error {
-	// Bounded by the created and the reserved names: a name the rules refuse for
-	// its spelling is not kept.
-	tried := make(map[string]struct{})
-	for _, day := range planned {
-		if stored.keeps(day.dayStart) {
-			continue
-		}
-		var failure error
-		day.otherNames.each(func(name string) bool {
-			key := normalizeSymptomNameKey(name)
-			if _, known := catalogByKey[key]; known {
-				return true
-			}
-			if _, done := tried[key]; done {
-				return true
-			}
-			if _, err := normalizeSymptomNameInput(name); err != nil {
-				return true
-			}
-			tried[key] = struct{}{}
-			created, err := symptoms.CreateSymptomForUser(ctx, userID, strings.TrimSpace(name), "", "")
-			switch {
-			case err == nil:
-				catalogByKey[normalizeSymptomNameKey(created.Name)] = created.ID
-			case isSymptomValidationError(err):
-			case errors.Is(err, ErrCustomSymptomLimit):
-				failure = ErrImportTooManyCustomSymptoms
-			default:
-				failure = ErrImportWriteFailed
-			}
-			return failure == nil
-		})
-		if failure != nil {
-			return failure
-		}
-	}
-	return nil
 }
 
 // writeDays writes the days of the file atomically: the missing ones are created
@@ -544,15 +509,15 @@ func createNewCustomSymptoms(ctx context.Context, symptoms ImportSymptomReconcil
 // existing-day set alone decides skip-vs-insert. Counting is derived from slice
 // lengths (not incremented in place) so a SQLITE_BUSY retry of the enclosing
 // transaction recomputes clean totals instead of doubling them.
-func (service *ImportService) writeDays(ctx context.Context, userID uint, planned []plannedImportDay, onboardingStart *time.Time, now time.Time, location *time.Location) (ImportResult, error) {
-	if len(planned) == 0 && onboardingStart == nil {
+func (service *ImportService) writeDays(ctx context.Context, userID uint, planned []plannedImportDay, listed []ExportCustomSymptom, onboardingStart *time.Time, now time.Time, location *time.Location) (ImportResult, error) {
+	if len(planned) == 0 && len(listed) == 0 && onboardingStart == nil {
 		return ImportResult{}, nil
 	}
 
 	var written ImportResult
-	// The days and the onboarding start commit in one transaction under the
-	// owner-session check: neither outlives a clear-data wipe, and a failure
-	// in either rolls back both.
+	// The days, the listed symptoms and the onboarding start commit in one
+	// transaction under the owner-session check: none outlives a clear-data
+	// wipe, and a failure in one rolls back all.
 	err := service.withinTransaction(ctx, userID, func(txLogs DayLogRepository) error {
 		// Read before the start is restored: a start that comes from the file was
 		// not named to this account and makes no day of it a placeholder.
@@ -568,19 +533,20 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 				return ErrImportWriteFailed
 			}
 		}
-		if len(planned) == 0 {
+		if len(planned) == 0 && len(listed) == 0 {
 			return nil
 		}
 		if err := validateNewDayObservations(planned, stored, now, location); err != nil {
 			return err
 		}
-		// Custom symptoms are created only for days that will be written: a file
-		// of days the owner already has imports nothing and leaves no symptom.
+		// A symptom only a day names is created only for a day that will be
+		// written: a file without the list, of days the owner already has,
+		// imports nothing and leaves no symptom.
 		symptoms, err := service.symptomsOn(txLogs)
 		if err != nil {
 			return ErrImportWriteFailed
 		}
-		catalogByKey, builtins, err := reconcileSymptoms(ctx, symptoms, userID, planned, stored)
+		catalogByKey, builtins, err := reconcileSymptoms(ctx, symptoms, userID, listed, planned, stored, now)
 		if err != nil {
 			return err
 		}

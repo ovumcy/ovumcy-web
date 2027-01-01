@@ -21,16 +21,37 @@ type exportSymptomNames struct {
 	used map[string]struct{}
 }
 
-func readExportSymptomNames(ctx context.Context, symptoms ExportSymptomReader, userID uint) (*exportSymptomNames, error) {
+// ExportCustomSymptom is one of the person's own symptoms in the JSON export: a
+// day names its symptoms, and this says what each looks like.
+type ExportCustomSymptom struct {
+	Name   string `json:"name"`
+	Icon   string `json:"icon"`
+	Color  string `json:"color"`
+	Hidden bool   `json:"hidden"`
+}
+
+func exportCustomSymptoms(catalogue []models.SymptomType) []ExportCustomSymptom {
+	var own []ExportCustomSymptom
+	for _, symptom := range catalogue {
+		if !symptom.IsBuiltin {
+			own = append(own, ExportCustomSymptom{Name: symptom.Name, Icon: symptom.Icon, Color: symptom.Color, Hidden: !symptom.IsActive()})
+		}
+	}
+	return own
+}
+
+// readExportSymptomNames returns the names and the person's own symptoms from
+// one read, so that the list and the days of a file spell a name alike.
+func readExportSymptomNames(ctx context.Context, symptoms ExportSymptomReader, userID uint) (*exportSymptomNames, []ExportCustomSymptom, error) {
 	catalogue, err := symptoms.FetchSymptoms(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	names := &exportSymptomNames{byID: make(map[uint]string, len(catalogue)), used: make(map[string]struct{}, len(catalogue))}
 	for _, symptom := range catalogue {
 		names.add(symptom)
 	}
-	return names, nil
+	return names, exportCustomSymptoms(catalogue), nil
 }
 
 func (names *exportSymptomNames) add(symptom models.SymptomType) {

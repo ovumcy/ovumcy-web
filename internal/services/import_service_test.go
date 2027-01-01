@@ -159,8 +159,10 @@ func TestImportServiceSkipsExistingDays(t *testing.T) {
 	}
 }
 
-// A file whose days all exist already imports nothing, so it must not leave
-// its custom symptom names behind in the owner's catalogue either.
+// A file without a list of symptoms whose days all exist already imports
+// nothing, so it must not leave the names of those days behind in the owner's
+// catalogue either. Listed symptoms are another matter:
+// TestARestoreCreatesListedSymptomsBesideDaysItSkips.
 func TestImportServiceCreatesNoCustomSymptomsForDaysItSkips(t *testing.T) {
 	_, database := newDayServiceIntegration(t)
 	repositories := db.NewRepositories(database)

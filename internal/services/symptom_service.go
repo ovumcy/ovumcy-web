@@ -14,7 +14,8 @@ import (
 // included: a hidden row still exists and there is no delete. A restore creates
 // its symptoms under the same bound, so an account inside it can restore its
 // own export into an empty account. One already past it keeps every symptom and
-// can still rename, hide and show them; it only cannot add another.
+// can still rename, hide and show them; it cannot add another, and its export,
+// which lists them all, restores only into an account that has the surplus.
 const MaxCustomSymptomsPerOwner = 200
 
 var ErrInvalidSymptomID = errors.New("invalid symptom id")

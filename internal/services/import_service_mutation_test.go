@@ -73,6 +73,9 @@ func (r *importmutCountingReconciler) CreateSymptomForUser(_ context.Context, us
 	r.createCalls++
 	return models.SymptomType{ID: r.createID, UserID: userID, Name: name}, nil
 }
+func (importmutCountingReconciler) ArchiveSymptomForUser(context.Context, uint, uint, time.Time) error {
+	return nil
+}
 
 func TestImportMut_ExistingCatalogSymptomDedupedNotRecreated(t *testing.T) {
 	// A pre-existing custom symptom named "Cramps" (id 7) already in the

@@ -98,6 +98,9 @@ func (s *importStubReconciler) CreateSymptomForUser(_ context.Context, userID ui
 	}
 	return models.SymptomType{ID: 99, UserID: userID, Name: name}, nil
 }
+func (s *importStubReconciler) ArchiveSymptomForUser(context.Context, uint, uint, time.Time) error {
+	return nil
+}
 
 func importOneDayPayload(t *testing.T) []byte {
 	t.Helper()

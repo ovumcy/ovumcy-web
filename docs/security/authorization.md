@@ -123,7 +123,7 @@ choosing: a field of that name in a request is ignored.
 | --- | --- | --- |
 | `name`, `icon`, `color` | Owner, for their own symptoms | Yes |
 | `id`, `user_id`, `is_builtin` | Server | Yes |
-| `archived_at` | Server, at the moment the owner hides the symptom | Yes |
+| `archived_at` | Server, at the moment the owner hides the symptom or restores a file in which it is hidden | Yes |
 
 ### `cycle_day_reminders`
 
