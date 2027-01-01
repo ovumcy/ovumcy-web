@@ -97,6 +97,20 @@ async function open({ entryExists = true } = {}) {
       await settle();
       return due.length;
     },
+    /** Enter in the note; true when htmx would have sent the form. */
+    async enter() {
+      let reached = false;
+      const htmx = () => {
+        reached = true;
+      };
+      form.addEventListener("submit", htmx);
+      const submit = new window.Event("submit", { bubbles: true, cancelable: true });
+      form.dispatchEvent(submit);
+      form.removeEventListener("submit", htmx);
+      assert.equal(submit.defaultPrevented, true, "the browser does not leave the page");
+      await settle();
+      return reached;
+    },
     async undo() {
       form.querySelector("[data-dashboard-autosave-undo]").click();
       await settle();
@@ -135,6 +149,77 @@ for (const [label, end] of [
     assert.equal(await page.midnight(), 0);
   });
 }
+
+for (const [label, end] of [
+  ["refused", (save) => save.answer(500)],
+  ["lost", (save) => save.lose()],
+]) {
+  test(`after a ${label} save sent with Enter the text counts as not saved`, async () => {
+    const page = await open();
+    page.type("typed");
+    assert.equal(await page.enter(), false, "the journal's own save sends it");
+    assert.equal(page.saves.length, 1, "without the usual wait");
+    assert.equal(page.indicator(), "saving");
+    await end(page.saves[0]);
+
+    assert.equal(page.indicator(), "error");
+    assert.equal(page.notes.value, "typed");
+    assert.equal(page.asksBeforeLeaving(), true);
+    assert.equal(await page.midnight(), 0, "the page stays on the day of the text");
+
+    await page.enter();
+    await page.saves[1].answer(200);
+    assert.equal(page.saves[1].body.get("notes"), "typed");
+    assert.equal(page.asksBeforeLeaving(), false, "the accepted save settles the earlier one");
+    assert.equal(await page.midnight(), 1, "nothing holds the page any more");
+  });
+}
+
+test("Enter in an untouched journal sends nothing and says nothing", async () => {
+  const page = await open();
+  assert.equal(await page.enter(), false);
+  assert.equal(page.saves.length, 0);
+  assert.equal(page.indicator(), "idle");
+});
+
+test("Enter on newer text sends it once the open save is answered, and says saved only then", async () => {
+  const page = await open();
+  page.type("first");
+  await page.enter();
+  page.type("second");
+  await page.enter();
+  assert.equal(page.saves.length, 1);
+  await page.saves[0].answer(200);
+  assert.equal(page.saves.length, 2, "without the usual wait");
+  assert.equal(page.saves[1].body.get("notes"), "second");
+  assert.equal(page.saves[1].body.get("base_notes"), "first");
+  assert.equal(page.indicator(), "saving");
+  await page.saves[1].answer(200);
+  assert.equal(page.indicator(), "saved");
+});
+
+test("a second Enter on the same text adds no save", async () => {
+  const page = await open();
+  page.type("typed");
+  await page.enter();
+  await page.enter();
+  await page.saves[0].answer(200);
+  assert.equal(page.indicator(), "saved");
+  assert.equal(await page.wait(), 0);
+  assert.equal(page.saves.length, 1);
+});
+
+test("newer text waits for the person when the open save is refused", async () => {
+  const page = await open();
+  page.type("first");
+  await page.enter();
+  page.type("second");
+  await page.enter();
+  await page.saves[0].answer(500);
+  assert.equal(page.saves.length, 1);
+  assert.equal(page.indicator(), "error");
+  assert.equal(page.asksBeforeLeaving(), true);
+});
 
 test("text put back while its save is open still asks before leaving", async () => {
   const page = await open();
