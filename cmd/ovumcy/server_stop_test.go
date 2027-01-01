@@ -180,6 +180,7 @@ func TestAServerThatCannotServeSendsNoReminders(t *testing.T) {
 		"LISTEN_ADDRESS":             "127.0.0.1",
 		"PORT":                       strconv.Itoa(taken.Addr().(*net.TCPAddr).Port),
 		"CALENDAR_FEED_FENCE_PATH":   "",
+		"CALENDAR_FEED_FENCE_OPTOUT": "true",
 		"REMINDER_SCHEDULER_ENABLED": "true",
 		"REMINDER_SCHEDULER_HOUR":    "0",
 	}
