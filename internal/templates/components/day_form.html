@@ -1,0 +1,159 @@
+{{/* The blocks of the two day forms: today's journal on the dashboard and the
+     day editor on the calendar. Each block is written once here; a form is the
+     list of blocks it shows, in its own order.
+
+     Every block takes the same view (dict):
+       Page      - the page's own data: Messages, Lang, the visibility flags,
+                   the symptom lists and the temperature settings.
+       Entry     - the day's log.
+       Shown     - the fingerprint of the day as rendered (shown_day).
+       PeriodOff - what un-ticking the period changes, for its question.
+       PeriodFromStoredStart - the period is ticked from the stored onboarding
+                   start, not from a saved row.
+       Journal   - true on the dashboard: full-size controls and the hooks of
+                   its quick actions.
+       BBTID, NotesID - the ids of the temperature and the note field. */}}
+
+{{define "day_form_hidden_fields"}}
+<input type="hidden" name="csrf_token" value="{{.Page.CSRFToken}}">
+<input type="hidden" name="_method" value="PUT">
+{{if not .Journal}}<input type="hidden" name="source" value="calendar">{{end}}
+{{/* Posting this back lets an un-tick withdraw the stored start, while a save
+     that keeps the tick, or adds a mood, leaves it. */}}
+{{if .PeriodFromStoredStart}}<input type="hidden" name="period_from_stored_start" value="true">{{end}}
+<input type="hidden" name="day_form_account" value="{{.Page.DayFormAccount}}">
+<input type="hidden" name="ack_period_tip" value="false" data-period-tip-ack>
+<input type="hidden" name="shown_day" value="{{.Shown}}">
+{{end}}
+
+{{define "day_form_period"}}
+<label class="period-toggle" data-binary-toggle data-active="{{if .Entry.IsPeriod}}true{{else}}false{{end}}">
+  <input type="checkbox" name="is_period" value="true" data-period-toggle data-binary-toggle-input {{if .Entry.IsPeriod}}checked{{end}}{{if .PeriodOff.Any}} data-period-off-confirm="{{template "period_off_confirm" (dict "Messages" .Page.Messages "Lang" .Page.Lang "Effect" .PeriodOff)}}" data-period-off-confirm-key="{{.PeriodOff.MessageKey}}"{{end}} data-period-off-confirm-accept="{{t .Page.Messages "dashboard.period_off_confirm.accept"}}">
+  <span class="period-toggle-copy">
+    <span class="period-toggle-main"><span aria-hidden="true">{{template "icon" "drop"}}</span> {{t .Page.Messages "dashboard.period_day"}}</span>
+  </span>
+</label>
+{{end}}
+
+{{define "day_form_cycle_start_question"}}
+{{if .Page.ShowCycleStartQuestion}}
+{{template "cycle_start_question" (dict "Messages" .Page.Messages "CurrentIsPeriod" .Entry.IsPeriod "Compact" (not .Journal))}}
+{{end}}
+{{end}}
+
+{{define "day_form_flow"}}
+<fieldset class="space-y-2" data-period-fields {{if not .Entry.IsPeriod}}hidden{{end}}>
+  <legend class="field-label">{{t .Page.Messages "dashboard.flow"}}</legend>
+  {{template "period_flow_options" (dict "Messages" .Page.Messages "SelectedFlow" (dayFlow .Entry) "Compact" (not .Journal) "DisableWhenNotPeriod" true "CurrentIsPeriod" .Entry.IsPeriod)}}
+  {{if .Page.ShowSpottingCycleWarning}}
+  <p class="journal-muted text-sm">{{t .Page.Messages "dashboard.spotting_cycle_warning"}}</p>
+  {{end}}
+</fieldset>
+{{end}}
+
+{{define "day_form_mood"}}
+<fieldset class="space-y-2"{{if .Journal}} data-dashboard-section="mood"{{end}}>
+  <legend class="field-label">{{t .Page.Messages "dashboard.mood"}}</legend>
+  {{template "mood_picker" (dict "Messages" .Page.Messages "SelectedMood" .Entry.Mood "Compact" (not .Journal))}}
+</fieldset>
+{{end}}
+
+{{define "day_form_symptoms"}}
+<fieldset{{if .Journal}} id="dashboard-symptoms"{{end}} class="space-y-2"{{if .Journal}} data-dashboard-section="symptoms"{{end}}>
+  <legend class="field-label">{{t .Page.Messages "dashboard.symptoms"}}</legend>
+  {{template "symptom_options" (dict "Messages" .Page.Messages "PrimarySymptoms" .Page.PrimarySymptoms "ExtraSymptoms" .Page.ExtraSymptoms "HasExtraSymptoms" .Page.HasExtraSymptoms "SelectedSymptomID" .Page.SelectedSymptomID "Lang" .Page.Lang "Compact" (not .Journal) "IncludePreviewHooks" false)}}
+</fieldset>
+{{end}}
+
+{{define "day_form_temperature"}}
+{{template "temperature_input_field" (dict
+  "Messages" .Page.Messages
+  "FieldID" .BBTID
+  "Lang" .Page.Lang
+  "Value" (displayBBT .Page.Lang .Entry.BBT .Page.TemperatureUnit)
+  "Excluded" .Entry.BBTExcluded
+  "ShowDetails" .Page.ShowBBTDetails
+  "Time" (displayBBTTime .Entry.BBTTimeMinutes)
+  "Site" (dayBBTSite .Entry)
+  "NewThermometer" .Entry.NewThermometer
+  "TemperatureUnit" .Page.TemperatureUnit
+  "TemperatureInputMin" .Page.TemperatureInputMin
+  "TemperatureInputMax" .Page.TemperatureInputMax
+  "TemperatureRangeError" .Page.TemperatureRangeError
+  "TemperatureUnitSymbol" .Page.TemperatureUnitSymbol
+  "TemperatureRangeHint" .Page.TemperatureRangeHint)}}
+{{end}}
+
+{{define "day_form_intimacy"}}
+<fieldset class="space-y-2">
+  <legend class="field-label">{{t .Page.Messages "dashboard.intimacy"}}</legend>
+  {{if .Page.ShowSexChip}}
+  {{if and .Journal .Page.OnceTips.SexSectionSettings}}
+  <div class="dashboard-once-tip journal-muted text-sm" data-once-tip="sex-section-settings" hidden>{{t .Page.Messages "dashboard.sex_settings_hint"}}</div>
+  {{end}}
+  <div class="pt-2">
+    {{template "sex_activity_field" (dict "Messages" .Page.Messages "SelectedSexActivity" (daySexActivity .Entry) "Compact" (not .Journal))}}
+  </div>
+  {{else}}
+  <p class="journal-muted text-sm">{{t .Page.Messages "dashboard.intimacy_hidden_hint"}}</p>
+  {{end}}
+</fieldset>
+{{end}}
+
+{{define "day_form_mucus"}}
+{{if .Page.ShowCervicalMucus}}
+<fieldset class="space-y-2">
+  <legend class="field-label">{{t .Page.Messages "dashboard.cervical_mucus"}}</legend>
+  {{if .Page.OnceTips.CervicalMucusExplainer}}
+  <p class="dashboard-once-tip journal-muted text-sm" data-once-tip="cervical-mucus-explainer" hidden>{{t .Page.Messages "dashboard.cervical_mucus_explainer"}}</p>
+  {{end}}
+  {{template "cervical_mucus_options" (dict "Messages" .Page.Messages "Entry" .Entry "Compact" (not .Journal))}}
+</fieldset>
+{{end}}
+{{end}}
+
+{{define "day_form_lh_test"}}
+{{if .Page.ShowLHTest}}
+<fieldset class="space-y-2">
+  <legend class="field-label">{{t .Page.Messages "dashboard.lh_test"}}</legend>
+  {{template "lh_test_options" (dict "Messages" .Page.Messages "SelectedLHTest" (dayLHTest .Entry) "Compact" (not .Journal))}}
+</fieldset>
+{{end}}
+{{end}}
+
+{{define "day_form_pregnancy_test"}}
+<fieldset{{if .Journal}} id="dashboard-pregnancy-test"{{end}} class="space-y-2">
+  <legend class="field-label">{{t .Page.Messages "dashboard.pregnancy_test"}}</legend>
+  {{template "pregnancy_test_options" (dict "Messages" .Page.Messages "SelectedPregnancyTest" (dayPregnancyTest .Entry) "Compact" (not .Journal))}}
+</fieldset>
+{{end}}
+
+{{define "day_form_cycle_factors"}}
+{{if .Page.ShowCycleFactors}}
+<fieldset class="space-y-2">
+  <legend class="field-label">{{t .Page.Messages "dashboard.cycle_factors"}}</legend>
+  {{template "cycle_factor_options" (dict "Messages" .Page.Messages "CycleFactorKeys" .Page.CycleFactorKeys "SelectedCycleFactorKey" .Page.SelectedCycleFactorKey "Compact" (not .Journal))}}
+</fieldset>
+{{end}}
+{{end}}
+
+{{define "day_form_notes"}}
+{{if .Page.ShowNotesField}}
+<details
+  class="note-disclosure"
+  data-note-disclosure
+  data-note-open-text="{{t .Page.Messages "dashboard.hide_note"}}"
+  data-note-empty-text="{{t .Page.Messages "dashboard.add_note"}}"
+  data-note-filled-text="{{t .Page.Messages "dashboard.edit_note"}}"
+  {{if ne .Entry.Notes ""}}open{{end}}>
+  <summary class="symptom-more-summary">
+    <span class="symptom-more-label" data-note-disclosure-label>{{if ne .Entry.Notes ""}}{{t .Page.Messages "dashboard.hide_note"}}{{else}}{{t .Page.Messages "dashboard.add_note"}}{{end}}</span>
+  </summary>
+  <div class="mt-3 space-y-2" data-dashboard-notes-field-group>
+    <label class="field-label" for="{{.NotesID}}">{{t .Page.Messages "dashboard.notes"}}</label>
+    <textarea id="{{.NotesID}}" name="notes" rows="2" maxlength="2000" class="textarea-field dashboard-notes-field" placeholder="{{t .Page.Messages "dashboard.notes_placeholder"}}" data-dashboard-notes>{{.Entry.Notes}}</textarea>
+    <p class="journal-muted text-xs" data-dashboard-notes-count></p>
+  </div>
+</details>
+{{end}}
+{{end}}
