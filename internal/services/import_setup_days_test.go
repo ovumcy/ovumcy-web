@@ -290,6 +290,24 @@ func TestARestoreNeverTouchesADayThePersonWrote(t *testing.T) {
 		account.requireStored("12 period none start")
 	})
 
+	t.Run("a start marked by hand within one step of the clock", func(t *testing.T) {
+		// Windows moves its clock every half millisecond: the two writes of one
+		// mark can get the same time.
+		oneStep := time.Date(2026, time.December, 20, 12, 0, 0, 0, time.UTC)
+		account := newSetupDaysAccount(t, func(t *testing.T) (*DayService, *gorm.DB) {
+			service, database := newDayServiceIntegration(t)
+			return service, database.Session(&gorm.Session{NowFunc: func() time.Time { return oneStep }})
+		}, false)
+		if err := account.days.DeleteDailyLogByDate(ownerCtx(account.userID), account.userID, setupDay(12), time.UTC); err != nil {
+			t.Fatalf("delete the setup's day: %v", err)
+		}
+		if err := account.days.MarkCycleStartManually(ownerCtx(account.userID), account.userID, setupDay(12), setupDaysNow, time.UTC, ManualCycleStartOptions{}); err != nil {
+			t.Fatalf("mark the start: %v", err)
+		}
+		account.requireResult(account.restoreFile(backupDay12), ImportResult{Skipped: 1})
+		account.requireStored("12 period none start")
+	})
+
 	t.Run("a day whose origin was never recorded", func(t *testing.T) {
 		account := newSetupDaysAccount(t, newDayServiceIntegration, true)
 		if err := account.database.Model(&models.DailyLog{}).Where("user_id = ?", account.userID).Update("auto_filled", nil).Error; err != nil {

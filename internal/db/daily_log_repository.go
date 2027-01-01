@@ -345,6 +345,11 @@ func (repo *DailyLogRepository) CreateBatch(ctx context.Context, entries []model
 //
 // An entry whose note text was left out by a history read is refused: writing
 // it back would erase the note.
+//
+// A saved row's UpdatedAt is always later than its CreatedAt: a restore tells a
+// row written once from a day a person saved by the two being equal. The clock
+// alone does not keep them apart, since on Windows it moves in steps of half a
+// millisecond or more. A microsecond is the finest step PostgreSQL stores.
 func (repo *DailyLogRepository) Save(ctx context.Context, entry *models.DailyLog) error {
 	if entry.UserID == 0 {
 		return ErrDailyLogOwnerRequired
@@ -352,7 +357,12 @@ func (repo *DailyLogRepository) Save(ctx context.Context, entry *models.DailyLog
 	if entry.NoteLeftOut {
 		return errNoteLeftOut
 	}
+	savedAt := repo.database.NowFunc()
+	if earliest := entry.CreatedAt.Add(time.Microsecond); savedAt.Before(earliest) {
+		savedAt = earliest
+	}
 	return repo.database.WithContext(ctx).
+		Session(&gorm.Session{NowFunc: func() time.Time { return savedAt }}).
 		Model(entry).
 		Where("user_id = ?", entry.UserID).
 		Select("*").
