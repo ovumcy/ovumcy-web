@@ -18,6 +18,12 @@
 // dependency change that lands without regenerating the inventory fails the
 // build rather than silently un-truing the file's completeness claim.
 //
+// Both forms also keep THIRD_PARTY_LICENSE_TEXTS.txt, the license files of the
+// same packages read from the module cache. -write-texts rewrites that file
+// alone, from the committed table, and needs no go-licenses:
+//
+//	go run ./scripts/licensesdoc -write-texts
+//
 // The transform is deliberately deterministic across platforms: go-licenses
 // joins URL path segments with the OS separator (measured on Windows: remote
 // https URLs arrive with backslashes inside the path), so every backslash in
@@ -29,7 +35,7 @@ package main
 
 import (
 	"bufio"
-	"flag"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -79,54 +85,15 @@ var overrides = map[string]struct{ reportedURL, reportedLicense, url, license st
 }
 
 func main() {
-	write := flag.Bool("write", false, "rewrite the generated block in "+inventoryPath)
-	check := flag.Bool("check", false, "verify the generated block matches the report on stdin")
-	flag.Parse()
-	if *write == *check {
-		fmt.Fprintln(os.Stderr, "licensesdoc: pass exactly one of -write or -check")
-		os.Exit(2)
-	}
-
-	goMod, err := os.ReadFile("go.mod")
+	done, err := run(os.Args[1:], os.Stdin, ".")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "licensesdoc: %v\n", err)
-		os.Exit(1)
-	}
-	if err := verifyOverridePins(string(goMod)); err != nil {
-		fmt.Fprintf(os.Stderr, "licensesdoc: %v\n", err)
-		os.Exit(1)
-	}
-
-	table, err := tableFromReport(bufio.NewScanner(os.Stdin))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "licensesdoc: %v\n", err)
-		os.Exit(1)
-	}
-
-	document, err := os.ReadFile(inventoryPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "licensesdoc: %v\n", err)
-		os.Exit(1)
-	}
-	updated, current, err := replaceBlock(string(document), table)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "licensesdoc: %v\n", err)
-		os.Exit(1)
-	}
-
-	if *check {
-		if current != table {
-			fmt.Fprintf(os.Stderr, "licensesdoc: %s is stale — regenerate it (the go-licenses version is GO_LICENSES_VERSION in .github/workflows/ci.yml; the env pins the shipped binary's graph):\n\n    go install github.com/google/go-licenses@<GO_LICENSES_VERSION>\n    GOOS=linux CGO_ENABLED=0 go-licenses report ./cmd/ovumcy | go run ./scripts/licensesdoc -write\n\n%s\n", inventoryPath, diffSummary(current, table))
-			os.Exit(1)
+		if errors.Is(err, errUsage) {
+			os.Exit(2)
 		}
-		fmt.Println("licensesdoc: inventory matches the dependency report.")
-		return
-	}
-	if err := os.WriteFile(inventoryPath, []byte(updated), 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "licensesdoc: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Printf("licensesdoc: wrote the generated block in %s.\n", inventoryPath)
+	fmt.Printf("licensesdoc: %s.\n", done)
 }
 
 // verifyOverridePins refuses any override whose hand-pinned URL does not

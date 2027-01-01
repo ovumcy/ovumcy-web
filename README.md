@@ -681,7 +681,9 @@ If you run a modified version of Ovumcy as a network service, section 13 of the 
 obliges you to make the complete source code of that version available to its users.
 
 Third-party software redistributed with the built application (e.g. htmx) is listed with its
-license in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+license in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md); the license files of the Go modules are in
+[THIRD_PARTY_LICENSE_TEXTS.txt](THIRD_PARTY_LICENSE_TEXTS.txt). Images and release archives carry both, from
+the first release after v3.1.0.
 
 The license covers the code, not the Ovumcy name or logo; how those may be used, including by
 hosting providers, is in [TRADEMARKS.md](TRADEMARKS.md).

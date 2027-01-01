@@ -38,6 +38,9 @@ on:
       - "internal/**"
       - "migrations/**"
       - "web/**"
+      - "LICENSE"
+      - "THIRD_PARTY_LICENSES.md"
+      - "THIRD_PARTY_LICENSE_TEXTS.txt"
   workflow_dispatch:
 
 permissions:

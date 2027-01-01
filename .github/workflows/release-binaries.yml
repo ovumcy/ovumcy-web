@@ -237,7 +237,8 @@ jobs:
             CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -tags timetzdata \
               -ldflags="-s -w -X main.buildVersion=${TAG_SHA}" \
               -o "${stage}/ovumcy" ./cmd/ovumcy
-            cp LICENSE "$stage/"
+            # The image carries the same three files (Dockerfile).
+            cp LICENSE THIRD_PARTY_LICENSES.md THIRD_PARTY_LICENSE_TEXTS.txt "$stage/"
             tar -C "${RUNNER_TEMP}/stage" --sort=name --mtime="@${TAG_EPOCH}" \
               --owner=0 --group=0 --numeric-owner -cf - "$name" \
               | gzip -n -9 > "$out/assets/${name}.tar.gz"
