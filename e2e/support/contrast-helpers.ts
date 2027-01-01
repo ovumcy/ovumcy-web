@@ -503,6 +503,48 @@ export async function expectTextContrastAA(
   return measured;
 }
 
+/**
+ * The same AA assertion for text that paints no background of its own: it is
+ * read against the ancestors' colours, flattened down to the nearest opaque one.
+ * Separate from `expectTextContrastAA`, which refuses such an element so that a
+ * component losing its fill is not measured against whatever lies behind it.
+ */
+export async function expectPlainTextContrastAA(
+  page: Page,
+  selector: string,
+  label: string
+): Promise<void> {
+  const targets = page.locator(selector);
+  const count = await targets.count();
+  expect(count, `${label}: expected at least one element matching ${selector}`).toBeGreaterThan(0);
+
+  for (let index = 0; index < count; index += 1) {
+    const painted = await readPaintedText(targets.nth(index));
+    expect(painted.measurable, `${label} #${index}: ${painted.reason}`).toBe(true);
+    expect(
+      backgroundStops(painted.backgroundColor, painted.backgroundImage),
+      `${label} #${index}: paints a background, so it belongs to expectTextContrastAA`
+    ).toEqual([]);
+
+    const layers = painted.backdrop.map((value) => parseCssColor(value));
+    const opaque = layers.findIndex((layer) => layer !== null && layer.a === 1);
+    const surface = layers
+      .slice(0, opaque === -1 ? layers.length : opaque + 1)
+      .reduceRight<Rgba>(
+        (under, layer) => (layer === null ? under : flattenOver(layer, under)),
+        { r: 255, g: 255, b: 255, a: 1 }
+      );
+    const text = parseCssColor(painted.color);
+    if (text === null) {
+      throw new Error(`${label} #${index}: unresolvable text color ${painted.color}`);
+    }
+    expect(
+      contrastRatio(flattenOver(text, surface), surface),
+      `${label} #${index}: ${painted.color} on ${formatRgb(surface)}`
+    ).toBeGreaterThanOrEqual(WCAG_AA_TEXT_CONTRAST);
+  }
+}
+
 /** Switches the client-side theme and waits for the concrete `data-theme` signal. */
 export async function applyTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.evaluate((value) => {
