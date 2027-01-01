@@ -186,7 +186,7 @@ var claimAnchors = []claimAnchor{
 	},
 	{
 		name:   "last failure is coarse and merged on open instances",
-		row:    "last failed delivery \\(WEB-612",
+		row:    "last failed or unconfirmed delivery \\(WEB-612",
 		mirror: []string{"coarse reason", "one generic reason"},
 	},
 	{
@@ -210,7 +210,7 @@ var claimAnchors = []claimAnchor{
 		mirror: []string{
 			"revocation epoch",
 			"no new request begins under a revoked configuration",
-			"gives its claim back and is sent again by the next pass",
+			"is not sent again: the address may have taken it",
 		},
 	},
 	{
