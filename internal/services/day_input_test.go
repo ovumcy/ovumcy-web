@@ -185,10 +185,10 @@ func TestTrimDayNotes(t *testing.T) {
 // dayNotesMaxlengthPattern reads the maxlength attribute off a template element.
 var dayNotesMaxlengthPattern = regexp.MustCompile(`maxlength="(\d+)"`)
 
-// dayNotesTextareaSurfaces are the templates that must carry a notes textarea.
-// Naming them keeps the scan from passing vacuously if the markup hook is
-// renamed and nothing at all is matched.
-var dayNotesTextareaSurfaces = []string{"dashboard.html", "day_editor_partial.html"}
+// dayNotesTextareaSurfaces is the template that must carry the notes textarea of
+// both day forms. Naming it keeps the scan from passing vacuously if the markup
+// hook is renamed and nothing at all is matched.
+var dayNotesTextareaSurfaces = []string{"components/day_form.html"}
 
 // TestDayNotesTextareaMaxlengthMatchesTheServerCapInCharacters ties the two
 // halves of the notes limit together so they cannot drift apart again: the
