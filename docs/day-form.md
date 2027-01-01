@@ -56,6 +56,10 @@ Each keeps its own notes about what is open.
 | Question | Decided in |
 |---|---|
 | Which fields a save names | `dayPatchEntries` |
+| Whether the text differs from the base | `dayTextDiffers` |
+| Whether a save is open | `daySaveOpen` |
+| Whether the text may be sent by itself | `daySaveMayGoByItself` |
+| What an accepted answer changes | `acceptDaySaveAnswer` |
 | Whether an answer is still the newest | `acceptDaySaveSequence` |
 | In which order the server takes this page's saves | `stampDaySave`, sent as `save_order` |
 | What a refusal looks like | `renderDaySaveFailure` |
