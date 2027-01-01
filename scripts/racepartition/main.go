@@ -53,29 +53,41 @@ var benchmarkPattern = regexp.MustCompile(`^Benchmark[\p{L}\p{N}_]*$`)
 const matchesNothing = `[^\x00-\x{10FFFF}]`
 
 func main() {
-	shard := flag.Int("shard", 0, "1-based index of the shard to print")
-	of := flag.Int("of", 0, "total number of shards")
-	flag.Parse()
+	pattern, err := run(os.Args[1:], os.Stdin, os.Stderr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "racepartition: %v\n", err)
+		os.Exit(2)
+	}
+	fmt.Println(pattern)
+}
 
+// run returns the `-run` value of the shard args ask for, and writes to log how
+// many of the listed tests it selects.
+func run(args []string, listing io.Reader, log io.Writer) (string, error) {
+	flags := flag.NewFlagSet("racepartition", flag.ContinueOnError)
+	flags.SetOutput(log)
+	shard := flags.Int("shard", 0, "1-based index of the shard to print")
+	of := flags.Int("of", 0, "total number of shards")
+	if err := flags.Parse(args); err != nil {
+		return "", err
+	}
 	if *of < 1 {
-		fail("-of must be at least 1, got %d", *of)
+		return "", fmt.Errorf("-of must be at least 1, got %d", *of)
 	}
 	if *shard < 1 || *shard > *of {
-		fail("-shard must be in [1,%d], got %d", *of, *shard)
+		return "", fmt.Errorf("-shard must be in [1,%d], got %d", *of, *shard)
 	}
 
-	names, err := readNames(os.Stdin)
+	names, err := readNames(listing)
 	if err != nil {
-		fail("%v", err)
+		return "", err
 	}
-
 	if err := requireWorkForEveryShard(names, *of); err != nil {
-		fail("%v", err)
+		return "", err
 	}
-
-	fmt.Fprintf(os.Stderr, "racepartition: shard %d/%d selects %d of %d tests\n",
+	_, err = fmt.Fprintf(log, "racepartition: shard %d/%d selects %d of %d tests\n",
 		*shard, *of, len(selectShard(names, *shard, *of)), len(names))
-	fmt.Println(BuildRunRegexp(names, *shard, *of))
+	return BuildRunRegexp(names, *shard, *of), err
 }
 
 // requireWorkForEveryShard refuses a listing with fewer names than shards. A
@@ -88,11 +100,6 @@ func requireWorkForEveryShard(names []string, of int) error {
 		return fmt.Errorf("the listing names %d test(s) for %d shards: a shard would select none and pass having run nothing", len(names), of)
 	}
 	return nil
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "racepartition: "+format+"\n", args...)
-	os.Exit(2)
 }
 
 // readNames keeps the test identifiers out of a `go test -list` listing. The
