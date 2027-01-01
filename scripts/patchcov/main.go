@@ -6,18 +6,26 @@
 // the git diff of the current branch against a base ref, then fails when any
 // added or modified Go line that is coverable (appears in the profile) has a
 // zero execution count. Test files and tooling paths (scripts/, internal/testdb/)
-// are excluded. Lines that do not appear in the profile at all are treated as
-// non-coverable and ignored, matching codecov's "coverable lines" semantics.
+// are excluded. Lines that do not appear in the profile of their file are
+// treated as non-coverable and ignored, matching codecov's "coverable lines"
+// semantics. A file with statements that the profile does not list at all was
+// never measured, and the gate refuses to answer for it.
 //
 // Usage (env): COVERAGE_FILE (default coverage.out), BASE_REF (default
-// origin/main). Exit 0 when clean, 1 when uncovered modified lines exist.
+// origin/main). Exit 0 when clean, 1 when uncovered modified lines exist, 2
+// when the gate cannot judge.
 package main
 
 import (
 	"bufio"
 	"fmt"
+	"go/ast"
+	"go/build"
+	"go/parser"
+	"go/token"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,22 +63,77 @@ func main() {
 	}
 	changed := parseDiffAddedLines(diffOut)
 
-	var uncovered, underLeadingMarker []string
+	var uncovered, underLeadingMarker, unmeasured []string
 	for file, lines := range changed {
 		blocks, ok := coverage[file]
 		if !ok {
-			continue // file absent from the profile -> non-coverable (no-test pkg, tooling)
+			fileUnmeasured, err := unmeasuredLines(file, lines)
+			if err != nil {
+				fatalf("read %s, which the coverage profile does not list: %v", file, err)
+			}
+			unmeasured = append(unmeasured, fileUnmeasured...)
+			continue
 		}
 		fileUncovered, fileTrapped := uncoveredLines(file, blocks, lines)
 		uncovered = append(uncovered, fileUncovered...)
 		underLeadingMarker = append(underLeadingMarker, fileTrapped...)
 	}
 
+	if len(unmeasured) > 0 {
+		sort.Strings(unmeasured)
+		fatalf("patch coverage gate could not judge %d modified line(s): the coverage profile %s does not list their files, so it was not taken over this tree:\n  %s",
+			len(unmeasured), coverageFile, strings.Join(unmeasured, "\n  "))
+	}
 	if len(uncovered) > 0 {
 		fmt.Fprint(os.Stderr, failureReport(uncovered, underLeadingMarker))
 		os.Exit(1)
 	}
 	fmt.Println("patch coverage gate OK: every modified coverable line is covered by tests.")
+}
+
+// unmeasuredLines returns the "file:line" entries of the changed lines that sit
+// in a function body of a file the profile does not list. The lanes take the
+// profile over every package of the module, so a file with statements is listed
+// even when no test reaches it; one that is missing was not measured at all. A
+// file this platform does not build, and one that holds no statement, are
+// rightly absent and give nothing, as do lines marked codecov:ignore.
+func unmeasuredLines(file string, lines []int) ([]string, error) {
+	built, err := build.Default.MatchFile(filepath.Dir(file), filepath.Base(file))
+	if err != nil {
+		return nil, err
+	}
+	if !built {
+		return nil, nil
+	}
+	fileSet := token.NewFileSet()
+	parsed, err := parser.ParseFile(fileSet, file, nil, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	inBody := map[int]bool{}
+	ast.Inspect(parsed, func(node ast.Node) bool {
+		var body *ast.BlockStmt
+		switch function := node.(type) {
+		case *ast.FuncDecl:
+			body = function.Body
+		case *ast.FuncLit:
+			body = function.Body
+		}
+		if body != nil && len(body.List) > 0 {
+			for line := fileSet.Position(body.Lbrace).Line; line <= fileSet.Position(body.Rbrace).Line; line++ {
+				inBody[line] = true
+			}
+		}
+		return true
+	})
+	marked := markedLines(file)
+	var unmeasured []string
+	for _, line := range lines {
+		if inBody[line] && !marked[line] {
+			unmeasured = append(unmeasured, fmt.Sprintf("%s:%d", file, line))
+		}
+	}
+	return unmeasured, nil
 }
 
 // uncoveredLines returns the "file:line" entries of the changed lines that are

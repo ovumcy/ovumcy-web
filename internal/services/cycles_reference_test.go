@@ -200,7 +200,7 @@ func TestLutealPhaseRoundTrip_ReferenceVectors(t *testing.T) {
 }
 
 // TestCyclePrediction_GoldenVectors asserts every vector in the shared fixture
-// against PredictCycleWindow (and the next-period formula), pinning the Go
+// against PredictCycleWindow and applyPredictedCycleStats, pinning the Go
 // source of truth to the documented vectors. The fixture uses the TypeScript port's field vocabulary
 // (calculable / fertilityStart / fertilityEnd / ovulationDate / isExact /
 // nextPeriodStart); the mapping onto CycleWindowPrediction is spelled out below.
@@ -252,16 +252,17 @@ func TestCyclePrediction_GoldenVectors(t *testing.T) {
 				}
 			}
 
-			// nextPeriodStart = cycleStartDate + cycleLength days. This is not
-			// part of PredictCycleWindow's output, so assert it against the same
-			// UTC-anchored formula the production pipeline uses
-			// (applyPredictedCycleStats / PredictCycleWindow, via dateOnly +
-			// AddDate). This mirrors ovumcy-app's cycle-prediction-reference.test.ts,
-			// which recomputes cycleStartDate + cycleLength the same way to lock
-			// the doc's "next period" column to the code on both sides.
+			// nextPeriodStart is not part of PredictCycleWindow's output: the
+			// stats pipeline answers it, so the date is taken from there.
+			stats := CycleStats{
+				LastPeriodStart:   periodStart,
+				MedianCycleLength: vector.Input.CycleLength,
+				LutealPhase:       vector.Input.LutealPhase,
+			}
+			applyPredictedCycleStats(&stats)
 			wantNext := goldenDate(t, vector.Expected.NextPeriodStart)
-			if gotNext := dateOnly(periodStart.AddDate(0, 0, vector.Input.CycleLength)); !gotNext.Equal(wantNext) {
-				t.Errorf("next period = %s, want %s", gotNext.Format("2006-01-02"), wantNext.Format("2006-01-02"))
+			if !stats.NextPeriodStart.Equal(wantNext) {
+				t.Errorf("next period = %s, want %s", stats.NextPeriodStart.Format("2006-01-02"), wantNext.Format("2006-01-02"))
 			}
 		})
 	}

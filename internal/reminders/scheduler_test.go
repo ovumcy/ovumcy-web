@@ -616,10 +616,10 @@ func TestMarkerWriteFailureIsLoggedNotFatal(t *testing.T) {
 	if marker.setCalls != 1 {
 		t.Fatalf("expected exactly one marker Set attempt (which failed), got %d", marker.setCalls)
 	}
-	// The marker was NOT persisted (Set returned an error before storing), proving
-	// we exercised the error branch rather than a silent success.
-	if _, ok := marker.get(markerKey + "::written"); ok {
-		t.Fatal("unexpected sentinel")
+	// The stored day is still yesterday (Set returned an error before storing),
+	// proving we exercised the error branch rather than a silent success.
+	if stored, _ := marker.get(markerKey); stored != "2026-07-05" {
+		t.Fatalf("marker = %q after a failed write, want the day stored before it", stored)
 	}
 }
 

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -111,26 +112,46 @@ func thePagesOwnDependentSequencesStaySaved(t *testing.T, postgres bool) {
 	cases := map[string]struct {
 		seed models.DailyLog
 		form url.Values
+		want string
 	}{
 		"untick-with-flow-disabled": {models.DailyLog{IsPeriod: true, Flow: models.FlowMedium},
-			url.Values{"is_period": {"false"}, "base_is_period": {"true"}, "flow": {""}, "base_flow": {"medium"}}},
+			url.Values{"is_period": {"false"}, "base_is_period": {"true"}, "flow": {""}, "base_flow": {"medium"}},
+			"period=false flow=none bbt=none site= thermometer=false excluded=false"},
 		"untick-with-flow-picked": {models.DailyLog{IsPeriod: true, Flow: models.FlowMedium},
-			url.Values{"is_period": {"false"}, "base_is_period": {"true"}, "flow": {"heavy"}, "base_flow": {"medium"}}},
+			url.Values{"is_period": {"false"}, "base_is_period": {"true"}, "flow": {"heavy"}, "base_flow": {"medium"}},
+			"period=false flow=none bbt=none site= thermometer=false excluded=false"},
 		"clear-a-detailed-reading": {models.DailyLog{BBT: &reading, BBTSite: "oral", NewThermometer: true, BBTExcluded: true},
 			url.Values{"bbt": {""}, "base_bbt": {"36.6"}, "bbt_site": {""}, "base_bbt_site": {"oral"},
-				"new_thermometer": {""}, "base_new_thermometer": {"true"}, "bbt_excluded": {""}, "base_bbt_excluded": {"true"}}},
+				"new_thermometer": {""}, "base_new_thermometer": {"true"}, "bbt_excluded": {""}, "base_bbt_excluded": {"true"}},
+			"period=false flow=none bbt=none site= thermometer=false excluded=false"},
 		"first-tick-with-flow": {models.DailyLog{},
-			url.Values{"is_period": {"true"}, "base_is_period": {"false"}, "flow": {"light"}, "base_flow": {"none"}}},
+			url.Values{"is_period": {"true"}, "base_is_period": {"false"}, "flow": {"light"}, "base_flow": {"none"}},
+			"period=true flow=light bbt=none site= thermometer=false excluded=false"},
 		"detail-beside-a-stored-reading": {models.DailyLog{BBT: &reading},
-			url.Values{"bbt_site": {"oral"}, "base_bbt_site": {""}}},
+			url.Values{"bbt_site": {"oral"}, "base_bbt_site": {""}},
+			"period=false flow=none bbt=36.60 site=oral thermometer=false excluded=false"},
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
 			page := trackedDayPage(t, postgres, "kept-"+name+"@example.com", test.seed)
 			test.form.Set("shown_day", page.shown(t))
 			assertStatusCode(t, page.send(t, http.MethodPatch, test.form), http.StatusOK)
+			if got := dependentFieldsOf(page.stored(t)); got != test.want {
+				t.Fatalf("the day holds\n%s\nwant\n%s", got, test.want)
+			}
 		})
 	}
+}
+
+// dependentFieldsOf spells the fields of a stored day that depend on another
+// one, and the two they depend on.
+func dependentFieldsOf(day models.DailyLog) string {
+	temperature := "none"
+	if day.BBT != nil {
+		temperature = fmt.Sprintf("%.2f", *day.BBT)
+	}
+	return fmt.Sprintf("period=%t flow=%s bbt=%s site=%s thermometer=%t excluded=%t",
+		day.IsPeriod, day.Flow, temperature, day.BBTSite, day.NewThermometer, day.BBTExcluded)
 }
 
 func TestThePagesOwnDependentSequencesStaySaved(t *testing.T) {

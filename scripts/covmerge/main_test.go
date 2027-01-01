@@ -178,6 +178,13 @@ func TestAProfileWithoutAModeLineIsRefused(t *testing.T) {
 	}
 }
 
+func TestAProfileThatListsNoBlockIsRefused(t *testing.T) {
+	got := mergeError(t, "mode: atomic\ngithub.com/o/w/a.go:1.1,2.2 1 1\n", "mode: atomic\n")
+	if !strings.Contains(got, "no block") || !strings.Contains(got, sourceName(1)) {
+		t.Fatalf("error = %q, want it to name the empty profile %s", got, sourceName(1))
+	}
+}
+
 // Determinism is for the humans: a merged profile that reorders itself between
 // runs cannot be diffed when a coverage number moves unexpectedly.
 func TestRenderSortsByFileThenPosition(t *testing.T) {
