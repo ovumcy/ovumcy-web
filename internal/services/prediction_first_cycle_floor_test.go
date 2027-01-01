@@ -131,7 +131,7 @@ func assertCalendarFertilityMaps(t *testing.T, user *models.User, logs []models.
 	t.Helper()
 
 	gridEnd := DateAtLocation(now, location).AddDate(0, 0, 45)
-	maps := buildCalendarPredictionMaps(user, logs, stats, gridEnd, now, location)
+	maps := buildCalendarPredictionMaps(user, logs, time.Time{}, stats, gridEnd, now, location)
 
 	if len(maps.predictedPeriod) == 0 {
 		t.Errorf("calendar: expected the predicted-period days to survive the fertility floor")

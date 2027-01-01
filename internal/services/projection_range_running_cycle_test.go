@@ -50,7 +50,7 @@ func TestStartWindowOnGridAndHeroIsTheHeadersWindow(t *testing.T) {
 				t.Errorf("header window %s..%s does not hold today %s on cycle day %d", CalendarDayKey(windowStart), CalendarDayKey(windowEnd), CalendarDayKey(today), stats.CurrentCycleDay)
 			}
 
-			maps := buildCalendarPredictionMaps(user, logs, stats, today.AddDate(0, 3, 0), now, time.UTC)
+			maps := buildCalendarPredictionMaps(user, logs, time.Time{}, stats, today.AddDate(0, 3, 0), now, time.UTC)
 			for day := windowStart; !day.After(windowEnd); day = day.AddDate(0, 0, 1) {
 				if !maps.predictedStartRange[CalendarDayKey(day)] {
 					t.Errorf("calendar grid: start window misses %s of the header's %s..%s", CalendarDayKey(day), CalendarDayKey(windowStart), CalendarDayKey(windowEnd))

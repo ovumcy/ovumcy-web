@@ -79,7 +79,7 @@ func TestPublishedOverviewFollowsTheUpcomingPredictionThePagesRender(t *testing.
 
 				// The calendar grid marks the published day and shades exactly the
 				// published window around it.
-				maps := buildCalendarPredictionMaps(user, logs, stats, AddCalendarDays(today, 60, location), now, location)
+				maps := buildCalendarPredictionMaps(user, logs, time.Time{}, stats, AddCalendarDays(today, 60, location), now, location)
 				if !maps.ovulation[CalendarDayKey(published.OvulationDate)] {
 					t.Errorf("the calendar marks no ovulation on the published %s", CalendarDayKey(published.OvulationDate))
 				}
@@ -285,7 +285,7 @@ func TestPublishedOverviewWithholdsAWindowRolledFromAMissedStart(t *testing.T) {
 			CalendarDayKey(published.OvulationDate), CalendarDayKey(published.FertilityWindowStart), CalendarDayKey(published.FertilityWindowEnd))
 	}
 	assertPublishedStatusAndPhase(t, published, FertilityStatusUnknown, "", "unknown")
-	maps := buildCalendarPredictionMaps(user, logs, stats, AddCalendarDays(today, 60, time.UTC), now, time.UTC)
+	maps := buildCalendarPredictionMaps(user, logs, time.Time{}, stats, AddCalendarDays(today, 60, time.UTC), now, time.UTC)
 	if len(maps.fertilityEdge)+len(maps.fertilityPeak)+len(maps.ovulation)+len(maps.preFertile) != 0 {
 		t.Errorf("the calendar shades a fertility projection the overview withholds: edge %v peak %v ovulation %v pre-fertile %v",
 			maps.fertilityEdge, maps.fertilityPeak, maps.ovulation, maps.preFertile)
@@ -340,7 +340,7 @@ func TestPublishedOverviewKeepsTheRunningCycleBeforeItsOvulationPasses(t *testin
 func assertCalendarShadesExactlyThePublishedWindow(t *testing.T, user *models.User, logs []models.DailyLog, stats CycleStats, published CycleStats, now time.Time, location *time.Location) {
 	t.Helper()
 	today := DateAtLocation(now, location)
-	maps := buildCalendarPredictionMaps(user, logs, stats, AddCalendarDays(today, 60, location), now, location)
+	maps := buildCalendarPredictionMaps(user, logs, time.Time{}, stats, AddCalendarDays(today, 60, location), now, location)
 	if !maps.ovulation[CalendarDayKey(published.OvulationDate)] {
 		t.Errorf("the calendar marks no ovulation on the published %s", CalendarDayKey(published.OvulationDate))
 	}

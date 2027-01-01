@@ -23,7 +23,7 @@ func TestGridChainsFertilityToTheNextCycleOnly(t *testing.T) {
 	}
 
 	gridEnd := now.AddDate(3, 0, 0)
-	maps := buildCalendarPredictionMaps(user, logs, stats, gridEnd, now, time.UTC)
+	maps := buildCalendarPredictionMaps(user, logs, time.Time{}, stats, gridEnd, now, time.UTC)
 
 	if !maps.ovulation["2026-04-12"] {
 		t.Error("N+1 lost its ovulation day 2026-04-12")
@@ -73,7 +73,7 @@ func TestRangeModeGridChainsNoFertility(t *testing.T) {
 	}
 	windowEnd := cycleContext.DisplayNextPeriodRangeEnd
 
-	maps := buildCalendarPredictionMaps(user, logs, stats, today.AddDate(1, 0, 0), now, time.UTC)
+	maps := buildCalendarPredictionMaps(user, logs, time.Time{}, stats, today.AddDate(1, 0, 0), now, time.UTC)
 	// Positive control: the cap must not be a blanket removal. The running
 	// cycle's own window still renders its fertile days, or the loop below holds
 	// over an empty grid.
