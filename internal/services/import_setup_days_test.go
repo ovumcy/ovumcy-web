@@ -181,6 +181,25 @@ func restoreFillsTheDaysTheSetupWrote(t *testing.T, open func(*testing.T) (*DayS
 		account.requireStored(restored...)
 	})
 
+	t.Run("the account's own backup leaves its filled days the fill's", func(t *testing.T) {
+		account := newSetupDaysAccount(t, open, true)
+		account.requireResult(account.restoreFile(
+			`{"date":"2026-12-12","period":true,"flow":"none","cycle_start":true}`,
+			`{"date":"2026-12-13","period":true,"flow":"none"}`,
+			`{"date":"2026-12-14","period":true,"flow":"none"}`,
+			`{"date":"2026-12-15","period":true,"flow":"none"}`,
+			`{"date":"2026-12-16","period":true,"flow":"none"}`,
+		), ImportResult{Skipped: 5})
+		if _, err := account.days.UpsertDayEntryWithAutoFillAt(ownerCtx(account.userID), account.userID, setupDay(12), DayEntryInput{}, setupDaysNow, time.UTC); err != nil {
+			t.Fatalf("un-tick the period: %v", err)
+		}
+		for _, day := range account.stored() {
+			if strings.Contains(day, "period") {
+				t.Errorf("%q stays a period day after the period was un-ticked", day)
+			}
+		}
+	})
+
 	t.Run("a start day the backup says nothing more about", func(t *testing.T) {
 		account := newSetupDaysAccount(t, open, false)
 		account.requireResult(account.restoreFile(`{"date":"2026-12-12","period":true,"flow":"none","cycle_start":true}`), ImportResult{Skipped: 1})
