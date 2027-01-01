@@ -1008,7 +1008,7 @@
   "settings.egress.state.webhook.stored_off": "Der er gemt en webhook-adresse, men påmindelser er slået fra.",
   "settings.egress.state.webhook.stored_no_kinds": "Påmindelser er slået til, men du har ikke valgt nogen typer og har ingen påmindelser om cyklusdage, så der bliver ikke sendt noget.",
   "settings.egress.state.webhook.cycle_day_unknown": "Påmindelser er slået til, og du har ikke valgt nogen typer. Dine påmindelser om cyklusdage kunne ikke hentes, så siden kan ikke sige, om nogen af dem bliver sendt.",
-  "settings.egress.state.webhook.armed": "Der er gemt en webhook-adresse, påmindelser er slået til, og mindst én påmindelse er sat op: om menstruation, ægløsning eller en cyklusdag.En påmindelse sendes først den dag, den forfalder, så der kommer intet før da.",
+  "settings.egress.state.webhook.armed": "Der er gemt en webhook-adresse, påmindelser er slået til, og mindst én påmindelse er sat op: om menstruation, ægløsning eller en cyklusdag. En påmindelse sendes først den dag, den forfalder, så der kommer intet før da.",
   "settings.egress.evidence.webhook.none": "Der er endnu ikke sendt nogen påmindelser, som er blevet modtaget.",
   "settings.egress.evidence.webhook.recorded": "Seneste levering accepteret",
   "settings.egress.webhook.failure.recorded": "Seneste leveringsforsøg mislykkedes",

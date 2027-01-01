@@ -1009,7 +1009,7 @@
   "settings.egress.state.webhook.stored_off": "Hay un endpoint almacenado y la entrega de recordatorios está apagada.",
   "settings.egress.state.webhook.stored_no_kinds": "La entrega de recordatorios está activada, pero no hay ningún tipo de recordatorio seleccionado ni recordatorios del día del ciclo, así que nada llega a vencer.",
   "settings.egress.state.webhook.cycle_day_unknown": "La entrega de recordatorios está activada y no hay ningún tipo de recordatorio seleccionado. No se pudieron cargar tus recordatorios del día del ciclo, así que esta página no puede decir si se enviará alguno.",
-  "settings.egress.state.webhook.armed": "Hay un endpoint almacenado, la entrega está activada y hay al menos un recordatorio configurado: de la menstruación, de la ovulación o de un día del ciclo.Un recordatorio se envía solo el día en que vence, así que antes no llega nada.",
+  "settings.egress.state.webhook.armed": "Hay un endpoint almacenado, la entrega está activada y hay al menos un recordatorio configurado: de la menstruación, de la ovulación o de un día del ciclo. Un recordatorio se envía solo el día en que vence, así que antes no llega nada.",
   "settings.egress.evidence.webhook.none": "No hay ninguna entrega aceptada registrada.",
   "settings.egress.evidence.webhook.recorded": "Última entrega aceptada el",
   "settings.egress.webhook.failure.recorded": "El último intento de entrega falló el",

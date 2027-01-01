@@ -1009,7 +1009,7 @@
   "settings.egress.state.webhook.stored_off": "Ein Endpunkt ist gespeichert, die Erinnerungszustellung ist ausgeschaltet.",
   "settings.egress.state.webhook.stored_no_kinds": "Die Erinnerungszustellung ist eingeschaltet, aber es ist kein Erinnerungstyp ausgewählt und keine Zyklustag-Erinnerung angelegt, daher wird nichts fällig.",
   "settings.egress.state.webhook.cycle_day_unknown": "Die Erinnerungszustellung ist eingeschaltet, und es ist kein Erinnerungstyp ausgewählt. Ihre Zyklustag-Erinnerungen konnten nicht geladen werden, daher kann diese Seite nicht sagen, ob eine davon gesendet wird.",
-  "settings.egress.state.webhook.armed": "Ein Endpunkt ist gespeichert, die Zustellung ist eingeschaltet, und mindestens eine Erinnerung ist eingerichtet: für die Periode, den Eisprung oder einen Zyklustag.Eine Erinnerung wird erst an dem Tag gesendet, an dem sie fällig wird, vorher kommt nichts an.",
+  "settings.egress.state.webhook.armed": "Ein Endpunkt ist gespeichert, die Zustellung ist eingeschaltet, und mindestens eine Erinnerung ist eingerichtet: für die Periode, den Eisprung oder einen Zyklustag. Eine Erinnerung wird erst an dem Tag gesendet, an dem sie fällig wird, vorher kommt nichts an.",
   "settings.egress.evidence.webhook.none": "Es ist keine angenommene Zustellung verzeichnet.",
   "settings.egress.evidence.webhook.recorded": "Letzte Zustellung angenommen am",
   "settings.egress.webhook.failure.recorded": "Letzter Zustellversuch fehlgeschlagen am",
