@@ -38,8 +38,13 @@ func (handler *Handler) ExportJSON(c fiber.Ctx) error {
 	if onboardingStart := services.ExportOnboardingStart(user, from, to); onboardingStart != "" {
 		payload["last_period_start"] = onboardingStart
 	}
+	// Additive and optional: the icon, colour and hidden state of the owner's own
+	// symptoms, which the days name only. Absent when the account has none.
+	if len(days.CustomSymptoms) > 0 {
+		payload["custom_symptoms"] = days.CustomSymptoms
+	}
 	// Additive and opt-in: the completed cycles' summaries (GH #1394). Restore
-	// reads entries only, so a file carrying them restores as one without.
+	// does not read them, so a file carrying them restores as one without.
 	if exportCyclesRequested(c) {
 		summaries := days.Cycles.Summaries
 		if summaries == nil {

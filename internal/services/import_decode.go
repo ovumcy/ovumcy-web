@@ -27,26 +27,27 @@ const maxImportStringBytes = 64 << 10
 const maxImportNamesCompared = 1024
 
 type importPayloadEnvelope struct {
-	Entries importEntryList `json:"entries"`
+	Entries        importList[importEntry]         `json:"entries"`
+	CustomSymptoms importList[ExportCustomSymptom] `json:"custom_symptoms"`
 	// LastPeriodStart is the export's additive, optional onboarding start. It is
 	// kept raw so a file from an older release (field absent) and a malformed
 	// value both leave the restore of the days untouched.
 	LastPeriodStart json.RawMessage `json:"last_period_start"`
 }
 
-// importEntryList decodes the list where it stands in the file, without a copy
-// of it. err is why its entries are refused; it is kept, not returned, because
-// of a repeated key only the last value counts.
-type importEntryList struct {
-	entries []importEntry
-	err     error
+// importList decodes a list where it stands in the file, without a copy of it.
+// err is why its items are refused; it is kept, not returned, because of a
+// repeated key only the last value counts.
+type importList[T any] struct {
+	items []T
+	err   error
 }
 
-func (list *importEntryList) UnmarshalJSON(raw []byte) error {
+func (list *importList[T]) UnmarshalJSON(raw []byte) error {
 	if raw[0] != '[' && raw[0] != 'n' {
 		return errImportNotList
 	}
-	list.entries, list.err = decodeImportEntries(raw)
+	list.items, list.err = decodeImportItems[T](raw)
 	return nil
 }
 
@@ -265,41 +266,57 @@ func importStringStart(text []byte) []byte {
 	return text[:end]
 }
 
-// decodeImportPayload returns the file's onboarding start, still raw, and its
-// entries.
-func decodeImportPayload(raw []byte) (json.RawMessage, []importEntry, error) {
-	var envelope importPayloadEnvelope
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		return nil, nil, ErrImportMalformed
-	}
-	if envelope.Entries.err != nil {
-		return nil, nil, envelope.Entries.err
-	}
-	return boundImportStrings(envelope.LastPeriodStart), envelope.Entries.entries, nil
+// decodedImport is what a restore reads of a file; the onboarding start is still
+// raw.
+type decodedImport struct {
+	onboardingStart json.RawMessage
+	entries         []importEntry
+	customSymptoms  []ExportCustomSymptom
 }
 
-// decodeImportEntries refuses an over-cap list at entry MaxImportEntries+1,
-// before the rest of it is read. An entry of the wrong shape does not stop the
-// count, so an over-cap file is told it is too large whatever its entries hold.
-func decodeImportEntries(list []byte) ([]importEntry, error) {
+func decodeImportPayload(raw []byte) (decodedImport, error) {
+	var envelope importPayloadEnvelope
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return decodedImport{}, ErrImportMalformed
+	}
+	if envelope.Entries.err != nil {
+		return decodedImport{}, envelope.Entries.err
+	}
+	if envelope.CustomSymptoms.err != nil {
+		return decodedImport{}, envelope.CustomSymptoms.err
+	}
+	entries := envelope.Entries.items
+	for index := range entries {
+		entries[index].ExportJSONEntry.CycleFactors = entries[index].CycleFactors
+	}
+	return decodedImport{
+		onboardingStart: boundImportStrings(envelope.LastPeriodStart),
+		entries:         entries,
+		customSymptoms:  envelope.CustomSymptoms.items,
+	}, nil
+}
+
+// decodeImportItems refuses an over-cap list at item MaxImportEntries+1, before
+// the rest of it is read. An item of the wrong shape does not stop the count, so
+// an over-cap file is told it is too large whatever its items hold.
+func decodeImportItems[T any](list []byte) ([]T, error) {
 	if list[0] == 'n' {
 		return nil, nil
 	}
-	var entries []importEntry
+	var items []T
 	malformed := false
 	for element := range importListElements(list) {
-		if len(entries) == MaxImportEntries {
+		if len(items) == MaxImportEntries {
 			return nil, ErrImportTooLarge
 		}
-		var entry importEntry
-		if err := json.Unmarshal(boundImportStrings(element), &entry); err != nil {
+		var item T
+		if err := json.Unmarshal(boundImportStrings(element), &item); err != nil {
 			malformed = true
 		}
-		entry.ExportJSONEntry.CycleFactors = entry.CycleFactors
-		entries = append(entries, entry)
+		items = append(items, item)
 	}
 	if malformed {
 		return nil, ErrImportMalformed
 	}
-	return entries, nil
+	return items, nil
 }

@@ -365,7 +365,7 @@
   "settings.export_summary_total": "Total des entrées : %d",
   "settings.export_summary_range": "Plage de dates : du %s au %s",
   "settings.export_summary_range_empty": "Plage de dates : -",
-  "settings.export_data_hint": "Exporte uniquement les entrées suivies manuellement, et seulement en CSV ou JSON. Les prédictions (fenêtre fertile et ovulation) ne sont pas incluses.",
+  "settings.export_data_hint": "Exporte uniquement les entrées suivies manuellement, et seulement en CSV ou JSON. Les prédictions (fenêtre fertile et ovulation) ne sont pas incluses. Le fichier JSON contient aussi tous vos symptômes personnalisés, même masqués, quelles que soient les dates choisies.",
   "settings.import_title": "Restaurer depuis une sauvegarde",
   "settings.import_description": "Importez un export JSON Ovumcy précédent. Les jours que vous n'avez pas encore sont ajoutés. Les jours qu'Ovumcy a remplis de lui-même sont remplacés par ceux du fichier. Rien de ce que vous avez saisi n'est écrasé ni supprimé.",
   "settings.import_choose_file": "Choisir le fichier d'export",

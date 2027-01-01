@@ -66,6 +66,9 @@ Response body:
       "other_symptoms": ["my-custom-symptom"],
       "notes": "felt tired all afternoon"
     }
+  ],
+  "custom_symptoms": [
+    { "name": "my-custom-symptom", "icon": "🌙", "color": "#E8799F", "hidden": false }
   ]
 }
 ```
@@ -77,6 +80,7 @@ Field semantics:
 | `exported_at` | RFC 3339 string | Server time at export, in the user's timezone. |
 | `entries` | array | One entry per stored day. |
 | `last_period_start` | `YYYY-MM-DD` string, optional | The owner's stored start. An account that finished setup on this release or later also carries that day as a period entry in `entries` with the cycle-start mark; an account set up earlier may have a start no logged day carries. Present only when the account has one and the requested range includes it. Restore sets it only on an account that holds none, and not when the account already has that day without a period. |
+| `custom_symptoms` | array, optional | Top level, beside `entries`. Every custom symptom of the account, hidden and never logged ones included, **whatever date range was requested**: `name`, `icon`, `color` (`#RRGGBB`) and `hidden` (boolean). Absent when the account has none, and from an export written before it existed. See [Import](#import-restore) for what a restore does with it. |
 | `date` | `YYYY-MM-DD` string | The calendar date the day was saved under. A later change of timezone does not move it. |
 | `period` | boolean | Whether the day is marked as a period day. |
 | `flow` | string | One of `none`, `spotting`, `light`, `medium`, `heavy`. |
@@ -184,7 +188,7 @@ All four keys are always present. `date_from`/`date_to` report the **extent of t
 
 ## Import (restore)
 
-`POST /api/v1/imports/json` restores a prior JSON export back into the current account. It is the inverse of `GET /api/v1/exports/json` and consumes the exact `{ "exported_at": ..., "entries": [...] }` shape documented above (`exported_at` is ignored on import).
+`POST /api/v1/imports/json` restores a prior JSON export back into the current account. It is the inverse of `GET /api/v1/exports/json` and consumes the shape documented above (`exported_at` is ignored on import).
 
 Request: `Content-Type: application/json`, body = the raw export file; any other declared type, or none, is refused with `415 unsupported_media_type` before the body is parsed. Requires the `owner` role, a valid auth session, and a CSRF token in the `X-CSRF-Token` header — it is state-mutating, unlike the GET exports.
 
@@ -197,6 +201,8 @@ A day nobody recorded gives its place to the file's. That is a period day the au
 A `date` is read as a plain calendar date, whatever the account's time zone: a day saved under a date that zone skipped (`Pacific/Apia` had no 2011-12-30) comes back under that date, although such a day cannot be entered by hand. While the account is read in that zone, the day cannot be opened, changed or deleted on its own either; clearing the data removes it.
 
 Every field is re-validated and sanitized server-side (the file is untrusted input): a record naming a word outside a field's vocabulary (`flow`, `sex_activity`, `cervical_mucus`, `mucus_sensation`, `mucus_appearance`, `pregnancy_test`, `lh_test`, `bbt_site`, `cycle_factors`) is rejected as a whole, so its day can still be restored from a corrected file (`cervical_mucus` is judged only where it is read, in a record without `mucus_sensation` and `mucus_appearance`); an out-of-range mood or temperature is dropped from its day, `notes` is length-capped, and `cycle_start`/`is_uncertain` are cleared on non-period days. Every other `cycle_start` comes back as the file has it, with its `is_uncertain`, also when one period of the file holds two of them. Only a period in which the account already has a start keeps that one: the file's starts in it are dropped with their `is_uncertain`, and their days are restored and counted in `adjusted`. Built-in symptom flags map back to the owner's own catalog; names in `other_symptoms` are matched to existing symptoms or created as custom symptoms. A name the custom-symptom rules refuse (too long, invalid characters, a built-in name) is dropped from its day; any other failure to create one fails the whole restore. All writes are scoped to the session owner.
+
+The symptoms in `custom_symptoms` are created with their icon and colour, and hidden when the file says so, also when no day names them or the account already has every day of the file. One the account already has under that name, in any letter case and a built-in one included, stays as it is. The list is held to the rules of the symptom form: a symptom whose name they refuse is left out without a count in the answer, a missing or refused icon or colour becomes the standard one, and of a repeated name the first counts. A file without the list restores as it always did: a name in `other_symptoms` that the account lacks is created with the standard icon and colour, in view.
 
 Response `200`:
 
@@ -216,17 +222,17 @@ The caps below bound a restore. The first two surface as **two different 413 key
 | Cap | Value | Error |
 | --- | --- | --- |
 | Request body | **16 MiB** | `413 request_too_large`, enforced at the transport layer before the handler runs — the import service never sees the bytes. The restore is the only route with this cap; every other request body is capped at 256 KiB. Applies to the body as the server reads it, decompressed size included; see below. |
-| Entries per file | **20 000** | `413 import file too large`. Enforced by the import service on the parsed payload. |
+| Entries per file | **20 000** | `413 import file too large`. Enforced by the import service on the parsed payload. The same cap holds for the items of `custom_symptoms`. |
 | Stored days per account | **20 000** | `400 import file exceeds the day limit`. Counts the days the account already holds plus the days the restore would add. The same limit holds for a day added by hand (`400 stored day limit reached`). The whole file is refused and nothing is restored. An account that already holds more keeps every day and can edit, delete and export them; only new days are refused until it is under the limit again. |
-| Custom symptoms per account | **200** | `400 import file names too many new symptoms`. Counts the custom symptoms the account already holds, hidden ones included, plus the distinct `other_symptoms` names of the days the restore would add that it does not have yet. The same limit holds for a symptom added in Settings. The whole file is refused and nothing is restored — a day is never restored without the symptoms its record names. |
+| Custom symptoms per account | **200** | `400 import file names too many new symptoms`. Counts the custom symptoms the account already holds, hidden ones included, plus the distinct names it does not have yet in `custom_symptoms` and in the `other_symptoms` of the days the restore would add. The same limit holds for a symptom added in Settings. The whole file is refused and nothing is restored — a day is never restored without the symptoms its record names. |
 
 Which cap a file meets first depends on its layout. Ovumcy's own export is indented and takes roughly 1 KB per day before notes, so a very long history can reach the body limit before the entry cap. Re-serializing the file without indentation brings it back under.
 
-**An account with more than 200 custom symptoms cannot move to another account by JSON.** It may have that many from an earlier release and keeps them, but a restore of its export into an empty account is refused once the days name more than 200. Such a history moves to another server only with a [copy of the whole database](self-hosted.md#backup-and-restore-contract).
+**An account with more than 200 custom symptoms cannot move to another account by JSON.** It may have that many from an earlier release and keeps them, but its export lists them all, so a restore into an empty account is refused. Such a history moves to another server only with a [copy of the whole database](self-hosted.md#backup-and-restore-contract).
 
 **A history of more than 20 000 days cannot move to another account by JSON.** The account that already holds it keeps every day and can export them all, but a restore of that file is refused whole. Such a history moves to another server only with a [copy of the whole database](self-hosted.md#backup-and-restore-contract).
 
-**A long export is not a snapshot of one moment.** It is read part by part while it is sent, so a day saved or deleted during the download may or may not be in the file. Symptom names are read once, when the download begins: one renamed meanwhile keeps its earlier name in the whole file, and one created meanwhile comes under its own name. If the new one took a name that was in use when the download began, the download breaks off instead of giving two symptoms one name; start it again. For a file that holds everything, make no edits until the download has finished.
+**A long export is not a snapshot of one moment.** It is read part by part while it is sent, so a day saved or deleted during the download may or may not be in the file. Symptoms are read once, when the download begins: one renamed meanwhile keeps its earlier name in the whole file, `custom_symptoms` has the icon, colour and hidden state of that moment, and one created meanwhile comes under its own name in its days but is not in the list. If the new one took a name that was in use when the download began, the download breaks off instead of giving two symptoms one name; start it again. For a file that holds everything, make no edits until the download has finished.
 
 **Compressed requests (`Content-Encoding: gzip`/`deflate`/`br`/`zstd`) are bounded by the same 16 MiB, applied twice.** The raw bytes on the wire are capped regardless of encoding, so a compressed body that is itself over 16 MiB is refused while the request is read. A well-compressed body can stay under that on the wire and still expand past 16 MiB, so the cap is applied a second time to the **decompressed** stream, and a body that crosses it is refused there too. Either way the answer is the same `413 request_too_large` and the restore never starts: the import service is never handed a partial or substituted payload, so an oversized upload is never reported as a malformed file. Uncompressed requests only ever meet the first check — their wire size and parsed size are the same number. Every other route holds a compressed body to its own 256 KiB the same two ways, and so does a restore sent without a valid session (a cookie that merely carries the session cookie's name, or an expired one, does not count), so a small compressed upload cannot expand to the restore's 16 MiB anywhere else.
 
@@ -265,4 +271,4 @@ When converting:
 
 The JSON entry shape and CSV columns are stable across Ovumcy patch and minor releases. Breaking changes (renaming or removing a field, changing the value vocabulary, reordering CSV columns) ship in a major release with a migration note in `CHANGELOG.md`. Adding a new field to the JSON entry or a new column at the end of the CSV is non-breaking and does not trigger a major bump.
 
-The wrapping JSON shape (`exported_at` / `entries`) follows the same rule.
+The wrapping JSON shape (`exported_at` / `entries` and the optional `last_period_start`, `custom_symptoms` and `cycles`) follows the same rule.

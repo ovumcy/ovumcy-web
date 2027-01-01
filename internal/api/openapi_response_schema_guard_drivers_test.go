@@ -474,6 +474,7 @@ func openAPIResponseSchemaGuardTable() []openAPIResponseSchemaGuardEntry {
 		{operation: "GET /api/v1/exports/json", drive: func(t *testing.T) (int, []byte) {
 			owner := newSchemaGuardOwner(t)
 			owner.seedDay(t, schemaGuardDay(2))
+			owner.seedSymptom(t)
 			return owner.send(t, http.MethodGet, "/api/v1/exports/json?cycles=1", nil)
 		}},
 		{operation: "POST /api/v1/imports/json", drive: func(t *testing.T) (int, []byte) {

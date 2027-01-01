@@ -60,22 +60,45 @@ func FuzzImportPayload(f *testing.F) {
 		` { "entries" : [ { "date" : "2026-02-17" , "other_symptoms" : [ "a]" , "b\"," , "c  d" , "c d" ] } , null ] } `,
 		`{"entries":[{"date":"2026-02-17","other_symptoms":["\\","\"x\"",{"a":[1,2]}],"cycle_factors":[ ]}]}`,
 		"{\"entries\":[{\"date\":\"2026-02-17\",\"other_symptoms\":[\"a\xffb\"],\"notes\":\"\xff\"}]}",
+		`{"custom_symptoms":[{"name":"Ache","icon":"x","color":"#112233","hidden":true},{"name":" aCHE "},{"name":"<b>","icon":"?","color":"red"}]}`,
+		`{"entries":[],"custom_symptoms":[null,{},{"name":"a\u0000"},{"Name":"b","HIDDEN":true,"extra":[1]}]}`,
+		`{"custom_symptoms":"x"}`,
+		`{"custom_symptoms":null}`,
+		`{"custom_symptoms":["x"]}`,
+		`{"custom_symptoms":[{"hidden":1}]}`,
+		`{"custom_symptoms":[1],"custom_symptoms":[{"name":"a"}]}`,
+		`{"custom_symptoms":[{"name":"a","icon":"x"},{"name":"b"}],"custom_symptoms":[{"name":"c"}]}`,
+		"{\"custom_symptoms\":[{\"name\":\"a\xff\",\"icon\":\"\xff\",\"color\":\"\xff\"}]}",
 	} {
 		f.Add([]byte(seed))
 	}
 	service := &ImportService{}
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		start, entries, err := decodeImportPayload(raw)
-		requireSameAsWholeFileDecode(t, raw, start, entries, err)
+		file, err := decodeImportPayload(raw)
+		requireSameAsWholeFileDecode(t, raw, file, err)
 		if err != nil {
 			if !errors.Is(err, ErrImportMalformed) && !errors.Is(err, ErrImportTooLarge) {
 				t.Fatalf("decodeImportPayload returned an unexpected error %v", err)
 			}
 			return
 		}
-		planned, rejected := service.planEntries(entries)
-		if len(planned)+rejected != len(entries) {
-			t.Fatalf("planned %d + rejected %d != %d entries", len(planned), rejected, len(entries))
+		named := make(map[string]struct{})
+		for _, symptom := range planCustomSymptoms(file.customSymptoms) {
+			key := normalizeSymptomNameKey(symptom.Name)
+			if _, again := named[key]; again {
+				t.Fatalf("symptom %q planned twice", symptom.Name)
+			}
+			named[key] = struct{}{}
+			_, nameErr := normalizeSymptomNameInput(symptom.Name)
+			_, iconErr := normalizeSymptomIconInput(symptom.Icon)
+			_, colorErr := resolveSymptomColorInput(symptom.Color, "")
+			if err := errors.Join(nameErr, iconErr, colorErr); err != nil {
+				t.Fatalf("planned a symptom the form refuses: %+v: %v", symptom, err)
+			}
+		}
+		planned, rejected := service.planEntries(file.entries)
+		if len(planned)+rejected != len(file.entries) {
+			t.Fatalf("planned %d + rejected %d != %d entries", len(planned), rejected, len(file.entries))
 		}
 		seen := make(map[string]struct{}, len(planned))
 		for _, day := range planned {
@@ -105,14 +128,16 @@ func FuzzImportPayload(f *testing.F) {
 
 // requireSameAsWholeFileDecode holds the entry-by-entry decode to a plain
 // decode of the whole file: the same files are refused, and an accepted one
-// gives the same days, words and symptom names.
-func requireSameAsWholeFileDecode(t *testing.T, raw []byte, start json.RawMessage, entries []importEntry, err error) {
+// gives the same days, words, symptom names and listed symptoms.
+func requireSameAsWholeFileDecode(t *testing.T, raw []byte, file decodedImport, err error) {
 	t.Helper()
 	if errors.Is(err, ErrImportTooLarge) {
 		return
 	}
+	start, entries := file.onboardingStart, file.entries
 	var whole struct {
 		Entries         []json.RawMessage `json:"entries"`
+		CustomSymptoms  []json.RawMessage `json:"custom_symptoms"`
 		LastPeriodStart json.RawMessage   `json:"last_period_start"`
 	}
 	wholeErr := json.Unmarshal(raw, &whole)
@@ -120,6 +145,12 @@ func requireSameAsWholeFileDecode(t *testing.T, raw []byte, start json.RawMessag
 	for i, entry := range whole.Entries {
 		if entryErr := json.Unmarshal(entry, &want[i]); entryErr != nil {
 			wholeErr = entryErr
+		}
+	}
+	wantSymptoms := make([]ExportCustomSymptom, len(whole.CustomSymptoms))
+	for i, symptom := range whole.CustomSymptoms {
+		if symptomErr := json.Unmarshal(symptom, &wantSymptoms[i]); symptomErr != nil {
+			wholeErr = symptomErr
 		}
 	}
 	if (err != nil) != (wholeErr != nil) {
@@ -130,6 +161,9 @@ func requireSameAsWholeFileDecode(t *testing.T, raw []byte, start json.RawMessag
 	}
 	if len(entries) != len(want) || !bytes.Equal(start, whole.LastPeriodStart) {
 		t.Fatalf("%q: %d entries and start %q, want %d and %q", raw, len(entries), start, len(want), whole.LastPeriodStart)
+	}
+	if !slices.Equal(file.customSymptoms, wantSymptoms) {
+		t.Fatalf("%q: listed symptoms %+v, want %+v", raw, file.customSymptoms, wantSymptoms)
 	}
 	for i := range want {
 		got := entries[i].ExportJSONEntry

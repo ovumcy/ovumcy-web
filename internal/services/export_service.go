@@ -248,7 +248,7 @@ func (service *ExportService) LoadDataForRange(ctx context.Context, userID uint,
 
 	names := service.names
 	if names == nil {
-		names, err = readExportSymptomNames(ctx, service.symptoms, userID)
+		names, _, err = readExportSymptomNames(ctx, service.symptoms, userID)
 	} else {
 		err = names.addNamedBy(ctx, service.symptoms, userID, logs)
 	}
