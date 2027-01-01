@@ -36,6 +36,15 @@ var upgradeReleases = []upgradeRelease{
 // storedDay is a calendar day without a time.
 type storedDay string
 
+// daysComparedInQueries are the days SQL compares: they must be stored as their
+// UTC midnight. One that kept another offset reads as the same day, but a range
+// query can miss it, and the next save of that day then adds a second entry.
+var daysComparedInQueries = map[string]bool{"daily_logs.date": true, "users.last_period_start": true}
+
+func midnightUTC(day time.Time) time.Time {
+	return time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
+}
+
 // notMeasured is a day without a temperature: 0 up to release 1.5.0, NULL
 // since migration 024.
 type notMeasured struct{}
@@ -575,9 +584,14 @@ func assertUpgradedRecords(t *testing.T, start string, database *gorm.DB, releas
 		for index, row := range rows {
 			for _, column := range columns {
 				want := table.expectedAfterUpgrade(t, row, column, oldColumns[table.name])
-				if got := stored[index][column]; !sameStoredValue(got, want) {
+				got := stored[index][column]
+				if !sameStoredValue(got, want) {
 					t.Errorf("%s: after the upgrade from %s, %s.%s of row %v is %#v, want %#v",
 						start, release.name, table.name, column, row.values[table.key], got, want)
+				}
+				if day, ok := got.(time.Time); ok && daysComparedInQueries[table.name+"."+column] && !day.Equal(midnightUTC(day)) {
+					t.Errorf("%s: after the upgrade from %s, %s.%s of row %v is %v, want the UTC midnight of that day",
+						start, release.name, table.name, column, row.values[table.key], day)
 				}
 				compared++
 			}
@@ -627,10 +641,10 @@ func sameStoredValue(got any, want any) bool {
 		}
 		return false
 	case storedDay:
-		// A day is stored as its UTC midnight. One that kept another offset
-		// reads the same, and the next save of that day adds a second entry.
+		// Midnight in the offset it was stored with: the day services.CalendarDay
+		// reads from it.
 		stored, ok := got.(time.Time)
-		return ok && stored.UTC().Format(time.DateTime) == string(want)+" 00:00:00"
+		return ok && stored.Format(time.DateTime) == string(want)+" 00:00:00"
 	case time.Time:
 		stored, ok := got.(time.Time)
 		return ok && stored.Equal(want)
