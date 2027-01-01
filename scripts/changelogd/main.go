@@ -20,12 +20,16 @@
 //	    fragment must be valid and must not repeat another fragment byte for
 //	    byte (after trimming); assemble refuses the same. Independently of either, a CHANGELOG.md edit
 //	    that is neither assembly nor confined to an already-released section
-//	    fails. Exit 0 when the gate passes, 1 when it fails.
+//	    fails, and so does a released section after 3.1.0 that carries a
+//	    breaking entry without raising the major number. Exit 0 when the gate
+//	    passes, 1 when it fails.
 //
 //	changelogd assemble -version X.Y.Z [-date YYYY-MM-DD]
 //	    Run by hand at release time. Folds every accumulated fragment, plus
 //	    whatever is still frozen under "## [Unreleased]", into a new released
-//	    section and deletes the consumed fragments.
+//	    section and deletes the consumed fragments. Refuses, before it writes
+//	    anything, a version that does not raise the major number while an entry
+//	    is breaking.
 //
 // Exit codes follow scripts/patchcov: 0 pass, 1 the gate itself failing, 2 for
 // tool breakage (git unavailable, unreadable files, bad flags).
@@ -205,13 +209,14 @@ func check(root, baseRef, headRef string, git gitRunner) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("diff %s against %s: %w", changelogFile, baseRef, err)
 	}
-	var offending []string
+	var offending, breaking []string
 	assembly := false
 	if strings.TrimSpace(changelogDiff) != "" {
 		current, showErr := git(root, "show", "HEAD:"+changelogFile)
 		if showErr != nil {
 			return "", fmt.Errorf("read %s at HEAD: %w", changelogFile, showErr)
 		}
+		breaking = breakingReleaseProblems(current, lastUncheckedRelease)
 		assembly = addsReleaseHeading(changelogDiff, current)
 		if !assembly {
 			// The diff's old-side positions belong to the merge base, so the released
@@ -253,8 +258,8 @@ func check(root, baseRef, headRef string, git gitRunner) (string, error) {
 		}
 	}
 
-	if len(fragmentProblems) > 0 || len(duplicates) > 0 || len(offending) > 0 || len(removed) > 0 {
-		var report []string
+	if len(fragmentProblems) > 0 || len(duplicates) > 0 || len(offending) > 0 || len(removed) > 0 || len(breaking) > 0 {
+		report := breaking
 		if len(duplicates) > 0 {
 			report = append(report, duplicateFragmentHelp(duplicates))
 		}
@@ -820,6 +825,16 @@ func assemble(root, version, date string) (string, error) {
 
 	if len(merged) == 0 {
 		return "", fmt.Errorf("%w: no fragments in %s/ and no entries frozen under \"## [Unreleased]\" in %s", errNothingToRelease, fragmentDir, changelogFile)
+	}
+
+	var breaks []string
+	for _, section := range sectionOrder {
+		for _, body := range merged[section] {
+			breaks = append(breaks, breakingEntries(append([]string{section}, strings.Split(body, "\n")...))...)
+		}
+	}
+	if problem := breakingProblem(version, previousRelease(tail), breaks); problem != "" {
+		return "", errors.New(strings.TrimRight(problem, "\n"))
 	}
 
 	out := renderChangelog(head, tail, merged, version, date)
