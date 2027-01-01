@@ -166,6 +166,37 @@ func TestEveryShardMustHaveWork(t *testing.T) {
 	}
 }
 
+func TestRunPrintsTheShardAndReportsItsSize(t *testing.T) {
+	listing := strings.Join(synthesisedListing(5), "\n") + "\nok  \ta/one\t0.1s\n"
+	var log strings.Builder
+	pattern, err := run([]string{"-shard=2", "-of=2"}, strings.NewReader(listing), &log)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if want := BuildRunRegexp(synthesisedListing(5), 2, 2); pattern != want {
+		t.Errorf("run = %q, want %q", pattern, want)
+	}
+	if want := "racepartition: shard 2/2 selects 2 of 5 tests\n"; log.String() != want {
+		t.Errorf("run reported %q, want %q", log.String(), want)
+	}
+
+	for name, testCase := range map[string]struct {
+		args    []string
+		listing string
+	}{
+		"an unknown flag":         {[]string{"-nope"}, listing},
+		"no shard count":          {[]string{"-shard=1"}, listing},
+		"a shard past the last":   {[]string{"-shard=3", "-of=2"}, listing},
+		"no shard":                {[]string{"-of=2"}, listing},
+		"a listing it can't read": {[]string{"-shard=1", "-of=2"}, "FAIL\ta/one [build failed]\n"},
+		"fewer tests than shards": {[]string{"-shard=1", "-of=6"}, listing},
+	} {
+		if pattern, err := run(testCase.args, strings.NewReader(testCase.listing), &log); err == nil || pattern != "" {
+			t.Errorf("%s: run = %q, %v, want a refusal and no pattern", name, pattern, err)
+		}
+	}
+}
+
 // A name carrying a regexp metacharacter would change the alternation's
 // meaning, so it is refused rather than escaped.
 func TestReadNamesRefusesAMetacharacterName(t *testing.T) {
