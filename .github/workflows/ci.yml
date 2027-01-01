@@ -595,7 +595,9 @@ jobs:
       # THIRD_PARTY_LICENSES.md's Go-module section is generated, and a
       # generated compliance list drifts the day a dependency moves: this
       # regenerates the report over the SHIPPED binary's build graph and
-      # refuses a tree whose committed block disagrees. The graph is pinned to
+      # refuses a tree whose committed block disagrees, or whose
+      # THIRD_PARTY_LICENSE_TEXTS.txt is not the license files of the pinned
+      # modules. The graph is pinned to
       # the Dockerfile's build environment (GOOS=linux, CGO_ENABLED=0) because
       # the graph is GOOS-dependent — measured 2026-08-28:
       # github.com/ncruces/go-strftime enters only off-linux, so a table
@@ -1389,7 +1391,7 @@ jobs:
           #                   below.
           compiled_re='(\.go$|^go\.mod$|^go\.sum$|^\.github/)'
           runbook_re='^docs/self-hosted\.md$'
-          licenses_re='^THIRD_PARTY_LICENSES\.md$'
+          licenses_re='^(LICENSE|THIRD_PARTY_LICENSES\.md)$'
           doc_reader_re='^(docs/(openapi\.yaml|SECURITY_INVARIANTS\.md|gdpr\.md|notifications\.md|oidc\.md|security/|examples/)|\.clusterfuzzlite/build\.sh$|README\.md$|CHANGELOG\.md$|SECURITY\.md$|changelog\.d/|e2e/auth-oidc\.spec\.ts$)'
 
           # The list arrives as a file the diff action wrote, never through
@@ -2376,6 +2378,13 @@ jobs:
           # probe so a storage blip cannot restart the container.
           docker exec "$cid" /app/ovumcy healthcheck
           docker exec "$cid" /app/ovumcy readycheck
+
+          # The licenses of the image, byte for byte this commit's files.
+          licenses="$(mktemp -d)"
+          docker cp "$cid:/usr/share/licenses/ovumcy/." "$licenses"
+          for file in LICENSE THIRD_PARTY_LICENSES.md THIRD_PARTY_LICENSE_TEXTS.txt; do
+            cmp "$file" "$licenses/$file"
+          done
 
           echo "image smoke OK: unmounted and tmpfs fences refused + recreation kept continuity + healthz + readyz + login + static ($asset) + in-container healthcheck/readycheck"
 

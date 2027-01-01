@@ -78,6 +78,8 @@ COPY --from=runtime-assets --chown=10001:10001 --chmod=0700 /app/data /app/data
 # and the next start would read the database as a restored backup.
 COPY --from=runtime-assets --chown=10001:10001 --chmod=0700 /app/fence /app/fence
 COPY --from=builder --chown=0:0 --chmod=0755 /out/ovumcy /app/ovumcy
+# The release archives carry the same three files (release-binaries.yml).
+COPY --chown=0:0 --chmod=0644 LICENSE THIRD_PARTY_LICENSES.md THIRD_PARTY_LICENSE_TEXTS.txt /usr/share/licenses/ovumcy/
 
 USER 10001:10001
 

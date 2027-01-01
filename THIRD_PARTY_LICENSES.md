@@ -6,6 +6,12 @@ the binary, the web assets embedded via `go:embed`, and the data files the runti
 image ships — along with their licenses. The Go-module section is generated from the build
 graph and verified in CI, so a dependency change cannot silently un-true the list.
 
+[THIRD_PARTY_LICENSE_TEXTS.txt](THIRD_PARTY_LICENSE_TEXTS.txt) holds the license files of those Go
+modules and of the Go standard library themselves, word for word. This file, that one and `LICENSE`
+are in `/usr/share/licenses/ovumcy/` of the container image and beside the binary in every release
+archive, from the first release after v3.1.0; earlier archives carry `LICENSE` alone, and earlier
+images none of the three.
+
 ## Go modules (statically linked into the binary)
 
 Every third-party package below is compiled into the `ovumcy` binary that the release
@@ -15,9 +21,8 @@ the Dockerfile's build environment; the graph is GOOS-dependent, so a host-OS gr
 by a row) — the pinned tool version and the exact commands live in the
 *Licenses inventory matches the dependency graph* step of `.github/workflows/ci.yml` and in the
 script's usage header — and CI regenerates the report and refuses a stale committed block. Each
-*license text* link points at the license file of the pinned module version (MIT, BSD-3-Clause
-and Apache-2.0 notice obligations are met by this inventory together with the linked upstream
-texts). A row is named by the deepest common ancestor of the packages sharing one license
+*license text* link points at the license file of the pinned module version, which
+`THIRD_PARTY_LICENSE_TEXTS.txt` repeats together with any notice file beside it. A row is named by the deepest common ancestor of the packages sharing one license
 file, so a row can name a subpackage (`golang.org/x/net/idna`) or appear beside its parent
 (`…/brotli` and `…/brotli/flate`) when a repository carries more than one license.
 
@@ -172,6 +177,9 @@ The `FROM scratch` runtime image copies these data artifacts out of an Alpine st
   user, written in the assets stage on top of the base files from Alpine's `alpine-baselayout`
   package (GPL-2.0-only). They are configuration data rather than program code, listed for the
   same completeness as the rest.
+- **`/etc/os-release`** (from Alpine's `alpine-release` package) and **`/lib/apk/db/installed`**
+  (the two entries for `tzdata` and `ca-certificates`, cut from the package database): they tell a
+  vulnerability scanner which packages the two data files above come from.
 
 None of these is compiled into the binary; all ship in the container image and are listed here
 for the completeness the scope sentence above promises.

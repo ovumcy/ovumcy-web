@@ -163,10 +163,11 @@ jobs:
             # and locale JSON — non-Go data the image ships, unlike
             # gosec/govulncheck above), migrations/, and web/ — web/embed.go
             # and web/static/ both — minus web/src/ and *_test.go, which
-            # .dockerignore keeps out of the build context. scripts/ciguards
+            # .dockerignore keeps out of the build context, and the license
+            # files at the root. scripts/ciguards
             # derives that set from the Dockerfile and .dockerignore and
             # holds this gate to every tracked file in it.
-            trivyimage_changes="$(printf '%s\n' "$files" | grep -vE '_test\.go$|^web/src/' | grep -E '^(Dockerfile(\..*)?|\.dockerignore)$|^go\.(mod|sum)$|^cmd/|^internal/|^migrations/|^web/' || true)"
+            trivyimage_changes="$(printf '%s\n' "$files" | grep -vE '_test\.go$|^web/src/' | grep -E '^(Dockerfile(\..*)?|\.dockerignore)$|^go\.(mod|sum)$|^LICENSE$|^THIRD_PARTY_LICENSE(S\.md|_TEXTS\.txt)$|^cmd/|^internal/|^migrations/|^web/' || true)"
 
             if [ -n "$workflow_changed" ]; then
               verdict="security.yml or the diff action it lists with changed: running every scanner."
