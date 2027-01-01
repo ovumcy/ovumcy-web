@@ -912,7 +912,7 @@
   "settings.tracking.show_cycle_factors": "Show cycle factors",
   "settings.tracking.show_notes_field": "Show notes section",
   "settings.tracking.show_historical_phases": "Show fertile windows on past cycles",
-  "settings.tracking.show_historical_phases_hint": "Paint ovulation, fertility peak, and pre-fertile markers on past completed cycles in the calendar, derived from your logged cycle starts.",
+  "settings.tracking.show_historical_phases_hint": "Paint ovulation, fertility peak, and pre-fertile markers on past completed cycles in the calendar, derived from your logged cycle starts and, where they confirmed a shift, your temperatures.",
   "settings.tracking.temperature_unit": "BBT unit",
   "settings.tracking.temperature_unit_celsius": "Celsius",
   "settings.tracking.temperature_unit_fahrenheit": "Fahrenheit",

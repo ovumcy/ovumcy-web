@@ -277,16 +277,24 @@ func PredictCycleWindow(periodStart time.Time, cycleLength int, lutealPhase int)
 		return CycleWindowPrediction{}
 	}
 
+	window := cycleWindowEndingAt(periodStart, ovulationDate)
+	window.OvulationExact = ovulationExact
+	return window
+}
+
+// cycleWindowEndingAt is the window of a known ovulation day: the day and the
+// five before it, never earlier than periodStart.
+func cycleWindowEndingAt(periodStart time.Time, ovulationDate time.Time) CycleWindowPrediction {
 	fertilityStart := ovulationDate.AddDate(0, 0, -5)
 	if fertilityStart.Before(periodStart) {
-		fertilityStart = periodStartDay
+		fertilityStart = dateOnly(periodStart)
 	}
 
 	return CycleWindowPrediction{
 		OvulationDate:        ovulationDate,
 		FertilityWindowStart: fertilityStart,
 		FertilityWindowEnd:   ovulationDate,
-		OvulationExact:       ovulationExact,
+		OvulationExact:       true,
 		Calculable:           true,
 	}
 }

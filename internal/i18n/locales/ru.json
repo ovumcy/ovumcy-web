@@ -948,7 +948,7 @@
   "settings.tracking.show_cycle_factors": "Показывать факторы цикла",
   "settings.tracking.show_notes_field": "Показывать раздел заметок",
   "settings.tracking.show_historical_phases": "Показывать фертильные окна для прошлых циклов",
-  "settings.tracking.show_historical_phases_hint": "Отображает овуляцию, пик фертильности и метки перед фертильным окном для завершённых циклов в календаре, исходя из зарегистрированных начал циклов.",
+  "settings.tracking.show_historical_phases_hint": "Отображает овуляцию, пик фертильности и метки перед фертильным окном для завершённых циклов в календаре, исходя из зарегистрированных начал циклов и температур, если они подтвердили подъём.",
   "settings.tracking.temperature_unit": "Единица БТТ",
   "settings.tracking.temperature_unit_celsius": "Цельсий",
   "settings.tracking.temperature_unit_fahrenheit": "Фаренгейт",

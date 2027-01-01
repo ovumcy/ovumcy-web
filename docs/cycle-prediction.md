@@ -352,6 +352,15 @@ These are the exact cases asserted by the reference tests.
   no surface may present it as evidence of a personalised luteal phase.
   Individual luteal phases vary (commonly 11–17 days), which is one reason
   predictions remain estimates.
+- **The ovulation drawn on a completed cycle** ("Show fertile windows on past
+  cycles") has one rule for the calendar and the cycle stack
+  (`locatePastCycleOvulation`): the day before the first elevated temperature
+  where the cycle's own readings confirm a shift, as the history table counts it;
+  nothing where they answer "no shift"; otherwise the estimate of Step 2 with the
+  luteal phase above, and nothing where that luteal phase does not fit the cycle.
+  While temperatures are not tracked only the estimate applies (regression:
+  `TestPastOvulationIsTheDayTheTemperaturesNamedOnEverySurface`,
+  `TestPastOvulationThatDoesNotFitTheCycleIsNotDrawn`).
 - For irregular cycles the app widens the prediction into a range rather than a
   single date. The range and variability statistics (shortest/longest cycle and
   the sample standard deviation) are computed over the same recent-cycle window

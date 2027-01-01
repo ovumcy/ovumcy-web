@@ -344,7 +344,8 @@ func TestStatsCycleRibbonFertileWindowIsCalendarBound(t *testing.T) {
 				PeriodLength: 5,
 			}
 
-			row := statsCycleRibbonRow(span, 28, 14, true, map[string]bool{})
+			window := locatePastCycleOvulation(nil, span.Start, span.NextStart, 14, false, location).Window
+			row := statsCycleRibbonRow(span, 28, window, true, map[string]bool{})
 
 			// Cycle length 28, luteal 14 → ovulation on day 14, fertile window
 			// days 9..14 (ovulation minus five days through ovulation itself).

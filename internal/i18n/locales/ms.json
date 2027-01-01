@@ -876,7 +876,7 @@
   "settings.tracking.show_cycle_factors": "Tunjukkanfaktor kitaran",
   "settings.tracking.show_notes_field": "Tunjukkanbahagian nota",
   "settings.tracking.show_historical_phases": "Tunjukkantempoh subur pada kitaran lalu",
-  "settings.tracking.show_historical_phases_hint": "Lukis penanda ovulasi, puncak kesuburan dan pra-subur pada kitaran selesai yang lalu dalam kalendar, berdasarkan permulaan kitaran yang anda rekodkan.",
+  "settings.tracking.show_historical_phases_hint": "Lukis penanda ovulasi, puncak kesuburan dan pra-subur pada kitaran selesai yang lalu dalam kalendar, berdasarkan permulaan kitaran yang anda rekodkan dan suhu anda jika suhu itu mengesahkan peralihan.",
   "settings.tracking.temperature_unit": "Unit BBT",
   "settings.tracking.temperature_unit_celsius": "Celsius",
   "settings.tracking.temperature_unit_fahrenheit": "Fahrenheit",
