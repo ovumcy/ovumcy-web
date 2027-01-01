@@ -418,14 +418,15 @@ test.describe('Stats: history statements', () => {
     //      CompletedCycleTrendLengths counts only starts strictly before today,
     //      so four cycle starts have to precede today;
     //   2. the recurrence family needs three closed cycles whose luteal phase
-    //      holds a logged day.
+    //      holds a logged day, and counts only a cycle long enough to place an
+    //      ovulation in: 19 days with the default luteal length of 14.
     // Onboarding can anchor no deeper than today-60, so lay starts at -60,
-    // -42, -22 and -2: cycles of 18, 20 and 20 days, all comfortably above the
+    // -41, -22 and -2: cycles of 19, 19 and 20 days, all comfortably above the
     // short-gap confirmation boundary.
     await registerAndOnboardWithStartDaysAgo(page, 'stats-statements', 60);
     const today = isoToday();
 
-    await markCycleStartViaAPI(page, shiftISODate(today, -42));
+    await markCycleStartViaAPI(page, shiftISODate(today, -41));
     await markCycleStartViaAPI(page, shiftISODate(today, -22));
     await markCycleStartViaAPI(page, shiftISODate(today, -2));
 
@@ -440,11 +441,11 @@ test.describe('Stats: history statements', () => {
     const symptomID = Number(symptomIDRaw);
 
     // Cycle day 10 of each closed cycle. With a 5-day period and cycles of
-    // 18-20 days the ovulation day lands on day 4-6, so day 10 is luteal in
+    // 19-20 days the ovulation day lands on day 5-6, so day 10 is luteal in
     // every one of them — and it sits past the auto-period-fill window, so the
     // JSON PUT never clears a period flag.
     const csrf = await csrfToken(page);
-    for (const offset of [-51, -33, -13]) {
+    for (const offset of [-51, -32, -13]) {
       const response = await page.request.put(`/api/v1/days/${shiftISODate(today, offset)}`, {
         headers: {
           ...apiOriginHeader(page),
