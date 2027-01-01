@@ -912,7 +912,7 @@
   "settings.tracking.show_cycle_factors": "Vis cyklusfaktorer",
   "settings.tracking.show_notes_field": "Vis sektionen Noter",
   "settings.tracking.show_historical_phases": "Vis frugtbare vinduer i tidligere cyklusser",
-  "settings.tracking.show_historical_phases_hint": "Viser ægløsning, de mest frugtbare dage og dagene op til det frugtbare vindue for dine tidligere cyklusser i kalenderen. Det beregnes ud fra de cyklusstarter, du har registreret.",
+  "settings.tracking.show_historical_phases_hint": "Viser ægløsning, de mest frugtbare dage og dagene op til det frugtbare vindue for dine tidligere cyklusser i kalenderen. Det beregnes ud fra de cyklusstarter, du har registreret, og ud fra dine temperaturer, hvor de har bekræftet en stigning.",
   "settings.tracking.temperature_unit": "Enhed for BBT",
   "settings.tracking.temperature_unit_celsius": "Celsius",
   "settings.tracking.temperature_unit_fahrenheit": "Fahrenheit",

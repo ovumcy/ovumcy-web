@@ -912,7 +912,7 @@
   "settings.tracking.show_cycle_factors": "Zyklusfaktoren anzeigen",
   "settings.tracking.show_notes_field": "Notizbereich anzeigen",
   "settings.tracking.show_historical_phases": "Fruchtbare Fenster vergangener Zyklen anzeigen",
-  "settings.tracking.show_historical_phases_hint": "Markiert Eisprung, Fruchtbarkeitsspitze und prä-fruchtbare Tage abgeschlossener Zyklen im Kalender, abgeleitet aus Ihren protokollierten Zyklusstarts.",
+  "settings.tracking.show_historical_phases_hint": "Markiert Eisprung, Fruchtbarkeitsspitze und prä-fruchtbare Tage abgeschlossener Zyklen im Kalender, abgeleitet aus Ihren protokollierten Zyklusstarts und, wo sie einen Anstieg bestätigt haben, aus Ihren Temperaturen.",
   "settings.tracking.temperature_unit": "Basaltemperatur-Einheit",
   "settings.tracking.temperature_unit_celsius": "Celsius",
   "settings.tracking.temperature_unit_fahrenheit": "Fahrenheit",

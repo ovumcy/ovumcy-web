@@ -322,20 +322,6 @@ func bbtSeriesAssessable(readings int, cycleLength int) bool {
 	return readings >= bbtAssessableMinReadings && readings*3 >= cycleLength*2
 }
 
-// CompletedCycleWithoutTemperatureShift reports whether a completed cycle
-// [cycleStart, nextStart) has an assessable detection series in which the shared
-// detector confirms no shift. It is a statement about the recorded
-// temperatures, never a diagnosis: such a cycle contributes no luteal sample
-// and its inferred ovulation marks come off the stats stack.
-func CompletedCycleWithoutTemperatureShift(logs []models.DailyLog, cycleStart time.Time, nextStart time.Time, location *time.Location) bool {
-	points := collectCycleBBTPoints(logs, cycleStart, nextStart, location)
-	if !bbtSeriesAssessable(len(points), CalendarDaysBetween(cycleStart, nextStart)) {
-		return false
-	}
-	_, found := ovulationDateFromBBTPoints(points, cycleStart)
-	return !found
-}
-
 // inferObservedOvulationDate is a completed cycle's observed ovulation: the
 // detector's day, else the peak-type mucus day — unless the temperatures were
 // recorded densely enough to answer and answered "no shift". The mucus

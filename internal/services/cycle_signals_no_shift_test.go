@@ -53,7 +53,7 @@ func noShiftFixture(t *testing.T, flatDays int) ([]models.DailyLog, time.Time) {
 
 func TestNoShiftCompletedCycleContributesNoLutealSample(t *testing.T) {
 	logs, third := noShiftFixture(t, 19)
-	if !CompletedCycleWithoutTemperatureShift(logs, third, third.AddDate(0, 0, 28), time.UTC) {
+	if !locatePastCycleOvulation(sortDailyLogs(logs), third, third.AddDate(0, 0, 28), 14, true, time.UTC).NoTemperatureShift {
 		t.Fatal("expected 19 flat readings over 28 days to read as a cycle without a shift")
 	}
 	luteal, refined := InferUserLutealPhase(logs, time.UTC, BoundaryContext{})
@@ -64,7 +64,7 @@ func TestNoShiftCompletedCycleContributesNoLutealSample(t *testing.T) {
 
 func TestSparseCompletedCycleKeepsTheEggWhiteFallback(t *testing.T) {
 	logs, third := noShiftFixture(t, 18)
-	if CompletedCycleWithoutTemperatureShift(logs, third, third.AddDate(0, 0, 28), time.UTC) {
+	if locatePastCycleOvulation(sortDailyLogs(logs), third, third.AddDate(0, 0, 28), 14, true, time.UTC).NoTemperatureShift {
 		t.Fatal("18 readings over 28 days are too sparse to call the cycle shift-free")
 	}
 	luteal, refined := InferUserLutealPhase(logs, time.UTC, BoundaryContext{})
@@ -79,7 +79,7 @@ func TestShiftedCycleIsNeverCalledShiftFree(t *testing.T) {
 	for offset := 6; offset < 8; offset++ {
 		logs = append(logs, models.DailyLog{Date: origin.AddDate(0, 0, offset), BBT: new(36.20)})
 	}
-	if CompletedCycleWithoutTemperatureShift(logs, origin, origin.AddDate(0, 0, 13), time.UTC) {
+	if locatePastCycleOvulation(sortDailyLogs(logs), origin, origin.AddDate(0, 0, 13), 14, true, time.UTC).NoTemperatureShift {
 		t.Fatal("a dense cycle with a confirmed shift must not read as shift-free")
 	}
 }

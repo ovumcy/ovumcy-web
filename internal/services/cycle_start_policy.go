@@ -219,7 +219,11 @@ func potentialImplantationGapDays(user *models.User, logs []models.DailyLog, tar
 	}
 	// codecov:ignore:end
 
-	window := PredictCycleWindow(previousStart, cycleLength, stats.LutealPhase)
+	// The owner's own luteal length where the history has one, as every other
+	// projection uses; BuildCycleStats alone answers the default. The running
+	// cycle has no end yet, so its ovulation stays a projection here.
+	lutealPhase, _ := InferUserLutealPhase(filtered, targetDay.Location(), boundaryCtx)
+	window := PredictCycleWindow(previousStart, cycleLength, lutealPhase)
 	if !window.Calculable || window.OvulationDate.IsZero() {
 		return 0, false
 	}

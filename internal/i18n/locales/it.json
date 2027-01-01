@@ -912,7 +912,7 @@
   "settings.tracking.show_cycle_factors": "Mostra fattori del ciclo",
   "settings.tracking.show_notes_field": "Mostra sezione note",
   "settings.tracking.show_historical_phases": "Mostra finestre fertili sui cicli passati",
-  "settings.tracking.show_historical_phases_hint": "Disegna ovulazione, picco di fertilità e marcatori pre-fertili sui cicli completati passati nel calendario, derivati dagli inizi ciclo registrati.",
+  "settings.tracking.show_historical_phases_hint": "Disegna ovulazione, picco di fertilità e marcatori pre-fertili sui cicli completati passati nel calendario, derivati dagli inizi ciclo registrati e, dove hanno confermato un rialzo, dalle tue temperature.",
   "settings.tracking.temperature_unit": "Unità della temperatura basale",
   "settings.tracking.temperature_unit_celsius": "Celsius",
   "settings.tracking.temperature_unit_fahrenheit": "Fahrenheit",
