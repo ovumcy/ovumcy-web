@@ -90,6 +90,23 @@ func TestAStoredStartOlderThanTheReadHistoryMakesNoCycle(t *testing.T) {
 	}
 }
 
+// A log before the first day named as read was read all the same: the days after
+// it are known, so its cycle counts.
+func TestALoggedDayBeforeTheReadHistoryStaysAStart(t *testing.T) {
+	from := mustParseStatsServiceDay(t, "2024-12-20")
+	stored := mustParseStatsServiceDay(t, "2023-01-10")
+	logs := loggedPeriods(t, "2023-01-10", "2023-02-07", "2026-12-01")
+
+	starts := CycleBoundaries(logs, BoundaryContext{OnboardingStart: stored, Today: oldStartNow, HistoryFrom: from})
+	if len(starts) != 3 {
+		t.Errorf("starts = %v, want all three logged periods", starts)
+	}
+	starts = CycleBoundaries(logs[4:], BoundaryContext{OnboardingStart: stored, Today: oldStartNow, HistoryFrom: from})
+	if len(starts) != 1 || CalendarDayKey(starts[0]) != "2026-12-01" {
+		t.Errorf("starts = %v, want the one that was read", starts)
+	}
+}
+
 // The calendar reads a few months around the page, so a start before them is
 // older than what it read, however recent it is.
 func TestTheCalendarPaintsNoCycleFromAStartItDidNotRead(t *testing.T) {
