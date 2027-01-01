@@ -24,7 +24,7 @@ only say why a save is not under way.
 |---|---|---|---|
 | **Loaded** | The stored day. No status. | Text equals base. | An edit. |
 | **Edited** | Their text. The status line keeps its last message until the next save. | Text differs from the base. | Dashboard: two seconds pass, or Enter. Calendar: Save, or Enter. |
-| **Waiting** | As "edited". | Text newer than the open save, or a value the page will not send (a temperature out of range, which the field says). | The open save is answered; the value is corrected. |
+| **Waiting** | As "edited". | Text newer than the open save, or a value the page will not send (a temperature out of range, which the field says). | The open save is answered: newer text follows two seconds later, or at once if Enter was pressed on it. The value is corrected. |
 | **Sent** | Dashboard: "Saving". Calendar: the Save button is busy. | One open save with its entries. The base has not moved. | An answer, or its absence. |
 | **Saved** | "Saved", from Ovumcy's own answer only. The dashboard offers one step back. | The entries of that save are the base. Text typed since is "edited". | An edit. |
 | **Refused** | Ovumcy's reason and "Try again"; a sign-in link where the session ended; no retry where another account is signed in. | Text untouched, base unmoved. Nothing is sent again by itself. | Retry, or a further edit. |
@@ -43,13 +43,11 @@ save there returns the entry on the refusal page.
 | Leaving with unsaved text | Sends the newest text with the page. Asks only if a save was refused, is open, or the text is not sent yet. | Sends again only a save that was pressed. Asks about everything else. | Both, for the same reason. |
 | One step back | Offered after a save. | None: nothing is saved before the press. | Both. |
 | After "Take theirs" with other edits in the form | Saves them. | Leaves them for Save. | Both. |
-| A refused save sent with Enter | The form counts as having nothing to save, though the text is not stored. | The form still counts as unsaved. | Calendar. Text that differs from the base is unsaved, whatever key sent it. |
-| A retry that is accepted after a save sent with Enter got no answer | The first save goes on counting as open. The page asks before leaving and does not move on to the new day. | The form is clean. | Calendar. An accepted newer save settles the older one. |
 | Order of the fields | Today's quick actions first; rarer fields under "More". | All fields in one column. | Both: the order follows what each page is for. |
 
-The last two differences in behaviour have one cause. The dashboard has two ways to
-send the same form: its own save, and the plain form submission that Enter starts.
-Each keeps its own notes about what is open.
+Enter in a journal field sends the text through the journal's own save, so a refusal,
+a retry and a missing answer mean the same whatever started the save. Enter with
+nothing changed sends nothing.
 
 ## Who decides what
 
