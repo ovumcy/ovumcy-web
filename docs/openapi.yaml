@@ -755,10 +755,12 @@ components:
           enum: [true]
         added:
           type: integer
-          description: Days created that the account did not already have.
+          description: |
+            Days written from the file: created, or put in the place of a day
+            only the auto-fill or the setup had written.
         skipped:
           type: integer
-          description: Days that already existed and were left untouched (never overwritten).
+          description: Days the account already had a record of, left untouched (never overwritten).
         rejected:
           type: integer
           description: |
@@ -4070,7 +4072,8 @@ paths:
       summary: Restore a prior JSON export into the current account (owner only).
       description: |
         Additive restore of a prior `/api/v1/exports/json` payload: creates only
-        the days the account does not already have. Existing days are never
+        the days the account does not already have, and fills those only the
+        auto-fill or the setup had written. Days a person recorded are never
         overwritten or deleted, so no re-authentication is required (unlike
         clear-data). Every field is re-validated server-side and scoped to the
         session owner; malformed or duplicate day records are dropped and

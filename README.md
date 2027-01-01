@@ -370,7 +370,7 @@ Ovumcy trades single-device simplicity for self-hosted control, operator-managed
 - Reminders, three ways: an in-app dashboard banner, webhook reminders to your own self-hosted ntfy/Gotify endpoint, and a private, read-only calendar (`.ics`) subscription.
 - Install it to your phone's home screen — a web app manifest and install prompt, no service worker or offline cache.
 - CSV and JSON export — for backups, for moving your data, or just for looking back.
-- Restore from a JSON export in Settings — it only adds days you don't already have; nothing is overwritten or deleted.
+- Restore from a JSON export in Settings — it adds the days you don't already have and fills the ones Ovumcy had filled in by itself; nothing you entered is overwritten or deleted.
 - Optional OIDC sign-in in hybrid or SSO-only mode, with guarded owner auto-provision (it needs `REGISTRATION_MODE=open` written out) and provider logout.
 - Optional TOTP two-factor authentication for owner sign-in, working with any RFC 6238 authenticator app (Google Authenticator, 1Password, Aegis, and the like). The recovery-code reset signs in without a separate TOTP step, the recovery code being the second factor; from v3.0.0 an operator-forced reset (`ovumcy reset-password <email>`) first asks for an authenticator code or the recovery code: see [Known disclosures](docs/security/known-disclosures.md#password-reset-issues-a-session-without-a-second-factor-challenge-accepted-design-decision).
 - Speaks English, Russian, Spanish, French, German, Italian, Danish, and Malay.

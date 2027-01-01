@@ -346,7 +346,7 @@
   "settings.export_summary_range_empty": "Zeitraum: -",
   "settings.export_data_hint": "Exportiert nur manuell erfasste Einträge und nur als CSV oder JSON. Vorhersagen (fruchtbares Fenster und Eisprung) sind nicht enthalten.",
   "settings.import_title": "Aus Sicherung wiederherstellen",
-  "settings.import_description": "Importieren Sie einen früheren Ovumcy-JSON-Export. Es werden nur Tage hinzugefügt, die Sie noch nicht haben — nichts wird überschrieben oder gelöscht.",
+  "settings.import_description": "Importieren Sie einen früheren Ovumcy-JSON-Export. Tage, die Sie noch nicht haben, werden hinzugefügt. Tage, die Ovumcy selbst ausgefüllt hat, werden durch die aus der Datei ersetzt. Nichts, was Sie selbst eingetragen haben, wird überschrieben oder gelöscht.",
   "settings.import_choose_file": "Exportdatei auswählen",
   "settings.import_submit": "Wiederherstellen",
   "settings.import_adjusted": "Davon %d mit ausgelassenen oder gekürzten Werten.",

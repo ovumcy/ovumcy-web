@@ -346,7 +346,7 @@
   "settings.export_summary_range_empty": "Intervallo date: -",
   "settings.export_data_hint": "Esporta solo le voci tracciate manualmente come CSV o JSON. Le previsioni (finestra fertile e ovulazione) non sono incluse.",
   "settings.import_title": "Ripristina da backup",
-  "settings.import_description": "Importa una precedente esportazione JSON di Ovumcy. Vengono aggiunti solo i giorni che non hai già — nulla viene sovrascritto o cancellato.",
+  "settings.import_description": "Importa una precedente esportazione JSON di Ovumcy. Vengono aggiunti i giorni che non hai ancora. I giorni compilati da Ovumcy in automatico vengono sostituiti da quelli del file. Nulla di ciò che hai inserito viene sovrascritto o cancellato.",
   "settings.import_choose_file": "Scegli file di esportazione",
   "settings.import_submit": "Ripristina",
   "settings.import_adjusted": "Di cui %d con valori omessi o accorciati.",
