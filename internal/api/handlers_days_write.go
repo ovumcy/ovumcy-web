@@ -128,6 +128,11 @@ func (handler *Handler) PatchDay(c fiber.Ctx) error {
 	if !ok {
 		return handler.failDaySave(c, spec)
 	}
+	// A yes to the cycle-start question is an edit by itself here: it marks the
+	// stored day, where a full replace would empty it.
+	if !hasJSONBody(c) && !formStatesDay(c) && !request.payload.ConfirmCycleStart {
+		return handler.failDaySave(c, transportErrorSpecForStatus(fiber.StatusUnsupportedMediaType))
+	}
 
 	entry, err := handler.dayService.PatchDayEntryWithAutoFillAt(
 		services.WithSaveOrder(c.Context(), request.order),
@@ -167,7 +172,8 @@ func (handler *Handler) completeDayWrite(c fiber.Ctx, request upsertDayRequest, 
 // formStatesDay reports whether a body that is not JSON holds a day: a day field, or
 // shown_day or day_form_account, which every rendered day form carries and whose owner
 // may have cleared everything on it. Any other body, such as JSON sent without its content type, says
-// nothing about the day, and a full replace would read that as "clear it all".
+// nothing about the day: a full replace would read that as "clear it all", and a partial
+// write would answer "saved" with nothing applied.
 func formStatesDay(c fiber.Ctx) bool {
 	fields, err := parseDayPayloadFields(c, true, preservedDayFields{})
 	if err != nil {

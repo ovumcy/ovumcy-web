@@ -3662,6 +3662,20 @@ paths:
               example:
                 error: "day changed elsewhere"
                 error_detail: { key: "day changed elsewhere", category: "conflict", target: "global" }
+        '415':
+          description: |
+            The body is not declared as `application/json` and, read as a form, names no
+            day field and no `cycle_start=true` (`unsupported_media_type`, category
+            `validation`): JSON sent without its content type, for example. Nothing is
+            stored, and a day without an entry stays without one.
+          content:
+            text/html:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                error: "unsupported_media_type"
+                error_detail: { key: "unsupported_media_type", category: "validation", target: "global" }
         '429': { $ref: '#/components/responses/RateLimited' }
     delete:
       tags: [days]
