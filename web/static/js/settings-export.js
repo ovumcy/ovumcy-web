@@ -144,6 +144,10 @@
     if (!button) {
       return;
     }
+    if (typeof window.__ovumcySetButtonOff === "function") {
+      window.__ovumcySetButtonOff(button, !!disabled);
+      return;
+    }
     button.disabled = disabled;
     button.setAttribute("aria-disabled", disabled ? "true" : "false");
   }

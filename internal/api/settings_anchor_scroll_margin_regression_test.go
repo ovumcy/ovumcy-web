@@ -132,14 +132,13 @@ func TestSettingsAnchorTargetsClearTheStickyChrome(t *testing.T) {
 			t.Errorf("the served stylesheet lacks %q: %s", want.fragment, want.why)
 		}
 	}
-	stackRule, found := cutCSSRule(rules, "[data-settings-sections]{")
+	// The defaults sit on the root: every page's controls read them.
+	rootRule, found := cutCSSRule(rules, ":root{--sticky-header-clearance:")
 	if !found {
-		t.Fatal("the served stylesheet declares no [data-settings-sections] rule, so the chrome-height variables resolve to nothing and the margin collapses to zero")
+		t.Fatal("the served stylesheet declares no --sticky-header-clearance default on the root")
 	}
-	for _, variable := range []string{"--sticky-header-clearance:", "--settings-section-nav-height:"} {
-		if !strings.Contains(stackRule, variable) {
-			t.Errorf("the settings stack rule declares no %s default: %s", strings.TrimSuffix(variable, ":"), stackRule)
-		}
+	if !strings.Contains(rootRule, "--settings-section-nav-height:") {
+		t.Errorf("the root rule declares no --settings-section-nav-height default: %s", rootRule)
 	}
 }
 

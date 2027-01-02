@@ -241,14 +241,10 @@
     if (state.picker && state.visibleMonth) {
       state.picker.setAttribute("data-onboarding-visible-month", onboardingMonthKey(state.visibleMonth));
     }
-    if (state.previousMonthButton) {
-      state.previousMonthButton.disabled = !state.visibleMonth
-        || !onboardingMonthAllowed(state, onboardingMonthOffset(state.visibleMonth, -1));
-    }
-    if (state.nextMonthButton) {
-      state.nextMonthButton.disabled = !state.visibleMonth
-        || !onboardingMonthAllowed(state, onboardingMonthOffset(state.visibleMonth, 1));
-    }
+    setButtonOff(state.previousMonthButton, !state.visibleMonth
+      || !onboardingMonthAllowed(state, onboardingMonthOffset(state.visibleMonth, -1)));
+    setButtonOff(state.nextMonthButton, !state.visibleMonth
+      || !onboardingMonthAllowed(state, onboardingMonthOffset(state.visibleMonth, 1)));
   }
 
   function syncOnboardingShortcuts(state) {

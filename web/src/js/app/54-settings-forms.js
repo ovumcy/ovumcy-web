@@ -340,13 +340,7 @@
   }
 
   function syncSettingsDraftButton(button, enabled) {
-    if (!button) {
-      return;
-    }
-
-    button.disabled = !enabled;
-    button.classList.toggle("btn-disabled", !enabled);
-    button.setAttribute("aria-disabled", enabled ? "false" : "true");
+    setButtonOff(button, !enabled);
   }
 
   function setSettingsDraftTransition(form, active) {

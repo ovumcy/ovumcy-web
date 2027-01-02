@@ -6,18 +6,24 @@
       textarea.className = "clipboard-helper";
       textarea.setAttribute("aria-hidden", "true");
       textarea.tabIndex = -1;
+      var held = document.activeElement;
+      var copied;
       document.body.appendChild(textarea);
       textarea.select();
 
       try {
-        var copied = document.execCommand("copy");
-        document.body.removeChild(textarea);
-        if (copied) {
-          resolve();
-          return;
-        }
+        copied = document.execCommand("copy");
       } catch {
-        document.body.removeChild(textarea);
+        copied = false;
+      }
+      document.body.removeChild(textarea);
+      // Selecting the helper took the focus off the button that was pressed.
+      if (held !== document.body) {
+        restoreFocus(held);
+      }
+      if (copied) {
+        resolve();
+        return;
       }
 
       reject(new Error("copy_failed"));
@@ -66,6 +72,41 @@
     node.focus({ preventScroll: preventScroll !== false });
     return document.activeElement === node;
   }
+
+  // Switches a button off or on. A button that turns disabled under the focus
+  // drops it to BODY, so the one that holds it stays focusable, inert and
+  // announced as unavailable, and turns disabled once the focus has left.
+  function setButtonOff(button, off) {
+    if (!button) {
+      return;
+    }
+    button.__ovumcyOff = off;
+    button.setAttribute("aria-disabled", off ? "true" : "false");
+    button.classList.toggle("btn-disabled", off);
+    button.disabled = off && document.activeElement !== button;
+    if (!off || button.disabled || button.__ovumcyOffBound) {
+      return;
+    }
+    button.__ovumcyOffBound = true;
+    button.addEventListener("blur", function () {
+      // A window that loses the focus blurs the button and keeps its place.
+      if (this.__ovumcyOff && document.activeElement !== this) {
+        this.disabled = true;
+      }
+    });
+  }
+
+  // On the window and in the capture phase: ahead of every other listener.
+  window.addEventListener("click", function (event) {
+    var button = closestFromEvent(event, "button");
+    if (button && button.__ovumcyOff) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+
+  // The export and restore scripts are bundles of their own.
+  window.__ovumcySetButtonOff = setButtonOff;
 
   // A reload throws the page, and the focus with it. The control that asks for
   // one names, in data-focus-after-reload, what the reloaded page should focus;

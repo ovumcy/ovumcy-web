@@ -7,13 +7,13 @@ const APP_BUNDLE = readAppBundle();
 
 // A settings deep link (/settings#settings-cycle, the section index, the
 // privacy page's ledger link) scrolls the target card to the top of the
-// viewport, where the sticky header and — from 640px up — the sticky section
-// index sit. Each card's scroll-margin-top clears both, and the index's share
-// of it is --settings-section-nav-height. The index wraps to as many rows as
-// the locale and the width need, so the stylesheet's two-row figure is only a
-// default: the script measures the index and publishes the real height on the
-// stack. These cases pin that the published value follows the measured one,
-// at load and again when the index re-wraps.
+// viewport, where the sticky header and — between 641px and 1023px — the sticky
+// section index sit, and the keyboard focus going back up stops there too. Their
+// scroll-margin-top clears both. Each bar wraps to as many rows as the
+// locale and the width need, so the stylesheet's figures are only defaults: the
+// script measures both and publishes the real heights on the root, on every page
+// for the header. These cases pin that the published value follows the measured
+// one, at load and again when either re-wraps.
 function settingsPage({ withNav = true } = {}) {
   return `<!doctype html>
 <html lang="en"><head><meta name="csrf-token" content="test-token"></head>
@@ -52,7 +52,7 @@ function stubIndexHeight(window, initial, headerInitial = 0) {
 
 function publishedClearance(window) {
   return window.document
-    .querySelector("[data-settings-sections]")
+    .documentElement
     .style.getPropertyValue("--sticky-header-clearance");
 }
 
@@ -74,11 +74,11 @@ function stubResizeObserver(window) {
 
 function publishedHeight(window) {
   return window.document
-    .querySelector("[data-settings-sections]")
+    .documentElement
     .style.getPropertyValue("--settings-section-nav-height");
 }
 
-test("the measured section-index height is published on the stack at load", async () => {
+test("the measured section-index height is published on the root at load", async () => {
   const dom = await loadDOMWithScript(APP_BUNDLE, {
     html: settingsPage(),
     url: "https://ovumcy.test/settings#settings-cycle",
