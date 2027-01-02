@@ -136,17 +136,24 @@ func (service *DayService) dayShownNow(ctx context.Context, userID uint, day tim
 		return DayShown{}, ErrDayEntryLoadFailed
 	}
 	settings.LastPeriodStart = start
-	logs, err := service.logs.ListByUser(ctx, userID)
-	if err != nil {
-		return DayShown{}, ErrDayEntryLoadFailed
-	}
 	// day is the write's key, a UTC midnight: read as an instant in a zone west
 	// of UTC it names the day before.
 	day = CalendarDay(day, location)
 	dayStart, dayEnd := DayRange(day, location)
-	entry, _, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
+	entry, found, err := service.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
 	if err != nil {
 		return DayShown{}, ErrDayEntryLoadFailed
+	}
+	// The rest of the history says only what un-ticking the period would reach,
+	// so a day without one is fingerprinted from its own row: a save runs this
+	// twice while it holds the database's write lock.
+	var logs []models.DailyLog
+	if hasPeriodToUntick(&settings, entry, found, day, now, location) {
+		if logs, err = service.logs.ListByUser(ctx, userID); err != nil {
+			return DayShown{}, ErrDayEntryLoadFailed
+		}
+	} else if found {
+		logs = []models.DailyLog{entry}
 	}
 	return DayShownFor(&settings, logs, entry, day, now, location), nil
 }

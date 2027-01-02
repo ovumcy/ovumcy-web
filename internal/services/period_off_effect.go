@@ -41,6 +41,13 @@ func (effect PeriodOffEffect) MessageKey() string {
 	return ""
 }
 
+// hasPeriodToUntick reports whether a form shows day with its period ticked: by
+// its own row, or by the stored onboarding start when it has none. Un-ticking
+// any other day does nothing, whatever the rest of the history holds.
+func hasPeriodToUntick(user *models.User, row models.DailyLog, found bool, day time.Time, now time.Time, location *time.Location) bool {
+	return row.IsPeriod || (!found && onboardingStartTicks(user, day, now, location))
+}
+
 // periodOffEffectFor is a dry run of the day write that un-ticks the period on
 // day (applyDayWriteAndAutoFill), read over the owner's logs as the form was
 // rendered: a day the form shows unticked has nothing to un-tick, so the effect
@@ -67,8 +74,7 @@ func periodOffEffectFor(user *models.User, logs []models.DailyLog, day time.Time
 	if found {
 		anchor = logs[anchorIndex]
 	}
-	tickedFromStart := !found && onboardingStartTicks(user, day, now, location)
-	if !anchor.IsPeriod && !tickedFromStart {
+	if !hasPeriodToUntick(user, anchor, found, day, now, location) {
 		return PeriodOffEffect{}
 	}
 
