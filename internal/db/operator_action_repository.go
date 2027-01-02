@@ -38,8 +38,10 @@ func (repo *OperatorActionRepository) Record(ctx context.Context, action models.
 // account is gone by now is stored as none. The account is read under a share
 // lock in the transaction that writes the row. An erasure locks the account
 // before it clears the journal, so it either finds the row and clears it, or
-// commits first and leaves no account to name. On SQLite write transactions
-// open with BEGIN IMMEDIATE and run wholly before or after the erasure.
+// commits first and leaves no account to name; both transactions are
+// readCommitted, without which the one that waited would not see the other. On
+// SQLite write transactions open with BEGIN IMMEDIATE and run wholly before or
+// after the erasure.
 func (repo *OperatorActionRepository) RecordUnlessErased(ctx context.Context, action models.OperatorAction) error {
 	return repo.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if action.TargetUserID != nil {
@@ -56,7 +58,7 @@ func (repo *OperatorActionRepository) RecordUnlessErased(ctx context.Context, ac
 			}
 		}
 		return NewOperatorActionRepository(tx).Record(ctx, action)
-	})
+	}, readCommitted)
 }
 
 // Open is Record for a row Settle will finish: it returns the row's id.

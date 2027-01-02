@@ -764,7 +764,8 @@ func TestTheFencedWriteRecordsTheMarkerInsideTheWritersTransaction(t *testing.T)
 				if !ok || callee.Name() != "Transaction" || callee.Pkg() == nil || callee.Pkg().Path() != "gorm.io/gorm" {
 					return true
 				}
-				transaction := fenceWriteClosure(call)
+				// gorm's Transaction takes the closure first and its options after.
+				transaction, _ := call.Args[0].(*ast.FuncLit)
 				if transaction == nil || len(transaction.Type.Params.List) == 0 || len(transaction.Type.Params.List[0].Names) == 0 {
 					return true
 				}
