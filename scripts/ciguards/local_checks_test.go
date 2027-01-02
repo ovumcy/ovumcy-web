@@ -252,4 +252,27 @@ exec bash scripts/check.sh "$@"
 			}
 		})
 	}
+
+	t.Run("no commit to judge", func(t *testing.T) {
+		for _, args := range [][]string{
+			{"add", "."},
+			{"-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=none", "commit", "--quiet", "-m", "all"},
+		} {
+			if output, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, output)
+			}
+		}
+		command := exec.Command(bash, "run.sh", "go-test")
+		command.Dir = root
+		command.Env = append(os.Environ(), "BASE_REF=HEAD")
+		output, _ := command.CombinedOutput()
+		if code := command.ProcessState.ExitCode(); code != 1 {
+			t.Errorf("check.sh ended with %d, want 1:\n%s", code, output)
+		}
+		for _, want := range []string{"the commits since HEAD change no file", "NOT RUN: go-test\n"} {
+			if !strings.Contains(string(output), want) {
+				t.Errorf("check.sh did not say %q:\n%s", want, output)
+			}
+		}
+	})
 }

@@ -2,11 +2,90 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 )
+
+// TestTheGateAnswersOnlyForACommittedChange walks one small repository through
+// the states a branch can be in when the gate is asked.
+func TestTheGateAnswersOnlyForACommittedChange(t *testing.T) {
+	t.Chdir(t.TempDir())
+	git := func(args ...string) {
+		t.Helper()
+		identity := []string{"-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=none"}
+		if output, err := exec.Command("git", append(identity, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, output)
+		}
+	}
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refuses := func(base, want string) {
+		t.Helper()
+		files, err := committedChange(base)
+		if err == nil {
+			t.Fatalf("the gate would judge %d file(s) against %s, want a refusal that says %q", files, base, want)
+		}
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("refusal = %q, want it to say %q", err, want)
+		}
+	}
+	judges := func(base string, want int) {
+		t.Helper()
+		files, err := committedChange(base)
+		if err != nil || files != want {
+			t.Fatalf("committedChange(%s) = %d, %v; want %d file(s) and no refusal", base, files, err, want)
+		}
+	}
+
+	git("init", "--quiet", "--initial-branch=main")
+	write("logic.go", "package p\n")
+	git("add", ".")
+	git("commit", "--quiet", "-m", "base")
+	git("switch", "--quiet", "-c", "change")
+	refuses("main", "since main change no file")
+
+	write("logic.go", "package p\n\nvar changed = 1\n")
+	refuses("main", "logic.go")
+	git("commit", "--quiet", "-a", "-m", "change")
+	judges("main", 1)
+	refuses("change", "since change change no file")
+
+	write("new name.go", "package p\n")
+	refuses("main", "new name.go")
+	git("add", ".")
+	refuses("main", "new name.go")
+	git("commit", "--quiet", "-m", "second file")
+	judges("main", 2)
+
+	write("coverage.out", "mode: atomic\n")
+	write("README.md", "text\n")
+	judges("main", 2)
+
+	git("switch", "--quiet", "-c", "documents", "main")
+	git("add", "README.md")
+	git("commit", "--quiet", "-m", "documents")
+	judges("main", 1)
+
+	refuses("no-such-branch", "no-such-branch")
+}
+
+func TestThePassSaysWhetherAnythingWasMeasured(t *testing.T) {
+	documents := passReport(3, 0, "origin/main")
+	if !strings.Contains(documents, "nothing to cover") || !strings.Contains(documents, "3 file(s)") || strings.Contains(documents, "OK") {
+		t.Errorf("a change without a line to cover reads %q", documents)
+	}
+	measured := passReport(3, 7, "origin/main")
+	if !strings.Contains(measured, "gate OK: 7 modified coverable line(s)") || strings.Contains(measured, "nothing to cover") {
+		t.Errorf("a measured change reads %q", measured)
+	}
+}
 
 func TestParseCoverageProfileAndLineState(t *testing.T) {
 	profile := "mode: atomic\n" +
