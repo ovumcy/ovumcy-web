@@ -75,13 +75,7 @@ func (service *ImportService) storedDaysOf(ctx context.Context, logs DayLogRepos
 // start named in the setup or in Settings, unless the file has no period there:
 // then the two contradict each other and the answer given to this account stays.
 //
-// With auto-fill off that start day carries the same provenance mark as a day
-// written by hand (recordOnboardingCycleStart, markNewPeriodStart). It is told
-// by being written once, mark included, on the date the account names as its
-// start: by hand the day is saved first and marked second, and any later save
-// moves UpdatedAt too. A bare start day an earlier restore created reads the same;
-// a file that says more about it takes nothing away. A row of unknown origin
-// (AutoFilled nil) is a person's.
+// A row of unknown origin (AutoFilled nil) is a person's.
 //
 // A file that says no more than the row leaves it alone: un-ticking a period
 // takes its filled days back by their mark, which a replaced day has lost.
@@ -98,6 +92,17 @@ func (service *ImportService) isPlaceholderFor(ctx context.Context, logs DayLogR
 	if *row.AutoFilled {
 		return true, nil
 	}
+	return isNamedStartWrittenOnce(ctx, logs, userID, row, day)
+}
+
+// isNamedStartWrittenOnce tells the start day named in the setup or in Settings
+// from a day written by hand. With auto-fill off both carry the same provenance
+// mark (recordOnboardingCycleStart, markNewPeriodStart). The named one was
+// written once, mark included, on the date the account names as its start: by
+// hand the day is saved first and marked second, and any later save moves
+// UpdatedAt too. A bare start day an earlier restore created reads the same; a
+// file that says more about it takes nothing away.
+func isNamedStartWrittenOnce(ctx context.Context, logs DayLogRepository, userID uint, row models.DailyLog, day plannedImportDay) (bool, error) {
 	if row.CreatedAt.IsZero() || !row.CreatedAt.Equal(row.UpdatedAt) {
 		return false, nil
 	}
