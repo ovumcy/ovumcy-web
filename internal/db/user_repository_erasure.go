@@ -45,7 +45,7 @@ func (repo *UserRepository) ClearAllDataAndResetSettings(ctx context.Context, us
 		_, err = updateFromAuthSessionVersionTx(tx, userID, expectedSessionVersion, map[string]any{
 			"cycle_length":  models.DefaultCycleLength,
 			"period_length": models.DefaultPeriodLength,
-			"luteal_phase":  14,
+			"luteal_phase":  models.DefaultLutealPhaseDays,
 			// auto_period_fill resets to models.DefaultAutoPeriodFill (off), not
 			// to the value the account carried. Auto-fill MANUFACTURES period
 			// days the owner never logged, so leaving it armed would answer an
