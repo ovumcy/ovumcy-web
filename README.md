@@ -72,6 +72,8 @@ This README describes the current `main` branch. The latest tagged release is `v
 
 ### Docker
 
+On a Linux host with Docker:
+
 ```bash
 mkdir -p ovumcy && cd ovumcy
 curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/ovumcy/ovumcy-web/main/docker-compose.yml
@@ -84,13 +86,23 @@ docker compose up -d
 
 The compose file reads the app secret from `./secrets/ovumcy_secret_key` (`SECRET_KEY_FILE`), so it never shows in `docker inspect`, and refuses to start until that file exists. To pass `SECRET_KEY` in `.env` instead, delete the `secrets:` blocks from the compose file. An existing instance upgrading from `SECRET_KEY` in `.env` puts its current key in the file, never a new one: see [Self-hosted guide](docs/self-hosted.md#reverse-proxy-examples).
 
-Then open `http://127.0.0.1:8080` and create the first account. A release after v3.1.0 asks there for a setup code, so that only somebody who runs the server can open its first account. v3.1.0 itself asks for none: do not run the command below there, that release does not know it and would start a second server in the container. On a later release this prints the code:
+Then open `http://127.0.0.1:8080` and create the first account. After two short setup questions you are on the Today page, where an entry saves itself.
+
+The release installed here, v3.1.0, asks for no setup code. Later releases do, so that only somebody who runs the server can open its first account; there this command prints it:
 
 ```bash
 docker compose exec ovumcy /app/ovumcy setup-code
 ```
 
-The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v3.1.0@sha256:676650573a8a3eedb198510248c58fe985e8ad73d5d7af8ac7f6ccd11169f13f`, from GHCR, pinned to that release's index digest; no GitHub login is needed. `pull_policy: always` re-checks the registry on every restart, but the digest fixes the bytes, so a moved tag cannot change what runs; moving to a new release means taking its new pin from the compose file or README on `main`, or looking its digest up yourself. A release's own tagged files cannot carry its digest, because the image is built from them, so they name the release before it, or a bare tag. The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names. `:latest` names the newest stable release (a pre-release tag never moves it); `:main` is the moving pre-release channel built from the tip of `main`, signed the same way but not a release, so pin a release at its digest for anything you rely on. To run a different release, set `OVUMCY_IMAGE` in `.env` or on the command line, as `tag@digest` (a bare tag runs whatever the tag points at when pulled; [Verify the image](#verify-the-image) shows how to look up and check a release's digest):
+Do not run it on v3.1.0: that release does not know the command and would start a second server in the container.
+
+The compose file pulls the latest tagged release, `ghcr.io/ovumcy/ovumcy-web:v3.1.0@sha256:676650573a8a3eedb198510248c58fe985e8ad73d5d7af8ac7f6ccd11169f13f`, from GHCR; no GitHub login is needed.
+
+- **The digest fixes the bytes.** `pull_policy: always` re-checks the registry on every restart, but a moved tag cannot change what runs. To move to a new release, take its new pin from the compose file or README on `main`, or look its digest up yourself. A release's own tagged files name the release before it, or a bare tag: they cannot carry its digest, because the image is built from them.
+- **Names.** The same image is mirrored to Docker Hub as `docker.io/ovumcy/ovumcy-web` under the same tags and at the same digest. Tagged releases from `v0.7.1` onward publish under these names.
+- **Moving tags.** `:latest` names the newest stable release (a pre-release tag never moves it). `:main` is built from the tip of `main` and signed the same way, but it is not a release. For anything you rely on, pin a release at its digest.
+
+To run a different release, set `OVUMCY_IMAGE` in `.env` or on the command line, as `tag@digest` (a bare tag runs whatever the tag points at when pulled; [Verify the image](#verify-the-image) shows how to look up and check a release's digest):
 
 ```bash
 OVUMCY_IMAGE=ghcr.io/ovumcy/ovumcy-web:v3.1.0@sha256:676650573a8a3eedb198510248c58fe985e8ad73d5d7af8ac7f6ccd11169f13f docker compose up -d
@@ -135,6 +147,8 @@ docker run -d --name ovumcy --read-only --tmpfs /tmp \
 ```
 
 The sign-up page of a release after v3.1.0 asks for the code that `docker exec ovumcy /app/ovumcy setup-code` prints.
+
+In Git Bash on Windows with Docker Desktop, leave out the `chown` line, put `MSYS_NO_PATHCONV=1` before `docker run` and write `$(pwd -W)` for `$PWD`; otherwise Docker refuses the mount.
 
 `COOKIE_SECURE=false` is for opening the app over plain HTTP, as here; behind HTTPS pass `COOKIE_SECURE=true` instead. Back up `secrets/ovumcy_secret_key` with your other secrets and keep it: a recreated container needs the same key, and a key passed with `-e SECRET_KEY=…` instead shows in clear text in `docker inspect`. Without a volume at `/app/fence` the fence would sit on the container's writable layer, which every recreation throws away, and the next start would read the database as a restored backup: sign every owner out, revoke every local password and recovery code, delete every OIDC identity link, clear every TOTP enrollment and webhook endpoint, and disarm every calendar feed. The image refuses that start instead, naming `CALENDAR_FEED_FENCE_PATH` — see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). The same revocation runs once on the first start that mounts a fence on a database that had run with `CALENDAR_FEED_FENCE_OPTOUT`, so record each account's OIDC `(issuer, subject)` pair from your identity provider before that start.
 
@@ -241,7 +255,7 @@ tar -xzf "ovumcy_${TAG}_linux_amd64.tar.gz"
 
 `${SHA:?}` stops a command whose lookup came back empty: `gh` reads an empty commit as no constraint at all. The provenance certificate of a release binary records the tag and the tagged commit, so an archive attested for another tag, another commit or `main` fails the second command. Releases v2.5.0 and earlier carry a certificate that records `refs/heads/main` instead: for those, run the same `gh attestation verify` without `--source-ref` and `--source-digest`, which checks the signer workflow only; `gh release verify-asset` still ties each of their archives to its release by digest.
 
-Then start it with a secret, a database path and a restore fence path. The fence directory must be on persistent storage and outside whatever your database backups capture, and the fence path must be absolute (the server refuses a relative one): see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). Without `CALENDAR_FEED_FENCE_PATH` the server refuses to start.
+Then start it with a secret, a database path and a restore fence path. The fence directory must be on persistent storage and outside whatever your database backups capture; it must already exist, and the fence path must be absolute (the server refuses a relative one): see [Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence). Without `CALENDAR_FEED_FENCE_PATH` the server refuses to start.
 
 ```bash
 export SECRET_KEY_FILE=/etc/ovumcy/secret-key
@@ -266,47 +280,47 @@ Requirements:
 - Go 1.27.5+
 - Node.js 22+
 
-The server refuses to start without `CALENDAR_FEED_FENCE_PATH`: an absolute path to a file in a directory your database backups skip ([Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence)).
+The server needs a secret key and an absolute path for its restore fence, a small file in an existing directory that your database backups skip ([Calendar Feed Restore Fence](docs/self-hosted.md#calendar-feed-restore-fence)). Here both are under `ovumcy-run` in your home directory:
 
 ```bash
 git clone https://github.com/ovumcy/ovumcy-web.git
 cd ovumcy-web
 npm ci
 npm run build
-export SECRET_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
-export CALENDAR_FEED_FENCE_PATH=/absolute/path/outside/backups/calendar-feed.fence
+mkdir -p "$HOME/ovumcy-run/fence"
+[ -e "$HOME/ovumcy-run/secret-key" ] || (umask 077 && openssl rand -hex 32 > "$HOME/ovumcy-run/secret-key")
+export SECRET_KEY_FILE="$HOME/ovumcy-run/secret-key"
+export CALENDAR_FEED_FENCE_PATH="$HOME/ovumcy-run/fence/calendar-feed.fence"
 export COOKIE_SECURE=false   # plain HTTP; set true behind HTTPS
 export LISTEN_ADDRESS=127.0.0.1   # this machine only; unset listens on every IPv4 interface
 go run ./cmd/ovumcy
 ```
 
-Or keep the secret in a readable file and point `SECRET_KEY_FILE` at that path:
+PowerShell, after the same `git clone`, `cd` and `npm` lines:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\ovumcy-run\fence" | Out-Null
+if (-not (Test-Path "$HOME\ovumcy-run\secret-key")) { node -e "console.log(require('crypto').randomBytes(32).toString('hex'))" | Set-Content "$HOME\ovumcy-run\secret-key" }
+$env:SECRET_KEY_FILE = "$HOME\ovumcy-run\secret-key"
+$env:CALENDAR_FEED_FENCE_PATH = "$HOME\ovumcy-run\fence\calendar-feed.fence"
+$env:COOKIE_SECURE = "false"   # plain HTTP; set true behind HTTPS
+$env:LISTEN_ADDRESS = "127.0.0.1"   # this machine only; unset listens on every IPv4 interface
+go run ./cmd/ovumcy
+```
+
+The first `go run` compiles everything and prints nothing meanwhile, which can take some minutes. The server is ready when it prints `Ovumcy listening on`.
+
+Open `http://127.0.0.1:8080/register`. The first sign-up asks for a setup code. Print it in a second terminal, in the same folder and with the same key:
 
 ```bash
-export SECRET_KEY_FILE=/absolute/path/to/ovumcy-secret.txt
-export CALENDAR_FEED_FENCE_PATH=/absolute/path/outside/backups/calendar-feed.fence
-export COOKIE_SECURE=false   # plain HTTP; set true behind HTTPS
-export LISTEN_ADDRESS=127.0.0.1   # this machine only; unset listens on every IPv4 interface
-go run ./cmd/ovumcy
-```
-
-PowerShell:
-
-```powershell
-$env:SECRET_KEY = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-$env:CALENDAR_FEED_FENCE_PATH = "C:\\path\\outside\\backups\\calendar-feed.fence"
-$env:COOKIE_SECURE = "false"   # plain HTTP; set true behind HTTPS
-$env:LISTEN_ADDRESS = "127.0.0.1"   # this machine only; unset listens on every IPv4 interface
-go run ./cmd/ovumcy
+SECRET_KEY_FILE="$HOME/ovumcy-run/secret-key" go run ./cmd/ovumcy setup-code
 ```
 
 ```powershell
-$env:SECRET_KEY_FILE = "C:\\path\\to\\ovumcy-secret.txt"
-$env:CALENDAR_FEED_FENCE_PATH = "C:\\path\\outside\\backups\\calendar-feed.fence"
-$env:COOKIE_SECURE = "false"   # plain HTTP; set true behind HTTPS
-$env:LISTEN_ADDRESS = "127.0.0.1"   # this machine only; unset listens on every IPv4 interface
-go run ./cmd/ovumcy
+$env:SECRET_KEY_FILE = "$HOME\ovumcy-run\secret-key"; go run ./cmd/ovumcy setup-code
 ```
+
+The database is `data/ovumcy.db` in the folder you started from (`DB_PATH` changes it). Keep the key file and use it at every start: with another key everybody is signed out, and two-factor secrets and webhook addresses cannot be read.
 
 Up and running? A ⭐ on the repository helps others find Ovumcy.
 
@@ -482,7 +496,7 @@ No. No analytics, no ad trackers, no telemetry baked in.
 
 ### Can I export my data?
 
-Yes, and easily. Export to CSV or JSON whenever you like, so your records are always yours to take elsewhere. A JSON export can be restored from Settings: only days the account doesn't have yet are added. See [docs/export.md](docs/export.md) for the exact JSON shape, CSV columns, the restore rules, and the stability contract.
+Yes, and easily. Export to CSV or JSON whenever you like, so your records are always yours to take elsewhere. A JSON export can be restored from Settings: it adds the days the account doesn't have yet and fills the ones Ovumcy had filled in by itself. See [docs/export.md](docs/export.md) for the exact JSON shape, CSV columns, the restore rules, and the stability contract.
 
 ### Is there an HTTP API specification?
 
@@ -614,22 +628,13 @@ This repository is the self-hosted all-in-one web application and server: one se
 
 ## Development
 
-Common commands from the repository root:
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup, how to start the app and the checks of a pull request. All Go tests, from the repository root:
 
 ```bash
 # scoped past node_modules/, where a vendored JS dep ships a .go file;
 # -timeout 30m raises Go's 10-minute PER PACKAGE default, which internal/api
 # outruns on a dev host (see TESTING.md)
 go test ./cmd/... ./internal/... ./migrations/... ./scripts/... ./web/... -timeout 30m
-npm run build
-# The server refuses to start without a secret key and a fence file path
-export SECRET_KEY="$(openssl rand -hex 32)"
-export CALENDAR_FEED_FENCE_PATH="$PWD/.tmp/fence/calendar-feed.fence"
-mkdir -p .tmp/fence
-# Plain HTTP on localhost; unset, the sign-in cookies need HTTPS
-export COOKIE_SECURE=false
-export LISTEN_ADDRESS=127.0.0.1   # this machine only; unset listens on every IPv4 interface
-go run ./cmd/ovumcy
 ```
 
 Project structure:
@@ -637,8 +642,14 @@ Project structure:
 - `cmd/ovumcy` - application entrypoint and runtime bootstrap
 - `internal/api` - HTTP transport, handlers, and response mapping
 - `internal/services` - domain logic
-- `internal/db` - persistence and migrations
-- `web/` - templates, JavaScript, and CSS assets
+- `internal/db` - persistence, and the code that applies migrations
+- `internal/cli` - operator commands
+- `migrations/` - the SQL migration files, for SQLite and in `postgres/`
+- `internal/templates` - HTML templates
+- `web/` - JavaScript and styles: sources in `web/src`, built files in `web/static`
+- `e2e/` - browser tests; `scripts/` - checks and build tools; `docs/` - documents
+
+[Where to start reading](docs/architecture.md#where-to-start-reading) names the files that save a day, make a prediction and protect a sign-in.
 
 CI runs staticcheck, `go vet`, tests, and the frontend build on pull requests; the merge queue repeats them on the commit that lands unless that exact tree already passed.
 The post-merge run on `main` skips what is already proven and adds the cross-browser e2e, image-smoke and Postgres-smoke lanes and the image publish.
@@ -669,7 +680,7 @@ Want to support Ovumcy with a donation? Crypto options (Bitcoin, Monero, USDT, E
 
 - Latest tagged release: `v3.1.0`.
 - Release notes are published via GitHub Releases and [CHANGELOG.md](CHANGELOG.md).
-- Product planning lives in GitHub Issues and the `Ovumcy Roadmap` project board. This README describes functionality that exists today, not roadmap items.
+- This README describes functionality that exists today, not roadmap items.
 
 ## License
 

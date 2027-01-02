@@ -4,14 +4,40 @@ Thanks for contributing.
 
 ## Development Setup
 
-1. Install Go and Node.js.
-2. Install frontend deps:
+1. Install Go (the version in `go.mod` or newer) and Node.js 22 or newer. Fork the repository,
+   clone it and make a branch from `main`.
+2. Install the frontend packages:
 
 ```bash
 npm ci
 ```
 
-3. Run checks locally:
+3. Start the app. It needs a secret key and an absolute path for its restore-fence file, in a folder
+that exists; `.tmp/` is ignored by git:
+
+```bash
+mkdir -p .tmp/fence
+[ -e .tmp/secret-key ] || openssl rand -hex 32 > .tmp/secret-key
+export SECRET_KEY_FILE="$PWD/.tmp/secret-key"
+export CALENDAR_FEED_FENCE_PATH="$PWD/.tmp/fence/calendar-feed.fence"
+export COOKIE_SECURE=false   # plain HTTP on localhost
+export LISTEN_ADDRESS=127.0.0.1   # this machine only; unset listens on every IPv4 interface
+go run ./cmd/ovumcy
+```
+
+The first start compiles for some minutes without a word. Then open `http://127.0.0.1:8080/register`
+(`PORT` changes the port). The first sign-up asks for a setup code; print it in a second terminal, in
+the same folder:
+
+```bash
+SECRET_KEY_FILE="$PWD/.tmp/secret-key" go run ./cmd/ovumcy setup-code
+```
+
+The database is `data/ovumcy.db`. After a change under `web/src` or to the classes in a template, run
+`npm run build`, commit what it writes to `web/static` and start the app again.
+[Where to start reading](docs/architecture.md#where-to-start-reading) names the first files to open.
+
+4. Commit, then run the checks:
 
 ```bash
 bash scripts/check.sh                       # everything a workstation can run
@@ -23,7 +49,9 @@ and what did not run because a tool is missing, which it names with the command 
 installs nothing. The Go tests come last and are by far the longest part. They include the
 Postgres-backed ones, which start a container and need Docker. On Windows, run it from Git Bash.
 
-These are the checks that stop a merge:
+These are the required checks. Two of them, `e2e-postgres-smoke` and `e2e-cross-browser`, pass on
+a pull request without running: they do their work on `main` after the merge. Run them
+yourself when a change concerns Postgres or another browser.
 
 | Required check | What it asks | Locally |
 | --- | --- | --- |
@@ -76,24 +104,8 @@ Skipping the install costs nothing but the early warning — CI is the backstop.
 If your change touches Go code, it must also pass patch coverage: every
 modified, coverable Go line needs to be exercised by a test. `go-test` above asks
 that too, against a fresh profile and `origin/main` (`BASE_REF` names another
-base). See "Checking patch coverage locally" in [TESTING.md](TESTING.md) before
-you run `scripts/patchcov` by hand: a stale `coverage.out` gives a false pass.
-
-4. Start app locally. The server refuses to start without a secret key and an absolute path for the
-restore-fence file:
-
-```bash
-export SECRET_KEY="$(openssl rand -hex 32)"
-mkdir -p .tmp/fence
-export CALENDAR_FEED_FENCE_PATH="$PWD/.tmp/fence/calendar-feed.fence"
-export COOKIE_SECURE=false   # plain HTTP on localhost
-export LISTEN_ADDRESS=127.0.0.1   # this machine only; unset listens on every IPv4 interface
-go run ./cmd/ovumcy
-```
-
-It listens on `PORT` (default `8080`) on loopback alone. With `LISTEN_ADDRESS`
-unset it listens on every IPv4 interface, and `LISTEN_ADDRESS=::` adds IPv6.
-`HOST_BIND_ADDRESS` applies to compose only.
+base, such as `upstream/main` in a fork). See "Checking patch coverage locally"
+in [TESTING.md](TESTING.md) before you run `scripts/patchcov` by hand: a stale `coverage.out` gives a false pass.
 
 ## Reporting Bugs
 
@@ -113,32 +125,12 @@ Security issues should not be reported publicly. Use [SECURITY.md](SECURITY.md).
 
 ## Pull Request Rules
 
+- Open the pull request against `main`. Its text says what changed, why, and how you checked it.
+- Add one changelog fragment, `changelog.d/<slug>.md` ([Changelog Fragments](#changelog-fragments)).
 - Keep changes scoped and atomic.
 - Add/adjust tests for behavioral changes.
 - `internal/i18n/locales/en.json` is the canonical source for UI strings. When you add or rename strings, mirror the change in `ru.json`, `es.json`, `fr.json`, `de.json`, `it.json`, `da.json`, and `ms.json` (the eight locales advertised as supported in the README). If you cannot provide a native translation for a non-`en` locale, copy the English string verbatim and list the copied keys and their locales in the pull request description. The gap cannot be marked in the file itself: the locale files are strict JSON parsed at boot, so a comment breaks startup, an extra key fails `TestLocaleKeysParity`, and a marker inside the value is no longer the verbatim English string.
 - Do not introduce legacy compatibility paths unless explicitly required.
-- Every release-tag mention in README.md (intro blurb, Docker quick start image tag,
-  cosign/attestation/SBOM verification examples, Releases section) moves to the new tag in the
-  post-tag follow-up below, together with the pins. `go test ./scripts/readmeversion/...` fails if
-  any occurrence disagrees with the others or with the root compose fallback.
-- After the release's Docker Image workflow has published and signed the image (its digest does not
-  exist before), run `go run ./scripts/imagepin -version vX.Y.Z` in a follow-up pull request: it
-  rewrites every compose fallback, example `.env` pin and README image reference to
-  `vX.Y.Z@sha256:<digest>`, and `scripts/readmeversion` refuses a bare tag or a digest that
-  differs from the root `docker-compose.yml`. The guard only checks that the pins agree, so verify
-  the digest first (`gh attestation verify oci://ghcr.io/ovumcy/ovumcy-web@<digest>` against the
-  tag's ref and commit, as in README's "Verify the image") and pass it with `-digest`.
-- Post-tag checklist, before that follow-up merges and before `latest` is promoted: resolve the
-  tag's index digest, run README's "Verify the image" checks against it (`cosign verify` bound to
-  `refs/tags/vX.Y.Z` and the tag's commit, then `gh attestation verify`), and record the digest and
-  both results in the follow-up's body. The same pull request bumps README's release-tag mentions to
-  the new tag, since `scripts/readmeversion` holds them to the pinned compose fallbacks; the release
-  commit itself keeps the previous release's pins, so main never names an image that does not exist.
-- Release order: the tag's run publishes and signs `vX.Y.Z` only and never moves `latest`; then the
-  operator runs the post-tag checks above; only after both pass, dispatch
-  `gh workflow run promote-latest.yml --ref main -f tag=vX.Y.Z`, which re-verifies the release
-  bound to the tag and its commit and moves `latest` on both registries. Promote the same day: until
-  then the daily signature-drift check is red on `latest`.
 
 ## Translation Style
 
@@ -164,8 +156,8 @@ renderings of English order and idiom read as machine output even when every wor
 
 ## Migrations
 
-Migration files are immutable once released: fix forward with a new migration, never edit an
-applied one. The prose inside a migration is a snapshot of the contract at the time it shipped and
+`migrations/` holds the SQLite files and `migrations/postgres/` the Postgres ones. Migration files
+are immutable once released: fix forward with a new migration, never edit an applied one. The prose inside a migration is a snapshot of the contract at the time it shipped and
 is not updated afterwards — the current contract always lives in the docs. Two known historical
 spots, kept as shipped:
 
@@ -226,7 +218,7 @@ it from v3.0.x. Releases after it are held to the rule by a check.
 ## Changelog Fragments
 
 Every pull request adds one changelog fragment, `changelog.d/<slug>.md` — the slug is the branch name
-without its type prefix, so `fix/web123-cli-schema-check` adds `changelog.d/web123-cli-schema-check.md`
+without its type prefix, so `fix/cli-schema-check` adds `changelog.d/cli-schema-check.md`
 — instead of editing [CHANGELOG.md](CHANGELOG.md); Dependabot's pull requests are the one exception,
 described below. The check refuses a pull request none of whose added fragments carries that name.
 Several pull requests inserting an entry at the same anchor in the `[Unreleased]` section was this
@@ -287,9 +279,39 @@ header plus the entry:
   `git log <last-tag>..HEAD` over the Dependabot merges and entered as one fragment before
   `assemble` runs — a step of the release checklist, not of the gate.
 
+## Releasing
+
+For maintainers; a contribution needs none of this.
+
+- Every release-tag mention in README.md (intro blurb, Docker quick start image tag,
+  cosign/attestation/SBOM verification examples, Releases section) moves to the new tag in the
+  post-tag follow-up below, together with the pins. `go test ./scripts/readmeversion/...` fails if
+  any occurrence disagrees with the others or with the root compose fallback.
+- After the release's Docker Image workflow has published and signed the image (its digest does not
+  exist before), run `go run ./scripts/imagepin -version vX.Y.Z` in a follow-up pull request: it
+  rewrites every compose fallback, example `.env` pin and README image reference to
+  `vX.Y.Z@sha256:<digest>`, and `scripts/readmeversion` refuses a bare tag or a digest that
+  differs from the root `docker-compose.yml`. The guard only checks that the pins agree, so verify
+  the digest first (`gh attestation verify oci://ghcr.io/ovumcy/ovumcy-web@<digest>` against the
+  tag's ref and commit, as in README's "Verify the image") and pass it with `-digest`.
+- Post-tag checklist, before that follow-up merges and before `latest` is promoted: resolve the
+  tag's index digest, run README's "Verify the image" checks against it (`cosign verify` bound to
+  `refs/tags/vX.Y.Z` and the tag's commit, then `gh attestation verify`), and record the digest and
+  both results in the follow-up's body. The same pull request bumps README's release-tag mentions to
+  the new tag, since `scripts/readmeversion` holds them to the pinned compose fallbacks; the release
+  commit itself keeps the previous release's pins, so main never names an image that does not exist.
+- Release order: the tag's run publishes and signs `vX.Y.Z` only and never moves `latest`; then the
+  operator runs the post-tag checks above; only after both pass, dispatch
+  `gh workflow run promote-latest.yml --ref main -f tag=vX.Y.Z`, which re-verifies the release
+  bound to the tag and its commit and moves `latest` on both registries. Promote the same day: until
+  then the daily signature-drift check is red on `latest`.
+
 ## Commit Style
 
 Use imperative commit messages, e.g.:
 
 - `Fix calendar ovulation tag precedence`
 - `Pin staticcheck version in CI`
+
+Most of the history puts a `type(scope):` prefix in front, such as `fix(calendar):`. No check asks
+for it.
