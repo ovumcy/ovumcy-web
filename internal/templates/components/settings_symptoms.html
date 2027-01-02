@@ -168,6 +168,8 @@
           placeholder="{{t .Messages "settings.symptoms.name_placeholder"}}"
           maxlength="40"
           data-symptom-name-input
+          {{if or .SymptomErrorMessage .SymptomStatusMessage}}data-focus-after-swap aria-describedby="settings-new-symptom-status"{{end}}
+          {{if .SymptomErrorMessage}}aria-invalid="true"{{end}}
           class="input-field"
           autocomplete="off">
         <p class="journal-muted text-xs" data-symptom-name-count></p>
@@ -182,10 +184,12 @@
 
     </div>
 
+    <div id="settings-new-symptom-status" role="status">
     {{if .SymptomErrorMessage}}
     <div class="status-error flex items-center gap-2" data-symptom-create-error><span aria-hidden="true">{{template "icon" "alert"}}</span><span>{{.SymptomErrorMessage}}</span></div>
     {{end}}
     {{if .SymptomStatusMessage}}{{dismissibleStatusOK .Messages .SymptomStatusMessage}}{{end}}
+    </div>
 
     <div class="settings-symptom-action-stack">
       <button type="submit" class="btn-primary">{{t .Messages "settings.symptoms.add"}}</button>

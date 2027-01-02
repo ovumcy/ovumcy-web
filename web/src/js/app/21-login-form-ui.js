@@ -171,6 +171,40 @@
     }
 
     anchor.insertAdjacentElement("afterend", target);
+    tieFormStatus(target, field);
+  }
+
+  // The refusal stands beside the field for the eye; the field is marked and
+  // described by it too, so the focus that lands there says what is wrong.
+  function tieFormStatus(target, field) {
+    untieFormStatus(target);
+    if (!target.id) {
+      target.id = (field.id || field.name || "field") + "-refusal";
+    }
+    field.setAttribute("aria-invalid", "true");
+    field.setAttribute("aria-describedby", describedByWithout(field, target.id).concat(target.id).join(" "));
+    target.__ovumcyRefusedField = field;
+  }
+
+  function untieFormStatus(target) {
+    var field = target.__ovumcyRefusedField;
+    if (!field) {
+      return;
+    }
+    target.__ovumcyRefusedField = null;
+    field.removeAttribute("aria-invalid");
+    var rest = describedByWithout(field, target.id);
+    if (rest.length) {
+      field.setAttribute("aria-describedby", rest.join(" "));
+      return;
+    }
+    field.removeAttribute("aria-describedby");
+  }
+
+  function describedByWithout(field, id) {
+    return String(field.getAttribute("aria-describedby") || "").split(/\s+/).filter(function (part) {
+      return part && part !== id;
+    });
   }
 
   function clearFormStatus(target) {
@@ -178,6 +212,7 @@
       return;
     }
     target.textContent = "";
+    untieFormStatus(target);
   }
 
   function clearAuthServerError(form) {
