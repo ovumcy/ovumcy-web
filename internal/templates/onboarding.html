@@ -85,7 +85,7 @@
 
           <div class="flex items-center justify-between gap-2">
             <button type="button" class="btn-secondary onboarding-month-nav" data-onboarding-month-prev aria-label="{{t .Messages "onboarding.step1.previous_month"}}"><span aria-hidden="true">{{template "icon" "chevron-left"}}</span></button>
-            <span class="onboarding-month-title" data-onboarding-month-title></span>
+            <span class="onboarding-month-title" aria-live="polite" data-onboarding-month-title></span>
             <button type="button" class="btn-secondary onboarding-month-nav" data-onboarding-month-next aria-label="{{t .Messages "onboarding.step1.next_month"}}"><span aria-hidden="true">{{template "icon" "chevron-right"}}</span></button>
           </div>
 

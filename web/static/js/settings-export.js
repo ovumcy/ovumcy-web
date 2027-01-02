@@ -414,6 +414,7 @@
       monthFormatter: monthFormatter,
       weekdayFormatter: weekdayFormatter,
       summaryDateFormatter: summaryDateFormatter,
+      dayNameFormatter: new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
       monthNames: buildMonthNames(monthNameFormatter)
     };
 
@@ -808,22 +809,65 @@
       }
     }
 
+    function openButtonOf(input) {
+      var field = input === context.fromInput ? context.fromField : context.toField;
+      return input && field ? field.openButton : null;
+    }
+
+    function syncExpanded() {
+      [context.fromInput, context.toInput].forEach(function (input) {
+        var button = openButtonOf(input);
+        if (button) {
+          button.setAttribute("aria-expanded", input === activeInput ? "true" : "false");
+        }
+      });
+    }
+
+    function setJumpHidden(hidden) {
+      if (context.calendarJump) {
+        context.calendarJump.classList.toggle("hidden", hidden);
+      }
+      if (context.calendarTitleToggle) {
+        context.calendarTitleToggle.setAttribute("aria-expanded", hidden ? "false" : "true");
+      }
+    }
+
     function closeCalendar() {
       if (!context.calendarPanel) {
         return;
       }
-      context.calendarPanel.classList.add("hidden");
-      if (context.calendarJump) {
-        context.calendarJump.classList.add("hidden");
+      // Hiding the panel drops the focus it holds: that goes back to the button
+      // the panel was opened with.
+      var opener = openButtonOf(activeInput);
+      if (opener && context.calendarPanel.contains(document.activeElement)) {
+        opener.focus();
       }
+      context.calendarPanel.classList.add("hidden");
+      setJumpHidden(true);
       activeInput = null;
+      syncExpanded();
+    }
+
+    function speakMonth() {
+      if (typeof window.__ovumcySpeak === "function") {
+        window.__ovumcySpeak(context.calendarTitle.textContent);
+      }
+    }
+
+    function focusCalendarDay() {
+      var days = context.calendarDays.querySelectorAll("button:not([disabled])");
+      var chosen = context.calendarDays.querySelector('button[aria-pressed="true"]:not([disabled])');
+      var target = chosen || days[days.length - 1];
+      if (target) {
+        target.focus();
+      }
     }
 
     function toggleCalendarJump() {
       if (!context.calendarJump) {
         return;
       }
-      context.calendarJump.classList.toggle("hidden");
+      setJumpHidden(!context.calendarJump.classList.contains("hidden"));
       if (!context.calendarJump.classList.contains("hidden") && context.calendarYear) {
         context.calendarYear.focus();
       }
@@ -941,7 +985,10 @@
           })(dayDate);
         }
 
-        if (selectedDate && isSameDay(selectedDate, dayDate)) {
+        var isChosenDay = Boolean(selectedDate && isSameDay(selectedDate, dayDate));
+        button.setAttribute("aria-label", context.dayNameFormatter.format(dayDate));
+        button.setAttribute("aria-pressed", isChosenDay ? "true" : "false");
+        if (isChosenDay) {
           button.className = "btn-primary text-sm export-calendar-day-button";
         }
 
@@ -953,6 +1000,7 @@
         return;
       }
       if (activeInput === input && !context.calendarPanel.classList.contains("hidden")) {
+        closeCalendar();
         return;
       }
 
@@ -962,6 +1010,14 @@
       var reference = selectedValue || cloneDate(bounds.maxBound);
       visibleMonth = clampMonthToBounds(bounds, reference);
       renderCalendar();
+      // Named like its opener: the field beside it is a group of its own, named
+      // by the date alone.
+      var opener = openButtonOf(input);
+      if (opener && opener.hasAttribute("aria-labelledby")) {
+        context.calendarPanel.setAttribute("aria-labelledby", opener.getAttribute("aria-labelledby"));
+      }
+      syncExpanded();
+      focusCalendarDay();
     }
 
     function moveMonth(step) {
@@ -974,6 +1030,7 @@
       }
       visibleMonth = targetMonth;
       renderCalendar();
+      speakMonth();
     }
 
     function applyJumpSelection() {
@@ -992,9 +1049,11 @@
 
       visibleMonth = clampMonthToBounds(bounds, new Date(yearValue, monthValue, 1));
       renderCalendar();
-      if (context.calendarJump) {
-        context.calendarJump.classList.add("hidden");
+      // The title names the month arrived at, so the focus says it.
+      if (context.calendarTitleToggle) {
+        context.calendarTitleToggle.focus();
       }
+      setJumpHidden(true);
     }
 
     function onYearKeydown(event) {
@@ -1010,6 +1069,8 @@
       setButtonDisabled(context.calendarApply, true);
       setButtonDisabled(context.calendarTitleToggle, true);
     }
+
+    syncExpanded();
 
     return {
       closeCalendar: closeCalendar,
