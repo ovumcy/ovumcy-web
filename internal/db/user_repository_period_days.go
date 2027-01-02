@@ -15,7 +15,9 @@ import (
 // write is scoped to userID. ClearRows is evaluated on the rows read inside the
 // transaction, so a day edited after the service planned the move is judged as
 // it now stands. The fill rows share one creation stamp, the cohort a later
-// move recognises them by.
+// move recognises them by. The caller must already hold the lock on userID's
+// row, in the transaction this one nests in: nothing here locks it before the
+// day logs are read.
 func (repo *UserRepository) UpdateCycleSettingsMovingPeriodStart(ctx context.Context, userID uint, updates map[string]any, move models.PeriodStartMove) error {
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
@@ -200,7 +202,7 @@ func (repo *UserRepository) SaveOnboardingStep2(ctx context.Context, userID uint
 	return repo.updateOnboardingOwner(ctx, userID, map[string]any{
 		"cycle_length":     cycleLength,
 		"period_length":    periodLength,
-		"luteal_phase":     14,
+		"luteal_phase":     models.DefaultLutealPhaseDays,
 		"auto_period_fill": autoPeriodFill,
 		"irregular_cycle":  irregularCycle,
 		"usage_goal":       usageGoal,

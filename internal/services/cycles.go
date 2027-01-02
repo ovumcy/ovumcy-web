@@ -85,7 +85,7 @@ const (
 	// limit for ages 26-41 (9 at 18-25 and 42-45); one value for every age errs
 	// toward the wider range.
 	irregularCycleSpreadDays = 7
-	defaultLutealPhaseDays   = 14
+	defaultLutealPhaseDays   = models.DefaultLutealPhaseDays
 	minLutealPhaseDays       = 10
 	minOvulationCycleDay     = 5
 	minCycleReserveDays      = 10

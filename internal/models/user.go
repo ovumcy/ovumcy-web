@@ -6,6 +6,10 @@ const (
 	RoleOwner           = "owner"
 	DefaultCycleLength  = 28
 	DefaultPeriodLength = 5
+	// DefaultLutealPhaseDays is the luteal phase assumed until the logs of an
+	// account give its own. The users.luteal_phase column default, in the
+	// migration and in the User tag, spells the same number.
+	DefaultLutealPhaseDays = 14
 	// DefaultAutoPeriodFill is the value users.auto_period_fill carries on an
 	// account nobody has configured yet. Auto-fill writes inferred period days
 	// the owner never logged, so `SECURITY.md`'s GDPR Art. 25 row states it as a
