@@ -25,12 +25,15 @@ type upgradeRelease struct {
 // 0.9.3 precedes the date rewrite (019) and the daily_logs rebuild (024),
 // 1.5.0 is the last one before that rebuild and has the pregnancy test,
 // 2.2.1 precedes the cervical mucus pair (051) and has cycle-day reminders,
-// 3.0.1 has every day column, so a later rebuild meets all of them.
+// 3.0.1 has every day column, so a later rebuild meets all of them,
+// 3.1.0 has the signed-in devices and precedes the removal of provider links
+// whose account no longer exists (056).
 var upgradeReleases = []upgradeRelease{
 	{name: "0.9.3", lastMigration: 17},
 	{name: "1.5.0", lastMigration: 23},
 	{name: "2.2.1", lastMigration: 46},
 	{name: "3.0.1", lastMigration: 54},
+	{name: "3.1.0", lastMigration: 55},
 }
 
 // storedDay is a calendar day without a time.
@@ -248,6 +251,13 @@ func upgradeTables() []upgradeTable {
 			rows: []upgradeRow{
 				{values: map[string]any{"nonce": "a", "user_id": 3, "expires_at": upgradeInstant(7, 5), "consumed_at": nil, "created_at": upgradeInstant(7, 4)}},
 				{values: map[string]any{"nonce": "b", "user_id": 8, "expires_at": upgradeInstant(8, 5), "consumed_at": upgradeInstant(8, 4), "created_at": upgradeInstant(8, 3)}},
+			},
+		},
+		{
+			name: "auth_sessions", key: "sid_hash",
+			rows: []upgradeRow{
+				{values: map[string]any{"sid_hash": "made up a", "user_id": 3, "session_version": 4, "created_at": upgradeInstant(7, 6), "last_seen_at": upgradeInstant(9, 6), "expires_at": upgradeInstant(20, 6), "remembered": true, "revoked_at": nil}},
+				{values: map[string]any{"sid_hash": "made up b", "user_id": 8, "session_version": 1, "created_at": upgradeInstant(8, 6), "last_seen_at": upgradeInstant(8, 7), "expires_at": upgradeInstant(15, 6), "remembered": false, "revoked_at": upgradeInstant(8, 8)}},
 			},
 		},
 		{
