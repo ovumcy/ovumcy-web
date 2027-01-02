@@ -15,8 +15,7 @@ func TestTheGateAnswersOnlyForACommittedChange(t *testing.T) {
 	t.Chdir(t.TempDir())
 	git := func(args ...string) {
 		t.Helper()
-		identity := []string{"-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=none"}
-		if output, err := exec.Command("git", append(identity, args...)...).CombinedOutput(); err != nil {
+		if output, err := exec.Command("git", args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, output)
 		}
 	}
@@ -45,10 +44,14 @@ func TestTheGateAnswersOnlyForACommittedChange(t *testing.T) {
 	}
 
 	git("init", "--quiet", "--initial-branch=main")
+	git("config", "user.name", "test")
+	git("config", "user.email", "test@example.com")
+	git("config", "commit.gpgsign", "false")
+	git("config", "core.hooksPath", "none")
 	write("logic.go", "package p\n")
 	git("add", ".")
 	git("commit", "--quiet", "-m", "base")
-	git("switch", "--quiet", "-c", "change")
+	git("switch", "--quiet", "--create", "change")
 	refuses("main", "since main change no file")
 
 	write("logic.go", "package p\n\nvar changed = 1\n")
@@ -68,7 +71,7 @@ func TestTheGateAnswersOnlyForACommittedChange(t *testing.T) {
 	write("README.md", "text\n")
 	judges("main", 2)
 
-	git("switch", "--quiet", "-c", "documents", "main")
+	git("switch", "--quiet", "--create", "documents", "main")
 	git("add", "README.md")
 	git("commit", "--quiet", "-m", "documents")
 	judges("main", 1)

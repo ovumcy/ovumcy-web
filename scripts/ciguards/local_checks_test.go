@@ -255,8 +255,12 @@ exec bash scripts/check.sh "$@"
 
 	t.Run("no commit to judge", func(t *testing.T) {
 		for _, args := range [][]string{
+			{"config", "user.name", "test"},
+			{"config", "user.email", "test@example.com"},
+			{"config", "commit.gpgsign", "false"},
+			{"config", "core.hooksPath", "none"},
 			{"add", "."},
-			{"-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=none", "commit", "--quiet", "-m", "all"},
+			{"commit", "--quiet", "-m", "all"},
 		} {
 			if output, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
 				t.Fatalf("git %v: %v\n%s", args, err, output)
