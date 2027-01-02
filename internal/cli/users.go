@@ -140,7 +140,7 @@ func usersCreateJournalAction(service *services.OperatorUserService, args []stri
 		),
 		// The account does not exist yet: it is found by the address once the
 		// command has run, and an address no account holds journals no target.
-		targetAfter: func() uint { return operatorTargetByHandle(service, 0, normalizedEmail) },
+		targetAfter: operatorTargetByHandle(service, 0, normalizedEmail),
 	}
 }
 
@@ -150,7 +150,7 @@ func usersSetEmailJournalAction(args []string) operatorAction {
 		command:      "users set-email",
 		unchanged:    new(bool),
 		flags:        []string{"--id"},
-		targetBefore: opts.userID,
+		targetBefore: func() (uint, error) { return opts.userID, nil },
 	}
 }
 

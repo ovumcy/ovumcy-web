@@ -52,14 +52,16 @@ type operatorAction struct {
 	command string
 	// flags are option names only, in the order the command lists them.
 	flags []string
-	// targetBefore is the account the command addressed, resolved before it ran
-	// (an erasure leaves nothing to resolve afterwards). Zero means none. An
-	// owner can delete their account while the command waits for an answer; the
-	// row then names no account (RecordUnlessErased).
-	targetBefore uint
+	// targetBefore resolves the account the command addresses, before it runs (an
+	// erasure leaves nothing to resolve afterwards). Zero means none, an error
+	// stops the command before it changes anything. An owner can delete their
+	// account while the command waits for an answer; the row then names no
+	// account (RecordUnlessErased).
+	targetBefore operatorTargetLookup
 	// targetAfter resolves the account once the command has run, for the one
-	// command that creates it. Used only when targetBefore is zero.
-	targetAfter func() uint
+	// command that creates it. Used only when targetBefore names none. An error
+	// leaves the row without an account and is reported.
+	targetAfter operatorTargetLookup
 	// erasesTarget marks a command whose success removes the addressed account:
 	// its ok row names no account, because the erasure clears the id from the
 	// journal and the row written after it must not put it back. The same holds
@@ -99,9 +101,16 @@ func operatorOutcomeForError(err error) string {
 }
 
 // runJournaled runs one state-changing command and records it. The command's
-// own error comes back unchanged unless the journal write also failed, in which
-// case both are reported.
+// own error comes back unchanged unless the journal write, or the lookup of the
+// account its row names, also failed, in which case both are reported. An
+// account that cannot be looked up beforehand refuses the command: it would run
+// without a record of whom it changed.
 func runJournaled(repo *db.OperatorActionRepository, action operatorAction, run func() error) error {
+	target, err := action.targetBefore.resolve()
+	if err != nil {
+		refusal := fmt.Errorf("nothing was changed: %w", err)
+		return joinJournalError(refusal, recordOperatorAction(repo, action, 0, models.OperatorActionOutcomeRefused))
+	}
 	runErr := run()
 	if action.openRow != nil && *action.openRow != 0 {
 		ctx, cancel := bootstrap.PassContext()
@@ -111,15 +120,18 @@ func runJournaled(repo *db.OperatorActionRepository, action operatorAction, run 
 	if runErr == nil && action.unchanged != nil && *action.unchanged {
 		return nil
 	}
-	target := action.targetBefore
-	if target == 0 && action.targetAfter != nil {
-		target = action.targetAfter()
+	var lookupErr error
+	if target == 0 {
+		target, lookupErr = action.targetAfter.resolve()
 	}
 	outcome := operatorOutcomeForError(runErr)
 	if action.erasesTarget && (outcome == models.OperatorActionOutcomeOK || errors.Is(runErr, models.ErrShownAccountChanged)) {
 		target = 0
 	}
-	return joinJournalError(runErr, recordOperatorAction(repo, action, target, outcome))
+	if err := recordOperatorAction(repo, action, target, outcome); err != nil {
+		return joinJournalError(runErr, err)
+	}
+	return joinUnnamedTargetError(runErr, lookupErr)
 }
 
 // openOperatorAction writes the row of a command that is about to make its first
@@ -169,18 +181,50 @@ func joinJournalError(runErr error, journalErr error) error {
 	return fmt.Errorf("%w (and the operator journal could not be written: %v)", runErr, journalErr)
 }
 
-// operatorTargetByHandle resolves the account a command addresses, by id or by
+// joinUnnamedTargetError is what the operator sees when the row was written but
+// the account it should name could not be looked up. Like a missing row, it
+// makes the exit non-zero.
+func joinUnnamedTargetError(runErr error, lookupErr error) error {
+	if lookupErr == nil {
+		return runErr
+	}
+	if runErr == nil {
+		return fmt.Errorf("the command completed, but its row in the operator journal names no account: %w", lookupErr)
+	}
+	return fmt.Errorf("%w (and its row in the operator journal names no account: %v)", runErr, lookupErr)
+}
+
+// operatorTargetLookup finds the account a journal row names, zero for none. An
+// error means the question could not be answered, which is not the same as none.
+// A nil lookup is a command that addresses no account.
+type operatorTargetLookup func() (uint, error)
+
+func (lookup operatorTargetLookup) resolve() (uint, error) {
+	if lookup == nil {
+		return 0, nil
+	}
+	return lookup()
+}
+
+// operatorTargetByHandle looks up the account a command addresses, by id or by
 // an already normalized address, for the journal only. A handle that names no
 // account, or an address several accounts share, journals no target.
-func operatorTargetByHandle(service *services.OperatorUserService, userID uint, normalizedEmail string) uint {
-	if userID == 0 && normalizedEmail == "" {
-		return 0
+func operatorTargetByHandle(service *services.OperatorUserService, userID uint, normalizedEmail string) operatorTargetLookup {
+	return func() (uint, error) {
+		if userID == 0 && normalizedEmail == "" {
+			return 0, nil
+		}
+		target, err := resolveOperatorUser(service, userID, normalizedEmail)
+		var ambiguous *services.AmbiguousEmailError
+		switch {
+		case err == nil:
+			return target.ID, nil
+		case errors.Is(err, services.ErrOperatorUserNotFound), errors.As(err, &ambiguous):
+			return 0, nil
+		default:
+			return 0, mapOperatorUserLookupError(err, userID, normalizedEmail)
+		}
 	}
-	target, err := resolveOperatorUser(service, userID, normalizedEmail)
-	if err != nil {
-		return 0
-	}
-	return target.ID
 }
 
 // operatorFlagNames keeps the names of the options that are set, in the order

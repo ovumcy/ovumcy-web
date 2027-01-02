@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -57,6 +58,14 @@ type CalendarFeedFence interface {
 // to a fence.
 type calendarFeedFenceAdvance func(ctx context.Context, commit func(marker string) error) error
 
+// readCommitted opens a transaction at PostgreSQL's own default level, whatever
+// default the operator gave the database. At REPEATABLE READ every statement
+// reads the state from before the transaction's first one, so an erasure that
+// waited for a journal row to be written would not see that row, and the id of
+// the erased account would stay in it. SQLite has one level and ignores it.
+// Regression: TestAnErasureAndAJournalRowNeverLeaveTheErasedID.
+var readCommitted = &sql.TxOptions{Isolation: sql.LevelReadCommitted}
+
 // runFencedWrite is how every revoke-or-erase writer reaches the database:
 // advance writes the fence file first, then calls back into the ONE
 // transaction built here, which records the marker it is handed and runs write
@@ -67,6 +76,9 @@ type calendarFeedFenceAdvance func(ctx context.Context, commit func(marker strin
 // writer has not yet revoked. write must issue every statement through the tx
 // it is handed, never through the repository's own handle. A nil advance (no
 // fence wired) runs the same transaction with no marker.
+//
+// The transaction is readCommitted: a write that waited for the account's row
+// must see what the transaction it waited for has stored.
 func runFencedWrite(ctx context.Context, database *gorm.DB, advance calendarFeedFenceAdvance, write func(tx *gorm.DB) error) error {
 	commit := func(marker string) error {
 		return database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -76,7 +88,7 @@ func runFencedWrite(ctx context.Context, database *gorm.DB, advance calendarFeed
 				}
 			}
 			return write(tx)
-		})
+		}, readCommitted)
 	}
 	if advance == nil {
 		return commit("")
