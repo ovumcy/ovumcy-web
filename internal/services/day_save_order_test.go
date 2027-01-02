@@ -327,10 +327,12 @@ func TestASaveThatCannotNoteWhatItLeftFails(t *testing.T) {
 	order := func(form int) context.Context {
 		return WithSaveOrder(context.Background(), SaveOrder{Page: "p", Form: form, Number: 1, OpenFrom: 1})
 	}
-	payload := DayEntryInput{Flow: "none", Mood: 3, SymptomIDs: []uint{}}
+	// A period day: only one is fingerprinted over the rest of the history.
+	payload := DayEntryInput{IsPeriod: true, Flow: "none", Mood: 3, SymptomIDs: []uint{}}
+	plain := NewDayService(repositories.DailyLogs, repositories.Users)
 	current := func() string {
 		t.Helper()
-		shown, err := NewDayService(repositories.DailyLogs, repositories.Users).dayShownNow(context.Background(), user.ID, day, now, time.UTC)
+		shown, err := plain.dayShownNow(context.Background(), user.ID, day, now, time.UTC)
 		if err != nil {
 			t.Fatalf("fingerprint: %v", err)
 		}
@@ -350,8 +352,14 @@ func TestASaveThatCannotNoteWhatItLeftFails(t *testing.T) {
 		},
 	} {
 		for _, read := range []string{"history", "day"} {
-			failures := 0
+			failures, want := 0, 2
+			if name == "delete" && read == "history" {
+				want = 1 // the day a delete leaves has no period to un-tick
+			}
 			for nth := 1; nth <= 8; nth++ {
+				if _, err := plain.UpsertDayEntryWithAutoFillAt(context.Background(), user.ID, day, payload, now, time.UTC); err != nil {
+					t.Fatalf("seed the period day: %v", err)
+				}
 				fault := &shownReadFault{read: read, remaining: nth}
 				service := NewDayService(shownFaultLogs{repositories.DailyLogs, fault}, repositories.Users)
 				err := write(service)
@@ -362,8 +370,8 @@ func TestASaveThatCannotNoteWhatItLeftFails(t *testing.T) {
 					failures++
 				}
 			}
-			if failures < 2 {
-				t.Errorf("%s: %d failures over the %s reads, want one before the write and one after it", name, failures, read)
+			if failures < want {
+				t.Errorf("%s: %d failures over the %s reads, want %d: one before the write, one after it where that is read again", name, failures, read, want)
 			}
 		}
 	}
