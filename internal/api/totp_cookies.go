@@ -19,7 +19,7 @@ type totpPendingCookiePayload struct {
 	// OIDCLogoutStateID is an opaque reference into oidc_logout_states, set
 	// only when the challenge this cookie is pending for was raised by an
 	// OIDC callback whose account carried provider-logout material
-	// (result.Logout != nil in CompleteOIDCLogin). It is never the material
+	// (result.Logout != nil in finishOIDCSignIn). It is never the material
 	// itself — end_session_endpoint and id_token_hint stay server-side,
 	// exactly as the OIDC logout bridge cookie already keeps them out of any
 	// cookie — only the lookup key travels here, sealed like the rest of the

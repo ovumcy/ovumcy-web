@@ -99,7 +99,7 @@ func (handler *Handler) ResetPassword(c fiber.Ctx) error {
 	//
 	// The decision reads the token's own SIGNED purpose (PRIV-4), never a
 	// cookie-carried bool: only a forced-from-OIDC token is exempt, because
-	// CompleteOIDCLogin mints one without ever checking a local password and an
+	// finishOIDCSignIn mints one without ever checking a local password and an
 	// oidc_only instance must keep redeeming it. A forced-from-LOCAL token —
 	// minted only by the plain login route (WEB-77 removed the only other
 	// minter, OIDC link-confirm's own password challenge) — is gated exactly

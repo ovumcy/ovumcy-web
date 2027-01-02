@@ -88,27 +88,40 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 	// presented, and so cannot retract what it turned down. The zero state is
 	// self-identifying: no payload the reader honours has an empty State.
 	if stepupState := handler.peekOIDCStepupCookie(c); stepupState.State != "" {
-		exchange := handler.oidcCallbackExchangeFromRequest(c)
-		// The cookie is spent only for a callback that answers THIS flow. A
-		// request whose state does not match is not the owner's return trip —
-		// and since the cookie is SameSite=None, any site can cause one — so
-		// consuming it there would let a stranger cancel a step-up in
-		// progress. It stays put, bounded by its own ten-minute expiry.
-		if !stepupState.matchesState(exchange.State) {
-			return handler.refuseOIDCStepupCallback(c, stepupActionForPurpose(stepupState), authOIDCAuthenticationFailedErrorSpec())
-		}
-		handler.clearOIDCStepupCookie(c)
-
-		// A provider on another site posts the callback cross-site, where
-		// SameSite=Lax withholds the session cookie — and every completion
-		// below resolves the owner from that session. Hand the validated
-		// exchange to a same-origin GET, which Lax does deliver to.
-		if callbackArrivedCrossSite(c) {
-			return handler.bounceStepupToSameSiteContinue(c, stepupState, exchange)
-		}
-		return handler.dispatchStepupCompletion(c, stepupState, exchange)
+		return handler.completeStepupReturn(c, stepupState)
 	}
+	return handler.completeOIDCSignIn(c)
+}
 
+// completeStepupReturn is the callback's answer to a confirmation asked from
+// Settings: it matches the state, spends the cookie and hands the exchange to
+// the purpose that asked.
+func (handler *Handler) completeStepupReturn(c fiber.Ctx, stepupState oidcStepupState) error {
+	exchange := handler.oidcCallbackExchangeFromRequest(c)
+	// The cookie is spent only for a callback that answers THIS flow. A
+	// request whose state does not match is not the owner's return trip —
+	// and since the cookie is SameSite=None, any site can cause one — so
+	// consuming it there would let a stranger cancel a step-up in
+	// progress. It stays put, bounded by its own ten-minute expiry.
+	if !stepupState.matchesState(exchange.State) {
+		return handler.refuseOIDCStepupCallback(c, stepupActionForPurpose(stepupState), authOIDCAuthenticationFailedErrorSpec())
+	}
+	handler.clearOIDCStepupCookie(c)
+
+	// A provider on another site posts the callback cross-site, where
+	// SameSite=Lax withholds the session cookie — and every completion
+	// below resolves the owner from that session. Hand the validated
+	// exchange to a same-origin GET, which Lax does deliver to.
+	if callbackArrivedCrossSite(c) {
+		return handler.bounceStepupToSameSiteContinue(c, stepupState, exchange)
+	}
+	return handler.dispatchStepupCompletion(c, stepupState, exchange)
+}
+
+// completeOIDCSignIn is the callback's answer to a sign-in: it matches the
+// state, spends the cookie and exchanges the code for an account. What that
+// account still owes before it gets a session is finishOIDCSignIn's.
+func (handler *Handler) completeOIDCSignIn(c fiber.Ctx) error {
 	oidcState := handler.peekOIDCStateCookie(c)
 	callbackState := handler.oidcCallbackValue(c, "state")
 	code := handler.oidcCallbackValue(c, "code")
@@ -163,11 +176,17 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 	if err != nil {
 		return handler.refuseOIDCCallback(c, mapAuthOIDCError(err), oidcSignInFailureFields(err)...)
 	}
+	return handler.finishOIDCSignIn(c, result)
+}
 
+// finishOIDCSignIn takes an account the provider has vouched for to what it
+// still owes: a forced reset, the second factor, or nothing, which is a
+// session. The provider is one factor; no branch here may count it as two.
+func (handler *Handler) finishOIDCSignIn(c fiber.Ctx, result services.OIDCLoginResult) error {
 	if result.RequiresPasswordReset {
 		// Reached only because an operator flagged the account
 		// (MustChangePassword). This branch is reached without ever checking a
-		// local password — the OIDC exchange above is the only factor so far —
+		// local password — the provider's exchange is the only factor so far —
 		// so the token carries the forced-from-OIDC purpose, the one the redeem
 		// gate lets bypass the instance-wide local-sign-in toggle.
 		//
@@ -318,7 +337,7 @@ func oidcSignInFailureFields(err error) []SecurityEventField {
 
 // moveOIDCLogoutState relocates one owner's provider-logout material from
 // oldSessionID (an opaque id minted only to key the row before a real session
-// existed — see the RequiresTOTP branch in CompleteOIDCLogin above) onto
+// existed — see the RequiresTOTP branch in finishOIDCSignIn above) onto
 // newSessionID, the session id the TOTP challenge just minted
 // (handlers_auth_2fa.go). Its only production caller reaches this having
 // Saved oldSessionID's row itself a few minutes earlier in the same
