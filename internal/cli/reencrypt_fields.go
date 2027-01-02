@@ -81,43 +81,49 @@ func runReencryptFieldsCommand(databaseConfig db.Config, fencePath string, secre
 	defer cancel()
 	action := operatorAction{command: "reencrypt-fields", unchanged: new(bool), openRow: new(uint)}
 	return runJournaled(repositories.OperatorActions, action, func() error {
-		if err := confirmServerStartedWithKey(ctx, repositories.AppState, []byte(secretKey)); err != nil {
-			return err
-		}
-		store := &journaledFieldStore{FieldCiphertextStore: repositories.FieldCiphertexts, openRow: func(ctx context.Context) error {
-			return openOperatorAction(ctx, repositories.OperatorActions, action)
-		}}
-		rewritten, err := convertUnboundPreviousKeyValues(ctx, store, []byte(secretKey), []byte(previousSecretKey), output)
-		if err != nil {
-			return markOperatorWriteFailed(err)
-		}
-		reencryptor := services.NewFieldCiphertextReencryptor(store, []byte(secretKey)).
-			WithPreviousSecretKey([]byte(previousSecretKey))
-		outcomes, runErr := reencryptor.Run(ctx)
-		unopened, pending := 0, 0
-		for _, outcome := range outcomes {
-			rewritten += outcome.Rewritten
-			unopened += outcome.Unopened
-			pending += outcome.Pending()
-			_, _ = fmt.Fprintf(output, "%s: %d rewritten, %d already under the current key, %d left untouched (no configured key opens them, or they were copied or moved), %d changed during the run\n",
-				outcome.Column, outcome.Rewritten, outcome.AlreadyCurrent, outcome.Unopened, outcome.Raced)
-		}
-		if runErr != nil {
-			return markOperatorWriteFailed(runErr)
-		}
-		failure := reportPreviousKeyNeed(ctx, repositories, []byte(secretKey), []byte(previousSecretKey), unopened, output)
-		if failure == nil && pending > 0 {
-			failure = fmt.Errorf("%d stored field(s) could not be rewritten; run this again, and see \"Secret Handling and Rotation\" in docs/self-hosted.md", pending)
-		}
-		// Once a field was rewritten, the journal must say "failed", not "refused".
-		if failure != nil && rewritten > 0 {
-			return markOperatorWriteFailed(failure)
-		}
-		if rewritten == 0 && failure == nil {
-			markOperatorUnchanged(action.unchanged)
-		}
-		return failure
+		return reencryptStoredFields(ctx, repositories, action, []byte(secretKey), []byte(previousSecretKey), output)
 	})
+}
+
+// reencryptStoredFields is the journaled part of the command: it rewrites the
+// fields, reports the counts and says whether the previous key can go.
+func reencryptStoredFields(ctx context.Context, repositories *db.Repositories, action operatorAction, secretKey []byte, previousSecretKey []byte, output io.Writer) error {
+	if err := confirmServerStartedWithKey(ctx, repositories.AppState, secretKey); err != nil {
+		return err
+	}
+	store := &journaledFieldStore{FieldCiphertextStore: repositories.FieldCiphertexts, openRow: func(ctx context.Context) error {
+		return openOperatorAction(ctx, repositories.OperatorActions, action)
+	}}
+	rewritten, err := convertUnboundPreviousKeyValues(ctx, store, secretKey, previousSecretKey, output)
+	if err != nil {
+		return markOperatorWriteFailed(err)
+	}
+	reencryptor := services.NewFieldCiphertextReencryptor(store, secretKey).
+		WithPreviousSecretKey(previousSecretKey)
+	outcomes, runErr := reencryptor.Run(ctx)
+	unopened, pending := 0, 0
+	for _, outcome := range outcomes {
+		rewritten += outcome.Rewritten
+		unopened += outcome.Unopened
+		pending += outcome.Pending()
+		_, _ = fmt.Fprintf(output, "%s: %d rewritten, %d already under the current key, %d left untouched (no configured key opens them, or they were copied or moved), %d changed during the run\n",
+			outcome.Column, outcome.Rewritten, outcome.AlreadyCurrent, outcome.Unopened, outcome.Raced)
+	}
+	if runErr != nil {
+		return markOperatorWriteFailed(runErr)
+	}
+	failure := reportPreviousKeyNeed(ctx, repositories, secretKey, previousSecretKey, unopened, output)
+	if failure == nil && pending > 0 {
+		failure = fmt.Errorf("%d stored field(s) could not be rewritten; run this again, and see \"Secret Handling and Rotation\" in docs/self-hosted.md", pending)
+	}
+	// Once a field was rewritten, the journal must say "failed", not "refused".
+	if failure != nil && rewritten > 0 {
+		return markOperatorWriteFailed(failure)
+	}
+	if rewritten == 0 && failure == nil {
+		markOperatorUnchanged(action.unchanged)
+	}
+	return failure
 }
 
 // convertUnboundPreviousKeyValues converts the two-factor secrets in the oldest

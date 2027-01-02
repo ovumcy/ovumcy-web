@@ -647,16 +647,7 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 // that row holds the start, the entry holds it too. It returns the indexes of the
 // entries it changed.
 func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogRepository, userID uint, entries []models.DailyLog) ([]int, error) {
-	marked := make([]int, 0)
-	replaced := make(map[uint]struct{})
-	for index := range entries {
-		if entries[index].CycleStart {
-			marked = append(marked, index)
-		}
-		if entries[index].ID != 0 {
-			replaced[entries[index].ID] = struct{}{}
-		}
-	}
+	marked := cycleStartIndexes(entries)
 	if len(marked) == 0 {
 		return nil, nil
 	}
@@ -668,22 +659,8 @@ func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogReposito
 		return nil, nil
 	}
 
-	combined := make([]models.DailyLog, 0, len(stored)+len(entries))
-	for _, entry := range stored {
-		if _, gone := replaced[entry.ID]; !gone {
-			combined = append(combined, entry)
-		}
-	}
-	combined = append(combined, entries...)
-	clusters := buildPeriodClusters(combined)
-	clusterOf := func(day time.Time) int {
-		canonical := dateOnly(day)
-		index := sort.Search(len(clusters), func(i int) bool { return !clusters[i].End.Before(canonical) })
-		if index < len(clusters) && withinPeriodCluster(canonical, clusters[index].Start, clusters[index].End) {
-			return index
-		}
-		return -1
-	}
+	replaced := replacedRowIDs(entries)
+	clusters := buildPeriodClusters(logsAfterImport(stored, replaced, entries))
 
 	taken := make(map[int]struct{}, len(clusters))
 	holders := make(map[uint]struct{})
@@ -694,7 +671,7 @@ func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogReposito
 		if _, found := replaced[entry.ID]; found {
 			holders[entry.ID] = struct{}{}
 		}
-		if cluster := clusterOf(entry.Date); cluster >= 0 {
+		if cluster := periodClusterIndexOf(clusters, entry.Date); cluster >= 0 {
 			taken[cluster] = struct{}{}
 		}
 	}
@@ -704,7 +681,7 @@ func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogReposito
 		if _, holder := holders[entries[index].ID]; holder {
 			continue
 		}
-		if _, held := taken[clusterOf(entries[index].Date)]; !held {
+		if _, held := taken[periodClusterIndexOf(clusters, entries[index].Date)]; !held {
 			continue
 		}
 		entries[index].CycleStart = false
@@ -712,6 +689,49 @@ func dropCompetingImportedCycleStarts(ctx context.Context, txLogs DayLogReposito
 		dropped = append(dropped, index)
 	}
 	return dropped, nil
+}
+
+func cycleStartIndexes(entries []models.DailyLog) []int {
+	marked := make([]int, 0)
+	for index := range entries {
+		if entries[index].CycleStart {
+			marked = append(marked, index)
+		}
+	}
+	return marked
+}
+
+// replacedRowIDs are the stored rows whose place an entry takes.
+func replacedRowIDs(entries []models.DailyLog) map[uint]struct{} {
+	replaced := make(map[uint]struct{})
+	for index := range entries {
+		if entries[index].ID != 0 {
+			replaced[entries[index].ID] = struct{}{}
+		}
+	}
+	return replaced
+}
+
+// logsAfterImport is the history as it reads once entries are written.
+func logsAfterImport(stored []models.DailyLog, replaced map[uint]struct{}, entries []models.DailyLog) []models.DailyLog {
+	combined := make([]models.DailyLog, 0, len(stored)+len(entries))
+	for _, entry := range stored {
+		if _, gone := replaced[entry.ID]; !gone {
+			combined = append(combined, entry)
+		}
+	}
+	return append(combined, entries...)
+}
+
+// periodClusterIndexOf returns the index of the period that holds day, or -1.
+// clusters are in date order.
+func periodClusterIndexOf(clusters []periodCluster, day time.Time) int {
+	canonical := dateOnly(day)
+	index := sort.Search(len(clusters), func(i int) bool { return !clusters[i].End.Before(canonical) })
+	if index < len(clusters) && withinPeriodCluster(canonical, clusters[index].Start, clusters[index].End) {
+		return index
+	}
+	return -1
 }
 
 // resolveImportSymptomIDs turns the exported symptom representation back into

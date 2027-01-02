@@ -81,37 +81,17 @@ func (feedSwitch *CalendarFeedSwitch) ReadPriorUse(ctx context.Context) (Calenda
 
 // Resolve records a first answer and applies the operator's choice over it.
 // choice is nil when CALENDAR_FEED_ENABLED is unset. An explicit "off" ends the
-// carry-over, so a variable lost later does not bring stored links back; the
-// write moves the restore fence, so neither does an older backup. Where fence
-// broke continuity, the record and the links may predate an "off", so they carry
-// nothing over. Nor does a boot that could not use the fence
+// carry-over, so a variable lost later does not bring stored links back. Where
+// fence broke continuity, the record and the links may predate an "off", so they
+// carry nothing over. Nor does a boot that could not use the fence
 // (CALENDAR_FEED_FENCE_OPTOUT, Unanchored or Unwritable): it cannot tell a
-// restore, so only an explicit "on" turns the feed on there. The write is then a
-// plain one. An Unanchored boot has just dropped the database half of the fence,
-// and an advance would record it again and make every later sign-out and password
-// change refuse; over an Unwritable file an advance would move the database half
-// alone, and the next boot would answer that with the full revocation.
+// restore, so only an explicit "on" turns the feed on there.
 func (feedSwitch *CalendarFeedSwitch) Resolve(ctx context.Context, prior CalendarFeedPriorUse, fence CalendarFeedRestoreFenceOutcome, choice *bool) (CalendarFeedSwitchOutcome, error) {
 	turnedOff := choice != nil && !*choice
 	withoutFence := fence.Unanchored || fence.Unwritable
 	carried := prior.InUse && !turnedOff && !fence.ContinuityBroken && !withoutFence
-	switch {
-	case prior.InUse && !carried:
-		write := feedSwitch.appState.SetFenced
-		if withoutFence {
-			write = feedSwitch.appState.Set
-		}
-		if err := write(ctx, models.AppStateKeyCalendarFeedPriorUse, calendarFeedPriorUseNo); err != nil {
-			return CalendarFeedSwitchOutcome{}, err
-		}
-	case !prior.recorded:
-		value := calendarFeedPriorUseNo
-		if carried {
-			value = calendarFeedPriorUseYes
-		}
-		if _, err := feedSwitch.appState.SetIfAbsent(ctx, models.AppStateKeyCalendarFeedPriorUse, value); err != nil {
-			return CalendarFeedSwitchOutcome{}, err
-		}
+	if err := feedSwitch.recordPriorUse(ctx, prior, carried, withoutFence); err != nil {
+		return CalendarFeedSwitchOutcome{}, err
 	}
 	if choice != nil {
 		return CalendarFeedSwitchOutcome{Enabled: *choice}, nil
@@ -123,4 +103,31 @@ func (feedSwitch *CalendarFeedSwitch) Resolve(ctx context.Context, prior Calenda
 		EndedByRestore:    ended && !withoutFence,
 		EndedWithoutFence: ended && withoutFence,
 	}, nil
+}
+
+// recordPriorUse stores whether the feed's prior use carries over: a use that
+// ended overwrites the record, a first answer fills an empty one. The write that
+// ends a use moves the restore fence, so an older backup does not bring the
+// links back. Without a usable fence it is a plain one. An Unanchored boot has
+// just dropped the database half of the fence, and an advance would record it
+// again and make every later sign-out and password change refuse; over an
+// Unwritable file an advance would move the database half alone, and the next
+// boot would answer that with the full revocation.
+func (feedSwitch *CalendarFeedSwitch) recordPriorUse(ctx context.Context, prior CalendarFeedPriorUse, carried bool, withoutFence bool) error {
+	switch {
+	case prior.InUse && !carried:
+		write := feedSwitch.appState.SetFenced
+		if withoutFence {
+			write = feedSwitch.appState.Set
+		}
+		return write(ctx, models.AppStateKeyCalendarFeedPriorUse, calendarFeedPriorUseNo)
+	case !prior.recorded:
+		value := calendarFeedPriorUseNo
+		if carried {
+			value = calendarFeedPriorUseYes
+		}
+		_, err := feedSwitch.appState.SetIfAbsent(ctx, models.AppStateKeyCalendarFeedPriorUse, value)
+		return err
+	}
+	return nil
 }
