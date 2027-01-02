@@ -397,7 +397,7 @@
       {{/* The day it edits is named beside the page title; the switch reads in
            time order, so yesterday comes first. */}}
       <div class="dashboard-journal-head">
-        <h2 class="journal-subtitle">{{t .Messages "dashboard.today_editor"}}</h2>
+        <h2 class="journal-subtitle" id="dashboard-journal-title">{{t .Messages "dashboard.today_editor"}}</h2>
         {{if .IsOwner}}
         <div
           class="dashboard-entry-switch"
@@ -430,6 +430,7 @@
         class="space-y-4"
         data-save-feedback
         data-dashboard-save-form
+        data-focus-after-reload="#dashboard-journal-title"
         data-settings-unsaved-prompt="{{t .Messages "dashboard.unsaved_prompt"}}"
         data-settings-unsaved-accept="{{t .Messages "dashboard.unsaved_leave"}}"
         data-settings-unsaved-cancel="{{t .Messages "settings.draft.stay"}}"

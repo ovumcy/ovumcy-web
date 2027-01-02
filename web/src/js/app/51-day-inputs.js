@@ -389,11 +389,13 @@
 
       if (form && form.dataset.temperatureInputsBound !== "1") {
         form.dataset.temperatureInputsBound = "1";
+        // htmx sends from its own listener on this form and ignores a cancelled
+        // submit, so the refusal comes first, in the capture phase, and ends it.
         form.addEventListener("submit", function (event) {
           if (!validateTemperatureInputs(this, true)) {
-            event.preventDefault();
+            stopInvalidSubmit(event);
           }
-        });
+        }, true);
       }
 
       syncTemperatureInput(input, false);
