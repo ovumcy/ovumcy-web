@@ -43,6 +43,7 @@
       monthFormatter: monthFormatter,
       weekdayFormatter: weekdayFormatter,
       summaryDateFormatter: summaryDateFormatter,
+      dayNameFormatter: new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
       monthNames: buildMonthNames(monthNameFormatter)
     };
 

@@ -361,6 +361,9 @@
     }, 0);
   }
 
+  // The export script is a bundle of its own.
+  window.__ovumcySpeak = speakThroughPageRegion;
+
   function bindFocusAfterSwap() {
     if (document.body.dataset.focusAfterSwapBound === "true") {
       return;

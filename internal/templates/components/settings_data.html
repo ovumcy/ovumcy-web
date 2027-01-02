@@ -68,15 +68,18 @@
       <button type="button" class="btn-soft text-sm" data-export-preset="90">{{t .Messages "settings.export_preset_90"}}</button>
       <button type="button" class="btn-soft text-sm" data-export-preset="365">{{t .Messages "settings.export_preset_365"}}</button>
     </div>
-    <div class="hidden card p-4 space-y-3" data-export-calendar-panel>
+    <div class="hidden card p-4 space-y-3" role="group" data-export-calendar-panel>
       <div class="flex items-center justify-between gap-2">
         <button type="button" class="btn-secondary" data-export-calendar-prev aria-label="{{t .Messages "settings.export_prev_month"}}"><span aria-hidden="true">←</span></button>
         <button
           type="button"
           class="btn-soft text-sm flex-1"
+          id="export-calendar-jump-toggle"
           data-export-calendar-title-toggle
-          aria-label="{{t .Messages "settings.export_jump_title"}}">
-          <span class="field-label text-center" data-export-calendar-title></span>
+          aria-expanded="false"
+          aria-label="{{t .Messages "settings.export_jump_title"}}"
+          aria-labelledby="export-calendar-title export-calendar-jump-toggle">
+          <span class="field-label text-center" id="export-calendar-title" data-export-calendar-title></span>
         </button>
         <button type="button" class="btn-secondary" data-export-calendar-next aria-label="{{t .Messages "settings.export_next_month"}}"><span aria-hidden="true">→</span></button>
       </div>

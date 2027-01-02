@@ -86,8 +86,10 @@
     <button
       type="button"
       class="btn-secondary inline-flex items-center justify-center"
+      id="{{.FieldID}}-open"
       data-date-field-open
       aria-label="{{$openPickerLabel}}"
+      aria-labelledby="{{.FieldID}}-open {{.LabelID}}"
       title="{{$openPickerLabel}}">
       <span aria-hidden="true">{{template "icon" "calendar"}}</span>
     </button>
