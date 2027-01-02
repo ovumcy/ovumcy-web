@@ -458,7 +458,10 @@ test.describe('Dashboard: today editor', () => {
     await clearTodayButton(page).click();
     await expect(page.locator('#confirm-modal')).toBeVisible();
     await page.locator('#confirm-modal-accept').click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    // The address was /dashboard before the click too, so it says nothing about
+    // the clear. The button goes away only with the reload its answer asks for;
+    // a reload landing later would take the anchor below out of the address.
+    await expect(clearTodayButton(page)).toHaveCount(0);
 
     const more = dashboardMoreDisclosure(page);
     await expect(more).toHaveCount(1);
