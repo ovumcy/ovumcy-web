@@ -167,9 +167,9 @@ func (service *AuthService) ConfigureLogoutAttemptLimits(attempts int, window ti
 // that token on the very next request and no session can reach the logout
 // handler twice: a session-keyed budget would top out at one recorded attempt
 // against a limit of twenty and could never be spent, leaving the browser
-// logout route with no account-side cap at all. The session-independent harm a
-// per-owner key used to cause — one owner's sign-outs refusing another's —
-// belongs to the client bucket, and is fixed there (logoutClientBucket).
+// logout route with no account-side cap at all. The session-independent harm of
+// a per-owner key — one owner's sign-outs refusing another's — belongs to the
+// client bucket, and is handled there (logoutClientBucket).
 func LogoutAttemptIdentity(userID uint) string {
 	return strconv.FormatUint(uint64(userID), 10)
 }
@@ -191,11 +191,11 @@ func (service *AuthService) CheckAndRecordLogoutAttempt(secretKey []byte, client
 // logoutClientBucket scopes the client-keyed bucket to the account as well, the
 // way ReauthAttempt.clientBucket does for re-authentication. Logout is reachable
 // only with a session in hand, so an address-wide bucket buys no protection an
-// attacker could not get around by signing in; it did cause harm: at the
-// account budget's size it ran a second, three-times-tighter per-address cap
+// attacker could not get around by signing in; it would cause harm: at the
+// account budget's size it would run a second, three-times-tighter per-address cap
 // under the documented per-IP row, and a household behind one address — or a
-// test run from one — was refused its twenty-first sign-out even though each
-// owner still had its own budget.
+// test run from one — would be refused its twenty-first sign-out even though
+// each owner still had its own budget.
 func logoutClientBucket(clientKey string, identity string) string {
 	identity = strings.TrimSpace(identity)
 	if identity == "" {
@@ -368,7 +368,7 @@ func (service *AuthService) ForceResetPasswordByID(ctx context.Context, userID u
 	return service.forceResetPassword(ctx, user.ID, newPassword, clearSecondFactors)
 }
 
-// forceResetPassword is the write shared by both addressing forms: hash the
+// forceResetPassword is ForceResetPasswordByID's write: hash the
 // new password and apply the operator-reset update. Operator reset
 // (compromise/lockout recovery) rewrites the password, forces
 // change-on-next-login, revokes sessions, and force-clears the calendar-feed
@@ -390,7 +390,7 @@ func (service *AuthService) forceResetPassword(ctx context.Context, userID uint,
 // BuildOwnerUserWithRecovery builds a local-password owner record. With
 // localSignInEnabled false (OIDC_LOGIN_MODE=oidc_only) nothing can redeem a
 // recovery code, so none is minted and the record carries an empty
-// recovery_code_hash (WEB-342).
+// recovery_code_hash.
 func (service *AuthService) BuildOwnerUserWithRecovery(email string, rawPassword string, localSignInEnabled bool, createdAt time.Time) (models.User, string, error) {
 	passwordHash, err := hashPassword(rawPassword)
 	if err != nil {
@@ -516,7 +516,7 @@ func (service *AuthService) rehashPasswordIfStale(ctx context.Context, user *mod
 // FindUserByEmailRecoveryCodeAndPassword resolves the account behind a recovery
 // reset. It requires BOTH the account's current password and its recovery code:
 // the code is the substitute for the second factor, never for the first, so one
-// captured secret can no longer rewrite the password and mint a session.
+// captured secret cannot rewrite the password and mint a session.
 //
 // Every rejection returns the one ErrRecoveryCodeNotFound, and every rejection
 // spends the same bcrypt work as every OTHER rejection — two comparisons at
@@ -785,7 +785,7 @@ var ErrRecoveryCodeDeliveryRequired = errors.New("recovery code delivery is requ
 
 // ErrRecoveryCodeUnredeemable refuses minting a recovery code where local
 // sign-in is off (OIDC_LOGIN_MODE=oidc_only): both of its consumers refuse
-// there, so the code would be a promise nothing honours (WEB-340).
+// there, so the code would be a promise nothing honours.
 var ErrRecoveryCodeUnredeemable = errors.New("recovery code cannot be redeemed with local sign-in disabled")
 
 // RegenerateRecoveryCode rotates the account's recovery code and revokes its
@@ -887,8 +887,8 @@ var equalizeAuthCredentialsTiming = func(password string) {
 // equalizers — login, registration, recovery lookup and settings re-auth —
 // spend their bcrypt work. It exists because swapping an equalizer var proves
 // nothing about its BODY, and reading a func-declared one's cost off the
-// placeholder CONSTANT proves nothing about the comparisons it makes: both
-// once left an emptied body with the suite green. Swapping this instead drives
+// placeholder CONSTANT proves nothing about the comparisons it makes: either
+// would stay green over an emptied body. Swapping this instead drives
 // the shipped body and accounts the comparisons it actually makes, the way
 // timingTopUpCompare does for the top-up half. Production code never
 // reassigns this; TestTimingEqualizerVarsSpendThroughASeam fails if it does.
@@ -1035,8 +1035,8 @@ var topUpRecoveryLookupTiming = func(recoveryHash string, code string, passwordH
 	topUpPasswordCandidates(passwordHash, password)
 }
 
-// ResetPasswordAndRotateRecoveryCodeCAS is the single-use variant of
-// ResetPasswordAndRotateRecoveryCode used by the password-reset flow.
+// ResetPasswordAndRotateRecoveryCodeCAS is the single-use write of the
+// password-reset flow: a new password and a new recovery code.
 // oldPasswordHash must be the hash that was current when the reset token was
 // issued (sourced from the resolved user before any write).
 //
@@ -1053,7 +1053,7 @@ var topUpRecoveryLookupTiming = func(recoveryHash string, code string, passwordH
 //
 // With localSignInEnabled false (OIDC_LOGIN_MODE=oidc_only) nothing can redeem
 // a recovery code, so none is minted: the write stores an empty
-// recovery_code_hash and deliver receives an empty code (WEB-342).
+// recovery_code_hash and deliver receives an empty code.
 func (service *AuthService) ResetPasswordAndRotateRecoveryCodeCAS(ctx context.Context, user *models.User, oldPasswordHash string, newPassword string, localSignInEnabled bool, deliver RecoveryCodeDelivery) (string, error) {
 	if user == nil {
 		return "", ErrAuthUserRequired // codecov:ignore -- defensive; callers always pass a resolved user

@@ -16,12 +16,10 @@ import (
 	"github.com/ovumcy/ovumcy-web/internal/models"
 )
 
-// Webhook notify pass (issue #124, slice 3). This is the request-free
-// orchestration that ties the slices together: it lists every owner, decrypts
-// each owner's webhook URL, asks the pure decision layer (slice 2) which
-// reminders are due, delivers them through the hardened egress client, and — ON
-// SUCCESS ONLY — advances the per-kind watermark so the same reminder is never
-// sent twice.
+// Webhook notify pass. This is the request-free orchestration: it lists every
+// owner, decrypts each owner's webhook URL, asks the pure decision layer which
+// reminders are due, claims each one on its per-kind watermark and delivers it
+// through the hardened egress client.
 //
 // Cross-owner isolation: every step is scoped to a single owner's record — the
 // URL decrypted with that owner's aad, the decision built from that owner's user
@@ -45,8 +43,8 @@ import (
 // scheduler goroutine and an operator `ovumcy notify` process, which is a
 // separate OS process and therefore beyond any in-process lock — each see an
 // uncovered anchor and each decide the reminder is due. With the write deferred
-// to after Deliver, both delivered. The claim is the coordination point with
-// slice-1's watermark columns; it is the only mutual exclusion the pass has.
+// to after Deliver, both would deliver. The claim on the watermark columns is
+// the only mutual exclusion between passes.
 //
 // The claim carries a second job the watermark cannot do: REVOCATION. The
 // snapshot is minutes old by the time a POST leaves, and in that window the
@@ -74,8 +72,8 @@ import (
 // send, which the single date column cannot express — a schema decision, not a
 // change to make here. Stated for operators in docs/notifications.md.
 //
-// No-secret discipline: the pass logs counts and at most owner ids — never the
-// URL, token, decrypted health specifics, or payload.
+// No-secret discipline: the pass logs counts, owner ids and locale codes — never
+// the URL, token, decrypted health specifics, or payload.
 
 // NotifyUserRepository is the narrow persistence surface the notify pass needs.
 // It lists the per-owner notify projection and advances a per-kind watermark.
@@ -147,8 +145,9 @@ type DisclaimerProvider interface {
 	Disclaimer(language string) string
 }
 
-// resolveDisclaimer is the one resolve both egress surfaces gate on: the
-// disclaimer at language, or "" when there is no provider or the text is blank.
+// resolveDisclaimer is the one resolve the egress surfaces gate on (notify pass,
+// calendar feed, test message): the disclaimer at language, or "" when there is
+// no provider or the text is blank.
 // "" means withhold, so the value a surface sends is the value it checked.
 func resolveDisclaimer(provider DisclaimerProvider, language string) string {
 	if provider == nil {
@@ -164,9 +163,8 @@ func resolveDisclaimer(provider DisclaimerProvider, language string) string {
 // NotifyCopyProvider is the whole localized-copy seam of the notify pass: the
 // medical-safety disclaimer plus any catalogue entry by key. The reminder
 // headline and sentence are catalogue entries rather than Go literals precisely
-// so they follow the same language the disclaimer does — a payload written half
-// in the owner's language and half in the server's is what the split produced.
-// Both halves resolve at the owner's users.interface_language.
+// so they follow the same language the disclaimer does: both halves resolve at
+// the owner's users.interface_language.
 type NotifyCopyProvider interface {
 	DisclaimerProvider
 	// Message returns the catalogue entry for key at language, or "" when the key
@@ -265,7 +263,7 @@ type NotifyPreviewLine struct {
 }
 
 // WebhookNotifyService runs the notify pass. It holds only narrow seams so it is
-// fully unit-testable with stubs and never reaches for a real socket or clock.
+// unit-testable with stubs and no real socket; the pass time is injected.
 type WebhookNotifyService struct {
 	users     NotifyUserRepository
 	logs      NotifyLogReader
@@ -319,8 +317,8 @@ func NewWebhookNotifyService(
 //
 // A pass-level failure (listing owners) returns an error with a zero-ish report.
 // A per-owner failure (decrypt error, delivery error) is contained: it is
-// counted, logged host-only, and the pass continues to the next owner — one bad
-// endpoint never aborts every other owner's reminders.
+// counted, logged without the URL, and the pass continues to the next owner —
+// one bad endpoint never aborts every other owner's reminders.
 //
 // RunOnce covers every kind: the predictions and the cycle-day reminders.
 func (service *WebhookNotifyService) RunOnce(ctx context.Context, now time.Time, location *time.Location, dryRun bool) (NotifyReport, error) {
@@ -445,7 +443,7 @@ func (pass *notifyPass) deliver(ctx context.Context, deliverer WebhookDeliverer,
 // processOwner runs the decision-and-delivery for a single owner, mutating the
 // aggregate report. All per-owner errors are contained here so the pass survives
 // a single bad endpoint. It reports whether the owner's due reminders were
-// withheld for a blank disclaimer, so RunOnce can log that once per locale.
+// withheld for a blank disclaimer, so run can log that once per locale.
 func (service *WebhookNotifyService) processOwner(
 	ctx context.Context,
 	record models.WebhookNotifyRecord,
@@ -505,9 +503,8 @@ func (service *WebhookNotifyService) processOwner(
 	// One traversal yields both the authoritative due set and the idempotency
 	// counter: the decision already knows which reminders its own watermark
 	// withheld, so the Report can prove "sent once, then skipped" without the pass
-	// deciding a second time. That second decision was pure and I/O-free but not
-	// cheap — it rebuilt the owner's cycle statistics from their logged
-	// history, so the counter cost as much as the work it counted.
+	// deciding a second time. A second decision would be pure and I/O-free but not
+	// cheap: it rebuilds the owner's cycle statistics from their logged history.
 	var due []DueReminder
 	if scope.predictions {
 		var watermarkSuppressed int
@@ -536,8 +533,8 @@ func (service *WebhookNotifyService) processOwner(
 		return true
 	}
 
-	// Destination HOST only, for the dry-run preview and any host-scoped logging.
-	// Never keep or print more of the URL than this.
+	// Destination HOST only, for the dry-run preview. Never keep or print more of
+	// the URL than this.
 	host := hostOnly(decryptedURL)
 	target := &notifyTarget{record: record, url: decryptedURL, host: host, dryRun: dryRun}
 
@@ -695,8 +692,8 @@ func (service *WebhookNotifyService) deliverOne(
 	// recorded, after a 2xx and never at the claim. It pins the SAME epoch the
 	// claim did, so a configuration the owner revoked while the request was on
 	// the wire is not credited with a delivery, and it deliberately does not
-	// advance that epoch: doing so would lose this very pass's ovulation claim
-	// a few lines from now (migration 039 corrects migration 038 on the point).
+	// advance that epoch: doing so would lose this very pass's later claims for
+	// the same owner.
 	//
 	// now is the pass's injected clock, not a fresh reading — this service
 	// holds no clock on purpose. The mark is therefore "the pass that accepted
@@ -716,7 +713,7 @@ func (service *WebhookNotifyService) deliverOne(
 }
 
 // recordFailedDelivery persists the last failed or unconfirmed delivery for the
-// owner's settings page (WEB-612). A pass stopped by its own context is not an endpoint
+// owner's settings page. A pass stopped by its own context is not an endpoint
 // failure and records nothing.
 func (service *WebhookNotifyService) recordFailedDelivery(ctx context.Context, record models.WebhookNotifyRecord, now time.Time, deliveryErr error) {
 	if ctx.Err() != nil {
@@ -777,12 +774,10 @@ func previewEventDate(payload WebhookPayload) string {
 }
 
 // reminderCopy returns the minimal, secret-free title and message for a
-// reminder, resolved at language. Both come from the locale catalogue: the copy
-// used to be English literals here, which put the reminder body outside the
-// six-file locale contract (no translator ever saw a key for it) and sent an
-// owner a headline in one language beside a disclaimer in another. The sentence
-// template carries a single %s for the ISO event date; a range is worded by
-// reminderRangeCopy, never as one day.
+// reminder, resolved at language. Both come from the locale catalogue, never
+// from Go literals, so they are translated and match the disclaimer's language.
+// The sentence template carries a single %s for the ISO event date; a range is
+// worded by reminderRangeCopy, never as one day.
 func (service *WebhookNotifyService) reminderCopy(reminder DueReminder, language string) (string, string) {
 	if !reminder.EventDateEnd.IsZero() {
 		return service.reminderRangeCopy(reminder, language)
@@ -817,13 +812,13 @@ func (service *WebhookNotifyService) reminderRangeCopy(reminder DueReminder, lan
 }
 
 // hostOnly returns the hostname of a URL and nothing else — no scheme, port,
-// path, query, or userinfo (which may carry a notification token). It is the
-// only form of a webhook URL that may appear in a preview, a settings page, or a
-// log, and it is the package's ONLY implementation of that rule: the notify
-// pass, the CLI status view, and BuildWebhookURLDisplay all print through it, so
-// a hardening of "what is safe to show" reaches every surface at once. Returns
-// "" when the URL cannot be parsed, which the settings display renders as
-// configured-but-hostless rather than as an error.
+// path, query, or userinfo (which may carry a notification token). The notify
+// pass, the CLI status view, and BuildWebhookURLDisplay's Host field all go
+// through it. Deliver's log lines and errors take the hostname from the URL it
+// has already parsed, and the settings page also shows a masked destination
+// (webhookDestinationDisplay), so a hardening of "what is safe to show" has to
+// reach those too. Returns "" when the URL cannot be parsed, which the settings
+// display renders as configured-but-hostless rather than as an error.
 func hostOnly(rawURL string) string {
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil {

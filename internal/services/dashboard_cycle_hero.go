@@ -29,9 +29,9 @@ const phaseBeyondProjectedCycle = "beyond"
 // the cycle is running — but whose phase is defined in terms of the ovulation
 // day the shared fertility gate withholds. It is deliberately not
 // phaseBeyondProjectedCycle: "beyond" means the projection ENDED and the
-// ribbon paints nothing there, so letting these days fall through to it told a
-// mid-cycle owner that tracking had stopped rather than that the fertile
-// details were held back.
+// ribbon paints nothing there, so letting these days fall through to it would
+// tell a mid-cycle owner that tracking had stopped rather than that the fertile
+// details are held back.
 const phaseFertilityWithheld = "withheld"
 
 type DashboardCycleHero struct {
@@ -117,7 +117,7 @@ type DashboardCycleHeroPhaseCard struct {
 }
 
 // DashboardCycleHeroDay is one day column of the ribbon. Phase and fertility
-// are two orthogonal axes (#416), so a day carries both independently, and the
+// are two orthogonal axes, so a day carries both independently, and the
 // recorded/projected distinction is a third: it is what separates a fact from
 // an estimate on a surface that shows them side by side.
 type DashboardCycleHeroDay struct {
@@ -169,11 +169,11 @@ func BuildDashboardCycleHero(user *models.User, stats CycleStats, cycleContext D
 
 	// FertilitySuppressed is FertilityProjectionSuppressed(user, stats) resolved
 	// once on the context — the same predicate the fertile-span peak below
-	// already deferred to (dashboardCycleHeroFertileSpan) and the one
+	// defers to (dashboardCycleHeroFertileSpan) and the one
 	// PublishedStats clears the fertility fields against. It, not
 	// AwaitingFirstCycle alone, is the gate here: AwaitingFirstCycle is only ONE
 	// of the reasons this predicate suppresses (unpredictable-cycle mode and a
-	// pregnancy pause are the others), and the hero is built from
+	// pregnancy pause are among the others), and the hero is built from
 	// confirmedStats — the pre-publication copy — so it must defer to the same
 	// floor PublishedStats applies rather than a narrower one of its own.
 	fertilitySuppressed := cycleContext.FertilitySuppressed
@@ -190,10 +190,10 @@ func BuildDashboardCycleHero(user *models.User, stats CycleStats, cycleContext D
 	// The header phase and the fertile peak both read the running cycle's
 	// published ovulation (median-first), while CalcOvulationDay above runs on
 	// the average-first reference length: on a skewed history the two sit a day
-	// apart, and the "today" marker stood on an ovulation cell beside a header
-	// saying "luteal" (WEB-500). The published day anchors the cards whenever it
+	// apart, and the "today" marker would stand on an ovulation cell beside a
+	// header saying "luteal". The published day anchors the cards whenever it
 	// fits the same geometry the projected branch requires; otherwise the
-	// projection stays, so this never hides a ribbon that rendered before.
+	// projection stays, so this never hides a ribbon the projection would draw.
 	// Range mode keeps the projection: its published day is a range's anchor,
 	// not the point estimate the header names.
 	if !confirmedAnchor && undeterminedEnd == 0 && !fertilitySuppressed && !cycleContext.DisplayOvulationUseRange && !stats.OvulationImpossible && !stats.OvulationDate.IsZero() && !cycleStart.IsZero() {
@@ -226,8 +226,8 @@ func BuildDashboardCycleHero(user *models.User, stats CycleStats, cycleContext D
 
 	currentDay := stats.CurrentCycleDay
 	// The ribbon geometry (axis, day cells, the "today" marker) stays visible
-	// under FERTILITY suppression — the owner rejected hiding the whole hero for
-	// that tier; the overdue gate is refused earlier, in
+	// under FERTILITY suppression — that tier does not hide the whole hero;
+	// the overdue gate is refused earlier, in
 	// canRenderDashboardCycleHero, for the reason stated there — but the parts
 	// that NAME the ovulation day go quiet: the current-phase
 	// label and the phase-card breakdown both stop revealing anything past the
@@ -376,16 +376,14 @@ func absInt(value int) int {
 // hides the hero for an owner who never recorded a thermal shift. So the
 // confirmed date is only trusted when cycleContext.DisplayOvulationConfirmed
 // says a resolver actually substituted it; otherwise this falls back to the
-// same CalcOvulationDay(cycleLength, LutealPhase) projection used before
-// confirmed-shift anchoring existed.
+// CalcOvulationDay(cycleLength, LutealPhase) projection.
 //
-// The two callers apply two DIFFERENT bounds, because the two returned days
-// carry different guarantees. The projected branch's caller still requires
-// ovulationDay > periodLength+1: CalcOvulationDay is itself a projection
-// built from the SAME AveragePeriodLength periodLength projects, so a day it
-// places inside or one after the projected period is that projection
-// disagreeing with itself, not a real cycle — a legitimate refusal to render.
-// The confirmed branch's caller drops that floor to the geometric minimum
+// The caller applies two DIFFERENT bounds, because the two returned days
+// carry different guarantees. The projected branch requires
+// ovulationDay > refusalPeriodLength+1: a projected ovulation inside or right
+// after the projected period is two projections disagreeing, not a real cycle —
+// a legitimate refusal to render.
+// The confirmed branch drops that floor to the geometric minimum
 // (ovulationDay >= 2): the day is an OBSERVATION the detector read off
 // recorded temperatures, periodLength is still a projection of the average,
 // and when an observation lands inside or before the projected period the
@@ -412,10 +410,10 @@ func dashboardCycleHeroOvulationDay(stats CycleStats, cycleContext DashboardCycl
 // read rather than re-derived, and it is not the day-inside-the-length test above
 // it: cycleLength here is the average-first reference, which a merged cycle
 // inflates, while the gate is measured against the shorter length. Cycle day
-// 61 sat inside a 96-day reference, so the ribbon drew a 96-day projected cycle
-// map — projected days and a projected ovulation day among them — beside a header
-// saying the estimate is paused. A projected window the gate withheld may not be
-// drawn by any surface, this one included: a suppressed cycle map is not a cycle
+// 61 can sit inside a 96-day reference, and the ribbon would then draw a 96-day
+// projected cycle map — projected days and a projected ovulation day among them —
+// beside a header saying the estimate is paused. A projected window the gate
+// withheld may not be drawn by any surface, this one included: a suppressed cycle map is not a cycle
 // map that stays honest.
 //
 // This is a stricter refusal than the fertility tier's, and deliberately so. That
@@ -567,10 +565,10 @@ func dashboardCycleHeroStartWindow(cycleContext DashboardCycleContext, cycleStar
 // FertilityProjectionSuppressed(user, stats) resolved once on the context —
 // rather than AwaitingFirstCycle alone: the first-cycle floor is only ONE of
 // the reasons that predicate withholds the fertile half (unpredictable-cycle
-// mode and a pregnancy pause are the other two), and this span must defer to
+// mode and a pregnancy pause are among the others), and this span must defer to
 // the same floor every other fertility surface — the calendar grid, the .ics
 // feed, the published stats copy — already defers to, or an account
-// suppressed for one of those other two reasons would still see the peak here.
+// suppressed for one of those other reasons would still see the peak here.
 func dashboardCycleHeroFertileSpan(stats CycleStats, cycleContext DashboardCycleContext, cycleStart time.Time, location *time.Location) dashboardCycleHeroDaySpan {
 	if cycleContext.FertilitySuppressed || cycleStart.IsZero() {
 		return dashboardCycleHeroDaySpan{}
@@ -664,10 +662,10 @@ func dashboardCycleHeroDays(
 			IsToday:     day == currentDay,
 			IsProjected: day > currentDay,
 			IsLogged:    logged[day],
-			// A recorded day is never repainted as an estimate: the fertile
-			// shading and the projected-flow texture belong to what is still
-			// ahead, and the fertile window keeps its shading in the past
-			// because it is where the recorded temperatures were taken.
+			// A day already reached is never repainted as a projected period:
+			// that texture belongs to what is still ahead. The fertile window
+			// keeps its shading in the past, because it is where the recorded
+			// temperatures were taken.
 			IsFertile:       fertile.covers(day),
 			IsFertilePeak:   fertile.Present && fertile.PeakDay == day,
 			IsStartWindow:   startWindow.covers(day),
@@ -686,10 +684,9 @@ func dashboardCycleHeroPhaseForDay(day int, phaseCards []DashboardCycleHeroPhase
 	return phaseBeyondProjectedCycle
 }
 
-// dashboardCycleHeroCurrentPhase names today's phase. The resolution below is
-// unchanged from before suppression was a concern; fertilitySuppressed only
-// filters the RESULT, because "menstrual" is read off recorded bleeding
-// (periodLength) while every other branch is defined in terms of
+// dashboardCycleHeroCurrentPhase names today's phase. fertilitySuppressed only
+// filters the RESULT of the resolution below, because "menstrual" is read off
+// recorded bleeding (periodLength) while every other branch is defined in terms of
 // ovulationDay — the follicular/ovulation/luteal split the fertility gate
 // withholds. A suppressed tier keeps "menstrual" and answers "withheld" for
 // anything else, rather than resolving a phase whose boundary names the day.
@@ -700,7 +697,6 @@ func dashboardCycleHeroCurrentPhase(currentPhase string, currentDay int, periodL
 	resolved := currentPhase
 	switch currentPhase {
 	case "menstrual", "ovulation", "luteal", "follicular":
-		// Trust the caller's own classification as-is.
 	default:
 		switch {
 		case currentDay >= 1 && currentDay <= periodLength:

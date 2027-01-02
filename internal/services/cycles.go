@@ -46,11 +46,12 @@ type CycleStats struct {
 	// (a personalised value can still get clamped, and the 14-day default can
 	// still fit a cycle without a clamp) and nothing about ovulation_confirmed
 	// (a BBT shift confirms a day independently of where the luteal phase came
-	// from). ApplyUserCycleBaseline is the only writer and sets it only when the
-	// inferred value actually landed in LutealPhase — a successful inference with
-	// no cycle anchor to project from leaves both this flag and LutealPhase as
+	// from). ApplyUserCycleBaseline is the only place that sets it, and only when
+	// the inferred value actually landed in LutealPhase — a successful inference
+	// with no cycle anchor to project from leaves both this flag and LutealPhase as
 	// BuildCycleStats left them. BuildCycleStats never writes anything but the
 	// default (or nothing at all) into LutealPhase, so it leaves this false.
+	// PublishedStats clears it when it withholds the fertility projection.
 	LutealPhasePersonalised bool `json:"luteal_phase_personalised"`
 
 	// CycleDataStale is the owner pages' out-of-date verdict
@@ -64,7 +65,7 @@ type CycleStats struct {
 	// BleedingOutsideCycleStart reports a period day recorded today or
 	// yesterday outside the episode that opened the running cycle: bleeding the
 	// boundary rule did not take as a new start, which contradicts the running
-	// projection (WEB-434). BuildCycleStats is its only writer.
+	// projection. buildCycleStats is its only writer.
 	BleedingOutsideCycleStart bool `json:"-"`
 
 	// PregnancyTestDate is the positive test ResolvePregnancyPause holds the
@@ -114,7 +115,7 @@ func BuildCycleStats(logs []models.DailyLog, now time.Time, ctx BoundaryContext)
 }
 
 // buildCycleStats takes the owner's today from its caller and never re-derives
-// it from an instant (WEB-485): the calendar day of an instance-zone now lags
+// it from an instant: the calendar day of an instance-zone now lags
 // the owner's for anyone east of the instance, and the day it drops is the one
 // the bleeding-outside-start suppression reads.
 func buildCycleStats(logs []models.DailyLog, today time.Time, ctx BoundaryContext, rule runningPeriodRule) CycleStats {
@@ -229,9 +230,9 @@ func CalcOvulationDay(cycleLen, lutealPhase int) (int, bool) {
 // Regression: TestInferredLutealPhaseRoundTripsThroughPrediction and
 // TestInferredLutealPhaseReachesTheOwnerSurfacesThroughTheBaseline. NOT
 // TestLutealPhaseRoundTrip_ReferenceVectors — that one mirrors the doc's Step 2a
-// table over this function and CalcOvulationDay, both of which stay correct when
-// the defect returns: it lived in how InferUserLutealPhase derives the argument,
-// so restoring the span reading leaves those vectors green.
+// table over this function and CalcOvulationDay, both of which stay correct under
+// the span reading: that error sits in how InferUserLutealPhase derives the
+// argument, so it leaves those vectors green.
 func calcLutealPhase(cycleLen, ovulationDay int) int {
 	return cycleLen - ovulationDay
 }
@@ -252,7 +253,7 @@ type CycleWindowPrediction struct {
 // that starts at periodStart.
 // Invariants:
 // - ovulation is strictly before next period start
-// - fertility window is the 6-day range [ovulation-5, ovulation]
+// - fertility window is [ovulation-5, ovulation], cut at periodStart
 // - fertility window may overlap menstruation on short cycles
 func PredictCycleWindow(periodStart time.Time, cycleLength int, lutealPhase int) CycleWindowPrediction {
 	if periodStart.IsZero() || cycleLength <= 0 {
@@ -473,10 +474,9 @@ func cycleDayAt(lastPeriodStart time.Time, today time.Time) int {
 // AveragePeriodLength). detectCyclePhase (no owner baseline) requires an
 // actual logged entry; DetectCurrentPhase (after ApplyUserCycleBaseline)
 // additionally honors the projection. Both callers rely on their current
-// behavior (day_feedback_policy.go / cycle_start_policy.go read BuildCycleStats
-// without a baseline; every owner-facing surface goes through
-// ApplyUserCycleBaseline), so this stays an explicit option rather than being
-// collapsed to one semantic.
+// behavior (cycle_start_policy.go reads BuildCycleStats without a baseline;
+// owner-facing surfaces go through ApplyUserCycleBaseline), so this stays an
+// explicit option rather than being collapsed to one semantic.
 type cyclePhaseOptions struct {
 	location               *time.Location
 	includeProjectedPeriod bool
@@ -673,7 +673,7 @@ func buildCycles(starts []time.Time, logs []models.DailyLog) []detectedCycle {
 
 // cycleLengths returns the calendar-day span between each pair of consecutive
 // cycle starts. The anchor of the supplied instants is the caller's business --
-// they arrive as a parameter, unlike the two gap sites above -- so the span is
+// they arrive as a parameter -- so the span is
 // measured with CalendarDaysBetween, which re-anchors both operands first. An
 // hour difference would report a DST-crossing two-day span as one day
 // (Europe/Berlin 2026-03-28 -> 2026-03-30 is 47 hours) and every span between a
@@ -782,8 +782,7 @@ func betweenInclusive(day, start, end time.Time) bool {
 }
 
 // sameDay reports whether a and b fall on the same calendar day, each read in
-// its own location — exactly the comparison the former string-key form
-// (Format("2006-01-02") equality) expressed, without the two allocations.
+// its own location.
 func sameDay(a, b time.Time) bool {
 	return dateOnly(a).Equal(dateOnly(b))
 }
@@ -802,10 +801,9 @@ func dateOnly(t time.Time) time.Time {
 // filterLogsNotAfter drops the logs whose calendar day falls after cutoff.
 // The comparison is a calendar-day one because the two operands carry
 // different midnight shapes: DailyLog.Date is stored at UTC midnight while
-// callers hand a cutoff built at location midnight (calendar_days.go,
-// cycle_start_policy.go, stats_cycle_insights.go). Compared as instants, a
-// UTC-plus zone reads today's own entry as belonging to tomorrow and drops it
-// (issue #48 class).
+// callers hand a cutoff built at location midnight (cycle_start_policy.go,
+// stats_cycle_insights.go). Compared as instants, a UTC-plus zone reads today's
+// own entry as belonging to tomorrow and drops it.
 func filterLogsNotAfter(logs []models.DailyLog, cutoff time.Time) []models.DailyLog {
 	if len(logs) == 0 || cutoff.IsZero() {
 		return logs

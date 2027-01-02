@@ -13,10 +13,9 @@ import (
 const exportDateLayout = "2006-01-02"
 
 // ExportCSVHeaders returns the CSV header row as a fresh slice. It is a copy
-// on purpose: the header row is the export's schema, and it used to be an
-// exported package-level slice handed straight to the writer, so one consumer
-// writing into it would have relabelled or malformed every export in the
-// process — concurrent ones included — with no boundary to catch it.
+// on purpose: the header row is the export's schema, and with a shared slice one
+// consumer writing into it would relabel or malform every export in the process
+// — concurrent ones included — with no boundary to catch it.
 func ExportCSVHeaders() []string {
 	headers := make([]string, len(exportCSVHeaders))
 	copy(headers, exportCSVHeaders)
@@ -66,13 +65,12 @@ var exportCSVHeaders = []string{
 
 // exportSymptomColumnsByName maps a symptom's name onto the built-in KEY whose
 // export column it fills. It is derived from the catalog rather than written
-// out beside it: the hand-written table had one name too many — both "Mood
-// swings" and "Mood" resolved to the built-in Mood column, though only the
-// first is a built-in name and "Mood" is a name an owner's own symptom may
-// carry, since it is not among BuiltinSymptomReservedNames. That symptom was
-// then exported as the built-in AND dropped from other_symptoms (a matched
-// name never reaches that set), so a re-import restored a different symptom
-// with nothing signalling the substitution.
+// out beside it, so it holds no extra name. "Mood", for one, is not a built-in
+// name ("Mood swings" is), and an owner's own symptom may carry it since it is
+// not among BuiltinSymptomReservedNames. Mapped here, that symptom would be
+// exported as the built-in AND dropped from other_symptoms (a matched name never
+// reaches that set), so a re-import would restore a different symptom with
+// nothing signalling the substitution.
 var exportSymptomColumnsByName = buildExportSymptomColumnIndex()
 
 func buildExportSymptomColumnIndex() map[string]string {
@@ -85,8 +83,9 @@ func buildExportSymptomColumnIndex() map[string]string {
 }
 
 // exportSymptomFlagSetters is keyed on the built-in catalog KEY, one entry per
-// built-in — the bijection TestExportSymptomColumnsAreABijectionOntoTheBuiltin
-// Catalog pins. Anything that is not a built-in key is an other symptom.
+// built-in — the bijection pinned by
+// TestExportSymptomColumnsAreABijectionOntoTheBuiltinCatalog. Anything that is
+// not a built-in key is an other symptom.
 var exportSymptomFlagSetters = map[string]func(*ExportSymptomFlags){
 	"cramps": func(flags *ExportSymptomFlags) {
 		flags.Cramps = true
@@ -271,8 +270,8 @@ func (service *ExportService) BuildSummary(ctx context.Context, userID uint, fro
 // owner's entries: the whole history, and the part of it up to and including
 // the `through` calendar day. The settings page needs exactly that pair — the
 // export panel's selectable bounds come from everything the owner has, its
-// default window stops at today — and asking BuildSummary twice fetched and
-// materialized every daily_logs row twice on every settings render, on a page
+// default window stops at today — and asking BuildSummary twice would fetch and
+// materialize every daily_logs row twice on every settings render, on a page
 // that displays neither figure until the panel is opened. The narrowing is
 // applied here, over rows already in hand, instead of as a second query.
 func (service *ExportService) BuildSummaryHistoryAndWindow(ctx context.Context, userID uint, through time.Time, _ *time.Location) (ExportSummary, ExportSummary, error) {
@@ -633,8 +632,8 @@ func csvSexActivityLabel(value string) string {
 	}
 }
 
-// csvBBTValue keeps the historical CSV cell shape for an unmeasured reading: an
-// empty cell (never "0"). A measured value renders with two decimals.
+// csvBBTValue leaves the CSV cell of an unmeasured reading empty (never "0").
+// A measured value renders with two decimals.
 func csvBBTValue(value *float64) string {
 	normalized := normalizeExportBBT(value)
 	if normalized == nil {

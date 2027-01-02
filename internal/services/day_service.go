@@ -278,8 +278,8 @@ func (service *DayService) DayHasDataForDate(ctx context.Context, userID uint, d
 // normalise the payload through NormalizeDayEntryInput first: only the update
 // branch merges anything (mergePreservedDayEntryInput), while the create branch
 // writes the fields exactly as given and applies no preservation of its own.
-// It returns the saved entry and the period mark and flow the day carried
-// before the write (the zero value when the day did not exist), so the
+// It returns the saved entry and the priorDayState read before the write
+// (the zero value when the day did not exist), so the
 // auto-fill side effects can read the anchor's prior state.
 // Both branches first hold the write to the observation bound
 // (validateDayObservationDate) against the row they locked, at now.
@@ -288,10 +288,9 @@ func (service *DayService) UpsertDayEntry(ctx context.Context, userID uint, dayS
 	// the incoming dayStart back to canonical UTC-midnight. The intended
 	// contract is "caller already invoked DayRange and is passing canonical
 	// UTC-midnight", but if a future caller passes time.Now() or a
-	// location-local midnight, the window below would silently drift and
-	// re-introduce issue #64 — second upsert misses the existing row and the
-	// follow-up Create collides with uidx_user_date. Cheaper to normalize
-	// than to debug a regression.
+	// location-local midnight, the window below would silently drift: a
+	// second upsert would miss the existing row and the follow-up Create
+	// would collide with uidx_user_date.
 	if !dayStart.IsZero() {
 		year, month, day := dayStart.UTC().Date()
 		dayStart = time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
@@ -580,7 +579,7 @@ var ErrDayEntryConflict = errors.New("day entry changed concurrently")
 // DayEntryBase is what a partial write based its edit on: for each field named
 // in Fields, the value the writer saw stored when it made the edit (the value
 // its page was rendered with, or what its last accepted save left). A field
-// written without a base is written unconditionally, as before.
+// written without a base is written unconditionally.
 type DayEntryBase struct {
 	Values DayEntryInput
 	Fields DayEntryFields
@@ -845,7 +844,7 @@ func (service *DayService) PatchDayEntryWithAutoFillAt(ctx context.Context, user
 		// for this transaction and then merges onto the row it leaves, rather
 		// than both merging onto one old row and the later commit erasing the
 		// fields the earlier one stated. It comes after the transaction's
-		// stored-start lock (lockStoredStart), so a concurrent write of this
+		// stored-start lock (lockedTxService), so a concurrent write of this
 		// same row-less day has committed its row before this read runs.
 		existing, found, err := txService.logs.FindByUserAndDayRangeForUpdate(ctx, userID, dayStart, dayEnd)
 		if err != nil {
@@ -971,7 +970,7 @@ func (service *DayService) writeDayEntryWithAutoFill(ctx context.Context, userID
 
 // applyDayWriteAndAutoFill performs the anchor day write and its period
 // autofill side effects. It carries no transaction of its own so callers can
-// compose it inside a single WithinTransaction boundary.
+// compose it inside a single withinTransaction boundary.
 func (service *DayService) applyDayWriteAndAutoFill(ctx context.Context, userID uint, dayStart time.Time, normalized DayEntryInput, now time.Time, location *time.Location) (models.DailyLog, priorDayState, error) {
 	entry, previous, err := service.UpsertDayEntry(ctx, userID, dayStart, normalized, now, location)
 	if err != nil {
@@ -1325,10 +1324,7 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 		return ownerSessionRefusalOr(err, ErrDeleteDayFailed)
 	}
 	service.truncateJournalAfterErasure(ctx)
-	// DeleteDayEntry carries no instant of its own — the transport never needed
-	// one — and the derived column must still be bounded at the owner's today.
-	// Reading the clock here keeps that bound rather than threading `now` through
-	// the delete route for this one line.
+	// The derived column is bounded at the owner's today, read off the clock.
 	service.refreshDerivedCycleSettings(ctx, userID, time.Now(), location)
 	return nil
 }
@@ -1621,8 +1617,8 @@ func (service *DayService) autoFillFollowingPeriodDaysThrough(ctx context.Contex
 // periodFillLastDay is the last day a period auto-fill starting on startDay may
 // write, as a midnight in location: the period's own last day, or the owner's
 // local today when that comes first. A fill never records a period day the owner
-// has not reached yet. Both auto-fills — the one behind a logged period start and
-// the one behind onboarding completion — take their bound from here, so the two
+// has not reached yet. The auto-fills behind a logged period start, onboarding
+// completion and a Settings start move all take their bound from here, so they
 // cannot drift apart.
 func periodFillLastDay(startDay time.Time, periodLength int, now time.Time, location *time.Location) time.Time {
 	lastDay := AddCalendarDays(startDay, periodLength-1, location)
@@ -1710,7 +1706,7 @@ func (service *DayService) moveStoredStart(ctx context.Context, userID uint, fro
 }
 
 // refreshDerivedCycleSettings is the single place the "day save" writer
-// family (upsert, delete, manual cycle-start mark — every caller below)
+// family (upsert, delete, manual cycle-start mark)
 // recomputes the persisted users.luteal_phase cache. The bound is the
 // OWNER's today, never the request's: this column is also read by the
 // request-free boot recompute (LutealPhaseRecomputer), which has no request

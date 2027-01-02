@@ -153,7 +153,7 @@ type OIDCLoginResult struct {
 	ResetCause string
 	// PendingLinkClaims is non-nil only when Authenticate returned
 	// ErrOIDCLinkRequiresConfirmation. The callback fails closed inline on
-	// this signal (WEB-77): it mints no cookie and issues no session. The
+	// this signal: it mints no cookie and issues no session. The
 	// only two ways to complete the link are the authenticated Settings
 	// step-up and the operator CLI.
 	PendingLinkClaims *security.OIDCClaims
@@ -416,8 +416,7 @@ func (service *OIDCLoginService) Authenticate(ctx context.Context, code string, 
 	// Session issuance parity (docs/security/oidc-and-sessions.md): a linked
 	// identity re-authenticating here must clear the same second factor the
 	// local login path requires; an enrolled-but-unverifiable secret
-	// (SECRET_KEY rotation) is refused, because OIDC alone is one factor
-	// (WEB-621).
+	// (SECRET_KEY rotation) is refused, because OIDC alone is one factor.
 	if secondFactorUnavailable(result.User, service.totp) {
 		return OIDCLoginResult{RefusedAccountEmail: result.User.Email}, ErrAuthSecondFactorUnavailable
 	}
@@ -425,7 +424,7 @@ func (service *OIDCLoginService) Authenticate(ctx context.Context, code string, 
 	result.RequiresPasswordReset = result.ResetCause != ""
 	// As on the local arm, a forced reset does not outrank TOTP: the provider
 	// exchange would be the only factor behind the reset token it mints. Both
-	// flags set means the second factor first, then the reset (WEB-626).
+	// flags set means the second factor first, then the reset.
 	result.RequiresTOTP = result.User.TOTPEnabled
 	result.Logout = service.buildLogoutState(exchange.Session, result.User.ID)
 	return result, nil
@@ -520,7 +519,7 @@ func (service *OIDCLoginService) ConfirmAndLinkIdentity(ctx context.Context, tar
 	// write as its identity and has no earlier session to revoke.
 	identity := newOIDCIdentityRecord(targetUserID, claims, linkTime)
 	if err := service.identities.CreateAndRevokeSessions(ctx, &identity, expectedSessionVersion); err != nil {
-		// A fence outcome is kept whole and checked first. A refusal (WEB-464),
+		// A fence outcome is kept whole and checked first. A refusal,
 		// or a confirmed fence whose continuity broke after the operator gate,
 		// wrote nothing, so the link is retryable — not a pair some other
 		// account already holds. A half-advanced fence arrives joined to the
@@ -638,7 +637,7 @@ func (service *OIDCLoginService) UnlinkIdentity(ctx context.Context, user models
 // ValidateReauthExchange (prompt=login + max_age enforced via
 // reauthFreshnessVerdict).
 //
-// Nothing is persisted here (WEB-401): the callback that reaches this method is
+// Nothing is persisted here: the callback that reaches this method is
 // CSRF-exempt and can be driven cross-site with an attacker's own code against
 // the owner's PKCE challenge, so the identity it returns is only a candidate.
 // The owner is shown it on a same-origin confirmation page, and the link is
@@ -694,7 +693,7 @@ func (service *OIDCLoginService) resetCause(user models.User) string {
 // factor it cannot check (ErrAuthSecondFactorUnavailable). nil means sign-in
 // reaches the user or its second-factor or forced-reset step. An operator flag
 // on an account with no local password is not a stop: forcedResetPending does
-// not hold for it, so it signs in as an unflagged account (WEB-626). The OIDC
+// not hold for it, so it signs in as an unflagged account. The OIDC
 // callback and the link refusal both read it, so the two cannot drift.
 func (service *OIDCLoginService) SignInStop(user models.User) error {
 	if ValidateSupportedWebUser(&user) != nil {
@@ -760,15 +759,15 @@ func (service *OIDCLoginService) authenticateLinkedIdentity(ctx context.Context,
 
 // emailClaims returns the claims an unlinked sign-in resolves its account by.
 // An ID token that already carries a verified address is used as is, with no
-// UserInfo request: that is the sign-in every such provider had before, and it
-// owes nothing to an endpoint it never needed. Otherwise the claims are read
+// UserInfo request, so such a sign-in owes nothing to an endpoint it does not
+// need. Otherwise the claims are read
 // from the provider's UserInfo endpoint, which is where OpenID Connect delivers
 // the email scope's claims to a code-flow client (Core 1.0 §5.4). A linked
 // (issuer, subject) never reaches this, so neither a returning sign-in nor a
 // step-up ever depends on UserInfo.
 //
 // A provider with no usable endpoint keeps the ID token's claims, and
-// resolveUserForClaims refuses the address they lack exactly as before. Any
+// resolveUserForClaims refuses the address they lack. Any
 // UserInfo failure — the request, its status, a sub that is not the ID
 // token's — fails the sign-in.
 func (service *OIDCLoginService) emailClaims(ctx context.Context, exchange security.OIDCExchangeResult) (security.OIDCClaims, error) {
@@ -840,7 +839,7 @@ func (service *OIDCLoginService) autoProvisionOrLookupUser(ctx context.Context, 
 		return models.User{}, false, ErrOIDCLinkFailed
 	}
 	// Closed registration refuses with the answer an address an account holds
-	// gets (WEB-493): a distinct reply here would tell any user of the
+	// gets: a distinct reply here would tell any user of the
 	// configured IdP whether the asserted email has an account. The cause
 	// stays wrapped for the operator's audit line only.
 	if errors.Is(err, ErrAuthRegistrationDisabled) {
