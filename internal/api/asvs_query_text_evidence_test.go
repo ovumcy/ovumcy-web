@@ -86,7 +86,7 @@ func TestASVS_V1_2_4_EveryQueryTextIsAConstantOfTheProgram(t *testing.T) {
 		}
 		if site.pkg.TypesInfo.Types[site.call.Args[index]].Value != nil {
 			constant++
-			if strings.HasPrefix(site.function, "internal/db/user_repository.go ") {
+			if strings.HasPrefix(site.function, "internal/db/user_repository_accounts.go ") {
 				sawLoginLookup = true
 			}
 			continue
@@ -109,9 +109,9 @@ func TestASVS_V1_2_4_EveryQueryTextIsAConstantOfTheProgram(t *testing.T) {
 		// One of two constants, chosen by the database engine.
 		"internal/db/normalized_email_index.go loadIndexCatalogEntry Raw": 1,
 		// Column names out of webhookWatermarkColumns; an unknown key is refused.
-		"internal/db/user_repository.go ClaimWebhookWatermark Update":  1,
-		"internal/db/user_repository.go ClaimWebhookWatermark Where":   3,
-		"internal/db/user_repository.go ReleaseWebhookWatermark Where": 1,
+		"internal/db/user_repository_webhook.go ClaimWebhookWatermark Update":  1,
+		"internal/db/user_repository_webhook.go ClaimWebhookWatermark Where":   3,
+		"internal/db/user_repository_webhook.go ReleaseWebhookWatermark Where": 1,
 	})
 
 	// GORM takes SQL text through these literals too.

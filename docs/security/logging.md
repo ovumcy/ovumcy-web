@@ -109,7 +109,7 @@ One line per stream:
 {"time":"2026-12-15T18:04:05Z","stream":"app","message":"rate limit reached: method=POST path=/api/v1/sessions retry_after=60"}
 {"time":"2026-12-15T18:04:05Z","stream":"audit","message":"security event","event":{"action":"health.day_upsert","domain":"health_data","format":"json","method":"PUT","outcome":"success","path":"/api/v1/days/:date","role":"owner","target":"day_entry","user_id":"42"}}
 {"time":"2026-12-15T18:04:05Z","stream":"access","status":200,"latency":"1.52ms","method":"GET","path":"/calendar/feed/:token.ics","error":""}
-{"time":"2026-12-15T18:04:05Z","stream":"db","message":"/src/internal/db/user_repository.go:42 SLOW SQL >= 1s\n[1204.000ms] [rows:1] SELECT * FROM `users` WHERE `users`.`id` = ?"}
+{"time":"2026-12-15T18:04:05Z","stream":"db","message":"/src/internal/db/user_repository_accounts.go:42 SLOW SQL >= 1s\n[1204.000ms] [rows:1] SELECT * FROM `users` WHERE `users`.`id` = ?"}
 ```
 
 - Every entry starts with `time` (RFC 3339, UTC, whole seconds) and `stream`.

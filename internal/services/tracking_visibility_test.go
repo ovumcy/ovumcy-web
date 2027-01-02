@@ -24,7 +24,8 @@ var storedTrackingInversionTokens = []string{
 // TrackingVisibility's positive vocabulary.
 var trackingInversionAllowedFiles = map[string]string{
 	filepath.Join("internal", "models", "user.go"):                    "declares the persisted columns",
-	filepath.Join("internal", "db", "user_repository.go"):             "the settings Select whitelist and the clear-data reset map name columns",
+	filepath.Join("internal", "db", "user_repository_settings.go"):    "the settings Select whitelist names columns",
+	filepath.Join("internal", "db", "user_repository_erasure.go"):     "the clear-data reset map names columns",
 	filepath.Join("internal", "services", "settings_service.go"):      "the tracking update map names columns",
 	filepath.Join("internal", "services", "tracking_visibility.go"):   "the conversion point itself",
 	filepath.Join("internal", "api", "input_types.go"):                "the published v1 JSON request body",
@@ -54,7 +55,9 @@ var positiveTrackingColumnTokens = []string{
 var positiveTrackingColumnAllowedFiles = map[string]string{
 	filepath.Join("internal", "api", "hidden_day_kinds.go"):                        "names the Settings label of the details, reads no column",
 	filepath.Join("internal", "models", "user.go"):                                 "declares the persisted columns",
-	filepath.Join("internal", "db", "user_repository.go"):                          "the settings Select whitelist and the clear-data reset map name columns",
+	filepath.Join("internal", "db", "user_repository_settings.go"):                 "the settings Select whitelist names columns",
+	filepath.Join("internal", "db", "user_repository_erasure.go"):                  "the clear-data reset map names columns",
+	filepath.Join("internal", "db", "user_repository_webhook.go"):                  "the notify projection's Select reads whether a temperature series exists at all, for a reminder with no day form",
 	filepath.Join("internal", "services", "settings_service.go"):                   "the tracking update map names columns",
 	filepath.Join("internal", "services", "settings_tracking_policy.go"):           "writes the columns from one settings update",
 	filepath.Join("internal", "services", "settings_view_service.go"):              "the settings page state is those toggles",

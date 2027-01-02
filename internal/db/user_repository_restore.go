@@ -16,7 +16,7 @@ import (
 // sentinel when the stored key epoch differs from the running key's.
 //
 // The wider predicate is what both triggers demand, and is the one difference
-// from DisarmCalendarFeedTokensWithoutMAC above. A restore changes no key:
+// from DisarmCalendarFeedTokensWithoutMAC. A restore changes no key:
 // selector, bcrypt hash and MAC all come back valid together, and every armed
 // row, legacy or current, would serve its old subscribe URL again. A rotation
 // only makes a MAC row refuse while the new key runs; returning to the old key

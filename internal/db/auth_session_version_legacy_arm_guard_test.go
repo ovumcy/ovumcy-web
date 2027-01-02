@@ -343,7 +343,7 @@ func TestNoAuthSessionVersionLegacyZeroMatchArmSurvives(t *testing.T) {
 	// a walk that silently saw nothing.
 	mustVisit := []string{
 		"internal/db/auth_session_version_cas.go",
-		"internal/db/user_repository.go",
+		"internal/db/user_repository_credentials.go",
 	}
 	for _, want := range mustVisit {
 		found := false

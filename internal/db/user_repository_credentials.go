@@ -12,7 +12,7 @@ import (
 // ClaimRecoveryCodeReveal atomically claims the one-time reveal of the owner's
 // recovery code, scoped strictly to userID, and returns true iff this call is
 // the one that consumed it. It is the recovery-code half of
-// ClaimCalendarFeedReveal above and carries the same reasoning: both reveal
+// ClaimCalendarFeedReveal and carries the same reasoning: both reveal
 // surfaces enforced "shown once" by retracting a cookie, which a retained sealed
 // value survives.
 func (repo *UserRepository) ClaimRecoveryCodeReveal(ctx context.Context, userID uint, revealedAt time.Time) (bool, error) {

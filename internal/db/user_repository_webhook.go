@@ -432,7 +432,7 @@ func canonicalWatermarkAnchor(cycleAnchor time.Time) time.Time {
 // UPDATE is evaluated under the row lock: whichever statement runs second reads
 // the column the first one already set. Zero rows is a normal outcome, not an
 // error — the caller skips the send instead of duplicating it. Same shape as the
-// TOTP replay guard's "totp_last_used_step < ?" below.
+// TOTP replay guard's "totp_last_used_step < ?" (ClaimTOTPStep).
 //
 // The watermark alone is NOT the whole predicate, because it cannot see a
 // revocation. configVersion is the webhook_config_version the same snapshot
@@ -444,7 +444,7 @@ func canonicalWatermarkAnchor(cycleAnchor time.Time) time.Time {
 // no row. That list is the complete set of writers, not an illustration:
 // SaveWebhookSettings, RemoveWebhookDestination, UpdateReminderLeadDays,
 // RevokeRestoredAccess, ForceResetPasswordAndRevokeSessions and
-// ClearAllDataAndResetSettings (recompute: grep this file for
+// ClearAllDataAndResetSettings (recompute: grep this package for
 // "webhook_config_version + 1"), and a later writer owes the same advance
 // whenever it CHANGES that configuration — never merely because it touched the
 // users row. MarkWebhookDelivered is the counter-example and must
