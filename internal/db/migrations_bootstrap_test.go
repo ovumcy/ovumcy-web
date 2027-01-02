@@ -504,6 +504,11 @@ var deliberateNoOpMigrationFiles = map[string]string{
 	// and the other ran `SELECT 1;`.
 	"postgres/019": "Postgres DATE columns hold a calendar day without offset metadata, so the glebarez TEXT-DATE canonicalization has no legacy shape to rewrite here",
 
+	// 056 removes provider links whose account no longer exists. Postgres
+	// enforces the foreign key from oidc_identities to users on every
+	// connection, while SQLite does so only where the connection asks for it.
+	"postgres/056": "Postgres enforces the foreign key from oidc_identities to users, so it stores no link without its account and there is nothing to remove, asserted by TestPostgresRefusesAProviderLinkWithoutAnAccount",
+
 	// 035 restates the users.auto_period_fill DEFAULT. SQLite has no ALTER
 	// COLUMN, and users is the parent every child foreign key points at, so
 	// restating it there would mean a copy/swap of the account table inside the

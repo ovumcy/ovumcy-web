@@ -1161,6 +1161,13 @@ Plan for it: tell the owners, and after the start run `ovumcy reset-password --i
   with an empty list and registers each session when it is next seen, such a device included. Treat a
   downgrade as a reason to sign every owner out: run `ovumcy reset-password --id <id> --full` for
   each account, as in the entry below.
+- **Migration `056_remove_links_without_account.sql` deletes rows.** On SQLite it removes the
+  provider links (`oidc_identities`) whose account no longer exists, and nothing else: no account,
+  no health entry and no link of an existing account. On PostgreSQL there is nothing to remove. The
+  person behind such a link is treated as new by the next sign-in with that provider, and gets an
+  account only where a new person would. A removed link comes back only from a backup taken before
+  the upgrade. v3.1.0 refuses a database that records the migration, so a downgrade is the
+  pre-upgrade backup like the entries above, and the next upgrade removes the links in it again.
 - **v3.0.x and older cannot check a password longer than 72 bytes** (72 Latin letters, 36 Cyrillic
   ones). Later releases accept up to 128 characters and store such a password in a form older ones
   refuse as a wrong password. A downgrade is the pre-upgrade backup like the entries above, and
