@@ -103,13 +103,14 @@ func (repo *CycleDayReminderRepository) Create(ctx context.Context, userID uint,
 			SendLabel:    input.SendLabel,
 		}
 		return classifyUniqueConstraintError(tx.Create(&rule).Error, cycleDayReminderUniqueConstraint)
-	})
+	}, readCommitted)
 }
 
 // lockCycleDayReminderOwnerTx locks the owner row so two concurrent creates
-// cannot both pass the per-owner count. PostgreSQL takes FOR UPDATE; SQLite
-// drops the clause and needs none (BEGIN IMMEDIATE serializes writers). An
-// absent owner row is refused.
+// cannot both pass the per-owner count. PostgreSQL takes FOR UPDATE, and the
+// count after it sees the rule the other create stored only in a readCommitted
+// transaction; SQLite drops the clause and needs none (BEGIN IMMEDIATE
+// serializes writers). An absent owner row is refused.
 func lockCycleDayReminderOwnerTx(tx *gorm.DB, userID uint) error {
 	owner, err := scopedUserUpdateTx(tx, userID)
 	if err != nil { // codecov:ignore -- Create's requireUserOwnerID already refused the one id scopedUserUpdateTx rejects
