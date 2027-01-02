@@ -123,21 +123,15 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 		// is the same for both causes; only the audit line tells a callback that
 		// arrived with no usable state cookie (absent, expired or unopenable) from
 		// one whose state does not match the cookie's.
-		spec := authOIDCAuthenticationFailedErrorSpec()
 		cause := "state_mismatch"
 		if oidcState.State == "" {
 			cause = "state_missing"
 		}
-		handler.logSecurityError(c, "auth.oidc_callback", spec, securityEventField("cause", cause))
-		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		return handler.refuseOIDCCallback(c, authOIDCAuthenticationFailedErrorSpec(), securityEventField("cause", cause))
 	}
 	handler.clearOIDCStateCookie(c)
 	if handler.oidcCallbackValue(c, "error") != "" {
-		spec := authOIDCUnavailableErrorSpec()
-		handler.logSecurityError(c, "auth.oidc_callback", spec, securityEventField("cause", "provider_error"))
-		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		return handler.refuseOIDCCallback(c, authOIDCUnavailableErrorSpec(), securityEventField("cause", "provider_error"))
 	}
 
 	ctx, cancel := oidcRequestContext(c)
@@ -164,45 +158,10 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 		// distinct reply would tell any user of the configured IdP whether a
 		// local account holds the asserted email (WEB-360). Only the audit
 		// line, which the operator alone reads, names the cause.
-		spec := authOIDCAccountUnavailableErrorSpec()
-		handler.logSecurityError(c, "auth.oidc_callback", spec, securityEventField("cause", "link_required"))
-		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		return handler.refuseOIDCCallback(c, authOIDCAccountUnavailableErrorSpec(), securityEventField("cause", "link_required"))
 	}
 	if err != nil {
-		spec := mapAuthOIDCError(err)
-		var fields []SecurityEventField
-		switch {
-		case errors.Is(err, services.ErrOIDCAccountUnavailable) && errors.Is(err, services.ErrAuthRegistrationDisabled):
-			fields = append(fields, securityEventField("cause", "registration_closed"))
-		case errors.Is(err, services.ErrOIDCAccountUnavailable):
-			fields = append(fields, securityEventField("cause", "account_unavailable"))
-		case errors.Is(err, security.ErrOIDCIDTokenForeignAudience):
-			fields = append(fields, securityEventField("cause", "foreign_audience"))
-		case errors.Is(err, security.ErrOIDCIDTokenIssuerMismatch):
-			fields = append(fields, securityEventField("cause", "issuer_mismatch"))
-		case errors.Is(err, security.ErrOIDCIDTokenSignatureInvalid):
-			fields = append(fields, securityEventField("cause", "signature_invalid"))
-		case errors.Is(err, security.ErrOIDCIDTokenExpired):
-			fields = append(fields, securityEventField("cause", "expired"))
-		case errors.Is(err, security.ErrOIDCIDTokenNonceMismatch):
-			fields = append(fields, securityEventField("cause", "nonce"))
-		case errors.Is(err, security.ErrOIDCIDTokenAudienceMismatch):
-			fields = append(fields, securityEventField("cause", "audience"))
-		case errors.Is(err, security.ErrOIDCTokenExchangeFailed):
-			fields = append(fields, securityEventField("cause", "exchange"))
-		case errors.Is(err, security.ErrOIDCProviderUnreachable):
-			fields = append(fields, securityEventField("cause", "provider_unreachable"))
-		case errors.Is(err, security.ErrOIDCDiscoveryInvalid):
-			fields = append(fields, securityEventField("cause", "discovery_invalid"))
-		case errors.Is(err, security.ErrOIDCIDTokenMalformed):
-			fields = append(fields, securityEventField("cause", "malformed"))
-		case errors.Is(err, services.ErrOIDCCallbackInvalid):
-			fields = append(fields, securityEventField("cause", "code_missing"))
-		}
-		handler.logSecurityError(c, "auth.oidc_callback", spec, fields...)
-		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		return handler.refuseOIDCCallback(c, mapAuthOIDCError(err), oidcSignInFailureFields(err)...)
 	}
 
 	if result.RequiresPasswordReset {
@@ -220,26 +179,16 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 		// refused here rather than after the owner has typed a code.
 		if result.RequiresTOTP {
 			if stop := handler.oidcService.SignInStop(result.User); stop != nil {
-				spec := mapForcedOIDCResetIssueError(stop)
-				handler.logSecurityError(c, "auth.oidc_callback", spec, forcedOIDCResetStopFields(stop)...)
-				handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-				return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+				return handler.refuseOIDCCallback(c, mapForcedOIDCResetIssueError(stop), forcedOIDCResetStopFields(stop)...)
 			}
 			if err := handler.setForcedOIDCResetPendingCookie(c, result.User.ID, result.User.AuthSessionVersion); err != nil {
-				// codecov:ignore:start -- defensive: the sealed cookie writer fails only on an AEAD seal error
-				spec := authSessionCreateErrorSpec()
-				handler.logSecurityError(c, "auth.oidc_callback", spec)
-				handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-				return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
-				// codecov:ignore:end
+				return handler.refuseOIDCCallback(c, authSessionCreateErrorSpec()) // codecov:ignore -- defensive: the sealed cookie writer fails only on an AEAD seal error
 			}
 			handler.logSecurityEvent(c, "auth.oidc_callback", "totp_required", securityEventField("cause", result.ResetCause))
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/auth/2fa")
 		}
 		if spec, fields, err := handler.issueForcedReset(c, &result.User, services.PasswordResetTokenPurposeForcedOIDC, ""); err != nil {
-			handler.logSecurityError(c, "auth.oidc_callback", spec, fields...)
-			handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return handler.refuseOIDCCallback(c, spec, fields...)
 		}
 		handler.logSecurityEvent(c, "auth.oidc_callback", "reset_required", securityEventField("cause", result.ResetCause))
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/reset-password")
@@ -264,30 +213,15 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 		if result.Logout != nil {
 			pendingID, genErr := services.GenerateAuthSessionID()
 			if genErr != nil {
-				// codecov:ignore:start -- defensive: crypto/rand failure
-				spec := authSessionCreateErrorSpec()
-				handler.logSecurityError(c, "auth.oidc_callback", spec)
-				handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-				return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
-				// codecov:ignore:end
+				return handler.refuseOIDCCallback(c, authSessionCreateErrorSpec()) // codecov:ignore -- defensive: crypto/rand failure
 			}
 			if err := handler.oidcLogoutStateSvc.Save(c.Context(), pendingID, *result.Logout, time.Now()); err != nil {
-				// codecov:ignore:start -- defensive: fails only on a storage error
-				spec := authSessionCreateErrorSpec()
-				handler.logSecurityError(c, "auth.oidc_callback", spec)
-				handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-				return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
-				// codecov:ignore:end
+				return handler.refuseOIDCCallback(c, authSessionCreateErrorSpec())
 			}
 			oidcLogoutStateID = pendingID
 		}
 		if err := handler.setTOTPPendingCookie(c, result.User.ID, result.User.AuthSessionVersion, false, oidcLogoutStateID); err != nil {
-			// codecov:ignore:start -- defensive: the sealed cookie writer fails only on an AEAD seal error
-			spec := authSessionCreateErrorSpec()
-			handler.logSecurityError(c, "auth.oidc_callback", spec)
-			handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
-			// codecov:ignore:end
+			return handler.refuseOIDCCallback(c, authSessionCreateErrorSpec()) // codecov:ignore -- defensive: the sealed cookie writer fails only on an AEAD seal error
 		}
 		handler.logSecurityEvent(c, "auth.oidc_callback", "totp_required")
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/auth/2fa")
@@ -301,15 +235,16 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 			spec = authOIDCAccountUnavailableErrorSpec()
 			fields = append(fields, securityEventField("cause", "unsupported_role"))
 		}
-		handler.logSecurityError(c, "auth.oidc_callback", spec, fields...)
-		handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		return handler.refuseOIDCCallback(c, spec, fields...)
 	}
 	handler.clearOIDCLogoutBridgeCookie(c)
 	if result.Logout != nil {
-		if err := handler.oidcLogoutStateSvc.Save(c.Context(), sessionID, *result.Logout, time.Now()); err != nil { // codecov:ignore -- OIDC logout-state save error; covered by the e2e OIDC lanes
+		if err := handler.oidcLogoutStateSvc.Save(c.Context(), sessionID, *result.Logout, time.Now()); err != nil {
 			spec := authSessionCreateErrorSpec()
 			handler.logSecurityError(c, "auth.oidc_callback", spec)
+			// The one refusal that is not refuseOIDCCallback: the message has to
+			// be written after the retraction below, which clears it too.
+			//
 			// The session issued a few lines up is torn down again, and
 			// setAuthCookie has already written `ovumcy_lang` from the account it
 			// was issued for. Retracting only the sealed cookies would leave that
@@ -331,6 +266,54 @@ func (handler *Handler) CompleteOIDCLogin(c fiber.Ctx) error {
 		securityEventField("newly_linked", boolString(result.NewlyLinked)),
 	)
 	return c.Redirect().Status(fiber.StatusSeeOther).To(services.PostLoginRedirectPath(&result.User))
+}
+
+// refuseOIDCCallback turns a provider sign-in away: the audit line says why in
+// fields, the browser goes back to /login with spec's message and nothing that
+// carries the sign-in on.
+func (handler *Handler) refuseOIDCCallback(c fiber.Ctx, spec APIErrorSpec, fields ...SecurityEventField) error {
+	handler.logSecurityError(c, "auth.oidc_callback", spec, fields...)
+	handler.setCSRFExemptFlashCookie(c, FlashPayload{AuthError: spec.Key})
+	return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+}
+
+// oidcSignInFailureFields names, for the audit line alone, why the exchange or
+// the account it resolved to refused the sign-in. A failure it does not know
+// gets no cause. The first match wins, so a narrower cause stands before the
+// one it is joined with.
+func oidcSignInFailureFields(err error) []SecurityEventField {
+	var cause string
+	switch {
+	case errors.Is(err, services.ErrOIDCAccountUnavailable) && errors.Is(err, services.ErrAuthRegistrationDisabled):
+		cause = "registration_closed"
+	case errors.Is(err, services.ErrOIDCAccountUnavailable):
+		cause = "account_unavailable"
+	case errors.Is(err, security.ErrOIDCIDTokenForeignAudience):
+		cause = "foreign_audience"
+	case errors.Is(err, security.ErrOIDCIDTokenIssuerMismatch):
+		cause = "issuer_mismatch"
+	case errors.Is(err, security.ErrOIDCIDTokenSignatureInvalid):
+		cause = "signature_invalid"
+	case errors.Is(err, security.ErrOIDCIDTokenExpired):
+		cause = "expired"
+	case errors.Is(err, security.ErrOIDCIDTokenNonceMismatch):
+		cause = "nonce"
+	case errors.Is(err, security.ErrOIDCIDTokenAudienceMismatch):
+		cause = "audience"
+	case errors.Is(err, security.ErrOIDCTokenExchangeFailed):
+		cause = "exchange"
+	case errors.Is(err, security.ErrOIDCProviderUnreachable):
+		cause = "provider_unreachable"
+	case errors.Is(err, security.ErrOIDCDiscoveryInvalid):
+		cause = "discovery_invalid"
+	case errors.Is(err, security.ErrOIDCIDTokenMalformed):
+		cause = "malformed"
+	case errors.Is(err, services.ErrOIDCCallbackInvalid):
+		cause = "code_missing"
+	default:
+		return nil
+	}
+	return []SecurityEventField{securityEventField("cause", cause)}
 }
 
 // moveOIDCLogoutState relocates one owner's provider-logout material from
