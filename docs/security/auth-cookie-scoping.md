@@ -1,9 +1,10 @@
-# Auth Cookie Scoping — Design Note (SEC-L9, WEB-573)
+# Auth Cookie Scoping — Design Note
 
 _Part of the [Ovumcy security policy](../../SECURITY.md)._
 
 This note states what the code does with the auth cookie's name, `Domain` and `Secure` attributes, and what
-that implies. SEC-L9 described the gap as a design note; WEB-573 closed it for `COOKIE_SECURE` deployments.
+that implies. The gap is a sibling subdomain planting a cookie of the same name; it is closed for
+`COOKIE_SECURE` deployments.
 
 ## What the code does today
 
@@ -21,7 +22,7 @@ that implies. SEC-L9 described the gap as a design note; WEB-573 closed it for `
   (`RequestHeader.Cookie` → `peekArgStr`). With a prefixed name that scan can only meet cookies the browser
   accepted under the prefix rules.
 - The plaintext preference cookies `ovumcy_lang` and `ovumcy_tz` are `Path=/` and take `__Host-` under
-  `COOKIE_SECURE` as well (WEB-582), through `handler.preferenceCookieName`. The page scripts write
+  `COOKIE_SECURE` as well, through `handler.preferenceCookieName`. The page scripts write
   `ovumcy_tz` too, so `base.html` hands them the wire name in `<meta name="ovumcy-timezone-cookie">`; the
   scheme alone cannot tell them, since TLS may end at a proxy. Their unprefixed copies are expired the same way.
 - On upgrade, a browser still holds the pre-prefix `ovumcy_auth` and `ovumcy_csrf`. The server no longer reads
@@ -38,7 +39,7 @@ Another application on the same registrable domain (`Domain=example.com`) can st
 `ovumcy_auth`, but nothing reads that name. That closes the two cookie-tossing outcomes: signing the victim
 into an attacker's own account with a validly sealed session, and fixing a CSRF token the attacker knows.
 
-**With `COOKIE_SECURE=false` the SEC-L9 gap remains, by necessity.** The names stay unprefixed, so a sibling
+**With `COOKIE_SECURE=false` the gap remains, by necessity.** The names stay unprefixed, so a sibling
 subdomain, or an on-path attacker over plain HTTP, can plant a same-named cookie, and the first-match read lets
 the browser's cookie-jar order decide which one is honoured. A sealed value cannot be forged without
 `SECRET_KEY`, but an attacker's own valid session can be planted. Plain HTTP is a local or trusted-network

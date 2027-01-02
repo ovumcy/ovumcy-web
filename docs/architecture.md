@@ -116,7 +116,7 @@ Each row follows one request or one calculation from the outside in.
 | Question | Read, in this order |
 |---|---|
 | Where is a day saved? | `internal/api/routes.go` (`PATCH /api/v1/days/:date`) → `PatchDay` in `internal/api/handlers_days_write.go` → `PatchDayEntryWithAutoFillAt` in `internal/services/day_service.go` → `Create` and `Save` in `internal/db/daily_log_repository.go`. What the page does meanwhile: [day-form.md](day-form.md). |
-| Where is a prediction made? | `BuildCycleStats` and `PredictCycleWindow` in `internal/services/cycles.go`; the rules are in [cycle-prediction.md](cycle-prediction.md). `PublishedStats` in `internal/services/prediction_published_stats.go` calculates no dates: it removes what may not be shown. |
+| Where is a prediction made? | `BuildCycleStats` and `PredictCycleWindow` in `internal/services/cycles.go`; the rules are in [cycle-prediction.md](cycle-prediction.md). `PublishedStats` in `internal/services/prediction_published_stats.go` calculates no dates: it removes what may not be shown. The two other `prediction_*.go` files there calculate no forecast either: `prediction_confirmed_cycle_stats.go` moves the current cycle's ovulation to the day temperatures confirm, and `prediction_explanation.go` chooses which explanation a page shows. |
 | How is a sign-in protected? | `Login` in `internal/api/handlers_auth_session_login.go` → `Authenticate` in `internal/services/login_service.go` (attempt limits, then the password, then whether a second factor is due) → `AuthenticateCredentials` in `internal/services/auth_service.go`. Every later request passes `AuthRequired` in `internal/api/middleware_auth_required.go`. |
 
 ## Trust boundaries

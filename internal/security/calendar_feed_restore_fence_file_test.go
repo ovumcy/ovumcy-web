@@ -2,6 +2,7 @@ package security
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -165,8 +166,12 @@ func TestCalendarFeedFenceFileMissingDirectoryReadsAbsentAndFailsToWrite(t *test
 	if err != nil || found || value != "" {
 		t.Fatalf("an unmounted fence must read as absent, not as an error, got (%q, %v, %v)", value, found, err)
 	}
-	if err := fence.Write("token"); err == nil {
+	err = fence.Write("token")
+	if err == nil {
 		t.Fatal("writing into a missing directory must fail; creating it would replace the unmounted-volume signal with a fence that vanishes on the next restart")
+	}
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "never-mounted does not exist") {
+		t.Fatalf("the failure must name the missing directory and keep its cause, got %v", err)
 	}
 }
 
