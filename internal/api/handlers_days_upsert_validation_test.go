@@ -211,17 +211,12 @@ func TestUpsertDayPersistsPregnancyTest(t *testing.T) {
 	}
 }
 
-// TestUpsertDayPersistsLongPeriodWarningAcknowledgement pins the
-// `feedbackErr == nil` operand of handlers_days_write.go:113
-// (`if feedbackErr == nil && feedback.ShowLongPeriodWarning && !feedback.LongPeriodCycleStart.IsZero()`),
-// which guards persisting the long-period-warning acknowledgement. Seeding an
-// 8-day period streak and upserting the ninth consecutive period day makes
-// ResolveDayFeedback return ShowLongPeriodWarning=true with a non-zero cycle start,
-// so the handler must persist LongPeriodWarningCycleStart (column
-// long_period_warning_cycle_start) to suppress the warning on later saves. The
-// CONDITIONALS_NEGATION mutant (`feedbackErr != nil`) skips the ack block on the
-// happy path, leaving the column NULL and re-showing the warning on every save.
-func TestUpsertDayPersistsLongPeriodWarningAcknowledgement(t *testing.T) {
+// TestLongPeriodWarningIsSpentOnlyByTheAnswerThatShowsIt: the warning is given
+// once per cycle, and only the page's own save answers with it
+// (X-Ovumcy-Notice). A ninth period day saved by a script, whose JSON answer
+// says nothing of it, leaves it for the page; the page's next save shows it and
+// records the cycle start it was shown for, and the one after is silent.
+func TestLongPeriodWarningIsSpentOnlyByTheAnswerThatShowsIt(t *testing.T) {
 	t.Parallel()
 
 	app, database := newOnboardingTestApp(t)
@@ -250,40 +245,50 @@ func TestUpsertDayPersistsLongPeriodWarningAcknowledgement(t *testing.T) {
 		}
 	}
 
-	payload := map[string]any{
-		"is_period":   true,
-		"flow":        models.FlowMedium,
-		"symptom_ids": []uint{},
-		"notes":       "",
+	save := func(method string, contentType string, body string, page bool) string {
+		t.Helper()
+		request := httptest.NewRequest(method, "/api/v1/days/2026-03-09", strings.NewReader(body))
+		request.Header.Set("Content-Type", contentType)
+		request.Header.Set("Cookie", authCookie)
+		if page {
+			request.Header.Set("HX-Request", "true")
+			bindDayWriteForTest(t, request, user.ID)
+		}
+		response := mustAppResponse(t, app, request)
+		defer func() { _ = response.Body.Close() }()
+		assertStatusCode(t, response, http.StatusOK)
+		return response.Header.Get("X-Ovumcy-Notice-Key")
 	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		t.Fatalf("marshal payload: %v", err)
-	}
-
-	request := httptest.NewRequest(http.MethodPut, "/api/v1/days/2026-03-09", bytes.NewReader(body))
-	request.Header.Set("Content-Type", fiber.MIMEApplicationJSON)
-	request.Header.Set("Cookie", authCookie)
-
-	response, err := app.Test(request, testConfigNoTimeout)
-	if err != nil {
-		t.Fatalf("upsert request failed: %v", err)
-	}
-	defer func() { _ = response.Body.Close() }()
-
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", response.StatusCode)
+	shownFor := func() *time.Time {
+		t.Helper()
+		var persisted models.User
+		if err := database.Select("long_period_warning_cycle_start").First(&persisted, user.ID).Error; err != nil {
+			t.Fatalf("reload user: %v", err)
+		}
+		return persisted.LongPeriodWarningCycleStart
 	}
 
-	var persisted models.User
-	if err := database.Select("long_period_warning_cycle_start").First(&persisted, user.ID).Error; err != nil {
-		t.Fatalf("reload user: %v", err)
+	for _, method := range []string{http.MethodPut, http.MethodPatch} {
+		if key := save(method, fiber.MIMEApplicationJSON, `{"is_period":true,"flow":"medium"}`, false); key != "" {
+			t.Fatalf("a %s by a script answered the notice %q", method, key)
+		}
+		if shown := shownFor(); shown != nil {
+			t.Fatalf("a %s by a script recorded the warning as shown for %s, but its answer showed nothing", method, services.CalendarDayKey(*shown))
+		}
 	}
-	if persisted.LongPeriodWarningCycleStart == nil {
-		t.Fatal("expected long-period-warning acknowledgement to be persisted after a nine-day period streak upsert (feedbackErr==nil guard must run the ack)")
+
+	if key := save(http.MethodPatch, fiber.MIMEApplicationForm, "is_period=true&flow=medium", true); key != "dashboard.long_period_warning" {
+		t.Fatalf("the page's save answered the notice %q, want the long-period warning", key)
 	}
-	if got := services.CalendarDayKey(*persisted.LongPeriodWarningCycleStart); got != "2026-03-01" {
+	shown := shownFor()
+	if shown == nil {
+		t.Fatal("the page showed the warning, but it was not recorded")
+	}
+	if got := services.CalendarDayKey(*shown); got != "2026-03-01" {
 		t.Fatalf("expected acknowledged cycle start 2026-03-01, got %s", got)
+	}
+	if key := save(http.MethodPatch, fiber.MIMEApplicationForm, "is_period=true&flow=medium", true); key != "" {
+		t.Fatalf("the warning was given twice for one cycle: %q", key)
 	}
 }
 

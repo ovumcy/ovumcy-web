@@ -284,9 +284,10 @@ func buildUpsertDayEntryInput(payload dayPayload, cleanSymptomIDs []uint, hidden
 }
 
 // applyUpsertDayAcknowledgements records the period-tip acknowledgement a saved
-// day write carries, and that the long-period warning was given. The period tip is acknowledged on the day as written, not on
-// the request: a partial write that leaves is_period out still saves a period
-// day when the stored day is one, and on a full write the two agree.
+// day write carries, and that the long-period warning was given, when the answer
+// gives it. The period tip is acknowledged on the day as written, not on the
+// request: a partial write that leaves is_period out still saves a period day
+// when the stored day is one, and on a full write the two agree.
 func (handler *Handler) applyUpsertDayAcknowledgements(c fiber.Ctx, request upsertDayRequest, entry models.DailyLog) (services.DayFeedbackState, error) {
 	if !request.user.ShownPeriodTip && entry.IsPeriod && services.ParseBoolLike(formBodyValue(c, "ack_period_tip")) {
 		if err := handler.dayService.AcknowledgePeriodTip(c.Context(), request.user.ID); err == nil { // codecov:ignore -- best-effort period-tip ack; error intentionally swallowed, happy path in e2e
@@ -295,9 +296,10 @@ func (handler *Handler) applyUpsertDayAcknowledgements(c fiber.Ctx, request upse
 	}
 
 	feedback, feedbackErr := handler.dayService.ResolveDayFeedback(c.Context(), request.user, request.day, handler.clockNow().In(request.location), request.location)
-	// The no-JS redirect carries no notice, so the warning is not recorded as
-	// shown there; it stays pending for a save that can display it.
-	if feedbackErr == nil && feedback.ShowLongPeriodWarning && !feedback.LongPeriodCycleStart.IsZero() && !dayFormNavigation(c) {
+	// Only the HTMX answer carries the notice (respondUpsertDaySuccess). After a
+	// JSON answer or the no-JS redirect the warning stays pending for a save
+	// that can display it.
+	if feedbackErr == nil && feedback.ShowLongPeriodWarning && !feedback.LongPeriodCycleStart.IsZero() && isHTMX(c) {
 		if err := handler.dayService.AcknowledgeLongPeriodWarning(c.Context(), request.user.ID, feedback.LongPeriodCycleStart, request.location); err == nil { // codecov:ignore -- best-effort long-period-warning ack; error intentionally swallowed
 			acknowledgedCycleStart := feedback.LongPeriodCycleStart
 			request.user.LongPeriodWarningCycleStart = &acknowledgedCycleStart
@@ -436,8 +438,7 @@ func dayFormNavigation(c fiber.Ctx) bool {
 // the handler: the localized message and a link back to the page the form is
 // on. Only the status changes, and only when that page answers
 // (plainPageFormBackPath): a JSON or HTMX client, and a form POST whose Accept
-// does not name text/html, keep the 400 and the envelope. The long-period
-// acknowledgement stays off on this path (dayFormNavigation).
+// does not name text/html, keep the 400 and the envelope.
 func (handler *Handler) failDayMutation(c fiber.Ctx, kind healthMutationKind, spec APIErrorSpec) error {
 	if _, page := plainPageFormBackPath(c); page && dayFormNavigation(c) && spec.Category == APIErrorCategoryValidation && spec.Status == fiber.StatusBadRequest {
 		spec.Status = fiber.StatusUnprocessableEntity
