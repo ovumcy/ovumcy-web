@@ -193,16 +193,16 @@ func TestSettingsStepupRefusalsRenderOnTheSettingsPage(t *testing.T) {
 // guards below read exactly these bodies: this is where a settings step-up
 // decides what the owner sees.
 //
-// The last three are the cross-site bounce, and they belong here for the same
-// reason the per-purpose handlers do: they run on a provider-return
-// navigation, so a `return err` in any of them reaches a browser as raw JSON —
-// the regression this guard exists for. Listing only the per-purpose three
-// would fix the class at three sites out of six.
+// The per-purpose handlers come first. The rest, which receive the provider's
+// return and bounce it past the cross-site hop, belong here for the same
+// reason: they run on a provider-return navigation, so a `return err` in any of
+// them reaches a browser as raw JSON, the regression this guard exists for.
 var stepupCompletionHandlers = map[string]string{
 	"completeLocalPasswordSetupReauth": "handlers_settings_password.go",
 	"completeErasureStepupReauth":      "handlers_settings_danger_stepup.go",
 	"completeOIDCIdentityLinkStepup":   "handlers_settings_oidc_link.go",
 	"completeSessionRevokeStepup":      "handlers_settings_sessions_stepup.go",
+	"completeStepupReturn":             "handlers_auth_oidc.go",
 	"bounceStepupToSameSiteContinue":   "oidc_stepup_continuation.go",
 	"dispatchStepupCompletion":         "oidc_stepup_continuation.go",
 	"ContinueOIDCStepup":               "oidc_stepup_continuation.go",
