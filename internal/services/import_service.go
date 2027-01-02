@@ -81,10 +81,9 @@ type ImportResult struct {
 }
 
 // ImportSymptomReconciler is the subset of SymptomService the import path
-// needs: guarantee the built-in catalog exists, read it, create missing custom
+// needs: read the catalog, built-in symptoms included, create missing custom
 // symptoms and hide those that were hidden.
 type ImportSymptomReconciler interface {
-	EnsureBuiltinSymptoms(ctx context.Context, userID uint) error
 	FetchSymptoms(ctx context.Context, userID uint) ([]models.SymptomType, error)
 	CreateSymptomForUser(ctx context.Context, userID uint, name string, icon string, color string) (models.SymptomType, error)
 	ArchiveSymptomForUser(ctx context.Context, userID uint, symptomID uint, archivedAt time.Time) error

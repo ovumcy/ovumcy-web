@@ -88,7 +88,6 @@ type importStubReconciler struct {
 	catalog   []models.SymptomType
 }
 
-func (s *importStubReconciler) EnsureBuiltinSymptoms(context.Context, uint) error { return nil }
 func (s *importStubReconciler) FetchSymptoms(context.Context, uint) ([]models.SymptomType, error) {
 	return s.catalog, s.fetchErr
 }

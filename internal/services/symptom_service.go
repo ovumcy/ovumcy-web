@@ -390,7 +390,7 @@ func (service *SymptomService) CalculateFrequencies(ctx context.Context, userID 
 
 // SeedBuiltinSymptoms has no caller in the application: registration seeds the
 // catalogue with the account row in one transaction, and every later path goes
-// through EnsureBuiltinSymptoms and ensureBuiltinSymptomsListed. It is left
+// through ensureBuiltinSymptomsListed. It is left
 // exactly as it was rather than taught the per-owner name index's refusal
 // policy, because unreachable handling is handling nobody can hold to anything
 // — a caller wired in later has to adopt ensureBuiltinSymptomsListed's rule
@@ -405,11 +405,6 @@ func (service *SymptomService) SeedBuiltinSymptoms(ctx context.Context, userID u
 		return nil
 	}
 	return service.symptoms.CreateBatch(ctx, BuiltinSymptomRecordsForUser(userID))
-}
-
-func (service *SymptomService) EnsureBuiltinSymptoms(ctx context.Context, userID uint) error {
-	_, err := service.ensureBuiltinSymptomsListed(ctx, userID)
-	return err
 }
 
 // ensureBuiltinSymptomsListed lists the user's symptoms, creating any missing

@@ -21,7 +21,7 @@ func TestASVS_V2_3_2_CustomSymptomsPerOwnerAreCapped(t *testing.T) {
 	symptomService := NewSymptomService(db.NewRepositories(database).Symptoms)
 	owner := createDayServiceTestUser(t, database, "symptom-cap@example.com")
 	neighbour := createDayServiceTestUser(t, database, "symptom-cap-neighbour@example.com")
-	if err := symptomService.EnsureBuiltinSymptoms(ctx, owner.ID); err != nil {
+	if _, err := symptomService.FetchSymptoms(ctx, owner.ID); err != nil {
 		t.Fatalf("seed built-in symptoms: %v", err)
 	}
 
