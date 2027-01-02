@@ -38,8 +38,8 @@ func (handler *Handler) StartOIDCLogin(c fiber.Ctx) error {
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 	}
 
-	// Drop any in-flight step-up, the mirror of what the three step-up starts
-	// already do to this flow's own state cookie. The callback dispatches on
+	// Drop any in-flight step-up, the mirror of what every step-up start
+	// already does to this flow's own state cookie. The callback dispatches on
 	// the step-up cookie's PRESENCE and spends it only for a callback whose
 	// state matches, so a step-up the owner abandoned at the provider takes
 	// every sign-in return for its own and refuses it — for the cookie's whole
@@ -163,8 +163,8 @@ func (handler *Handler) completeOIDCSignIn(c fiber.Ctx) error {
 		// asserting a verified email it does not control, so this fails closed —
 		// no pending-link cookie is minted, for any account, in any
 		// configuration (#701) — and the only two ways to complete the link are
-		// the authenticated Settings step-up
-		// (StartOIDCIdentityLinkStepup/completeOIDCIdentityLinkStepup) and the
+		// the authenticated Settings step-up, confirmed by the owner
+		// (StartOIDCIdentityLinkStepup, then ConfirmOIDCIdentityLink), and the
 		// operator command `ovumcy link-oidc-identity`.
 		//
 		// The reply is the ErrOIDCAccountUnavailable one, byte for byte: a
@@ -194,7 +194,7 @@ func (handler *Handler) finishOIDCSignIn(c fiber.Ctx, result services.OIDCLoginR
 		// clears the second factor first, on the challenge page, and only that
 		// challenge mints the token (VerifyTOTPLogin → completeForcedReset).
 		// SignInStop runs before the challenge is raised, so a reset that could
-		// never be issued (no local password, no code that could pass) is
+		// never be issued (an unsupported role, no code that could pass) is
 		// refused here rather than after the owner has typed a code.
 		if result.RequiresTOTP {
 			if stop := handler.oidcService.SignInStop(result.User); stop != nil {
@@ -216,8 +216,8 @@ func (handler *Handler) finishOIDCSignIn(c fiber.Ctx, result services.OIDCLoginR
 	// Session issuance parity with the local login path
 	// (handlers_auth_session_login.go): a linked identity re-authenticating
 	// here must clear the same second factor an ordinary sign-in would, gated
-	// on the same OIDCLoginService.Authenticate-computed signal the local
-	// path uses (RequiresTOTP, not the raw TOTPEnabled flag). A forced reset
+	// on the RequiresTOTP its service computed, as the local path is on
+	// LoginResult's, not on the raw TOTPEnabled flag. A forced reset
 	// on a TOTP account took its own challenge above.
 	if result.RequiresTOTP {
 		// No session id exists yet to key result.Logout by — setAuthCookie
@@ -339,9 +339,9 @@ func oidcSignInFailureFields(err error) []SecurityEventField {
 // oldSessionID (an opaque id minted only to key the row before a real session
 // existed — see the RequiresTOTP branch in finishOIDCSignIn above) onto
 // newSessionID, the session id the TOTP challenge just minted
-// (handlers_auth_2fa.go). Its only production caller reaches this having
-// Saved oldSessionID's row itself a few minutes earlier in the same
-// pending-TOTP window, so the not-found, invalid-state and storage-error
+// (handlers_auth_2fa.go). Its only production caller, VerifyTOTPLogin, reaches
+// this after finishOIDCSignIn saved oldSessionID's row a few minutes earlier in
+// the same pending-TOTP window, so the not-found, invalid-state and storage-error
 // arms below are not expected to fire in practice — but the function takes
 // plain arguments and a *Handler wired to a stub store drives each of them
 // directly (handlers_auth_oidc_move_logout_state_test.go), so none of it is
@@ -394,8 +394,7 @@ func boolString(value bool) string {
 // form-action does not apply — the same technique the provider-logout bridge
 // uses. target is server-built and never user input, but its origin is not all
 // local configuration: the authorize URL comes from the provider's discovery
-// document and the end-session URL from the stored logout state, so it is
-// HTML-escaped for the attribute context rather than trusted.
+// document, so it is HTML-escaped for the attribute context rather than trusted.
 func oidcSameOriginRedirectInterstitial(target string) string {
 	return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=` +
 		html.EscapeString(target) + `"></head><body></body></html>`
@@ -467,8 +466,9 @@ func (handler *Handler) RedirectOIDCLogout(c fiber.Ctx) error {
 // bound to the stored password fingerprint, so an account with no local
 // password (OIDC-provisioned) cannot be issued one; its way back is the
 // operator path, `ovumcy reset-password --full` (docs/self-hosted.md).
-// SignInStop names that refusal before any token is attempted; the link
-// refusal reads the same predicate (claimedElsewhereError).
+// Before any token is attempted SignInStop refuses an unsupported role and a
+// second factor no code could pass; the link refusal reads the same predicate
+// (claimedElsewhereError).
 func (handler *Handler) issueForcedReset(c fiber.Ctx, user *models.User, purpose string, secondFactor string) (APIErrorSpec, []SecurityEventField, error) {
 	issueErr := handler.oidcService.SignInStop(*user)
 	var token string

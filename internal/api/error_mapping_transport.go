@@ -27,7 +27,7 @@ import (
 // "*/*" lands here exactly like an explicit text/html — this is deliberate: a
 // browser should not see raw JSON for a 500 here any more than for a CSRF 403.
 // Two shapes of rejection meet this branch:
-//   - transport-level, raised before any handler runs: CSRF 403, 413
+//   - transport-level, raised outside the handler: CSRF 403, 413
 //     body-too-large, a 503 request-deadline timeout;
 //   - handler-layer, a domain spec the handler itself builds whose Target is
 //     the default APIErrorTargetGlobal — "failed to create session"
@@ -41,8 +41,8 @@ import (
 //
 // A domain-mapped 429 (the per-IP or per-account login/registration/recovery
 // rate limit) is NOT one of these: it carries a spec whose Target is
-// APIErrorTargetAuthForm, so respondMappedError dispatches it through
-// respondAuthError, which flash-redirects a plain HTML client before apiError
+// APIErrorTargetAuthForm, so respondAuthError, or its CSRF-exempt twin for a
+// limiter, flash-redirects a plain HTML client before apiError
 // is ever called — unaffected by this branch. Logout (POST /logout, DELETE
 // /api/v1/sessions/current) is deliberately not in that set — its answer is a
 // decision for its own issue — so it keeps falling through to the JSON/HTMX
@@ -60,9 +60,8 @@ import (
 //
 // Both markup arms resolve the request's locale catalogue via
 // ensureRequestMessages before rendering: a mapped rejection can be produced
-// on a context LanguageMiddleware never touched — fiber's own body/head
-// rejections (413/431), which reach the ErrorHandler before any middleware
-// runs; an error or recovered panic from middleware registered ahead of it;
+// where the catalogue may be missing — fiber's own body/head
+// rejections (413/431), raised before routing; an error or recovered panic from middleware registered ahead of it;
 // and the calendar feed route, which the middleware skips — and without this
 // a fragment renders its own machine key as the visible message. It is a
 // no-op when messages are already present, so a request that already passed
@@ -181,7 +180,7 @@ func (handler *Handler) respondPlainAuthFormPageRefusal(c fiber.Ctx, spec APIErr
 // respondPageFormMappedError is the page-form counterpart of respondMappedError:
 // a plain HTML navigation gets the refusal page above, every other
 // negotiation keeps the envelope every mapped rejection answers with. Used by
-// `POST /lang` — the one public form with no HTMX and no JavaScript behind it —
+// `POST /lang`, a plain public form
 // whose limiter refusal already answers in this shape.
 func (handler *Handler) respondPageFormMappedError(c fiber.Ctx, spec APIErrorSpec) error {
 	if responseFormat(c) != httpx.ResponseFormatHTML {
@@ -191,9 +190,9 @@ func (handler *Handler) respondPageFormMappedError(c fiber.Ctx, spec APIErrorSpe
 	return handler.respondLanguageSwitchRefusalPage(c, spec)
 }
 
-// transportErrorSpecsByStatus maps every HTTP status the app can answer as an
-// explicit *fiber.Error onto the shared error-spec shape, keyed by status code
-// alone. It exists because the envelope is an APP-WIDE contract: a client that
+// transportErrorSpecsByStatus maps the statuses the app answers as an explicit
+// *fiber.Error onto the shared error-spec shape, keyed by status code alone;
+// transportErrorSpecForStatus covers any other by its class. It exists because the envelope is an APP-WIDE contract: a client that
 // learned to parse {error, error_detail} for one rejection must not meet the
 // framework's bare English string on the next one, and the framework raises
 // *fiber.Error for conditions no handler ever sees (an unroutable request, a
@@ -201,7 +200,7 @@ func (handler *Handler) respondPageFormMappedError(c fiber.Ctx, spec APIErrorSpe
 // makes the coverage total — a status nothing in this repo raises today still
 // answers in the app's own format the day something starts raising it.
 //
-// Two entries reuse a spec defined elsewhere on purpose, so one status keeps one
+// Three entries reuse a spec defined elsewhere on purpose, so one status keeps one
 // key no matter which layer produced it: 401 shares unauthorizedErrorSpec with
 // the auth guard, 404 shares notFoundErrorSpec with the route-level not-found,
 // and 429 shares globalRateLimitErrorSpec with the limiters. The rest carry
@@ -248,10 +247,10 @@ func transportErrorSpecForStatus(status int) APIErrorSpec {
 }
 
 // RespondTransportError answers one status through the same content-negotiated
-// formatting as every mapped domain error. It is the single entry point the
-// top-level Fiber ErrorHandler in cmd/ovumcy uses for every explicit
-// *fiber.Error and for the generic 500 it substitutes for a raw error or a
-// recovered panic.
+// formatting as every mapped domain error. The top-level Fiber ErrorHandler in
+// cmd/ovumcy uses it for every explicit *fiber.Error but the CSRF refusal, 413
+// and 431, which have entry points of their own, and for the generic 500 it
+// substitutes for a raw error or a recovered panic.
 //
 // Only the STATUS crosses this boundary. The *fiber.Error's message never does:
 // it is framework English at best and, for an error wrapped by a handler,
@@ -276,10 +275,10 @@ func requestTooLargeErrorSpec() APIErrorSpec {
 // content-negotiated formatting as every other mapped error: a stable JSON
 // envelope for API/HTMX-JSON clients, a localized status fragment for HTMX.
 // It is exported because fiber enforces BodyLimit in its core server error
-// path (App.serverErrorHandler) on a fresh context before app middleware runs,
+// path (App.serverErrorHandler), before routing,
 // so the top-level ErrorHandler in cmd/ovumcy must reach it directly rather
 // than through a route handler. On that early path request-scoped messages
-// are absent, but apiError resolves the catalogue itself via
+// may be absent, but apiError resolves the catalogue itself via
 // ensureRequestMessages before either markup arm, so the localized fragment
 // still renders real copy rather than falling back to the stable key.
 func (handler *Handler) RespondRequestEntityTooLarge(c fiber.Ctx) error {
@@ -298,8 +297,7 @@ func requestTimeoutErrorSpec() APIErrorSpec {
 }
 
 // RespondRequestTimeout renders that 503 through the same content-negotiated
-// formatting as every other mapped error. Exported because the guard that
-// detects the condition is middleware, registered in the composition root.
+// formatting as every other mapped error.
 func (handler *Handler) RespondRequestTimeout(c fiber.Ctx) error {
 	return handler.apiError(c, requestTimeoutErrorSpec())
 }
@@ -383,7 +381,7 @@ func (handler *Handler) respondAuthErrorChannel(c fiber.Ctx, spec APIErrorSpec, 
 			writeFlash(c, flash)
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/auth/2fa")
 		case "/api/v1/sessions/current":
-			// No <form> can submit DELETE and there is no page to send the client
+			// No form of the app submits this DELETE and there is no page to send the client
 			// back to, so a plain client refused here by either limiter gets the
 			// mapped-error envelope, never a redirect (WEB-72).
 			return handler.apiError(c, spec)
@@ -407,11 +405,12 @@ func (handler *Handler) respondAuthErrorChannel(c fiber.Ctx, spec APIErrorSpec, 
 // isV1AuthFormPath enumerates the v1 auth endpoints that accept browser form
 // submissions and therefore need flash-redirect handling on error. Listed
 // explicitly rather than prefix-matched on /api/v1/ because the broader v1
-// surface (days, symptoms, settings) returns JSON or HTMX status fragments
-// and must NOT flash-redirect on error.
+// surface (days, symptoms) returns JSON or HTMX status fragments and must NOT
+// flash-redirect on error; settings has its own redirect
+// (respondSettingsErrorChannel).
 //
-// DELETE /api/v1/sessions/current stays a member although no <form> can submit
-// DELETE: this predicate also selects RespondAPIRateLimited's spec for the
+// DELETE /api/v1/sessions/current stays a member although no form of the app
+// submits it: this predicate also selects RespondAPIRateLimited's spec for the
 // app-wide /api limiter, whose auth_form target JSON and HTMX clients already
 // see. respondAuthError refuses the redirect for it with its own case instead.
 func isV1AuthFormPath(path string) bool {
@@ -469,14 +468,13 @@ func (handler *Handler) respondSettingsErrorChannel(c fiber.Ctx, spec APIErrorSp
 }
 
 // redirectSettingsRefusal flashes a refusal the SETTINGS page can render and
-// sends the browser back to it. Every OIDC step-up that authorizes a settings
-// action completes on /auth/oidc/callback and finishes by redirecting to
-// /settings, so its refusals cannot answer through respondMappedError above —
-// they have to ride a flash across the redirect.
+// sends the browser back to it. An OIDC step-up that authorizes a settings
+// action completes on a navigation back from the provider, so a refusal meant
+// for /settings has to ride a flash across the redirect.
 //
 // The channel is not interchangeable. buildSettingsViewData feeds the settings
 // view service only flash.SettingsSuccess and flash.SettingsError; flash.AuthError
-// is read exclusively by the auth pages (auth_page_view_helpers.go), which a
+// is read exclusively by the auth pages, which a
 // redirect to /settings never reaches. A refusal flashed as AuthError is
 // therefore consumed by nothing: the owner lands on an unchanged settings page
 // and cannot tell a refused step-up from a successful one, while the success
@@ -519,8 +517,8 @@ func (handler *Handler) redirectSettingsRefusalForRequestOrigin(c fiber.Ctx, spe
 }
 
 // redirectSignedOutRefusal answers a refusal raised once the session the request
-// came with is over: a revocation raced the change, or the change committed and
-// no session could be re-issued past it. Neither
+// came with is over (a revocation raced the change, or the change committed and
+// no session could be re-issued past it) or that carried no usable one. Neither
 // redirectSettingsRefusal nor respondSettingsError's plain-HTML arm can carry
 // it — /settings needs a session, so AuthRequired bounces the
 // browser to /login and the SettingsError flash is read by nothing there. The

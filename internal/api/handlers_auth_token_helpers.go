@@ -23,7 +23,8 @@ func (handler *Handler) setAuthCookie(c fiber.Ctx, user *models.User, rememberMe
 }
 
 // preparedSession is a session minted and sealed but not yet handed to the
-// browser: everything in issuing one that can fail has already happened.
+// browser: everything in issuing one that can fail has already happened, except
+// the registry insert prepareRotationAuthCookie leaves to its caller.
 type preparedSession struct {
 	cookie    sealedCookie
 	sessionID string
@@ -79,7 +80,8 @@ func (handler *Handler) sealPreparedSession(token string, sessionID string, reme
 // SetRememberMeTTLDays sets the lifetime of a remember-me sign-in, and the
 // session service's ceiling with it: while the value stays lowered, a session
 // issued under a longer one is refused on its next request (a filter, not a
-// revocation — raising the value back admits it again). A value outside
+// revocation: raising the value back admits again a session whose browser has
+// not met that refusal, which takes its cookie). A value outside
 // [RememberMeTTLDaysMin, RememberMeTTLDaysMax] is refused, not clamped.
 func (handler *Handler) SetRememberMeTTLDays(days int) error {
 	if days < RememberMeTTLDaysMin || days > RememberMeTTLDaysMax {
@@ -107,8 +109,8 @@ func sessionIdleTimeoutAllowed(timeout time.Duration, longest time.Duration) boo
 	return timeout == 0 || (timeout >= SessionIdleTimeoutMin && timeout <= longest)
 }
 
-// sessionEpoch is the epoch every sealed payload that carries a session version
-// is written under. It comes from the auth service, which refuses an empty one,
+// sessionEpoch is the epoch the pending second-factor and the pending link
+// payloads are written under. It comes from the auth service, which refuses an empty one,
 // so a payload is never sealed without it.
 func (handler *Handler) sessionEpoch() (string, error) {
 	return handler.authService.SessionEpoch()
@@ -146,9 +148,9 @@ func (handler *Handler) writeAuthCookie(c fiber.Ctx, user *models.User, session 
 //
 // It sits inside writeAuthCookie on purpose. Every session-issue path writes
 // through that one helper — setAuthCookie (password login, TOTP challenge
-// completion, OIDC callback, register pickup, recovery sign-in, and the
-// in-place re-issue after a security-posture change) and the
-// recovery-code rotations that seal their session before committing — so the
+// completion, OIDC callback), the register pickup, the in-place re-issue after a
+// security-posture change, and the recovery sign-in and recovery-code rotation,
+// which seal their session before committing — so the
 // preference cannot hold on one of them and silently not on the next one added.
 //
 // An empty column means the owner never chose a language: nothing is written,
@@ -159,7 +161,7 @@ func (handler *Handler) writeAuthCookie(c fiber.Ctx, user *models.User, session 
 // picked. Writing the cookie only for a value the shipped catalogue actually
 // carries keeps an unknown code a no-op instead of a 500 or a wrong locale.
 //
-// The caller has already refused a nil user: buildTokenWithSessionID runs
+// The caller has already refused a nil user: mintSessionToken runs
 // first and returns an error for one, so no session exists to attach a language
 // to. There is deliberately no second nil check here for a state that cannot
 // reach this line.
@@ -186,7 +188,7 @@ func (handler *Handler) clearAuthCookie(c fiber.Ctx) {
 // the one-time calendar-feed subscribe URL, and the pending OIDC identity-link
 // confirmation.
 //
-// It runs where the session ends (logout, account deletion) and where an
+// It runs where the session ends (clearSessionEndCookies) and where an
 // unsupported role is refused. A session refused as expired, revoked or invalid
 // retracts the narrower clearRejectedSessionCookies set instead, which this
 // helper extends: the reset token, the pending 2FA challenge and the logout
@@ -202,17 +204,15 @@ func (handler *Handler) clearAuthCookie(c fiber.Ctx) {
 // Cookies whose flow completes outside a session are deliberately absent: the
 // OIDC one-time state cookie and the register-pickup handle are consumed by
 // their own flow, and `ovumcy_flash` carries no secret. The OIDC STEP-UP cookie
-// is absent for a second reason on top of that one — this helper also runs on a
-// session REJECTION, and one of those can arrive on the callback itself, the
-// single request that still needs the cookie — so only a deliberate end
-// retracts it, through clearSessionEndCookies below. `ovumcy_lang`
+// is absent too: a refused session is no reason to drop it. The callback, a new
+// provider sign-in and clearSessionEndCookies below retract it. `ovumcy_lang`
 // and `ovumcy_tz` are absent for a different reason again, and it is not an oversight:
-// neither is sealed or session-scoped, and this helper also runs where a session
-// is REJECTED rather than ended — an expired cookie on an ordinary request, or an
-// unauthenticated probe. Retracting the language there would take the login
+// neither is sealed or session-scoped, and a session REFUSED rather than ended,
+// here for its role or in clearRejectedSessionCookies for any other cause, must
+// leave them. Retracting the language there would take the login
 // page's language away from a visitor whose session merely lapsed, and would let
 // anyone reset a browser's rendering language with one unauthenticated request.
-// The deliberate ends clear both through clearSessionEndCookies below.
+// The ends clear both through clearSessionEndCookies below.
 //
 // `ovumcy_oidc_binder` is retracted by neither helper: sign-out itself mints or
 // refreshes it for the provider logout bridge that follows, it outlives no flow
@@ -245,12 +245,13 @@ func (handler *Handler) clearRejectedSessionCookies(c fiber.Ctx) {
 // the two plaintext preference caches `ovumcy_lang` and `ovumcy_tz` and any
 // pending flash. It is the
 // helper for the paths where the owner ends the session ON PURPOSE — logout and
-// account deletion — as opposed to the paths where the server refuses one it was
-// handed.
+// account deletion — and for a provider sign-in undone because its logout state
+// could not be stored, as opposed to the paths where the server refuses a
+// session it was handed.
 //
 // The split is the whole point. Neither cookie is sealed or scoped to a session:
 // `ovumcy_lang` is a pre-auth cache of the account column, re-issued from it by
-// setAuthCookie at every session issue, and `ovumcy_tz` is the browser's own
+// writeAuthCookie at every session issue, and `ovumcy_tz` is the browser's own
 // timezone, re-issued by resolveOwnerRequestTimezone from the request header
 // once a session verifies (never for an anonymous request). Left behind
 // by a sign-out they disclose, on a shared or borrowed browser, that this app is
@@ -269,14 +270,13 @@ func (handler *Handler) clearRejectedSessionCookies(c fiber.Ctx) {
 //
 // The OIDC step-up cookie is here rather than in clearAuthRelatedCookies for
 // the same reason: it names the owner a settings step-up would act for, and a
-// session that has deliberately ended cannot complete one — while a session
-// REJECTION may well arrive on the callback itself, which is the one request
-// that still needs the cookie.
+// session that has deliberately ended cannot complete one, while a refused
+// session says nothing about the step-up.
 //
 // The continuation cookie is the second carrier of that same authority, not a
 // detail of the first: it seals the whole step-up state plus an authorization
 // code nobody has spent yet, so a minute-old hand-off left by a cross-site
-// return completes an erasure or a link for an owner who has since signed out.
+// return could finish the abandoned step-up once the same owner signs in again.
 // Retracting one carrier and not the other states the rule above at one of two
 // places, which is not the rule.
 func (handler *Handler) clearSessionEndCookies(c fiber.Ctx) {
@@ -324,7 +324,8 @@ func (handler *Handler) buildTokenWithSessionID(user *models.User, ttl time.Dura
 	// Every issued session enters the signed-in-devices registry, here or in the
 	// rotating write's transaction (prepareRotationAuthCookie). A registry that
 	// cannot be written fails the issuance, so the owner sees every session from
-	// the start. The register pickup alone defers the row to the first request.
+	// the start. The register pickup, whose grant is already spent, alone leaves a
+	// failed insert to the session's first request.
 	if err := handler.registerIssuedSession(row); err != nil {
 		return "", "", err
 	}
@@ -426,14 +427,10 @@ func (handler *Handler) rotateOIDCLogoutState(c fiber.Ctx, newSessionID string) 
 // device stays signed in while every other session is invalidated. The
 // `scope` argument is used for security-event logging only.
 //
-// The refusal is handed BACK as a spec instead of being written here, because
-// the callers do not answer on the same channel: the settings routes reply
-// through respondMappedError, while a caller running on /auth/oidc/callback has
-// to flash it through redirectSettingsRefusal — there the reply is a browser
-// navigation coming back from the identity provider, and every spec this can
-// raise renders either a JSON envelope (the global session-create spec) or a
-// redirect to /login (the unsupported-role spec) instead of the settings page
-// the step-up promised to return to.
+// The refusal is handed BACK as a spec instead of being written here: the change
+// has already committed, so each caller answers a "sign in again" refusal of its
+// own, through respondSignedOutRefusal or, on the provider callback,
+// redirectSignedOutRefusal.
 //
 // That is also why the wrapper this replaced is gone rather than kept for the
 // callers whose channel it did suit. It answered through respondMappedError and

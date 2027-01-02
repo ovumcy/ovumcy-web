@@ -33,8 +33,8 @@ func settingsInvalidPasswordErrorSpec() APIErrorSpec {
 // settingsLocalPasswordRequiredErrorSpec is the business-rule refusal for
 // removing an account's LAST sign-in method (mapOIDCIdentityUnlinkError,
 // below): unlike a re-auth failure, it only fires after the caller has
-// already proved the current password, so telling the owner to set one up
-// first discloses nothing an authenticated caller does not already know.
+// already proved the current password, so the refusal
+// discloses nothing an authenticated caller does not already know.
 // WEB-54 removed every OTHER call site — the ones that answered "the account
 // being re-authenticated has no local password" before the password was even
 // checked, which was a caller-visible oracle for "wrong password" vs "no
@@ -47,8 +47,7 @@ func settingsLocalPasswordRequiredErrorSpec() APIErrorSpec {
 
 // settingsOIDCReauthRequiredErrorSpec is returned when an OIDC-only user
 // attempts to enable a local password via the legacy ChangePassword endpoint
-// instead of going through StartLocalPasswordSetupReauth. It signals the UI
-// to redirect into the step-up flow.
+// instead of going through StartLocalPasswordSetupReauth.
 func settingsOIDCReauthRequiredErrorSpec() APIErrorSpec {
 	return settingsFormErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "oidc reauth required")
 }
@@ -81,7 +80,8 @@ func settingsOIDCReauthAuthTimeMissingErrorSpec() APIErrorSpec {
 // settingsSessionFaultErrorSpec is the step-up callbacks' answer to a session
 // lookup that failed in storage: the browser is back from the identity provider
 // and needs a page, so the fault rides the settings flash instead of a 5xx
-// envelope, and is not worded as a mismatch the session never had.
+// envelope, and is not worded as a mismatch the session never had. Ending a
+// device answers a storage fault with it too (refuseSessionRevoke).
 func settingsSessionFaultErrorSpec() APIErrorSpec {
 	return settingsFormErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "internal_error")
 }
@@ -91,8 +91,8 @@ func settingsOIDCReauthMismatchErrorSpec() APIErrorSpec {
 }
 
 // settingsErasureNeedsAccountPasswordErrorSpec is the callback-side refusal of
-// an erasure step-up whose account enrolled a local password while the owner
-// was at the provider: the erasure gate moved back to that password, so the
+// an erasure or device sign-out step-up whose account enrolled a local password
+// while the owner was at the provider: the gate moved back to it, so the
 // step-up authorizes nothing. Distinct from the start handler's
 // settingsInvalidInputErrorSpec, which refuses the same condition observed
 // before the flow begins and answers an API caller rather than the settings
@@ -103,7 +103,8 @@ func settingsErasureNeedsAccountPasswordErrorSpec() APIErrorSpec {
 
 // settingsOIDCIdentityLinkClaimedErrorSpec is returned when the (issuer,
 // subject) the step-up exchange resolved to is already linked to a DIFFERENT
-// account — ConfirmAndLinkIdentity's cross-user-claim guard. Distinct from the
+// account — the cross-user-claim guard of VerifyIdentityLinkReauth and
+// ConfirmAndLinkIdentity. Distinct from the
 // reauth-mismatch spec above: that one means "not the same session that
 // started the flow"; this one means the identity itself belongs elsewhere.
 func settingsOIDCIdentityLinkClaimedErrorSpec() APIErrorSpec {
@@ -112,8 +113,8 @@ func settingsOIDCIdentityLinkClaimedErrorSpec() APIErrorSpec {
 
 // mapOIDCIdentityLinkReauthError maps failures of the Settings step-up that
 // links a NEW OIDC identity: VerifyIdentityLinkReauth at the callback and
-// ConfirmAndLinkIdentity at the owner's confirm. Stale freshness and a
-// cross-user claim keep their own specs so the owner learns what to do next;
+// ConfirmAndLinkIdentity at the owner's confirm. A failure the owner can act on
+// keeps its own spec so they learn what to do next;
 // everything else collapses into the generic SSO failure so provider state
 // never leaks through error granularity.
 //
@@ -160,12 +161,9 @@ func oidcIdentityLinkReauthErrorSpec(err error) APIErrorSpec {
 		return settingsOIDCReauthStaleErrorSpec()
 	case errors.Is(err, services.ErrOIDCLinkFailed):
 		return settingsOIDCIdentityLinkClaimedErrorSpec()
-	// A holder sign-in stops short of (services.SignInStop): a refused role, a
-	// second factor it cannot check, or a forced reset it cannot issue (no
-	// local password). The link says no more
-	// than signing in does (WEB-433 H5). The no-local-password case does not reuse
-	// sign-in's reset-token key: that is a 500, and this refusal is permanent
-	// until `reset-password --full`, so a 4xx is the honest answer (WEB-480).
+	// A holder sign-in stops short of (services.SignInStop): a refused role or a
+	// second factor it cannot check. The link says no more
+	// than signing in does (WEB-433 H5).
 	case errors.Is(err, services.ErrOIDCAccountUnavailable),
 		errors.Is(err, services.ErrAuthSecondFactorUnavailable),
 		errors.Is(err, services.ErrPasswordResetTokenInvalidPasswordState):
@@ -184,7 +182,8 @@ func oidcIdentityLinkReauthErrorSpec(err error) APIErrorSpec {
 // mapOIDCIdentityUnlinkError maps failures of UnlinkIdentity. A foreign,
 // zero or missing id share one 404 so the answer is no oracle for other
 // owners' identity ids; refusing to remove the last way in reuses the
-// "local password required" key, which is what the owner has to set up first.
+// "local password required" key: the identity stays while the account cannot sign
+// in with a local password.
 func mapOIDCIdentityUnlinkError(err error) APIErrorSpec {
 	switch {
 	case errors.Is(err, services.ErrOIDCIdentityNotFound):
@@ -255,8 +254,9 @@ func settingsWebhookUpdateErrorSpec() APIErrorSpec {
 
 // mapSettingsWebhookSaveError maps the webhook-settings save outcome to a spec by
 // matching the service sentinel directly (per the api rule: errors.Is on service
-// sentinels, no classifier indirection). ErrWebhookURLInvalid is the owner's
-// fault (bad/empty/non-http(s) URL) → 400; anything else is an internal failure.
+// sentinels, no classifier indirection). A problem with the URL is the
+// owner's fault → 400, a configuration changed since → 409, an ended session its
+// own refusal; anything else is an internal failure.
 func mapSettingsWebhookSaveError(err error) APIErrorSpec {
 	if spec, refused := ownerSessionRefusalSpec(err); refused {
 		return spec
@@ -311,11 +311,8 @@ func settingsWebhookConflictErrorSpec() APIErrorSpec {
 	return settingsFormErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "webhook settings changed elsewhere")
 }
 
-// mapCycleDayReminderError maps a cycle-day reminder service sentinel (WEB-383)
-// to its spec. Another owner's id and a never-existing id are the same
-// not-found answer.
-// mapCycleDayReminderDeleteError maps a removal, which reads no body: only
-// not-found or an internal failure can come back.
+// mapCycleDayReminderDeleteError maps a removal: a rule changed since the page
+// showed it, not-found, or an internal failure.
 func mapCycleDayReminderDeleteError(err error) APIErrorSpec {
 	if errors.Is(err, services.ErrCycleDayReminderChanged) {
 		return settingsCycleDayReminderConflictErrorSpec()
@@ -326,6 +323,9 @@ func mapCycleDayReminderDeleteError(err error) APIErrorSpec {
 	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to update cycle day reminders")
 }
 
+// mapCycleDayReminderError maps a cycle-day reminder service sentinel (WEB-383)
+// to its spec. Another owner's id and a never-existing id are the same
+// not-found answer.
 func mapCycleDayReminderError(err error) APIErrorSpec {
 	if spec, refused := ownerSessionRefusalSpec(err); refused {
 		return spec
@@ -359,9 +359,9 @@ func settingsCycleDayReminderConflictErrorSpec() APIErrorSpec {
 
 // settingsCalendarFeedUpdateErrorSpec is the internal-failure spec for the .ics
 // feed lifecycle (generate/rotate/revoke). Token generation and persistence are
-// server-side concerns — there is no owner-fault input on these endpoints, so
-// every failure (ErrCalendarFeedTokenGenerate or ErrCalendarFeedTokenPersist)
-// is a generic 500 with no owner-actionable distinction. The key never carries
+// server-side concerns, so their failure (ErrCalendarFeedTokenGenerate or
+// ErrCalendarFeedTokenPersist) is a generic 500 with no owner-actionable
+// distinction; an outdated page and a switched-off feed have their own specs. The key never carries
 // the token, so no secret can leak into the response or a log line.
 func settingsCalendarFeedUpdateErrorSpec() APIErrorSpec {
 	return globalErrorSpec(fiber.StatusInternalServerError, APIErrorCategoryInternal, "failed to update calendar feed")
@@ -419,8 +419,9 @@ func settingsDevicesSignedOutSignInAgainErrorSpec() APIErrorSpec {
 
 // settingsSessionChangedErrorSpec answers a request that changed nothing because
 // the session it was sent with was replaced or ended while it ran, most often by
-// the same browser in another tab. It is a page rather than a redirect: a
-// navigation started now could still carry the old cookie.
+// the same browser in another tab. Where a page sent the request it is a page
+// rather than a redirect: a navigation started now could still carry the old
+// cookie. The provider callback has no page to keep and goes to /login.
 func settingsSessionChangedErrorSpec() APIErrorSpec {
 	return globalErrorSpec(fiber.StatusConflict, APIErrorCategoryConflict, "session changed nothing done")
 }
@@ -449,16 +450,15 @@ func mapSettingsProfileNormalizeError(err error) APIErrorSpec {
 }
 
 // mapSettingsDeleteAccountPasswordError maps VerifyReauthPassword's outcome
-// for every settings action gated by validateSettingsActionPassword
-// (clear-data validate/apply, delete account, the OIDC identity-link step-up
-// start, and OIDC identity unlink). WEB-54: an account
+// for every settings action gated by validateSettingsActionPassword.
+// WEB-54: an account
 // with no local password and a wrong password on one that has one answer
 // IDENTICALLY here — same 401, same key, same target — because both are
 // ErrSettingsPasswordInvalid and ErrSettingsLocalPasswordNotSet are the same
 // caller-visible refusal now; ValidateCurrentPassword already equalizes their
 // bcrypt cost (SEC-L3, WEB-13), so neither status/key nor timing tells the two
 // apart. The distinction survives only in the security log, via
-// logSecurityError's typed error. Regression:
+// settingsReauthCauseField. Regression:
 // TestSettingsReauthMergesNoLocalPasswordIntoInvalidPassword.
 func mapSettingsDeleteAccountPasswordError(err error) APIErrorSpec {
 	switch {

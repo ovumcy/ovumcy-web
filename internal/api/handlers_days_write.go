@@ -33,13 +33,11 @@ type upsertDayRequest struct {
 // preservedDayFields names the day fields a request must leave to the value
 // already stored: the ones the account keeps hidden, which the day form does
 // not show and therefore does not speak for. It is resolved once per request
-// (hiddenDayFields) and read twice — parseDayPayload skips reading each hidden
-// field off the wire, buildUpsertDayEntryInput marks it Preserve* for the save
-// — so the two halves cannot disagree about which fields those are. That holds
-// by construction rather than by care: resolveUpsertDayRequest reads the
-// transport once and hands the same formBody, and the same resolved set, to
-// both. A partial write reads it a third time: parseDayPayloadFields never
-// names a hidden field as stated.
+// (hiddenDayFields): parseDayPayload skips reading each hidden field off the
+// wire, and the same set, kept on the request, has buildUpsertDayEntryInput mark
+// it Preserve* for the save, so the two halves cannot disagree about which
+// fields those are. A partial write hands the set to parseDayPayloadFields and
+// parseDayPayloadBase too, so neither names a hidden field as stated.
 type preservedDayFields struct {
 	SexActivity   bool
 	BBT           bool
@@ -51,14 +49,13 @@ type preservedDayFields struct {
 }
 
 // hiddenDayFields resolves that set for one request. formBody carries the
-// transport condition: a form body is the day editor, which posts the fields
-// the account shows and nothing else, so a value arriving in a hidden one is
-// not this write's subject; a JSON body replaces the record with exactly what
-// the client states, so it is granted no preservation and every field it sends
-// is read. Read is not the same as validated: a temperature outside the
-// accepted range is refused with 400, an unknown spelling of sex_activity,
-// cervical_mucus, pregnancy_test or lh_test collapses to "none", and notes are
-// trimmed.
+// transport condition: a form body is the day editor, which shows no hidden
+// field, so a value arriving in one is not written (a page rendered before the
+// field was hidden is checked apart, by parseHiddenDayWrite); a JSON body states
+// exactly what the client means to write, so it is granted no preservation and
+// every field it sends is read. It is validated as well: a temperature outside
+// the accepted range, or an unknown spelling of sex_activity, cervical_mucus,
+// pregnancy_test or lh_test, is refused with 400, and notes are trimmed.
 //
 // Which fields an account hides is the services layer's answer, and all of
 // them come from one TrackingVisibility so that no tracking column is negated
@@ -89,7 +86,8 @@ var (
 )
 
 // UpsertDay is the full-replace day write (PUT): the body states the whole
-// day, and a field it omits is cleared.
+// day, and a field it omits is cleared, except one the account hides from the
+// form that sent it, which keeps its stored value.
 func (handler *Handler) UpsertDay(c fiber.Ctx) error {
 	request, spec, ok := handler.resolveUpsertDayRequest(c, false)
 	if !ok {
@@ -117,9 +115,10 @@ func (handler *Handler) UpsertDay(c fiber.Ctx) error {
 	return handler.completeDayWrite(c, request, entry)
 }
 
-// PatchDay is the partial day write (PATCH): only the fields the body names
-// change, and every other field — the cycle start included — keeps its
-// stored value. The merge, and the refusal of a field changed elsewhere since
+// PatchDay is the partial day write (PATCH): a field the body does not name
+// keeps its stored value, unless it depends on a named one: a period turned off
+// clears the flow and the cycle start, a temperature cleared takes its details
+// along. The merge, and the refusal of a field changed elsewhere since
 // the base the body sent for it, are the services layer's
 // (PatchDayEntryWithAutoFillAt); this handler only reports which fields and
 // bases arrived. Validation, ownership and the answer are UpsertDay's, and it
@@ -154,8 +153,8 @@ func (handler *Handler) completeDayWrite(c fiber.Ctx, request upsertDayRequest, 
 	handler.logMutationSuccess(c, dayUpsertMutation)
 	// The inline question's answer can turn this save into a cycle-start mark
 	// too. Audit it under the same action the dedicated endpoint uses, so an
-	// operator filtering on health.cycle_start_mark still sees every mark; the
-	// saved entry — not the request — decides whether one happened.
+	// operator filtering on health.cycle_start_mark still sees every mark. A yes
+	// is logged when the saved day is a cycle start, one that already was included.
 	if request.payload.ConfirmCycleStart && entry.CycleStart {
 		handler.logMutationSuccess(c, cycleStartMarkMutation)
 	}
@@ -166,8 +165,8 @@ func (handler *Handler) completeDayWrite(c fiber.Ctx, request upsertDayRequest, 
 }
 
 // formStatesDay reports whether a body that is not JSON holds a day: a day field, or
-// one of the two hidden fields of a rendered day form, whose owner may have cleared
-// everything on it. Any other body, such as JSON sent without its content type, says
+// shown_day or day_form_account, which every rendered day form carries and whose owner
+// may have cleared everything on it. Any other body, such as JSON sent without its content type, says
 // nothing about the day, and a full replace would read that as "clear it all".
 func formStatesDay(c fiber.Ctx) bool {
 	fields, err := parseDayPayloadFields(c, true, preservedDayFields{})
@@ -195,9 +194,8 @@ func (handler *Handler) resolveUpsertDayRequest(c fiber.Ctx, partial bool) (upse
 	if err != nil {
 		return upsertDayRequest{}, invalidPayloadErrorSpec(), false
 	}
-	// Read after the payload: the form reads above fold the Content-Type
-	// before fasthttp parses the body, so the presence checks see what they
-	// read.
+	// Read after the payload, so the presence checks see the body it was parsed
+	// from.
 	var fields services.DayEntryFields
 	var base services.DayEntryBase
 	shown := &services.PageDayShown{Sent: formBodyValue(c, dayShownField), Symptoms: parseShownSymptoms(c)}
@@ -285,8 +283,8 @@ func buildUpsertDayEntryInput(payload dayPayload, cleanSymptomIDs []uint, hidden
 	}
 }
 
-// applyUpsertDayAcknowledgements records the acknowledgements a saved day
-// write carries. The period tip is acknowledged on the day as written, not on
+// applyUpsertDayAcknowledgements records the period-tip acknowledgement a saved
+// day write carries, and that the long-period warning was given. The period tip is acknowledged on the day as written, not on
 // the request: a partial write that leaves is_period out still saves a period
 // day when the stored day is one, and on a full write the two agree.
 func (handler *Handler) applyUpsertDayAcknowledgements(c fiber.Ctx, request upsertDayRequest, entry models.DailyLog) (services.DayFeedbackState, error) {
@@ -366,7 +364,7 @@ func (handler *Handler) MarkCycleStart(c fiber.Ctx) error {
 	// caution that was never warranted look identical from outside. The
 	// outcome therefore rides the audit line this handler already emits
 	// (no new action, no new stream), so an operator can see that the check
-	// did not run on a request that still answers 204. Regression:
+	// did not run on a request that still succeeds. Regression:
 	// TestMarkCycleStartAuditsAnUnresolvedImplantationPolicy.
 	cycleStartPolicy, policyErr := handler.dayService.ResolveManualCycleStartPolicy(c.Context(), user, day, handler.clockNow().In(location), location)
 	var auditFields []SecurityEventField
@@ -426,7 +424,8 @@ func (handler *Handler) MarkCycleStart(c fiber.Ctx) error {
 
 // dayFormNavigation reports whether a day write came from a day form submitted
 // without JavaScript. A client that sends PUT or DELETE itself, form body or
-// not, keeps its JSON or 204.
+// not, keeps its JSON or 204, except a DELETE with source=dashboard, which is
+// redirected (DeleteDay).
 func dayFormNavigation(c fiber.Ctx) bool {
 	return arrivedAsOverriddenFormPost(c) && responseFormat(c) == httpx.ResponseFormatHTML
 }
