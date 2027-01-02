@@ -120,6 +120,29 @@ func TestTheLocalCommandRunsWhatCIRuns(t *testing.T) {
 	}
 }
 
+// TestTheLocalCommandBuildsAToolAsCIDoes: a tool CI builds against its own
+// golang.org/x/tools fails on every package when it is installed plainly, and
+// the command would put that down to the change.
+func TestTheLocalCommandBuildsAToolAsCIDoes(t *testing.T) {
+	const action = "uses: ./.github/actions/go-install-on-xtools\n"
+	script := workflowfile.Read(t, localChecks)
+	built := regexp.MustCompile(action + ` +with:\n +package: (\S+)\n +version: \$\{\{ env\.(\w+) \}\}\n +xtools-version: \$\{\{ env\.ANALYSIS_XTOOLS_VERSION \}\}\n`)
+	uses, read := 0, 0
+	for _, workflow := range []string{ciWorkflow, securityWorkflow} {
+		content := workflowfile.Read(t, workflow)
+		uses += strings.Count(content, action)
+		for _, match := range built.FindAllStringSubmatch(content, -1) {
+			read++
+			if want := " " + match[1] + " " + match[2] + " xtools || return\n"; !strings.Contains(script, want) {
+				t.Errorf("%s builds %s against its own x/tools; %s has no `%s`", workflow, match[1], localChecks, strings.TrimSpace(want))
+			}
+		}
+	}
+	if marked := strings.Count(script, " xtools || return\n"); read == 0 || read != uses || marked != read {
+		t.Errorf("CI builds %d tools this way, this test read %d and %s marks %d", uses, read, localChecks, marked)
+	}
+}
+
 // TestContributingNamesEveryCheckThatStopsAMerge holds the table to the
 // required checks, and to the names the local command accepts.
 func TestContributingNamesEveryCheckThatStopsAMerge(t *testing.T) {
@@ -159,13 +182,14 @@ func TestTheLocalCommandNeverCallsAMissingAnswerAPass(t *testing.T) {
 go() {
   case "$1" in
     env) echo /nowhere ;;
-    version) printf '\tmod\texample.com/tool\t%s\n' "$TOOL_VERSION" ;;
+    version) printf '\tmod\texample.com/tool\t%s\n\tdep\tgolang.org/x/tools\tv0.0.2\n' "$TOOL_VERSION" ;;
     vet) return "${VET:-0}" ;;
   esac
 }
 deadcode() { printf '%s' "${DEAD:-}"; }
+staticcheck() { :; }
 command() { [ "$2" != gosec ] && builtin command "$@"; }
-export -f go deadcode command
+export -f go deadcode staticcheck command
 exec bash scripts/check.sh "$@"
 `
 	root := t.TempDir()
@@ -187,10 +211,14 @@ exec bash scripts/check.sh "$@"
 			t.Fatal(err)
 		}
 	}
-	pinned := regexp.MustCompile(`(?m)^ *DEADCODE_VERSION: *(\S+)$`).FindStringSubmatch(workflowfile.Read(t, ciWorkflow))
-	if pinned == nil {
-		t.Fatal("ci.yml no longer pins DEADCODE_VERSION")
+	pin := func(variable string) string {
+		found := regexp.MustCompile(`(?m)^ *` + variable + `: *(\S+)$`).FindStringSubmatch(workflowfile.Read(t, ciWorkflow))
+		if found == nil {
+			t.Fatalf("ci.yml no longer pins %s", variable)
+		}
+		return found[1]
 	}
+	deadcode, staticcheck, xtools := pin("DEADCODE_VERSION"), pin("STATICCHECK_VERSION"), pin("ANALYSIS_XTOOLS_VERSION")
 	for _, testCase := range []struct {
 		name string
 		args []string
@@ -201,16 +229,18 @@ exec bash scripts/check.sh "$@"
 		{"everything passes", []string{"vet", "deadcode"}, nil, 0, []string{"passed: vet deadcode\n", "FAILED: none\n", "NOT RUN: none\n"}},
 		{"one fails and the next still runs", []string{"vet", "deadcode"}, []string{"VET=1"}, 1, []string{"passed: deadcode\n", "FAILED: vet\n"}},
 		{"findings with a zero exit", []string{"deadcode"}, []string{"DEAD=unused.go: f"}, 1, []string{"unused.go: f", "FAILED: deadcode\n"}},
-		{"a missing tool", []string{"vet", "gosec"}, nil, 1, []string{"gosec is not installed", "passed: vet\n", "NOT RUN: gosec\n"}},
+		{"a missing tool", []string{"vet", "gosec"}, nil, 1, []string{"gosec is not installed", " golang.org/x/tools@" + xtools + " && ", "passed: vet\n", "NOT RUN: gosec\n"}},
 		{"no node_modules", []string{"frontend"}, nil, 1, []string{"run npm ci", "NOT RUN: frontend\n"}},
 		{"Go files not committed", []string{"go-test"}, nil, 1, []string{"patch coverage was not judged", "NOT RUN: go-test\n"}},
-		{"another version", []string{"deadcode"}, []string{"TOOL_VERSION=v0.0.1"}, 0, []string{"this is deadcode v0.0.1; CI runs " + pinned[1]}},
+		{"another version", []string{"deadcode"}, []string{"TOOL_VERSION=v0.0.1"}, 0, []string{"this is deadcode v0.0.1; CI runs " + deadcode + " and", "deadcode@" + deadcode + "\n"}},
+		{"CI's version on another x/tools", []string{"staticcheck"}, []string{"TOOL_VERSION=" + staticcheck}, 0,
+			[]string{"this is staticcheck " + staticcheck + " with golang.org/x/tools v0.0.2; CI runs " + staticcheck + " with golang.org/x/tools " + xtools}},
 		{"an unknown name", []string{"vet", "lint"}, nil, 2, []string{"no check is called 'lint'"}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			command := exec.Command(bash, append([]string{"run.sh"}, testCase.args...)...)
 			command.Dir = root
-			command.Env = append(append(os.Environ(), "TOOL_VERSION="+pinned[1]), testCase.env...)
+			command.Env = append(append(os.Environ(), "TOOL_VERSION="+deadcode), testCase.env...)
 			output, _ := command.CombinedOutput()
 			if code := command.ProcessState.ExitCode(); code != testCase.code {
 				t.Errorf("check.sh ended with %d, want %d:\n%s", code, testCase.code, output)

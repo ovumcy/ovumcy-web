@@ -19,7 +19,7 @@ bash scripts/check.sh changelog vet go-test # only the named checks
 ```
 
 It needs bash, runs the commands CI runs and ends with three lists: what passed, what failed
-and what did not run because a tool is missing, which it names with the version CI uses. It
+and what did not run because a tool is missing, which it names with the command that builds CI's own. It
 installs nothing. The Go tests come last and are by far the longest part. They include the
 Postgres-backed ones, which start a container and need Docker. On Windows, run it from Git Bash.
 
