@@ -408,7 +408,7 @@
   "settings.error.invalid_current_password": "Current password is incorrect.",
   "settings.error.password_unchanged": "New password must be different from current password.",
   "settings.error.invalid_password": "Invalid password.",
-  "settings.error.local_password_required": "Set a local password first to use this action.",
+  "settings.error.last_sign_in_method": "This identity is the only way to sign in to this account, so it can't be unlinked. Link another identity first.",
   "settings.error.recovery_code_unavailable": "Recovery codes are not used on this instance: it signs in through SSO only.",
   "settings.error.oidc_reauth_mismatch": "That re-authentication does not match the account signed in here. Try the action again.",
   "settings.error.oidc_reauth_stale": "The confirmation at your identity provider was too old to authorize this action. Try again.",

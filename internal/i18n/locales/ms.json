@@ -406,7 +406,7 @@
   "settings.error.invalid_current_password": "Kata laluan semasa tidak betul.",
   "settings.error.password_unchanged": "Kata laluan baharu mesti berbeza daripada kata laluan semasa.",
   "settings.error.invalid_password": "Kata laluan tidak sah.",
-  "settings.error.local_password_required": "Tetapkan kata laluan setempat dahulu untuk menggunakan tindakan ini.",
+  "settings.error.last_sign_in_method": "Identiti ini satu-satunya cara untuk log masuk ke akaun ini, jadi ia tidak boleh dinyahpaut. Pautkan identiti lain dahulu.",
   "settings.error.recovery_code_unavailable": "Kod pemulihan tidak digunakan pada instans ini: ia log masuk melalui SSO sahaja.",
   "settings.error.oidc_reauth_mismatch": "Pengesahan semula itu tidak sepadan dengan akaun yang log masuk di sini. Cuba tindakan itu sekali lagi.",
   "settings.error.oidc_reauth_stale": "Pengesahan di penyedia identiti anda terlalu lama untuk membenarkan tindakan ini. Cuba lagi.",

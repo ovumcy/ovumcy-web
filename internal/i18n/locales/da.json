@@ -408,7 +408,7 @@
   "settings.error.invalid_current_password": "Den nuværende adgangskode er forkert.",
   "settings.error.password_unchanged": "Den nye adgangskode skal være en anden end den nuværende.",
   "settings.error.invalid_password": "Ugyldig adgangskode.",
-  "settings.error.local_password_required": "Du skal vælge en lokal adgangskode, før du kan gøre dette.",
+  "settings.error.last_sign_in_method": "Dette login er den eneste måde at logge ind på kontoen, så det kan ikke fjernes. Tilknyt et andet login først.",
   "settings.error.recovery_code_unavailable": "Gendannelseskoder bruges ikke her, fordi man kun logger ind med SSO.",
   "settings.error.oidc_reauth_mismatch": "Du bekræftede med et andet login end det, du er logget ind med her. Prøv igen.",
   "settings.error.oidc_reauth_stale": "Det er for længe siden, du bekræftede hos din identitetsudbyder. Prøv igen.",

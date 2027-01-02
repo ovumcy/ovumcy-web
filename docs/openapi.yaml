@@ -5644,7 +5644,7 @@ paths:
         settings re-auth). The id is always combined with the session's
         account: another owner's id, a missing id and a malformed one all
         answer `404`. Removing the account's last way in is refused with
-        `403 local password required` — the only identity goes only while
+        `403 last sign-in method` — the only identity goes only while
         local password sign-in is set up and allowed on this instance
         (`OIDC_LOGIN_MODE=hybrid`). The delete bumps `auth_session_version` in
         the same write, so every other session — including one the removed
@@ -5673,7 +5673,7 @@ paths:
         '403':
           description: |
             The caller is not the owner, the account's last way in would go
-            (`local password required`), or the request was refused before the handler runs
+            (`last sign-in method`), or the request was refused before the handler runs
             (CSRF) with the `csrf_refused` key.
 
             A caller that asks for JSON gets the JSON envelope. A browser form submitted without

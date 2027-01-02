@@ -141,7 +141,7 @@ Every test-enforceable entry has a corresponding test or set of tests in `SECURI
   OIDC-only account's `PUT /api/v1/users/current/password` is refused `403 oidc reauth required`
   before any password is read at all — the account must use the dedicated step-up flow instead, and
   that redirect is not a credential oracle; (2) `DELETE /api/v1/users/current/oidc/identities/{id}`
-  refuses to remove an account's LAST sign-in method with `403 local password required` — reachable
+  refuses to remove an account's LAST sign-in method with `403 last sign-in method` — reachable
   only after the caller has already proved the current password, so it discloses nothing an
   authenticated caller does not already know. Regression:
   `TestSettingsReauthMergesNoLocalPasswordIntoInvalidPassword` in `internal/api`.

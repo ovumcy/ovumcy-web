@@ -410,7 +410,7 @@
   "settings.error.invalid_current_password": "Текущий пароль указан неверно.",
   "settings.error.password_unchanged": "Новый пароль должен отличаться от текущего.",
   "settings.error.invalid_password": "Неверный пароль.",
-  "settings.error.local_password_required": "Сначала задайте локальный пароль, чтобы использовать это действие.",
+  "settings.error.last_sign_in_method": "Эта личность — единственный способ войти в аккаунт, поэтому отвязать её нельзя. Сначала привяжите другую личность.",
   "settings.error.recovery_code_unavailable": "Коды восстановления на этом инстансе не используются: вход только через SSO.",
   "settings.error.oidc_reauth_mismatch": "Эта повторная аутентификация не соответствует аккаунту, в который выполнен вход. Повторите действие.",
   "settings.error.oidc_reauth_stale": "Подтверждение у провайдера идентификации устарело и не авторизует это действие. Повторите попытку.",
