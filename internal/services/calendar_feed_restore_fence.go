@@ -396,9 +396,9 @@ func (fence *CalendarFeedRestoreFence) revokeRestored(ctx context.Context, outco
 // halves agreeing on a token minted before a revocation that did happen, which
 // is the defect this whole mechanism exists to close.
 //
-// An erasure, which must not be refused, calls AdvanceOrDiverge instead, and an
-// operator process acting on someone ELSE's account first calls
-// ConfirmAdvances.
+// A write that must not be refused — an erasure, or the boot record that the
+// feed's earlier use has ended — calls AdvanceOrDiverge instead, and an operator
+// process acting on someone ELSE's account first calls ConfirmAdvances.
 //
 // Concurrent calls are NOT coalesced: a batch that shared one token
 // would let its members commit their rows after the token reached the
@@ -416,7 +416,10 @@ func (fence *CalendarFeedRestoreFence) AdvanceOrRefuse(ctx context.Context, comm
 // fence does: clear-data and account erasure. Refusing those over a fence
 // volume would keep health data the owner asked to have gone, while the hole a
 // divergence leaves — a pre-erasure backup restored before the next boot —
-// brings that data back with the restore itself, which no fence prevents.
+// brings that data back with the restore itself, which no fence prevents. The
+// boot record that the calendar feed's earlier use has ended
+// (AppStateRepository.SetFenced) takes access away too, and is not refused
+// either.
 //
 // It retries the file write as AdvanceOrRefuse does. When every attempt fails
 // it moves the database half on ALONE: the halves disagree, and the next boot

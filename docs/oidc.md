@@ -102,7 +102,7 @@ Notes:
    an absent or `null` claim means unverified, and any other value — a number, `"TRUE"`, `"1"`, `"yes"` — fails the sign-in.
 5. If the `(issuer, subject)` identity link already exists, the linked local account is used immediately.
 6. Otherwise, if a verified email claim matches an existing local account, Ovumcy **neither links the two nor signs the user in**. It redirects to `/login` with the same message a sign-in with no matching account gets, so the reply does not reveal whether the email holds an account. The message tells an existing account holder to sign in as usual and link the provider from Settings.
-   There is no unauthenticated way to complete this link — the public `/auth/oidc/link-confirm` route that used to accept a password on this page was removed for good (WEB-77). Without this gate, any provider able to assert an existing user's email address could take over their account.
+   There is no unauthenticated way to complete this link — the public `/auth/oidc/link-confirm` route that used to accept a password on this page was removed for good. Without this gate, any provider able to assert an existing user's email address could take over their account.
    The invariant itself — why an email claim is never enough, the two authorised linking paths (Settings step-up, operator CLI), and why the old public route is gone rather than merely closed — is owned by [docs/security/oidc-and-sessions.md](security/oidc-and-sessions.md); this page keeps the operator-facing flow.
 7. If no account exists and auto-provisioning is enabled, Ovumcy can create a new `owner` account, subject to `REGISTRATION_MODE=open` and any configured domain allowlist. A brand-new account has nothing to take over, so no confirmation applies. The account and its identity link are stored together: if the link cannot be stored, no account is left behind, and the next sign-in tries again. An account that an earlier version left without its link is treated as in step 6; the operator links it with `ovumcy link-oidc-identity`.
 8. Ovumcy finishes sign-in by issuing the normal local `ovumcy_auth` session cookie for a path that resolved to a session (steps 5 and 7); step 6 never mints one on its own. An account with two-factor sign-in passes the code challenge at `/auth/2fa` first, and if its authenticator secret can no longer be decrypted the sign-in is refused. An account under an operator-forced password reset is sent to `/reset-password` instead, after the challenge if it has one.
@@ -494,7 +494,7 @@ Things worth knowing before treating it as a bug:
 
 - There is no unauthenticated page that completes this link, at any password
   strength. That page (`/auth/oidc/link-confirm`) existed once and was removed for
-  good (WEB-77) — see [docs/security/oidc-and-sessions.md](security/oidc-and-sessions.md).
+  good — see [docs/security/oidc-and-sessions.md](security/oidc-and-sessions.md).
 - The link is refused outright if another account claimed the same
   `(issuer, subject)` in the meantime, on both paths above.
 - There is no configuration switch that skips this. Auto-linking by asserted email

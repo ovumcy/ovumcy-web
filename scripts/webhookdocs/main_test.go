@@ -186,12 +186,12 @@ var claimAnchors = []claimAnchor{
 	},
 	{
 		name:   "last failure is coarse and merged on open instances",
-		row:    "last failed or unconfirmed delivery \\(WEB-612",
+		row:    "last failed or unconfirmed delivery \\(migration",
 		mirror: []string{"coarse reason", "one generic reason"},
 	},
 	{
 		name:   "test message reaches only the stored endpoint",
-		row:    "webhook test message \\(WEB-613",
+		row:    "webhook test message reaches only",
 		mirror: []string{"test message", "already stored", "is not stored"},
 	},
 	{

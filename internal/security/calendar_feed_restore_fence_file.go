@@ -158,7 +158,13 @@ func (fence *CalendarFeedFenceFile) Write(value string) error {
 		return ErrCalendarFeedFenceNotConfigured
 	}
 	cleanPath := filepath.Clean(fence.path)
-	temp, err := os.CreateTemp(filepath.Dir(cleanPath), ".calendar-feed-fence-*")
+	directory := filepath.Dir(cleanPath)
+	temp, err := os.CreateTemp(directory, ".calendar-feed-fence-*")
+	if errors.Is(err, fs.ErrNotExist) {
+		// The volume is named first: creating the directory while the volume that
+		// holds the fence is not mounted would read as a restore.
+		return fmt.Errorf("%s could not be written: the directory %s does not exist, and ovumcy does not create it: mount the volume that belongs there or, if this server has never had a fence, create it and make it writable for the user ovumcy runs as: %w", calendarFeedFenceLabel, directory, err)
+	}
 	if err != nil {
 		return fmt.Errorf("%s could not be written: %s: %w", calendarFeedFenceLabel, fence.path, err)
 	}

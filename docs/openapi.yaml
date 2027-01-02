@@ -2654,7 +2654,7 @@ paths:
             the server no longer holds; a foreign `Origin`/`Referer`) is a separate cause reached
             before the handler runs, so it carries the `csrf_refused` key instead. A caller
             that asks for JSON gets the JSON envelope; a plain form submission that asks for
-            neither gets the shared localized status fragment as `text/html` (WEB-84) — the same
+            neither gets the shared localized status fragment as `text/html` — the same
             shape `POST /lang` documents above — instead of the raw envelope.
           content:
             text/html:
@@ -2681,7 +2681,7 @@ paths:
           $ref: '#/components/responses/RateLimited'
           description: |
             Rate limit exceeded (per-IP registration budget). Unlike this route's `403` above, a
-            plain browser Accept does NOT get the WEB-84 status fragment here: this rejection
+            plain browser Accept does NOT get the localized status fragment here: this rejection
             carries a domain spec whose target is `auth_form`, so it flash-redirects to `/register`
             with the error flashed (see the `303` above) before the shared negotiation in `apiError`
             — the fragment's carrier — is ever reached. A caller that asks for JSON keeps the JSON
@@ -2753,7 +2753,7 @@ paths:
             the server no longer holds; a foreign `Origin`/`Referer`) is a separate cause reached
             before the handler runs, so it carries the `csrf_refused` key instead. A caller
             that asks for JSON gets the JSON envelope; a plain form submission that asks for
-            neither gets the shared localized status fragment as `text/html` (WEB-84) — the same
+            neither gets the shared localized status fragment as `text/html` — the same
             shape `POST /lang` documents above — instead of the raw envelope.
           content:
             text/html:
@@ -2781,7 +2781,7 @@ paths:
           description: |
             Rate limit exceeded (per-IP login budget plus the per-account `AuthAttemptPolicy`
             budget). Unlike this route's `403` above, a plain browser Accept does NOT get the
-            WEB-84 status fragment here: this rejection carries a domain spec whose target is
+            localized status fragment here: this rejection carries a domain spec whose target is
             `auth_form`, so it flash-redirects to `/login` with the error flashed (see the `303`
             above) before the shared negotiation in `apiError` — the fragment's carrier — is ever
             reached. A caller that asks for JSON keeps the JSON envelope with
@@ -2835,7 +2835,7 @@ paths:
             the server no longer holds; a foreign `Origin`/`Referer`) reached before the handler
             runs, carrying the `csrf_refused` key. A caller that asks for JSON gets the JSON
             envelope below; a plain form submission that asks for neither gets the shared
-            localized status fragment as `text/html` (WEB-84) — the same shape `POST /lang`
+            localized status fragment as `text/html` — the same shape `POST /lang`
             documents above — instead of the raw envelope.
           content:
             text/html:
@@ -2851,7 +2851,7 @@ paths:
             `too_many_totp_challenge_attempts`, a `Retry-After` header and
             `retry_after_seconds`. The rest of this text is about the per-account TOTP budget
             (5 attempts / 15 min, key `totp too many attempts`). Unlike this route's `403` above, a plain browser Accept
-            does NOT get the WEB-84 status fragment here: this rejection carries a domain spec
+            does NOT get the localized status fragment here: this rejection carries a domain spec
             whose target is `auth_form`, so it flash-redirects to `/auth/2fa` with the error
             flashed (see the `303` above) before the shared negotiation in `apiError` — the
             fragment's carrier — is ever reached. A caller that asks for JSON keeps the JSON
@@ -2981,7 +2981,7 @@ paths:
             the server no longer holds; a foreign `Origin`/`Referer`) is a separate cause reached
             before the handler runs, so it carries the `csrf_refused` key instead. A caller
             that asks for JSON gets the JSON envelope; a plain form submission that asks for
-            neither gets the shared localized status fragment as `text/html` (WEB-84) — the same
+            neither gets the shared localized status fragment as `text/html` — the same
             shape `POST /lang` documents above — instead of the raw envelope.
           content:
             text/html:
@@ -3003,7 +3003,7 @@ paths:
           $ref: '#/components/responses/RateLimited'
           description: |
             Rate limit exceeded (per-IP recovery budget: default 8 / 1 hour). Unlike this route's
-            `403` above, a plain browser Accept does NOT get the WEB-84 status fragment here: this
+            `403` above, a plain browser Accept does NOT get the localized status fragment here: this
             rejection carries a domain spec whose target is `auth_form`, so it flash-redirects to
             `/forgot-password` with the error flashed (see the `303` above) before the shared
             negotiation in `apiError` — the fragment's carrier — is ever reached. A caller that
@@ -3091,7 +3091,7 @@ paths:
             the server no longer holds; a foreign `Origin`/`Referer`) is a separate cause reached
             before the handler runs, so it carries the `csrf_refused` key instead. A caller
             that asks for JSON gets the JSON envelope; a plain form submission that asks for
-            neither gets the shared localized status fragment as `text/html` (WEB-84) — the same
+            neither gets the shared localized status fragment as `text/html` — the same
             shape `POST /lang` documents above — instead of the raw envelope.
           content:
             text/html:
@@ -3113,7 +3113,7 @@ paths:
           $ref: '#/components/responses/RateLimited'
           description: |
             Rate limit exceeded (this route's own per-IP budget, default 8 / 15 min). Unlike this
-            route's `403` above, a plain browser Accept does NOT get the WEB-84 status fragment
+            route's `403` above, a plain browser Accept does NOT get the localized status fragment
             here: this rejection carries a domain spec whose target is `auth_form`, so it
             flash-redirects to `/reset-password` with the error flashed (see the `303` above)
             before the shared negotiation in `apiError` — the fragment's carrier — is ever
@@ -5235,7 +5235,7 @@ paths:
         A wrong `current_password` on an account that HAS a local password
         answers `401 invalid current password`, and that is byte-identical to
         the account-state refusal a local-password-not-set condition would
-        otherwise produce past this gate (WEB-54) — the two are never
+        otherwise produce past this gate — the two are never
         distinguishable to the caller. Bumps `auth_session_version` on success.
       parameters:
         - { $ref: '#/components/parameters/DayFormAccountHeader' }
@@ -5476,7 +5476,7 @@ paths:
         `401 invalid password` a wrong password gets — the two are
         indistinguishable to the caller by design, so this re-auth's own
         response is no oracle for whether the account has a local password
-        set (WEB-54; `GET /api/v1/users/current`'s `local_auth_enabled` and
+        set (`GET /api/v1/users/current`'s `local_auth_enabled` and
         the settings page already answer that question directly to a signed-in
         session, so this endpoint is not what stands between a caller and it);
         set one first through the local-password step-up. On success the link
@@ -5891,7 +5891,7 @@ paths:
         attempt budget, like turning 2FA off: a recovery code turns 2FA off, so
         the password alone must not mint one. An account with no local password
         answers with the SAME `401 invalid password` a wrong password gets
-        (WEB-54) rather than naming its own state — it must first enrol a
+        rather than naming its own state — it must first enrol a
         local password via the step-up flow before this can succeed. Bumps
         `auth_session_version`;
         other devices are signed out, the originating device is refreshed

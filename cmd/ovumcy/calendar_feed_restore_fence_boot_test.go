@@ -11,6 +11,7 @@ import (
 
 	"github.com/ovumcy/ovumcy-web/internal/bootstrap"
 	"github.com/ovumcy/ovumcy-web/internal/db"
+	"github.com/ovumcy/ovumcy-web/internal/logsafe"
 	"github.com/ovumcy/ovumcy-web/internal/models"
 	"github.com/ovumcy/ovumcy-web/internal/services"
 )
@@ -130,8 +131,16 @@ func TestEnforceCalendarFeedRestoreFenceRefusesAnUnwritableFenceWithoutCostingTh
 	repositories, fence := bootstrap.BuildRepositories(database, fencePath)
 	owner := seedOwner(t, repositories, "fence-upgrade@example.com", 14)
 
-	if _, err := enforceCalendarFeedRestoreFence(context.Background(), fence, false); !errors.Is(err, errCalendarFeedFenceRequired) {
-		t.Fatalf("an unwritable fence must refuse the boot, got %v", err)
+	_, refusal := enforceCalendarFeedRestoreFence(context.Background(), fence, false)
+	if !errors.Is(refusal, errCalendarFeedFenceRequired) {
+		t.Fatalf("an unwritable fence must refuse the boot, got %v", refusal)
+	}
+	// What the operator reads is the log line, so the sentence is checked after
+	// the formatting that line goes through.
+	for _, want := range []string{"the directory " + fenceDir + " does not exist", "create it"} {
+		if line := logsafe.BootError(refusal); !strings.Contains(line, want) {
+			t.Fatalf("the refusal over a missing directory must say %q, got %q", want, line)
+		}
 	}
 	if _, found, err := repositories.AppState.Get(context.Background(), models.AppStateKeyCalendarFeedFenceUnanchored); err != nil || found {
 		t.Fatalf("a refused boot must not stamp the database (found=%v, err=%v)", found, err)
