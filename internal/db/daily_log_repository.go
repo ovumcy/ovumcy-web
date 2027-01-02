@@ -559,6 +559,10 @@ func (repo *DailyLogRepository) UpdateSymptomIDs(ctx context.Context, entry *mod
 //
 // The SQLite write turn is taken here, over all attempts, because transactOnce
 // runs on a connection of its own, past the pool that hands turns out.
+//
+// The transaction is readCommitted: a write that waited for the owner's row must
+// count the days and symptoms the one before it stored.
+// Regression: TestTwoWritesAtOnceNeverPassAnOwnersLimit.
 func (repo *DailyLogRepository) WithinTransaction(ctx context.Context, fn func(*DailyLogRepository) error) error {
 	if turn := sqliteWriteTurnOf(repo.database); turn != nil {
 		release, err := turn.take(ctx)
@@ -595,7 +599,7 @@ func (repo *DailyLogRepository) transactOnce(ctx context.Context, fn func(*Daily
 			err := fn(&DailyLogRepository{database: tx, inTransaction: true})
 			committing = err == nil
 			return err
-		})
+		}, readCommitted)
 		if err != nil && committing {
 			_ = connection.WithContext(context.WithoutCancel(ctx)).Exec("ROLLBACK").Error
 		}

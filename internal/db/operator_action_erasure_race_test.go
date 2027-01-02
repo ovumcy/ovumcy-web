@@ -17,24 +17,7 @@ import (
 //
 // SQLite admits one writer at a time, so the two cannot overlap there.
 func TestAnErasureAndAJournalRowNeverLeaveTheErasedID(t *testing.T) {
-	config := startPostgresTestConfig(t)
-	migrated, err := OpenDatabase(config)
-	requireNoErr(t, err, "migrate")
-	requireNoErr(t, migrated.Exec(`ALTER DATABASE ovumcy_test SET default_transaction_isolation = 'repeatable read'`).Error, "set the operator's default")
-	closeForMigrationReplay(t, migrated)
-
-	connect := func(t *testing.T) *gorm.DB {
-		t.Helper()
-		database, err := openPostgresConnection(config.PostgresURL)
-		requireNoErr(t, err, "connect")
-		t.Cleanup(func() { closeForMigrationReplay(t, database) })
-		var level string
-		requireNoErr(t, database.Raw(`SHOW default_transaction_isolation`).Scan(&level).Error, "read the default level")
-		if level != "repeatable read" {
-			t.Fatalf("default level = %q, want the operator's repeatable read", level)
-		}
-		return database
-	}
+	connect := startRepeatableReadPostgres(t)
 
 	ctx := context.Background()
 	record := func(database *gorm.DB, account models.User) error {
@@ -67,32 +50,11 @@ func TestAnErasureAndAJournalRowNeverLeaveTheErasedID(t *testing.T) {
 			requireNoErr(t, database.Create(&account).Error, "create the account")
 			requireNoErr(t, database.First(&account, account.ID).Error, "read the account as stored")
 
-			reached, release := make(chan struct{}), make(chan struct{})
-			paused := connect(t)
-			requireNoErr(t, testCase.pause(paused, func(tx *gorm.DB) {
-				close(reached)
-				select {
-				case <-release:
-				case <-time.After(time.Minute):
-					_ = tx.AddError(errors.New("never released"))
-				}
-			}), "arm the pause")
-
-			firstDone, secondDone := make(chan error, 1), make(chan error, 1)
-			go func() { firstDone <- testCase.first(paused, account) }()
-			select {
-			case <-reached:
-			case err := <-firstDone:
-				t.Fatalf("the first write ended before its pause: %v", err)
-			case <-time.After(30 * time.Second):
-				t.Fatal("the first write never reached its pause")
-			}
-			go func() { secondDone <- testCase.second(database, account) }()
-			waitForALockWaiter(t, database)
-			close(release)
-
-			requireNoErr(t, <-firstDone, "first write")
-			requireNoErr(t, <-secondDone, "second write")
+			firstErr, secondErr := secondWaitsForFirst(t, connect, testCase.pause,
+				func(database *gorm.DB) error { return testCase.first(database, account) },
+				func(database *gorm.DB) error { return testCase.second(database, account) })
+			requireNoErr(t, firstErr, "first write")
+			requireNoErr(t, secondErr, "second write")
 			var rows []models.OperatorAction
 			requireNoErr(t, database.Find(&rows).Error, "read the journal")
 			if len(rows) != 1 || rows[0].TargetUserID != nil {
@@ -103,6 +65,65 @@ func TestAnErasureAndAJournalRowNeverLeaveTheErasedID(t *testing.T) {
 			}
 		})
 	}
+}
+
+// startRepeatableReadPostgres starts a migrated PostgreSQL server whose operator
+// set REPEATABLE READ as the default, and returns what opens a connection to it.
+func startRepeatableReadPostgres(t *testing.T) func(t *testing.T) *gorm.DB {
+	t.Helper()
+	config := startPostgresTestConfig(t)
+	migrated, err := OpenDatabase(config)
+	requireNoErr(t, err, "migrate")
+	requireNoErr(t, migrated.Exec(`ALTER DATABASE ovumcy_test SET default_transaction_isolation = 'repeatable read'`).Error, "set the operator's default")
+	closeForMigrationReplay(t, migrated)
+
+	return func(t *testing.T) *gorm.DB {
+		t.Helper()
+		database, err := openPostgresConnection(config.PostgresURL)
+		requireNoErr(t, err, "connect")
+		t.Cleanup(func() { closeForMigrationReplay(t, database) })
+		var level string
+		requireNoErr(t, database.Raw(`SHOW default_transaction_isolation`).Scan(&level).Error, "read the default level")
+		if level != "repeatable read" {
+			t.Fatalf("default level = %q, want the operator's repeatable read", level)
+		}
+		return database
+	}
+}
+
+// secondWaitsForFirst runs two writes side by side, each on a connection of its
+// own. pause holds first inside its transaction until second waits for a lock.
+func secondWaitsForFirst(
+	t *testing.T,
+	connect func(*testing.T) *gorm.DB,
+	pause func(database *gorm.DB, hold func(*gorm.DB)) error,
+	first, second func(database *gorm.DB) error,
+) (firstErr, secondErr error) {
+	t.Helper()
+	database, paused := connect(t), connect(t)
+	reached, release := make(chan struct{}), make(chan struct{})
+	requireNoErr(t, pause(paused, func(tx *gorm.DB) {
+		close(reached)
+		select {
+		case <-release:
+		case <-time.After(time.Minute):
+			_ = tx.AddError(errors.New("never released"))
+		}
+	}), "arm the pause")
+
+	firstDone, secondDone := make(chan error, 1), make(chan error, 1)
+	go func() { firstDone <- first(paused) }()
+	select {
+	case <-reached:
+	case err := <-firstDone:
+		t.Fatalf("the first write ended before its pause: %v", err)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first write never reached its pause")
+	}
+	go func() { secondDone <- second(database) }()
+	waitForALockWaiter(t, database)
+	close(release)
+	return <-firstDone, <-secondDone
 }
 
 func pauseBeforeJournalRow(database *gorm.DB, hold func(*gorm.DB)) error {
