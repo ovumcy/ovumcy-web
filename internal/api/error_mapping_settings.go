@@ -30,19 +30,15 @@ func settingsInvalidPasswordErrorSpec() APIErrorSpec {
 	return settingsFormErrorSpec(fiber.StatusUnauthorized, APIErrorCategoryUnauthorized, "invalid password")
 }
 
-// settingsLocalPasswordRequiredErrorSpec is the business-rule refusal for
-// removing an account's LAST sign-in method (mapOIDCIdentityUnlinkError,
-// below): unlike a re-auth failure, it only fires after the caller has
-// already proved the current password, so the refusal
-// discloses nothing an authenticated caller does not already know.
-// WEB-54 removed every OTHER call site — the ones that answered "the account
-// being re-authenticated has no local password" before the password was even
-// checked, which was a caller-visible oracle for "wrong password" vs "no
-// password". settingsInvalidPasswordErrorSpec (and, on the password-change
-// form, SettingsPasswordChangeKeyInvalidCurrent) now stands in for that
-// answer instead. Do not add a new re-auth call site here.
-func settingsLocalPasswordRequiredErrorSpec() APIErrorSpec {
-	return settingsFormErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "local password required")
+// settingsLastSignInMethodErrorSpec is the business-rule refusal for removing
+// an account's LAST sign-in method (mapOIDCIdentityUnlinkError, below). The
+// caller has already proved the current local password, so the refusal
+// discloses nothing an authenticated caller does not already know, and its
+// words never advise setting one: with that password in place the last
+// identity is refused only where the instance signs nobody in by password
+// (OIDC_LOGIN_MODE=oidc_only). What helps there is linking another identity.
+func settingsLastSignInMethodErrorSpec() APIErrorSpec {
+	return settingsFormErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "last sign-in method")
 }
 
 // settingsOIDCReauthRequiredErrorSpec is returned when an OIDC-only user
@@ -165,8 +161,7 @@ func oidcIdentityLinkReauthErrorSpec(err error) APIErrorSpec {
 	// second factor it cannot check. The link says no more
 	// than signing in does (WEB-433 H5).
 	case errors.Is(err, services.ErrOIDCAccountUnavailable),
-		errors.Is(err, services.ErrAuthSecondFactorUnavailable),
-		errors.Is(err, services.ErrPasswordResetTokenInvalidPasswordState):
+		errors.Is(err, services.ErrAuthSecondFactorUnavailable):
 		return authOIDCAccountUnavailableErrorSpec()
 	case errors.Is(err, services.ErrAuthSessionVersionChanged):
 		return authSessionCreateErrorSpec()
@@ -181,15 +176,14 @@ func oidcIdentityLinkReauthErrorSpec(err error) APIErrorSpec {
 
 // mapOIDCIdentityUnlinkError maps failures of UnlinkIdentity. A foreign,
 // zero or missing id share one 404 so the answer is no oracle for other
-// owners' identity ids; refusing to remove the last way in reuses the
-// "local password required" key: the identity stays while the account cannot sign
-// in with a local password.
+// owners' identity ids; refusing to remove the last way in has a key of its
+// own.
 func mapOIDCIdentityUnlinkError(err error) APIErrorSpec {
 	switch {
 	case errors.Is(err, services.ErrOIDCIdentityNotFound):
 		return notFoundErrorSpec()
 	case errors.Is(err, services.ErrOIDCUnlinkLastSignIn):
-		return settingsLocalPasswordRequiredErrorSpec()
+		return settingsLastSignInMethodErrorSpec()
 	default:
 		return settingsOIDCUnavailableErrorSpec()
 	}

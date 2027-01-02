@@ -30,9 +30,9 @@ func TestSettingsGeneralErrorSpecs(t *testing.T) {
 			want: settingsFormErrorSpec(fiber.StatusUnauthorized, APIErrorCategoryUnauthorized, "invalid password"),
 		},
 		{
-			name: "local password required",
-			got:  settingsLocalPasswordRequiredErrorSpec(),
-			want: settingsFormErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "local password required"),
+			name: "last sign-in method",
+			got:  settingsLastSignInMethodErrorSpec(),
+			want: settingsFormErrorSpec(fiber.StatusForbidden, APIErrorCategoryForbidden, "last sign-in method"),
 		},
 		{
 			name: "cycle update",
@@ -160,8 +160,8 @@ func TestMapSettingsDeleteAccountPasswordError(t *testing.T) {
 // logSecurityError itself only ever logs the mapped spec's own key). See
 // TestSettingsReauthCauseFieldDiffersInTheLogWhileTheResponseDoesNot.
 //
-// mapOIDCIdentityUnlinkError's reuse of settingsLocalPasswordRequiredErrorSpec
-// for ErrOIDCUnlinkLastSignIn is deliberately NOT covered here: that refusal
+// mapOIDCIdentityUnlinkError's settingsLastSignInMethodErrorSpec for
+// ErrOIDCUnlinkLastSignIn is deliberately NOT covered here: that refusal
 // fires only after the caller has already proved the current password (a
 // business rule on removing the account's last sign-in method), so it carries
 // no re-auth oracle and is out of this test's scope by design.

@@ -104,8 +104,8 @@ func TestAuthErrorTranslationKey(t *testing.T) {
 	if got := AuthErrorTranslationKey(" local recovery unavailable "); got != "auth.error.local_recovery_unavailable" {
 		t.Fatalf("expected local recovery unavailable key, got %q", got)
 	}
-	if got := AuthErrorTranslationKey(" local password required "); got != "settings.error.local_password_required" {
-		t.Fatalf("expected local password required key, got %q", got)
+	if got := AuthErrorTranslationKey(" last sign-in method "); got != "settings.error.last_sign_in_method" {
+		t.Fatalf("expected last sign-in method key, got %q", got)
 	}
 	if got := AuthErrorTranslationKey(" too many requests "); got != "common.error.too_many_requests" {
 		t.Fatalf("expected generic rate-limit key, got %q", got)

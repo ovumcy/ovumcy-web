@@ -408,7 +408,7 @@
   "settings.error.invalid_current_password": "Das aktuelle Passwort ist falsch.",
   "settings.error.password_unchanged": "Das neue Passwort muss sich vom aktuellen Passwort unterscheiden.",
   "settings.error.invalid_password": "Ungültiges Passwort.",
-  "settings.error.local_password_required": "Legen Sie zuerst ein lokales Passwort fest, um diese Aktion zu verwenden.",
+  "settings.error.last_sign_in_method": "Diese Identität ist die einzige Möglichkeit, sich bei diesem Konto anzumelden, und kann daher nicht getrennt werden. Verknüpfen Sie zuerst eine weitere Identität.",
   "settings.error.recovery_code_unavailable": "Wiederherstellungscodes werden auf dieser Instanz nicht verwendet: Die Anmeldung erfolgt ausschließlich über SSO.",
   "settings.error.oidc_reauth_mismatch": "Diese erneute Anmeldung gehört nicht zu dem hier angemeldeten Konto. Starten Sie die Aktion erneut.",
   "settings.error.oidc_reauth_stale": "Die Bestätigung bei Ihrem Identitätsanbieter ist zu alt, um diese Aktion zu autorisieren. Bitte versuchen Sie es erneut.",

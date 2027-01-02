@@ -37,8 +37,6 @@ func TestMapOIDCIdentityLinkReauthError(t *testing.T) {
 		{name: "cross-user claim maps to claimed", err: services.ErrOIDCLinkFailed, want: settingsOIDCIdentityLinkClaimedErrorSpec()},
 		// WEB-433 H5: a holder sign-in refuses gets sign-in's own reply.
 		{name: "claim by an account sign-in refuses maps to sign-in's reply", err: services.ErrOIDCAccountUnavailable, want: authOIDCAccountUnavailableErrorSpec()},
-		// WEB-480: not sign-in's 500 reset-token key; the refusal is permanent.
-		{name: "claim by a holder whose forced reset cannot be issued maps to account unavailable", err: services.ErrPasswordResetTokenInvalidPasswordState, want: authOIDCAccountUnavailableErrorSpec()},
 		// WEB-621: a holder sign-in refuses for a dead second factor.
 		{name: "claim by a holder whose second factor cannot be checked maps to account unavailable", err: services.ErrAuthSecondFactorUnavailable, want: authOIDCAccountUnavailableErrorSpec()},
 		{name: "sessions revoked since the step-up began maps to session create", err: services.ErrAuthSessionVersionChanged, want: authSessionCreateErrorSpec()},
@@ -79,12 +77,11 @@ func TestOIDCIdentityLinkConfirmRefusalLandsOnSettings(t *testing.T) {
 		// reaching the handler's own guard instead of ConfirmAndLinkIdentity.
 		disabledAtConfirm bool
 	}{
-		"role refused":                  {confirmErr: services.ErrOIDCAccountUnavailable},
-		"forced reset cannot be issued": {confirmErr: services.ErrPasswordResetTokenInvalidPasswordState},
-		"second factor unavailable":     {confirmErr: services.ErrAuthSecondFactorUnavailable},
-		"identity store unreachable":    {confirmErr: services.ErrOIDCIdentityResolveFailed},
-		"unmapped":                      {confirmErr: errors.New("unmapped confirm error")},
-		"oidc disabled at confirm":      {disabledAtConfirm: true},
+		"role refused":               {confirmErr: services.ErrOIDCAccountUnavailable},
+		"second factor unavailable":  {confirmErr: services.ErrAuthSecondFactorUnavailable},
+		"identity store unreachable": {confirmErr: services.ErrOIDCIdentityResolveFailed},
+		"unmapped":                   {confirmErr: errors.New("unmapped confirm error")},
+		"oidc disabled at confirm":   {disabledAtConfirm: true},
 	}
 	for name, tc := range refusals {
 		t.Run(name, func(t *testing.T) {
@@ -494,8 +491,8 @@ func TestOIDCIdentityLinkStepupCallbackAnswersAHolderSignInStopsShortOf(t *testi
 	t.Parallel()
 
 	for name, stop := range map[string]error{
-		"role refused":                  services.ErrOIDCAccountUnavailable,
-		"forced reset cannot be issued": services.ErrPasswordResetTokenInvalidPasswordState,
+		"role refused":              services.ErrOIDCAccountUnavailable,
+		"second factor unavailable": services.ErrAuthSecondFactorUnavailable,
 	} {
 		fixture := newOIDCStepupFixture(t, "settings-oidc-link-holder-stop@example.com")
 		startResponse := postOIDCIdentityLinkStepupStart(t, fixture)
@@ -1079,29 +1076,32 @@ func TestOIDCIdentityUnlinkActsForTheSessionOwnerAndReissuesTheSession(t *testin
 
 // TestOIDCIdentityUnlinkMapsServiceRefusals pins the two owner-facing
 // refusals: another owner's (or a missing) id is a 404 with no oracle, and
-// removing the last way in is refused with the local-password key.
+// removing the last way in is refused with a key of its own. The caller has just
+// proved a local password, so the refusal must not advise setting one.
 func TestOIDCIdentityUnlinkMapsServiceRefusals(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
 		err        error
 		wantStatus int
+		wantKey    string
 	}{
-		"not the owner's identity": {err: services.ErrOIDCIdentityNotFound, wantStatus: http.StatusNotFound},
-		"last sign-in method":      {err: services.ErrOIDCUnlinkLastSignIn, wantStatus: http.StatusForbidden},
+		"not the owner's identity": {err: services.ErrOIDCIdentityNotFound, wantStatus: http.StatusNotFound, wantKey: "not found"},
+		"last sign-in method":      {err: services.ErrOIDCUnlinkLastSignIn, wantStatus: http.StatusForbidden, wantKey: "last sign-in method"},
 		// mapOIDCIdentityUnlinkError's default arm: an error UnlinkIdentity
 		// never documents (a storage fault, say) collapses into the generic
 		// SSO-unavailable spec rather than leaking service internals.
-		"unmapped service failure": {err: errors.New("oidc store unavailable"), wantStatus: http.StatusServiceUnavailable},
+		"unmapped service failure": {err: errors.New("oidc store unavailable"), wantStatus: http.StatusServiceUnavailable, wantKey: "sso temporarily unavailable"},
 	} {
 		fixture := newOIDCStepupFixture(t, "settings-oidc-unlink-"+strings.ReplaceAll(name, " ", "-")+"@example.com")
 		giveLinkFixtureAPassword(t, fixture)
 		fixture.oidcStub.unlinkErr = tc.err
 
 		response := deleteOIDCIdentity(t, fixture, "4242", linkFixturePassword, true)
+		key := readAPIError(t, response.Body)
 		_ = response.Body.Close()
-		if response.StatusCode != tc.wantStatus {
-			t.Fatalf("%s: expected %d, got %d", name, tc.wantStatus, response.StatusCode)
+		if response.StatusCode != tc.wantStatus || key != tc.wantKey {
+			t.Fatalf("%s: expected %d %q, got %d %q", name, tc.wantStatus, tc.wantKey, response.StatusCode, key)
 		}
 		if cookie := responseCookie(response.Cookies(), secureWireName(t, authCookieName)); cookie != nil && cookie.Value != "" {
 			t.Fatalf("%s: a refused unlink must not re-issue a session", name)

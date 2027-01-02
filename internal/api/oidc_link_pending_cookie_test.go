@@ -146,10 +146,10 @@ func TestOIDCIdentityLinkConfirmMapsALinkRefusal(t *testing.T) {
 		want        APIErrorSpec
 		keepPending bool
 	}{
-		"claimed elsewhere":                    {err: services.ErrOIDCLinkFailed, want: settingsOIDCIdentityLinkClaimedErrorSpec()},
-		"holder sign-in refuses":               {err: services.ErrOIDCAccountUnavailable, want: authOIDCAccountUnavailableErrorSpec()},
-		"holder forced reset cannot be issued": {err: services.ErrPasswordResetTokenInvalidPasswordState, want: authOIDCAccountUnavailableErrorSpec()},
-		"storage fault":                        {err: services.ErrOIDCIdentityResolveFailed, want: authOIDCUnavailableErrorSpec(), keepPending: true},
+		"claimed elsewhere":               {err: services.ErrOIDCLinkFailed, want: settingsOIDCIdentityLinkClaimedErrorSpec()},
+		"holder sign-in refuses":          {err: services.ErrOIDCAccountUnavailable, want: authOIDCAccountUnavailableErrorSpec()},
+		"holder's second factor is stuck": {err: services.ErrAuthSecondFactorUnavailable, want: authOIDCAccountUnavailableErrorSpec()},
+		"storage fault":                   {err: services.ErrOIDCIdentityResolveFailed, want: authOIDCUnavailableErrorSpec(), keepPending: true},
 	} {
 		fixture := newOIDCStepupFixture(t, "settings-oidc-link-confirm-refusal@example.com")
 		pendingCookie := readOIDCLinkPendingCookie(t, runOIDCIdentityLinkCallback(t, fixture))
