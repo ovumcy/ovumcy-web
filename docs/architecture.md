@@ -37,7 +37,7 @@ flowchart TB
     subgraph app["Ovumcy server — single Go binary"]
         direction TB
         api["internal/api — transport only<br/>routing · auth · role · CSRF · HTMX / JSON / HTML"]
-        cli["internal/cli — operator commands<br/>users · reset-password · notify · webhook · healthcheck · readycheck · repair · link-oidc-identity · reencrypt-fields"]
+        cli["internal/cli — operator commands<br/>users · reset-password · setup-code · notify · webhook · healthcheck · readycheck · repair · link-oidc-identity · reencrypt-fields"]
         reminders["internal/reminders — background scheduler<br/>trigger for the request-free webhook notify pass"]
         services["internal/services — domain logic<br/>cycle · stats · dashboard · settings · export · onboarding · webhook delivery"]
         db["internal/db — persistence<br/>repositories · forward-only migrations"]
@@ -93,11 +93,12 @@ flowchart TB
   from the same per-`user_id` repository calls the request path uses.
 - **`internal/cli` (operator commands).** The second entry point of the binary
   (`ovumcy users`, `reset-password`, `notify`, `webhook`, `healthcheck`,
-  `readycheck`, `repair`, `link-oidc-identity`). It is not transport and does
+  `readycheck`, `repair`, `link-oidc-identity`, `setup-code`, `reencrypt-fields`). It is not transport and does
   not pass through the authorization boundary below — it reaches
   `internal/services` and `internal/db` directly, and
   is gated by shell or container access to the host instead. `healthcheck` and
-  `readycheck` open no database; the others but `repair` open it the way the server does, migrations included;
+  `readycheck` open no database; `setup-code` and `reencrypt-fields` refuse while a migration is pending;
+  the others but `repair` open it the way the server does, migrations included;
   `repair` is the one that must reach a database a migration is refusing, so it
   opens without applying any and is the only entry point that does. Operator use
   is documented in
@@ -107,6 +108,16 @@ flowchart TB
 `internal/apideps` (the dependency-wiring struct and ports shared by the server
 and the CLI) and `internal/testdb` (a PostgreSQL test harness) are wiring rather
 than layers and are deliberately left off this map.
+
+## Where to start reading
+
+Each row follows one request or one calculation from the outside in.
+
+| Question | Read, in this order |
+|---|---|
+| Where is a day saved? | `internal/api/routes.go` (`PATCH /api/v1/days/:date`) → `PatchDay` in `internal/api/handlers_days_write.go` → `PatchDayEntryWithAutoFillAt` in `internal/services/day_service.go` → `Create` and `Save` in `internal/db/daily_log_repository.go`. What the page does meanwhile: [day-form.md](day-form.md). |
+| Where is a prediction made? | `BuildCycleStats` and `PredictCycleWindow` in `internal/services/cycles.go`; the rules are in [cycle-prediction.md](cycle-prediction.md). `PublishedStats` in `internal/services/prediction_published_stats.go` calculates no dates: it removes what may not be shown. |
+| How is a sign-in protected? | `Login` in `internal/api/handlers_auth_session_login.go` → `Authenticate` in `internal/services/login_service.go` (attempt limits, then the password, then whether a second factor is due) → `AuthenticateCredentials` in `internal/services/auth_service.go`. Every later request passes `AuthRequired` in `internal/api/middleware_auth_required.go`. |
 
 ## Trust boundaries
 
@@ -199,7 +210,7 @@ Load-bearing invariants (see [`docs/SECURITY_INVARIANTS.md`](SECURITY_INVARIANTS
 
 ## Lifecycle of a state-mutating request
 
-How a write (e.g. `PUT /api/v1/days/:date`) crosses the boundary. Controls run in
+How a write (e.g. `PATCH /api/v1/days/:date`) crosses the boundary. Controls run in
 order; any failure short-circuits before domain logic.
 
 ```mermaid
@@ -211,7 +222,7 @@ sequenceDiagram
     participant R as Repository
     participant DB as SQLite / Postgres
 
-    B->>MW: POST/PUT /api/v1/... (CSRF token + session cookie)
+    B->>MW: POST/PUT/PATCH /api/v1/... (CSRF token + session cookie)
     MW->>MW: security headers · per-IP rate limit · body limit
     MW->>MW: CSRF Origin check
     MW->>MW: AuthRequired — open sealed cookie, verify AuthSessionVersion

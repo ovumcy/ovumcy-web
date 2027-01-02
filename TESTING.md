@@ -72,12 +72,8 @@ Every live AEAD-sealed cookie purpose is exercised by
 `internal/api/secure_cookie_codec_security_test.go`, which reads the roster from the package's own
 `sealedCookieSpec` declarations rather than from a hand-kept list. Each purpose is bound to its own
 AAD so a ciphertext from one cookie cannot be opened as another.
-(WEB-77 removed `ovumcy_oidc_link_pending` along with the route it served, and WEB-40 round 3 added
-`ovumcy_oidc_stepup_continue` to this sweep, which the codec had carried since the cross-site
-step-up bounce shipped but this test file had not yet listed; a golden value sealed under the
-removed purpose string still has to open, so it stays pinned in
-`secure_cookie_codec_golden_test.go`'s backward-compat set below, not in the live-purposes table
-here.)
+`ovumcy_oidc_link_pending` is gone together with the route it served, so it is not in the table below; a
+value sealed under it still has to open, and `secure_cookie_codec_golden_test.go` pins that.
 
 | Cookie | Roundtrip | Cross-purpose rejection | Tamper detection |
 |--------|:---------:|:----------------------:|:----------------:|
@@ -103,7 +99,7 @@ representative high-value targets.
 
 Backward-compatibility goldens: `internal/api/secure_cookie_codec_golden_test.go` holds sealed
 values produced by the pre-consolidation codec for the eleven purposes that predate the
-consolidation, plus one pinned under the current codec for `ovumcy_flash_exempt` (WEB-40), which
+consolidation, plus one pinned under the current codec for `ovumcy_flash_exempt`, which
 postdates it and so has no genuine pre-consolidation artifact to reuse — twelve entries in total.
 `ovumcy_calendar_feed`, `ovumcy_oidc_stepup_continue`, `ovumcy_oidc_binder` and
 `ovumcy_oidc_link_confirm` also postdate the consolidation and, unlike `ovumcy_flash_exempt`, have no
