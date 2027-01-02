@@ -40,7 +40,108 @@ async function registerOwnerAndReachDashboard(page: Page, prefix: string): Promi
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 
+/** Presses Tab through a page and names each stop without an accessible name or a change that shows the focus. */
+async function walkTabStops(page: Page): Promise<{ stops: number; faults: string[] }> {
+  const cdp = await page.context().newCDPSession(page);
+  await page.evaluate(() => {
+    document.querySelectorAll('details').forEach((section) => {
+      section.open = true;
+    });
+    // What can show the focus: the control, the chip beside a hidden radio, its label.
+    const look = (node: Element): string =>
+      [node, node.nextElementSibling, node.closest('label')]
+        .map((part) => {
+          const style = part ? getComputedStyle(part) : null;
+          const outline =
+            style && style.outlineStyle !== 'none'
+              ? `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`
+              : '';
+          return style ? `${outline}|${style.boxShadow}` : '';
+        })
+        .join('/');
+    const atRest = new Map<Element, string>();
+    document.querySelectorAll('a, button, input, select, textarea, summary, [tabindex]').forEach((node) => {
+      atRest.set(node, look(node));
+    });
+    const walk = { stops: new Set<Element>(), dark: [] as string[] };
+    Object.assign(window, { __walk: walk });
+    document.addEventListener('focusin', (event) => {
+      const node = event.target as Element;
+      if (walk.stops.has(node)) {
+        return;
+      }
+      walk.stops.add(node);
+      if (look(node) === atRest.get(node)) {
+        walk.dark.push(`${node.localName} ${node.id || node.getAttribute('name') || node.textContent?.trim()}`);
+      }
+    });
+    window.scrollTo(0, 0);
+  });
+
+  // One reading of the tree holds every name: asking at each stop costs minutes.
+  const faults: string[] = [];
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  for (const node of nodes) {
+    const focusable = node.properties?.some((property) => property.name === 'focusable' && property.value.value);
+    // The main part takes the focus from the skip link; it is a landmark, not a control.
+    const isPage = ['RootWebArea', 'main'].includes(String(node.role?.value));
+    if (node.ignored || isPage || !focusable || String(node.name?.value ?? '').trim() || !node.backendDOMNodeId) {
+      continue;
+    }
+    const { node: element } = await cdp.send('DOM.describeNode', { backendNodeId: node.backendDOMNodeId });
+    faults.push(`${element.localName} ${(element.attributes ?? []).join(' ').slice(0, 60)} has no name`);
+  }
+  await cdp.detach();
+
+  const reached = () =>
+    page.evaluate(() => {
+      const { stops, dark } = (window as unknown as { __walk: { stops: Set<Element>; dark: string[] } }).__walk;
+      return { stops: stops.size, dark };
+    });
+  let found = await reached();
+  for (let before = -1; found.stops > before; ) {
+    before = found.stops;
+    for (let press = 0; press < 20; press += 1) {
+      await page.keyboard.press('Tab');
+    }
+    found = await reached();
+  }
+  return { stops: found.stops, faults: [...faults, ...found.dark.map((where) => `${where} does not show the focus`)] };
+}
+
 test.describe('WCAG AA audit regressions', () => {
+  // Seen here: a control without a name, and a focus that paints nothing. Not
+  // seen: whether a name is a good one, and what a screen reader says and when.
+  test('every stop of the Tab key has a name and shows the focus', async ({ page }) => {
+    test.slow();
+    await registerOwnerAndReachDashboard(page, 'a11y-tab-stops');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    for (const path of ['/dashboard', '/calendar', '/stats', '/settings', '/settings/2fa', '/privacy']) {
+      await page.goto(path);
+      const { stops, faults } = await walkTabStops(page);
+      expect.soft(faults, path).toEqual([]);
+      expect(stops, `${path}: the walk reached the page's controls`).toBeGreaterThan(5);
+    }
+
+    // The walk sees what it is for: two broken controls are both reported.
+    await page.evaluate(() => {
+      for (const id of ['nameless', 'ringless']) {
+        const button = document.createElement('button');
+        button.id = id;
+        document.querySelector('main')?.prepend(button);
+      }
+      const ringless = document.querySelector<HTMLElement>('#ringless');
+      ringless?.append('Press');
+      ringless?.style.setProperty('outline', 'none', 'important');
+      ringless?.style.setProperty('box-shadow', 'none', 'important');
+      (document.activeElement as HTMLElement | null)?.blur();
+    });
+    const broken = await walkTabStops(page);
+    expect(broken.faults).toEqual(['button id nameless has no name', 'button ringless does not show the focus']);
+  });
+
   test('the pre-auth active language pill clears WCAG AA text contrast in both themes', async ({
     page,
   }) => {
