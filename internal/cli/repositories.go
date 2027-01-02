@@ -108,7 +108,7 @@ func openOperatorRepositories(databaseConfig db.Config, fencePath string, option
 // only once that write is otherwise certain to happen (confirmed, or --yes).
 //
 // It refuses outright rather than degrading, unlike the server's own
-// Advance: an operator-driven removal recorded only inside the database is
+// advance: an operator-driven removal recorded only inside the database is
 // exactly what a restore of an older backup cannot contradict, which is the
 // defect the whole fence exists to close. A refusal changes nothing — the
 // caller must not proceed to its own write — and every refusal ends "Nothing

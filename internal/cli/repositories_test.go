@@ -192,11 +192,11 @@ func TestConfirmOperatorFeedRevocationSucceedsAndAdvancesWhenTheHalvesAgree(t *t
 	}
 
 	committed := ""
-	if err := fence.Advance(context.Background(), func(token string) error {
+	if err := fence.AdvanceOrRefuse(context.Background(), func(token string) error {
 		committed = token
 		return nil
 	}); err != nil {
-		t.Fatalf("Advance after the gate: %v", err)
+		t.Fatalf("AdvanceOrRefuse after the gate: %v", err)
 	}
 	if committed == "" || committed == confirmFenceTestToken || committed != anchor.written {
 		t.Fatalf("the write's commit must receive the fresh token the file already holds, commit %q file %q", committed, anchor.written)
@@ -233,7 +233,7 @@ func TestConfirmOperatorFeedRevocationRefusesAFenceThatMovedAfterTheGate(t *test
 	anchor.value = "moved-by-another-writer"
 
 	committed := false
-	writeErr := fence.Advance(context.Background(), func(string) error {
+	writeErr := fence.AdvanceOrRefuse(context.Background(), func(string) error {
 		committed = true
 		return nil
 	})
@@ -409,7 +409,7 @@ func halfAdvanceConfirmedFence(t *testing.T, fence *services.CalendarFeedRestore
 	if err := confirmOperatorFeedRevocation(context.Background(), fencePath, fence, &bytes.Buffer{}); err != nil {
 		t.Fatalf("the gate must confirm an agreeing pair: %v", err)
 	}
-	writeErr := fence.Advance(context.Background(), func(string) error { return errors.New("account write rolled back") })
+	writeErr := fence.AdvanceOrRefuse(context.Background(), func(string) error { return errors.New("account write rolled back") })
 	if !errors.Is(writeErr, services.ErrCalendarFeedFenceHalfAdvanced) {
 		t.Fatalf("a failed write whose token could not be recorded alone must be half-advanced, got %v", writeErr)
 	}

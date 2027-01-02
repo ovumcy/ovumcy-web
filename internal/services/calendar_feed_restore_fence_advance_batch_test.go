@@ -30,14 +30,13 @@ func advanceConfirmedForTest(fence *CalendarFeedRestoreFence, ctx context.Contex
 	if err := fence.ConfirmAdvances(ctx); err != nil {
 		return err
 	}
-	return fence.Advance(ctx, commitMarker(fence.appState))
+	return fence.AdvanceOrRefuse(ctx, commitMarker(fence.appState))
 }
 
-// advanceForms are the three server-side advances, by name.
+// advanceForms are the two server-side advances, by name.
 var advanceForms = map[string]func(*CalendarFeedRestoreFence, context.Context, CalendarFeedFenceCommit) error{
 	"AdvanceOrRefuse":  (*CalendarFeedRestoreFence).AdvanceOrRefuse,
 	"AdvanceOrDiverge": (*CalendarFeedRestoreFence).AdvanceOrDiverge,
-	"Advance":          (*CalendarFeedRestoreFence).Advance,
 }
 
 // TestEveryAdvanceHandsItsWriterTheTokenTheFileAlreadyHolds is WEB-505's

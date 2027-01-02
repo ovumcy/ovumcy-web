@@ -28,10 +28,6 @@ func (fence *lockingCalendarFeedFence) advance(commit func(string) error) error 
 	return commit("")
 }
 
-func (fence *lockingCalendarFeedFence) Advance(_ context.Context, commit func(string) error) error {
-	return fence.advance(commit)
-}
-
 func (fence *lockingCalendarFeedFence) AdvanceOrRefuse(_ context.Context, commit func(string) error) error {
 	return fence.advance(commit)
 }

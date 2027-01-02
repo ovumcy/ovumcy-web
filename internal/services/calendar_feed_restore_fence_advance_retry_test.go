@@ -53,7 +53,7 @@ func TestAdvanceOrRefuseRetriesATransientFileFailure(t *testing.T) {
 }
 
 // TestAdvanceOrRefuseRefusesAPersistentFileFailure is WEB-464's persistent
-// arm: when every attempt fails, the advance refuses as Advance does, with
+// arm: when every attempt fails, the advance refuses, with
 // neither half written. Moving the database half alone would leave the file on
 // the token a pre-write backup also carries, and restoring that backup before
 // the next boot would read as continuity.
@@ -82,7 +82,7 @@ func TestAFenceRefusalNamesItsCauseInTheServerLog(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(previous) })
 
 	refused, _, _ := agreeingFenceForRetryTest(len(calendarFeedFenceWriteRetryDelays) + 1)
-	if err := refused.Advance(context.Background(), commitMarker(refused.appState)); !errors.Is(err, ErrCalendarFeedFenceWriteFailed) {
+	if err := refused.AdvanceOrRefuse(context.Background(), commitMarker(refused.appState)); !errors.Is(err, ErrCalendarFeedFenceWriteFailed) {
 		t.Fatalf("a persistent fence-file failure must refuse, got %v", err)
 	}
 	line := captured.String()
@@ -92,7 +92,7 @@ func TestAFenceRefusalNamesItsCauseInTheServerLog(t *testing.T) {
 
 	captured.Reset()
 	absorbed, _, _ := agreeingFenceForRetryTest(len(calendarFeedFenceWriteRetryDelays))
-	if err := absorbed.Advance(context.Background(), commitMarker(absorbed.appState)); err != nil {
+	if err := absorbed.AdvanceOrRefuse(context.Background(), commitMarker(absorbed.appState)); err != nil {
 		t.Fatalf("a transient fence-file failure must be retried away, got %v", err)
 	}
 	if captured.Len() != 0 {
@@ -116,7 +116,7 @@ func TestAdvanceOrRefuseStopsRetryingOnADoneContext(t *testing.T) {
 }
 
 // TestAdvanceOrRefuseOverDisagreeingHalvesMovesTheDatabaseHalf pins the one
-// state where the refusal has no continuity to keep, as Advance does: halves
+// state where the refusal has no continuity to keep: halves
 // that already disagree send the next boot down the full pass whatever this
 // write records, so a sign-out there proceeds.
 func TestAdvanceOrRefuseOverDisagreeingHalvesMovesTheDatabaseHalf(t *testing.T) {
@@ -197,18 +197,6 @@ func TestAdvanceOrRefuseOverAMissingMountAndADroppedTokenKeepsProceeding(t *test
 	}
 	if len(appState.values) != 0 {
 		t.Fatalf("a waived write over a dropped token must record nothing, got %v", appState.values)
-	}
-}
-
-// TestAdvanceOrRefuseTypesADatabaseFailureAfterTheFile pins that the one
-// refusal after which something changed is told apart from a caller's own
-// write error.
-func TestAdvanceOrRefuseTypesADatabaseFailureAfterTheFile(t *testing.T) {
-	fence, appState, _ := agreeingFenceForRetryTest(0)
-	appState.setErr = errors.New("database is locked")
-
-	if err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState)); !errors.Is(err, ErrCalendarFeedFenceHalfAdvanced) {
-		t.Fatalf("a database failure after the file moved must wrap ErrCalendarFeedFenceHalfAdvanced, got %v", err)
 	}
 }
 

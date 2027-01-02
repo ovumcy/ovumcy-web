@@ -45,9 +45,9 @@ func unmountFenceVolume(t *testing.T, fixture signOutFenceFixture) (remount func
 }
 
 // TestAFeedOrWebhookWriteOverAnUnmountedFenceVolumeIsRefused is WEB-469 for
-// every writer that advances through Advance, on both dialects. A fence volume
+// every feed and webhook writer, on both dialects. A fence volume
 // gone from under a running server reads as no token and fails every write;
-// before WEB-469 Advance read that as halves that already disagree, moved the
+// before WEB-469 the advance read that as halves that already disagree, moved the
 // database half alone and let the row write through. Mounted again, the file
 // still holds the token a pre-write backup carries. Each write is now refused
 // with the row and both halves untouched, and goes through once the volume is
@@ -111,7 +111,7 @@ func TestAFeedOrWebhookWriteOverAnUnmountedFenceVolumeIsRefused(t *testing.T) {
 // drops out, the owner revokes the feed and removes the webhook, the volume is
 // mounted again and the backup restored before any boot. Whatever each
 // revocation answered, a reported success must hold across that restore: when
-// Advance moved the database half alone, the remounted file agreed with the
+// the advance moved the database half alone, the remounted file agreed with the
 // restored app_state, the boot read continuity and the revoked feed and
 // endpoint were live again.
 func TestARestoreBeforeTheBootCannotReviveAFeedRevokedOverAnUnmountedFenceVolume(t *testing.T) {

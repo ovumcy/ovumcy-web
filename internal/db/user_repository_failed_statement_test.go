@@ -65,8 +65,8 @@ func TestSetUserEmailByIDAndRevokeSessionsRefusesNoAccountBeforeTheFence(t *test
 	if rehomed || !errors.Is(err, ErrUserOwnerRequired) {
 		t.Fatalf("re-homing no account = %t, %v; want the refusal", rehomed, err)
 	}
-	if fence.sessions != 0 {
-		t.Fatalf("the fence recorded %d revocation(s) that never happened", fence.sessions)
+	if fence.calls != 0 {
+		t.Fatalf("the fence recorded %d revocation(s) that never happened", fence.calls)
 	}
 }
 

@@ -229,7 +229,7 @@ func (fence *CalendarFeedRestoreFence) EnforceRequired(ctx context.Context) (Cal
 
 func (fence *CalendarFeedRestoreFence) enforce(ctx context.Context, refuseUnanchored bool) (CalendarFeedRestoreFenceOutcome, error) {
 	// Held across the whole pass, so record's two writes cannot interleave with
-	// an Advance. Nothing serves yet when this runs, so it never contends;
+	// an advance. Nothing serves yet when this runs, so it never contends;
 	// taking it keeps the invariant in one place instead of in a comment about
 	// boot ordering that a later caller could invalidate.
 	fence.writing.Lock()
@@ -342,36 +342,44 @@ func (fence *CalendarFeedRestoreFence) revokeRestored(ctx context.Context, outco
 	return fence.storeToken(ctx, outcome, token)
 }
 
-// Advance records that the set of armed calendar feeds just changed, in both
-// halves of the fence. It is what makes the boot comparison able to see a
-// restore at all: a token minted once per boot agrees with any backup taken
+// AdvanceOrRefuse records, in both halves of the fence, a change a restore must
+// not undo: to the set of armed calendar feeds, a webhook endpoint, a session,
+// a credential or the login identity, or the creation of an account. It is what
+// makes the boot comparison able to see a restore at all: a token minted once per boot agrees with any backup taken
 // during that same boot, so restoring one — which is exactly the supported
 // procedure, taken with the app stopped — would compare equal and disarm
 // nothing. Advancing on the change itself is the same shape the webhook
 // revocation epoch uses, for the same reason.
 //
-// It is for a write that IS the change and that the caller can refuse: an
-// owner arming, rotating or revoking their own feed, saving or removing their
-// webhook. The two reasons the FILE half can fail are answered differently:
+// It is for every write the caller can refuse: an owner arming, rotating or
+// revoking their own feed, saving or removing their webhook; a sign-out, a
+// password change or reset, a TOTP toggle, an OIDC link or unlink,
+// recovery-code rotation, reset-token redemption, the operator email re-home;
+// an account creation. The two reasons the FILE half can fail are answered
+// differently:
 //
 //   - NOT CONFIGURED at all. Nothing is recorded, on either half, and nil is
 //     returned. An instance with no fence already disarms every armed feed on
 //     every boot (Enforce's unanchored path), so containment is complete
 //     without this write.
 //   - Configured but unwritable — a broken mount, a full disk, a transient I/O
-//     error. The write is retried as in AdvanceOrRefuse, and when every attempt
-//     fails nothing is recorded and ErrCalendarFeedFenceWriteFailed is
-//     returned, so the caller refuses its own write: the row never
-//     moves, so there is nothing a restore could undo. A file that reads as
-//     absent or cannot be read is refused the same way: an unmounted
-//     fence volume reads as absent, and once mounted again its old token agrees
-//     with a restored pre-revocation backup. Only a disagreement the next boot
-//     keeps whatever a restore does lets the write proceed (refusalWaiver).
-//     Moving the database half alone would fail closed against the next boot,
-//     which cannot tell that disagreement from a restored backup and answers it
-//     with the full ContinuityBroken revocation — every session, webhook and
-//     local password on the instance — for a write the owner could simply
-//     retry; and against a restore made before that boot it fails open.
+//     error. The write is retried a bounded number of times
+//     (calendarFeedFenceWriteRetryDelays), so a momentary ENOSPC or EIO does
+//     not cost an owner a refused sign-out. When every attempt fails nothing is
+//     recorded, commit never runs and ErrCalendarFeedFenceWriteFailed is
+//     returned: the row never moves, so there is nothing a restore could undo.
+//     A file that reads as absent or cannot be read is refused the same way: an
+//     unmounted fence volume reads as absent, and once mounted again its old
+//     token agrees with a restored pre-write backup. Only a disagreement the
+//     next boot keeps whatever a restore does — a file holding another token,
+//     or a database half already dropped — lets the write proceed
+//     (refusalWaiver). Moving the database half alone would fail closed against
+//     the next boot, which cannot tell that disagreement from a restored backup
+//     and answers it with the full ContinuityBroken revocation — every session,
+//     webhook and local password on the instance — for a write the owner could
+//     simply retry; and against a restore made before that boot it fails open:
+//     the backup carries the token the file still holds, the pair agrees, and
+//     the revoked feed, cookie or credential resolves again.
 //
 // The database half is never written here: commit is the caller's own
 // transaction, and it records the token beside the protected row (see
@@ -388,40 +396,9 @@ func (fence *CalendarFeedRestoreFence) revokeRestored(ctx context.Context, outco
 // halves agreeing on a token minted before a revocation that did happen, which
 // is the defect this whole mechanism exists to close.
 //
-// A write whose feed clear is a side effect it must not be refused over — a
-// password change, a sign-out — calls AdvanceOrRefuse instead, an erasure
-// AdvanceOrDiverge, and an operator process acting on someone ELSE's account
-// first calls ConfirmAdvances.
-func (fence *CalendarFeedRestoreFence) Advance(ctx context.Context, commit CalendarFeedFenceCommit) error {
-	fence.writing.Lock()
-	defer fence.writing.Unlock()
-	return fence.advanceLocked(ctx, false, commit)
-}
-
-// AdvanceOrRefuse is Advance for a write that revokes sessions or changes a
-// credential or the login identity — a sign-out, a password change or reset, a
-// TOTP toggle, an OIDC link or unlink, recovery-code rotation, reset-token
-// redemption, the operator email re-home — whose revocation must survive a
-// restore taken before it.
-//
-// It retries a failed file write a bounded number of times
-// (calendarFeedFenceWriteRetryDelays), so a momentary ENOSPC or EIO does not
-// cost an owner a refused sign-out. When every attempt fails it refuses
-// exactly as Advance does: nothing written in either
-// half, ErrCalendarFeedFenceWriteFailed returned, and the caller's row write
-// must not run. Moving the database half alone is NOT safe here: a backup
-// taken before this write carries the old token in app_state, the file still
-// holds that same token, and restoring the backup before the next boot leaves a
-// pair that agrees — the revoked cookie or replaced credential resolves again.
-// Over halves that already disagree durably — a file holding another token, or
-// a database half already dropped — the next boot runs the full pass whatever
-// is written, so the database half moves alone and the write proceeds
-// (refusalWaiver). A file that reads as absent, or a read that fails, is
-// refused like a failed write: an unmounted fence volume reads as absent, and
-// once mounted again its old token agrees with a restored pre-write backup. A
-// refusal never runs commit, so the caller's row write cannot run either; a
-// failure after the file moved is answered as Advance's is, wrapped in
-// ErrCalendarFeedFenceHalfAdvanced only when the halves are left disagreeing.
+// An erasure, which must not be refused, calls AdvanceOrDiverge instead, and an
+// operator process acting on someone ELSE's account first calls
+// ConfirmAdvances.
 //
 // Concurrent calls are NOT coalesced: a batch that shared one token
 // would let its members commit their rows after the token reached the
@@ -458,9 +435,9 @@ func (fence *CalendarFeedRestoreFence) AdvanceOrDiverge(ctx context.Context, com
 // second, held under writing. The operator CLI's confirmed form does not retry.
 var calendarFeedFenceWriteRetryDelays = []time.Duration{25 * time.Millisecond, 100 * time.Millisecond, 400 * time.Millisecond}
 
-// advanceLocked is one Advance, AdvanceOrRefuse or AdvanceOrDiverge: the file
-// half first, then commit with the marker its transaction records. The caller
-// holds fence.writing.
+// advanceLocked is one AdvanceOrRefuse or AdvanceOrDiverge: the file half
+// first, then commit with the marker its transaction records. The caller holds
+// fence.writing.
 func (fence *CalendarFeedRestoreFence) advanceLocked(ctx context.Context, diverge bool, commit CalendarFeedFenceCommit) error {
 	if fence.confirmed {
 		return fence.advanceConfirmedLocked(ctx, commit)
@@ -526,7 +503,7 @@ func (fence *CalendarFeedRestoreFence) commitAfterFile(ctx context.Context, toke
 }
 
 // refusalWaiver reports whether confirmContinuity's answer waives the refusal
-// of Advance or AdvanceOrRefuse, and whether the database half is then
+// of AdvanceOrRefuse, and whether the database half is then
 // recorded. The refusal is waived over a disagreement the next boot reads
 // whatever a restore does in between: a file that holds a token other than
 // the database's, or a database half already dropped (an unanchored opt-out
@@ -582,8 +559,7 @@ func (fence *CalendarFeedRestoreFence) writeAnchorRetrying(ctx context.Context, 
 	return err
 }
 
-// ErrCalendarFeedFenceWriteFailed is returned by Advance and AdvanceOrRefuse
-// when the fence is configured and its file could not be written after the
+// ErrCalendarFeedFenceWriteFailed is returned by AdvanceOrRefuse when the fence is configured and its file could not be written after the
 // retries, and no disagreement already waives the refusal. Nothing was written in either
 // half, so the caller's own write must not run, and a retry is safe. It always
 // wraps the anchor error.
@@ -595,7 +571,7 @@ var ErrCalendarFeedFenceWriteFailed = errors.New("calendar feed restore fence: c
 // behind it, or any other anchor failure, including one surfaced by the read
 // half. It always wraps the underlying cause.
 //
-// Advance, AdvanceOrRefuse and AdvanceOrDiverge treat an UNSET path as "no
+// AdvanceOrRefuse and AdvanceOrDiverge treat an UNSET path as "no
 // fence" and proceed, because an instance with no fence disarms every feed on
 // every boot anyway. The confirmed form exists for the opposite caller — an
 // operator process whose shell may simply not be looking at the server's fence
@@ -612,7 +588,7 @@ var ErrCalendarFeedFenceUnreachable = errors.New("calendar feed restore fence: c
 // half. It always wraps the storage error.
 var ErrCalendarFeedFenceMarkerUnavailable = errors.New("calendar feed restore fence: could not read the database marker")
 
-// ErrCalendarFeedFenceHalfAdvanced is wrapped into the result of Advance,
+// ErrCalendarFeedFenceHalfAdvanced is wrapped into the result of
 // AdvanceOrRefuse, AdvanceOrDiverge and a confirmed advance when the file half
 // was written, the writer's transaction failed, and the token could not be
 // recorded alone either (commitAfterFile). It is the one error after which
@@ -709,7 +685,7 @@ func (fence *CalendarFeedRestoreFence) ConfirmAdvances(ctx context.Context) erro
 // confirmed. It re-confirms continuity under the lock — the server may have
 // booted, or advanced, since the gate — then mints, writes the file without
 // retrying and with no "not configured" pass, and runs commit with the token,
-// as Advance does. The errors are typed by what they leave behind, and a
+// as AdvanceOrRefuse does. The errors are typed by what they leave behind, and a
 // caller may rely on it: a refusal before the file write (an anchor failure,
 // an unreadable marker, a pair that does not agree, the bare error of a token
 // that could not be minted) or a failed file write never runs commit and
@@ -884,11 +860,11 @@ func (fence *CalendarFeedRestoreFence) storeToken(ctx context.Context, outcome C
 // The database half of the token is dropped as well. A fence file that outlives
 // this start — the variable dropped and later restored over the same volume —
 // would otherwise still agree with the database: nothing during a period with
-// no fence configured can advance either half (Advance records nothing when not
+// no fence configured can advance either half (an advance records nothing when not
 // configured), so a backup taken then, restored beside the untouched file,
 // compares equal and the stamp is never consulted. A fence that is configured
 // but unusable is the other flavour of unanchored: there, over halves that
-// agree, Advance and AdvanceOrRefuse refuse and AdvanceOrDiverge moves the
+// agree, AdvanceOrRefuse refuses and AdvanceOrDiverge moves the
 // database half alone, and halves that already disagree stay so, so the gap
 // either changed nothing or left a disagreement the next fenced boot reads. The
 // drop still runs for that flavour, on purpose — the two are

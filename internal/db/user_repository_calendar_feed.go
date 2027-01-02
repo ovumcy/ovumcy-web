@@ -50,9 +50,9 @@ func (repo *UserRepository) SaveCalendarFeedToken(ctx context.Context, userID ui
 		return err
 	}
 	// Fence file ahead of the row write, marker in its transaction: see
-	// advanceCalendarFeedFence. A rotation retires the previous token, so this
+	// advanceCalendarFeedFenceOrRefuse. A rotation retires the previous token, so this
 	// write is a revocation as much as ClearCalendarFeedToken is.
-	return repo.advanceCalendarFeedFence(ctx, userID, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
@@ -202,10 +202,10 @@ func (repo *UserRepository) ClearCalendarFeedToken(ctx context.Context, userID u
 		return err
 	}
 	// Fence file ahead of the row write, marker in its transaction: see
-	// advanceCalendarFeedFence. This write IS the revocation, so the fence has
+	// advanceCalendarFeedFenceOrRefuse. This write IS the revocation, so the fence has
 	// to be ahead of it — a crash in between then leaves the owner's intent
 	// enforced at the next boot instead of lost.
-	return repo.advanceCalendarFeedFence(ctx, userID, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above

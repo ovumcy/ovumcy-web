@@ -26,12 +26,11 @@ import (
 // Implemented by services.CalendarFeedRestoreFence; declared here so this layer
 // depends on the behaviour rather than on the layer above it.
 type CalendarFeedFence interface {
-	Advance(ctx context.Context, commit func(marker string) error) error
 	AdvanceOrRefuse(ctx context.Context, commit func(marker string) error) error
 	AdvanceOrDiverge(ctx context.Context, commit func(marker string) error) error
 }
 
-// calendarFeedFenceAdvance is one of CalendarFeedFence's three methods, bound
+// calendarFeedFenceAdvance is one of CalendarFeedFence's two methods, bound
 // to a fence.
 type calendarFeedFenceAdvance func(ctx context.Context, commit func(marker string) error) error
 
@@ -139,10 +138,13 @@ func (repo *UserRepository) refuseFencedWriteInsideTransaction() error {
 	return nil
 }
 
-// advanceCalendarFeedFence is called by every write that changes which calendar
-// feeds are armed, and every one of them calls it BEFORE that write. The rule
-// is that the fence may never be BEHIND the row state. Advancing after leaves a
-// window in which the row says revoked and the fence does not, and a restore
+// advanceCalendarFeedFenceOrRefuse moves the fence for every write in this
+// repository that arms, rotates or removes a feed, saves or removes a webhook,
+// revokes sessions, changes a credential or the login identity (WEB-418), or
+// creates an account — the erasures and the writes named last below excepted:
+// a restore across one of them would undo it. It moves BEFORE that write. The
+// rule is that the fence may never be BEHIND the row state. Advancing after
+// leaves a window in which the row says revoked and the fence does not, and a restore
 // across that window revives the feed — the defect this whole mechanism exists
 // for. Advancing first cannot produce it: a crash in the window leaves the fence
 // ahead of a row that never changed, which is a still-armed feed and an
@@ -167,18 +169,21 @@ func (repo *UserRepository) refuseFencedWriteInsideTransaction() error {
 //     the fence never saw would hand that endpoint back to the next notify
 //     pass. The fence is the only restore detector the boot pass has, so a
 //     revocation it does not record is one no boot can answer.
-//     Advance retries an unwritable fence file, then refuses it as well as a
-//     database failure (WEB-414), so a fence volume that stays broken costs
-//     the owner one retry rather than costing every owner the next boot's
-//     full restore revocation. A file that reads as absent — an unmounted
-//     volume — is refused too (WEB-469): mounted again, its old token agrees
-//     with a restored pre-revocation backup.
+//     AdvanceOrRefuse retries an unwritable fence file, then refuses it as
+//     well as a database failure (WEB-414), so a fence volume that stays
+//     broken costs the owner one retry rather than costing every owner the
+//     next boot's full restore revocation. A file that reads as absent — an
+//     unmounted volume — is refused too (WEB-469): mounted again, its old
+//     token agrees with a restored pre-revocation backup.
 //   - Every session or credential writer — sign-out, password change, TOTP
-//     toggle, operator email re-home, OIDC link and unlink in
-//     OIDCIdentityRepository, recovery-code rotation, the operator reset, the
-//     reset-token redeem — goes through advanceCalendarFeedFenceOrRefuse,
-//     which retries a failed fence-file write and returns the refusal when
-//     every retry fails (WEB-464).
+//     toggle, operator email re-home, recovery-code rotation, the operator
+//     reset, the reset-token redeem; OIDC link and unlink through
+//     OIDCIdentityRepository's method of the same name — returns the same
+//     refusal (WEB-464). Moving the database half alone instead leaves the
+//     file at the token a backup taken before the write also holds, so
+//     restoring that backup before the next boot reads as continuity and
+//     revives what the write revoked.
+//   - Both account creators return it as well (WEB-538), and create nothing.
 //   - Clear-data and account erasure go through
 //     advanceCalendarFeedFenceBestEffort and proceed: refusing would keep
 //     health data the owner asked to have gone over a fence volume.
@@ -194,35 +199,12 @@ func (repo *UserRepository) refuseFencedWriteInsideTransaction() error {
 // sentinel's disarm is answered by the key epoch, which a restore brings back
 // together with the rows it belongs to. Nor by BackfillCalendarFeedVerifierMAC,
 // which neither grants nor removes access — it rewrites a derived column for a
-// token that already verified, on a read path taken by every first poll.
+// token that already verified, on a read path taken by every first poll. Nor by
+// RevokePriorAuthSession: a fence must not be able to refuse a sign-in.
 //
 // The fence file is written first; write — the row write — then runs inside
 // the transaction that records the database half (runFencedWrite). A refusal
 // never runs write.
-func (repo *UserRepository) advanceCalendarFeedFence(ctx context.Context, userID uint, write func(tx *gorm.DB) error) error {
-	if err := repo.refuseFencedWriteInsideTransaction(); err != nil {
-		return err
-	}
-	var advance calendarFeedFenceAdvance
-	if repo.calendarFeedFence != nil {
-		advance = repo.calendarFeedFence.Advance
-	}
-	return runFencedWrite(ctx, repo.database, advance, repo.checkedWrite(ctx, userID, write))
-}
-
-// advanceCalendarFeedFenceOrRefuse is the form for every write that revokes
-// sessions or changes a credential or the login identity (WEB-418): a restore
-// across one of them would revive the cookie, password, second factor or
-// identity it replaced, so it moves the fence as a feed revocation does, the
-// file BEFORE the row write (WEB-397), and the database half in the row
-// write's own transaction (WEB-505). A refusal never runs write.
-//
-// It calls AdvanceOrRefuse: a transient fence-file failure is retried away, and
-// a persistent one refuses with nothing written in either half (WEB-464).
-// Moving the database half alone instead, as these writers did after WEB-454,
-// leaves the file at the token a backup taken before the write also holds, so
-// restoring that backup before the next boot reads as continuity and revives
-// what the write revoked.
 func (repo *UserRepository) advanceCalendarFeedFenceOrRefuse(ctx context.Context, userID uint, write func(tx *gorm.DB) error) error {
 	if err := repo.refuseFencedWriteInsideTransaction(); err != nil {
 		return err
@@ -247,7 +229,7 @@ func advanceFenceOrRefuse(ctx context.Context, database *gorm.DB, fence Calendar
 // operator CLI confirmed, that fence's refusal, which runs no write); the
 // server's fence never refuses here.
 //
-// It calls AdvanceOrDiverge, never Advance: an unwritable fence file, after the
+// It calls AdvanceOrDiverge, never AdvanceOrRefuse: an unwritable fence file, after the
 // retries, must not leave both halves agreeing across a write that proceeds, so
 // the database half moves alone, in the erasure's transaction, and the next
 // boot runs the full ContinuityBroken pass. The remaining route — a failed

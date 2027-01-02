@@ -198,7 +198,7 @@ func TestASignOutOverAFenceFileFailingOnceRetriesAndRevokes(t *testing.T) {
 
 // TestASignOutOverAPersistentlyFailingFenceFileIsRefused is WEB-464's
 // persistent arm, on both dialects: when every retry fails the sign-out is
-// refused like Advance — session version, file and database half all where
+// refused — session version, file and database half all where
 // they were — and goes through once the fence volume writes again.
 func TestASignOutOverAPersistentlyFailingFenceFileIsRefused(t *testing.T) {
 	for name, open := range signOutFenceDialects() {
