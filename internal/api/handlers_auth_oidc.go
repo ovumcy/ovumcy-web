@@ -104,7 +104,7 @@ func (handler *Handler) completeStepupReturn(c fiber.Ctx, stepupState oidcStepup
 	// consuming it there would let a stranger cancel a step-up in
 	// progress. It stays put, bounded by its own ten-minute expiry.
 	if !stepupState.matchesState(exchange.State) {
-		return handler.refuseOIDCStepupCallback(c, stepupActionForPurpose(stepupState), authOIDCAuthenticationFailedErrorSpec())
+		return handler.refuseOIDCStepupCallback(c, stepupActionForPurpose(stepupState), settingsOIDCAuthenticationFailedErrorSpec())
 	}
 	handler.clearOIDCStepupCookie(c)
 
