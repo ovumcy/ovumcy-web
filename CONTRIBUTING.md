@@ -12,31 +12,11 @@ Thanks for contributing.
 npm ci
 ```
 
-3. Start the app. It needs a secret key and an absolute path for its restore-fence file, in a folder
-that exists; `.tmp/` is ignored by git:
-
-```bash
-mkdir -p .tmp/fence
-[ -e .tmp/secret-key ] || openssl rand -hex 32 > .tmp/secret-key
-export SECRET_KEY_FILE="$PWD/.tmp/secret-key"
-export CALENDAR_FEED_FENCE_PATH="$PWD/.tmp/fence/calendar-feed.fence"
-export COOKIE_SECURE=false   # plain HTTP on localhost
-export LISTEN_ADDRESS=127.0.0.1   # this machine only; unset listens on every IPv4 interface
-go run ./cmd/ovumcy
-```
-
-The first start compiles for some minutes without a word. Then open `http://127.0.0.1:8080/register`
-(`PORT` changes the port). The first sign-up asks for a setup code; print it in a second terminal, in
-the same folder:
-
-```bash
-SECRET_KEY_FILE="$PWD/.tmp/secret-key" go run ./cmd/ovumcy setup-code
-```
-
-The database is `data/ovumcy.db`. After a change under `web/src` or to the classes in a template, run
-`npm run build`, commit what it writes to `web/static` and start the app again.
-[Where to start reading](docs/architecture.md#where-to-start-reading) names the first files to open.
-
+3. Start the app with the commands of README, [From source](README.md#from-source), from `mkdir` on.
+   They also print the setup code that the first sign-up asks for. After a change under `web/src`
+   or to the classes in a template, run `npm run build`, commit what it writes to `web/static` and
+   start the app again. [Where to start reading](docs/architecture.md#where-to-start-reading) names
+   the first files to open.
 4. Commit, then run the checks:
 
 ```bash

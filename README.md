@@ -320,7 +320,7 @@ SECRET_KEY_FILE="$HOME/ovumcy-run/secret-key" go run ./cmd/ovumcy setup-code
 $env:SECRET_KEY_FILE = "$HOME\ovumcy-run\secret-key"; go run ./cmd/ovumcy setup-code
 ```
 
-The database is `data/ovumcy.db` in the folder you started from (`DB_PATH` changes it). Keep the key file and use it at every start: with another key everybody is signed out, and two-factor secrets and webhook addresses cannot be read.
+The database is `data/ovumcy.db` in the folder you started from (`DB_PATH` changes it). Start it with the same key file and the same fence file every time. With another key everybody is signed out, and two-factor secrets and webhook addresses cannot be read. With another fence file the server takes the database for a restored backup and revokes every password.
 
 Up and running? A ⭐ on the repository helps others find Ovumcy.
 
