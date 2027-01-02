@@ -75,33 +75,41 @@
           syncSettingsCycleDraftState(this);
         });
 
+        // htmx sends from its own listener on the form and ignores a cancelled
+        // submit, so a date nobody can read is refused while the event is still
+        // travelling down to the form. Sent, it would be an empty start, and an
+        // empty start erases the stored one. A date out of range does go: the
+        // server judges it by today, this page only by the day it was opened.
         root.addEventListener("submit", function (event) {
           var form = event.target;
-          if (!form || !form.matches || !form.matches("form")) {
+          if (!form || !form.matches || !form.matches('form[data-settings-draft-form="cycle"]')) {
             return;
           }
 
-          var cycleInput = this.querySelector("[data-settings-cycle-length]");
-          var periodInput = this.querySelector("[data-settings-period-length]");
           var dateFieldController = typeof window.__ovumcyGetDateFieldController === "function"
             ? window.__ovumcyGetDateFieldController(this.querySelector('[data-date-field-id="settings-last-period-start"], #settings-last-period-start'))
             : null;
-          if (dateFieldController && !dateFieldController.validate()) {
-            event.preventDefault();
-            dateFieldController.reportValidity();
+          var dateState = dateFieldController && typeof dateFieldController.readState === "function"
+            ? dateFieldController.readState()
+            : null;
+          if (!dateState || dateState.valid || dateState.reason === "out_of_range") {
             return;
           }
 
-          var guidance = cycleGuidanceState(
-            clampInteger(cycleInput ? cycleInput.value : 28, 28, 15, 90),
-            clampInteger(periodInput ? periodInput.value : 5, 5, 1, 14)
-          );
-          if (guidance.invalid) {
-            event.preventDefault();
-            return;
+          dateFieldController.validate();
+          stopInvalidSubmit(event);
+          var status = this.querySelector("#settings-cycle-status");
+          if (status) {
+            renderErrorStatus(status, dateFieldController.validationMessage());
           }
+          dateFieldController.focus();
+        }, true);
 
-          setSettingsDraftTransition(form, true);
+        root.addEventListener("submit", function (event) {
+          var form = event.target;
+          if (form && form.matches && form.matches("form")) {
+            setSettingsDraftTransition(form, true);
+          }
         });
 
         root.addEventListener(HTMX_EVENT.beforeRequest, function (event) {

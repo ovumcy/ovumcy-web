@@ -2,7 +2,7 @@ import { at } from './support/defined';
 import { openSettingsSection, revealSettingsSection } from './support/settings-section-helpers';
 import { parseISODateParts } from './support/iso-date-helpers';
 import { expect, test, type Locator, type Page } from './support/fixtures';
-import { fillDateField } from './support/date-field-helpers';
+import { clearDateField, fillDateField } from './support/date-field-helpers';
 import {
   dashboardNextPeriodText,
   openDashboardMoreFields,
@@ -299,6 +299,41 @@ test.describe('Settings: profile and cycle', () => {
       .click();
 
     await expect(page.locator('#settings-cycle-status .status-error')).toBeVisible();
+  });
+
+  test('a last period start that is no date is refused and the stored one stays', async ({ page }) => {
+    await registerOwnerAndOpenSettings(page, 'settings-no-date');
+    const field = page.locator('#settings-last-period-start');
+    const save = page.locator('#settings-cycle [data-settings-cycle-save]');
+    const stored = isoDaysAgo(20);
+    await fillDateField(field, stored);
+    await save.click();
+    await expect(page.locator('#settings-cycle-status .status-ok')).toBeVisible();
+
+    const saves: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/v1/users/current/cycle')) {
+        saves.push(request.postData() ?? '');
+      }
+    });
+    await page.locator('#settings-last-period-start-day').fill('45');
+    await save.click();
+    await expect(page.locator('#settings-cycle-status')).toHaveText(
+      localeText('en', 'settings.error.invalid_last_period_start')
+    );
+    await expect(page.locator('#settings-last-period-start-day')).toBeFocused();
+    await expect(page.locator('#settings-last-period-start-day')).toHaveValue('45');
+    expect(saves, 'nothing is sent').toEqual([]);
+
+    await page.reload();
+    await expect(field).toHaveValue(stored);
+
+    // Emptied on purpose, the start is cleared as before.
+    await clearDateField(field);
+    await save.click();
+    await expect(page.locator('#settings-cycle-status .status-ok')).toBeVisible();
+    await page.reload();
+    await expect(field).toHaveValue('');
   });
 
   test('an old settings page keeps a period start moved since and refuses to edit it', async ({
