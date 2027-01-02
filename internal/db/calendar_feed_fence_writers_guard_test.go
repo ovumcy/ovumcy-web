@@ -69,7 +69,7 @@ func TestEveryCalendarFeedWriterAdvancesTheRestoreFence(t *testing.T) {
 	}
 	// The whole package, type-checked: a writer in another file, or one that
 	// names the column through a constant, is as much a writer as one spelling
-	// the literal in user_repository.go. Columns are recognised by their
+	// the literal in user_repository_calendar_feed.go. Columns are recognised by their
 	// resolved constant value and by the models.User field, never by a literal
 	// in one file; the advance is matched by the function it resolves to.
 	pkg := loadTypedDBPackage(t)

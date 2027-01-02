@@ -10,8 +10,8 @@ import (
 )
 
 // CalendarFeedFence records, OUTSIDE the database, that the set of armed
-// calendar feeds — or a session, credential or login identity — just changed. Every write below that arms, rotates or removes
-// a feed calls it, in the same shape and for the same reason the webhook
+// calendar feeds — or a session, credential or login identity — just changed.
+// Every write in this package that arms, rotates or removes a feed calls it, in the same shape and for the same reason the webhook
 // revocation epoch is advanced by every writer of a delivery configuration: a
 // revocation that exists only inside the database is undone by restoring a
 // backup taken before it, and the restored rows carry no sign that it happened.
