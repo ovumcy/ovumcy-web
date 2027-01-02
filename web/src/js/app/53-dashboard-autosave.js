@@ -56,7 +56,13 @@
 
     if (!label || !form.__ovumcyAutosaveUndo) {
       if (existing) {
+        var held = document.activeElement === existing;
         existing.remove();
+        // The line that says what became of the step back stands where the
+        // button stood, so Tab goes on from there.
+        if (held) {
+          restoreFocus(dashboardIndicatorMessageNode(indicator));
+        }
       }
       return;
     }
@@ -1362,7 +1368,7 @@
       // The day is gone server-side, and the page around the journal (cycle
       // day, warnings, the clear action itself) was rendered against it. The
       // clear endpoint asks for the dashboard back; honor it.
-      reloadDashboardAfterUndo(response);
+      reloadDashboardAfterUndo(form, response);
       return true;
     }).catch(function () {
       if (staleDayRefusalIgnored(form, sentSequence, "")) {
@@ -1381,19 +1387,24 @@
       }
       return runDashboardAutosave(form).then(function (saved) {
         if (saved && !dashboardFormIsDirty(form)) {
-          reloadDashboardAfterUndo(reloadAfterSave);
+          reloadDashboardAfterUndo(form, reloadAfterSave);
         }
         return saved;
       });
     });
   }
 
-  function reloadDashboardAfterUndo(response) {
+  function reloadDashboardAfterUndo(form, response) {
     var target = response && response.headers && typeof response.headers.get === "function"
       ? String(response.headers.get("HX-Redirect") || "").trim()
       : "";
     if (!target || typeof window.location.assign !== "function") {
       return;
+    }
+    // Only for a person still at the line "Undo" left them in: one who has gone
+    // on to a field is not taken elsewhere.
+    if (document.activeElement && document.activeElement.closest("[data-dashboard-autosave-indicator]")) {
+      rememberFocusAfterReload(form);
     }
     window.location.assign(target);
   }
