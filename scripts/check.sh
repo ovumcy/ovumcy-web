@@ -103,20 +103,28 @@ check_frontend() {
 }
 
 # One run answers both `test` and `patch-coverage`. The profile is new each time:
-# patchcov believes an old one (TESTING.md, "Checking patch coverage locally"),
-# and it reads only committed lines.
+# patchcov believes an old one (TESTING.md, "Checking patch coverage locally").
+# It judges commits only and refuses without them. `go run` turns every exit code
+# of a program into 1, so the two cases it has no answer for are told apart here.
 check_go_test() {
   local profile answer
   profile="$(mktemp)" || return
   go test $packages -timeout 30m -count=1 \
-    -covermode=atomic -coverprofile="$profile" -coverpkg="${packages// /,}" \
-    && COVERAGE_FILE="$profile" BASE_REF="$base" go run ./scripts/patchcov
+    -covermode=atomic -coverprofile="$profile" -coverpkg="${packages// /,}"
   answer=$?
-  rm -f "$profile"
-  if [ "$answer" -eq 0 ] && [ -n "$(git status --porcelain --untracked-files=all -- '*.go')" ]; then
-    echo "The tests pass, but patch coverage was not judged for the Go files that are not committed: commit them and run go-test again."
-    return "$not_run"
+  if [ "$answer" -ne 0 ]; then
+    :
+  elif [ -n "$(git status --porcelain --untracked-files=all -- '*.go')" ]; then
+    echo "The tests pass, but patch coverage was not judged: there are Go files that are not committed. Commit them and run go-test again."
+    answer="$not_run"
+  elif git diff --quiet "$base...HEAD" --; then
+    echo "The tests pass, but patch coverage was not judged: the commits since $base change no file."
+    answer="$not_run"
+  else
+    COVERAGE_FILE="$profile" BASE_REF="$base" go run ./scripts/patchcov
+    answer=$?
   fi
+  rm -f "$profile"
   return "$answer"
 }
 

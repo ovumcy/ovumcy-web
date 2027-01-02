@@ -11,6 +11,11 @@
 // semantics. A file with statements that the profile does not list at all was
 // never measured, and the gate refuses to answer for it.
 //
+// It also refuses when there is no commit to judge and when Go files are not
+// committed: the lines come from the commits, the profile from the working
+// tree. A change that holds no such line, documents only for one, passes and
+// the gate says that it had nothing to cover.
+//
 // Usage (env): COVERAGE_FILE (default coverage.out), BASE_REF (default
 // origin/main). Exit 0 when clean, 1 when uncovered modified lines exist, 2
 // when the gate cannot judge.
@@ -18,6 +23,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/build"
@@ -46,6 +52,11 @@ func main() {
 	coverageFile := envOr("COVERAGE_FILE", "coverage.out")
 	baseRef := envOr("BASE_REF", "origin/main")
 
+	changedFiles, err := committedChange(baseRef)
+	if err != nil {
+		fatalf("patch coverage gate could not judge: %v", err)
+	}
+
 	modulePath, err := readModulePath("go.mod")
 	if err != nil {
 		fatalf("read module path: %v", err)
@@ -64,6 +75,7 @@ func main() {
 	changed := parseDiffAddedLines(diffOut)
 
 	var uncovered, underLeadingMarker, unmeasured []string
+	coverable := 0
 	for file, lines := range changed {
 		blocks, ok := coverage[file]
 		if !ok {
@@ -73,6 +85,11 @@ func main() {
 			}
 			unmeasured = append(unmeasured, fileUnmeasured...)
 			continue
+		}
+		for _, line := range lines {
+			if lineState(blocks, line) != stateNonCoverable {
+				coverable++
+			}
 		}
 		fileUncovered, fileTrapped := uncoveredLines(file, blocks, lines)
 		uncovered = append(uncovered, fileUncovered...)
@@ -88,7 +105,39 @@ func main() {
 		fmt.Fprint(os.Stderr, failureReport(uncovered, underLeadingMarker))
 		os.Exit(1)
 	}
-	fmt.Println("patch coverage gate OK: every modified coverable line is covered by tests.")
+	fmt.Println(passReport(changedFiles, coverable, baseRef))
+}
+
+// committedChange returns how many files the commits since baseRef change. It
+// is an error when they change none, because a base that resolves to the branch
+// itself looks the same, and when a Go file is not committed, because then the
+// line numbers of the commits and of the profile are not those of one tree.
+func committedChange(baseRef string) (int, error) {
+	status, err := gitPaths("status", "--porcelain", "--no-renames", "--untracked-files=all", "-z", "--", "*.go")
+	if err != nil {
+		return 0, err
+	}
+	if len(status) > 0 {
+		return 0, fmt.Errorf("%d Go file(s) are not committed, so the profile and the commits are two different trees; commit them and take the profile again:\n  %s",
+			len(status), strings.Join(status, "\n  "))
+	}
+	files, err := gitPaths("diff", "--name-only", "-z", baseRef+"...HEAD", "--")
+	if err != nil {
+		return 0, err
+	}
+	if len(files) == 0 {
+		return 0, fmt.Errorf("the commits since %s change no file; commit the change, or name the branch it will merge into in BASE_REF", baseRef)
+	}
+	return len(files), nil
+}
+
+// passReport says what the pass rests on: a change without a line to cover was
+// not measured, and does not read as a covered one.
+func passReport(changedFiles, coverable int, baseRef string) string {
+	if coverable == 0 {
+		return fmt.Sprintf("patch coverage gate: nothing to cover. None of the %d file(s) changed since %s adds or modifies a Go line this gate measures (documents, tests, tooling and declarations have none).", changedFiles, baseRef)
+	}
+	return fmt.Sprintf("patch coverage gate OK: %d modified coverable line(s), each covered by tests or marked codecov:ignore.", coverable)
 }
 
 // unmeasuredLines returns the "file:line" entries of the changed lines that sit
@@ -420,6 +469,19 @@ func gitDiff(baseRef string) (string, error) {
 		return "", err
 	}
 	return string(out), nil
+}
+
+// gitPaths runs a git command that separates its entries with NUL.
+func gitPaths(args ...string) ([]string, error) {
+	out, err := exec.Command("git", args...).Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(string(exit.Stderr)))
+		}
+		return nil, fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 }), nil
 }
 
 func envOr(key, fallback string) string {

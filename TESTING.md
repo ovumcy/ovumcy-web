@@ -163,6 +163,10 @@ profile over the whole scoped tree, fails on the same diff. This has bitten
 contributors more than once — always regenerate the profile fresh, over the full
 command below, before trusting a local "gate OK".
 
+The gate judges commits. It refuses to answer (exit 2) while a Go file is not
+committed, and when the commits since `BASE_REF` change no file. A change with no
+Go line to measure, documents only for one, passes with "nothing to cover".
+
 This isn't enforced by a local hook — CI's `patch-coverage` job is the gate,
 run on every PR. To check before pushing, reproduce CI's coverage condition
 end to end: delete the old profile and regenerate it over the whole scoped
