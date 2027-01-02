@@ -1324,8 +1324,7 @@ func (service *DayService) DeleteShownDayEntry(ctx context.Context, userID uint,
 		return ownerSessionRefusalOr(err, ErrDeleteDayFailed)
 	}
 	service.truncateJournalAfterErasure(ctx)
-	// The derived column is bounded at the owner's today, read off the clock.
-	service.refreshDerivedCycleSettings(ctx, userID, time.Now(), location)
+	service.refreshDerivedCycleSettings(ctx, userID, now, location)
 	return nil
 }
 

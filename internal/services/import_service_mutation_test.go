@@ -65,7 +65,6 @@ type importmutCountingReconciler struct {
 	createID    uint
 }
 
-func (importmutCountingReconciler) EnsureBuiltinSymptoms(context.Context, uint) error { return nil }
 func (r *importmutCountingReconciler) FetchSymptoms(context.Context, uint) ([]models.SymptomType, error) {
 	return r.catalog, nil
 }

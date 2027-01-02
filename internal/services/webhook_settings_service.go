@@ -569,10 +569,10 @@ func (service *WebhookSettingsService) BuildWebhookURLDisplay(userID uint, encry
 	if err != nil {
 		return WebhookURLDisplay{Readability: WebhookURLUnreadable}
 	}
-	// hostOnly is the package's single URL-hostname redaction rule -- the same one
-	// the notify pass and the CLI print through. Keeping one implementation is
-	// what makes a hardening of "what is safe to show" reach every surface at
-	// once; this display used to carry its own byte-identical copy.
+	// Two redaction rules: hostOnly is the hostname alone, the one the notify pass
+	// and the CLI status view show too; webhookDestinationDisplay is the wider
+	// masked line of the owner's page. A hardening of "what is safe to show" has
+	// to reach both.
 	return WebhookURLDisplay{Readability: WebhookURLReadable, Host: hostOnly(plaintext), Destination: webhookDestinationDisplay(plaintext), Refusal: service.urlPolicy.refusal(plaintext)}
 }
 

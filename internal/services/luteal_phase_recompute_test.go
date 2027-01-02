@@ -560,3 +560,40 @@ func TestEveryWriterOfTheColumnBoundsTheHistoryAtToday(t *testing.T) {
 		t.Fatalf("a day save after that start has happened derived luteal_phase = %d, want 15", users.settings.LutealPhase)
 	}
 }
+
+// TestADeleteBoundsTheHistoryAtTheDayItWasAsked: a delete can be asked on one day
+// and finish on the next. The moment it was asked decides whether a cycle start
+// recorded ahead counts, as for every other day write.
+func TestADeleteBoundsTheHistoryAtTheDayItWasAsked(t *testing.T) {
+	logs, fourthStart := lutealRecomputeFutureStartLogs(t)
+	assertInferenceSupports(t, logs, 15, true)
+
+	for name, testCase := range map[string]struct {
+		asked time.Time
+		want  int
+	}{
+		"last second before the recorded start": {asked: fourthStart.Add(-time.Second), want: 14},
+		"first second of the recorded start":    {asked: fourthStart, want: 15},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logStore := newDayLogRepositoryStub()
+			for _, entry := range logs {
+				entry.UserID = 10
+				logStore.entries[CalendarDayKey(entry.Date)] = entry
+			}
+			users := &dayUserRepositoryStub{settings: models.User{LutealPhase: 14}}
+			service := NewDayService(logStore, users)
+
+			emptyDay := fourthStart.AddDate(0, 0, -1)
+			if _, stored := logStore.entries[CalendarDayKey(emptyDay)]; stored {
+				t.Fatal("the deleted day must hold nothing the inference reads")
+			}
+			if err := service.DeleteShownDayEntry(context.Background(), 10, emptyDay, "", testCase.asked, time.UTC); err != nil {
+				t.Fatalf("DeleteShownDayEntry: %v", err)
+			}
+			if users.settings.LutealPhase != testCase.want {
+				t.Fatalf("luteal_phase = %d, want %d", users.settings.LutealPhase, testCase.want)
+			}
+		})
+	}
+}

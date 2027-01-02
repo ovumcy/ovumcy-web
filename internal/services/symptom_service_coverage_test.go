@@ -333,31 +333,29 @@ func TestSymptomServiceSeedBuiltinSymptomsSkipsWhenAlreadySeeded(t *testing.T) {
 	}
 }
 
-// --- Lines 226-228 / 250-252: EnsureBuiltinSymptoms propagates a CreateBatch error ---
+// --- FetchSymptoms propagates the errors of the built-in backfill ---
 
-// TestSymptomServiceEnsureBuiltinSymptomsPropagatesCreateBatchError verifies
-// that EnsureBuiltinSymptoms (line 226-228) surfaces the error returned by
-// ensureBuiltinSymptomsListed when CreateBatch fails while backfilling
-// missing builtins (line 250-252).
-func TestSymptomServiceEnsureBuiltinSymptomsPropagatesCreateBatchError(t *testing.T) {
+// TestSymptomServiceFetchSymptomsPropagatesCreateBatchError verifies that
+// FetchSymptoms returns the error of a CreateBatch that failed while adding
+// missing built-in symptoms.
+func TestSymptomServiceFetchSymptomsPropagatesCreateBatchError(t *testing.T) {
 	sentinel := errors.New("create batch failure")
 	repo := &symptomserviceCovRepo{createBatchErr: sentinel}
 	service := NewSymptomService(repo)
 
-	if err := service.EnsureBuiltinSymptoms(context.Background(), 99); !errors.Is(err, sentinel) {
+	if _, err := service.FetchSymptoms(context.Background(), 99); !errors.Is(err, sentinel) {
 		t.Fatalf("expected create batch failure error, got %v", err)
 	}
 }
 
-// TestSymptomServiceEnsureBuiltinSymptomsPropagatesListError verifies that
-// ensureBuiltinSymptomsListed's initial ListByUser error (line 236) is
-// propagated as-is through EnsureBuiltinSymptoms.
-func TestSymptomServiceEnsureBuiltinSymptomsPropagatesListError(t *testing.T) {
+// TestSymptomServiceFetchSymptomsPropagatesListError verifies that FetchSymptoms
+// returns the error of its first ListByUser.
+func TestSymptomServiceFetchSymptomsPropagatesListError(t *testing.T) {
 	sentinel := errors.New("list failure")
 	repo := &symptomserviceCovRepo{listErr: sentinel}
 	service := NewSymptomService(repo)
 
-	if err := service.EnsureBuiltinSymptoms(context.Background(), 99); !errors.Is(err, sentinel) {
+	if _, err := service.FetchSymptoms(context.Background(), 99); !errors.Is(err, sentinel) {
 		t.Fatalf("expected list failure error, got %v", err)
 	}
 }
