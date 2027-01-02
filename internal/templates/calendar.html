@@ -1,13 +1,12 @@
 {{define "content"}}
 <section class="space-y-5">
-  {{/* The month is the page's visible title; the h1 stays the screen's name
-       for assistive tech, as on the dashboard. Today leads the two arrows. The
+  {{/* The h1 draws the month alone and names the screen before it for assistive
+       tech: another month is another page. Today leads the two arrows. The
        arrows' words stay in the markup as the controls' names and are only
        drawn as chevrons. */}}
   <div class="calendar-page-head" data-calendar-page-head>
     <div class="min-w-0">
-      <h1 class="sr-only" data-title-key="calendar.title">{{t .Messages "calendar.title"}}</h1>
-      <p class="calendar-month-title" data-calendar-month-label>{{.MonthLabel}}</p>
+      <h1 class="calendar-month-title" data-title-key="calendar.title"><span class="sr-only">{{t .Messages "calendar.title"}}</span> <span data-calendar-month-label>{{.MonthLabel}}</span></h1>
     </div>
 
     <div class="calendar-month-controls">

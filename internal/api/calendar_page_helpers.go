@@ -22,7 +22,7 @@ func (handler *Handler) buildCalendarViewData(ctx context.Context, user *models.
 	}
 
 	data := fiber.Map{
-		"Title":                             localizedPageTitle(messages, "meta.title.calendar", "Ovumcy | Calendar"),
+		"Title":                             localizedPageTitle(messages, "meta.title.calendar", "Ovumcy | Calendar") + " | " + viewData.MonthLabel,
 		"CurrentUser":                       user,
 		"MonthLabel":                        viewData.MonthLabel,
 		"MonthValue":                        viewData.MonthValue,

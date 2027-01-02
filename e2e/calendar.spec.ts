@@ -160,6 +160,10 @@ test.describe('Calendar page', () => {
     await expect(page.locator('[data-calendar-view]')).toHaveAttribute('data-selected-date', openDay ?? '');
     const prevLabel = ((await monthLabel.textContent()) ?? '').trim();
     expect(prevLabel).not.toBe(initialLabel);
+    await expect(page).toHaveTitle(`${localeText('en', 'meta.title.calendar')} | ${prevLabel}`);
+    await expect(
+      page.getByRole('heading', { level: 1, name: `${localeText('en', 'calendar.title')} ${prevLabel}`, exact: true })
+    ).toBeVisible();
 
     const nextMonth = new URL((await nextLink.getAttribute('href')) ?? '', page.url()).searchParams.get('month');
     expect(nextMonth).toMatch(/^\d{4}-\d{2}$/);
@@ -184,7 +188,7 @@ test.describe('Calendar page', () => {
     // them regardless of which language the page was actually rendering.
     const title = page.locator('h1[data-title-key="calendar.title"]');
     await expect(title).toBeVisible();
-    await expect(title).toHaveText(localeText('en', 'calendar.title'));
+    await expect(title).toContainText(localeText('en', 'calendar.title'));
     await expect(page.locator('[data-calendar-month-invalid]')).toHaveText(localeText('en', 'calendar.month_invalid'));
   });
 
