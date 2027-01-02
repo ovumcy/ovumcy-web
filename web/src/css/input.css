@@ -2858,6 +2858,7 @@
 @utility input-field-code {
   &.input-field {
     width: 10rem;
+    max-width: 100%;
   }
 }
 
@@ -4882,6 +4883,14 @@
     flex: 1 1 14rem;
   }
 
+  /* One long word in a label ("Zwei-Faktor-Authentifizierung") at 200% text is
+     wider than a phone: it breaks instead of widening the page. */
+  & > :is(.btn-primary, .btn-secondary) {
+    max-width: 100%;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+
   /* A re-authentication row centres its button on the INPUT, not on the label +
      input block: bottoms meet, then the button lifts by half the height gap
      (input-field ~3.24rem tall, btn-secondary/btn-danger 2.75rem). */
@@ -6863,6 +6872,10 @@
   }
 
   & .journal-subtitle {
+    /* The flex box sizes its text by the longest word, which break-word leaves
+       whole: only "anywhere" lets it break at 200% text on a phone. */
+    hyphens: auto;
+    overflow-wrap: anywhere;
     display: flex;
     align-items: center;
     gap: 0.6rem;
