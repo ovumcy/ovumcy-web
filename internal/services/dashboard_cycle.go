@@ -462,10 +462,10 @@ func ConfirmedOvulationWithheld(user *models.User, stats CycleStats) bool {
 // The PHASE is withheld with them. Phase is a separate axis from fertility in
 // the taxonomy, but not in where the label comes from: resolveCyclePhase decides
 // between follicular, ovulation and luteal by comparing today against
-// OvulationDate, so every phase but "menstrual" spells out the very day this tier withholds. Past the menstrual card a
-// suppressed tier gets no phase from either surface: published stats answer
-// "unknown", and the dashboard ribbon — which is drawn, not just read — answers
-// "withheld", the status that says the days are still there and their phase is
+// OvulationDate, so every phase but "menstrual" spells out the very day this tier
+// withholds. Past the menstrual card a suppressed tier gets no phase from either
+// surface: published stats answer "unknown", and the dashboard ribbon — which is
+// drawn, not just read — answers "withheld", the status that says the days are still there and their phase is
 // not being named. "menstrual" survives on both because it is read off recorded
 // bleeding.
 func DashboardAwaitingFirstCycle(stats CycleStats) bool {

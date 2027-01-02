@@ -218,9 +218,9 @@ func (fence *CalendarFeedRestoreFence) Enforce(ctx context.Context) (CalendarFee
 // CALENDAR_FEED_FENCE_OPTOUT). Every anchor failure returns the Unanchored
 // outcome with no disarm, no dropped token and no stamp. A refused boot serves
 // nothing, so it has nothing to contain, while a stamp it left would make the
-// first boot after the operator fixes the mount read the gap as a restore and revoke every session, webhook
-// and local password on the instance. Every path that can reach the unanchored
-// outcome writes the file half before anything else, so the failure is found
+// first boot after the operator fixes the mount read the gap as a restore and
+// revoke every session, webhook and local password on the instance. Every path
+// that can reach the unanchored outcome writes the file half before anything else, so the failure is found
 // before the first database write — except a first boot's final file write,
 // which leaves the pending pair record describes for the next boot to finish.
 func (fence *CalendarFeedRestoreFence) EnforceRequired(ctx context.Context) (CalendarFeedRestoreFenceOutcome, error) {
