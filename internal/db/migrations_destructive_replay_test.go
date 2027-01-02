@@ -850,6 +850,53 @@ func TestABinaryOlderThanTheLedgerRefusesToStart(t *testing.T) {
 	}
 }
 
+// TestAMigrationRefusalClaimsOnlyWhatTheStartLeftAlone refuses two starts that
+// have already written something: one filled in the ledger's checksums, the
+// other applied an earlier migration. Neither may say the database is as it was.
+func TestAMigrationRefusalClaimsOnlyWhatTheStartLeftAlone(t *testing.T) {
+	refusedStart := func(t *testing.T, databasePath string, claim string) map[string]*string {
+		t.Helper()
+		bootErr := reopenMigratedDatabaseForReplayTest(t, databasePath)
+		if bootErr == nil {
+			t.Fatal("expected the start to be refused")
+		}
+		if !strings.Contains(bootErr.Error(), claim) || strings.Contains(bootErr.Error(), "database is unchanged") {
+			t.Errorf("the refusal must say %q and not that the database is unchanged; got %v", claim, bootErr)
+		}
+		assertSentinelDayIntact(t, databasePath)
+		reader := openSQLiteFileForReplayTest(t, databasePath)
+		defer closeReplayDatabase(t, reader)
+		return recordedChecksums(t, reader)
+	}
+
+	t.Run("a newer schema whose ledger lacked a checksum", func(t *testing.T) {
+		databasePath := filepath.Join(t.TempDir(), "downgrade-ledger.db")
+		seedFullyMigratedDatabaseWithSentinelDay(t, databasePath)
+		insertSchemaMigrationsRow(t, databasePath, "994", "994_from_a_newer_release.sql")
+		deleteSchemaMigrationsRows(t, databasePath, "004")
+		insertSchemaMigrationsRow(t, databasePath, "004", "004_symptom_archival.sql")
+
+		ledger := refusedStart(t, databasePath, "at most the list of applied migrations was given checksums it lacked")
+		if checksum := ledger["004"]; checksum == nil || *checksum == "" {
+			t.Error("precondition: the refused start was expected to fill in the missing checksum")
+		}
+	})
+
+	t.Run("a replay refused after an earlier migration ran", func(t *testing.T) {
+		databasePath := filepath.Join(t.TempDir(), "replay-after-apply.db")
+		seedFullyMigratedDatabaseWithSentinelDay(t, databasePath)
+		deleteSchemaMigrationsRows(t, databasePath, "004", "024")
+
+		ledger := refusedStart(t, databasePath, "any migration it ran before that stays applied")
+		if _, applied := ledger["004"]; !applied {
+			t.Error("precondition: the refused start was expected to apply migration 004 first")
+		}
+		if _, applied := ledger["024"]; applied {
+			t.Error("the refused migration is recorded as applied")
+		}
+	})
+}
+
 // TestRefuseASchemaWrittenByANewerBinaryClassifiesEachLedgerShape judges the
 // guard on inputs the test owns, one per rule, so its verdict cannot ride on
 // whichever migrations happen to be in the tree today: only a version numbered

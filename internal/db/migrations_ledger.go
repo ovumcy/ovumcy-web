@@ -182,7 +182,7 @@ func refuseChecksumMismatch(migration embeddedMigration, recorded string) error 
 		return nil
 	}
 	return fmt.Errorf(
-		"refusing to start: migration %s is recorded as applied with checksum %s, but the %s this binary ships has checksum %s, so the database schema was built from different migration content than this release expects. Nothing was executed and the database is unchanged; start the release that applied it, or restore from a backup taken with this release's own migrations",
+		"refusing to start: migration %s is recorded as applied with checksum %s, but the %s this binary ships has checksum %s, so the database schema was built from different migration content than this release expects. "+refusedMigrationLeaves+"; start the release that applied it, or restore from a backup taken with this release's own migrations",
 		migration.Version, recorded, migration.Name, migration.Checksum(),
 	)
 }
