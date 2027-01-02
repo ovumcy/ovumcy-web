@@ -218,9 +218,11 @@ func replaceRequestSessionTx(ctx context.Context, tx *gorm.DB, userID uint, now 
 
 // RevokePriorAuthSession is the sign-in hygiene form of RevokeAuthSession: it
 // ends the session a browser held before signing in again, and deliberately does
-// not move the restore fence. A refusing fence volume must not be able to refuse
-// a sign-in, and the cost of a restore reviving such a session is bounded by
-// the token's own lifetime and the version bump a restore already performs.
+// not move the restore fence: a refusing fence volume must not be able to refuse
+// a sign-in. A backup taken before the sign-in, restored with nothing that moves
+// the fence since, is then not read as a restore, and the session it holds is
+// accepted again until its token expires or its idle limit passes
+// (docs/SECURITY_INVARIANTS.md, the declared exception for signing in again).
 func (repo *UserRepository) RevokePriorAuthSession(ctx context.Context, userID uint, sidHash string, now time.Time) (bool, error) {
 	if userID == 0 || strings.TrimSpace(sidHash) == "" {
 		return false, ErrAuthSessionUnattributed
