@@ -19,20 +19,33 @@ packages="./cmd/... ./internal/... ./migrations/... ./scripts/... ./web/..."
 base="${BASE_REF:-origin/main}"
 not_run=75
 
-# tool <command> <import path> <variable holding CI's version>
-# finds the tool, and says so when its version is not the one CI pins.
+# pin <variable> prints the version CI holds in it.
+pin() { sed -n "s/^ *$1: *//p" .github/workflows/ci.yml .github/workflows/security.yml | head -n 1; }
+
+# tool <command> <import path> <variable holding CI's version> [xtools]
+# finds the tool, and says so when it is not built as CI builds it. `xtools` marks
+# the ones CI builds against a golang.org/x/tools of its own choice, because theirs
+# may not read what the Go toolchain writes (.github/actions/go-install-on-xtools).
 tool() {
-  local path pinned version
-  pinned="$(sed -n "s/^ *$3: *//p" .github/workflows/ci.yml .github/workflows/security.yml | head -n 1)"
+  local path pinned wanted build version
+  pinned="$(pin "$3")"
+  wanted="$pinned"
+  build="go install $2@$pinned"
+  if [ "${4:-}" = xtools ]; then
+    wanted="$pinned with golang.org/x/tools $(pin ANALYSIS_XTOOLS_VERSION)"
+    build="dir=\"\$(mktemp -d)\" && go -C \"\$dir\" mod init build && go -C \"\$dir\" get $2@$pinned golang.org/x/tools@$(pin ANALYSIS_XTOOLS_VERSION) && go -C \"\$dir\" install $2"
+  fi
   path="$(command -v "$1" || command -v "$(go env GOPATH)/bin/$1")" || {
-    echo "$1 is not installed. CI runs $2@$pinned."
+    printf '%s\n' "$1 is not installed. CI runs $wanted. To build it:" "  $build"
     return "$not_run"
   }
   # Git Bash names a program without the .exe that go looks for.
   [ -f "$path.exe" ] && path="$path.exe"
-  version="$(go version -m "$path" | awk '$1 == "mod" { print $3 }')"
-  if [ "$version" != "$pinned" ]; then
-    echo "note: this is $1 ${version:-of an unknown version}; CI runs $pinned and may judge differently."
+  version="$(go version -m "$path" | awk -v xtools="${4:-}" '
+    $1 == "mod" { printf "%s", $3 }
+    $1 == "dep" && $2 == "golang.org/x/tools" && xtools { printf " with %s %s", $2, $3 }')"
+  if [ "$version" != "$wanted" ]; then
+    printf '%s\n' "note: this is $1 ${version:-of an unknown version}; CI runs $wanted and may judge differently. To build that one:" "  $build"
   fi
   tool_path="$path"
 }
@@ -44,12 +57,12 @@ check_archcheck() { go run ./scripts/archcheck; }
 check_vet() { go vet $packages; }
 
 check_staticcheck() {
-  tool staticcheck honnef.co/go/tools/cmd/staticcheck STATICCHECK_VERSION || return
+  tool staticcheck honnef.co/go/tools/cmd/staticcheck STATICCHECK_VERSION xtools || return
   "$tool_path" $packages
 }
 
 check_golangci() {
-  tool golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint GOLANGCI_LINT_VERSION || return
+  tool golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint GOLANGCI_LINT_VERSION xtools || return
   "$tool_path" run $packages
 }
 
@@ -72,7 +85,7 @@ check_licenses() {
 }
 
 check_gosec() {
-  tool gosec github.com/securego/gosec/v2/cmd/gosec GOSEC_VERSION || return
+  tool gosec github.com/securego/gosec/v2/cmd/gosec GOSEC_VERSION xtools || return
   "$tool_path" -quiet ./cmd/... ./internal/...
 }
 
