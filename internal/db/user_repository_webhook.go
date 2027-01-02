@@ -130,7 +130,7 @@ func (repo *UserRepository) SaveWebhookSettings(ctx context.Context, userID uint
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFence(ctx, userID, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above
@@ -192,7 +192,7 @@ func (repo *UserRepository) RemoveWebhookDestination(ctx context.Context, userID
 	if err := requireUserOwnerID(userID); err != nil {
 		return err
 	}
-	return repo.advanceCalendarFeedFence(ctx, userID, func(tx *gorm.DB) error {
+	return repo.advanceCalendarFeedFenceOrRefuse(ctx, userID, func(tx *gorm.DB) error {
 		query, err := scopedUserUpdateTx(tx, userID)
 		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
 			return err // codecov:ignore -- see above

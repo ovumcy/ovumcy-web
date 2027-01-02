@@ -12,28 +12,18 @@ import (
 // refusingCalendarFeedFence fails every advance, standing in for the one state
 // the repository cannot produce on its own: a fence whose app_state write is
 // refused while the database serving these rows still answers.
-// calls counts Advance, the refusable form; sessions counts AdvanceOrRefuse,
-// the form every session or credential writer uses (WEB-464); diverged counts
-// AdvanceOrDiverge, the form clear-data and erasure use (WEB-414).
+// calls counts AdvanceOrRefuse; diverged counts AdvanceOrDiverge, the form
+// clear-data and erasure use (WEB-414).
 type refusingCalendarFeedFence struct {
 	err      error
 	calls    int
-	sessions int
 	diverged int
 }
 
-// A refusing form never runs commit, so the writer's transaction never opens;
+// The refusing form never runs commit, so the writer's transaction never opens;
 // with no error it runs commit with no marker, as an unconfigured fence does.
-func (fence *refusingCalendarFeedFence) Advance(_ context.Context, commit func(string) error) error {
-	fence.calls++
-	if fence.err != nil {
-		return fence.err
-	}
-	return commit("")
-}
-
 func (fence *refusingCalendarFeedFence) AdvanceOrRefuse(_ context.Context, commit func(string) error) error {
-	fence.sessions++
+	fence.calls++
 	if fence.err != nil {
 		return fence.err
 	}
@@ -298,8 +288,8 @@ func TestASessionWriterRefusesWhatTheFenceCannotRecord(t *testing.T) {
 				after.RecoveryCodeHash != before.RecoveryCodeHash || after.Email != before.Email {
 				t.Fatalf("%s wrote its row past a refused advance", testCase.name)
 			}
-			if fence.sessions != 1 || fence.calls != 0 || fence.diverged != 0 {
-				t.Fatalf("%s must advance through AdvanceOrRefuse once, got refuse=%d advance=%d diverge=%d", testCase.name, fence.sessions, fence.calls, fence.diverged)
+			if fence.calls != 1 || fence.diverged != 0 {
+				t.Fatalf("%s must advance through AdvanceOrRefuse once, got refuse=%d diverge=%d", testCase.name, fence.calls, fence.diverged)
 			}
 		})
 	}
@@ -340,8 +330,8 @@ func TestAnOIDCLinkOrUnlinkRefusesWhatTheFenceCannotRecord(t *testing.T) {
 	if after := reloadUserForWebhookRevocationTest(t, users, user.ID); after.AuthSessionVersion != before.AuthSessionVersion {
 		t.Fatalf("a refused link or unlink must not bump the session version: %d -> %d", before.AuthSessionVersion, after.AuthSessionVersion)
 	}
-	if fence.sessions != 2 || fence.calls != 0 || fence.diverged != 0 {
-		t.Fatalf("link and unlink must each advance through AdvanceOrRefuse, got refuse=%d advance=%d diverge=%d", fence.sessions, fence.calls, fence.diverged)
+	if fence.calls != 2 || fence.diverged != 0 {
+		t.Fatalf("link and unlink must each advance through AdvanceOrRefuse, got refuse=%d diverge=%d", fence.calls, fence.diverged)
 	}
 }
 
@@ -397,10 +387,11 @@ func TestAnErasureFenceFailureNeverRefusesTheWrite(t *testing.T) {
 			if fence.diverged != before+1 {
 				t.Fatalf("expected AdvanceOrDiverge exactly once, got %d call(s)", fence.diverged-before)
 			}
-			// Advance refuses an unwritable file and writes nothing; a writer that
-			// proceeds anyway would leave both halves agreeing across it.
-			if fence.calls != 0 || fence.sessions != 0 {
-				t.Fatalf("an erasure must never use a refusing advance, got Advance=%d AdvanceOrRefuse=%d", fence.calls, fence.sessions)
+			// AdvanceOrRefuse refuses an unwritable file and writes nothing; a
+			// writer that proceeds anyway would leave both halves agreeing across
+			// it.
+			if fence.calls != 0 {
+				t.Fatalf("an erasure must never use the refusing advance, got AdvanceOrRefuse=%d", fence.calls)
 			}
 		})
 	}

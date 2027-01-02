@@ -479,8 +479,8 @@ func TestCalendarFeedRestoreFenceAdvanceMovesBothHalvesTogether(t *testing.T) {
 	anchor := &stubFenceAnchor{value: fenceTestToken, found: true}
 	fence := NewCalendarFeedRestoreFence(appState, &stubFenceUserStore{}, anchor)
 
-	if err := fence.Advance(context.Background(), commitMarker(fence.appState)); err != nil {
-		t.Fatalf("Advance: %v", err)
+	if err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState)); err != nil {
+		t.Fatalf("AdvanceOrRefuse: %v", err)
 	}
 
 	advanced := appState.values[models.AppStateKeyCalendarFeedRestoreFence]
@@ -494,7 +494,7 @@ func TestCalendarFeedRestoreFenceAdvanceMovesBothHalvesTogether(t *testing.T) {
 	// And the boot that follows sees an ordinary restart, not a restore.
 	outcome, err := fence.Enforce(context.Background())
 	if err != nil {
-		t.Fatalf("Enforce after Advance: %v", err)
+		t.Fatalf("Enforce after AdvanceOrRefuse: %v", err)
 	}
 	if outcome != (CalendarFeedRestoreFenceOutcome{}) {
 		t.Fatalf("a boot after an advance must be a no-op, got %+v", outcome)
@@ -506,22 +506,19 @@ func TestCalendarFeedRestoreFenceAdvanceMovesBothHalvesTogether(t *testing.T) {
 // that is not CONFIGURED needs no record at all: Enforce's unanchored path
 // already disarms every armed feed on every boot, so writing the database half
 // alone would add a per-request write and a disagreement nothing ever reads.
-// A fence that is configured but unwritable is the two cases below: Advance
-// refuses, AdvanceOrDiverge moves the database half alone. Both forms agree
+// A fence that is configured but unwritable is the two cases below:
+// AdvanceOrRefuse refuses, AdvanceOrDiverge moves the database half alone. Both forms agree
 // on the unconfigured case.
 func TestCalendarFeedRestoreFenceAdvanceRecordsNothingWithoutAFence(t *testing.T) {
 	appState := &stubFenceAppState{values: map[string]string{}}
 	anchor := &stubFenceAnchor{writeErr: security.ErrCalendarFeedFenceNotConfigured}
 	fence := NewCalendarFeedRestoreFence(appState, &stubFenceUserStore{}, anchor)
 
-	if err := fence.Advance(context.Background(), commitMarker(fence.appState)); err != nil {
+	if err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState)); err != nil {
 		t.Fatalf("an unconfigured fence must not fail a revocation: %v", err)
 	}
 	if err := fence.AdvanceOrDiverge(context.Background(), commitMarker(fence.appState)); err != nil {
 		t.Fatalf("an unconfigured fence must not fail a side-effect revocation: %v", err)
-	}
-	if err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState)); err != nil {
-		t.Fatalf("an unconfigured fence must not fail a sign-out: %v", err)
 	}
 	if len(appState.values) != 0 {
 		t.Fatalf("an unconfigured fence must record nothing, got %v", appState.values)
@@ -546,9 +543,9 @@ func TestCalendarFeedRestoreFenceAdvanceRefusesAPersistentFileFailure(t *testing
 	users := &stubFenceUserStore{}
 	fence := NewCalendarFeedRestoreFence(appState, users, anchor)
 
-	err := fence.Advance(context.Background(), commitMarker(fence.appState))
+	err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState))
 	if !errors.Is(err, ErrCalendarFeedFenceWriteFailed) || !errors.Is(err, cause) {
-		t.Fatalf("Advance must refuse an unwritable fence file with its cause, got %v", err)
+		t.Fatalf("AdvanceOrRefuse must refuse an unwritable fence file with its cause, got %v", err)
 	}
 	if anchor.value != fenceTestToken || appState.values[models.AppStateKeyCalendarFeedRestoreFence] != fenceTestToken {
 		t.Fatalf("a refused advance must leave both halves on the old token, got file %q database %q",
@@ -580,7 +577,7 @@ func TestCalendarFeedRestoreFenceAdvanceProceedsOverHalvesThatAlreadyDisagree(t 
 	fence := NewCalendarFeedRestoreFence(appState, &stubFenceUserStore{}, anchor)
 
 	for attempt := 1; attempt <= 2; attempt++ {
-		if err := fence.Advance(context.Background(), commitMarker(fence.appState)); err != nil {
+		if err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState)); err != nil {
 			t.Fatalf("attempt %d: an owner revocation over an unanchored fence must proceed, got %v", attempt, err)
 		}
 	}
@@ -599,7 +596,7 @@ func TestCalendarFeedRestoreFenceAdvanceProceedsOverHalvesThatAlreadyDisagree(t 
 // pre-revocation backup restored before the next boot would bring that token
 // back and the revoked feed or webhook with it. A gate that refuses on any
 // present half fails the file-only row; one that waives on any disagreement,
-// as Advance did before WEB-469, fails the absent and unreadable rows.
+// as the advance did before WEB-469, fails the absent and unreadable rows.
 func TestCalendarFeedRestoreFenceAdvanceRefusalDependsOnTheHalvesAgreeing(t *testing.T) {
 	const olderToken = "an-older-generation"
 	cases := []struct {
@@ -645,7 +642,7 @@ func TestCalendarFeedRestoreFenceAdvanceRefusalDependsOnTheHalvesAgreeing(t *tes
 			before := testCase.stored[models.AppStateKeyCalendarFeedRestoreFence]
 			fence := NewCalendarFeedRestoreFence(appState, &stubFenceUserStore{}, testCase.anchor)
 
-			err := fence.Advance(context.Background(), commitMarker(fence.appState))
+			err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState))
 			after := appState.values[models.AppStateKeyCalendarFeedRestoreFence]
 			if testCase.wantRefused {
 				if !errors.Is(err, ErrCalendarFeedFenceWriteFailed) {
@@ -666,25 +663,8 @@ func TestCalendarFeedRestoreFenceAdvanceRefusalDependsOnTheHalvesAgreeing(t *tes
 	}
 }
 
-// TestCalendarFeedRestoreFenceAdvanceRetriesATransientFileFailure pins that
-// a feed or webhook write pays no refusal for a fence file that fails fewer
-// times than it is retried, and ends with both halves on one fresh token.
-func TestCalendarFeedRestoreFenceAdvanceRetriesATransientFileFailure(t *testing.T) {
-	fence, appState, anchor := agreeingFenceForRetryTest(len(calendarFeedFenceWriteRetryDelays))
-
-	if err := fence.Advance(context.Background(), commitMarker(fence.appState)); err != nil {
-		t.Fatalf("a transient fence-file failure must be retried away, got %v", err)
-	}
-	if anchor.attempts != len(calendarFeedFenceWriteRetryDelays)+1 {
-		t.Fatalf("expected %d attempts, got %d", len(calendarFeedFenceWriteRetryDelays)+1, anchor.attempts)
-	}
-	if stored := appState.values[models.AppStateKeyCalendarFeedRestoreFence]; stored != anchor.value || stored == fenceTestToken {
-		t.Fatalf("the halves must agree on a fresh token: file %q, database %q", anchor.value, stored)
-	}
-}
-
 // TestCalendarFeedRestoreFenceAdvanceOverAnUnreadableFileProceedsOnlyOnceTheTokenIsDropped
-// pins Advance's read-failure arm against the opt-out loop: over a dropped
+// pins AdvanceOrRefuse's read-failure arm against the opt-out loop: over a dropped
 // database half the write proceeds and records nothing, so the next one is not
 // refused either; with a token held it refuses (row above).
 func TestCalendarFeedRestoreFenceAdvanceOverAnUnreadableFileProceedsOnlyOnceTheTokenIsDropped(t *testing.T) {
@@ -693,7 +673,7 @@ func TestCalendarFeedRestoreFenceAdvanceOverAnUnreadableFileProceedsOnlyOnceTheT
 	fence := NewCalendarFeedRestoreFence(appState, &stubFenceUserStore{}, &stubFenceAnchor{readErr: broken, writeErr: broken})
 
 	for attempt := 1; attempt <= 2; attempt++ {
-		if err := fence.Advance(context.Background(), commitMarker(fence.appState)); err != nil {
+		if err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState)); err != nil {
 			t.Fatalf("attempt %d over a dropped token must proceed, got %v", attempt, err)
 		}
 	}
@@ -709,7 +689,7 @@ func TestCalendarFeedRestoreFenceAdvanceTypesADatabaseFailureAfterTheFile(t *tes
 	fence, appState, _ := agreeingFenceForRetryTest(0)
 	appState.setErr = errors.New("database is locked")
 
-	err := fence.Advance(context.Background(), commitMarker(fence.appState))
+	err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState))
 	if !errors.Is(err, ErrCalendarFeedFenceHalfAdvanced) || errors.Is(err, ErrCalendarFeedFenceWriteFailed) {
 		t.Fatalf("a database failure after the file moved must wrap ErrCalendarFeedFenceHalfAdvanced only, got %v", err)
 	}
@@ -766,8 +746,8 @@ func TestCalendarFeedRestoreFenceConcurrentAdvancesLeaveTheHalvesAgreeing(t *tes
 		waiting.Add(1)
 		go func() {
 			defer waiting.Done()
-			if err := fence.Advance(context.Background(), commitMarker(fence.appState)); err != nil {
-				t.Errorf("Advance: %v", err)
+			if err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState)); err != nil {
+				t.Errorf("AdvanceOrRefuse: %v", err)
 			}
 		}()
 	}
@@ -800,8 +780,8 @@ func TestCalendarFeedRestoreFenceAdvanceIsMutuallyExclusive(t *testing.T) {
 		waiting.Add(1)
 		go func() {
 			defer waiting.Done()
-			if err := fence.Advance(context.Background(), commitMarker(fence.appState)); err != nil {
-				t.Errorf("Advance: %v", err)
+			if err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState)); err != nil {
+				t.Errorf("AdvanceOrRefuse: %v", err)
 			}
 		}()
 	}
@@ -897,7 +877,7 @@ func (s *serializedFenceAppState) Set(_ context.Context, _ string, value string)
 }
 
 // Delete completes the interface. This double holds ONE slot — the fence
-// token the two concurrency guards drive through Advance and AdvanceConfirmed
+// token the two concurrency guards drive through AdvanceOrRefuse and AdvanceConfirmed
 // — and neither method ever touches the unanchored stamp, so there is no
 // second slot to model. Rather than answer an unmodeled key with a silent
 // no-op (a double that "deletes" without deleting anything is vacuous), it
@@ -1061,7 +1041,7 @@ func (err *stubFenceTypedCause) Error() string {
 
 // TestCalendarFeedRestoreFenceAdvanceConfirmedRefusesWithoutAnAnchorAndWritesNothing
 // pins the state buildRepositories handed every subcommand before this fix: an
-// operator's shell with CALENDAR_FEED_FENCE_PATH unset. Unlike Advance, this
+// operator's shell with CALENDAR_FEED_FENCE_PATH unset. Unlike AdvanceOrRefuse, this
 // must be a hard refusal — a caller acting on someone else's behalf must never
 // let the database half move on alone.
 func TestCalendarFeedRestoreFenceAdvanceConfirmedRefusesWithoutAnAnchorAndWritesNothing(t *testing.T) {
@@ -1082,7 +1062,7 @@ func TestCalendarFeedRestoreFenceAdvanceConfirmedRefusesWithoutAnAnchorAndWrites
 }
 
 // TestCalendarFeedRestoreFenceAdvanceConfirmedRefusesWhenTheAnchorWriteFailsAndLeavesTheDatabaseHalfAlone
-// is the one behaviour that must NOT match Advance: TestCalendarFeedRestoreFenceAdvanceBreaksTheFenceWhenTheFileRefuses
+// is the one behaviour that must NOT match AdvanceOrDiverge: TestCalendarFeedRestoreFenceAdvanceOrDivergeBreaksTheFenceWhenTheFileRefuses
 // lets the database half move on alone on the same fake shape, and that is
 // exactly the defect AdvanceConfirmed exists to close for an operator-driven
 // caller — a removal recorded only inside the database, with the file left
@@ -1244,11 +1224,11 @@ func TestCalendarFeedRestoreFenceAdvanceConfirmedRefusesWhenTheMarkerCannotBeRea
 
 // TestCalendarFeedRestoreFenceAdvanceConfirmedSharesTheMutexWithAdvance proves
 // the CLI-facing method and the server-facing one serialize against the SAME
-// lock. Mixing 8 Advance calls with 8 AdvanceConfirmed calls, unsynchronized,
+// lock. Mixing 8 AdvanceOrRefuse calls with 8 AdvanceConfirmed calls, unsynchronized,
 // could pair a mint from one call with a write from the other and leave the
 // halves disagreeing with nothing restored — the same two-writer race
 // TestCalendarFeedRestoreFenceConcurrentAdvancesLeaveTheHalvesAgreeing already
-// covers for two Advance calls alone. The pair is seeded to already agree,
+// covers for two AdvanceOrRefuse calls alone. The pair is seeded to already agree,
 // because AdvanceConfirmed correctly refusing a never-armed fence is not the
 // property under test here and would be indistinguishable from a real bug in
 // the loop below.
@@ -1257,8 +1237,8 @@ func TestCalendarFeedRestoreFenceAdvanceConfirmedSharesTheMutexWithAdvance(t *te
 	anchor := &serializedFenceAnchor{}
 	fence := NewCalendarFeedRestoreFence(appState, &stubFenceUserStore{}, anchor)
 
-	if err := fence.Advance(context.Background(), commitMarker(fence.appState)); err != nil {
-		t.Fatalf("seed Advance: %v", err)
+	if err := fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState)); err != nil {
+		t.Fatalf("seed AdvanceOrRefuse: %v", err)
 	}
 
 	var waiting sync.WaitGroup
@@ -1269,7 +1249,7 @@ func TestCalendarFeedRestoreFenceAdvanceConfirmedSharesTheMutexWithAdvance(t *te
 			defer waiting.Done()
 			var err error
 			if i%2 == 0 {
-				err = fence.Advance(context.Background(), commitMarker(fence.appState))
+				err = fence.AdvanceOrRefuse(context.Background(), commitMarker(fence.appState))
 			} else {
 				err = advanceConfirmedForTest(fence, context.Background())
 			}

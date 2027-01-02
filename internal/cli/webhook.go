@@ -218,7 +218,7 @@ func runWebhookShow(service *services.WebhookSettingsCLIService, email string, o
 // advances the webhook revocation epoch and can withdraw an endpoint —
 // disabled, cleared, replaced, a reminder kind turned off — and one recorded
 // only in the database is handed back to `ovumcy notify` by a restore of an
-// earlier backup. The repository's own Advance records nothing when this shell
+// earlier backup. The repository's own advance records nothing when this shell
 // has no fence path, so this process confirms and advances the server's fence
 // or refuses, as `users delete` and a forced `reset-password` do. The preview
 // runs first so an invalid patch or an unknown owner is refused before the

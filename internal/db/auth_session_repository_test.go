@@ -347,8 +347,8 @@ func TestRevokingASessionMovesTheRestoreFenceAndIsRefusedWithoutIt(t *testing.T)
 	if ended, err := repo.RevokeAuthSession(ctx, owner.ID, 1, "hash-one", now); err != nil || !ended {
 		t.Fatalf("revoke one = %v, %v", ended, err)
 	}
-	if fence.sessions != 1 {
-		t.Fatalf("revoking one session advanced the fence %d times, want 1", fence.sessions)
+	if fence.calls != 1 {
+		t.Fatalf("revoking one session advanced the fence %d times, want 1", fence.calls)
 	}
 	// An id that ends nothing records no revocation.
 	for _, hash := range []string{"hash-one", "hash-unknown"} {
@@ -356,14 +356,14 @@ func TestRevokingASessionMovesTheRestoreFenceAndIsRefusedWithoutIt(t *testing.T)
 			t.Fatalf("revoke %s = %v, %v; want nothing ended", hash, ended, err)
 		}
 	}
-	if fence.sessions != 1 {
-		t.Fatalf("ending nothing advanced the fence (%d advances, want 1)", fence.sessions)
+	if fence.calls != 1 {
+		t.Fatalf("ending nothing advanced the fence (%d advances, want 1)", fence.calls)
 	}
 	if version, err := repo.RevokeOtherAuthSessions(ctx, owner.ID, 1); err != nil || version != 2 {
 		t.Fatalf("revoke others = version %d, %v; want 2", version, err)
 	}
-	if fence.sessions != 2 {
-		t.Fatalf("revoking the others advanced the fence %d times in total, want 2", fence.sessions)
+	if fence.calls != 2 {
+		t.Fatalf("revoking the others advanced the fence %d times in total, want 2", fence.calls)
 	}
 
 	// Sign-in hygiene stays off the fence: a refusing fence must not refuse it.
@@ -373,8 +373,8 @@ func TestRevokingASessionMovesTheRestoreFenceAndIsRefusedWithoutIt(t *testing.T)
 	if ended, err := repo.RevokePriorAuthSession(ctx, owner.ID, "hash-prior", now); err != nil || !ended {
 		t.Fatalf("revoke prior = %v, %v", ended, err)
 	}
-	if fence.sessions != 2 {
-		t.Fatalf("the sign-in hygiene revoke moved the fence (%d advances, want 2)", fence.sessions)
+	if fence.calls != 2 {
+		t.Fatalf("the sign-in hygiene revoke moved the fence (%d advances, want 2)", fence.calls)
 	}
 
 	refused := errors.New("fence volume unavailable")

@@ -108,7 +108,6 @@ var ownerSessionCheckBodies = map[string][]string{
 	"(*" + servicesPkg + ".WebhookSettingsService).withinOwnerSession":        {servicesPkg + ".withinFencedOwnerSession"},
 	"(*" + servicesPkg + ".CycleDayReminderService).withinOwnerSession":       {servicesPkg + ".withinFencedOwnerSession"},
 	servicesPkg + ".withinFencedOwnerSession":                                 {servicesPkg + ".ownerSessionVersionFor", servicesPkg + ".refuseUnboundOwnerSession"},
-	"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFence":                {"(*" + dbPkg + ".UserRepository).checkedWrite"},
 	"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFenceOrRefuse":        {"(*" + dbPkg + ".UserRepository).checkedWrite"},
 	"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFenceBestEffort":      {"(*" + dbPkg + ".UserRepository).checkedWrite"},
 	"(*" + dbPkg + ".UserRepository).checkedWrite":                            {"(*" + dbPkg + ".ownerSessionBinding).require"},
@@ -132,7 +131,6 @@ const ownerSessionLoadBearingCheck = dbPkg + ".requireOwnerSessionVersionForUpda
 // pins the binding at run time.
 var ownerSessionFencedHops = map[string][]string{
 	servicesPkg + ".withinFencedOwnerSession": {
-		"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFence",
 		"(*" + dbPkg + ".UserRepository).advanceCalendarFeedFenceOrRefuse",
 		"(*" + dbPkg + ".CycleDayReminderRepository).Create",
 		"(*" + dbPkg + ".CycleDayReminderRepository).UpdateReportingLabelCleared",

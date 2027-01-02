@@ -83,8 +83,8 @@ func loadCalendarFeedSelector(t *testing.T, repositories *db.Repositories, userI
 // process whose fence shares the server's app_state but has no anchor of its
 // own (CALENDAR_FEED_FENCE_PATH unset in an operator's shell is the common
 // case, not the exception). Before AdvanceConfirmed existed, the only
-// available method was Advance, which degrades an unconfigured anchor into a
-// silent no-op — the caller proceeds to delete the row regardless, and a
+// available method was the server's own advance, which degrades an
+// unconfigured anchor into a silent no-op — the caller proceeds to delete the row regardless, and a
 // restore of the backup taken moments before that deletion brings the feed
 // back, because neither fence half ever moved. AdvanceConfirmed must instead
 // refuse before anything is written, leaving the row and both fence halves
@@ -129,8 +129,8 @@ func TestOperatorRevocationWithoutAConfirmedFenceIsRefusedRatherThanLost(t *test
 // has not booted since, so Enforce has not yet had the chance to read that
 // disagreement and disarm. An operator who runs the CLI in THIS window, with
 // a fully reachable anchor pointed at the same file the server uses, must not
-// be able to erase the evidence: before AdvanceConfirmed existed, Advance
-// would mint a token that resynchronizes the two halves, and the very next
+// be able to erase the evidence: before AdvanceConfirmed existed, the
+// server's own advance would mint a token that resynchronizes the two halves, and the very next
 // Enforce would then read like an ordinary restart that never saw a restore
 // at all. AdvanceConfirmed refuses instead, so the discontinuity survives to
 // the next boot.

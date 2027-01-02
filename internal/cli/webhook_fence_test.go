@@ -16,7 +16,7 @@ import (
 
 // TestWebhookSetRefusesWithoutAConfirmedFence pins WEB-414's CLI half. Every
 // `webhook set` that writes can withdraw an endpoint, and from a shell with no
-// fence path the repository's own Advance records nothing, so the withdrawal
+// fence path the repository's own advance records nothing, so the withdrawal
 // would exist only in the database and a restore of an earlier backup would
 // hand the endpoint back to notify. The command must refuse and write nothing;
 // a dry run, which writes nothing, still answers.
