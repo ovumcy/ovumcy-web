@@ -22,7 +22,7 @@ func TestUserRepositoryOwnerScopedWritersPersist(t *testing.T) {
 	ctx := context.Background()
 
 	// The onboarding steps below write only while onboarding is open.
-	if err := repo.UpdateByID(ctx, user.ID, map[string]any{"display_name": "Renamed", "onboarding_completed": false}); err != nil {
+	if err := repo.UpdateByID(ctx, user.ID, map[string]any{"display_name": "Renamed", "onboarding_completed": false, "luteal_phase": 11}); err != nil {
 		t.Fatalf("UpdateByID: %v", err)
 	}
 	reloaded, err := repo.FindByID(ctx, user.ID)
@@ -45,6 +45,9 @@ func TestUserRepositoryOwnerScopedWritersPersist(t *testing.T) {
 	}
 	if reloaded.CycleLength != 30 || reloaded.PeriodLength != 6 {
 		t.Fatalf("expected onboarding step 2 to persist cycle/period length, got %d/%d", reloaded.CycleLength, reloaded.PeriodLength)
+	}
+	if reloaded.LutealPhase != 14 {
+		t.Fatalf("expected onboarding step 2 to reset the luteal phase to 14, got %d", reloaded.LutealPhase)
 	}
 
 	if err := repo.UpdateTOTPFieldsAndRevokeSessions(ctx, user.ID, storedSessionVersionForTest(t, repo, user.ID), "encrypted-secret", true, 4242); err != nil {
