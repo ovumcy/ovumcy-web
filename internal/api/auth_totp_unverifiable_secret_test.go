@@ -123,7 +123,7 @@ func TestOIDCCallbackRefusesAnUnverifiableSecondFactor(t *testing.T) {
 // isolates the handler's own consumption of OIDCLoginResult from
 // OIDCLoginService.Authenticate's computation of it. The stub result below
 // carries RequiresPasswordReset=true with User.MustChangePassword=false, so
-// this proves CompleteOIDCLogin branches on the derived field, not on the raw
+// this proves finishOIDCSignIn branches on the derived field, not on the raw
 // routing flag it used to read directly.
 func TestOIDCCallbackRoutesRequiresPasswordResetToResetEvenWithoutMustChangePassword(t *testing.T) {
 	t.Parallel()

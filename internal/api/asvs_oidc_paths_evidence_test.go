@@ -163,7 +163,7 @@ func TestASVS_V3_7_2_OnlyTheProviderRedirectsLeaveTheSite(t *testing.T) {
 		"respondRegisterPickup: registerPickupNextPath":                            appPath,
 		"DeleteDay: calendarDayPath(day)":                                          appPath,
 		`UpdateInterfaceSettings: "/settings" + interfaceCardFragment`:             appPath,
-		"CompleteOIDCLogin: services.PostLoginRedirectPath(&result.User)":          appPath,
+		"finishOIDCSignIn: services.PostLoginRedirectPath(&result.User)":           appPath,
 		"Logout: logoutTransportPath":                                              appPath,
 		"redirectAuthenticatedUserIfPresent: services.PostLoginRedirectPath(user)": appPath,
 		`OnboardingStep1: "/onboarding?step=2&" + onboardingSkipFieldName + "=1"`:  appPath,

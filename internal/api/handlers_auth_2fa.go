@@ -189,12 +189,12 @@ func (handler *Handler) VerifyTOTPLogin(c fiber.Ctx) error {
 		return handler.respondMappedError(c, spec)
 	}
 
-	// A challenge raised by CompleteOIDCLogin (the account had TOTP enabled,
+	// A challenge raised by finishOIDCSignIn (the account had TOTP enabled,
 	// so the OIDC callback deferred the session it would otherwise have
 	// minted) staged any provider-logout material under an opaque id carried
 	// in the pending cookie above, because no session id existed yet at that
 	// point to key it by. Relocate it onto the session id this request just
-	// minted, mirroring CompleteOIDCLogin's own Save/Delete shape so a
+	// minted, mirroring finishOIDCSignIn's own Save/Delete shape so a
 	// TOTP-gated OIDC sign-in ends up with exactly the same provider-logout
 	// integration a non-gated one gets. A challenge with no such id — local
 	// login, or an OIDC login whose account carried no logout state — takes

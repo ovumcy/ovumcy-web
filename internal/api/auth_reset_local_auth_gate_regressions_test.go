@@ -29,7 +29,7 @@ import (
 //     login route, through LoginService.Authenticate, which never checks an
 //     OIDC gate. This is gated exactly like recovery: the factor that
 //     produced it is the one the operator disabled.
-//   - PasswordResetTokenPurposeForcedOIDC — minted by CompleteOIDCLogin
+//   - PasswordResetTokenPurposeForcedOIDC — minted by finishOIDCSignIn
 //     without ever checking a local password. An oidc_only instance
 //     legitimately mints and must keep redeeming these with local sign-in
 //     off — refusing them would strand an owner whose account carries
@@ -153,7 +153,7 @@ func TestForcedResetFromLocalLoginRedeemSucceedsWhenLocalPublicAuthIsOn(t *testi
 }
 
 // TestForcedResetFromOIDCRedeemSurvivesLocalPublicAuthBeingOff locks the
-// half of PRIV-4 that must NOT change: a token minted by CompleteOIDCLogin —
+// half of PRIV-4 that must NOT change: a token minted by finishOIDCSignIn —
 // which authenticates purely through the OIDC exchange, never a local
 // password — has to keep redeeming on an oidc_only instance, or an owner
 // carrying MustChangePassword would have no way to clear it.
