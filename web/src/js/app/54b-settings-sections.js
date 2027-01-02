@@ -202,26 +202,23 @@
     });
   }
 
-  // An anchor jump into a card scrolls its top edge to the top of the viewport,
-  // under the sticky header and, from 640px up, the sticky section index. The
-  // cards' scroll-margin-top clears both, but the index wraps to as many rows
-  // as the locale and the width need, so its height is measured here and
-  // published on the stack as --settings-section-nav-height; the stylesheet's
-  // two-row figure is only the default for a page without this script. A page
-  // with no index has nothing to clear but the header.
-  //
-  // The sticky header wraps the same way (text zoom, locale), so its height is
-  // measured too and published as --sticky-header-clearance: the header plus
-  // the sliver the stylesheet's default carries. Both figures feed the cards'
-  // scroll-margin-top and the index's sticky offset, and one observer watches
-  // both elements.
-  var SETTINGS_STICKY_HEADER_SLIVER_PX = 4;
+  // The browser scrolls an anchor's target and the focused control to the edge
+  // of the viewport, under the sticky header and, on the settings page between
+  // 641px and 1023px, under the sticky section index. Their
+  // scroll-margin-top clears both, but each bar wraps to as many rows as the
+  // locale, the width and the text zoom need, so their heights are measured
+  // here and published on the root: the header plus the sliver the stylesheet's
+  // default carries as --sticky-header-clearance, the index as
+  // --settings-section-nav-height. The stylesheet's figures are only defaults
+  // for a page without this script. One observer watches both elements.
+  var STICKY_HEADER_SLIVER_PX = 4;
 
-  function publishSettingsStickyChrome(root, nav, header) {
+  function publishStickyChrome(nav, header) {
+    var root = document.documentElement;
     if (header && header.offsetHeight > 0) {
       root.style.setProperty(
         "--sticky-header-clearance",
-        header.offsetHeight + SETTINGS_STICKY_HEADER_SLIVER_PX + "px"
+        header.offsetHeight + STICKY_HEADER_SLIVER_PX + "px"
       );
     }
     // A header that is absent or not laid out (yet) keeps whatever was last
@@ -234,22 +231,19 @@
     root.style.setProperty("--settings-section-nav-height", height + "px");
   }
 
-  function bindSettingsSectionNavOffset() {
-    var root = document.querySelector("[data-settings-sections]");
-    if (!root) {
-      return;
-    }
-    var nav = root.querySelector("[data-settings-section-nav]");
+  function bindStickyChromeClearance() {
+    var root = document.documentElement;
+    var nav = document.querySelector("[data-settings-section-nav]");
     var header = document.querySelector(".paper-header");
-    publishSettingsStickyChrome(root, nav, header);
+    publishStickyChrome(nav, header);
     // Re-entered after every htmx swap; neither the index nor the header is
-    // ever swapped, so one observer per stack node is the whole binding.
-    if (root.__ovumcySettingsChromeObserved || (!nav && !header)) {
+    // ever swapped, so one observer per page is the whole binding.
+    if (root.__ovumcyStickyChromeObserved || (!nav && !header)) {
       return;
     }
-    root.__ovumcySettingsChromeObserved = true;
+    root.__ovumcyStickyChromeObserved = true;
     var republish = function () {
-      publishSettingsStickyChrome(root, nav, header);
+      publishStickyChrome(nav, header);
     };
     if (typeof window.ResizeObserver === "function") {
       var observer = new window.ResizeObserver(republish);

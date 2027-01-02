@@ -65,9 +65,9 @@
     display: none;
   }
 
-  /* The settings stack's sticky-chrome geometry, read by the section index's
-     sticky offset and by the cards' scroll-margin-top, so the offset the index
-     sticks at and the clearance a jump leaves cannot drift apart.
+  /* The sticky chrome's geometry, read by the section index's sticky offset and
+     by every scroll-margin-top that clears it, so the offset the index sticks at
+     and the clearance a jump or the keyboard focus gets cannot drift apart.
      --sticky-header-clearance is the paper-header's height plus a sliver: one
      row on a phone (0.75rem around the 2.75rem menu toggle, ~70px), three
      below 768px where the account wraps under the links (~152px), two from
@@ -76,10 +76,10 @@
      leaves a gap where too little would hide a heading.
      --settings-section-nav-height is the index's two-row height (0.5rem
      padding each side, two 2.25rem pills, the 0.4rem gap, the 1px borders).
-     Both are only defaults: the settings script replaces each with the
-     measured height inline on this element (the header plus a sliver), since
-     the row count follows the locale and the text zoom. */
-  [data-settings-sections] {
+     Both are only defaults: a script replaces each with the measured height
+     inline on this element (the header plus a sliver), since the row count
+     follows the locale and the text zoom. */
+  :root {
     --sticky-header-clearance: 4.75rem;
     --settings-section-nav-height: calc(5.9rem + 2px);
 
@@ -94,6 +94,27 @@
     @media (min-width: 1280px) {
       --sticky-header-clearance: 4.75rem;
     }
+  }
+
+  /* Shift+Tab brings a control back into view at the very top, under the sticky
+     header. The margin is on the controls below it and not scroll-padding on the
+     document: with that, the focus on a control inside the sticky header itself
+     threw the page to its top. Half the viewport is the cap: a short or enlarged
+     page must keep room for the control. */
+  :where(main, footer) :where(a[href], button, input, select, textarea, summary, [tabindex]) {
+    scroll-margin-top: min(calc(var(--sticky-header-clearance) + 0.5rem), 50vh);
+  }
+
+  /* Between the phone, which draws no section index, and 1024px, where it is a
+     column beside the cards, the index is a second sticky bar. */
+  @media (min-width: 641px) and (max-width: 1023.98px) {
+    :where([data-settings-sections]) :where(a[href], button, input, select, textarea, summary, [tabindex]) {
+      scroll-margin-top: min(calc(var(--sticky-header-clearance) + var(--settings-section-nav-height) + 0.5rem), 50vh);
+    }
+  }
+
+  :where([data-settings-section-nav]) :where(a[href]) {
+    scroll-margin-top: 0;
   }
 }
 
@@ -717,9 +738,9 @@
      paper-header everywhere, plus the section index from 640px up — so without
      a margin the card's own title lands underneath it.
      The index wraps to as many rows as the locale and the width need (three in
-     Russian on a tablet), so its height is not a constant: the settings script
-     measures it into --settings-section-nav-height, and the stack declares a
-     two-row default for a page without that script. */
+     Russian on a tablet), so its height is not a constant: a script measures it
+     into --settings-section-nav-height, and the root declares a two-row default
+     for a page without that script. */
   scroll-margin-top: calc(var(--sticky-header-clearance) + 0.75rem);
 
   @media (min-width: 640px) {
