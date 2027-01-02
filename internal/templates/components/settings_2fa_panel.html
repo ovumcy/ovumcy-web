@@ -137,8 +137,9 @@
         <p data-totp-manual-secret data-recovery-code-value class="font-mono text-sm break-all journal-muted">{{.TOTPSecret}}</p>
         <p class="journal-muted text-xs">{{t .Messages "settings.2fa.secret_hint"}}</p>
         <button type="button" class="btn-secondary" data-recovery-action="copy">{{t .Messages "settings.2fa.secret_copy"}}</button>
-        <p class="status-ok text-sm" data-recovery-status="copied" role="status" hidden>{{t .Messages "settings.2fa.secret_copied"}}</p>
-        <p class="status-error text-sm" data-recovery-status="copy-failed" role="alert" hidden>{{t .Messages "settings.2fa.secret_copy_failed"}}</p>
+        {{/* No live role on these two: the toast beside them announces the same words. */}}
+        <p class="status-ok text-sm" data-recovery-status="copied" hidden>{{t .Messages "settings.2fa.secret_copied"}}</p>
+        <p class="status-error text-sm" data-recovery-status="copy-failed" hidden>{{t .Messages "settings.2fa.secret_copy_failed"}}</p>
       </div>
     </div>
 

@@ -10,6 +10,7 @@ import {
   logoutViaAPI,
   registerOwnerViaUI,
 } from './support/auth-helpers';
+import { localeText } from './support/locale-helpers';
 
 // The management view's own control, addressed by the endpoint its form posts
 // to. `{ hasText: /disable/i }` used the localized caption as the sole
@@ -60,6 +61,15 @@ test.describe('Auth: TOTP two-factor authentication', () => {
     // Manual secret attribute present and non-empty
     const secret = await readTOTPSecret(page);
     expect(secret.length).toBeGreaterThan(10);
+
+    // Shown beside the key and in the toast, spoken by one live region only.
+    const copied = localeText('en', 'settings.2fa.secret_copied');
+    await page.locator('[data-recovery-action="copy"]').click();
+    await expect(page.locator('[data-recovery-status="copied"]')).toHaveText(copied);
+    await expect(page.locator('[data-recovery-status="copied"]')).toBeVisible();
+    await expect(
+      page.locator('[aria-live], [role="status"], [role="alert"]').filter({ hasText: copied })
+    ).toHaveCount(1);
   });
 
   test('enrolling with a valid code enables 2FA', async ({ page, context }) => {
