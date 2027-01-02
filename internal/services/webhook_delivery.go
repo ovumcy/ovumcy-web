@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-// Webhook outbound delivery (issue #124, slice 3). This file owns the SINGLE
+// Webhook outbound delivery. This file owns the SINGLE
 // egress point for owner-configured webhook reminders. It is security-critical:
 // the URL it POSTs to is fully owner-controlled (self-hosted ntfy/Gotify/Apprise
 // commonly live on the LAN), so the request envelope is hardened rather than the
@@ -43,7 +43,7 @@ import (
 //   - Response body capped by io.LimitReader: we only need the status code, so we
 //     read at most a few KB and discard the rest — a hostile endpoint cannot make
 //     us buffer an unbounded body.
-//   - Scheme allowlist http/https ONLY, re-checked here even though slice-1
+//   - Scheme allowlist http/https ONLY, re-checked here even though
 //     save-time validation already enforced it (defence in depth: the decrypt
 //     path or a direct DB edit could in principle yield another scheme).
 //
@@ -82,7 +82,7 @@ const (
 	// verbatim as the notification, so the default JSON envelope otherwise
 	// reaches the phone as a raw JSON blob.
 	webhookFormatNtfy = "ntfy"
-	// webhookNtfyTagsPeriod and webhookNtfyTagsOvulation are ntfy emoji
+	// The webhookNtfyTags* constants are ntfy emoji
 	// shortcodes used as the notification tag/icon per reminder kind. They are
 	// cosmetic only: an unknown shortcode degrades to plain tag text in the
 	// ntfy client, never to a failed delivery.
@@ -92,9 +92,9 @@ const (
 	webhookNtfyTagsTest      = "white_check_mark"
 )
 
-// ErrWebhookDeliveryURLScheme is returned when a decrypted URL does not use
-// http/https at delivery time. It never embeds the URL so the value cannot leak
-// into a log or error chain.
+// ErrWebhookDeliveryURLScheme is returned when a decrypted URL cannot be parsed,
+// does not use http/https, or has an invalid authority at delivery time. It
+// never embeds the URL so the value cannot leak into a log or error chain.
 var ErrWebhookDeliveryURLScheme = errors.New("webhook delivery url scheme not allowed")
 
 // errWebhookRedirect is returned by the delivery client's CheckRedirect to
@@ -119,14 +119,13 @@ type ipResolver interface {
 // reminder needs — a title, a message, and the MANDATORY medical-safety
 // disclaimer — and never any secret (no webhook URL, token, SECRET_KEY, or
 // recovery code) and no health specifics beyond the reminder type, estimated
-// date, and lead days already summarized into Title/Message.
+// date or range, lead days, cycle day, and a cycle-day rule's label where the
+// owner opted in to sending it.
 type WebhookPayload struct {
-	// Title is a short reminder headline, owner-localized from the catalogue
-	// (i18n keys webhook.reminder.{period,ovulation}.title).
+	// Title is a short reminder headline, owner-localized from the catalogue.
 	Title string `json:"title"`
-	// Message is the human-readable reminder line (type + estimated date),
-	// owner-localized from the catalogue (i18n keys
-	// webhook.reminder.{period,ovulation}.message).
+	// Message is the human-readable reminder line, owner-localized from the
+	// catalogue.
 	Message string `json:"message"`
 	// Disclaimer is the medical-safety qualifier, MANDATORY in every payload. It
 	// is the owner-localized "estimates, not medical advice or a method of
@@ -146,7 +145,7 @@ type WebhookPayload struct {
 	EventDateEnd string `json:"event_date_end,omitempty"`
 	// LeadDays echoes the lead window that surfaced this reminder.
 	LeadDays int `json:"lead_days"`
-	// CycleDay is the cycle day a "cycle-day" reminder fires on (WEB-383), so a
+	// CycleDay is the cycle day a "cycle-day" reminder fires on, so a
 	// consumer can route on it. Absent on every other kind, the held notice
 	// included. The owner's rule label is never a field: it reaches Message only
 	// for a rule whose send_label opt-in is on.
@@ -241,10 +240,9 @@ func WebhookHostRefusedByAddressPolicy(host string, blockPrivateAddresses bool) 
 // Deliveries behind an egress-only proxy are unsupported (docs/notifications.md).
 func newWebhookHTTPClient(denied deniedAddress, resolver ipResolver) *http.Client {
 	// The dial (DNS + TCP connect) is a phase like the two below, not the whole
-	// budget: at webhookDeliveryTimeout a single hung connect consumed all 10s and
-	// left the handshake and the header wait nothing, which is exactly what the
-	// per-phase comment further down claims cannot happen. The total stays bounded
-	// by the client Timeout and the request context regardless.
+	// budget: bounded only by webhookDeliveryTimeout, one hung connect would leave
+	// the handshake and the header wait nothing. The total stays bounded by the
+	// client Timeout and the request context regardless.
 	baseDialer := &net.Dialer{Timeout: webhookPhaseTimeout}
 	return &http.Client{
 		Timeout: webhookDeliveryTimeout,
@@ -519,7 +517,7 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 		return &webhookDeliveryError{reason: failure, message: fmt.Sprintf("webhook delivery to host %q failed: %s", parsed.Hostname(), reason)}
 	}
 	defer func() {
-		// Drain (bounded) and close so the connection can be reused/released; the
+		// Drain (bounded) and close so the connection is released; the
 		// LimitReader guarantees we never read an unbounded hostile body. A 101
 		// has no body: reading it would wait on the raw connection.
 		if response.StatusCode != http.StatusSwitchingProtocols {
@@ -537,9 +535,9 @@ func (client *webhookDeliveryClient) Deliver(ctx context.Context, decryptedURL s
 
 // ntfyTagsForReminderType maps a reminder kind to an ntfy tag list. The tags
 // are ntfy emoji shortcodes rendered as the notification icon — drop_of_blood (🩸) for
-// a period reminder, sparkles (✨) for ovulation — and are cosmetic only: an
-// unknown kind, or a client without the shortcode, degrades to plain tag text
-// in the notification, never a failed delivery.
+// a period reminder and for any kind not listed here, sparkles (✨) for
+// ovulation — and are cosmetic only: a client without the shortcode shows plain
+// tag text in the notification, never a failed delivery.
 //
 // Both cycle-day kinds take a neutral calendar icon: a pill would name a
 // medication on a lock screen the label opt-in was meant to keep it off.
@@ -587,7 +585,7 @@ func isConnectionWriteError(err error) bool {
 var metadataV4Net = mustParseWebhookCIDR("169.254.0.0/16")
 
 // metadataV4IPs are the metadata endpoints outside link-local: Azure WireServer
-// (168.63.129.16, a public address, so the private gate alone never covers it),
+// (168.63.129.16, a public address, so no private range covers it),
 // Oracle Cloud (192.0.0.192) and Alibaba Cloud (100.100.100.200).
 var metadataV4IPs = []net.IP{
 	net.ParseIP("168.63.129.16"),
@@ -661,11 +659,10 @@ var thisNetworkNet = mustParseWebhookCIDR("0.0.0.0/8")
 var nat64LocalUseNet = mustParseWebhookCIDR("64:ff9b:1::/48")
 
 // specialPurposeNets are the IANA special-purpose prefixes that are NOT globally
-// reachable and that none of the named rules above already covers. The gate used
-// to know only the ranges someone had reported, so the ones nobody had named were
-// delivered to as if they were the public internet — RFC 2544 benchmarking space
-// and the reserved 240.0.0.0/4 route on real networks, and 192.0.0.0/24 carries
-// live protocol machinery. Each is terminal: the whole prefix is refused, no
+// reachable and that none of the named rules above already covers. They are not
+// the public internet: RFC 2544 benchmarking space and the reserved 240.0.0.0/4
+// route on real networks, and 192.0.0.0/24 carries live protocol machinery.
+// Each is terminal: the whole prefix is refused, no
 // unwrapping, because no owner endpoint can legitimately live inside one.
 //
 //   - 192.0.0.0/24 IETF protocol assignments (RFC 6890), which contains DS-Lite
@@ -713,12 +710,11 @@ var specialPurposeNets = []*net.IPNet{
 
 // The IPv6 transition prefixes whose addresses EMBED an IPv4 destination. On a
 // network that routes the form, the packet reaches the embedded IPv4 — so the
-// embedded address, not the IPv6 wrapper, decides internal reachability, exactly as
-// it already did for NAT64. Handling one form and not the rest is what made the
-// omission a defect (GHSA-hg2x-v5cc-m384): 2002:7f00:1:: is 127.0.0.1 spelled
-// differently. Each is decoded rather than blocked wholesale, so the NAT64 rule
-// generalizes unchanged — a wrapper around a PRIVATE v4 is blocked, a wrapper
-// around a PUBLIC v4 stays allowed.
+// embedded address, not the IPv6 wrapper, decides internal reachability. Every
+// form must be handled, not NAT64 alone (GHSA-hg2x-v5cc-m384): 2002:7f00:1:: is
+// 127.0.0.1 spelled differently. Each is decoded rather than blocked wholesale:
+// a wrapper around a PRIVATE v4 is blocked, a wrapper around a PUBLIC v4 stays
+// allowed.
 var (
 	// nat64WellKnownNet is the RFC 6052 NAT64 well-known prefix; v4 in bytes 12-15.
 	nat64WellKnownNet = mustParseWebhookCIDR("64:ff9b::/96")
@@ -730,8 +726,8 @@ var (
 	teredoNet = mustParseWebhookCIDR("2001::/32")
 	// ipv4CompatibleNet is RFC 4291's deprecated IPv4-compatible form; v4 in bytes
 	// 12-15. It also contains :: and ::1, which is why the terminal classifications
-	// in isPrivateIP must run BEFORE any unwrapping: decoding ::1 first would yield
-	// 0.0.0.1 and turn IPv6 loopback into a public address.
+	// in isPrivateIP run BEFORE any unwrapping: decoding ::1 first would yield
+	// 0.0.0.1, which only the 0.0.0.0/8 rule keeps refused.
 	ipv4CompatibleNet = mustParseWebhookCIDR("::/96")
 	// ipv4TranslatedNet is the RFC 2765 SIIT IPv4-translated form (::ffff:0:0:0/96);
 	// v4 in bytes 12-15. Distinct from IPv4-MAPPED (::ffff:0:0/96), which Go's
@@ -798,19 +794,15 @@ func embeddedIPv4s(ip net.IP) []net.IP {
 // unspecified address, RFC 6598 CGNAT space (100.64.0.0/10, which
 // net.IP.IsPrivate() omits), RFC 1122 "this network" (0.0.0.0/8), deprecated IPv6
 // site-local (fec0::/10), the RFC 8215 local-use NAT64 block, every remaining IANA
-// special-purpose prefix that is not globally reachable (specialPurposeNets), and
-// any IPv6 transition form (embeddedIPv4s) wrapping an IPv4 that is itself
-// private.
+// special-purpose prefix that is not globally reachable (specialPurposeNets),
+// cloud metadata (isMetadataIP), and any IPv6 transition form (embeddedIPv4s)
+// wrapping an IPv4 that is itself private.
 //
 // The terminal classifications run FIRST and unwrapping only afterwards, because
 // :: and ::1 sit inside the IPv4-compatible prefix ::/96: an unwrap-first
-// classifier decodes IPv6 loopback to 0.0.0.1, which is how the remedy first
-// proposed for this class turned two deprecated bypasses into a live loopback one.
-//
-// Measured, so the comment does not overstate the test: inverting the two halves
-// today does NOT move ::1, because 0.0.0.1 lands in the 0.0.0.0/8 rule two lines
-// up and is refused there instead. The ordering is therefore defence in depth
-// rather than the thing currently holding ::1 — it is what keeps ::1 refused if
+// classifier decodes IPv6 loopback to 0.0.0.1. Inverting the two halves does
+// NOT by itself let ::1 through, because 0.0.0.1 lands in the 0.0.0.0/8 rule.
+// The ordering is therefore defence in depth: it is what keeps ::1 refused if
 // that /8 rule is ever narrowed. Keep both; neither alone is the guarantee.
 func isPrivateIP(ip net.IP) bool {
 	if ip.IsLoopback() || ip.IsPrivate() ||

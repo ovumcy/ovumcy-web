@@ -26,8 +26,8 @@ type calendarFeedRestoreFenceAppState interface {
 
 // calendarFeedRestoreFenceUserStore is the bulk writes the fence performs when
 // it cannot prove the database is the one this instance last ran with: the
-// feed disarm on every such boot, and the session and webhook revocation on a
-// boot that sees a restore (ContinuityBroken).
+// feed disarm on every such boot, and the session, webhook and local-password
+// revocation on a boot that sees a restore (ContinuityBroken).
 type calendarFeedRestoreFenceUserStore interface {
 	DisarmAllCalendarFeedTokens(ctx context.Context) (int64, error)
 	RevokeRestoredAccess(ctx context.Context, newSessionEpoch string) (models.RestoreRevocationCounts, error)
@@ -43,7 +43,7 @@ type calendarFeedRestoreFenceAnchor interface {
 }
 
 // calendarFeedFenceFirstBootPrefix marks a file token written by a first boot
-// that has not yet stored its database half (WEB-456). The prefix is outside
+// that has not yet stored its database half. The prefix is outside
 // the token alphabet, so no completed token carries it. See record.
 const calendarFeedFenceFirstBootPrefix = "first-boot-pending:"
 
@@ -71,7 +71,8 @@ type CalendarFeedRestoreFenceOutcome struct {
 	// booted this way, which is what lets the first boot that finally has a
 	// fence — with both halves empty — tell this history from a fresh
 	// installation. All of that is Enforce's; from EnforceRequired the same
-	// outcome means nothing was written at all, because the boot is refused.
+	// outcome means nothing was disarmed, dropped or stamped, because the boot
+	// is refused.
 	Unanchored bool
 	// UnanchoredCause carries why, for the startup line only. Never nil when
 	// Unanchored is true.
@@ -107,12 +108,12 @@ type CalendarFeedRestoreFenceOutcome struct {
 	UnanchoredHistory bool
 	// DisarmedFeeds counts the armed rows this pass cleared.
 	DisarmedFeeds int64
-	// Revoked counts what a ContinuityBroken pass revoked beside the feeds
-	// (WEB-399): every account's sessions, and every stored webhook endpoint.
-	// Both live in columns a restore rolls back — auth_session_version and the
-	// webhook revocation epoch — so a restore would otherwise validate every
-	// cookie minted before its backup point again and deliver to endpoints the
-	// owners removed after it. Zero on every other outcome.
+	// Revoked counts what a ContinuityBroken pass revoked beside the feeds:
+	// every account's sessions, every stored webhook endpoint and the local
+	// passwords. A restore rolls all of them back, so it would otherwise validate
+	// every cookie minted before its backup point again, deliver to endpoints the
+	// owners removed after it and accept a password reset away since. Zero on
+	// every other outcome.
 	Revoked models.RestoreRevocationCounts
 }
 
@@ -123,10 +124,9 @@ type CalendarFeedRestoreFenceOutcome struct {
 // that copy is inside the dump a restore replaces. Restoring a backup taken
 // before a revocation brings back the feed columns and the epoch together, so
 // the two agree, nothing is disarmed, and the subscribe URL the owner revoked
-// serves the calendar again. The documented answer used to be a step in the
-// operator's post-restore checklist; containment that holds only while an
-// operator remembers a manual step is a defect (docs/SECURITY_INVARIANTS.md →
-// Calendar feed subscription).
+// serves the calendar again. A step in the operator's post-restore checklist is
+// no answer: containment that holds only while an operator remembers a manual
+// step is a defect (docs/SECURITY_INVARIANTS.md → Calendar feed subscription).
 //
 // So the fence keeps its second half outside the database, in a file the
 // operator mounts from a directory no database backup carries. Both halves hold
@@ -174,7 +174,7 @@ type CalendarFeedRestoreFence struct {
 // protected row write, or "" when it records none: no fence is configured, or
 // a disagreement already in place waives the record (refusalWaiver).
 //
-// One transaction carrying both is what closes the backup window (WEB-505): a
+// One transaction carrying both is what closes the backup window: a
 // consistent snapshot either predates it — the old marker beside the old row,
 // while the file already holds the new token, which the next boot reads as a
 // restore — or follows it, where marker and row moved together. A snapshot
@@ -205,21 +205,20 @@ func NewCalendarFeedRestoreFence(appState calendarFeedRestoreFenceAppState, user
 //
 // Ordering: every disarm and revocation runs BEFORE the DATABASE half of the
 // new token is recorded, so a crash in between re-runs the pass on the next
-// boot instead of recording a fence whose revocation never happened. The file
-// is written first — after the revocations on the unanchored and first-boot
-// paths, before them on the ContinuityBroken path (revokeRestored says why) —
-// and either way a crash after it leaves the halves disagreeing, which re-runs
-// the pass, while the reverse would record agreement the file never reached.
+// boot instead of recording a fence whose revocation never happened. On the
+// ContinuityBroken path the file is written before the revocations
+// (revokeRestored says why), so a crash after it leaves the halves disagreeing,
+// which re-runs the pass, while recording the database half first would record
+// agreement the file never reached.
 func (fence *CalendarFeedRestoreFence) Enforce(ctx context.Context) (CalendarFeedRestoreFenceOutcome, error) {
 	return fence.enforce(ctx, false)
 }
 
 // EnforceRequired is Enforce for a boot that refuses to start unanchored (no
 // CALENDAR_FEED_FENCE_OPTOUT). Every anchor failure returns the Unanchored
-// outcome with NOTHING written in either half: no disarm, no dropped token, no
-// stamp (WEB-427). A refused boot serves nothing, so it has nothing to
-// contain, while a stamp it left would make the first boot after the operator
-// fixes the mount read the gap as a restore and revoke every session, webhook
+// outcome with no disarm, no dropped token and no stamp. A refused boot serves
+// nothing, so it has nothing to contain, while a stamp it left would make the
+// first boot after the operator fixes the mount read the gap as a restore and revoke every session, webhook
 // and local password on the instance. Every path that can reach the unanchored
 // outcome writes the file half before anything else, so the failure is found
 // before the first database write — except a first boot's final file write,
@@ -276,7 +275,7 @@ func (fence *CalendarFeedRestoreFence) enforce(ctx context.Context, refuseUnanch
 	if continuityHolds(anchorFound, storedFound, anchored, stored) {
 		// A readable fence is not a writable one: a volume restored or re-owned
 		// read-only for the app user boots clean and then refuses every webhook,
-		// feed, sign-out and credential write (#1321). Writing the same token back
+		// feed, sign-out and credential write. Writing the same token back
 		// proves the file half at boot, where the refusal names its cause, without
 		// minting a new token.
 		if err := fence.writeAnchorRetrying(ctx, anchored); err != nil {
@@ -293,21 +292,21 @@ func (fence *CalendarFeedRestoreFence) enforce(ctx context.Context, refuseUnanch
 // revokeRestored is every ContinuityBroken boot's answer: disarm every armed
 // feed, then revoke every session and clear every webhook endpoint, and only
 // then record the new token. Feeds are not the only revocation a restore rolls
-// back (WEB-399): a sign-out, password change, operator reset or account
+// back: a sign-out, password change, operator reset or account
 // deletion is recorded in auth_session_version or in the row itself, and a
 // webhook removal in webhook_config_version, all inside the dump. Nothing in
 // the restored rows says which of those happened after the backup point, so
-// all of them are revoked, as all feeds are. Local passwords go too (WEB-408):
+// all of them are revoked, as all feeds are. Local passwords go too:
 // a forced reset after the backup point is undone by the restore, and the
 // compromised hash it replaced would sign in again.
 //
 // The new token reaches the FILE half before anything is revoked, and the
 // database half only after. A crash anywhere in between leaves the halves
-// disagreeing, so the next boot re-runs this pass, as before. What the order
+// disagreeing, so the next boot re-runs this pass. What the order
 // adds is that the revocation happens once: an anchor that reads but cannot be
 // written degrades to the unanchored outcome here, before any revocation,
 // instead of revoking and then failing to record — which, on a fence volume
-// that is configured but missing, used to repeat the whole revocation on every
+// that is configured but missing, would repeat the whole revocation on every
 // start, and with passwords in it would lock every owner out on every start.
 // That degraded boot is refused outright, writing nothing (EnforceRequired),
 // unless CALENDAR_FEED_FENCE_OPTOUT accepts the residual; with the opt-out it
@@ -362,9 +361,9 @@ func (fence *CalendarFeedRestoreFence) revokeRestored(ctx context.Context, outco
 //   - Configured but unwritable — a broken mount, a full disk, a transient I/O
 //     error. The write is retried as in AdvanceOrRefuse, and when every attempt
 //     fails nothing is recorded and ErrCalendarFeedFenceWriteFailed is
-//     returned, so the caller refuses its own write (WEB-414): the row never
+//     returned, so the caller refuses its own write: the row never
 //     moves, so there is nothing a restore could undo. A file that reads as
-//     absent or cannot be read is refused the same way (WEB-469): an unmounted
+//     absent or cannot be read is refused the same way: an unmounted
 //     fence volume reads as absent, and once mounted again its old token agrees
 //     with a restored pre-revocation backup. Only a disagreement the next boot
 //     keeps whatever a restore does lets the write proceed (refusalWaiver).
@@ -408,7 +407,7 @@ func (fence *CalendarFeedRestoreFence) Advance(ctx context.Context, commit Calen
 // It retries a failed file write a bounded number of times
 // (calendarFeedFenceWriteRetryDelays), so a momentary ENOSPC or EIO does not
 // cost an owner a refused sign-out. When every attempt fails it refuses
-// exactly as Advance does (WEB-464): nothing written in either
+// exactly as Advance does: nothing written in either
 // half, ErrCalendarFeedFenceWriteFailed returned, and the caller's row write
 // must not run. Moving the database half alone is NOT safe here: a backup
 // taken before this write carries the old token in app_state, the file still
@@ -424,7 +423,7 @@ func (fence *CalendarFeedRestoreFence) Advance(ctx context.Context, commit Calen
 // failure after the file moved is answered as Advance's is, wrapped in
 // ErrCalendarFeedFenceHalfAdvanced only when the halves are left disagreeing.
 //
-// Concurrent calls are NOT coalesced (WEB-505): a batch that shared one token
+// Concurrent calls are NOT coalesced: a batch that shared one token
 // would let its members commit their rows after the token reached the
 // database, which is the backup window this method closes. Each caller writes
 // its own token and runs its own transaction under writing, one at a time. The
@@ -485,7 +484,7 @@ func (fence *CalendarFeedRestoreFence) advanceLocked(ctx context.Context, diverg
 			if !waived {
 				// The refusal reaches the owner as a generic save failure and the
 				// audit line as that failure's reason; this line is the only place
-				// an operator learns the fence volume is what refused (#1321).
+				// an operator learns the fence volume is what refused.
 				log.Printf("calendar feed restore fence refused a write: %s", logsafe.Error(writeErr))
 				return &CalendarFeedFenceStepError{Sentinel: ErrCalendarFeedFenceWriteFailed, Cause: writeErr}
 			}
@@ -534,8 +533,8 @@ func (fence *CalendarFeedRestoreFence) commitAfterFile(ctx context.Context, toke
 // boot, an unfinished first boot); the database half moves alone there. A
 // file that reads as absent is NOT one — an unmounted fence volume reads
 // exactly so, and once it is mounted again its old token agrees with a
-// restored pre-write backup — and neither is a read that failed outright
-// (WEB-464), unless the database half is already gone: an unanchored opt-out
+// restored pre-write backup — and neither is a read that failed outright,
+// unless the database half is already gone: an unanchored opt-out
 // boot drops it, and with no token there is nothing a restore could make
 // agree. A waiver over a dropped database half records nothing, because a
 // recorded token would make the next write refuse; an unfinished first boot,
@@ -590,9 +589,9 @@ func (fence *CalendarFeedRestoreFence) writeAnchorRetrying(ctx context.Context, 
 // wraps the anchor error.
 var ErrCalendarFeedFenceWriteFailed = errors.New("calendar feed restore fence: could not write the fence file")
 
-// ErrCalendarFeedFenceUnreachable is returned by ConfirmAdvances and by a
-// confirmed advance when this process cannot prove it is reading and writing
-// the SAME anchor the server does: CALENDAR_FEED_FENCE_PATH unset, no mount
+// ErrCalendarFeedFenceUnreachable is returned by ConfirmAdvances,
+// CheckContinuity and a confirmed advance when this process cannot prove it is
+// reading and writing the SAME anchor the server does: CALENDAR_FEED_FENCE_PATH unset, no mount
 // behind it, or any other anchor failure, including one surfaced by the read
 // half. It always wraps the underlying cause.
 //
@@ -605,9 +604,9 @@ var ErrCalendarFeedFenceWriteFailed = errors.New("calendar feed restore fence: c
 // never runs the caller's commit, and the caller refuses the operation.
 var ErrCalendarFeedFenceUnreachable = errors.New("calendar feed restore fence: could not confirm continuity")
 
-// ErrCalendarFeedFenceMarkerUnavailable is returned by ConfirmAdvances and by a
-// confirmed advance when the DATABASE half could not be read. It is kept apart
-// from ErrCalendarFeedFenceUnreachable because the operator remedy differs —
+// ErrCalendarFeedFenceMarkerUnavailable is returned by ConfirmAdvances,
+// CheckContinuity and a confirmed advance when the DATABASE half could not be
+// read. It is kept apart from ErrCalendarFeedFenceUnreachable because the operator remedy differs —
 // this is the database not answering, not a path that is unset or unmounted —
 // and because, like that error, it guarantees nothing was written in either
 // half. It always wraps the storage error.
@@ -663,7 +662,7 @@ func isCalendarFeedFenceOutcome(err error) bool {
 // operator remedy differs by shape: both false means the server has not booted
 // with this fence since it last held a token — never at all, an unfenced start
 // dropped the database half and the file went with the volume, or a first boot
-// left its pending pair unfinished (WEB-456) — and
+// left its pending pair unfinished — and
 // arming it is Enforce's job on that next boot, never this method's — while any
 // other combination is the same disagreement a restored backup produces. Either way the confirmed form writes
 // nothing: a caller that cannot prove continuity must refuse, not guess which
@@ -689,12 +688,12 @@ func (err *CalendarFeedFenceContinuityError) Error() string {
 // gives.
 //
 // It refuses, writing nothing, unless the anchor can be read AND the two
-// halves already hold the SAME token — the one condition Enforce calls a
-// no-op — and only then marks the fence confirmed. It advances nothing itself:
-// the operator's write advances the fence from inside its repository, as the
+// halves already hold the SAME token — the one condition under which Enforce
+// mints and revokes nothing — and only then marks the fence confirmed. It
+// advances nothing itself: the operator's write advances the fence from inside its repository, as the
 // server's writes do, so the marker commits in that write's own transaction
-// (advanceConfirmedLocked). An advance that ran here, ahead of the write and
-// in its own commit, is the backup window WEB-505 closes.
+// (advanceConfirmedLocked). An advance run here, ahead of the write and
+// in its own commit, would open a backup window.
 func (fence *CalendarFeedRestoreFence) ConfirmAdvances(ctx context.Context) error {
 	fence.writing.Lock()
 	defer fence.writing.Unlock()
@@ -735,8 +734,7 @@ func (fence *CalendarFeedRestoreFence) advanceConfirmedLocked(ctx context.Contex
 // for the same states, and nothing written in either half on any outcome. It
 // is for a process that must not act on a database the server has not yet
 // booted over since a restore — `ovumcy notify`, whose delivery would reach a
-// webhook endpoint that only the server's ContinuityBroken pass clears
-// (WEB-408).
+// webhook endpoint that only the server's ContinuityBroken pass clears.
 func (fence *CalendarFeedRestoreFence) CheckContinuity(ctx context.Context) error {
 	fence.writing.Lock()
 	defer fence.writing.Unlock()
@@ -768,11 +766,10 @@ func (fence *CalendarFeedRestoreFence) confirmContinuity(ctx context.Context) er
 }
 
 // continuityHolds reports whether the two fence halves already prove
-// continuity: both hold a token, and it is the SAME one. Enforce treats this
-// as its no-op case; the confirmed form treats anything else — either half
-// missing, or both present but different — as a refusal. The two calls are a
-// De Morgan pair over the same three facts, spelled out here once so they
-// cannot drift apart.
+// continuity: both hold a token, and it is the SAME one. Enforce then only
+// writes that token back; the confirmed form treats anything else — either half
+// missing, or both present but different — as a refusal. Both read the rule
+// here so they cannot drift apart.
 func continuityHolds(anchorFound, storedFound bool, anchored, stored string) bool {
 	return anchorFound && storedFound && anchored == stored
 }
@@ -808,10 +805,10 @@ func (fence *CalendarFeedRestoreFence) readAnchor() (anchored string, found bool
 // missing directory reads as "no token" and only fails on write.
 //
 // The file half is written twice: first as a PENDING token, then — after the
-// database half holds the token — as the token itself (WEB-456). A lone file
+// database half holds the token — as the token itself. A lone file
 // token beside an empty database is what restoring a pre-fence backup looks
 // like, so a first boot that wrote the plain token and then failed its database
-// write left the next boot revoking every session, webhook and local password
+// write would leave the next boot revoking every session, webhook and local password
 // on an instance that never served. A pending token reads as "no file token
 // yet" instead: beside an empty, unstamped database the next boot is a first
 // boot again; beside the very token it carries, the next boot only finishes
@@ -890,10 +887,11 @@ func (fence *CalendarFeedRestoreFence) storeToken(ctx context.Context, outcome C
 // no fence configured can advance either half (Advance records nothing when not
 // configured), so a backup taken then, restored beside the untouched file,
 // compares equal and the stamp is never consulted. A fence that is configured
-// but unusable is the other flavour of unanchored: there Advance refuses every
-// owner feed change while AdvanceOrRefuse and AdvanceOrDiverge, over halves
-// that already disagree, move the database half alone, so the
-// gap either changed nothing or left a disagreement the next fenced boot reads. The drop still runs for that flavour, on purpose — the two are
+// but unusable is the other flavour of unanchored: there, over halves that
+// agree, Advance and AdvanceOrRefuse refuse and AdvanceOrDiverge moves the
+// database half alone, and halves that already disagree stay so, so the gap
+// either changed nothing or left a disagreement the next fenced boot reads. The
+// drop still runs for that flavour, on purpose — the two are
 // told apart only by the error, and a drop keyed on it would leave the file
 // agreeing with a database half nothing wrote across a gap the pass just
 // declared it could not vouch for. With the database half gone, the file's return

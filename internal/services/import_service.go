@@ -503,11 +503,11 @@ func reconcileSymptoms(ctx context.Context, symptoms ImportSymptomReconciler, us
 //
 // Existing days are found with a single range read spanning the planned dates
 // rather than one lookup per day, and the new rows are inserted with one batched
-// Create instead of one INSERT per day — turning the previous O(n) round trips
-// (up to ~40k for a full MaxImportEntries restore) into a bounded handful, plus
-// one update for each placeholder. The planner has already de-duplicated calendar days within the file, so the
-// existing-day set alone decides skip-vs-insert. Counting is derived from slice
-// lengths (not incremented in place) so a SQLITE_BUSY retry of the enclosing
+// Create instead of one INSERT per day, so the round trips stay a bounded
+// handful even for a full MaxImportEntries restore, plus one update for each
+// placeholder. The planner has already de-duplicated calendar days within the
+// file, so the existing-day set alone decides skip-vs-insert. Counting is
+// derived from slice lengths (not incremented in place) so a SQLITE_BUSY retry of the enclosing
 // transaction recomputes clean totals instead of doubling them.
 func (service *ImportService) writeDays(ctx context.Context, userID uint, planned []plannedImportDay, listed []ExportCustomSymptom, onboardingStart *time.Time, now time.Time, location *time.Location) (ImportResult, error) {
 	if len(planned) == 0 && len(listed) == 0 && onboardingStart == nil {
@@ -587,7 +587,7 @@ func (service *ImportService) writeDays(ctx context.Context, userID uint, planne
 				SymptomIDs:      symptomIDs,
 				Notes:           day.input.Notes,
 				// The export carries no provenance, so an imported day is the
-				// owner's own record (WEB-282).
+				// owner's own record.
 				AutoFilled: autoFilledMark(false),
 			}
 			if row, found := stored.placeholders[CalendarDayKey(day.dayStart)]; found {
@@ -734,11 +734,6 @@ func periodClusterIndexOf(clusters []periodCluster, day time.Time) int {
 	return -1
 }
 
-// resolveImportSymptomIDs turns the exported symptom representation back into
-// owner-scoped symptom IDs: built-in flags map through exportSymptomColumn to
-// the matching catalog entry, and each custom name resolves through the
-// (already reconciled) name index. All IDs originate from the owner's own
-// catalog, so no cross-account reference is possible.
 // importCustomSymptomDropped reports whether a day names a custom symptom that
 // reconcileSymptoms refused, so the day is written without that link.
 func importCustomSymptomDropped(otherNames importSymptomNames, catalogByKey map[string]uint) bool {
@@ -751,6 +746,11 @@ func importCustomSymptomDropped(otherNames importSymptomNames, catalogByKey map[
 	return dropped
 }
 
+// resolveImportSymptomIDs turns the exported symptom representation back into
+// owner-scoped symptom IDs: built-in flags map through exportSymptomColumn to
+// the matching catalog entry, and each custom name resolves through the
+// (already reconciled) name index. All IDs originate from the owner's own
+// catalog, so no cross-account reference is possible.
 func resolveImportSymptomIDs(flags ExportSymptomFlags, otherNames importSymptomNames, builtins []models.SymptomType, catalogByKey map[string]uint) []uint {
 	set := make(map[uint]struct{})
 

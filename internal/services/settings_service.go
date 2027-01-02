@@ -133,8 +133,8 @@ type CycleSettingsUpdate struct {
 type SettingsService struct {
 	users SettingsUserRepository
 	// reauthPolicy budgets the password re-authentication that gates erasure
-	// and password change. It is created here rather than injected so the
-	// budget is in force for every SettingsService, wired or not — a missing
+	// and password change. NewSettingsService creates it rather than taking it
+	// injected so the budget is in force wired or not — a missing
 	// bootstrap call degrades to a private limiter and IP-only keying instead
 	// of silently removing the control.
 	reauthPolicy    *AuthAttemptPolicy
@@ -237,8 +237,10 @@ func (service *SettingsService) ConfigureReauthAttempts(secretKey []byte, limite
 }
 
 // VerifyReauthPassword is VerifyReauth against the settings.reauth budget: the
-// verify step every password-gated settings action uses. The budget is checked
-// before the compare, so an exhausted budget refuses the correct password too. A
+// verify step of the password-gated settings actions other than the 2FA disable
+// and the password change, which spend the same budget through their own calls.
+// The budget is checked before the compare, so an exhausted budget refuses the
+// correct password too. A
 // blank submission is uncounted; a wrong password and the no-local-password
 // refusal (empty hash or local_auth_enabled=false) both spend an equalized
 // bcrypt and draw the budget. Like VerifyReauth it never resets: it hands back
@@ -318,7 +320,7 @@ const SettingsReminderUpdatedStatus = "reminders_updated"
 var ErrReminderLeadDaysOutOfRange = errors.New("reminder lead days out of range")
 
 // SaveReminderLeadDays persists the owner's shared reminder lead window
-// (users.reminder_lead_days, issue #123) scoped to userID. A raw value outside
+// (users.reminder_lead_days) scoped to userID. A raw value outside
 // [MinReminderLeadDays, MaxReminderLeadDays] is REFUSED with
 // ErrReminderLeadDaysOutOfRange and nothing is written, so an owner who typed
 // 40 is not told "saved" while 14 was stored. The webhook-settings bundle keeps
@@ -383,8 +385,8 @@ func (service *SettingsService) SaveShownReminderLeadDays(ctx context.Context, u
 // Declared as a var for the same test-substitution reason as
 // equalizeAuthCredentialsTiming: tests replace it with an invocation counter
 // instead of measuring wall-clock time. Production code never reassigns this.
-// It spends through authTimingEqualizerCompare, the seam the login and
-// registration equalizers share, so one recorder drives all three bodies.
+// It spends through authTimingEqualizerCompare, the seam the login,
+// registration and recovery equalizers share, so one recorder drives every body.
 var equalizeSettingsReauthTiming = func(password string) {
 	// One comparison per candidate, as the real compare (matchPasswordHash).
 	for _, candidate := range passwordCandidates(password) {
@@ -396,7 +398,7 @@ var equalizeSettingsReauthTiming = func(password string) {
 // AuthenticateCredentials refuses an account whose local_auth_enabled is off
 // even when a hash is stored, so a re-auth must not accept that hash either:
 // the account is answered as having no local password, through the same
-// equalized branch as an empty hash (WEB-112).
+// equalized branch as an empty hash.
 func reauthPasswordHash(user *models.User) string {
 	if user == nil || !user.LocalAuthEnabled {
 		return ""

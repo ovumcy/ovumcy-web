@@ -11,10 +11,10 @@ import (
 //
 // NextPeriodEstimatePaused reports that the running cycle is long enough
 // (DashboardCycleOverdue: past its own cycle length by more than a week)
-// that no next-period window is shown at all: every Display* field it would have
-// filled is cleared, and the surfaces derived from them — the status header slot,
-// the reminder banner — say so instead of naming a date. The cycle day and the
-// late-cycle notice carry the state on their own.
+// that no next-period window is shown at all: every projected Display* field is
+// cleared (a confirmed ovulation day stays), and the surfaces derived from them
+// — the status header slot, the reminder banner — say so instead of naming a
+// date. The cycle day and the late-cycle notice carry the state on their own.
 //
 // AwaitingFirstCycle reports the earliest data tier — no completed cycle yet —
 // which decides how much detail the header may show (DashboardAwaitingFirstCycle).
@@ -85,12 +85,12 @@ type DashboardCycleContext struct {
 
 // DashboardMovedWindowVerdict says whether the published stats re-read today
 // against a window that rolled forward (reconcileMovedWindow), and the phase
-// that reading named. The dashboard and the stats page used to read the status
-// off the running cycle's window and the phase off the hero ribbon, so on the
-// days the ovulation had rolled the header said "luteal, outside the estimated
-// window" while the API and the calendar called today fertile — and, past
-// 9999-12-31, kept naming a status for a window no surface publishes. The hero
-// takes the phase from here so its header names the published one.
+// that reading named. With the status read off the running cycle's window and
+// the phase off the hero ribbon, on the days the ovulation has rolled the header
+// would say "luteal, outside the estimated window" while the API and the
+// calendar call today fertile — and, past 9999-12-31, name a status for a window
+// no surface publishes. The hero takes the phase from here so its header names
+// the published one.
 type DashboardMovedWindowVerdict struct {
 	Reconciled   bool
 	CurrentPhase string
@@ -125,7 +125,7 @@ func DashboardPredictionDisabled(user *models.User) bool {
 	return user != nil && user.UnpredictableCycle
 }
 
-// DashboardCycleReferenceLength is the AVERAGE-first cycle length used only as a
+// DashboardCycleReferenceLength is the AVERAGE-first cycle length used as a
 // REFERENCE for the cycle-day-long and data-stale warnings (and the hero phase
 // ring), where "how far past the owner's typical run are we" is best captured by
 // the mean. It must NOT feed a displayed next-period/ovulation DATE — use
@@ -178,40 +178,39 @@ func DashboardProjectionCycleLength(user *models.User, stats CycleStats) int {
 // two real cycles into one enormous span, and that span lands in the same
 // recent-cycle window both statistics are computed over: three 28-day cycles
 // beside one 300-day gap average 96, four of them average 82, while the median
-// stays 28. Resolved against the average, this gate asked whether cycle day 61
-// was past 103, answered no, and every surface kept publishing dates rolled
-// forward from the 28 — a projection 33 days past the length that produced it,
-// presented as an estimate. Every published date is the projection length
+// stays 28. Resolved against the average, this gate would ask whether cycle day
+// 61 is past 103, answer no, and every surface would keep publishing dates
+// rolled forward from the 28 — a projection 33 days past the length that
+// produced it, presented as an estimate. Every published date is the projection length
 // rolled forward from the anchor, so that length is the one which can be shown
 // to have run out, and the gate may never answer later than it.
 //
 // Nor may it answer later than the average did. Where the median sits ABOVE the
 // mean (28/60/60: median 60, mean 49) the average is the shorter length, and it
 // is also the one the out-of-date check (DashboardCycleDataLooksStale) measures,
-// with no grace at all. Moving the gate onto the median there kept dates
-// published to cycle day 67 while the amber out-of-date banner had stood since
-// day 50 — eighteen days of a page contradicting itself, against seven before.
-// The shorter length holds that band to seven days at most for every history,
-// and leaves such a history exactly where it was: withheld from day 57, four
-// days before its projected date. Suppression is the floor, so the gate may
-// answer early and never late.
+// with no grace at all. A median-only gate there would keep dates published to
+// cycle day 67 while the amber out-of-date banner had stood since day 50 —
+// eighteen days of a page contradicting itself. The shorter length holds that
+// band to seven days at most for every history, and withholds such a history
+// from day 57, four days before its projected date. Suppression is the floor, so
+// the gate may answer early and never late.
 //
 // It introduces no cutoff of its own. WHICH spans stop counting as a cycle, and
 // what a long history should do to the reference set, is a clinical question this
 // gate does not answer and must not silently decide; reading the shorter length
 // gives the outlier no vote instead of ruling on it — at the cost of suppressing
-// (mean − median) days earlier than before for a right-skewed history, which is
-// the safe direction and is pinned as such in long_cycle_gate_test.go.
+// (mean − median) days earlier than an average-measured gate for a right-skewed
+// history, which is the safe direction and is pinned as such in long_cycle_gate_test.go.
 // DashboardCycleReferenceLength stays average-first and stays the displayed
 // reference, the hero's axis and the stale check's length, unchanged.
 //
-// This is the third medical-safety suppression signal, beside
+// This is a medical-safety suppression signal, beside
 // DashboardPredictionDisabled(user) and stats.PregnancyPaused: past this point
 // the projected period is more than a week behind today and the model has no
 // later one to offer but a whole-cycle roll, so every date it yields is
 // manufactured rather than estimated, and presenting one as a window is the
-// estimate-presented-as-fact the medical-safety invariant forbids. Every surface that shows a projected window gates on all three —
-// through PredictionsSuppressed, which is where the three now live together.
+// estimate-presented-as-fact the medical-safety invariant forbids. Every surface
+// that shows a projected window gates on it through PredictionsSuppressed.
 func DashboardCycleOverdue(user *models.User, stats CycleStats) bool {
 	return DashboardCycleDayLooksLong(stats.CurrentCycleDay, dashboardCycleOverdueLength(user, stats))
 }
@@ -246,17 +245,15 @@ func dashboardCycleOverdueLength(user *models.User, stats CycleStats) int {
 // (DashboardCycleOverdue). Any one of them withholds every projected date, on
 // every surface.
 //
-// It exists as one predicate because the three disjuncts had been written out
-// once per surface — the calendar grid, the .ics feed and the webhook pass each
-// carried their own copy — so a fourth suppression signal had to be found at
-// four sites, and the one that was missed (the completed-cycle floor below)
-// stayed missing silently. A new signal belongs here, never in a caller.
+// It exists as one predicate so that the disjuncts are not written out once per
+// surface, where a new signal has to be found at every site and a missed one
+// stays missing silently. A new signal belongs here, never in a caller.
 //
 // The fourth signal, DashboardAwaitingIrregularHistory, is the irregular-mode
-// thin-history tier. The dashboard has always answered it with "needs more
-// cycles" in place of both dates; the webhook, the .ics feed, the calendar grid
-// and the JSON overview read only this predicate, so until the signal lived here
-// they sent and painted the very dates the dashboard refused.
+// thin-history tier. The dashboard answers it with "needs more cycles" in place
+// of both dates; the webhook, the .ics feed, the calendar grid and the JSON
+// overview read this predicate, so without the signal here they would send and
+// paint the very dates the dashboard refuses.
 func PredictionsSuppressed(user *models.User, stats CycleStats) bool {
 	return DashboardPredictionDisabled(user) || stats.PregnancyPaused || DashboardCycleOverdue(user, stats) || DashboardAwaitingIrregularHistory(user, stats)
 }
@@ -269,7 +266,7 @@ func PredictionsSuppressed(user *models.User, stats CycleStats) bool {
 // overdue gate. A later period can only be rolled forward from that missed
 // start — a projection past its own reference range — so the calendar grid and
 // the .ics feed stop at the running cycle's period instead of drawing a chain
-// the pages beside them never name (WEB-376).
+// the pages beside them never name.
 //
 // The length is the overdue gate's (dashboardCycleOverdueLength, the shorter of
 // the projection and reference lengths), not the out-of-date band's average:
@@ -288,7 +285,7 @@ func ProjectionChainSuppressed(user *models.User, stats CycleStats) bool {
 // alike: the next cycle (N+1) only. Each chained cycle adds the per-cycle
 // spread (SD ~2-3 days) to the one before it, so by N+3 the error is wider than
 // the window itself — a projection past its own reference range, which the
-// medical-safety floor suppresses rather than qualifies (WEB-388). Irregular
+// medical-safety floor suppresses rather than qualifies. Irregular
 // range mode names its fertility as a range placed from the recorded start;
 // the cycle after it has no range of its own, so none is chained there.
 // Predicted periods are not bounded by this.
@@ -306,7 +303,7 @@ func chainedFertilityCycles(user *models.User, stats CycleStats) int {
 // right-skewed history (27/28/28/36, median 28, average 30) that is cycle days
 // 29 and 30: the next period was due without a logged start, and the ovulation
 // the projection rolls to belongs to a cycle anchored on that missed start, so
-// it is withheld like the out-of-date band withholds it (WEB-378). It answers
+// it is withheld like the out-of-date band withholds it. It answers
 // false from reference+1 on and once the overdue gate has withheld everything,
 // so one late day publishes one reason, and false where
 // DashboardCyclePastReferenceLength does: a pause or unpredictable-cycle mode
@@ -377,7 +374,7 @@ func FertilityProjectionSuppressed(user *models.User, stats CycleStats) bool {
 // as a new start (a forced "Mark anyway", spotting, a lone day). The running
 // projection then calls fertile the same day the log calls a period, and
 // either may be wrong, so the fertile window, the peak band and the ovulation
-// date are withheld while "menstrual" stays as recorded fact (WEB-434). The
+// date are withheld while "menstrual" stays as recorded fact. The
 // next-period estimate stays: it is anchored on the recorded start.
 func DashboardBleedingOutsideCycleStart(stats CycleStats) bool {
 	return stats.BleedingOutsideCycleStart
@@ -390,7 +387,7 @@ func DashboardBleedingOutsideCycleStart(stats CycleStats) bool {
 // does not rest on the slider. It also leaves out
 // DashboardBleedingOutsideCycleStart on purpose: that signal withholds the
 // projection because it contradicts a logged period, while today's egg-white
-// badge is itself a recorded observation and stays (WEB-458). Do not add it
+// badge is itself a recorded observation and stays. Do not add it
 // here: under bleeding outside the cycle start the badge stays, neutral. Every
 // other signal still holds the observation back.
 func FertilityObservationSuppressed(user *models.User, stats CycleStats) bool {
@@ -420,24 +417,22 @@ func DashboardCyclePastReferenceLength(user *models.User, stats CycleStats) bool
 
 // ConfirmedOvulationWithheld is the gate on the one fertility value that is not
 // a projection: the current cycle's ovulation day as the owner's own
-// temperatures confirm it (ConfirmedCurrentCycleOvulation). It is
-// FertilityProjectionSuppressed without the overdue signal, and the difference
-// is the whole point of a second predicate.
+// temperatures confirm it (ConfirmedCurrentCycleOvulation). It is narrower than
+// FertilityProjectionSuppressed; leaving out the overdue signal is the whole
+// point of a second predicate.
 //
 // DashboardCycleOverdue is a verdict on a LENGTH: the cycle has run past the
 // length every projected date is rolled forward from, so those dates are no
 // longer estimates. A day the detector read off recorded temperatures was never
 // rolled forward from that length, and the verdict says nothing about it —
-// withholding it there hid a recorded signal to make the page agree with a
-// verdict about another claim (25/28/28/45 at cycle day 36). What the confirmed
+// withholding it there would hide a recorded signal to make the page agree with
+// a verdict about another claim (25/28/28/45 at cycle day 36). What the confirmed
 // day DERIVES — the window ending on it and the fertility status — stays behind
 // the fertility gate on every surface; only the day itself outlives the overdue
 // gate, still worded as an estimate beside the disclaimer.
 //
-// The other three signals keep withholding it, unchanged: unpredictable-cycle
-// mode (recorded facts only), a pregnancy pause, and the first-cycle floor each
-// withheld the confirmed day before the overdue gate moved, and nothing here
-// shows that answer wrong.
+// Three signals do withhold it: unpredictable-cycle mode (recorded facts only),
+// a pregnancy pause, and the first-cycle floor.
 //
 // The one-or-two-completed-cycles tier (DashboardAwaitingMoreCycles) is not
 // among them, and that is the same call the irregular thin-history tier already
@@ -464,11 +459,10 @@ func ConfirmedOvulationWithheld(user *models.User, stats CycleStats) bool {
 // so the header withholds them until one cycle has been observed. The
 // next-period estimate stays: it carries its own estimate qualifier.
 //
-// The PHASE used to stay too, on the reasoning that phase is the axis orthogonal
-// to fertility (#416). That reasoning was about the taxonomy, not about where the
-// label comes from: resolveCyclePhase decides between follicular, ovulation and
-// luteal by comparing today against OvulationDate, so every phase but "menstrual"
-// spells out the very day this tier withholds. Past the menstrual card a
+// The PHASE is withheld with them. Phase is a separate axis from fertility in
+// the taxonomy, but not in where the label comes from: resolveCyclePhase decides
+// between follicular, ovulation and luteal by comparing today against
+// OvulationDate, so every phase but "menstrual" spells out the very day this tier withholds. Past the menstrual card a
 // suppressed tier gets no phase from either surface: published stats answer
 // "unknown", and the dashboard ribbon — which is drawn, not just read — answers
 // "withheld", the status that says the days are still there and their phase is
@@ -482,7 +476,7 @@ func DashboardAwaitingFirstCycle(stats CycleStats) bool {
 // the period length a projection would shade was read off logged period days,
 // not onboarding or a default. A cycle bounded only by the onboarding start
 // completes without a period day, so the cycle count alone is not enough. It is
-// the floor of the .ics feed's period-span opt-in (WEB-381): before it, a
+// the floor of the .ics feed's period-span opt-in: before it, a
 // multi-day span would be a window drawn from configuration, and the feed sends
 // the start day alone.
 func PeriodLengthObserved(stats CycleStats) bool {
@@ -551,7 +545,7 @@ type PredictionSuppression struct {
 // together: everywhere else they are read through the predicates.
 //
 // Reasons is ordered by the predicate the signal belongs to — the four
-// whole-projection signals first, the four fertility-only signals last — so a payload
+// whole-projection signals first, the five fertility-only signals last — so a payload
 // diffed between two releases moves only when the state does. A verdict may
 // carry no reason at all: neither predicate is suppressing, which is the
 // ordinary case.
@@ -648,26 +642,26 @@ func DashboardCycleStaleAnchor(user *models.User, stats CycleStats, today time.T
 // stats page and the published stats carry. A pregnancy pause and
 // unpredictable-cycle mode publish no projection for the data to be out of date
 // against, so they answer false before the length is measured; a surface that
-// skipped them raised the out-of-date banner, and the "unknown" phase and status
-// it forces, on an account another page called current.
+// skipped them would raise the out-of-date banner, and the "unknown" phase and
+// status it forces, on an account another page calls current.
 //
 // The length measured is the displayed reference, not the overdue gate's, on
 // purpose. It is a different question — "is this account's data out of date" —
-// and it carries no +7 grace, so moving it onto the shorter median flipped
-// ordinary right-skewed histories: 27/28/28/36 (mean 30, median 28) turned stale
-// on cycle day 29, forcing phase and fertility to unknown and raising the amber
-// out-of-date banner while the next-period date was still published. The gate
-// never measures a longer length than this one (dashboardCycleOverdueLength), so
-// the days on which the banner stands beside a published date number seven at
-// most, as they always did.
+// and it carries no +7 grace, so moving it onto the shorter median would flip
+// ordinary right-skewed histories: 27/28/28/36 (mean 30, median 28) would turn
+// stale on cycle day 29, forcing phase and fertility to unknown and raising the
+// amber out-of-date banner while the next-period date was still published. The
+// gate never measures a longer length than this one
+// (dashboardCycleOverdueLength), so the days on which the banner stands beside a
+// published date number seven at most.
 //
 // It IS the fertility signal (DashboardCyclePastReferenceLength), read off the
 // cycle day the stats carry — never re-measured from an anchor and a today of
-// its own. Measured separately, the two parted wherever the anchor and the
-// stats did: stats with no LastPeriodStart fell back to the user's stored start
-// and called the data out of date while the cycle day (0) withheld nothing, and
-// stats built on one day read against another today raised the flag a day
-// before the reason and the late notice. One payload then published
+// its own. Measured separately, the two would part wherever the anchor and the
+// stats do: stats with no LastPeriodStart would fall back to the user's stored
+// start and call the data out of date while the cycle day (0) withholds nothing,
+// and stats built on one day read against another today would raise the flag a
+// day before the reason and the late notice. One payload would then publish
 // `cycle_data_stale` beside a fertility half it had not withheld.
 func dashboardCycleDataStale(user *models.User, stats CycleStats) bool {
 	return DashboardCyclePastReferenceLength(user, stats)
@@ -795,7 +789,7 @@ func DashboardUpcomingPredictions(stats CycleStats, user *models.User, today tim
 	}
 
 	// The next period is the one that closes the RUNNING cycle, even once its
-	// expected day has passed: rolled with the anchor, every surface named a
+	// expected day has passed: rolled with the anchor, every surface would name a
 	// window a month out from cycle day m+1 until the overdue gate withheld it at
 	// m+8. Past that gate the date is never shown (PredictionsSuppressed). The
 	// ovulation keeps the roll below: a passed ovulation does belong to the next
@@ -805,8 +799,8 @@ func DashboardUpcomingPredictions(stats CycleStats, user *models.User, today tim
 	// window.OvulationDate is a UTC-midnight date-only value while today is a
 	// location-midnight working value, so the two are compared as calendar days
 	// rather than as instants: local midnight in a UTC-minus zone falls hours
-	// after UTC midnight of the same date, which read today's ovulation as past
-	// and rolled the anchor a full cycle forward (issue #48 class).
+	// after UTC midnight of the same date, which would read today's ovulation as
+	// past and roll the anchor a full cycle forward.
 	if window.Calculable && CalendarDaysBetween(window.OvulationDate, today) > 0 {
 		cycleStart = ShiftCycleStartToFutureOvulation(cycleStart, window.OvulationDate, cycleLength, today)
 		window = PredictCycleWindow(cycleStart, cycleLength, stats.LutealPhase)
@@ -862,8 +856,8 @@ func BuildDashboardCycleContext(user *models.User, logs []models.DailyLog, stats
 	// stands from whichever withholding verdict answers first: the out-of-date
 	// band (from L+1 the fertility half goes) or the overdue gate, asked against
 	// the gate's own length — the same DashboardCycleOverdue reads. Keyed on the
-	// displayed reference alone, an inflated mean withheld the window and left
-	// the notice invisible: a blank slot with nothing explaining it. The stale
+	// displayed reference alone, an inflated mean would withhold the window and
+	// leave the notice invisible: a blank slot with nothing explaining it. The stale
 	// check below measures the displayed reference (dashboardCycleDataStale says
 	// why).
 	//
@@ -951,10 +945,7 @@ func buildDashboardPredictionDisplay(user *models.User, logs []models.DailyLog, 
 	// pauseDashboardPredictionDisplay keeps the confirmed day and nothing else.
 	// dashboardOvulationInPast then reads the substituted date, so a confirmed
 	// ovulation already behind the owner is rendered as past instead of
-	// announced as upcoming — which is the whole defect: on the projected day
-	// itself the difference to today was zero, the anchor never shifted, and the
-	// line declared an ovulation the temperatures had placed several days
-	// earlier.
+	// announced as upcoming.
 	if confirmed, ok := ConfirmedCurrentCycleOvulation(user, logs, stats, today, location); ok {
 		display.ovulationDate = confirmed
 		display.ovulationConfirmed = true
@@ -984,10 +975,9 @@ func buildDashboardPredictionDisplay(user *models.User, logs []models.DailyLog, 
 
 // withholdThinHistoryNextPeriod clears the projected next-period band for the
 // irregular thin-history tier (DashboardAwaitingIrregularHistory), leaving only
-// the "needs more cycles" caption. The header used to name the median date
-// beside that caption, and a qualifier is not a substitute for withholding: the
-// webhook and the .ics feed read the same tier through PredictionsSuppressed
-// and send nothing, so the date had nowhere to agree with but the page.
+// the "needs more cycles" caption. A median date named beside that caption is
+// no substitute for withholding it: the webhook and the .ics feed read the same
+// tier through PredictionsSuppressed and send nothing.
 func withholdThinHistoryNextPeriod(display dashboardPredictionDisplay) dashboardPredictionDisplay {
 	display.nextPeriodStart = time.Time{}
 	display.nextPeriodEnd = time.Time{}
@@ -1000,7 +990,7 @@ func withholdThinHistoryNextPeriod(display dashboardPredictionDisplay) dashboard
 // The projection has nothing left to name here: the running cycle's period is
 // more than a week behind today, and the ovulation still rolls one whole cycle
 // at a time (ProjectCycleStart) — at cycle day 45 with a 28-day reference the
-// header used to name the anchor plus 56 days as confidently as it names
+// roll-forward would name the anchor plus 56 days as confidently as it names
 // tomorrow. A cycle that is already overdue carries no
 // evidence about when the next one starts, and presenting the roll-forward as a
 // window is exactly the estimate-presented-as-fact the medical-safety invariant
@@ -1012,9 +1002,9 @@ func withholdThinHistoryNextPeriod(display dashboardPredictionDisplay) dashboard
 // So does a CONFIRMED ovulation day. It was never derived from the projection:
 // the owner's own temperatures named it (ConfirmedCurrentCycleOvulation), and a
 // cycle running long is exactly the one where a late shift explains why. Clearing
-// it here withheld a recorded signal to make the page agree with a verdict about
-// a different claim — on 25/28/28/45 at cycle day 36 the day vanished from the
-// header the moment the length ran out. It keeps its
+// it here would withhold a recorded signal to make the page agree with a verdict
+// about a different claim — on 25/28/28/45 at cycle day 36 the day would vanish
+// from the header the moment the length ran out. It keeps its
 // estimate wording (the template names it with the same ovulation-estimate
 // string, and the page keeps its disclaimer); no window and no fertility status
 // come back with it.
@@ -1055,8 +1045,7 @@ type ProjectionRanges struct {
 // ResolveProjectionRanges is the one answer to "range or single date" for the
 // projection DashboardUpcomingPredictions names. The dashboard header, the
 // webhook reminder and the .ics feed all read it, so a surface cannot send one
-// day where the page shows a window: the in-app banner already refused to count
-// down to a range, while the reminder and the feed kept sending the median day.
+// day where the page shows a window.
 //
 // The next-period range is DashboardPredictionRange (irregular min/max, or the
 // regular StdDev span). The ovulation range exists only in irregular range mode
@@ -1106,8 +1095,8 @@ func finalizeDashboardPredictionDisplay(display dashboardPredictionDisplay) dash
 		// detected thermal shift is not that projection, and the calendar gates
 		// the same signal on FertilityProjectionSuppressed alone — which this
 		// cohort (irregular, one or two completed cycles) does not meet, so
-		// withholding here while the grid marks the day is the same divergence
-		// this pair of surfaces was just brought into agreement over.
+		// withholding here while the grid marks the day would make the two
+		// surfaces diverge.
 		//
 		// Keeping the date is only half of it: the dashboard template tests
 		// DisplayOvulationNeedsData BEFORE the branch that names a date, so the
@@ -1161,9 +1150,7 @@ func dashboardOvulationInPast(display dashboardPredictionDisplay, today time.Tim
 	// behind the owner is the normal
 	// state of every cycle from the shift until the next period, so reading it as
 	// that notice would raise a standing false alarm — for about a fortnight per
-	// cycle, on exactly the accounts whose data is best. DashboardUpcomingPredictions
-	// rolls a projected ovulation forward the moment it is past, which is why this
-	// branch had no other way to be true before the confirmed day reached it.
+	// cycle, on exactly the accounts whose data is best.
 	if display.ovulationConfirmed {
 		return false
 	}
@@ -1177,10 +1164,9 @@ func dashboardOvulationInPast(display dashboardPredictionDisplay, today time.Tim
 	// value — while today is a location midnight, so the two are compared as
 	// calendar days, exactly as the shift guard in DashboardUpcomingPredictions
 	// that decides this same date already does. As instants, local midnight in a
-	// UTC-minus zone falls hours after UTC midnight of the same date, which read
-	// the ovulation day itself as past and printed the amber "date is already in
-	// the past" notice beside the date the header had just named (issue #48
-	// class).
+	// UTC-minus zone falls hours after UTC midnight of the same date, which would
+	// read the ovulation day itself as past and print the amber "date is already
+	// in the past" notice beside the date the header names.
 	return !display.ovulationImpossible && !display.ovulationDate.IsZero() && CalendarDaysBetween(display.ovulationDate, today) > 0
 }
 
