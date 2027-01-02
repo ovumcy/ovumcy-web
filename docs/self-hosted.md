@@ -1126,7 +1126,7 @@ Data written under v3.0.0 after the backup is not carried back; it stays in the 
 
 Migrations are forward-only. There is no `down.sql` and no automated rollback path.
 
-**A downgrade is refused rather than allowed to run quietly.** A start whose database records migrations the binary does not carry ends with `refusing to start against a newer schema: the database records migration(s) … as applied`, naming them and the newest one the binary knows. Nothing is executed and the database is untouched: start the newer release again, or restore a backup taken before the upgrade. The check lives **in the binary being started**, and releases older than v2.0.0 do not have it.
+**A downgrade is refused rather than allowed to run quietly.** A start whose database records migrations the binary does not carry ends with `refusing to start against a newer schema: the database records migration(s) … as applied`, naming them and the newest one the binary knows. No migration runs and no stored data changes; at most the list of applied migrations gets checksums it lacked. Start the newer release again, or restore a backup taken before the upgrade. The check lives **in the binary being started**, and releases older than v2.0.0 do not have it.
 
 An additive migration (`ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...`, `CREATE TABLE IF NOT EXISTS ...`) is otherwise harmless in itself: an older binary ignores columns and tables it does not know. The cases that warrant operator attention are below; entries for migrations that shipped before v3.0.0 (up to `052`) are in [upgrade-history.md](upgrade-history.md#downgrading-past-a-migration-older-than-053).
 

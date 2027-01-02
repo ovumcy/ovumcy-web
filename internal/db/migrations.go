@@ -268,6 +268,11 @@ type tableColumnsBefore struct {
 	Columns []string
 }
 
+// refusedMigrationLeaves is what a refusal of one migration may say about the
+// database. Each migration commits on its own, so the ones this start ran before
+// the refused one are in.
+const refusedMigrationLeaves = "This start wrote nothing of this migration; any migration it ran before that stays applied"
+
 // refuseTableDropReplayOnANewerSchema stops a migration that DROPs a table from
 // running against a database that already records a LATER migration as applied.
 //
@@ -285,9 +290,8 @@ type tableColumnsBefore struct {
 //
 // A recorded later version is proof the database moved past this migration:
 // there is nothing left to apply, and the only thing a replay can do is
-// destroy. Refusing runs no statement at all, so the database is left exactly
-// as it was and the operator can restore the missing ledger row or the backup
-// and boot again.
+// destroy. Refusing runs no statement of this migration, so the operator can
+// restore the missing ledger row or the backup and boot again.
 //
 // It is dialect-neutral by construction — it reads the SQL of whichever tree
 // the driver loaded — and therefore dormant on Postgres, whose 003 is a
@@ -304,7 +308,7 @@ func refuseTableDropReplayOnANewerSchema(migration embeddedMigration, appliedVer
 	}
 
 	return fmt.Errorf(
-		"refusing to re-apply migration %s: it drops table %s, and migration %s is already recorded as applied, so the database schema is newer than the one this migration rebuilds — re-applying it would discard the columns and values added after it. Nothing was executed and the database is unchanged; if migration %s is in fact applied, restore its schema_migrations row, otherwise restore from a backup",
+		"refusing to re-apply migration %s: it drops table %s, and migration %s is already recorded as applied, so the database schema is newer than the one this migration rebuilds — re-applying it would discard the columns and values added after it. "+refusedMigrationLeaves+"; if migration %s is in fact applied, restore its schema_migrations row, otherwise restore from a backup",
 		migration.Name,
 		strings.Join(droppedTables, ", "),
 		laterVersion,
@@ -330,7 +334,8 @@ func refuseTableDropReplayOnANewerSchema(migration embeddedMigration, appliedVer
 // downgrade from this release onward — and the runbook keeps the caveat for the
 // other one.
 //
-// Refusing runs no statement, so the database is untouched and the operator's
+// It refuses before any migration runs, when the start has at most filled in
+// checksums the ledger lacked (ensureSchemaMigrationsTable). The operator's
 // remedy is to start the newer release again, or to restore a backup taken
 // before the upgrade (migrations are forward-only; there is no down path).
 func refuseASchemaWrittenByANewerBinary(migrations []embeddedMigration, appliedVersions map[string]struct{}) error {
@@ -359,7 +364,7 @@ func refuseASchemaWrittenByANewerBinary(migrations []embeddedMigration, appliedV
 	sort.Strings(newerVersions)
 
 	return fmt.Errorf(
-		"refusing to start against a newer schema: the database records migration(s) %s as applied and this binary carries none of them — its own newest is %s. The schema was therefore written by a newer Ovumcy release than this one, and migrations are forward-only: there is no down path, and serving requests from an older binary against a newer schema writes rows the next upgrade has to reconcile. Nothing was executed and the database is unchanged; start the newer release again, or restore a backup taken before that upgrade. Runbook: docs/self-hosted.md, \"Downgrade Caveats\"",
+		"refusing to start against a newer schema: the database records migration(s) %s as applied and this binary carries none of them — its own newest is %s. The schema was therefore written by a newer Ovumcy release than this one, and migrations are forward-only: there is no down path, and serving requests from an older binary against a newer schema writes rows the next upgrade has to reconcile. No migration was run and no stored data was changed; at most the list of applied migrations was given checksums it lacked. Start the newer release again, or restore a backup taken before that upgrade. Runbook: docs/self-hosted.md, \"Downgrade Caveats\"",
 		strings.Join(newerVersions, ", "),
 		highestEmbeddedVersion,
 	)
@@ -460,7 +465,7 @@ func refuseUniqueIndexOverExistingDuplicates(database *gorm.DB, migration embedd
 	}
 
 	return fmt.Errorf(
-		"refusing migration %s: table %s already holds rows that unique index %s on (%s) cannot cover, and this migration never deletes, merges or rewrites a row to make room for it. Conflicting group(s), keyed as (%s): %s; the key values are left out of this log on purpose. Nothing was written: the migration was rolled back and the database is unchanged. This refusal is also what stops the server, so it has to be resolved with the instance down, never through the running application: back up the database, then run `ovumcy repair`, which lists the repairs this binary carries and reports what it would change before changing anything. Runbook: docs/self-hosted.md, \"Duplicate rows that refuse a migration\"",
+		"refusing migration %s: table %s already holds rows that unique index %s on (%s) cannot cover, and this migration never deletes, merges or rewrites a row to make room for it. Conflicting group(s), keyed as (%s): %s; the key values are left out of this log on purpose. "+refusedMigrationLeaves+". This refusal is also what stops the server, so it has to be resolved with the instance down, never through the running application: back up the database, then run `ovumcy repair`, which lists the repairs this binary carries and reports what it would change before changing anything. Runbook: docs/self-hosted.md, \"Duplicate rows that refuse a migration\"",
 		migration.Name,
 		intent.Table,
 		intent.IndexName,
@@ -674,7 +679,7 @@ func requireNoTableSilentlyNarrowed(database *gorm.DB, migration embeddedMigrati
 				continue
 			}
 			return fmt.Errorf(
-				"refusing migration %s: table %s is gone after it ran and the migration does not say it meant to remove it — a rebuild that drops a table must put it back. Nothing was written: the migration was rolled back and the database is unchanged. If the removal is intended, the migration must carry the line `-- %s %s`; if it is not, and migration %s is in fact already applied, restore its schema_migrations row, otherwise restore from a backup",
+				"refusing migration %s: table %s is gone after it ran and the migration does not say it meant to remove it — a rebuild that drops a table must put it back. "+refusedMigrationLeaves+". If the removal is intended, the migration must carry the line `-- %s %s`; if it is not, and migration %s is in fact already applied, restore its schema_migrations row, otherwise restore from a backup",
 				migration.Name,
 				before.Table,
 				removedTableMarker,
@@ -695,7 +700,7 @@ func requireNoTableSilentlyNarrowed(database *gorm.DB, migration embeddedMigrati
 		}
 
 		return fmt.Errorf(
-			"refusing migration %s: table %s lost column(s) %s, which held data before it ran, and no statement in the migration drops or renames them — a rebuild recreates the table from the columns its own version knew about, so re-applying it on a newer schema discards everything added after it. Nothing was written: the migration was rolled back and the database is unchanged; if migration %s is in fact applied, restore its schema_migrations row, otherwise restore from a backup",
+			"refusing migration %s: table %s lost column(s) %s, which held data before it ran, and no statement in the migration drops or renames them — a rebuild recreates the table from the columns its own version knew about, so re-applying it on a newer schema discards everything added after it. "+refusedMigrationLeaves+"; if migration %s is in fact applied, restore its schema_migrations row, otherwise restore from a backup",
 			migration.Name,
 			before.Table,
 			strings.Join(missing, ", "),
