@@ -35,8 +35,8 @@ func (repo *UserRepository) ClearAllDataAndResetSettings(ctx context.Context, us
 	// The wipe takes the owner's feed with it: see advanceCalendarFeedFenceBestEffort.
 	err := repo.advanceCalendarFeedFenceBestEffort(ctx, userID, func(tx *gorm.DB) error {
 		owner, err := scopedUserUpdateTx(tx, userID)
-		if err != nil {
-			return err
+		if err != nil { // codecov:ignore -- requireUserOwnerID above already refused the one id scopedUserUpdateTx rejects
+			return err // codecov:ignore -- see above
 		}
 		var locked []models.User
 		if err := owner.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).Select("id").Find(&locked).Error; err != nil {

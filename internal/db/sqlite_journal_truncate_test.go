@@ -110,6 +110,41 @@ func TestSQLiteJournalTruncateReportsACheckpointThatFailed(t *testing.T) {
 	}
 }
 
+// SQLite refuses a checkpoint inside a write transaction: the statement itself
+// fails, where a checkpoint that lost to another connection succeeds and says
+// busy.
+func TestSQLiteJournalTruncateReportsARefusedCheckpointStatement(t *testing.T) {
+	ctx := context.Background()
+	database, err := OpenDatabase(Config{Driver: DriverSQLite, SQLitePath: filepath.Join(t.TempDir(), "refused.db")})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	pool, err := database.DB()
+	if err != nil {
+		t.Fatalf("sql.DB: %v", err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+	// One connection: the cut gets the very one the transaction is open on.
+	pool.SetMaxOpenConns(1)
+	for _, step := range []string{"CREATE TABLE journal_probe (id INTEGER PRIMARY KEY)", "BEGIN IMMEDIATE", "INSERT INTO journal_probe DEFAULT VALUES"} {
+		if err := database.Exec(step).Error; err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+	}
+
+	err = truncateSQLiteJournal(ctx, database, sqliteJournalConnectionWait)
+	if err == nil || !strings.Contains(err.Error(), "checkpoint failed") || !strings.Contains(err.Error(), "locked") {
+		t.Fatalf("a refused checkpoint must be reported as failed, got %v", err)
+	}
+
+	if err := database.Exec("ROLLBACK").Error; err != nil {
+		t.Fatalf("roll back: %v", err)
+	}
+	if err := truncateSQLiteJournal(ctx, database, sqliteJournalConnectionWait); err != nil {
+		t.Fatalf("once the transaction is over the cut should complete, got %v", err)
+	}
+}
+
 // The limit is on the wait for a connection alone. A cut that started, waited
 // for a reader past that limit and then finished is a complete one: a warning
 // for it would send the operator after pages that are gone.
